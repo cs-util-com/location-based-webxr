@@ -132,15 +132,23 @@ describe('a laned package runs its static checks and unit tests once, and its br
     expect(laneEntries.filter((e) => !dirs.includes(e.dir ?? '.'))).toEqual([]);
   });
 
+  /** @param {{ scripts: string }} entry */
+  const canSkipBrowser = (entry) => scriptList(entry).every((s) => GATES.includes(s));
+
+  // A mixed job would silently lose the recorder's only browser coverage.
+  it('rejects a recorder gate alongside the two laned gates', () => {
+    expect(canSkipBrowser({ scripts: 'test:osm-demo test:tour test:recorder' })).toBe(false);
+  });
+
   it.each(LANED)('runs the $dir gate without its browser stage, since the lanes run that', ({ gate }) => {
     const jobs = entries.filter((e) => scriptList(e).includes(gate));
     expect(jobs).toHaveLength(1);
     expect(jobs[0].skip_browser).toBe('1');
-    expect(scriptList(jobs[0])).toEqual([gate]);
+    expect(canSkipBrowser(jobs[0]), jobs[0].job).toBe(true);
   });
 
   it('skips browser stages in no other job', () => {
-    const others = entries.filter((e) => e.skip_browser && !scriptList(e).some((s) => GATES.includes(s)));
+    const others = entries.filter((e) => e.skip_browser && !canSkipBrowser(e));
     expect(others).toEqual([]);
   });
 

@@ -131,7 +131,7 @@
     a push's previous tip, then `HEAD^`; a base too close to the head would
     select too little.
 - Example: an EditorKit change prints
-  `ci-affected: vs <base> - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), tour-static-unit, tour-dom-1, ...`.
+  `ci-affected: vs <base> - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), static-unit (test:tour), tour-dom-1, ...`.
 - Tests:
   - `affected.test.mjs`: one case per kind of change (recorder, framework,
     Osm, EditorKit, Globe, doc-only markdown, a narrowed root file, the

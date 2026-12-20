@@ -34,7 +34,7 @@ base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
   - `undefined` means the tour context: a caller that looks its context up
     has to treat a miss as an error itself.
 - `assertSignatureContext(context): void` throws that `RangeError` on its own:
-  `ar/tour-integrity` calls it before it reads an archive.
+  `ar/tour-integrity` calls it before it reads any entry.
 - `keyFingerprint(author): Promise<string>` - `"3f2a 91c0 77de 5b10 e4a9"`:
   the first 80 bits of the SHA-256 of the raw key, five groups of four hex
   digits, for people to compare (key creation adds a nickname). Rejects for a string

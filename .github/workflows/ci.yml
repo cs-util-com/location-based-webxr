@@ -186,10 +186,10 @@ jobs:
   # took 3.4-4.1 h, and a red stage hid every package after it. Each job runs the SAME package gates a
   # developer runs (the root's `test:<package>` scripts), so every stage,
   # command and budget is unchanged; only the order and the machine differ.
-  # The Tour Viewer's and OsmDemo's gates run without their browser stage, and
-  # their browser specs run as lanes (`E2E_LANE`): six of
-  # `GpsPlusSlamJs_TourViewer/playwright-tests/e2e-plan.js` and three of
-  # `GpsPlusSlamJs_OsmDemo/playwright-tests/e2e-lanes.js`.
+  # The Tour Viewer and OsmDemo share a static and unit job. Their browser
+  # specs run in parallel lanes chosen by E2E_LANE, seven defined in
+  # GpsPlusSlamJs_TourViewer/playwright-tests/e2e-plan.js and four in
+  # GpsPlusSlamJs_OsmDemo/playwright-tests/e2e-lanes.js.
   # The matrix entries, with the reasons for each grouping, lane and limit,
   # are scripts/ci/jobs.mjs; the select job hands on all of them or the
   # selection. `tests/repo-config/ci-jobs.test.js` holds that module to the

@@ -130,7 +130,8 @@ export function parseManifestSignature(text: string): ManifestSignature {
 const CONTEXT_FORM = /^[^\n\p{Surrogate}]+\n$/u;
 
 /**
- * Refuse a context no signature can be made under, before anything is read.
+ * The archive reader calls this before it reads any entry to reject a context
+ * no signature can be made under.
  *
  * @throws RangeError for a context that is not one non-empty line ending in
  *   a newline, or that holds a lone surrogate.

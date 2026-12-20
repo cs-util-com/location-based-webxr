@@ -41,4 +41,4 @@ panel.dispose();
 ## Tests
 
 - `perf-log-panel.test.ts` (jsdom): `perfLogFileName` with a fixed clock, button label per capability (`prefersFileShare`), download busy/done/idle states, share busy/done/idle states, dismissed share sheet as "Not delivered" with no alert, download failure and throwing `report()` showing `role="alert"`, clearing an earlier alert on success, pointer event isolation, and `dispose()` timer cleanup.
-- `playwright-tests/scene-3d.spec.js`: real button download via `waitForEvent("download")`, filename format, every report section present, and no location.
+- `playwright-tests/woods-perf.spec.js`: real button download via `waitForEvent("download")`, filename format, every report section present, and no location.

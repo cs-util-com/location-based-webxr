@@ -9,7 +9,6 @@
  * reasoning for why the whole suite is offline.
  */
 
-import { readFile } from "node:fs/promises";
 import { test, expect } from "./e2e-test.js";
 
 import {
@@ -2208,11 +2207,71 @@ test.describe("the NPC agent", () => {
     // takes the long way (avoiding a vacuous fixture), and the quiet
     // assertion is only meaningful against frames that were RISING a moment
     // earlier.
+    // WHY THIS TEST MATTERS: clicking open ground must plan a route, move the
+    // figure along it, and stop scheduling frames once the figure arrives (no
+    // permanent render loop). Driving the walk through a narrow
+    // `performance.now` clock keeps the assertions independent of machine
+    // speed without disturbing boot or WebGL shaders (unlike `page.clock`).
+    await page.addInitScript(() => {
+      const realNow = performance.now.bind(performance);
+      /** @type {number | null} */
+      let frozenAt = null;
+      let offset = 0;
+      performance.now = () =>
+        frozenAt !== null ? frozenAt : realNow() + offset;
+      /** @type {Record<string, unknown>} */ (window).__walkClock = {
+        pause() {
+          if (frozenAt === null) frozenAt = realNow() + offset;
+        },
+        /** @param {number} ms */
+        advance(ms) {
+          if (frozenAt === null) {
+            offset += ms;
+          } else {
+            frozenAt += ms;
+          }
+          return Number(
+            document.querySelector("#scene")?.getAttribute("data-frames") ?? 0,
+          );
+        },
+        resume() {
+          if (frozenAt !== null) {
+            offset = frozenAt - realNow();
+            frozenAt = null;
+          }
+        },
+      };
+    });
+
     await stubNetwork(page);
-    await page.goto(AT_FIXTURE);
+    // `ring=off`: this test checks routing, walking and frame quiescence in the
+    // centre cell. Neighbour cells arriving in the background would schedule
+    // extra frames during the quiescence check. Ambient occlusion stays on, as
+    // on the default page, so a render loop it causes is caught here.
+    await page.goto(`${AT_FIXTURE}&ring=off`);
     await waitForRefresh(page);
 
     const scene = page.locator("#scene");
+    const frames = () => scene.getAttribute("data-frames").then(Number);
+    const pauseWalkClock = () =>
+      page.evaluate(() => {
+        /** @type {{ pause(): void }} */ (
+          /** @type {Record<string, unknown>} */ (window).__walkClock
+        ).pause();
+      });
+    /** @param {number} ms */
+    const advanceWalkClock = (ms) =>
+      page.evaluate((delta) => {
+        return /** @type {{ advance(d: number): number }} */ (
+          /** @type {Record<string, unknown>} */ (window).__walkClock
+        ).advance(delta);
+      }, ms);
+    const resumeWalkClock = () =>
+      page.evaluate(() => {
+        /** @type {{ resume(): void }} */ (
+          /** @type {Record<string, unknown>} */ (window).__walkClock
+        ).resume();
+      });
 
     // NOTHING IS TURNED OFF FIRST, and that is the assertion hiding in the
     // setup. For one commit this test had to `uncheck` the `areas` layer,
@@ -2247,9 +2306,8 @@ test.describe("the NPC agent", () => {
       await clickAtWith(0.5, 0.72, "right");
       // A NEGATIVE ASSERTION NEEDS A REAL WINDOW, and `expect.poll(…).toBe(null)`
       // does not give one: it passes at t=0, before the worker could possibly
-      // have answered, so it would stay green with the guard deleted. That is
-      // exactly the vacuous assertion the comments further down this test warn
-      // about. TWO SUCCESSIVE POLLS AGREEING is the same idiom the quiescence
+      // have answered, so it would stay green with the guard deleted.
+      // TWO SUCCESSIVE POLLS AGREEING is the same idiom the quiescence
       // step uses, and for the same reason — the poll's own interval supplies
       // the gap, so there is no `waitForTimeout` to tune. If a route does
       // appear, the attribute never goes back to null and this times out.
@@ -2267,15 +2325,20 @@ test.describe("the NPC agent", () => {
         .toBe(true);
     });
 
+    /** The figure's walking speed, `AGENT_SPEED_MPS` in `route-path.ts`. */
+    const WALK_MPS = 10;
+    let firstRouteLengthM = 0;
+
     await test.step("a click on open ground draws a route, near-straight", async () => {
       // THE CONTROL, and it is the first step for the reason the unit suite
       // puts its own control first: without it, "a route was drawn" and "a
       // route wanders" are the same observation. The ratio is what makes it an
       // assertion rather than a sighting.
       //
-      // Just below the camera's pivot, which is open ground at the fixture —
+      // Just below the camera's pivot, which is open ground at the fixture -
       // the buildings sit in the upper-middle of the frame (the existing
       // unpickable test relies on the same layout).
+      await pauseWalkClock();
       await clickAt(0.5, 0.72);
 
       await expect
@@ -2291,35 +2354,45 @@ test.describe("the NPC agent", () => {
       // quantised to res-13 cell centres, so 1.6x is loose for the
       // quantisation and far tighter than any detour around a building.
       expect(lengthM).toBeLessThan(straightM * 1.6);
+      firstRouteLengthM = lengthM;
     });
 
     await test.step("the agent moves, so the scene keeps drawing", async () => {
-      // Frames are scheduled ON DEMAND in this view (DEC-R3-9) — there is no
-      // permanent rAF loop — so a rising counter here is only explicable by
-      // something actually animating.
-      const frames = () => scene.getAttribute("data-frames").then(Number);
-      const before = await frames();
-      await expect.poll(frames, REPAINT).toBeGreaterThan(before);
+      // Frames are scheduled ON DEMAND in this view: there is no permanent rAF
+      // loop. An unfinished walk asks for the next frame even while the clock
+      // stands still, so the rising counter only shows that a walk is under
+      // way; it is the contrast the quiet check below needs. The figure's
+      // movement is proven by `data-agent` leaving the route's start.
+      await expect
+        .poll(() => scene.getAttribute("data-agent"), REPAINT)
+        .not.toBeNull();
+      const startAgent = await scene.getAttribute("data-agent");
+      const stepMs = Math.max(
+        500,
+        Math.min(1500, Math.floor((firstRouteLengthM / 2 / WALK_MPS) * 1000)),
+      );
+      const framesAtStep = await advanceWalkClock(stepMs);
+      await expect.poll(frames, REPAINT).toBeGreaterThan(framesAtStep);
+      await expect
+        .poll(() => scene.getAttribute("data-agent"), REPAINT)
+        .not.toBe(startAgent);
     });
 
     await test.step("and the scene goes QUIET once it arrives", async () => {
-      // THE ASSERTION THE WHOLE STAGE RESTS ON (DEC-R11-15). The accepted risk
-      // was a reintroduced permanent render loop — measured at ~6x slower e2e
-      // with one test into a timeout — and this is the only thing that catches
-      // one. It had to exist in W3's first commit rather than be added
-      // afterwards, because landing the frame scheduling together with new UI
-      // is what would make such a regression hard to attribute.
-      //
-      // QUIESCENCE, not a fixed wait: the walk's duration depends on whatever
-      // route the fixture produced, so "it stopped" is the observable and "it
-      // stopped by now" is not. Two SUCCESSIVE POLLS agreeing is the whole
-      // measurement — the poll's own interval supplies the gap, so there is no
-      // `waitForTimeout` here and nothing to tune if the route length changes.
+      // Advance the walk clock past the route's full duration and resume real
+      // time so the damped follower settles in one or two frames without
+      // stalling on a frozen clock, then verify that two successive polls see
+      // the same frame counter (no permanent rAF loop).
+      const arrivalMs = Math.ceil((firstRouteLengthM / WALK_MPS + 5) * 1000);
+      const framesAtArrival = await advanceWalkClock(arrivalMs);
+      await resumeWalkClock();
+      await expect.poll(frames, REPAINT).toBeGreaterThan(framesAtArrival);
+
       let previous = -1;
       await expect
         .poll(
           async () => {
-            const now = Number(await scene.getAttribute("data-frames"));
+            const now = await frames();
             const unchanged = now === previous;
             previous = now;
             return unchanged;
@@ -2330,24 +2403,23 @@ test.describe("the NPC agent", () => {
     });
 
     await test.step("a second order replaces the first route", async () => {
-      // THE SUPERSEDING PATH, which is the one thing about clicking twice that
-      // only the running app can show: the click handler, `latestOnly`, the
-      // worker queue and the polyline teardown all have to agree that the
-      // newest destination wins. The route search is SYNCHRONOUS inside the
-      // worker and an `abort` cannot preempt it, so "the newest click wins" is
-      // the honest guarantee — and this is what proves it holds.
+      // THE SUPERSEDING PATH, which only the running app can show: the click
+      // handler, `latestOnly`, the worker queue and the polyline teardown all
+      // have to agree that the newest destination wins. The route search is
+      // SYNCHRONOUS inside the worker and an `abort` cannot preempt it, so "the
+      // newest click wins" is the guarantee.
       //
-      // NOT A BUILDING CLICK. DEC-R11-17's blocker — a click on a facade
-      // resolving to nothing rather than to the ground behind it — is pinned by
-      // five assertions in `pick.test.ts`, and asserting it here would need a
-      // building at a KNOWN screen coordinate, which this fixture does not
-      // guarantee: the first attempt clicked what the older "buildings stay
-      // unpickable" test uses and landed on open ground, drawing a route. A
-      // browser test that silently clicks empty ground while claiming to click
-      // a building would be a vacuous assertion.
+      // NOT A BUILDING CLICK: that needs a building at a KNOWN screen
+      // coordinate, which this fixture does not guarantee, and a click that
+      // silently lands on open ground would prove nothing. `pick.test.ts`
+      // covers a click on a facade.
+      //
+      // Pause the walk clock across the second click so a slow frame cannot
+      // advance the figure along the new route before `data-agent` is read.
+      // What remains is purely whether the new route starts where the figure
+      // stood rather than teleporting back to the user's position.
+      await pauseWalkClock();
       const before = await scene.getAttribute("data-route");
-      // WHERE THE AGENT IS STANDING when the second order is given — the end of
-      // the first route, since the step above waited for the walk to finish.
       const stoodAt = await scene.getAttribute("data-agent");
       expect(stoodAt).not.toBeNull();
 
@@ -2356,17 +2428,10 @@ test.describe("the NPC agent", () => {
         .poll(() => scene.getAttribute("data-route"), REPAINT)
         .not.toBe(before);
 
-      // AND IT DID NOT TELEPORT BACK TO THE START (raised in review on #274).
-      // The cycle read the USER's position for both the click target and the
-      // agent's, so a second order without moving planned from the user again
-      // and snapped the cone back before it began walking. The agent's own
-      // position is the start of the new route, so one frame into the walk it
-      // is still within a stride of where it stopped.
       const [stoodX, stoodZ] = String(stoodAt).split(",").map(Number);
       // POLLED: a new route first DELETES `data-agent` (the scene's teardown)
       // and rewrites it on the first walked frame, so a read in that gap is
-      // `null` → `NaN` — which is what a slow CI runner produced on 2026-09-06
-      // (the r648 cascade). Wait for two finite numbers, then compare.
+      // `null` and parses to `NaN`. Wait for two finite numbers, then compare.
       let agentNow = null;
       await expect
         .poll(async () => {
@@ -2380,9 +2445,20 @@ test.describe("the NPC agent", () => {
         }, REPAINT)
         .not.toBeNull();
       const [nowX, nowZ] = agentNow;
-      // Generous: one frame of walking at AGENT_SPEED_MPS is metres, while the
-      // teleport this catches is the whole distance of the first route.
+      // No time has passed, so only the snap to a route cell's centre can move
+      // the figure, by a few metres. The teleport this catches is the whole
+      // distance of the first route.
       expect(Math.hypot(nowX - stoodX, nowZ - stoodZ)).toBeLessThan(20);
+
+      // Finish the second walk on the controlled clock and resume real time so
+      // the next step starts on a quiet scene.
+      const [, secondLengthM = 0] = String(
+        await scene.getAttribute("data-route"),
+      )
+        .split(":")
+        .map(Number);
+      await advanceWalkClock(Math.ceil((secondLengthM / WALK_MPS + 5) * 1000));
+      await resumeWalkClock();
     });
 
     await test.step("a click on a drawn cell both opens the panel and orders", async () => {
@@ -3114,374 +3190,5 @@ test.describe("the ambient occlusion", () => {
   }) => {
     await bootJuneNoon(page, "&scheme=night");
     await expect(page.locator("#colour-scheme")).toHaveValue("night");
-  });
-});
-
-test.describe("the woods governor's frame readout (?perf=1)", () => {
-  // WHY THIS TEST MATTERS: the readout is what the owner reads on his phone
-  // to learn whether the forests cost frames, so it must appear for `perf=1`,
-  // must show a measured frame time once frames are CHAINED (a drag's
-  // damping), and must never appear without the knob: the default picture
-  // and every pixel assertion stay as they were. On a desktop pointer the
-  // governor is off, so the forests stay at rung 0. The "never without the
-  // knob" half is asserted on the city-look test's boot, which has no knob.
-  test("perf=1 shows the frame time after a drag, with the forests at rung 0 on a desktop", async ({
-    page,
-  }) => {
-    await stubNetwork(page);
-    await page.goto(`/?lat=${50.9231}&lng=${6.9445}&perf=1&treeform=trunk`);
-    await waitForRefresh(page);
-    const readout = page.getByTestId("perf-readout");
-    await expect(readout).toBeVisible();
-    await expect(readout).toContainText("forests rung 0 (off)");
-
-    const box = await page.locator("#scene canvas").boundingBox();
-    if (box === null) throw new Error("no canvas box");
-    await expectNoPanelOpen(page);
-    // At the left quarter, clear of a details panel over the right half.
-    const x = box.x + box.width * 0.25;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    for (let i = 1; i <= 8; i++) await page.mouse.move(x - 5 * i, y - 3 * i);
-    await page.mouse.up();
-
-    await expect(readout).toHaveText(
-      /^frame \d+\.\d ms · p95 \d+\.\d ms · /,
-      REPAINT,
-    );
-    await expect(readout).toContainText("forests rung 0 (off)");
-  });
-
-  // WHY THIS TEST MATTERS: the exported perf log file is how a device's
-  // measurement reaches someone else, so the button must exist with `perf=1`,
-  // its download must use the dated JSON file name and carry every section and
-  // a JSON block that parses, and it must not carry the place the link opened
-  // at. Its absence without the knob is asserted on the city-look test's boot,
-  // beside the readout's.
-  test("perf=1 downloads a perf log with every section and no location", async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      // The save picker is taken away so the download takes the <a download>
-      // fallback that Playwright captures via waitForEvent("download").
-      delete window.showSaveFilePicker;
-    });
-    await stubNetwork(page);
-    await page.goto(`/?lat=${50.9231}&lng=${6.9445}&perf=1`);
-    await waitForRefresh(page);
-    const button = page.getByTestId("perf-log-export");
-    await expect(button).toHaveText("Download perf log");
-    const downloadPromise = page.waitForEvent("download");
-    await button.click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(
-      /^\d{4}-\d{2}-\d{2}-\d{4}-osmdemo-perf-log-[a-z0-9-]+\.json$/,
-    );
-    const filePath = await download.path();
-    if (filePath === null) throw new Error("download has no local path");
-    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
-    // Kept with the run, so a desktop sample of the log is at hand.
-    await test.info().attach(download.suggestedFilename(), {
-      body: report,
-      contentType: "application/json",
-    });
-    for (const heading of [
-      "== Summary ==",
-      "== Readout ==",
-      "== forests ==",
-      "== ground ==",
-      "== load ==",
-      "== workerTimes ==",
-      "== Bursts ==",
-      "== Sun steps ==",
-      "== Device ==",
-      "== Settings ==",
-      "== JSON ==",
-    ]) {
-      expect(report).toContain(heading);
-    }
-    expect(report).toContain(
-      "query woodsauto=(unset) treeform=(unset) perf=1 forestdensity=(unset) forestnear=(unset)",
-    );
-    expect(report).not.toContain("50.9231");
-    expect(report).not.toContain("6.9445");
-    const json = JSON.parse(
-      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
-    );
-    expect(json.format).toBe("osmdemo-perf-log/3");
-    // The ground the frames were drawn with: the suite's pinned mode (cpu-slope).
-    expect(json.sections.ground.displacement).toBe("cpu");
-    expect(json.sections.ground.appearance).toBe("slope");
-    // The boot's own mode is not a switch: no frame ran another ground.
-    expect(json.sections.ground.changes).toEqual([]);
-    // The AO is on by default on the CPU ground, and the desktop browser's
-    // fine pointer keeps the default cap: the log names both.
-    expect(json.sections.ground.ao).toBe("on");
-    expect(json.sections.ground.pixelRatioCap).toEqual({
-      cap: 2,
-      source: "default",
-    });
-    expect(report).toContain("ao on");
-    // The suite boots the forests off: the block says so, with no tiles.
-    expect(json.sections.forests.on).toBe(false);
-    expect(json.sections.forests.state).toBe("off");
-    // The load section is there with `perf=1` alone: the ring is on and
-    // the centre's first draw has a time on the frames' clock.
-    expect(json.sections.load.ring).toBe(true);
-    expect(typeof json.sections.load.centreDrawnAtMs).toBe("number");
-    // The worker's own times came over with the replies: the heights the
-    // first cell waited for, that cell, and the paint.
-    const { terrain, cells, paintMs } = json.sections.workerTimes;
-    expect(terrain.sampleMs).toBeGreaterThan(0);
-    expect(cells.ms.length).toBeGreaterThan(0);
-    expect(Math.min(...cells.ms)).toBeGreaterThan(0);
-    expect(paintMs).toBeGreaterThan(0);
-    expect(json.now.mode).toBe("off");
-    expect(json.device.devicePixelRatio).toBeGreaterThan(0);
-    // Each burst carries what its first frame drew, read from the renderer.
-    expect(
-      json.timeline.bursts.some((burst) => burst.drawCost?.calls > 0),
-    ).toBe(true);
-  });
-
-  // WHY THIS TEST MATTERS: the log's `ao` line is the state at export, while
-  // its frames span the session. A sample where the light dialog's box
-  // switched the AO off half way must list that switch with its time, or
-  // every earlier frame reads as drawn without the pass; the boot's own
-  // setting is not a switch (the test above).
-  test("perf=1 lists a switch of the light dialog's ao box with its time", async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      delete window.showSaveFilePicker;
-    });
-    await stubNetwork(page);
-    await page.goto(`/?lat=${50.9231}&lng=${6.9445}&perf=1`);
-    await waitForRefresh(page);
-    await expect(page.locator("[data-ao]")).toHaveAttribute("data-ao", "on");
-    const dialog = page.locator("#light-dialog");
-    await page.locator("body").press("l");
-    await expect(dialog).toBeVisible();
-    await page.locator("#light-ao").evaluate((el) => {
-      el.checked = false;
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await expect(page.locator("[data-ao]")).toHaveAttribute("data-ao", "off");
-    await page.locator("body").press("Escape");
-    await expect(dialog).toBeHidden();
-
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("perf-log-export").click();
-    const download = await downloadPromise;
-    const filePath = await download.path();
-    if (filePath === null) throw new Error("download has no local path");
-    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
-    const json = JSON.parse(
-      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
-    );
-    expect(json.sections.ground.ao).toBe("off");
-    expect(json.sections.ground.changes).toEqual([
-      expect.objectContaining({
-        displacement: "cpu",
-        appearance: "slope",
-        ao: "off",
-      }),
-    ]);
-    expect(report).toMatch(
-      /at \d+ ms: displacement cpu · appearance slope · ao off/,
-    );
-  });
-
-  /**
-   * Records each `data-orbit` value as the page sets it, with what the page
-   * showed at that moment: the forests' state and tiles, and the status
-   * line (it reads "N cells" once the first city build has landed).
-   */
-  async function recordOrbitStates(page) {
-    await page.addInitScript(() => {
-      const seen = [];
-      window.__orbitStates = seen;
-      new MutationObserver((records) => {
-        for (const record of records) {
-          const el = record.target;
-          const orbit = el.dataset.orbit;
-          if (orbit === undefined || seen.at(-1)?.orbit === orbit) continue;
-          seen.push({
-            orbit,
-            forests: el.dataset.forests,
-            tiles: Number(el.dataset.forestTiles ?? "0"),
-            status: document.querySelector("#status")?.textContent ?? "",
-          });
-        }
-      }).observe(document, {
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["data-orbit"],
-      });
-    });
-  }
-  const orbitStates = (page) => page.evaluate(() => window.__orbitStates);
-
-  // WHY THIS TEST MATTERS: a phone measurement by link alone must hold frame
-  // times, and an untouched page chains no frames, so its log's intervals
-  // were empty. `orbit=5` turns the camera hands off and the log must then
-  // carry timed intervals and say how long the orbit ran. The view keys must
-  // also take effect: `cyaw=0&cpitch=45` opens looking north at 45 degrees
-  // (the boot view is 315 at 29.1), the orbit ends on that same view, and no
-  // writer drops the keys from the link.
-  test("orbit=5 with a pinned heading and tilt fills the perf log's intervals hands off", async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      delete window.showSaveFilePicker;
-    });
-    await stubNetwork(page);
-    await recordOrbitStates(page);
-    await page.goto(
-      `/?lat=${50.9231}&lng=${6.9445}&perf=1&cyaw=0&cpitch=45&orbit=5`,
-    );
-    await waitForRefresh(page);
-    const scene = page.locator("#scene");
-    await expect(scene).toHaveAttribute("data-orbit", "done", {
-      timeout: 30_000,
-    });
-    await expect(scene).toHaveAttribute("data-camera-angles", "0.0 45.0");
-    // With the forests off (the suite's default) nothing else holds the
-    // orbit: it must still wait for the first city build, or its frames
-    // time the boot's load instead of the drawing.
-    const states = await orbitStates(page);
-    expect(states.map((state) => state.orbit)).toEqual([
-      "waiting",
-      "running",
-      "done",
-    ]);
-    expect(states[1].status).toMatch(/\d+ cells/);
-    const query = new URL(page.url()).searchParams;
-    expect(query.get("cyaw")).toBe("0");
-    expect(query.get("cpitch")).toBe("45");
-    expect(query.get("orbit")).toBe("5");
-
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("perf-log-export").click();
-    const download = await downloadPromise;
-    const filePath = await download.path();
-    if (filePath === null) throw new Error("download has no local path");
-    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
-    expect(report).toContain("orbit=5");
-    expect(report).not.toContain("cyaw");
-    expect(report).not.toContain("cpitch");
-    const json = JSON.parse(
-      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
-    );
-    // Not a count: the suite's software renderer draws a frame in close to a
-    // second, so five seconds hold a handful; any is what the page lacked.
-    expect(json.timeline.intervals.length).toBeGreaterThan(0);
-  });
-
-  // WHY THIS TEST MATTERS: a phone check must time the first switch to the
-  // painted ground (its shader compile) without a touch, and a touch stops
-  // the orbit; `groundswitch=3` switches it three seconds into the turn, so
-  // the switch must reach the material while the orbit runs, and the perf
-  // log must name the knob, the turn's window and the switch inside it.
-  test("groundswitch=3 switches the ground to painted while the orbit runs, and the log marks it", async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      delete window.showSaveFilePicker;
-      const seen = [];
-      window.__groundPrograms = seen;
-      new MutationObserver((records) => {
-        for (const record of records) {
-          const el = record.target;
-          const program = el.dataset.groundProgram;
-          if (program === undefined || seen.at(-1)?.program === program) {
-            continue;
-          }
-          seen.push({ program, orbit: el.dataset.orbit });
-        }
-      }).observe(document, {
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["data-ground-program"],
-      });
-    });
-    await stubNetwork(page);
-    await page.goto(
-      `/?lat=${50.9231}&lng=${6.9445}&perf=1&ground=cpu-slope&orbit=10&groundswitch=3`,
-    );
-    await waitForRefresh(page);
-    const scene = page.locator("#scene");
-    await expect(scene).toHaveAttribute("data-orbit", "done", {
-      timeout: 60_000,
-    });
-    const programs = await page.evaluate(() => window.__groundPrograms);
-    const painted = programs.filter((p) => p.program.startsWith("painted"));
-    expect(painted).toHaveLength(1);
-    expect(painted[0].orbit).toBe("running");
-    // The boot's mode was drawn before the switch, not skipped.
-    expect(programs.some((p) => p.program.startsWith("slope"))).toBe(true);
-    // Read-only: the link keeps the knob and the boot mode.
-    const query = new URL(page.url()).searchParams;
-    expect(query.get("groundswitch")).toBe("3");
-    expect(query.get("ground")).toBe("cpu-slope");
-
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("perf-log-export").click();
-    const download = await downloadPromise;
-    const filePath = await download.path();
-    if (filePath === null) throw new Error("download has no local path");
-    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
-    expect(report).toContain("groundswitch=3");
-    const json = JSON.parse(
-      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
-    );
-    const orbit = json.sections.orbit;
-    expect(orbit.seconds).toBe(10);
-    expect(orbit.end).toBe("done");
-    expect(orbit.cueAtMs).toBeGreaterThanOrEqual(orbit.startedAtMs + 3_000);
-    expect(orbit.cueAtMs).toBeLessThan(orbit.endedAtMs);
-    // The ground section lists the switch inside the turn's window.
-    const changes = json.sections.ground.changes;
-    expect(changes).toHaveLength(1);
-    expect(changes[0].appearance).toBe("painted");
-    expect(changes[0].atMs).toBeGreaterThanOrEqual(orbit.startedAtMs);
-    expect(changes[0].atMs).toBeLessThan(orbit.endedAtMs);
-  });
-
-  // WHY THIS TEST MATTERS: with the forests on, the orbit must start only
-  // once the city is built and forest tiles are drawn, or a phone sample
-  // times the tiles arriving rather than the drawing; the forest layer's
-  // state changes are what release it, so a page that stopped passing them
-  // on would leave the orbit waiting for good. And a drag must stop the
-  // orbit at once: a turn that kept going under the user's finger would
-  // fight them.
-  test("orbit waits for the city and drawn forests, and a drag stops it", async ({
-    page,
-  }) => {
-    await stubNetwork(page);
-    await recordOrbitStates(page);
-    await page.goto(`${AT_FIXTURE}&perf=1&forests=on&orbit=60`);
-    const scene = page.locator("#scene");
-    await expect(scene).toHaveAttribute("data-orbit", "running", {
-      timeout: 60_000,
-    });
-    const [waiting, running] = await orbitStates(page);
-    expect(waiting.orbit).toBe("waiting");
-    expect(running.orbit).toBe("running");
-    expect(running.status).toMatch(/\d+ cells/);
-    expect(running.forests).toBe("ready");
-    expect(running.tiles).toBeGreaterThan(0);
-
-    const box = await page.locator("#scene canvas").boundingBox();
-    if (box === null) throw new Error("no canvas box");
-    await expectNoPanelOpen(page);
-    const x = box.x + box.width * 0.25;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + box.width * 0.2, y, { steps: 2 });
-    await page.mouse.up();
-    await expect(scene).toHaveAttribute("data-orbit", "stopped");
   });
 });
