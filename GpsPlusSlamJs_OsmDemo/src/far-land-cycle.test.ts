@@ -51,18 +51,20 @@ function landAt(x: number): FarLandMesh {
 function cycle(answer: () => Promise<FarLandMesh | undefined>) {
   const drawn: (FarLandMesh | undefined)[] = [];
   const warned: string[] = [];
+  const signals: AbortSignal[] = [];
   let calls = 0;
   const it = createFarLandCycle({
     worker: {
-      call: () => {
+      call: (_kind, _payload, { signal }) => {
         calls += 1;
+        signals.push(signal);
         return answer();
       },
     },
     apply: (land) => drawn.push(land),
     warn: (message) => warned.push(message),
   });
-  return { ...it, drawn, warned, calls: () => calls };
+  return { ...it, drawn, warned, signals, calls: () => calls };
 }
 
 describe("createFarLandCycle", () => {
@@ -96,17 +98,51 @@ describe("createFarLandCycle", () => {
   });
 
   // WHY: a session that starts while the answer is on its way must not find
-  // the land drawn behind it.
-  it("drops an answer that comes after the stop", async () => {
+  // the land drawn behind it, nor pay for the rest of its download.
+  it("stops the request in flight, and drops its answer", async () => {
     let answer: (land: FarLandMesh) => void = () => undefined;
     const far = cycle(() => new Promise((resolve) => (answer = resolve)));
     far.cityStands();
     far.groundChanged(groundAt(0));
     await settle();
+    expect(far.signals[0]?.aborted).toBe(false);
     far.setAr(true);
+    expect(far.signals[0]?.aborted).toBe(true);
     answer(landAt(0));
     await settle();
     expect(far.drawn).toEqual([]);
+  });
+
+  // WHY: a step during the download queues the next request, and the one AR
+  // stops would hand over to it: a download in AR after all.
+  it("does not start a waiting request in AR", async () => {
+    const answers: ((land: FarLandMesh) => void)[] = [];
+    const far = cycle(() => new Promise((resolve) => answers.push(resolve)));
+    far.cityStands();
+    far.groundChanged(groundAt(0));
+    far.groundChanged(groundAt(48));
+    far.setAr(true);
+    answers[0]?.(landAt(0));
+    await settle();
+    expect(far.calls()).toBe(1);
+  });
+
+  // WHY: a session opened and left again quickly must not cost the land: the
+  // request it stopped may still be ending when the next one is asked for.
+  it("asks again when AR ends before the stopped request has", async () => {
+    const answers: ((land: FarLandMesh) => void)[] = [];
+    const far = cycle(() => new Promise((resolve) => answers.push(resolve)));
+    far.cityStands();
+    far.groundChanged(groundAt(0));
+    far.setAr(true);
+    far.setAr(false);
+    answers[0]?.(landAt(0));
+    await settle();
+    expect(far.drawn).toEqual([]);
+    answers[1]?.(landAt(0));
+    await settle();
+    expect(far.drawn).toHaveLength(1);
+    expect(far.warned).toEqual([]);
   });
 
   // WHY: a missing tile is the ordinary failure, and it must show today's

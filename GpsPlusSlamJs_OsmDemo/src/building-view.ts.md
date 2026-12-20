@@ -637,7 +637,9 @@ nothing about a phone's GPU, so the cost is measured there:
   ground ([`far-land-view.ts`](./far-land-view.ts.md)) or takes it away.
   `data-far-land` on the scene pane says how far it goes, or `none`.
 - While it is drawn, the camera's far plane is at least 24 km, the haze begins
-  at `farHazeM` (default 6 km) and is complete where the land ends.
+  at `farHazeM` (default 6 km) and is complete where the land ends. The light
+  dialog's haze start moves that beginning in proportion, up to 95 % of the
+  land's end. Without the sky's shader the stock fog ends with the land.
 - It is hidden, and the far plane and haze are the dial's, while the globe is
   drawn, in the height-ramp mode and without ground. The globe's frame is asked
   for first and may decline; the land is then shown again for that frame.

@@ -77,9 +77,13 @@ describe("FarLandView", () => {
 });
 
 /** A view with only what its reach needs: a real one needs WebGL. */
-function bareView() {
+function bareView(own: { farHazeM?: number; usingFallback?: boolean } = {}) {
   const setGroundRim = vi.fn();
-  const atmosphere = { setGroundRim, hazeStartRatio: HAZE_START_RATIO };
+  const atmosphere = {
+    setGroundRim,
+    hazeStartRatio: HAZE_START_RATIO,
+    usingFallback: own.usingFallback ?? false,
+  };
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0, 1, 2);
   const view = Object.assign(Object.create(BuildingView.prototype) as object, {
@@ -92,6 +96,7 @@ function bareView() {
     displacement: "cpu",
     groundDebug: false,
     requestFrame: () => undefined,
+    farHazeM: own.farHazeM,
     groundRim: { centre: { x: 3, z: -4 }, extentM: 5568 },
   }) as unknown as BuildingView;
   const reach = () => ({
@@ -138,6 +143,37 @@ describe("BuildingView.setFarLand", () => {
     expect(reach().near).toBeCloseTo(FAR_LAND_HAZE_FROM_M / 2);
     view.setFarLand(undefined);
     expect(reach().far).toBe(30_000);
+  });
+
+  // WHY: a haze that starts past its own end is undefined in the shader and
+  // breaks the picture on some GPUs; the link and the dialog together reach it.
+  it("never starts the haze past its end", () => {
+    const { view, scene, atmosphere, setGroundRim } = bareView({
+      farHazeM: 19_000,
+    });
+    atmosphere.hazeStartRatio = 0.9;
+    view.setFarLand(land());
+    const fog = scene.fog as THREE.Fog;
+    expect(fog.near).toBeLessThan(19_968);
+    const [, outerM, innerM] = setGroundRim.mock.lastCall as [
+      unknown,
+      number,
+      number,
+    ];
+    expect(innerM).toBeLessThan(outerM);
+    expect(innerM).toBe(fog.near);
+  });
+
+  // WHY: without the sky's shader there is only the stock fog, and one that
+  // ends at the far plane leaves the land's end standing as an edge.
+  it("ends the stock fog where the land ends", () => {
+    const { view, scene } = bareView({ usingFallback: true });
+    view.setFarPlane(5600);
+    view.setFarLand(land());
+    expect((scene.fog as THREE.Fog).far).toBe(19_968);
+    expect(view.farPlaneM()).toBe(FAR_LAND_VIEW_M);
+    view.setFarLand(undefined);
+    expect((scene.fog as THREE.Fog).far).toBe(5600);
   });
 
   // WHY: hidden ground with land around it is a hole with a rim of hills.

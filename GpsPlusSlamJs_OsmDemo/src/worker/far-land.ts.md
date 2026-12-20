@@ -17,13 +17,15 @@ decides which of it is sea.
 - **Whole or not at all.** One missing height, a failed tile, or ground that
   ends short of 5568 m gives `undefined`, and the page keeps its view.
 - **The heights come from zoom 9** (`FAR_LAND_DEM_ZOOM` in `dem-provider.ts`):
-  four to six tiles, about 0.5 MB, through the same tile cache as the ground's.
+  two to six tiles at middle latitudes, about 0.5 MB (fewer near the equator,
+  up to nine in the far north), through the same tile cache as the ground's.
 - **The sea is read from the heights.** The tiles give open sea as 0 m and
   harbours or tidal rivers as down to -2 m, so -2.5 to 0.25 m counts as sea.
   - Where more than 2 % of the land lies lower than that, the country lies below
     its sea, and only exactly 0 m is sea.
   - A post is sea only with five of its eight neighbours alike, so a marsh or a
-    dock makes no speck.
+    dock makes no speck. The posts of the ground's own edge go by their height
+    alone: a lone one there wets a corner of one square at most.
   - A river above sea level and a lake are drawn as land.
 - **Inside the city's ground nothing changes.** Open sea there is drawn as land,
   since the map data has no area for it; from high above, the ring's sea then

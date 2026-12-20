@@ -2597,7 +2597,6 @@ async function main(): Promise<void> {
     // keeps its GL context, its compiled programs and its uploaded geometry —
     // so leaving AR is instant rather than a 2.8 km mesh rebuild. Two live
     // contexts on the phone is the accepted cost of that.
-    farLand?.setAr(true);
     buildingView.suspend();
     // ONE PASS ON ENTRY, AND IT IS NOT OPTIONAL (r509 review). The absolute
     // datum is baked into the building/tree/POI VERTICES by the worker, and
@@ -2920,7 +2919,11 @@ async function main(): Promise<void> {
       //
       // `started` is the handle's own answer rather than a second flag here,
       // so the two cannot disagree.
-      if (mode.started) arSession = mode;
+      if (mode.started) {
+        arSession = mode;
+        // Here and not in `startWalking`: the geoid's download comes between.
+        farLand?.setAr(true);
+      }
       paintArButton();
       // WALKING STARTS ONLY WITH A REAL SESSION, and it is anchored to the same
       // `zero` the scene is — not to `anchors.origin`. The far-travel warning

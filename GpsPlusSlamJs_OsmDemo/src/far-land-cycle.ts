@@ -33,7 +33,7 @@ export interface FarLandCycle {
   groundChanged(ground: DrawnGround): void;
   /** The city stands: from now on the land may be fetched. */
   cityStands(): void;
-  /** In AR there is no far land: it goes, and nothing is fetched. */
+  /** In AR there is no far land: it goes, with any request for it. */
   setAr(on: boolean): void;
 }
 
@@ -58,13 +58,22 @@ export function createFarLandCycle(options: {
   /** The ground the drawn land was stitched to. */
   let drawnFor: DrawnGround | undefined;
 
+  /** Stops the request in flight. */
+  let stop = (): void => undefined;
+
   const clear = (): void => {
     if (drawnFor === undefined) return;
     drawnFor = undefined;
     apply(undefined);
   };
 
-  const load = latestOnly(async (asked: DrawnGround, signal) => {
+  const load = latestOnly(async (asked: DrawnGround, newer) => {
+    // Asked for before the session started, and waiting since.
+    if (ar) return;
+    const own = new AbortController();
+    const { signal } = own;
+    stop = () => own.abort();
+    newer.addEventListener("abort", stop, { once: true });
     let land: FarLandMesh | undefined;
     try {
       land = await worker.call(
@@ -76,7 +85,7 @@ export function createFarLandCycle(options: {
       // The view without it is today's; nothing is owed to the user.
       if (!signal.aborted) warn("the far land did not load", error);
     }
-    if (signal.aborted || ar || ground !== asked) return;
+    if (signal.aborted || ground !== asked) return;
     // The worker may already hold the next ground: its edge would not fit.
     if (land === undefined || !fits(land, asked)) {
       clear();
@@ -102,8 +111,10 @@ export function createFarLandCycle(options: {
     },
     setAr(on) {
       ar = on;
-      if (on) clear();
-      else ask();
+      if (on) {
+        stop();
+        clear();
+      } else ask();
     },
   };
 }

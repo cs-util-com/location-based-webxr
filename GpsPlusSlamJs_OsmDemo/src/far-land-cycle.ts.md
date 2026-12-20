@@ -13,8 +13,8 @@ worker, and when the drawn one is taken away.
     for.
   - `cityStands()`: from now on the land may be fetched. Nothing is asked for
     before.
-  - `setAr(on)`: in AR the land goes and nothing is fetched; leaving AR asks
-    again.
+  - `setAr(on)`: in AR the land goes, a request in flight is stopped and none is
+    made; leaving AR asks again. `main.ts` calls it as soon as a session runs.
   - `apply(land | undefined)` draws it or takes it away; `warn(message, error)`
     is told of a failed call.
 - `savesData(navigator)`: whether the browser was told to save data
@@ -31,6 +31,10 @@ worker, and when the drawn one is taken away.
   loading.
 - **A failure keeps today's view.** Without data the worker answers `undefined`,
   and a failed call only warns. Nothing is tried again until the ground changes.
+- **Its state stays in the closure, not in the store**: what is loading and what
+  is drawn, like in `terrain-cycle.ts`. No other view reads it, and no component
+  could redraw from it. `ar` follows the session handle in `main.ts`, which is
+  not in the store either.
 - Only the newest request counts (`latest-only.ts`).
 
 ## Examples
@@ -45,4 +49,4 @@ farLand.cityStands(); // the first request
 
 `far-land-cycle.test.ts`: no request before the city stands, in AR or without a
 ground; a move takes the land away and asks again; a reply for an older ground
-is dropped; a failed call warns and draws nothing; the data saver's flag.
+is dropped; AR stops the request in flight, and leaving it asks again; a failed call warns and draws nothing; the data saver's flag.

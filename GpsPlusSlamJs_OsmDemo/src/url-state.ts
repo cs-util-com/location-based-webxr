@@ -529,7 +529,8 @@ export function farLandAtBoot(search: string): boolean {
 /**
  * Where the haze over that land begins (`farhaze`), metres, or undefined for
  * the shipped distance. From the ground's own end to short of the land's;
- * anything else is ignored. For comparing pictures from a link; read-only
+ * anything else is ignored. The view keeps the start short of the land's end
+ * in any case (`BuildingView.setFarLand`). For comparing pictures from a link; read-only
  * (see the header).
  */
 export function farHazeAtBoot(search: string): number | undefined {

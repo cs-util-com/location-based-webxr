@@ -1179,20 +1179,29 @@ export class BuildingView {
         : Math.max(this.askedFarM, FAR_LAND_VIEW_M);
     this.camera.far = farM;
     this.camera.updateProjectionMatrix();
+    const ratio = this.atmosphere.hazeStartRatio;
+    const hazeFromM =
+      land === undefined
+        ? farM * ratio
+        : // The light dialog's haze start moves this one in proportion, but a
+          // haze that starts past its end is undefined in the shader.
+          Math.min(
+            land.innerM * (ratio / HAZE_START_RATIO),
+            land.outerM * 0.95,
+          );
     if (this.scene.fog instanceof THREE.Fog) {
-      const ratio = this.atmosphere.hazeStartRatio;
-      this.scene.fog.near =
-        land === undefined
-          ? farM * ratio
-          : // The light dialog's haze start moves this one in proportion.
-            land.innerM * (ratio / HAZE_START_RATIO);
-      this.scene.fog.far = farM;
+      this.scene.fog.near = hazeFromM;
+      // The stock fog has no rim, so it must itself end with the land.
+      this.scene.fog.far =
+        land !== undefined && this.atmosphere.usingFallback
+          ? land.outerM
+          : farM;
     }
     // Only a view that has had a far land has a rim to put back.
     if (this.farLand === undefined) return;
     const { centre, extentM } = this.groundRim;
     if (land === undefined) this.atmosphere.setGroundRim(centre, extentM);
-    else this.atmosphere.setGroundRim(land.centre, land.outerM, land.innerM);
+    else this.atmosphere.setGroundRim(land.centre, land.outerM, hazeFromM);
   }
 
   /**
