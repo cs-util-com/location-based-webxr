@@ -40,6 +40,9 @@
     wires the package's `./city-worker` export
     (`globe-city-worker-core.ts`) to the Osm library; the step loads,
     retries and fades it by altitude, as in the lab.
+  - The ground under a city: `createGroundCutFollower` and its types
+    `GroundCut`, `GroundCutFollower` (`globe-ground-cut.ts`): the satellite
+    picture under a box, for an app that draws a city of its own there.
   - The approach: `createGlobeApproach` (`globe-approach.ts`), `createGlobeLandingFlight`
     (`globe-landing-flight.ts`),
     `createApproachDrive` (`globe-approach-camera.ts`)

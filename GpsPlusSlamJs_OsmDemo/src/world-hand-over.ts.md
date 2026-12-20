@@ -10,6 +10,7 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 ## Public API
 
 - `WorldMode`: `"zoom"` (the globe once the camera is far out) or `"on"`.
+- `WorldLight`: the brightness steps of `worldlight`, 1 to 3.
 - `WORLD_HAND_OVER`: the trial's constants, each explained at its field.
 - `wantsGlobe(mode, distanceM, drawn)`: out over 2000 m, back under 1500 m,
   so a camera that rests at the border does not switch to and fro.
@@ -45,8 +46,8 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
   the whole near scene, so it is drawn last and treetops are not veiled. It
   cannot take the clouds' shadow there, hence the share: without it the city
   went dark in one frame at 2000 m.
-- The near scene's exposure goes to half on the globe: the map's colours are
-  about twice as bright as the satellite picture beside them.
+- The near scene keeps its exposure on the globe: the colours carry the
+  difference (`world-ground.ts`).
 - The run goes by equal factors, so every height gets its share of frames.
 
 ## Examples

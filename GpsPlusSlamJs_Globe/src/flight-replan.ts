@@ -430,8 +430,8 @@ function keptByReplan(
  * The flight replanned at clock time `atMs` to `target` and
  * `options.landingM`, from the camera as it is. Its duration is its own:
  * the replanned path's cruise matches the camera's speed (within
- * `minDurationMs`-`maxDurationMs`), or it brakes from it; from rest (after
- * the landing) it takes the default duration. RangeError for a time before
+ * `minDurationMs`-`maxDurationMs`), or it brakes from it. After landing
+ * it starts from rest without a join. RangeError for a time before
  * the flight began.
  */
 export function retargetFlight(
@@ -478,6 +478,14 @@ export function retargetFlight(
     endsAtMs: atMs + path.durationMs,
     join: landed ? null : joinFrom(flight, atMs, path),
   };
+}
+
+/** A path without a cruise brakes throughout the flight. */
+function isSettling(flight: Flight, atMs: number): boolean {
+  return (
+    flight.path.cruise === null ||
+    atMs >= flight.startedAtMs + flight.path.cruise.toMs
+  );
 }
 
 /**
@@ -542,10 +550,7 @@ function replanTiming(
     length - ramp.rampMs * (speed * (1 - c) + v * c) - settle;
   // Braking on only towards the same destination (a new place reached from
   // the old settle, a fix late in the hold, crawled for up to 60 s).
-  const settling =
-    sameDestination &&
-    (flight.path.cruise === null ||
-      atMs >= flight.startedAtMs + flight.path.cruise.toMs);
+  const settling = sameDestination && isSettling(flight, atMs);
   if (speed > 0 && (settling || cruiseLength < 0)) {
     // Braking on from the camera's speed, as the old flight was: a Hermite
     // from that speed to rest over 2L / s0 (constant braking's length).
@@ -557,6 +562,8 @@ function replanTiming(
       brake: true,
     };
   }
+  // A repeated landing can have zero length and no cruise to divide by.
+  if (v === 0) return { durationMs: FLIGHT_REPLAN.minDurationMs, ...ramp };
   const d =
     (length + settle - speed * ramp.rampMs * (1 - c)) / v +
     ramp.rampMs * (1 - c);

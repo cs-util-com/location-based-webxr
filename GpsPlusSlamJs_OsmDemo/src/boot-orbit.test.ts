@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  orbitBesideGlobe,
   startOrbitAfterBoot,
   startWoodsOverAfterLoad,
   startWorldAfterLoad,
@@ -259,5 +260,27 @@ describe("startWoodsOverAfterLoad", () => {
     expect(code).toMatch(
       /for \(const waiting of afterLoad\) waiting\.cityDrawn\(\);/,
     );
+  });
+});
+
+describe("orbitBesideGlobe", () => {
+  // Why this matters: the turn keeps the distance it starts with. Started
+  // while a far link's camera still waits over the city, it would pull the
+  // camera back from where the globe's first frame puts it.
+  it("starts the turn with the globe while a distance waits for it, else at once", () => {
+    const view = { markOrbitWaiting: vi.fn(), startOrbit: vi.fn() };
+    const told: (() => void)[] = [];
+    const world = { whenDrawn: (run: () => void) => void told.push(run) };
+    let waits = false;
+    const orbit = orbitBesideGlobe(view, world, () => waits);
+    orbit.markOrbitWaiting();
+    expect(view.markOrbitWaiting).toHaveBeenCalledOnce();
+    orbit.startOrbit(20);
+    expect(view.startOrbit).toHaveBeenCalledExactlyOnceWith(20, undefined);
+    waits = true;
+    orbit.startOrbit(30);
+    expect(view.startOrbit).toHaveBeenCalledOnce();
+    for (const run of told) run();
+    expect(view.startOrbit).toHaveBeenLastCalledWith(30, undefined);
   });
 });

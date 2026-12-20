@@ -5,6 +5,7 @@ import { DEFAULT_CITY_COLOUR_SCHEME } from "../mesh/colour-scheme.js";
 import { enuFrameAt } from "../mesh/enu.js";
 import {
   buildGroundTint,
+  GROUND_CLASS_NAMES,
   GROUND_TINT_PALETTE_LENGTH,
   type GroundTint,
 } from "../mesh/ground-tint.js";
@@ -66,6 +67,39 @@ describe("groundTintTexture", () => {
     ).image.data as Uint8Array;
     expect([...data.subarray(0, 3)]).toEqual([0x6b, 0x72, 0x80]);
     expect(() => groundTintTexture(tint({ width: 3 }))).toThrow(RangeError);
+  });
+});
+
+describe("the water's mark", () => {
+  const water = GROUND_CLASS_NAMES.indexOf("water") + 1;
+
+  // WHY: a page that fades the painted classes into a satellite picture
+  // keeps its rivers and lakes, so the shader must know water from land.
+  it("marks water in the texture's alpha, 0 as in the globe's imagery", () => {
+    const palette = Array.from({ length: water + 1 }, () => 0x123456);
+    const data = groundTintTexture(
+      tint({ classes: Uint8Array.from([water, 1, 0, water]), palette }),
+    ).image.data as Uint8Array;
+    expect([3, 7, 11, 15].map((i) => data[i])).toEqual([0, 255, 255, 0]);
+  });
+
+  // WHY: a tint with looks draws from the class raster, so it needs the same
+  // mark by the class's number, or a light mix would lose the water.
+  it("gives a later patch the paint and the land in both modes", () => {
+    const byClass = `groundClassAt(texel) == ${String(water)} ? 0.0 : 1.0`;
+    for (const [over, marked] of [
+      [{}, false],
+      [{ lookPalettes: [[0x6b7280, 0xff0000, 0xff00]] }, true],
+    ] as const) {
+      const material = new THREE.MeshStandardMaterial();
+      applyGroundTint(material, tint(over));
+      const s = shader();
+      material.onBeforeCompile(s, {} as THREE.WebGLRenderer);
+      expect(s.fragmentShader).toContain("#define GROUND_TINT\n");
+      expect(s.fragmentShader).toContain("vec3 groundPaint = ");
+      expect(s.fragmentShader).toContain("float groundLand = ");
+      expect(s.fragmentShader.includes(byClass)).toBe(marked);
+    }
   });
 });
 

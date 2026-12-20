@@ -195,8 +195,8 @@ Read-only link keys, read once at boot and never written back:
   ground ends at 2.4 km and the next load tries again.
 - `farland=on` draws the land on out to 20 km around the city, so hills stand
   behind it instead of white haze: coarse land in the ground's colour, sea in the
-  water's, without forests, roads or houses. It loads after the city (mostly 2
-  to 6 height tiles, about 0.5 MB, more in the far north); not in AR, not with
+  water's, without forests, roads or houses. It loads after the city (a few
+  height tiles, about 0.5 MB, more in the far north); not in AR, not with
   the browser's data saver on, and not while the globe is shown or with
   `ground=cpu-ramp` or `ground=none`. If one height is missing, the view stays
   as without the key. When the ground moves on with the user, the far land is
@@ -209,6 +209,16 @@ Read-only link keys, read once at boot and never written back:
   distance. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
   `failed` as the last stage of its `world` section, or no such section.
+  City and globe share one ground colour: the city's green near the ground,
+  the satellite picture from 15 km on. The painted land fades on that way, the
+  water and the streets stay. With `world` a link's `cdist` goes to 100 km
+  (with `clat` and `clng`, which it needs, as in
+  `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
+  the camera moves there once the globe stands, unless the user moved it
+  before or a `zoomrun` drives it.
+- `worldlight=1|2|3` (with `world`) picks how bright city and globe are between
+  15 and 30 km: 1 (the default) as they are, 2 and 3 brighter. Under 8 km and
+  from 60 km on all three are the same.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
   camera out to the whole Earth and back, hands off; with `perf=1` the log
   dates the distances it passed. A drag stops it.
@@ -236,6 +246,8 @@ Read-only link keys, read once at boot and never written back:
     its repaint, and the squares if it was the last. The old city stays on
     screen until each cell's new part replaces it, which a move, better heights
     and another colour scheme need for every cell.
+    If a rebuild fails, the cell keeps its last drawing until a retry
+    replaces it or the cell leaves the view. A refresh retries failed builds.
   - Beside the seven cells the city keeps up to six cells visited before, the
     nearest ones, also with `ring=off`.
   - A building cut by the edge of a cell's data can differ there: a plain outline

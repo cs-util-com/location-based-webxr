@@ -22,6 +22,7 @@ import {
   type GlobeSeaUniforms,
 } from "./globe-sea.js";
 import { smoothstep } from "./globe-ease.js";
+import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import { SKY_FILL, SKY_LEVEL_GLSL } from "./sky-level.js";
 import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
@@ -69,7 +70,7 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v14";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v15";
 
 /** The one uniforms object every tile's shader reads. */
 export interface GlobeSurfaceUniforms
@@ -152,6 +153,21 @@ export interface GlobeSurfaceUniforms
   readonly uCloudShadow: { value: number };
   /** The cloud shell's height above the ground (m), for the shadow's offset. */
   readonly uCloudShellM: { value: number };
+  /**
+   * The ground around a city that an app draws into the hole of the globe
+   * (`ground-base-colour.ts` in the framework): 0 is off, the look before. The city's neutral
+   * (linear), the direction of its centre (ECEF, the geodetic normal), the
+   * mix from the neutral to the imagery, and how much darker the city's light
+   * shows a colour: the neutral is divided by it, so both sides look alike.
+   * The land returns to its own picture between the two distances of `uGroundReturn`,
+   * metres along the ground. The water keeps its own colour.
+   */
+  readonly uGroundOn: { value: number };
+  readonly uGroundNear: { value: THREE.Vector3 };
+  readonly uGroundAt: { value: THREE.Vector3 };
+  readonly uGroundMix: { value: number };
+  readonly uGroundGain: { value: number };
+  readonly uGroundReturn: { value: THREE.Vector2 };
 }
 
 /**
@@ -205,6 +221,12 @@ export function createGlobeSurfaceUniforms(textures: {
     uDayReady: { value: 0 },
     uCloudShadow: { value: 0 },
     uCloudShellM: { value: 0 },
+    uGroundOn: { value: 0 },
+    uGroundNear: { value: new THREE.Vector3() },
+    uGroundAt: { value: new THREE.Vector3(1, 0, 0) },
+    uGroundMix: { value: 1 },
+    uGroundGain: { value: 1 },
+    uGroundReturn: { value: new THREE.Vector2(0, 1) },
   };
 }
 
@@ -312,6 +334,13 @@ uniform sampler2D uDayEast;
 uniform float uDayReady;
 uniform float uCloudShadow;
 uniform float uCloudShellM;
+uniform float uGroundOn;
+uniform vec3 uGroundNear;
+uniform vec3 uGroundAt;
+uniform float uGroundMix;
+uniform float uGroundGain;
+uniform vec2 uGroundReturn;
+${GROUND_BASE_GLSL}
 ${GLOBE_CLOUD_FILTER_GLSL}
 ${GLOBE_CLOUD_LOOK_GLSL}
 const vec3 GLOBE_WARM_LIGHTS = vec3( 1.4, 0.95, 0.5 );
@@ -355,6 +384,13 @@ globeCloud = globeCloudHazeCut( globeCloud );
 `;
 
 /**
+ * The share of the sky light's floor left beside a city, whose own light has
+ * none. At a sun of 15 degrees the whole floor leaves the land brighter than
+ * the city from 8 km up, and no floor leaves it darker from 30 km up.
+ */
+const GROUND_FLOOR = 0.7;
+
+/**
  * After the overlay's colour is in diffuseColor: the water from the tile's
  * alpha (the imagery tiles carry the water mask there, 1 on land and 0 on
  * water, so the glint follows the imagery's own coastline at the imagery's
@@ -367,7 +403,8 @@ globeCloud = globeCloudHazeCut( globeCloud );
  * `uCloudShellM` above: the point moved toward the sun by h / (R
  * sin(elevation)) radians, the elevation floored at 0.05 so a low sun
  * reaches no further than 20 h. By day only, after the paint, before the
- * grade.
+ * grade. The ground around a city (`uGroundOn`) comes first of all: it stands
+ * for the imagery there.
  */
 const FRAGMENT_SAMPLES = /* glsl */ `
 float globeWater = 1.0 - diffuseColor.a;
@@ -383,6 +420,15 @@ vec4 globeDay = globeU < 0.5
 diffuseColor.rgb = mix( diffuseColor.rgb, globeDay.rgb, uDayReady );
 globeWater = mix( globeWater, 1.0 - globeDay.a, uDayReady );
 #endif
+float groundSheen = 1.0;
+float groundFloor = 1.0;
+if ( uGroundOn > 0.0 ) {
+  float groundAway = smoothstep( uGroundReturn.x, uGroundReturn.y, length( globeN - uGroundAt ) * 6371000.0 );
+  vec3 groundBase = groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain;
+  diffuseColor.rgb = mix( groundBase, diffuseColor.rgb, groundAway );
+  groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );
+  groundFloor = mix( ${GROUND_FLOOR.toFixed(1)}, 1.0, groundAway );
+}
 vec3 globeNight = textureGrad( uNight, globeUv, globeDx, globeDy ).rgb;
 diffuseColor.rgb += GLOBE_SEA_BLUE * ( uSeaBlue * globeWater );
 diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 1.0 ), globeCloudShade, uCloudRelief ) * globeCloudSun, globeCloud * uCloudOpacity * uCloudInSurface );
@@ -441,8 +487,16 @@ float globeSkyShare = uSkyShare * uCarrierShare;
 float globeSkyShare = uSkyShare;
 #endif
 reflectedLight.directDiffuse *= 1.0 - globeSkyShare;
-reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
+reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
 #endif`;
+
+/**
+ * The land around a city has the city's light on its colour (its base is
+ * divided by the gain), so its sheen, three's specular on a matte ground, is
+ * divided too. Water keeps its glint.
+ */
+const FRAGMENT_GROUND_SHEEN = /* glsl */ `
+reflectedLight.directSpecular *= groundSheen;`;
 
 /**
  * `code` inserted right after `anchor` in a shader source. Throws, naming
@@ -496,7 +550,11 @@ export function patchGlobeSurfaceShader(
   fs = afterChunk(fs, "#include <alphamap_fragment>", FRAGMENT_SAMPLES);
   fs = afterChunk(fs, "#include <roughnessmap_fragment>", FRAGMENT_GLINT);
   fs = afterChunk(fs, "#include <emissivemap_fragment>", FRAGMENT_NIGHT);
-  fs = afterChunk(fs, "#include <lights_fragment_end>", FRAGMENT_SKY_FILL);
+  fs = afterChunk(
+    fs,
+    "#include <lights_fragment_end>",
+    FRAGMENT_GROUND_SHEEN + FRAGMENT_SKY_FILL,
+  );
   if (sea) {
     fs = beforeChunk(fs, "#include <opaque_fragment>", GLOBE_SEA_FRAGMENT_GLSL);
   }

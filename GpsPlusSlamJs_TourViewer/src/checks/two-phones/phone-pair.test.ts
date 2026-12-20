@@ -151,7 +151,10 @@ describe("connecting", () => {
       link: { state: "failed" },
       firstBackMs: null,
     });
-    expect(a.state().status.text).not.toContain("is open, but");
+    expect(a.state().status).toEqual({
+      text: "The link was lost.",
+      state: "error",
+    });
   });
 
   it("ends the try when the link fails, and can start over", async () => {

@@ -15,6 +15,8 @@ one instance.
   - `setWanted(on)` - the "land-use colours" layer switch (`tint`).
   - `setAppearance(plain | slope | ramp)` - the ramp hides the tint.
   - `setGroundColour(0xrrggbb)` - the scheme's ground; `RangeError` otherwise.
+  - `neutral()` - the ground's colour without any land use, packed sRGB: the
+    applied tint's own neutral, or the last `setGroundColour`.
   - `showing()` - whether the tint is drawn now.
   - `dispose()` - frees the tint, leaves the ground colour.
 
@@ -45,7 +47,7 @@ control.setAppearance("ramp"); // hidden
   the ramp, shown under the painted ground,
   the first build with the switch off, replacement frees the old
   texture and patches once, the same tint is a no-op, the ground colour in
-  both states, bad colours, dispose.
+  both states, bad colours, dispose, the neutral with and without a tint.
 - `land-use-tint.property.test.ts` - any sequence of the four inputs keeps
   both invariants above.
 

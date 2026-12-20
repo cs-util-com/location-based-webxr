@@ -82,7 +82,7 @@ export function createFarLandCycle(options: {
         { signal },
       );
     } catch (error) {
-      // The view without it is today's; nothing is owed to the user.
+      // Keep the view without it; nothing is owed to the user.
       if (!signal.aborted) warn("the far land did not load", error);
     }
     if (signal.aborted || ground !== asked) return;

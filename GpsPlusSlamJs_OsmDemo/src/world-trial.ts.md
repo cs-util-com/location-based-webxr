@@ -10,14 +10,16 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 ## Public API
 
 - `createWorldTrial(options): WorldTrial`: `mode`, `runSeconds`, the view's
-  `parts`, `requestFrame`, the globe's options and `loadGlobe`, which fetches
-  the globe's code.
+  `parts`, `requestFrame`, the globe's options, the link's camera distance
+  (`standAtM`) and `loadGlobe`, which fetches the globe's code.
 - `WorldDrawer`: what `BuildingView` calls: `driveCamera(atMs)` before the
   controls' update, `draw(atMs)` (false: the view draws its own frame),
   `wantsFrame()`, `tookCamera()`, `perfSection()`, `release()`.
-- `WorldTrial` adds `start()` (the first load is done) and `whenDrawn(run)`
+- `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)`
   (once the globe is drawn, or has failed; the orbit waits for it with
-  `world=on`).
+  `world=on` and with a far link, whose address is written then) and `linkDistanceM()` (the link's distance while the camera is
+  still to go there, which the page keeps in the address; undefined after a
+  failure).
 - `WORLD_TRIAL`: the waiting distance, the load's shortest and longest time,
   the run's turning point and hold.
 
@@ -32,6 +34,13 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   and the controls stop at 6 km.
 - Back under 1500 m (`zoom`) the city draws alone; the globe stays in memory,
   gets no updates and returns without a load.
+- **The link's distance** is applied once more after the globe's first frame,
+  since the controls hold the camera at 6 km until then: not if the user moved
+  the camera, a run drives it, or the view was released before. Only then are
+  the callbacks of `whenDrawn` called, so an `orbit` circles at that distance.
+- The ground's base colour ([`ground-base.ts`](./ground-base.ts.md)) follows the
+  camera from here, before the globe stands too, so the switch to the globe
+  changes no colour of the city. A failure and `release()` take it back.
 - `release()` frees the globe; a load under way is then dropped.
   `BuildingView.suspend()` (AR) and `dispose()` call it. A run under way ends
   there as `stopped`, as no frames follow. From there the controls let the
@@ -61,10 +70,11 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 const world = view.setWorld((parts, requestFrame) =>
   createWorldTrial({
     mode: "zoom",
-    runSeconds: 60,
+    runSeconds: undefined,
+    standAtM: 30_000,
     parts,
     requestFrame,
-    globe: { anchor, sunMs, coarsePointer },
+    globe: { anchor, sunMs, coarsePointer, light: 1 },
     loadGlobe: async () => (await import("./world-globe.js")).createWorldGlobe,
   }),
 );
@@ -79,7 +89,8 @@ world.start(); // once the first load is done
   the dropped load and the run it ends; a failed load, one that hangs, a
   throwing frame and the way back over the city; the run's hold,
   its turning point and its end at the view it began with, with slow frames
-  too, and a gesture that ends it.
+  too, and a gesture that ends it; the link's distance after the first frame,
+  and not after a gesture; the ground's colours on the way and their return.
 - `playwright-tests/scene-frame.spec.js`, "one world to the whole Earth": no
   globe request without the switch or before the zoom-out; the city without this
   file, refused or hanging; the whole way out and back in a browser.

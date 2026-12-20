@@ -26,6 +26,8 @@ union, and two runtime guards. No behaviour.
 - `CityUpdate` - what a reply changes: at most one `part` or one `failed`
   build, the `cells` of the city in order, how many are still `owed`, and the
   `ground` paint and the border `squares` when their key changed.
+  - `failedCells` lists all cells still in view excluded from that order by
+    build failures. It is omitted when empty. Only `failed` reports a new error.
 - `RegionSlabs` - a pass's slabs with their placement; every pass sends them
   and the below-surface outlines, which belong to no part.
 - `UpdateResult`, `TerrainResult` - the two compound replies.

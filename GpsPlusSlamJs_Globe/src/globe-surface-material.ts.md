@@ -26,7 +26,7 @@
     since the drift uniform joined the program, `-v6` since the sky fill,
     `-v8` since the fill follows the band, `-v10` since the glint's cloud
     mask fades with the flat layer, `-v11` since a tile without its imagery
-    shows the first look, `-v14` since the far clouds' look). A page with a relief compiles
+    shows the first look, `-v14` since the far clouds' look, `-v15` since the ground around a city). A page with a relief compiles
     the band (`band: true`) under its own key, the same with `-band`, and
     a globe that fills the relief's gaps through the stencil (`band: true,
 fill: true`) under `-band-fill`.
@@ -48,8 +48,13 @@ fill: true`) under `-band-fill`.
     `uCloudShellM` (the shell's height, for the shadow's offset), and
     `uDayWest`, `uDayEast` and `uDayReady` (a tile without its imagery, the
     first look's sphere, shows the imagery's level 0 by longitude, its water
-    from the images' alpha, once ready), and `uCloudFlat` (the flat layer's
-    share by altitude, 1 the look before; the glint's cloud mask is
+    from the images' alpha, once ready), the ground around a city an app draws into the globe's hole (`uGroundOn` 0
+    off, the look before; `uGroundNear` its neutral, `uGroundAt` its centre's
+    direction, `uGroundMix` the way to the imagery, `uGroundGain` the city's
+    darker light, taken out again from the colour and from the land's matte
+    sheen; the sky light's floor is lowered there to 0.7, the city's light has none; `uGroundReturn` the two distances between
+    which the land returns to the imagery; `ground-base-colour.ts` in the framework), and
+    `uCloudFlat` (the flat layer's share by altitude, 1 the look before; the glint's cloud mask is
     `globeCloud x
 uCloudFlat`, so faded clouds leave no cloud-shaped dull water).
   - `GLOBE_CLOUD_GLSL` and `GLOBE_TWILIGHT_GLSL`: the cloud sample and
@@ -172,6 +177,8 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
   uniforms shared; the drift offset in the cloud sample only; the sky fill
   from the shared `SKY_LEVEL_GLSL`, after the lights, under the sun light's
   guard;
+  the ground around a city (off by default,
+  behind one switch, right after the imagery);
   `cloudLonOffsetRad` exact modulo a turn at today's epoch (a property); `textureGrad` for all three samples; a missing or
   doubled anchor refused by name; one program key; no texture on the
   material but `map`. The browser: the lab smoke's day, night, glint and

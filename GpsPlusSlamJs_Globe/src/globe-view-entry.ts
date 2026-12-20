@@ -33,6 +33,12 @@ export { creditsFor } from "./globe-credits.js";
 // The whole-Earth imagery, for a relief that draws the globe's own ground
 // under the camera (one overlay per carrier: each keeps its own textures).
 export { createGlobeImagery } from "./globe-surface.js";
+// The piece of that imagery under a city's ground, for the city's own page.
+export {
+  createGroundCutFollower,
+  type GroundCut,
+  type GroundCutFollower,
+} from "./globe-ground-cut.js";
 export { GIBS_ACKNOWLEDGEMENT } from "./globe-sources.js";
 // The air (the blue sky below the hand-over, the haze, the halo): the view
 // core draws only the sun disc, the stars and navy space.

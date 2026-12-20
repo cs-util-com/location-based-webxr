@@ -310,6 +310,29 @@ describe("a cell that cannot be built", () => {
     };
   }
 
+  // WHY: the page can miss the failure itself. Later replies still have
+  // to distinguish that cell from one the user has left.
+  it("keeps the previous part even when the failure reply was dropped", () => {
+    const city = smallCity();
+    const { world, breakOn } = brittle(city);
+    world.startUpdate();
+    const previous = world.finishUpdate(fileOf(own, city)).part!;
+    breakOn(city[0]);
+    world.raiseGround(1);
+    world.startUpdate();
+    expect(world.finishUpdate(undefined, { dropped: true }).failed?.cell).toBe(
+      own,
+    );
+    breakOn(undefined);
+    expect(world.next()?.owed).toBe(0);
+    expect(world.held().cells).toEqual([]);
+    expect(world.held().parts[0]).toBe(previous);
+    world.startUpdate();
+    const replacement = world.finishUpdate().part!;
+    expect(replacement.cell).toBe(own);
+    expect(world.held().parts).toEqual([replacement]);
+  });
+
   it("leaves it out, builds the others, and does not try it again", () => {
     // WHY: one cell with a broken feature must cost its own ground and not
     // the city, nor the worker's time at every arrival.

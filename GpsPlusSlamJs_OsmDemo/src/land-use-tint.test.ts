@@ -85,6 +85,22 @@ describe("landUseTint with looks", () => {
   });
 });
 
+describe("the ground without land use", () => {
+  // WHY: a base colour drawn around the tint must be the colour the tint
+  // itself fades to, or its edge shows as a line: the tint's own neutral when
+  // it is fixed, the current ground when it is in looks or not there.
+  it("is the tint's neutral, or the scheme's ground", () => {
+    const control = landUseTint(groundMaterial());
+    expect(control.neutral()).toBe(GROUND_COLOUR);
+    control.setGroundColour(0x405060);
+    expect(control.neutral()).toBe(0x405060);
+    control.setTint(tintOf(0x112233));
+    expect(control.neutral()).toBe(0x112233);
+    control.setTint(lookedTint());
+    expect(control.neutral()).toBe(0x405060);
+  });
+});
+
 describe("landUseTint", () => {
   it("applies a build's tint, white material, shown by default", () => {
     // WHY: the default look (owner Q6) is the tint on in the plain and slope
