@@ -44,7 +44,10 @@ the globe is wanted.
   0.8 to 3 s (a PC, an integrated GPU) in the middle of the zoom-out.
 - **The air**: the demo's skies are hidden and its fog is out of reach while
   the globe draws, so there is one sky. Its materials take the globe's haze, whole
-  at every distance ([`world-haze.ts`](./world-haze.ts.md)).
+  at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's own
+  ground carries the same haze from its first visible frame on
+  (`mountedAir.hazeFill`), so the city's square does not stand out while the
+  relief is still loading, or when a relief tile fails.
 - **One ground colour.** The satellite picture under the city's square is cut
   out of the globe's tiles and given to the city's ground, and the globe's land
   takes the city's base colour around it, returning to its own picture between

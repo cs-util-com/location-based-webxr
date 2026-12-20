@@ -1,7 +1,8 @@
-# globe-haze.ts - the haze over the relief
+# globe-haze.ts - the haze over the ground
 
-- Purpose: the haze over the relief below the hand-over edge: the framework's sky-matched aerial perspective (`AtmosphereHaze`)
-  on the relief's tiles, its strength following the ground sky's weight
+- Purpose: the haze over the ground below the hand-over edge: the framework's
+  sky-matched aerial perspective (`AtmosphereHaze`) on the tiles it is handed
+  (the relief's, and the globe's own where an app asks for it), its strength following the ground sky's weight
   (`globe-ground-sky.ts`). Moved out of the globe lab
   (`labs/globe/globe-haze.js`) as a pure refactor; the framework module is
   imported by its bare subpath
@@ -17,10 +18,13 @@
       it after every other `load-model` listener that changes the
       material: the relief's own lit material and the stencil writer).
     - `sync(atmosphere)`: copies the ground sky's sun, scale and sky view
-      in (`AtmosphereHaze.sync`); call after each of its reads.
+      in (`AtmosphereHaze.sync`); call each frame from its first read on.
     - `setWeight(weight, scale)`: the haze's density scale, `weight x
 scale` (0 above the edge); a no-op when unchanged; RangeError as the
       framework's for a negative or non-finite product.
+    - `setGround({ up, heightM, radiusM })`: the round ground under the
+      camera, each frame; no pixel takes more haze than the way to it
+      (`AtmosphereHaze.setGround`). Never called, the mesh's own distance.
     - `state()`: `{ synced, density, patched }`.
     - `dispose()`: releases the framework haze and takes its own fog away
       (by identity: a fog the page set since stays).
@@ -35,8 +39,10 @@ scale` (0 above the edge); a no-op when unchanged; RangeError as the
     alone.
   - **0 above the edge**: the density scale is the weight times the scale,
     so the look above the edge is exactly as before.
-  - **The relief's tiles only.** The globe's own tiles draw below the band
-    only as the stencil fill, where the relief left a pixel.
+  - **Only the tile sets it is handed.** The globe's own tiles draw below the
+    band as the stencil fill, where the relief left a pixel: all of them
+    until the relief's view is in. An app with a hazed scene of its own there
+    hands them too (`hazeFill`, `globe-view-air.ts`).
   - **The haze's own rule:** it is applied last, after the relief's hooks
     and the stencil writer; its patch chains the hooks before it and
     extends the program key.
@@ -48,7 +54,7 @@ scale` (0 above the edge); a no-op when unchanged; RangeError as the
   const haze = createGlobeHaze(scene, { visibilityKm: 60 });
   haze.patch(terrain.tiles); // after the stencil writer's listener
   // each frame
-  if (stage === "read") haze.sync(groundSky.atmosphere);
+  if (firstReadDone) haze.sync(groundSky.atmosphere);
   haze.setWeight(weight, params.hazeScale);
   ```
 

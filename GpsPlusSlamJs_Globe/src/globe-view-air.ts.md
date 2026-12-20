@@ -29,9 +29,14 @@
       exposure and the shell's thickness.
     - `afterScene()`: call from the view's `afterScene` seam. The space
       pass over the Earth and the sky, after the clouds' drawing.
-    - `haze(tiles)`: the clouds' shadow patch first, then hazes every model `tiles` loads from now on; call it
-      for each relief the app draws, before it loads and after the
-      relief's own load hooks.
+    - `haze(tiles)`: the clouds' shadow patch first, then hazes every model
+      `tiles` loads from now on; call it for each relief the app draws,
+      before it loads and after the relief's own load hooks.
+    - `hazeFill(tiles)`: the haze alone, for the globe's own tiles, where an
+      app draws a hazed scene of its own on the globe. They are the ground
+      until the relief's whole view is in, and stay it where a tile of it
+      fails; without it the hazed scene stands in them as a dark square.
+      Call it after the stencil fill's listener (`mountGlobeRelief`).
     - `setClouds(on)`: the heavy clouds' switch (nothing without them).
     - `cloudShell()`: the clouds' `shell()`, or null without the clouds.
     - `state()`: `{ weight, observerKm, groundSky, clouds }` (`clouds`:
@@ -66,6 +71,10 @@
   - Nothing is drawn before the first `step` (there is no hand-over yet;
     `globe-air.ts` refuses `finish` before it) and nothing after
     `dispose`.
+  - **The haze ends at the ellipsoid**: each `step` hands the haze the
+    ground under the camera (`GlobeHaze.setGround`). The globe's first tiles
+    are so coarse that they lie tens of km under the ground they stand for,
+    and by their own distance they showed as thick blue air.
   - The globe's sun intensity is written every `step` (the eased
     exposure): an app must not set it itself while the air is mounted.
 - Examples:
@@ -87,7 +96,8 @@
 - Tests: `globe-view-air.test.ts` over recording fakes (the ground sky
   drawn with the view's camera; the hand-over's edges, the framed flag and
   the eased sun; the space pass's shares at full and no weight, no scene
-  depth; the look by pointer; the haze's tiles and sync; dispose once and
+  depth; the look by pointer; the haze's tiles and sync, the globe's own tiles
+  hazed alone, the ground under the camera each frame; dispose once and
   nothing after; nothing before the first step; the clouds stepped,
   drawn and patched in the lab's order, their switch and state; the
   flat share of 1 without clouds). The drawing itself is

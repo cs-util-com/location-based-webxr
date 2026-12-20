@@ -16,8 +16,8 @@ spacePass, groundSky, haze })` returns `GlobeAir`:
       globe group's matrix, then either the ground sky's `update` (when
       `groundSky` is 1 and `sky` is not 0; its width never wider than the
       edge) or the space view's values (`{ weight: 0, exposure:
-sunIntensity }`); then the haze's `sync` after a ground-sky frame
-      whose stage was `read`, and the haze's `setWeight(weight,
+sunIntensity }`); then the haze's `sync` from the ground sky's first
+      `read` stage on, and the haze's `setWeight(weight,
 hazeScale)`. RangeError for a camera that is not finite.
     - `finish(params)`, after the cloud volumes' updates: the sun's
       intensity becomes the eased exposure times the ground sky's
@@ -51,9 +51,11 @@ hazeScale)`. RangeError for a camera that is not finite.
     caller of this factory might) throws an Error and touches neither the
     sun nor the shell: a silent fallback would hide the misordering, and
     the NaN exposure would draw the scene black.
-  - The ground sky's `state()` is read every frame (its stage decides the
-    haze's sync); the haze is synced only after a `read` stage, which
-    implies the framework sky exists.
+  - **The haze follows the ground sky every frame from its first `read`
+    stage on.** Before that read the sky's tables are empty. After it the sky
+    draws with its new observer at once, while its next `read` comes frames
+    later: synced at the reads only, a camera that jumped outward kept the
+    thick air of its low place for those frames.
   - The shell's look is a shader setting: it is set only when the
     thickness changes, and nothing else sets it: the live look
     (`setLook`) leaves it out. Before that, the lab's live controls set
@@ -78,8 +80,8 @@ hazeScale)`. RangeError for a camera that is not finite.
   ```
 
 - Tests: `globe-air.test.ts` (the ground sky's inputs and the narrowed
-  width; the ground sky left alone when off; the haze's sync only after a
-  read and its weight; the sun's intensity set in `finish`, a `finish` before any
+  width; the ground sky left alone when off; the haze's sync every
+  frame from the first read on and its weight; the sun's intensity set in `finish`, a `finish` before any
   `step` refused; the shell's
   thickness by the ramp, only on change, the ground's below the ellipsoid;
   the live look leaving the thickness to the ramp; the space pass's

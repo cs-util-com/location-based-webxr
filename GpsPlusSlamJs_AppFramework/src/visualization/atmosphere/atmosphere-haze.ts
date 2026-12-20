@@ -98,6 +98,23 @@ export function hazeBoundaryFade(
   return smoothstep(near, far, depth);
 }
 
+/**
+ * How far a ray from `heightM` above a sphere of `radiusM` runs until it
+ * meets the sphere; Infinity for one that passes over it. `down` is the part
+ * of the unit ray that points down, -1 to 1. Written as a quotient: the
+ * difference of two Earth radii has no digits left in 32 bits.
+ */
+export function hazeGroundDistance(
+  down: number,
+  heightM: number,
+  radiusM: number
+): number {
+  const b = (radiusM + heightM) * down;
+  const c = heightM * (2 * radiusM + heightM);
+  const disc = b * b - c;
+  return down > 0 && disc >= 0 ? c / (b + Math.sqrt(disc)) : Infinity;
+}
+
 const VERTEX_PARS = /* glsl */ `#include <fog_pars_vertex>
 #ifdef USE_FOG
 varying vec3 vAtmViewPosition;
@@ -122,6 +139,8 @@ uniform float atmHazeVeilOn;
 uniform vec3 atmHazeSkyBalance;
 uniform vec4 atmHazeRim;
 uniform float atmHazeRimOn;
+uniform vec4 atmHazeGround;
+uniform float atmHazeGroundRadius;
 ${ATMOSPHERE_COMMON_GLSL}
 #endif`;
 
@@ -156,7 +175,17 @@ if (atmHazeMode > 0.5) {
     atmBoundary = max(atmBoundary, atmHazeRimOn * smoothstep(atmHazeRim.z, atmHazeRim.w,
       length(atmWorld.xz - atmHazeRim.xy)));
   }
-  vec3 atmHazeKeep = exp(-atmHazeExtinction * length(vAtmViewPosition)) * (1.0 - atmBoundary);
+  // The ground below (setGround): the way through the air ends at it, also
+  // where a coarse mesh stands in for it a long way underneath.
+  float atmHazeWay = length(vAtmViewPosition);
+  if (atmHazeGround.w > 0.0) {
+    float atmDown = -dot(atmViewDir, atmHazeGround.xyz);
+    float atmB = (atmHazeGroundRadius + atmHazeGround.w) * atmDown;
+    float atmC = atmHazeGround.w * (2.0 * atmHazeGroundRadius + atmHazeGround.w);
+    float atmDisc = atmB * atmB - atmC;
+    if (atmDown > 0.0 && atmDisc >= 0.0) atmHazeWay = min(atmHazeWay, atmC / (atmB + sqrt(atmDisc)));
+  }
+  vec3 atmHazeKeep = exp(-atmHazeExtinction * atmHazeWay) * (1.0 - atmBoundary);
   gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep + atmHazeSky * (1.0 - atmHazeKeep);
 }
 #endif
@@ -202,6 +231,18 @@ export interface HazeUniforms {
   atmHazeRim: THREE.IUniform<THREE.Vector4>;
   /** 1 while a rim is set, else 0. */
   atmHazeRimOn: THREE.IUniform<number>;
+  /** The ground below: its up at the camera (world), and the height (m). */
+  atmHazeGround: THREE.IUniform<THREE.Vector4>;
+  atmHazeGroundRadius: THREE.IUniform<number>;
+}
+
+/** A round ground under the camera (`AtmosphereHaze.setGround`). */
+export interface HazeGround {
+  /** Up at the camera, a unit vector in the world's axes. */
+  readonly up: { readonly x: number; readonly y: number; readonly z: number };
+  /** The camera's height above it, metres; at 0 and below nothing is cut. */
+  readonly heightM: number;
+  readonly radiusM: number;
 }
 
 /** The edge of a world that ends (`AtmosphereHaze.setRim`). */
@@ -313,6 +354,8 @@ export class AtmosphereHaze {
       // Rising edges even while off (setRim keeps them rising).
       atmHazeRim: { value: new THREE.Vector4(0, 0, 0, 1) },
       atmHazeRimOn: { value: 0 },
+      atmHazeGround: { value: new THREE.Vector4(0, 1, 0, 0) },
+      atmHazeGroundRadius: { value: EARTH_ATMOSPHERE.groundRadiusKm * 1000 },
     };
     this.updateExtinction();
   }
@@ -482,6 +525,32 @@ export class AtmosphereHaze {
   /** The rim set by {@link setRim}, or `null` (none). */
   get rim(): HazeRim | null {
     return this.rimState;
+  }
+
+  /**
+   * The round ground under the camera: no pixel takes more haze than the way
+   * to it. A globe's first tiles are so coarse that they lie tens of km under
+   * the ground they stand for, and by their own distance they would show as
+   * thick blue air. What stands above the ground keeps its own distance.
+   * `null`, the default, takes it off. A sync keeps it.
+   *
+   * @throws RangeError for an `up` or height that is not finite, or a radius
+   *   that is not finite and above 0 (nothing changes).
+   */
+  setGround(ground: HazeGround | null): void {
+    if (ground === null) {
+      this.uniforms.atmHazeGround.value.w = 0;
+      return;
+    }
+    const { up, heightM, radiusM } = ground;
+    const finite = [up.x, up.y, up.z, heightM, radiusM].every(Number.isFinite);
+    if (!finite || radiusM <= 0) {
+      throw new RangeError(
+        `the haze's ground must be finite with a radius above 0, got up ${up.x}, ${up.y}, ${up.z}, height ${heightM}, radius ${radiusM}`
+      );
+    }
+    this.uniforms.atmHazeGround.value.set(up.x, up.y, up.z, heightM);
+    this.uniforms.atmHazeGroundRadius.value = radiusM;
   }
 
   /** Scale the physical extinction (a demo's taste knob). */

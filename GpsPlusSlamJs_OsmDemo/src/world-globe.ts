@@ -394,6 +394,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       mountedAir.dispose();
     });
     mountedAir.haze(terrain.tiles);
+    // The city takes the haze whole from its first frame on the globe, and
+    // the globe's own tiles are the ground around it until the relief is in.
+    mountedAir.hazeFill(globe.tiles);
 
     // After every listener that gives a tile its material.
     const hole = createHole();

@@ -60,12 +60,19 @@ of three's fog chunks.
     default) switches it off. The centre must be finite and
     `0 <= innerM < outerM` finite (`RangeError`, nothing changed). The fade
     is the larger of the depth fade and the rim fade, so it only adds haze.
+  - `setGround({ up, heightM, radiusM } | null)`: the round ground under the
+    camera (up in world axes, metres). No pixel then takes more haze than the
+    way to it: a globe's first, coarse tiles lie tens of km under the ground
+    they stand for, and by their own distance they would show as thick blue
+    air. `null` (the default) and a height of 0 or less take it off. Finite,
+    with a radius above 0 (`RangeError`, nothing changed). Survives `sync`.
   - `uniforms` (the haze's own shared objects), `dispose()`.
 - `HazeAnchorError` — thrown at compile time when three's shader lacks an
   anchor the patch hooks.
 - Pure twins of the GLSL: `hazeExtinctionPerMetre(visibilityKm,
 observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
-  `hazeBoundaryFade(depth, near, far)`.
+  `hazeBoundaryFade(depth, near, far)`,
+  `hazeGroundDistance(down, heightM, radiusM)` (Infinity past the horizon).
 
 ## Invariants & assumptions
 
@@ -114,6 +121,10 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   branched on `atmHazeRimOn`, never weighted by it: GLSL ES leaves
   `smoothstep` undefined for edges that do not rise, and a NaN would pass a
   weight of 0. The uniform's default edges (0, 1) rise anyway.
+- THE GROUND IS OFF BY DEFAULT and only ever shortens the way (`min`), so
+  what stands above it keeps its own distance. The root is written as a
+  quotient (`c / (b + sqrt(b² - c))`): as a difference of two Earth radii it
+  has no digits left in 32 bits.
 
 ## Examples
 
@@ -139,7 +150,8 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   default, kept through a sync, mixed in after the sky lookup, bad colours
   refused), the sky balance (neutral by default, applied to the sky lookup
   before the veil, kept through a sync and shared with patched materials,
-  bad gains refused).
+  bad gains refused), the ground (its distance along a ray, off by default,
+  only shortening the way, kept through a sync, bad values refused).
 - Pixels: the look-dev smoke asserts the haze changes the distant ridges
   several times more than the near city; that every changed ridge pixel
   moved TOWARD the sky just above it (direction, not only magnitude); and
