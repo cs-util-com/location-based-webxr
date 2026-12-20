@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { phoneAir } from "../../test-support/phone-air";
-import { pageMemory } from "../../test-support/two-phones-results";
+import { pageMemory, roundOf } from "../../test-support/two-phones-results";
+import { saveResults } from "./check-results";
 import {
   startTwoPhonesCheck,
   type TwoPhonesCheckDeps,
@@ -138,6 +139,54 @@ describe("the two phones check", () => {
     });
     expect(byId("stop").hidden).toBe(true);
     expect(text("result")).toContain("is gone now");
+  });
+
+  // Why this test matters: a tick says "you need not do this again". A count
+  // that was stopped and a screen that was hidden for a second are not done.
+  it("ticks the count and the lock only when they measured something", () => {
+    const storage = pageMemory();
+    const numbers = {
+      sent: 5,
+      answered: 5,
+      lost: 0,
+      lostPercent: 0,
+      roundTripMs: null,
+      longestSilenceMs: 200,
+      received: 5,
+      missed: 0,
+    };
+    const at = "2026-12-19T12:00:00.000Z";
+    const ticksWith = (endedEarly: boolean, hiddenMs: number): string[] => {
+      const round = {
+        ...roundOf({ opened: true }),
+        counts: [
+          {
+            at,
+            plannedMs: 30_000,
+            startedHere: true,
+            hidden: false,
+            endedEarly,
+            numbers,
+          },
+        ],
+        locks: [
+          {
+            at,
+            plannedMs: 10_000,
+            hiddenMs,
+            backAfterMs: 5,
+            stateAfter: "open" as const,
+          },
+        ],
+      };
+      saveResults(storage, { preparations: [], rounds: [round], failures: [] });
+      setUp({ storage });
+      return [...byId("steps").querySelectorAll("button")]
+        .slice(3, 5)
+        .map((chip) => chip.textContent ?? "");
+    };
+    expect(ticksWith(true, 1000)).toEqual(["4", "5"]);
+    expect(ticksWith(false, 9000)).toEqual(["4 \u2713", "5 \u2713"]);
   });
 
   it("says what to try when the link does not open", async () => {

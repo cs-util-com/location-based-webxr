@@ -15,10 +15,13 @@ Leads one phone through the check: makes the link from codes the person carries 
 - The camera is asked for before the link is made, also by the phone that shows first: without that permission a browser gives a page only one of its addresses, or hides it.
 - `begin` ends the older link. News of an older link still reaches its own round.
 - A wrong code does not end the scan; its words are shown once while it stays in the picture.
-- The other phone's count is joined without a press, unless this phone is busy.
+- The phone that scans first stops its camera once it shows its own code: its addresses are in that code.
+- The role is the one chosen when `begin` was called.
+- The other phone's count is joined without a press; a busy phone joins as soon as it is free.
+- A look after the unlock that the person stopped is not kept. One that a lost link ended is.
 - A failed link ends a count and the look after an unlock at once.
 - The lock's length comes from the clock on the wall, which goes on while the phone sleeps.
-- The screen is kept on while a link exists, so only the power button locks it.
+- The screen is kept on until the link fails or ends, so only the power button locks it.
 
 ## Tests
 

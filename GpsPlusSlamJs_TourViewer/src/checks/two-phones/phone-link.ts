@@ -157,10 +157,15 @@ export function createPhoneLink({
     const atMs = Math.round(now() - startedAt);
     change({ ...part, events: [...record.events, { atMs, what }] });
   };
+  /** Also the browser's link ends: it may not open behind a "failed". */
+  const fail = (what: string): void => {
+    log(what, { state: "failed" });
+    connection.close();
+  };
   const openWithin = (ms: number): void => {
     clearTimeout(giveUp);
     if (record.state !== "connecting") return;
-    giveUp = setTimeout(() => log("gave up", { state: "failed" }), ms);
+    giveUp = setTimeout(() => fail("gave up"), ms);
   };
 
   const use = (opened: RTCDataChannel): void => {
@@ -180,7 +185,7 @@ export function createPhoneLink({
       if (typeof event.data === "string") onMessage(event.data);
     });
     opened.addEventListener("close", () => {
-      if (!isOver()) log("channel closed", { state: "failed" });
+      if (!isOver()) fail("channel closed");
     });
   };
 
@@ -192,7 +197,9 @@ export function createPhoneLink({
     const next = AFTER_OPEN[ice];
     // Before it was open only the clock decides: a late answer can still
     // open a link the browser had given up.
-    log(`ice ${ice}`, wasOpen && next !== undefined ? { state: next } : {});
+    if (wasOpen && next === "failed") fail(`ice ${ice}`);
+    else
+      log(`ice ${ice}`, wasOpen && next !== undefined ? { state: next } : {});
   });
 
   /** Writes this side's half and waits for its addresses. */
@@ -202,6 +209,7 @@ export function createPhoneLink({
   ): Promise<string> {
     await connection.setLocalDescription(description);
     await gathered(connection);
+    if (isOver()) throw new Error("This link is over.");
     const sdp = connection.localDescription?.sdp ?? "";
     const own = ownCandidates(sdp);
     change({ own });

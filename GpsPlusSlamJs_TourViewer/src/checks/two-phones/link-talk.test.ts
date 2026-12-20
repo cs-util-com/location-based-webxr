@@ -48,6 +48,7 @@ describe("createLinkTalk", () => {
     const counted: Promise<unknown>[] = [];
     asked[1].mockImplementation((run: string, ms: number) => {
       counted.push(b.count({ ms, run }));
+      return true;
     });
     const done = a.count({ ms: 10_000 });
     await vi.advanceTimersByTimeAsync(20_000);
@@ -104,6 +105,51 @@ describe("createLinkTalk", () => {
     const none = a.signOfLife(5000);
     await vi.advanceTimersByTimeAsync(6000);
     expect(await none).toBeNull();
+  });
+
+  // Why this test matters: an echo of a running count comes every 200 ms. It
+  // must not hide the one that is waited for, or a link that works is
+  // reported as dead.
+  it("finds its sign of life beside a running count", async () => {
+    const { a } = pair();
+    const counting = a.count({ ms: 5000 });
+    await vi.advanceTimersByTimeAsync(100);
+    const back = a.signOfLife(2000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await back).toBe(40);
+    expect(await counting).toMatchObject({ lost: 0 });
+  });
+
+  // Why this test matters: the phone's timers run late after an unlock. An
+  // echo after the time is over is no answer "in time".
+  it("takes no sign of life that came too late", async () => {
+    const { a } = pair();
+    const back = a.signOfLife(30);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await back).toBeNull();
+  });
+
+  // Why this test matters: the silence is told as a part of the time that was
+  // counted; the wait for late echoes is not part of it.
+  it("measures the silence only while it counts", async () => {
+    let delay = 20;
+    const heard: ((text: string) => void)[] = [];
+    const a = createLinkTalk({
+      send(text) {
+        const { run, n, ms } = JSON.parse(text) as Record<string, unknown>;
+        const echo = JSON.stringify({ k: "echo", run, n, ms });
+        setTimeout(() => heard[0]!(echo), delay);
+      },
+      onAsked: vi.fn(),
+      now: () => Date.now(),
+    });
+    heard.push((text) => a.hear(text));
+    const done = a.count({ ms: 2000 });
+    await vi.advanceTimersByTimeAsync(1100);
+    delay = 2500;
+    await vi.advanceTimersByTimeAsync(10_000);
+    // The last quick echo came at 1020 ms, the late ones after 3700 ms.
+    expect(await done).toMatchObject({ answered: 10, longestSilenceMs: 980 });
   });
 
   // Why this test matters: a foreign text must not stop a measurement.

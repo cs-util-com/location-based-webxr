@@ -3,9 +3,9 @@
  * missing file. The host forwards one spelling of the address to the other,
  * so both have to be kept, whichever was opened.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadedFiles, pageAddresses } from "./offline-copy";
+import { keepOffline, loadedFiles, pageAddresses } from "./offline-copy";
 
 const BOTH = [
   "https://example.org/tour/two-phones-check",
@@ -36,5 +36,64 @@ describe("loadedFiles", () => {
       "https://example.org/tour/assets/a.js",
       "https://example.org/tour/assets/zxing.wasm",
     ]);
+  });
+});
+
+describe("keepOffline", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const SITE = "https://example.org/tour";
+  const pageWith = (file: string): string =>
+    `<link rel="icon" href="data:," /><script src="/tour/assets/${file}"></script>`;
+
+  /** A browser that loaded `old.js` and keeps the page of that build. */
+  function browser(html: string, refused: string | null = null) {
+    const kept = new Map(
+      [...BOTH, `${SITE}/assets/old.js`].map((url) => [url, "old"]),
+    );
+    const register = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("location", { href: BOTH[0]! });
+    vi.stubGlobal("performance", {
+      getEntriesByType: () => [{ name: `${SITE}/assets/old.js` }],
+    });
+    vi.stubGlobal("fetch", (url: string) =>
+      Promise.resolve(new Response(BOTH.includes(url) ? html : "new")),
+    );
+    vi.stubGlobal("navigator", {
+      serviceWorker: { register, ready: Promise.resolve() },
+    });
+    const cache = {
+      async put(url: string, response: Response) {
+        if (url === refused) throw new Error("The phone is full.");
+        kept.set(url, await response.text());
+      },
+      keys: () => Promise.resolve([...kept.keys()].map((url) => ({ url }))),
+      delete: (url: string) => Promise.resolve(kept.delete(url)),
+    };
+    vi.stubGlobal("caches", { open: () => Promise.resolve(cache) });
+    return { kept, register };
+  }
+
+  it("keeps the page and its files", async () => {
+    const html = pageWith("old.js");
+    const { kept, register } = browser(html);
+    await keepOffline();
+    expect([...kept.values()]).toEqual([html, html, "new"]);
+    expect(register).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: a version published while the page is open asks
+  // for files this visit never loaded. The page would say "Ready" and stay
+  // white outdoors.
+  it("refuses a page of a newer version than its files", async () => {
+    const { kept } = browser(pageWith("new.js"));
+    await expect(keepOffline()).rejects.toThrow("newer version");
+    expect([...kept.values()]).toEqual(["old", "old", "old"]);
+  });
+
+  it("leaves the old page when a file cannot be kept", async () => {
+    const { kept } = browser(pageWith("old.js"), `${SITE}/assets/old.js`);
+    await expect(keepOffline()).rejects.toThrow("The phone is full.");
+    expect(BOTH.map((url) => kept.get(url))).toEqual(["old", "old"]);
   });
 });

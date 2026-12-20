@@ -85,6 +85,7 @@ const FIRST_BACK_MS = 5000;
 /** A link that was interrupted may need this long to come back. */
 const BACK_MS = 40_000;
 const PRESS_POWER_MS = 60_000;
+const STOPPED = "Stopped. Nothing was kept.";
 
 /** The other phone, or else the hotspot itself, which is mostly `.1`. */
 export function probeAddress({ link }: Round): string | null {
@@ -173,6 +174,7 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
     measuring?.abort();
     endScan(mine);
     camera.stop();
+    mine.guard.end();
     if (!mine.opened) show("over");
   }
 
@@ -193,9 +195,10 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
       talk: createLinkTalk({
         send: (text) => void link.send(text),
         onAsked: (run, ms) => {
-          if (mine !== live || isBusy()) return;
+          if (mine !== live || isBusy()) return false;
           store.dispatch(stepShown("count"));
           void measure(ms, run);
+          return true;
         },
         now: () => performance.now(),
       }),
@@ -241,6 +244,8 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
         const code = await mine.link.answer(text);
         if (mine !== live) return true;
         show("show", code);
+        // The other phone scans now. This one has its addresses already.
+        camera.stop();
       }
       endScan(mine);
       if (!mine.opened) say("", "idle");
@@ -366,15 +371,18 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
       if (isBusy()) return;
       end();
       say("", "idle");
-      const mine = newRound();
-      live = mine;
+      // The choice of now: step 2 may be changed while the camera is asked for.
+      const { role } = store.getState().setup;
+      let mine: Live | null = null;
       try {
+        mine = newRound();
+        live = mine;
         // The browser tells a page all its addresses only once it may use
         // the camera, so this comes before the link.
         const use = await askCamera();
         if (mine !== live) return;
         change(mine.id, () => ({ camera: use }));
-        if (store.getState().setup.role === "answer") {
+        if (role === "answer") {
           startScan(mine);
           return;
         }
@@ -404,17 +412,23 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
         `Now lock this phone. Unlock it after about ${ms / 1000} seconds.`,
         async (signal) => {
           const at = now().toISOString();
+          const isLost = (): boolean => mine.link.record().state === "failed";
           if (!(await screen("hidden", signal, PRESS_POWER_MS))) {
+            if (isLost()) throw new Error("The link was lost.");
+            if (signal.aborted) return STOPPED;
             throw new Error("The screen was not locked.");
           }
           const hiddenAt = Date.now();
           await screen("visible", null, null);
           const hiddenMs = Date.now() - hiddenAt;
           say("Looking whether the link still works ...", "busy");
-          const backAfterMs =
-            mine.link.record().state === "failed"
-              ? null
-              : await mine.talk.signOfLife(BACK_MS, signal);
+          const backAfterMs = isLost()
+            ? null
+            : await mine.talk.signOfLife(BACK_MS, signal);
+          // Stop is no answer of the link, a lost link is one.
+          if (backAfterMs === null && signal.aborted && !isLost()) {
+            return STOPPED;
+          }
           const run = {
             at,
             plannedMs: ms,

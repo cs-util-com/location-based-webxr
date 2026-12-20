@@ -39,7 +39,7 @@ export interface Preparation {
   readonly notKept: string | null;
 }
 
-interface CountRun {
+export interface CountRun {
   readonly at: string;
   readonly plannedMs: number;
   /** `false` when the other phone began and this one joined. */
@@ -50,7 +50,7 @@ interface CountRun {
   readonly numbers: CountNumbers;
 }
 
-interface LockRun {
+export interface LockRun {
   readonly at: string;
   readonly plannedMs: number;
   readonly hiddenMs: number;
@@ -85,6 +85,15 @@ export interface Results {
 export const hasOpened = ({ link }: Round): boolean =>
   link.events.some(({ what }) => what === "channel open");
 
+/** It ran its whole time and something came back. */
+export const isCounted = ({ endedEarly, numbers }: CountRun): boolean =>
+  !endedEarly && numbers.answered > 0;
+
+/** Nobody unlocks a phone to the second. */
+const CLOSE_ENOUGH = 0.8;
+export const isLongEnough = ({ hiddenMs, plannedMs }: LockRun): boolean =>
+  hiddenMs >= plannedMs * CLOSE_ENOUGH;
+
 const seconds = (ms: number): string =>
   `${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)} s`;
 
@@ -100,7 +109,7 @@ export function describeCount(n: CountNumbers): string {
 }
 
 export const describeLock = (run: LockRun): string =>
-  `Locked for ${seconds(run.hiddenMs)}: ${
+  `Hidden for ${seconds(run.hiddenMs)}: ${
     run.backAfterMs === null
       ? "the link did not come back."
       : `the link worked again after ${seconds(run.backAfterMs)}.`
@@ -114,20 +123,31 @@ export function connectAdvice({ link, setup }: Round): string[] {
   const own = link.own.map((c) => c.address);
   const ownLocal = own.filter(isPrivateIpv4);
   const theirLocal = link.theirs.filter(isPrivateIpv4);
+  const { theirs } = link;
+  const areHidden = (all: readonly string[]): boolean =>
+    all.length > 0 && all.every((a) => a.endsWith(".local"));
   const lines: string[] = [];
   if (own.length === 0) {
     lines.push("This phone found no network at all. Is it on the hotspot?");
-  } else if (own.every((a) => a.endsWith(".local"))) {
+  }
+  if (areHidden(own)) {
     lines.push(
       "Chrome hides this phone's address. Allow the camera for this page and start over.",
     );
-  } else if (
+  }
+  if (areHidden(theirs)) {
+    lines.push(
+      "Chrome hides the other phone's address. Allow the camera for this page there and start over.",
+    );
+  }
+  // Only a guess: a network may be larger than the first three numbers.
+  if (
     ownLocal.length > 0 &&
     theirLocal.length > 0 &&
     !ownLocal.some((a) => theirLocal.some((b) => network(a) === network(b)))
   ) {
     lines.push(
-      "The phones seem to be on different networks. Join the hotspot again on the other phone.",
+      "The phones are probably on different networks. Join the hotspot again on the other phone.",
     );
   }
   return [
@@ -179,9 +199,6 @@ export function describeRound(round: Round): string[] {
   ];
 }
 
-/** Nobody unlocks a phone to the second. */
-const CLOSE_ENOUGH = 0.8;
-
 /** What the file holds and what is still to do, one line each. */
 export function describeFile({ rounds }: Results): string[] {
   const triedAs = (role: PairingRole, words: string): string => {
@@ -191,10 +208,10 @@ export function describeFile({ rounds }: Results): string[] {
       ? `Not tried yet: ${words}. Choose it in step 2 on both phones.`
       : `Tried with ${words}: the link opened ${opened} of ${tries.length} times.`;
   };
-  const counts = rounds.flatMap((r) => r.counts);
+  const counts = rounds.flatMap((r) => r.counts).filter(isCounted);
   const locks = rounds.flatMap((r) => r.locks);
   const lockMissing = LOCK_TIMES.filter(
-    ({ ms }) => !locks.some((l) => l.hiddenMs >= ms * CLOSE_ENOUGH),
+    ({ ms }) => !locks.some((l) => l.plannedMs === ms && isLongEnough(l)),
   ).map(({ label }) => label);
   return [
     triedAs("offer", "this phone showing first"),
@@ -203,7 +220,7 @@ export function describeFile({ rounds }: Results): string[] {
       ? "Not done yet: counting messages (step 4)."
       : `Message counts done: ${counts.length}.`,
     lockMissing.length === 0
-      ? "Screen locked: all three times done."
+      ? "Screen lock: all three times done."
       : `Screen lock not done yet: ${lockMissing.join(", ")} (step 5).`,
   ];
 }
@@ -266,7 +283,7 @@ export function resultsText(
       version: VERSION,
       writtenAt: now.toISOString(),
       contents:
-        "Times, counts and the network addresses of both phones. No camera picture, no position.",
+        "Times, counts, the network addresses of both phones, and this phone's model and browser. No camera picture, no position.",
       device,
       preparations,
       rounds,

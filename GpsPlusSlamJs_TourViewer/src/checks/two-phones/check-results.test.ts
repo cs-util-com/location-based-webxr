@@ -11,12 +11,17 @@ import {
   describeCount,
   describeFile,
   describeRound,
+  isCounted,
+  isLongEnough,
   loadResults,
   resultsFileName,
   resultsText,
   saveResults,
+  type CountRun,
+  type LockRun,
   type Results,
 } from "./check-results";
+import type { CountNumbers } from "./message-count";
 
 const NOW = new Date("2026-12-19T12:00:00Z");
 const of = (rounds: Results["rounds"]): Results => ({
@@ -29,12 +34,40 @@ describe("connectAdvice", () => {
   it.each([
     [[], [], "no network at all"],
     [["0f1e2d3c.local"], ["192.168.43.7"], "Allow the camera"],
-    [["192.168.43.1"], ["10.0.0.7"], "different networks"],
+    [["192.168.43.1"], ["10.0.0.7"], "probably on different networks"],
+    [["192.168.43.1"], ["0f1e2d3c.local"], "the other phone's address"],
     [["192.168.43.1"], ["192.168.43.7"], "Nearby devices"],
   ])("for own %j and theirs %j begins with %j", (own, theirs, words) => {
     const [first] = connectAdvice(roundOf({ state: "failed", own, theirs }));
     expect(first).toContain(words);
   });
+});
+
+const numbers: CountNumbers = {
+  sent: 10,
+  answered: 9,
+  lost: 1,
+  lostPercent: 10,
+  roundTripMs: { min: 1, median: 2, p95: 3, max: 4 },
+  longestSilenceMs: 300,
+  received: 9,
+  missed: 1,
+};
+const countOf = (part: Partial<CountRun> = {}): CountRun => ({
+  at: NOW.toISOString(),
+  plannedMs: 2000,
+  startedHere: true,
+  hidden: false,
+  endedEarly: false,
+  numbers,
+  ...part,
+});
+const lockOf = (plannedMs: number, hiddenMs: number): LockRun => ({
+  at: NOW.toISOString(),
+  plannedMs,
+  hiddenMs,
+  backAfterMs: 100,
+  stateAfter: "open",
 });
 
 describe("describeRound", () => {
@@ -50,17 +83,8 @@ describe("describeRound", () => {
 
 describe("describeCount", () => {
   it("says that nothing came back instead of a time", () => {
-    const numbers = {
-      sent: 10,
-      answered: 0,
-      lost: 10,
-      lostPercent: 100,
-      roundTripMs: null,
-      longestSilenceMs: 2000,
-      received: 0,
-      missed: 0,
-    };
-    expect(describeCount(numbers)).toContain("Nothing came back.");
+    const none = { ...numbers, answered: 0, roundTripMs: null };
+    expect(describeCount(none)).toContain("Nothing came back.");
   });
 });
 
@@ -72,6 +96,43 @@ describe("describeFile", () => {
     expect(lines[0]).toContain("opened 1 of 2 times");
     expect(lines[1]).toContain("Not tried yet: this phone scanning first");
     expect(lines[3]).toContain("10 seconds, 30 seconds, 60 seconds");
+  });
+});
+
+// Why these tests matter: a step that is marked done is not repeated, and
+// the numbers it was for are then missing from the file.
+describe("what counts as done", () => {
+  it.each([
+    ["whole", countOf(), true],
+    // Stop was pressed, or the link was lost halfway.
+    ["ended early", countOf({ endedEarly: true }), false],
+    [
+      "without an answer",
+      countOf({ numbers: { ...numbers, answered: 0, roundTripMs: null } }),
+      false,
+    ],
+  ])("a count that is %s", (_name, count, done) => {
+    expect(isCounted(count)).toBe(done);
+    const lines = describeFile(of([{ ...roundOf({}), counts: [count] }]));
+    expect(lines[2]).toBe(
+      done
+        ? "Message counts done: 1."
+        : "Not done yet: counting messages (step 4).",
+    );
+  });
+
+  it("a lock that lasted about as long as planned", () => {
+    expect(isLongEnough(lockOf(10_000, 8000))).toBe(true);
+    expect(isLongEnough(lockOf(10_000, 1000))).toBe(false);
+  });
+
+  // A long lock says nothing about a short one, where the phone may not
+  // have begun to save power.
+  it("asks for each lock time on its own", () => {
+    const locks = [lockOf(60_000, 61_000), lockOf(30_000, 9000)];
+    expect(describeFile(of([{ ...roundOf({}), locks }]))[3]).toContain(
+      "not done yet: 10 seconds, 30 seconds (step 5)",
+    );
   });
 });
 
@@ -93,7 +154,7 @@ describe("the kept results", () => {
     const text = resultsText({ model: "Phone" }, of([roundOf({})]), NOW);
     expect(JSON.parse(text)).toMatchObject({
       format: "two-phones-check",
-      contents: expect.stringContaining("network addresses"),
+      contents: expect.stringMatching(/network addresses.*model and browser/),
       device: { model: "Phone" },
       rounds: [{ setup: { role: "offer" } }],
     });

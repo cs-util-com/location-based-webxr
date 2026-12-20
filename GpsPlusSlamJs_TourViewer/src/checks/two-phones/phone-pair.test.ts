@@ -150,6 +150,65 @@ describe("connecting", () => {
     expect(a.state().pairing.phase).toBe("show");
   });
 
+  // Why this test matters: a screen held on after the try is over empties the
+  // battery the next tries need.
+  it("lets the screen sleep again when the link fails", async () => {
+    const release = vi.fn(() => Promise.resolve());
+    const a = phoneOf("offer", phoneAir(), {
+      guard: {
+        doc: screenOf().doc,
+        wakeLock: {
+          request: () =>
+            Promise.resolve({ release, addEventListener: vi.fn() }),
+        },
+      },
+    });
+    await a.phone.begin();
+    expect(release).not.toHaveBeenCalled();
+    a.air.all("failed");
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: a browser without such links throws at once; the
+  // button would do nothing and say nothing.
+  it("says so when the browser cannot make a link at all", async () => {
+    const a = phoneOf("offer", phoneAir(), {
+      createLink: () => {
+        throw new Error("No links in this browser.");
+      },
+    });
+    await a.phone.begin();
+    expect(a.state()).toMatchObject({
+      pairing: { phase: "idle" },
+      status: { state: "error" },
+      failures: [{ message: "No links in this browser." }],
+    });
+  });
+
+  // Why this test matters: the browser's question for the camera may stand
+  // for long, and step 2 can be changed behind it. The round is written down
+  // with the choice it began with.
+  it("keeps the role it began with", async () => {
+    const a = phoneOf("offer");
+    a.camera.start.mockImplementation(() => {
+      a.store.dispatch(setupChanged({ role: "answer" }));
+      return Promise.resolve(true);
+    });
+    await a.phone.begin();
+    expect(a.state().pairing).toEqual({ phase: "show", code: "OFFER" });
+  });
+
+  // Why this test matters: the scanning phone needs its camera no more once
+  // it shows its own code, and AR needs it afterwards.
+  it("lets go of the camera while the second code is shown", async () => {
+    const b = phoneOf("answer");
+    await b.phone.begin();
+    expect(b.camera.stop).not.toHaveBeenCalled();
+    await b.phone.use("OFFER");
+    expect(b.state().pairing.phase).toBe("show");
+    expect(b.camera.stop).toHaveBeenCalledOnce();
+  });
+
   it("says and keeps what went wrong while the code was made", async () => {
     const { createLink } = phoneAir();
     const a = phoneOf("offer", phoneAir(), {
@@ -182,6 +241,25 @@ describe("counting", () => {
     expect(a.round().counts).toMatchObject([{ startedHere: true, numbers }]);
     expect(b.round().counts).toMatchObject([{ startedHere: false, numbers }]);
     expect(a.state().status.state).toBe("done");
+  });
+
+  // Why this test matters: both phones may be pressed, or one still looks
+  // after its lock. It would count nothing and report "0 received, 0 missed".
+  it("joins later when it was busy at the first message", async () => {
+    const { a, b } = await linked();
+    const looking = b.phone.lock(10_000);
+    const counting = a.phone.count(10_000);
+    await vi.advanceTimersByTimeAsync(4000);
+    b.phone.stop();
+    await looking;
+    await vi.advanceTimersByTimeAsync(20_000);
+    await counting;
+    const [joined] = b.round().counts;
+    expect(joined).toMatchObject({ startedHere: false, endedEarly: false });
+    expect(joined!.numbers.received).toBeGreaterThan(25);
+    expect(joined!.numbers.missed).toBe(0);
+    // It ends with the run it joined, not a whole time later.
+    expect(joined!.plannedMs).toBeLessThanOrEqual(6000);
   });
 
   it("ends at once when the link fails, and keeps the numbers", async () => {
@@ -225,12 +303,67 @@ describe("locking", () => {
     ]);
   });
 
+  // Why this test matters: Stop would be written down as a link that did not
+  // come back, which is the one answer this step is for.
+  it("keeps nothing of a look that the person stopped", async () => {
+    const { a, air } = await linked();
+    air.all("broken");
+    const locking = a.phone.lock(10_000);
+    a.screen.become("hidden");
+    await vi.advanceTimersByTimeAsync(11_000);
+    a.screen.become("visible");
+    await vi.advanceTimersByTimeAsync(1000);
+    a.phone.stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    await locking;
+    expect(a.round().locks).toEqual([]);
+    expect(a.state().status.text).toContain("Stopped");
+  });
+
+  it("keeps the look that a lost link ended", async () => {
+    const { a, air } = await linked();
+    air.all("broken");
+    const locking = a.phone.lock(10_000);
+    a.screen.become("hidden");
+    await vi.advanceTimersByTimeAsync(11_000);
+    a.screen.become("visible");
+    await vi.advanceTimersByTimeAsync(1000);
+    air.all("failed");
+    await vi.advanceTimersByTimeAsync(1000);
+    await locking;
+    expect(a.round().locks).toMatchObject([
+      { backAfterMs: null, stateAfter: "failed" },
+    ]);
+    expect(a.state().status.text).toContain("Hidden for 11 s");
+  });
+
+  it("says so when the link was lost before the lock", async () => {
+    const { a, air } = await linked();
+    const locking = a.phone.lock(10_000);
+    air.all("failed");
+    await locking;
+    expect(a.state().status.text).toContain("The link was lost");
+    expect(a.round().locks).toEqual([]);
+  });
+
   it("says so when the phone was never locked", async () => {
+    const { a } = await linked();
+    const locking = a.phone.lock(10_000);
+    await vi.advanceTimersByTimeAsync(61_000);
+    await locking;
+    expect(a.state().status.text).toContain("The screen was not locked.");
+    expect(a.round().locks).toEqual([]);
+  });
+
+  it("says nothing of an error when Stop is pressed before the lock", async () => {
     const { a } = await linked();
     const locking = a.phone.lock(10_000);
     a.phone.stop();
     await locking;
-    expect(a.state().status.text).toContain("The screen was not locked.");
+    expect(a.state()).toMatchObject({
+      status: { text: "Stopped. Nothing was kept.", state: "done" },
+      failures: [],
+    });
     expect(a.round().locks).toEqual([]);
   });
 });

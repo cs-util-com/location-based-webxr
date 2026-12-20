@@ -23,17 +23,20 @@ self.addEventListener("fetch", (event) => {
 /** Built files carry their content in their name, so the copy is as good. */
 async function answer(request, copyFirst) {
   const cache = await caches.open(CACHE);
-  const copy = await cache.match(request, {
-    ignoreVary: true,
-    ignoreSearch: request.mode === "navigate",
-  });
+  // The page is kept without a query; a file beside it may differ only there.
+  const kept =
+    request.mode === "navigate" ? request.url.replace(/[?#].*$/, "") : request;
+  const copy = await cache.match(kept, { ignoreVary: true });
   if (copy === undefined) return fetch(request);
   if (copyFirst) return copy;
   const late = new Promise((resolve) =>
     setTimeout(() => resolve(copy), PATIENCE_MS),
   );
+  // The host sends ".html" on to the address without it. That answer is not
+  // "ok", yet the copy in its place would hide every later version.
   const online = fetch(request).then(
-    (fetched) => (fetched.ok ? fetched : copy),
+    (fetched) =>
+      fetched.ok || fetched.type === "opaqueredirect" ? fetched : copy,
     () => copy,
   );
   return Promise.race([online, late]);

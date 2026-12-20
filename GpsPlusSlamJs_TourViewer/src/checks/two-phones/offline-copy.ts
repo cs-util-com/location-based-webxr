@@ -35,6 +35,26 @@ export function loadedFiles(
   ];
 }
 
+/**
+ * The page came fresh from the network, its files are those of this visit.
+ * A version published in between asks for files that nobody loaded.
+ */
+function assertSameVersion(
+  html: string,
+  files: readonly string[],
+  href: string,
+): void {
+  for (const [, path] of html.matchAll(
+    /(?:src|href)="([^"]*\/assets\/[^"]*)"/g,
+  )) {
+    if (!files.includes(new URL(path!, href).href)) {
+      throw new Error(
+        "There is a newer version of it. Load it again and press the button once more.",
+      );
+    }
+  }
+}
+
 /** A redirected answer may not open a page, so only its content is kept. */
 async function fresh(url: string): Promise<Response> {
   const response = await fetch(url);
@@ -60,13 +80,15 @@ export async function keepOffline(): Promise<void> {
   const pages = pageAddresses(href);
   const files = loadedFiles(performance.getEntriesByType("resource"), href);
   const page = await fresh(pages[0]!).catch(() => fresh(pages[1]!));
+  assertSameVersion(await page.clone().text(), files, href);
   const parts = await Promise.all(
     files.map(async (url) => [url, await fresh(url)] as const),
   );
-  // Written only when all of it is here: an older copy stays usable.
+  // Written only when all of it is here, the page itself last: an older copy
+  // stays usable when the phone has no room for this one.
   const cache = await caches.open(CACHE);
-  for (const url of pages) await cache.put(url, page.clone());
   for (const [url, response] of parts) await cache.put(url, response);
+  for (const url of pages) await cache.put(url, page.clone());
   const wanted = new Set([...pages, ...files]);
   for (const { url } of await cache.keys()) {
     if (!wanted.has(url)) await cache.delete(url);

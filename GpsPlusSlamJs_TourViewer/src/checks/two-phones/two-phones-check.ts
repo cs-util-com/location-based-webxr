@@ -27,6 +27,8 @@ import {
   describeLock,
   describeRound,
   hasOpened,
+  isCounted,
+  isLongEnough,
   resultsFileName,
   resultsText,
   type Round,
@@ -181,8 +183,8 @@ export function startTwoPhonesCheck(
       ready: preparations.at(-1)?.notKept === null,
       setup: setup.role !== null && setup.network !== null,
       connect: rounds.some(hasOpened),
-      count: rounds.some((r) => r.counts.length > 0),
-      lock: rounds.some((r) => r.locks.length > 0),
+      count: rounds.some((r) => r.counts.some(isCounted)),
+      lock: rounds.some((r) => r.locks.some(isLongEnough)),
     };
     byId("steps").replaceChildren(
       ...STEPS.map((step, i) => {

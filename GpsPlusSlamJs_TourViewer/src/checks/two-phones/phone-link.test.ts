@@ -134,6 +134,8 @@ describe("createPhoneLink", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(link.record().state).toBe("failed");
     expect(link.record().events.map((e) => e.what)).toContain("ice failed");
+    // A link told as failed may not open behind the person's back.
+    expect(connection.close).toHaveBeenCalled();
   });
 
   // Why this test matters: the person still has to carry the answer back,
@@ -164,6 +166,18 @@ describe("createPhoneLink", () => {
     expect(states.at(-1)).toBe("open");
     connection.become("failed");
     expect(link.record().state).toBe("failed");
+  });
+
+  // Why this test matters: "Start over" may be pressed while the code is
+  // being made. The file would then hold a try that connects for ever.
+  it("stays closed when it was closed while its code was made", async () => {
+    const { connection, link } = setUp();
+    const making = link.invite().catch((error: unknown) => String(error));
+    await vi.advanceTimersByTimeAsync(100);
+    link.close();
+    connection.gathered();
+    expect(await making).toContain("is over");
+    expect(link.record().state).toBe("closed");
   });
 
   it("changes no more once it is closed", async () => {
