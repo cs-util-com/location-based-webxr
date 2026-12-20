@@ -83,7 +83,7 @@ function gathered(
 ): Promise<void> {
   return new Promise((resolve) => {
     const look = (): void => {
-      if (connection.iceGatheringState === "complete") done();
+      if (over.aborted || connection.iceGatheringState === "complete") done();
     };
     const timer = setTimeout(() => done(), GATHER_MS);
     const done = (): void => {

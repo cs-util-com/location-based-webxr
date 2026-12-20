@@ -183,11 +183,14 @@ describe("createPhoneLink", () => {
 
   // Why this test matters: the next try should not wait behind one that
   // is over, up to 8 s while the phone still searches for addresses.
-  it("ends the search for addresses when it is closed", async () => {
+  it.each([
+    ["while it runs", 100],
+    ["before it begins", 0],
+  ])("ends the search for addresses when closed %s", async (_name, ms) => {
     const { link } = setUp();
     const ended = vi.fn();
     void link.invite().catch(ended);
-    await vi.advanceTimersByTimeAsync(100);
+    if (ms > 0) await vi.advanceTimersByTimeAsync(ms);
     link.close();
     await vi.advanceTimersByTimeAsync(0);
     expect(ended).toHaveBeenCalledOnce();
