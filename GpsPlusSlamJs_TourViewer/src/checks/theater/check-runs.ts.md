@@ -13,7 +13,7 @@ The steps on the real phone: opens the microphone, AR and the speaker, records, 
 
 - Sound and poses are dropped when a step returns; only its numbers leave.
 - The microphone and the speaker are closed on every way out, also when only one of them opened.
-- When the page goes out of sight (`visibilitychange` to hidden, `pagehide`) the microphone closes at once, without waiting for AR to end; the run then comes back as one to repeat.
+- When the page goes out of sight (`visibilitychange` to hidden, `pagehide`) the microphone closes at once, without waiting for AR to end, also when the page went while the browser still asked for it; the run then comes back as one to repeat.
 - The microphone opens before AR. When that used up the few seconds a click counts for, the step fails with the words to press again.
 - The same sound is recorded in chunks of 250 and of 1000 ms side by side.
 - Swings and clicks run without voice processing, which would take both for noise.

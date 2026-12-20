@@ -116,7 +116,7 @@ function isRun(v: unknown): v is CheckRun {
 }
 
 /** Raise it whenever a result's shape changes: old ones are then dropped. */
-const VERSION = 4;
+const VERSION = 5;
 const STORAGE_KEY = `theater-check-runs-v${VERSION}`;
 
 /** What the browser kept; nothing when it is unreadable or blocked. */
@@ -141,7 +141,8 @@ export function resultsText(
       format: "theater-check",
       version: VERSION,
       writtenAt: now.toISOString(),
-      contents: "Numbers only: no sound, no positions, no camera picture.",
+      contents:
+        "Numbers, and this phone's model and browser. No sound, no positions, no camera picture.",
       device,
       runs,
       failures,
@@ -315,13 +316,22 @@ export const MIN_SPEAKER_CLICKS = 6;
 export const IN_EARPHONES = "In the earphones";
 
 /** What the clicks say about the thing the step is for. */
-function describeSource({ step, answer }: CheckRun, heard: number): string[] {
+function describeSource(
+  { step, answer }: CheckRun,
+  { heardMs, reportedMs }: LatencyStepResult,
+): string[] {
+  const heard = heardMs.length;
   if (step === "speaker") {
     return heard >= MIN_SPEAKER_CLICKS
       ? []
       : [
           `At least ${MIN_SPEAKER_CLICKS} are needed. ${AGAIN} with a higher media volume.`,
         ];
+  }
+  if (heard === 0 && reportedMs === null) {
+    return [
+      `Nothing was measured. ${AGAIN} and hold the earphone at the phone's microphone.`,
+    ];
   }
   return answer === null || answer === IN_EARPHONES
     ? []
@@ -347,7 +357,7 @@ function describeLatency(
     ? [
         `The microphone heard ${heardMs.length} of ${clicksPlayed} clicks.`,
         ...(measuredMs === null ? [] : [measured(measuredMs)]),
-        ...describeSource(run, heardMs.length),
+        ...describeSource(run, latency),
       ]
     : [`The recording could not be read. ${AGAIN}.`];
   return [

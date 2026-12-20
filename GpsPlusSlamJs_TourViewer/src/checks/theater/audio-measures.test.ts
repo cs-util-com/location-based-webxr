@@ -150,6 +150,20 @@ describe("measureLeak", () => {
     expect(leak.overRoomAtPitchDb).toBeGreaterThan(leak.overRoomDb);
   });
 
+  // Why this test matters: a hum of the room at one pitch may be louder than
+  // the speaker; the tone beside it would still spoil the recording.
+  it("finds the tone that stands out, not the hum that was there before", () => {
+    const hum = (seed: number): Float32Array =>
+      addTone(noise(3, 0.001, seed), 620, 0.1);
+    const leak = measureLeak(
+      sound(hum(2)),
+      sound(addTone(hum(3), 1240, 0.03)),
+      TONES,
+    )!;
+    expect(leak.overRoomAtPitchDb).toBeGreaterThan(20);
+    expect(leak.toneDb).toBeCloseTo(20 * Math.log10(0.03 / Math.SQRT2), 0);
+  });
+
   it("reads a room without the tones as covered", () => {
     // Why this test matters: the same noise twice must never read as a leak.
     const leak = measureLeak(

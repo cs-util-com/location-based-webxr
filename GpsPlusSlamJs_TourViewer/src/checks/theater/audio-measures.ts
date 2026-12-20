@@ -172,7 +172,7 @@ function toneLevelDb({ samples, rate }: Sound, hz: number): number | null {
 }
 
 export interface ToneLeak {
-  /** The loudest tone, dB against full scale. */
+  /** The tone that stands out most, dB against full scale. */
   readonly toneDb: number;
   /** Against the whole noise of the silent room, at every pitch. */
   readonly overRoomDb: number;
@@ -192,12 +192,12 @@ export function measureLeak(
     const toneDb = toneLevelDb(listening, hz);
     const pitchDb = toneLevelDb(room, hz);
     if (roomDb === null || toneDb === null || pitchDb === null) return null;
-    if (worst !== null && toneDb <= worst.toneDb) continue;
-    worst = {
-      toneDb,
-      overRoomDb: toneDb - roomDb,
-      overRoomAtPitchDb: toneDb - pitchDb,
-    };
+    const overRoomAtPitchDb = toneDb - pitchDb;
+    // A loud tone at a pitch where the room is loud too says less.
+    if (worst !== null && overRoomAtPitchDb <= worst.overRoomAtPitchDb) {
+      continue;
+    }
+    worst = { toneDb, overRoomDb: toneDb - roomDb, overRoomAtPitchDb };
   }
   return worst;
 }

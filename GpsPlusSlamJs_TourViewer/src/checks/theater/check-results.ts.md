@@ -16,12 +16,12 @@ The results file: what it holds, how it survives a reload, and what each result 
 ## Invariants & assumptions
 
 - A failure holds the step, the time, and the error's name and words.
-- The file holds numbers only: no sound, no poses, no device names.
+- The file holds numbers and the phone's model and browser: no sound, no poses, no names of microphones or earphones.
 - What is stored is checked on load; a run of another shape, or one the page cannot describe, is dropped and the others stay. Raise `VERSION` when a result's shape changes.
 - A step marked done is not repeated, so everything that measured nothing asks for a repeat:
   - a microphone that ended, was muted or recorded only silence, and a recorder that broke off; the voice, the speaker and the recording are then not judged;
   - a recording that cannot be read;
-  - fewer than 6 of the 8 clicks from the phone. For earphones none heard is a valid answer.
+  - fewer than 6 of the 8 clicks from the phone. For earphones none heard is a valid answer when the browser reports a delay, which is then the result.
 - Where a verdict has three limits, the words tell "at all", "at some" and "at none" apart and give the number. Silent holes are told at the middle limit; they ask for no repeat.
 - After any answer but "In the earphones" the words say that the delay is not the earphones'.
 - Numbers are rounded to a thousandth, except smaller ones.

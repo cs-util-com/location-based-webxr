@@ -131,6 +131,23 @@ describe("createCheckHardware", () => {
     expect(closeSpeaker).toHaveBeenCalledOnce();
   });
 
+  // Why this test matters: the browser's question for the microphone stays on
+  // screen for as long as the person likes; who leaves the page meanwhile must
+  // not be recorded either.
+  it("lets go of a microphone that opens on a hidden page", async () => {
+    const { track, requestSession } = phone(true, true);
+    Object.assign(document, { visibilityState: "hidden" });
+    const micWhenArStarts: string[] = [];
+    requestSession.mockImplementationOnce(() => {
+      micWhenArStarts.push(track.readyState);
+      return Promise.reject(new Error("no AR"));
+    });
+    await expect(
+      createCheckHardware({} as Element).runMic(true, ui),
+    ).rejects.toThrow("no AR");
+    expect(micWhenArStarts).toEqual(["ended"]);
+  });
+
   // Why this test matters: a browser allows only a few open sound outputs. A
   // first step that fails and is pressed again would use them up.
   it("closes the speaker when the tones of the first step fail", async () => {

@@ -93,12 +93,14 @@ describe("openMic", () => {
   it("reports what the browser set and what happened to the track", async () => {
     const { devices, track } = fakeMic(["Speakerphone"]);
     const mic = await openMic(devices, true);
+    const from = performance.now();
     track.dispatchEvent(new Event("mute"));
     Object.assign(track, { muted: true, readyState: "ended" });
-    expect(mic.health()).toEqual({
+    expect(mic.health(from)).toEqual({
       kind: "phone",
       endedEarly: true,
       timesMuted: 1,
+      mutes: [{ atMs: expect.any(Number), forMs: null }],
       mutedAtEnd: true,
       processing: {
         echoCancellation: true,
@@ -108,6 +110,47 @@ describe("openMic", () => {
     });
     mic.close();
     expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: a microphone may report itself muted for a moment
+  // while it starts. If that asked for a repeat, no step could ever be done;
+  // all of it is written down, so the limit can be judged from the file.
+  it("counts only a mute that reaches into what is measured", async () => {
+    vi.useFakeTimers();
+    try {
+      const { devices, track } = fakeMic(["Speakerphone"]);
+      track.muted = true;
+      const mic = await openMic(devices, true);
+      const become = (type: "mute" | "unmute"): void => {
+        track.muted = type === "mute";
+        track.dispatchEvent(new Event(type));
+      };
+      const after = (ms: number): void => void vi.advanceTimersByTime(ms);
+      after(400); // Muted from the start.
+      become("unmute");
+      after(600);
+      const from = performance.now();
+      after(1000);
+      become("mute");
+      after(200); // Too short to spoil anything.
+      become("unmute");
+      expect(mic.health(from).timesMuted).toBe(0);
+      after(800);
+      become("mute");
+      after(300);
+      become("unmute");
+      expect(mic.health(from)).toMatchObject({
+        timesMuted: 1,
+        mutes: [
+          { atMs: -1000, forMs: 400 },
+          { atMs: 1000, forMs: 200 },
+          { atMs: 2000, forMs: 300 },
+        ],
+        mutedAtEnd: false,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -93,7 +93,8 @@ describe("the results file", () => {
     expect(Math.max(...lists)).toBeLessThan(20);
     expect(JSON.parse(text)).toMatchObject({
       format: "theater-check",
-      version: 4,
+      version: 5,
+      contents: expect.stringContaining("model and browser"),
       device: { model: "Phone" },
     });
   });
@@ -410,6 +411,30 @@ describe("describeRun", () => {
     expect(complete(result, step)).toBe(done);
     expect(words(result, step).join(" ").includes("At least 6")).toBe(!done);
   });
+
+  // Why this test matters: "none heard" is an answer only beside the delay
+  // the browser reports. Without either the step measured nothing.
+  it.each(["bluetooth", "wired"] as const)(
+    "asks for a repeat of %s without a click and without a report",
+    (step) => {
+      const good = latencyResult();
+      const of = (n: number, reportedMs: number | null): LatencyRunResult => ({
+        ...good,
+        latency: {
+          ...good.latency,
+          heardMs: good.latency.heardMs.slice(0, n),
+          measuredMs: n === 0 ? null : 180,
+          reportedMs,
+        },
+      });
+      expect(complete(of(0, null), step)).toBe(false);
+      expect(words(of(0, null), step).join(" ")).toContain(
+        "Nothing was measured.",
+      );
+      expect(complete(of(0, 50), step)).toBe(true);
+      expect(complete(of(3, null), step)).toBe(true);
+    },
+  );
 
   // Why this test matters: "none heard" is an answer for earphones, but a
   // file that cannot be read heard nothing because nobody could listen.

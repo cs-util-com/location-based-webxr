@@ -8,6 +8,7 @@
 
 import { deviceFacts, type DeviceFacts } from "../device-facts";
 import {
+  LEAD_MS,
   MIC_SCRIPT,
   TAKE_SCRIPT,
   type ScriptPosition,
@@ -103,6 +104,8 @@ async function openSound(processing: boolean): Promise<OpenSound> {
   };
   document.addEventListener("visibilitychange", look);
   window.addEventListener("pagehide", leave);
+  // The page may have gone while the microphone was asked for.
+  look();
   const closeMic = (): void => {
     document.removeEventListener("visibilitychange", look);
     window.removeEventListener("pagehide", leave);
@@ -164,6 +167,12 @@ async function runInAr(
   });
 }
 
+/** When the first part of that kind is measured; now when none was reached. */
+function measuredFrom({ segments }: ArRun, kind: Segment["kind"]): number {
+  const first = segments.find((s) => s.segment.kind === kind);
+  return first === undefined ? performance.now() : first.fromMs + LEAD_MS;
+}
+
 async function runMic(
   overlayRoot: Element,
   processing: boolean,
@@ -180,7 +189,7 @@ async function runMic(
       if (segment === null || recordings.length > 0) return;
       recordings = TIMESLICES_MS.map((ms) => startRecording(mic.stream, ms));
     });
-    health = mic.health();
+    health = mic.health(measuredFrom(run, "room"));
   } finally {
     recorded = await Promise.all(recordings.map((r) => r.stop()));
     await sound.close();
@@ -250,7 +259,7 @@ async function runSwings(
         };
       }
     });
-    health = mic.health();
+    health = mic.health(measuredFrom(run, "swing"));
     await Promise.all(takes.values());
   } finally {
     unwatch();
@@ -328,7 +337,7 @@ async function runLatency(
     const recorded = await recording.stop();
     return {
       kind: "latency",
-      mic: mic.health(),
+      mic: mic.health(playedMs[0]!),
       latency: analyseLatency({
         sound: await decodeChunks(recorded),
         error: recorded.error,

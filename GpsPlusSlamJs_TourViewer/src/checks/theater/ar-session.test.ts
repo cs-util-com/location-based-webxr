@@ -244,6 +244,25 @@ describe("runArScript", () => {
     }
   });
 
+  // Why this test matters: the phone may take seconds to end AR. A person who
+  // pressed Stop would be told to find a brighter place.
+  it("does not blame the floor when Stop came just before the minute", async () => {
+    vi.useFakeTimers();
+    try {
+      const { deps, abort, endByPhone } = setUp({
+        end: () => Promise.resolve(),
+      });
+      const run = runArScript(deps);
+      await vi.advanceTimersByTimeAsync(59_900);
+      abort.abort();
+      await vi.advanceTimersByTimeAsync(1_000);
+      endByPhone();
+      expect((await run).complete).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not stop a run that has found its place", async () => {
     // Why this test matters: the voice step alone takes longer than a minute.
     vi.useFakeTimers();

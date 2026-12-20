@@ -35,6 +35,7 @@ const MIC: MicHealth = {
   kind: "phone",
   endedEarly: false,
   timesMuted: 0,
+  mutes: [],
   mutedAtEnd: false,
   processing: {
     echoCancellation: true,

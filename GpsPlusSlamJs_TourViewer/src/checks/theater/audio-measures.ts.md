@@ -11,7 +11,7 @@ Reads out of a decoded recording how loud it is, whether parts are missing, wher
 - `findSilentRuns(sound, limit, minMs) -> { count, longestMs }`.
 - `measureDeficit(marks) -> { marks, growthMs }` - time passed against sound held.
 - `findKnock(sound) -> { atS, overFloorDb } | null`.
-- `measureLeak(room, listening, tonesHz) -> ToneLeak | null` - the loudest tone against the silent room, whole and at that tone's pitch.
+- `measureLeak(room, listening, tonesHz) -> ToneLeak | null` - the tone that stands out most from the silent room at its own pitch, against that and against the whole room.
 
 ## Invariants & assumptions
 

@@ -168,7 +168,8 @@ export async function runArScript(deps: ArRunDeps): Promise<ArRun> {
 
   let gaveUp = false;
   const search = setTimeout(() => {
-    gaveUp = startedAt === null;
+    // Stop was pressed and the end is only slow: no reason to complain.
+    gaveUp = !ending && startedAt === null;
     if (gaveUp) end();
   }, FLOOR_SEARCH_MS);
 
