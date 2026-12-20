@@ -131,10 +131,10 @@ describe('selectKnownAnchorsByCell', () => {
 });
 
 describe('selectImportedKnownAnchors', () => {
-  // Why this test matters: provides a memoised selector that mirrors the
-  // legacy `selectCachedKnownRefPoints` output by filtering entries to the
-  // sidecar imports (the `timestamp === 0` marker that
-  // `loadAndDisplayRefPoints` writes via `setImportedRefPointEntries`).
+  // Why this test matters: projects only the sidecar-imported entries (the
+  // `timestamp === 0` marker written via `setImportedRefPointEntries`) into
+  // memoised `KnownGeoAnchor` objects, excluding live observations so callers
+  // reading imported anchors get a stable, isolated view.
   it('returns one KnownGeoAnchor per imported (timestamp===0) entry', () => {
     const state = withEntries([
       { ...importedA, timestamp: 0 },

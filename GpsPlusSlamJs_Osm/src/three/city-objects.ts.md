@@ -83,13 +83,12 @@ three-free; three.js is an optional peer, loaded only by this entry.
   vertical, a (crown, height, crown) scale). Low segment counts on purpose
   (an AR overlay before a desktop scene; the flat low-polygon look is the
   house style).
-- **Crown-only forms, ported from the O1 quiet-greens lab**: a hull of revolution, 5 sides, poles at y 0 and
-  y 1, the crown tapering to the ground (no trunk, the default). Broad
-  and neutral are 20 triangles, needle (a cone) 10. An `unknown` leaf type is
-  the NEUTRAL form, a narrower plain egg, never the fir cone it was before
-  (DEC-R4-10: no confident wrong shape). Radii are half the lab profile
-  values because the unit crown here has unit diameter (the instance scale is
-  `crownDiameterM`), the lab unit radius with a half-crown scale.
+- **Crown-only forms**: a hull of revolution, 5 sides, poles at y 0 and y 1,
+  the crown tapering to the ground (no trunk, the default). Broad and neutral
+  are 20 triangles, needle (a cone) 10. An `unknown` leaf type is the NEUTRAL
+  form, a narrower plain egg, rather than a fir cone so an untagged tree never
+  claims a specific shape. The unit crown has unit diameter (the instance scale
+  is `crownDiameterM`).
 - **The tree material is white, vertex-coloured, flat, roughness 0.9.** The
   instance colour carries the class; the per-vertex grey (0.86 at the foot to
   1.04 at the top) darkens the underside and is raw, as in the lab. The
