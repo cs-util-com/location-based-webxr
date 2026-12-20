@@ -300,6 +300,9 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   first steps to rings of 300 and 400 m with every tree still drawn;
   `woodsauto=off` holds the wide rings, and
   `woodsauto=off&treedetail=300&forestnear=400` that first step).
+  In the exported log, `sections.forests.firstNearMs` stays `null` until
+  the renderer accepts its first tile with a tree in the initial near ring. It records
+  that time even when neighbouring tiles still wait for OSM data.
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

@@ -64,7 +64,7 @@ export interface ForestLayerOptions {
   /** For an app that draws on demand: asked after every change the eye could see. */
   readonly requestRender: () => void;
   readonly farM: number;
-  /** The near ring's radius, for the time to the first near tiles. */
+  /** The near ring's radius, for the time to the first near trees. */
   readonly nearM: number;
   /** A monotonic clock in ms. */
   readonly now: () => number;
@@ -99,8 +99,8 @@ export interface ForestLayerStats {
   /** Generation times of the tiles the worker built, ms, newest last. */
   readonly generationMs: readonly number[];
   /**
-   * When every tile within `nearM` of the first target was drawn, ms;
-   * undefined until then (a refusal or a pending tile is not a drawn one).
+   * Clock in ms when the drawer accepted its first tile with a tree
+   * within `nearM` of the first target. Undefined until then.
    */
   readonly firstNearMs: number | undefined;
   /** The worker cache's bytes, as of the last reply. */
@@ -187,21 +187,10 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     pane.dataset["forestRequests"] = String(requests);
   }
 
-  function stampFirstNear(): void {
-    if (
-      firstNearMs === undefined &&
-      nearKeys !== undefined &&
-      nearKeys.every((k) => held.has(k))
-    ) {
-      firstNearMs = now();
-    }
-  }
-
   function publish(): void {
     const pending = wanted.filter((key) => notReady.has(key)).length;
     const next = nextState();
     writePane(next, pending);
-    stampFirstNear();
     if (next !== state) {
       state = next;
       options.onState?.(next, { tiles: held.size, pending });
@@ -274,6 +263,13 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     }
     drawer.addTile(reply.tile);
     held.set(key, { fresh: true });
+    if (
+      firstNearMs === undefined &&
+      reply.tile.words.length > 0 &&
+      nearKeys?.includes(key)
+    ) {
+      firstNearMs = now();
+    }
     requestRender();
   }
 
