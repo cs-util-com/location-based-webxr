@@ -690,7 +690,7 @@ export interface TownRoofParams {
 }
 
 /** The sidecar holds the cities these were measured on. */
-export const TOWN_ROOF_DEFAULTS: TownRoofParams = Object.freeze({
+const TOWN_ROOF_DEFAULTS: TownRoofParams = Object.freeze({
   minEvidence: 10,
   towerM: 40,
   towerShareMin: 0.15,
