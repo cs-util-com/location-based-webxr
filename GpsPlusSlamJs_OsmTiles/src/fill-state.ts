@@ -6,7 +6,7 @@
  * one stored object), and the one time until which every fill waits because
  * all servers were busy. Only the serial queue consumer writes the counter,
  * the records, the memos and that time, so a read-modify-write needs no lock; the
- * endpoints write only their own cell's markers.
+ * endpoints write their own cell's markers and one shared diagnostic.
  *
  * @see fill-state.ts.md
  */
@@ -46,7 +46,7 @@ export interface FailureRecord {
    */
   readonly badCount?: number;
   /**
-   * Every failure counted here only met busy operators, so nothing is known
+   * Every failure counted here met busy operators or sent no request, so nothing is known
    * against the cell itself. Any other failure drops it.
    */
   readonly busy?: true;
@@ -112,6 +112,7 @@ export function busyBackoffMs(count: number): number {
 export const BUSY_HOLD_MS = 10 * 60_000;
 
 const BUSY_UNTIL_KEY = "state/busy-until.json";
+export const LAST_REQUEST_ERROR_KEY = "state/last-request-error";
 
 /** R2 takes one write a second per key; a refused one is tried after this. */
 const PUT_RETRY_MS = 1_100;

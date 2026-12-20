@@ -163,7 +163,42 @@ describe("fillTile", () => {
     expect(calls[1]!.url).toContain("maps.mail.ru");
   });
 
-  it.each([429, 500, 504])(
+  it.each([403, 404, 406])("holds fills despite a final %i", async (status) => {
+    // Why: a standing refusal leaves the other operators to bear every retry.
+    const bucket = new FakeBucket();
+    const { deps: d } = deps(
+      bucket,
+      (_, i) => new Response(null, { status: [429, 504, status][i] ?? status }),
+    );
+    expect((await fillTile(fill, d)).retryInS).toBe(630);
+    expect(await readBusyUntil(bucket, NOW)).toBe(NOW + BUSY_HOLD_MS);
+    expect(await readFailure(bucket, CELL)).toMatchObject({
+      reason: "status",
+      busy: true,
+    });
+  });
+
+  it.each([" <html>runtime error: open64</html>", "<?xml version='1.0'?>"])(
+    "treats a final server page as busy (%s)",
+    async (page) => {
+      // Why: a database outage can return a success status for every cell.
+      const bucket = new FakeBucket();
+      const { deps: d } = deps(bucket, (_, i) =>
+        i === 2 ? new Response(page) : new Response(null, { status: 504 }),
+      );
+      const outcome = await fillTile(fill, d);
+      expect(outcome.attempts.at(-1)?.result).toBe("error-page");
+      expect(await readBusyUntil(bucket, NOW)).toBe(NOW + BUSY_HOLD_MS);
+      expect(await readFailure(bucket, CELL)).toMatchObject({
+        reason: "error-page",
+        busy: true,
+        retryAt: NOW + 600_000,
+      });
+      expect(outcome.retryInS).toBe(630);
+    },
+  );
+
+  it.each([403, 429, 500, 504])(
     "after a %i skips the other entries of the same operator",
     async (status) => {
       // Why: the hosts of one operator share their load. Asking a second one
@@ -299,6 +334,13 @@ describe("fillTile", () => {
       expect(calls).toHaveLength(0);
       expect(await readBusyUntil(bucket, NOW)).toBeUndefined();
       log.mockRestore();
+      // Why: an unavailable counter must not make later busy failures count against the cell.
+      // The counter retries once after 1.1 seconds before the wait starts.
+      expect(await readFailure(bucket, CELL)).toMatchObject({
+        reason: "no-request",
+        busy: true,
+        retryAt: NOW + 1_100 + 600_000,
+      });
     });
 
     it("promises no retry when the short wait could not be recorded", async () => {
@@ -552,7 +594,8 @@ describe("fillTile", () => {
       gzipped(i === 0 ? page : good),
     );
     const outcome = await fillTile(fill, d);
-    expect(outcome.attempts.map((a) => a.result)).toEqual(["not-json", "ok"]);
+    // Why: a compressed error page says as little about the cell as a plain one.
+    expect(outcome.attempts.map((a) => a.result)).toEqual(["error-page", "ok"]);
   });
 
   it("refuses a gzip answer with an invalid data timestamp", async () => {
@@ -583,7 +626,8 @@ describe("fillTile", () => {
     );
     const outcome = await fillTile(fill, d);
     expect(outcome.attempts.map((a) => a.result)).toEqual([
-      "encoding",
+      // Why: a decoded page may still carry the gzip header.
+      "error-page",
       "encoding",
       "ok",
     ]);

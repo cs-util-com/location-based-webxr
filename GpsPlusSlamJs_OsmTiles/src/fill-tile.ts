@@ -111,6 +111,7 @@ interface FillAttempt {
     | "status"
     | "error"
     | "encoding"
+    | "error-page"
     | "not-json"
     | "no-timestamp"
     | "future-timestamp"
@@ -174,15 +175,11 @@ type AnswerCheck =
     }
   | { readonly ok: false; readonly reason: FillAttempt["result"] };
 
-/** Whether the first byte that is not JSON whitespace is `{`. */
-function startsWithBrace(bytes: Uint8Array): boolean {
-  for (const byte of bytes) {
-    if (byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d) {
-      continue;
-    }
-    return byte === 0x7b;
-  }
-  return false;
+/** An operator can send an HTML or XML error page with HTTP 200. */
+function answerHead(bytes: Uint8Array): string {
+  return new TextDecoder()
+    .decode(bytes.subarray(0, BODY_HEAD_BYTES))
+    .trimStart();
 }
 
 /** The full head and tail check of an answer held uncompressed. */
@@ -191,6 +188,13 @@ function checkRaw(bytes: Uint8Array, now: number): AnswerCheck {
     return { ok: false, reason: "too-large" };
   }
   const check = checkOverpassBody(bytes, now);
+  if (
+    !check.ok &&
+    check.reason === "not-json" &&
+    answerHead(bytes).startsWith("<")
+  ) {
+    return { ok: false, reason: "error-page" };
+  }
   return check.ok ? { ...check, gzip: false, rawBytes: bytes.length } : check;
 }
 
@@ -211,7 +215,8 @@ async function checkAnswer(
   if (encoding === "" || encoding === "identity") return checkRaw(bytes, now);
   if (encoding !== "gzip") return { ok: false, reason: "encoding" };
   if (!hasGzipMagic(bytes)) {
-    return startsWithBrace(bytes)
+    const head = answerHead(bytes);
+    return head.startsWith("{") || head.startsWith("<")
       ? checkRaw(bytes, now)
       : { ok: false, reason: "encoding" };
   }
@@ -226,7 +231,9 @@ async function checkAnswer(
   } catch {
     return { ok: false, reason: "encoding" };
   }
-  const check = checkOverpassHead(new TextDecoder().decode(head), now);
+  const text = answerHead(head);
+  if (text.startsWith("<")) return { ok: false, reason: "error-page" };
+  const check = checkOverpassHead(text, now);
   return check.ok ? { ...check, gzip: true, rawBytes } : check;
 }
 
@@ -342,9 +349,15 @@ function isBusyStatus(status: number | undefined): boolean {
   return status === 429 || (status !== undefined && status >= 500);
 }
 
-/** A busy answer, or none at all (a timeout, a network error). */
-function metBusy({ status }: FillAttempt): boolean {
-  return status === undefined || isBusyStatus(status);
+/** A busy answer, a server error page, or no answer at all. */
+function metBusy({ status, result }: FillAttempt): boolean {
+  return (
+    status === undefined || isBusyStatus(status) || result === "error-page"
+  );
+}
+
+function refusedRequest(status: number | undefined): boolean {
+  return status === 403 || status === 404 || status === 406;
 }
 
 /**
@@ -398,7 +411,12 @@ async function fetchFromOperators(
     const { attempt, fetched } = await attemptOnce(endpoint, query, deps);
     attempts.push(attempt);
     if (fetched !== undefined) return { attempts, fetched };
-    if (isBusyStatus(attempt.status)) refused.add(operatorOf(endpoint));
+    if (
+      isBusyStatus(attempt.status) ||
+      attempt.status === 403 ||
+      attempt.result === "error-page"
+    )
+      refused.add(operatorOf(endpoint));
   }
   return { attempts };
 }
@@ -441,11 +459,13 @@ export const RETRY_SLACK_S = 30;
 
 /**
  * Whether a failed fill says something about the operators and not about the
- * cell: one of them was busy, failed or did not answer in time, and none
- * sent a body that had to be refused (too large, not JSON, a remark).
+ * cell. A standing refusal leaves the other servers to handle all traffic.
  */
 function onlyBusy(attempts: readonly FillAttempt[]): boolean {
-  return !attempts.some((a) => a.status === 200) && attempts.some(metBusy);
+  return (
+    attempts.some(metBusy) &&
+    attempts.every((a) => metBusy(a) || refusedRequest(a.status))
+  );
 }
 
 export async function fillTile(
@@ -493,9 +513,9 @@ export async function fillTile(
   if (fetched === undefined) {
     const reason = attempts.at(-1)?.result ?? "no-request";
     const now = deps.now();
-    // Every server asked was busy: the other cells would only meet the same,
-    // so the consumer holds all fills back for a while.
-    if (attempts.length > 0 && attempts.every(metBusy)) {
+    // Only real attempts can establish a shared hold.
+    const busy = onlyBusy(attempts);
+    if (busy) {
       await booked(
         message.cell,
         writeBusyUntil(deps.bucket, now + BUSY_HOLD_MS),
@@ -504,7 +524,7 @@ export async function fillTile(
     // A cell that once failed for itself keeps the long backoff: that the
     // operators are busy now says nothing new about it.
     const wait =
-      pre.unblamed === true && onlyBusy(attempts)
+      pre.unblamed === true && (busy || attempts.length === 0)
         ? busyBackoffMs(pending.count)
         : undefined;
     const recorded = await booked(

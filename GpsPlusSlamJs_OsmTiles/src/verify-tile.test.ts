@@ -77,6 +77,30 @@ function verify(etag?: string) {
 }
 
 describe("verifyTile", () => {
+  it("keeps a tile uploaded while the bad object's body is read", async () => {
+    // Why: an upload can replace a key outside the serial consumer.
+    const bucket = new FakeBucket();
+    const etag = await storeRaw(bucket, "{ cut");
+    const get = bucket.get.bind(bucket);
+    const fresh = overpassBody();
+    bucket.get = async (key) => {
+      const object = await get(key);
+      if (key !== KEY || !object) return object;
+      const body = object.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          async flush() {
+            await storeRaw(bucket, fresh);
+          },
+        }),
+      );
+      return { ...object, body };
+    };
+    expect((await verifyTile(verify(etag), deps(bucket))).outcome).toBe(
+      "stale",
+    );
+    expect(bucket.textOf(KEY)).toBe(fresh);
+    expect(await readFailure(bucket, CELL)).toBeUndefined();
+  });
   it("keeps a good gzip tile, remembers its ETag, and counts one verify", async () => {
     const bucket = new FakeBucket();
     const etag = await storeGzip(bucket, overpassBody(3));
