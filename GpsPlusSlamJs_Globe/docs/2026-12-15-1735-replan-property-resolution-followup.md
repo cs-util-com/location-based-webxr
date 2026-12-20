@@ -5,7 +5,8 @@ flight, and a bound of its own holds the position gap between the two.
 
 `flight-replan.property.test.ts`, "keeps the camera's velocity across chains
 of two or three replans", draws its cases at random and failed once in CI on a
-commit that did not touch this package. It fails every time for this chain:
+commit that did not touch this package. The following chain reproduces the
+rounding error when a difference spans two flights.
 
 - first flight from 0, 0 to 26.065986829784382, 0; `startKm` 3000;
   `landingM` 19880.21370881377; `newLandingM` 19844.802204678723;
@@ -30,13 +31,12 @@ commit that did not touch this package. It fails every time for this chain:
   tenth, when its ground rate is lowered by a tenth, and when a replan of a
   landed flight starts at 1e-6 per ms.
 
-## Still open
+## Acceleration within the measuring step
 
-One chain of about 160,000 drawn evenly still exceeds the bound, and not by
-rounding: 0.0256 against 0.0206 m/ms over the measuring step of 0.15 ms,
-while its steps of 0.05 ms and less pass. So the reading is the camera
-gathering speed within the step, not a jump. The property's own 50 draws per
-run have not met it.
+One chain in about 160,000 drawn evenly measured 0.0256 against a bound of
+0.0206 m/ms over 0.15 ms. The camera gathers speed within that step.
+The property limits the step on a braking path to 0.05 ms, where this
+chain and its finer steps pass.
 
 - first flight from -23.014665800000003, -52.628151599999995 to
   20.584035220000004, -66.77838072; `startKm` 14052.65776; `landingM`
@@ -46,3 +46,14 @@ run have not met it.
   0.590578
 - then `shiftDeg` 0.0907968486472174, `newLandingM` 16316.294725, `within`
   "join", `share` 0.114943
+
+Another chain measured 3.81e-5 against 1.28e-5 m/ms over the entire
+0.0375 ms since the previous replan. The property samples at most a tenth
+of the elapsed time on the flight it reads when that time is positive.
+Both chains are in `CHAIN_EXAMPLES`. The rounding allowance stays at 8 units.
+
+## Repeated landing
+
+A repeated replan at the same place and height can leave both the path
+length and the cruise speed zero. The stationary replan takes the minimum
+duration of 2,000 ms. A separate test checks its duration and position.

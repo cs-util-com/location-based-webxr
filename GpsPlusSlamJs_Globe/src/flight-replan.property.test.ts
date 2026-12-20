@@ -22,6 +22,7 @@ import { obliqueCamera } from "./oblique-camera.js";
 import { flightAt } from "./flight-path.js";
 import { unitShare } from "./test-utils/arbitraries.js";
 import {
+  FLIGHT_REPLAN,
   flightCameraAt,
   flightFrameAt,
   retargetFlight,
@@ -339,6 +340,58 @@ const CHAIN_EXAMPLES: [Chain][] = [
       ],
     },
   ],
+  // A short interval inside a join can also contain a large speed change.
+  [
+    {
+      first: {
+        from: { lat: -23.014665800000003, lng: -52.628151599999995 },
+        to: { lat: 20.584035220000004, lng: -66.77838072 },
+        startKm: 14052.65776,
+        landingM: 17501.808864,
+        newLandingM: 3701.613762,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 4_000,
+      later: [
+        {
+          shiftDeg: 0,
+          newLandingM: 5763.741655,
+          within: "flight",
+          share: 0.590578,
+        },
+        {
+          shiftDeg: 0.0907968486472174,
+          newLandingM: 16316.294725,
+          within: "join",
+          share: 0.114943,
+        },
+      ],
+    },
+  ],
+  // A step spanning the whole interval since a replan averages its acceleration.
+  [
+    {
+      first: {
+        from: { lat: -70, lng: 0 },
+        to: { lat: 0, lng: 0 },
+        startKm: 3_000,
+        landingM: 2064.741216972387,
+        newLandingM: 1_000,
+        shiftDeg: 0,
+        share: 0.999994,
+      },
+      firstDurationMs: FIRST_DURATION_MS,
+      later: [
+        {
+          shiftDeg: 0,
+          newLandingM: 1886.416317631836,
+          within: "ramp",
+          share: 0.000015,
+        },
+      ],
+    },
+  ],
   // All but the same landing three times (`RESTING_M_PER_MS`).
   [
     {
@@ -462,10 +515,12 @@ function velocityJumps(
   // step reads the flight before it.
   const since = atMs - restMs(earlier);
   const step = Math.min(
-    0.25,
+    // During braking the join can change speed appreciably even in 0.15 ms.
+    read.path.cruise === null ? 0.05 : 0.25,
     (next.join?.spanMs ?? 250) / 1_000,
     left / 1_000,
-    reach > 0 ? reach : Infinity,
+    // Keep the average local even when the previous replan was just moments ago.
+    reach > 0 ? reach / 10 : Infinity,
     since > 0 ? Math.max(since, 1e-3) / 1_000 : Infinity,
   );
   const p = flightCameraAt(next, atMs).position;
@@ -490,6 +545,36 @@ function velocityJumps(
 }
 
 describe("flight replan properties", () => {
+  // Repeating a landing can leave both the path length and cruise speed zero.
+  it("keeps a second replan at the same landing stationary for the minimum duration", () => {
+    const { second, place } = setUp(
+      {
+        from: { lat: 0, lng: 0 },
+        to: { lat: 62.16000000000003, lng: -67.68 },
+        startKm: 3_000,
+        landingM: 1_000,
+        newLandingM: 1_000,
+        shiftDeg: 0,
+        share: 1,
+      },
+      4_000,
+    );
+    const atMs = second.endsAtMs;
+    const third = retargetFlight(
+      second,
+      atMs,
+      orbitPose(WGS84_ELLIPSOID, place),
+      { landingM: 1_000 },
+    );
+    expect(third.endsAtMs - atMs).toBe(FLIGHT_REPLAN.minDurationMs);
+    const start = flightCameraAt(second, atMs).position;
+    for (const t of [atMs, (atMs + third.endsAtMs) / 2, third.endsAtMs]) {
+      expect(flightCameraAt(third, t).position.distanceTo(start)).toBeLessThan(
+        POSITION_GAP_M,
+      );
+    }
+  });
+
   it("starts exactly where the camera was, with no jump in its velocity", () => {
     fc.assert(
       fc.property(replan, (r) => {
