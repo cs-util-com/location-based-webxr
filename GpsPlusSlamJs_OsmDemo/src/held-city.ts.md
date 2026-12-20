@@ -29,7 +29,7 @@ slabs, the below-surface outlines and the ground paint. Plain data in and out; `
   reply, because a refresh tries everything again.
 - `withoutAnswer(held)` - the call for the next cell failed.
 - `cityTroubleNote(held)` - the trouble as text for the status line, empty
-  without any. It counts cells and never names one.
+  without any. It names the cells that could not be built.
 
 ## Invariants & assumptions
 
@@ -44,8 +44,9 @@ slabs, the below-surface outlines and the ground paint. Plain data in and out; `
   owed, until a replacement arrives or the cell leaves and the city settles.
   Shared features can overlap in the meantime. The old part contributes
   neither to counts nor to the choice reported by `wholeCityPart`.
-  Each reply lists such cells in `failedCells`, even if the failure notice
-  was lost. A received note stays until the part comes or a refresh starts anew.
+  Each reply lists such cells in `failedCells`, so the drawing and the note in
+  the status line hold even if the reply that told of the failure was lost. The
+  note stays until the part comes or a refresh starts anew.
 - The paint carries its place inside its data, so `inFrame` rewrites it where a
   part only gets a shift. A new object there is a new texture on the GPU, which
   is why an unmoved one is handed back.

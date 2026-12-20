@@ -84,6 +84,21 @@ describe("applyCityUpdate", () => {
     expect(names(after)).toEqual(["a1", "b1"]);
   });
 
+  // WHY: the reply that told of the failure can be lost. The list every reply
+  // carries must then hold the drawing and say what is missing, and must let
+  // go of the drawing once the cell is out of view.
+  it("keeps and names a failed cell for as long as replies list it", () => {
+    const listed = applyCityUpdate(cityOf("a", "b"), {
+      cells: ["a"],
+      owed: 0,
+      failedCells: ["b"],
+    });
+    expect(names(listed)).toEqual(["a1", "b1"]);
+    expect(cityTroubleNote(listed)).toBe("⚠ map cells not built: b");
+    const gone = applyCityUpdate(listed, { cells: ["a"], owed: 0 });
+    expect(names(gone)).toEqual(["a1"]);
+  });
+
   it("keeps the ground paint unless a new one came", () => {
     const painted = applyCityUpdate(EMPTY_CITY, {
       cells: [],
