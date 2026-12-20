@@ -1,16 +1,15 @@
 /**
- * The surroundings as a mesh, for the creator's cursor (polish round M5,
- * B3: the ring should follow the surface, like the RecorderApp and the
- * physics demo; Q-Mesh: a creator's default since 2026-10-15).
+ * The depth mesh supplies the centre cursor and raw screen taps.
+ * One session owns the grid, mesher and optional depth-only occluder.
  *
  * Why these tests matter: the cursor lies flat on whatever the screen
  * centre hits, so a hit must give the WORLD point and the surface's WORLD
  * normal (a mesh under a moved and turned group), and no hit must leave
- * the hit-test in charge. The readout the owner judges it by on the phone
+ * the hit-test in charge. The readout on the phone
  * (frame times and triangles) must say what it measured.
  */
-import { describe, expect, it, vi } from "vitest";
-import fc from "fast-check";
+import { describe, expect, it, vi } from 'vitest';
+import fc from 'fast-check';
 import {
   BufferGeometry,
   Float32BufferAttribute,
@@ -21,21 +20,21 @@ import {
   Raycaster,
   Vector2,
   Vector3,
-} from "three";
+} from 'three';
 
-import { makeWorldPointSample } from "gps-plus-slam-app-framework/test-utils/synthetic-depth-samples";
+import { makeWorldPointSample } from '../test-utils/synthetic-depth-samples.js';
 import {
   createMeshSurface,
   MESH_DEPTH,
   surfacePointFromHit,
-} from "./mesh-surface.js";
+} from './mesh-surface.js';
 
 /** A 4 x 4 m floor at y = 0 (two triangles), facing up. */
 function floor(): Mesh {
   const geometry = new BufferGeometry();
   geometry.setAttribute(
-    "position",
-    new Float32BufferAttribute([-2, 0, -2, -2, 0, 2, 2, 0, 2, 2, 0, -2], 3),
+    'position',
+    new Float32BufferAttribute([-2, 0, -2, -2, 0, 2, 2, 0, 2, 2, 0, -2], 3)
   );
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   return new Mesh(geometry, new MeshBasicMaterial());
@@ -50,8 +49,8 @@ function downCamera(): PerspectiveCamera {
   return camera;
 }
 
-describe("surfacePointFromHit", () => {
-  it("gives the world point and the world normal of the face", () => {
+describe('surfacePointFromHit', () => {
+  it('gives the world point and the world normal of the face', () => {
     const group = new Group();
     group.rotation.set(0, 0, Math.PI / 2); // the floor becomes a wall
     group.position.set(3, 0, 0);
@@ -70,7 +69,7 @@ describe("surfacePointFromHit", () => {
 
   // A turned group never changes where the hit is, and the normal stays a
   // unit vector the reticle can lie flat to.
-  it("keeps the hit point and a unit normal under any turn (property)", () => {
+  it('keeps the hit point and a unit normal under any turn (property)', () => {
     fc.assert(
       fc.property(
         fc.double({ min: -Math.PI, max: Math.PI, noNaN: true }),
@@ -90,24 +89,24 @@ describe("surfacePointFromHit", () => {
           } as never);
           expect(point!.position.equals(at)).toBe(true);
           expect(Math.abs(point!.normal.length() - 1)).toBeLessThan(1e-9);
-        },
-      ),
+        }
+      )
     );
   });
 
-  it("is null without a hit or a face", () => {
+  it('is null without a hit or a face', () => {
     expect(surfacePointFromHit(null)).toBeNull();
     expect(
       surfacePointFromHit({
         point: new Vector3(),
         face: null,
         object: floor(),
-      } as never),
+      } as never)
     ).toBeNull();
   });
 });
 
-describe("createMeshSurface", () => {
+describe('createMeshSurface', () => {
   function setup(mesh: Mesh | null) {
     const sink = {
       sink: { refresh: vi.fn(), clear: vi.fn() },
@@ -139,7 +138,7 @@ describe("createMeshSurface", () => {
     };
   }
 
-  it("picks the mesh under the screen centre", () => {
+  it('picks the mesh under the screen centre', () => {
     const mesh = floor();
     mesh.updateMatrixWorld(true);
     const s = setup(mesh);
@@ -148,17 +147,17 @@ describe("createMeshSurface", () => {
     // Within a millimetre: the raycaster starts at the near plane, so the
     // hit carries float error of a fraction of a millimetre.
     expect(point!.position.distanceTo(new Vector3(0.5, 0, -0.5))).toBeLessThan(
-      1e-3,
+      1e-3
     );
     expect(point!.normal.distanceTo(new Vector3(0, 1, 0))).toBeLessThan(1e-6);
   });
 
-  it("picks nothing where the mesh has nothing (the hit-test stays in charge)", () => {
+  it('picks nothing where the mesh has nothing (the hit-test stays in charge)', () => {
     const s = setup(null);
     expect(s.surface.pick()).toBeNull();
   });
 
-  it("measures the frame times between picks for the ?debug=1 readout", () => {
+  it('measures the frame times between picks for the ?debug=1 readout', () => {
     const s = setup(null);
     for (const gap of [0, 16, 17, 16, 50, 16]) {
       s.advance(gap);
@@ -166,12 +165,12 @@ describe("createMeshSurface", () => {
     }
     const stats = s.surface.stats();
     expect(stats.frame).toMatchObject({ p50: 16, max: 50, count: 5 });
-    // The triangles are the sink's own count (PR #599 review, F17), not a
+    // The triangles are the sink's own count, not a
     // structural read of the mesh's geometry: the fake mesh has none.
     expect(stats.triangles).toBe(12);
   });
 
-  it("disposes the sink and the subscription once", () => {
+  it('disposes the sink and the subscription once', () => {
     const s = setup(null);
     s.surface.dispose();
     s.surface.dispose();
@@ -181,16 +180,16 @@ describe("createMeshSurface", () => {
   });
 });
 
-describe("MESH_DEPTH", () => {
-  it("asks for depth at the reconstruction density (24 x 24 at 5 Hz)", () => {
+describe('MESH_DEPTH', () => {
+  it('asks for depth at the reconstruction density (24 x 24 at 5 Hz)', () => {
     // Why: 16 x 16 at 1 Hz (the troubleshooting recording's) is too sparse
-    // for a mesh (polish round M5); this is the RecorderApp's and the
+    // for a mesh; this is the RecorderApp's and the
     // physics demo's density.
     expect(MESH_DEPTH).toMatchObject({ intervalMs: 200, gridSize: 24 });
   });
 });
 
-describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () => {
+describe('createMeshSurface, composed for real', () => {
   // Why: the unit tests above inject the sink and the subscription, so
   // they could not see the grid's settings, the mesh mode, the hidden mesh
   // or the feed itself. This runs the framework's real grid, sink, mesher
@@ -198,7 +197,7 @@ describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () =
   // twice, and casts the screen centre at it: the ring must land ON the
   // floor (a corner-fit mesh sat half a cell above it), face up, and the
   // mesh must hide nothing.
-  it("meshes a floor fed through the store and picks it at its height", () => {
+  it('meshes a floor fed through the store and picks it at its height', () => {
     // Fake timers throughout: the re-mesh throttle (1 s) leaves a trailing
     // refresh pending, and only a fake one can be advanced past.
     expect.hasAssertions();
@@ -210,14 +209,13 @@ describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () =
     }
   });
 
-  // Why (mesh-cursor smoothing plan 2026-10-15-0944): the averaging is
+  // Why: the averaging is
   // claimed against the framework mesh as it is really built - vertices on
   // the measured points of noisy depth - not only against a hand-made
   // grid. Over a spread of cursor positions the ring must tilt less than
   // the triangle it hits - across depth spacing 5 - 15 cm and noise
-  // 2 - 5 cm, the range the sidecar's numbers were measured over (r867
-  // review #7: the test had pinned one point of it).
-  it("lies flatter than the hit triangle on a floor meshed from noisy depth", () => {
+  // 2 - 5 cm, the range the sidecar's numbers were measured over.
+  it('lies flatter than the hit triangle on a floor meshed from noisy depth', () => {
     expect.hasAssertions();
     vi.useFakeTimers();
     try {
@@ -241,7 +239,7 @@ describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () =
    *  meshed by the framework's real grid and mesher. Needs fake timers. */
   function realMeshTilts(
     spacingM: number,
-    noiseM: number,
+    noiseM: number
   ): { face: number; ring: number; count: number } {
     const listeners = new Set<() => void>();
     let latest: ReturnType<typeof makeWorldPointSample> | null = null;
@@ -311,6 +309,31 @@ describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () =
     return { face: face / count, ring: ring / count, count };
   }
 
+  // A hidden depth material cannot hide virtual objects behind the surface.
+  it('writes depth without colour when occlusion is enabled', () => {
+    const parent = new Group();
+    const surface = createMeshSurface({
+      parent,
+      store: {
+        getState: () => ({ recording: { latestDepthSample: null } }),
+        subscribe: () => () => undefined,
+      },
+      getCamera: downCamera,
+      occlude: true,
+    });
+    const meshes: Mesh[] = [];
+    parent.traverse((object) => {
+      if (object instanceof Mesh) meshes.push(object as Mesh);
+    });
+    expect(meshes).toHaveLength(1);
+    expect(meshes[0]!.visible).toBe(true);
+    expect(meshes[0]!.material).toMatchObject({
+      depthWrite: true,
+      colorWrite: false,
+    });
+    surface.dispose();
+  });
+
   function meshFloorAndReset(): void {
     const listeners = new Set<() => void>();
     let latest: ReturnType<typeof makeWorldPointSample> | null = null;
@@ -347,7 +370,7 @@ describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () =
     });
     expect(meshes.length).toBeGreaterThan(0);
     expect(meshes.every((m) => !m.visible)).toBe(true);
-    // An origin reset (F11): the cells are in a frame that no longer
+    // An origin reset: the cells are in a frame that no longer
     // exists, so the mesh starts again from nothing - no ghost to pick.
     surface.reset();
     expect(surface.pick()).toBeNull();
@@ -357,7 +380,7 @@ describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () =
     // one at y = 0 would be hit first from above. Observed twice, the
     // mesh's floor of two observations a cell.
     const lower = floorPoints.map(
-      ([x, , z]) => [x, -0.5, z] as [number, number, number],
+      ([x, , z]) => [x, -0.5, z] as [number, number, number]
     );
     for (let i = 0; i < 2; i += 1) {
       latest = makeWorldPointSample([0, 1.6, 0], lower);
@@ -372,9 +395,8 @@ describe("createMeshSurface, composed for real (M5 review #1, #2, #3, #6)", () =
   }
 });
 
-describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10-15-0944)", () => {
-  // Why: the owner's phone test - "a little bit more lerping ... average
-  // it a little bit stronger on the rotation part". The pick must ease
+describe('createMeshSurface smooths the ring', () => {
+  // Why: the pick must ease
   // toward a moved surface point instead of jumping each frame, jump
   // straight onto a different surface (no glide through the air), lie
   // flat to the neighbourhood rather than to one triangle, and start
@@ -403,7 +425,7 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
       }
     }
     const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
     geometry.setIndex(index);
     const mesh = new Mesh(geometry, new MeshBasicMaterial());
     mesh.updateMatrixWorld(true);
@@ -446,7 +468,47 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
     };
   }
 
-  it("eases toward a moved point, then settles on it", () => {
+  // A tap must land on the triangle even when the ring is easing nearby.
+  it('returns the raw off-centre hit without moving the ring', () => {
+    const mesh = cellFloor(0, 0.03);
+    const s = setupMoving(mesh);
+    s.lookAt(0.5, -0.5);
+    s.surface.pick();
+    for (const ndc of [new Vector2(-0.08, -0.04), new Vector2(0.2, 0.1)]) {
+      const ray = new Raycaster();
+      ray.setFromCamera(ndc, s.camera);
+      const [hit] = ray.intersectObject(mesh);
+      const tap = s.surface.pick(ndc)!;
+      expect(tap.position.distanceTo(hit!.point)).toBeLessThan(1e-6);
+      expect(tap.normal.distanceTo(hit!.face!.normal)).toBeLessThan(1e-6);
+    }
+    expect(s.surface.pick()!.position.x).toBeCloseTo(0.5, 3);
+  });
+
+  // A hole under a tap must leave the centre's easing and frame clock intact.
+  it('misses beside the centre without resetting the ring', () => {
+    const s = setupMoving(cellFloor());
+    s.lookAt(0.5, -0.5);
+    s.surface.pick();
+    s.lookAt(0.6, -0.5);
+    expect(s.surface.pick({ x: 1, y: 0 })).toBeNull();
+    const eased = s.surface.pick()!.position.x;
+    expect(eased).toBeGreaterThan(0.5);
+    expect(eased).toBeLessThan(0.55);
+    expect(s.surface.stats().frame?.count).toBe(1);
+  });
+
+  // Out-of-screen coordinates can still intersect a wide floor.
+  it('rejects invalid tap coordinates', () => {
+    const s = setupMoving(cellFloor());
+    s.lookAt(0, 0);
+    for (const x of [-1.1, 1.1, NaN, Infinity]) {
+      expect(s.surface.pick({ x, y: 0 })).toBeNull();
+      expect(s.surface.pick({ x: 0, y: x })).toBeNull();
+    }
+  });
+
+  it('eases toward a moved point, then settles on it', () => {
     const s = setupMoving(cellFloor());
     s.lookAt(0.5, -0.5);
     expect(s.surface.pick()!.position.x).toBeCloseTo(0.5, 3);
@@ -462,7 +524,7 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
     expect(s.surface.pick()!.position.x).toBeCloseTo(0.6, 3);
   });
 
-  it("jumps straight onto a different surface", () => {
+  it('jumps straight onto a different surface', () => {
     const s = setupMoving(cellFloor());
     s.lookAt(0.5, -0.5);
     s.surface.pick();
@@ -472,7 +534,7 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
     expect(s.surface.pick()!.position.y).toBeCloseTo(1, 3);
   });
 
-  it("lies flat to the neighbourhood, not to one bumped triangle", () => {
+  it('lies flat to the neighbourhood, not to one bumped triangle', () => {
     const bumped = cellFloor(0, 0.03);
     const s = setupMoving(bumped);
     s.lookAt(0.43, -0.46);
@@ -485,8 +547,8 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
     expect(tilt).toBeLessThan(faceTilt / 2);
   });
 
-  it("re-enters on its raw point after a hole, one frame or many (no backward flicker)", () => {
-    // Why (r867 review #4): during a hole the framework driver draws the
+  it('re-enters on its raw point after a hole, one frame or many (no backward flicker)', () => {
+    // Why: during a hole the framework driver draws the
     // RAW hit-test pose; a smoother resuming from where the mesh last had
     // the ring would jump it back there for a frame and glide forward
     // again. So a null pick forgets the ring, and the mesh takes over on
@@ -515,8 +577,8 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
     expect(s.surface.pick()!.position.x).toBeCloseTo(0.7, 3);
   });
 
-  it("rides the world group: a moved and turned parent between picks makes no lag", () => {
-    // Why (r867 review #2): the mesh, the reticle AND the camera hang under
+  it('rides the world group: a moved and turned parent between picks makes no lag', () => {
+    // Why: the mesh, the reticle AND the camera hang under
     // the world group, which the alignment moves in one frame on every change. A
     // ring smoothed in WORLD coordinates lags every such step and slides
     // over a still surface (about 35 cm at 50 m from the pivot). Smoothed
@@ -560,7 +622,7 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
       parent.rotation.set(
         parent.rotation.x + rx,
         parent.rotation.y + ry,
-        parent.rotation.z + rz,
+        parent.rotation.z + rz
       );
       parent.updateMatrixWorld(true);
       now += 16;
@@ -574,7 +636,7 @@ describe("createMeshSurface smooths the ring (mesh-cursor smoothing plan 2026-10
     surface.dispose();
   });
 
-  it("starts afresh after reset(): the next pick is where the surface is", () => {
+  it('starts afresh after reset(): the next pick is where the surface is', () => {
     const s = setupMoving(cellFloor());
     s.lookAt(0.5, -0.5);
     s.surface.pick();

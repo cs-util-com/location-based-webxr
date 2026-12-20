@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The mesh cursor's smoothing in time (mesh-cursor smoothing plan 2026-10-15-0944 in
-the private docs): a phone test of the mesh cursor - "it could be a
-little bit smoother: a little bit more lerping". The ring eases toward each frame's surface
+The ring eases toward each frame's surface
 point with time constants, and jumps instead of gliding when it would have to cross to a
 different surface.
 
@@ -31,10 +29,7 @@ different surface.
   equal one of `dt` (the alphas compose: `(1 - a1)(1 - a2) = 1 - a(dt1 + dt2)`; the normal
   stays on one great circle). The framework's `clampedAlpha(rate, dt) = min(rate * dt, 1)`
   (`visualization/lerp-utils.ts`) is the linear approximation of this and is only roughly
-  independent; it is left as it is for its four framework users. `1 - exp(-dt / tau)` is a
-  one-liner, so it exists here once for the package as a
-  deliberate copy (shared-helper rule: a one-liner once per package), as it does inline in the
-  framework's elevation estimator, the Landing scene and the Globe.
+  independent.
 - **The snap tests the LAG** (smoothed point to target), not the per-frame jump, so it
   does not depend on the frame rate; it is relative to the target's distance from the
   camera because the cursor sits on the screen-centre ray and what is "far" scales with
@@ -65,9 +60,9 @@ different surface.
   at least 0.44 long). It still turns by the step's share of 180 degrees and settles on
   the target (a unit test pins it); WHICH way it swings is not specified.
 - The caller supplies `dtS` and the frame: the mesh surface passes the time since the last
-  smoothed pick, resets the smoother whenever its pick has no point (a hole: the hit-test
+  smoothed pick, resets the smoother whenever its centre pick has no point (a hole: the hit-test
   draws the ring meanwhile, so the mesh re-enters on its raw point), and smooths in the
-  world group's own frame, not in world (r867 review #2, #4; `mesh-surface.ts.md`).
+  world group's own frame, not in world (`mesh-surface.ts.md`).
 
 ## Parameter sweeps (60 Hz, analytic and pinned by the property test)
 
@@ -76,11 +71,10 @@ different surface.
   - settle to 1 cm of a 20 cm step: 0.09 / 0.15 / 0.24 / **0.30** / 0.45 / 0.60 / 0.90 s;
   - lag at 1 m/s: 2 / 4 / 7 / **9** / 14 / 19 / 29 cm.
   - Verdict: monotone trade, no value better at both; 0.1 s calms the tremble to under a
-    third and settles within a third of a second ("a little bit more").
+    third and settles within a third of a second.
 - `snapRatio` 0.1 - 0.6: across the whole range a pan at 1 m/s (2 m away) glides and a
   table-to-floor jump (1 m to 2.5 m) snaps; 0.3 is not on an edge.
-- `normalTauS` 0.2 s: the same curve at twice the time constant (the owner asked for the
-  rotation to be calmed more) - analytic, from the position rows above; not a separate
+- `normalTauS` 0.2 s: twice the time constant to damp rotation more strongly - analytic, from the position rows above; not a separate
   test row.
 
 ## Examples

@@ -1,7 +1,5 @@
 /**
- * The mesh cursor's smoothing in time (mesh-cursor smoothing plan
- * 2026-10-15-0944): the owner's phone test of `?mesh=1` - "it could be a
- * little bit smoother: a little bit more lerping".
+ * The mesh cursor's smoothing in time.
  *
  * Why these tests matter: the ring is redrawn every XR frame from a raycast
  * against a mesh of noisy depth, so it trembles; smoothing must calm it
@@ -11,14 +9,14 @@
  * where the ring is, so a smoothed point that is wrong is a pin that is
  * wrong.
  */
-import { describe, expect, it } from "vitest";
-import { Vector3 } from "three";
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
 
 import {
   createSurfaceSmoother,
   DEFAULT_SURFACE_SMOOTHING,
   smoothingAlpha,
-} from "./surface-smoothing.js";
+} from './surface-smoothing.js';
 
 const UP = new Vector3(0, 1, 0);
 
@@ -26,13 +24,13 @@ function at(x: number, y: number, z: number, normal = UP) {
   return { position: new Vector3(x, y, z), normal: normal.clone() };
 }
 
-describe("smoothingAlpha", () => {
-  it("is the exact exponential step of a time constant", () => {
+describe('smoothingAlpha', () => {
+  it('is the exact exponential step of a time constant', () => {
     expect(smoothingAlpha(0.1, 0.1)).toBeCloseTo(1 - Math.exp(-1), 12);
     expect(smoothingAlpha(0.2, 0.05)).toBeCloseTo(1 - Math.exp(-0.25), 12);
   });
 
-  it("does not move on a zero or negative gap, and snaps on an unknown one", () => {
+  it('does not move on a zero or negative gap, and snaps on an unknown one', () => {
     // A clock that runs backward must not push the ring away from its
     // target (the framework's clampedAlpha guards the same).
     expect(smoothingAlpha(0.1, 0)).toBe(0);
@@ -41,20 +39,20 @@ describe("smoothingAlpha", () => {
     expect(smoothingAlpha(0.1, Number.NaN)).toBe(1);
   });
 
-  it("is a full step for a zero time constant (no smoothing)", () => {
+  it('is a full step for a zero time constant (no smoothing)', () => {
     expect(smoothingAlpha(0, 1 / 60)).toBe(1);
   });
 });
 
-describe("createSurfaceSmoother", () => {
-  it("puts the first point exactly where the surface is", () => {
+describe('createSurfaceSmoother', () => {
+  it('puts the first point exactly where the surface is', () => {
     const s = createSurfaceSmoother();
     const out = s.update(at(1, 0, 2), 1 / 60, 2);
     expect(out?.position.toArray()).toEqual([1, 0, 2]);
     expect(out?.normal.toArray()).toEqual([0, 1, 0]);
   });
 
-  it("follows a small move part of the way, then converges", () => {
+  it('follows a small move part of the way, then converges', () => {
     const s = createSurfaceSmoother({ positionTauS: 0.1, normalTauS: 0.2 });
     s.update(at(0, 0, 0), 1 / 60, 2);
     const first = s.update(at(0.1, 0, 0), 1 / 60, 2)!;
@@ -65,7 +63,7 @@ describe("createSurfaceSmoother", () => {
     expect(out.position.distanceTo(new Vector3(0.1, 0, 0))).toBeLessThan(1e-5);
   });
 
-  it("turns the normal toward a tilted surface more slowly than it moves", () => {
+  it('turns the normal toward a tilted surface more slowly than it moves', () => {
     const s = createSurfaceSmoother({ positionTauS: 0.1, normalTauS: 0.2 });
     s.update(at(0, 0, 0), 1 / 60, 2);
     const tilted = new Vector3(Math.sin(0.5), Math.cos(0.5), 0);
@@ -75,7 +73,7 @@ describe("createSurfaceSmoother", () => {
     expect(Math.abs(out.normal.length() - 1)).toBeLessThan(1e-12);
   });
 
-  it("turns an exactly opposite normal the whole way, finite and unit at every step", () => {
+  it('turns an exactly opposite normal the whole way, finite and unit at every step', () => {
     // Why: a face seen from behind gives the exactly opposite normal, where
     // the great circle is not unique and the smoother turns about a fixed
     // axis perpendicular to the ring's normal. The ring must still turn by
@@ -98,7 +96,7 @@ describe("createSurfaceSmoother", () => {
     expect(last.normal.angleTo(down)).toBeLessThan(1e-3);
   });
 
-  it("turns a nearly opposite normal along the great circle, toward the target", () => {
+  it('turns a nearly opposite normal along the great circle, toward the target', () => {
     // Why: within about 0.01 degrees of opposite (1 + cos below 1e-8),
     // three's `setFromUnitVectors` swaps the great circle for an arbitrary
     // perpendicular axis. A step on that axis leaves the circle or, when
@@ -124,13 +122,13 @@ describe("createSurfaceSmoother", () => {
           const out = s.update(at(0, 0, 0, target), dt, 1)!;
           const alpha = smoothingAlpha(
             DEFAULT_SURFACE_SMOOTHING.normalTauS,
-            dt,
+            dt
           );
-          const label = `gap ${String(gap)}, dt ${String(dt)}, off ${offAxis.toArray().join(",")}`;
+          const label = `gap ${String(gap)}, dt ${String(dt)}, off ${offAxis.toArray().join(',')}`;
           expect(angleTo(out.normal), label).toBeLessThan(angleTo(start));
           expect(
             Math.abs(angleTo(out.normal) - (1 - alpha) * (Math.PI - gap)),
-            label,
+            label
           ).toBeLessThan(1e-12);
           expect(Math.abs(out.normal.dot(across)), label).toBeLessThan(1e-12);
         }
@@ -159,16 +157,16 @@ describe("createSurfaceSmoother", () => {
     const coarse = run(12);
     const alpha = smoothingAlpha(
       DEFAULT_SURFACE_SMOOTHING.normalTauS,
-      0.4 / 12,
+      0.4 / 12
     );
     expect(coarse.first.normal.angleTo(target)).toBeCloseTo(
       (1 - alpha) * Math.PI,
-      9,
+      9
     );
     expect(coarse.out.normal.angleTo(run(24).out.normal)).toBeLessThan(1e-6);
   });
 
-  it("turns about an axis square to the normal when the cross product is float noise", () => {
+  it('turns about an axis square to the normal when the cross product is float noise', () => {
     // Why: these two normals are opposite to within about 1e-85 rad, so
     // their cross product is rounding noise, about 2e-4 rad off square to
     // the normal. Turning about it unsquared moves the ring on a cone, not
@@ -177,12 +175,12 @@ describe("createSurfaceSmoother", () => {
     const start = new Vector3(
       -4.4097214584481006e-69,
       0.0002729060158969225,
-      -0.9999999627611525,
+      -0.9999999627611525
     );
     const target = new Vector3(
       4.409721458448101e-69,
       -0.0002729060158969225,
-      0.9999999627611525,
+      0.9999999627611525
     );
     const settle = (frames: number) => {
       const s = createSurfaceSmoother({ snapRatio: 1e6 });
@@ -197,12 +195,12 @@ describe("createSurfaceSmoother", () => {
     const fine = settle(24);
     const apart = Math.atan2(
       coarse.clone().cross(fine).length(),
-      coarse.dot(fine),
+      coarse.dot(fine)
     );
     expect(apart).toBeLessThan(1e-9);
   });
 
-  it("snaps when the ring would glide to a different surface", () => {
+  it('snaps when the ring would glide to a different surface', () => {
     // A table edge at 1 m, the floor behind it at 2.5 m: 1.5 m of lag
     // against 0.3 x 2.5 m - the ring jumps instead of floating there.
     const s = createSurfaceSmoother({ snapRatio: 0.3 });
@@ -213,7 +211,7 @@ describe("createSurfaceSmoother", () => {
     expect(out.normal.toArray()).toEqual([0, 0, 1]);
   });
 
-  it("does not snap on a lag below the ratio", () => {
+  it('does not snap on a lag below the ratio', () => {
     const s = createSurfaceSmoother({ snapRatio: 0.3 });
     s.update(at(0, 0, 0), 1 / 60, 2);
     const out = s.update(at(0.5, 0, 0), 1 / 60, 2)!; // 0.5 < 0.6
@@ -221,7 +219,7 @@ describe("createSurfaceSmoother", () => {
     expect(out.position.x).toBeLessThan(0.5);
   });
 
-  it("continues from the ring after a short hole, and a long gap catches up by itself", () => {
+  it('continues from the ring after a short hole, and a long gap catches up by itself', () => {
     const s = createSurfaceSmoother({ positionTauS: 0.1 });
     s.update(at(0, 0, 0), 1 / 60, 2);
     const short = s.update(at(0.2, 0, 0), 2 / 60, 2)!;
@@ -230,14 +228,14 @@ describe("createSurfaceSmoother", () => {
     expect(0.4 - long.position.x).toBeLessThan(1e-6);
   });
 
-  it("starts again after reset()", () => {
+  it('starts again after reset()', () => {
     const s = createSurfaceSmoother();
     s.update(at(0, 0, 0), 1 / 60, 2);
     s.reset();
     expect(s.update(at(0.3, 0, 0), 1 / 60, 2)?.position.x).toBe(0.3);
   });
 
-  it("treats a non-finite point or a zero normal as no sample", () => {
+  it('treats a non-finite point or a zero normal as no sample', () => {
     const s = createSurfaceSmoother();
     s.update(at(0, 0, 0), 1 / 60, 2);
     expect(s.update(at(Number.NaN, 0, 0), 1 / 60, 2)).toBeNull();
@@ -247,13 +245,13 @@ describe("createSurfaceSmoother", () => {
     expect(s.update(at(0.3, 0, 0), 1 / 60, 2)?.position.x).toBe(0.3);
   });
 
-  it("snaps when the distance to the surface is unknown", () => {
+  it('snaps when the distance to the surface is unknown', () => {
     const s = createSurfaceSmoother();
     s.update(at(0, 0, 0), 1 / 60, 2);
     expect(s.update(at(0.1, 0, 0), 1 / 60, Number.NaN)?.position.x).toBe(0.1);
   });
 
-  it("hands out copies: changing an output does not move the ring", () => {
+  it('hands out copies: changing an output does not move the ring', () => {
     const s = createSurfaceSmoother();
     const out = s.update(at(0, 0, 0), 1 / 60, 2)!;
     out.position.set(9, 9, 9);
@@ -263,21 +261,20 @@ describe("createSurfaceSmoother", () => {
     expect(next.normal.toArray()).toEqual([0, 1, 0]);
   });
 
-  it("refuses a negative or non-finite setting", () => {
+  it('refuses a negative or non-finite setting', () => {
     expect(() => createSurfaceSmoother({ positionTauS: -1 })).toThrow(
-      RangeError,
+      RangeError
     );
     expect(() => createSurfaceSmoother({ normalTauS: Number.NaN })).toThrow(
-      RangeError,
+      RangeError
     );
     expect(() => createSurfaceSmoother({ snapRatio: -0.1 })).toThrow(
-      RangeError,
+      RangeError
     );
   });
 
-  it("keeps conservative defaults", () => {
-    // Why: the owner asked for "a little bit more" - not a ring that trails
-    // the phone. Rotation is smoothed more than position (his words).
+  it('keeps conservative defaults', () => {
+    // Why: damp rotation more than position to keep the ring responsive.
     expect(DEFAULT_SURFACE_SMOOTHING).toEqual({
       positionTauS: 0.1,
       normalTauS: 0.2,

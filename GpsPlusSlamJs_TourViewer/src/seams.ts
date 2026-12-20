@@ -17,7 +17,10 @@
 
 import type { SurfacePoint } from "gps-plus-slam-app-framework/ar/hit-test-reticle-driver";
 import type { DepthSampleStore } from "gps-plus-slam-app-framework/state/replay-occupancy-subscriber";
-import { createMeshSurface, type MeshSurface } from "./mesh-surface.js";
+import {
+  createMeshSurface,
+  type MeshSurface,
+} from "gps-plus-slam-app-framework/ar/mesh-surface";
 import {
   getArWorldGroup,
   getCamera,
@@ -221,7 +224,7 @@ export interface TourViewerSeams {
   ): HitTestReticleHandle;
   /** The surroundings as a mesh for the creator's cursor (polish round M5,
    *  off with `?mesh=0`): fed from the store's depth samples, meshed in a worker
-   *  under `parent` (`mesh-surface.ts`). A seam because the e2e scene has
+   *  under `parent` (`ar/mesh-surface`). A seam because the e2e scene has
    *  no depth to mesh. */
   startMeshSurface(parent: Object3D, store: DepthSampleStore): MeshSurface;
   /** Hear every XR `select` (a tap in AR the overlay did not cancel)

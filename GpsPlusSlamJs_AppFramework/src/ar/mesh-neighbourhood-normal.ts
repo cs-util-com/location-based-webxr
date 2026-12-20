@@ -1,8 +1,5 @@
 /**
- * The mesh cursor's rotation from the neighbourhood of the hit (mesh-cursor
- * smoothing plan 2026-10-15-0944, the owner's "sampling from the data
- * around the cursor position to average it a little bit stronger on the
- * rotation part"): the area-weighted mean of the face normals of the
+ * The mesh cursor uses the area-weighted mean of the face normals of the
  * triangles around the hit, those turned too far from the hit face left
  * out so a wall never tilts a floor's ring at a corner.
  *
@@ -17,7 +14,7 @@ import {
   type BufferGeometry,
   type Intersection,
   type InterleavedBufferAttribute,
-} from "three";
+} from 'three';
 
 export interface NeighbourhoodNormalOptions {
   /** Triangles whose centroid lies within this many metres of the hit
@@ -29,7 +26,7 @@ export interface NeighbourhoodNormalOptions {
 
 /** Two of the occupancy grid's 0.15 m cells, and half a right angle - the
  *  middle of the gate range that keeps both a noisy floor and a corner
- *  (sweeps in the test and the plan doc). */
+ *  (sweeps in the test). */
 export const DEFAULT_NEIGHBOURHOOD_NORMAL: NeighbourhoodNormalOptions = {
   radiusM: 0.3,
   maxAngleDeg: 45,
@@ -38,7 +35,7 @@ export const DEFAULT_NEIGHBOURHOOD_NORMAL: NeighbourhoodNormalOptions = {
 function assertSetting(name: string, value: number): void {
   if (!Number.isFinite(value) || value < 0) {
     throw new RangeError(
-      `neighbourhood normal: ${name} must be a finite number >= 0, got ${String(value)}`,
+      `neighbourhood normal: ${name} must be a finite number >= 0, got ${String(value)}`
     );
   }
 }
@@ -57,10 +54,10 @@ type Positions = BufferAttribute | InterleavedBufferAttribute;
 
 /** The object's geometry and positions, or null when it has no triangle. */
 function trianglesOf(
-  object: unknown,
+  object: unknown
 ): { geometry: BufferGeometry; positions: Positions } | null {
   const geometry = (object as { geometry?: BufferGeometry }).geometry;
-  const positions = geometry?.getAttribute?.("position");
+  const positions = geometry?.getAttribute?.('position');
   if (geometry === undefined || positions === undefined) return null;
   return positions.count < 3 ? null : { geometry, positions };
 }
@@ -78,7 +75,7 @@ function vertexAt(index: BufferAttribute | null, k: number): number {
 function sumCountedTriangles(
   { geometry, positions }: { geometry: BufferGeometry; positions: Positions },
   radiusSq: number,
-  cosGate: number,
+  cosGate: number
 ): void {
   const index = geometry.getIndex();
   const triangles = Math.floor((index?.count ?? positions.count) / 3);
@@ -114,14 +111,14 @@ function sumCountedTriangles(
  */
 export function neighbourhoodNormal(
   hit: Intersection,
-  options: Partial<NeighbourhoodNormalOptions> = {},
+  options: Partial<NeighbourhoodNormalOptions> = {}
 ): Vector3 | null {
   const { radiusM, maxAngleDeg } = {
     ...DEFAULT_NEIGHBOURHOOD_NORMAL,
     ...options,
   };
-  assertSetting("radiusM", radiusM);
-  assertSetting("maxAngleDeg", maxAngleDeg);
+  assertSetting('radiusM', radiusM);
+  assertSetting('maxAngleDeg', maxAngleDeg);
   const face = hit.face;
   const mesh = trianglesOf(hit.object);
   if (face === null || face === undefined || mesh === null) return null;

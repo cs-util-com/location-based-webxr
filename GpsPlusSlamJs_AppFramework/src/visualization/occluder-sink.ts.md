@@ -3,7 +3,7 @@
 ## Purpose
 
 The ONE persistent-occluder wiring: the RecorderApp's live AR and replay, and
-the Tour Viewer's mesh cursor. Lifted here from the RecorderApp, with plain
+the mesh cursor. Lifted here from the RecorderApp, with plain
 options in place of the recorder's option group and the worker supplied by the
 app. Extracted in the RecorderApp from two structurally identical ~40-line
 blocks that had to be edited in lockstep; changes repeatedly needed "keep both
@@ -24,7 +24,7 @@ leak-class bugs.
   resolves against the app's source) and an optional `createMesh` (tests).
 - `OccluderMeshWorker` — `{ driver, dispose() }`, what `createWorker` returns.
 - `OccluderSinkHandle` — `{ sink, mesh(), triangleCount(), dispose() }`. `mesh()` is the depth-only
-  mesh, for a raycast (the Tour Viewer's mesh cursor; `colorWrite: false` does not stop the
+  mesh, for a raycast (the mesh cursor; `colorWrite: false` does not stop the
   raycaster). `triangleCount()` is the mesh's own count (0 once disposed), for a readout.
   `dispose()` releases worker + mesh and turns
   the sink callbacks into no-ops; **idempotent**, safe from any teardown path.
@@ -77,7 +77,8 @@ handle?.dispose();
 handle = null;
 ```
 
-The Tour Viewer's mesh cursor passes `occlude: false` and casts against `handle.mesh()`.
+[`createMeshSurface`](../ar/mesh-surface.ts.md) casts against `handle.mesh()` and passes
+`occlude: false` by default. With `occlude: true` the same mesh writes depth.
 
 ## Tests
 
@@ -91,7 +92,7 @@ The Tour Viewer's mesh cursor passes `occlude: false` and casts against `handle.
   `main.occupancy-cubes-wiring.test.ts`, which mocks only the app's worker client
   (`./visualization/occluder-mesh-worker-client`); the framework mesh and this factory run
   for real there since the lift.
-- The Tour Viewer's `mesh-surface.test.ts` composes it for real (grid, sink, synchronous
+- [`mesh-surface.test.ts`](../ar/mesh-surface.test.ts) composes it for real (grid, sink, synchronous
   mesher, subscriber) and picks a fed floor.
 
 ## Related

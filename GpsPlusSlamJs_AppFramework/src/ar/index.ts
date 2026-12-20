@@ -153,6 +153,13 @@ export {
   startHitTestReticle,
 } from './hit-test-reticle-driver.js';
 
+export {
+  createMeshSurface,
+  MESH_DEPTH,
+  type MeshSurface,
+  type MeshSurfaceStats,
+} from './mesh-surface.js';
+
 // --- xr-select-listener ---
 export {
   type XrSelectListener,

@@ -63,13 +63,13 @@ createAudioElement; xrProjection0 }`
   - `createAudioElement()` (K4) - `new Audio()`: the page's ONE element
     for the stories (`scene-audio.ts`). The e2e fake records what plays.
   - `startMeshSurface(parent, store)` - the creator's mesh of the
-    surroundings, a creator's default unless `?mesh=0` (polish round M5,
-    `mesh-surface.ts`), with
+    surroundings, a creator's default unless `?mesh=0` (framework
+    `ar/mesh-surface`), with
     the app's mesh worker (`./workers/occlusion-mesher.worker.ts`, a
     `new Worker(new URL(...))` here because it resolves against this app's
     source). A seam because the e2e scene has no depth to mesh.
   - `startHitTestReticle(arWorldGroup, onSelect?, surfacePick?)` -
-    `surfacePick` (polish round M5) is passed to the framework driver, which
+    `surfacePick` is passed to the framework driver, which
     prefers its point over the hit-test each frame. `onSelect` hears
     every XR `select` the DOM overlay did not cancel (a tap in AR,
     authoring plan 2026-09-28-0953 M4), through the framework driver's own

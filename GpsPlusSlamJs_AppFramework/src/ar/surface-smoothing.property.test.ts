@@ -1,6 +1,6 @@
 /**
  * Invariants and parameter sweeps of the mesh cursor's smoothing in time
- * (mesh-cursor smoothing plan 2026-10-15-0944).
+ *.
  *
  * Why these tests matter: the smoother runs every XR frame on whatever the
  * raycast returns, at whatever frame rate the phone manages. A NaN or a
@@ -8,13 +8,13 @@
  * factor would make it feel different on every phone; a lag beyond the
  * snap ratio must never survive a frame. The sweeps pin that the verdict
  * behind the defaults holds across the plausible range of each setting,
- * not only at the chosen value (owner rule 2026-09-13).
+ * not only at the chosen value.
  */
-import { describe, expect, it } from "vitest";
-import fc from "fast-check";
-import { Quaternion, Vector3 } from "three";
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { Quaternion, Vector3 } from 'three';
 
-import { createSurfaceSmoother, smoothingAlpha } from "./surface-smoothing.js";
+import { createSurfaceSmoother, smoothingAlpha } from './surface-smoothing.js';
 
 const coord = fc.double({ min: -50, max: 50, noNaN: true });
 const point = fc.tuple(coord, coord, coord);
@@ -22,12 +22,12 @@ const direction = fc
   .tuple(
     fc.double({ min: -1, max: 1, noNaN: true }),
     fc.double({ min: -1, max: 1, noNaN: true }),
-    fc.double({ min: -1, max: 1, noNaN: true }),
+    fc.double({ min: -1, max: 1, noNaN: true })
   )
   .filter(([x, y, z]) => Math.hypot(x, y, z) > 1e-3);
 const dt = fc.oneof(
   fc.double({ min: -1, max: 2, noNaN: true }),
-  fc.constantFrom(0, 1 / 120, 1 / 60, 1 / 30, Number.POSITIVE_INFINITY),
+  fc.constantFrom(0, 1 / 120, 1 / 60, 1 / 30, Number.POSITIVE_INFINITY)
 );
 const tau = fc.double({ min: 0, max: 1, noNaN: true });
 const sample = fc.record({
@@ -68,19 +68,19 @@ const nearlyOpposite = fc
   .map(({ gap, azimuth, spinAxis, spin }) => {
     const q = new Quaternion().setFromAxisAngle(
       new Vector3(...spinAxis).normalize(),
-      spin,
+      spin
     );
     const start = new Vector3(
       Math.sin(gap) * Math.cos(azimuth),
       Math.sin(gap) * Math.sin(azimuth),
-      -Math.cos(gap),
+      -Math.cos(gap)
     ).applyQuaternion(q);
     const target = new Vector3(0, 0, 1).applyQuaternion(q);
     return { start: start.toArray(), target: target.toArray() };
   });
 
-describe("surface smoothing invariants (property)", () => {
-  it("always gives a finite point and a unit normal", () => {
+describe('surface smoothing invariants (property)', () => {
+  it('always gives a finite point and a unit normal', () => {
     fc.assert(
       fc.property(
         tau,
@@ -100,12 +100,12 @@ describe("surface smoothing invariants (property)", () => {
             expect(position.toArray().every(Number.isFinite)).toBe(true);
             expect(Math.abs(normal.length() - 1)).toBeLessThan(1e-9);
           }
-        },
-      ),
+        }
+      )
     );
   });
 
-  it("never moves away from a held target, and never past it", () => {
+  it('never moves away from a held target, and never past it', () => {
     fc.assert(
       fc.property(
         point,
@@ -128,16 +128,16 @@ describe("surface smoothing invariants (property)", () => {
             const after = out.position.distanceTo(target.position);
             expect(after).toBeLessThanOrEqual(before + 1e-9);
             expect(angleBetween(out.normal, unitTarget)).toBeLessThanOrEqual(
-              angleBetween(last.normal, unitTarget) + ANGLE_SLACK,
+              angleBetween(last.normal, unitTarget) + ANGLE_SLACK
             );
             last = out;
           }
-        },
-      ),
+        }
+      )
     );
   });
 
-  it("turns a nearly opposite normal toward its target, at any frame rate", () => {
+  it('turns a nearly opposite normal toward its target, at any frame rate', () => {
     // Random directions almost never land within 0.01 degrees of opposite,
     // where three's `setFromUnitVectors` swaps the great circle for an
     // arbitrary axis and a short step turned the ring away from its
@@ -157,7 +157,7 @@ describe("surface smoothing invariants (property)", () => {
           for (const step of steps) {
             const out = s.update(surface([0, 0, 0], target), step, 1)!;
             expect(angleBetween(out.normal, unitTarget)).toBeLessThanOrEqual(
-              angleBetween(last.normal, unitTarget) + ANGLE_SLACK,
+              angleBetween(last.normal, unitTarget) + ANGLE_SLACK
             );
             last = out;
           }
@@ -170,12 +170,12 @@ describe("surface smoothing invariants (property)", () => {
             return out!.normal;
           };
           expect(angleBetween(run(frames), run(frames * 2))).toBeLessThan(1e-9);
-        },
-      ),
+        }
+      )
     );
   });
 
-  it("is frame-rate independent for a held target", () => {
+  it('is frame-rate independent for a held target', () => {
     // N small steps equal one large one: the same 0.4 s at 30, 60, 90,
     // 120 Hz and at an irregular rate land the ring at the same place.
     // No pair is left out; random draws rarely come near opposite, so
@@ -200,12 +200,12 @@ describe("surface smoothing invariants (property)", () => {
           const fine = run(frames * 2);
           expect(coarse.position.distanceTo(fine.position)).toBeLessThan(1e-7);
           expect(coarse.normal.angleTo(fine.normal)).toBeLessThan(1e-6);
-        },
-      ),
+        }
+      )
     );
   });
 
-  it("never keeps a lag beyond the snap ratio", () => {
+  it('never keeps a lag beyond the snap ratio', () => {
     fc.assert(
       fc.property(
         fc.array(sample, { minLength: 2, maxLength: 30 }),
@@ -220,16 +220,16 @@ describe("surface smoothing invariants (property)", () => {
               previous !== null &&
               previous.distanceTo(target.position) > snapRatio * distance;
             expect(!mustSnap || out.position.equals(target.position)).toBe(
-              true,
+              true
             );
             previous = out.position.clone();
           }
-        },
-      ),
+        }
+      )
     );
   });
 
-  it("smoothingAlpha stays within [0, 1] and composes over split steps", () => {
+  it('smoothingAlpha stays within [0, 1] and composes over split steps', () => {
     fc.assert(
       fc.property(
         fc.double({ min: 1e-3, max: 2, noNaN: true }),
@@ -242,8 +242,8 @@ describe("surface smoothing invariants (property)", () => {
           expect(whole).toBeGreaterThanOrEqual(0);
           expect(whole).toBeLessThanOrEqual(1);
           expect(Math.abs(whole - split)).toBeLessThan(1e-12);
-        },
-      ),
+        }
+      )
     );
   });
 });
@@ -270,7 +270,7 @@ function trembleRatio(positionTauS: number): number {
     const out = s.update(
       { position: new Vector3(x, 0, 0), normal: new Vector3(0, 1, 0) },
       1 / 60,
-      2,
+      2
     )!;
     if (i >= 30) {
       inSq += x * x;
@@ -289,20 +289,20 @@ function settleS(positionTauS: number): number {
     const out = s.update(
       { position: new Vector3(0.2, 0, 0), normal: up },
       1 / 60,
-      2,
+      2
     )!;
     if (0.2 - out.position.x < 0.01) return i / 60;
   }
   return Number.POSITIVE_INFINITY;
 }
 
-describe("surface smoothing sweeps (owner rule 2026-09-13)", () => {
+describe('surface smoothing sweeps', () => {
   const taus = [0.03, 0.05, 0.08, 0.1, 0.15, 0.2, 0.3];
 
-  it("trades tremble for settle time monotonically across the time constants", () => {
+  it('trades tremble for settle time monotonically across the time constants', () => {
     // The verdict: a longer time constant always calms more and always
     // settles later - no value is better at both, so the default is the
-    // trade the owner asked for ("a little bit more"), and a reversal of
+    // balance between tremble and lag, and a reversal of
     // this curve would mean the smoother is not what its sidecar says.
     const rows = taus.map((t) => ({
       t,
@@ -325,7 +325,7 @@ describe("surface smoothing sweeps (owner rule 2026-09-13)", () => {
     }
   });
 
-  it("the default position time constant calms the tremble to under a third and settles within a third of a second", () => {
+  it('the default position time constant calms the tremble to under a third and settles within a third of a second', () => {
     expect(trembleRatio(0.1)).toBeLessThan(1 / 3);
     expect(settleS(0.1)).toBeLessThan(1 / 3);
   });
@@ -345,7 +345,7 @@ describe("surface smoothing sweeps (owner rule 2026-09-13)", () => {
             normal: new Vector3(0, 1, 0),
           },
           1 / 60,
-          2,
+          2
         );
       }
       const lag = 1 - out!.position.x;
@@ -355,12 +355,12 @@ describe("surface smoothing sweeps (owner rule 2026-09-13)", () => {
       jump.update(
         { position: new Vector3(0, 0.8, -1), normal: new Vector3(0, 1, 0) },
         1 / 60,
-        1,
+        1
       );
       const landed = jump.update(
         { position: new Vector3(0, 0, -2.5), normal: new Vector3(0, 1, 0) },
         1 / 60,
-        2.5,
+        2.5
       )!;
       expect(landed.position.z, `ratio ${String(ratio)}`).toBe(-2.5);
     }
