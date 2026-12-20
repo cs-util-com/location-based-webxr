@@ -22,6 +22,9 @@ Which tile cells a regional extract can answer completely.
 - A box that no border line touches is all inside or all outside, so one
   corner then decides. Two outer rings that share a border make the boxes on
   it count as border: too careful, never wrong.
+- The southwest corner is tested with `containsPoint` from `osm-h3/spatial`
+  (implemented in `spatial/point-in-ring.ts`). Each ring is converted once
+  to longitude as x and latitude as y for both edge and corner tests.
 - Coordinates are compared in degrees, as the query does. No region across
   the antimeridian.
 - A relation inside the box can still have members far outside the extract:
@@ -30,5 +33,6 @@ Which tile cells a regional extract can answer completely.
 ## Tests
 
 `region-cells.test.ts` (the format, cut files, a spike and a hole that no
-corner test sees), `region-cells.property.test.ts` (any accepted box against
+corner test sees, and an exterior box beside a subnormal edge in both
+windings), `region-cells.property.test.ts` (any accepted box against
 the definition, sampled).
