@@ -237,4 +237,37 @@ describe("createGroundCutFollower", () => {
     expect(first.freed).toHaveBeenCalledOnce();
     expect(second.freed).not.toHaveBeenCalled();
   });
+
+  // WHY: the picture of the last place must not stay under a ground that has
+  // none of its own, and an overtaken failure must not clear the newer one.
+  it("gives the held cut up when the wanted one fails, not an overtaken one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const good = made();
+    const loads: { give: (cut: GroundCut) => void; fail: () => void }[] = [];
+    const seen: (GroundCut | undefined)[] = [];
+    const follower = createGroundCutFollower(
+      (cut) => seen.push(cut),
+      () =>
+        new Promise<GroundCut>((give, reject) =>
+          loads.push({
+            give,
+            fail: () => {
+              reject(new RangeError("too wide"));
+            },
+          }),
+        ),
+    );
+    follower.follow(NEW_YORK);
+    follower.follow(VALLEY);
+    loads[1]!.give(good.cut);
+    await new Promise((done) => setTimeout(done));
+    loads[0]!.fail();
+    await new Promise((done) => setTimeout(done));
+    expect(seen).toEqual([good.cut]);
+    follower.follow(NEW_YORK);
+    loads[2]!.fail();
+    await new Promise((done) => setTimeout(done));
+    expect(seen).toEqual([good.cut, undefined]);
+    expect(good.freed).toHaveBeenCalledOnce();
+  });
 });

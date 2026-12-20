@@ -275,6 +275,8 @@ export function createGroundCutFollower(
         (error: unknown) => {
           // eslint-disable-next-line no-console -- the only trace of a plain city ground
           console.warn("No satellite picture under the city:", error);
+          // The held one belongs to the box before.
+          if (wanted === asked) take(undefined);
         },
       );
     },

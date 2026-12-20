@@ -17,7 +17,7 @@ then show the very texels the globe draws beside it.
   texels marked as unknown and warns once.
 - `createGroundCutFollower(onCut, load?) -> GroundCutFollower`: `follow(box)`
   loads the cut of a box unless it is the one held or on its way; a box that
-  another overtook is dropped. `dispose()` frees the texture and calls `onCut`
+  another overtook is dropped; one that fails gives the held cut up. `dispose()` frees the texture and calls `onCut`
   with undefined.
 
 Only the follower is exported from `./view`.
@@ -47,7 +47,7 @@ cut.dispose();
 
 - `globe-ground-cut.test.ts`: the cut at two places, north up, across a tile's
   edge and the date line, a refused box; the missing tile; the follower's
-  order, its one load per box and what it frees.
+  order, its one load per box, a failed one and what it frees.
 - `globe-ground-cut.property.test.ts`: for any box and level each texel of the
   cut once, from inside its tiles, with one to spare on each side.
 
