@@ -11,9 +11,9 @@ import { srgbToLinear } from "./srgb.js";
 
 /**
  * WHY THESE TESTS MATTER. A look with clay on every flat roof is right in an
- * old town and wrong among towers. Which of the two a building stands in is
+ * old town and wrong among towers. Which of the two a town is, is
  * the roof rules' answer (`roofscape-rules.ts`), and it must reach the paint:
- * through every build option, for a part as for its outline, and only for a
+ * through every build option, for a part as for an outline, and only for a
  * scheme that asks.
  */
 const CENTRE = { lat: 48.2, lng: 16.37 };
@@ -91,21 +91,29 @@ const flatTag = { height: "8", "roof:shape": "flat" };
 // One flat roof among gabled ones: the old town's flat piece.
 const gabled = { height: "14", "roof:shape": "gabled" };
 
-describe("flat roofs follow the neighbourhood", () => {
+describe("roofs follow the town", () => {
   it("draws the flat town's tones among tall buildings and none of the clay", () => {
-    expect(roofsOf(row(8, tall), scheme())).toEqual([STONE]);
+    expect(roofsOf(row(12, tall), scheme())).toEqual([STONE]);
   });
 
   it("draws them where most tagged roofs are flat", () => {
-    expect(roofsOf(row(8, flatTag), scheme())).toEqual([STONE]);
+    expect(roofsOf(row(12, flatTag), scheme())).toEqual([STONE]);
   });
 
   it("keeps a flat roof red among pitched roofs, however tall the houses are", () => {
-    const town = row(8, gabled);
+    const town = row(12, gabled);
     const lone = row(1, { height: "14", "roof:shape": "flat" }, 0.0003, 100);
     expect(
       roofsOf({ elements: [...town.elements, ...lone.elements] }, scheme()),
     ).toEqual([CLAY, HILL_CLAY]);
+  });
+
+  it("draws the few gabled roofs of a flat town in its tones too", () => {
+    const town = row(12, flatTag);
+    const lone = row(2, gabled, 0.0003, 100);
+    expect(
+      roofsOf({ elements: [...town.elements, ...lone.elements] }, scheme()),
+    ).toEqual([STONE]);
   });
 
   it("keeps the ordinary list where the data says nothing", () => {
@@ -113,19 +121,19 @@ describe("flat roofs follow the neighbourhood", () => {
   });
 
   it("asks the same rule with the invented roofs switched off", () => {
-    expect(roofsOf(row(8, tall), scheme(), { inventedRoofs: false })).toEqual([
+    expect(roofsOf(row(12, tall), scheme(), { inventedRoofs: false })).toEqual([
       STONE,
     ]);
   });
 
   it("changes nothing for a scheme without the list", () => {
-    expect(roofsOf(row(8, tall), scheme({ flatTownRoofs: [] }))).toEqual([
+    expect(roofsOf(row(12, tall), scheme({ flatTownRoofs: [] }))).toEqual([
       CLAY,
     ]);
   });
 
-  it("answers a part by its outline's neighbourhood", () => {
-    const town = row(8, tall);
+  it("answers a part like an outline", () => {
+    const town = row(12, tall);
     const part = row(1, { height: "40" }, 0, 200).elements.map((e) => ({
       ...(e as object),
       tags: { "building:part": "yes", height: "40" },

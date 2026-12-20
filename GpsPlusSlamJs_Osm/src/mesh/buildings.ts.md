@@ -14,9 +14,10 @@ OSM features to building volumes, honouring `building:part`.
     outline not drawn because what stands inside it fills it, and a
     multi-polygon outline are drawn exactly as with the option off
     (`site-invented-roofs.test.ts` compares the bytes on every fixture).
-  - **`onNeighbourhoods(priors)`** (optional): called once with what the data
-    around each outline and part says about roofs (`roofNeighbourhoods`), also
-    with `inventedRoofs` off; counted only for the keys asked for.
+  - **`onTownRoofs(readFlat)`** (optional): called once, before the first
+    volume is built, with whether the buildings given read as a flat-roofed
+    town (`townRoofsReadFlat`), also with `inventedRoofs` off; counted only
+    when given.
   - **`onFallback(error, key)`** (optional): called at most once per outline
     key, with the first error that key met: a defect its invented-roof plan
     survived (the planner's `onDefect`), an invented roof whose mesh threw,

@@ -22,7 +22,7 @@
  *
  * And two rules about what the tags and the place say, off in the default
  * too: `tagSoftening` pulls a tagged colour toward the scheme's own tones, and
- * `flatTownRoofs` replaces `flatRoofs` where the buildings around read as
+ * `flatTownRoofs` replaces both roof lists where the town reads as
  * flat-roofed or tall (`roofscape-rules.ts`).
  *
  * Every tone is muted: the loudest, the first clay, has a chroma of 58 (max
@@ -66,8 +66,8 @@ export interface PaletteColours {
   readonly pitchedRoofs: readonly Rgb[];
   readonly flatRoofs: readonly Rgb[];
   /**
-   * Flat roof tones where the neighbourhood reads as flat-roofed or tall;
-   * empty: `flatRoofs` everywhere.
+   * The tones of every roof, pitched ones too, in a town that reads as
+   * flat-roofed or tall; empty: the two lists above everywhere.
    */
   readonly flatTownRoofs: readonly Rgb[];
   /**
@@ -261,17 +261,16 @@ function roofList(
   pitched: boolean,
   flatTown: boolean,
 ): readonly Rgb[] {
-  if (pitched) return colours.pitchedRoofs;
-  return flatTown && colours.flatTownRoofs.length > 0
-    ? colours.flatTownRoofs
-    : colours.flatRoofs;
+  if (flatTown && colours.flatTownRoofs.length > 0)
+    return colours.flatTownRoofs;
+  return pitched ? colours.pitchedRoofs : colours.flatRoofs;
 }
 
 /**
  * The seeded colours of a building: `key` is the building's own key, or its
  * outline's for a part; `pitched` picks the clay and slate roofs over the flat
  * greys; `heightM` is the building's height for the tower rule (absent or not
- * finite: not a tower); `flatTown` says that the buildings around read as
+ * finite: not a tower); `flatTown` says that the town reads as
  * flat-roofed or tall. Tags first, as above. Never throws: a non-string key
  * reads as "".
  */

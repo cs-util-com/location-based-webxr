@@ -375,6 +375,23 @@ export interface NeighbourhoodPriors {
   get(key: string): NeighbourhoodPrior | undefined;
 }
 
+/** Every entry's vote, a building's parts voting as one through it. */
+function priorPointsOf(entries: readonly PriorEntry[]): PriorPoint[] {
+  const points: PriorPoint[] = entries.map((entry) => {
+    const part = isPart(entry.tags);
+    return {
+      key: entry.key,
+      at: entry.at,
+      xScale: validScale(entry.xScale),
+      roof: entry.tags["roof:shape"],
+      outline: entry.tags["building"] !== undefined && !part,
+      height: part ? undefined : taggedHeightM(entry.tags),
+    };
+  });
+  collapsePartVotes(points, entries);
+  return points;
+}
+
 /**
  * What the data around each building says about roofs, from tags alone.
  * COUNTED ON DEMAND: a dense city holds tens of thousands of entries and only
@@ -395,18 +412,7 @@ export function neighbourhoodPriors(
   entries: readonly PriorEntry[],
   params: RoofscapeParams,
 ): NeighbourhoodPriors {
-  const points: PriorPoint[] = entries.map((entry) => {
-    const part = isPart(entry.tags);
-    return {
-      key: entry.key,
-      at: entry.at,
-      xScale: validScale(entry.xScale),
-      roof: entry.tags["roof:shape"],
-      outline: entry.tags["building"] !== undefined && !part,
-      height: part ? undefined : taggedHeightM(entry.tags),
-    };
-  });
-  collapsePartVotes(points, entries);
+  const points = priorPointsOf(entries);
 
   const reach = params.priorRadiusM + PRIOR_EDGE_SLACK_M;
   // Cells wide enough that the 3 x 3 block around a point holds every point
@@ -665,4 +671,66 @@ export function offsetRing(
     out.push({ x: p.x + x, y: p.y + y });
   }
   return out;
+}
+
+/** When a whole town's roofs read as flat ({@link townRoofsReadFlat}). */
+export interface TownRoofParams {
+  /** Tagged roofs, or stated heights, a town needs before they count. */
+  readonly minEvidence: number;
+  /** A building this high is a tower. */
+  readonly towerM: number;
+  /** Share of the stated heights that must be towers, whatever the tags say. */
+  readonly towerShareMin: number;
+  /** Share of the tagged roofs that must be flat. */
+  readonly flatShareMin: number;
+  /** Without enough tagged roofs: a height from here up is tall. */
+  readonly tallM: number;
+  /** Without enough tagged roofs: share of the outlines that must be tall. */
+  readonly tallShareMin: number;
+}
+
+/** The sidecar holds the cities these were measured on. */
+export const TOWN_ROOF_DEFAULTS: TownRoofParams = Object.freeze({
+  minEvidence: 10,
+  towerM: 40,
+  towerShareMin: 0.15,
+  flatShareMin: 0.5,
+  tallM: ROOFSCAPE_DEFAULTS.tallM,
+  tallShareMin: ROOFSCAPE_DEFAULTS.tallShareMin,
+});
+
+/**
+ * Whether the town the entries make reads as flat-roofed, for the colour of
+ * its roofs: one answer for all of them, because a roof colour that changes
+ * between two blocks draws the edge of the rule on the map. Many towers, or
+ * mostly flat tagged roofs, or (with few roofs tagged) mostly tall buildings;
+ * with no evidence it does not.
+ *
+ * A `skillion` roof has no vote: it is the slanted lid of a new block as often
+ * as a shed's, and says nothing about tiles.
+ */
+export function townRoofsReadFlat(
+  entries: readonly PriorEntry[],
+  params: TownRoofParams = TOWN_ROOF_DEFAULTS,
+): boolean {
+  const votes = entries.map((entry) => {
+    if (entry.tags["roof:shape"] !== "skillion") return entry;
+    const { "roof:shape": _slanted, ...tags } = entry.tags;
+    return { ...entry, tags };
+  });
+  const points = priorPointsOf(votes);
+  const roofs = points.filter((p) => p.roof !== undefined);
+  const outlines = points.filter((p) => p.outline);
+  const heights = outlines.flatMap((p) => p.height ?? []);
+  const share = (part: number, whole: number): number =>
+    whole >= params.minEvidence ? part / whole : 0;
+
+  const towers = heights.filter((h) => h >= params.towerM).length;
+  if (share(towers, heights.length) >= params.towerShareMin) return true;
+  if (roofs.length >= params.minEvidence) {
+    const flat = roofs.filter((p) => p.roof === "flat").length;
+    return flat / roofs.length >= params.flatShareMin;
+  }
+  const tall = heights.filter((h) => h >= params.tallM).length;
+  return share(tall, outlines.length) >= params.tallShareMin;
 }

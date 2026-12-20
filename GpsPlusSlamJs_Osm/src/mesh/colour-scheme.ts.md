@@ -16,8 +16,7 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
     target, and the ground material with the tint off).
   - `walls`, `pitchedRoofs`, `flatRoofs` - the seeded tone lists.
   - `honourBarrierTags`, `flatTownRoofs`, `tagSoftening` - whether barriers
-    keep colour tags too, the flat roofs of a flat or tall neighbourhood, and
-    how far a tagged building colour is softened (defaults: true, empty, 0).
+    keep colour tags too, the roofs of a flat-roofed or tall town, and how far a tagged building colour is softened (defaults: true, empty, 0).
   - `towerWalls`, `towerFromM`, `honourMaterialTags`, `materialWalls`,
     `wallJitterL` - the wall rules of `building-palette.ts` (a tower list
     from a height, material tags, a seeded L* jitter); all off in the

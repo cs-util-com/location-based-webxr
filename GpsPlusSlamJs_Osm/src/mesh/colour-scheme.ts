@@ -84,7 +84,7 @@ export interface CityColourScheme
   readonly pitchedRoofs: readonly Rgb[];
   /** Seeded flat roof tones (`FLAT_ROOF_TONES`). */
   readonly flatRoofs: readonly Rgb[];
-  /** Flat roof tones in a flat or tall neighbourhood (the default: none). */
+  /** Roof tones in a flat-roofed or tall town (the default: none). */
   readonly flatTownRoofs: readonly Rgb[];
   /** How far a tagged building colour is softened, 0..1 (the default: 0). */
   readonly tagSoftening: number;

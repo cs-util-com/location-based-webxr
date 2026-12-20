@@ -12,6 +12,7 @@ import {
   offsetRing,
   refusedHeightM,
   sharedWalls,
+  townRoofsReadFlat,
   simplifyRing,
   type NeighbourhoodPrior,
   type PriorEntry,
@@ -446,6 +447,86 @@ describe("the local roof prior", () => {
     expect(reads).toBe(oneCount);
     expect(priors.get("way/unknown")).toBeUndefined();
     expect(reads).toBe(oneCount);
+  });
+});
+
+describe("the town's roofs", () => {
+  // Why this block matters: the answer colours every roof of a town, so one
+  // wrong turn paints a whole old town grey or a whole skyline red. Each case
+  // is a kind of city the rule was measured on.
+  const many = (
+    groups: readonly (readonly [number, Record<string, string>])[],
+  ): PriorEntry[] =>
+    groups.flatMap(([count, tags], g) =>
+      Array.from({ length: count }, (_, i) => ({
+        key: `way/${g}${String(i).padStart(3, "0")}`,
+        tags: { building: "yes", ...tags },
+        at: pt(i * 20, g * 20),
+      })),
+    );
+  const flat = { "roof:shape": "flat", height: "20" };
+  const gabled = { "roof:shape": "gabled", height: "20" };
+
+  it("stays pitched where most tagged roofs are, however many are flat or tall", () => {
+    expect(
+      townRoofsReadFlat(
+        many([
+          [44, flat],
+          [56, gabled],
+        ]),
+      ),
+    ).toBe(false);
+  });
+
+  it("reads flat from half of the tagged roofs up", () => {
+    expect(
+      townRoofsReadFlat(
+        many([
+          [50, flat],
+          [50, gabled],
+        ]),
+      ),
+    ).toBe(true);
+  });
+
+  it("reads flat among towers, whatever the few tagged roofs are", () => {
+    const town = (towers: number) =>
+      many([
+        [20, gabled],
+        [towers, { height: "90" }],
+        [80 - towers, { height: "15" }],
+      ]);
+    expect(townRoofsReadFlat(town(15))).toBe(true);
+    expect(townRoofsReadFlat(town(14))).toBe(false);
+  });
+
+  it("gives a slanted roof no vote", () => {
+    expect(
+      townRoofsReadFlat(
+        many([
+          [30, { "roof:shape": "skillion" }],
+          [12, flat],
+        ]),
+      ),
+    ).toBe(true);
+  });
+
+  it("asks the heights only where few roofs are tagged, and nothing from nothing", () => {
+    expect(townRoofsReadFlat(many([[12, { height: "20" }]]))).toBe(true);
+    expect(townRoofsReadFlat(many([[12, { height: "6" }]]))).toBe(false);
+    expect(townRoofsReadFlat(many([[9, { height: "20" }]]))).toBe(false);
+    expect(townRoofsReadFlat(many([[40, {}]]))).toBe(false);
+    expect(townRoofsReadFlat([])).toBe(false);
+  });
+
+  it("counts a building of many tagged parts as one vote", () => {
+    const parts = Array.from({ length: 30 }, (_, i) => ({
+      key: `way/9${i}`,
+      outlineKey: "way/0000",
+      tags: { "building:part": "yes", "roof:shape": "flat" },
+      at: pt(0, 0),
+    }));
+    expect(townRoofsReadFlat([...many([[12, gabled]]), ...parts])).toBe(false);
   });
 });
 

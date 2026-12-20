@@ -37,6 +37,15 @@ the answers into geometry.
   An entry's optional `xScale` (true metres per frame metre east, default 1)
   makes the radius a ground distance, so a caller planning in an
   equirectangular frame gets the same neighbours wherever the frame lies.
+- `townRoofsReadFlat(entries, params = TOWN_ROOF_DEFAULTS)`: whether a whole
+  town reads as flat-roofed, for the COLOUR of its roofs (which roof shapes
+  are invented stays a matter of the 200 m around each house). In order:
+  1. 15 % or more of the stated heights are 40 m or higher: flat.
+  2. At least 10 tagged roofs: flat when half of them or more are flat. A
+     building's parts vote once. `skillion` has no vote: it is the slanted lid
+     of a new block as often as a shed's.
+  3. Fewer: flat when half of the outlines or more state 9 m or higher.
+  4. No evidence: not flat.
 - `simplifyRing(ring, toleranceM)`: drops near-collinear corners, never below a
   triangle.
 - `sharedWalls(ring, owner, segments, params)`: per wall, whether another
@@ -78,6 +87,25 @@ the answers into geometry.
   can round into the cell below and fall out of a neighbour's 3x3 search. Frame invariance therefore holds
   for every pair except one within float noise of radius plus a micrometre.
 - Rings are ENU metres, unclosed (no repeated last corner).
+
+## Why a town's roof colour has one answer
+
+- The first version asked the 200 m around each building. Pictures spoke
+  against it: in Barcelona's Eixample whole blocks of red roofs met whole
+  blocks of pale ones along a straight edge, and Vienna's old town got pale
+  patches between its red roofs.
+- Measured on map data of 2026-12-20, one resolution 7 cell around each
+  centre: flat among the votes of tagged roofs, then towers among the stated
+  heights.
+  - Clay: Heidelberg 9 % of 497, 1 %. Vienna 30 % of 795, 0.2 %. Kyoto 40 %
+    of 67, 1 %. Marrakesh has 9 tagged roofs and 161 heights on 8 495
+    buildings: no evidence.
+  - Flat: London 72 % of 600, 4 %. Barcelona 77 % of 97, 1 %. Manhattan 96 %
+    of 1 624, 19 %. Hong Kong 50 % of 58, 38 %: its towers decide.
+- So the flat share separates them anywhere from 41 % to 72 % and the tower
+  share from 5 % to 38 %.
+- A town of flat-roofed low houses without roof tags keeps clay: nothing in
+  its data says otherwise.
 
 ## Examples
 

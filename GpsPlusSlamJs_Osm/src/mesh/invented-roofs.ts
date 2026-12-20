@@ -55,6 +55,7 @@ import {
 import type {
   NeighbourhoodPriors,
   OwnedSegment,
+  PriorEntry,
   RoofscapeParams,
 } from "./roofscape-rules.js";
 import type { SkeletonMesh } from "./skeleton-mesh.js";
@@ -129,27 +130,6 @@ export function inventedTotalM(plan: InventedPlan): number {
 }
 
 /**
- * What the data around each footprint says about roofs (`roofscape-rules.ts`),
- * counted when it is first asked for. The planner's own view, also for what
- * else must follow it: the roof colours of a scheme with `flatTownRoofs`.
- */
-export function roofNeighbourhoods(
-  footprints: readonly InventedFootprint[],
-  options: Pick<PlanOptions, "frame" | "params"> = {},
-): NeighbourhoodPriors {
-  return neighbourhoodPriors(
-    footprints.map((f) => ({
-      key: f.key,
-      tags: f.tags,
-      at: f.at,
-      xScale: localOf(f, options.frame).k,
-      ...(f.outlineKey === undefined ? {} : { outlineKey: f.outlineKey }),
-    })),
-    options.params ?? ROOFSCAPE_DEFAULTS,
-  );
-}
-
-/**
  * The plans for every footprint that takes an invented roof or lid, by key.
  *
  * Only an outline with ONE polygon is planned: a multipolygon building keeps
@@ -163,7 +143,14 @@ export function planInventedRoofs(
 ): Map<OsmFeatureKey, InventedPlan> {
   const params = options.params ?? ROOFSCAPE_DEFAULTS;
   const locals = footprints.map((f) => localOf(f, options.frame));
-  const priors = roofNeighbourhoods(footprints, options);
+  const entries: PriorEntry[] = footprints.map((f, i) => ({
+    key: f.key,
+    tags: f.tags,
+    at: f.at,
+    xScale: locals[i]?.k ?? 1,
+    ...(f.outlineKey === undefined ? {} : { outlineKey: f.outlineKey }),
+  }));
+  const priors = neighbourhoodPriors(entries, params);
   const walls = new SegmentGrid(footprints);
   const plans = new Map<OsmFeatureKey, InventedPlan>();
   footprints.forEach((footprint, i) => {

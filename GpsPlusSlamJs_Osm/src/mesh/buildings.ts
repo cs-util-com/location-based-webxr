@@ -63,10 +63,9 @@ import {
   inventedRoofMesh,
   inventedTotalM,
   planInventedRoofs,
-  roofNeighbourhoods,
 } from "./invented-roofs.js";
 import type { InventedFootprint, InventedPlan } from "./invented-roofs.js";
-import type { NeighbourhoodPriors } from "./roofscape-rules.js";
+import { townRoofsReadFlat } from "./roofscape-rules.js";
 import type { RoofscapeParams } from "./roofscape-rules.js";
 
 /** One extruded volume, with the provenance to trace it back to OSM. */
@@ -172,12 +171,11 @@ export interface BuildBuildingsOptions {
    */
   readonly onFallback?: (error: unknown, key: OsmFeatureKey) => void;
   /**
-   * Called once, before the first volume is built, with what the data around
-   * each outline and part says about roofs: the rule the invented roofs
-   * follow, also with `inventedRoofs` off. Counted only for the keys asked
-   * for. A `man_made` structure has no answer.
+   * Called once, before the first volume is built, with whether the buildings
+   * given read as a flat-roofed town (`townRoofsReadFlat`). Counted only when
+   * given.
    */
-  readonly onNeighbourhoods?: (neighbourhoods: NeighbourhoodPriors) => void;
+  readonly onTownRoofs?: (readFlat: boolean) => void;
 }
 
 /**
@@ -321,10 +319,9 @@ export function buildBuildings(
     options.partCoverageToHideOutline,
   );
 
-  options.onNeighbourhoods?.(
-    roofNeighbourhoods(
+  options.onTownRoofs?.(
+    townRoofsReadFlat(
       inventedFootprints(outlines, parts, partsByOutline, claimed),
-      { frame: options.frame },
     ),
   );
 
