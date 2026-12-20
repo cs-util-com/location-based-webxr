@@ -235,6 +235,18 @@ describe("the voice and motion check page", () => {
     expect(byId("ar-overlay").hidden).toBe(true);
   });
 
+  // Why this test matters: who uses a keyboard or a screen reader would be
+  // thrown back to the top of the page after every press.
+  it("keeps the place of the person after a press", () => {
+    setUp();
+    const chip = byId("steps").querySelectorAll("button")[2]!;
+    chip.focus();
+    chip.click();
+    const now = document.activeElement!;
+    expect(now.textContent).toBe("3");
+    expect(now.getAttribute("aria-current")).toBe("step");
+  });
+
   it("goes on at the first open step after a reload", async () => {
     const { storage } = setUp();
     goTo("mic-on");

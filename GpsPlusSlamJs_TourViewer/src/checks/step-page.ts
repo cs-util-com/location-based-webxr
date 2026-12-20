@@ -44,6 +44,21 @@ export function errorText(error: unknown): string {
       error.message || error.name;
 }
 
+/**
+ * Draws the page anew and gives the focus back: to the button at the same
+ * place, when the draw replaced the one the person is on.
+ */
+export function drawKeepingFocus(doc: Document, draw: () => void): void {
+  const before = doc.activeElement;
+  const box = before?.closest("[id]") ?? null;
+  const buttons = (): HTMLElement[] =>
+    box === null ? [] : [...box.querySelectorAll("button")];
+  const place = buttons().findIndex((button) => button === before);
+  draw();
+  if (before?.isConnected === true) return;
+  buttons()[place]?.focus({ preventScroll: true });
+}
+
 export type PageStorage = Pick<Storage, "getItem" | "setItem">;
 
 /**

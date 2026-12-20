@@ -13,6 +13,7 @@ import {
 } from "gps-plus-slam-app-framework/storage";
 import {
   browserStorage,
+  drawKeepingFocus,
   errorText,
   failureOf,
   shareResults,
@@ -318,6 +319,6 @@ export function startTheaterCheck(
     abort?.abort();
   });
 
-  store.subscribe(render);
+  store.subscribe(() => drawKeepingFocus(doc, render));
   render();
 }

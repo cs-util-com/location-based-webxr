@@ -16,6 +16,7 @@ import { linkQrSvg } from "../../link-qr";
 import { createCameraControl } from "../feature-match/camera-control";
 import {
   browserStorage,
+  drawKeepingFocus,
   errorText,
   failureOf,
   shareResults,
@@ -472,6 +473,6 @@ export function startTwoPhonesCheck(
     if (following !== undefined) store.dispatch(stepShown(following.id));
   });
 
-  store.subscribe(render);
+  store.subscribe(() => drawKeepingFocus(doc, render));
   render();
 }

@@ -110,6 +110,21 @@ describe("the two phones check", () => {
     expect((byId("start") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  // Why this test matters: who uses a keyboard or a screen reader would be
+  // thrown back to the top of the page after every choice.
+  it("keeps the place of the person after a choice", () => {
+    setUp();
+    goTo(2);
+    const button = [...byId("setup").querySelectorAll("button")].find(
+      (b) => b.textContent === "I scan first",
+    )!;
+    button.focus();
+    button.click();
+    const now = document.activeElement!;
+    expect(now.textContent).toBe("I scan first");
+    expect(now.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("shows the code as a picture and as text, and opens the link", async () => {
     const { air } = setUp();
     await showingCode();
