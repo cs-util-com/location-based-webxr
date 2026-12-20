@@ -76,11 +76,14 @@ asked twice), 7 queue messages of 3 operations each and, when the operators
 answer at the first try, 7 upstream requests; a later visit is at most 7
 requests and no more. The bound that bites first is `DAILY_UPSTREAM_CAP`
 (300 requests to the donated Overpass servers a day): about 40 new places a
-day at best, fewer when operators are busy. A 401, 403, 408, 410, 429, 451,
+day at best, fewer when operators are busy. A 401, 403, 408, 429, 451,
 5xx or HTML or XML error page skips that operator's other hosts. A 408,
 429, 5xx, error page or transport failure starts a ten-minute hold if every
 other answer was also busy or a standing refusal (401, 403, 404, 406, 410
-or 451). A 400 prevents the hold.
+or 451). A 400 prevents the hold. Without a hold, if one server answers 400
+to every cell while the others are busy, each cell can cost four rounds of
+three requests in about 70 minutes, so 25 such cells use up the daily cap
+of 300.
 
 During a hold, waiting messages go back to the queue without an upstream
 request. If each round takes three requests and meets only busy servers,

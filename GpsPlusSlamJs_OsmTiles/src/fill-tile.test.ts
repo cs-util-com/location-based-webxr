@@ -203,7 +203,7 @@ describe("fillTile", () => {
     },
   );
 
-  it.each([401, 403, 408, 410, 429, 451, 500, 504])(
+  it.each([401, 403, 408, 429, 451, 500, 504])(
     "after a %i skips the other entries of the same operator",
     async (status) => {
       // Why: the hosts of one operator share their load. Asking a second one
@@ -224,20 +224,46 @@ describe("fillTile", () => {
     },
   );
 
-  it("starts the hold for busy servers even alongside standing refusals", async () => {
-    // Why: a query-specific refusal must leave other cells free to fill.
+  it.each([404, 406, 410])(
+    "after a %i still tries the other entries of the same operator",
+    async (status) => {
+      // Why: 404, 406 and 410 are about one address, not its operator;
+      // sibling hosts may still answer when one host is retired.
+      const bucket = new FakeBucket();
+      const { deps: d, calls } = deps(bucket, (url) =>
+        url.includes("overpass-api.de")
+          ? new Response("gone", { status })
+          : new Response("gateway", { status: 504 }),
+      );
+      const outcome = await fillTile(fill, d);
+      expect(outcome.outcome).toBe("failed");
+      expect(calls.map((c) => new URL(c.url).hostname)).toEqual([
+        "lz4.overpass-api.de",
+        "maps.mail.ru",
+        "z.overpass-api.de",
+        "overpass.private.coffee",
+        "overpass-api.de",
+      ]);
+    },
+  );
+
+  it("starts the hold only when no server refused the query or sent a bad tile", async () => {
+    // Why: a query-specific refusal, bad tile or standing refusals alone
+    // must leave other cells free to fill.
     const busy = () => new Response("x", { status: 504 });
     const limited = () => new Response("x", { status: 429 });
     const down = () => {
       throw new Error("timeout");
     };
     const refused = () => new Response("x", { status: 400 });
+    const forbidden = () => new Response("x", { status: 403 });
     const remark = () =>
       new Response(overpassBody("2026-11-11T09:00:00Z", REMARK));
     for (const [name, answers, held] of [
       ["all busy", [busy, limited, down], true],
       ["one bad answer", [busy, remark, busy], false],
       ["refused and busy", [busy, refused, busy], false],
+      ["refusals alone", [forbidden, forbidden, forbidden], false],
       ["request timeout", [() => new Response(null, { status: 408 })], true],
     ] as const) {
       const bucket = new FakeBucket();
@@ -387,6 +413,13 @@ describe("fillTile", () => {
       [
         "refused and busy",
         [busy, () => new Response(null, { status: 400 }), busy],
+        true,
+      ],
+      // Why: any 4xx beside busy servers still lets the cell retry once the
+      // busy operators recover.
+      [
+        "other 4xx and busy",
+        [busy, () => new Response(null, { status: 413 }), busy],
         true,
       ],
     ] as const) {

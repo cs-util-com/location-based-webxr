@@ -20,8 +20,9 @@ verifies tiles.
     background promise settles after at most 25 seconds to avoid a runtime
     cancellation warning. Finishing early clears the timer. The deadline
     stops waiting without cancelling the underlying operation. If a GET's queue
-    send never settles, the cell's pending marker stays in the bucket.
-    The backlog ignores it after two hours.
+    send never settles, the cell's pending marker may stay in the bucket for
+    two hours until the backlog ignores it; when the message was delivered
+    after all, the consumer clears it.
   - `queue(batch, env)` - for each message: validate the cell and kind
     (`fill`, `refresh`, `replace` run `fillTile`; `verify` below);
     sweep the pending markers (stale ones and any still flagged running,
