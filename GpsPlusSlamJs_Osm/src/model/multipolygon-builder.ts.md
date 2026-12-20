@@ -30,6 +30,9 @@ to the outer rings that contain them.
 - **Failure is returned, never thrown**, and carries the partial chains — that
   is what makes a broken relation debuggable rather than merely invalid.
 - **Endpoint matching is exact** (see `positionsEqual` in `osm-feature.ts`).
+- `isPointInRing` and hole assignment use `containsPoint` from
+  `spatial/point-in-ring.ts` with longitude as x and latitude as y.
+  When there are holes, each outer ring is converted once for all probes.
 - **`isPointInRing` works in raw degrees.** Correct here because containment is
   purely topological — no distance or area is computed — so the degree
   anisotropy that matters elsewhere is irrelevant. **The
@@ -121,6 +124,9 @@ const polygons = groupRingsIntoPolygons(stitched.rings, innerRings);
 ```
 
 ## Tests
+
+- `multipolygon-builder.test.ts` checks that an exterior hole probe stays
+  outside in both windings even with a subnormal edge height.
 
 - `multipolygon-builder.property.test.ts` — a ring is cut into pieces, shuffled
   and randomly reversed, then must always stitch back into exactly one closed
