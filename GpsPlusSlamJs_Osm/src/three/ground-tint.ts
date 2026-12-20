@@ -10,7 +10,7 @@
 import * as THREE from "three";
 
 import { MAX_CITY_LOOKS } from "../mesh/colour-scheme.js";
-import type { GroundTint } from "../mesh/ground-tint.js";
+import { GROUND_CLASS_NAMES, type GroundTint } from "../mesh/ground-tint.js";
 
 /** O2's fade to the plain ground at the window's edge, metres. */
 export const GROUND_TINT_FADE_M = 40;
@@ -42,9 +42,14 @@ export interface ApplyGroundTintOptions {
   readonly anisotropy?: number;
 }
 
+/** The raster's value of water: its place in the class names, after 0. */
+const WATER_CLASS = GROUND_CLASS_NAMES.indexOf("water") + 1;
+
 /**
  * The tint's texture: each texel the sRGB colour of its class, row 0 the
  * south edge (three's `flipY` is off for data textures, so row 0 is v = 0).
+ * The alpha is 255 on land and 0 on water, as in the globe's imagery, for a
+ * patch that keeps the water while the other classes fade.
  */
 export function groundTintTexture(
   tint: GroundTint,
@@ -56,11 +61,12 @@ export function groundTintTexture(
   }
   const rgba = new Uint8Array(width * height * 4);
   for (let i = 0; i < classes.length; i++) {
-    const rgb = palette[classes[i] ?? 0] ?? palette[0] ?? 0;
+    const cls = classes[i] ?? 0;
+    const rgb = palette[cls] ?? palette[0] ?? 0;
     rgba[i * 4] = (rgb >> 16) & 0xff;
     rgba[i * 4 + 1] = (rgb >> 8) & 0xff;
     rgba[i * 4 + 2] = rgb & 0xff;
-    rgba[i * 4 + 3] = 255;
+    rgba[i * 4 + 3] = cls === WATER_CLASS ? 0 : 255;
   }
   const texture = new THREE.DataTexture(rgba, width, height);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -215,12 +221,16 @@ function nearestData(texture: THREE.DataTexture): void {
 const LOOKS_DECLARATIONS = [
   "uniform sampler2D groundClasses;",
   "uniform sampler2D groundPalette;",
-  "vec3 groundClassColour(ivec2 texel) {",
+  "int groundClassAt(ivec2 texel) {",
   "  ivec2 cells = textureSize(groundClasses, 0);",
-  "  int c = int(texelFetch(groundClasses, clamp(texel, ivec2(0), cells - 1), 0).r * 255.0 + 0.5);",
+  "  return int(texelFetch(groundClasses, clamp(texel, ivec2(0), cells - 1), 0).r * 255.0 + 0.5);",
+  "}",
+  "vec3 groundClassColour(ivec2 texel) {",
+  "  int c = groundClassAt(texel);",
   "  if (c >= textureSize(groundPalette, 0).x) c = 0;",
   "  return texelFetch(groundPalette, ivec2(c, 0), 0).rgb;",
   "}",
+  `float groundClassLand(ivec2 texel) { return groundClassAt(texel) == ${String(WATER_CLASS)} ? 0.0 : 1.0; }`,
 ];
 
 /**
@@ -238,6 +248,10 @@ const LOOKS_PAINT = [
   "vec3 groundPaint = mix(",
   "  mix(groundClassColour(groundCell), groundClassColour(groundCell + ivec2(1, 0)), groundFrac.x),",
   "  mix(groundClassColour(groundCell + ivec2(0, 1)), groundClassColour(groundCell + ivec2(1, 1)), groundFrac.x),",
+  "  groundFrac.y);",
+  "float groundLand = mix(",
+  "  mix(groundClassLand(groundCell), groundClassLand(groundCell + ivec2(1, 0)), groundFrac.x),",
+  "  mix(groundClassLand(groundCell + ivec2(0, 1)), groundClassLand(groundCell + ivec2(1, 1)), groundFrac.x),",
   "  groundFrac.y);",
 ];
 
@@ -334,6 +348,10 @@ function pointUniformsAt(
  * A tint built with looks (`lookPalettes`) is drawn from the class raster
  * and a palette row `setLookWeights` mixes (look 0 alone until then), so the
  * land use cross-fades by rewriting a few dozen texels, never the raster.
+ *
+ * A later patch can weigh the paint anew after `<color_fragment>`: the
+ * define `GROUND_TINT` says it is there, `groundPaint` holds its linear
+ * colour and `groundLand` is 1 on land and 0 on water.
  */
 export function applyGroundTint(
   material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial,
@@ -384,6 +402,7 @@ export function applyGroundTint(
         "#include <common>",
         [
           "#include <common>",
+          "#define GROUND_TINT",
           "varying vec2 vGroundXZ;",
           ...(looks === 0
             ? ["uniform sampler2D groundTint;"]
@@ -402,7 +421,11 @@ export function applyGroundTint(
           "vec2 groundEnu = vec2(vGroundXZ.x, -vGroundXZ.y);",
           "vec2 groundUv = (groundEnu - groundOrigin) / groundSize;",
           ...(looks === 0
-            ? ["vec3 groundPaint = texture2D(groundTint, groundUv).rgb;"]
+            ? [
+                "vec4 groundSample = texture2D(groundTint, groundUv);",
+                "vec3 groundPaint = groundSample.rgb;",
+                "float groundLand = groundSample.a;",
+              ]
             : LOOKS_PAINT),
           "vec2 groundEdge = min(groundEnu - groundOrigin, groundOrigin + groundSize - groundEnu);",
           "float groundInside = smoothstep(0.0, groundFade, min(groundEdge.x, groundEdge.y)) * groundOn;",
