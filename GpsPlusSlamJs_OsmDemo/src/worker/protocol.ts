@@ -223,10 +223,9 @@ export interface CityUpdate {
   readonly part?: CityPart;
   /** A cell whose build failed. Everything else of the reply is sound. */
   readonly failed?: CityBuildFailure;
-  /**
-   * The cells the city consists of now, in the order they are built. A drawn
-   * part of a cell not named here is one the user left behind.
-   */
+  /** Cells still in view but excluded from the build order after a failure. */
+  readonly failedCells?: readonly string[];
+  /** The cells the city counts now, in the order they are built. */
   readonly cells: readonly string[];
   /** How many of `cells` the page still has to ask for. */
   readonly owed: number;

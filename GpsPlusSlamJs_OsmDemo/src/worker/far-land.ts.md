@@ -17,8 +17,8 @@ decides which of it is sea.
 - **Whole or not at all.** One missing height, a failed tile, or ground that
   ends short of 5568 m gives `undefined`, and the page keeps its view.
 - **The heights come from zoom 9** (`FAR_LAND_DEM_ZOOM` in `dem-provider.ts`):
-  two to six tiles at middle latitudes, about 0.5 MB (fewer near the equator,
-  up to nine in the far north), through the same tile cache as the ground's.
+  a few tiles at middle latitudes (1, 2 or 4, about 0.5 MB; up to nine in the
+  far north), through the same tile cache as the ground's.
 - **The sea is read from the heights.** The tiles give open sea as 0 m and
   harbours or tidal rivers as down to -2 m, so -2.5 to 0.25 m counts as sea.
   - Where more than 2 % of the land lies lower than that, the country lies below
@@ -37,7 +37,7 @@ decides which of it is sea.
 
 ```ts
 const land = await readFarLand(provider, enuFrameAt(origin), grid, signal);
-if (land === undefined) return; // today's view
+if (land === undefined) return; // the view without it
 ```
 
 ## Tests

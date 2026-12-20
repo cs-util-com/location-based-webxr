@@ -123,6 +123,16 @@ const cityArb = fc
     });
   });
 
+function replayCity() {
+  const make = featureMaker();
+  return [
+    make.box({ building: "house" }, 0, 0, 10, 12),
+    make.box({ building: "house" }, 0, 250, 10, 12),
+    make.box({ building: "house" }, 0, -250, 10, 12),
+    make.box({ building: "house" }, -250, 0, 10, 12),
+  ];
+}
+
 type Event =
   | { readonly kind: "arrive"; readonly which: number }
   | { readonly kind: "next"; readonly dropped: boolean }
@@ -241,7 +251,6 @@ function play(
     // NO STAYING CELL IS EVER WITHOUT A PART, whatever happened to it.
     const staying = world.cells();
     const now = new Set(world.held().parts.map((part) => part.cell));
-    if (broken !== undefined) continue;
     expect(drawn.filter((c) => staying.has(c) && !now.has(c))).toEqual([]);
   }
   broken = undefined;
@@ -297,7 +306,23 @@ describe("the city after any sequence of events", () => {
           expect(held.parts[i]).toMatchObject(geometry);
         });
       }),
-      { numRuns: 60 },
+      {
+        numRuns: 61,
+        // WHY: repairing a build does not retry it. A reply with nothing
+        // owed must keep the previous part until the refresh replaces it.
+        examples: [
+          [
+            replayCity(),
+            [
+              { kind: "break", which: 0 },
+              { kind: "heights", byM: 1 },
+              { kind: "repair" },
+              { kind: "next", dropped: false },
+            ],
+            false,
+          ],
+        ],
+      },
     );
   }, 60_000);
 

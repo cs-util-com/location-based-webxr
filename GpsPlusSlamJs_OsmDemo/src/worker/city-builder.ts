@@ -117,6 +117,7 @@ const NO_SQUARES = "none";
 interface Plan {
   readonly request: CityRequest;
   readonly order: readonly string[];
+  readonly failedCells: readonly string[];
   readonly window: Bounds;
   readonly area: BuildArea;
   /** The key each cell of `order` has to be drawn with. */
@@ -212,9 +213,12 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     ];
     const ownKey = (cell: string): string =>
       JSON.stringify([versionOf(cell), ...inputs]);
-    const cells = new Set(
-      [...all].filter((cell) => failed.get(cell) !== ownKey(cell)),
-    );
+    const cells = new Set<string>();
+    const failedCells: string[] = [];
+    for (const cell of all) {
+      if (failed.get(cell) === ownKey(cell)) failedCells.push(cell);
+      else cells.add(cell);
+    }
     // A PAGE THAT DRAWS NOTHING has nothing to keep a place for: at boot, and
     // after a jump, where the cell under the user must come first.
     const nothingDrawn = Object.keys(request.drawn?.parts ?? {}).length === 0;
@@ -226,6 +230,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     return {
       request,
       order,
+      failedCells,
       window,
       area,
       ownKey,
@@ -333,6 +338,8 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   /** What a reply says of the whole city once `owed` cells are left. */
   const wholeCity = (planned: Plan, owed: number) => ({
     cells: planned.order,
+    // The page may have missed the reply that reported the failure.
+    ...(planned.failedCells.length ? { failedCells: planned.failedCells } : {}),
     owed,
     ...groundOf(planned),
     ...squaresOf(planned, owed),
