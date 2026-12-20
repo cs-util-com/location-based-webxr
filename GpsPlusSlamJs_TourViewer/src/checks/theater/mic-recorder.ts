@@ -19,10 +19,21 @@ export function micKind(label: string): MicKind {
   return "other";
 }
 
+/** One time the phone gave silence instead of the microphone's sound. */
+interface Mute {
+  /** After the measured part began; negative: before it. */
+  readonly atMs: number;
+  /** `null`: it had not ended. */
+  readonly forMs: number | null;
+}
+
 export interface MicHealth {
   readonly kind: MicKind;
   readonly endedEarly: boolean;
+  /** Only those that spoil what is measured. */
   readonly timesMuted: number;
+  /** The first ones, whatever they spoil. */
+  readonly mutes: readonly Mute[];
   readonly mutedAtEnd: boolean;
   /** What the browser really set, which may differ from what was asked. */
   readonly processing: {
@@ -34,10 +45,14 @@ export interface MicHealth {
 
 export interface OpenMic {
   readonly stream: MediaStream;
-  /** Its state so far; read it before `close`. */
-  health(): MicHealth;
+  /** Its state so far; read it before `close`. Measured from that time on. */
+  health(measuredFromMs: number): MicHealth;
   close(): void;
 }
+
+/** A microphone may be muted for a moment while it starts. */
+const MUTE_SPOILS_MS = 300;
+const MUTES_TOLD = 10;
 
 const flag = (value: unknown): boolean | null =>
   typeof value === "boolean" ? value : null;
@@ -46,7 +61,9 @@ const flag = (value: unknown): boolean | null =>
  * Opens the phone's own microphone where the browser names it (a connected
  * headset would otherwise offer its own), else the default one. "Headset
  * earpiece" is the phone's too but is not asked for: Chrome on Android moves
- * the sound along with the microphone, and that one plays at the ear.
+ * the sound along with the microphone, and that one plays at the ear. The same
+ * can move the sound of connected earphones to the phone's speaker, so the
+ * page asks where the clicks were heard.
  */
 export async function openMic(
   devices: Pick<MediaDevices, "getUserMedia" | "enumerateDevices">,
@@ -64,16 +81,33 @@ export async function openMic(
     },
   });
   const track = stream.getAudioTracks()[0]!;
-  let timesMuted = 0;
-  track.addEventListener("mute", () => timesMuted++);
+  const mutes: { from: number; to: number | null }[] = [];
+  const onMute = (): void => {
+    if (mutes.at(-1)?.to === null) return;
+    mutes.push({ from: performance.now(), to: null });
+  };
+  if (track.muted) onMute();
+  track.addEventListener("mute", onMute);
+  track.addEventListener("unmute", () => {
+    const last = mutes.at(-1);
+    if (last?.to === null) last.to = performance.now();
+  });
   return {
     stream,
-    health() {
+    health(measuredFromMs) {
       const set = track.getSettings();
       return {
         kind: micKind(track.label),
         endedEarly: track.readyState === "ended",
-        timesMuted,
+        timesMuted: mutes.filter(
+          ({ from, to }) =>
+            to === null ||
+            to - Math.max(from, measuredFromMs) >= MUTE_SPOILS_MS,
+        ).length,
+        mutes: mutes.slice(0, MUTES_TOLD).map(({ from, to }) => ({
+          atMs: from - measuredFromMs,
+          forMs: to === null ? null : to - from,
+        })),
         mutedAtEnd: track.muted,
         processing: {
           echoCancellation: flag(set.echoCancellation),

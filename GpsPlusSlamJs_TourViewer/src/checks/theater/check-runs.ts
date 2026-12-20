@@ -6,7 +6,7 @@
  * Sidecar: `check-runs.ts.md`.
  */
 
-import { getBuildInfo } from "gps-plus-slam-app-framework/utils/build-info";
+import { deviceFacts, type DeviceFacts } from "../device-facts";
 import {
   MIC_SCRIPT,
   TAKE_SCRIPT,
@@ -16,7 +16,6 @@ import {
 import { runArScript, type ArRun, type XrSystemLike } from "./ar-session";
 import type {
   ArFacts,
-  DeviceFacts,
   LatencyRunResult,
   MicResult,
   SwingsResult,
@@ -41,6 +40,7 @@ import {
   analyseTakes,
   analyseVoice,
   CLICKS_AT_MS,
+  measuredFrom,
 } from "./run-analysis";
 
 export interface RunUi {
@@ -80,15 +80,50 @@ async function openSpeaker(): Promise<AudioContext> {
   return context;
 }
 
-/** Both or none: a microphone never stays open without its step. */
-async function openSound(
-  processing: boolean,
-): Promise<{ mic: OpenMic; speaker: AudioContext }> {
+interface OpenSound {
+  readonly mic: OpenMic;
+  readonly speaker: AudioContext;
+  /** Aborted when the page went out of sight; the microphone is closed. */
+  readonly left: AbortSignal;
+  close(): Promise<void>;
+}
+
+/**
+ * Both or none: a microphone never stays open without its step, nor while
+ * the person is in another app.
+ */
+async function openSound(processing: boolean): Promise<OpenSound> {
   const mic = await openMic(navigator.mediaDevices, processing);
-  try {
-    return { mic, speaker: await openSpeaker() };
-  } catch (error) {
+  const left = new AbortController();
+  const leave = (): void => {
     mic.close();
+    left.abort();
+  };
+  const look = (): void => {
+    if (document.visibilityState === "hidden") leave();
+  };
+  document.addEventListener("visibilitychange", look);
+  window.addEventListener("pagehide", leave);
+  // The page may have gone while the microphone was asked for.
+  look();
+  const closeMic = (): void => {
+    document.removeEventListener("visibilitychange", look);
+    window.removeEventListener("pagehide", leave);
+    mic.close();
+  };
+  try {
+    const speaker = await openSpeaker();
+    return {
+      mic,
+      speaker,
+      left: left.signal,
+      close() {
+        closeMic();
+        return speaker.close();
+      },
+    };
+  } catch (error) {
+    closeMic();
     throw error;
   }
 }
@@ -108,7 +143,7 @@ function factsOf(run: ArRun): ArFacts {
 async function runInAr(
   script: readonly Segment[],
   overlayRoot: Element,
-  speaker: AudioContext,
+  { speaker, left }: OpenSound,
   ui: RunUi,
   onSegment: (segment: Segment | null) => void,
 ): Promise<ArRun> {
@@ -126,7 +161,7 @@ async function runInAr(
     overlayRoot,
     scene: createCheckScene(speaker),
     script,
-    signal: ui.signal,
+    signal: AbortSignal.any([ui.signal, left]),
     onTick: ui.onTick,
     onSegment,
   });
@@ -137,21 +172,23 @@ async function runMic(
   processing: boolean,
   ui: RunUi,
 ): Promise<MicResult> {
-  const { mic, speaker } = await openSound(processing);
+  const sound = await openSound(processing);
+  const { mic } = sound;
   let recordings: Recording[] = [];
   let run: ArRun;
   let recorded: Recorded[];
   let health;
   try {
-    run = await runInAr(MIC_SCRIPT, overlayRoot, speaker, ui, (segment) => {
+    run = await runInAr(MIC_SCRIPT, overlayRoot, sound, ui, (segment) => {
       if (segment === null || recordings.length > 0) return;
       recordings = TIMESLICES_MS.map((ms) => startRecording(mic.stream, ms));
     });
-    health = mic.health();
+    health = mic.health(
+      measuredFrom(run.segments, "room") ?? performance.now(),
+    );
   } finally {
     recorded = await Promise.all(recordings.map((r) => r.stop()));
-    mic.close();
-    await speaker.close();
+    await sound.close();
   }
   ui.onAnalysing();
   const inputs = [];
@@ -197,7 +234,8 @@ async function runSwings(
   overlayRoot: Element,
   ui: RunUi,
 ): Promise<SwingsResult> {
-  const { mic, speaker } = await openSound(false);
+  const sound = await openSound(false);
+  const { mic } = sound;
   const acceleration: AccelerationSample[] = [];
   const unwatch = watchAcceleration(acceleration);
   const takes = new Map<string, Promise<Recorded>>();
@@ -205,7 +243,7 @@ async function runSwings(
   let run: ArRun;
   let health;
   try {
-    run = await runInAr(TAKE_SCRIPT, overlayRoot, speaker, ui, (segment) => {
+    run = await runInAr(TAKE_SCRIPT, overlayRoot, sound, ui, (segment) => {
       if (current !== null) {
         takes.set(current.id, current.recording.stop());
         current = null;
@@ -217,12 +255,13 @@ async function runSwings(
         };
       }
     });
-    health = mic.health();
+    health = mic.health(
+      measuredFrom(run.segments, "swing") ?? performance.now(),
+    );
     await Promise.all(takes.values());
   } finally {
     unwatch();
-    mic.close();
-    await speaker.close();
+    await sound.close();
   }
   ui.onAnalysing();
   const inputs = [];
@@ -275,7 +314,8 @@ async function pageClockOffsetMs(context: AudioContext): Promise<number> {
 async function runLatency(
   inputShiftMs: number | null,
 ): Promise<LatencyRunResult> {
-  const { mic, speaker } = await openSound(false);
+  const sound = await openSound(false);
+  const { mic, speaker } = sound;
   try {
     const recording = startRecording(mic.stream, TIMESLICES_MS[0]);
     const offsetMs = await pageClockOffsetMs(speaker);
@@ -295,7 +335,7 @@ async function runLatency(
     const recorded = await recording.stop();
     return {
       kind: "latency",
-      mic: mic.health(),
+      mic: mic.health(playedMs[0]!),
       latency: analyseLatency({
         sound: await decodeChunks(recorded),
         error: recorded.error,
@@ -308,42 +348,8 @@ async function runLatency(
       }),
     };
   } finally {
-    mic.close();
-    await speaker.close();
+    await sound.close();
   }
-}
-
-interface BrandedNavigator {
-  readonly userAgentData?: {
-    getHighEntropyValues(hints: string[]): Promise<{
-      model?: string;
-      platform?: string;
-      platformVersion?: string;
-      fullVersionList?: { brand: string; version: string }[];
-    }>;
-  };
-}
-
-async function deviceFacts(): Promise<DeviceFacts> {
-  const { commitHash, buildTime } = getBuildInfo();
-  const facts = {
-    userAgent: navigator.userAgent,
-    commit: commitHash ?? "unknown",
-    built: buildTime ?? "unknown",
-  };
-  const known = await (navigator as BrandedNavigator).userAgentData
-    ?.getHighEntropyValues(["model", "platformVersion", "fullVersionList"])
-    // The browser may refuse; the numbers count without the model too.
-    .catch(() => undefined);
-  if (known === undefined) return facts;
-  return {
-    ...facts,
-    model: known.model ?? "unknown",
-    system: `${known.platform ?? "unknown"} ${known.platformVersion ?? ""}`,
-    browser: (known.fullVersionList ?? [])
-      .map((b) => `${b.brand} ${b.version}`)
-      .join(", "),
-  };
 }
 
 const TONES_PLAYED_MS = 5000;
@@ -356,11 +362,13 @@ async function prepare(): Promise<{ arSupported: boolean }> {
       ?.isSessionSupported("immersive-ar")
       .catch(() => false)) ?? false;
   const speaker = await openSpeaker();
-  const tones = createToneCast(speaker);
-  tones.sound(2);
-  await wait(TONES_PLAYED_MS);
-  tones.stop();
-  await speaker.close();
+  try {
+    createToneCast(speaker).sound(2);
+    await wait(TONES_PLAYED_MS);
+  } finally {
+    // Ends the tones too.
+    await speaker.close();
+  }
   return { arSupported };
 }
 

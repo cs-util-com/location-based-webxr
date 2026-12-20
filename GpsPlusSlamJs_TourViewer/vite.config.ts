@@ -87,6 +87,11 @@ export default defineConfig({
         theaterCheck: fileURLToPath(
           new URL("theater-check.html", import.meta.url),
         ),
+        // Whether two phones connect without internet
+        // (`two-phones-check.html.md`), linked from nothing.
+        twoPhonesCheck: fileURLToPath(
+          new URL("two-phones-check.html", import.meta.url),
+        ),
         // The picture and sound optimizers at the chosen settings and one
         // step either side (`asset-optimizer-check.html.md`), linked from
         // the prototype gallery only.

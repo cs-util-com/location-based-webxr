@@ -9,13 +9,19 @@
 import {
   JSON_FILE_TYPE,
   prefersFileShare,
-  shareOrDownloadBlob,
   type ShareOrDownloadDeps,
 } from "gps-plus-slam-app-framework/storage";
+import {
+  browserStorage,
+  drawKeepingFocus,
+  errorText,
+  failureOf,
+  shareResults,
+  type PageStorage,
+} from "../step-page";
 import type { ScriptPosition } from "./ar-script";
 import {
-  describeResult,
-  asksForRepeat,
+  describeRun,
   isComplete,
   knownInputShiftMs,
   resultsFileName,
@@ -45,32 +51,6 @@ export interface TheaterCheckDeps {
   readonly storage?: PageStorage;
   readonly share?: ShareOrDownloadDeps;
   readonly now?: () => Date;
-}
-
-function errorText(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  return error.name === "NotAllowedError"
-    ? "The phone or the browser did not allow it."
-    : error.message;
-}
-
-type PageStorage = Pick<Storage, "getItem" | "setItem">;
-
-/**
- * The browser's storage. A browser that forbids it throws on the look at
- * it; then one that keeps nothing, so the page warns before it is closed.
- */
-function browserStorage(doc: Document): PageStorage {
-  try {
-    return doc.defaultView!.localStorage;
-  } catch {
-    return {
-      getItem: () => null,
-      setItem() {
-        throw new Error("The browser forbids its storage.");
-      },
-    };
-  }
 }
 
 export function startTheaterCheck(
@@ -176,13 +156,11 @@ export function startTheaterCheck(
             ? step.optional
               ? "not done (optional)"
               : "not done"
-            : !isComplete(run.result)
+            : !isComplete(run)
               ? "not complete, please repeat it"
-              : asksForRepeat(run.result)
-                ? "done, but please repeat it"
-                : step.question !== undefined && run.answer === null
-                  ? "done, its question is not answered"
-                  : "done";
+              : step.question !== undefined && run.answer === null
+                ? "done, its question is not answered"
+                : "done";
         return `Step ${STEPS.indexOf(step) + 1}, ${step.title}: ${state}`;
       },
     );
@@ -192,11 +170,7 @@ export function startTheaterCheck(
     const { id } = current();
     const run = newest(id);
     const lines =
-      id === "file"
-        ? fileLines()
-        : run === undefined
-          ? []
-          : describeResult(run.result);
+      id === "file" ? fileLines() : run === undefined ? [] : describeRun(run);
     result.replaceChildren(...lines.map((line) => el("li", line)));
   }
 
@@ -287,16 +261,7 @@ export function startTheaterCheck(
   async function exportFile(): Promise<string> {
     const at = now();
     const text = resultsText(await hardware.device(), store.getState(), at);
-    const { delivered, route } = await shareOrDownloadBlob(
-      new Blob([text], { type: JSON_FILE_TYPE.mimeType }),
-      resultsFileName(at),
-      JSON_FILE_TYPE,
-      deps.share,
-    );
-    if (!delivered) throw new Error("No file left the page.");
-    return route === "share"
-      ? "The file was shared."
-      : "The file is in your downloads.";
+    return shareResults(text, resultsFileName(at), deps.share);
   }
 
   /** Does the current step and returns what to say when it worked. */
@@ -315,9 +280,12 @@ export function startTheaterCheck(
         answer: null,
       }),
     );
+    const done = isDone(store.getState().runs, id)
+      ? "Done."
+      : "Not complete: please repeat this step.";
     return store.getState().saved
-      ? "Done. The numbers are kept on this phone."
-      : "Done. Do not close this page before you have sent the file: the phone could not keep the numbers.";
+      ? `${done} The numbers are kept on this phone.`
+      : `${done} Do not close this page before you have sent the file: the phone could not keep the numbers.`;
   }
 
   startButton.addEventListener("click", () => {
@@ -332,13 +300,7 @@ export function startTheaterCheck(
     void perform(id).then(
       (text) => store.dispatch(statusChanged({ text, state: "done" })),
       (error: unknown) => {
-        const { name, message } =
-          error instanceof Error
-            ? error
-            : { name: "unknown", message: String(error) };
-        store.dispatch(
-          failureAdded({ step: id, at: now().toISOString(), name, message }),
-        );
+        store.dispatch(failureAdded(failureOf(id, now(), error)));
         store.dispatch(
           statusChanged({
             text: `It did not work: ${errorText(error)} See "If it does not work" below.`,
@@ -357,6 +319,6 @@ export function startTheaterCheck(
     abort?.abort();
   });
 
-  store.subscribe(render);
+  store.subscribe(() => drawKeepingFocus(doc, render));
   render();
 }

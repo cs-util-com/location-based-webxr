@@ -96,6 +96,9 @@ function viewerPose(frame: XrFrameLike, space: unknown): Pose | null {
  */
 const PAUSE_MS = 1000;
 
+/** AR that has no place after this long is in the dark or covered. */
+const FLOOR_SEARCH_MS = 60_000;
+
 /** The characters' middle, from where the head was when they were placed. */
 const CHARACTERS_M = 1.8;
 /** This far from where an upright phone points, half of them are not drawn. */
@@ -126,7 +129,7 @@ function isOutOfView(placed: Pose, now: Pose): boolean {
 /**
  * Runs the script from the first tracked pose on. Call it within a few
  * seconds of a click: the browser starts AR only then. Rejects when AR cannot
- * start.
+ * start or does not find its place.
  */
 export async function runArScript(deps: ArRunDeps): Promise<ArRun> {
   const { scene, script } = deps;
@@ -162,6 +165,13 @@ export async function runArScript(deps: ArRunDeps): Promise<ArRun> {
     // A rejected end() may never fire "end".
     session.end().catch(() => markEnded());
   };
+
+  let gaveUp = false;
+  const search = setTimeout(() => {
+    // Stop was pressed and the end is only slow: no reason to complain.
+    gaveUp = !ending && startedAt === null;
+    if (gaveUp) end();
+  }, FLOOR_SEARCH_MS);
 
   const frameBody = (t: number, frame: XrFrameLike, space: unknown): void => {
     const pose = viewerPose(frame, space);
@@ -212,11 +222,17 @@ export async function runArScript(deps: ArRunDeps): Promise<ArRun> {
     });
     if (deps.signal.aborted) end();
     await ended;
+    if (gaveUp) {
+      throw new Error(
+        "AR did not find the floor within a minute. Go to a brighter place and press the button again.",
+      );
+    }
   } catch (error) {
     end();
     await ended;
     throw error;
   } finally {
+    clearTimeout(search);
     deps.signal.removeEventListener("abort", end);
     scene.stop();
     deps.onSegment(null);

@@ -179,6 +179,7 @@ export const SPECS = {
   "then-now-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "travel-log.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "travelling-box-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
+  "two-phones-check.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "view-switch.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-start.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-walk-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },

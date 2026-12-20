@@ -11,12 +11,12 @@ import {
   createSlice,
   type PayloadAction,
 } from "@reduxjs/toolkit";
+import type { Failure, PageStorage } from "../step-page";
 import {
   isComplete,
   loadResults,
   saveResults,
   type CheckRun,
-  type Failure,
   type MeasuredStep,
 } from "./check-results";
 import { STEPS, type StepId } from "./check-steps";
@@ -86,10 +86,10 @@ export const newestRun = (
   step: StepId,
 ): CheckRun | undefined => state.runs.filter((r) => r.step === step).at(-1);
 
-/** The newest attempt of the step went through to its end. */
+/** The newest attempt of the step measured what it is for. */
 export function isDone(runs: readonly CheckRun[], step: StepId): boolean {
   const newest = runs.filter((r) => r.step === step).at(-1);
-  return newest !== undefined && isComplete(newest.result);
+  return newest !== undefined && isComplete(newest);
 }
 
 /** After a reload the page goes on with the first step that is not done. */
@@ -100,9 +100,7 @@ function firstOpenStep(runs: readonly CheckRun[]): StepId {
   return (runs.length === 0 ? STEPS[0]! : (open ?? STEPS[0]!)).id;
 }
 
-export function createTheaterCheckStore(
-  storage: Pick<Storage, "getItem" | "setItem">,
-) {
+export function createTheaterCheckStore(storage: PageStorage) {
   const loaded = loadResults(storage);
   const store = configureStore({
     reducer: slice.reducer,
