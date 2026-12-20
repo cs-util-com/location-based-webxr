@@ -213,8 +213,12 @@ export function distanceToWriteM(
   viewM: number,
   linkM: number | undefined,
 ): number {
-  const waits = linkM !== undefined && linkM > MAX_DISTANCE_M;
-  return waits && viewM > 0.9 * MAX_DISTANCE_M ? linkM : viewM;
+  return waitsForGlobe(linkM) && viewM > 0.9 * MAX_DISTANCE_M ? linkM : viewM;
+}
+
+/** Whether a link's distance is one only the globe can be seen from. */
+export function waitsForGlobe(linkM: number | undefined): linkM is number {
+  return linkM !== undefined && linkM > MAX_DISTANCE_M;
 }
 
 /** The farthest camera a link of this query may name. */

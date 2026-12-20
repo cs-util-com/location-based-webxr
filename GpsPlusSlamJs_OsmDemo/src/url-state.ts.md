@@ -98,6 +98,8 @@
 - `cityDistanceM(distanceM): number` - how far out the page opens for it: no
   farther than the city alone is drawn (`MAX_DISTANCE_M`), since the globe
   comes later or not at all.
+- `waitsForGlobe(linkM | undefined): boolean` - whether the page opens nearer
+  than that distance and the globe has to come first.
 - `distanceToWriteM(viewM, linkM | undefined): number` - what `cdist` becomes
   meanwhile: the link's distance while the camera still waits to go there, so
   a link copied during the load keeps its view.

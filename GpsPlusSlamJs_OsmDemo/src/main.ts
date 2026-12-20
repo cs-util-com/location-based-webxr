@@ -40,6 +40,7 @@ import { pickDefaultCategory } from "./default-category.js";
 import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
 import {
+  orbitBesideGlobe,
   startOrbitAfterBoot,
   afterFirstLoad,
   startWorldAfterLoad,
@@ -59,6 +60,7 @@ import {
   parseCameraAngles,
   cityDistanceM,
   distanceToWriteM,
+  waitsForGlobe,
   parseCameraTarget,
   staticTilesEnabled,
   sunPinnedHref,
@@ -4263,6 +4265,11 @@ async function main(): Promise<void> {
           light: worldLightAtBoot(window.location.search),
         });
   linkDistanceM = () => world?.linkDistanceM();
+  if (waitsForGlobe(linkDistanceM())) {
+    // A globe that fails moves no camera, so nothing else would write where
+    // the page then stands.
+    world?.whenDrawn(() => writeCameraView(buildingView.cameraView()));
+  }
   const boot = Promise.all([
     loadTerrain({ centre: start, frameOrigin: anchors.origin }),
     refresh(),
@@ -4290,18 +4297,13 @@ async function main(): Promise<void> {
       ...firstLoad,
       // With `world=on` the turn's frames are the globe's from the first.
       view:
-        world === undefined || worldMode !== "on"
+        world === undefined
           ? buildingView
-          : {
-              markOrbitWaiting: () => {
-                buildingView.markOrbitWaiting();
-              },
-              startOrbit: (seconds, cue) => {
-                world.whenDrawn(() => {
-                  buildingView.startOrbit(seconds, cue);
-                });
-              },
-            },
+          : orbitBesideGlobe(
+              buildingView,
+              world,
+              () => worldMode === "on" || waitsForGlobe(world.linkDistanceM()),
+            ),
       seconds: orbitSeconds,
       ...(groundSwitchS === undefined
         ? {}

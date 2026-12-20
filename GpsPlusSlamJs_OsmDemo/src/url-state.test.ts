@@ -37,6 +37,7 @@ import {
   COARSE_POINTER_PIXEL_RATIO_CAP,
   DEFAULT_PIXEL_RATIO_CAP,
   distanceToWriteM,
+  waitsForGlobe,
   forestsAtBoot,
   groundModeAtBoot,
   groundPaintKnobs,
@@ -1026,6 +1027,11 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
     // Nothing is pending, or the city alone reaches it.
     expect(distanceToWriteM(MAX_DISTANCE_M, undefined)).toBe(MAX_DISTANCE_M);
     expect(distanceToWriteM(1000, 420)).toBe(1000);
+    expect([30_000, MAX_DISTANCE_M, undefined].map(waitsForGlobe)).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   // WHY: the address must carry the view it shows, or a copied link opens
