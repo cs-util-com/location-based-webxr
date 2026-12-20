@@ -97,6 +97,7 @@ The near ring wears one of two crown sets:
   - `standInShadows: false` gives a program without the lookup, under its own cache key.
   - No forest object casts a shadow.
 - **Distance haze.** The stand-ins' material carries `userData.atmosphereHaze = true`: its shader has three's fog and tone mapping chunks, so a haze that patches them (the app framework's `AtmosphereHaze.applyToObject`) may take it, as it takes the near crowns' Lambert unasked. Without the flag the far trees keep three's plain fog on ground that fades into the haze, and the two rings part in colour at the hand-off. An app with no such haze draws them in the plain fog. A patch extends the material's cache key, so the shadowed and the shadowless program stay two.
+- **Cloud shadows.** The stand-ins' material carries `userData.cloudShadow = true`: each directional light comes through three's `getDirectionalLightInfo`, which an app's cloud shadows (the app framework's `CloudShadow.applyToObject`) wrap, and under that patch's `ATM_CLOUD_SHADOW` both stages carry `vViewPosition`. Without the flag the far trees would stand sunlit in a shadow that covers the ground and the near crowns. An app without cloud shadows draws them as before.
 - **The fit with the two-map shadow**, recorded:
   - The near map's half width follows the camera distance (`k` = 1) through the steps 120, 170, 240, 340, 480 and 600 m (`shadow-fit.ts`, app framework).
   - The hand-off lies at 1440 m at rung 0 and at 400 or 250 m on the lower rungs (`nearM`) and spreads over 0.8-1.2 of it.

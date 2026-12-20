@@ -758,6 +758,19 @@ describe("programs", () => {
     // ShaderMaterial over, and the far trees stay dark on pale ground.
     expect(a.userData["atmosphereHaze"]).toBe(true);
     expect(b.userData["atmosphereHaze"]).toBe(true);
+    // And its cloud shadows, for which they take each directional light
+    // through three's own function and give the position when asked to.
+    expect(a.userData["cloudShadow"]).toBe(true);
+    expect(b.userData["cloudShadow"]).toBe(true);
+    expect(a.fragmentShader).toContain(
+      "getDirectionalLightInfo( directionalLights[ i ], light );",
+    );
+    for (const stage of [a.vertexShader, a.fragmentShader]) {
+      expect(stage).toMatch(
+        /#ifdef ATM_CLOUD_SHADOW\s*varying vec3 vViewPosition;\s*#endif/,
+      );
+    }
+    expect(a.vertexShader).toContain("vViewPosition = -mvPosition.xyz;");
     expect(a.vertexShader).toContain("if (!forestFarDraws(t)) gl_Position");
     // The slot index the CPU writes into byte 3 of word 3 (`batchOf`).
     expect(a.vertexShader).toContain(
