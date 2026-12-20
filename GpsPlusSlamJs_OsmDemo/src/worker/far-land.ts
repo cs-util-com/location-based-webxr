@@ -38,7 +38,7 @@ const SEA_NEIGHBOURS = 5;
 /**
  * Reads and builds the ring around `ground`, or `undefined` when the ground
  * itself is missing or ends short of the ring, or a single height is
- * missing: the page then keeps today's view. Rejects only with the
+ * missing: the page then keeps the view without it. Rejects only with the
  * provider's abort.
  */
 export async function readFarLand(
