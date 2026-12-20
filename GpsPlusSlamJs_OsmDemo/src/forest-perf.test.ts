@@ -82,7 +82,7 @@ describe("forestsPerfSection", () => {
     expect(section.lines).toEqual([
       "switch on · ready · rung 1 · density 60 /ha · near 400 m · far 4800 m · crowns plain",
       "tiles 6 near, 24 far · trees 4,200 near, 18,000 stand-ins · near vertices 806,400, 0 in close crowns · 19 draws · GPU 0.4 MB",
-      "generation 5 tiles, p50 30.0 ms, p95 50.0 ms · first near tiles at 2345.7 ms · worker cache 1.0 MB · 41 requests, 2 pending",
+      "generation 5 tiles, p50 30.0 ms, p95 50.0 ms · first near trees at 2345.7 ms · worker cache 1.0 MB · 41 requests, 2 pending",
       "JS heap 47.7 MB used of 76.3 MB",
     ]);
   });

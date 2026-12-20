@@ -112,7 +112,7 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
     renderer === undefined
       ? "tiles - · trees -"
       : `tiles ${renderer.nearTiles} near, ${farTiles} far · trees ${count(renderer.nearTreesDrawn)} near, ${count(renderer.standInsDrawn)} stand-ins · near vertices ${count(renderer.nearVertices)}, ${count(renderer.nearCloseTrees)} in close crowns · ${renderer.draws} draws · GPU ${mb(renderer.gpuBytes)} MB`,
-    `generation ${times.length} tiles, p50 ${ms(p50)} ms, p95 ${ms(p95)} ms · first near tiles at ${ms(layer?.firstNearMs)} ms · worker cache ${layer === undefined ? "-" : mb(layer.cacheBytes)} MB · ${layer?.requests ?? 0} requests, ${layer?.pending ?? 0} pending`,
+    `generation ${times.length} tiles, p50 ${ms(p50)} ms, p95 ${ms(p95)} ms · first near trees at ${ms(layer?.firstNearMs)} ms · worker cache ${layer === undefined ? "-" : mb(layer.cacheBytes)} MB · ${layer?.requests ?? 0} requests, ${layer?.pending ?? 0} pending`,
     memory === undefined
       ? "JS heap -"
       : `JS heap ${mb(memory.usedBytes)} MB used of ${mb(memory.totalBytes)} MB`,
