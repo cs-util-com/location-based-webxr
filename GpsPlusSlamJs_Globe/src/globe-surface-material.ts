@@ -10,6 +10,11 @@ import * as THREE from "three";
 
 import { GLOBE_CLOUD_FILTER_GLSL } from "./globe-cloud-filter.js";
 import {
+  GLOBE_CLOUD_LOOK_GLSL,
+  createCloudLookUniforms,
+  type GlobeCloudLookUniforms,
+} from "./globe-cloud-look.js";
+import {
   GLOBE_SEA_DECLARATIONS_GLSL,
   GLOBE_SEA_FRAGMENT_GLSL,
   createGlobeSeaUniforms,
@@ -64,10 +69,11 @@ export const GLOBE_SURFACE_TUNING = {
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
 /** Every tile's program is the same one: three shares it by this key. */
-export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v13";
+export const GLOBE_SURFACE_CACHE_KEY = "gps-plus-slam-globe-surface-v14";
 
 /** The one uniforms object every tile's shader reads. */
-export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
+export interface GlobeSurfaceUniforms
+  extends GlobeSeaUniforms, GlobeCloudLookUniforms {
   readonly uSunEcef: { value: THREE.Vector3 };
   /**
    * The same sun in WORLD space (the tiles' placement applied), kept by the
@@ -175,6 +181,7 @@ export function createGlobeSurfaceUniforms(textures: {
 }): GlobeSurfaceUniforms {
   return {
     ...createGlobeSeaUniforms(),
+    ...createCloudLookUniforms(),
     uSunEcef: { value: new THREE.Vector3(1, 0, 0) },
     uSunWorld: { value: new THREE.Vector3(1, 0, 0) },
     uNight: { value: textures.night },
@@ -306,7 +313,11 @@ uniform float uDayReady;
 uniform float uCloudShadow;
 uniform float uCloudShellM;
 ${GLOBE_CLOUD_FILTER_GLSL}
+${GLOBE_CLOUD_LOOK_GLSL}
 const vec3 GLOBE_WARM_LIGHTS = vec3( 1.4, 0.95, 0.5 );
+// Added, not multiplied: the map's open sea is nearly black, so a factor of
+// 1.35 moved it by one level of 255, while it would overdo shallow water.
+const vec3 GLOBE_SEA_BLUE = vec3( 0.0, 0.002, 0.016 );
 ${SKY_LEVEL_GLSL}
 ${GLOBE_FADE_GLSL}`;
 
@@ -316,7 +327,10 @@ ${GLOBE_FADE_GLSL}`;
  * the latitude and longitude (the longitude's gradients by whichever of two
  * wraps changes less across the pixel, Tarini's method), the clouds read
  * `uCloudLonOffset` further west so they drift east, and their blue-grey
- * shade lit on the side facing the sun (`uCloudRelief`'s look).
+ * shade lit on the side facing the sun (`uCloudRelief`'s look). Then the far
+ * clouds' look (`globe-cloud-look.ts`): the tint toward the sun
+ * (`globeCloudSun`, white when off) from the map as it is, and the haze cut
+ * from the coverage every later term reads.
  */
 export const GLOBE_CLOUD_GLSL = /* glsl */ `
 vec3 globeN = normalize( vGeoNormal );
@@ -336,6 +350,8 @@ vec2 globeCloudGrad = vec2( dFdx( globeCloud ), dFdy( globeCloud ) );
 vec2 globeSunView = ( viewMatrix * vec4( uSunWorld, 0.0 ) ).xy;
 float globeCloudLit = clamp( 1.0 - 6.0 * dot( globeCloudGrad, globeSunView / max( length( globeSunView ), 1e-6 ) ), 0.65, 1.3 );
 vec3 globeCloudShade = mix( vec3( 0.6, 0.68, 0.8 ), vec3( 1.0 ), smoothstep( 0.15, 0.85, globeCloud ) ) * globeCloudLit;
+vec3 globeCloudSun = globeCloudSunTint( globeCloud, globeN, uSunEcef, uCloudLonOffset * 0.15915494309189535, globeDx, globeDy );
+globeCloud = globeCloudHazeCut( globeCloud );
 `;
 
 /**
@@ -368,7 +384,8 @@ diffuseColor.rgb = mix( diffuseColor.rgb, globeDay.rgb, uDayReady );
 globeWater = mix( globeWater, 1.0 - globeDay.a, uDayReady );
 #endif
 vec3 globeNight = textureGrad( uNight, globeUv, globeDx, globeDy ).rgb;
-diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 1.0 ), globeCloudShade, uCloudRelief ), globeCloud * uCloudOpacity * uCloudInSurface );
+diffuseColor.rgb += GLOBE_SEA_BLUE * ( uSeaBlue * globeWater );
+diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 1.0 ), globeCloudShade, uCloudRelief ) * globeCloudSun, globeCloud * uCloudOpacity * uCloudInSurface );
 float globeSunUp = dot( globeN, uSunEcef );
 float globeShellShadow = 0.0;
 if ( uCloudShadow > 0.0 && globeSunUp > 0.0 ) {

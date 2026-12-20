@@ -70,11 +70,12 @@ describe("createGlobeCloudShell", () => {
     expect(m.transparent).toBe(true);
     expect(m.depthWrite).toBe(false);
     expect(m.side).toBe(THREE.DoubleSide);
-    // v2 since the volume's hole, v3 since the clouds' B-spline: a
+    // v2 since the volume's hole, v3 since the clouds' B-spline, v4 since
+    // the far clouds' look (the sun's tint and the haze cut): a
     // changed shader needs a new key, or three may reuse the old
     // program.
     expect(m.customProgramCacheKey()).toBe(
-      "gps-plus-slam-globe-cloud-shell-v3",
+      "gps-plus-slam-globe-cloud-shell-v4",
     );
   });
 
@@ -86,7 +87,7 @@ describe("createGlobeCloudShell", () => {
     expect(count(fs, GLOBE_CLOUD_GLSL)).toBe(1);
     expect(count(fs, GLOBE_TWILIGHT_GLSL)).toBe(1);
     expect(fs).toContain(
-      "diffuseColor = vec4( mix( vec3( 1.0 ), globeCloudShade, uCloudRelief ), globeCloud * uCloudOpacity * uShellShare );",
+      "diffuseColor = vec4( mix( vec3( 1.0 ), globeCloudShade, uCloudRelief ) * globeCloudSun, globeCloud * uCloudOpacity * uShellShare );",
     );
     expect(fs).not.toContain("uNight");
     // The B-spline's functions, declared once at the program's scope.
@@ -101,6 +102,9 @@ describe("createGlobeCloudShell", () => {
       "uCloudLonOffset",
       "uCloudOpacity",
       "uCloudRelief",
+      "uCloudSunShade",
+      "uCloudSunKm",
+      "uCloudHaze",
       "uSunEcef",
       "uSunWorld",
       "uTwilight",

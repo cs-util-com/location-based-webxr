@@ -141,6 +141,10 @@ describe("patchGlobeSurfaceShader", () => {
       "uCloudCubic",
       "uGrade",
       "uCloudRelief",
+      "uCloudSunShade",
+      "uCloudSunKm",
+      "uCloudHaze",
+      "uSeaBlue",
       "uTwilight",
       "uSunWorld",
       "uCloudFlat",
@@ -189,11 +193,11 @@ describe("patchGlobeSurfaceShader", () => {
     expect(fs).toContain("fract( globeU + 0.5 )");
     // The night map and the first look's two halves directly, the
     // clouds and the clouds again for the shadow on the ground through
-    // the B-spline's taps, every one with the seam fix's gradients.
+    // the B-spline's taps, and the sun tint's read, every one with the seam fix's gradients.
     expect(count(fs, "textureGrad(")).toBe(
-      3 + count(GLOBE_CLOUD_FILTER_GLSL, "textureGrad("),
+      4 + count(GLOBE_CLOUD_FILTER_GLSL, "textureGrad("),
     );
-    expect(count(fs, ", globeDx, globeDy )")).toBe(3);
+    expect(count(fs, ", globeDx, globeDy )")).toBe(4); // and the far clouds' sun tint
     expect(fs).not.toMatch(/texture\( u(Night|Clouds)/);
   });
 
@@ -211,11 +215,16 @@ describe("patchGlobeSurfaceShader", () => {
       "globeCloudCubic( uClouds, globeUv - vec2( uCloudLonOffset * 0.15915494309189535, 0.0 ), globeDx, globeDy )",
     );
     // The declaration, the clouds' sample, and the shadow's sample of the
-    // same drifting clouds.
-    expect(count(fs, "uCloudLonOffset")).toBe(3);
-    // Both reads through the B-spline, none around it.
+    // same drifting clouds; the sun tint's reads take the same offset (else
+    // the shaded sides would stay behind while the clouds drift).
+    expect(count(fs, "uCloudLonOffset")).toBe(4);
+    expect(fs).toContain(
+      "globeCloudSunTint( globeCloud, globeN, uSunEcef, uCloudLonOffset * 0.15915494309189535, globeDx, globeDy )",
+    );
+    // The clouds one sees and their shadow through the B-spline; only the
+    // sun tint's comparison reads the map directly (one fetch, not four).
     expect(count(fs, "globeCloudCubic( uClouds,")).toBe(2);
-    expect(count(fs, "textureGrad( uClouds,")).toBe(0);
+    expect(count(fs, "textureGrad( uClouds,")).toBe(1);
     expect(count(fs, "float globeCloudCubic(")).toBe(1);
     expect(fs).toContain("textureGrad( uNight, globeUv, globeDx, globeDy )");
   });
@@ -622,7 +631,8 @@ describe("the clouds in the surface or on their own shell", () => {
   });
 
   it("keeps the program key in step with the shader", () => {
-    // v12: the clouds through the B-spline.
-    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v13");
+    // v12: the clouds through the B-spline; v13: the sea; v14: the far
+    // clouds' look.
+    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v14");
   });
 });

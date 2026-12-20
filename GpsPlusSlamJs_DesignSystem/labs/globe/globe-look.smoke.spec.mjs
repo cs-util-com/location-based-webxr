@@ -48,13 +48,11 @@ const read = (page, points) =>
 const mean = (px, k) => meanOf(px.map((p) => p[k]));
 
 /** Waits until the tiles for the current view have loaded. */
-const loaded = (page) =>
+const loaded = (page, timeout = 90_000) =>
   page.waitForFunction(
     () => window.__globeLab.state().pendingTiles === 0,
     null,
-    {
-      timeout: 90_000,
-    },
+    { timeout },
   );
 
 test("every look but navy space is off by default; the grade and the cloud shading move their pixels", async ({
@@ -66,6 +64,10 @@ test("every look but navy space is off by default; the grade and the cloud shadi
   expect(await page.evaluate(() => window.__globeLab.state().look)).toEqual({
     grade: 0,
     cloudRelief: 0,
+    cloudSunShade: 0,
+    cloudSunKm: [16, 45],
+    cloudHaze: 0,
+    seaBlue: 0,
     twilight: 0,
     // 0.1 by default.
     space: 0.1,
@@ -97,6 +99,57 @@ test("every look but navy space is off by default; the grade and the cloud shadi
   expect(blueShift).toBeGreaterThan(5);
   expect(withClouds).toBeGreaterThan(1);
   expect(withoutClouds).toBeLessThan(0.5);
+  expect(errors).toEqual([]);
+});
+
+/**
+ * Why this test matters: the four versions of the far clouds are compared
+ * by link, so the link must pick the version and nothing else may move. An
+ * unknown value must draw the default picture, pixel for pixel, or a
+ * mistyped link would be judged as a version; C must move the clouds and
+ * leave the ground without clouds alone; D must also turn the sea bluer.
+ */
+test("cloudLook picks the far clouds' version, and an unknown one is the default", async ({
+  page,
+}) => {
+  test.setTimeout(420_000);
+  // Open sea beside the subsolar point: straight under the sun no side of a
+  // cloud is the sunny one, and land would dilute the sea's colour.
+  const VIEW = DAY.replace("at=0,1.86", "at=-25,-20");
+  const errors = await bootGlobe(page, VIEW);
+  // This place took 60 to over 90 s to load on a busy machine.
+  await loaded(page, 240_000);
+  const grid = gridAround([0.5, 0.5], 0.2, 15);
+  const at = async (extra) => {
+    await applyHash(page, `${VIEW}${extra}`);
+    return read(page, grid);
+  };
+  const change = (a, b) =>
+    meanOf(a.map((p, i) => Math.abs(luminance(p) - luminance(b[i]))));
+  const a = await at("&cloudLook=A");
+  expect(await at("&cloudLook=nope")).toEqual(a);
+  const c = change(await at("&cloudLook=C"), a);
+  const d = change(await at("&cloudLook=D"), a);
+  const bare = await at("&cloudOpacity=0&cloudLook=A");
+  const bareC = change(await at("&cloudOpacity=0&cloudLook=C"), bare);
+  const bareD = await at("&cloudOpacity=0&cloudLook=D");
+  const blue =
+    mean(bareD, 2) - mean(bareD, 0) - (mean(bare, 2) - mean(bare, 0));
+  console.log(
+    `looks: far clouds C mean |change| ${verdict(c, 0.5)}, ${bareC.toFixed(2)} without clouds; D ${verdict(d, 0.5)}, sea blue minus red +${verdict(blue, 2)}`,
+  );
+  expect(c).toBeGreaterThan(0.5);
+  expect(bareC).toBeLessThan(0.5);
+  expect(d).toBeGreaterThan(0.5);
+  expect(blue).toBeGreaterThan(2);
+  // A value of its own wins over the version's.
+  await applyHash(page, `${VIEW}&cloudLook=D&cloudSunShade=3`);
+  expect(
+    await page.evaluate(() => {
+      const { cloudSunShade, cloudHaze } = window.__globeLab.state().look;
+      return { cloudSunShade, hazeOn: cloudHaze > 0 };
+    }),
+  ).toEqual({ cloudSunShade: 3, hazeOn: true });
   expect(errors).toEqual([]);
 });
 

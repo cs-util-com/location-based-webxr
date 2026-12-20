@@ -26,7 +26,7 @@
     since the drift uniform joined the program, `-v6` since the sky fill,
     `-v8` since the fill follows the band, `-v10` since the glint's cloud
     mask fades with the flat layer, `-v11` since a tile without its imagery
-    shows the first look). A page with a relief compiles
+    shows the first look, `-v14` since the far clouds' look). A page with a relief compiles
     the band (`band: true`) under its own key, the same with `-band`, and
     a globe that fills the relief's gaps through the stencil (`band: true,
 fill: true`) under `-band-fill`.
@@ -131,6 +131,11 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
     unturned; the program key is v5 since), `uTwilight` (warm city lights,
     a faint blue-grey night side and a soft band just past the terminator,
     both from the ground's own colour, added as emission).
+  - The far clouds' look (`globe-cloud-look.ts`, all off by default):
+    `GLOBE_CLOUD_GLSL` ends with the tint toward the sun (`globeCloudSun`)
+    and the haze cut on `globeCloud`, so the glint's mask, the night lights'
+    dimming and the paint read the same cut coverage; `uSeaBlue` tints the
+    imagery's water before the clouds are painted over it.
   - `applyGlobeSurface(material, uniforms)` - sets `onBeforeCompile` (the
     patch) and `customProgramCacheKey`.
 - Invariants & assumptions:
