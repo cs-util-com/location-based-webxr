@@ -15,6 +15,7 @@ import {
   MAP_LOOK,
   OLD_TOWN_LOOK,
   altitudeBlend,
+  checkedMapLook,
   mapLookFill,
   mapLookParameters,
   type MapLook,
@@ -361,7 +362,8 @@ describe('a look with a value out of range', () => {
     ],
   ];
 
-  it.each(bad)('is refused by the parameters and the fill: %s', (_, look) => {
+  it.each(bad)('is refused by the check and both readers: %s', (_, look) => {
+    expect(() => checkedMapLook(look)).toThrow(RangeError);
     expect(() => mapLookParameters(0, 'neutral', { look })).toThrow(RangeError);
     const scene = new THREE.Scene();
     const light = mapLookFill(scene);
@@ -369,6 +371,10 @@ describe('a look with a value out of range', () => {
     expect(light.light.intensity).toBe(0);
     expect(light.light.color.getHex()).toBe(MAP_LOOK.fill.skyColour);
     expect(hemispheres(scene)).toHaveLength(0);
+  });
+
+  it.each([MAP_LOOK, OLD_TOWN_LOOK])('is neither shipped look', (look) => {
+    expect(checkedMapLook(look)).toBe(look);
   });
 
   it('is not one at the ends of each range', () => {

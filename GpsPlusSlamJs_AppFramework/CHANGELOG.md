@@ -78,7 +78,8 @@
   `OLD_TOWN_LOOK` is a second set of values (type `MapLook`): a softer, warmer
   fill and haze. `mapLookParameters` takes it as the option `look`, and the
   fill's `setIntensity` as its third argument; both use `MAP_LOOK` when it is
-  left out, and refuse a look with a value out of range (`RangeError`).
+  left out, and refuse a look with a value out of range (`RangeError`);
+  `checkedMapLook` is that check for an app that keeps a look.
 
 - **The revisit correction feed records every segment reset as it
   happens.** Each reset the client counts (the app's: a frame move or a new

@@ -173,11 +173,13 @@ function checkColour(name: string, value: number): void {
 
 /**
  * A look is an input (an app can bring its own), so both functions that read
- * one check the whole of it: a bad value is refused, not drawn.
+ * one check the whole of it: a bad value is refused, not drawn. Exported for
+ * an app that keeps a look and has to refuse it before it changes anything
+ * else.
  *
  * @throws RangeError for any value outside its range.
  */
-function checkedLook(look: MapLook): MapLook {
+export function checkedMapLook(look: MapLook): MapLook {
   const { exposureOffsetEv, fill, haze } = look;
   for (const [curve, offset] of Object.entries(exposureOffsetEv)) {
     if (offset === null) continue; // not measured: `measuredOffset` refuses it
@@ -238,7 +240,7 @@ export function mapLookParameters(
   { todayStartRatio, look = MAP_LOOK }: MapLookOptions = {}
 ): MapLookParameters {
   const w = checkedWeight(weight);
-  const { haze } = checkedLook(look);
+  const { haze } = checkedMapLook(look);
   const offset = measuredOffset(look, toneCurve);
   if (todayStartRatio !== undefined) {
     checkStartRatio('todayStartRatio', todayStartRatio);
@@ -342,7 +344,7 @@ export function mapLookFill(scene: THREE.Object3D): MapLookFill {
         );
       }
       const w = checkedWeight(weight);
-      const { fill } = checkedLook(look);
+      const { fill } = checkedMapLook(look);
       light.color.setHex(fill.skyColour);
       light.groundColor.setHex(fill.groundColour);
       light.intensity = sunIntensity * fill.sunRatio * w;

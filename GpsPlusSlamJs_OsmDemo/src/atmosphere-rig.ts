@@ -26,6 +26,7 @@
 import { fallbackSky } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-fallback";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import {
+  checkedMapLook,
   mapLookFill,
   type MapLook,
   type MapLookFill,
@@ -345,7 +346,7 @@ const NO_MAP_LOOK: MapLookSetting = { weight: 0, densityScale: 1 };
 
 /** `setLight`'s map-look check, made before anything changes. */
 function assertMapLook(mapLook: MapLookSetting): MapLookSetting {
-  const { weight, densityScale } = mapLook;
+  const { weight, densityScale, look } = mapLook;
   if (!(weight >= 0 && weight <= 1)) {
     throw new RangeError(`map-look weight must be in [0, 1], got ${weight}`);
   }
@@ -354,6 +355,7 @@ function assertMapLook(mapLook: MapLookSetting): MapLookSetting {
       `haze density scale must be finite and >= 0, got ${densityScale}`,
     );
   }
+  if (look !== undefined) checkedMapLook(look);
   return mapLook;
 }
 

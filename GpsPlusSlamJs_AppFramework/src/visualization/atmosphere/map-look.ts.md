@@ -38,6 +38,8 @@ ground app can blend by one curve.
   hand-tinted old town. It differs from `MAP_LOOK` in the fill (cream
   `skyColour` 0xf4e8d2, sand `groundColour` 0xb89f74, `sunRatio` 0.45) and in
   the haze (warm `veilColour` 0xe0d6bf, `startRatio` 0.6).
+- `checkedMapLook(look)`: returns the look, or throws that RangeError. For an
+  app that keeps a look and has to refuse it before it changes anything else.
 - `mapLookParameters(weight, toneCurve, { todayStartRatio, look }?)`: returns
   `{ exposureOffsetEv, veil, densityScale, hazeStartRatio? }`.
   - `exposureOffsetEv` is linear in the weight. It is exposure

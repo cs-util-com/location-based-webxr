@@ -270,13 +270,14 @@ renderer.render(scene, camera);
     sun's intensity times the weight, set again at every re-sync, so it
     follows the sun and the exposure. It joins the scene at the first weight
     above 0 and then stays, dark at weight 0: a light joining or leaving
-    recompiles every lit material. A view that never draws the painted look
-    never has one.
+    recompiles every lit material. A view that never draws a scheme
+    with a map look (`mapLookOf`: painted, the old town) never has one.
   - THE FALLBACK SKY GETS NO FILL: its own hemisphere light is the fill, and
     a second one would light the scene twice.
   - `densityScale` goes to `AtmosphereHaze.setDensityScale`.
-  - A weight outside [0, 1] or a scale that is not finite and at least 0 is a
-    `RangeError` before any change.
+  - A weight outside [0, 1], a scale that is not finite and at least 0, or a
+    look the framework's `checkedMapLook` refuses is a `RangeError` before any
+    change, on the fallback too.
 - WITH `sun` (`SunAngles`) it is the whole sun step: the sun direction rides
   the same `configure` and the night floor follows the elevation, so moving
   the sun and the light together costs one rebuild and one bake, never a
@@ -287,8 +288,9 @@ renderer.render(scene, camera);
 - Tests: `atmosphere-rig.test.ts`, "AtmosphereRig.setVeilBlend",
   "AtmosphereRig.setLight" (one configure, one sync, an unchanged visibility
   not sent, refusals before any change), "AtmosphereRig.setLight with a map
-  look" (one fill from first use on, its ratio to the sun, a second look's colours and ratio on the same light, none on the
-  fallback, the haze's density scaled and given back, an AR session's lights
+  look" (one fill from first use on, its ratio to the sun, a second look's
+  colours and ratio on the same light, a bad look refused before any change,
+  none on the fallback, the haze's density scaled and given back, an AR session's lights
   and fog untouched) and "AtmosphereRig.setLight with a
   sun" (one configure and one sync per sun step, the night floor, the
   fallback re-derived from the new sun).
