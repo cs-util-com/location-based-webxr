@@ -711,7 +711,8 @@ describe("flight replan properties", () => {
           (1 - 1e-9);
         expect(lowestOfChain(flights)).toBeGreaterThanOrEqual(floor);
       }),
-      { numRuns: 50, examples: CHAIN_EXAMPLES },
+      // The examples count as runs: 42 drawn chains besides them.
+      { numRuns: 42 + CHAIN_EXAMPLES.length, examples: CHAIN_EXAMPLES },
     );
   });
 });
