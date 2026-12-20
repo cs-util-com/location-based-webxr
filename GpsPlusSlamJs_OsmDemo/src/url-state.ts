@@ -78,6 +78,8 @@
  * drives the camera out to the whole Earth and back, hands off (see
  * {@link zoomRunSecondsAtBoot}); `worldlight=<1 to 3>` picks how bright both
  * are between 15 and 30 km (see {@link worldLightAtBoot}).
+ * `cloudshadow=<1 to 3>` lets the city's clouds cast shadows (see
+ * {@link cloudShadowAtBoot}).
  * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
@@ -101,6 +103,7 @@ import {
 } from "./ground-mode.js";
 import { OUTER_RING } from "./worker/outer-heights.js";
 import type { WorldLight, WorldMode } from "./world-hand-over.js";
+import type { CloudShadowLook } from "./atmosphere-rig.js";
 
 /** Where the user is, and whether they got there by naming the place. */
 export interface PlaceInUrl {
@@ -793,6 +796,16 @@ export function worldAtBoot(search: string): WorldMode | undefined {
 export function worldLightAtBoot(search: string): WorldLight {
   const value = new URLSearchParams(search).get("worldlight");
   return value === "2" ? 2 : value === "3" ? 3 : 1;
+}
+
+/**
+ * `cloudshadow=<1 to 3>`: the city's clouds are smaller, drift and cast
+ * shadows on it: 1 the usual, 2 lighter, 3 from larger clouds. Undefined, so
+ * none, for anything else. Read once by `main.ts`, never written.
+ */
+export function cloudShadowAtBoot(search: string): CloudShadowLook | undefined {
+  const value = new URLSearchParams(search).get("cloudshadow");
+  return value === "1" ? 1 : value === "2" ? 2 : value === "3" ? 3 : undefined;
 }
 
 /** The lengths of the run out to the whole Earth, in seconds. */

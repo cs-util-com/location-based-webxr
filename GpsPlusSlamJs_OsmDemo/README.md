@@ -203,6 +203,13 @@ Read-only link keys, read once at boot and never written back:
   gone until the new one has loaded. Open sea within 5.6 km is still drawn as
   land.
   `farhaze=<metres>` (5568 to 19000, default 6000) moves the start of its haze.
+- `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
+  ground, the woods and the buildings. The clouds drift then, and are smaller
+  than without the key, so that a shadow has an outline a camera near the
+  ground can see: 1 is the usual, 2 lighter, 3 from clouds twice as large. Not
+  in AR, and not on a device whose sky has no clouds. A view at rest goes on
+  drawing about 10 frames a second. With `world` the globe's own cloud shadows
+  take over between 2 and 4 km over the ground.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every

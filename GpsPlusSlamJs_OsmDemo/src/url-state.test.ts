@@ -52,6 +52,7 @@ import {
   parseCameraTarget,
   pixelRatioCap,
   placeQuery,
+  cloudShadowAtBoot,
   farHazeAtBoot,
   farLandAtBoot,
   hazeRimAtBoot,
@@ -1055,6 +1056,20 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
       expect(worldLightAtBoot(`?worldlight=${value}`)).toBe(1);
     }
     expect(worldLightAtBoot("")).toBe(1);
+  });
+});
+
+describe("the cloud shadows' boot key (read-only, cloudshadow)", () => {
+  // WHY: the shadows cost a phone two reads a pixel, so nothing but a link
+  // that asks for them may switch them on.
+  it("reads the looks 1 to 3, and none for anything else", () => {
+    expect(cloudShadowAtBoot("?cloudshadow=1")).toBe(1);
+    expect(cloudShadowAtBoot("?cloudshadow=2")).toBe(2);
+    expect(cloudShadowAtBoot("?cloudshadow=3")).toBe(3);
+    for (const value of ["", "0", "4", "0.5", "on", "-1"]) {
+      expect(cloudShadowAtBoot(`?cloudshadow=${value}`)).toBeUndefined();
+    }
+    expect(cloudShadowAtBoot("")).toBeUndefined();
   });
 });
 

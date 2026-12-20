@@ -37,8 +37,11 @@ the globe is wanted.
   so it does not stand out as a line.
 - **The clouds** must not cover the city: the ground and every shadow-casting
   mesh stand in the clouds' depth as copies that share their geometry.
-  Instanced trees cannot, so below 2000 m over the sea the near scene is
-  drawn after the clouds instead (`world-hand-over.ts`).
+  Instanced trees cannot, so below 2000 m the near scene is
+  drawn after the clouds instead (`world-hand-over.ts`), counted from the sea.
+  The two heights between which the globe's shadows take over from the
+  city's count from the place's ground with `cloudshadow`, from the sea
+  without it.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built later, they stood as one frame of
   0.8 to 3 s (a PC, an integrated GPU) in the middle of the zoom-out.

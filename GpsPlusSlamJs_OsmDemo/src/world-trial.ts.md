@@ -41,6 +41,9 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 - The ground's base colour ([`ground-base.ts`](./ground-base.ts.md)) follows the
   camera from here, before the globe stands too, so the switch to the globe
   changes no colour of the city. A failure and `release()` take it back.
+- **The city's cloud shadows** are whole in every frame the globe does not
+  draw; one that draws shares them out itself, and one that throws gives
+  them back whole before the city draws.
 - `release()` frees the globe; a load under way is then dropped.
   `BuildingView.suspend()` (AR) and `dispose()` call it. A run under way ends
   there as `stopped`, as no frames follow. From there the controls let the
@@ -90,7 +93,8 @@ world.start(); // once the first load is done
   throwing frame and the way back over the city; the run's hold,
   its turning point and its end at the view it began with, with slow frames
   too, and a gesture that ends it; the link's distance after the first frame,
-  and not after a gesture; the ground's colours on the way and their return.
+  and not after a gesture; the city's cloud shadows, whole until the globe
+  draws, after its release and after its failure; the ground's colours on the way and their return.
 - `playwright-tests/scene-frame.spec.js`, "one world to the whole Earth": no
   globe request without the switch or before the zoom-out; the city without this
   file, refused or hanging; the whole way out and back in a browser.

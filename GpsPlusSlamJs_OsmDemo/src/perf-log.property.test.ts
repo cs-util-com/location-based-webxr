@@ -275,6 +275,7 @@ describe("perf log properties", () => {
           );
           expect(Object.keys(knobs).sort()).toEqual([
             "ao",
+            "cloudshadow",
             "forestdensity",
             "forestfar",
             "forestnear",

@@ -32,6 +32,9 @@ import {
   nightFloorWeight,
   surfaceGainAt,
   CLOUD_COVER,
+  CLOUD_SHADOW_LOOKS,
+  type CloudShadowSetting,
+  CLOUD_WIND_KM_PER_S,
   NOON_SURFACE_GAIN,
   TONE_MAPPING,
   TONE_MAPPING_EXPOSURE,
@@ -67,7 +70,20 @@ class StubSky {
     atmSkyViewLut: { value: new THREE.Texture() },
   };
 
+  readonly cloudUniforms = {
+    atmCloudTexture: { value: new THREE.Texture() },
+    atmCloudThreshold: { value: 0.6 },
+    atmCloudOffset: { value: new THREE.Vector2(0.1, 0.2) },
+    atmCloudRepeat: { value: 1 },
+  };
+  /** Every drift, as [seconds, km per second]. */
+  readonly drifts: (readonly [number, number])[] = [];
+  advanceClouds(seconds: number, windKmPerSecond = 0.012): void {
+    this.drifts.push([seconds, windKmPerSecond]);
+  }
+
   cloudCover: number | undefined = undefined;
+  cloudRepeat = 1;
   /** Every `configure` change, in order. */
   readonly configured: object[] = [];
   /** How often the rig re-read the sky's light (`applySunLight`). */
@@ -76,6 +92,7 @@ class StubSky {
   configure(change: {
     sunDirection?: { x: number; y: number; z: number };
     cloudCover?: number;
+    cloudRepeat?: number;
     visibilityKm?: number;
     skyBalance?: readonly [number, number, number] | null;
   }): void {
@@ -83,6 +100,10 @@ class StubSky {
     this.configured.push(change);
     if (change.skyBalance !== undefined) this.skyBalance = change.skyBalance;
     if (change.cloudCover !== undefined) this.cloudCover = change.cloudCover;
+    if (change.cloudRepeat !== undefined) {
+      this.cloudRepeat = change.cloudRepeat;
+      this.cloudUniforms.atmCloudRepeat.value = change.cloudRepeat;
+    }
     if (change.visibilityKm !== undefined) {
       this.visibilityKm = change.visibilityKm;
     }
@@ -146,7 +167,9 @@ class StubSky {
   }
 }
 
-function rig(options: { unsupported?: boolean } = {}) {
+function rig(
+  options: { unsupported?: boolean; cloudShadow?: CloudShadowSetting } = {},
+) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x000000, 100, 200);
   const sun = new THREE.DirectionalLight();
@@ -155,6 +178,7 @@ function rig(options: { unsupported?: boolean } = {}) {
     renderer: {} as unknown as THREE.WebGLRenderer,
     scene,
     sun,
+    cloudShadow: options.cloudShadow,
     createSky: () => {
       if (options.unsupported) throw new SkyAtmosphereUnsupportedError();
       return sky as unknown as SkyLike;
@@ -283,6 +307,136 @@ describe("AtmosphereRig with the physical sky", () => {
     const { view, sky } = rig();
     view.dispose();
     expect(sky.disposed).toBe(true);
+  });
+});
+
+/**
+ * WHY THESE MATTER: a lit material without the shadow stands bright in a
+ * shadow that covers everything around it, a shadow applied after the haze
+ * darkens the haze, and one left on in AR darkens a room with no clouds.
+ */
+describe("AtmosphereRig's cloud shadows", () => {
+  const SHADOW: CloudShadowSetting = { strength: 0.6, cloudRepeat: 4 };
+  const eye = new THREE.PerspectiveCamera();
+  const meshOf = (material: THREE.Material | THREE.Material[]) =>
+    new THREE.Mesh(new THREE.BoxGeometry(), material);
+  /** The far woods' stand-ins: their own shader, which asks for both. */
+  const standIn = () => {
+    const material = new THREE.ShaderMaterial({ lights: true, fog: true });
+    material.userData["atmosphereHaze"] = true;
+    material.userData["cloudShadow"] = true;
+    return material;
+  };
+  const strengthIn = (material: THREE.Material) => {
+    const shader = {
+      vertexShader: THREE.ShaderLib.lambert.vertexShader,
+      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+      uniforms: {} as Record<string, THREE.IUniform>,
+    };
+    material.onBeforeCompile(shader as never, {} as never);
+    return shader.uniforms;
+  };
+
+  it("reach every lit material, far woods included, before the haze", () => {
+    const { view, scene } = rig({ cloudShadow: SHADOW });
+    const ground = new THREE.MeshLambertMaterial();
+    const water = new THREE.MeshStandardMaterial();
+    const building = new THREE.MeshStandardMaterial();
+    const woods = standIn();
+    scene.add(meshOf([ground, water]), meshOf(building), meshOf(woods));
+    view.prepareFrame(eye);
+    for (const material of [ground, water, building, woods]) {
+      const key = material.customProgramCacheKey();
+      expect(key).toContain("cloud-shadow");
+      expect(key.indexOf("cloud-shadow")).toBeLessThan(
+        key.indexOf("atmosphere-haze"),
+      );
+    }
+  });
+
+  it("patch nothing and drift nothing unless asked for", () => {
+    const { view, scene, sky } = rig();
+    const ground = new THREE.MeshLambertMaterial();
+    scene.add(meshOf(ground));
+    view.prepareFrame(eye);
+    view.driftClouds(0);
+    view.driftClouds(500);
+    expect(view.castsCloudShadows).toBe(false);
+    expect(ground.customProgramCacheKey()).not.toContain("cloud-shadow");
+    expect(sky.drifts).toEqual([]);
+    expect(sky.cloudRepeat).toBe(1);
+  });
+
+  // WHY: at their full size the clouds' edges spread over hundreds of
+  // metres, so from near the ground a shadow was only a veil. Sky and shadow
+  // must shrink together, or the shadow no longer fits the cloud above it.
+  it("shrink the clouds that cast them, in the sky and on the ground", () => {
+    const { view, scene, sky } = rig({ cloudShadow: SHADOW });
+    view.setSun(sunAt(32));
+    const ground = new THREE.MeshLambertMaterial();
+    scene.add(meshOf(ground));
+    view.prepareFrame(eye);
+    expect(sky.cloudRepeat).toBe(4);
+    expect(strengthIn(ground)["atmShadowCloudRepeat"]!.value).toBe(4);
+  });
+
+  // WHY: a strength over 1 would make the sun negative, a broken repeat
+  // would throw while the page starts, and equal looks would be one link
+  // too many.
+  it("come in three looks that differ and can be drawn", () => {
+    const looks = Object.values(CLOUD_SHADOW_LOOKS);
+    for (const look of looks) {
+      expect(look.strength).toBeGreaterThan(0);
+      expect(look.strength).toBeLessThanOrEqual(1);
+      expect(Number.isInteger(look.cloudRepeat)).toBe(true);
+      expect(look.cloudRepeat).toBeGreaterThan(1);
+    }
+    expect(new Set(looks.map((look) => JSON.stringify(look))).size).toBe(3);
+  });
+
+  it("fall from the sky's own clouds, at the strength times the share", () => {
+    const { view, scene, sky } = rig({ cloudShadow: SHADOW });
+    view.setSun(sunAt(32));
+    const ground = new THREE.MeshLambertMaterial();
+    scene.add(meshOf(ground));
+    view.prepareFrame(eye);
+    const uniforms = strengthIn(ground);
+    expect(uniforms["atmShadowCloudOffset"]!.value).toBe(
+      sky.cloudUniforms.atmCloudOffset.value,
+    );
+    expect(uniforms["atmShadowCloudThreshold"]!.value).toBe(0.6);
+    expect(uniforms["atmShadowCloudStrength"]!.value).toBe(0.6);
+    view.setCloudShadowShare(0.5);
+    expect(uniforms["atmShadowCloudStrength"]!.value).toBeCloseTo(0.3, 12);
+  });
+
+  it("are off in AR and back after it", () => {
+    const { view, scene } = rig({ cloudShadow: SHADOW });
+    const ground = new THREE.MeshLambertMaterial();
+    scene.add(meshOf(ground));
+    view.prepareFrame(eye);
+    const uniforms = strengthIn(ground);
+    view.setCloudShadows(false);
+    expect(uniforms["atmShadowCloudOn"]!.value).toBe(0);
+    expect(view.castsCloudShadows).toBe(false);
+    view.setCloudShadows(true);
+    expect(uniforms["atmShadowCloudOn"]!.value).toBe(1);
+  });
+
+  it("drift by the time between frames, never by a long pause", () => {
+    const { view, sky } = rig({ cloudShadow: SHADOW });
+    view.driftClouds(1000);
+    view.driftClouds(1100);
+    view.driftClouds(61_100);
+    expect(sky.drifts).toEqual([
+      [0.1, CLOUD_WIND_KM_PER_S],
+      [1, CLOUD_WIND_KM_PER_S],
+    ]);
+  });
+
+  it("need the physical sky: the fallback's has no clouds", () => {
+    const { view } = rig({ unsupported: true, cloudShadow: SHADOW });
+    expect(view.castsCloudShadows).toBe(false);
   });
 });
 
