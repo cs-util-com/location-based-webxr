@@ -22,10 +22,9 @@
  * drove was solved in the old frame and was still in flight: it is dropped,
  * never dispatched.
  *
- * The log is a bounded list of plain lines (one per check record, switch,
- * reset, skip and stop), with a stats line of the client's counters added
- * when it is read: a diagnostic buffer for the copy entry, not app state.
- * Every check record also goes into the attached store as a
+ * Switches, resets, skips, stops and the session end are written to the
+ * `RevisitCorrection` logger (reaching `diagnostics/logs.txt` in a
+ * recording). Every check record goes into the attached store as a
  * `diagnostics/note` (kind `revisit-check`), so a recording carries them,
  * and so does every segment reset the client counts (kind `revisit-reset`),
  * the app's and the client's own, at the moment it counts it.
@@ -61,14 +60,6 @@ import { createLogger } from '../utils/logger';
 const log = createLogger('RevisitCorrection');
 
 /**
- * Lines kept in the log by default; the oldest go first. One check line per
- * posted capture (about one a second at the library's default ingest
- * interval) fills it in about 50 minutes. Every check line is also a
- * `revisit-check` note in the recording, so a line the cap drops is not lost.
- */
-const REVISIT_LOG_MAX_LINES = 3000;
-
-/**
  * How often, at most, a render frame asks the client whether it stopped.
  * The client also reports a stop as a check record, which turns the feed
  * off at once; this is the safety net, and asking on every frame would
@@ -89,7 +80,7 @@ interface RevisitFeedStore {
   subscribe(listener: () => void): () => void;
 }
 
-/** Why a capture was not offered to the client, as counted in the stats line. */
+/** Why a capture was not offered to the client, as counted in `statsDetail`. */
 type SkipReason = 'no projection yet' | 'malformed';
 
 /** A flat, JSON-safe `diagnostics/note` detail. */
@@ -147,7 +138,6 @@ export interface RevisitCorrectionFeedOptions {
   readonly tuning?: Partial<RevisitTuning>;
   /** The capture clock, epoch ms; `performance.timeOrigin + performance.now()` by default. */
   readonly now?: () => number;
-  readonly maxLogLines?: number;
   /** Called once per correction the page receives, after its dispatch. */
   readonly onSwitch?: (event: RevisitSwitchEvent) => void;
 }
@@ -178,12 +168,10 @@ export interface RevisitCorrectionFeed {
     position: readonly number[],
     projection?: ArrayLike<number>
   ): void;
-  /** The log, one line per event, oldest first, then the stats line. */
-  readonly logText: () => string;
   /** The client's counters, or null when the feature never started. */
   stats(): RevisitClientStats | null;
   /**
-   * The numbers of the stats line, flat (`skipped:<reason>` per skip
+   * The feed's stats counters, flat (`skipped:<reason>` per skip
    * reason), or null when the feature never started.
    */
   statsDetail(): NoteDetail | null;
@@ -198,50 +186,6 @@ export interface RevisitCorrectionFeed {
 
 const fmt = (n: number | undefined, digits = 2): string =>
   typeof n === 'number' && Number.isFinite(n) ? n.toFixed(digits) : '?';
-
-function clockOf(t: number): string {
-  const d = new Date(t);
-  return Number.isFinite(d.getTime()) ? d.toISOString().slice(11, 23) : '?';
-}
-
-/** The stage times, lag and counts of a check record, for its log line. */
-function measuresOf(r: RevisitCheckRecord): string {
-  const lag = r.lagMs === undefined ? '' : `, lag ${fmt(r.lagMs, 0)} ms`;
-  return (
-    `decode ${fmt(r.decodeMs, 1)} extract ${fmt(r.extractMs, 1)} ` +
-    `match ${fmt(r.matchMs, 1)} solve ${fmt(r.solveMs, 1)} ms${lag}, ` +
-    `${r.features} features, ${r.eligible} eligible ${r.candidates} compared ` +
-    `${r.skipped} skipped, ${r.accepted} accepted`
-  );
-}
-
-/** The kind of a measured check record as its log line names it. */
-function kindLabel(r: RevisitCheckRecord): string {
-  if (r.kind !== 'solved') return r.kind;
-  const extra =
-    r.switch === 'switched'
-      ? `, generation ${r.generation ?? '?'}, jump ${fmt(r.jumpM)} m`
-      : '';
-  return `solved (${r.switch ?? '?'}${extra})`;
-}
-
-/** One log line for a check record. */
-function describeRecord(r: RevisitCheckRecord): string {
-  if (r.kind === 'reset') {
-    return `reset by the worker, segment ${r.segment}: ${r.reason ?? 'no reason'}`;
-  }
-  if (r.kind === 'solved' && r.switch === 'refused') {
-    return `refused a switch of ${fmt(r.jumpM)} m: ${r.reason ?? 'no reason'}`;
-  }
-  // A refusal may be of a capture or of a solve (a node count mismatch).
-  if (r.kind === 'refused') {
-    return `refused at ${clockOf(r.t)}: ${r.reason ?? 'no reason'}`;
-  }
-  if (r.kind === 'dropped') {
-    return `dropped capture at ${clockOf(r.t)}: ${r.reason ?? 'no reason'}`;
-  }
-  return `${kindLabel(r)} at ${clockOf(r.t)} seg ${r.segment}: ${measuresOf(r)}`;
-}
 
 /** A check record as a flat, JSON-safe diagnostics detail (no undefined). */
 function detailOf(
@@ -331,24 +275,6 @@ export function createRevisitCorrectionFeed(
 
 function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
   const now = options.now ?? (() => performance.timeOrigin + performance.now());
-  const maxLines = options.maxLogLines ?? REVISIT_LOG_MAX_LINES;
-  if (!Number.isInteger(maxLines) || maxLines < 1) {
-    throw new RangeError(
-      `createRevisitCorrectionFeed: maxLogLines must be a positive integer, got ${maxLines}`
-    );
-  }
-  const lines: string[] = [];
-  /**
-   * One log line. `mirror` also writes it to the app log (and so the
-   * session log); the check lines are not mirrored: there is one per
-   * capture, and each is already a note in the recording.
-   */
-  const note = (text: string, mirror?: 'info' | 'warn') => {
-    lines.push(`${clockOf(now())} ${text}`);
-    if (lines.length > maxLines) lines.splice(0, lines.length - maxLines);
-    if (mirror === 'info') log.info(text);
-    else if (mirror === 'warn') log.warn(text);
-  };
   // One opaque value; a limit of Infinity is kept as the string.
   const tuning = JSON.stringify(
     { ...REVISIT_TUNING_DEFAULTS, ...options.tuning },
@@ -381,7 +307,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     worker?.terminate();
     client = null;
     offReason = `the correction worker did not start (${String(error)})`;
-    note(`off: ${offReason}`, 'warn');
+    log.warn(`off: ${offReason}`);
   }
 
   let unsubscribe: (() => void) | null = null;
@@ -401,9 +327,8 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     const n = (skips.get(reason) ?? 0) + 1;
     skips.set(reason, n);
     if (n > 1) return;
-    note(
-      `skipped capture (${reason})${detail === undefined ? '' : `: ${detail}`}`,
-      'warn'
+    log.warn(
+      `skipped capture (${reason})${detail === undefined ? '' : `: ${detail}`}`
     );
   }
 
@@ -412,7 +337,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     else postedWithoutDepth++;
   }
 
-  /** The stats line's numbers, or null when the feature never started. */
+  /** The feed's stats counters, or null when the feature never started. */
   function statsDetail(): NoteDetail | null {
     const st = client?.getStats();
     if (st === undefined) return null;
@@ -433,22 +358,6 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     return detail;
   }
 
-  /** The stats line `logText` appends, or null when the feature never started. */
-  function statsLine(): string | null {
-    const st = statsDetail();
-    if (st === null) return null;
-    const skipped =
-      skips.size === 0
-        ? 'none'
-        : [...skips].map(([reason, n]) => `${reason} ${n}`).join(', ');
-    return (
-      `stats: posted ${st.posted}, throttled ${st.throttled}, ` +
-      `corrections ${st.corrections}, worker resets ${st.workerResets}, ` +
-      `posted with depth ${postedWithDepth}, without depth ${postedWithoutDepth}, ` +
-      `skipped: ${skipped}`
-    );
-  }
-
   /** Turns the feature off once the client stopped; true when off. */
   function checkStopped(): boolean {
     if (off) return true;
@@ -456,7 +365,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     if (stopped === null) return false;
     off = true;
     offReason = `the correction worker stopped (${stopped})`;
-    note(`off: ${offReason}`, 'warn');
+    log.warn(`off: ${offReason}`);
     return true;
   }
 
@@ -476,7 +385,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     const t = now();
     lastResetT = Math.max(lastResetT, t);
     client.resetSegment(reason, t);
-    note(`reset: ${reason}`, 'info');
+    log.info(`reset: ${reason}`);
   }
 
   /** Tells `onSwitch` what came of `c`; never throws. */
@@ -528,14 +437,13 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     const t = now();
     if (c.nodeTimes[0]! <= lastResetT) {
       const reason = 'solved before the last reset';
-      note(`dropped correction ${c.generation}: ${reason}`, 'info');
+      log.info(`dropped correction ${c.generation}: ${reason}`);
       reportSwitch(c, t, 'dropped', reason, null);
       return;
     }
-    note(
+    log.info(
       `switch ${c.generation} (segment ${c.segment}): jump ${fmt(c.jumpM)} m, ` +
-        `${c.keptEdges} of ${c.edges} edges kept, ${c.nodeTimes.length} nodes`,
-      'info'
+        `${c.keptEdges} of ${c.edges} edges kept, ${c.nodeTimes.length} nodes`
     );
     if (store === null) {
       reportSwitch(c, t, 'not-stored', 'no recording attached', null);
@@ -546,7 +454,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     const dispatchedAt = now();
     const reason = dispatchCorrection(store, c);
     const applyMs = now() - dispatchedAt;
-    if (reason !== null) note(`not stored: ${reason}`, 'warn');
+    if (reason !== null) log.warn(`not stored: ${reason}`);
     reportSwitch(
       c,
       t,
@@ -585,9 +493,13 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     client.onCorrection(onCorrection);
     client.onCheck((r) => {
       if (checkStopped()) return;
-      // A worker reset is a reset line for the session log; the other
-      // records are per-capture check lines, kept as notes only.
-      note(describeRecord(r), r.kind === 'reset' ? 'info' : undefined);
+      // A worker reset is logged for the session log; the other records are
+      // per-capture checks, kept as diagnostics notes only.
+      if (r.kind === 'reset') {
+        log.info(
+          `reset by the worker, segment ${r.segment}: ${r.reason ?? 'no reason'}`
+        );
+      }
       recordCheck(r);
     });
   }
@@ -652,10 +564,6 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
       }
       client.addRenderPose(t, position);
     },
-    logText: () => {
-      const stats = statsLine();
-      return (stats === null ? lines : [...lines, stats]).join('\n');
-    },
     stats: () => client?.getStats() ?? null,
     statsDetail,
     configDetail: () => {
@@ -666,7 +574,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
       if (disposed) return;
       disposed = true;
       detach();
-      if (client !== null && !off) note('session end', 'info');
+      if (client !== null && !off) log.info('session end');
       client?.dispose();
     },
   };

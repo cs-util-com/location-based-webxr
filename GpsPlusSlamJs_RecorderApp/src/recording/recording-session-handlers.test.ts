@@ -1507,6 +1507,36 @@ describe('handleStartRecording', () => {
     expect(handlers.getPerfSampleWindow()).toBe(perfs[0]);
     expect(perfs[0]!.finish).not.toHaveBeenCalled();
     expect(listenerCountForTesting()).toBe(before + 1);
+
+    await handlers.handleStopRecording();
+    const options = mockExportSessionAsZip.mock.calls.at(-1)?.[2] as
+      | {
+          contributors?: Array<{
+            subdir: string;
+            contribute: (
+              addFile: (name: string, blob: Blob) => Promise<void>
+            ) => Promise<number>;
+          }>;
+        }
+      | undefined;
+    const logContributor = options?.contributors?.find(
+      (c) => c.subdir === 'diagnostics'
+    );
+    expect(logContributor).toBeDefined();
+    const files: Array<[string, Blob]> = [];
+    await logContributor!.contribute((name, blob) => {
+      files.push([name, blob]);
+      return Promise.resolve();
+    });
+    expect(files.map(([name]) => name)).toEqual(['logs.txt']);
+    const written = await files[0]![1].text();
+    expect(written.match(/Start recording$/gm)).toHaveLength(1);
+    expect(written).toContain(
+      'Start recording already in progress, ignoring duplicate request'
+    );
+
+    handlers.cleanupForNewRecording();
+    expect(listenerCountForTesting()).toBe(before);
   });
 
   it('should include session notes in startSession dispatch', async () => {

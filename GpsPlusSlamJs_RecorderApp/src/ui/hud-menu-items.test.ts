@@ -1,7 +1,7 @@
 /**
- * Why these tests matter: the HUD menu carries no copy-log entries (every
- * diagnostic is in the recording zip), and the alignment debug entry must
- * exist exactly when `?debug=1` mounted the panel.
+ * Why these tests matter: the recording zip carries the session log and the
+ * revisit notes, so the HUD menu offers only the alignment debug entry, and
+ * that entry must be visible only when `?debug=1` mounted the panel.
  */
 import { describe, expect, it, vi } from 'vitest';
 

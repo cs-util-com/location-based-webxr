@@ -281,6 +281,8 @@ describe('wireRevisitCorrection', () => {
   // lands up to one 30 Hz frame early or late.
   it('a minute at the default image interval posts every capture to the worker', () => {
     const { worker, wiring: w } = setup();
+    const notes: DiagnosticNote[] = [];
+    const rec = w.startRecording((n) => notes.push(n));
     const { intervalMs } = DEFAULT_RECORDING_OPTIONS.images;
     const start = T0 + 10_000;
     tick(start - 16);
@@ -290,8 +292,15 @@ describe('wireRevisitCorrection', () => {
       w.onCapture(capture(start + t + frameJitter));
       offered++;
     }
+    rec?.finish();
     expect(offered).toBe(60);
     expect(frames(worker)).toHaveLength(60);
+    expect(notes).toContainEqual(
+      expect.objectContaining({
+        kind: 'revisit-stats',
+        detail: expect.objectContaining({ posted: 60, throttled: 0 }),
+      })
+    );
   });
 
   // Why: the correction must be recorded with the session (the zip is the
@@ -414,15 +423,22 @@ describe('wireRevisitCorrection', () => {
     }
   });
 
-  // Why: the session end stops the worker and the tiles so late messages
-  // cannot move tiles after dispose.
-  it('dispose terminates the worker and freezes the tiles', () => {
+  // Why: the session end finishes any active recording's revisit notes,
+  // stops the worker and freezes the tiles so late messages cannot move
+  // tiles and no new recording starts after dispose.
+  it('dispose finishes active notes, terminates the worker and freezes the tiles', () => {
     const { worker, arWorldGroup, wiring: w } = setup();
     const tile = new THREE.Object3D();
     arWorldGroup.add(tile);
     w.onPlaced!(tile, T0 + 1_000);
+    const notes: DiagnosticNote[] = [];
+    w.startRecording((n) => notes.push(n));
     w.dispose();
     expect(worker.terminated).toBe(true);
+    expect(notes).toContainEqual(
+      expect.objectContaining({ kind: 'revisit-stats' })
+    );
+    expect(w.startRecording((n) => notes.push(n))).toBeNull();
     worker.emit({
       type: 'correction',
       correction: wire([
