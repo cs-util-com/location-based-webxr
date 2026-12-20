@@ -311,6 +311,9 @@ Each heading below matches an import subpath (`gps-plus-slam-app-framework/<name
 
 WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy reconstruction, and replay scene management. Re-exports everything from [`ar/qr`](#arqr--qr-detection-pose--geo-voting).
 
+- **Archive integrity** (deep import `gps-plus-slam-app-framework/ar/tour-integrity`)
+  - `openTourIntegrity` checks a ZIP directory against `manifest.json` and verifies its signature when present. `TourIntegrityGuard` checks entries as they are read.
+  - `WholeArchiveCheck` and `checkArchiveCopy` check complete copies. Use the same optional signature context at open and for both copy checks. It defaults to the tour prefix in `ar/tour-signature`.
 - **Session lifecycle**
   - `initAR(container, isolationOptions?, features?, callbacks?)` — Start a WebXR AR session with Three.js rendering. `features.requestHitTest` opts the session into the WebXR `hit-test` feature. `callbacks` (`ArSessionCallbacks`) carries ALL per-session host callbacks — `imageCapture`, `tracking` (store + callbacks together), `depth`, `cameraFrame`, `onFrame`, `onSessionEnd`; re-pass it with each session (cleared at session end).
   - `endARSession()` — End the active XR session.

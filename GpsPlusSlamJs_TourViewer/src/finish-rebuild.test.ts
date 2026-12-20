@@ -37,7 +37,7 @@ import {
   buildListedTourFixture,
   buildSignedTourFixture,
   generateFixtureKey,
-} from "./test-support/tour-signing-fixture.js";
+} from "gps-plus-slam-app-framework/test-utils/tour-signing-fixture";
 import {
   stationIdOf,
   tourOf,

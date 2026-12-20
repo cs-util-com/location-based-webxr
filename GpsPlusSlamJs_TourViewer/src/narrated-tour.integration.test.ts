@@ -37,7 +37,7 @@ import type { NarrationPlayer } from "./narration-player.js";
 import { createNarrationVisitor } from "./narration-visitor.js";
 import { createStationPrefetch } from "./station-prefetch.js";
 import { tourOf } from "./test-support/tour-of.js";
-import { buildListedTourFixture } from "./test-support/tour-signing-fixture.js";
+import { buildListedTourFixture } from "gps-plus-slam-app-framework/test-utils/tour-signing-fixture";
 import { openTourFile, type TourSession } from "./tour-session.js";
 
 const WRAP = "mytour/";

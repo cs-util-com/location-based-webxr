@@ -68,7 +68,7 @@ import {
   buildListedTourFixture,
   buildSignedTourFixture,
   generateFixtureKey,
-} from "./test-support/tour-signing-fixture.js";
+} from "gps-plus-slam-app-framework/test-utils/tour-signing-fixture";
 import { openTourFile, type TourSession } from "./tour-session.js";
 import type { VisitPlacement } from "./creator-document.js";
 import { describeTourTrust } from "./tour-trust-view.js";

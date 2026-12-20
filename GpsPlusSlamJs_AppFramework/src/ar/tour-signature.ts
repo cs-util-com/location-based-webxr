@@ -4,8 +4,9 @@
  * Verified through WebCrypto
  * (`crypto.subtle.verify({ name: "Ed25519" })`), never a bundled library.
  *
- * WHAT IS SIGNED: the UTF-8 bytes of {@link TOUR_SIGNATURE_CONTEXT}
- * followed by the manifest file's bytes as stored. The context prefix
+ * WHAT IS SIGNED: the UTF-8 bytes of the context (by default
+ * {@link TOUR_SIGNATURE_CONTEXT}) followed by the exact manifest bytes.
+ * The context prefix
  * keeps a signature made for a tour from being valid for anything else
  * the same key might ever sign (domain separation); the exact bytes, not a
  * re-serialisation, mean no JSON canonicalisation scheme has to agree
@@ -122,14 +123,40 @@ export function parseManifestSignature(text: string): ManifestSignature {
   };
 }
 
-/** The bytes a signature covers: the context, then the manifest. */
+/**
+ * One non-empty line with its newline. No such context is the start of
+ * another, so a signature never covers the same bytes under two of them.
+ */
+const CONTEXT_FORM = /^[^\n\p{Surrogate}]+\n$/u;
+
+/**
+ * Refuse a context no signature can be made under, before anything is read.
+ *
+ * @throws RangeError for a context that is not one non-empty line ending in
+ *   a newline, or that holds a lone surrogate.
+ */
+export function assertSignatureContext(context: string): void {
+  if (!CONTEXT_FORM.test(context)) {
+    throw new RangeError(
+      'a signature context must be one non-empty line ending in a newline'
+    );
+  }
+}
+
+/**
+ * The bytes a signature covers: the context, then the manifest.
+ *
+ * @throws RangeError for an unusable context (`assertSignatureContext`).
+ */
 export function signedMessage(
-  manifestBytes: Uint8Array
+  manifestBytes: Uint8Array,
+  context = TOUR_SIGNATURE_CONTEXT
 ): Uint8Array<ArrayBuffer> {
-  const context = new TextEncoder().encode(TOUR_SIGNATURE_CONTEXT);
-  const message = new Uint8Array(context.length + manifestBytes.length);
-  message.set(context);
-  message.set(manifestBytes, context.length);
+  assertSignatureContext(context);
+  const prefix = new TextEncoder().encode(context);
+  const message = new Uint8Array(prefix.length + manifestBytes.length);
+  message.set(prefix);
+  message.set(manifestBytes, prefix.length);
   return message;
 }
 
@@ -149,15 +176,21 @@ function badSignature(author: string): never {
  *
  * @param subtle injected for tests; defaults to `globalThis.crypto.subtle`
  *   (null or missing: an insecure origin, read as `unsupported`).
+ * @param context the expected prefix, a constant of the caller's format: one
+ *   line ending in a newline (`undefined`: the tour context)
  * @returns `valid`, or `unsupported` where the browser cannot check
  *   Ed25519 at all.
  * @throws TourIntegrityError `malformed-signature` or `bad-signature`.
+ * @throws RangeError for an unusable context, on every browser.
  */
 export async function verifyManifestSignature(
   manifestBytes: Uint8Array,
   signatureText: string,
-  subtle: SubtleCrypto | null | undefined = globalThis.crypto?.subtle
+  subtle: SubtleCrypto | null | undefined = globalThis.crypto?.subtle,
+  context = TOUR_SIGNATURE_CONTEXT
 ): Promise<SignatureVerdict> {
+  // Outside the `try`: a caller's mistake must not read as a bad signature.
+  const message = signedMessage(manifestBytes, context);
   const signature = parseManifestSignature(signatureText);
   const { author } = signature;
   if (subtle === null || subtle === undefined) {
@@ -179,12 +212,7 @@ export async function verifyManifestSignature(
       false,
       ['verify']
     );
-    ok = await subtle.verify(
-      { name: ALG },
-      key,
-      Uint8Array.from(sig),
-      signedMessage(manifestBytes)
-    );
+    ok = await subtle.verify({ name: ALG }, key, Uint8Array.from(sig), message);
   } catch (err) {
     // Only "this browser has no Ed25519" is unsupported; any other failure
     // (a key that does not import) is a bad signature, never a pass.

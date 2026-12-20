@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { keyFingerprint } from "gps-plus-slam-app-framework/ar/tour-signature";
 
-import type { TourIntegrity } from "./tour-integrity.js";
+import type { TourIntegrity } from "gps-plus-slam-app-framework/ar/tour-integrity";
 import { describeTourTrust } from "./tour-trust-view.js";
 import {
   linkTrustKey,

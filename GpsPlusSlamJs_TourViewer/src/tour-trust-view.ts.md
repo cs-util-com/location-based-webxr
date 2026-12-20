@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Composes what the page shows about an opened tour's signature (tour kit
-plan K1): the tier-1 signature state (`tour-integrity.ts`), judged against
+Composes what the page shows about an opened tour's signature. It uses
+the tier-1 verdict from the framework's `ar/tour-integrity`, judged against
 the phone's memory (`tour-trust.ts`, trust on first use keyed by source),
 worded by `tour-trust-copy.ts`, every key named by its fingerprint
 (`keyFingerprint`). DOM-free; `archive-open.ts` renders the strings.

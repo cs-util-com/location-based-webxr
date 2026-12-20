@@ -47,8 +47,8 @@ loading with MIME types, and the poisoned-cache recovery loop.
   `limits`); the session's own open builds its reader itself, because its
   entries are read lazily for as long as the session lives.
 - `TourSession { entries; archive; fromFile; hasRecording; manifestWrap; budget; stats(); loadEntry(filename); loadEntryText(filename); loadContentEntry(image); close() }`
-  - `integrity` (tour kit plan K1, §8 D3) - TIER 1's result
-    (`tour-integrity.ts`): `none` for a tour without `manifest.json`,
+  - `integrity` comes from the framework at open
+    (`ar/tour-integrity`, tier 1): `none` for a tour without `manifest.json`,
     else the manifest whose names and sizes the archive matched. Run in
     the build, before the session exists: an archive that does not match
     its manifest rejects the open (`TourIntegrityError`), and a
