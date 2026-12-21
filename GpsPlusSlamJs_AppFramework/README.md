@@ -121,7 +121,7 @@ Optional:
 
 ### Licensing
 
-A **free community license key is bundled** with the framework, so you can start building right away — no signup and no API-key request process. The key is refreshed every time a new framework version is released and is valid for a year, so keeping the framework reasonably up to date keeps the license valid automatically. See the core library's [EULA](https://www.npmjs.com/package/gps-plus-slam-js) for the full terms, and pass `licenseKey` to `createSlamAppStore` if you hold a paid key.
+A **free community license key is bundled** with the framework, so you can start building right away: no signup and no API-key request process. The key ships inside `gps-plus-slam-js`, whose every release re-signs it for about a year, and a framework version is only published while the key it pulls in has at least 300 days left, so keeping both packages reasonably up to date keeps the license valid. See the core library's [EULA](https://www.npmjs.com/package/gps-plus-slam-js) for the full terms, and pass `licenseKey` to `createSlamAppStore` if you hold a paid key.
 
 ## Quick Start
 

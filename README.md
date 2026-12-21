@@ -8,7 +8,7 @@ Three.js + GPS + WebXR sensor fusion that keeps 3D content pinned to real-world 
 
 AR runs on Android phones in Chrome with ARCore; iOS Safari has no WebXR AR. The recorder's replay, the physics demo's replay, the wayfinding walk simulator, the OSM demo and the tour editor also run in a desktop browser.
 
-The framework is Apache-2.0 and builds on the closed-source npm package [`gps-plus-slam-js`](https://www.npmjs.com/package/gps-plus-slam-js), which runs with a free community license key that ships with the framework, so no signup is needed.
+The framework is Apache-2.0 and builds on the closed-source npm package [`gps-plus-slam-js`](https://www.npmjs.com/package/gps-plus-slam-js), which ships a free community license key, so no signup is needed.
 
 [![npm version](https://img.shields.io/npm/v/gps-plus-slam-app-framework.svg)](https://www.npmjs.com/package/gps-plus-slam-app-framework)
 [![npm downloads](https://img.shields.io/npm/dm/gps-plus-slam-app-framework.svg)](https://www.npmjs.com/package/gps-plus-slam-app-framework)
@@ -107,7 +107,7 @@ The core alignment library ([`gps-plus-slam-js`](https://www.npmjs.com/package/g
 - **Framework-agnostic** - pure TypeScript with a Redux-based state store. 
 - **Incremental alignment** - the alignment matrix updates live as new observations arrive.
 
-A free license key is bundled with the framework, so you can start building right away - no signup or API key request process required, see the [EULA](https://www.npmjs.com/package/gps-plus-slam-js) for further details on how it works. The key is updated every time a new framework version is released and it's valid for a year so that updating to the latest framework version automatically updates to a new license key as well. 
+A free community license key ships inside `gps-plus-slam-js` and the framework uses it by default, so you can start building right away - no signup or API key request process required, see the [EULA](https://www.npmjs.com/package/gps-plus-slam-js) for further details on how it works. Each release of `gps-plus-slam-js` re-signs the key for about a year, and a framework version is only published while the key it pulls in has at least 300 days left, so updating to the latest versions keeps the key valid. 
 
 ## Quick Start: Try the Recorder
 
