@@ -103,6 +103,51 @@ export function firstUnlinkedProgram(
   }
 }
 
+type Debug = CheckedRenderer['debug'];
+
+/** The debug settings a renderer had before its first running check. */
+interface Borrowed {
+  readonly checkShaderErrors: boolean;
+  readonly onShaderError: Debug['onShaderError'];
+  /** One mark per running check; a shader error marks them all. */
+  readonly active: Set<() => void>;
+}
+
+/**
+ * The running checks per renderer (keyed by its `debug` object). Checks on
+ * one renderer can overlap (the globe's live clouds and the city's shadow
+ * switch share the map demo's renderer): the first saves the settings, the
+ * last to end puts them back, so neither undoes the other's.
+ */
+const borrowed = new WeakMap<Debug, Borrowed>();
+
+/** Turns the checks on for one more check; returns what ends it. */
+function borrowDebug(debug: Debug, mark: () => void): () => void {
+  let held = borrowed.get(debug);
+  if (held === undefined) {
+    const active = new Set<() => void>();
+    held = {
+      checkShaderErrors: debug.checkShaderErrors,
+      onShaderError: debug.onShaderError,
+      active,
+    };
+    borrowed.set(debug, held);
+    debug.checkShaderErrors = true;
+    debug.onShaderError = () => {
+      for (const m of active) m();
+    };
+  }
+  const own = held;
+  own.active.add(mark);
+  return () => {
+    own.active.delete(mark);
+    if (own.active.size > 0 || borrowed.get(debug) !== own) return;
+    borrowed.delete(debug);
+    debug.checkShaderErrors = own.checkShaderErrors;
+    debug.onShaderError = own.onShaderError;
+  };
+}
+
 /** Resolves `true` after `ms`, or never once `clear` ran. */
 function timeout(ms: number): { done: Promise<true>; clear(): void } {
   let handle: ReturnType<typeof setTimeout> | undefined;
@@ -116,7 +161,8 @@ function timeout(ms: number): { done: Promise<true>; clear(): void } {
  * Compiles `scene` as `camera` sees it and resolves `null` when every
  * program its materials now use linked, otherwise a message naming the
  * failure (a compile past `timeoutMs` is one). Never rejects. The
- * renderer's debug settings are its own again when it resolves.
+ * renderer's debug settings are its own again once the last overlapping
+ * check on it has resolved.
  */
 export async function compileAndCheckPrograms(
   renderer: CheckedRenderer,
@@ -124,12 +170,10 @@ export async function compileAndCheckPrograms(
   camera: THREE.Camera,
   { timeoutMs = COMPILE_TIMEOUT_MS }: { readonly timeoutMs?: number } = {}
 ): Promise<string | null> {
-  const { checkShaderErrors, onShaderError } = renderer.debug;
   let shaderError = false;
-  renderer.debug.checkShaderErrors = true;
-  renderer.debug.onShaderError = () => {
+  const release = borrowDebug(renderer.debug, () => {
     shaderError = true;
-  };
+  });
   const limit = timeout(timeoutMs);
   try {
     const late = await Promise.race([
@@ -144,7 +188,6 @@ export async function compileAndCheckPrograms(
     return `the shaders did not compile: ${messageOf(error)}`;
   } finally {
     limit.clear();
-    renderer.debug.checkShaderErrors = checkShaderErrors;
-    renderer.debug.onShaderError = onShaderError;
+    release();
   }
 }

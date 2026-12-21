@@ -96,7 +96,9 @@ describe("createGlobeCloudShell", () => {
     expect(fs.indexOf("float globeCloudCubic(")).toBeLessThan(
       fs.indexOf("void main()"),
     );
-    // The shared uniform objects, so the drift and the look move together.
+    // The shared uniform objects, so the drift and the look move together:
+    // the shell takes over from the paint at a height with the same far-cloud
+    // look, or the clouds would change as the view hands over.
     for (const name of [
       "uClouds",
       "uCloudCubic",
@@ -105,19 +107,13 @@ describe("createGlobeCloudShell", () => {
       "uCloudSunShade",
       "uCloudSunKm",
       "uCloudHaze",
+      "uSeaBlue",
       "uSunEcef",
       "uTwilight",
       "uGrade",
     ] as const) {
       expect(shader.uniforms[name]).toBe(uniforms[name]);
     }
-    // Why: the shell takes over from the paint at a height; it starts at
-    // the same one far-cloud look, or the clouds would change as the view
-    // hands over.
-    expect(shader.uniforms.uCloudSunShade.value).toBe(8);
-    expect(shader.uniforms.uCloudSunKm.value.toArray()).toEqual([16, 45]);
-    expect(shader.uniforms.uCloudHaze.value).toBe(0.12);
-    expect(shader.uniforms.uSeaBlue.value).toBe(1);
     // The geodetic normal of the raised ellipsoid, from the unit sphere.
     expect(shader.vertexShader).toContain(
       "vGeoNormal = normalize( position / uShellRadii );",

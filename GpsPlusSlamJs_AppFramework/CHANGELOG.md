@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-21
+
 ### ⚠️ Breaking changes
 
 - **`createRevisitCorrectionFeed` and `startRevisitCorrectionFeed` no longer
