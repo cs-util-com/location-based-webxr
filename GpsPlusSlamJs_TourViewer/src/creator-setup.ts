@@ -458,17 +458,17 @@ export function wireCreatorSetup(deps: {
     return arSessionLive(arController.getState().status);
   }
 
-  /** The object list and its actions (authoring plan 2026-09-28-0953
-   *  §3.4, M4): edit, move and delete over the same in-memory state the
-   *  placement fills, and the selection a tap in AR makes. */
   /** The settle's inputs beside the alignment: what a move and a new
-   *  pin's facing go through, so both take the code correction (D10b). */
+   *  pin's facing go through, so both take the code correction. */
   const settleInputs = () => ({
     mintedLevel: codes.inHand(),
     measurement: codes.measurement(),
     sighting: codes.sighting(),
     gpsAccuracyM: authorAlignmentInfo().gpsAccuracyM,
   });
+  /** The object list and its actions (authoring plan 2026-09-28-0953
+   *  §3.4, M4): edit, move and delete over the same in-memory state the
+   *  placement fills, and the selection a tap in AR makes. */
   const editing = wireObjectEditing({
     // Object mode moves the place buttons aside (polish round M3).
     selectionChanged: () => {
