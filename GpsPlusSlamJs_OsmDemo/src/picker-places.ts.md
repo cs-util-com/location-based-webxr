@@ -10,6 +10,9 @@ see below.
 
 - `PICKER_PLACES: readonly PickerPlace[]` — the list, in dropdown order.
   `PICKER_PLACES[0]` is Manhattan and is also `DEFAULT_START`.
+- `DEFAULT_START: LatLng` - `PICKER_PLACES[0]`'s position, where the demo
+  opens without a usable place. It lives here so `url-state.ts` can measure a
+  camera target against it; `start-position.ts` re-exports it.
 - `placeById(id: string): PickerPlace | undefined` — `undefined` for an unknown
   id, never a throw. The id arrives from `?site=`, and an unrecognised one means
   "fall back to the default", not "the app is broken".

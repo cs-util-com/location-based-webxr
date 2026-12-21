@@ -202,6 +202,27 @@ export const PICKER_PLACES: readonly PickerPlace[] = [
 ];
 
 /**
+ * The Central Park edge in Manhattan: the demo's opening frame, where an
+ * address that names no place loads the city.
+ *
+ * TAKEN FROM `PICKER_PLACES[0]` rather than written out again: the first entry
+ * in the list is where the demo opens, and a hard-coded pair here would drift
+ * from it and be one more place, reachable on every load and listed nowhere.
+ * It lives here rather than in `start-position.ts` because `url-state.ts`
+ * measures a camera target against it, and `start-position.ts` imports
+ * `url-state.ts`.
+ *
+ * The `??` is unreachable while the list is non-empty (`picker-places.test.ts`
+ * asserts both its length and its first entry). It exists because the
+ * alternative to a fallback is a module-load throw in a file whose job is to
+ * always have a position.
+ */
+export const DEFAULT_START: LatLng = PICKER_PLACES[0]?.position ?? {
+  lat: 40.7677,
+  lng: -73.9807,
+};
+
+/**
  * A place by id, or `undefined`.
  *
  * `undefined` rather than a throw, for the same reason as `siteById` and

@@ -44,6 +44,9 @@ const onDisk = (path: string): string =>
   join(ASSETS, ...path.replace(/^\/globe-assets\//, "").split("/"));
 
 describe("GLOBE_SOURCES", () => {
+  // Why: everything committed is served locally; only a live source
+  // (fetched at run time, behind its link switch) names a remote
+  // service, and that over https.
   it("names every source once, each with a full credit", () => {
     const ids = GLOBE_SOURCES.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -51,7 +54,9 @@ describe("GLOBE_SOURCES", () => {
       expect(s.credit.short.trim(), s.id).not.toBe("");
       expect(s.credit.full.trim(), s.id).not.toBe("");
       expect(s.credit.href, s.id).toMatch(/^https:\/\//);
-      expect(s.path, s.id).toMatch(/^\/globe-assets\//);
+      expect(s.path, s.id).toMatch(
+        s.kind === "live" ? /^https:\/\// : /^\/globe-assets\//,
+      );
     }
     expect(GIBS_ACKNOWLEDGEMENT).toMatch(/Global Imagery Browse Services/);
   });

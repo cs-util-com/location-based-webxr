@@ -183,6 +183,39 @@ describe('compileAndCheckPrograms', () => {
     expect(throwing.debug.onShaderError).toBeNull();
   });
 
+  // Why: the globe's live clouds and the city's shadow switch both check
+  // on the map demo's one renderer, and their checks can overlap. Each
+  // saving and restoring on its own would undo the other: the first to
+  // end would turn the check off under the second (its failure then goes
+  // unseen), and the second would restore the first's settings, leaving
+  // the check on and a stale handler. A shader error while both run fails
+  // both.
+  it('keeps overlapping checks on one renderer apart and restores once both end', async () => {
+    const own = () => undefined;
+    const { r, scene } = fakeRenderer((self) => program(() => self, 'a'));
+    withMeshes(scene, 1);
+    r.debug.onShaderError = own;
+    const finish: (() => void)[] = [];
+    r.compileAsync = () =>
+      new Promise((resolve) => finish.push(() => resolve(undefined)));
+    const first = compileAndCheckPrograms(r, scene, camera);
+    const second = compileAndCheckPrograms(r, scene, camera);
+    expect(r.debug.checkShaderErrors).toBe(true);
+    r.debug.onShaderError?.({} as never, {} as never, {}, {});
+    finish[0]?.();
+    await expect(first).resolves.toMatch(/shader error/);
+    expect(r.debug.checkShaderErrors).toBe(true);
+    expect(r.debug.onShaderError).not.toBe(own);
+    const third = compileAndCheckPrograms(r, scene, camera);
+    finish[1]?.();
+    await expect(second).resolves.toMatch(/shader error/);
+    expect(r.debug.checkShaderErrors).toBe(true);
+    finish[2]?.();
+    await expect(third).resolves.toBeNull();
+    expect(r.debug.checkShaderErrors).toBe(false);
+    expect(r.debug.onShaderError).toBe(own);
+  });
+
   // Why: a compile that never resolves would hold the caller's frames
   // forever; past the timeout it is a failure, and the debug settings
   // come back.
