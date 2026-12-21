@@ -19,7 +19,7 @@
   - `liveCloudsUrl()` - the GetMap request: the whole Earth, WMS 1.3.0,
     `crs=EPSG:4326` with `bbox=-90,-180,90,180` (latitude first, as 1.3.0
     orders EPSG:4326), `format=image/jpeg`.
-  - `liveCloudCover(grey)` - `smoothstep(rampLow, rampHigh, grey)`.
+  - `liveCloudCover(grey)` - `smoothstep(rampLow, rampHigh, grey)`, through the package's one `smoothstep` in `globe-ease.ts` (on the ramp-normalised grey).
   - `livePolarWeight(latDeg)` - the live picture's share: 1 to 67 degrees,
     a smooth step to 0 at 71, 0 beyond, both hemispheres.
   - `LIVE_CLOUDS_GLSL` - the GLSL twins of both, built from the same

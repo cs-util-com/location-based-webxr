@@ -10,6 +10,7 @@
  */
 import * as THREE from "three";
 
+import { smoothstep } from "./globe-ease.js";
 import { globeSource } from "./globe-sources.js";
 
 export const LIVE_CLOUDS = {
@@ -56,21 +57,17 @@ export function liveCloudsUrl(): string {
   return `${globeSource("live-clouds").path}?${query.toString()}`;
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
 /** Cloud cover (0-1) of a grey level (0-255) of the picture. */
 export function liveCloudCover(grey: number): number {
-  return smoothstep(LIVE_CLOUDS.rampLow, LIVE_CLOUDS.rampHigh, grey);
+  const { rampLow, rampHigh } = LIVE_CLOUDS;
+  return smoothstep((grey - rampLow) / (rampHigh - rampLow));
 }
 
 /** The live picture's share (0-1) at a latitude, degrees. */
 export function livePolarWeight(latDeg: number): number {
+  const { fullLatDeg, noneLatDeg } = LIVE_CLOUDS;
   return (
-    1 -
-    smoothstep(LIVE_CLOUDS.fullLatDeg, LIVE_CLOUDS.noneLatDeg, Math.abs(latDeg))
+    1 - smoothstep((Math.abs(latDeg) - fullLatDeg) / (noneLatDeg - fullLatDeg))
   );
 }
 
