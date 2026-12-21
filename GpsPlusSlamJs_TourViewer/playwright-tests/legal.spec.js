@@ -51,10 +51,14 @@ test("the visitor's What happens? links the privacy page, says what stays on the
   await page.locator("#visitor-what summary").click();
   const what = page.locator("#visitor-what");
   // The tour's own download is a request the servers see, so "sends nothing
-  // anywhere" overclaimed.
+  // anywhere" overclaimed; and the app sends an error report when something
+  // breaks, so "sends none of your data" overclaimed too. The report's
+  // scrubber removes coordinates (pairs and labelled values), which is what
+  // the sentence promises; the privacy page says what else a report holds.
   await expect(what).toContainText(
-    "The app sends none of your data: no camera image, no location. No sign-up, no account.",
+    "The app sends no camera image and no location. If something breaks, it sends an error report with coordinates removed. No sign-up, no account.",
   );
+  await expect(what).not.toContainText("none of your data");
   await expect(what).not.toContainText("sends nothing anywhere");
   await expect(what).not.toContainText("Nothing is uploaded");
   await expect(page.getByTestId("visitor-privacy")).toHaveAttribute(

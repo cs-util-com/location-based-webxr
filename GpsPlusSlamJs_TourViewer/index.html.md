@@ -167,8 +167,9 @@ cap), share of svh)`); the page uses `l`,
   while it shows), its code drawn into
   `#link-qr-code` by `ar-entry.ts` with `link-qr.ts`), then `#visitor-more` after the
   stage ("What happens?" `#visitor-what`, whose "Stays on your phone"
-  says the app sends none of your data - no camera image, no location -
-  and links the privacy page; hidden on a phone without AR and for a
+  says the app sends no camera image and no location, and that when
+  something breaks it sends an error report with coordinates removed
+  (`startErrorReporting` in `src/main.ts`), and links the privacy page; hidden on a phone without AR and for a
   tour not finished yet, whose Start is withheld (`#enter-ar`
   `data-start="withheld"`),
   `visitor-privacy`; and `make-your-own`). The safety line
