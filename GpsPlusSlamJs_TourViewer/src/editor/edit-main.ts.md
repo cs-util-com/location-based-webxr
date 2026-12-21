@@ -567,10 +567,11 @@ browser, offered back by the next open (`editor-draft.ts`).
   (`session.setNeedsNoGps`): one change, one toast, autosave told; it is
   pending in the status line, backed up by the draft and saved like any
   change. A tour opened with `needsNoGps` shows it on.
-- **Not yet in the 3D view:** framing the debug layer's captures when the
-  tour has nothing positioned to frame (the globe opens such a tour over
-  the whole Earth and does not fly to them), and a search over the
-  tour's items: the 3D view's tree has no filter yet.
+- **A scan beside an empty tour, and the tree's search.** When the tour
+  has nothing positioned to frame, the 3D view flies to the debug layer's
+  captures (the centre of their bounds, `editor3d/editor3d-globe.ts`'s
+  `stats().globe.scanCentre`). The tree's head holds a search over the
+  tour's items (`#tree-search`, `editor-shell/editor-shell.ts`).
 - **Tour details.** The
   tour's name in the top bar (`#tour-name`, a button) opens the details
   dialog (`details-dialog.ts`, `#details-modal`): name, description, cover
