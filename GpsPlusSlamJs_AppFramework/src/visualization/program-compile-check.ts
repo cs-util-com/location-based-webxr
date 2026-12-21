@@ -43,44 +43,64 @@ const COMPILE_TIMEOUT_MS = 15_000;
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-/**
- * The programs the scene's materials use now. three keeps a material's
- * older programs (a failed one included) until the material is disposed,
- * so `renderer.info.programs` would still name a tier the scene has left.
- */
-function currentPrograms(
-  renderer: CheckedRenderer,
-  scene: THREE.Object3D
-): Set<CheckedProgram> {
-  const programs = new Set<CheckedProgram>();
+/** The materials under `scene`, as `compile` walks them. */
+function materialsOf(scene: THREE.Object3D): unknown[] {
+  const materials: unknown[] = [];
   scene.traverse((object) => {
     const material = (object as { material?: unknown }).material;
     if (material === undefined || material === null) return;
     for (const m of Array.isArray(material) ? material : [material]) {
-      const state = renderer.properties.get(m) as
-        { currentProgram?: CheckedProgram } | undefined;
-      const program = state?.currentProgram;
-      if (typeof program?.getUniforms === 'function') programs.add(program);
+      materials.push(m);
     }
   });
+  return materials;
+}
+
+/**
+ * The programs the materials use now. three keeps a material's older
+ * programs (a failed one included) until the material is disposed, so
+ * `renderer.info.programs` would still name a tier the scene has left.
+ */
+function currentPrograms(
+  renderer: Pick<CheckedRenderer, 'properties'>,
+  materials: Iterable<unknown>
+): Set<CheckedProgram> {
+  const programs = new Set<CheckedProgram>();
+  for (const m of materials) {
+    const state = renderer.properties.get(m) as
+      { currentProgram?: CheckedProgram } | undefined;
+    const program = state?.currentProgram;
+    if (typeof program?.getUniforms === 'function') programs.add(program);
+  }
   return programs;
 }
 
-/** The first current program that did not link, as a message, or `null`. */
-function unlinked(
-  renderer: CheckedRenderer,
-  scene: THREE.Object3D
+/**
+ * The first program the `materials` use now that did not link, as a
+ * message, or `null`. Forces three's link check (a program's first use,
+ * with `debug.checkShaderErrors` on) and leaves that setting as found.
+ * A program still compiling blocks here until it is done.
+ */
+export function firstUnlinkedProgram(
+  renderer: Pick<CheckedRenderer, 'properties' | 'debug'>,
+  materials: Iterable<unknown>
 ): string | null {
-  for (const program of currentPrograms(renderer, scene)) {
-    // three runs its link check on a program's first use; force it now
-    // rather than at the next render.
-    program.getUniforms();
-    const d = program.diagnostics;
-    if (d !== undefined && !d.runnable) {
-      return `the ${program.name} shader did not link: ${d.programLog}`;
+  const { checkShaderErrors } = renderer.debug;
+  renderer.debug.checkShaderErrors = true;
+  try {
+    for (const program of currentPrograms(renderer, materials)) {
+      // three runs its link check on a program's first use; force it now
+      // rather than at the next render.
+      program.getUniforms();
+      const d = program.diagnostics;
+      if (d !== undefined && !d.runnable) {
+        return `the ${program.name} shader did not link: ${d.programLog}`;
+      }
     }
+    return null;
+  } finally {
+    renderer.debug.checkShaderErrors = checkShaderErrors;
   }
-  return null;
 }
 
 /** Resolves `true` after `ms`, or never once `clear` ran. */
@@ -117,7 +137,7 @@ export async function compileAndCheckPrograms(
       limit.done,
     ]);
     if (late) return `the shaders did not finish within ${timeoutMs} ms`;
-    const failure = unlinked(renderer, scene);
+    const failure = firstUnlinkedProgram(renderer, materialsOf(scene));
     if (failure !== null) return failure;
     return shaderError ? 'a shader error was reported while compiling' : null;
   } catch (error) {

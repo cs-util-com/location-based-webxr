@@ -339,6 +339,8 @@ export function createGlobeAtmosphere(
     blendDstAlpha: THREE.OneFactor,
   });
   const triangle = fullScreenPass(material);
+  /** Whether the pass's current program exists (built or drawn once). */
+  let compiled = false;
   const ecefFromWorld = new THREE.Matrix4();
   const rotation = new THREE.Matrix3();
   const cameraEcef = new THREE.Vector3();
@@ -373,6 +375,7 @@ export function createGlobeAtmosphere(
       if (material.defines.ATM_SPACE_STEPS !== look.steps) {
         material.defines.ATM_SPACE_STEPS = look.steps;
         material.needsUpdate = true;
+        compiled = false;
       }
     },
     render(
@@ -393,8 +396,16 @@ export function createGlobeAtmosphere(
       uniforms.uSkyShare.value = skyShare;
       uniforms.uGroundShare.value = groundShare;
       setDepth(sceneDepth, sceneDepthWeight);
-      if (skyShare === 0 && groundShare === 0) return;
       if (!device.supported) return;
+      if (skyShare === 0 && groundShare === 0) {
+        // Nothing to draw (near the ground), but the program is built now,
+        // for the target bound at this call, so the first frame that does
+        // draw it does not stall on the link.
+        if (!compiled) triangle.compile(renderer);
+        compiled = true;
+        return;
+      }
+      compiled = true;
       buildTables();
       ecefFromWorld.copy(worldFromEcef).invert();
       uniforms.uInverseProjection.value.copy(camera.projectionMatrixInverse);

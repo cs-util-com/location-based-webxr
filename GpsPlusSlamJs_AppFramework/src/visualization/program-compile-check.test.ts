@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   compileAndCheckPrograms,
+  firstUnlinkedProgram,
   type CheckedRenderer,
 } from './program-compile-check.js';
 
@@ -204,5 +205,33 @@ describe('compileAndCheckPrograms', () => {
     r.compileAsync = () => Promise.resolve(undefined);
     withMeshes(scene, 1);
     await expect(compileAndCheckPrograms(r, scene, camera)).resolves.toBeNull();
+  });
+});
+
+describe('firstUnlinkedProgram', () => {
+  // Why: a caller that compiled programs its own way (the demo's globe
+  // switch, a frame at a time) must read a failed link the same way the
+  // switch does: from the diagnostics of the program each material uses
+  // now, forced with the check on, and the debug settings left as found.
+  it('names the first unlinked current program of the given materials', () => {
+    const { r } = fakeRenderer((self) => program(() => self, 'unused'));
+    const good = new THREE.MeshBasicMaterial();
+    const bad = new THREE.MeshBasicMaterial();
+    r.current.set(good, program(() => r, 'ok'));
+    r.current.set(bad, program(() => r, 'globe sky', 'too many varyings'));
+    const failure = firstUnlinkedProgram(r, [good, bad]);
+    expect(failure).toContain('globe sky');
+    expect(failure).toContain('too many varyings');
+    expect(r.debug.checkShaderErrors).toBe(false);
+    expect(r.debug.onShaderError).toBeNull();
+  });
+
+  it('is null when every program linked or a material has none', () => {
+    const { r } = fakeRenderer((self) => program(() => self, 'unused'));
+    const linked = new THREE.MeshBasicMaterial();
+    r.current.set(linked, program(() => r, 'ok'));
+    expect(
+      firstUnlinkedProgram(r, [linked, new THREE.MeshBasicMaterial()])
+    ).toBeNull();
   });
 });

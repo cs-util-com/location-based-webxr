@@ -11,6 +11,11 @@ without a GPU.
 ## Public API
 
 - `LutName` — `'transmittance' | 'multiScattering' | 'skyView'`.
+- `ATMOSPHERE_REDRAW_EVENT` and `redrawAtmosphereTables(canvas)`: the
+  event on the renderer's canvas that `onContextRestored` listeners hear
+  as well as the context restore, and the call that dispatches it: for a
+  caller whose compile-only frames swapped the table draws for compiles
+  and left the targets empty (the demo's globe switch).
 - `AtmosphereUniforms` — the one set of shared uniform objects.
 - `AtmosphereDevice` — `supported`, the three textures, `render(lut,
 uniforms)`, `bakeEnvironment(scene)`, `readSkyView()`, `readTexel(lut, x,
@@ -50,7 +55,7 @@ y)`, `onContextRestored(listener)`, `dispose()`; and two OPTIONAL members
   and every later one passes that target back to `fromCubemap`.
 - `render` restores the previous render target.
 - Render-target contents do not survive a context loss; the owner re-renders
-  on `webglcontextrestored`.
+  on `webglcontextrestored`, and on the redraw request the same way.
 
 ## Examples
 
@@ -63,7 +68,9 @@ if (!device.supported) {
 
 ## Tests
 
-No unit test (it is the part CI cannot run). Exercised by the look-dev smoke
+`atmosphere-luts.test.ts`: `onContextRestored` hears both the restored
+context and `redrawAtmosphereTables`, and its unsubscribe stops both. The
+drawing itself has no unit test (it is the part CI cannot run). Exercised by the look-dev smoke
 (`GpsPlusSlamJs_DesignSystem/3d/lookdev.smoke.spec.mjs` (removed; in git history)): every pass draws,
 readbacks feed the GPU/CPU parity check. `sky-atmosphere.test.ts` pins the
 interface with a fake.

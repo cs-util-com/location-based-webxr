@@ -4,8 +4,10 @@
   one place: a triangle covering the viewport in its own scene and camera,
   a half-float colour target and its resize.
 - Public API:
-  - `fullScreenPass(material)` -> `{ scene, camera, render(renderer), dispose() }`.
-    `render` draws into whatever target the renderer has bound; `dispose`
+  - `fullScreenPass(material)` -> `{ scene, camera, render(renderer), compile(renderer), dispose() }`.
+    `render` draws into whatever target the renderer has bound; `compile`
+    builds the program for that target without drawing (three's
+    `renderer.compile` with the pass's scene and camera); `dispose`
     frees the geometry only, the material belongs to the caller.
   - `halfFloatTarget()` -> a 1 x 1 `HalfFloatType` render target without a
     depth buffer; the caller sizes it with `fitTarget` each frame.
@@ -23,5 +25,5 @@
   (the ground sky's composite and its sky target). The cloud passes still
   build their own triangle and targets, so a change here does not reach
   them.
-- Tests: `globe-full-screen.test.ts` (geometry, culling, camera, resize,
-  disposal); `globe-pass-shaders.test.ts` pins the users' shader programs.
+- Tests: `globe-full-screen.test.ts` (geometry, culling, camera, compile
+  without a draw, resize, disposal); `globe-pass-shaders.test.ts` pins the users' shader programs.

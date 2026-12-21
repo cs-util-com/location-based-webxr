@@ -43,7 +43,11 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     in proportion. The lab passes the hand-over's weight, so at the 80 km
     edge the pass is exactly the one without the depth (switching it on
     at full strength there was a jump the continuity smoke caught).
-    Nothing is drawn when both shares are 0;
+    Nothing is drawn when both shares are 0, but the first such call
+    (and the first after a new step count) compiles the pass's program
+    for the target then bound, without drawing, so the first frame that
+    does draw it (out past the hand-over) does not stall on the link
+    (about a quarter second, cold, on a laptop GPU);
   - `transmittance()`: the sun's transmittance table, drawn on first use
     (with the multi-scattering table), for the spherical cloud volume's sun;
     null where the pass is unsupported.
