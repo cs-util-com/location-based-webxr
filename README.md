@@ -103,7 +103,7 @@ The recorder app at a glance:
 The core alignment library ([`gps-plus-slam-js`](https://www.npmjs.com/package/gps-plus-slam-js)) is **closed-source** and distributed via npm under a proprietary license (EULA). It provides:
 
 - **Sub-meter positioning** - fuses high-frequency AR odometry with noisy GPS.
-- **Fully offline** - all computation runs on-device, no network requests.
+- **On-device** - all of its computation runs on the device and it makes no network requests.
 - **Framework-agnostic** - pure TypeScript with a Redux-based state store. 
 - **Incremental alignment** - the alignment matrix updates live as new observations arrive.
 

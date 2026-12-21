@@ -274,7 +274,7 @@ Permissions are requested in the **SETUP** state before entering AR:
        - `requiredFeatures: ['local-floor']`
        - `optionalFeatures: ['dom-overlay', 'depth-sensing']`
        - `depthSensing: { usagePreference: ['cpu-optimized'], ... }`
-     - This triggers the ARCore/ARKit "create 3D map" permission prompt
+     - This triggers the ARCore "create 3D map" permission prompt
      - End the probe session immediately after it starts
      - Mark WebXR as "granted" if session started successfully
      - **Important:** The permission persists in the browser - subsequent `requestSession()` calls won't re-prompt
