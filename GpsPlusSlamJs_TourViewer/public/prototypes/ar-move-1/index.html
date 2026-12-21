@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AR gestures: size, height and far items</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <style>
+      :root {
+        --ink: #f4f6f8;
+        --muted: #b9c2cc;
+        --glass: rgba(18, 24, 32, 0.78);
+        --accent: #ffb547;
+        --accent-ink: #1b1406;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: var(--ink);
+        background: #101820;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+      }
+      button {
+        font: inherit;
+      }
+
+      /* Before the session: one start button. */
+      #intro {
+        max-width: 30rem;
+        margin: 0 auto;
+        padding: 12vh 1.5rem 2rem;
+        line-height: 1.45;
+      }
+      #intro h1 {
+        font-size: 1.6rem;
+        margin: 0 0 0.75rem;
+      }
+      #intro .lead {
+        color: var(--muted);
+        margin: 0 0 1.5rem;
+      }
+      #intro .variant {
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin: 0 0 1.5rem;
+      }
+      #start {
+        width: 100%;
+        min-height: 3.5rem;
+        border: 0;
+        border-radius: 1.75rem;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 700;
+        font-size: 1.1rem;
+      }
+      #start:disabled {
+        opacity: 0.6;
+      }
+      #status {
+        margin: 1rem 0 0;
+        color: var(--ink);
+      }
+      #status.problem {
+        padding: 0.9rem 1rem;
+        border-radius: 0.75rem;
+        background: rgba(255, 181, 71, 0.12);
+        border: 1px solid rgba(255, 181, 71, 0.4);
+      }
+
+      /* In the session: the DOM overlay over the camera. */
+      #overlay {
+        position: fixed;
+        inset: 0;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        background: transparent;
+      }
+      #overlay[hidden] {
+        display: none;
+      }
+      .hint {
+        position: absolute;
+        top: max(1rem, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        margin: 0;
+        padding: 0.5rem 0.9rem;
+        border-radius: 1rem;
+        background: var(--glass);
+        font-size: 0.95rem;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .hint:empty {
+        display: none;
+      }
+      .size-label {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        padding: 0.35rem 0.7rem;
+        border-radius: 0.9rem;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 700;
+        font-size: 1.15rem;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+      }
+
+      /* The height handle: a vertical grip beside the selected model. */
+      .handle {
+        position: absolute;
+        width: 3rem;
+        height: 8.5rem;
+        transform: translate(-50%, -50%);
+        border-radius: 1.5rem;
+        background: var(--glass);
+        border: 2px solid var(--accent);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.45rem 0;
+        color: var(--accent);
+        font-size: 1.1rem;
+        touch-action: none;
+      }
+      .handle .grip {
+        width: 1.1rem;
+        height: 2.4rem;
+        border-left: 3px solid var(--accent);
+        border-right: 3px solid var(--accent);
+      }
+      .handle.dragging {
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+      .handle.dragging .grip {
+        border-color: var(--accent-ink);
+      }
+
+      /* The one card: the selected item, its size and one action. */
+      .card {
+        position: absolute;
+        left: 0.75rem;
+        right: 0.75rem;
+        bottom: max(0.75rem, env(safe-area-inset-bottom));
+        max-width: 26rem;
+        margin: 0 auto;
+        padding: 0.8rem 0.9rem;
+        border-radius: 1rem;
+        background: var(--glass);
+        backdrop-filter: blur(8px);
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.35rem 0.75rem;
+        align-items: center;
+      }
+      .card[hidden],
+      .handle[hidden],
+      .size-label[hidden],
+      .height-row[hidden] {
+        display: none;
+      }
+      .card-name {
+        font-weight: 700;
+        font-size: 1.05rem;
+      }
+      .card-detail {
+        grid-column: 1;
+        color: var(--muted);
+        font-size: 0.9rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .card-note {
+        grid-column: 1 / -1;
+        margin: 0;
+        color: var(--accent);
+        font-size: 0.9rem;
+      }
+      .card-note:empty {
+        display: none;
+      }
+      #done {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        min-height: 3rem;
+        min-width: 5.5rem;
+        border: 0;
+        border-radius: 1.5rem;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 700;
+      }
+      .height-row {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: auto 1fr 3.6rem;
+        gap: 0.75rem;
+        align-items: center;
+        padding-top: 0.45rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .height-row input {
+        width: 100%;
+        min-height: 2.75rem;
+        accent-color: var(--accent);
+      }
+      .height-row output {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="intro">
+      <h1>Move items in AR</h1>
+      <p class="lead">
+        Size, lift and turn three items with your fingers: a model 3 m away, a pin 10 m away and a picture
+        20 m away. Stand where about 20 m of open ground lies ahead.
+      </p>
+      <p id="variant" class="variant"></p>
+      <button id="start" type="button" hidden>Start AR</button>
+      <p id="status" role="status">Checking for AR...</p>
+    </main>
+
+    <div id="overlay" hidden>
+      <p id="hint" class="hint"></p>
+      <div id="size-label" class="size-label" hidden></div>
+      <div id="handle" class="handle" aria-label="Drag up or down to change the height" hidden>
+        <span aria-hidden="true">&#9650;</span>
+        <span class="grip" aria-hidden="true"></span>
+        <span aria-hidden="true">&#9660;</span>
+      </div>
+      <section id="card" class="card" hidden>
+        <span id="card-name" class="card-name"></span>
+        <span id="card-detail" class="card-detail"></span>
+        <div id="height-row" class="height-row" hidden>
+          <label for="height-slider">Height</label>
+          <input id="height-slider" type="range" min="0" max="5" step="0.05" value="0" />
+          <output id="height-value" for="height-slider"></output>
+        </div>
+        <p id="card-note" class="card-note"></p>
+        <button id="done" type="button">Done</button>
+      </section>
+    </div>
+
+    <script type="module" src="./ar-move.js"></script>
+  </body>
+</html>
