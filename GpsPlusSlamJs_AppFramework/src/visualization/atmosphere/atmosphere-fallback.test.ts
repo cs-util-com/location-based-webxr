@@ -147,7 +147,7 @@ describe('skyIlluminanceCpu', () => {
 
 describe('psiLookupFor', () => {
   // The CPU sky's multiple-scattering grid is the expensive part (~19 of
-  // ~23 ms per skyIlluminanceCpu call; M3 review finding 6). SkyAtmosphere
+  // ~23 ms per skyIlluminanceCpu call). SkyAtmosphere
   // calls the estimate on every sun change while a phone refuses the
   // readback, so the grid must be built once per air, not per call.
   it('returns the same lookup for the same air, a new one for different air', () => {

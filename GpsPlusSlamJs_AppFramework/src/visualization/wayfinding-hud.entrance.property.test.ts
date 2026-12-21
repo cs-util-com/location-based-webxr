@@ -57,10 +57,8 @@ describe('circleEntrance (properties)', () => {
             // its first entrance, after the label's, so creation order is
             // not a contract): a REDRAW is the one `drawImage` of the
             // composite on the TEXTURE canvas (the scratch canvas never
-            // receives one — a first draft gated on it and asserted
-            // nothing, milestone review 2026-09-06); the dash offset it
-            // composited sits on the SCRATCH recorder, the one that
-            // received `setLineDash`.
+            // receives one); the dash offset it composited sits on the SCRATCH
+            // recorder, the one that received `setLineDash`.
             const texture = contexts.find(
               (c) => c.drawImage.mock.calls.length > 0
             ) as RecordingContext;

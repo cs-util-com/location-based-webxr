@@ -194,11 +194,11 @@ describe('buildMapData', () => {
     });
   });
 
-  // Finding 2 (2026-06-28): the live/replay overlay draws a thin view-direction
+  // The live/replay overlay draws a thin view-direction
   // line from the user dot. buildMapData carries the bearing as userHeadingDeg.
   // The frame algebra itself is pinned by user-heading.test.ts; here we only
   // assert the wiring (latest rotation + alignment matrix → kernel result).
-  describe('userHeadingDeg (Finding 2)', () => {
+  describe('userHeadingDeg', () => {
     const IDENTITY_Q: Quaternion = [0, 0, 0, 1];
     // A non-identity rotation that must be IGNORED when it is not the latest.
     const OTHER_Q: Quaternion = [0, 0.7071, 0, 0.7071];

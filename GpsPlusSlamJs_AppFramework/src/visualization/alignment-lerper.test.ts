@@ -2,7 +2,7 @@
  * Unit tests for alignment-lerper module.
  *
  * Why these tests matter:
- * The AlignmentLerper smooths alignment-matrix transitions (Issue 4)
+ * The AlignmentLerper smooths alignment-matrix transitions
  * by interpolating arWorldGroup.matrix toward a target each frame
  * (decompose → lerp/slerp → compose), eliminating visual jumps when
  * the alignment solver produces a new alignment (~1 Hz).
@@ -246,7 +246,7 @@ describe('AlignmentLerper', () => {
   it('calls updateMatrixWorld on arWorldGroup after update', () => {
     // Why: Children of arWorldGroup need their world matrices refreshed
     // after the parent matrix changes, otherwise scene-graph propagation
-    // (e.g., cyan fused spheres from Issue 5) would be stale until
+    // (e.g., cyan fused spheres) would be stale until
     // the next renderer.render() call.
     const child = new THREE.Object3D();
     child.position.set(1, 0, 0);

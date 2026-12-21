@@ -20,8 +20,8 @@
  * at well under 0.05 ms per redraw on desktop.
  *
  * Change-detection freeze, as in `text-sprite.ts`: `apply` redraws only when
- * the state differs from the last one drawn, and `needsUpdate` is set only then
- * a settled marker costs no upload. Tolerates a null 2D context (jsdom, no
+ * the state differs from the last one drawn, and `needsUpdate` is set only
+ * then: a settled marker costs no upload. Tolerates a null 2D context (jsdom, no
  * canvas backend): the texture exists, `apply` returns false, `dispose` is
  * safe.
  *
@@ -174,7 +174,7 @@ function drawShapes(
     ctx.strokeStyle = ink;
     // The CSS pops the dot with `transform: scale`, which scales its stroke
     // along with its radius; a fixed hairline would read 2× heavier through
-    // the pop (milestone review, 2026-09-06).
+    // the pop.
     ctx.lineWidth = g.dotStrokeWidth * state.dot;
     ctx.stroke();
   }
@@ -246,7 +246,7 @@ export function createDiamondMarkerTexture(
     composite(ctx, scratch, size, halo);
     lastDrawMs = now() - t0;
     // Recorded only once the pixels exist: the freeze must never claim a
-    // state is on the canvas when nothing was drawn (milestone review).
+    // state is on the canvas when nothing was drawn.
     last = { outline: state.outline, dot: state.dot, settled: state.settled };
     texture.needsUpdate = true;
     return true;

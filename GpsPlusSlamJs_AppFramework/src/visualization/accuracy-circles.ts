@@ -26,8 +26,8 @@ import L from 'leaflet';
  * ANY overlap density while each accuracy radius stays readable.
  */
 /**
- * @deprecated Stroke-only since 2026-06-28 (Finding 1) — accuracy circles no
- * longer render a fill, so this opacity is unused. Retained as an exported
+ * @deprecated Accuracy circles are stroke-only and no longer render a fill,
+ * so this opacity is unused. Retained as an exported
  * constant only to preserve the published API surface; do not pass it to
  * `L.circle`.
  */
@@ -91,7 +91,7 @@ export function addAccuracyCircles(
       weight: ACCURACY_CIRCLE_WEIGHT,
       opacity: ACCURACY_CIRCLE_STROKE_OPACITY,
       // Stroke-only: no fill, so overlapping circles never composite into an
-      // opaque interior that hides the basemap (Finding 1).
+      // opaque interior that hides the basemap.
       fill: false,
     }).addTo(map);
     circles.push(circle);

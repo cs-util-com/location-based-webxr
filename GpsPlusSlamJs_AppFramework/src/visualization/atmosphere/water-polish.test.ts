@@ -171,8 +171,7 @@ describe('the polish uniforms', () => {
       })
     ).toThrow(RangeError);
     // Not an object at all: the documented RangeError, not a TypeError from
-    // Object.entries, and not a silent no-op for a number (milestone review
-    // finding 7).
+    // Object.entries, and not a silent no-op for a number.
     for (const bad of [null, undefined, 3, 'gustDepth', [0.2]]) {
       expect(() =>
         configureWaterPolishUniforms(u, bad as unknown as { gustDepth: number })

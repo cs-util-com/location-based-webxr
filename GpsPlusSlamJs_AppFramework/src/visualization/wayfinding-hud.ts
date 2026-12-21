@@ -457,8 +457,7 @@ interface EntranceState {
    * Whether this target's entrance has EVER run. A target whose first
    * placement is an edge arrow (in range, off-screen) reaches its first
    * circle with `previous === 'arrow'`; without this flag that first showing
-   * would never start the entrance, and nothing else draws the marker
-   * (milestone review, 2026-09-06).
+   * would never start the entrance, and nothing else draws the marker.
    */
   started: boolean;
   /**
@@ -466,8 +465,8 @@ interface EntranceState {
    * arrived): the entrance is abandoned and replays from t = 0 on the next
    * circle, whichever placement the return lands on first. The previous
    * state alone cannot see that: a target coming back while off-screen goes
-   * hidden → arrow → circle — the ordinary walk-up — and at that circle
-   * frame `previous === 'arrow'` (PR #425 review).
+   * hidden -> arrow -> circle (the ordinary walk-up), and at that circle
+   * frame `previous === 'arrow'`.
    */
   replayPending: boolean;
   /** Draw milliseconds accumulated since this entrance began. */
@@ -739,13 +738,13 @@ export function createWayfindingHud(
     state.arrow.visible = false;
     state.circle.visible = true;
 
-    // DEC-E3: the entrance starts on APPEARANCE (no previous state) and on
-    // a return through the distance gate — whichever placement the return
-    // lands on first: hidden → circle, or hidden → arrow → circle when the
-    // target comes back off-screen, the ordinary walk-up (the `replayPending`
-    // flag, set when the target went hidden; PR #425 review) — never on a
-    // head turn alone ('arrow' → circle, the viewport hysteresis), which
-    // would rebuild the marker every time the wearer looks away and back.
+    // The entrance starts on APPEARANCE (no previous state) and on a return
+    // through the distance gate - whichever placement the return lands on
+    // first: hidden -> circle, or hidden -> arrow -> circle when the target
+    // comes back off-screen, the ordinary walk-up (tracked via `replayPending`,
+    // set when the target went hidden) - never on a head turn alone
+    // ('arrow' -> circle, the viewport hysteresis), which would rebuild the
+    // marker every time the wearer looks away and back.
     // The FIRST circle a target ever shows is an appearance too, whatever
     // preceded it: a target spawned in range but off-screen arrives here with
     // `previous === 'arrow'` and would otherwise never get its marker drawn.
@@ -916,7 +915,7 @@ export function createWayfindingHud(
 
   function entranceState(entrance: EntranceState): DiamondEntranceState {
     // One decision, taken by the seam: reduced motion is its option, not a
-    // second branch here (milestone review, 2026-09-06).
+    // second branch here.
     return computeDiamondEntrance(entrance.elapsedMs, {
       reducedMotion: entranceOptions?.reducedMotion === true,
     });

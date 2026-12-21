@@ -283,9 +283,9 @@ describe('AtmosphereHaze modes and sync', () => {
   });
 });
 
-describe('AtmosphereHaze (M2 review fixes)', () => {
+describe('AtmosphereHaze edge cases', () => {
   // Every fog-capable family applyToObject can reach must have the anchors
-  // (review finding 6): OsmDemo's labels and lines meet the haze in M3.
+  // so labels and lines receive the same haze as meshes.
   it.each(['points', 'sprite', 'dashed', 'toon', 'matcap'] as const)(
     'patches three’s real %s shader',
     (lib) => {
@@ -314,7 +314,7 @@ describe('AtmosphereHaze (M2 review fixes)', () => {
 
   // A material belongs to ONE haze: a second instance applying to it would
   // otherwise be skipped silently, leaving the material bound to the first
-  // (possibly disposed) haze's uniforms (review finding 7).
+  // (possibly disposed) haze's uniforms.
   it('refuses a material that another haze already owns', () => {
     const material = new THREE.MeshStandardMaterial();
     haze().apply(material);
@@ -322,7 +322,7 @@ describe('AtmosphereHaze (M2 review fixes)', () => {
   });
 
   // The Mie term depends on altitude (scale height 1.2 km); the haze must use
-  // the atmosphere's observer, not its own default (review finding 8).
+  // the atmosphere's observer, not its own default.
   it('takes the observer altitude from the synced atmosphere', () => {
     const low = new AtmosphereHaze({ visibilityKm: 20 });
     const high = new AtmosphereHaze({ visibilityKm: 20 });
@@ -346,7 +346,7 @@ describe('AtmosphereHaze (M2 review fixes)', () => {
   });
 
   // toneMapped:false materials sit in display-referred values; fading them
-  // toward a scene-linear sky would overshoot (review finding 12).
+  // toward a scene-linear sky would overshoot.
   it('leaves toneMapped:false materials alone', () => {
     const h = haze();
     const group = new THREE.Group();
@@ -360,14 +360,13 @@ describe('AtmosphereHaze (M2 review fixes)', () => {
   });
 });
 
-describe('AtmosphereHaze self-heals a replaced onBeforeCompile (M3)', () => {
+describe('AtmosphereHaze self-heals a replaced onBeforeCompile', () => {
   // Any installer that ASSIGNS onBeforeCompile after the haze silently drops
   // it, and with the haze's own cache key still in place three would even
-  // reuse the OLD program. OsmDemo's installers all run before the haze today
-  // (M3 review, finding 2 corrected an earlier claim that a terrain change
-  // re-installs one), so this is a guard for the next installer, not a
-  // current path. A re-apply (the demo re-applies before each render) must
-  // notice the replacement, patch again, and chain the new hook first.
+  // reuse the OLD program. OsmDemo's installers all run before the haze today,
+  // so this is a guard for any future installer. A re-apply (the demo
+  // re-applies before each render) must notice the replacement, patch again,
+  // and chain the new hook first.
   it('re-patches a material whose hook was replaced, chaining the new one first', () => {
     const h = haze();
     const material = new THREE.MeshStandardMaterial();
@@ -422,7 +421,7 @@ describe('AtmosphereHaze self-heals a replaced onBeforeCompile (M3)', () => {
   });
 });
 
-describe('AtmosphereHaze.mode (M3)', () => {
+describe('AtmosphereHaze.mode', () => {
   // The REQUESTED mode, so an AR session can restore exactly what it found
   // (applyArEnvironment switches to 'fog' and back).
   it('reports the requested mode, even before a sync supplies a LUT', () => {
@@ -433,7 +432,7 @@ describe('AtmosphereHaze.mode (M3)', () => {
   });
 });
 
-describe('AtmosphereHaze with a CHAINING installer after it (M3 review, finding 2)', () => {
+describe('AtmosphereHaze with a CHAINING installer after it', () => {
   // The installer style the repo prescribes ("chain, never assign", as
   // ground-slope-shader.ts does): capture the current hook, call it, then
   // patch. Run after the haze, the new hook already CONTAINS the haze; the

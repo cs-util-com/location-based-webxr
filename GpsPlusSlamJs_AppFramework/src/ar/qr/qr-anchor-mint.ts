@@ -4,7 +4,7 @@
  * This is the step that turns "the camera saw this code eight times over three
  * minutes" into a single geo pose a later visitor can relocalize against.
  *
- * THREE DECISIONS LIVE HERE, and each was argued before it was coded:
+ * THREE DECISIONS LIVE HERE:
  *
  * 1. **Did the code move?** Measured as the rotation disagreement
  *    ACROSS sightings, in the ODOMETRY frame — GPS never enters, so what is

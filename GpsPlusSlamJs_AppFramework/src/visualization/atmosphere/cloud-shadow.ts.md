@@ -86,7 +86,7 @@ shadows drift with the clouds and fall where the sky draws them.
   middle. A slanted ray crosses neighbouring columns too, so at a low sun
   the shadow is an approximation; clear sky (threshold 2) and the off
   switch skip the reads.
-- **Only where the sky draws the clouds** (round-3 review, finding 1): the
+- **Only where the sky draws the clouds**: the
   column's optical depth is weighted by the disc's own helper,
   `atmColumnDrawn` ([`cloud-column.ts.md`](cloud-column.ts.md)): the
   sheet's and the slab's far fade on the crossing's horizontal distance

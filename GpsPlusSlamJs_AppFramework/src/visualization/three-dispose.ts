@@ -72,8 +72,8 @@ export function disposeObject3D(
       for (const mat of materials) {
         if (!mat || disposed.has(mat)) continue;
         disposed.add(mat);
-        // Every texture slot, not only `map` (tour kit K4 review R12): a
-        // loaded GLB carries normal, roughness, emissive and other maps.
+        // Every texture slot, not only `map`: a loaded GLB carries normal,
+        // roughness, emissive and other maps.
         for (const value of Object.values(mat)) {
           if (!isTexture(value) || disposed.has(value)) continue;
           disposed.add(value);

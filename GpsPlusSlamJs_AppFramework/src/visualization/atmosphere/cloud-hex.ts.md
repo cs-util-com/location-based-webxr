@@ -31,8 +31,7 @@ Heitz and Neyret 2018 (variance-preserving).
   with `hex`) for `options.covers` (default k / 32; +Infinity at 0), its
   quantiles over one period.
 - `HEX_COVER_LOW_TAIL`: the covers k / 512 up to 1 / 32, precomputed and
-  held by a test; without it every cover under 1 / 32 drew 3.1 % cloud
-  (H1/H2 milestone review, finding 1).
+  held by a test; without it every cover under 1 / 32 drew 3.1 % cloud.
 - `HEX_COVER_THRESHOLDS`: that table for the default texture, precomputed
   (1.8 s on a desktop under load; a live switch must not pay it on a
   phone) and held to the computation by a test.
@@ -46,8 +45,8 @@ Heitz and Neyret 2018 (variance-preserving).
   `atmCloudHexGrad(tex, uv, dx, dy, mean)` reads with the gradients of the
   continuous uv (the offsets jump at the cells' edges, so implicit
   derivatives there picked the coarsest level and drew the lattice as a
-  line: cold review finding 1); `atmCloudHexLod(tex, uv, lod, mean)` at an
-  explicit level, for a march.
+  line); `atmCloudHexLod(tex, uv, lod, mean)` at an explicit level, for a
+  march.
 
 ## Invariants
 
@@ -56,7 +55,7 @@ Heitz and Neyret 2018 (variance-preserving).
   0.08 % of it. In cell indices the period is spanned by (N k, 0) and
   (-m / 2, m), m = N k 15 / 13 (even by N's rule); the offsets reduce along
   that skewed vector first, then modulo N k. An independent "i mod 26, j mod
-  30" is not periodic in y (the cold review's sim: error 1.04).
+  30" is not periodic in y (error 1.04).
 - **The hash is uint32 arithmetic** (`Math.imul`), so the shader's uint
   operations give the same bits (its float conversion rounds to 2^-24).
 - **Continuous everywhere**: a corner's weight reaches 0 at its triangle's
@@ -74,20 +73,18 @@ Heitz and Neyret 2018 (variance-preserving).
 - Correlation one tile on, of the FIRST octave: 1.000 today; 0.10 / 0.05
   / 0.02 for whole-tile cells at sharpness 2 / 4 / 8; about 0.0 for cells
   of half and a third of a tile. The drawn two-octave field keeps 0.15-0.16
-  over 13 tiles (its detail octave is not hex-tiled, cold review item 8),
-  and -0.23 to 0.45 in the 1-4-tile windows one view sees (the milestone
-  review's sweep).
+  over 13 tiles (its detail octave is not hex-tiled), and -0.23 to 0.45 in the
+  1-4-tile windows one view sees.
 
 ## Limits
 
 - The tables and the shader's mean are the DEFAULT texture's (256, seed
   1). A non-default texture would split the CPU twin (its own mean) from
   the GPU (the constant): `SkyAtmosphere` is the only caller of
-  `createCloudTexture` and uses the default (H1/H2 milestone review,
-  finding 11).
+  `createCloudTexture` and uses the default.
 - The hex field's range is wider than the plain one's (-0.11..0.97 against
   0..0.92): the cover is right by quantile, but the peaks are a little
-  thicker (finding 12; for the owner's eye in H3).
+  thicker.
 - The coverage map's GLSL interpolates its table between clear (2) and the
   1 / 32 entry below that cover, plain or hex alike (unchanged by hex).
 

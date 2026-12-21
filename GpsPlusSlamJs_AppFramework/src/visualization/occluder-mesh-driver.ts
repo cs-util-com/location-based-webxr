@@ -41,11 +41,10 @@ import type { Vector3 } from 'gps-plus-slam-js';
 export type OnMesh = (positions: Float32Array, indices: Uint32Array) => void;
 
 /**
- * Timing/size stats for one completed mesh job — the freshness instrumentation
- * a field walk reads: `durationMs` is the wall-clock time from posting the job
- * (including packing already done by then) to receiving its geometry, i.e. the
- * occluder's current refresh latency. Failed jobs report nothing (they surface
- * via
+ * Timing and size counters for one completed mesh job: `durationMs` is the
+ * wall-clock time from posting the job (including packing already done by then)
+ * to receiving its geometry, i.e. the occluder's current refresh latency.
+ * Failed jobs report nothing (they surface via
  * {@link OccluderMeshDriverOptions.onError}).
  */
 export interface OccluderMeshStats {

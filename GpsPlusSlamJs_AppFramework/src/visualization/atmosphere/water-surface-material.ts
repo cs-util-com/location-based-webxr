@@ -66,8 +66,7 @@ export const WATER_SURFACE = {
   tint: [0.02, 0.07, 0.08] as const,
   /**
    * Above three's physical-lighting floor (0.0525, `lights_physical_fragment`),
-   * so the TS twin says what the GPU draws; 0.04 was fiction (M4 review,
-   * finding 7).
+   * so the TS twin says what the GPU draws (0.04 would be clamped by three).
    */
   roughnessNear: 0.06,
   roughnessFar: 0.22,
@@ -77,8 +76,8 @@ export const WATER_SURFACE = {
    * Per-wave anti-aliasing: a wave fades out as its phase changes by
    * [start, end] radians across one pixel (`fwidth` in the shader). Nyquist
    * is π; fading from 0.8 (≈ 8 px per wavelength) keeps the fade ahead of
-   * the shimmer. Replaced a single distance fade for all six waves, which
-   * left the 3.3 m wave shimmering at 200-300 m (M4 review, finding 7).
+   * the shimmer. A single distance fade for all six waves leaves the 3.3 m
+   * wave shimmering at 200-300 m.
    */
   aliasFadeRad: [0.8, 1.6] as const,
   waves: [
@@ -152,8 +151,7 @@ export function waterNormal(
  * Roughness by distance: the lost wave detail reappears as blur. With the
  * polish's `lostVariance` on, the ramp is HELD at `roughnessNear`: that
  * trick adds the lost variance to the specular α² itself, so the ramp on
- * top would count the far water's lost detail twice (milestone review,
- * finding 1).
+ * top would count the far water's lost detail twice.
  */
 export function waterRoughnessAtDistance(
   distanceM: number,
@@ -208,7 +206,7 @@ roughnessFactor = max(roughnessFactor, mix(${glslFloat(S.roughnessNear)}, ${glsl
 /**
  * The roughness patch with the polish's `lostVariance` on: the ramp held at
  * `roughnessNear` (twin: `waterRoughnessAtDistance(d, { lostVariance })`),
- * because the trick's own α² term replaces it (milestone review, finding 1).
+ * because the trick's own α² term replaces it.
  */
 const ROUGHNESS_HELD = /* glsl */ `#include <roughnessmap_fragment>
 roughnessFactor = max(roughnessFactor, ${glslFloat(S.roughnessNear)});`;
@@ -247,9 +245,9 @@ export interface WaterSurfaceOptions {
    */
   readonly slopeGlsl?: string;
   /**
-   * The water polish's switches (`water-polish.ts`, round-3 stream W), each
-   * off unless named true. With every switch off the shader, program key
-   * and uniforms are exactly the unpolished water's.
+   * The water polish's switches (`water-polish.ts`), each off unless named
+   * true. With every switch off the shader, program key and uniforms are
+   * exactly the unpolished water's.
    */
   readonly polish?: WaterPolishFlags;
 }
@@ -365,7 +363,7 @@ export class WaterSurface {
    * rebased: in float32 the fastest wave's phase loses ~0.03 rad of
    * precision after a day and ~0.25 rad after a week (a visible stutter), so
    * an always-on page should create a new surface daily. Fine for the
-   * look-dev page and for demos (M4 review, finding 11).
+   * look-dev page and for demos.
    */
   update(seconds: number): void {
     if (!(Number.isFinite(seconds) && seconds >= 0)) {

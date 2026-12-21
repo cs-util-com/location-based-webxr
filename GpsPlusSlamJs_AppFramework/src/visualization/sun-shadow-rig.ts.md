@@ -59,29 +59,29 @@ three.js; the three.js part is `sun-shadow.ts`, which OsmDemo AR wires up.
   - So is the column toward the sun, up to the light, because near is 0.
     That makes the margin real coverage for tall casters on the sun side.
   - A point just past R laterally is outside.
-- **Coverage chose `innerFraction`** (M1 review, finding 2). For the 1.5 m
+- **Coverage chose `innerFraction`**. For the 1.5 m
   test pole within 6 m of the user, the shadow must stay in the map for
   every drift that does not trigger an update. The sweep over R {10, 25, 75},
   the inner fraction {0.25, 0.5} and the sun {10, 20, 40}° shows:
   - at R 25, 0.5 cuts at a 10° sun and 0.25 holds at every sun;
   - R 10 cuts at 10° and 20° even at 0.25.
   - 0.25 means the map re-centres every 6.25 m walked.
-- **Call with the state of the LAST RENDER** (M1 review, finding 7), and
+- **Call with the state of the LAST RENDER**, and
   store it only when the rule said yes. Sub-threshold steps then add up (a
   test does exactly that); a caller keeping the last FRAME would never
   update.
-- **Casters in two parts** (M1 review, finding 6):
+- **Casters in two parts**:
   - a generation compared exactly (a rebuild, the caster count);
   - an offset compared against `casterMoveM`. OsmDemo's content root eases
     every frame during the AR descent and the elevation ease; exact matching
     would re-render every frame for seconds.
   - A stale map moves a shadow by Δy·cot e, 5.7× Δy at 10°, so 1 cm is the
     default. Sweep it on the phone.
-- **The receiver height is not a trigger** (review finding 4). A receiver
+- **The receiver height is not a trigger**. A receiver
   only samples the map.
-- **0.05°, not 0.25°** (review finding 5). A step Δe moves a shadow tip by
+- **0.05°, not 0.25°**. A step Δe moves a shadow tip by
   h·Δe/sin²e: 14.5 cm for a 1 m pole at 10° at 0.25°.
-- **The elevation floor** (10°; review finding 10). Ground texels stretch by
+- **The elevation floor** (10°). Ground texels stretch by
   1/sin e (5.8× at 10°), and long shadows leave the map.
 
 ## Example

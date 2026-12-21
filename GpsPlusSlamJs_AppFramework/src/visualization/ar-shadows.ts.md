@@ -6,8 +6,8 @@
   on and a light casts. A flat fallback plane receives while there is no mesh.
 - Public API:
   - `AR_SHADOWS`: the defaults: half width R 5 m and map size N 1024 (about
-    1 cm texels), and the rig's display opacity (about 0.42). R and N stay
-    provisional until the M2 sweep.
+    1 cm texels), and the rig's display opacity (about 0.42). R and N trade
+    texel size against the area covered.
   - `shadowReception(renderer, lights)` → `{ active: true }` or
     `{ active: false, reason }`, with reasons `'shadow-map-off'`,
     `'vsm-unsupported'` (under VSM three draws receivers into the map, so
@@ -46,5 +46,5 @@ opacity?, halfWidthM?, mapSize?, dynamicCasters? })` → `ArShadows`:
   - `setEnabled(false)` stopping `autoUpdate` at once;
   - `dispose` restoring the light.
 
-  The analytic oracle that the pixel page (M2) checks against is
+  The analytic oracle that the pixel page checks against is
   `test-utils/shadow-oracle.ts` (test-only, off the barrels).

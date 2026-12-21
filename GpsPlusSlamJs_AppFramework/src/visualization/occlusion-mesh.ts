@@ -116,10 +116,10 @@ function styleNeedsNormals(style: OccluderDebugStyle): boolean {
  * in.
  */
 export const OCCLUDER_DEPTH_SHADE = {
-  /** Distance (m) where the fade starts — nearer stays full-bright cyan.
-   *  Indoor-scale since the 2026-07-03 field pass (finding F1): the original
-   *  1.5 → 10 m range kept a whole room in the "near" band (94% brightness at
-   *  3 m), making depth-shaded indistinguishable from matcap on device. */
+  /** Distance (m) where the fade starts: nearer stays full-bright cyan.
+   *  Indoor-scale (0.75 m) so depth-shaded stays visibly darker across a room;
+   *  a 1.5 to 10 m range keeps a whole room in the "near" band (94% brightness
+   *  at 3 m), indistinguishable from matcap on device. */
   FADE_START_M: 0.75,
   /** Distance (m) where the fade bottoms out at {@link FADE_MIN_BRIGHTNESS}.
    *  ~Room depth, so indoor scenes span the full near→far gradient; beyond it

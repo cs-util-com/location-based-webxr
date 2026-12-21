@@ -61,9 +61,8 @@ export const EARTH_ATMOSPHERE = {
    * VERIFIED against the paper author's reference code (sebh/
    * UnrealEngineSkyAtmosphere, `SkyAtmosphereCommon.cpp`: mie_scattering
    * 0.003996/km, mie_EXTINCTION 0.004440/km) and Bruneton 2017's albedo 0.9.
-   * The first version read the 4.4 as ABSORPTION, giving 0.476 (a sooty
-   * aerosol, every Mie glow ~47 % too weak); a Shadertoy-derived port in the
-   * workspace carries the same misreading (M1 milestone review, finding 2).
+   * Reading 4.4 as ABSORPTION instead of extinction would give 0.476 (a sooty
+   * aerosol, every Mie glow ~47 % too weak).
    */
   mieAlbedo: 3.996 / 4.44,
   mieScaleHeightKm: 1.2,
@@ -108,7 +107,7 @@ export const EARTH_ATMOSPHERE = {
    * the observer; the haze fades geometry toward the sky just above the
    * horizon instead, and the visible sky below the horizon is clamped the
    * same way, so geometry at the far plane fades to exactly the colour drawn
-   * behind the clip (M2 review, finding 3). The environment bake is NOT
+   * behind the clip. The environment bake is NOT
    * clamped: undersides keep the ground's bounce light.
    */
   horizonClampDirY: 0.02,

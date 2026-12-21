@@ -529,7 +529,7 @@ describe('OcclusionMesh', () => {
       expect(mid).toBeLessThan(1);
     });
 
-    it('fade mirror: perceptibility pins for indoor rooms (field finding F1)', () => {
+    it('fade mirror: perceptibility pins for indoor rooms', () => {
       // Why this test matters: the first field pass (2026-07-03) proved the
       // original constants (fade 1.5 → 10 m) made depth-shaded visually
       // identical to matcap in a normal room — fade was still at 94%

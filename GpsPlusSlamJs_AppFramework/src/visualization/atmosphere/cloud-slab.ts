@@ -667,7 +667,7 @@ export function cloudSlabMarch(
 }
 
 /**
- * The shader's forward glow after the march (round-3 DEC-FB3-6): the
+ * The shader's forward glow after the march: the
  * marched depth's τ·e^(-τ) through the phase toward the sun, weighted like
  * the samples (alpha over the opacity), faded out before the early exit,
  * past which the depth is unknown. Nothing at strength 0 or without cloud.

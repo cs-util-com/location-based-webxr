@@ -228,8 +228,8 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
 - **A failed sky-view readback** takes the sky illuminance from
   `skyIlluminanceCpu` (the fallback sky's estimate) for a sun no lower than
   −6°, so the exposure is right at every sun down to civil dusk and held at
-  the civil-dusk value below it. It replaced one illuminance floor that gave
-  every set sun the same exposure (review finding 7). Bounded: the
+  the civil-dusk value below it, rather than using one illuminance floor that
+  gave every set sun the same exposure. Bounded: the
   exposure at −6° and below is about π·(1/5.3e-5)^0.75 ≈ 5000 (the old
   floor's 560 left civil dusk ~3 EV dark). The estimate's Ψ grid is built
   once per air (`psiLookupFor`), so a call costs ~5 ms, not ~23.

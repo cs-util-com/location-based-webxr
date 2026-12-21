@@ -18,7 +18,7 @@
  * auto-exposure picks the exposure (`atmosphere-exposure.ts`). The caller adds
  * a compensation in EV. Exposure scales all NATURAL light and never
  * `renderer.toneMappingExposure`, which would also move emissive materials
- * (OsmDemo's heat grid, DEC-R4-5).
+ * (such as OsmDemo's heat grid).
  *
  * GPU WORK ONLY ON CHANGE. The transmittance and multi-scattering LUTs depend
  * only on the medium (visibility); the sky-view LUT and the environment bake
@@ -113,9 +113,9 @@ export interface DirectionLike {
 }
 
 /**
- * The sun through clouds (`cloud-sun.ts`, round-3 DEC-FB3-6), one knob per
- * effect so each can be judged alone (the owner's requirement). All off by
- * default, so no app's sky changes unasked; the look-dev page turns them on.
+ * The sun through clouds (`cloud-sun.ts`), one knob per effect so each can be
+ * tuned independently. All off by default, so no app's sky changes unasked;
+ * the look-dev page turns them on.
  */
 export interface SunThroughClouds {
   /**
@@ -445,7 +445,7 @@ export class SkyAtmosphere {
       validateOptions(options);
     } catch (error) {
       // The caller handed over a device; a constructor that throws must not
-      // leak it (review finding 12).
+      // leak it.
       options.device?.dispose();
       throw error;
     }
@@ -520,8 +520,8 @@ export class SkyAtmosphere {
       }
     );
     // The glow stays out of the environment: in the bake it lit every
-    // surface's image-based light too (+17 levels on lit ground at noon,
-    // round-3 review finding 4), so the lobes switched the whole scene.
+    // surface's image-based light too (+17 levels on lit ground at noon), so
+    // the lobes switched the whole scene.
     this.bakeMaterial.uniforms['atmCloudForward'] = {
       value: new THREE.Vector2(0, 0),
     };
@@ -757,12 +757,12 @@ export class SkyAtmosphere {
   }
 
   /**
-   * Where the clouds' noise plane lies under the scene (round-3 plan N1,
-   * cold review item 4): the scene origin's plane position (km, float64,
-   * unwrapped) and the scene's rotation on it. The live noise reads a scene
-   * point p (km; x and z) at originKm + R(rotation) p, so a caller that
-   * moves its frame carries the anchor and the clouds stay on the ground.
-   * Written into the per-octave basis at once (a uniform: no new program);
+   * Where the clouds' noise plane lies under the scene: the scene origin's
+   * plane position (km, float64, unwrapped) and the scene's rotation on it.
+   * The live noise reads a scene point p (km; x and z) at originKm +
+   * R(rotation) p, so a caller that moves its frame carries the anchor and
+   * the clouds stay on the ground. Written into the per-octave basis at once
+   * (a uniform: no new program);
    * `advanceClouds` drifts it. The tile and hex modes ignore it.
    *
    * @throws RangeError for a non-finite anchor.

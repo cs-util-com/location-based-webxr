@@ -276,7 +276,7 @@ export const HEX_COVER_THRESHOLDS: readonly number[] = [
 /**
  * The low tail of `HEX_COVER_THRESHOLDS`: covers k / 512, k = 1..16 (the
  * last is the table's 1 / 32), precomputed the same way. Without it every
- * cover below 1 / 32 drew 3.1 % cloud (H1/H2 milestone review, finding 1).
+ * cover below 1 / 32 drew 3.1 % cloud.
  */
 export const HEX_COVER_LOW_TAIL: readonly number[] = [
   0.84599852, 0.81442589, 0.79500617, 0.78004449, 0.76973467, 0.75980875,
@@ -347,11 +347,10 @@ const HEX_ROWS =
  * - `atmCloudHexGrad(tex, uv, dx, dy, mean)`: three reads with the
  *   gradients of the CONTINUOUS uv. The cells' offsets jump at their edges,
  *   so implicit derivatives there picked the coarsest level and drew the
- *   lattice as a line (cold review finding 1). The consumers take the
- *   gradients where they read, as their implicit reads did: the shadow
- *   inside its coverage branch, the sheet after its discard; where those
- *   are non-uniform the cloud's density is about 0, so no visible effect
- *   (the H1/H2 milestone review, finding 6).
+ *   lattice as a line. The consumers take the gradients where they read, as
+ *   their implicit reads did: the shadow inside its coverage branch, the sheet
+ *   after its discard; where those are non-uniform the cloud's density is
+ *   about 0, so no visible effect.
  * - `atmCloudHexLod(tex, uv, lod, mean)`: three reads at an explicit level,
  *   for a march (implicit derivatives are undefined in its loop).
  */

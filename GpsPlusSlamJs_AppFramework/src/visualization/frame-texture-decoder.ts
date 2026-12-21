@@ -11,10 +11,10 @@
  * `texture.flipY` to an `ImageBitmap` source (the WebGL `UNPACK_FLIP_Y_WEBGL`
  * flip does not affect `ImageBitmap` uploads), so wrapping a default
  * `createImageBitmap(blob)` in a `THREE.Texture` renders **vertically
- * flipped**. We therefore ask the browser for a pre-flipped bitmap via `{
- * imageOrientation: 'flipY' }` and set `texture.flipY = false` so three.js does
- * not also try (and only warn); the bitmap is already correctly oriented. The
- * geometry/basis path is proven flip-free (see the geometry-elimination test in
+ * flipped**. We therefore ask the browser for a pre-flipped bitmap via
+ * `{ imageOrientation: 'flipY' }` and set `texture.flipY = false` so three.js
+ * does not also try (and only warn); the bitmap is already correctly oriented.
+ * The geometry/basis path is proven flip-free (see the geometry-elimination test in
  * `frame-tile-visualizer.test.ts`), so this decode-time flip is the complete
  * fix.
  *
@@ -29,7 +29,7 @@
  * orientation contract is preserved (the full bitmap is already upright; the
  * resize pass does NOT re-apply `imageOrientation`, which would re-flip it).
  *
- * **The pixel cap (tour kit K4 review R2):** with `options.maxPixels` the
+ * **The pixel cap:** with `options.maxPixels` the
  * image's size is read from its header first (`utils/image-header`), and
  * an image over the cap, or one whose size cannot be read, is never
  * decoded: `createImageBitmap` decodes at the size the file states, before

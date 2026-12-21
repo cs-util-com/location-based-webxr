@@ -2,9 +2,9 @@
 
 ## Purpose
 
-One counting rule for a QR code's size from parallax, shared by the QR demo's `?qrperf` report and the
-TourViewer's print check, and the rule for offering a measured size
-in place of a typed one.
+One counting rule for a QR code's size from parallax, shared by the QR
+demo's `?qrperf` report and the TourViewer's print check, and the rule for
+offering a measured size in place of a typed one.
 
 ## Public API
 

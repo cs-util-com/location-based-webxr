@@ -30,9 +30,9 @@ lit material.
     `water-surface|<slopeGlsl or built-in>`, because three shares programs
     between materials whose `onBeforeCompile` source is equal (the haze chains
     after this key);
-  - `polish`: the water polish's switches (`water-polish.ts`, round-3
-    stream W: `lostVariance`, `sunSize`, `fresnelDamp`, `antiTiling`,
-    `gusts`, `body`), each off unless named true. Each combination gets
+  - `polish`: the water polish's switches (`water-polish.ts`: `lostVariance`,
+    `sunSize`, `fresnelDamp`, `antiTiling`, `gusts`, `body`), each off unless
+    named true. Each combination gets
     its own program (`|polish:<names>` on the key); with every switch off
     the source, key and uniforms are exactly the unpolished water's.
     RangeError for an unknown switch, and for `lostVariance`, `antiTiling`
@@ -61,14 +61,13 @@ lit material.
 - Wavelengths (3...21 m) are sized for a city view tens to hundreds of metres
   from the camera. EACH WAVE fades by its own phase change per pixel
   (`fwidth`), short waves first, and the roughness rises with distance, so
-  detail becomes blur instead of shimmer. (A first cut faded all six waves
-  together by distance, which left the 3.3 m wave shimmering at 200-300 m;
-  M4 review, finding 7.)
+  detail becomes blur instead of shimmer. (A single distance fade for all six
+  waves leaves the 3.3 m wave shimmering at 200-300 m.)
 - **With the polish's `lostVariance` on, the distance ramp is HELD at
   `roughnessNear`.** The ramp is a stand-in for the detail the faded waves
   lose; `lostVariance` adds exactly that lost variance to the specular α²,
-  so keeping both counted the far water's lost detail twice (water-polish
-  milestone review, finding 1). Every other switch keeps the ramp, and with
+  so keeping both would count the far water's lost detail twice. Every other
+  switch keeps the ramp, and with
   every switch off the patch is pinned unchanged.
 - `roughnessNear` sits above three's physical-lighting floor (0.0525), so
   the twin says what the GPU draws; a test reads the floor from three.

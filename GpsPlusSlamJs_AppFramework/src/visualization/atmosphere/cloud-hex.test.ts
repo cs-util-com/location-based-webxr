@@ -100,9 +100,9 @@ describe('hexCorners', () => {
 });
 
 describe('hexCellOffset', () => {
-  // WHY (cold review finding 2): in cell indices the period is spanned by
-  // (N k, 0) and (-m/2, m), (26, 0) and (-15, 30) for k = 2; an independent
-  // "i mod 26, j mod 30" is not periodic in y.
+  // WHY: in cell indices the period is spanned by (N k, 0) and (-m/2, m),
+  // (26, 0) and (-15, 30) for k = 2; an independent "i mod 26, j mod 30" is
+  // not periodic in y.
   it('repeats along both lattice vectors of the period', () => {
     for (const k of [1, 2, 3]) {
       const n = hexPeriodTiles(k);
@@ -141,7 +141,7 @@ describe('hexCellOffset', () => {
 
 describe('hexTiledSample', () => {
   // The drift can wrap at N only if the whole field repeats there, in both
-  // axes (the cold review's sim: 0 error with the skewed reduction).
+  // axes (0 error with the skewed reduction).
   it('repeats at N tiles in both axes', () => {
     for (const k of [1, 2, 3]) {
       const n = hexPeriodTiles(k);
@@ -180,7 +180,7 @@ describe('hexTiledSample', () => {
   });
 
   // The cover's threshold reads the field's distribution: the blend keeps
-  // its mean and its contrast (variance-preserving, DEC-HX-5).
+  // its mean and its contrast (variance-preserving).
   it('keeps the mean and the contrast of the texture', () => {
     const points = grid(120, 6);
     const plain = points.map(([u, v]) => texture(u, v));
@@ -215,10 +215,10 @@ describe('hexTiledSample', () => {
 });
 
 describe('the cover of the hex field', () => {
-  // WHY (cold review finding 5, measured 2026-10-08): today's thresholds on
-  // the hex field gave 2.2-3.4 % too much cloud, worst near 0.69 cover. With
-  // hex on, the field's own thresholds are used: a constant, so a live flip
-  // costs no sort on a phone, held here to the computation.
+  // WHY: plain thresholds on the hex field gave 2.2-3.4 % too much cloud,
+  // worst near 0.69 cover. With hex on, the field's own thresholds are used:
+  // a constant, so a live flip costs no sort on a phone, held here to the
+  // computation.
   it('holds the texture mean and its constant table to the computation', () => {
     expect(CLOUD_HEX.textureMean).toBeCloseTo(MEAN, 6);
     const computed = hexCoverThresholds((u, v) =>
@@ -282,10 +282,10 @@ describe('the cover of the hex field', () => {
 });
 
 describe('the hex field’s small covers', () => {
-  // WHY (H1/H2 milestone review, finding 1): the table steps by 1/32, and
-  // below its first finite entry every cover drew 3.1 % cloud (a 1 % sky
-  // drew three times that). A tail at 1/512 steps holds small covers,
-  // precomputed like the table and held to the computation.
+  // WHY: the table steps by 1/32, and below its first finite entry every cover
+  // drew 3.1 % cloud (a 1 % sky drew three times that). A tail at 1/512 steps
+  // holds small covers, precomputed like the table and held to the
+  // computation.
   const field = (u: number, v: number) =>
     cloudNoiseSample(data, SIZE, u, v, { hex: true });
 
@@ -330,9 +330,9 @@ describe('CLOUD_HEX_GLSL', () => {
     expect(CLOUD_HEX_GLSL.match(/textureLod\(/g)?.length).toBe(3);
     expect(CLOUD_HEX_GLSL).not.toMatch(/texture2D\(|texture\(/);
     expect(CLOUD_HEX_GLSL).not.toMatch(/fract\(\s*sin/);
-    // Floor division robust to the GPU's division error (H1/H2 milestone
-    // review, finding 3: a reciprocal 1 ulp off floors every multiple of
-    // the period wrongly, and a cell pops at the wrap).
+    // Floor division robust to the GPU's division error: a reciprocal 1 ulp
+    // off floors every multiple of the period wrongly, and a cell pops at the
+    // wrap.
     expect(CLOUD_HEX_GLSL).toContain('(float(j) + 0.5) / float(ATM_HEX_ROWS)');
     expect(CLOUD_HEX_GLSL).toContain(
       '(float(ii) + 0.5) / float(ATM_HEX_COLUMNS)'

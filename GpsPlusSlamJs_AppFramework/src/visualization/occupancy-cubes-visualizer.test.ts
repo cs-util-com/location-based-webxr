@@ -233,7 +233,7 @@ describe('OccupancyCubesVisualizer', () => {
     visualizer.dispose();
   });
 
-  it('draws the cells nearest the viewer when over the cap and a pose is supplied (Issue B1)', () => {
+  it('draws the cells nearest the viewer when over the cap and a pose is supplied', () => {
     // The defining B1 behavior: over cap, spend the budget on the local
     // neighbourhood instead of a room-wide random scatter. Two near cells
     // sit ~0.15 m from the eye; two far cells sit ~15 m away. With cap 2 and
@@ -375,7 +375,7 @@ describe('OccupancyCubesVisualizer', () => {
     visualizer.dispose();
   });
 
-  it('falls back to the random subset when the viewer pose is non-finite (Issue B1 guard)', () => {
+  it('falls back to the random subset when the viewer pose is non-finite', () => {
     // A tracking glitch can hand us a NaN pose. Ranking by NaN would silently
     // produce garbage, so a non-finite pose must fall back to the legacy
     // injected-RNG random subset (rng() === 0 → the first N cells).

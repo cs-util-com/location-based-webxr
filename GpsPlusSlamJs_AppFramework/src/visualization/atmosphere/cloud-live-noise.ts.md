@@ -104,7 +104,7 @@ readers (`atmosphere-glsl.ts`, `cloud-shadow.ts`) switch to it by a uniform;
   with the Hermite fade. The GPU's bilinear weights are 8-bit, so the GPU
   and the twin agree within about 1/256 of a lattice step (the globe lab's
   browser check).
-- **Anti-aliasing by octave** (cold review item 5): an octave is whole while
+- **Anti-aliasing by octave**: an octave is whole while
   the footprint is at most half its cell and its mean from 4 cells
   (smoothstep between); the loop ends at the first faded octave. Not
   mipmaps: the smooth remap moves the read inside a cell non-linearly, so

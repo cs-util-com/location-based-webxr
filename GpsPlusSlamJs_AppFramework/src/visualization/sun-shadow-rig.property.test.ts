@@ -5,9 +5,8 @@
  * shadow-camera convention (the camera at the light, looking at the target
  * with world up, near/far along its view axis). So the frustum claims are
  * checked by building a real `DirectionalLight` from the pose and projecting
- * points through its `shadow.matrix` (M1 review, finding 8). The coverage
- * sweep is what CHOSE `SUN_SHADOW.innerFraction` (review finding 2): a
- * caster near the user must keep its whole shadow inside the map for every
+ * points through its `shadow.matrix`. The coverage sweep is what CHOSE
+ * `SUN_SHADOW.innerFraction`: a caster near the user must keep its whole shadow inside the map for every
  * drift that does not trigger an update.
  */
 import fc from 'fast-check';

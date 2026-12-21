@@ -138,8 +138,8 @@ describe('sunLight', () => {
   // be the transmitted sunlight on the scale the sky uses (T / lum(T_ref)).
   // The first version normalised the colour to a chroma AND put lum(T) in the
   // intensity, so the light came out short by lum(chroma): 0.91 at 45°, 0.55
-  // at golden hour, surfaces ~0.85 EV too dark against their own sky (M1
-  // milestone review, finding 1). Its test compared the light with itself.
+  // at golden hour, surfaces ~0.85 EV too dark against their own sky. Its test
+  // compared the light with itself.
   it.each([60, 45, 20, 5, 2])(
     'colour × intensity is the transmitted sunlight on the sky scale (%s°)',
     (elevationDeg) => {
@@ -199,8 +199,8 @@ describe('sunLight', () => {
 describe('sunDiscLimbDarkening', () => {
   // The disc must emit exactly the sun's illuminance: E / (π·R²) times a
   // profile whose average over the disc is 1. The first version used the raw
-  // profile 1 − u(1 − μ), whose average is 1 − u/3 = 0.8 at u = 0.6, so the
-  // sun was 20 % short (M1 milestone review, finding 6).
+  // profile 1 − u(1 − μ), whose average is 1 − u/3 = 0.8 at u = 0.6, leaving
+  // the sun 20 % short.
   it('averages to 1 over the disc', () => {
     const n = 20_000;
     let sum = 0;

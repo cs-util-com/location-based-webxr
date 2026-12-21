@@ -12,9 +12,8 @@ not copy it).
 - `decodeFrameTexture(blob: Blob, divisor = 1, options?: { maxPixels? }): Promise<THREE.Texture | null>`
   With `maxPixels` the size is read from the header first
   (`utils/image-header` `imageInfoOfBlob`), and an image over the cap, or
-  one whose size cannot be read, is never decoded (`null`): the tour kit
-  K4 review R2 decode cap, since `createImageBitmap` decodes at the stated
-  size before any resize;
+  one whose size cannot be read, is never decoded (`null`), since
+  `createImageBitmap` decodes at the stated size before any resize;
   — `divisor > 1` re-samples the decoded bitmap to `1/divisor` of each
   dimension (display-memory mitigation). Returns `null` — never throws —
   when `createImageBitmap` is unavailable or the blob does not decode.

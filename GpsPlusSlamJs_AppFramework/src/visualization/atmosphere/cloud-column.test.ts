@@ -240,7 +240,7 @@ describe('CLOUD_COLUMN_GLSL', () => {
   });
 });
 
-describe('cloudColumnDrawn and the view (round-3 review, finding 1)', () => {
+describe('cloudColumnDrawn and the view', () => {
   const FAR: [number, number] = [14_000, 21_000];
 
   // The sky draws a world-anchored cloud fully inside the far fade's start,

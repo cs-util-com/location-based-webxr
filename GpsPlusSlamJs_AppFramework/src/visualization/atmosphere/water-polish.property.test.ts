@@ -1,5 +1,5 @@
 /**
- * Property tests for the water polish's TS twins (round-3 stream W).
+ * Property tests for the water polish's TS twins.
  *
  * Why this file matters: the tricks are only "cheap polish" if they can
  * never make the water worse than the unpolished water in a way nobody

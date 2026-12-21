@@ -172,22 +172,17 @@ export function wrapXRDepthInfo(
 
 /**
  * Recommended depth-sampling cadence for apps that RECONSTRUCT-and-render an
- * occupancy mesh (the Recorder, the PhysicsDemo) — the depth-side counterpart
+ * occupancy mesh (the Recorder, the PhysicsDemo) - the depth-side counterpart
  * of `DEFAULT_OCCUPANCY_CELL_SIZE_M`/`DEFAULT_OCCUPANCY_MIN_OBSERVATIONS`
  * (occupancy-grid.ts): one framework-level source of truth so both apps build
- * the mesh at the same speed (the demo once relied on
- * the conservative fallback below — 16×16 @ 1 Hz, 8× fewer points/s than the
- * recorder — and reconstructed visibly slower).
+ * the mesh at the same speed (the conservative fallback below - 16x16 @ 1 Hz,
+ * 256 points/s vs 2880 points/s, about 11x fewer points/s - reconstructs
+ * visibly slower).
  *
- * Tuning (2026-07-16 EVENING, maintainer's on-device framerate/mesh trade-off
- * passes — supersedes the same-day sweep-derived 500 ms × 64): 200 ms × 24×24.
- * The ground-truth density/cadence sweep showed density is the more
- * point-efficient mesh-speed lever, but its flagged open question — on-device
- * frame-time cost — resolved against LARGE per-sample batches: 64² @ 2 Hz (8192
- * points/s) visibly hurt the framerate, while many SMALL samples (24² @ 5 Hz,
- * ~2880 points/s) keep the per-frame work chunk tiny and rendering smooth at
- * good mesh build-up. If devices get faster, the sweep says gridSize (not the
- * interval) is the knob to raise first.
+ * On device, a denser cadence (500 ms x 64x64, 8192 points/s) builds the mesh
+ * fastest but hurts frame time, while smaller, more frequent samples (200 ms x
+ * 24x24, 2880 points/s) keep per-frame work small and rendering smooth. When
+ * devices allow, `gridSize`, not the interval, is the knob to raise first.
  *
  * Deliberately OPT-IN named constants, NOT a change to the fallback below:
  * bumping the fallback would silently re-tune consumers that are not

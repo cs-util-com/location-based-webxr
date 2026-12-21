@@ -13,7 +13,7 @@
  *  5. one cached material for the whole life (no recompile per toggle);
  *  6. nothing the occluder owns ever casting;
  *  7. while a receiver is attached, a non-empty geometry carries a normal
- *     per vertex, whatever the debug style (round 3: three compiles the
+ *     per vertex, whatever the debug style (three compiles the
  *     receiver once and draws no shadow if the normals it was compiled
  *     with vanish on a later remesh, which the Off and Wireframe skins did).
  */

@@ -89,17 +89,17 @@ const entryFiles = [
   // recorder's worker shell deep-imports it, so it must be a dist entry.
   'src/ar/occlusion-mesh-worker.ts',
   'src/ar/enable-gps-ar.ts',
-  // `tour.json` schema + archive convention (guided-setup plan M1) - deep-
-  // imported by the Tour Viewer via the `./ar/*` wildcard, so per-file.
+  // `tour.json` schema and archive convention - deep-imported by the Tour
+  // Viewer via the `./ar/*` wildcard, so per-file.
   'src/ar/tour-manifest.ts',
-  // The tour details' checks (W2), deep-imported by the Tour Viewer's
+  // The tour details' checks, deep-imported by the Tour Viewer's
   // editor and visitor page.
   'src/ar/tour-details.ts',
   'src/ar/tour-archive.ts',
-  // The tour media allowlist (tour kit plan K0), deep-imported the same way.
+  // The tour media allowlist, deep-imported the same way.
   'src/ar/tour-media.ts',
-  // The v2 game content, the signed manifest and its signature (tour kit
-  // plan K1), deep-imported by the Tour Viewer the same way.
+  // The v2 game content, the signed manifest and its signature, deep-imported
+  // by the Tour Viewer the same way.
   'src/ar/tour-stations.ts',
   // A block's local pose and the station frame, deep-imported by the Tour
   // Viewer the same way.
@@ -284,9 +284,9 @@ const entryFiles = [
   // Archive caps and their validation: the splat trainer's reader deep-imports
   // `resolveArchiveLimits` via the `./storage/*` wildcard.
   'src/storage/archive-limits.ts',
-  // The store-mode writer trio behind the Tour Viewer's zip rebuild
-  // (guided-setup plan M1, absorbed from community PR #321): deep-imported
-  // via the `./storage/*` wildcard, so each must be built per-file.
+  // The store-mode writer trio behind the Tour Viewer's zip rebuild:
+  // deep-imported via the `./storage/*` wildcard, so each must be built
+  // per-file.
   'src/storage/zip-entry-path.ts',
   'src/storage/pack-files-as-zip.ts',
   'src/storage/zip-rebuild.ts',
@@ -499,8 +499,8 @@ const entryFiles = [
   // the `./utils/*` wildcard, like the above.
   'src/utils/locate-state.ts',
   'src/utils/toast-core.ts',
-  // An image's size from its header (tour kit K4 review R2): the Tour
-  // Viewer measures a figure before it decodes it.
+  // An image's size from its header: the Tour Viewer measures a figure before
+  // it decodes it.
   'src/utils/image-header.ts',
   // Capped, strict base64 data: URIs: the tour media check and the Tour
   // Viewer's glTF repack decode with it.
@@ -517,22 +517,22 @@ const entryFiles = [
   'src/utils/qr-payload/codec-dictionary.ts',
   'src/utils/qr-payload/qr-launch-url.ts',
   // The rest of the printed-code contract, shared by every app that prints
-  // or scans one (recorder-authoring plan M-A): the decode half of the
-  // launch contract, the print planning, the code's identity, and the
-  // is-this-ours safety gate that must run before any of them.
+  // or scans one: the decode half of the launch contract, the print planning,
+  // the code's identity, and the is-this-ours safety gate that must run before
+  // any of them.
   'src/utils/qr-payload/qr-launch-dispatch.ts',
   'src/utils/qr-payload/qr-print-plan.ts',
-  // The printable multi-code PDF (second testing session, M4): deep-imported
-  // by the Tour Viewer's print panel, and shaped so the recorder can print
-  // the same sheet without a second implementation.
+  // The printable multi-code PDF: deep-imported by the Tour Viewer's print
+  // panel, and shaped so the recorder can print the same sheet without a
+  // second implementation.
   'src/utils/qr-payload/qr-print-pdf.ts',
   // The one Drive file-id parser, deep-imported by the Tour Viewer.
   'src/utils/drive-file-id.ts',
   // The one Drive proxy choice per page host, deep-imported by the Tour
   // Viewer and the Recorder's QR level source.
   'src/utils/drive-proxy-url.ts',
-  // The one copy-to-clipboard-with-feedback sequence (Tour Viewer
-  // follow-up F7), deep-imported by the Tour Viewer.
+  // The one copy-to-clipboard-with-feedback sequence, deep-imported by the
+  // Tour Viewer.
   'src/utils/copy-with-feedback.ts',
   // The device probe, deep-imported by OsmDemo's perf log and the
   // Recorder's diagnostics notes.
@@ -543,16 +543,16 @@ const entryFiles = [
   // Window frame statistics for the Recorder's perf samples.
   'src/utils/frame-histogram.ts',
   // Its text encoding: the Tour Viewer previews the poster text as the PDF
-  // prints it (M0c review).
+  // prints it.
   'src/utils/qr-payload/pdf-text.ts',
   'src/utils/qr-payload/qr-code-id.ts',
   'src/utils/qr-payload/qr-code-origin.ts',
-  // QR anchor minting + level schema + tracking controller — deep-importable
-  // via the `./ar/*` wildcard for the TourViewer's authoring mode (QR-pose
-  // plan M1/M3; the /ar/qr barrel would eagerly pull the whole QR cluster
-  // into node unit tests), so each must be built per-file.
+  // QR anchor minting + level schema + tracking controller: deep-importable
+  // via the `./ar/*` wildcard for the TourViewer's authoring mode (the /ar/qr
+  // barrel would eagerly pull the whole QR cluster into node unit tests), so
+  // each must be built per-file.
   'src/ar/qr/qr-geo-pose-minting.ts',
-  // The level/manifest-shared geo-pose validator (guided-setup plan M1).
+  // The level/manifest-shared geo-pose validator.
   'src/ar/qr/geo-pose.ts',
   // The JSON type guards those parsers share (one copy per
   // package) - under the `./utils/*` wildcard, so per-file.
@@ -571,7 +571,7 @@ const entryFiles = [
   'src/ar/qr/qr-mint-level.ts',
   'src/ar/qr/qr-sighting-accumulator.ts',
   'src/ar/qr/qr-anchor-mint.ts',
-  // Which alignment the Recorder mints a code through (D28 revised).
+  // Which alignment the Recorder mints a code through.
   'src/ar/qr/qr-mint-alignment-tracker.ts',
   'src/ar/qr/qr-gps-vote.ts',
   // Shared per-code vote budget: both the TourViewer and the RecorderApp
@@ -699,8 +699,7 @@ const entryFiles = [
   'src/visualization/wayfinding-placement.ts',
   // Advertised as a deep import by the CHANGELOG and the `./visualization/*`
   // wildcard; the repo-config guard reads the CHANGELOG's "(deep import)"
-  // markers, so an advertised module without an entry fails at the gate
-  // (PR #412 review: this one shipped without either).
+  // markers, so an advertised module without an entry fails at the gate.
   'src/visualization/wayfinding-targets.ts',
 ];
 

@@ -51,8 +51,8 @@ export interface MintQrGeoPoseInput {
  * emitted) when its local +y stays within this many degrees of world Up.
  * Derivation: the heading path idealizes tilt away,
  * and a rotation-unaware reader pays ≈ baseline·sin(tilt) per wide-baseline
- * correspondence — 3° at a 10 m ring is ≈0.52 m, inside the field-test's
- * 2 m walk-away budget; an earlier guardrail number was also 3°.
+ * correspondence: 3° at a 10 m ring is ≈0.52 m, inside the 2 m walk-away
+ * budget.
  * Rotation-aware readers are unaffected (they use the exact quaternion).
  */
 const VERTICAL_TOLERANCE_DEG = 3;
