@@ -4,15 +4,14 @@
   layer of white with no sunny and no shaded side. This module holds the far
   clouds' one look, which every page draws with no link key, and its
   formulas, in TypeScript and in GLSL.
-- The look (`GLOBE_CLOUD_LOOK`), chosen in the lab against the flat clouds,
-  a screen-space shading and the shading alone:
+- The look (`GLOBE_CLOUD_LOOK`):
   - `cloudSunShade` 8: the map at a point against the map 16 km
     (`cloudSunNearKm`) and 45 km (`cloudSunFarKm`) along the ground toward
     the sun. More cloud toward the sun is the shaded side, less is the sunny
     side. The two distances are fixed on the ground, so the same cloud gets
     the same shading at any zoom, as far as the screen still resolves it.
-    The screen-space shading it was compared with changed its strength with
-    the zoom (its gradient is per pixel), and is gone.
+    A per-pixel gradient would change the shading's strength with the
+    zoom.
   - `cloudHaze` 0.12: coverage under that fades out, which takes the map's
     grey floor off the sea.
   - `seaBlue` 1: open water about 7 of 255 levels bluer; added, since the

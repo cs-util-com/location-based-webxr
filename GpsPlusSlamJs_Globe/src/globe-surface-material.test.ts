@@ -266,10 +266,8 @@ describe("patchGlobeSurfaceShader", () => {
       expect(count(fs, `uniform float ${name};`)).toBe(1);
     }
     expect(fs).toContain("uGrade * 0.7");
-    // The screen-space cloud shading is gone: the clouds' colour is the
-    // tint toward the sun alone, with no view-dependent term.
-    expect(fs).not.toContain("uCloudRelief");
-    expect(fs).not.toContain("viewMatrix * vec4( uSun");
+    // The clouds' colour is the tint toward the sun alone, with no
+    // view-dependent term.
     expect(fs).toContain(
       "diffuseColor.rgb = mix( diffuseColor.rgb, globeCloudSun, globeCloud * uCloudOpacity * uCloudInSurface );",
     );

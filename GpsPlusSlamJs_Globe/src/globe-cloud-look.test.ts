@@ -55,6 +55,8 @@ describe("the starting look", () => {
     expect(Object.isFrozen(GLOBE_CLOUD_LOOK)).toBe(true);
   });
 
+  // Why: the lab changes these uniforms live; a shared Vector2 or object
+  // would leak one surface's tuning into another globe on the page.
   it("gives each surface its own uniforms, so one page's tuning stays its own", () => {
     const a = uniforms();
     const b = uniforms();
