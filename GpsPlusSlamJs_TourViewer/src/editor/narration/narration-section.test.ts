@@ -17,7 +17,7 @@ import type { NarrationChange, NarrationFacts } from "../editor-session.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import {
   createNarrationSection,
-  VOICE_REPLACED_CLEARS,
+  voiceReplacedClears,
   type NarrationSection,
   type NarrationSectionDeps,
 } from "./narration-section.js";
@@ -197,14 +197,51 @@ describe("the voice", () => {
       audioId: "voice-old",
       timingText: null,
       synthetic: true,
-      voiceCredit: "Read by Anna Berg",
+      voiceCredit: "Read by the guide",
     };
     section.update({ blockId: "essay", body: BODY, key: "2" });
     await flush();
     await section.takeFiles([file("x", "new.mp3")]);
     await flush();
     expect(said.at(-1)).toContain("new.mp3 (1 B) added");
-    expect(said.at(-1)).toContain(VOICE_REPLACED_CLEARS);
+    expect(said.at(-1)).toContain(
+      '"Spoken by" and "Synthetic voice" were cleared for the new voice; Undo brings them back.',
+    );
+  });
+
+  // Why: the toast names what was taken off; naming a mark that was never
+  // set sends the creator looking for something that was not there.
+  it("names only the credit, or only the synthetic mark, when only that was set", async () => {
+    held = {
+      hasVoice: true,
+      audioId: "voice-old",
+      timingText: null,
+      synthetic: false,
+      voiceCredit: "Read by the guide",
+    };
+    section.update({ blockId: "essay", body: BODY, key: "2" });
+    await flush();
+    await section.takeFiles([file("x", "new.mp3")]);
+    await flush();
+    expect(said.at(-1)).toContain(
+      '"Spoken by" was cleared for the new voice; Undo brings it back.',
+    );
+    expect(said.at(-1)).not.toContain("Synthetic voice");
+    held = {
+      hasVoice: true,
+      audioId: "voice-old",
+      timingText: null,
+      synthetic: true,
+      voiceCredit: "",
+    };
+    section.update({ blockId: "essay", body: BODY, key: "3" });
+    await flush();
+    await section.takeFiles([file("x", "newer.mp3")]);
+    await flush();
+    expect(said.at(-1)).toContain(
+      '"Synthetic voice" was cleared for the new voice; Undo brings it back.',
+    );
+    expect(said.at(-1)).not.toContain("Spoken by");
   });
 
   it("says nothing of a credit when the replaced voice had none", async () => {
@@ -214,7 +251,9 @@ describe("the voice", () => {
     await section.takeFiles([file("x", "new.mp3")]);
     await flush();
     expect(said.at(-1)).toContain("new.mp3 (1 B) added");
-    expect(said.at(-1)).not.toContain(VOICE_REPLACED_CLEARS);
+    expect(said.at(-1)).not.toContain("was cleared");
+    expect(said.at(-1)).not.toContain("were cleared");
+    expect(voiceReplacedClears(false, false)).toBe("");
   });
 
   // Why: a file dropped while another action runs was ignored without a
