@@ -22,7 +22,7 @@ import {
 } from "./globe-surface-material.js";
 
 /** The shell's program key (its shader differs from every tile's). */
-const PROGRAM_KEY = "gps-plus-slam-globe-cloud-shell-v4";
+const PROGRAM_KEY = "gps-plus-slam-globe-cloud-shell-v5";
 
 /**
  * Segments around and from pole to pole: at 256 x 128 a facet's chord sags
@@ -67,11 +67,9 @@ vGeoNormal = normalize( position / uShellRadii );`;
 
 const FRAGMENT_DECLARATIONS = /* glsl */ `
 uniform vec3 uSunEcef;
-uniform vec3 uSunWorld;
 uniform sampler2D uClouds;
 uniform float uCloudOpacity;
 uniform float uCloudLonOffset;
-uniform float uCloudRelief;
 uniform float uGrade;
 uniform float uTwilight;
 uniform float uShellShare;
@@ -86,7 +84,7 @@ ${GLOBE_CLOUD_LOOK_GLSL}`;
 /** In place of the map: the cloud shade, the cloud as alpha, the grade. */
 const FRAGMENT_CLOUD = /* glsl */ `
 ${GLOBE_CLOUD_GLSL}
-diffuseColor = vec4( mix( vec3( 1.0 ), globeCloudShade, uCloudRelief ) * globeCloudSun, globeCloud * uCloudOpacity * uShellShare );
+diffuseColor = vec4( globeCloudSun, globeCloud * uCloudOpacity * uShellShare );
 if ( uShellHole.y > 0.0 ) {
   float shellDistance = length( vViewPosition );
   float shellAcross = sqrt( max( shellDistance * shellDistance - uShellHole.z * uShellHole.z, 0.0 ) );
@@ -143,12 +141,10 @@ export function createGlobeCloudShell(options: {
       uShellShare: shellShare,
       uShellHole: shellHole,
       uSunEcef: uniforms.uSunEcef,
-      uSunWorld: uniforms.uSunWorld,
       uClouds: uniforms.uClouds,
       uCloudCubic: uniforms.uCloudCubic,
       uCloudOpacity: uniforms.uCloudOpacity,
       uCloudLonOffset: uniforms.uCloudLonOffset,
-      uCloudRelief: uniforms.uCloudRelief,
       uCloudSunShade: uniforms.uCloudSunShade,
       uCloudSunKm: uniforms.uCloudSunKm,
       uCloudHaze: uniforms.uCloudHaze,

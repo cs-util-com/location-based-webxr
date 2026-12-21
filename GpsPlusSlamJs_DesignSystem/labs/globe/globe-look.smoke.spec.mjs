@@ -1,8 +1,9 @@
 // @ts-check
 /**
  * The reference image's looks:
- * a blue grade, shaded clouds, a soft blue-grey night with warm lights,
- * navy space and a glow round bright stars, each behind its own switch.
+ * a blue grade, a soft blue-grey night with warm lights, navy space and a
+ * glow round bright stars, each behind its own switch; and the far clouds'
+ * one look, which every page draws.
  *
  * Why this file matters: each look is judged by eye against its own
  * OFF, so each must (a) do nothing at 0, the default (the look before, as
@@ -55,7 +56,7 @@ const loaded = (page, timeout = 90_000) =>
     { timeout },
   );
 
-test("every look but navy space is off by default; the grade and the cloud shading move their pixels", async ({
+test("every look but navy space is off by default, the far clouds at their one look; the grade moves its pixels", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -63,11 +64,11 @@ test("every look but navy space is off by default; the grade and the cloud shadi
   await loaded(page);
   expect(await page.evaluate(() => window.__globeLab.state().look)).toEqual({
     grade: 0,
-    cloudRelief: 0,
-    cloudSunShade: 0,
+    // The far clouds' one look (globe-cloud-look.ts), with no link key.
+    cloudSunShade: 8,
     cloudSunKm: [16, 45],
-    cloudHaze: 0,
-    seaBlue: 0,
+    cloudHaze: 0.12,
+    seaBlue: 1,
     twilight: 0,
     // 0.1 by default.
     space: 0.1,
@@ -80,36 +81,20 @@ test("every look but navy space is off by default; the grade and the cloud shadi
   const graded = await read(page, grid);
   const blueShift =
     mean(graded, 2) - mean(graded, 0) - (mean(off, 2) - mean(off, 0));
-  // 2. The cloud shading: the clouds' pixels change, cloud-free ones stay.
-  await applyHash(page, `${DAY}&cloudRelief=1`);
-  const shaded = await read(page, grid);
-  const withClouds = meanOf(
-    shaded.map((p, i) => Math.abs(luminance(p) - luminance(off[i]))),
-  );
-  await applyHash(page, `${DAY}&cloudOpacity=0`);
-  const bare = await read(page, grid);
-  await applyHash(page, `${DAY}&cloudOpacity=0&cloudRelief=1`);
-  const bareShaded = await read(page, grid);
-  const withoutClouds = meanOf(
-    bareShaded.map((p, i) => Math.abs(luminance(p) - luminance(bare[i]))),
-  );
-  console.log(
-    `looks: grade blue minus red +${verdict(blueShift, 5)}; cloud shading mean |change| ${verdict(withClouds, 1)} with clouds, ${withoutClouds.toFixed(2)} without`,
-  );
+  console.log(`looks: grade blue minus red +${verdict(blueShift, 5)}`);
   expect(blueShift).toBeGreaterThan(5);
-  expect(withClouds).toBeGreaterThan(1);
-  expect(withoutClouds).toBeLessThan(0.5);
   expect(errors).toEqual([]);
 });
 
 /**
- * Why this test matters: the four versions of the far clouds are compared
- * by link, so the link must pick the version and nothing else may move. An
- * unknown value must draw the default picture, pixel for pixel, or a
- * mistyped link would be judged as a version; C must move the clouds and
- * leave the ground without clouds alone; D must also turn the sea bluer.
+ * Why this test matters: the far clouds have one look, drawn with no link
+ * key, so the picture with no key IS the look, and a link from before it
+ * (`cloudLook=...`) must draw that same picture, pixel for pixel. Each of
+ * its terms must still do what it is about when tried by link: the
+ * shading toward the sun moves the clouds and leaves the ground without
+ * clouds alone, and the sea's term turns open water bluer.
  */
-test("cloudLook picks the far clouds' version, and an unknown one is the default", async ({
+test("the far clouds draw their one look with no key, and a stale cloudLook key changes nothing", async ({
   page,
 }) => {
   test.setTimeout(420_000);
@@ -126,30 +111,35 @@ test("cloudLook picks the far clouds' version, and an unknown one is the default
   };
   const change = (a, b) =>
     meanOf(a.map((p, i) => Math.abs(luminance(p) - luminance(b[i]))));
-  const a = await at("&cloudLook=A");
-  expect(await at("&cloudLook=nope")).toEqual(a);
-  const c = change(await at("&cloudLook=C"), a);
-  const d = change(await at("&cloudLook=D"), a);
-  const bare = await at("&cloudOpacity=0&cloudLook=A");
-  const bareC = change(await at("&cloudOpacity=0&cloudLook=C"), bare);
-  const bareD = await at("&cloudOpacity=0&cloudLook=D");
-  const blue =
-    mean(bareD, 2) - mean(bareD, 0) - (mean(bare, 2) - mean(bare, 0));
-  console.log(
-    `looks: far clouds C mean |change| ${verdict(c, 0.5)}, ${bareC.toFixed(2)} without clouds; D ${verdict(d, 0.5)}, sea blue minus red +${verdict(blue, 2)}`,
+  const look = await at("");
+  for (const stale of ["A", "B", "C", "D", "nope"]) {
+    expect(await at(`&cloudLook=${stale}`)).toEqual(look);
+  }
+  const allOff = change(
+    await at("&cloudSunShade=0&cloudHaze=0&seaBlue=0"),
+    look,
   );
-  expect(c).toBeGreaterThan(0.5);
-  expect(bareC).toBeLessThan(0.5);
-  expect(d).toBeGreaterThan(0.5);
+  const shade = change(await at("&cloudSunShade=0"), look);
+  const bare = await at("&cloudOpacity=0");
+  const bareShade = change(await at("&cloudOpacity=0&cloudSunShade=0"), bare);
+  const greySea = await at("&cloudOpacity=0&seaBlue=0");
+  const blue =
+    mean(bare, 2) - mean(bare, 0) - (mean(greySea, 2) - mean(greySea, 0));
+  console.log(
+    `looks: far clouds against all terms off mean |change| ${verdict(allOff, 0.5)}; shading ${verdict(shade, 0.5)}, ${bareShade.toFixed(2)} without clouds; sea blue minus red +${verdict(blue, 2)}`,
+  );
+  expect(allOff).toBeGreaterThan(0.5);
+  expect(shade).toBeGreaterThan(0.5);
+  expect(bareShade).toBeLessThan(0.5);
   expect(blue).toBeGreaterThan(2);
-  // A value of its own wins over the version's.
-  await applyHash(page, `${VIEW}&cloudLook=D&cloudSunShade=3`);
+  // A value of its own wins over the look's, and the rest stay.
+  await applyHash(page, `${VIEW}&cloudSunShade=3`);
   expect(
     await page.evaluate(() => {
       const { cloudSunShade, cloudHaze } = window.__globeLab.state().look;
-      return { cloudSunShade, hazeOn: cloudHaze > 0 };
+      return { cloudSunShade, cloudHaze };
     }),
-  ).toEqual({ cloudSunShade: 3, hazeOn: true });
+  ).toEqual({ cloudSunShade: 3, cloudHaze: 0.12 });
   expect(errors).toEqual([]);
 });
 

@@ -448,12 +448,6 @@ export function createGlobeSurface(
       .transformDirection(tiles.group.matrix);
     cloudFrame.matrix.copy(tiles.group.matrix);
     cloudFrame.matrixWorldNeedsUpdate = true;
-    // The world-space sun for the cloud shading: the ECEF sun through
-    // every group above the tiles, as the light ends up.
-    tiles.group.updateWorldMatrix(true, false);
-    surfaceUniforms.uSunWorld.value
-      .copy(surfaceUniforms.uSunEcef.value)
-      .transformDirection(tiles.group.matrixWorld);
   };
   const setSun = (direction: THREE.Vector3) => {
     const length = direction.length();
