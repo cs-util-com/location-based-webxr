@@ -41,6 +41,9 @@ photo is decoded from.
     leaves the list when it shows (a retry that draws it too: whether a
     render failed is kept per render), when it is gone, and with the
     previews. `creator-setup.ts` says it in the object list's note.
+  - `notShownNow()` (on `CreatorPreviews`) - the same list as it stands
+    now: what a report that waited for a held Undo words its note from,
+    so an item gone in the meantime is not named.
 - `notShownNote(missing)` - that note, bounded for the AR view: the
   newest failure named with its cause, the rest counted
   ("\"Gate\" is not shown in AR: <why>." for one; "\"Tower\" and 2 more
@@ -163,7 +166,8 @@ photo is decoded from.
   a drawing that throws each reach `notShown` with their reason; a
   drawing that keeps throwing is said once over two syncs, and once
   though its place changes between them; one whose retry draws it leaves
-  the list; two failed photos are both listed; a shown item, a render of
+  the list; two failed photos are both listed; `notShownNow` lists the
+  item and forgets it once it is gone; a shown item, a render of
   an ended visit and a drawing that threw after the visit ended say
   nothing; `notShownNote` for one item and for two and three (the newest
   named, the rest counted). Composed: `authoring-settle.test.ts` "an item

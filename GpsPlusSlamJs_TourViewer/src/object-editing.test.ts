@@ -151,7 +151,8 @@ describe("wireObjectEditing delete", () => {
  * that hold ends.
  */
 describe("wireObjectEditing report", () => {
-  it("keeps a held Undo, and says the report once the hold ends", async () => {
+  /** One long text on the page, the list's renders, and the holds armed. */
+  function reportHarness() {
     const ctx = createTourViewerSession();
     const text: TourObject = {
       id: "door",
@@ -192,19 +193,48 @@ describe("wireObjectEditing report", () => {
       syncPreviews: () => undefined,
       renderAuthorReadout: () => undefined,
     });
-    handlers!.remove("door");
+    return {
+      editing,
+      models,
+      handlers: (): ObjectListHandlers => handlers!,
+      /** The one hold not cancelled; ends it. */
+      fireLive: (): void => {
+        const live = holds.filter((h) => !h.cancelled);
+        expect(live).toHaveLength(1);
+        live[0]!.fn();
+      },
+    };
+  }
+
+  it("keeps a held Undo, and says the report once the hold ends", async () => {
+    const h = reportHarness();
+    h.handlers().remove("door");
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
-    const deleted = models.at(-1)!;
+    const deleted = h.models.at(-1)!;
     expect(deleted.note).toMatch(/^Deleted the long text/);
     expect(deleted.undo).toBe(true);
-    editing.report('"Gate" is not shown in AR: it could not be drawn.');
-    expect(models.at(-1)).toEqual(deleted);
-    const live = holds.filter((h) => !h.cancelled);
-    expect(live).toHaveLength(1);
-    live[0]!.fn();
-    expect(models.at(-1)).toEqual({
+    h.editing.report(() => '"Gate" is not shown in AR: it could not be drawn.');
+    expect(h.models.at(-1)).toEqual(deleted);
+    h.fireLive();
+    expect(h.models.at(-1)).toEqual({
       note: '"Gate" is not shown in AR: it could not be drawn.',
       undo: false,
     });
+  });
+
+  // Why this test matters: a report waits through later outcomes too (an
+  // Undo said within the hold); worded when it arrived, it would name an
+  // item the Undo took away.
+  it("words a waiting report when it is said, and says nothing once nothing is missing", async () => {
+    const h = reportHarness();
+    h.handlers().remove("door");
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    let now = '"Gate" is not shown in AR: it could not be drawn.';
+    h.editing.report(() => now);
+    h.editing.announce("Undid placing the pin.");
+    now = "";
+    h.fireLive();
+    expect(h.models.at(-1)!.note).toBe("Undid placing the pin.");
+    expect(h.models.some((m) => m.note.includes("Gate"))).toBe(false);
   });
 });

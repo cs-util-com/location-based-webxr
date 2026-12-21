@@ -736,6 +736,26 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     expect(h.notShown).toHaveLength(1);
   });
 
+  // Why this test matters: a report that waits for a held Undo is worded
+  // when it is said, from this list; an item the Undo took away must be
+  // off it by then, or the note names an item that is gone.
+  it("lists the items missing now, and forgets one that is gone", async () => {
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    expect(h.previews.notShownNow().map((m) => m.why)).toEqual([
+      "it could not be drawn",
+    ]);
+    objects.splice(0);
+    h.previews.sync();
+    expect(h.previews.notShownNow()).toEqual([]);
+  });
+
   // The visit's generation guard: a throwing drawing that settles after
   // the visit ended says nothing.
   it("says nothing for a drawing that threw after the visit ended", async () => {

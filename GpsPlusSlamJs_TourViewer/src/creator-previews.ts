@@ -128,6 +128,9 @@ export interface CreatorPreviews {
   tick(nowMs: number): void;
   /** A tour closed: its previews and kept photo bytes go. */
   reset(): void;
+  /** The items missing from the AR scene now, in the order they failed:
+   *  what a report that waited words its note from. */
+  notShownNow(): readonly NotShown[];
 }
 
 export function wireCreatorPreviews(deps: {
@@ -657,6 +660,7 @@ export function wireCreatorPreviews(deps: {
       anchors.clear();
     },
     inVisit: () => earlierFrame !== null,
+    notShownNow: () => [...missing.values()],
     placeEarlier,
     keepFinishedPhoto: (id, blob) => {
       finishedPhotoBlobs.set(id, blob);
