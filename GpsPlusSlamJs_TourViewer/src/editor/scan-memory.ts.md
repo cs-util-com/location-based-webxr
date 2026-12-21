@@ -38,7 +38,8 @@ it as the first add did.
   - A handle without `requestPermission` is read as it is. Never rejects.
 - `createScanOfferSlot(): ScanOfferSlot` - the one standing offer:
   `hold(offer)` makes it the standing one (removing one held before),
-  `withdraw()` removes it (once). The page withdraws it on every scan
+  `withdraw()` removes it (once), `holds(offer)` says whether it is still
+  the standing one. The page withdraws it on every scan
   added for the tour, so "again" never shows an older scan than the last
   one added. The offer is a DOM toast, transient UI, so it lives here and
   not in the store.
@@ -52,6 +53,10 @@ it as the first add did.
     "The scan <name> was not shown again: another scan is being added. Wait
     until it is done.", `keepOffer` true; nothing read or added and the
     button never goes busy (the older scan could land after the newer one).
+  - `deps.current()` false once the scan is read again (the offer was
+    withdrawn meanwhile: a newer scan was added while the read waited, on
+    the browser's prompt for one): `done`, nothing added or said, so the
+    older scan never replaces the newer one.
   - `done` - added, or `add` gave null (the tour changed meanwhile; the
     offer went with the old tour's toasts).
   - `failed` with `line` and `keepOffer`:
@@ -98,8 +103,10 @@ if (kept !== null) {
   on fake handles (permission before the read, denied, gone, failed), and
   `runShowScanAgain` (busy state seen by its deps on success and on every
   failure path, back to idle on every end, the lines, forget only when
-  gone, a click while another add runs refused without a read), and
-  `createScanOfferSlot` (withdrawn once, replaced by a second offer).
+  gone, a click while another add runs refused without a read, a click
+  whose offer was withdrawn while it read adds nothing), and
+  `createScanOfferSlot` (withdrawn once, replaced by a second offer,
+  `holds` after each).
 - `scan-memory.test.ts`, `indexedDbHandleStore` - the adapter on a small
   hand-written IndexedDB stand-in: its database and one-time upgrade, one
   open for many calls, a failed open tried again, a blocked open and a

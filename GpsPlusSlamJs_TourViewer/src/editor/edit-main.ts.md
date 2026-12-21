@@ -87,7 +87,11 @@ browser, offered back by the next open (`editor-draft.ts`).
     offer itself) withdraws it, since it then names an older scan than the
     last one shown; and a click while an add is still running
     (`debugAdd.busy()`, passed as `busy`) reads nothing and says to wait,
-    the offer kept, because the older scan could land after the newer one.
+    the offer kept, because the older scan could land after the newer one;
+    a click already reading when a newer scan is added adds nothing
+    (`current`: `scanOffer.holds(offer)`). `editor.spec.js` "remembers a
+    scan picked in the picker" pins the withdraw and that the scan
+    remembered is then the newer one.
     The store is IndexedDB (`scanStore`), except in the dev server an
     e2e may set `window.__tourEditorScanStore` (an init script, a
     `HandleStore`): a real handle read back from IndexedDB crashes the

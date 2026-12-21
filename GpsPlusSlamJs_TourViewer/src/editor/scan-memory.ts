@@ -157,6 +157,9 @@ export interface ShowScanAgainDeps {
   /** Another scan is being added now: a click then reads nothing (the
    *  older scan could land after the newer one). Absent: never. */
   readonly busy?: () => boolean;
+  /** The clicked offer still stands (no scan was added since): checked
+   *  once the scan is read again, before it is added. Absent: always. */
+  readonly current?: () => boolean;
 }
 
 /** How "Show the scan again" ended: done (shown, or the tour changed),
@@ -201,6 +204,9 @@ async function showScanAgain(
         keepOffer: true,
       };
     case "file": {
+      // A newer scan was added while this one was read (the read can wait
+      // on the browser's prompt): adding it now would replace the newer.
+      if (deps.current?.() === false) return { kind: "done" };
       const added = await deps.add(reopened.file);
       return added?.kind === "refused"
         ? { kind: "failed", line: notAddedLine(added.reason), keepOffer: true }
@@ -259,6 +265,9 @@ export interface ScanOfferSlot {
   /** The standing offer goes (a scan was added for the tour, so the
    *  offer names an older scan than the last one shown). */
   withdraw(): void;
+  /** Whether `offer` is still the standing one (not withdrawn, not
+   *  replaced): a click on it may still add its scan. */
+  holds(offer: RemovableOffer): boolean;
 }
 
 /**
@@ -277,6 +286,9 @@ export function createScanOfferSlot(): ScanOfferSlot {
     withdraw() {
       held?.remove();
       held = null;
+    },
+    holds(offer) {
+      return held === offer;
     },
   };
 }

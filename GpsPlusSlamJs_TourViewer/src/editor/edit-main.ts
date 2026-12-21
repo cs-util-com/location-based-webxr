@@ -3393,6 +3393,7 @@ async function offerRememberedScan(mine: EditorSession): Promise<void> {
             void scanMemory.forget(tourId);
           },
           busy: () => debugAdd.busy(),
+          current: () => scanOffer.holds(offer),
         }).then((result) => {
           if (result.kind === "done" || !result.keepOffer) offer.remove();
           if (result.kind === "failed") {

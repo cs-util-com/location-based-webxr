@@ -354,6 +354,26 @@ describe("runShowScanAgain", () => {
     });
   });
 
+  // Why this test matters: withdrawing the offer removes its toast but not
+  // a click already in flight; that click, waiting on the browser's read
+  // prompt while a newer scan was added, would then replace the newer scan
+  // with the older one. It must end, saying nothing, without adding.
+  it("adds nothing when a newer scan was added while the clicked one was read", async () => {
+    let standing = true;
+    const add = vi.fn(() => Promise.resolve({ kind: "added" as const }));
+    const result = await runShowScanAgain(button(), "walk-scan.zip", {
+      reopen: () => {
+        standing = false;
+        return reopenScan(fakeHandle().handle);
+      },
+      add,
+      forget: () => undefined,
+      current: () => standing,
+    });
+    expect(result).toEqual({ kind: "done" });
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it("is done, saying nothing, when the tour changed meanwhile", async () => {
     // The add's null: another tour opened; the offer went with the old one.
     const result = await runShowScanAgain(button(), "walk-scan.zip", {
@@ -379,8 +399,10 @@ describe("createScanOfferSlot", () => {
     const slot = createScanOfferSlot();
     const held = offer();
     slot.hold(held);
+    expect(slot.holds(held)).toBe(true);
     slot.withdraw();
     expect(held.remove).toHaveBeenCalledTimes(1);
+    expect(slot.holds(held)).toBe(false);
     slot.withdraw();
     expect(held.remove).toHaveBeenCalledTimes(1);
   });
@@ -391,6 +413,8 @@ describe("createScanOfferSlot", () => {
     const second = offer();
     slot.hold(first);
     slot.hold(second);
+    expect(slot.holds(first)).toBe(false);
+    expect(slot.holds(second)).toBe(true);
     expect(first.remove).toHaveBeenCalledTimes(1);
     expect(second.remove).not.toHaveBeenCalled();
     slot.withdraw();
