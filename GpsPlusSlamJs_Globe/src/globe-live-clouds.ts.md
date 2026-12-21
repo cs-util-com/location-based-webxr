@@ -36,7 +36,12 @@
     four neighbours (`nearMax`, the brightest) is at or over `noDataGrey`.
   - `LIVE_CLOUDS_GLSL` - the GLSL twins of the three, built from the same
     numbers (grey levels 0-1 there).
-  - `fetchLiveClouds(io?)` - fetches and decodes the picture off the main
+  - `fetchLiveClouds(io?)` - fetches the picture with no Referer
+    (`referrerPolicy: "no-referrer"`: the map demo's address holds the
+    place and the camera, and the privacy page says the service receives
+    no position, whatever the page's own policy), hands the decoder the
+    file with its declared `content-type` (also when the body was read as
+    it streamed), and decodes it off the main
     thread (`createImageBitmap` with no colour conversion and no
     premultiplying, and no `imageOrientation`: browsers that ignore the
     options would hand the picture back unturned, so the compose pass turns
@@ -121,6 +126,21 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
     key depends on one; three only logs a failed link, and only while
     shader errors are checked). Its material lives as long as the builder,
     so neither the first compose nor a recompose compiles.
+  - The wait for that compile is the module's own (`compileWatchingContext`),
+    not three's `compileAsync`: `renderer.compile`, then each material's
+    program asked every 10 ms whether it is ready, as three 0.185.1 does,
+    but the wait stops and rejects once the canvas fired
+    `webglcontextlost` since the compile began, or when a material has no
+    program. three's own poll reads
+    `properties.get(material).currentProgram.isReady()` unguarded: a lost
+    and restored context replaces three's properties table (its
+    `initGLContext`), so that poll would throw a `TypeError` in a timer,
+    outside any catch, and its promise would never settle; while the
+    context stays lost no program reports ready, so it would poll for good.
+    The rejection reaches `compileAndCheckPrograms` as a failed compile,
+    which `createLiveClouds` ignores, since the loss already counted
+    (`contexts`): after the restore the strips go up again and the program
+    is compiled again in the new context.
   - Once per page load, no polling: a failed fetch keeps the fixed map for
     the session. A lost WebGL context shows the fixed map until it is
     restored; the strips are kept, so they go up and are composed again
@@ -130,16 +150,17 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
     target). A compose program that fails to link counts as a throw. A cut
     that fails frees the strips already cut and the picture; any failure
     frees the cut strips at once (the fixed map stays for the session).
-  - The compose pass (its material and triangle) is freed only after
-    three's compile of it and the check after it have ended: three polls
-    the material's program every 10 ms until it is ready, and a material
-    freed under that poll has no program, so three would throw in a timer,
-    outside any catch (a globe disposed during the compile: leaving the
-    world view, starting AR). With a lost context the poll never ends (a
-    lost context reports no program as ready), so the pass is never freed
-    then; three's poll holds it anyway. The probe target is freed when the
-    check resolves (at the latest after its 15 s timeout); the poll does not
-    read it.
+  - The compose pass (its material and triangle) is freed only after the
+    compile of it and the check after it have ended: the wait asks the
+    material's program every 10 ms until it is ready, and a material freed
+    under it has no program (a globe disposed during the compile: leaving
+    the world view, starting AR). A lost context ends the wait, so a globe
+    disposed while the context is lost frees the pass then, at the next
+    10 ms step (three's own poll would never have ended while the context
+    stayed lost, and after a restore would have thrown once and never
+    settled, so the pass was kept for the page's life). The probe target
+    is freed when the check resolves (at the latest after its 15 s
+    timeout); the wait does not read it.
   - The memory held once the live map is in, at 4096 (from the code's
     sizes; a phone not measured): the cut strips as ImageBitmaps, 4096 x
     2048 RGBA, about 32 MiB (kept for a lost context); the 8 strip textures,
@@ -161,7 +182,9 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
   hemispheres, the composed cover with and without no-data, the GLSL twins'
   exact lines, the fetch's fallback on a network error, a refusal, a failed
   decode and a timeout with one warning each, the abort and the cleared
-  timer, the decode options with no orientation, the byte budget (declared,
+  timer, no referrer sent, the declared type handed to the decoder (a
+  streamed body and a whole one), the decode options with no orientation,
+  the byte budget (declared,
   and an undeclared body stopped and aborted as it streams past it) and the
   wrong picture size, a width asked for and the half-size
   picture with data saver, one request per page for two globes, the staged
@@ -175,7 +198,12 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
   made once, the compile ahead with a target and errors checked, the
   picture's rows turned, the four neighbour reads and the band's latitude
   in the compose shader, the compose pass freed only after a compile still
-  running at dispose has ended (three's poll on a fake renderer), the
+  running at dispose has ended, a context lost and restored during the
+  compile (swept over the loss at 0, 10 and 25 ms and the restore 0 and
+  15 ms later) with no throw and the map in after, and the pass freed when
+  disposed while the context is lost (on a fake renderer with three
+  0.185.1's compile, its own poll copied and a properties table a restore
+  replaces), the
   program kept for a recompose, the renderer's state put back, the texel
   size, the composed width and its device cap, and its work freed when the
   program does not link, the compose throws or the upload throws);

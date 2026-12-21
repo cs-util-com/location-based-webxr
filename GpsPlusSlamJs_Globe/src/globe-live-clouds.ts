@@ -176,11 +176,13 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 async function readCapped(response: Response, abort: () => void) {
   const reader = response.body?.getReader();
   if (!reader) return response.blob();
+  // The declared type, as `response.blob()` keeps it.
+  const type = response.headers.get("content-type") ?? "";
   const parts: Uint8Array[] = [];
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return new Blob(parts as BlobPart[]);
+    if (done) return new Blob(parts as BlobPart[], { type });
     size += value.byteLength;
     if (size > LIVE_CLOUDS.maxBytes) {
       abort();
@@ -200,8 +202,11 @@ async function fetchFile(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    // No Referer: a page's address (the map demo's holds the place and
+    // the camera) never reaches the service, whatever the page's policy.
     const response = await doFetch(liveCloudsUrl(width), {
       signal: controller.signal,
+      referrerPolicy: "no-referrer",
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const declared = Number(response.headers.get("content-length"));
@@ -412,13 +417,63 @@ async function sliceOffThread(picture: ImageBitmap): Promise<ImageBitmap[]> {
 }
 
 /**
+ * three's `compileAsync` (0.185.1), with the context watched: the compile,
+ * then each material's program asked every 10 ms whether it is ready,
+ * which stops, and rejects, once the context was lost since the compile
+ * began, or when a program is gone. three's own poll reads
+ * `properties.get(material).currentProgram.isReady()` unguarded: a lost
+ * and restored context replaces that table, so it throws in a timer
+ * (outside any catch), and while the context stays lost it never settles.
+ */
+function compileWatchingContext(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Object3D,
+  camera: THREE.Camera,
+): Promise<THREE.Object3D> {
+  const materials = renderer.compile(scene, camera);
+  const canvas: unknown = renderer.domElement;
+  const events = canvas instanceof EventTarget ? canvas : null;
+  let lost = false;
+  const onLost = () => {
+    lost = true;
+  };
+  events?.addEventListener("webglcontextlost", onLost);
+  const run = new Promise<THREE.Object3D>((resolve, reject) => {
+    const check = () => {
+      if (lost) {
+        reject(new Error("the WebGL context was lost"));
+        return;
+      }
+      for (const material of materials) {
+        const state = renderer.properties.get(material) as {
+          currentProgram?: { isReady(): boolean };
+        };
+        const program = state.currentProgram;
+        if (!program) {
+          reject(new Error("the compose program is gone"));
+          return;
+        }
+        if (program.isReady()) materials.delete(material);
+      }
+      if (materials.size === 0) resolve(scene);
+      else setTimeout(check, 10);
+    };
+    check();
+  });
+  return run.finally(() => {
+    events?.removeEventListener("webglcontextlost", onLost);
+  });
+}
+
+/**
  * The real builder. Each strip goes up as an RGBA texture (an ImageBitmap
  * is never flipped by WebGL; the compose pass reads its rows from the
  * north). The compose pass (one material, one triangle) lives as long as
  * the builder: its program is compiled ahead, with shader errors checked
  * (`compileAndCheckPrograms`; three only logs a failed link, and only
  * while they are checked) and a render target bound (the program's key
- * depends on one), so no compose frame compiles. Each compose renders into
+ * depends on one), so no compose frame compiles; the wait for it stops at
+ * a lost context (`compileWatchingContext`). Each compose renders into
  * a one-channel target of `composeWidth` (capped by the device) that wraps
  * in longitude, with mipmaps (the readers' filters sample its levels), as
  * the fixed full map does: one band per strip (viewport and scissor), the
@@ -450,9 +505,10 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
   scene.add(mesh);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   /**
-   * three's own compile of the pass and the check after it, settled either
-   * way: until then three polls the material's program every 10 ms, so the
-   * material is freed only after it (see `dispose`).
+   * The compile of the pass and the check after it, settled either way:
+   * until then the material's program is asked every 10 ms whether it is
+   * ready, so the material is freed only after it (see `dispose`). A lost
+   * context settles it.
    */
   let compiling: Promise<void> | null = null;
   return {
@@ -487,7 +543,7 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
           debug: renderer.debug,
           properties: renderer.properties,
           compileAsync: (s, c) => {
-            const run = renderer.compileAsync(s, c);
+            const run = compileWatchingContext(renderer, s, c);
             compiling = run.then(
               () => undefined,
               () => undefined,
@@ -560,9 +616,8 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
         geometry.dispose();
         material.dispose();
       };
-      // Freed under three's running poll, the material's program would be
-      // gone and three would throw in a timer. A compile that never ends
-      // (a lost context) keeps them: three's poll holds them anyway.
+      // Freed under the running poll, the material's program would be
+      // gone; freed after it, with a lost context too (that ends the poll).
       if (compiling) void compiling.then(free);
       else free();
     },

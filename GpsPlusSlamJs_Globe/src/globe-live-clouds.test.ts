@@ -244,6 +244,48 @@ describe("fetchLiveClouds", () => {
     expect(decode).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  // Why: the map demo's address holds the place and the camera, and the
+  // privacy page says the satellite service receives no position; with
+  // the browser's default policy (or a page that sets a looser one) the
+  // Referer would carry that address to the service.
+  it("sends no referrer", async () => {
+    const fetchFn = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
+      Promise.resolve(new Response(new Blob(["jpeg"]))),
+    );
+    await fetchLiveClouds({
+      fetch: fetchFn,
+      decode: () => Promise.resolve(picture()),
+      warn: vi.fn(),
+    });
+    expect(fetchFn.mock.calls[0]?.[1]?.referrerPolicy).toBe("no-referrer");
+  });
+
+  // Why: the body is read as it streams and put back together; the
+  // decoder is handed the file with the type the service declared (an
+  // untyped blob leaves the decoder to sniff the bytes), whether or not
+  // the body streams.
+  it("hands the decoder the file with its declared type", async () => {
+    const types: string[] = [];
+    const decode = (blob: Blob) => {
+      types.push(blob.type);
+      return Promise.resolve(picture());
+    };
+    const headers = { "content-type": "image/jpeg" };
+    for (const body of [new Blob(["jpeg"]), null]) {
+      await fetchLiveClouds({
+        fetch: () => Promise.resolve(new Response(body, { headers })),
+        decode,
+        warn: vi.fn(),
+      });
+    }
+    await fetchLiveClouds({
+      fetch: () => Promise.resolve(new Response(new Blob(["jpeg"]))),
+      decode,
+      warn: vi.fn(),
+    });
+    expect(types).toEqual(["image/jpeg", "image/jpeg", ""]);
+  });
 });
 
 describe("fetchLiveClouds, at a width", () => {
@@ -845,10 +887,10 @@ describe("createLiveClouds", () => {
 
 /**
  * A renderer with what the real builder touches. Its render target is
- * state (`getRenderTarget` gives what was set); `compileAsync` notes the
+ * state (`getRenderTarget` gives what was set); `compile` notes the
  * target and whether shader errors were checked, and a program's
  * diagnostics exist only when they were (as in three); `runnable` says how
- * the program linked.
+ * the program linked, and the program is ready at once.
  */
 function gpuRenderer({
   runnable = true,
@@ -880,6 +922,7 @@ function gpuRenderer({
         : undefined;
     },
     getUniforms: () => ({}),
+    isReady: () => true,
   };
   const r = {
     domElement: canvas,
@@ -894,9 +937,9 @@ function gpuRenderer({
       target = t;
     }),
     initTexture: vi.fn(),
-    compileAsync: vi.fn((scene: THREE.Scene) => {
+    compile: vi.fn((scene: THREE.Scene) => {
       compiles.push({ target, checked: r.debug.checkShaderErrors, scene });
-      return Promise.resolve(scene);
+      return new Set([materialOf(scene)]);
     }),
     render: vi.fn((scene: THREE.Scene) => {
       scenes.push(scene);
@@ -923,6 +966,86 @@ function gpuRenderer({
     compiles,
     rendersTo,
     bands,
+  };
+}
+
+/**
+ * `gpuRenderer` with three 0.185.1's compile path as it is: `compile`
+ * gives each material a program in a properties table and returns the
+ * materials; `compileAsync` is three's own poll, copied (every 10 ms it
+ * reads `properties.get(material).currentProgram.isReady()`, unguarded).
+ * `lose()` fires `webglcontextlost`; `restore()` replaces the table, as
+ * three's `initGLContext` does, and fires `webglcontextrestored`. A
+ * material's entry goes when it is disposed, and asking for a missing one
+ * gives an empty entry, as in three. `ready` says whether the programs
+ * have finished compiling.
+ */
+function threeLikeRenderer() {
+  const canvas = new EventTarget();
+  const gpu = gpuRenderer({ canvas });
+  const control = { ready: false };
+  let table = new Map<unknown, { currentProgram?: unknown }>();
+  const properties = {
+    get(m: unknown) {
+      let entry = table.get(m);
+      if (!entry) {
+        entry = {};
+        table.set(m, entry);
+      }
+      return entry;
+    },
+  };
+  const compile = vi.fn((scene: THREE.Object3D) => {
+    gpu.compiles.push({
+      target: gpu.raw.getRenderTarget(),
+      checked: gpu.raw.debug.checkShaderErrors,
+      scene: scene as THREE.Scene,
+    });
+    const materials = new Set<THREE.Material>();
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!m) return;
+      materials.add(m);
+      properties.get(m).currentProgram = {
+        name: "compose",
+        diagnostics: { runnable: true, programLog: "" },
+        getUniforms: () => ({}),
+        isReady: () => control.ready,
+      };
+      m.addEventListener("dispose", () => table.delete(m));
+    });
+    return materials;
+  });
+  const compileAsync = vi.fn((scene: THREE.Object3D) => {
+    const materials = compile(scene);
+    return new Promise<THREE.Object3D>((resolve) => {
+      function checkMaterialsReady() {
+        materials.forEach((material) => {
+          const program = properties.get(material).currentProgram as {
+            isReady(): boolean;
+          };
+          if (program.isReady()) materials.delete(material);
+        });
+        if (materials.size === 0) {
+          resolve(scene);
+          return;
+        }
+        setTimeout(checkMaterialsReady, 10);
+      }
+      checkMaterialsReady();
+    });
+  });
+  Object.assign(gpu.raw, { properties, compile, compileAsync });
+  return {
+    ...gpu,
+    control,
+    /** The entries three holds (a freed material has none). */
+    entries: () => table.size,
+    lose: () => canvas.dispatchEvent(new Event("webglcontextlost")),
+    restore: () => {
+      table = new Map();
+      canvas.dispatchEvent(new Event("webglcontextrestored"));
+    },
   };
 }
 
@@ -1115,11 +1238,11 @@ describe("the GPU builder", () => {
     live.dispose();
   });
 
-  // Why: three's compileAsync polls the material's program every 10 ms
-  // until it is ready; a globe disposed during the compile (leaving the
-  // world view, starting AR) must not free the material under that poll,
-  // or three reads a program that is gone and throws in a timer, outside
-  // any catch. The pass is freed once the compile has ended.
+  // Why: the compile asks the material's program every 10 ms whether it
+  // is ready; a globe disposed during the compile (leaving the world view,
+  // starting AR) must not free the material under that poll, or the poll
+  // reads a program that is gone. The pass is freed once the compile has
+  // ended.
   it("frees the compose pass only after a running compile ends", async () => {
     vi.useFakeTimers();
     try {
@@ -1127,57 +1250,97 @@ describe("the GPU builder", () => {
         fetchPicture: () => Promise.resolve(picture()),
       });
       await settle();
-      const gpu = gpuRenderer();
-      // three's properties and poll: a disposed material's entry is gone,
-      // and asking for it again gives an empty one.
-      const state = new Map<unknown, { currentProgram?: unknown }>();
-      const props = (m: unknown) => {
-        let entry = state.get(m);
-        if (!entry) {
-          entry = {};
-          state.set(m, entry);
-        }
-        return entry;
-      };
-      let ready = false;
-      Object.assign(gpu.raw, { properties: { get: props } });
-      gpu.raw.compileAsync = vi.fn((scene: THREE.Scene) => {
-        const waiting = new Set<THREE.Material>();
-        scene.traverse((o) => {
-          const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-          if (!m) return;
-          waiting.add(m);
-          props(m).currentProgram = {
-            name: "compose",
-            getUniforms: () => ({}),
-            isReady: () => ready,
-          };
-          m.addEventListener("dispose", () => state.delete(m));
-        });
-        return new Promise<THREE.Scene>((resolve) => {
-          const check = () => {
-            for (const m of waiting) {
-              const program = props(m).currentProgram as {
-                isReady(): boolean;
-              };
-              if (program.isReady()) waiting.delete(m);
-            }
-            if (waiting.size === 0) resolve(scene);
-            else setTimeout(check, 10);
-          };
-          setTimeout(check, 10);
-        });
-      });
+      const gpu = threeLikeRenderer();
       live.update(gpu.renderer, named("preview"), true);
-      expect(gpu.raw.compileAsync).toHaveBeenCalledTimes(1);
+      expect(gpu.compiles).toHaveLength(1);
       live.dispose();
       vi.advanceTimersByTime(50);
       await settle();
-      expect(state.size).toBe(1);
-      ready = true;
+      expect(gpu.entries()).toBe(1);
+      gpu.control.ready = true;
       vi.advanceTimersByTime(20);
       await settle();
-      expect(state.size).toBe(0);
+      expect(gpu.entries()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why: a WebGL context lost and restored while the compose program
+  // compiles (a phone's GPU reset, a tab in the background) replaces
+  // three's properties table; three's own poll then reads an empty entry
+  // and throws a TypeError in a timer, outside any catch, into the page's
+  // error reports. The compile must stop at the loss without a throw, and
+  // the live map must still go in after the restore (compiled again in the
+  // new context).
+  it("survives a context lost and restored during the compile, and goes in after", async () => {
+    vi.useFakeTimers();
+    try {
+      // The loss at the compile's start, on a poll's tick and between
+      // two; the restore at once or after a poll's tick.
+      const sweep = [0, 10, 25].flatMap((lostAtMs) =>
+        [0, 15].map((restoredAfterMs) => ({ lostAtMs, restoredAfterMs })),
+      );
+      for (const { lostAtMs, restoredAfterMs } of sweep) {
+        const at = `lost at ${lostAtMs} ms, restored ${restoredAfterMs} ms later`;
+        const live = createLiveClouds({
+          fetchPicture: () => Promise.resolve(picture()),
+        });
+        await settle();
+        const gpu = threeLikeRenderer();
+        const fixed = named("preview");
+        live.update(gpu.renderer, fixed, true);
+        expect(gpu.compiles, at).toHaveLength(1);
+        vi.advanceTimersByTime(lostAtMs);
+        gpu.lose();
+        vi.advanceTimersByTime(restoredAfterMs);
+        gpu.restore();
+        vi.advanceTimersByTime(50);
+        await settle();
+        expect(live.state().error, at).toBeNull();
+        gpu.control.ready = true;
+        for (let i = 0; i < LIVE_CLOUDS.strips + 2; i++) {
+          live.update(gpu.renderer, fixed, true);
+          vi.advanceTimersByTime(20);
+          await settle();
+          if (live.state().status === "in") break;
+        }
+        expect(live.state(), at).toMatchObject({ status: "in", error: null });
+        expect(gpu.compiles, at).toHaveLength(2);
+        live.dispose();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why: three's poll never settles while the context stays lost (a lost
+  // context reports no program as ready), and the compose pass is freed
+  // only after its compile settles; a globe disposed then (leaving the
+  // world view, starting AR) must still free the pass's geometry and
+  // material, not hold them for the page's life.
+  it("frees the compose pass when disposed while the context is lost", async () => {
+    vi.useFakeTimers();
+    try {
+      const live = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+      });
+      await settle();
+      const gpu = threeLikeRenderer();
+      live.update(gpu.renderer, named("preview"), true);
+      const mesh = gpu.compiles[0]?.scene.children[0] as THREE.Mesh;
+      const geometryFreed = vi.fn();
+      mesh.geometry.addEventListener("dispose", geometryFreed);
+      vi.advanceTimersByTime(30);
+      gpu.lose();
+      live.dispose();
+      vi.advanceTimersByTime(50);
+      await settle();
+      expect(gpu.entries()).toBe(0);
+      expect(geometryFreed).toHaveBeenCalledTimes(1);
+      // Nothing polls on: no timer is left but the check's own timeout,
+      // which is cleared once the compile settled.
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
