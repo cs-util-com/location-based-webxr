@@ -50,6 +50,7 @@ const HOURLY_FIELDS = [
 
 /** How far the picked hour may lie from the scene's time, ms: half an hour. */
 const HALF_HOUR_MS = 30 * 60 * 1000;
+const HOUR_MS = 2 * HALF_HOUR_MS;
 
 /** A place in degrees. */
 export interface WeatherPlace {
@@ -188,7 +189,10 @@ export function parseForecast(body: unknown): Forecast {
 
 /**
  * The forecast's hour nearest `atMs`, or undefined when none lies within
- * half an hour of it (the scene's time is outside the window).
+ * half an hour of it (the scene's time is outside the window). Its
+ * radiation is the one of the hour that covers `atMs` (the first stamp at
+ * or after it, since each stamp's radiation is the mean of the hour before
+ * it), and left out when no stamp covers it.
  */
 export function hourAt(
   forecast: Forecast,
@@ -203,5 +207,12 @@ export function hourAt(
       bestGap = gap;
     }
   }
-  return bestGap <= HALF_HOUR_MS ? best : undefined;
+  if (best === undefined || bestGap > HALF_HOUR_MS) return undefined;
+  const covering = forecast.hours.find(
+    (hour) => hour.atMs >= atMs && hour.atMs - atMs < HOUR_MS,
+  );
+  const { radiation: _nearest, ...rest } = best;
+  return covering?.radiation === undefined
+    ? rest
+    : { ...rest, radiation: covering.radiation };
 }

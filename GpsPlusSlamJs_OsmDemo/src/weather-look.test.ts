@@ -118,6 +118,25 @@ describe("directSunShare", () => {
     expect(directSunShare(WEATHER_LIGHT.clearDiffuseShare, 30 * DEG)).toBe(1);
   });
 
+  // Why this test matters: the service's direct light is measured on a
+  // flat surface, so it shrinks with the sun's height even under a clear
+  // sky; read against a fixed clear share, a clear evening would come out
+  // dimmed and with faint cloud shadows. Clear-sky values near sunset:
+  // about 70 direct and 40 diffuse at 10 degrees, 25 and 25 at 5 degrees.
+  it("keeps a clear low sun whole", () => {
+    expect(directSunShare(40 / 110, 10 * DEG)).toBe(1);
+    expect(directSunShare(0.5, 5 * DEG)).toBe(1);
+  });
+
+  // Why this test matters: a grey evening is still grey; the low sun must
+  // not switch the softening off when there is no direct light at all.
+  it("still softens an overcast low sun", () => {
+    expect(directSunShare(1, 5 * DEG)).toBe(0);
+    const broken = directSunShare(0.8, 10 * DEG);
+    expect(broken).toBeGreaterThan(0);
+    expect(broken).toBeLessThan(1);
+  });
+
   // Why this test matters: under a closed deck there is no direct sun.
   it("takes the direct sun away under a closed deck", () => {
     expect(directSunShare(1, 30 * DEG)).toBe(0);

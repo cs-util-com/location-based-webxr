@@ -21,6 +21,16 @@ export const WEATHER_LIGHT = Object.freeze({
    */
   clearDiffuseShare: 0.2,
   /**
+   * A clear sky's diffuse light over its direct light on a surface facing
+   * the sun (about 60 over 700 W/m² on a clear winter noon, 40 over 400
+   * near sunset; the larger, so a clear evening stays whole). The
+   * service's direct light is on a flat surface, the normal one times the
+   * sine of the sun's height, so a clear sky's diffuse share at height e
+   * is about k / (k + sin e): 0.37 at 10 degrees, 0.53 at 5. Above
+   * `clearDiffuseShare` that is the clear share used.
+   */
+  clearDiffuseToNormal: 0.1,
+  /**
    * Below this much light (direct plus diffuse, W/m²) the hour's reading
    * says nothing about the sky: the hourly mean around sunrise.
    */
@@ -96,14 +106,19 @@ export function weatherLook(hour: WeatherHour): WeatherLook {
 
 /**
  * How much of the direct sun the weather leaves, 0 to 1: 1 at or below a
- * clear sky's diffuse share, 0 when all the light is diffuse, linear
- * between. 1 for a sun at or below the horizon and without a reading.
+ * clear sky's diffuse share at the sun's height, 0 when all the light is
+ * diffuse, linear between. 1 for a sun at or below the horizon and without
+ * a reading.
  */
 export function directSunShare(
   diffuseShare: number | undefined,
   sunElevationRad: number,
 ): number {
   if (diffuseShare === undefined || !(sunElevationRad > 0)) return 1;
-  const clear = WEATHER_LIGHT.clearDiffuseShare;
+  const k = WEATHER_LIGHT.clearDiffuseToNormal;
+  const clear = Math.max(
+    WEATHER_LIGHT.clearDiffuseShare,
+    k / (k + Math.sin(sunElevationRad)),
+  );
   return Math.min(1, Math.max(0, (1 - diffuseShare) / (1 - clear)));
 }

@@ -231,6 +231,25 @@ describe("hourAt", () => {
     );
   });
 
+  // Why this test matters: the service's radiation is the mean over the
+  // hour BEFORE its stamp. Taken from the nearest stamp it could describe
+  // an hour centred up to an hour away (around sunset, partly darkness);
+  // the stamp that ends at or after the scene's time covers the scene's
+  // time itself.
+  it("takes the radiation from the hour that covers the scene's time", () => {
+    const early = hourAt(forecast, at("2026-12-21T08:20Z"));
+    expect(early?.cloudCover).toBe(1);
+    expect(early?.radiation).toEqual({ directWm2: 6.3, diffuseWm2: 33.8 });
+    expect(hourAt(forecast, at("2026-12-21T09:00Z"))?.radiation).toEqual({
+      directWm2: 6.3,
+      diffuseWm2: 33.8,
+    });
+    // After the last stamp no hour covers the scene's time: no reading.
+    const late = hourAt(forecast, at("2026-12-21T10:20Z"));
+    expect(late?.cloudCover).toBe(0.4);
+    expect(late?.radiation).toBeUndefined();
+  });
+
   // Why this test matters: a scene a year back or ahead has no weather in
   // the window; it must fall back to today's look, not borrow an hour.
   it("gives nothing outside the window", () => {

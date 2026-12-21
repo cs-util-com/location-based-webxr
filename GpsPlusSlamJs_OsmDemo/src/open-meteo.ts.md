@@ -30,7 +30,10 @@ diffuseWm2}`. A value the parser refused is absent.
   `TypeError` for a body without an hourly time line of hour stamps (the
   service's error object `{"error": true, "reason": ...}` included).
 - `hourAt(forecast, atMs)` - the hour nearest `atMs`, or undefined when none
-  lies within half an hour (the scene's time is outside the window).
+  lies within half an hour (the scene's time is outside the window). Its
+  radiation comes from the hour that covers `atMs` (the first stamp at or
+  after it: the service's radiation is the mean of the hour before its
+  stamp), and is left out when no stamp covers it.
 
 ## Invariants & assumptions
 
