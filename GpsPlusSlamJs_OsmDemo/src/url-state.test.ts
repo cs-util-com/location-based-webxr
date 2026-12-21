@@ -265,10 +265,26 @@ describe("browserPlaceUrl", () => {
 describe("the camera target in the URL", () => {
   it("uses the camera for a blank or invalid place", () => {
     // Why this test matters: a usable view needs ground even without a usable place.
-    for (const place of ["lat=1&lng=", "lat=91&lng=2", "site=unknown"]) {
-      expect(parseStartPosition(`?clat=0&clng=2&cdist=900&${place}`)).toEqual({
-        lat: 0,
-        lng: 2,
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      for (const place of ["lat=1&lng=", "lat=91&lng=2", "site=unknown"]) {
+        expect(parseStartPosition(`?clat=0&clng=2&cdist=900&${place}`)).toEqual(
+          { lat: 0, lng: 2 },
+        );
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps the target of an address that names no place, however far", () => {
+    // Why this test matters: the ground limit is measured from a named place;
+    // an address without one has nothing to measure against, and the README
+    // promises it keeps its target rather than silently dropping the view.
+    for (const lat of [46.9763, 51.5, -33.9]) {
+      expect(parseCameraTarget(`?clat=${lat}&clng=7.75056&cdist=900`)).toEqual({
+        target: { lat, lng: 7.75056 },
+        distanceM: 900,
       });
     }
   });

@@ -440,8 +440,9 @@ export function parsePlace(
  * The camera target in a query string, or `undefined` when it is absent or
  * unusable.
  *
- * Without the globe, a target beyond the city's ground would show empty space.
- * Without an explicit place the target itself supplies the start position.
+ * Without the globe, a target beyond a named place's ground would show empty
+ * space, so it is dropped; an address with no place keeps its target. When a
+ * named place is unusable the target supplies the start position.
  *
  * **`Number('')` IS `0`, NOT `NaN`**, so emptiness is checked before finiteness
  * — the same trap `start-position.ts` documents, where `?lat=&lng=` opened the

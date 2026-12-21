@@ -143,10 +143,16 @@ kann"_.
   decides the whole query. Each deletes only its own keys and carries everything
   else through — this is the one place stage 5 could silently break DEC-R12-5's
   shipped behaviour, and it is asserted in both orders.
-- **The place and camera readers share `parsePlace`.** With no usable place,
-  `parseStartPosition` can use the target to load the city. For example,
-  `?clat=2&clng=3&cdist=900` opens at the target. Adding `&lat=0&lng=0`
-  opens at the explicit place with the default view.
+- **The place and camera readers share `parsePlace`.** When the address names a
+  place (`lat`, `lng` or `site`) that is not usable, `parseStartPosition` uses
+  the target to load the city: `?lat=&lng=&clat=2&clng=3&cdist=900` opens at
+  the target, while `?clat=2&clng=3&cdist=900` names no place and opens at the
+  default place. Adding `&lat=0&lng=0` opens at the explicit place with the
+  default view.
+- **The ground limit applies only to a named, usable place.** Without the globe,
+  `parseCameraTarget` drops a target more than 5,568 m (`OUTER_RING.extentM`, a
+  circle inside the square of outer ground) from that place. An address with no
+  place has nothing to measure against and keeps its target.
 - **All three parameters are required together**, and emptiness is checked before
   finiteness: `Number('')` is `0`, the same trap that once opened the demo in the
   Gulf of Guinea. A distance of zero or less is refused too — a camera at its own

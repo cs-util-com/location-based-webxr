@@ -38,9 +38,10 @@ once and names the missing, blank or invalid coordinate.
 When the link names a place (`lat`, `lng` or `site`) that is not usable,
 the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
 Otherwise, and for an address with no place at all, it opens at the default
-place. Without the globe, a target more than 5,568 m from the place
-is beyond the outer ground limit. The city then opens in its default view, ignoring
-the target, distance, heading and tilt.
+place. Without the globe, a target more than 5,568 m from a named, usable
+place lies outside a circle that the outer ground covers. The city then opens in
+its default view, ignoring the target, distance, heading and tilt. An address with
+no place keeps its target, since there is no place to measure it against.
 
 ## What this demo is for
 
