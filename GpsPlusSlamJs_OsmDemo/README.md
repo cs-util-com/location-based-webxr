@@ -218,8 +218,10 @@ Read-only link keys, read once at boot and never written back:
   `failed` as the last stage of its `world` section, or no such section.
   City and globe share one ground colour: the city's green near the ground,
   the satellite picture from 15 km on. The painted land fades on that way,
-  then the painted water, from 10 to 30 km; the streets stay. With `world` a
-  link's `cdist` goes to 100 km (with `clat` and `clng`, which it needs, as in
+  then the painted water, from 10 to 30 km; the streets stay. Both are drawn
+  1.5 times as bright between 15 and 30 km over the ground, rising from 8 km
+  and back to normal at 60 km. With `world` a link's `cdist` goes to 100 km
+  (with `clat` and `clng`, which it needs, as in
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
   before or a `zoomrun` drives it.
