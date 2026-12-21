@@ -717,6 +717,35 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     expect(h.notShown).toEqual([[["pin", "it could not be drawn"]]]);
   });
 
+  // Why this test matters: a drawing that threw once and draws on the
+  // next sync's retry shows; still listed, it would be named as missing
+  // with the next failure of any other item.
+  it("takes an item off the list once its retry shows it", async () => {
+    let calls = 0;
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      decodeFails: true,
+      drawings: door(() => {
+        calls += 1;
+        if (calls === 1) throw new Error("no canvas yet");
+        return {
+          object: new Object3D(),
+          ready: Promise.resolve(),
+          dispose: () => undefined,
+        };
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    h.previews.sync();
+    await h.settled();
+    expect(h.ctx.placedPreviews.has("pin")).toBe(true);
+    objects.push(hosted(photo("g")));
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown.at(-1)).toEqual([["g", "its picture did not load"]]);
+  });
+
   // Why this test matters: a reopened tour whose pictures are all missing
   // fails item after item; naming only the last one would leave the
   // others missing with no word.

@@ -457,19 +457,24 @@ export function wireCreatorPreviews(deps: {
     const session = ctx.session;
     const env = envFor(entry.object, blob);
     const parts: WorldPart[] = [];
-    /** This render's item is missing: reported once per render, only
-     *  while the visit still wants it, and not again for a render of the
-     *  same key that failed before (`missing`). */
+    /** Whether THIS render failed: a retry renders the same key as the
+     *  render that threw before it, so the key alone cannot tell a retry
+     *  that shows from a part of this render that failed. */
+    let failedHere = false;
+    /** This render's item is missing: listed while the visit still wants
+     *  the render, and reported unless a render of the same key that
+     *  failed before already was (a throw each sync retries). */
     const sayNotShown = (why: string): void => {
       if (
         generation !== ctx.arSessionGeneration ||
-        previewKeys.get(id) !== key ||
-        missing.get(id)?.key === key
+        previewKeys.get(id) !== key
       ) {
         return;
       }
+      failedHere = true;
+      const said = missing.get(id)?.key === key;
       missing.set(id, { object: entry.object, why, key });
-      reportMissing();
+      if (!said) reportMissing();
     };
     const drawing: Omit<TourObjectRendererDeps, "scene" | "poseOf"> = {
       zero,
@@ -541,8 +546,8 @@ export function wireCreatorPreviews(deps: {
         // A photo whose texture failed is left out of the render.
         if (rendered.skipped.includes(id)) {
           sayNotShown("its picture did not load");
-        } else if (missing.get(id)?.key !== key) {
-          // Shown now (a part that fails later is said then).
+        } else if (!failedHere) {
+          // Shown now, a retry too (a part that fails later is said then).
           missing.delete(id);
         }
         forgetParts(id);
