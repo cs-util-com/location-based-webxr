@@ -135,6 +135,9 @@ export function wireCreatorPreviews(deps: {
   /** The door and the stands; the page's own unless a test injects them
    *  (node has no canvas). */
   drawings?: CreatorPreviewDrawings;
+  /** An item's preview failed and the item is missing from the AR scene:
+   *  `why` names the cause. */
+  notShown?: (object: AuthoringObject["object"], why: string) => void;
 }): CreatorPreviews {
   const { ctx, arStore, seams, creator } = deps;
   const decodePhoto = deps.decodePhoto ?? decodeFrameTexture;
@@ -416,6 +419,20 @@ export function wireCreatorPreviews(deps: {
     const session = ctx.session;
     const env = envFor(entry.object, blob);
     const parts: WorldPart[] = [];
+    /** Whether the creator was told this render's item is missing: once
+     *  per render, and only while the visit still wants it. */
+    let told = false;
+    const sayNotShown = (why: string): void => {
+      if (
+        told ||
+        generation !== ctx.arSessionGeneration ||
+        previewKeys.get(id) !== key
+      ) {
+        return;
+      }
+      told = true;
+      deps.notShown?.(entry.object, why);
+    };
     const drawing: Omit<TourObjectRendererDeps, "scene" | "poseOf"> = {
       zero,
       makeLabel: (text) => seams.createLabel(text),
@@ -424,6 +441,11 @@ export function wireCreatorPreviews(deps: {
       worldPart: (block) => {
         const part = drawings.worldPart(block, env);
         if (part !== null) parts.push(part);
+        // The renderer takes a part whose `ready` rejects away
+        // (`dropFailed`); the creator is told why the item is missing.
+        part?.ready?.catch(() => {
+          sayNotShown("its file did not load");
+        });
         return part;
       },
       loadPhotoTexture: async (image) => {
@@ -478,6 +500,10 @@ export function wireCreatorPreviews(deps: {
         }
         ctx.placedPreviews.get(id)?.dispose();
         ctx.placedPreviews.set(id, rendered);
+        // A photo whose texture failed is left out of the render.
+        if (rendered.skipped.includes(id)) {
+          sayNotShown("its picture did not load");
+        }
         forgetParts(id);
         const framed = parts.filter((part) => part.update !== undefined);
         partsById.set(id, framed);
@@ -486,7 +512,9 @@ export function wireCreatorPreviews(deps: {
         attach(entry, rendered.root);
       },
       () => {
-        // A throwing label or plane: forget it, so a later sync may retry.
+        // A throwing label or plane: said, then forgotten, so a later
+        // sync may retry.
+        sayNotShown("it could not be drawn");
         if (previewKeys.get(id) === key) previewKeys.delete(id);
       },
     );

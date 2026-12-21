@@ -313,7 +313,10 @@ were here. What stays is the Finish's side:
     earlier-visits frame, which moves under the world group once the code
     is seen (D10b). Before M4 they were invisible to an author reopening a
     tour. How the previews are kept in line, and where a photo's bytes
-    come from: `creator-previews.ts`.
+    come from: `creator-previews.ts`. A preview that failed (its picture
+    or file did not load, its drawing threw) is said in the object list's
+    note (`editing.announce`): `"<title>" is not shown in AR: <why>.`
+    The last failure holds the note, as the last action's outcome does.
   - **Draft**: an edit is a record under the same id; a delete of a
     hosted object is `writeDraftDeletion`; the offer names changes and
     deletions (`restoreOfferText`); a restore replaces by id and brings

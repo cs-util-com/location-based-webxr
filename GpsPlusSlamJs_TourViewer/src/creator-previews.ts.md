@@ -12,7 +12,7 @@ photo is decoded from.
 
 ## Public API
 
-- `wireCreatorPreviews({ ctx, arStore, seams, creator, objects, selected?, viewHeightPx?, decodePhoto?, drawings? }): CreatorPreviews`
+- `wireCreatorPreviews({ ctx, arStore, seams, creator, objects, selected?, viewHeightPx?, decodePhoto?, drawings?, notShown? }): CreatorPreviews`
   - `seams`: `getScene`, `getArWorldGroup`, `createLabel`, `getViewerCamera`
     (what `tick` frames from), `loadGlbModel` (the door's model reader),
     `enableClipping` (a cutaway model).
@@ -27,6 +27,13 @@ photo is decoded from.
     `makeLectern`, `makeReadingSign`) - the page's own (`worldPartOf` of
     `play-kinds.ts`, `mountLectern`, `mountReadingSign` without a tap)
     unless a node test injects them (node has no canvas).
+  - `notShown(object, why)` - an item's preview failed and the item is
+    missing from the AR scene: a photo whose texture did not load ("its
+    picture did not load", the render's `skipped`), a world part whose
+    `ready` rejects ("its file did not load", the part the renderer takes
+    away), a drawing that threw ("it could not be drawn"). Once per render,
+    and only while the visit still wants that render (its generation and
+    key). `creator-setup.ts` says it in the object list's note.
 - `CreatorPreviews`:
   - `sync()` - bring `ctx.placedPreviews` in line with `objects()`. A
     no-op for a visitor or before the scene exists.
@@ -138,6 +145,10 @@ photo is decoded from.
   delete disposes and unmounts; `tick` hands the camera, lens, viewer and
   selection, skips a detached or deleted part, and ticks nothing without
   a camera or after the visit.
+- `creator-previews.test.ts` "an item that cannot be shown is said": a
+  photo that did not decode, a part whose `ready` rejects (said once) and
+  a drawing that throws each reach `notShown` with their reason; a shown
+  item and a render of an ended visit say nothing.
 - `creator-previews.test.ts` "a hosted item is drawn in its station's
   frame": each part gets the visitor's block and parent frame
   (`renderTourStation` as the oracle), a viewpoint 1.6 m above the

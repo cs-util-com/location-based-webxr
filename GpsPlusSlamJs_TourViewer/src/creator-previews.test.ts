@@ -95,6 +95,8 @@ function harness(
     camera?: Camera;
     selected?: string;
     viewHeightPx?: number;
+    /** Every photo's decode rejects. */
+    decodeFails?: boolean;
   } = {},
 ) {
   const ctx = createTourViewerSession();
@@ -124,6 +126,7 @@ function harness(
   } as unknown as TourViewerStore;
   const scene = new Group();
   const decoded: Blob[] = [];
+  const notShown: [string, string][] = [];
   const previews = wireCreatorPreviews({
     ctx,
     arStore,
@@ -144,7 +147,12 @@ function harness(
     viewHeightPx: () => options.viewHeightPx ?? 0,
     decodePhoto: (blob) => {
       decoded.push(blob);
-      return Promise.resolve(new Texture());
+      return options.decodeFails === true
+        ? Promise.reject(new Error("cannot decode"))
+        : Promise.resolve(new Texture());
+    },
+    notShown: (object, why) => {
+      notShown.push([object.id, why]);
     },
     ...(options.drawings === undefined ? {} : { drawings: options.drawings }),
   });
@@ -156,6 +164,7 @@ function harness(
     scene,
     previews,
     decoded,
+    notShown,
     zipBytes,
     zipReads,
     settled,
@@ -637,3 +646,75 @@ describe("creator-previews: a hosted item is drawn in its station's frame", () =
 async function modelLoaded(h: { settled(): Promise<void> }): Promise<void> {
   for (let i = 0; i < 4; i += 1) await h.settled();
 }
+
+describe("creator-previews: an item that cannot be shown is said", () => {
+  // Why these tests matter: a preview that failed (a photo that did not
+  // decode, a model's file that did not load, a drawing that threw) used
+  // to leave the item missing from the AR scene with no word, so the
+  // creator walked to its place and found nothing, not knowing why. Each
+  // failure must reach the creator once, with its reason; a shown item and
+  // a render the visit no longer wants must say nothing.
+  const pin: TourObject = {
+    id: "pin",
+    kind: "shortText",
+    view: "pin",
+    caption: "Gate",
+    createdAtIso: "2026-10-06T00:00:00.000Z",
+    geo: { lat: 47.5, lon: 8.7, alt: 400, rotation: [0, 0, 0, 1] },
+  };
+  function door(part: () => WorldPart | null): CreatorPreviewDrawings {
+    return { ...recordingDoor().drawings, worldPart: () => part() };
+  }
+
+  it("says a photo whose picture did not load", async () => {
+    const h = harness([hosted(photo("g"))], { decodeFails: true });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toEqual([["g", "its picture did not load"]]);
+  });
+
+  it("says a part whose file did not load, once", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => ({
+        object: new Object3D(),
+        ready: Promise.reject(new Error("no such file")),
+        dispose: () => undefined,
+      })),
+    });
+    h.previews.sync();
+    await h.settled();
+    await h.settled();
+    expect(h.notShown).toEqual([["pin", "its file did not load"]]);
+  });
+
+  it("says an item whose drawing threw", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toEqual([["pin", "it could not be drawn"]]);
+    expect(h.ctx.placedPreviews.has("pin")).toBe(false);
+  });
+
+  it("says nothing for a shown item or a render the visit no longer wants", async () => {
+    const shown = harness([hosted(photo("g")), hosted(pin)], {
+      drawings: door(() => ({
+        object: new Object3D(),
+        ready: Promise.resolve(),
+        dispose: () => undefined,
+      })),
+    });
+    shown.previews.sync();
+    await shown.settled();
+    expect(shown.ctx.placedPreviews.size).toBe(2);
+    expect(shown.notShown).toEqual([]);
+    const late = harness([hosted(photo("g"))], { decodeFails: true });
+    late.previews.sync();
+    late.ctx.arSessionGeneration += 1;
+    await late.settled();
+    expect(late.notShown).toEqual([]);
+  });
+});
