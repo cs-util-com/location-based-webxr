@@ -167,9 +167,11 @@ cap), share of svh)`); the page uses `l`,
   while it shows), its code drawn into
   `#link-qr-code` by `ar-entry.ts` with `link-qr.ts`), then `#visitor-more` after the
   stage ("What happens?" `#visitor-what`, whose "Stays on your phone"
-  says the camera image and the location stay on the phone and that an
-  error report is sent when something goes wrong (the privacy page's "Error
-  reports"), and links the privacy page; hidden on a phone without AR and for a
+  says the app does not upload the camera image or the location, and that
+  when something goes wrong it sends an error or warning report
+  (`startErrorReporting` in `src/main.ts`) whose contents the privacy page
+  describes (the scrubber removes only the coordinate forms it knows, so the
+  sentence names no removal), and links the privacy page; hidden on a phone without AR and for a
   tour not finished yet, whose Start is withheld (`#enter-ar`
   `data-start="withheld"`),
   `visitor-privacy`; and `make-your-own`). The safety line
@@ -215,10 +217,7 @@ none`), its `.scan-card-panel` darker than the prototype's, with the
   hidden `#have-tour-input`, no test id), the link form (`#have-tour-form`,
   `#have-tour-link`, `#have-tour-open`), the status line
   `#have-tour-status` and, after an open, `#have-tour-ask` ("Play it" /
-  "Continue setting it up"), and under them a plain link to the editor
-  (`have-tour-editor-phone`, "Or change it in 3D: Open the editor"; one
-  line, not a second row of buttons), so the editor is offered on every
-  device. While the check runs (`checking`) and before
+  "Continue setting it up"). While the check runs (`checking`) and before
   it began (no state) the whole section stays out of view, its heading
   too: a heading over two hidden halves read as an empty box (PR #637
   review). `#measure-desktop`'s rule carries no mode check and needs none:

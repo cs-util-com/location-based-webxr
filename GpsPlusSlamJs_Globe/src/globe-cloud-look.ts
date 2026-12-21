@@ -24,7 +24,14 @@ export interface GlobeCloudLook {
   readonly seaBlue: number;
 }
 
-/** The one look every page starts at (chosen in the lab; see the sidecar). */
+/**
+ * The one look every page starts at: strength 8 gives the clouds a sunny
+ * and a shaded side that read from orbit (at 4 and under they look flat);
+ * 16 and 45 km along the ground span a cloud field's edge at the scales the
+ * far clouds are drawn at; the haze cut at 0.12 takes the map's grey floor
+ * off the sea and keeps thin cloud fields; the bluer sea shows against the
+ * map's near-black water (see the sidecar).
+ */
 export const GLOBE_CLOUD_LOOK: GlobeCloudLook = Object.freeze({
   cloudSunShade: 8,
   cloudSunNearKm: 16,

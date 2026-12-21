@@ -21,7 +21,10 @@
 import { describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 
-import { parseStartPosition } from "./start-position.js";
+import { distanceMetres } from "osm-h3";
+
+import { DEFAULT_START, parseStartPosition } from "./start-position.js";
+import { OUTER_RING } from "./worker/outer-heights.js";
 import { FAR_PLANE_M } from "./building-view.js";
 import { DEFAULT_RENDER_MULTIPLIER } from "./render-distance.js";
 import { DEFAULT_GROUND_MODE } from "./ground-mode.js";
@@ -46,7 +49,7 @@ import {
   MAX_WORLD_DISTANCE_M,
   orbitSecondsAtBoot,
   worldAtBoot,
-  worldLightAtBoot,
+  liveCloudsAtBoot,
   zoomRunSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
@@ -66,6 +69,13 @@ import {
 
 const TOWER_BRIDGE = { lat: 51.5055, lng: -0.0754 };
 const LOOKING_AT = { target: TOWER_BRIDGE, distanceM: 420 };
+/**
+ * The place a link to {@link LOOKING_AT} names. A target is kept only within
+ * the outer ground of the place the page loads, so a test of the written
+ * format names the place it looks at; without one it would load the default
+ * start, an ocean away.
+ */
+const AT_BRIDGE = "?site=london-tower-bridge";
 
 // WHY: the land is a download and a changed horizon, so only the exact word
 // may ask for it; a mistyped haze start must not move anything.
@@ -263,6 +273,94 @@ describe("browserPlaceUrl", () => {
  *   the failure would look like "sharing a link sometimes loses the site".
  */
 describe("the camera target in the URL", () => {
+  it("uses the camera for a blank or invalid place", () => {
+    // Why this test matters: a usable view needs ground even without a usable place.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      for (const place of ["lat=1&lng=", "lat=91&lng=2", "site=unknown"]) {
+        expect(parseStartPosition(`?clat=0&clng=2&cdist=900&${place}`)).toEqual(
+          { lat: 0, lng: 2 },
+        );
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("uses the target of a blank place without a site, however far", () => {
+    // Why this test matters: a named but blank place lets the target supply
+    // the start, so the limit has no place to measure from and the whole view
+    // survives; measuring from the default start instead would drop it.
+    const search = "?lat=&lng=&clat=2&clng=3&cdist=900&cyaw=45&cpitch=30";
+    expect(parseStartPosition(search)).toEqual({ lat: 2, lng: 3 });
+    expect(parseCameraTarget(search)).toEqual({
+      target: { lat: 2, lng: 3 },
+      distanceM: 900,
+    });
+    expect(parseCameraAngles(search)).toEqual({ yawDeg: 45, pitchDeg: 30 });
+  });
+
+  it("limits the target of an address that names no place by the default start", () => {
+    // Why this test matters: the app writes `clat`/`clng`/`cdist` alone after
+    // a 2D map drag, and such an address boots at DEFAULT_START, so a target
+    // beyond the outer ground there (OUTER_RING.extentM, 5,568 m) would look
+    // at empty space. The two targets sit on either side of that limit.
+    const inside = { lat: 40.8167, lng: DEFAULT_START.lng };
+    const outside = { lat: 40.8192, lng: DEFAULT_START.lng };
+    expect(distanceMetres(DEFAULT_START, inside)).toBeLessThan(
+      OUTER_RING.extentM,
+    );
+    expect(distanceMetres(DEFAULT_START, outside)).toBeGreaterThan(
+      OUTER_RING.extentM,
+    );
+    const link = (target: { lat: number; lng: number }) =>
+      `clat=${target.lat}&clng=${target.lng}&cdist=900&cyaw=45&cpitch=30`;
+    const angles = { yawDeg: 45, pitchDeg: 30 };
+    expect(parseCameraTarget(`?${link(inside)}`)).toEqual({
+      target: inside,
+      distanceM: 900,
+    });
+    expect(parseCameraAngles(`?${link(inside)}`)).toEqual(angles);
+    expect(parseCameraTarget(`?${link(outside)}`)).toBeUndefined();
+    expect(parseCameraAngles(`?${link(outside)}`)).toEqual({});
+    for (const mode of ["zoom", "on"]) {
+      const globe = `?world=${mode}&${link(outside)}`;
+      expect(parseCameraTarget(globe)).toEqual({
+        target: outside,
+        distanceM: 900,
+      });
+      expect(parseCameraAngles(globe)).toEqual(angles);
+    }
+  });
+
+  it("drops the angles of a distant target whatever its distance", () => {
+    // Why this test matters: a distance beyond the city's cap (MAX_DISTANCE_M,
+    // 4,800 m without the globe) already drops the target, and the angles of
+    // that distant target must go with it; the README says they are ignored.
+    // Both sides of the cap, so the distance cannot decide it.
+    const far = "lat=46.98&lng=7.78&clat=47.1&clng=7.78&cyaw=45&cpitch=30";
+    for (const cdist of [MAX_DISTANCE_M, MAX_DISTANCE_M + 1, 30000]) {
+      expect(parseCameraTarget(`?${far}&cdist=${cdist}`)).toBeUndefined();
+      expect(parseCameraAngles(`?${far}&cdist=${cdist}`)).toEqual({});
+    }
+    // A near target keeps its angles even when its distance is refused.
+    const near = "lat=46.98&lng=7.78&clat=46.98&clng=7.78&cyaw=45&cpitch=30";
+    expect(parseCameraTarget(`?${near}&cdist=30000`)).toBeUndefined();
+    expect(parseCameraAngles(`?${near}&cdist=30000`)).toEqual({
+      yawDeg: 45,
+      pitchDeg: 30,
+    });
+  });
+
+  it("keeps a named place when the camera points outside its city", () => {
+    // Why this test matters: a site can supply the city even with a blank pair.
+    const place = "?lat=&lng=&site=london-tower-bridge";
+    const search = `${place}&clat=0&clng=2&cdist=900&cyaw=90`;
+    expect(parseStartPosition(search)).toEqual(parseStartPosition(place));
+    expect(parseCameraTarget(search)).toBeUndefined();
+    expect(parseCameraAngles(search)).toEqual({});
+  });
+
   it("writes the target and the distance under their own keys", () => {
     expect(cameraQuery("", LOOKING_AT)).toBe(
       "?clat=51.50550&clng=-0.07540&cdist=420",
@@ -284,7 +382,7 @@ describe("the camera target in the URL", () => {
   });
 
   it("round-trips through parseCameraTarget", () => {
-    expect(parseCameraTarget(cameraQuery("", LOOKING_AT))).toEqual({
+    expect(parseCameraTarget(cameraQuery(AT_BRIDGE, LOOKING_AT))).toEqual({
       target: { lat: 51.5055, lng: -0.0754 },
       distanceM: 420,
     });
@@ -300,7 +398,9 @@ describe("the camera target in the URL", () => {
         // the clamp and is asserted separately below.
         fc.double({ min: 1, max: MAX_DISTANCE_M, noNaN: true }),
         (lat, lng, distanceM) => {
-          const written = cameraQuery("", {
+          // The user stands where the camera looks, so the ground limit holds.
+          const standing = placeQuery("", { position: { lat, lng } });
+          const written = cameraQuery(standing, {
             target: { lat, lng },
             distanceM,
           });
@@ -397,13 +497,17 @@ describe("the camera target in the URL", () => {
    */
   it("refuses a distance beyond the far plane, which would restore a view of nothing", () => {
     expect(
-      parseCameraTarget(`?clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M + 1}`),
+      parseCameraTarget(
+        `${AT_BRIDGE}&clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M + 1}`,
+      ),
     ).toBeUndefined();
     expect(
-      parseCameraTarget(`?clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M}`),
+      parseCameraTarget(
+        `${AT_BRIDGE}&clat=51.5&clng=-0.07&cdist=${MAX_DISTANCE_M}`,
+      ),
     ).not.toBeUndefined();
     expect(
-      parseCameraTarget("?clat=51.5&clng=-0.07&cdist=1e9"),
+      parseCameraTarget(`${AT_BRIDGE}&clat=51.5&clng=-0.07&cdist=1e9`),
     ).toBeUndefined();
   });
 
@@ -438,7 +542,7 @@ describe("the camera target in the URL", () => {
       fc.property(
         fc.double({ min: 0.0001, max: 1e7, noNaN: true }),
         (distanceM) => {
-          const written = cameraQuery("", {
+          const written = cameraQuery(AT_BRIDGE, {
             target: TOWER_BRIDGE,
             distanceM,
           });
@@ -455,7 +559,7 @@ describe("the camera target in the URL", () => {
    * distance must not reach the URL as the string `"NaN"`.
    */
   it("clamps rather than writing NaN", () => {
-    const written = cameraQuery("", {
+    const written = cameraQuery(AT_BRIDGE, {
       target: TOWER_BRIDGE,
       distanceM: Number.NaN,
     });
@@ -1041,21 +1145,23 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
     const camera = { target: { lat: 46, lng: 7 }, distanceM: 30_000 };
     const written = cameraQuery("?world=zoom", camera);
     expect(parseCameraTarget(written)?.distanceM).toBe(30_000);
-    expect(parseCameraTarget(cameraQuery("", camera))?.distanceM).toBe(
-      MAX_DISTANCE_M,
-    );
+    // Without the globe the target must lie in the city it names.
+    expect(
+      parseCameraTarget(cameraQuery("?lat=46&lng=7", camera))?.distanceM,
+    ).toBe(MAX_DISTANCE_M);
   });
+});
 
-  // WHY: a person compares the brightness steps from links; a mistyped one
-  // must show the usual picture, not an undefined exposure.
-  it("reads the brightness step 1 to 3, and 1 for anything else", () => {
-    expect(worldLightAtBoot("?worldlight=1")).toBe(1);
-    expect(worldLightAtBoot("?worldlight=2")).toBe(2);
-    expect(worldLightAtBoot("?worldlight=3")).toBe(3);
-    for (const value of ["", "0", "4", "2.5", "-1", "NaN", "bright"]) {
-      expect(worldLightAtBoot(`?worldlight=${value}`)).toBe(1);
+describe("the live clouds' boot key (read-only, clouds)", () => {
+  // WHY: the live clouds fetch from someone else's service, so only a link
+  // that asks for them exactly may make that request.
+  it("is on for clouds=live only", () => {
+    expect(liveCloudsAtBoot("?clouds=live")).toBe(true);
+    expect(liveCloudsAtBoot("?world=zoom&clouds=live")).toBe(true);
+    for (const value of ["", "Live", "1", "on", "fixed"]) {
+      expect(liveCloudsAtBoot(`?clouds=${value}`)).toBe(false);
     }
-    expect(worldLightAtBoot("")).toBe(1);
+    expect(liveCloudsAtBoot("")).toBe(false);
   });
 });
 

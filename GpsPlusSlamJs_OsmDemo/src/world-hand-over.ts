@@ -10,9 +10,6 @@ import { smoothstep } from "./easing.js";
 
 export type WorldMode = "zoom" | "on";
 
-/** The brightness steps of city and globe (`?worldlight`); 1 is the usual. */
-export type WorldLight = 1 | 2 | 3;
-
 export const WORLD_HAND_OVER = Object.freeze({
   /** Camera to target, metres: beyond it the globe is loaded and drawn. */
   outM: 2000,

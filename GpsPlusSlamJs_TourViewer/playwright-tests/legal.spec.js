@@ -50,15 +50,17 @@ test("the visitor's What happens? links the privacy page, says what stays on the
   );
   await page.locator("#visitor-what summary").click();
   const what = page.locator("#visitor-what");
-  // The tour's own download is a request the servers see, so "sends nothing
-  // anywhere" overclaimed; and an error report leaves the phone when
-  // something breaks (the privacy page's "Error reports"), so "sends none
-  // of your data" overclaimed too. "Goes wrong", not "breaks": a report is
-  // also sent for a warning.
+  // The tour's own download is a request the servers see, and the app sends
+  // an error or warning report when something goes wrong, so the sentence
+  // may promise only that the camera image and the location are not
+  // uploaded. What a report holds is the privacy page's to say: the scrubber
+  // removes only coordinates in the forms it knows, so the sentence names no
+  // removal.
   await expect(what).toContainText(
-    "Your camera image and your location stay on your phone. When something goes wrong, the app sends an error report so that we can fix it. No sign-up, no account.",
+    "The app does not upload your camera image or your location. If something goes wrong, it sends an error or warning report; the privacy page says what it holds. No sign-up, no account.",
   );
-  await expect(what).not.toContainText("sends none of your data");
+  await expect(what).not.toContainText("coordinates removed");
+  await expect(what).not.toContainText("none of your data");
   await expect(what).not.toContainText("sends nothing anywhere");
   await expect(what).not.toContainText("Nothing is uploaded");
   await expect(page.getByTestId("visitor-privacy")).toHaveAttribute(

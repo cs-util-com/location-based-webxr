@@ -59,7 +59,6 @@ import {
   nearSceneShown,
   skirtPositions,
   WORLD_HAND_OVER,
-  type WorldLight,
 } from "./world-hand-over.js";
 import { takeGlobeHaze } from "./world-haze.js";
 
@@ -116,8 +115,10 @@ export interface WorldGlobeOptions {
   readonly coarsePointer: boolean;
   /** The base colour on the city's side; it follows the camera already. */
   readonly groundBase: GroundBase;
-  /** The brightness step of city and globe. */
-  readonly light: WorldLight;
+  /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
+  readonly liveClouds?: boolean;
+  /** The browser was told to save data: the live picture comes at half size. */
+  readonly savesData?: boolean;
 }
 
 const SETTINGS: GlobeViewSettings = Object.freeze({
@@ -285,7 +286,7 @@ function keepRenderer(renderer: THREE.WebGLRenderer): () => void {
 }
 
 export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
-  const { parts, anchor, sunMs, coarsePointer, groundBase, light } = options;
+  const { parts, anchor, sunMs, coarsePointer, groundBase } = options;
   const { renderer, container, atmosphere, fog } = parts;
   const demoExposure = renderer.toneMappingExposure;
   const putBack = keepRenderer(renderer);
@@ -320,6 +321,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       stencil: true,
       grade: "neutral",
       quality: resolveGlobeQuality(null, coarsePointer),
+      ...(options.liveClouds === true
+        ? { liveClouds: { saveData: options.savesData === true } }
+        : {}),
       seams: {
         driveCamera: () => {
           placeCamera();
@@ -590,7 +594,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       fog.near = NOWHERE_M;
       fog.far = 2 * NOWHERE_M;
       const groundSky = mountedAir.skyUniforms();
-      const gain = worldBrightnessAt(light, distanceM);
+      const gain = worldBrightnessAt(distanceM);
       const ownHaze =
         groundSky === null
           ? undefined
@@ -629,7 +633,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         renderer.autoClear = false;
         renderer.localClippingEnabled = true;
         renderer.toneMappingExposure =
-          globeExposure * worldBrightnessAt(light, distanceM);
+          globeExposure * worldBrightnessAt(distanceM);
         try {
           view.frame();
         } finally {

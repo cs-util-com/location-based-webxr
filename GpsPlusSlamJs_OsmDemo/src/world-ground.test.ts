@@ -65,26 +65,19 @@ describe("worldGroundAt", () => {
 });
 
 describe("worldBrightnessAt", () => {
-  // Why this matters: the steps are for the dark middle distance only; the
-  // near view and the far globe have their own, settled brightness.
-  it("changes nothing under 8 km and from 60 km on, in every step", () => {
-    for (const light of [1, 2, 3] as const) {
-      for (const m of [100, 3000, 8000, 60_000, 1e6, 2e7]) {
-        expect(worldBrightnessAt(light, m)).toBeCloseTo(1, 9);
-      }
+  // Why this matters: the brightness lift is for the dark middle distance
+  // only; the near view and the far globe have their own, settled brightness.
+  it("changes nothing under 8 km and from 60 km on", () => {
+    for (const m of [100, 3000, 5000, 8000, 60_000, 80_000, 1e6, 2e7]) {
+      expect(worldBrightnessAt(m)).toBeCloseTo(1, 9);
     }
   });
 
-  // Why this matters: the first step is the default, so it must be today's
-  // light, and a person can only choose between steps that differ.
-  it("rises by step between 15 and 30 km, and the first step is no change", () => {
-    for (const m of [15_000, 20_000, 30_000]) {
-      const [one, two, three] = ([1, 2, 3] as const).map((light) =>
-        worldBrightnessAt(light, m),
-      );
-      expect(one).toBe(1);
-      expect(two).toBeGreaterThan(1.2);
-      expect(three).toBeGreaterThan(two! * 1.2);
+  // Why this matters: city and globe are 1.5 times as bright between 15 and
+  // 30 km so the middle distance is neither too dark nor washed out.
+  it("lifts brightness to 1.5 between 15 and 30 km", () => {
+    for (const m of [15_000, 22_000, 30_000]) {
+      expect(worldBrightnessAt(m)).toBeCloseTo(1.5, 9);
     }
   });
 });
