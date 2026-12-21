@@ -2,10 +2,15 @@
 // size, twist angle, the minimum touch size for far items, the height drag,
 // the URL variants and the start button's states. The page imports the same
 // modules without a build.
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
+  ELEVATION_MAX_M,
   SIZE_MAX_M,
+  addTwist,
+  floorOrigin,
   SIZE_MIN_M,
   elevationFromDrag,
   fingersStartOnItem,
@@ -65,6 +70,48 @@ describe("twistDelta", () => {
     const b0 = { x: -100, y: 1 };
     const b1 = { x: -100, y: -1 };
     expect(Math.abs(twistDelta(a, b0, a, b1))).toBeLessThan(0.05);
+  });
+});
+
+describe("addTwist", () => {
+  it("keeps counting past a half turn", () => {
+    // Why this test matters: measured from the gesture's start, a twist of
+    // 200 degrees wraps to -160 and the item snaps the other way; summing the
+    // change between frames keeps the turn continuous however far it goes.
+    const a = { x: 0, y: 0 };
+    const at = (deg) => {
+      const r = (deg * Math.PI) / 180;
+      return { x: 100 * Math.cos(r), y: 100 * Math.sin(r) };
+    };
+    expect(twistDelta(a, at(0), a, at(200))).toBeCloseTo((-160 * Math.PI) / 180);
+    let total = 0;
+    for (let deg = 20; deg <= 200; deg += 20) {
+      total = addTwist(total, a, at(deg - 20), a, at(deg));
+    }
+    expect(total).toBeCloseTo((200 * Math.PI) / 180);
+  });
+});
+
+describe("floorOrigin", () => {
+  it("puts the scene's origin on the floor under the phone", () => {
+    // Why this test matters: the items' distances are meant from the tester;
+    // measured from the floor hit, which lies a metre or more ahead of a phone
+    // tilted down, the "3 m" model would stand about 4.4 m away.
+    expect(floorOrigin({ x: 1, y: 1.4, z: 2 }, { x: 1.3, y: 0.1, z: 0.6 })).toEqual({
+      x: 1,
+      y: 0.1,
+      z: 2,
+    });
+  });
+});
+
+describe("the height bound", () => {
+  it("is the same for the slider and the handle", () => {
+    // Why this test matters: the two height variants are compared against
+    // each other, so the sheet's slider must reach as high as the handle.
+    const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+    const max = /id="height-slider"[^>]*\bmax="([^"]+)"/.exec(html)?.[1];
+    expect(Number(max)).toBe(ELEVATION_MAX_M);
   });
 });
 

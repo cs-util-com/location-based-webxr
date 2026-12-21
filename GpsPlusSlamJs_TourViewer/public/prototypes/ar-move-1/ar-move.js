@@ -6,9 +6,12 @@
 import * as THREE from "three";
 
 import {
+  ELEVATION_MAX_M,
   SIZE_MAX_M,
   SIZE_MIN_M,
+  addTwist,
   distancePx,
+  floorOrigin,
   elevationFromDrag,
   fingersStartOnItem,
   formatMetres,
@@ -17,7 +20,6 @@ import {
   pickItem,
   pinchSize,
   projectedRadiusPx,
-  twistDelta,
   twistPastDeadZone,
 } from "./gesture-math.js";
 import { startWithFeedback } from "./start-button.js";
@@ -33,7 +35,6 @@ const TAP_MAX_MS = 400;
 // About 8 degrees: smaller than any intended turn, larger than the drift of
 // two fingers during a plain pinch.
 const TWIST_DEAD_ZONE_RAD = (8 * Math.PI) / 180;
-const ELEVATION_MAX_M = 8;
 // A hit counts as floor when its surface faces up and lies this far below
 // the phone, so a table or a wall is not taken as the floor.
 const FLOOR_NORMAL_MIN_Y = 0.85;
@@ -249,13 +250,13 @@ function tryPlace(frame) {
     const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
     const below = phone.position.y - pose.transform.position.y;
     if (normal.y >= FLOOR_NORMAL_MIN_Y && below >= FLOOR_BELOW_PHONE_M) {
-      placeWorld(pose.transform.position, phone.orientation);
+      placeWorld(floorOrigin(phone.position, pose.transform.position), phone.orientation);
       return;
     }
   }
 }
 
-/** Puts the scene on the floor point, its forward along the phone's view. */
+/** Puts the scene on the floor under the phone, its forward along the phone's view. */
 function placeWorld(position, phoneOrientation) {
   const q = new THREE.Quaternion(phoneOrientation.x, phoneOrientation.y, phoneOrientation.z, phoneOrientation.w);
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
@@ -627,8 +628,9 @@ function beginTwoFinger() {
   }
   gesture = {
     kind: "pinch",
-    a0: { x: a.x, y: a.y },
-    b0: { x: b.x, y: b.y },
+    prevA: { x: a.x, y: a.y },
+    prevB: { x: b.x, y: b.y },
+    totalTwist: 0,
     startDist: distancePx(a, b),
     startSize: selected.size,
     startYaw: selected.yaw,
@@ -639,9 +641,12 @@ function beginTwoFinger() {
 function updatePinch() {
   const [a, b] = [...pointers.values()];
   const size = pinchSize(gesture.startSize, gesture.startDist, distancePx(a, b));
+  gesture.totalTwist = addTwist(gesture.totalTwist, gesture.prevA, gesture.prevB, a, b);
+  gesture.prevA = { x: a.x, y: a.y };
+  gesture.prevB = { x: b.x, y: b.y };
   // A clockwise twist on the screen turns the item clockwise seen from
   // above, which is a negative turn about three.js's up axis.
-  const twist = twistPastDeadZone(twistDelta(gesture.a0, gesture.b0, a, b), TWIST_DEAD_ZONE_RAD);
+  const twist = twistPastDeadZone(gesture.totalTwist, TWIST_DEAD_ZONE_RAD);
   selected.size = size;
   selected.yaw = gesture.startYaw - twist;
   applyPose(selected);

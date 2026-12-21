@@ -5,6 +5,8 @@
 /** Smallest and largest item size a pinch may give, in metres. */
 export const SIZE_MIN_M = 0.2;
 export const SIZE_MAX_M = 20;
+/** Highest a model may be lifted above the floor, by handle or slider alike. */
+export const ELEVATION_MAX_M = 8;
 
 /** Below this start distance two touches count as one spot. */
 const MIN_PINCH_START_PX = 1;
@@ -44,6 +46,23 @@ export function twistDelta(a0, b0, a1, b1) {
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d <= -Math.PI) d += 2 * Math.PI;
   return d;
+}
+
+/**
+ * The twist so far plus the turn between the last two frames. Summing small
+ * frame steps keeps a turn past half a circle continuous, where measuring
+ * from the gesture's start would wrap it to the other direction.
+ */
+export function addTwist(totalRad, prevA, prevB, a, b) {
+  return totalRad + twistDelta(prevA, prevB, a, b);
+}
+
+/**
+ * The scene's origin: the floor height of the hit, under the phone, so the
+ * items' distances count from where the tester stands.
+ */
+export function floorOrigin(phonePosition, hitPosition) {
+  return { x: phonePosition.x, y: hitPosition.y, z: phonePosition.z };
 }
 
 /**
