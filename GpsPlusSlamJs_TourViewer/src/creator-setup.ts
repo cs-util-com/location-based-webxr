@@ -57,6 +57,7 @@ import { wireCreatorCodes, type CreatorCodes } from "./creator-codes.js";
 import { wireCreatorDraft } from "./creator-draft.js";
 import { tourFileKeyOfFile } from "./tour-session.js";
 import {
+  notShownNote,
   wireCreatorPreviews,
   type CreatorPreviewDrawings,
 } from "./creator-previews.js";
@@ -122,7 +123,6 @@ import {
 } from "./viewer-session-slice.js";
 import type { Wizard } from "./wizard.js";
 import { writeSideM } from "./printed-side.js";
-import { objectTitle } from "./object-describe.js";
 import {
   onlyCreatorCodesChanged,
   type CreatorCodesState,
@@ -426,8 +426,8 @@ export function wireCreatorSetup(deps: {
     // Said in the list's note, held as an action's outcome: an item
     // missing from the AR scene with no word sends the creator looking
     // for it. Called after a render settles, never during this wiring.
-    notShown: (object, why) => {
-      editing.announce(`"${objectTitle(object)}" is not shown in AR: ${why}.`);
+    notShown: (missing) => {
+      editing.announce(notShownNote(missing));
     },
     ...(deps.previewDrawings === undefined
       ? {}

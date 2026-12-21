@@ -34,6 +34,7 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 import { objectPoseNue, renderTourStation } from "./content-placement.js";
 import { pickObject } from "./object-pick.js";
 import {
+  notShownNote,
   wireCreatorPreviews,
   type CreatorPreviewDrawings,
 } from "./creator-previews.js";
@@ -126,7 +127,8 @@ function harness(
   } as unknown as TourViewerStore;
   const scene = new Group();
   const decoded: Blob[] = [];
-  const notShown: [string, string][] = [];
+  /** Each report: the items missing now, as [id, why]. */
+  const notShown: [string, string][][] = [];
   const previews = wireCreatorPreviews({
     ctx,
     arStore,
@@ -151,8 +153,8 @@ function harness(
         ? Promise.reject(new Error("cannot decode"))
         : Promise.resolve(new Texture());
     },
-    notShown: (object, why) => {
-      notShown.push([object.id, why]);
+    notShown: (missing) => {
+      notShown.push(missing.map((m) => [m.object.id, m.why]));
     },
     ...(options.drawings === undefined ? {} : { drawings: options.drawings }),
   });
@@ -670,7 +672,7 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     const h = harness([hosted(photo("g"))], { decodeFails: true });
     h.previews.sync();
     await h.settled();
-    expect(h.notShown).toEqual([["g", "its picture did not load"]]);
+    expect(h.notShown).toEqual([[["g", "its picture did not load"]]]);
   });
 
   it("says a part whose file did not load, once", async () => {
@@ -684,7 +686,7 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     h.previews.sync();
     await h.settled();
     await h.settled();
-    expect(h.notShown).toEqual([["pin", "its file did not load"]]);
+    expect(h.notShown).toEqual([[["pin", "its file did not load"]]]);
   });
 
   it("says an item whose drawing threw", async () => {
@@ -695,8 +697,53 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     });
     h.previews.sync();
     await h.settled();
-    expect(h.notShown).toEqual([["pin", "it could not be drawn"]]);
+    expect(h.notShown).toEqual([[["pin", "it could not be drawn"]]]);
     expect(h.ctx.placedPreviews.has("pin")).toBe(false);
+  });
+
+  // Why this test matters: every placement, settle and undo syncs again,
+  // and a drawing that throws is retried by each sync. Said again each
+  // time, it would overwrite the note of what the creator just did.
+  it("says an item that keeps failing once, however often the previews sync", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toEqual([[["pin", "it could not be drawn"]]]);
+  });
+
+  // Why this test matters: a reopened tour whose pictures are all missing
+  // fails item after item; naming only the last one would leave the
+  // others missing with no word.
+  it("names every item missing now, not only the last one", async () => {
+    const h = harness([hosted(photo("g")), hosted(photo("h"))], {
+      decodeFails: true,
+    });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown.at(-1)).toEqual([
+      ["g", "its picture did not load"],
+      ["h", "its picture did not load"],
+    ]);
+  });
+
+  it("words the note for one item and for several", () => {
+    const g = { object: photo("g"), why: "its picture did not load" };
+    const h = {
+      object: { ...pin, caption: "Gate" },
+      why: "it could not be drawn",
+    };
+    expect(notShownNote([g])).toBe(
+      '"Photo" is not shown in AR: its picture did not load.',
+    );
+    expect(notShownNote([g, h])).toBe(
+      '2 items are not shown in AR: "Photo" (its picture did not load), "Gate" (it could not be drawn).',
+    );
   });
 
   it("says nothing for a shown item or a render the visit no longer wants", async () => {
