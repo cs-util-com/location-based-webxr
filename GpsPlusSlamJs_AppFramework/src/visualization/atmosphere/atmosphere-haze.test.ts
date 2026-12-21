@@ -792,6 +792,11 @@ describe('AtmosphereHaze.setSkyBalance (the sky balance reaches the haze)', () =
   });
 });
 
+type TextureImage = { width?: number; height?: number } | null | undefined;
+/** A texture's size as text, for the uniform snapshot. */
+const textureSize = (image: TextureImage) =>
+  `texture ${image?.width ?? '?'}x${image?.height ?? '?'}`;
+
 describe('the haze without the mean density along the view (the default)', () => {
   /** The uniform values as plain data: vectors as arrays, textures by kind. */
   const uniformValues = (h: AtmosphereHaze) =>
@@ -801,7 +806,7 @@ describe('the haze without the mean density along the view (the default)', () =>
         value instanceof THREE.Vector3 || value instanceof THREE.Vector4
           ? value.toArray()
           : value instanceof THREE.Texture
-            ? `texture ${value.image?.width ?? '?'}x${value.image?.height ?? '?'}`
+            ? textureSize(value.image as TextureImage)
             : value,
       ])
     );

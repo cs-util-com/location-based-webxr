@@ -40,7 +40,7 @@ export function takeGlobeHaze(
     sun: u.atmSunDirection.value.clone(),
     radius: u.atmObserverRadius.value,
     radiance: u.atmRadianceToScene.value,
-    alongView: u.atmHazeAlongView?.value,
+    alongView: u.atmHazeAlongView?.value as number | undefined,
   };
   const altitudeKm =
     sky.atmObserverRadius.value - EARTH_ATMOSPHERE.groundRadiusKm;
