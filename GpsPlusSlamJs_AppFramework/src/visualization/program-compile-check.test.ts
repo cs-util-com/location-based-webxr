@@ -217,8 +217,14 @@ describe('firstUnlinkedProgram', () => {
     const { r } = fakeRenderer((self) => program(() => self, 'unused'));
     const good = new THREE.MeshBasicMaterial();
     const bad = new THREE.MeshBasicMaterial();
-    r.current.set(good, program(() => r, 'ok'));
-    r.current.set(bad, program(() => r, 'globe sky', 'too many varyings'));
+    r.current.set(
+      good,
+      program(() => r, 'ok')
+    );
+    r.current.set(
+      bad,
+      program(() => r, 'globe sky', 'too many varyings')
+    );
     const failure = firstUnlinkedProgram(r, [good, bad]);
     expect(failure).toContain('globe sky');
     expect(failure).toContain('too many varyings');
@@ -229,7 +235,10 @@ describe('firstUnlinkedProgram', () => {
   it('is null when every program linked or a material has none', () => {
     const { r } = fakeRenderer((self) => program(() => self, 'unused'));
     const linked = new THREE.MeshBasicMaterial();
-    r.current.set(linked, program(() => r, 'ok'));
+    r.current.set(
+      linked,
+      program(() => r, 'ok')
+    );
     expect(
       firstUnlinkedProgram(r, [linked, new THREE.MeshBasicMaterial()])
     ).toBeNull();

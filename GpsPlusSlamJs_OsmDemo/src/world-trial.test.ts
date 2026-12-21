@@ -832,10 +832,7 @@ describe("the switch to the globe and back", () => {
   // Why this test matters: the far land waits under data saver, but the
   // globe is what a person zooming out asked to see; it must still load.
   it("loads the globe on the way out with data saver on", async () => {
-    const connection = Object.getOwnPropertyDescriptor(
-      navigator,
-      "connection",
-    );
+    const connection = Object.getOwnPropertyDescriptor(navigator, "connection");
     Object.defineProperty(navigator, "connection", {
       configurable: true,
       value: { saveData: true },
