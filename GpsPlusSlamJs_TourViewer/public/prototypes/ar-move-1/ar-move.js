@@ -14,6 +14,7 @@ import {
   createPointerHolder,
   distancePx,
   fingersStartOnItem,
+  firstHitItemId,
   floorOrigin,
   formatMetres,
   liftForScreenY,
@@ -333,17 +334,11 @@ function screenInfo(item) {
 const raycaster = new THREE.Raycaster();
 const tmpNdc = new THREE.Vector2();
 
-/** The ids of the items whose meshes the ray through a screen point hits. */
-function itemsUnder(point) {
+/** The id of the item seen under a screen point (its mesh nearest along the ray), or null. */
+function itemUnder(point) {
   tmpNdc.set((point.x / window.innerWidth) * 2 - 1, 1 - (point.y / window.innerHeight) * 2);
   raycaster.setFromCamera(tmpNdc, viewCamera());
-  const ids = new Set();
-  for (const item of items) {
-    if (raycaster.intersectObject(item.root, true).length > 0) {
-      ids.add(item.id);
-    }
-  }
-  return ids;
+  return firstHitItemId(raycaster.intersectObjects(items.map((item) => item.root), true));
 }
 
 function updateOverlay() {
@@ -374,6 +369,7 @@ function updateOverlay() {
 
 function createItem(spec) {
   const root = new THREE.Group();
+  root.userData.itemId = spec.id;
   const body = normalise(spec.build());
   root.add(body);
   world.add(root);
@@ -649,8 +645,8 @@ function onPointerUp(e) {
 }
 
 function onTap(point) {
-  const hits = itemsUnder(point);
-  const candidates = items.map((item) => ({ ...screenInfo(item), rayHit: hits.has(item.id) }));
+  const under = itemUnder(point);
+  const candidates = items.map((item) => ({ ...screenInfo(item), rayHit: item.id === under }));
   const id = pickItem(candidates, point, MIN_TAP_RADIUS_PX);
   select(items.find((i) => i.id === id) ?? null);
 }
@@ -666,7 +662,7 @@ function beginTwoFinger() {
     const starts = [
       { x: a.x0, y: a.y0 },
       { x: b.x0, y: b.y0 },
-    ].map((f) => ({ ...f, onItem: itemsUnder(f).has(selected.id) }));
+    ].map((f) => ({ ...f, onItem: itemUnder(f) === selected.id }));
     if (info.behind || !fingersStartOnItem(info, starts, MIN_TWO_FINGER_RADIUS_PX)) {
       gesture = { kind: "spent" };
       showNote("Start both fingers on the item");

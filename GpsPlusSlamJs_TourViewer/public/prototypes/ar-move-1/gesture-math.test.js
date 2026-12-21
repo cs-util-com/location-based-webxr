@@ -13,6 +13,7 @@ import {
   addTwist,
   createPointerHolder,
   fingersStartOnItem,
+  firstHitItemId,
   floorOrigin,
   formatMetres,
   liftForScreenY,
@@ -196,6 +197,26 @@ describe("pickItem", () => {
     expect(
       pickItem([{ ...pin, behind: true }], { x: 260, y: 380 }, 32),
     ).toBeNull();
+  });
+});
+
+describe("firstHitItemId", () => {
+  // Meshes as three.js nests them: mesh, then the item's groups, then the root
+  // that carries the item's id.
+  const rootOf = (id) => ({ userData: { itemId: id }, parent: null });
+  const meshIn = (root) => ({ userData: {}, parent: { userData: {}, parent: root } });
+
+  it("takes the item of the nearest hit only", () => {
+    // Why this test matters: a ray through the near model also passes through
+    // the picture behind it; marking both as hit let the hidden picture win
+    // when its centre lay nearer the tap.
+    const hits = [{ object: meshIn(rootOf("model")) }, { object: meshIn(rootOf("picture")) }];
+    expect(firstHitItemId(hits)).toBe("model");
+  });
+
+  it("returns null when the ray hits nothing", () => {
+    // Why this test matters: a tap on empty floor must reach no item by ray.
+    expect(firstHitItemId([])).toBeNull();
   });
 });
 

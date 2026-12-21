@@ -69,7 +69,7 @@ The same on any page of the set:
 What the page does so the pin at 10 m and the picture at 20 m stay hittable:
 
 - **On the shape, or within a minimum disc:** a tap is on an item when the
-  ray through it hits the item's meshes, or when it lies within a 64 px
+  ray through it hits the item's meshes before any other item's, or when it lies within a 64 px
   circle (radius 32 px) around the item's centre on screen. The disc is a
   little above Android's 48 dp minimum, because a phone held up at arm's
   length shakes while the finger aims. A 0.2 m pin at 10 m is about 3 px on
@@ -81,7 +81,8 @@ What the page does so the pin at 10 m and the picture at 20 m stay hittable:
   centre than the model's, so it takes the pin; a tap on the model's middle
   takes the model. Scoring by the distance relative to each item's own
   radius, as an earlier version did, gave such a tap to the model, because
-  its radius is so large.
+  its radius is so large. At equal distance the item under the ray wins,
+  then a fixed order of the items.
 - **A two-finger target for `twofinger=item`:** two fingertips side by side
   need about 90 px, so a finger is "on the item" when its ray hits the item
   or it lies within a circle of 110 px radius around the item's centre.

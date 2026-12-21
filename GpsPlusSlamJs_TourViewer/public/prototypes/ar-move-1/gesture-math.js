@@ -165,24 +165,52 @@ function onItem(item, point, hit, minRadiusPx) {
 /**
  * The id of the item a tap hits, or null. Each candidate is
  * `{ id, x, y, rayHit?, behind? }`: its centre on screen and whether the
- * tap's ray hits its meshes. Among the items the tap is on, the one whose
- * centre is nearest in pixels wins: a tap a little off the tiny far pin
- * stands nearer its centre than the centre of a big near model behind it.
+ * tap's ray hits its meshes first. Among the items the tap is on, the one
+ * whose centre is nearest in pixels wins: a tap a little off the tiny far pin
+ * stands nearer its centre than the centre of a big near model behind it. At
+ * equal distance the item under the ray wins, then the smaller id, so the
+ * order of the candidates never decides.
  */
 export function pickItem(candidates, tap, minRadiusPx) {
   let best = null;
-  let bestDistance = Infinity;
   for (const c of candidates) {
     if (c.behind || !onItem(c, tap, c.rayHit, minRadiusPx)) {
       continue;
     }
     const d = distancePx(c, tap);
-    if (d < bestDistance) {
-      bestDistance = d;
-      best = c.id;
+    if (best === null || beats(d, c, best)) {
+      best = { d, id: c.id, rayHit: c.rayHit === true };
     }
   }
-  return best;
+  return best === null ? null : best.id;
+}
+
+function beats(d, c, best) {
+  if (d !== best.d) {
+    return d < best.d;
+  }
+  const rayHit = c.rayHit === true;
+  if (rayHit !== best.rayHit) {
+    return rayHit;
+  }
+  return c.id < best.id;
+}
+
+/**
+ * The item a ray sees first: `intersections` as three.js's raycaster gives
+ * them, nearest first; the item is the first object up the hit mesh's parents
+ * whose `userData.itemId` is set. Items further along the same ray are hidden
+ * behind it and are not hit.
+ */
+export function firstHitItemId(intersections) {
+  let object = intersections.length > 0 ? intersections[0].object : null;
+  while (object) {
+    if (object.userData.itemId !== undefined) {
+      return object.userData.itemId;
+    }
+    object = object.parent;
+  }
+  return null;
 }
 
 /**
