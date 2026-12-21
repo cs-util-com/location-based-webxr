@@ -13,7 +13,15 @@
  * broken" rather than as "your URL was empty".
  */
 
-import { describe, it, expect, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  it,
+  expect,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { CORPUS_SITES } from "osm-h3";
 
 import { PICKER_PLACES, placeById } from "./picker-places.js";
@@ -158,7 +166,24 @@ describe("a valid override", () => {
   });
 });
 
+/**
+ * Several branches below warn about a half pair; the spy keeps those warnings
+ * out of the test output, and one test reads what they say.
+ */
+function silenceWarnings() {
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    warn.mockRestore();
+  });
+  return () => warn;
+}
+
 describe("Null Island — the bug this module was extracted to expose", () => {
+  silenceWarnings();
+
   it("does NOT treat an empty pair as 0,0", () => {
     // `?lat=&lng=` is the literal form the README advertises. `Number('')` is
     // `0` and finite, so before the emptiness check this returned {0,0} and the
@@ -179,6 +204,8 @@ describe("Null Island — the bug this module was extracted to expose", () => {
 });
 
 describe("the other rejection branches, none of which had a test", () => {
+  const warnSpy = silenceWarnings();
+
   it("falls back when the parameters are absent", () => {
     expect(parseStartPosition("")).toEqual(DEFAULT_START);
     expect(parseStartPosition("?debug=1")).toEqual(DEFAULT_START);
@@ -195,6 +222,15 @@ describe("the other rejection branches, none of which had a test", () => {
     expect(parseStartPosition("?lat=north&lng=east")).toEqual(DEFAULT_START);
     expect(parseStartPosition("?lat=NaN&lng=7")).toEqual(DEFAULT_START);
     expect(parseStartPosition("?lat=Infinity&lng=7")).toEqual(DEFAULT_START);
+  });
+
+  it("names the invalid key when a non-numeric value spoils the pair", () => {
+    // Why this test matters: `NaN` parses as a word, not a number, so the
+    // warning must point at `lat`, the key the link got wrong.
+    parseStartPosition("?lat=NaN&lng=7");
+    expect(warnSpy()).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("lat"),
+    );
   });
 
   it("falls back on out-of-range coordinates", () => {
