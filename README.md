@@ -6,7 +6,7 @@
 
 Three.js + GPS + WebXR sensor fusion that keeps 3D content pinned to real-world coordinates as the user walks.
 
-AR runs on Android phones in Chrome with ARCore; iOS Safari has no WebXR AR. The recorder's replay, the physics demo's replay, the wayfinding walk simulator, the OSM demo and the tour editor also run in a desktop browser.
+AR runs on Android phones in Chrome with ARCore; iOS Safari has no WebXR AR. The recorder's replay, the physics demo's replay and the wayfinding walk simulator also run in a desktop browser; the OSM demo and the tour editor are desktop pages.
 
 The framework is Apache-2.0 and builds on the closed-source npm package [`gps-plus-slam-js`](https://www.npmjs.com/package/gps-plus-slam-js), which ships a free community license key, so no signup is needed.
 
