@@ -15,7 +15,7 @@ out of `editor3d/`).
 - `norm360(deg)`: the framework's `normalizeBearingDeg`, [0, 360); an
   in-range value comes back exactly.
 - `headingOfGeo(geo)`: degrees clockwise from north in [0, 360): a
-  heading-only pose's heading (0 for a pose with neither); a rotation's
+  heading-only pose's heading; a rotation's
   bearing of its x axis (the format's heading, `deriveVerticalHeading`'s
   convention), read by the framework's `nueBearingDeg`; 0 when that axis
   is vertical (its shadow on the ground shorter than 1e-6).

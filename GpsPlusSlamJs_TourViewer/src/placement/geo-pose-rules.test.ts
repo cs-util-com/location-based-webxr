@@ -65,7 +65,6 @@ describe("a pose's heading", () => {
     // The rotation of -90 degrees about up faces east.
     expect(headingOfGeo({ ...AT, rotation: [0, s, 0, c] })).toBeCloseTo(90, 9);
     expect(headingOfGeo({ ...AT, rotation: [0, 0, 0, 1] })).toBeCloseTo(0, 9);
-    expect(headingOfGeo({ ...AT })).toBe(0);
   });
 
   it("reads 0 for a rotation whose x axis points straight up", () => {
