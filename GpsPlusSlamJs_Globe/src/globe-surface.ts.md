@@ -90,9 +90,8 @@ setCloudShellShare(share, flat?), dispose() }`.
       direction (any length) and points the light along it as turned by
       `tiles.group`'s placement in `group` (identity in the lab; phase 5
       re-centres the tiles, and the light must follow them), and keeps
-      `uSunWorld` (the sun through every group above the tiles, for the
-      cloud shading's screen-space sun) and `uSunRadiance` (the light's colour x
-      intensity, the sky fill's light). `update` re-syncs both each frame. RangeError
+      `uSunRadiance` (the light's colour x intensity, the sky fill's
+      light). `update` re-syncs both each frame. RangeError
       for a zero or non-finite vector.
     - `state()` is `{ models, tileErrors, cachedBytes, pendingTiles,
 loadedTiles, refusedTiles, mapsLoaded, mapErrors, mapsTotal }`

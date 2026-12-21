@@ -71,11 +71,12 @@ describe("createGlobeCloudShell", () => {
     expect(m.depthWrite).toBe(false);
     expect(m.side).toBe(THREE.DoubleSide);
     // v2 since the volume's hole, v3 since the clouds' B-spline, v4 since
-    // the far clouds' look (the sun's tint and the haze cut): a
-    // changed shader needs a new key, or three may reuse the old
+    // the far clouds' look (the sun's tint and the haze cut), v5 since its
+    // one look without the screen-space shading: a changed shader needs a
+    // new key, or three may reuse the old
     // program.
     expect(m.customProgramCacheKey()).toBe(
-      "gps-plus-slam-globe-cloud-shell-v4",
+      "gps-plus-slam-globe-cloud-shell-v5",
     );
   });
 
@@ -87,7 +88,7 @@ describe("createGlobeCloudShell", () => {
     expect(count(fs, GLOBE_CLOUD_GLSL)).toBe(1);
     expect(count(fs, GLOBE_TWILIGHT_GLSL)).toBe(1);
     expect(fs).toContain(
-      "diffuseColor = vec4( mix( vec3( 1.0 ), globeCloudShade, uCloudRelief ) * globeCloudSun, globeCloud * uCloudOpacity * uShellShare );",
+      "diffuseColor = vec4( globeCloudSun, globeCloud * uCloudOpacity * uShellShare );",
     );
     expect(fs).not.toContain("uNight");
     // The B-spline's functions, declared once at the program's scope.
@@ -101,17 +102,22 @@ describe("createGlobeCloudShell", () => {
       "uCloudCubic",
       "uCloudLonOffset",
       "uCloudOpacity",
-      "uCloudRelief",
       "uCloudSunShade",
       "uCloudSunKm",
       "uCloudHaze",
       "uSunEcef",
-      "uSunWorld",
       "uTwilight",
       "uGrade",
     ] as const) {
       expect(shader.uniforms[name]).toBe(uniforms[name]);
     }
+    // Why: the shell takes over from the paint at a height; it starts at
+    // the same one far-cloud look, or the clouds would change as the view
+    // hands over.
+    expect(shader.uniforms.uCloudSunShade.value).toBe(8);
+    expect(shader.uniforms.uCloudSunKm.value.toArray()).toEqual([16, 45]);
+    expect(shader.uniforms.uCloudHaze.value).toBe(0.12);
+    expect(shader.uniforms.uSeaBlue.value).toBe(1);
     // The geodetic normal of the raised ellipsoid, from the unit sphere.
     expect(shader.vertexShader).toContain(
       "vGeoNormal = normalize( position / uShellRadii );",

@@ -132,11 +132,7 @@ import {
 import { createGlobeAir } from "/globe/globe-air.js";
 import { createGlobeGroundSky } from "/globe/globe-ground-sky.js";
 import { createGlobeHaze } from "/globe/globe-haze.js";
-import {
-  GLOBE_CLOUD_LOOKS,
-  applyCloudLook,
-  cloudLookId,
-} from "/globe/globe-cloud-look.js";
+import { GLOBE_CLOUD_LOOK } from "/globe/globe-cloud-look.js";
 import { createGlobeCloudVolume } from "/globe/globe-cloud-volume-pass.js";
 import { createGlobeCloudShellVolume } from "/globe/globe-cloud-shell-volume-pass.js";
 import { createGlobeCloudStep } from "/globe/globe-cloud-step.js";
@@ -726,19 +722,29 @@ const PARAMS = {
   roadOffset: { fallback: 0, min: 0, max: 64 },
   // The reference image's looks,
   // each 0 (off, the look before) to 1: a blue grade over the ground,
-  // shaded clouds, a soft blue-grey night with warm lights, navy space and
-  // a glow round bright stars.
+  // a soft blue-grey night with warm lights, navy space and a glow round
+  // bright stars.
   grade: { fallback: 0, min: 0, max: 1 },
-  cloudRelief: { fallback: 0, min: 0, max: 1 },
-  // The far clouds' look (`globe-cloud-look.ts`): the key `cloudLook` (A, B,
-  // C or D) sets these and `cloudRelief`, and each can be set by itself
-  // over it, to try a value. The shading's gain, the two distances toward
-  // the sun (km), the coverage that counts as haze, and the bluer sea.
-  cloudSunShade: { fallback: 0, min: 0, max: 20 },
-  cloudSunNearKm: { fallback: 16, min: 1, max: 500 },
-  cloudSunFarKm: { fallback: 45, min: 1, max: 1000 },
-  cloudHaze: { fallback: 0, min: 0, max: 1 },
-  seaBlue: { fallback: 0, min: 0, max: 1 },
+  // The far clouds' one look (`globe-cloud-look.ts`), each value by itself,
+  // to try another: the shading's gain, the two distances toward the sun
+  // (km), the coverage that counts as haze, and the bluer sea.
+  cloudSunShade: {
+    fallback: GLOBE_CLOUD_LOOK.cloudSunShade,
+    min: 0,
+    max: 20,
+  },
+  cloudSunNearKm: {
+    fallback: GLOBE_CLOUD_LOOK.cloudSunNearKm,
+    min: 1,
+    max: 500,
+  },
+  cloudSunFarKm: {
+    fallback: GLOBE_CLOUD_LOOK.cloudSunFarKm,
+    min: 1,
+    max: 1000,
+  },
+  cloudHaze: { fallback: GLOBE_CLOUD_LOOK.cloudHaze, min: 0, max: 1 },
+  seaBlue: { fallback: GLOBE_CLOUD_LOOK.seaBlue, min: 0, max: 1 },
   // The cloud map through the B-spline; 0 reads it
   // bilinearly, the look before, to compare.
   cloudCubic: { fallback: 1, min: 0, max: 1 },
@@ -839,13 +845,9 @@ function useSurfaceDefaults(globe) {
   PARAMS.cacheMiB.fallback = GLOBE_SURFACE.cacheBytes / 2 ** 20;
 }
 
-/**
- * A number from the hash within its range, or its default: the cloud
- * look's value (`look`) where it sets this parameter, else the table's.
- */
-function readParam(params, name, look) {
-  const { min, max } = PARAMS[name];
-  const fallback = look[name] ?? PARAMS[name].fallback;
+/** A number from the hash within its range, or the table's default. */
+function readParam(params, name) {
+  const { min, max, fallback } = PARAMS[name];
   const text = params.get(name);
   const value = Number(text);
   return text !== null && text.trim() !== "" && value >= min && value <= max
@@ -874,16 +876,12 @@ function readReliefDevice(params) {
 
 function readHashParams() {
   const params = new URLSearchParams(location.hash.slice(1));
-  const cloudLook = cloudLookId(params.get("cloudLook"));
-  const look = GLOBE_CLOUD_LOOKS[cloudLook];
   const values = Object.fromEntries(
-    Object.keys(PARAMS).map((name) => [name, readParam(params, name, look)]),
+    Object.keys(PARAMS).map((name) => [name, readParam(params, name)]),
   );
   const clock = readGlobeClockSetting(params);
   return {
     ...values,
-    // The far clouds' version, A to D (A when absent or unknown).
-    cloudLook,
     // Where the relief's heights come from: the live Terrarium tiles, or
     // `synthetic` (generated in the page, for the smokes: no network).
     reliefHeights:
@@ -1928,7 +1926,10 @@ async function start() {
     u.uWaterRoughness.value = params.waterRoughness;
     u.uCloudOpacity.value = params.cloudOpacity;
     u.uGrade.value = params.grade;
-    applyCloudLook(u, params);
+    u.uCloudSunShade.value = params.cloudSunShade;
+    u.uCloudSunKm.value.set(params.cloudSunNearKm, params.cloudSunFarKm);
+    u.uCloudHaze.value = params.cloudHaze;
+    u.uSeaBlue.value = params.seaBlue;
     u.uCloudCubic.value = params.cloudCubic;
     u.uTwilight.value = params.twilight;
     u.uSkyFloor.value = params.skyFloor;
@@ -2791,7 +2792,6 @@ async function start() {
       // What the shader reads, not what the hash says.
       look: {
         grade: globe.surfaceUniforms.uGrade.value,
-        cloudRelief: globe.surfaceUniforms.uCloudRelief.value,
         cloudSunShade: globe.surfaceUniforms.uCloudSunShade.value,
         cloudSunKm: globe.surfaceUniforms.uCloudSunKm.value.toArray(),
         cloudHaze: globe.surfaceUniforms.uCloudHaze.value,
