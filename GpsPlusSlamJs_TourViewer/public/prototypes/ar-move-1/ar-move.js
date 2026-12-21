@@ -24,8 +24,13 @@ import {
   projectedRadiusPx,
   twistPastDeadZone,
   viewDistances,
+  yawAfterTwist,
 } from "./gesture-math.js";
 import { startWithFeedback } from "./start-button.js";
+
+// This module runs only once three.js has loaded; the page's inline check
+// shows a message when this flag is still unset after a few seconds.
+window.arMoveLoaded = true;
 
 // A 64 px touch target (radius 32) is a little above Android's 48 dp minimum,
 // because a phone held up at arm's length shakes while the finger aims.
@@ -167,6 +172,8 @@ async function checkSupport() {
     }
   }
   if (supported) {
+    // A slow three.js download may have shown the load message meanwhile.
+    el.status.className = "";
     el.status.textContent = "";
     el.start.hidden = false;
     return;
@@ -196,6 +203,8 @@ async function startSession() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
     renderer.xr.setReferenceSpaceType("local");
+  }
+  if (!renderer.domElement.isConnected) {
     document.body.appendChild(renderer.domElement);
   }
   // The overlay root must be visible when the session takes it over.
@@ -221,7 +230,9 @@ async function startSession() {
 
 function onSessionEnd() {
   renderer.setAnimationLoop(null);
-  hitSource = null;
+  // The canvas would cover the start screen once the session is gone.
+  renderer.domElement.remove();
+  cancelHitTest();
   session = null;
   placed = false;
   world.visible = false;
@@ -259,8 +270,17 @@ function tryPlace(frame) {
     const below = phone.position.y - pose.transform.position.y;
     if (normal.y >= FLOOR_NORMAL_MIN_Y && below >= FLOOR_BELOW_PHONE_M) {
       placeWorld(floorOrigin(phone.position, pose.transform.position), phone.orientation);
+      // The scene is placed once; the hit test would only cost frames now.
+      cancelHitTest();
       return;
     }
+  }
+}
+
+function cancelHitTest() {
+  if (hitSource) {
+    hitSource.cancel();
+    hitSource = null;
   }
 }
 
@@ -308,6 +328,22 @@ function screenInfo(item) {
     range,
     projY,
   };
+}
+
+const raycaster = new THREE.Raycaster();
+const tmpNdc = new THREE.Vector2();
+
+/** The ids of the items whose meshes the ray through a screen point hits. */
+function itemsUnder(point) {
+  tmpNdc.set((point.x / window.innerWidth) * 2 - 1, 1 - (point.y / window.innerHeight) * 2);
+  raycaster.setFromCamera(tmpNdc, viewCamera());
+  const ids = new Set();
+  for (const item of items) {
+    if (raycaster.intersectObject(item.root, true).length > 0) {
+      ids.add(item.id);
+    }
+  }
+  return ids;
 }
 
 function updateOverlay() {
@@ -613,7 +649,8 @@ function onPointerUp(e) {
 }
 
 function onTap(point) {
-  const candidates = items.map(screenInfo);
+  const hits = itemsUnder(point);
+  const candidates = items.map((item) => ({ ...screenInfo(item), rayHit: hits.has(item.id) }));
   const id = pickItem(candidates, point, MIN_TAP_RADIUS_PX);
   select(items.find((i) => i.id === id) ?? null);
 }
@@ -629,7 +666,7 @@ function beginTwoFinger() {
     const starts = [
       { x: a.x0, y: a.y0 },
       { x: b.x0, y: b.y0 },
-    ];
+    ].map((f) => ({ ...f, onItem: itemsUnder(f).has(selected.id) }));
     if (info.behind || !fingersStartOnItem(info, starts, MIN_TWO_FINGER_RADIUS_PX)) {
       gesture = { kind: "spent" };
       showNote("Start both fingers on the item");
@@ -654,11 +691,9 @@ function updatePinch() {
   gesture.totalTwist = addTwist(gesture.totalTwist, gesture.prevA, gesture.prevB, a, b);
   gesture.prevA = { x: a.x, y: a.y };
   gesture.prevB = { x: b.x, y: b.y };
-  // A clockwise twist on the screen turns the item clockwise seen from
-  // above, which is a negative turn about three.js's up axis.
   const twist = twistPastDeadZone(gesture.totalTwist, TWIST_DEAD_ZONE_RAD);
   selected.size = size;
-  selected.yaw = gesture.startYaw - twist;
+  selected.yaw = yawAfterTwist(gesture.startYaw, twist);
   applyPose(selected);
   const atBound = size <= SIZE_MIN_M || size >= SIZE_MAX_M;
   el.sizeLabel.textContent = atBound ? `${formatMetres(size)} (limit)` : formatMetres(size);
@@ -679,7 +714,10 @@ const tmpUp = new THREE.Vector3();
 /**
  * Starts a height drag. One finger holds it; the drag remembers where the
  * item's centre and the world's up axis were in view space, so each move
- * solves the lift that puts the centre's image under the finger.
+ * solves the lift that puts the centre's image under the finger. Solving
+ * against the view at the drag's start, not each frame's, is a choice: the
+ * phone's tracking jitters a little every frame, and the lift would jitter
+ * with it while the finger holds still.
  */
 function onHandleDown(e) {
   e.stopPropagation();

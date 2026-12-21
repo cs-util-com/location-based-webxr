@@ -88,14 +88,17 @@ export function projectedRadiusPx(radiusM, distanceM, projY, viewportHeightPx) {
   return (radiusM / distanceM) * projY * (viewportHeightPx / 2);
 }
 
+/** Nearest a lifted item may come to the camera's plane, in metres. */
+const MIN_LIFT_DEPTH_M = 0.1;
+
 /**
  * How far to lift an item along the world's up axis so its view-space point
  * `centre` ({ y, z }, z < 0 in front) is drawn at screen height `targetNdcY`
  * (-1 bottom, 1 top). `up` is the world's up axis in view space ({ y, z }),
- * so a tilted phone is accounted for. Null when lifting cannot move the
- * image vertically (the up axis lies along the view), and when the only
- * solution lies behind the camera (a target past the on-screen point where
- * vertical lines meet, with the phone tilted steeply down).
+ * so a tilted phone is accounted for. Null when the target sits exactly where
+ * vertical lines meet on screen (no lift reaches it, or every lift does), and
+ * when the solution leaves the item less than 10 cm in front of the camera
+ * or behind it (a target past that point, with the phone tilted steeply down).
  */
 export function liftForScreenY(centre, up, projY, targetNdcY) {
   const den = projY * up.y + targetNdcY * up.z;
@@ -103,10 +106,19 @@ export function liftForScreenY(centre, up, projY, targetNdcY) {
     return null;
   }
   const lift = (-targetNdcY * centre.z - projY * centre.y) / den;
-  if (centre.z + lift * up.z >= 0) {
+  if (-(centre.z + lift * up.z) < MIN_LIFT_DEPTH_M) {
     return null;
   }
   return lift;
+}
+
+/**
+ * The item's turn about the vertical after a two-finger twist. A clockwise
+ * twist on the screen (positive) turns the item clockwise seen from above,
+ * which is a negative turn about three.js's up axis.
+ */
+export function yawAfterTwist(startYaw, twistRad) {
+  return startYaw - twistRad;
 }
 
 /** A view-space point's depth (for projection) and straight-line distance. */
@@ -141,42 +153,45 @@ export function createPointerHolder() {
   };
 }
 
-/** An item's touch target: its own size on screen, never below the minimum. */
-export function touchRadiusPx(projectedPx, minRadiusPx) {
-  return Math.max(projectedPx, minRadiusPx);
+/**
+ * Whether a screen point is on an item: on its shape (`hit`, from a ray
+ * through the point against the item's meshes), or within the minimum disc
+ * around its centre, which keeps a far item a few pixels wide hittable.
+ */
+function onItem(item, point, hit, minRadiusPx) {
+  return hit === true || distancePx(item, point) <= minRadiusPx;
 }
 
 /**
  * The id of the item a tap hits, or null. Each candidate is
- * `{ id, x, y, r, behind? }` (centre and radius on screen). Among the targets
- * that hold the tap, the one whose centre is nearest relative to its target
- * radius wins, so a small far item stays pickable in front of a big near one.
+ * `{ id, x, y, rayHit?, behind? }`: its centre on screen and whether the
+ * tap's ray hits its meshes. Among the items the tap is on, the one whose
+ * centre is nearest in pixels wins: a tap a little off the tiny far pin
+ * stands nearer its centre than the centre of a big near model behind it.
  */
 export function pickItem(candidates, tap, minRadiusPx) {
   let best = null;
-  let bestScore = Infinity;
+  let bestDistance = Infinity;
   for (const c of candidates) {
-    if (c.behind) {
+    if (c.behind || !onItem(c, tap, c.rayHit, minRadiusPx)) {
       continue;
     }
-    const radius = touchRadiusPx(c.r, minRadiusPx);
     const d = distancePx(c, tap);
-    if (d > radius) {
-      continue;
-    }
-    const score = d / radius;
-    if (score < bestScore) {
-      bestScore = score;
+    if (d < bestDistance) {
+      bestDistance = d;
       best = c.id;
     }
   }
   return best;
 }
 
-/** Whether every finger starts inside the item's two-finger target. */
+/**
+ * Whether every finger starts on the item: each finger is `{ x, y, onItem? }`,
+ * `onItem` from a ray against the item's meshes, otherwise it must lie within
+ * the two-finger disc around the item's centre.
+ */
 export function fingersStartOnItem(item, fingers, minRadiusPx) {
-  const radius = touchRadiusPx(item.r, minRadiusPx);
-  return fingers.every((f) => distancePx(item, f) <= radius);
+  return fingers.every((f) => onItem(item, f, f.onItem, minRadiusPx));
 }
 
 /**

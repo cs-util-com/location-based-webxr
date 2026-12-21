@@ -21,10 +21,10 @@ import {
   pickItem,
   pinchSize,
   projectedRadiusPx,
-  touchRadiusPx,
   twistDelta,
   twistPastDeadZone,
   viewDistances,
+  yawAfterTwist,
 } from "./gesture-math.js";
 import { startWithFeedback } from "./start-button.js";
 
@@ -130,7 +130,7 @@ describe("twistPastDeadZone", () => {
   });
 });
 
-describe("projectedRadiusPx and touchRadiusPx", () => {
+describe("projectedRadiusPx", () => {
   it("shrinks with distance", () => {
     // Why this test matters: the far picture and pin are the case the page
     // studies, so their on-screen size must follow the camera's projection.
@@ -140,24 +140,35 @@ describe("projectedRadiusPx and touchRadiusPx", () => {
     expect(near).toBeCloseTo(266.67, 1);
     expect(far).toBeCloseTo(40, 5);
   });
-
-  it("never lets a far item's touch target drop below the minimum", () => {
-    // Why this test matters: a pin 10 m away is a few pixels wide; without
-    // a minimum touch size a fingertip cannot hit it at all.
-    expect(touchRadiusPx(4, 32)).toBe(32);
-    expect(touchRadiusPx(120, 32)).toBe(120);
-  });
 });
 
 describe("pickItem", () => {
-  const model = { id: "model", x: 200, y: 400, r: 150 };
+  // The model at 3 m is big on screen; the tap hits its meshes (rayHit).
+  const model = { id: "model", x: 200, y: 400, r: 150, rayHit: true };
+  // The pin at 10 m is a few pixels wide; only the minimum disc reaches it.
   const pin = { id: "pin", x: 260, y: 380, r: 3 };
+  // 12 px from the pin's centre, towards the model's centre.
+  const nearPin = { x: 248.6, y: 383.8 };
 
   it("picks a small far item inside a near item's target when tapped on it", () => {
     // Why this test matters: the pin at 10 m can sit on screen in front of
-    // the model at 3 m; the closer the tap is to an item's centre relative to
-    // its target, the better it matches, so the tiny pin is still pickable.
+    // the model at 3 m; a tap on the pin must take the pin.
     expect(pickItem([model, pin], { x: 262, y: 382 }, 32)).toBe("pin");
+  });
+
+  it("picks the far pin for a tap a little off it towards the near model", () => {
+    // Why this test matters: a fingertip lands a few pixels off a tiny pin.
+    // Scored by distance relative to each target's radius, the model's big
+    // radius made this tap (12 px from the pin, 51 px from the model's
+    // centre) go to the model; the nearest centre takes the pin.
+    expect(pickItem([model, pin], nearPin, 32)).toBe("pin");
+  });
+
+  it("does not depend on the order of the candidates", () => {
+    // Why this test matters: with the pin listed first, a rule of "the last
+    // target that holds the tap wins" would give the model here; the nearest
+    // centre still gives the pin.
+    expect(pickItem([pin, model], nearPin, 32)).toBe("pin");
   });
 
   it("picks the near item when the tap is on its centre", () => {
@@ -166,9 +177,17 @@ describe("pickItem", () => {
     expect(pickItem([model, pin], { x: 205, y: 405 }, 32)).toBe("model");
   });
 
+  it("lets a big item hold only taps on its shape", () => {
+    // Why this test matters: the model's bounding circle on screen is mostly
+    // empty air around a thin column; a tap there, missing every mesh, must
+    // let go instead of selecting the model.
+    const missed = { ...model, rayHit: false };
+    expect(pickItem([missed, pin], { x: 300, y: 450 }, 32)).toBeNull();
+  });
+
   it("returns null for a tap on empty floor", () => {
     // Why this test matters: a tap on empty floor lets go of the selection.
-    expect(pickItem([model, pin], { x: 20, y: 20 }, 32)).toBeNull();
+    expect(pickItem([{ ...model, rayHit: false }, pin], { x: 20, y: 20 }, 32)).toBeNull();
   });
 
   it("skips items behind the camera", () => {
@@ -189,6 +208,19 @@ describe("fingersStartOnItem", () => {
     const b = { x: 160, y: 100 };
     expect(fingersStartOnItem(item, [a, b], 80)).toBe(true);
     expect(fingersStartOnItem(item, [a, { x: 300, y: 100 }], 80)).toBe(false);
+  });
+
+  it("counts a finger on a big item only on its shape", () => {
+    // Why this test matters: the near model's bounding circle covers much of
+    // the screen; fingers on the empty floor inside it are not "on the item".
+    const item = { x: 200, y: 400, r: 300 };
+    const off = [
+      { x: 0, y: 400 },
+      { x: 400, y: 400 },
+    ];
+    expect(fingersStartOnItem(item, off, 110)).toBe(false);
+    const on = off.map((f) => ({ ...f, onItem: true }));
+    expect(fingersStartOnItem(item, on, 110)).toBe(true);
   });
 });
 
@@ -229,10 +261,27 @@ describe("liftForScreenY", () => {
     expect(liftForScreenY(centre, up, 1.6, -0.9)).toBeLessThan(0);
   });
 
-  it("gives no lift when the up axis points along the view", () => {
-    // Why this test matters: looking straight down, lifting does not move the
-    // image vertically, and solving for it would divide by zero.
-    expect(liftForScreenY({ y: 0, z: -3 }, { y: 0, z: 0 }, 2, 0.1)).toBeNull();
+  it("gives no lift that ends at the camera looking straight down", () => {
+    // Why this test matters: looking straight down, verticals meet at the
+    // screen's centre; a finger dragged off it solves to a lift that brings
+    // the item to the lens, where it fills the view.
+    expect(liftForScreenY({ y: 0, z: -1 }, { y: 0, z: 1 }, 2, 0.1)).toBeNull();
+    expect(liftForScreenY({ y: 0, z: -1.5 }, { y: 0, z: 1 }, 2, 0.0875)).toBeNull();
+  });
+
+  it("gives no lift that leaves the item closer than 10 cm in front", () => {
+    // Why this test matters: a solution just in front of the lens passes the
+    // behind-the-camera check, yet draws the model huge over the whole view.
+    expect(liftForScreenY({ y: 0.01, z: -1 }, { y: 0, z: 1 }, 2, 0.4)).toBeNull();
+  });
+});
+
+describe("yawAfterTwist", () => {
+  it("turns the item clockwise seen from above for a clockwise twist", () => {
+    // Why this test matters: a clockwise twist on the screen (positive) must
+    // be a negative turn about three.js's up axis, or the item turns against
+    // the fingers.
+    expect(yawAfterTwist(1, 0.25)).toBeCloseTo(0.75);
   });
 });
 
