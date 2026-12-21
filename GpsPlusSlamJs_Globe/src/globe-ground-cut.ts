@@ -51,7 +51,10 @@ export interface GroundCut {
    */
   readonly texture: THREE.DataTexture;
   readonly box: GeoBox;
-  /** How many of its tiles did not come; one of another size is not counted. */
+  /**
+   * How many of its tiles did not come and may come on a new load; a 404
+   * tile or one of another size is not counted.
+   */
   readonly missing: number;
 }
 
@@ -173,6 +176,25 @@ function cutTexture(
   return texture;
 }
 
+/** An HTTP error from a tile host, carrying its status code. */
+class TileHttpError extends Error {
+  readonly status: number;
+  constructor(url: string, status: number) {
+    super(`${url}: ${String(status)}`);
+    this.name = "TileHttpError";
+    this.status = status;
+  }
+}
+
+function isFinalTileMissing(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 404
+  );
+}
+
 /**
  * A tile's bytes as they are in the file. A 2D canvas would lose the colour
  * of the water, whose alpha is 0, so a framebuffer of a context of its own
@@ -180,7 +202,7 @@ function cutTexture(
  */
 async function readTilePixels(url: string): Promise<TilePixels> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${String(response.status)}`);
+  if (!response.ok) throw new TileHttpError(url, response.status);
   const image = await createImageBitmap(await response.blob(), {
     premultiplyAlpha: "none",
     colorSpaceConversion: "none",
@@ -236,7 +258,10 @@ export async function loadGroundCut(
       // unknown but not missing.
       if (pixels.size !== TILE_PX) pixels = undefined;
     } catch (error) {
-      missing++;
+      // A 404 means the host does not serve this file, and asking again will
+      // not change it: it stays unknown but is not counted, so the follower
+      // does not reload the box for it.
+      if (!isFinalTileMissing(error)) missing++;
       // eslint-disable-next-line no-console -- the only trace of a plain patch
       console.warn("A satellite tile under the city is missing:", error);
     }

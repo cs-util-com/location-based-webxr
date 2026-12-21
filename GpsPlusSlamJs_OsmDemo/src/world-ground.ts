@@ -1,13 +1,13 @@
 /**
  * How the ground's colours and the light change with the camera's distance
  * while the globe stands around the city (`?world`, a trial): the base colour
- * city and globe share, the weight of the painted map, and the brightness
- * steps of `?worldlight`. Pure numbers; `ground-base.ts` draws them.
+ * city and globe share, the weight of the painted map, and the middle-distance
+ * brightness lift. Pure numbers; `ground-base.ts` and `world-globe.ts` draw
+ * them.
  *
  * @see world-ground.ts.md
  */
 import { smoothstep } from "./easing.js";
-import type { WorldLight } from "./world-hand-over.js";
 
 export const WORLD_GROUND = Object.freeze({
   /** The base colour goes from the city's neutral to the satellite picture. */
@@ -44,9 +44,7 @@ const WORLD_BRIGHTNESS = Object.freeze({
   riseToM: 15_000,
   fallFromM: 30_000,
   fallToM: 60_000,
-  steps: Object.freeze({ 1: 1, 2: 1.5, 3: 2.2 }) satisfies Readonly<
-    Record<WorldLight, number>
-  >,
+  gain: 1.5,
 });
 
 /** The ground's colours at one camera distance. */
@@ -84,14 +82,11 @@ export function worldGroundAt(distanceM: number): WorldGround {
   };
 }
 
-/** The factor on both exposures for a brightness step at a distance. */
-export function worldBrightnessAt(
-  light: WorldLight,
-  distanceM: number,
-): number {
+/** The factor on both exposures at a distance. */
+export function worldBrightnessAt(distanceM: number): number {
   const b = WORLD_BRIGHTNESS;
   const weight =
     share(b.riseFromM, b.riseToM, distanceM) -
     share(b.fallFromM, b.fallToM, distanceM);
-  return 1 + (b.steps[light] - 1) * weight;
+  return 1 + (b.gain - 1) * weight;
 }

@@ -138,6 +138,7 @@ describe("planGroundCut", () => {
 
 describe("loadGroundCut", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -199,6 +200,88 @@ describe("loadGroundCut", () => {
     expect(texelAt(cut, 45.02, CORNER.east).alpha).toBe(-1);
     expect(texelAt(cut, 45.02, CORNER.west).alpha).toBeGreaterThanOrEqual(0);
     expect(cut.missing).toBe(0);
+  });
+
+  // WHY: the host does not serve a 404 tile, and asking again will not change
+  // it; counted as missing, the follower would reload the whole box every
+  // minute for the rest of the session. It still warns once per tile, so a
+  // wrong address shows in the console.
+  it("treats a 404 tile as final: unknown, not missing, and never retried", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue({ ok: false, status: 404 } as Response);
+    const seen: (GroundCut | undefined)[] = [];
+    const follower = createGroundCutFollower((cut) => seen.push(cut));
+    follower.follow(VALLEY);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.missing).toBe(0);
+    expect(texelAt(seen[0]!, 46.9822, 7.7769).alpha).toBe(-1);
+    const callsAfterFirst = fetchSpy.mock.calls.length;
+    expect(warn).toHaveBeenCalledTimes(callsAfterFirst);
+    await vi.advanceTimersByTimeAsync(10 * GROUND_CUT_RETRY.maxMs);
+    expect(fetchSpy).toHaveBeenCalledTimes(callsAfterFirst);
+    follower.dispose();
+    vi.useRealTimers();
+  });
+
+  // WHY: only a 404 is final. A 503 or 429 comes from a brief host outage or
+  // a rate limit; made final, it would leave the city a patch of unknown
+  // ground for the whole session. It must count as missing and be asked again.
+  it.each([503, 429])(
+    "counts a %i tile as missing and asks for it again",
+    async (status) => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue({ ok: false, status } as Response);
+      const seen: (GroundCut | undefined)[] = [];
+      const follower = createGroundCutFollower((cut) => seen.push(cut));
+      follower.follow(VALLEY);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.missing).toBeGreaterThan(0);
+      const callsAfterFirst = fetchSpy.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(GROUND_CUT_RETRY.firstMs + 1);
+      expect(fetchSpy.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+      follower.dispose();
+      vi.useRealTimers();
+    },
+  );
+
+  // WHY: a phone that is offline for minutes must still heal when it comes
+  // back, so a network failure keeps retrying at the capped interval instead
+  // of being treated as final.
+  it("keeps retrying after network failures and heals when the network returns", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let loads = 0;
+    const load = vi.fn((box: GeoBox) => {
+      loads++;
+      const offline = loads <= 7;
+      return loadGroundCut(box, (url) => {
+        // Fail the first 7 loads (255 s of waits in all), then succeed.
+        if (offline) {
+          return Promise.reject(new TypeError("Failed to fetch"));
+        }
+        return Promise.resolve(mapTile(url));
+      });
+    });
+    const seen: (GroundCut | undefined)[] = [];
+    const follower = createGroundCutFollower((cut) => seen.push(cut), load);
+    follower.follow(VALLEY);
+    // Advance past 7 retries (5 + 10 + 20 + 40 + 60 + 60 + 60 = 255 s).
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(load).toHaveBeenCalledTimes(8);
+    expect(seen.at(-1)?.missing).toBe(0);
+    // Once whole, no further retries run.
+    await vi.advanceTimersByTimeAsync(10 * GROUND_CUT_RETRY.maxMs);
+    expect(load).toHaveBeenCalledTimes(8);
+    follower.dispose();
+    vi.useRealTimers();
   });
 
   // WHY: the real reader opens a WebGL context per tile, and a phone allows
