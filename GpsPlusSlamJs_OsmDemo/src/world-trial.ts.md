@@ -45,7 +45,7 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   compiled ahead and how many the first shown globe frame added (0).
 - **The switch fades** ([`world-fade.ts`](./world-fade.ts.md)): in the frames
   before it, the old view's picture is kept (the city's while the globe loads
-  hidden, the globe's under 2 km); the first frame of the new view gets it
+  hidden, the globe's under 4 km, the hand-over's top); the first frame of the new view gets it
   drawn over whole, thinning out over 0.25 s while the camera goes on moving.
   Both ways. `wantsFrame()` holds while it fades; a failure and `release()`
   free the picture.
