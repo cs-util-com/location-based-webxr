@@ -253,5 +253,17 @@
     </div>
 
     <script type="module" src="./ar-move.js"></script>
+    <script>
+      // three.js comes from unpkg; when it cannot load, the page script never
+      // runs and the status would say "Checking for AR..." forever.
+      setTimeout(() => {
+        if (!window.arMoveLoaded) {
+          const status = document.getElementById("status");
+          status.className = "problem";
+          status.textContent =
+            "The page could not load three.js from unpkg.com. Check the connection and reload the page.";
+        }
+      }, 6000);
+    </script>
   </body>
 </html>

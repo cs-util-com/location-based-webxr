@@ -68,25 +68,37 @@ The same on any page of the set:
 
 What the page does so the pin at 10 m and the picture at 20 m stay hittable:
 
-- **A minimum touch target:** each item's target is its bounding sphere as
-  projected on the screen, but never smaller than a 64 px circle (radius
-  32 px), a little above Android's 48 dp minimum because a phone held up at
-  arm's length shakes while the finger aims. A 0.2 m pin at 10 m is about
-  3 px on screen; without the minimum it cannot be tapped.
-- **The best match wins, not the nearest item:** when a tap lies inside
-  several targets, the one whose centre is closest relative to its target
-  radius is picked. So the pin can be tapped where it stands in front of the
-  model's large target, and a tap on the model's middle still takes the model.
+- **On the shape, or within a minimum disc:** a tap is on an item when the
+  ray through it hits the item's meshes, or when it lies within a 64 px
+  circle (radius 32 px) around the item's centre on screen. The disc is a
+  little above Android's 48 dp minimum, because a phone held up at arm's
+  length shakes while the finger aims. A 0.2 m pin at 10 m is about 3 px on
+  screen; without the disc it cannot be tapped. The ray keeps the big near
+  model from taking taps on the empty air inside its bounding circle.
+- **The nearest centre wins:** when a tap is on several items, the one whose
+  centre on screen is nearest in pixels is picked. A tap a few pixels off the
+  pin, where it stands in front of the model, lies far nearer the pin's
+  centre than the model's, so it takes the pin; a tap on the model's middle
+  takes the model. Scoring by the distance relative to each item's own
+  radius, as an earlier version did, gave such a tap to the model, because
+  its radius is so large.
 - **A two-finger target for `twofinger=item`:** two fingertips side by side
-  need about 90 px, so "on the item" means inside a circle of at least 110 px
-  radius around the selected item. Without it a far item could never take a
-  pinch in that variant.
+  need about 90 px, so a finger is "on the item" when its ray hits the item
+  or it lies within a circle of 110 px radius around the item's centre.
+  Without the circle a far item could never take a pinch in that variant.
 - **The handle keeps the item under the finger:** each move solves the lift
-  that draws the item's centre at the finger's height, from where the item
-  and the world's up axis lie in the camera's view at the drag's start. So the
-  model follows the finger at 3 m and at 20 m, with the phone level or tilted
-  down at it. One finger holds the drag; a second finger on the handle is
-  ignored.
+  that draws the item's centre at the finger's height. So the model follows
+  the finger at 3 m and at 20 m, with the phone level or tilted down at it. A
+  lift that would bring the model nearer than 10 cm in front of the camera,
+  or behind it, is ignored. One finger holds the drag; a second finger on the
+  handle is ignored.
+- **The view at the drag's start, by choice:** the lift is solved from where
+  the item and the world's up axis lay in the camera's view when the finger
+  went down, not from each frame's view. The phone's tracking jitters a
+  little every frame, and a lift solved per frame would jitter with it while
+  the finger holds still. If the tester walks or turns the phone during a
+  drag, the item no longer sits exactly under the finger; a fresh drag fixes
+  that.
 
 The values these rest on, and what would change the verdict:
 
@@ -101,10 +113,11 @@ The values these rest on, and what would change the verdict:
 ## Files
 
 - `index.html`: the page, its HUD and styles; three.js 0.185.1 from unpkg by an
-  import map.
+  import map, and a message on the start screen when that does not load
+  within a few seconds.
 - `ar-move.js`: the session, the scene, the touches and the HUD.
 - `gesture-math.js`: the pure maths (pinch size, twist angle and its dead
-  zone, projected size, minimum touch target, picking, height drag, the URL
+  zone, the turn's direction, projected size, picking, height drag, the URL
   switches), tested by `gesture-math.test.js`.
 - `start-button.js`: the start button's busy and failure states, tested there
   too.
