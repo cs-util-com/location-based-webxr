@@ -162,7 +162,7 @@ export interface TerrainCycleOptions {
  * Builds the coalesced terrain loader.
  *
  * The returned wrapper never rejects (an error goes to `onFailed`, and the old
- * ground stays) — and `apply` is called exactly once per load that is not superseded.
+ * ground stays), and `apply` is called exactly once per load that is not superseded.
  *
  * THE STATUS PHRASE IS BUILT IN THE WORKER (`demo-worker.ts`), beside the posts
  * it describes. Deriving it here instead would be a second place that could
@@ -258,11 +258,11 @@ export function createTerrainCycle(
       // load is already stale by the time this one's reply lands.
       currentLoad = load;
       const state = await worker.call("terrain", payloadFor(load), { signal });
-      // NOTHING IS APPLIED FOR A SUPERSEDED LOAD — the same guard `refresh-cycle.ts`
+      // NOTHING IS APPLIED FOR A SUPERSEDED LOAD, the same guard `refresh-cycle.ts`
       // carries, and it matters more here. Usually the abort rejects the call before
       // it resolves; but if the reply has ALREADY landed when the newer position
       // arrives, the cancellation has nothing left to cancel and this continuation
-      // runs anyway. `apply` would then hand the UI the superseded centre's field —
+      // runs anyway. `apply` would then hand the UI the superseded centre's field:
       // the 3D view's buildings on one position's relief with the status line
       // reporting the other's, which is by name the interleaving this whole module
       // exists to prevent.
@@ -274,7 +274,7 @@ export function createTerrainCycle(
       // THE TRIGGER FOR THE UPGRADE, and the whole race depends on this line.
       // The preferred DEM settles after the reply above was built, and every
       // result the protocol delivers rides a reply (its one push, `WorkerNotice`,
-      // carries live wait state only) — so if the page does not ask here,
+      // carries live wait state only), so if the page does not ask here,
       // nothing ever asks, the better heights are applied where nothing can see
       // them, and the race is a no-op that passes every other assertion.
       //

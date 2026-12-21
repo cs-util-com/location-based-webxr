@@ -66,7 +66,7 @@ subscribe(
 
 Plus a load and an upgrade that throw (reported, nothing applied) and an upgrade refused because a newer load overtook it (silent).
 
-Plus the frame-forwarding pair: `centre` and `frameOrigin` reach the worker as DISTINCT values (Cologne against Bonn, ~26 km apart, so a drop or a swap is unmissable), and the window centre still reaches `apply` when the DEM produced nothing. The rest of the file deliberately holds the two equal — it is about ordering — which is precisely why that hole existed: with one value, dropping or swapping the pair changed nothing any assertion could see.
+Plus the frame-forwarding pair: `centre` and `frameOrigin` reach the worker as DISTINCT values (Cologne against Bonn, ~26 km apart, so a drop or a swap is unmissable), and the window centre still reaches `apply` when the DEM produced nothing. The rest of the file deliberately holds the two equal, it is about ordering, which is precisely why that hole existed: with one value, dropping or swapping the pair changed nothing any assertion could see.
 
 That a FAILED load then moves the ground plane is the e2e’s (“keeps the ground under the user even when the terrain fails to load”, driven by `stubNetwork`’s `failTerrain`), since neither the worker nor `BuildingView` can be constructed in a unit test.
 

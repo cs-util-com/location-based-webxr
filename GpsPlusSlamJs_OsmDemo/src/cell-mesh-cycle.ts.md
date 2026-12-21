@@ -15,7 +15,7 @@ only the newest build ever reaches the screen.
     through the worker's `meshOptions` and the one missed when the frame was
     fixed, so the overlay stayed pinned to the user while the buildings under it
     did not — the two sliding apart by the walked distance.
-- `CellMeshCycleOptions` — `{ worker, apply, onFailed }`. `worker` is narrowed
+- `CellMeshCycleOptions`: `{ worker, apply, onFailed }`. `worker` is narrowed
   structurally to the one call, so a test can drive it with a stub.
 - `createCellMeshCycle(options): LatestOnly<CellMeshRequest>`.
 
@@ -58,7 +58,7 @@ void buildGrid({ cells, centre, threshold, scale, showBelowThreshold });
 
 ## Tests
 
-`cell-mesh-cycle.test.ts` — a finished build is applied; a failed one is
+`cell-mesh-cycle.test.ts`: a finished build is applied; a failed one is
 reported and paints nothing; the intermediate
 request never reaches the worker while the newest always does; a reply that
 arrives after being superseded is **not** painted; and the abort signal is

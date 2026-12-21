@@ -7,7 +7,7 @@ recent one, so a slow fetch cannot be overtaken by a newer click.
 
 ## Public API
 
-- `latestOnly<T>(run, onFailed, options?): LatestOnly<T>` — returns a callable
+- `latestOnly<T>(run, onFailed, options?): LatestOnly<T>`: returns a callable
   wrapper. Calling it either starts `run` immediately or replaces the single
   queued input.
 - `onFailed(error, input)`: told of every error of a run that was not

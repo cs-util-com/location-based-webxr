@@ -9,7 +9,7 @@ shows the wait, and reports the two ways it can fail to produce a line
 ## Public API
 
 - `createAgentCycle(options) => (to: LatLng, signal: AbortSignal) => Promise<void>`
-  — **never rejects**; its caller is a pointer handler, which has nothing to
+  that **never rejects**; its caller is a pointer handler, which has nothing to
   catch with. `signal` is aborted when a newer order supersedes this one.
 - `AgentCycleOptions`
   - `worker` — narrowed to the one call it makes, so a test fakes an object
