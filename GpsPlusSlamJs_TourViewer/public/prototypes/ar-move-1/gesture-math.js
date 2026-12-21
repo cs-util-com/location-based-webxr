@@ -164,17 +164,19 @@ function onItem(item, point, hit, minRadiusPx) {
 
 /**
  * The id of the item a tap hits, or null. Each candidate is
- * `{ id, x, y, rayHit?, behind? }`: its centre on screen and whether the
- * tap's ray hits its meshes first. Among the items the tap is on, the one
- * whose centre is nearest in pixels wins: a tap a little off the tiny far pin
- * stands nearer its centre than the centre of a big near model behind it. At
- * equal distance the item under the ray wins, then the smaller id, so the
- * order of the candidates never decides.
+ * `{ id, x, y, rayHit?, hidden?, behind? }`: its centre on screen, whether the
+ * tap's ray finds its shape (`itemAtOrNear`) and whether its centre lies
+ * behind another item (`isHidden`). A hidden item counts only when the ray
+ * finds it, so a tap never reaches through one item to another's centre.
+ * Among the items the tap is on, the one whose centre is nearest in pixels
+ * wins: a tap a little off the tiny far pin lies nearer its centre than that
+ * of a big near model beside it. At equal distance the item under the ray
+ * wins, then the smaller id, so the order of the candidates never decides.
  */
 export function pickItem(candidates, tap, minRadiusPx) {
   let best = null;
   for (const c of candidates) {
-    if (c.behind || !onItem(c, tap, c.rayHit, minRadiusPx)) {
+    if (c.behind || (c.hidden && !c.rayHit) || !onItem(c, tap, c.rayHit, minRadiusPx)) {
       continue;
     }
     const d = distancePx(c, tap);
@@ -209,6 +211,52 @@ export function firstHitItemId(intersections) {
       return object.userData.itemId;
     }
     object = object.parent;
+  }
+  return null;
+}
+
+/**
+ * Whether an item's centre, `rangeM` from the camera, lies behind another
+ * item: `intersections` are those of the ray through that centre. The hit's
+ * distance decides, because a centre can be empty air (the pin's is) and the
+ * ray then hits an item farther away, which hides nothing.
+ */
+export function isHidden(itemId, rangeM, intersections) {
+  const first = firstHitItemId(intersections);
+  return first !== null && first !== itemId && intersections[0].distance < rangeM;
+}
+
+/** How far around a point `itemAtOrNear` looks for a thin part, in pixels. */
+const NEAR_RADIUS_PX = 14;
+/**
+ * Points on two rings around a tap, the inner ones first, close enough
+ * together that an upright or lying bar 5 px wide meets at least one of them
+ * wherever it runs within the radius. The inner ring is turned by half a step
+ * to even out the gaps.
+ */
+const NEAR_OFFSETS = [NEAR_RADIUS_PX / 2, NEAR_RADIUS_PX].flatMap((r, ring) =>
+  Array.from({ length: 8 }, (_, i) => {
+    const angle = ((i + (ring === 0 ? 0.5 : 0)) * Math.PI) / 4;
+    return { x: r * Math.cos(angle), y: r * Math.sin(angle) };
+  }),
+);
+
+/**
+ * The item under a point, or, when there is none, the first one found close
+ * around it; null on open floor. `cast` gives the item id at a screen point,
+ * or null. This makes thin parts (the pin's post, the gaps in the model's
+ * knot) hittable far from the item's centre.
+ */
+export function itemAtOrNear(point, cast) {
+  const exact = cast(point);
+  if (exact !== null) {
+    return exact;
+  }
+  for (const o of NEAR_OFFSETS) {
+    const id = cast({ x: point.x + o.x, y: point.y + o.y });
+    if (id !== null) {
+      return id;
+    }
   }
   return null;
 }

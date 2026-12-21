@@ -17,6 +17,8 @@ import {
   firstHitItemId,
   floorOrigin,
   formatMetres,
+  isHidden,
+  itemAtOrNear,
   liftForScreenY,
   ndcYAfterDrag,
   parseVariant,
@@ -75,8 +77,10 @@ const ITEM_SPECS = [
     name: "Picture",
     sizeLabel: "Width",
     size: 3.0,
-    ahead: 20,
-    side: 3,
+    // 20 m away and about 20 degrees to the right of the model, so the model
+    // does not cover it from where the tester starts.
+    ahead: 17.7,
+    side: 9.4,
     hasHeight: false,
     build: buildPicture,
   },
@@ -192,6 +196,7 @@ async function onStartClick() {
   if (!result.ok) {
     el.overlay.hidden = true;
     el.intro.hidden = false;
+    renderer?.domElement.remove();
     el.status.className = "problem";
     el.status.textContent = `AR did not start: ${result.message}`;
   }
@@ -231,9 +236,8 @@ async function startSession() {
 
 function onSessionEnd() {
   renderer.setAnimationLoop(null);
-  // The canvas would cover the start screen once the session is gone.
+  // The canvas sits below the start screen and would make that page scroll.
   renderer.domElement.remove();
-  cancelHitTest();
   session = null;
   placed = false;
   world.visible = false;
@@ -242,6 +246,8 @@ function onSessionEnd() {
   gesture = null;
   el.overlay.hidden = true;
   el.intro.hidden = false;
+  // Last: a browser may throw here once the session is gone.
+  cancelHitTest();
 }
 
 // ---------------------------------------------------------------- frame
@@ -334,11 +340,16 @@ function screenInfo(item) {
 const raycaster = new THREE.Raycaster();
 const tmpNdc = new THREE.Vector2();
 
-/** The id of the item seen under a screen point (its mesh nearest along the ray), or null. */
-function itemUnder(point) {
+/** What the ray through a screen point hits, nearest first. */
+function castAt(point) {
   tmpNdc.set((point.x / window.innerWidth) * 2 - 1, 1 - (point.y / window.innerHeight) * 2);
   raycaster.setFromCamera(tmpNdc, viewCamera());
-  return firstHitItemId(raycaster.intersectObjects(items.map((item) => item.root), true));
+  return raycaster.intersectObjects(items.map((item) => item.root), true);
+}
+
+/** The id of the item seen under a finger, or close around it, or null. */
+function itemUnder(point) {
+  return itemAtOrNear(point, (p) => firstHitItemId(castAt(p)));
 }
 
 function updateOverlay() {
@@ -600,7 +611,7 @@ function onPointerDown(e) {
   if (!placed) {
     return;
   }
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: 0, t0: performance.now() });
   if (pointers.size === 2) {
     beginTwoFinger();
   } else if (pointers.size > 2) {
@@ -617,6 +628,7 @@ function onPointerMove(e) {
   }
   p.x = e.clientX;
   p.y = e.clientY;
+  p.moved = Math.max(p.moved, distancePx({ x: p.x0, y: p.y0 }, p));
   if (gesture && gesture.kind === "pinch") {
     updatePinch();
   }
@@ -638,15 +650,19 @@ function onPointerUp(e) {
     }
     return;
   }
-  const moved = distancePx({ x: p.x0, y: p.y0 }, p);
-  if (e.type === "pointerup" && moved <= TAP_MAX_MOVE_PX && performance.now() - p.t0 <= TAP_MAX_MS) {
+  // The farthest the finger went counts, so a drag that returns is no tap.
+  if (e.type === "pointerup" && p.moved <= TAP_MAX_MOVE_PX && performance.now() - p.t0 <= TAP_MAX_MS) {
     onTap({ x: p.x, y: p.y });
   }
 }
 
 function onTap(point) {
   const under = itemUnder(point);
-  const candidates = items.map((item) => ({ ...screenInfo(item), rayHit: item.id === under }));
+  const candidates = items.map((item) => {
+    const info = screenInfo(item);
+    const hidden = !info.behind && isHidden(item.id, info.range, castAt(info));
+    return { ...info, hidden, rayHit: item.id === under };
+  });
   const id = pickItem(candidates, point, MIN_TAP_RADIUS_PX);
   select(items.find((i) => i.id === id) ?? null);
 }
@@ -710,7 +726,7 @@ const tmpUp = new THREE.Vector3();
 /**
  * Starts a height drag. One finger holds it; the drag remembers where the
  * item's centre and the world's up axis were in view space, so each move
- * solves the lift that puts the centre's image under the finger. Solving
+ * solves the lift that moves the centre's image as far as the finger went. Solving
  * against the view at the drag's start, not each frame's, is a choice: the
  * phone's tracking jitters a little every frame, and the lift would jitter
  * with it while the finger holds still.

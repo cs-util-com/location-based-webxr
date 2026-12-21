@@ -13,6 +13,7 @@ const candidate = (id) =>
     y: coord,
     rayHit: fc.boolean(),
     behind: fc.boolean(),
+    hidden: fc.boolean(),
   });
 
 describe("pickItem properties", () => {

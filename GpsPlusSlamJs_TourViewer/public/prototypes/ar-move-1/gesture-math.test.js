@@ -16,6 +16,8 @@ import {
   firstHitItemId,
   floorOrigin,
   formatMetres,
+  isHidden,
+  itemAtOrNear,
   liftForScreenY,
   ndcYAfterDrag,
   parseVariant,
@@ -152,7 +154,7 @@ describe("pickItem", () => {
   const nearPin = { x: 248.6, y: 383.8 };
 
   it("picks a small far item inside a near item's target when tapped on it", () => {
-    // Why this test matters: the pin at 10 m can sit on screen in front of
+    // Why this test matters: the pin at 10 m can stand on screen close beside
     // the model at 3 m; a tap on the pin must take the pin.
     expect(pickItem([model, pin], { x: 262, y: 382 }, 32)).toBe("pin");
   });
@@ -197,6 +199,84 @@ describe("pickItem", () => {
     expect(
       pickItem([{ ...pin, behind: true }], { x: 260, y: 380 }, 32),
     ).toBeNull();
+  });
+
+  it("does not pick a far item hidden behind the near one that was tapped", () => {
+    // Why this test matters: the picture's centre can lie behind the model's
+    // top, nearer the tap than the model's own centre; the tester taps the
+    // model they see and must get it.
+    const picture = { id: "picture", x: 205, y: 300, r: 75, hidden: true };
+    const onTop = { x: 200, y: 310 };
+    expect(pickItem([model, picture], onTop, 32)).toBe("model");
+    expect(pickItem([model, { ...picture, hidden: false }], onTop, 32)).toBe("picture");
+  });
+
+  it("still picks an item with a hidden centre when the tap hits a visible part", () => {
+    // Why this test matters: half of the picture can stick out beside the
+    // model; a tap on that half aims at the picture.
+    const picture = { id: "picture", x: 205, y: 300, r: 75, hidden: true, rayHit: true };
+    expect(pickItem([{ ...model, rayHit: false }, picture], { x: 260, y: 300 }, 32)).toBe("picture");
+  });
+
+  it("gives a tie to the item under the ray", () => {
+    // Why this test matters: with two centres equally far from the tap, the
+    // item the tester sees under the finger is the one they mean, whatever
+    // the items are called.
+    const a = { id: "a", x: 90, y: 100, r: 5 };
+    const b = { id: "b", x: 110, y: 100, r: 5, rayHit: true };
+    expect(pickItem([a, b], { x: 100, y: 100 }, 32)).toBe("b");
+  });
+});
+
+describe("isHidden", () => {
+  const hit = (id, distance) => ({ object: { userData: { itemId: id }, parent: null }, distance });
+
+  it("hides an item whose centre lies behind another item", () => {
+    // Why this test matters: a tap near a centre that is covered by another
+    // item must not reach through it.
+    expect(isHidden("picture", 20, [hit("model", 3), hit("picture", 20)])).toBe(true);
+  });
+
+  it("does not hide an item in front of what the ray hits", () => {
+    // Why this test matters: the pin's centre is empty air between its post
+    // and its flag, so the ray there goes on to the picture behind; the pin
+    // stands in front of it and stays pickable.
+    expect(isHidden("pin", 10, [hit("picture", 20)])).toBe(false);
+  });
+
+  it("does not hide an item by its own shape or by nothing", () => {
+    // Why this test matters: an item's front face is always nearer than its
+    // centre, and an item alone in the view has nothing before it.
+    expect(isHidden("model", 3, [hit("model", 2.8), hit("picture", 20)])).toBe(false);
+    expect(isHidden("pin", 10, [])).toBe(false);
+  });
+});
+
+describe("itemAtOrNear", () => {
+  it("takes the item exactly under the point without looking around", () => {
+    // Why this test matters: a neighbour a few pixels away must not compete
+    // with the item the finger is on.
+    const cast = (p) => (p.x === 100 && p.y === 100 ? "model" : "pin");
+    expect(itemAtOrNear({ x: 100, y: 100 }, cast)).toBe("model");
+  });
+
+  it("finds a thin post a few pixels off the point, in either direction", () => {
+    // Why this test matters: the pin's post is a few pixels wide even on a
+    // big pin, far from its centre; no fingertip hits it exactly. A post
+    // 5 px wide must be found wherever it stands within 14 px.
+    for (let offset = -14; offset <= 14; offset += 1) {
+      const upright = (p) => (Math.abs(p.x - (100 + offset)) <= 2.5 ? "pin" : null);
+      const lying = (p) => (Math.abs(p.y - (100 + offset)) <= 2.5 ? "pin" : null);
+      expect(itemAtOrNear({ x: 100, y: 100 }, upright), `x ${offset}`).toBe("pin");
+      expect(itemAtOrNear({ x: 100, y: 100 }, lying), `y ${offset}`).toBe("pin");
+    }
+  });
+
+  it("finds nothing on open floor beyond the radius", () => {
+    // Why this test matters: a tap on empty floor beside an item must still
+    // let go of the selection.
+    const cast = (p) => (p.x >= 115 ? "model" : null);
+    expect(itemAtOrNear({ x: 100, y: 100 }, cast)).toBeNull();
   });
 });
 
