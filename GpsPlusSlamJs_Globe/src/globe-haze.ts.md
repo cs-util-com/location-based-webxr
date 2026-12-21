@@ -24,7 +24,8 @@ scale` (0 above the edge); a no-op when unchanged; RangeError as the
       framework's for a negative or non-finite product.
     - `setGround({ up, heightM, radiusM })`: the round ground under the
       camera, each frame; no pixel takes more haze than the way to it
-      (`AtmosphereHaze.setGround`). Never called, the mesh's own distance.
+      (`AtmosphereHaze.setGround`). Its values are copied, so the caller may
+      reuse the object. Never called, the mesh's own distance.
     - `state()`: `{ synced, density, patched }`.
     - `dispose()`: releases the framework haze and takes its own fog away
       (by identity: a fog the page set since stays).
@@ -64,7 +65,8 @@ scale` (0 above the edge); a no-op when unchanged; RangeError as the
 
 - Tests: `globe-haze.test.ts` (the one fog out of reach; the density as
   weight times scale, only on a change; skipping the atmosphere haze branch
-  when density is 0 and restoring it above 0; the framework's RangeErrors; the
+  when density is 0 and restoring it above 0; a refused strength keeps the
+  last density and mode; the framework's RangeErrors; the
   patching of what loads after `patch`, counted once per material; the
   sync; the fog removed on dispose). In the browser,
   `labs/globe/globe-ground-sky.smoke.spec.mjs`: the renderer's program

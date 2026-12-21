@@ -16,7 +16,10 @@ then show the very texels the globe draws beside it.
   covers and how many tiles are `missing`. It rejects only for such a box: a
   tile that fails or has another size leaves its texels marked as unknown; a
   failed tile warns; any failure but a 404 counts as missing, while a 404 or
-  a tile of another size does not, since no new load brings it.
+  a tile of another size does not, since no new load brings it. Only 404 is
+  final: the tiles come from the same origin, which answers 404 for a missing
+  file; a host that answers 403 or 410 for one would make the follower load
+  the box again every `maxMs`.
 - `GROUND_CUT_RETRY`: `firstMs` 5,000 and `maxMs` 60,000, the waits before a
   cut with a missing tile is loaded again.
 - `createGroundCutFollower(onCut, load?) -> GroundCutFollower`: `follow(box)`
@@ -54,7 +57,8 @@ cut.dispose();
 
 - `globe-ground-cut.test.ts`: the cut at two places, north up, across a tile's
   edge and the date line, a refused box; the missing tile, one of another
-  size, a final 404 tile never retried, network failures retrying until
+  size, a final 404 tile never retried, a 503 or 429 tile counted as missing
+  and asked for again, network failures retrying until
   recovery, one read at a time; the follower's order, its one load per box, a
   failed one, the new loads for a missing tile and their end, and what it
   frees.

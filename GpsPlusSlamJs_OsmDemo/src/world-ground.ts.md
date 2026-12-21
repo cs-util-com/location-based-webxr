@@ -35,8 +35,10 @@ Any number is taken; under 1 m counts as 1 m.
   30 km. With this fade: 12.6, 7.4 and 3.3. A fade from 15 to 30 km left 14.3
   at 15 km, over the limit of 14; from 10 km on the land is nearly gone, so
   the water still goes after it.
-- The brightness is 1.5 between 15 and 30 km, and changes nothing under 8 km
-  and from 60 km on.
+- The brightness is 1.5 between 15 and 30 km of camera distance (from the
+  camera to the point it looks at, not its height), and changes nothing under
+  8 km and from 60 km on. 1.5 is the middle of the three steps compared in
+  pictures (1, 1.5 and 2.2); 2.2 burned snow out to white.
 - `satelliteGain` is the ratio of the two sides' light (2.2); between 1.8 and
   2.8 it was the value with the smallest step at the square's edge.
 - Other values, compared in pictures and at the edges:
