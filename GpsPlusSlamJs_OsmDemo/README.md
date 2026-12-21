@@ -207,8 +207,9 @@ Read-only link keys, read once at boot and never written back:
   or they differ from the near ones by more than 30 m along the seam, the
   ground ends at 2.4 km and the next load tries again. With `world` the
   ground's rim is brought to the globe's heights (Mapterhorn at zoom 14,
-  read along the rim), over a band of 300 m inside it, so the two meet
-  without a step; the buildings, roads and trees in that band stand on the
+  read along the rim and lowered by the Earth's curve under the flat scene),
+  over a band of 300 m inside it, so the two meet without a step where both
+  are drawn; the buildings, roads and trees in that band stand on the
   same heights. The ground 300 m or more inside the rim is unchanged.
 - `farland=on` draws the land on out to 20 km around the city, so hills stand
   behind it instead of white haze: coarse land in the ground's colour, sea in the
