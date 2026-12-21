@@ -326,6 +326,28 @@ test.describe("a phone with AR", () => {
     await expect(page.getByTestId("visitor-screen")).toBeVisible();
   });
 
+  // Why this test matters: the editor is how a tour is changed in 3D, and
+  // a creator holding a phone with AR saw no way to it from the box: only
+  // a computer got the link. The phone keeps its own actions first; the
+  // editor is one plain link under them, never a second row of buttons.
+  test("points to the editor too, as a plain link under the phone's own actions", async ({
+    page,
+  }) => {
+    await page.goto("/?nocache=1");
+    const phone = page.getByTestId("have-tour-phone");
+    await expect(phone).toBeVisible({ timeout: 10000 });
+    const editor = page.getByTestId("have-tour-editor-phone");
+    await expect(editor).toBeVisible();
+    await expect(editor).toHaveText("Open the editor");
+    await expect(editor).toHaveAttribute("href", "edit.html");
+    await expect(editor).not.toHaveClass(/\bbtn\b/);
+    const form = await page.getByTestId("have-tour-link").boundingBox();
+    const link = await editor.boundingBox();
+    expect(form).not.toBeNull();
+    expect(link).not.toBeNull();
+    expect(link?.y ?? 0).toBeGreaterThan((form?.y ?? 0) + (form?.height ?? 0));
+  });
+
   test("opens a tour from this device, and offers only to continue: a file has no link to play", async ({
     page,
     request,
