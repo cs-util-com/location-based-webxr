@@ -84,6 +84,7 @@ import { draftObjectWrites } from "./draft-actions.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
+import { selectCreatorSelected } from "./creator-selection-slice.js";
 import { createSelectionMark } from "./selection-mark.js";
 import type { ObjectListView } from "./object-list.js";
 import type { ViewerMode } from "./mode.js";
@@ -350,6 +351,10 @@ export function wireCreatorSetup(deps: {
   previewDrawings?: CreatorPreviewDrawings;
 }): CreatorSetup {
   const { ctx, mode, arStore, arController, seams, wizard, dom } = deps;
+  /** The creator's AR selection, from the store (`creator-selection-slice.ts`):
+   *  the previews, the ring and the place buttons read it there. */
+  const selectedInAr = (): string | null =>
+    selectCreatorSelected(ctx.store.getState());
   const codeTour: Pick<ScanOpen, "onDetection" | "status" | "relation"> =
     deps.codeTour ?? {
       onDetection: () => undefined,
@@ -421,7 +426,7 @@ export function wireCreatorSetup(deps: {
     seams,
     creator,
     objects: () => editing.objects(),
-    selected: () => editing.selected(),
+    selected: () => selectedInAr(),
     ...(deps.previewDrawings === undefined
       ? {}
       : { drawings: deps.previewDrawings }),
@@ -502,7 +507,7 @@ export function wireCreatorSetup(deps: {
     dom: undoChip(dom),
     locked: () => finishRunning(ctx.tourDocument.state()),
     // Object mode: the selected object's actions take the strip's place.
-    hidden: () => editing.selected() !== null,
+    hidden: () => selectedInAr() !== null,
   });
   /** The last settle's offer, by its visit: a failed Finish that forgets
    *  that settle withdraws it (`withdrawUndo`). */
@@ -689,7 +694,7 @@ export function wireCreatorSetup(deps: {
   /** The selected object wears a ring in the scene (polish round M3, B2);
    *  idempotent, and it follows a preview redrawn by a move. */
   function renderSelectionMark(): void {
-    const selected = editing.selected();
+    const selected = selectedInAr();
     selectionMark.show(
       selected === null
         ? null
@@ -913,7 +918,7 @@ export function wireCreatorSetup(deps: {
 
   /** Placing a pin or a photo in AR (`creator-placement.ts`). */
   const placement = wireCreatorPlacement({
-    objectSelected: () => editing.selected() !== null,
+    objectSelected: () => selectedInAr() !== null,
     ctx,
     arStore,
     arController,
