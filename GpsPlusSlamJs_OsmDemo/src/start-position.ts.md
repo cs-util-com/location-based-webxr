@@ -2,11 +2,14 @@
 
 ## Purpose
 
-Parses the demo's start-position override: `?lat=&lng=` or `?site=<id>`.
+Chooses where to load city data for a link.
 
 ## Public API
 
-- `parseStartPosition(search: string): LatLng`
+- `parseStartPosition(search: string): LatLng` takes the first usable position
+  from the coordinate pair, named site, camera target and `DEFAULT_START`.
+  Exactly one of the keys `lat` and `lng` present produces one console warning
+  naming the missing key. Blank values invalidate the pair.
 - `DEFAULT_START` — Manhattan at the Central Park edge, taken from `PICKER_PLACES[0]` (DEC-R6b-3)
 
 ## Invariants & assumptions
@@ -29,6 +32,7 @@ Parses the demo's start-position override: `?lat=&lng=` or `?site=<id>`.
 
 ```ts
 const start = parseStartPosition(window.location.search);
+parseStartPosition("?lat=1&clat=2&clng=3&cdist=900"); // warns about lng, returns { lat: 2, lng: 3 }
 ```
 
 ## Tests
@@ -40,4 +44,6 @@ half-empty pair, and the absent / non-numeric / out-of-range branches.
 is DOM wiring and has no unit tests, while the e2e suite only ever passes a
 valid pair through `AT_FIXTURE`. Every guard was therefore unreachable by the
 gate — the whole thing could have been deleted and everything stayed green.
-Extracting a pure `string → LatLng` is what made the bug findable.
+The string input lets `start-position.test.ts` check both missing keys and
+the warning count. `url-state.test.ts` covers the camera fallback and site
+precedence.

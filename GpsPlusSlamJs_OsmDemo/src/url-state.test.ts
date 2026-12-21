@@ -263,6 +263,25 @@ describe("browserPlaceUrl", () => {
  *   the failure would look like "sharing a link sometimes loses the site".
  */
 describe("the camera target in the URL", () => {
+  it("uses the camera for an absent, blank or invalid place", () => {
+    // Why this test matters: a usable view needs ground even without a usable place.
+    for (const place of ["", "lat=1&lng=", "lat=91&lng=2", "site=unknown"]) {
+      expect(parseStartPosition(`?clat=0&clng=2&cdist=900&${place}`)).toEqual({
+        lat: 0,
+        lng: 2,
+      });
+    }
+  });
+
+  it("keeps a named place when the camera points outside its city", () => {
+    // Why this test matters: a site can supply the city even with a blank pair.
+    const place = "?lat=&lng=&site=london-tower-bridge";
+    const search = `${place}&clat=0&clng=2&cdist=900&cyaw=90`;
+    expect(parseStartPosition(search)).toEqual(parseStartPosition(place));
+    expect(parseCameraTarget(search)).toBeUndefined();
+    expect(parseCameraAngles(search)).toEqual({});
+  });
+
   it("writes the target and the distance under their own keys", () => {
     expect(cameraQuery("", LOOKING_AT)).toBe(
       "?clat=51.50550&clng=-0.07540&cdist=420",

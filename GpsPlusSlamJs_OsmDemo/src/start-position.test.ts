@@ -13,11 +13,71 @@
  * broken" rather than as "your URL was empty".
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { CORPUS_SITES } from "osm-h3";
 
 import { PICKER_PLACES, placeById } from "./picker-places.js";
 import { DEFAULT_START, parseStartPosition } from "./start-position.js";
+import { parseCameraAngles, parseCameraTarget } from "./url-state.js";
+
+function parseStartView(search: string) {
+  return {
+    start: parseStartPosition(search),
+    camera: parseCameraTarget(search),
+    angles: parseCameraAngles(search),
+  };
+}
+
+describe("the city and camera at boot", () => {
+  const view = "clat=46.97630&clng=7.75056&cyaw=45&cdist=900&cpitch=30";
+  const target = { lat: 46.9763, lng: 7.75056 };
+  const camera = { target, distanceM: 900 };
+  const angles = { yawDeg: 45, pitchDeg: 30 };
+
+  it.each([
+    ["lat=46.9822&Ing=7.7769", "lng"],
+    ["lng=7.7769", "lat"],
+  ])("loads the target and warns once for %s missing %s", (pair, missing) => {
+    // Why this test matters: a typo in either key can leave the city on another continent.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect.soft(parseStartView(`?${pair}&${view}`)).toEqual({
+        start: target,
+        camera,
+        angles,
+      });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(missing),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("opens the default view when the target is thousands of kilometres away", () => {
+    // Why this test matters: stale angles and distance must go with a stale target.
+    expect(parseStartView(`?lat=40.7677&lng=-73.9807&${view}`)).toEqual({
+      start: { lat: 40.7677, lng: -73.9807 },
+      camera: undefined,
+      angles: {},
+    });
+  });
+
+  it("keeps the in-city view until the target crosses the outer ground limit", () => {
+    // Why this test matters: a valid offset must survive even near the edge of the city.
+    expect(parseStartView(`?lat=46.9822&lng=7.7769&${view}`)).toEqual({
+      start: { lat: 46.9822, lng: 7.7769 },
+      camera,
+      angles,
+    });
+    expect(parseStartView(`?lat=47.0263&lng=7.75056&${view}`).camera).toEqual(
+      camera,
+    );
+    expect(
+      parseStartView(`?lat=47.0273&lng=7.75056&${view}`).camera,
+    ).toBeUndefined();
+  });
+});
 
 describe("a valid override", () => {
   it("is used", () => {

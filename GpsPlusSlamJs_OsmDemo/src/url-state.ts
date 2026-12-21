@@ -93,8 +93,14 @@
  * @see url-state.ts.md
  */
 
-import { TERRAIN_EXTENT_M, type LatLng } from "osm-h3";
+import {
+  distanceMetres,
+  siteById,
+  TERRAIN_EXTENT_M,
+  type LatLng,
+} from "osm-h3";
 import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
+import { placeById } from "./picker-places.js";
 import { normalisedYawDeg } from "./camera-angles.js";
 import {
   DEFAULT_GROUND_MODE,
@@ -391,15 +397,31 @@ export function writeCamera(url: PlaceUrl, camera: CameraInUrl): void {
   url.replace(next);
 }
 
+/** A valid coordinate pair takes precedence over a picker or corpus site. */
+export function parsePlace(params: URLSearchParams): LatLng | undefined {
+  const lat = numberIn(params, "lat");
+  const lng = numberIn(params, "lng");
+  if (
+    lat !== undefined &&
+    lng !== undefined &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  ) {
+    return { lat, lng };
+  }
+
+  // Corpus sites remain reachable even when absent from the picker.
+  const id = params.get("site")?.trim();
+  if (!id) return undefined;
+  return (placeById(id) ?? siteById(id))?.position;
+}
+
 /**
  * The camera target in a query string, or `undefined` when it is absent or
  * unusable.
  *
- * THE READ SIDE LIVES HERE, next to its writer, rather than in
- * `start-position.ts`. That module answers one question — where does the demo
- * open — and a viewpoint is not a position: folding this into
- * `parseStartPosition` would put two different facts behind one return value.
- * The round trip is what the test pins.
+ * A target beyond the city's ground would restore a view of empty space.
+ * Without an explicit place the target itself supplies the start position.
  *
  * **`Number('')` IS `0`, NOT `NaN`**, so emptiness is checked before finiteness
  * — the same trap `start-position.ts` documents, where `?lat=&lng=` opened the
@@ -408,6 +430,26 @@ export function writeCamera(url: PlaceUrl, camera: CameraInUrl): void {
  */
 export function parseCameraTarget(search: string): CameraInUrl | undefined {
   const params = new URLSearchParams(search);
+  const camera = readCamera(params, search);
+  return outsideCity(params, camera) ? undefined : camera;
+}
+
+function outsideCity(
+  params: URLSearchParams,
+  camera: CameraInUrl | undefined,
+): boolean {
+  if (!camera) return false;
+  const place = parsePlace(params);
+  return (
+    place !== undefined &&
+    distanceMetres(place, camera.target) > OUTER_RING.extentM
+  );
+}
+
+function readCamera(
+  params: URLSearchParams,
+  search: string,
+): CameraInUrl | undefined {
   const lat = numberIn(params, "clat");
   const lng = numberIn(params, "clng");
   const distanceM = numberIn(params, "cdist");
@@ -734,6 +776,8 @@ const CAMERA_PITCH_RANGE_DEG = [5, 89] as const;
  */
 export function parseCameraAngles(search: string): CameraAnglesAtBoot {
   const params = new URLSearchParams(search);
+  // Standalone angles still work. Only a distant view loses its angles.
+  if (outsideCity(params, readCamera(params, search))) return {};
   const angles: CameraAnglesAtBoot = {};
   const yawDeg = numberIn(params, "cyaw");
   if (yawDeg !== undefined) angles.yawDeg = normalisedYawDeg(yawDeg);

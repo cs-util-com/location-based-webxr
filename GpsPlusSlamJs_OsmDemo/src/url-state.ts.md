@@ -17,8 +17,13 @@
 - `CameraInUrl` — `{ target: LatLng; distanceM: number }`.
 - `writeCamera(url: PlaceUrl, camera: CameraInUrl): void` — with the same no-op
   guard.
-- `parseCameraTarget(search: string): CameraInUrl | undefined` — the read side,
-  living next to its writer.
+- `parsePlace(params: URLSearchParams): LatLng | undefined` reads a finite,
+  in-range coordinate pair or a recognised picker or corpus site. It returns
+  `undefined` when neither is usable.
+- `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
+  incomplete or invalid camera and a target farther than `OUTER_RING.extentM`
+  from the place. This great-circle distance is separate from `cdist`, which
+  measures from the camera to its target.
 - `lightQuery(search: string, value: string | null): string` and
   `writeLight(url: PlaceUrl, value: string | null): void` — the third writer,
   owning `light` only (the light dialog). `null` removes
@@ -69,7 +74,8 @@
   along, compass degrees, 0 north and 90 east; any finite value folded into
   [0, 360)) and `cpitch` (degrees below the horizon, kept only from 5 to
   89). Each key is read alone; a blank, non-finite or out-of-range value
-  is ignored, never clamped, so a mangled link opens the default view.
+  is ignored. A camera beyond the city's ground limit drops both angles.
+  Angles without a camera target still work independently.
   `main.ts` applies them with `BuildingView.setViewAngles` after the target
   restore, keeping the target and distance.
 - `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
@@ -134,9 +140,10 @@ kann"_.
   decides the whole query. Each deletes only its own keys and carries everything
   else through — this is the one place stage 5 could silently break DEC-R12-5's
   shipped behaviour, and it is asserted in both orders.
-- **The read side lives here, not in `start-position.ts`.** That module answers
-  one question — where does the demo open — and folding a viewpoint into
-  `parseStartPosition` would put two different facts behind one return value.
+- **The place and camera readers share `parsePlace`.** With no usable place,
+  `parseStartPosition` can use the target to load the city. For example,
+  `?clat=2&clng=3&cdist=900` opens at the target. Adding `&lat=0&lng=0`
+  opens at the explicit place with the default view.
 - **All three parameters are required together**, and emptiness is checked before
   finiteness: `Number('')` is `0`, the same trap that once opened the demo in the
   Gulf of Guinea. A distance of zero or less is refused too — a camera at its own
@@ -200,6 +207,9 @@ writePlace(placeUrl, { position });
 
 ## Tests
 
+- `start-position.test.ts` covers missing place keys, distant targets and
+  both sides of the outer ground limit. `url-state.test.ts` also covers
+  unusable places and distant cameras with a named site.
 - `url-state.test.ts` — the two output forms, dropping the stale key of the other form, leaving unrelated parameters alone, the written precision, the no-op guard, and `replaceState` (including the empty-query fallback) against a faked `window`.
 - The **round trip through `parseStartPosition`** is asserted both by example (a site id) and as a property over arbitrary coordinates: whatever this writes, the reader must return the same place to within the written precision. The two modules are separate and their formats could drift, so the join is stated rather than trusted.
 - `playwright-tests/boot-and-shell.spec.js` — "writes the place into the URL, so a reload comes back to it": the real round trip through an actual browser reload, plus a map click replacing `?site=` with coordinates.

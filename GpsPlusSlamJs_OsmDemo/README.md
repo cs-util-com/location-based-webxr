@@ -31,8 +31,14 @@ resolves any picker id _and_ any id in the package's fixture corpus
 Those three are the offline fixture corpus but not places anyone wants in a
 dropdown, so the picker dropped them while this route kept them **reachable** —
 which is what stops the places under test from drifting away from the places you
-can look at. An unrecognised id falls back to the default rather than erroring.
-`?lat=&lng=` wins if you pass both.
+can look at. A valid `lat` and `lng` pair takes precedence over `site`.
+If just one key is missing, the console warns once and names it.
+
+Without a usable pair or recognised site, the city opens at the camera
+target if `clat`, `clng` and `cdist` are valid. Otherwise it opens at the
+default place. With a place, a target more than 5,568 m away is beyond
+the outer ground limit. The city then opens in its default view, ignoring
+the target, distance, heading and tilt.
 
 ## What this demo is for
 
