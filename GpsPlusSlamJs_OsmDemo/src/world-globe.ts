@@ -338,13 +338,13 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     undo.push(() => {
       // The renderer is the demo's: the view may free only its own parts.
-      const own = Object.getOwnPropertyDescriptor(renderer, "dispose");
+      // three gives each renderer a `dispose` of its own, put back after.
+      const own = renderer.dispose;
       renderer.dispose = () => undefined;
       try {
         view.dispose();
       } finally {
-        if (own !== undefined) Object.defineProperty(renderer, "dispose", own);
-        else Reflect.deleteProperty(renderer, "dispose");
+        renderer.dispose = own;
       }
     });
     const globeExposure = renderer.toneMappingExposure;

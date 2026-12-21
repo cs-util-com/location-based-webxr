@@ -83,10 +83,21 @@ describe("createGlobeHaze", () => {
     }
   });
 
-  it("refuses a negative or non-finite strength, as the framework's", () => {
-    const haze = createGlobeHaze(new THREE.Scene(), { visibilityKm: 60 });
-    expect(() => haze.setWeight(-1, 2)).toThrow(RangeError);
-    expect(() => haze.setWeight(Number.NaN, 2)).toThrow(RangeError);
+  // Why this test matters: a refused strength must leave the haze as it was,
+  // its density and its mode alike; a mode switched before the refusal would
+  // drop the haze's branch while the density says it is on.
+  it("refuses a negative or non-finite strength, as the framework's, and keeps the last one", () => {
+    const setMode = vi.spyOn(AtmosphereHaze.prototype, "setMode");
+    try {
+      const haze = createGlobeHaze(new THREE.Scene(), { visibilityKm: 60 });
+      haze.setWeight(0.5, 2);
+      expect(() => haze.setWeight(-1, 2)).toThrow(RangeError);
+      expect(() => haze.setWeight(Number.NaN, 2)).toThrow(RangeError);
+      expect(haze.state().density).toBe(1);
+      expect(setMode).toHaveBeenLastCalledWith("atmosphere");
+    } finally {
+      setMode.mockRestore();
+    }
   });
 
   it("refuses a visibility the framework's haze refuses", () => {

@@ -77,7 +77,7 @@
     are so coarse that they lie tens of km under the ground they stand for,
     and by their own distance they showed as thick blue air. The ground sphere
     uses the mean radius `(radius.x + radius.z) / 2` rather than the radius at
-    the camera's latitude; this is tens of metres off at 300 km, negligible
+    the camera's latitude; this is tens of metres off for a point 300 km away, negligible
     against the haze's visibility scale.
   - The globe's sun intensity is written every `step` (the eased
     exposure): an app must not set it itself while the air is mounted.

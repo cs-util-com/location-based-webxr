@@ -15,8 +15,8 @@ then show the very texels the globe draws beside it.
 - `loadGroundCut(box, read?) -> Promise<GroundCut>`: the texture, the box it
   covers and how many tiles are `missing`. It rejects only for such a box: a
   tile that fails or has another size leaves its texels marked as unknown; a
-  transient failure (network error, 5xx) warns and counts as missing, while a
-  404 or a tile of another size does not, since no new load brings it.
+  failed tile warns; any failure but a 404 counts as missing, while a 404 or
+  a tile of another size does not, since no new load brings it.
 - `GROUND_CUT_RETRY`: `firstMs` 5,000 and `maxMs` 60,000, the waits before a
   cut with a missing tile is loaded again.
 - `createGroundCutFollower(onCut, load?) -> GroundCutFollower`: `follow(box)`

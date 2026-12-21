@@ -138,6 +138,7 @@ describe("planGroundCut", () => {
 
 describe("loadGroundCut", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -201,11 +202,13 @@ describe("loadGroundCut", () => {
     expect(cut.missing).toBe(0);
   });
 
-  // WHY: a 404 tile (such as open water at the finest zoom) does not exist on
-  // the host; counted as missing, the follower would reload the whole box
-  // every minute for the rest of the session.
+  // WHY: the host does not serve a 404 tile, and asking again will not change
+  // it; counted as missing, the follower would reload the whole box every
+  // minute for the rest of the session. It still warns once per tile, so a
+  // wrong address shows in the console.
   it("treats a 404 tile as final: unknown, not missing, and never retried", async () => {
     vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue({ ok: false, status: 404 } as Response);
@@ -217,6 +220,7 @@ describe("loadGroundCut", () => {
     expect(seen[0]?.missing).toBe(0);
     expect(texelAt(seen[0]!, 46.9822, 7.7769).alpha).toBe(-1);
     const callsAfterFirst = fetchSpy.mock.calls.length;
+    expect(warn).toHaveBeenCalledTimes(callsAfterFirst);
     await vi.advanceTimersByTimeAsync(10 * GROUND_CUT_RETRY.maxMs);
     expect(fetchSpy).toHaveBeenCalledTimes(callsAfterFirst);
     follower.dispose();
@@ -229,17 +233,18 @@ describe("loadGroundCut", () => {
   it("keeps retrying after network failures and heals when the network returns", async () => {
     vi.useFakeTimers();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    let attempts = 0;
-    const load = vi.fn((box: GeoBox) =>
-      loadGroundCut(box, (url) => {
-        attempts++;
-        // Fail for the first 7 rounds (more than 5 minutes of backoff), then succeed.
-        if (attempts <= 7) {
+    let loads = 0;
+    const load = vi.fn((box: GeoBox) => {
+      loads++;
+      const offline = loads <= 7;
+      return loadGroundCut(box, (url) => {
+        // Fail the first 7 loads (255 s of waits in all), then succeed.
+        if (offline) {
           return Promise.reject(new TypeError("Failed to fetch"));
         }
         return Promise.resolve(mapTile(url));
-      }),
-    );
+      });
+    });
     const seen: (GroundCut | undefined)[] = [];
     const follower = createGroundCutFollower((cut) => seen.push(cut), load);
     follower.follow(VALLEY);

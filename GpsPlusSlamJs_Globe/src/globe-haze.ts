@@ -19,7 +19,8 @@
  *   the set's own hooks and the stencil writer, the haze's own rule: its
  *   patch chains the hooks before it.
  * - **It follows the ground sky** (`sync` each frame from its first read on), and
- *   waits in three's stock-fog mode until the first one.
+ *   waits in three's stock-fog mode until the first one and while the
+ *   strength is 0.
  *
  * @see globe-haze.ts.md
  */
@@ -54,7 +55,10 @@ export interface GlobeHaze {
    * non-finite product.
    */
   setWeight(weight: number, scale: number): void;
-  /** The round ground under the camera (`AtmosphereHaze.setGround`). */
+  /**
+   * The round ground under the camera (`AtmosphereHaze.setGround`); its
+   * values are copied, so the caller may reuse the object.
+   */
   setGround(ground: HazeGround): void;
   state(): { synced: boolean; density: number; patched: number };
   dispose(): void;
