@@ -8,8 +8,9 @@ shows the wait, and reports the two ways it can fail to produce a line
 
 ## Public API
 
-- `createAgentCycle(options) => (to: LatLng) => Promise<void>` — **never
-  rejects**; its caller is a pointer handler, which has nothing to catch with.
+- `createAgentCycle(options) => (to: LatLng, signal: AbortSignal) => Promise<void>`
+  — **never rejects**; its caller is a pointer handler, which has nothing to
+  catch with. `signal` is aborted when a newer order supersedes this one.
 - `AgentCycleOptions`
   - `worker` — narrowed to the one call it makes, so a test fakes an object
     rather than a client.
@@ -45,14 +46,13 @@ shows the wait, and reports the two ways it can fail to produce a line
   the same reason `nonFatalError` is used rather than `fetchFailed`.
 - **`setBusy(false)` is in a `finally`.** A busy flag stuck on a rejection is a
   demo that looks permanently mid-request, which is worse than the failure.
-- **A SUPERSEDED reply does nothing at all** — it neither draws, nor reports,
-  nor clears the busy state. `latestOnly` serialises rather than cancels (the
-  search is synchronous inside the worker, so an `abort` reaches a signal it
-  never checks), so the older run comes back with a real answer. Without the
-  generation guard a second click produced
-  `setBusy(false) → showRoute(OLD) → setBusy(true) → showRoute(NEW)`: the wait
-  visibly ended and restarted, and the stale route was drawn for one interval.
-  Raised in review on #274.
+- **A SUPERSEDED reply does nothing at all**: it neither draws, nor reports,
+  nor clears the busy state. The search is synchronous inside the worker, so an
+  abort cannot stop it and the older run comes back with a real answer. The
+  aborted signal is what drops it; drawn, the agent would set off to the place
+  just overridden, and the wait would end and start again.
+- **The order that replaces it ends the wait on every path**, also when there is
+  no start to plan from.
 - Non-`Error` rejections are reported through `String(error)`. Workers reject
   with whatever was thrown.
 
@@ -70,11 +70,10 @@ const planAgentRoute = createAgentCycle({
     ),
   report: (message) => store.dispatch(actions.nonFatalError(message)),
 });
+const orderAgent = latestOnly(planAgentRoute, onFailed);
 ```
 
-`main.ts` wraps the result in `latestOnly`, so the newest click wins — the search
-is synchronous inside the worker and cannot actually be preempted, so "the newest
-click wins" is the honest guarantee rather than "the old one is cancelled".
+The wrapper makes the newest click win and hands each run its signal.
 
 ## Tests
 
@@ -83,6 +82,8 @@ the root CLAUDE.md requires, and as a SEQUENCE (`[true]` then `[true, false]`)
 rather than as "was busy at some point" — the latter is also true of an
 implementation that sets and clears it in one tick, which shows the user nothing.
 A deferred promise makes the in-flight window observable without timers.
+
+The superseded cases go through `latestOnly`, as the page does.
 
 Also covered: the refusal reaches `report` and draws nothing; a second,
 unanswerable order leaves the first route on screen; the payload carries the

@@ -2030,9 +2030,7 @@ async function main(): Promise<void> {
   // Taking a `LatLng` rather than a `ScenePoint` is what makes that possible:
   // the cell branch already knows a position and would otherwise have to invent
   // scene coordinates only for this function to convert them straight back.
-  const orderAgent = latestOnly(async (destination: LatLng) => {
-    await planAgentRoute(destination);
-  }, reportFailed("agent order"));
+  const orderAgent = latestOnly(planAgentRoute, reportFailed("agent order"));
   orderAgentTo = (point) => {
     // SCENE → ENU → LAT/LNG, through the anchor's own frame. `z` is negated
     // because the scene puts north at `-z`; doing it here rather than in

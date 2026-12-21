@@ -24,6 +24,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createAgentCycle } from "./agent-cycle.js";
 import type { RoutePoint } from "./agent-route.js";
+import { latestOnly } from "./latest-only.js";
 
 const HOME = { lat: 50.9413, lng: 6.9583 };
 const THERE = { lat: 50.9415, lng: 6.9585 };
@@ -45,13 +46,16 @@ function deferred<T>() {
 
 function harness(
   call: () => Promise<readonly RoutePoint[] | undefined>,
-  extra: { inventedRoofs?: () => boolean } = {},
+  extra: {
+    inventedRoofs?: () => boolean;
+    agentAt?: () => typeof HOME | undefined;
+  } = {},
 ) {
   const busy: boolean[] = [];
   const shown: (readonly RoutePoint[] | undefined)[] = [];
   const reported: string[] = [];
   const posted: unknown[] = [];
-  const order = createAgentCycle({
+  const cycle = createAgentCycle({
     worker: {
       call: (_kind, payload) => {
         posted.push(payload);
@@ -65,7 +69,12 @@ function harness(
     report: (message) => reported.push(message),
     ...extra,
   });
-  return { order, busy, shown, reported, posted };
+  // ORDERED AS THE PAGE ORDERS IT: the wrapper starts the second run only when
+  // the first has ended, so two direct calls would test what never happens.
+  const order = latestOnly(cycle, (error) => {
+    reported.push(`unexpected: ${String(error)}`);
+  });
+  return { order, cycle, busy, shown, reported, posted };
 }
 
 describe("createAgentCycle", () => {
@@ -168,8 +177,11 @@ describe("createAgentCycle", () => {
     // A rejection here is an unhandled promise: the click handler has nothing to
     // catch it, and the failure has already been reported through `report` by
     // the time it would propagate.
-    const { order } = harness(() => Promise.reject(new Error("boom")));
-    await expect(order(THERE)).resolves.toBeUndefined();
+    // Called without the wrapper, which would hide a rejection.
+    const { cycle } = harness(() => Promise.reject(new Error("boom")));
+    await expect(
+      cycle(THERE, new AbortController().signal),
+    ).resolves.toBeUndefined();
   });
 
   it("reports a non-Error rejection as text rather than as [object Object]", async () => {
@@ -189,61 +201,67 @@ describe("createAgentCycle", () => {
   });
 
   it("DROPS a superseded reply rather than drawing it, and holds the busy state", async () => {
-    // WHY THIS TEST MATTERS (raised in review on #274). `latestOnly` serialises
-    // rather than cancels — the route search is synchronous inside the worker
-    // and an `abort` cannot preempt it — so a second click while the first is
-    // in flight used to produce the sequence
-    //   setBusy(false) -> showRoute(OLD) -> setBusy(true) -> showRoute(NEW).
-    // The cursor dropped out of `progress` mid-wait and the stale route was
-    // drawn for one interval before being replaced.
-    //
-    // The generation guard makes the superseded run silent: it neither draws
-    // nor clears the busy state, so the wait reads as one continuous wait and
-    // only the newest answer ever reaches the scene.
+    // Why this test matters: the route search is synchronous inside the worker,
+    // so a second click cannot stop it and the first one's answer still comes.
+    // Drawn, the user sees the agent set off to the place they had just
+    // overridden, and the wait end and start again in between.
     const first = deferred<readonly RoutePoint[] | undefined>();
     const second = deferred<readonly RoutePoint[] | undefined>();
     const gates = [first, second];
     let call = 0;
-    const { order, busy, shown } = harness(() => gates[call++]!.promise);
+    const { order, busy, shown, posted } = harness(
+      () => gates[call++]!.promise,
+    );
 
-    const running1 = order(THERE);
-    const running2 = order(THERE);
-    expect(busy).toStrictEqual([true, true]);
+    const running = order(THERE);
+    void order(HOME);
 
-    // The SUPERSEDED reply lands first, which is the whole point: it is the
-    // ordering the worker's queue actually produces.
-    const OLD: RoutePoint[] = [{ position: HOME, heightM: 9 }];
-    first.resolve(OLD);
-    await running1;
+    first.resolve([{ position: HOME, heightM: 9 }]);
+    await vi.waitFor(() => expect(posted).toHaveLength(2));
     expect(shown).toStrictEqual([]);
     expect(busy).toStrictEqual([true, true]);
 
     second.resolve(ROUTE);
-    await running2;
+    await running;
     expect(shown).toStrictEqual([ROUTE]);
     expect(busy).toStrictEqual([true, true, false]);
   });
 
   it("does not report a superseded FAILURE, which the user never asked about", async () => {
     // A superseded request that fails has nothing to tell anyone: its
-    // replacement is already running, and an error toast for a click the user
-    // has already overridden reads as the current click having failed.
+    // replacement is next, and an error toast for a click the user has already
+    // overridden reads as the current click having failed.
     const first = deferred<readonly RoutePoint[] | undefined>();
-    const second = deferred<readonly RoutePoint[] | undefined>();
-    const gates = [first, second];
+    const gates = [first.promise, Promise.resolve(ROUTE)];
     let call = 0;
-    const { order, reported } = harness(() => gates[call++]!.promise);
+    const { order, reported, shown } = harness(() => gates[call++]!);
 
-    const running1 = order(THERE);
-    const running2 = order(THERE);
-
+    const running = order(THERE);
+    void order(HOME);
     first.reject(new Error("superseded and irrelevant"));
-    await running1;
-    expect(reported).toStrictEqual([]);
+    await running;
 
-    second.resolve(ROUTE);
-    await running2;
     expect(reported).toStrictEqual([]);
+    expect(shown).toStrictEqual([ROUTE]);
+  });
+
+  it("ends the wait when the newer order has no start to plan from", async () => {
+    // Why this test matters: a superseded run leaves the wait on for the run
+    // that replaces it, so that run must end it on every path, or the cursor
+    // stays in its wait state for good.
+    const first = deferred<readonly RoutePoint[] | undefined>();
+    let at: typeof HOME | undefined = HOME;
+    const { order, busy } = harness(() => first.promise, {
+      agentAt: () => at,
+    });
+
+    const running = order(THERE);
+    at = undefined;
+    void order(HOME);
+    first.resolve(ROUTE);
+    await running;
+
+    expect(busy.at(-1)).toBe(false);
   });
 
   it("does not call the worker at all when the agent has no position", async () => {
@@ -260,7 +278,7 @@ describe("createAgentCycle", () => {
       report: () => undefined,
     });
 
-    await order(THERE);
+    await order(THERE, new AbortController().signal);
 
     expect(call).not.toHaveBeenCalled();
   });
