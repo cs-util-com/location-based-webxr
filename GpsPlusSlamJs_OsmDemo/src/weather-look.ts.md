@@ -38,7 +38,7 @@ today's value for every field the look leaves out.
   toward it, so the clouds move with the wind (scene x east, z south:
   `along = (sin, -cos)` of the bearing).
 - **The diffuse share softens the sun.** `diffuseShare = diffuse / (direct +
-  diffuse)`, read only when the hour had at least 5 W/m² (`minLightWm2`):
+diffuse)`, read only when the hour had at least 5 W/m² (`minLightWm2`):
   below that, around sunrise and sunset, the hourly mean says nothing about
   the sky. `directSunShare` is 1 up to a clear sky's share
   (`clearDiffuseShare` 0.2), 0 when all the light is diffuse, linear

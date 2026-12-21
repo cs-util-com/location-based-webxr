@@ -12,11 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import { LIGHT_SETTING_RANGES } from "./light-settings.js";
 import type { WeatherHour } from "./open-meteo.js";
-import {
-  directSunShare,
-  WEATHER_LIGHT,
-  weatherLook,
-} from "./weather-look.js";
+import { directSunShare, WEATHER_LIGHT, weatherLook } from "./weather-look.js";
 
 const DEG = Math.PI / 180;
 const HOUR = { atMs: 0 };
@@ -105,10 +101,7 @@ describe("weatherLook", () => {
   // the sky; the drift is held to a speed the eye still reads as wind.
   it("holds the drift to its top speed", () => {
     const look = weatherLook({ ...HOUR, wind: { speedMs: 90, fromDeg: 0 } });
-    expect(look.wind.kmPerS).toBeCloseTo(
-      WEATHER_LIGHT.maxWindMs / 1000,
-      12,
-    );
+    expect(look.wind.kmPerS).toBeCloseTo(WEATHER_LIGHT.maxWindMs / 1000, 12);
   });
 });
 

@@ -93,7 +93,9 @@ export function liveWeatherReducer(
         ? { status: "ready", hour: action.payload }
         : state;
     case FAILED:
-      return state.status === "failed" ? state : { status: "failed", hour: null };
+      return state.status === "failed"
+        ? state
+        : { status: "failed", hour: null };
     default:
       return state;
   }
@@ -117,9 +119,7 @@ let lookOf: { weather: LiveWeatherState; look: WeatherLook | null } | undefined;
  * today's sky (off, loading, failed, or outside the window). The same object
  * for the same state, so a subscriber applies a change once.
  */
-export function selectWeatherLook(
-  state: WeatherRootState,
-): WeatherLook | null {
+export function selectWeatherLook(state: WeatherRootState): WeatherLook | null {
   const weather = state.weather;
   if (lookOf?.weather !== weather) {
     lookOf = {
@@ -154,7 +154,10 @@ export interface LiveWeatherOptions {
 /** The store this follows. */
 interface WeatherStore {
   getState(): WeatherRootState;
-  dispatch(action: { readonly type: string; readonly payload?: unknown }): unknown;
+  dispatch(action: {
+    readonly type: string;
+    readonly payload?: unknown;
+  }): unknown;
   subscribe(listener: () => void): () => void;
 }
 

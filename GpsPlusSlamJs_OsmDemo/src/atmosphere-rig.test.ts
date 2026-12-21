@@ -1332,8 +1332,7 @@ describe("AtmosphereRig.setWeather (the live weather, weather=live)", () => {
   const { sunFloor, skyShare } = WEATHER_LIGHT;
   const skyLight = (scene: THREE.Scene) =>
     scene.getObjectByName(WEATHER_SKY_LIGHT_NAME) as
-      | THREE.AmbientLight
-      | undefined;
+      THREE.AmbientLight | undefined;
   const shadowStrength = (view: AtmosphereRig, scene: THREE.Scene) => {
     const ground = new THREE.MeshLambertMaterial();
     scene.add(new THREE.Mesh(new THREE.BoxGeometry(), ground));

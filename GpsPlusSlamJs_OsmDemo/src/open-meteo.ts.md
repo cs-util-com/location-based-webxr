@@ -16,7 +16,7 @@ clock, no store (`live-weather.ts` fetches, caches and keeps the store).
 - `WeatherHour` - `{atMs, cloudCover?, visibilityM?, wind?, radiation?}`:
   `cloudCover` 0 to 1, `visibilityM` metres, `wind` `{speedMs, fromDeg}`
   (the bearing it blows from, 0 to 360), `radiation` `{directWm2,
-  diffuseWm2}`. A value the parser refused is absent.
+diffuseWm2}`. A value the parser refused is absent.
 - `Forecast` `{hours}` - the hours in the service's order.
 - `roundedPlace(place)` - the place rounded to 0.1 degree (about 11 km).
 - `forecastRequestUrl(place)` - the request for the rounded place:
