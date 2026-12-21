@@ -48,8 +48,17 @@ import type {
   TourViewerSession,
   TourViewerStore,
 } from "./tour-viewer-session.js";
-import type { NuePose } from "./visit-anchoring.js";
-import { planMove, type SettleAlignmentInput } from "./visit-settle.js";
+import { headingOfGeo } from "./placement/geo-pose-rules.js";
+import {
+  intoOdometry,
+  throughAlignment,
+  type NuePose,
+} from "./visit-anchoring.js";
+import {
+  planMove,
+  settleAlignment,
+  type SettleAlignmentInput,
+} from "./visit-settle.js";
 
 /** One object of the tour as the creator sees it now. */
 export type AuthoringObject = CreatorObject;
@@ -374,6 +383,30 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return { position: [p.x, p.y, p.z], rotation: [0, 0, 0, 1] };
   }
 
+  /** The reticle's spot, turned so that through `alignment` (the one the
+   *  move settles through) the object faces as its geo does: a view that
+   *  turns keeps its heading against north on a move. The identity in
+   *  odometry would face the session's yaw instead. */
+  function keepingFacing(
+    at: NuePose,
+    geo: QrGeoPose,
+    alignment: readonly number[],
+  ): NuePose {
+    const half = (-headingOfGeo(geo) * Math.PI) / 360;
+    const facing = geo.rotation ?? [0, Math.sin(half), 0, Math.cos(half)];
+    const world = throughAlignment(at, alignment);
+    const local =
+      world === null
+        ? null
+        : intoOdometry(
+            { position: world.position, rotation: [...facing] },
+            alignment,
+          );
+    return local === null
+      ? at
+      : { position: at.position, rotation: local.rotation };
+  }
+
   /** The pin a Move applies to, or null after saying why it cannot. */
   function movablePin(id: string): AuthoringObject | null {
     if (refusedDuringFinish()) return null;
@@ -389,8 +422,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   function move(id: string): void {
     const found = movablePin(id);
     if (found === null) return;
-    const local = reticlePose();
-    if (local === null) {
+    const at = reticlePose();
+    if (at === null) {
       say(
         "Point the phone at a surface until the ring appears, then tap Move again.",
       );
@@ -401,6 +434,16 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const zero = selectZeroReference(state);
     const visit = ctx.arSessionGeneration;
     const inputs = deps.settleInputs();
+    const through = settleAlignment({
+      ...inputs,
+      visit,
+      alignment: visitAlignment,
+      zero,
+    });
+    const local =
+      through === null
+        ? at
+        : keepingFacing(at, found.object.geo, through.alignment);
     const planned = planMove({
       ...inputs,
       visit,

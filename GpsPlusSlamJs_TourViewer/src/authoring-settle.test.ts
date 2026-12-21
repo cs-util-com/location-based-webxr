@@ -14,6 +14,7 @@
  * that had the symptom. Only the device (QR controller, reticle, camera)
  * is stood in.
  */
+import { headingOfGeo } from "./placement/geo-pose-rules.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import {
   setLevelTexts,
@@ -2613,6 +2614,37 @@ describe(
           worldOf(moved.geo),
         ),
       ).toBeLessThan(1e-2);
+    });
+
+    // Why: a pin's view turns (its placement row), so the settle carries
+    // the moved pin's odometry rotation through the alignment. A move that
+    // wrote the identity in odometry left the pin facing the session's
+    // yaw, an arbitrary direction; it must keep the facing it had. The
+    // first visit is turned 40 degrees, so the code-corrected alignment of
+    // the second is turned too (seen failing 40 degrees off).
+    it("keeps a moved pin's facing against north under a turned alignment, and through the settle", async () => {
+      const a = authoring();
+      a.setAlignment(yawAlignment(40, [0, 400, 0]));
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      a.endVisit();
+      const gate = a.ctx.tourDocument.entries()[0]!.object;
+      const before = headingOfGeo(gate.geo);
+      a.beginVisit();
+      a.setAlignment(yawAlignment(30, [20, 401, -8]));
+      a.seeTheCode();
+      await flush();
+      a.setReticle([4, 0, 2]);
+      a.dom.objectList.listHandlers!.move(gate.id);
+      await flush();
+      const gap = (h: number): number =>
+        Math.abs(((h - before + 540) % 360) - 180);
+      const moved = a.ctx.tourDocument.entries()[0]!.object;
+      expect(gap(headingOfGeo(moved.geo))).toBeLessThan(1e-6);
+      a.endVisit();
+      await flush();
+      const settled = a.ctx.tourDocument.entries()[0]!.object;
+      expect(gap(headingOfGeo(settled.geo))).toBeLessThan(1e-6);
     });
 
     // Why (the owner's field recording of 2026-10-08): the four pins the

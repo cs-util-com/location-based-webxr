@@ -89,6 +89,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   a pin moved in a later visit lands where the code says. The entry keeps
   the new odometry pose and this visit, so the preview is rigid in AR and
   the visit's own settle recomputes it with the rest at the end.
+- **A move keeps the object's facing against north.** The settle turns a
+  view whose placement row turns, so the moved pose's odometry rotation is
+  the object's current geo facing brought back through the alignment the
+  move settles through (`settleAlignment`, then `intoOdometry`). The
+  identity in odometry would leave a moved pin facing the session's yaw.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
   `tourAuthoring/objectMoved` (before, after, the reticle in odometry, the
   basis, the visit and used alignments, the sighting, a refused correction,
@@ -170,7 +175,8 @@ editing.render(); // from the panel's render
   setup" - hosted objects rendered and listed, an edit in place with its
   log, the in-progress and final states with a held and a refused draft
   write, a hosted delete as a tombstone, a local delete, a move through the
-  code correction in a later visit, and the tap-select; Undo of a hosted
+  code correction in a later visit, a moved pin keeping its facing under
+  a turned alignment and through the settle, and the tap-select; Undo of a hosted
   delete (list, scene, draft, log), of an edited hosted pin with its edit
   and of a local pin with its record, its expiry at `OUTCOME_HOLD_MS`,
   Delete's "Deleting…" and Move's "Moving…" with their refused (and
