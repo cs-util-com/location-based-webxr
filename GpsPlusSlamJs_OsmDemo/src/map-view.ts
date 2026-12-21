@@ -105,6 +105,10 @@ export class MapView {
    * so an expander could not survive inside it.
    */
   private readonly attribution = new AttributionView();
+  /** The elevation sources' credits (`setTerrainAttribution`). */
+  private terrainCredits: readonly AttributionEntry[] = [];
+  /** The live weather's credit (`setWeatherAttribution`). */
+  private weatherCredits: readonly AttributionEntry[] = [];
 
   /**
    * Keeps Leaflet's CACHED container size honest.
@@ -335,7 +339,26 @@ export class MapView {
    * run of failed loads does not need to track what it added.
    */
   setTerrainAttribution(entries: readonly AttributionEntry[]): void {
-    this.attribution.setEntries([OSM_ENTRY, ...entries]);
+    this.terrainCredits = entries;
+    this.showCredits();
+  }
+
+  /**
+   * Adds or removes the live weather's credit (`live-weather.ts`), in the
+   * Credits view like the elevation credits. Owed only while the weather is
+   * on, so an empty list removes it; the elevation credits stay as they are.
+   */
+  setWeatherAttribution(entries: readonly AttributionEntry[]): void {
+    this.weatherCredits = entries;
+    this.showCredits();
+  }
+
+  private showCredits(): void {
+    this.attribution.setEntries([
+      OSM_ENTRY,
+      ...this.terrainCredits,
+      ...this.weatherCredits,
+    ]);
   }
 
   /**

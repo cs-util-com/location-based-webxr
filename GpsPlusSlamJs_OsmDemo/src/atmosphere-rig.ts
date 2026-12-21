@@ -42,6 +42,11 @@ import type { HazeVeil } from "./haze-veil.js";
 import type { SunAngles, Vector3Like } from "./sun-position.js";
 import { sunDirection } from "./sun-position.js";
 import { type VeilBlend, veilBlendOf } from "./veil-blend.js";
+import {
+  directSunShare,
+  WEATHER_LIGHT,
+  type WeatherLook,
+} from "./weather-look.js";
 
 /**
  * The demo's tone mapping, desktop AND AR (one grade; AR imports it): Khronos
@@ -408,6 +413,43 @@ export const CLOUD_WIND_KM_PER_S = -0.01;
 /** One step never drifts longer than this, s: a hidden tab resumes in place. */
 const CLOUD_DRIFT_MAX_STEP_S = 1;
 
+/**
+ * The live weather's sky light's object name (tests find it by it): the even
+ * light a grey sky gives back for the sun it takes (`setWeather`).
+ */
+export const WEATHER_SKY_LIGHT_NAME = "weather-sky-light";
+
+/** `setWeather`'s validation: the look unchanged, or a RangeError. */
+function assertWeather(look: WeatherLook | null): WeatherLook | null {
+  if (look === null) return null;
+  const { cloudCover, visibilityKm, wind, diffuseShare } = look;
+  if (cloudCover !== undefined && !(cloudCover >= 0 && cloudCover <= 1)) {
+    throw new RangeError(`cloud cover must be in [0, 1], got ${cloudCover}`);
+  }
+  if (
+    visibilityKm !== undefined &&
+    !(Number.isFinite(visibilityKm) && visibilityKm > 0)
+  ) {
+    throw new RangeError(
+      `weather visibility must be a positive finite number, got ${visibilityKm}`,
+    );
+  }
+  if (
+    wind !== undefined &&
+    ![wind.kmPerS, ...wind.along].every((v) => Number.isFinite(v))
+  ) {
+    throw new RangeError(
+      `the wind must be finite, got ${wind.kmPerS} along ${wind.along.join(", ")}`,
+    );
+  }
+  if (diffuseShare !== undefined && !(diffuseShare >= 0 && diffuseShare <= 1)) {
+    throw new RangeError(
+      `the diffuse share must be in [0, 1], got ${diffuseShare}`,
+    );
+  }
+  return look;
+}
+
 /** What the rig uses of `SkyAtmosphere` (the seam its tests stub). */
 export type SkyLike = Pick<
   SkyAtmosphere,
@@ -462,6 +504,8 @@ export class AtmosphereRig {
   /** The clouds' shadows (`AtmosphereRigOptions.cloudShadow`), if any. */
   private readonly cloudShadow: CloudShadow | undefined;
   private readonly cloudShadowStrength: number;
+  /** The share the view gave the cloud shadows (`setCloudShadowShare`). */
+  private cloudShadowShare = 1;
   private cloudsDriftedAtMs: number | undefined;
   private readonly scene: THREE.Scene;
   private readonly sun: THREE.DirectionalLight;
@@ -485,6 +529,16 @@ export class AtmosphereRig {
   private adaptation: number = NATURAL_LIGHT_ADAPTATION;
   /** The air's visibility the light dialog set (`setHaze`), km. */
   private visibilityKm: number = HAZE_VISIBILITY_KM;
+  /** The sun's last elevation, radians (the weather's light needs it). */
+  private sunElevationRad: number | undefined;
+  /** The live weather's look (`setWeather`); null for today's sky. */
+  private weather: WeatherLook | null = null;
+  /** The cover the sky is configured with. */
+  private cloudCover: number = CLOUD_COVER;
+  /** The weather's sky light: added the first time a grey sky asks for it. */
+  private weatherSkyLight: THREE.AmbientLight | undefined;
+  /** How much of the direct sun the weather leaves (`directSunShare`). */
+  private sunShare = 1;
   private startRatio: number = HAZE_START_RATIO;
   /** The veil as drawn (`setVeilBlend`), premultiplied; none by default. */
   private veil: VeilBlend | null = null;
@@ -525,7 +579,7 @@ export class AtmosphereRig {
     this.sky = sky;
     const shadow = options.cloudShadow;
     this.cloudShadowStrength = shadow?.strength ?? 0;
-    sky?.configure({ cloudCover: CLOUD_COVER });
+    sky?.configure({ cloudCover: this.cloudCover });
     if (sky !== undefined && shadow !== undefined) {
       sky.configure({ cloudRepeat: shadow.cloudRepeat });
       this.cloudShadow = new CloudShadow();
@@ -581,6 +635,7 @@ export class AtmosphereRig {
   private takeSun(angles: SunAngles): Vector3Like {
     const direction = sunDirection(angles);
     this.sunSet = true;
+    this.sunElevationRad = angles.elevationRad;
     this.lastDirection = direction;
     this.nightFloor.intensity =
       NIGHT_FLOOR.intensity * nightFloorWeight(angles.elevationRad);
@@ -644,12 +699,12 @@ export class AtmosphereRig {
     this.mapLook = mapLook;
     this.applyExposure(exposure);
     this.startRatio = startRatio;
-    const visibilityChanged = visibilityKm !== this.visibilityKm;
+    const visibilityChanged = this.rebuildsAirFor(visibilityKm);
     this.visibilityKm = visibilityKm;
     const direction = sun === undefined ? undefined : this.takeSun(sun);
     this.sky?.configure({
       ...(direction === undefined ? {} : { sunDirection: direction }),
-      ...(visibilityChanged ? { visibilityKm } : {}),
+      ...(visibilityChanged ? { visibilityKm: this.airKm } : {}),
       skyBalance: light.skyBalance,
     });
     this.applyVeil(light.veil);
@@ -673,7 +728,9 @@ export class AtmosphereRig {
     const { visibilityKm, startRatio } = assertHaze(haze);
     this.startRatio = startRatio;
     if (visibilityKm === this.visibilityKm) return;
+    const airChanged = this.rebuildsAirFor(visibilityKm);
     this.visibilityKm = visibilityKm;
+    if (!airChanged) return;
     if (this.sky !== undefined) {
       this.sky.configure({ visibilityKm });
       if (this.sunSet) this.syncFromSky(this.sky);
@@ -798,9 +855,53 @@ export class AtmosphereRig {
     );
   }
 
-  /** The air's visibility the sky's tables are built for, km. */
+  /**
+   * The air's visibility the sky's tables are built for, km: the live
+   * weather's while it gives one, else the light dialog's.
+   */
   get hazeVisibilityKm(): number {
-    return this.visibilityKm;
+    return this.airKm;
+  }
+
+  /**
+   * Whether the light dialog's visibility would rebuild the sky's tables:
+   * not while the live weather's visibility holds them.
+   */
+  rebuildsAirFor(visibilityKm: number): boolean {
+    return (this.weather?.visibilityKm ?? visibilityKm) !== this.airKm;
+  }
+
+  private get airKm(): number {
+    return this.weather?.visibilityKm ?? this.visibilityKm;
+  }
+
+  /**
+   * The live weather on the sky (`weather-look.ts`; null gives today's sky
+   * back): its cover and visibility in ONE configure, and only when they
+   * change; the clouds drift with its wind; under a diffuse sky the sun
+   * light weakens, an even sky light gives part of it back and the clouds'
+   * shadows fade, by `directSunShare` while the sun is up. Every field the
+   * look leaves out keeps today's value. Validated before any change.
+   *
+   * @throws RangeError for a cover or diffuse share outside [0, 1], a
+   *   visibility that is not positive and finite, or a wind that is not
+   *   finite.
+   */
+  setWeather(look: WeatherLook | null): void {
+    const weather = assertWeather(look);
+    const airBefore = this.airKm;
+    this.weather = weather;
+    const cloudCover = weather?.cloudCover ?? CLOUD_COVER;
+    const coverChanged = cloudCover !== this.cloudCover;
+    this.cloudCover = cloudCover;
+    const air = this.airKm;
+    if (coverChanged || air !== airBefore) {
+      this.sky?.configure({
+        ...(coverChanged ? { cloudCover } : {}),
+        ...(air !== airBefore ? { visibilityKm: air } : {}),
+      });
+    }
+    this.resync();
   }
 
   /** Where the haze's boundary fade starts, as a share of the draw distance. */
@@ -818,7 +919,15 @@ export class AtmosphereRig {
    * the globe's take over as the camera rises (`cloudShadowShares`).
    */
   setCloudShadowShare(share: number): void {
-    this.cloudShadow?.setStrength(this.cloudShadowStrength * share);
+    this.cloudShadowShare = share;
+    this.applyCloudShadowStrength();
+  }
+
+  /** The shadows' strength: the look's, times the view's share and the sun the weather leaves. */
+  private applyCloudShadowStrength(): void {
+    this.cloudShadow?.setStrength(
+      this.cloudShadowStrength * this.cloudShadowShare * this.sunShare,
+    );
   }
 
   /**
@@ -830,18 +939,22 @@ export class AtmosphereRig {
   }
 
   /**
-   * Drifts the sky's clouds, and their shadows with them, to `atMs`. Only
-   * while they cast shadows: without them the sky stands still.
+   * Drifts the sky's clouds, and their shadows with them, to `atMs`, with
+   * the live weather's wind while it gives one. Only while they cast
+   * shadows: without them the sky stands still.
    */
   driftClouds(atMs: number): void {
     if (!this.castsCloudShadows) return;
     const seconds = (atMs - (this.cloudsDriftedAtMs ?? atMs)) / 1000;
     this.cloudsDriftedAtMs = atMs;
     if (!(seconds > 0)) return;
-    this.sky?.advanceClouds(
-      Math.min(seconds, CLOUD_DRIFT_MAX_STEP_S),
-      CLOUD_WIND_KM_PER_S,
-    );
+    const step = Math.min(seconds, CLOUD_DRIFT_MAX_STEP_S);
+    const wind = this.weather?.wind;
+    if (wind === undefined) {
+      this.sky?.advanceClouds(step, CLOUD_WIND_KM_PER_S);
+    } else {
+      this.sky?.advanceClouds(step, wind.kmPerS, wind.along);
+    }
   }
 
   /**
@@ -865,6 +978,10 @@ export class AtmosphereRig {
     this.unsubscribeRestore();
     this.scene.remove(this.nightFloor);
     this.nightFloor.dispose();
+    if (this.weatherSkyLight !== undefined) {
+      this.scene.remove(this.weatherSkyLight);
+      this.weatherSkyLight.dispose();
+    }
     this.fill.dispose();
     this.sky?.dispose();
     this.haze.dispose();
@@ -880,11 +997,35 @@ export class AtmosphereRig {
   /** Everything that holds a copy of the sky's exposure-dependent state. */
   private syncFromSky(sky: SkyLike): void {
     sky.applySunLight(this.sun);
+    this.applyWeatherLight();
     const { weight, look } = this.mapLook;
     this.fill.setIntensity(this.sun.intensity, weight, look);
     this.setFogColour(sky.horizonColour());
     this.haze.sync(sky);
     this.cloudShadow?.sync(sky);
+  }
+
+  /**
+   * The weather's share of the sun light, on a sun light the sky (or the
+   * fallback) has just set: the sun keeps `sunFloor` plus the rest times
+   * the direct share, `skyShare` of what it lost returns as an even sky
+   * light, and the clouds' shadows fade with the direct sun.
+   */
+  private applyWeatherLight(): void {
+    const elevation = this.sunElevationRad ?? 0;
+    this.sunShare = directSunShare(this.weather?.diffuseShare, elevation);
+    this.applyCloudShadowStrength();
+    const { sunFloor, skyShare } = WEATHER_LIGHT;
+    const lost = this.sun.intensity * (1 - sunFloor) * (1 - this.sunShare);
+    this.sun.intensity -= lost;
+    if (lost > 0 && this.weatherSkyLight === undefined) {
+      this.weatherSkyLight = new THREE.AmbientLight(0xffffff, 0);
+      this.weatherSkyLight.name = WEATHER_SKY_LIGHT_NAME;
+      this.scene.add(this.weatherSkyLight);
+    }
+    if (this.weatherSkyLight !== undefined) {
+      this.weatherSkyLight.intensity = lost * skyShare;
+    }
   }
 
   private setFogColour(colour: THREE.Color): void {
@@ -929,13 +1070,14 @@ export class AtmosphereRig {
     const parts = this.fallback;
     if (parts === undefined) return;
     const sky = fallbackSky(direction, {
-      visibilityKm: this.visibilityKm,
+      visibilityKm: this.airKm,
       sunIntensity: SUN_INTENSITY,
       exposureCompensationEv: this.exposureEv,
       autoExposureAdaptation: this.adaptation,
     });
     this.sun.color.setRGB(...sky.sun.colour);
     this.sun.intensity = sky.sun.intensity;
+    this.applyWeatherLight();
     const veil = this.veil;
     const keep = 1 - (veil?.strength ?? 0);
     this.setFogColour(

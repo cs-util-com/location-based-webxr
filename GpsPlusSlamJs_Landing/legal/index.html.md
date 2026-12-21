@@ -24,8 +24,10 @@ landing page.
   changes.
 - The summary at the top ("In short") must not claim more than the parts
   below it: it says the camera image and sensor readings are not sent, and
-  names the two ways location does leave the device (map requests for the
-  area you are in, the anchor starter's link).
+  names the three ways location does leave the device (map requests for the
+  area you are in, the anchor starter's link, and the map demo's weather
+  request with `weather=live`, the position rounded to 0.1 degree, about
+  11 km).
 
 ## The operator and the contact address
 
@@ -169,6 +171,10 @@ reads device storage or follows visitors across sites needs consent first.
   - the map demo's hosts: the OSM package's `source/overpass-source.ts`
     and `elevation/terrarium.ts`, the demo's `dem-provider.ts` and the
     Leaflet stylesheet in its `index.html`;
+  - the weather host `api.open-meteo.com` (map demo, only with
+    `weather=live`): the demo's `open-meteo.ts` (the request and the
+    rounding to 0.1 degree) and `live-weather.ts` (one request per rounded
+    position, never without the switch);
   - the globe's live clouds (map demo, only with `clouds=live`):
     nowCOAST (`nowcoast.noaa.gov`, behind Amazon CloudFront), the Globe
     package's `globe-live-clouds.ts` (`liveCloudsUrl`: one picture of the

@@ -99,6 +99,10 @@ raster basemap.
     scroll container: Leaflet zooms on `wheel`, which
     `disableClickPropagation` does not stop, so the control also takes
     `disableScrollPropagation`. `map-view.test.ts` pins both guards.
+  - **`setWeatherAttribution` adds the live weather's credit** (only while
+    `weather=live` is on) the same way; the two lists are kept apart, so the
+    elevation credits coming and going never drop the weather's, or the
+    reverse. `map-view.test.ts` pins that.
   - **`setTerrainAttribution` takes entries, not a string**, and an empty list
     is how the elevation credits are removed. The OSM credit is not the
     caller's to add or remove: this class always carries it.
