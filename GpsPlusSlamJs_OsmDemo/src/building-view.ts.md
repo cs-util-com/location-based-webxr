@@ -534,7 +534,8 @@ For the trial `?world` ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
 the view's renderer, scene, camera, controls and ground and returns a
 `WorldDrawer`. Each frame asks it to move the camera before the controls'
 update and to draw; when it drew, the view's own render and the ambient
-occlusion are left out. It can ask for the next frame, hears a user's gesture,
+occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
+its turn (the switch's fade picture). It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs.

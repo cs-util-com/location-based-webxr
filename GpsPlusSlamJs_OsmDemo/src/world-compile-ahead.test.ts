@@ -1,0 +1,180 @@
+/**
+ * `world-compile-ahead.ts`: the globe's frames compiled, not drawn, until
+ * their programs are ready.
+ *
+ * Why these tests matter: the globe's first frames used to link about
+ * thirty programs where they were drawn, and the page stood still for
+ * seconds on the way out. A frame run through this must build every
+ * program its draws would use and draw nothing, give the renderer back
+ * exactly as it was even when the frame throws, say "done" only once
+ * every program it saw is ready, and name a program that did not link.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { Material, Mesh, PerspectiveCamera, Scene } from "three";
+
+import {
+  createCompileAhead,
+  type CompileAheadRenderer,
+} from "./world-compile-ahead.js";
+
+interface FakeProgram {
+  name: string;
+  polls: number;
+  readyAfter: number;
+  failure?: string;
+  isReady(): boolean;
+  getUniforms(): unknown;
+  diagnostics?: { runnable: boolean; programLog: string };
+}
+
+/** A renderer that, as three's, gives each compiled material a program. */
+function fakeRenderer(options: { readyAfter?: number; failing?: string } = {}) {
+  const programs = new Map<unknown, FakeProgram>();
+  const draws: Scene[] = [];
+  const made = (material: Material): FakeProgram => {
+    const p: FakeProgram = {
+      name: material.name,
+      polls: 0,
+      readyAfter: options.readyAfter ?? 0,
+      ...(material.name === options.failing ? { failure: "too many" } : {}),
+      isReady() {
+        return p.polls++ >= p.readyAfter;
+      },
+      getUniforms() {
+        if (r.debug.checkShaderErrors && p.diagnostics === undefined) {
+          p.diagnostics = {
+            runnable: p.failure === undefined,
+            programLog: p.failure ?? "",
+          };
+        }
+        return {};
+      },
+    };
+    return p;
+  };
+  const compile = (scene: Scene): Set<Material> => {
+    const seen = new Set<Material>();
+    scene.traverse((o) => {
+      const m = (o as Mesh).material as Material | undefined;
+      if (m === undefined) return;
+      if (!programs.has(m)) programs.set(m, made(m));
+      seen.add(m);
+    });
+    return seen;
+  };
+  const r = {
+    debug: { checkShaderErrors: false, onShaderError: null },
+    properties: { get: (m: unknown) => ({ currentProgram: programs.get(m) }) },
+    render: vi.fn((scene: Scene) => {
+      draws.push(scene);
+    }),
+    compile: vi.fn(compile),
+  };
+  return { r, draws, programs };
+}
+
+const sceneOf = (...names: string[]) => {
+  const scene = new Scene();
+  for (const name of names) {
+    const material = new Material();
+    material.name = name;
+    scene.add(new Mesh(undefined, material));
+  }
+  return scene;
+};
+
+const camera = new PerspectiveCamera();
+
+describe("createCompileAhead", () => {
+  it("compiles what the frame draws, draws nothing, and gives the renderer back", () => {
+    const { r, draws } = fakeRenderer();
+    const { render, compile } = r;
+    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const sky = sceneOf("sky");
+    const clouds = sceneOf("clouds");
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(sky, camera);
+      (r as unknown as CompileAheadRenderer).compile(clouds, camera);
+    });
+    expect(draws).toEqual([]);
+    expect(compile).toHaveBeenCalledTimes(2);
+    expect(r.render).toBe(render);
+    expect(r.compile).toBe(compile);
+    expect(ahead.done()).toBe(true);
+  });
+
+  it("gives the renderer back when the frame throws", () => {
+    const { r } = fakeRenderer();
+    const { render, compile } = r;
+    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    expect(() =>
+      ahead.frame(() => {
+        throw new Error("context lost");
+      }),
+    ).toThrow("context lost");
+    expect(r.render).toBe(render);
+    expect(r.compile).toBe(compile);
+  });
+
+  it("is done only once every program it saw is ready", () => {
+    const { r } = fakeRenderer({ readyAfter: 2 });
+    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const scene = sceneOf("a", "b");
+    const frame = () =>
+      ahead.frame(() => {
+        (r as unknown as CompileAheadRenderer).render(scene, camera);
+      });
+    frame();
+    expect(ahead.done()).toBe(false);
+    frame();
+    expect(ahead.done()).toBe(false);
+    expect(ahead.done()).toBe(true);
+  });
+
+  // A material whose program three replaced (a new define) is followed to
+  // its new program: the old one is never polled again.
+  it("follows a material to the program it uses now", () => {
+    const { r, programs } = fakeRenderer({ readyAfter: 1_000 });
+    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const scene = sceneOf("a");
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(scene, camera);
+    });
+    expect(ahead.done()).toBe(false);
+    const material = (scene.children[0] as Mesh).material as Material;
+    const old = programs.get(material);
+    programs.set(material, { ...old!, readyAfter: 0, isReady: () => true });
+    expect(ahead.done()).toBe(true);
+  });
+
+  it("names a program that did not link, and nothing when all linked", () => {
+    const { r } = fakeRenderer({ failing: "space air" });
+    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(sceneOf("ok"), camera);
+    });
+    expect(ahead.failure()).toBeNull();
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(
+        sceneOf("space air"),
+        camera,
+      );
+    });
+    expect(ahead.failure()).toContain("space air");
+    expect(r.debug.checkShaderErrors).toBe(false);
+  });
+
+  it("counts the programs it saw", () => {
+    const { r } = fakeRenderer();
+    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const scene = sceneOf("a", "b");
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(scene, camera);
+      (r as unknown as CompileAheadRenderer).render(scene, camera);
+    });
+    expect(ahead.seen()).toBe(2);
+    ahead.dispose();
+    expect(ahead.seen()).toBe(0);
+    expect(ahead.done()).toBe(true);
+  });
+});

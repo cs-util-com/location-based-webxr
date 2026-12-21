@@ -14,7 +14,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   (`standAtM`) and `loadGlobe`, which fetches the globe's code.
 - `WorldDrawer`: what `BuildingView` calls: `driveCamera(atMs)` before the
   controls' update, `draw(atMs)` (false: the view draws its own frame),
-  `wantsFrame()`, `tookCamera()`, `perfSection()`, `release()`.
+  `wantsFrame()`, `tookCamera()`, `perfSection()`, `release()`, and
+  `afterFrame(atMs)` once the frame is drawn, whoever drew it (the fade below).
 - `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)` (once
   the globe is drawn, or has failed; the orbit waits for it with `world=on` and
   with a far link, whose address is written then) and `linkDistanceM()` (the
@@ -32,6 +33,22 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   frame, so its tiles are asked for; it is shown once the terrain under the
   city is there, or after 20 s without it. The page shows "Loading the globe"
   and the controls stop at 6 km.
+- **No frame waits on a shader.** The globe's first frame after its load is
+  left out (its creation was that frame's work). The next ones are
+  compile-only ([`world-compile-ahead.ts`](./world-compile-ahead.ts.md)): the
+  globe's whole frame, the fade's picture included, builds its programs
+  without a draw, until the driver has linked them all (parallel compile where
+  the browser has it) or the load's longest time is up. Then the globe's
+  one-shot tables are drawn again (`redrawTables`), and the hidden frames and
+  `ready()` decide as before. A program that does not link is a failure of the
+  globe, so the city stays as it was. The perf log notes how many programs were
+  compiled ahead and how many the first shown globe frame added (0).
+- **The switch fades** ([`world-fade.ts`](./world-fade.ts.md)): in the frames
+  before it, the old view's picture is kept (the city's while the globe loads
+  hidden, the globe's under 2 km); the first frame of the new view gets it
+  drawn over whole, thinning out over 0.25 s while the camera goes on moving.
+  Both ways. `wantsFrame()` holds while it fades; a failure and `release()`
+  free the picture.
 - Back under 1500 m (`zoom`) the city draws alone; the globe stays in memory,
   gets no updates and returns without a load.
 - **The link's distance** is applied once more after the globe's first frame,
@@ -95,7 +112,12 @@ world.start(); // once the first load is done
   its turning point and its end at the view it began with, with slow frames
   too, and a gesture that ends it; the link's distance after the first frame,
   and not after a gesture; the city's cloud shadows, whole until the globe
-  draws, after its release and after its failure; the ground's colours on the way and their return.
+  draws, after its release and after its failure; the ground's colours on the way and their return;
+  the switch: no draw waits on an unbuilt program and the first shown globe
+  frame adds none, the fade both ways (its opacities), a program that does not
+  link leaves the city unchanged, AR's release and the globe's return, and a
+  load on the way out with data saver on (fake renderer with programs that link
+  after some frames).
 - `playwright-tests/scene-frame.spec.js`, "one world to the whole Earth": no
   globe request without the switch or before the zoom-out; the city without this
   file, refused or hanging; the whole way out and back in a browser.

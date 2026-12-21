@@ -15,7 +15,11 @@ the globe is wanted.
   suns agree), whether the pointer is coarse (the globe's quality) and the
   ground's base colour (`groundBase`).
 - `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
-  there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
+  there and at rest, and the ground sky's tables are rebuilt),
+  `redrawTables()` (the atmosphere's one-shot tables are drawn again, after
+  compile-only frames took their draw: through `redrawAtmosphereTables` on the
+  canvas, which the globe's air and the ground sky hear as a restored
+  context), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.
 
 ## Invariants & assumptions
