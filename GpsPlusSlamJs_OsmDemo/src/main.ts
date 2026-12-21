@@ -283,7 +283,11 @@ import {
   type SunPlace,
 } from "./sun-clock.js";
 import { createCityLoop } from "./city-loop.js";
-import { failedBuildError, reportFailedBuild } from "./failure-log.js";
+import {
+  failedBuildError,
+  reportFailedBuild,
+  reportFailure,
+} from "./failure-log.js";
 import type { SunAngles } from "./sun-position.js";
 import type {
   CityUpdate,
@@ -1473,6 +1477,12 @@ async function main(): Promise<void> {
   });
 
   const access = { store, actions };
+  /** Reports a load that failed with nothing of its own to say why. */
+  const reportFailed = (what: string) => (error: unknown) => {
+    reportFailure(what, error, (message) => {
+      store.dispatch(actions.nonFatalError(message));
+    });
+  };
   // WHERE THE SCENE IS ANCHORED — one holder, read by everything downstream.
   //
   // THE ANCHOR IS ADVANCED EXACTLY ONCE PER POSITION CHANGE, at the top of the
@@ -1958,7 +1968,7 @@ async function main(): Promise<void> {
    */
   const findGeoEvent = latestOnly(async (requested: number | undefined) => {
     await runGeoEventSearch(requested);
-  });
+  }, reportFailed("quest search"));
 
   /**
    * The agent's order, wired HERE because it needs the worker and the anchor.
@@ -2022,7 +2032,7 @@ async function main(): Promise<void> {
   // scene coordinates only for this function to convert them straight back.
   const orderAgent = latestOnly(async (destination: LatLng) => {
     await planAgentRoute(destination);
-  });
+  }, reportFailed("agent order"));
   orderAgentTo = (point) => {
     // SCENE → ENU → LAT/LNG, through the anchor's own frame. `z` is negated
     // because the scene puts north at `-z`; doing it here rather than in
@@ -3352,6 +3362,7 @@ async function main(): Promise<void> {
     spacingM: TERRAIN_SPACING_M,
     // The ground under the neighbour ring, where its heights can be had.
     outer: OUTER_RING,
+    onFailed: reportFailed("terrain"),
     apply: ({
       field,
       note,
@@ -3533,6 +3544,7 @@ async function main(): Promise<void> {
         buildingView.renderCells(grid);
       });
     },
+    onFailed: reportFailed("grid"),
   });
 
   /** Draws the held city again where it stands now, if a place is shown. */

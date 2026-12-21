@@ -7,9 +7,12 @@ recent one, so a slow fetch cannot be overtaken by a newer click.
 
 ## Public API
 
-- `latestOnly<T>(run, options?): LatestOnly<T>` — returns a callable wrapper.
-  Calling it either starts `run` immediately or replaces the single queued
-  input.
+- `latestOnly<T>(run, onFailed, options?): LatestOnly<T>` — returns a callable
+  wrapper. Calling it either starts `run` immediately or replaces the single
+  queued input.
+- `onFailed(error, input)`: told of every error of a run that was not
+  superseded, with the input it ran for. **Required**, so no caller can lose an
+  error unknowingly.
 - `LatestOnly<T>` — the wrapper: callable as `(input: T) => Promise<void>`, plus
   a readonly `busy` boolean.
 - `LatestOnlyOptions.onBusyChange?(busy: boolean)` — called on each TRANSITION
@@ -26,7 +29,7 @@ recent one, so a slow fetch cannot be overtaken by a newer click.
   - **Each run gets a FRESH controller.** Reusing one would leave it aborted
     forever after the first supersession, so every later run would start cancelled
     and nothing would complete again.
-  - **An abort rejection is swallowed like any other**, and must be: a cancelled
+  - **A superseded run's rejection is silent**, and must be: a cancelled
     run has nothing to report and its replacement is already queued, so surfacing
     it would turn every supersession into an error.
   - The user-visible behaviour is unchanged and slightly better — the newest input
@@ -48,8 +51,10 @@ recent one, so a slow fetch cannot be overtaken by a newer click.
   — that input never ran.
 - **Never rejects.** A runner that throws leaves the wrapper ready for the next
   call: turning a transient Overpass 429 into a permanently dead demo would be a
-  worse failure than the race this replaces. Reporting the error stays the
-  runner's job, since it has the context to say what failed.
+  worse failure than the race this replaces.
+  - **Its error goes to `onFailed`.** The aborted signal tells a superseded run
+    apart, not the error's type, which does not survive the worker boundary.
+  - **A throwing `onFailed` is swallowed**, for the reason below.
   - **A throwing `onBusyChange` subscriber is swallowed for the same reason.**
     Callers `void` this wrapper, so an exception escaping here becomes an
     unhandled rejection that takes the demo's only interaction with it.
@@ -71,7 +76,7 @@ recent one, so a slow fetch cannot be overtaken by a newer click.
 ## Examples
 
 ```ts
-const refresh = latestOnly(doRefresh);
+const refresh = latestOnly(doRefresh, (error) => report(error));
 mapView.map.on("click", () => void refresh());
 if (refresh.busy) status.textContent = "still fetching…";
 ```
@@ -82,6 +87,10 @@ if (refresh.busy) status.textContent = "still fetching…";
 the latest queued input running while superseded ones are skipped, the last
 input being the one the view ends on, surviving a rejected run, and `busy`
 tracking the in-flight state.
+
+Its block on failed runs covers the error and its input reaching `onFailed`, the
+silence of a superseded run whatever it rejects with, and an `onFailed` that
+throws.
 
 Its `onBusyChange` block covers the transition pair, silence across a
 supersession, agreement with the getter, the falling edge after a runner that

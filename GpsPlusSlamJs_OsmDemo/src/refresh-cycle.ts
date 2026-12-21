@@ -32,7 +32,11 @@
 
 import { PROGRESSIVE_RADII, SCORE_DISK_MAX_RADIUS } from "osm-h3";
 
-import { failedBuildError, reportFailedBuild } from "./failure-log.js";
+import {
+  failedBuildError,
+  reportFailedBuild,
+  reportFailure,
+} from "./failure-log.js";
 import { latestOnly, type LatestOnly } from "./latest-only.js";
 import {
   composeClickSummary,
@@ -480,9 +484,9 @@ export function createRefreshCycle(
           //
           // A FAILED CITY BUILD KEEPS THE MAP. The snapshot is sound (scoring
           // and the map do not depend on the mesh), so it is published and
-          // the failure reported beside it as non-fatal. The run ends
-          // here, as a wider pass would fail the same way, and the 3D view keeps what it drew
-          // last of that cell. The reply's city still goes to the page: it
+          // the failure reported beside it as non-fatal. The run ends here, as a
+          // wider pass would fail the same way, and the 3D view keeps what it
+          // drew last of that cell. The reply's city still goes to the page: it
           // names the cells that can be built, and they are asked for next.
           if (city.failed !== undefined) {
             reportFailedBuild(
@@ -556,6 +560,12 @@ export function createRefreshCycle(
         reportFailedBuild(error, options.onBuildFailed);
         store.dispatch(actions.fetchFailed(messageOf(error)));
       }
+    },
+    // Its own catch reports what a run can fail at; this is for what escapes it.
+    (error) => {
+      reportFailure("the refresh", error, (message) => {
+        store.dispatch(actions.nonFatalError(message));
+      });
     },
     options.onBusyChange === undefined
       ? {}
