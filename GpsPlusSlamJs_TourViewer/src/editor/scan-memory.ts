@@ -154,6 +154,12 @@ export interface ShowScanAgainDeps {
   readonly add: (file: File) => Promise<AddScanOutcome | null>;
   /** Forgets the remembered scan (it is gone). */
   readonly forget: () => void;
+  /** Another scan is being added now: a click then reads nothing (the
+   *  older scan could land after the newer one). Absent: never. */
+  readonly busy?: () => boolean;
+  /** The clicked offer still stands (no scan was added since): checked
+   *  once the scan is read again, before it is added. Absent: always. */
+  readonly current?: () => boolean;
 }
 
 /** How "Show the scan again" ended: done (shown, or the tour changed),
@@ -198,6 +204,9 @@ async function showScanAgain(
         keepOffer: true,
       };
     case "file": {
+      // A newer scan was added while this one was read (the read can wait
+      // on the browser's prompt): adding it now would replace the newer.
+      if (deps.current?.() === false) return { kind: "done" };
       const added = await deps.add(reopened.file);
       return added?.kind === "refused"
         ? { kind: "failed", line: notAddedLine(added.reason), keepOffer: true }
@@ -217,6 +226,15 @@ export async function runShowScanAgain(
   name: string,
   deps: ShowScanAgainDeps,
 ): Promise<ShowScanAgainResult> {
+  // A click while another scan is being added reads nothing: the older
+  // scan could land after the newer one. The button never went busy.
+  if (deps.busy?.() === true) {
+    return {
+      kind: "failed",
+      line: `The scan ${name} was not shown again: another scan is being added. Wait until it is done.`,
+      keepOffer: true,
+    };
+  }
   button.disabled = true;
   button.textContent = SHOW_SCAN_AGAIN_LABELS.busy;
   try {
@@ -233,4 +251,44 @@ export async function runShowScanAgain(
     button.disabled = false;
     button.textContent = SHOW_SCAN_AGAIN_LABELS.idle;
   }
+}
+
+/** A shown offer, as the slot needs it: the page's held toast. */
+interface RemovableOffer {
+  remove(): void;
+}
+
+/** The one "Show the scan again" offer standing on the page. */
+export interface ScanOfferSlot {
+  /** `offer` is now the standing one; one held before is removed. */
+  hold(offer: RemovableOffer): void;
+  /** The standing offer goes (a scan was added for the tour, so the
+   *  offer names an older scan than the last one shown). */
+  withdraw(): void;
+  /** Whether `offer` is still the standing one (not withdrawn, not
+   *  replaced): a click on it may still add its scan. */
+  holds(offer: RemovableOffer): boolean;
+}
+
+/**
+ * The slot of the standing offer: any scan added for the tour withdraws
+ * it, so "again" never shows an older scan than the last one added.
+ * The offer is a DOM toast, transient UI no other view reads, so it is
+ * held here and not in the store.
+ */
+export function createScanOfferSlot(): ScanOfferSlot {
+  let held: RemovableOffer | null = null;
+  return {
+    hold(offer) {
+      if (held !== offer) held?.remove();
+      held = offer;
+    },
+    withdraw() {
+      held?.remove();
+      held = null;
+    },
+    holds(offer) {
+      return held === offer;
+    },
+  };
 }

@@ -30,6 +30,7 @@ import {
 import type { VisitPlacement } from "./creator-document.js";
 import { mountLectern } from "./lectern-view.js";
 import { horizontalM } from "./move-with-code.js";
+import { objectTitle } from "./object-describe.js";
 import type { AuthoringObject } from "./object-editing.js";
 import { worldPartOf } from "./play-kinds.js";
 import { mountReadingSign } from "./reading-sign.js";
@@ -81,6 +82,28 @@ const PAGE_DRAWINGS: CreatorPreviewDrawings = {
   makeReadingSign: (block) => mountReadingSign(block),
 };
 
+/** An item missing from the AR scene because its preview failed. */
+interface NotShown {
+  readonly object: AuthoringObject["object"];
+  /** The cause: "its picture did not load", "its file did not load" or
+   *  "it could not be drawn". */
+  readonly why: string;
+}
+
+/** The object list's note for the items missing from the AR scene now
+ *  (newest last): the newest named with its cause, the rest counted - the
+ *  note stands in the AR view, where a list of names would be the
+ *  station's items in the HUD. */
+export function notShownNote(missing: readonly NotShown[]): string {
+  const newest = missing.at(-1);
+  if (newest === undefined) return "";
+  const named = `"${objectTitle(newest.object)}"`;
+  const rest = missing.length - 1;
+  if (rest === 0) return `${named} is not shown in AR: ${newest.why}.`;
+  const more = rest === 1 ? "1 more item" : `${rest} more items`;
+  return `${named} and ${more} are not shown in AR: ${newest.why}.`;
+}
+
 export interface CreatorPreviews {
   /** Bring the previews in line with the tour's objects now. */
   sync(): void;
@@ -105,6 +128,9 @@ export interface CreatorPreviews {
   tick(nowMs: number): void;
   /** A tour closed: its previews and kept photo bytes go. */
   reset(): void;
+  /** The items missing from the AR scene now, in the order they failed:
+   *  what a report that waited words its note from. */
+  notShownNow(): readonly NotShown[];
 }
 
 export function wireCreatorPreviews(deps: {
@@ -135,6 +161,10 @@ export function wireCreatorPreviews(deps: {
   /** The door and the stands; the page's own unless a test injects them
    *  (node has no canvas). */
   drawings?: CreatorPreviewDrawings;
+  /** An item's preview failed (`notShownNow` lists every item missing
+   *  now). Called once per new failure, never again for a render that
+   *  fails as it did (a sync retries a throw). */
+  notShown?: () => void;
 }): CreatorPreviews {
   const { ctx, arStore, seams, creator } = deps;
   const decodePhoto = deps.decodePhoto ?? decodeFrameTexture;
@@ -263,6 +293,17 @@ export function wireCreatorPreviews(deps: {
    */
   const previewKeys = new Map<string, string>();
   /**
+   * The items whose preview failed, by id, newest last: what
+   * `notShownNow` lists. Forgotten when the item shows, when it is gone,
+   * and with the previews. The same item failing again for the same cause
+   * (a throw each sync retries, or a settle that moves it) is not
+   * reported again.
+   */
+  const missing = new Map<string, NotShown>();
+  function reportMissing(): void {
+    deps.notShown?.();
+  }
+  /**
    * The bytes of photos a Finish took out of the document's entries: the hosted
    * zip does not carry them until the creator uploads the rebuilt one, so
    * their preview reads them from here. Emptied when the tour closes.
@@ -290,6 +331,7 @@ export function wireCreatorPreviews(deps: {
   /** Dispose every preview and forget what they were made from. */
   function clearPreviews(): void {
     previewKeys.clear();
+    missing.clear();
     partsById.clear();
     ticked.clear();
     for (const preview of ctx.placedPreviews.values()) preview.dispose();
@@ -311,6 +353,9 @@ export function wireCreatorPreviews(deps: {
       deps.objects().map((entry) => [entry.object.id, entry]),
     );
     dropStalePreviews(desired);
+    for (const id of missing.keys()) {
+      if (!desired.has(id)) missing.delete(id);
+    }
     const zero = selectZeroReference(arStore.getState());
     // Placed from geo, which needs the zero - and on the first visit of a
     // page load (a restored draft) the zero comes with the first GPS fix,
@@ -416,6 +461,31 @@ export function wireCreatorPreviews(deps: {
     const session = ctx.session;
     const env = envFor(entry.object, blob);
     const parts: WorldPart[] = [];
+    /** Whether THIS render failed: the list cannot tell a retry that
+     *  shows from a part of this render that failed. */
+    let failedHere = false;
+    /** This render's item is missing: listed while the visit still wants
+     *  the render, and reported unless it was already, for that cause. */
+    const sayNotShown = (why: string): void => {
+      if (
+        generation !== ctx.arSessionGeneration ||
+        previewKeys.get(id) !== key
+      ) {
+        return;
+      }
+      failedHere = true;
+      // Said already: the same item, for the same cause. Not the render
+      // key, which holds the item's place: a settle, move or undo of a
+      // broken item renders it under a new key.
+      if (missing.get(id)?.why === why) {
+        missing.set(id, { object: entry.object, why });
+        return;
+      }
+      // Newest last: the note names the newest failure.
+      missing.delete(id);
+      missing.set(id, { object: entry.object, why });
+      reportMissing();
+    };
     const drawing: Omit<TourObjectRendererDeps, "scene" | "poseOf"> = {
       zero,
       makeLabel: (text) => seams.createLabel(text),
@@ -424,6 +494,11 @@ export function wireCreatorPreviews(deps: {
       worldPart: (block) => {
         const part = drawings.worldPart(block, env);
         if (part !== null) parts.push(part);
+        // The renderer takes a part whose `ready` rejects away
+        // (`dropFailed`); the creator is told why the item is missing.
+        part?.ready?.catch(() => {
+          sayNotShown("its file did not load");
+        });
         return part;
       },
       loadPhotoTexture: async (image) => {
@@ -478,6 +553,16 @@ export function wireCreatorPreviews(deps: {
         }
         ctx.placedPreviews.get(id)?.dispose();
         ctx.placedPreviews.set(id, rendered);
+        // A photo whose texture failed is left out of the render; a part
+        // the renderer took away is in `skipped` too, and said already.
+        if (!failedHere) {
+          if (rendered.skipped.includes(id)) {
+            sayNotShown("its picture did not load");
+          } else {
+            // Shown now, a retry too (a part that fails later is said then).
+            missing.delete(id);
+          }
+        }
         forgetParts(id);
         const framed = parts.filter((part) => part.update !== undefined);
         partsById.set(id, framed);
@@ -486,7 +571,9 @@ export function wireCreatorPreviews(deps: {
         attach(entry, rendered.root);
       },
       () => {
-        // A throwing label or plane: forget it, so a later sync may retry.
+        // A throwing label or plane: said, then forgotten, so a later
+        // sync may retry.
+        sayNotShown("it could not be drawn");
         if (previewKeys.get(id) === key) previewKeys.delete(id);
       },
     );
@@ -573,6 +660,7 @@ export function wireCreatorPreviews(deps: {
       anchors.clear();
     },
     inVisit: () => earlierFrame !== null,
+    notShownNow: () => [...missing.values()],
     placeEarlier,
     keepFinishedPhoto: (id, blob) => {
       finishedPhotoBlobs.set(id, blob);

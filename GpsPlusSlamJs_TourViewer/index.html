@@ -8093,7 +8093,8 @@
            (have-tour.ts.md): without AR (a computer) the editor, a phone
            with AR opens a tour from this device or from its link and then
            asks "Play it, or continue setting it up?" - through the page's one
-           open path (archive-open.ts). -->
+           open path (archive-open.ts) - with a plain link to the editor
+           under those actions. -->
       <section
         id="have-tour"
         class="creator-only have-tour"
@@ -8185,6 +8186,14 @@
               Continue setting it up
             </button>
           </div>
+          <!-- The editor on this device too, under the phone's own
+               actions: a plain link, not a second row of buttons. -->
+          <p class="hint--dim">
+            Or change it in 3D:
+            <a href="edit.html" data-testid="have-tour-editor-phone"
+              >Open the editor</a
+            >
+          </p>
         </div>
       </section>
       <!-- The legal notice and the privacy page, at the setup page's foot:

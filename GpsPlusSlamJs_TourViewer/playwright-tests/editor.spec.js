@@ -372,6 +372,34 @@ test("remembers a scan picked in the picker by tour id, shows it again after a r
   ).toBeVisible();
   await expect(offer).toHaveCount(0);
   await expect(page.locator("#debug-status")).toHaveText("");
+
+  // A newer scan added while the offer stands: the offer named an older
+  // scan than the last one shown, so it goes, and "again" from now on
+  // means the newer one.
+  const bundle = await debugBundleOf({
+    tour: "Editor fixture",
+    file: "editor-fixture.zip",
+  });
+  await offerOpfsFile(page, bundle, "walk-scan.zip");
+  await fileCommand(page, "debugAdd");
+  await expect(page.locator("#debug-status")).toHaveText(shown);
+  await page.reload();
+  await openThroughChooser(page, tour, "editor-fixture.zip");
+  await expect(again).toBeVisible();
+  await offerOpfsFile(page, bundle, "next-scan.zip");
+  await fileCommand(page, "debugAdd");
+  await expect(page.locator("#debug-status")).toHaveText(
+    /^Scan next-scan\.zip: shown while you edit\./,
+  );
+  await expect(offer).toHaveCount(0);
+  await page.reload();
+  await openThroughChooser(page, tour, "editor-fixture.zip");
+  await expect(
+    page.locator(".toast", {
+      hasText: "The scan next-scan.zip was shown beside this tour before.",
+    }),
+  ).toBeVisible();
+  await expect(offer).toHaveCount(0);
 });
 
 test("File's Add debug data opens the same add as the panel's button", async ({

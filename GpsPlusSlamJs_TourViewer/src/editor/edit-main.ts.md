@@ -81,7 +81,17 @@ browser, offered back by the next open (`editor-draft.ts`).
     the click, the button busy meanwhile, the scan added as any add is; a
     refusal or failed read said in a toast with the offer kept, a file gone
     since said, forgotten and the offer withdrawn. The offer is a file
-    toast, so it goes when another tour opens.
+    toast, so it goes when another tour opens. It is held in one slot
+    (`scanOffer`, `createScanOfferSlot`): any scan added for the tour
+    (`addDebugData`'s success, through "Add debug data…", a drop or the
+    offer itself) withdraws it, since it then names an older scan than the
+    last one shown; and a click while an add is still running
+    (`debugAdd.busy()`, passed as `busy`) reads nothing and says to wait,
+    the offer kept, because the older scan could land after the newer one;
+    a click already reading when a newer scan is added adds nothing
+    (`current`: `scanOffer.holds(offer)`). `editor.spec.js` "remembers a
+    scan picked in the picker" pins the withdraw and that the scan
+    remembered is then the newer one.
     The store is IndexedDB (`scanStore`), except in the dev server an
     e2e may set `window.__tourEditorScanStore` (an init script, a
     `HandleStore`): a real handle read back from IndexedDB crashes the
@@ -427,7 +437,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   saved - kept in this browser until you save": on such a browser it is
   the one warning against losing work.
 - **Storage kept (at the first open).** The page asks the browser once
-  (`keepStorage`, the framework's `requestPersistentStorage`) to keep
+  (`keepStorage`, `askToKeepStorage` of `draft-store-root.ts`, whose
+  once-per-page guard the first draft written shares) to keep
   this site's storage - the drafts of unsaved work - from being cleared
   to make room; a refusal changes nothing and is not shown.
 - **Autosave.** While the tour is written in place
@@ -560,10 +571,11 @@ browser, offered back by the next open (`editor-draft.ts`).
   (`session.setNeedsNoGps`): one change, one toast, autosave told; it is
   pending in the status line, backed up by the draft and saved like any
   change. A tour opened with `needsNoGps` shows it on.
-- **Not yet in the 3D view:** framing the debug layer's captures when the
-  tour has nothing positioned to frame (the globe opens such a tour over
-  the whole Earth and does not fly to them), and a search over the
-  tour's items: the 3D view's tree has no filter yet.
+- **A scan beside an empty tour, and the tree's search.** When the tour
+  has nothing positioned to frame, the 3D view flies to the debug layer's
+  captures (the centre of their bounds, `editor3d/editor3d-globe.ts`'s
+  `stats().globe.scanCentre`). The tree's head holds a search over the
+  tour's items (`#tree-search`, `editor-shell/editor-shell.ts`).
 - **Tour details.** The
   tour's name in the top bar (`#tour-name`, a button) opens the details
   dialog (`details-dialog.ts`, `#details-modal`): name, description, cover

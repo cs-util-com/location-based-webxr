@@ -17,6 +17,7 @@ import type { NarrationChange, NarrationFacts } from "../editor-session.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import {
   createNarrationSection,
+  voiceReplacedClears,
   type NarrationSection,
   type NarrationSectionDeps,
 } from "./narration-section.js";
@@ -80,8 +81,11 @@ function make(over: Partial<NarrationSectionDeps> = {}): NarrationSection {
       const apply = (outcome: TypedEditOutcome): TypedEditOutcome => {
         if (outcome !== "written") return outcome;
         if (change.kind === "voice") {
+          // A new voice is a person's with no credit, as the session's.
           held.hasVoice = true;
           held.audioId = `voice-${String(++voices)}`;
+          held.synthetic = false;
+          held.voiceCredit = "";
         }
         if (change.kind === "removeVoice") {
           held = { hasVoice: false, audioId: null, timingText: null };
@@ -181,6 +185,75 @@ describe("the voice", () => {
     expect(btn("voice-pick")?.textContent).toBe("Replace");
     expect(btn("timing-pick")?.disabled).toBe(false);
     expect(said.at(-1)).toContain("voice.mp3 (1 B) added");
+  });
+
+  // Why: replacing the voice takes the old speaker's credit and synthetic
+  // mark off (the session does), so a new speaker is never credited with
+  // the old one's name. The creator must be told, with the way back, or a
+  // credit typed earlier vanishes unseen.
+  it("says that a replaced voice's credit and synthetic mark were taken off, and that undo brings them back", async () => {
+    held = {
+      hasVoice: true,
+      audioId: "voice-old",
+      timingText: null,
+      synthetic: true,
+      voiceCredit: "Read by the guide",
+    };
+    section.update({ blockId: "essay", body: BODY, key: "2" });
+    await flush();
+    await section.takeFiles([file("x", "new.mp3")]);
+    await flush();
+    expect(said.at(-1)).toContain("new.mp3 (1 B) added");
+    expect(said.at(-1)).toContain(
+      '"Spoken by" and "Synthetic voice" were cleared for the new voice; Undo brings them back.',
+    );
+  });
+
+  // Why: the toast names what was taken off; naming a mark that was never
+  // set sends the creator looking for something that was not there.
+  it("names only the credit, or only the synthetic mark, when only that was set", async () => {
+    held = {
+      hasVoice: true,
+      audioId: "voice-old",
+      timingText: null,
+      synthetic: false,
+      voiceCredit: "Read by the guide",
+    };
+    section.update({ blockId: "essay", body: BODY, key: "2" });
+    await flush();
+    await section.takeFiles([file("x", "new.mp3")]);
+    await flush();
+    expect(said.at(-1)).toContain(
+      '"Spoken by" was cleared for the new voice; Undo brings it back.',
+    );
+    expect(said.at(-1)).not.toContain("Synthetic voice");
+    held = {
+      hasVoice: true,
+      audioId: "voice-old",
+      timingText: null,
+      synthetic: true,
+      voiceCredit: "",
+    };
+    section.update({ blockId: "essay", body: BODY, key: "3" });
+    await flush();
+    await section.takeFiles([file("x", "newer.mp3")]);
+    await flush();
+    expect(said.at(-1)).toContain(
+      '"Synthetic voice" was cleared for the new voice; Undo brings it back.',
+    );
+    expect(said.at(-1)).not.toContain("Spoken by");
+  });
+
+  it("says nothing of a credit when the replaced voice had none", async () => {
+    held = { hasVoice: true, audioId: "voice-old", timingText: null };
+    section.update({ blockId: "essay", body: BODY, key: "2" });
+    await flush();
+    await section.takeFiles([file("x", "new.mp3")]);
+    await flush();
+    expect(said.at(-1)).toContain("new.mp3 (1 B) added");
+    expect(said.at(-1)).not.toContain("was cleared");
+    expect(said.at(-1)).not.toContain("were cleared");
+    expect(voiceReplacedClears(false, false)).toBe("");
   });
 
   // Why: a file dropped while another action runs was ignored without a

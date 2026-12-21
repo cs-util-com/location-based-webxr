@@ -76,10 +76,16 @@ export class InMemoryLocalCacheStore implements LocalCacheStore {
  * in Firefox `storage.persist()` can raise a permission prompt, which must
  * happen at one deliberate moment a caller chooses (e.g. when a warm-download
  * begins), never on every cache write mid-flow.
+ *
+ * `storage` is the `StorageManager` to ask; `navigator.storage` when
+ * omitted. A caller that keeps its own once-per-page guard hands in the
+ * object it guards.
  */
-export async function requestPersistentStorage(): Promise<boolean> {
+export async function requestPersistentStorage(storage?: {
+  readonly persist?: () => Promise<boolean>;
+}): Promise<boolean> {
   try {
-    return (await navigator.storage?.persist?.()) ?? false;
+    return (await (storage ?? navigator.storage)?.persist?.()) ?? false;
   } catch {
     return false; // absent API (older browsers, Node) counts as not granted
   }

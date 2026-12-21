@@ -34,6 +34,7 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 import { objectPoseNue, renderTourStation } from "./content-placement.js";
 import { pickObject } from "./object-pick.js";
 import {
+  notShownNote,
   wireCreatorPreviews,
   type CreatorPreviewDrawings,
 } from "./creator-previews.js";
@@ -95,6 +96,8 @@ function harness(
     camera?: Camera;
     selected?: string;
     viewHeightPx?: number;
+    /** Every photo's decode rejects. */
+    decodeFails?: boolean;
   } = {},
 ) {
   const ctx = createTourViewerSession();
@@ -124,6 +127,8 @@ function harness(
   } as unknown as TourViewerStore;
   const scene = new Group();
   const decoded: Blob[] = [];
+  /** Each report: the items missing now, as [id, why]. */
+  const notShown: [string, string][][] = [];
   const previews = wireCreatorPreviews({
     ctx,
     arStore,
@@ -144,7 +149,12 @@ function harness(
     viewHeightPx: () => options.viewHeightPx ?? 0,
     decodePhoto: (blob) => {
       decoded.push(blob);
-      return Promise.resolve(new Texture());
+      return options.decodeFails === true
+        ? Promise.reject(new Error("cannot decode"))
+        : Promise.resolve(new Texture());
+    },
+    notShown: () => {
+      notShown.push(previews.notShownNow().map((m) => [m.object.id, m.why]));
     },
     ...(options.drawings === undefined ? {} : { drawings: options.drawings }),
   });
@@ -156,6 +166,7 @@ function harness(
     scene,
     previews,
     decoded,
+    notShown,
     zipBytes,
     zipReads,
     settled,
@@ -637,3 +648,216 @@ describe("creator-previews: a hosted item is drawn in its station's frame", () =
 async function modelLoaded(h: { settled(): Promise<void> }): Promise<void> {
   for (let i = 0; i < 4; i += 1) await h.settled();
 }
+
+describe("creator-previews: an item that cannot be shown is said", () => {
+  // Why these tests matter: a preview that failed (a photo that did not
+  // decode, a model's file that did not load, a drawing that threw) used
+  // to leave the item missing from the AR scene with no word, so the
+  // creator walked to its place and found nothing, not knowing why. Each
+  // failure must reach the creator once, with its reason; a shown item and
+  // a render the visit no longer wants must say nothing.
+  const pin: TourObject = {
+    id: "pin",
+    kind: "shortText",
+    view: "pin",
+    caption: "Gate",
+    createdAtIso: "2026-10-06T00:00:00.000Z",
+    geo: { lat: 47.5, lon: 8.7, alt: 400, rotation: [0, 0, 0, 1] },
+  };
+  function door(part: () => WorldPart | null): CreatorPreviewDrawings {
+    return { ...recordingDoor().drawings, worldPart: () => part() };
+  }
+
+  it("says a photo whose picture did not load", async () => {
+    const h = harness([hosted(photo("g"))], { decodeFails: true });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toEqual([[["g", "its picture did not load"]]]);
+  });
+
+  it("says a part whose file did not load, once", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => ({
+        object: new Object3D(),
+        ready: Promise.reject(new Error("no such file")),
+        dispose: () => undefined,
+      })),
+    });
+    h.previews.sync();
+    await h.settled();
+    await h.settled();
+    expect(h.notShown).toEqual([[["pin", "its file did not load"]]]);
+  });
+
+  it("says an item whose drawing threw", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toEqual([[["pin", "it could not be drawn"]]]);
+    expect(h.ctx.placedPreviews.has("pin")).toBe(false);
+  });
+
+  // Why this test matters: every placement, settle and undo syncs again,
+  // and a drawing that throws is retried by each sync. Said again each
+  // time, it would overwrite the note of what the creator just did.
+  it("says an item that keeps failing once, however often the previews sync", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toEqual([[["pin", "it could not be drawn"]]]);
+  });
+
+  // Why this test matters: the render key holds the item's place, so a
+  // settle, a move or an undo of a broken item renders it again under a
+  // new key; said again then, the whole list would overwrite the note of
+  // that settle or undo. Said is judged by the item and its cause.
+  it("says a broken item once, though its place changes between syncs", async () => {
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    objects[0] = hosted({ ...pin, geo: { ...pin.geo, lat: 47.5001 } });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toHaveLength(1);
+  });
+
+  // Why this test matters: a report that waits for a held Undo is worded
+  // when it is said, from this list; an item the Undo took away must be
+  // off it by then, or the note names an item that is gone.
+  it("lists the items missing now, and forgets one that is gone", async () => {
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    expect(h.previews.notShownNow().map((m) => m.why)).toEqual([
+      "it could not be drawn",
+    ]);
+    objects.splice(0);
+    h.previews.sync();
+    expect(h.previews.notShownNow()).toEqual([]);
+  });
+
+  // The visit's generation guard: a throwing drawing that settles after
+  // the visit ended says nothing.
+  it("says nothing for a drawing that threw after the visit ended", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    h.ctx.arSessionGeneration += 1;
+    await h.settled();
+    expect(h.notShown).toEqual([]);
+  });
+
+  // Why this test matters: a drawing that threw once and draws on the
+  // next sync's retry shows; still listed, it would be named as missing
+  // with the next failure of any other item.
+  it("takes an item off the list once its retry shows it", async () => {
+    let calls = 0;
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      decodeFails: true,
+      drawings: door(() => {
+        calls += 1;
+        if (calls === 1) throw new Error("no canvas yet");
+        return {
+          object: new Object3D(),
+          ready: Promise.resolve(),
+          dispose: () => undefined,
+        };
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    h.previews.sync();
+    await h.settled();
+    expect(h.ctx.placedPreviews.has("pin")).toBe(true);
+    objects.push(hosted(photo("g")));
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown.at(-1)).toEqual([["g", "its picture did not load"]]);
+  });
+
+  // Why this test matters: a reopened tour whose pictures are all missing
+  // fails item after item; naming only the last one would leave the
+  // others missing with no word.
+  it("names every item missing now, not only the last one", async () => {
+    const h = harness([hosted(photo("g")), hosted(photo("h"))], {
+      decodeFails: true,
+    });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown.at(-1)).toEqual([
+      ["g", "its picture did not load"],
+      ["h", "its picture did not load"],
+    ]);
+  });
+
+  // Why: the note stands in the AR view; an unbounded list of names is
+  // the station's items in the HUD, and "Photo", "Photo", ... tells
+  // nothing apart. The newest failure is named, the rest counted.
+  it("words the note for one item and for several, naming only the newest", () => {
+    const g = { object: photo("g"), why: "its picture did not load" };
+    const h = {
+      object: { ...pin, caption: "Gate" },
+      why: "it could not be drawn",
+    };
+    const k = {
+      object: { ...pin, id: "k", caption: "Tower" },
+      why: "its file did not load",
+    };
+    expect(notShownNote([g, h])).toBe(
+      '"Gate" and 1 more item are not shown in AR: it could not be drawn.',
+    );
+    expect(notShownNote([g, h, k])).toBe(
+      '"Tower" and 2 more items are not shown in AR: its file did not load.',
+    );
+  });
+
+  it("words the note for one item", () => {
+    const g = { object: photo("g"), why: "its picture did not load" };
+    expect(notShownNote([g])).toBe(
+      '"Photo" is not shown in AR: its picture did not load.',
+    );
+  });
+
+  it("says nothing for a shown item or a render the visit no longer wants", async () => {
+    const shown = harness([hosted(photo("g")), hosted(pin)], {
+      drawings: door(() => ({
+        object: new Object3D(),
+        ready: Promise.resolve(),
+        dispose: () => undefined,
+      })),
+    });
+    shown.previews.sync();
+    await shown.settled();
+    expect(shown.ctx.placedPreviews.size).toBe(2);
+    expect(shown.notShown).toEqual([]);
+    const late = harness([hosted(photo("g"))], { decodeFails: true });
+    late.previews.sync();
+    late.ctx.arSessionGeneration += 1;
+    await late.settled();
+    expect(late.notShown).toEqual([]);
+  });
+});

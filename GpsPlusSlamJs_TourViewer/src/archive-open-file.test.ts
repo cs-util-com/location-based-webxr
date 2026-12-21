@@ -29,6 +29,7 @@ import { TourIntegrityError } from "gps-plus-slam-app-framework/ar/tour-signed-m
 import { TourManifestOlderFormatError } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
 import { wireArchiveOpen, type ArchiveOpenDom } from "./archive-open.js";
+import { OLDER_FORMAT_NEXT_STEP } from "./open-errors.js";
 import { createTourViewerSession } from "./tour-viewer-session.js";
 import {
   fakeSession,
@@ -207,7 +208,8 @@ describe("open a file", () => {
  * converted, so a draft this device kept for it has nothing it could be
  * restored into. The creator who opens that tour again is told so in the
  * refusal itself, and the draft is deleted; a visitor kept no draft, and
- * the refused tour's draft is never offered.
+ * the refused tour's draft is never offered. Only the creator is told the
+ * way on: a visitor cannot replace the hosted file.
  */
 describe("a tour in an older format", () => {
   const REFUSED =
@@ -228,7 +230,7 @@ describe("a tour in an older format", () => {
     pick(dom, new File(["zip"], "old.zip"));
     await vi.waitFor(() =>
       expect(dom.errorBox.textContent).toBe(
-        `${REFUSED}, and its unsaved changes cannot be restored.`,
+        `${REFUSED}, and its unsaved changes cannot be restored. ${OLDER_FORMAT_NEXT_STEP}`,
       ),
     );
     expect(calls.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old");
@@ -244,7 +246,9 @@ describe("a tour in an older format", () => {
       expect(calls.forgetRefusedDraft).toHaveBeenCalledWith("local-file:old"),
     );
     await vi.waitFor(() =>
-      expect(dom.errorBox.textContent).toBe(`${REFUSED}.`),
+      expect(dom.errorBox.textContent).toBe(
+        `${REFUSED}. ${OLDER_FORMAT_NEXT_STEP}`,
+      ),
     );
   });
 

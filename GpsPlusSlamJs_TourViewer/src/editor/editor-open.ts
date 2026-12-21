@@ -375,7 +375,7 @@ export async function openTourForEditing(
     if (err instanceof TourManifestOlderFormatError) {
       return {
         kind: "refused",
-        reason: olderFormatRefusal(err, false),
+        reason: olderFormatRefusal(err, false, "creator"),
         olderFormat: { fileKey: session.archive.url, error: err },
       };
     }

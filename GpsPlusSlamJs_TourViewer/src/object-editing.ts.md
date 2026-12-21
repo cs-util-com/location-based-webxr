@@ -34,6 +34,13 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   - `announce(text)` - show `text` as the list's outcome, held as an
     action's is: what the AR strip's Undo of a settle undid
     (`creator-undo.ts`).
+  - `report(text)` - the same, for a report the creator did not cause
+    (`creator-previews.ts`'s items not shown in AR); `text` is a function
+    that words the note. While an outcome with an Undo is held it waits,
+    and is said when that hold ends (the newest report wins; `reset`
+    drops it), so it never takes a held Undo away. It is worded when it
+    is said, not when it arrived: an outcome within the hold (an Undo
+    that took the item away) is in it, and an empty note says nothing.
 - `NOT_BACKED_UP` - the shared "this device could not save a backup copy"
   tail, also `creator-undo.ts`'s.
 - `ObjectEditingDeps` - the creator setup's state and callbacks: the
@@ -157,6 +164,9 @@ editing.render(); // from the panel's render
 - `object-editing.test.ts` - `authoringObjects` (and a property that it
   lists exactly what `applyObjectChanges` writes), `upsertPlaced` (the
   shared list functions the document builds on).
+  "wireObjectEditing report": a report keeps a held Undo and is said
+  when the hold ends; one that waited through an Undo is worded then, and
+  says nothing once nothing is missing.
 - `tour-document-parity.test.ts` - the phone's edit, delete and undo
   write what the desktop's do, an undo after a Finish included.
 - `authoring-settle.test.ts` "editing placed objects, through the composed

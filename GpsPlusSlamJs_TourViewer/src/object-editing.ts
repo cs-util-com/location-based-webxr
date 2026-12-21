@@ -106,6 +106,13 @@ export interface ObjectEditing {
   /** Show `text` as the list's outcome, held as an action's is: what the
    *  strip's Undo of a settle undid (`creator-undo.ts`). */
   announce(text: string): void;
+  /** Show the note `text` gives as the list's note, but never in place
+   *  of an Undo held beside the last action's outcome: then it waits
+   *  until that hold ends (a report the creator did not cause,
+   *  `creator-previews.ts`'s items not shown in AR). Worded when it is
+   *  said, so an outcome within the hold (an Undo that took the item away)
+   *  is in it; an empty note says nothing. */
+  report(text: () => string): void;
 }
 
 /** True on the page (Finish) and in AR (Done) alike (M3 review #12). */
@@ -235,6 +242,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     );
   }
 
+  /** A report waiting for the hold of an outcome with an Undo to end
+   *  (`report`), worded when it is said; the newest one wins. */
+  let pendingReport: (() => string) | null = null;
+
   function stopHold(): void {
     cancelHold?.();
     cancelHold = null;
@@ -256,6 +267,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       cancelHold = deps.schedule(() => {
         cancelHold = null;
         held = false;
+        // A report that waited for this hold (`report`) is said now.
+        const waiting = pendingReport?.() ?? "";
+        pendingReport = null;
+        if (waiting !== "") {
+          say(waiting);
+          return;
+        }
         if (undoable !== null) {
           undoable = null;
           render();
@@ -664,11 +682,21 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     announce: (text) => {
       say(text);
     },
+    report: (text) => {
+      // Never in place of a held Undo: it waits for the hold's end.
+      if (held && undoable !== null) {
+        pendingReport = text;
+        return;
+      }
+      const now = text();
+      if (now !== "") say(now);
+    },
     select: selectObject,
     selected: () => selectedId,
     objects,
     reset: () => {
       asking = null;
+      pendingReport = null;
       selectedId = null;
       note = "";
       undoable = null;
