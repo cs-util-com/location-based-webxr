@@ -226,6 +226,8 @@ function nearestHour(
   forecast: Forecast,
   atMs: number,
 ): WeatherHour | undefined {
+  // The window starts at the first stamp: before it, nothing.
+  if (forecast.hours.every((hour) => hour.atMs > atMs)) return undefined;
   let best: { hour: WeatherHour; gap: number } | undefined;
   for (const hour of forecast.hours) {
     const gap = Math.abs(hour.atMs - atMs);
@@ -238,12 +240,12 @@ function nearestHour(
 
 /**
  * The forecast's hour nearest `atMs`, or undefined when the scene's time is
- * outside the window: no stamp within half an hour of it, and not in the
- * hour after the last stamp (the last stamp stands for the hour up to the
- * window's end, so 23:45 tomorrow still has its weather). Its
- * radiation is the one of the hour that covers `atMs` (the first stamp at
- * or after it, since each stamp's radiation is the mean of the hour before
- * it), and left out when no stamp covers it.
+ * outside the window: before the first stamp, or no stamp within half an
+ * hour of it and not in the hour after the last stamp (the last stamp
+ * stands for the hour up to the window's end, so 23:45 tomorrow still has
+ * its weather). Its radiation is the one of the hour that covers `atMs`
+ * (the first stamp at or after it, since each stamp's radiation is the mean
+ * of the hour before it), and left out when no stamp covers it.
  *
  * The same forecast and the same pair of stamps give the SAME object, so a
  * caller can tell "still this hour" by reference: a timelapse moving the

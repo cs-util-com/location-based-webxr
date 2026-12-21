@@ -278,6 +278,17 @@ describe("hourAt", () => {
     expect(hourAt(end, at("2026-12-22T23:59Z"))?.cloudCover).toBe(0.8);
     expect(hourAt(end, at("2026-12-23T00:00Z"))).toBeUndefined();
   });
+
+  // Why this test matters: the window starts at its first stamp (00:00 of
+  // the day before yesterday). A scene just before it lies outside the
+  // window and gets today's sky, not the first stamp's hour.
+  it("gives nothing before the first stamp", () => {
+    expect(hourAt(forecast, at("2026-12-21T06:45Z"))).toBeUndefined();
+    expect(hourAt(forecast, at("2026-12-21T06:59Z"))).toBeUndefined();
+    expect(hourAt(forecast, at("2026-12-21T07:00Z"))?.atMs).toBe(
+      at("2026-12-21T07:00Z"),
+    );
+  });
 });
 
 describe("forecastWindow", () => {
