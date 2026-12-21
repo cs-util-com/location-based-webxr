@@ -7,9 +7,9 @@
  * the whole guard could have been deleted and the gate would have stayed green.
  * A `search: string` in, `LatLng` out makes each branch testable without a
  * browser, which is the only reason the Null Island bug was findable at all.
- * The parsing lives in `url-state.ts` (`parsePlace`, `numberIn` and
- * `startPlace`, which adds the camera-target and default fallbacks), shared
- * with the camera readers; this module reads the browser's query with them
+ * The parsing lives in `url-state.ts`: `startPlace` is the reader shared
+ * with the camera readers, and its place parsing and camera-target and
+ * default fallbacks stay inside that module; this module reads the browser's query with them
  * and reports a half coordinate pair on the console.
  *
  * @see start-position.ts.md
@@ -38,8 +38,8 @@ export { DEFAULT_START };
  * silently mix a URL latitude with a default longitude and land somewhere
  * neither the user nor a test asked for.
  *
- * The start and camera readers share `parsePlace` so they agree on the place
- * in the address. Its `numberIn` rejects blanks before conversion because
+ * The start and camera readers share `startPlace` so they agree on the place
+ * in the address. Its place parsing rejects blanks before conversion because
  * `Number('')` and `Number(' ')` both yield zero. Only the start reader asks
  * for a warning when exactly one coordinate has a finite value.
  */

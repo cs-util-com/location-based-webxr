@@ -1,6 +1,6 @@
 # `url-state.ts`
 
-**Purpose.** Writes where the user is back into the URL, so a reload returns there, a pasted link says where a finding was made, and Playwright can navigate to the same scene. `parsePlace` here is the place reader that `start-position.ts` and the camera readers share; the writers are the other half, so that a jump to another city survives a reload instead of returning to the default place.
+**Purpose.** Writes where the user is back into the URL, so a reload returns there, a pasted link says where a finding was made, and Playwright can navigate to the same scene. `startPlace` here is the place reader that `start-position.ts` and the camera readers share; the writers are the other half, so that a jump to another city survives a reload instead of returning to the default place.
 
 ## Public API
 
@@ -17,17 +17,16 @@
 - `CameraInUrl` — `{ target: LatLng; distanceM: number }`.
 - `writeCamera(url: PlaceUrl, camera: CameraInUrl): void` — with the same no-op
   guard.
-- `namesPlace(params: URLSearchParams): boolean` says whether `lat`, `lng` or `site` is present at all, usable or not. `parseStartPosition` falls back to the camera target only when it is true.
-- `parsePlace(params: URLSearchParams, warn?: (message: string) => void): LatLng | undefined` reads a finite,
-  in-range coordinate pair or a recognised picker or corpus site. It returns
-  `undefined` when neither is usable. If exactly one coordinate parses as a
-  finite number, it calls the optional warning function once with the other key.
 - `startPlace(params, search, warn?): LatLng` names where the page loads the
   city: the usable place in the address; else, when it names a place that is
   not usable, the target of a usable camera; else `DEFAULT_START`.
   `parseStartPosition` returns it, and the ground limit below measures from
-  it, so the two cannot disagree about the city. `warn` is passed to
-  `parsePlace`.
+  it, so the two cannot disagree about the city. Two module-internal helpers
+  do the reading: `parsePlace` takes a finite, in-range coordinate pair or a
+  recognised picker or corpus site, and calls `warn` once with the missing key
+  when exactly one coordinate parses as a finite number; `namesPlace` says
+  whether `lat`, `lng` or `site` is present at all, usable or not, and only
+  then does the camera target stand in.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
   incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
   a target farther than `OUTER_RING.extentM` from the start place.
@@ -151,7 +150,7 @@ kann"_.
   decides the whole query. Each deletes only its own keys and carries everything
   else through — this is the one place stage 5 could silently break DEC-R12-5's
   shipped behaviour, and it is asserted in both orders.
-- **The place and camera readers share `parsePlace`.** When the address names a
+- **The place and camera readers share `startPlace`.** When the address names a
   place (`lat`, `lng` or `site`) that is not usable, `parseStartPosition` uses
   the target to load the city: `?lat=&lng=&clat=2&clng=3&cdist=900` opens at
   the target, while `?clat=2&clng=3&cdist=900` names no place and opens at the

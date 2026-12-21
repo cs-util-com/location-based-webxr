@@ -148,7 +148,7 @@ const POSITION_DECIMALS = 5;
 const OWNED_KEYS = ["lat", "lng", "site"] as const;
 
 /** Whether the query names a place at all, usable or not. */
-export function namesPlace(params: URLSearchParams): boolean {
+function namesPlace(params: URLSearchParams): boolean {
   return OWNED_KEYS.some((key) => params.has(key));
 }
 
@@ -414,7 +414,7 @@ function warnHalfPair(
 }
 
 /** A valid coordinate pair takes precedence over a picker or corpus site. */
-export function parsePlace(
+function parsePlace(
   params: URLSearchParams,
   warn?: (message: string) => void,
 ): LatLng | undefined {

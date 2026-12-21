@@ -21,9 +21,9 @@ Chooses where to load city data for a link.
 ## Invariants & assumptions
 
 - The start position and the camera's ground limit share `startPlace` in
-  `url-state.ts` (which reads the place through `parsePlace`), so they agree
+  `url-state.ts` (which reads the place through module-internal helpers), so they agree
   on the city the link loads; this function only adds `console.warn`.
-- `parsePlace` uses `numberIn` to reject empty and whitespace-only values
+- The place parsing in `url-state.ts` rejects empty and whitespace-only values
   before conversion because `Number('')` and `Number(' ')` both yield zero.
   Both coordinates must be finite and in range to override a site.
 - **`0` is a legitimate coordinate.** The check rejects EMPTY, never falsy.
