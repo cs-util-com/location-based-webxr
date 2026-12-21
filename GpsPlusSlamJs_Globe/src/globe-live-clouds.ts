@@ -36,6 +36,11 @@ export const LIVE_CLOUDS = {
   noneLatDeg: 71,
   /** A fetch slower than this is aborted: the fixed map stays. */
   timeoutMs: 20_000,
+  /**
+   * The largest file accepted, bytes (the real one is about 160 kB): a
+   * larger answer is refused before it is decoded.
+   */
+  maxBytes: 4_000_000,
   /** The composed map's size (capped by the device's largest texture). */
   composeWidth: 4096,
 } as const;
@@ -91,46 +96,99 @@ interface FetchLiveCloudsIo {
 }
 
 /**
- * Flipped so the first row is the south (the cloud map's GL rows), the
- * grey levels kept as numbers.
+ * Decoded as sent (the first row is the north; the compose pass turns it),
+ * the grey levels kept as numbers. No `imageOrientation`: browsers that
+ * ignore the options (Safari before 17, Firefox before 98) would hand back
+ * the picture unturned and the clouds mirrored.
  */
 const decodeOffThread = (blob: Blob) =>
   createImageBitmap(blob, {
-    imageOrientation: "flipY",
     premultiplyAlpha: "none",
     colorSpaceConversion: "none",
   });
 
-/**
- * Fetches and decodes the picture; null, with one warning, when the
- * service fails, refuses, is slower than the timeout or sends no image.
- */
-export async function fetchLiveClouds(
-  io: FetchLiveCloudsIo = {},
-): Promise<ImageBitmap | null> {
-  const doFetch = io.fetch ?? ((input, init) => fetch(input, init));
-  const decode = io.decode ?? decodeOffThread;
-  // eslint-disable-next-line no-console -- the one trace of a failed fetch
-  const warn = io.warn ?? ((m: string) => console.warn(m));
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The file, within the timeout and the byte budget; throws otherwise. */
+async function fetchFile(doFetch: typeof fetch, timeoutMs: number) {
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    io.timeoutMs ?? LIVE_CLOUDS.timeoutMs,
-  );
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await doFetch(liveCloudsUrl(), {
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await decode(await response.blob());
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    warn(`live clouds: keeping the fixed cloud map (${why})`);
-    return null;
+    const declared = Number(response.headers.get("content-length"));
+    if (declared > LIVE_CLOUDS.maxBytes) {
+      controller.abort();
+      throw new Error(`${declared} bytes, over the budget`);
+    }
+    const blob = await response.blob();
+    if (blob.size > LIVE_CLOUDS.maxBytes) {
+      throw new Error(`${blob.size} bytes, over the budget`);
+    }
+    return blob;
   } finally {
     clearTimeout(timer);
   }
 }
+
+/** The decoded picture, only at the size asked for; throws otherwise. */
+async function decodeChecked(
+  decode: (blob: Blob) => Promise<ImageBitmap>,
+  blob: Blob,
+) {
+  const picture = await decode(blob);
+  const { width, height } = LIVE_CLOUDS;
+  if (picture.width !== width || picture.height !== height) {
+    picture.close();
+    throw new Error(
+      `${picture.width}x${picture.height}, not ${width}x${height}`,
+    );
+  }
+  return picture;
+}
+
+/**
+ * A picture source: the file is fetched on the first call and kept, each
+ * call decodes it afresh (a globe frees its picture when disposed). Null,
+ * with one warning, when the service fails, refuses, is slower than the
+ * timeout, sends too much or no image of the size asked for.
+ */
+function livePictureSource(
+  io: FetchLiveCloudsIo = {},
+): () => Promise<ImageBitmap | null> {
+  const doFetch = io.fetch ?? ((input, init) => fetch(input, init));
+  const decode = io.decode ?? decodeOffThread;
+  // eslint-disable-next-line no-console -- the one trace of a failed fetch
+  const warn = io.warn ?? ((m: string) => console.warn(m));
+  const keepFixed = (e: unknown) => {
+    warn(`live clouds: keeping the fixed cloud map (${why(e)})`);
+    return null;
+  };
+  let file: Promise<Blob | null> | null = null;
+  return async () => {
+    file ??= fetchFile(doFetch, io.timeoutMs ?? LIVE_CLOUDS.timeoutMs).catch(
+      keepFixed,
+    );
+    const blob = await file;
+    return blob ? decodeChecked(decode, blob).catch(keepFixed) : null;
+  };
+}
+
+/** Fetches and decodes the picture once (see `livePictureSource`). */
+export function fetchLiveClouds(
+  io: FetchLiveCloudsIo = {},
+): Promise<ImageBitmap | null> {
+  return livePictureSource(io)();
+}
+
+/**
+ * The page's one source: a globe made again (OsmDemo after AR) decodes the
+ * kept file and asks the service no second time.
+ */
+let pagePicture: (() => Promise<ImageBitmap | null>) | null = null;
+const pageLivePicture = () => (pagePicture ??= livePictureSource())();
 
 /** The composed map and what frees it. */
 interface ComposedClouds {
@@ -166,18 +224,20 @@ uniform sampler2D tLive;
 varying vec2 vUv;
 ${LIVE_CLOUDS_GLSL}
 void main() {
-  // Rows from the south, as the cloud map's.
+  // Rows from the south, as the cloud map's; the picture's from the north.
   float latDeg = (vUv.y - 0.5) * 180.0;
   float fixedCover = texture2D(tFixed, vUv).r;
-  float liveCover = liveCloudCover(texture2D(tLive, vUv).r);
+  float liveCover = liveCloudCover(texture2D(tLive, vec2(vUv.x, 1.0 - vUv.y)).r);
   gl_FragColor = vec4(mix(fixedCover, liveCover, livePolarWeight(latDeg)), 0.0, 0.0, 1.0);
 }`;
 
 /**
  * The real builder: the picture as an RGBA texture (an ImageBitmap is
- * never flipped by WebGL: it was decoded flipped), composed into a
- * one-channel render target that wraps in longitude, with mipmaps (the
- * readers' filters sample its levels), as the fixed full map does.
+ * never flipped by WebGL; the compose pass reads its rows from the north),
+ * composed into a one-channel render target that wraps in longitude, with
+ * mipmaps (the readers' filters sample its levels), as the fixed full map
+ * does. What a step made is freed when the step throws, and a pass whose
+ * program failed to link (three.js only logs that) throws.
  */
 const gpuLiveCloudBuilder: LiveCloudBuilder = {
   upload(renderer, picture) {
@@ -189,7 +249,12 @@ const gpuLiveCloudBuilder: LiveCloudBuilder = {
     texture.minFilter = THREE.LinearFilter;
     texture.wrapS = THREE.RepeatWrapping;
     texture.needsUpdate = true;
-    renderer.initTexture(texture);
+    try {
+      renderer.initTexture(texture);
+    } catch (e) {
+      texture.dispose();
+      throw e;
+    }
     return texture;
   },
   compose(renderer, fixed, live) {
@@ -230,6 +295,17 @@ const gpuLiveCloudBuilder: LiveCloudBuilder = {
     try {
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      const program = (
+        renderer.properties.get(material) as {
+          currentProgram?: { diagnostics?: { runnable: boolean } };
+        }
+      ).currentProgram;
+      if (program?.diagnostics?.runnable === false) {
+        throw new Error("the compose program did not link");
+      }
+    } catch (e) {
+      target.dispose();
+      throw e;
     } finally {
       renderer.setRenderTarget(previous);
       renderer.xr.enabled = xr;
@@ -255,7 +331,7 @@ type LiveCloudsStatus =
   | "lost";
 
 export interface LiveCloudsOptions {
-  /** The picture, or null (default: `fetchLiveClouds()`). */
+  /** The picture, or null (default: the page's one source). */
   readonly fetchPicture?: () => Promise<ImageBitmap | null>;
   readonly builder?: LiveCloudBuilder;
   /** The page clock (ms), for `swapAtMs`. */
@@ -299,7 +375,7 @@ export function createLiveClouds(options: LiveCloudsOptions = {}): LiveClouds {
   let error: string | null = null;
   let canvas: EventTarget | null = null;
 
-  void (options.fetchPicture ?? (() => fetchLiveClouds()))().then(
+  void (options.fetchPicture ?? pageLivePicture)().then(
     (p) => {
       if (disposed) {
         p?.close();
@@ -308,8 +384,9 @@ export function createLiveClouds(options: LiveCloudsOptions = {}): LiveClouds {
       picture = p;
       if (!p) failed = true;
     },
-    () => {
+    (e: unknown) => {
       failed = true;
+      error = why(e);
     },
   );
 
@@ -371,7 +448,7 @@ export function createLiveClouds(options: LiveCloudsOptions = {}): LiveClouds {
       } catch (e) {
         dropGpu();
         failed = true;
-        error = e instanceof Error ? e.message : String(e);
+        error = why(e);
         // eslint-disable-next-line no-console -- the one trace of a GPU failure
         console.warn(`live clouds: keeping the fixed cloud map (${error})`);
       }

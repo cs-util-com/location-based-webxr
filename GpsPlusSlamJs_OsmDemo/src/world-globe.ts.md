@@ -15,7 +15,7 @@ the globe is wanted.
   suns agree), whether the pointer is coarse (the globe's quality), the ground's
   base colour (`groundBase`), the brightness step (`light`, `worldlight`) and
   today's satellite clouds (`liveClouds`, `clouds=live`: the globe fetches
-  the picture once; its credit joins `credits` only then).
+  the picture once per page; its credit joins `credits` with the switch).
 - `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
   there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.

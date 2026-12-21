@@ -228,8 +228,10 @@ Read-only link keys, read once at boot and never written back:
   from 60 km on all three are the same.
 - `clouds=live` (with `world`) gives the globe today's clouds: NOAA's hourly
   global infrared satellite mosaic (GMGSI), fetched once from nowCOAST's map
-  service when the globe loads, replaces the fixed cloud map after it is
-  decoded; the credits then list "Clouds: NOAA GMGSI via nowCOAST". The
+  service when the globe first loads (a globe made again after AR reuses
+  it), replaces the fixed cloud map after it is decoded. The credits list
+  "Clouds: NOAA GMGSI via nowCOAST" whenever the key is on, also while the
+  picture loads or when it failed. The
   clouds hold still (no drift). Beyond about 70 degrees of latitude the fixed
   map stays. Limits: the picture is a few hours old, low fog and stratus are
   warm and show as clear, and cold snow and ice can show as cloud. A failed

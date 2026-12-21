@@ -15,8 +15,10 @@
  *   waits for the fixed map, every reader sees the composed map at once,
  *   a new fixed map (the full one after the preview) is composed again,
  *   and a lost WebGL context falls back to the fixed map until restored.
- * The GPU work is a seam (`LiveCloudBuilder`); the real one is checked on
- * the branch preview (screenshots, frame times).
+ * The GPU work is a seam (`LiveCloudBuilder`); the real one is checked
+ * here on a fake renderer (the shader reads the picture's rows turned, its
+ * work is freed on failure) and on the branch preview (screenshots, frame
+ * times).
  */
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
@@ -164,9 +166,8 @@ describe("fetchLiveClouds", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  // Why: the picture is decoded off the main thread, flipped so its first
-  // row is the south (the cloud map's GL rows), its grey levels as
-  // numbers (no colour conversion, no premultiplying).
+  // Why: the picture is fetched once and decoded off the main thread,
+  // with no warning on the happy path.
   it("fetches the URL once and decodes the body without warning", async () => {
     const fetchFn = vi.fn(() =>
       Promise.resolve(new Response(new Blob(["jpeg"]))),
@@ -184,6 +185,110 @@ describe("fetchLiveClouds", () => {
     expect((fetchFn.mock.calls[0] as unknown[])[0]).toBe(liveCloudsUrl());
     expect(decode).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetchLiveClouds, the guards", () => {
+  // Why: browsers that ignore the createImageBitmap options would hand
+  // back the picture unturned; with no orientation asked for, every
+  // browser decodes the same rows and the compose pass turns them.
+  it("decodes with the grey levels kept and no orientation asked for", async () => {
+    const decoded = picture();
+    const create = vi.fn(() => Promise.resolve(decoded));
+    vi.stubGlobal("createImageBitmap", create);
+    try {
+      const result = await fetchLiveClouds({
+        fetch: () => Promise.resolve(new Response(new Blob(["jpeg"]))),
+        warn: vi.fn(),
+      });
+      expect(result).toBe(decoded);
+      const options = (create.mock.calls[0] as unknown[])[1];
+      expect(options).toEqual({
+        premultiplyAlpha: "none",
+        colorSpaceConversion: "none",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Why: the file comes from someone else's server: a body over the byte
+  // budget (declared or real) is not decoded, and a picture of the wrong
+  // size is freed, not composed (it would land the clouds in the wrong
+  // places).
+  it("keeps the fixed map, with one warning, past the byte budget or at the wrong size", async () => {
+    const big = LIVE_CLOUDS.maxBytes + 1;
+    const wrong = { width: 1024, height: 512, close: vi.fn() };
+    const cases: [string, typeof fetch, () => Promise<ImageBitmap>, number][] =
+      [
+        [
+          "declared",
+          () =>
+            Promise.resolve(
+              new Response(new Blob(["x"]), {
+                headers: { "content-length": String(big) },
+              }),
+            ),
+          () => Promise.resolve(picture()),
+          0,
+        ],
+        [
+          "real",
+          () => Promise.resolve(new Response(new Blob([new Uint8Array(big)]))),
+          () => Promise.resolve(picture()),
+          0,
+        ],
+        [
+          "size",
+          () => Promise.resolve(new Response(new Blob(["x"]))),
+          () => Promise.resolve(wrong as unknown as ImageBitmap),
+          1,
+        ],
+      ];
+    for (const [name, fetchFn, decode, decodes] of cases) {
+      const warn = vi.fn();
+      const decodeSpy = vi.fn(decode);
+      const result = await fetchLiveClouds({
+        fetch: fetchFn,
+        decode: decodeSpy,
+        warn,
+      });
+      expect(result, name).toBeNull();
+      expect(warn, name).toHaveBeenCalledTimes(1);
+      expect(decodeSpy, name).toHaveBeenCalledTimes(decodes);
+    }
+    expect(wrong.close).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: OsmDemo makes the globe again after an AR session; the page asks
+  // the service once and decodes the kept file for the new globe (the old
+  // globe closed its picture).
+  it("asks the service once per page, however often the globe is made", async () => {
+    vi.resetModules();
+    const fetchFn = vi.fn(() =>
+      Promise.resolve(new Response(new Blob(["jpeg"]))),
+    );
+    const create = vi.fn(() => Promise.resolve(picture()));
+    vi.stubGlobal("fetch", fetchFn);
+    vi.stubGlobal("createImageBitmap", create);
+    try {
+      const fresh = await import("./globe-live-clouds.js");
+      const builder = recordingBuilder();
+      const first = fresh.createLiveClouds({ builder });
+      await vi.waitFor(() => {
+        expect(first.state().status).toBe("decoded");
+      });
+      first.dispose();
+      const second = fresh.createLiveClouds({ builder });
+      await vi.waitFor(() => {
+        expect(second.state().status).toBe("decoded");
+      });
+      second.dispose();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -362,6 +467,22 @@ describe("createLiveClouds", () => {
     expect(kept.close).toHaveBeenCalledTimes(1);
   });
 
+  // Why: a source that rejects (not the default one, which resolves null)
+  // still ends in the fixed map, and says why.
+  it("records the reason when the picture source rejects", async () => {
+    const live = createLiveClouds({
+      fetchPicture: () => Promise.reject(new Error("source broke")),
+      builder: recordingBuilder(),
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(live.state()).toMatchObject({
+      status: "failed",
+      error: "source broke",
+    });
+    live.dispose();
+  });
+
   // Why: a picture that arrives after the globe is gone is freed, not
   // kept.
   it("frees a picture that arrives after dispose", async () => {
@@ -376,5 +497,126 @@ describe("createLiveClouds", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(late.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * A renderer with what the real builder touches; `render` keeps the scene
+ * and `runnable` says how the compose program linked.
+ */
+function gpuRenderer(runnable: boolean | undefined) {
+  const scenes: THREE.Scene[] = [];
+  const r = {
+    capabilities: { maxTextureSize: 16384 },
+    xr: { enabled: true },
+    getRenderTarget: () => null,
+    setRenderTarget: vi.fn(),
+    initTexture: vi.fn(),
+    render: vi.fn((scene: THREE.Scene) => scenes.push(scene)),
+    properties: {
+      get: () =>
+        runnable === undefined
+          ? {}
+          : { currentProgram: { diagnostics: { runnable } } },
+    },
+  };
+  return { renderer: r as unknown as THREE.WebGLRenderer, raw: r, scenes };
+}
+
+const settle = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+describe("the GPU builder", () => {
+  // Why: the picture's rows run from the north and WebGL does not flip an
+  // ImageBitmap; the cloud map's rows run from the south, so the compose
+  // pass reads the picture turned (else Europe gets the Southern Ocean's
+  // clouds). The renderer's state is put back after the pass.
+  it("composes with the picture's rows turned and puts the renderer back", async () => {
+    const live = createLiveClouds({
+      fetchPicture: () => Promise.resolve(picture()),
+    });
+    await settle();
+    const { renderer: r, raw, scenes } = gpuRenderer(true);
+    const fixed = named("preview");
+    live.update(r, fixed, true);
+    live.update(r, fixed, true);
+    expect(live.state().status).toBe("in");
+    const mesh = scenes[0]?.children[0] as THREE.Mesh;
+    const material = mesh.material as THREE.ShaderMaterial;
+    expect(material.fragmentShader).toContain(
+      "texture2D(tLive, vec2(vUv.x, 1.0 - vUv.y))",
+    );
+    expect(raw.setRenderTarget).toHaveBeenLastCalledWith(null);
+    expect(raw.xr.enabled).toBe(true);
+    live.dispose();
+  });
+
+  // Why: three.js only logs a program that failed to link; the pass must
+  // count as failed (the fixed map stays) and free what it made, and so
+  // must an upload or a compose that throws.
+  it("frees its work and keeps the fixed map when a step fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const targetDispose = vi.spyOn(
+      THREE.WebGLRenderTarget.prototype,
+      "dispose",
+    );
+    const textureDispose = vi.spyOn(THREE.Texture.prototype, "dispose");
+    try {
+      const fixed = named("preview");
+      // A compose program that did not link.
+      const unlinked = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+      });
+      await settle();
+      const a = gpuRenderer(false);
+      unlinked.update(a.renderer, fixed, true);
+      unlinked.update(a.renderer, fixed, true);
+      expect(unlinked.state()).toMatchObject({
+        status: "failed",
+        error: "the compose program did not link",
+      });
+      expect(unlinked.texture(fixed)).toBe(fixed);
+      expect(targetDispose).toHaveBeenCalledTimes(1);
+      unlinked.dispose();
+      // A compose that throws.
+      targetDispose.mockClear();
+      const thrown = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+      });
+      await settle();
+      const b = gpuRenderer(undefined);
+      b.raw.render.mockImplementation(() => {
+        throw new Error("no framebuffer");
+      });
+      thrown.update(b.renderer, fixed, true);
+      thrown.update(b.renderer, fixed, true);
+      expect(thrown.state().status).toBe("failed");
+      expect(targetDispose).toHaveBeenCalledTimes(1);
+      thrown.dispose();
+      // An upload that throws.
+      textureDispose.mockClear();
+      const upload = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+      });
+      await settle();
+      const c = gpuRenderer(undefined);
+      c.raw.initTexture.mockImplementation(() => {
+        throw new Error("out of memory");
+      });
+      upload.update(c.renderer, fixed, true);
+      expect(upload.state()).toMatchObject({
+        status: "failed",
+        error: "out of memory",
+      });
+      expect(textureDispose).toHaveBeenCalledTimes(1);
+      upload.dispose();
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      warn.mockRestore();
+      targetDispose.mockRestore();
+      textureDispose.mockRestore();
+    }
   });
 });
