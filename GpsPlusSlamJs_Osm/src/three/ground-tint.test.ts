@@ -34,13 +34,17 @@ function tint(over: Partial<GroundTint> = {}): GroundTint {
   };
 }
 
-/** The shader chunks the patch hooks, as three's standard material has them. */
+/**
+ * The standard shader of the installed three.js, as the renderer hands it to
+ * the hook. A made-up shader would keep the anchors that three.js renames.
+ */
 function shader(): THREE.WebGLProgramParametersWithUniforms {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
   return {
     uniforms: {},
-    vertexShader: "#include <common>\n#include <begin_vertex>",
-    fragmentShader: "#include <common>\n#include <map_fragment>",
-  } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    vertexShader,
+    fragmentShader,
+  } as THREE.WebGLProgramParametersWithUniforms;
 }
 
 describe("groundTintTexture", () => {
