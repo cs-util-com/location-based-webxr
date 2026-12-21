@@ -126,7 +126,7 @@ describe("followLiveWeather", () => {
   it("asks once for the rounded position and picks the scene's hour", async () => {
     const store = demoStore();
     const { urls, fetch } = recordingFetch(() => Promise.resolve(body()));
-    followLiveWeather(store, { enabled: true, fetch });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch });
     expect(selectLiveWeather(store.getState()).status).toBe("loading");
     await settle();
     expect(urls).toHaveLength(1);
@@ -145,7 +145,7 @@ describe("followLiveWeather", () => {
   it("changes nothing for sun steps inside the same hour", async () => {
     const store = demoStore();
     const { fetch } = recordingFetch(() => Promise.resolve(body()));
-    followLiveWeather(store, { enabled: true, fetch });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch });
     await settle();
     // Just past the stamp: the radiation is now the next hour's mean.
     store.dispatch(sunMoved(NOON + 60_000));
@@ -164,7 +164,7 @@ describe("followLiveWeather", () => {
   it("asks once per rounded position for the session", async () => {
     const store = demoStore();
     const { urls, fetch } = recordingFetch(() => Promise.resolve(body()));
-    followLiveWeather(store, { enabled: true, fetch });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch });
     await settle();
     store.dispatch(sunMoved(NOON + 3_600_000));
     expect(selectLiveWeather(store.getState()).hour?.cloudCover).toBe(1);
@@ -184,7 +184,7 @@ describe("followLiveWeather", () => {
   it("keeps today's sky outside the window", async () => {
     const store = demoStore();
     const { urls, fetch } = recordingFetch(() => Promise.resolve(body()));
-    followLiveWeather(store, { enabled: true, fetch });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch });
     await settle();
     store.dispatch(sunMoved(NOON - 30 * 86_400_000));
     expect(selectLiveWeather(store.getState())).toEqual({
@@ -192,6 +192,27 @@ describe("followLiveWeather", () => {
       hour: null,
     });
     expect(selectWeatherLook(store.getState())).toBeNull();
+    expect(urls).toHaveLength(1);
+  });
+
+  // Why this test matters: an answer holds hours from the day before
+  // yesterday to the end of tomorrow only; a scene years back (a recording's
+  // date= in the link) would send the position for an answer with no hour
+  // for it. It asks nothing and keeps today's sky until the scene's time
+  // comes into the window.
+  it("asks nothing for a scene outside the forecast's window", async () => {
+    const store = demoStore();
+    const { urls, fetch } = recordingFetch(() => Promise.resolve(body()));
+    const now = NOON + 30 * 86_400_000;
+    followLiveWeather(store, { enabled: true, now: () => now, fetch });
+    await settle();
+    expect(urls).toEqual([]);
+    expect(selectLiveWeather(store.getState())).toEqual({
+      status: "ready",
+      hour: null,
+    });
+    store.dispatch(sunMoved(now));
+    await settle();
     expect(urls).toHaveLength(1);
   });
 
@@ -211,7 +232,7 @@ describe("followLiveWeather", () => {
         json: () => Promise.resolve(body()),
       });
     };
-    followLiveWeather(store, { enabled: true, fetch, warn });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch, warn });
     await settle();
     expect(selectLiveWeather(store.getState()).status).toBe("failed");
     expect(warn).toHaveBeenCalledTimes(1);
@@ -232,7 +253,7 @@ describe("followLiveWeather", () => {
     const store = demoStore();
     const warn = vi.fn();
     const { fetch } = recordingFetch(() => Promise.resolve({ error: true }));
-    followLiveWeather(store, { enabled: true, fetch, warn });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch, warn });
     await settle();
     expect(selectLiveWeather(store.getState()).status).toBe("failed");
     expect(warn).toHaveBeenCalledTimes(1);
@@ -253,7 +274,7 @@ describe("followLiveWeather", () => {
         );
       });
     };
-    followLiveWeather(store, { enabled: true, fetch, warn });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch, warn });
     expect(LIVE_WEATHER_TIMEOUT_MS).toBe(5000);
     await vi.advanceTimersByTimeAsync(LIVE_WEATHER_TIMEOUT_MS - 1);
     expect(selectLiveWeather(store.getState()).status).toBe("loading");
@@ -276,7 +297,7 @@ describe("followLiveWeather", () => {
       });
       return { ok: true, status: 200, json: () => Promise.resolve(value) };
     };
-    followLiveWeather(store, { enabled: true, fetch });
+    followLiveWeather(store, { enabled: true, now: () => NOON, fetch });
     store.dispatch(sunPlaceMoved({ lat: 30, lng: 30 }, NOON));
     answer(body());
     await settle();

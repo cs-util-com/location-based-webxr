@@ -29,8 +29,13 @@ diffuseWm2}`. A value the parser refused is absent.
 - `parseForecast(body)` - the hours of a parsed response body; a
   `TypeError` for a body without an hourly time line of hour stamps (an
   empty one and the service's error object `{"error": true, "reason": ...}` included).
-- `hourAt(forecast, atMs)` - the hour nearest `atMs`, or undefined when none
-  lies within half an hour (the scene's time is outside the window). Its
+- `forecastWindow(nowMs)` - the span one answer asked at `nowMs` covers:
+  from the start of the UTC day before yesterday to the end of tomorrow.
+  `live-weather.ts` asks nothing for a scene outside it.
+- `hourAt(forecast, atMs)` - the hour nearest `atMs`, or undefined when the
+  scene's time is outside the window: no stamp within half an hour, and not
+  in the hour after the last stamp (23:00 tomorrow stands for the hour up to
+  midnight, so 23:45 tomorrow still has its weather). Its
   radiation comes from the hour that covers `atMs` (the first stamp at or
   after it: the service's radiation is the mean of the hour before its
   stamp), and is left out when no stamp covers it. The same forecast and
@@ -76,4 +81,6 @@ const hour = hourAt(forecast, sceneInstantMs); // undefined outside the window
 `open-meteo.test.ts`: a good response (fixture from a real call), missing
 fields, wrong types, values out of range, a column of the wrong length, the
 service's error object, the rounding in the request, the hour pick inside
-and outside the window, the credit's words and link.
+and outside the window and in the last hour up to the window's end, the
+window's span, the credit's words and link. The fixture keeps two fields the
+request no longer asks for, to show that unread fields are ignored.

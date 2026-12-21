@@ -9,7 +9,8 @@
  * - one request per rounded position for the session, the answer (or the
  *   failure) kept in memory; one answer covers the day before yesterday to
  *   the end of tomorrow (UTC), so moving the sun through those days asks
- *   nothing;
+ *   nothing, and a scene outside them asks nothing at all (its answer would
+ *   hold no hour for it);
  * - a failed, refused or slow request (5 s) costs one console warning for
  *   the session and leaves the scene at today's values; nothing waits on it.
  *
@@ -21,6 +22,7 @@
 
 import {
   forecastRequestUrl,
+  forecastWindow,
   hourAt,
   parseForecast,
   roundedPlace,
@@ -150,6 +152,8 @@ export interface LiveWeatherOptions {
   readonly fetch: WeatherFetch;
   /** The one warning for the session; `console.warn` by default. */
   readonly warn?: (message: string) => void;
+  /** The clock that places the forecast's window; `Date.now` by default. */
+  readonly now?: () => number;
 }
 
 /** The store this follows. */
@@ -168,6 +172,42 @@ type Asked = "loading" | Forecast | "failed";
 /** The cache key of a rounded place. */
 function placeKey(place: WeatherPlace): string {
   return `${place.lat},${place.lng}`;
+}
+
+/** Puts a ready hour (null: today's sky) in the store unless it is there. */
+function showHour(
+  store: WeatherStore,
+  weather: LiveWeatherState,
+  hour: WeatherHour | null,
+): void {
+  if (weather.status !== "ready" || weather.hour !== hour) {
+    store.dispatch(weatherReady(hour));
+  }
+}
+
+/**
+ * Puts what is known of the scene's place in the store: nothing asked (the
+ * scene is outside the window) is today's sky.
+ */
+function show(
+  store: WeatherStore,
+  known: Asked | undefined,
+  weather: LiveWeatherState,
+  instantMs: number,
+): void {
+  if (known === "loading") {
+    if (weather.status !== "loading") store.dispatch(weatherLoading());
+  } else if (known === "failed") {
+    if (weather.status !== "failed") store.dispatch(weatherFailed());
+  } else {
+    // hourAt gives the same object for the same hour, so a sun step inside
+    // it dispatches nothing.
+    showHour(
+      store,
+      weather,
+      known === undefined ? null : (hourAt(known, instantMs) ?? null),
+    );
+  }
 }
 
 /** One request, given up after {@link LIVE_WEATHER_TIMEOUT_MS}. */
@@ -200,9 +240,35 @@ export function followLiveWeather(
   if (!options.enabled) return () => {};
   // eslint-disable-next-line no-console -- the one report of a failed service
   const warn = options.warn ?? ((message: string) => console.warn(message));
+  const now = options.now ?? Date.now;
   const asked = new Map<string, Asked>();
   let warned = false;
-  let shown: { key: string; hourOf: Asked; atMs: number } | undefined;
+  let shown:
+    { key: string; hourOf: Asked | undefined; atMs: number } | undefined;
+
+  const warnOnce = (error: unknown): void => {
+    if (warned) return;
+    warned = true;
+    warn(
+      `live weather unavailable, the city keeps today's sky: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  };
+
+  const ask = (key: string, place: WeatherPlace): void => {
+    asked.set(key, "loading");
+    store.dispatch(weatherLoading());
+    requestForecast(options.fetch, place).then(
+      (forecast) => {
+        asked.set(key, forecast);
+        update();
+      },
+      (error: unknown) => {
+        asked.set(key, "failed");
+        warnOnce(error);
+        update();
+      },
+    );
+  };
 
   const update = (): void => {
     const { sun, weather } = store.getState();
@@ -210,48 +276,21 @@ export function followLiveWeather(
     const key = placeKey(place);
     const known = asked.get(key);
     if (
-      shown !== undefined &&
-      shown.key === key &&
+      shown?.key === key &&
       shown.hourOf === known &&
       shown.atMs === sun.instantMs
     ) {
       return;
     }
-    if (known === undefined) {
-      asked.set(key, "loading");
+    const { startMs, endMs } = forecastWindow(now());
+    const inWindow = sun.instantMs >= startMs && sun.instantMs < endMs;
+    if (known === undefined && inWindow) {
       shown = { key, hourOf: "loading", atMs: sun.instantMs };
-      store.dispatch(weatherLoading());
-      requestForecast(options.fetch, place).then(
-        (forecast) => {
-          asked.set(key, forecast);
-          update();
-        },
-        (error: unknown) => {
-          asked.set(key, "failed");
-          if (!warned) {
-            warned = true;
-            warn(
-              `live weather unavailable, the city keeps today's sky: ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
-          update();
-        },
-      );
+      ask(key, place);
       return;
     }
     shown = { key, hourOf: known, atMs: sun.instantMs };
-    if (known === "loading") {
-      if (weather.status !== "loading") store.dispatch(weatherLoading());
-    } else if (known === "failed") {
-      if (weather.status !== "failed") store.dispatch(weatherFailed());
-    } else {
-      // hourAt gives the same object for the same hour, so a sun step
-      // inside it dispatches nothing.
-      const hour = hourAt(known, sun.instantMs) ?? null;
-      if (weather.status !== "ready" || weather.hour !== hour) {
-        store.dispatch(weatherReady(hour));
-      }
-    }
+    show(store, known, weather, sun.instantMs);
   };
 
   update();

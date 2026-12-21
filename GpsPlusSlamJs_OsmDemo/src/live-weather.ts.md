@@ -45,7 +45,10 @@ The view reads it through `selectWeatherLook`; `main.ts` wires it only for
   hour (or the hour its radiation comes from) changes.
 - Outside the forecast's window (before the day before yesterday or after the end of tomorrow, in UTC) the
   status is `ready` with `hour` null: today's fixed sky, since a borrowed
-  hour from another day would be a made-up sky.
+  hour from another day would be a made-up sky. A place not yet asked is not
+  asked while the scene's time is outside the window (`forecastWindow` on the
+  `now` clock, `Date.now` by default): the answer would hold no hour for it,
+  so the position would leave for nothing.
 
 ## Examples
 
@@ -67,5 +70,6 @@ if (liveWeatherAtBoot(location.search)) {
 `live-weather.test.ts`: the reducer's states and its refusal of a bad
 payload, the selector, no request without the switch (the fetch mocked at
 the boundary only), the rounded request and the hour pick, one request per
-rounded place, the window's edge, a failure warned once and not asked
+rounded place, no dispatch for sun steps inside one hour, the window's edge,
+no request for a scene outside the window, a failure warned once and not asked
 again, a refused body, the timeout, a stale answer dropped.

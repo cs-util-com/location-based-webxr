@@ -45,6 +45,21 @@ const HOURLY_FIELDS = [
 /** How far the picked hour may lie from the scene's time, ms: half an hour. */
 const HALF_HOUR_MS = 30 * 60 * 1000;
 const HOUR_MS = 2 * HALF_HOUR_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * The span an answer asked at `nowMs` covers, ms since the epoch: from the
+ * start of the UTC day before yesterday to the end of tomorrow (the last
+ * stamp, 23:00 tomorrow, stands for the hour up to midnight). A scene
+ * outside it gets no hour from the answer, so the page need not ask.
+ */
+export function forecastWindow(nowMs: number): {
+  readonly startMs: number;
+  readonly endMs: number;
+} {
+  const todayMs = Math.floor(nowMs / DAY_MS) * DAY_MS;
+  return { startMs: todayMs - 2 * DAY_MS, endMs: todayMs + 2 * DAY_MS };
+}
 
 /** A place in degrees. */
 export interface WeatherPlace {
@@ -110,14 +125,19 @@ export function forecastRequestUrl(place: WeatherPlace): string {
 /** The service's hour stamps in UTC: `2026-12-21T08:00`. */
 const HOUR_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
-/** A column of the hourly block, or undefined when it is not one value per hour. */
+/**
+ * A column of the hourly block; one of `length` gaps when it is not one
+ * value per hour, so every value of it is left out.
+ */
 function column(
   hourly: Record<string, unknown>,
   name: (typeof HOURLY_FIELDS)[number],
   length: number,
-): readonly unknown[] | undefined {
+): readonly unknown[] {
   const values = hourly[name];
-  return Array.isArray(values) && values.length === length ? values : undefined;
+  return Array.isArray(values) && values.length === length
+    ? values
+    : new Array<unknown>(length).fill(undefined);
 }
 
 /** The value as a finite number in [min, max], or undefined. */
@@ -128,6 +148,30 @@ function inRange(value: unknown, min: number, max: number): number | undefined {
     value <= max
     ? value
     : undefined;
+}
+
+/** An hour's wind, or nothing when either value is refused. */
+function windPart(
+  speed: unknown,
+  direction: unknown,
+): Pick<WeatherHour, "wind"> {
+  const speedMs = inRange(speed, 0, Infinity);
+  const fromDeg = inRange(direction, -Infinity, Infinity);
+  return speedMs === undefined || fromDeg === undefined
+    ? {}
+    : { wind: { speedMs, fromDeg: ((fromDeg % 360) + 360) % 360 } };
+}
+
+/** An hour's radiation, or nothing when either value is refused. */
+function radiationPart(
+  direct: unknown,
+  diffuse: unknown,
+): Pick<WeatherHour, "radiation"> {
+  const directWm2 = inRange(direct, 0, Infinity);
+  const diffuseWm2 = inRange(diffuse, 0, Infinity);
+  return directWm2 === undefined || diffuseWm2 === undefined
+    ? {}
+    : { radiation: { directWm2, diffuseWm2 } };
 }
 
 /**
@@ -161,30 +205,42 @@ export function parseForecast(body: unknown): Forecast {
   const direct = column(block, "direct_radiation", n);
   const diffuse = column(block, "diffuse_radiation", n);
   const hours = (time as string[]).map((stamp, i): WeatherHour => {
-    const coverPct = inRange(cover?.[i], 0, 100);
-    const visibilityM = inRange(visibility?.[i], 0, Infinity);
-    const speedMs = inRange(speed?.[i], 0, Infinity);
-    const fromDeg = inRange(direction?.[i], -Infinity, Infinity);
-    const directWm2 = inRange(direct?.[i], 0, Infinity);
-    const diffuseWm2 = inRange(diffuse?.[i], 0, Infinity);
+    const coverPct = inRange(cover[i], 0, 100);
+    const visibilityM = inRange(visibility[i], 0, Infinity);
     return {
       atMs: Date.parse(`${stamp}Z`),
       ...(coverPct === undefined ? {} : { cloudCover: coverPct / 100 }),
       ...(visibilityM === undefined ? {} : { visibilityM }),
-      ...(speedMs === undefined || fromDeg === undefined
-        ? {}
-        : { wind: { speedMs, fromDeg: ((fromDeg % 360) + 360) % 360 } }),
-      ...(directWm2 === undefined || diffuseWm2 === undefined
-        ? {}
-        : { radiation: { directWm2, diffuseWm2 } }),
+      ...windPart(speed[i], direction[i]),
+      ...radiationPart(direct[i], diffuse[i]),
     };
   });
   return { hours };
 }
 
 /**
- * The forecast's hour nearest `atMs`, or undefined when none lies within
- * half an hour of it (the scene's time is outside the window). Its
+ * The forecast's hour nearest `atMs`, or undefined when the scene's time is
+ * outside the window (see {@link hourAt}).
+ */
+function nearestHour(
+  forecast: Forecast,
+  atMs: number,
+): WeatherHour | undefined {
+  let best: { hour: WeatherHour; gap: number } | undefined;
+  for (const hour of forecast.hours) {
+    const gap = Math.abs(hour.atMs - atMs);
+    if (gap < (best?.gap ?? Infinity)) best = { hour, gap };
+  }
+  if (best === undefined || best.gap <= HALF_HOUR_MS) return best?.hour;
+  const afterLast = forecast.hours.every((hour) => hour.atMs < atMs);
+  return afterLast && best.gap < HOUR_MS ? best.hour : undefined;
+}
+
+/**
+ * The forecast's hour nearest `atMs`, or undefined when the scene's time is
+ * outside the window: no stamp within half an hour of it, and not in the
+ * hour after the last stamp (the last stamp stands for the hour up to the
+ * window's end, so 23:45 tomorrow still has its weather). Its
  * radiation is the one of the hour that covers `atMs` (the first stamp at
  * or after it, since each stamp's radiation is the mean of the hour before
  * it), and left out when no stamp covers it.
@@ -197,16 +253,8 @@ export function hourAt(
   forecast: Forecast,
   atMs: number,
 ): WeatherHour | undefined {
-  let best: WeatherHour | undefined;
-  let bestGap = Infinity;
-  for (const hour of forecast.hours) {
-    const gap = Math.abs(hour.atMs - atMs);
-    if (gap < bestGap) {
-      best = hour;
-      bestGap = gap;
-    }
-  }
-  if (best === undefined || bestGap > HALF_HOUR_MS) return undefined;
+  const best = nearestHour(forecast, atMs);
+  if (best === undefined) return undefined;
   const covering = forecast.hours.find(
     (hour) => hour.atMs >= atMs && hour.atMs - atMs < HOUR_MS,
   );

@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   forecastRequestUrl,
+  forecastWindow,
   hourAt,
   OPEN_METEO_CREDIT,
   parseForecast,
@@ -19,10 +20,12 @@ import {
 } from "./open-meteo.js";
 
 /**
- * Trimmed from a real response (the request `forecastRequestUrl` builds,
- * made on the day this was written), four hours of it, the position
- * changed: the field names, the units and the time format are the
- * service's.
+ * Trimmed from a real response (made on the day this was written), four
+ * hours of it, the position changed: the field names, the units and the
+ * time format are the service's. The request asked then for the cover by
+ * height and the weather code too, which `forecastRequestUrl` no longer
+ * asks for; they stay to show that fields the parser does not read are
+ * ignored.
  */
 const RESPONSE = {
   latitude: 50.0,
@@ -256,9 +259,36 @@ describe("hourAt", () => {
   // the window; it must fall back to today's look, not borrow an hour.
   it("gives nothing outside the window", () => {
     expect(hourAt(forecast, at("2026-12-21T06:29Z"))).toBeUndefined();
-    expect(hourAt(forecast, at("2026-12-21T10:31Z"))).toBeUndefined();
+    expect(hourAt(forecast, at("2026-12-21T11:00Z"))).toBeUndefined();
     expect(hourAt(forecast, at("2025-06-21T12:00Z"))).toBeUndefined();
     expect(hourAt(forecast, Number.NaN)).toBeUndefined();
+  });
+
+  // Why this test matters: the window runs to the end of tomorrow, but its
+  // last stamp is 23:00; a scene at 23:45 tomorrow is still inside it and
+  // must get that hour, not today's sky.
+  it("gives the last hour up to the window's end", () => {
+    const end = parseForecast({
+      hourly: {
+        time: ["2026-12-22T22:00", "2026-12-22T23:00"],
+        cloud_cover: [10, 80],
+      },
+    });
+    expect(hourAt(end, at("2026-12-22T23:45Z"))?.cloudCover).toBe(0.8);
+    expect(hourAt(end, at("2026-12-22T23:59Z"))?.cloudCover).toBe(0.8);
+    expect(hourAt(end, at("2026-12-23T00:00Z"))).toBeUndefined();
+  });
+});
+
+describe("forecastWindow", () => {
+  // Why this test matters: the page asks nothing for a scene outside this
+  // span, so it must be the span one answer covers: from the start of the
+  // UTC day before yesterday to the end of tomorrow.
+  it("runs from two days back to the end of tomorrow, UTC", () => {
+    expect(forecastWindow(at("2026-12-21T09:41Z"))).toEqual({
+      startMs: at("2026-12-19T00:00Z"),
+      endMs: at("2026-12-23T00:00Z"),
+    });
   });
 });
 
