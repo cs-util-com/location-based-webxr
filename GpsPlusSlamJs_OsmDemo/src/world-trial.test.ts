@@ -97,7 +97,6 @@ function setup(
       anchor: () => ({ lat: 1, lng: 2 }),
       sunMs: () => 0,
       coarsePointer: false,
-      light: 1,
     },
     requestFrame: vi.fn(),
   });

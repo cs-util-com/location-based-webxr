@@ -209,6 +209,11 @@ export function mountGlobeViewAir(
   const { ellipsoid } = view.globe.tiles;
   const { radius } = ellipsoid;
   const up = new THREE.Vector3();
+  const ground = {
+    up,
+    heightM: 0,
+    radiusM: (radius.x + radius.z) / 2,
+  };
   const params: AirParams = {
     groundSky: 1,
     sky: 1,
@@ -248,13 +253,11 @@ export function mountGlobeViewAir(
     });
     // The haze ends at the ground the tiles stand for: the coarse ones that
     // are there first lie tens of km under it.
-    haze.setGround({
-      up: ellipsoid
-        .getPositionToNormal(position, up)
-        .transformDirection(view.globe.tiles.group.matrixWorld),
-      heightM: ellipsoid.getPositionElevation(position),
-      radiusM: (radius.x + radius.z) / 2,
-    });
+    ellipsoid
+      .getPositionToNormal(position, up)
+      .transformDirection(view.globe.tiles.group.matrixWorld);
+    ground.heightM = ellipsoid.getPositionElevation(position);
+    haze.setGround(ground);
     view.globe.surfaceUniforms.uNightGain.value =
       GLOBE_SURFACE_TUNING.nightGain * nightLightsShare(air.observerKm());
   };
