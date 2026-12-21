@@ -66,4 +66,9 @@ of 200, 300 and 500 m the rim meets the globe within 0.5 m on all four sides
 and every post 500 m inside keeps its height; no post overshoots the offsets it
 faces; neighbouring posts move no more apart than a smooth fade allows; without
 heights, or with heights for another grid, the field itself comes back; shape
-and datum stay. `terrain-loads.test.ts` covers the wiring beside the globe.
+and datum stay. `rim-blend.property.test.ts` holds the same promises over any
+grid of 3 to 40 posts a side, any heights (steps up to 400 m, of either sign on
+the two sides of a corner) and any band from 20 to 600 m: exact on the rim, a
+band inside untouched, no post past the offsets it faces, shape and datum kept
+and the input unchanged. `terrain-loads.test.ts` covers the wiring beside the
+globe.
