@@ -346,3 +346,18 @@ export function createOuterDemProvider(
     maxCachedTiles: OUTER_TILES_KEPT[zoom],
   });
 }
+
+/**
+ * The globe's heights for the ground's rim (`worker/rim-blend.ts`), at
+ * `RIM_DEM_ZOOM`: beside the globe only. Without it there is no rim to meet,
+ * so there is no provider and nothing is read.
+ */
+export function createRimDemProvider(
+  options: Pick<DemProviderOptions, "store" | "decodePng" | "fetchImpl"> & {
+    readonly besideGlobe: boolean;
+  },
+): ElevationProvider | undefined {
+  const { besideGlobe, ...rest } = options;
+  if (!besideGlobe) return undefined;
+  return createOuterDemProvider({ ...rest, zoom: RIM_DEM_ZOOM });
+}

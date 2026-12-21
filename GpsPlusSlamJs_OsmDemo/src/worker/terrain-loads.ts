@@ -73,7 +73,7 @@ export interface TerrainLoadsOptions {
    * The globe's own source, beside the globe only: the outer part's rim is
    * brought to its heights (`rim-blend.ts`). Absent: no blend, no download.
    */
-  readonly rimProvider?: ElevationProvider;
+  readonly rimProvider?: ElevationProvider | undefined;
   readonly held: HeldTerrain;
   /** `update` handlers now running (`TerrainArrival.updatesInFlight`). */
   readonly updatesInFlight: () => number;

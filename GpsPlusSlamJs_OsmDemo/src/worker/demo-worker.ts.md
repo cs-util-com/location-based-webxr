@@ -33,9 +33,10 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
   - The loads themselves, the ground beyond the near square and the upgrade
     are [`terrain-loads.ts`](./terrain-loads.ts.md)'s; this file builds it in
     `init` and settles the terrain gate after each load. Beside the globe
-    (`besideGlobe`) it also hands them a provider at `RIM_DEM_ZOOM`, so the
-    ground's rim is brought to the globe's heights
-    ([`rim-blend.ts`](./rim-blend.ts.md)); without the globe it passes none.
+    (`besideGlobe`) it also hands them a provider at `RIM_DEM_ZOOM`
+    (`createRimDemProvider`), so the ground's rim is brought to the globe's
+    heights ([`rim-blend.ts`](./rim-blend.ts.md)); without the globe that
+    gives none.
   - A DEM outage stores `undefined`, deliberately, so a later mesh build cannot
     silently stand on the **previous** position's relief.
 - **`farLand` is built from the held grid**, so its inner edge is the ground the

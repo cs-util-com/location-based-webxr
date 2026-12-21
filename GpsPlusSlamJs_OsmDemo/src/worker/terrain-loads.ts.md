@@ -55,8 +55,8 @@ replaced and whether that asks for a rebuild of the city. Outside
 - An empty grid is held and named too: a later build must not stand on the
   previous place's relief, nor wait for terrain that will not come.
 - A request without `outer` gives exactly the near square, centred on the user.
-- **Beside the globe** (`rimProvider`, which the worker passes only with
-  `world=`) the globe's heights at the outer part's rim are read with the outer
+- **Beside the globe** (`rimProvider`, which the worker's
+  `createRimDemProvider` gives only with `world=`) the globe's heights at the outer part's rim are read with the outer
   heights, and the two are joined as one: the rim is brought to them
   ([`rim-blend.ts`](./rim-blend.ts.md)) in the same reply, so the city is
   rebuilt once. When the globe's heights fail, the outer part comes without the
@@ -72,7 +72,7 @@ const terrainLoads = createTerrainLoads({
   demProvider,
   outerProvider: createOuterDemProvider({ store, decodePng }),
   // Beside the globe only.
-  rimProvider: createOuterDemProvider({ store, decodePng, zoom: RIM_DEM_ZOOM }),
+  rimProvider: createRimDemProvider({ store, decodePng, besideGlobe }),
   held: heldTerrain,
   updatesInFlight: () => updatesInFlight,
   loaded: (times) => workerTimes.terrainLoaded(times),
@@ -93,5 +93,6 @@ no rebuild; a move drops them; an abandoned load stops and writes nothing; the
 lattice; a request without an outer part. Beside the globe: the held grid's rim
 at the globe's heights and the near square untouched; the reply's grid is the
 held one; failed globe heights leave the outer part unblended; late ones come
-with the outer part in one upgrade; without the globe nothing is asked and
-nothing blended.
+with the outer part in one upgrade; without a rim provider nothing is
+blended (that the worker gives none away from the globe is
+`dem-provider.test.ts`'s).

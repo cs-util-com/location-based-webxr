@@ -129,12 +129,10 @@ function start(course: Course) {
       return positions.map(() => height);
     },
   };
-  const rimAsked: number[] = [];
   const rimProvider: ElevationProvider = {
     attribution: "test",
     sourceId: "rim",
     async elevationAt(positions) {
-      rimAsked.push(positions.length);
       await after(course.rimMs ?? 0);
       return positions.map(() => course.rimHeight);
     },
@@ -162,7 +160,7 @@ function start(course: Course) {
     loaded: () => undefined,
   });
   const live = new AbortController().signal;
-  return { loads, held, live, sampledAt, outerSignals, rimAsked };
+  return { loads, held, live, sampledAt, outerSignals };
 }
 
 /** Runs the fake clock until `call` settled; its value and the time it took. */
@@ -476,12 +474,12 @@ describe("createTerrainLoads", () => {
       expect(new Set(rim.map(Math.round))).toEqual(new Set([130]));
     });
 
-    // Why this test matters: without the globe nothing may change: no
-    // download of the globe's tiles, and exactly today's heights.
-    it("asks nothing and blends nothing without the globe", async () => {
-      const { loads, live, rimAsked } = start({});
+    // Why this test matters: without a rim provider (the worker gives none
+    // away from the globe, see dem-provider.test.ts) the heights must stay
+    // exactly today's.
+    it("blends nothing without a rim provider", async () => {
+      const { loads, live } = start({});
       const { value } = await timed(loads.load(WIDE, live));
-      expect(rimAsked).toEqual([]);
       const { rim, inner } = partsOf(value.field as HeightfieldData);
       expect(new Set(rim)).toEqual(new Set([105]));
       expect(new Set(inner)).toEqual(new Set([100]));

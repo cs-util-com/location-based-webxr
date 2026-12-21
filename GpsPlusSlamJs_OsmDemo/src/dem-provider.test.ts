@@ -38,6 +38,7 @@ import {
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
   RIM_DEM_ZOOM,
   createDemProvider,
+  createRimDemProvider,
   createOuterDemProvider,
 } from "./dem-provider.js";
 import { TERRAIN_WAIT_TIMEOUT_MS } from "./worker/terrain-gate.js";
@@ -441,6 +442,33 @@ describe("createOuterDemProvider", () => {
     await provider.elevationAt([COLOGNE]);
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.every((url) => url.includes(part))).toBe(true);
+  });
+});
+
+describe("createRimDemProvider", () => {
+  // WHY: the globe's heights at the rim are a download of their own. Without
+  // the globe there is no rim to meet, so nothing may be read and the ground
+  // must stay exactly as it was.
+  it("gives no provider without the globe", () => {
+    const provider = createRimDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      besideGlobe: false,
+    });
+    expect(provider).toBeUndefined();
+  });
+
+  it("reads the globe's finest zoom beside the globe", async () => {
+    const { fetchImpl, urls } = fakeNetwork();
+    const provider = createRimDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      fetchImpl,
+      besideGlobe: true,
+    });
+    await provider?.elevationAt([COLOGNE]);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.every((url) => url.includes(`/${RIM_DEM_ZOOM}/`))).toBe(true);
   });
 });
 

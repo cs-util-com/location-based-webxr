@@ -42,6 +42,10 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` â
   ([`worker/rim-blend.ts`](./worker/rim-blend.ts.md)); a test holds it equal
   to the relief's own. It keeps 32 decoded tiles, the whole rim up to 50
   degrees of latitude.
+- `createRimDemProvider({ store, decodePng, fetchImpl?, besideGlobe })`: that
+  provider at `RIM_DEM_ZOOM` beside the globe, and none without it, so away
+  from the globe nothing of the rim is read. The worker's choice lives here so
+  a test holds it.
 - `PRIMARY_DEM_TIMEOUT_MS`, `FALLBACK_DEM_TIMEOUT_MS`, `PUBLISH_DEADLINE_MS` â€”
   exported so a test can assert the relationships between them and the terrain
   gate rather than restate the numbers.
@@ -191,7 +195,8 @@ const terrainField = createTerrainField({ provider });
 answers), fallback on a primary 404, a repeat query served from the injected
 store with **zero** network fetches (a second provider instance models a
 reload), the serving stats (primary-served against fell-back), and the
-`DEM_SOURCE_ID`/`DEM_ATTRIBUTION_ENTRIES` identities.
+`DEM_SOURCE_ID`/`DEM_ATTRIBUTION_ENTRIES` identities, and the rim provider:
+none without the globe, zoom-14 tiles beside it.
 
 Two cases carry the deadline and are the ones to keep if anything here is ever
 trimmed:

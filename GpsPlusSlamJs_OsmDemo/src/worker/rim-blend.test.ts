@@ -10,14 +10,16 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  enuFrameAt,
   gridOffsets,
   outerPoints,
   withOuterHeights,
+  type ElevationProvider,
   type HeightfieldData,
 } from "osm-h3";
 
 import { OUTER_RING } from "./outer-heights.js";
-import { RIM_BAND_M, rimPoints, withRim } from "./rim-blend.js";
+import { RIM_BAND_M, readRimHeights, rimPoints, withRim } from "./rim-blend.js";
 
 /** Rolling ground with another value at every post, on a moved window. */
 function nearField(): HeightfieldData {
@@ -118,6 +120,49 @@ describe("rimPoints", () => {
       expect(points[joined.side * 2 + i]).toEqual(at(0, i));
       expect(points[joined.side * 3 + i]).toEqual(at(last, i));
     }
+  });
+});
+
+describe("readRimHeights", () => {
+  /** A globe that stands at `height` everywhere. */
+  const flatGlobe = (height: number): ElevationProvider => ({
+    attribution: "test",
+    sourceId: "flat",
+    elevationAt: (positions) => Promise.resolve(positions.map(() => height)),
+  });
+
+  it("lowers each height by the Earth's curve at its distance", async () => {
+    // Why this test matters: the scene is drawn on a flat plane that touches
+    // the Earth at the frame's origin, so a post d metres out is drawn about
+    // d^2/2R above the globe's point of the same height: 2.4 m mid-side and
+    // 4.9 m at the corners of the ring, measured through the page's own
+    // placement. Read without this, the rim stands that much above the globe.
+    const near = nearField();
+    const frame = enuFrameAt({ lat: 46.98, lng: 7.78 });
+    const rim = await readRimHeights(flatGlobe(100), frame, near, OUTER_RING);
+    const points = rimPoints(near, OUTER_RING);
+    const expected = points.map(
+      ({ x, y }) => 100 - (x * x + y * y) / 12_742_000,
+    );
+    expect(rim).toHaveLength(points.length);
+    rim?.forEach((height, k) => {
+      expect(height).toBeCloseTo(expected[k] ?? NaN, 6);
+    });
+    expect(Math.min(...(rim ?? []))).toBeLessThan(100 - 4.8);
+  });
+
+  it("gives nothing when the globe's read fails", async () => {
+    // Why this test matters: a failed read must leave the rim unblended, not
+    // pin it to a height of zero.
+    const failing: ElevationProvider = {
+      attribution: "test",
+      sourceId: "failing",
+      elevationAt: () => Promise.reject(new Error("offline")),
+    };
+    const frame = enuFrameAt({ lat: 46.98, lng: 7.78 });
+    expect(
+      await readRimHeights(failing, frame, nearField(), OUTER_RING),
+    ).toBeUndefined();
   });
 });
 

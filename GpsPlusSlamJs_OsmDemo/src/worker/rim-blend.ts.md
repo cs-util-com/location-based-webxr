@@ -7,7 +7,7 @@ a square hole of the globe's terrain, and the ground's edge (its outer part at
 zoom 12, every 48 m) and the globe's relief (up to zoom 14) disagree by a few
 metres, tens in steep country. This brings the ground's border posts to the
 globe's heights and leads the band inside them from the ground's own heights to
-those, so the two surfaces meet without a step.
+those, so the two surfaces meet without a step where both are drawn.
 
 ## Public API
 
@@ -17,7 +17,8 @@ those, so the two surfaces meet without a step.
   the south row and the north row (west to east), then the west column and the
   east column (south to north). Corners come twice.
 - `readRimHeights(provider, frame, near, ring, signal?)`: the provider's
-  heights at those points, or `undefined` when one is missing or the read
+  heights at those points, each lowered by the Earth's curve at its distance
+  from the frame's origin, or `undefined` when one is missing or the read
   failed.
 - `withRim(field, rim, bandM)`: the field with its rim at those heights and the
   band blended; the field itself without `rim` or when `rim` was read for
@@ -30,6 +31,15 @@ those, so the two surfaces meet without a step.
   that grid, so they stand on the same blended heights and nothing floats or
   sinks in the band. That was less code than leaving the blend out under each
   of them.
+- **Matched where the globe is drawn, not on the height value.** The scene is
+  a flat plane that touches the Earth at the frame's origin (the globe's
+  anchor), so a post d metres out is drawn d^2/2R above the globe's point of
+  the same height (R = 6371 km). A probe through the page's own placement on
+  WGS84, at a valley and a city place, measured 2.43 to 2.44 m mid-side, 4.87
+  to 4.88 m at the ring's corners and 0.45 m at the near square's edge; d^2/2R
+  gives 2.43, 4.87 and 0.45 m. So each globe height is lowered by that before
+  the blend. Sideways the flat frame is off by up to 5 m at the corners; one
+  post of 48 m does not show it, and it is left as it is.
 - **Exact on the rim, untouched a band inside.** A border post takes the
   globe's height; a post `bandM` or more inside keeps its own exactly.
 - **No overshoot, no crease.** A post moves by at most the offsets of the rim
@@ -49,8 +59,11 @@ those, so the two surfaces meet without a step.
   - 300 m: up to 7.1 %, and 24 % for 48 m;
   - 500 m: up to 4.3 %, and 14 % for 48 m, but it reaches to the line where the
     ground must stay as it is.
-    300 m keeps the added slope below what a viewer reads as a ramp at both
-    places, and ends 200 m before that line.
+
+  300 m keeps the added slope at 7.1 % in the valley, below what a viewer
+  reads as a ramp, and at 24 % for a 48 m step, a steep but walkable grade on
+  mountain ground that is steeper itself; it ends 200 m before that line. The
+  curve correction adds no step of its own: it is smooth along each side.
 
 ## Examples
 
@@ -61,7 +74,9 @@ const field = withRim(withOuterPart(near, OUTER_RING, outer), rim, RIM_BAND_M);
 
 ## Tests
 
-`rim-blend.test.ts`: the points are the joined grid's border posts; with bands
+`rim-blend.test.ts`: the points are the joined grid's border posts; a flat
+globe at 100 m is read as 100 m less d^2/2R at every post, and a failed read
+gives nothing; with bands
 of 200, 300 and 500 m the rim meets the globe within 0.5 m on all four sides
 and every post 500 m inside keeps its height; no post overshoots the offsets it
 faces; neighbouring posts move no more apart than a smooth fade allows; without
