@@ -4,9 +4,13 @@
 
 Builds the globe's shader programs before its first shown frame, so that no
 frame of the switch to the globe waits on a compile and link (that wait held
-single frames for seconds). A frame run through `frame` draws nothing: each
-`render` becomes three's `compile` for the same scene and camera, onto the
-target bound at that moment (the tone mapping of a program depends on it).
+single frames for seconds). In a frame run through `frame`, each `render`
+becomes three's `compile` for the same scene and camera, onto the target
+bound at that moment (the tone mapping of a program depends on it). A
+`render` that builds no new program and whose programs are all ready is
+drawn as well: it stalls nothing, and a pass that draws only once (the live
+clouds' compose into its own target, compiled ahead by that pass itself)
+keeps its draw.
 
 ## Public API
 
@@ -29,9 +33,14 @@ target bound at that moment (the tone mapping of a program depends on it).
   when it needs an update, and the old one would never report ready.
 - The renderer's methods are instance properties in three r185: they are
   saved and put back, never deleted.
-- Compile-only frames do not draw the one-shot passes they meet (the
-  atmosphere's tables): the caller draws those again afterwards
+- Compile-only frames do not draw the one-shot passes whose programs they
+  build (the atmosphere's tables): the caller draws those again afterwards
   (`WorldGlobe.redrawTables`).
+- A pass that compiles its own programs ahead (the live clouds' compose,
+  with `compileAndCheckPrograms`) is not compiled twice: its programs exist
+  and are ready, so its draw goes through. Without
+  `KHR_parallel_shader_compile` every program reports ready at once, so a
+  draw from the second compiled frame on links as an ordinary frame would.
 - It does not call `getUniforms` until `failure()`, which is the call that
   blocks on a link.
 
@@ -49,7 +58,7 @@ if (ahead.done()) {
 ## Tests
 
 - `world-compile-ahead.test.ts`: compiles what the frame draws and draws
-  nothing, with the renderer given back also after a throw; done only once
+  nothing new; draws a scene whose programs were built and ready before, with the renderer given back also after a throw; done only once
   every program seen is ready; follows a material to its current program;
   names a program that did not link; counts what it saw. A fake renderer.
 - Its use in the switch: `world-trial.test.ts` ("the switch to the globe and

@@ -164,6 +164,31 @@ describe("createCompileAhead", () => {
     expect(r.debug.checkShaderErrors).toBe(false);
   });
 
+  // Why this matters: a pass that draws once (the live clouds' compose
+  // into its own target) can run inside a compiled frame. Turned into a
+  // compile, its one draw is lost and the globe keeps an empty cloud map.
+  // A draw that builds nothing new and whose programs are all ready
+  // stalls nothing, so it draws.
+  it("draws a scene whose programs were built and ready before", () => {
+    const { r, draws } = fakeRenderer();
+    const renderer = r as unknown as CompileAheadRenderer;
+    const compose = sceneOf("compose");
+    // Compiled ahead by its own pass, outside the compiled frames.
+    r.compile(compose);
+    const ahead = createCompileAhead(renderer);
+    const sky = sceneOf("sky");
+    ahead.frame(() => {
+      renderer.render(compose, camera);
+      renderer.render(sky, camera);
+    });
+    expect(draws).toEqual([compose]);
+    // The sky's program is new in this frame: compiled only, even ready.
+    ahead.frame(() => {
+      renderer.render(sky, camera);
+    });
+    expect(draws).toEqual([compose, sky]);
+  });
+
   it("counts the programs it saw", () => {
     const { r } = fakeRenderer();
     const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);

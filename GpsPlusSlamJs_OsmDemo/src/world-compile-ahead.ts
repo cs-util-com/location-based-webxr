@@ -58,13 +58,36 @@ export function createCompileAhead(
       waiting.add(m);
     }
   };
+  /** The program each material of `scene` uses now (undefined: none). */
+  const programsOf = (scene: THREE.Object3D) => {
+    const programs = new Map<unknown, Polled | undefined>();
+    scene.traverse((object) => {
+      const material = (object as { material?: unknown }).material;
+      if (material === undefined || material === null) return;
+      for (const m of Array.isArray(material) ? material : [material]) {
+        const state = renderer.properties.get(m) as
+          { currentProgram?: Polled } | undefined;
+        programs.set(m, state?.currentProgram);
+      }
+    });
+    return programs;
+  };
   return {
     frame(draw) {
       // Both are the renderer's own properties (set in its constructor),
       // so the originals go back as they were.
       const { render, compile } = renderer;
       renderer.render = (scene, camera) => {
+        const before = programsOf(scene);
         take(compile.call(renderer, scene, camera));
+        // A draw that built nothing and whose programs are all ready
+        // stalls nothing: it is drawn (a pass that draws once, such as
+        // the live clouds' compose, would otherwise lose its draw).
+        for (const [m, program] of programsOf(scene)) {
+          if (program === undefined || program !== before.get(m)) return;
+          if (program.isReady !== undefined && !program.isReady()) return;
+        }
+        render.call(renderer, scene, camera);
       };
       renderer.compile = (scene, camera, targetScene) => {
         const compiled = compile.call(renderer, scene, camera, targetScene);
