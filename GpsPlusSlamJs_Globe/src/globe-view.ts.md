@@ -22,7 +22,10 @@
     injected, a deliberate seam: the tests drive the sun with a fake that
     moves with the time, and the package's typecheck takes in only the
     framework's atmosphere modules, not its `geo/` ones); `stencil`, `reversedDepth` (the renderer's buffers); `mapLoader`,
-    `band`, `fill` (the surface's); `seams`; `grade` (a name of
+    `band`, `fill` (the surface's); `liveClouds` (today's satellite
+    clouds, `globe-live-clouds.ts`: `{}` for the real service; with them
+    the clouds hold still, the drift offset 0 and `cloudDriftRate` 0);
+    `seams`; `grade` (a name of
     `GLOBE_GRADES`, `globe-grade.ts`; fixed for the view's life); `quality` (a name of `GLOBE_QUALITIES`,
     `globe-quality.ts`; fixed for the view's life, `high` when not named); for tests `createRenderer` and
     `monoNow`.
@@ -100,7 +103,7 @@
   ```
 
 - Tests: `globe-view.test.ts` (Node, a fake renderer and canvas, the real
-  surface with a stub map loader): `dispose`, the frame's order with the seams, the
+  surface with a stub map loader): `dispose`, the live clouds holding the clouds still, the frame's order with the seams, the
   paused frame, the fit, the clear colour and the sky switch, the sun and
   the sidereal angle at the frame's instant (already set when `driveCamera`
   runs, with a fake sun that moves with the time), the drift,

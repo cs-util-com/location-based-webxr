@@ -15,16 +15,18 @@ export interface GlobeCredit {
 }
 
 export type GlobeSourceId =
-  "blue-marble" | "black-marble" | "water-mask" | "clouds";
+  "blue-marble" | "black-marble" | "water-mask" | "clouds" | "live-clouds";
 
 export interface GlobeSource {
   readonly id: GlobeSourceId;
   /**
-   * A tile pyramid (`{z}/{x}/{y}` template), one global map, or the alpha
-   * channel of another source's files (`path` is theirs).
+   * A tile pyramid (`{z}/{x}/{y}` template), one global map, the alpha
+   * channel of another source's files (`path` is theirs), or a picture
+   * fetched at run time from a public service (`path` is the service; only
+   * with the link switch `clouds=live`, never committed).
    */
-  readonly kind: "tiles" | "equirect" | "alpha";
-  /** Served by the design system at /globe-assets/. */
+  readonly kind: "tiles" | "equirect" | "alpha" | "live";
+  /** Served by the design system at /globe-assets/ (a live source: its service). */
   readonly path: string;
   /** Tile levels committed (0 to levels - 1), for a pyramid. */
   readonly levels?: number;
@@ -137,6 +139,20 @@ export const GLOBE_SOURCES: readonly GlobeSource[] = [
       short: "NASA Visible Earth",
       full: "NASA Visible Earth, Blue Marble clouds (R. Stöckli)",
       href: "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/",
+    },
+  },
+  {
+    // Today's clouds (`globe-live-clouds.ts`), only with `clouds=live`:
+    // NOAA's hourly global infrared mosaic, from nowCOAST's WMS.
+    id: "live-clouds",
+    kind: "live",
+    path: "https://nowcoast.noaa.gov/geoserver/satellite/wms",
+    colorSpace: "linear",
+    grey: true,
+    credit: {
+      short: "NOAA GMGSI via nowCOAST",
+      full: "Clouds: NOAA GMGSI via nowCOAST",
+      href: "https://nowcoast.noaa.gov/",
     },
   },
 ];

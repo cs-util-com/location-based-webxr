@@ -241,6 +241,19 @@ Read-only link keys, read once at boot and never written back:
   before or a `zoomrun` drives it.
   Both `world=zoom` and `world=on` keep the linked camera and its angles
   even when the target lies beyond the city's outer ground limit.
+- `clouds=live` (with `world`) gives the globe today's clouds: NOAA's hourly
+  global infrared satellite mosaic (GMGSI), fetched once from nowCOAST's map
+  service when the globe first loads (a globe made again after AR reuses
+  it), replaces the fixed cloud map after it is decoded. With the
+  browser's data saver on, the picture comes at half size (about 20 km a
+  pixel instead of 10). The credits list
+  "Clouds: NOAA GMGSI via nowCOAST" whenever the key is on, also while the
+  picture loads or when it failed. The
+  clouds hold still (no drift). Beyond about 70 degrees of latitude the fixed
+  map stays. Limits: the picture is a few hours old, low fog and stratus are
+  warm and show as clear, and cold snow and ice can show as cloud. A failed
+  or slow fetch keeps the fixed map, with one console warning. Without the
+  key nothing is requested.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
   camera out to the whole Earth and back, hands off; with `perf=1` the log
   dates the distances it passed. A drag stops it.

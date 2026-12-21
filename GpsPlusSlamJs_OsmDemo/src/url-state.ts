@@ -78,7 +78,8 @@
  * drives the camera out to the whole Earth and back, hands off (see
  * {@link zoomRunSecondsAtBoot}).
  * `cloudshadow=<1 to 3>` lets the city's clouds cast shadows (see
- * {@link cloudShadowAtBoot}).
+ * {@link cloudShadowAtBoot}). `clouds=live` gives the globe today's clouds
+ * from a satellite picture (see {@link liveCloudsAtBoot}).
  * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
@@ -893,6 +894,16 @@ export function worldAtBoot(search: string): WorldMode | undefined {
 export function cloudShadowAtBoot(search: string): CloudShadowLook | undefined {
   const value = new URLSearchParams(search).get("cloudshadow");
   return value === "1" ? 1 : value === "2" ? 2 : value === "3" ? 3 : undefined;
+}
+
+/**
+ * `clouds=live`: the globe's clouds from today's satellite picture (fetched
+ * once from a public service) instead of the fixed map. Only the exact
+ * value `live` does; without it no request is made. Read once by `main.ts`,
+ * never written.
+ */
+export function liveCloudsAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("clouds") === "live";
 }
 
 /** The lengths of the run out to the whole Earth, in seconds. */
