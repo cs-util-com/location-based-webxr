@@ -217,7 +217,10 @@ none`), its `.scan-card-panel` darker than the prototype's, with the
   hidden `#have-tour-input`, no test id), the link form (`#have-tour-form`,
   `#have-tour-link`, `#have-tour-open`), the status line
   `#have-tour-status` and, after an open, `#have-tour-ask` ("Play it" /
-  "Continue setting it up"). While the check runs (`checking`) and before
+  "Continue setting it up"), and under them a plain link to the editor
+  (`have-tour-editor-phone`, "Or change it in 3D: Open the editor"; one
+  line, not a second row of buttons), so the editor is offered on every
+  device. While the check runs (`checking`) and before
   it began (no state) the whole section stays out of view, its heading
   too: a heading over two hidden halves read as an empty box (PR #637
   review). `#measure-desktop`'s rule carries no mode check and needs none:
