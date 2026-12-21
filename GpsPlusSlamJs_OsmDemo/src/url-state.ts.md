@@ -1,6 +1,6 @@
 # `url-state.ts`
 
-**Purpose.** Writes where the user is back into the URL, so a reload returns there, a pasted link says where a finding was made, and Playwright can navigate to the same scene. The read half is `start-position.ts`; this is the write half, added by DEC-R12-5 after the eighth testing session jumped to London, reloaded, and came back to New York.
+**Purpose.** Writes where the user is back into the URL, so a reload returns there, a pasted link says where a finding was made, and Playwright can navigate to the same scene. `startPlace` here is the place reader that `start-position.ts` and the camera readers share; the writers are the other half, so that a jump to another city survives a reload instead of returning to the default place.
 
 ## Public API
 
@@ -17,8 +17,21 @@
 - `CameraInUrl` — `{ target: LatLng; distanceM: number }`.
 - `writeCamera(url: PlaceUrl, camera: CameraInUrl): void` — with the same no-op
   guard.
-- `parseCameraTarget(search: string): CameraInUrl | undefined` — the read side,
-  living next to its writer.
+- `startPlace(params, search, warn?): LatLng` names where the page loads the
+  city: the usable place in the address; else, when it names a place that is
+  not usable, the target of a usable camera; else `DEFAULT_START`.
+  `parseStartPosition` returns it, and the ground limit below measures from
+  it, so the two cannot disagree about the city. Two module-internal helpers
+  do the reading: `parsePlace` takes a finite, in-range coordinate pair or a
+  recognised picker or corpus site, and calls `warn` once with the missing key
+  when exactly one coordinate parses as a finite number; `namesPlace` says
+  whether `lat`, `lng` or `site` is present at all, usable or not, and only
+  then does the camera target stand in.
+- `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
+  incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
+  a target farther than `OUTER_RING.extentM` from the start place.
+  This great-circle distance is separate from `cdist`, which
+  measures from the camera to its target.
 - `lightQuery(search: string, value: string | null): string` and
   `writeLight(url: PlaceUrl, value: string | null): void` — the third writer,
   owning `light` only (the light dialog). `null` removes
@@ -69,7 +82,10 @@
   along, compass degrees, 0 north and 90 east; any finite value folded into
   [0, 360)) and `cpitch` (degrees below the horizon, kept only from 5 to
   89). Each key is read alone; a blank, non-finite or out-of-range value
-  is ignored, never clamped, so a mangled link opens the default view.
+  is ignored. Only a target beyond the city ground limit drops both angles,
+  measured from `clat` and `clng` alone, so a target also refused for its
+  `cdist` still takes its angles with it.
+  Angles without a camera target still work independently.
   `main.ts` applies them with `BuildingView.setViewAngles` after the target
   restore, keeping the target and distance.
 - `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
@@ -135,9 +151,24 @@ kann"_.
   decides the whole query. Each deletes only its own keys and carries everything
   else through — this is the one place stage 5 could silently break DEC-R12-5's
   shipped behaviour, and it is asserted in both orders.
-- **The read side lives here, not in `start-position.ts`.** That module answers
-  one question — where does the demo open — and folding a viewpoint into
-  `parseStartPosition` would put two different facts behind one return value.
+- **The place and camera readers share `startPlace`.** When the address names a
+  place (`lat`, `lng` or `site`) that is not usable, `parseStartPosition` uses
+  the target to load the city: `?lat=&lng=&clat=2&clng=3&cdist=900` opens at
+  the target, while `?clat=2&clng=3&cdist=900` names no place and opens at the
+  default place. Adding `&lat=0&lng=0` opens at the explicit place with the
+  default view.
+- **The ground limit is measured from the start place,** where the page loads
+  the city. Without the globe, `parseCameraTarget` drops a target more than
+  5,568 m (`OUTER_RING.extentM`, a circle inside the square of outer ground)
+  from it: the named, usable place, or `DEFAULT_START` for an address with no
+  place, which the app writes after a 2D map drag. A named but unusable place
+  lets a usable camera's target supply the start, which is then always
+  within; when that camera is refused (a blank or missing `cdist`, or one
+  past the cap), the city loads at `DEFAULT_START` and the limit measures
+  from there, so the heading and tilt of a distant target go too. Both sides
+  share `startPlace`.
+  `DEFAULT_START` lives in `picker-places.ts`, since `start-position.ts`
+  imports this module.
 - **All three parameters are required together**, and emptiness is checked before
   finiteness: `Number('')` is `0`, the same trap that once opened the demo in the
   Gulf of Guinea. A distance of zero or less is refused too — a camera at its own
@@ -201,6 +232,12 @@ writePlace(placeUrl, { position });
 
 ## Tests
 
+- `start-position.test.ts` covers incomplete pairs, panned globe views and
+  both sides of the outer ground limit. `url-state.test.ts` also covers
+  unusable places, a blank place whose target supplies the start, distant
+  cameras with a named site, both sides of the limit around `DEFAULT_START`
+  for an address with no place, and the angles of a distant target dropped on
+  both sides of `MAX_DISTANCE_M`.
 - `url-state.test.ts` — the two output forms, dropping the stale key of the other form, leaving unrelated parameters alone, the written precision, the no-op guard, and `replaceState` (including the empty-query fallback) against a faked `window`.
 - The **round trip through `parseStartPosition`** is asserted both by example (a site id) and as a property over arbitrary coordinates: whatever this writes, the reader must return the same place to within the written precision. The two modules are separate and their formats could drift, so the join is stated rather than trusted.
 - `playwright-tests/boot-and-shell.spec.js` — "writes the place into the URL, so a reload comes back to it": the real round trip through an actual browser reload, plus a map click replacing `?site=` with coordinates.

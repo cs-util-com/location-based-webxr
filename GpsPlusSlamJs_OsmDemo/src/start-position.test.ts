@@ -13,11 +13,180 @@
  * broken" rather than as "your URL was empty".
  */
 
-import { describe, it, expect } from "vitest";
-import { CORPUS_SITES } from "osm-h3";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  it,
+  expect,
+  vi,
+  type MockInstance,
+} from "vitest";
+import { CORPUS_SITES, distanceMetres } from "osm-h3";
 
 import { PICKER_PLACES, placeById } from "./picker-places.js";
 import { DEFAULT_START, parseStartPosition } from "./start-position.js";
+import {
+  MAX_DISTANCE_M,
+  parseCameraAngles,
+  parseCameraTarget,
+} from "./url-state.js";
+import { OUTER_RING } from "./worker/outer-heights.js";
+
+function parseStartView(search: string) {
+  return {
+    start: parseStartPosition(search),
+    camera: parseCameraTarget(search),
+    angles: parseCameraAngles(search),
+  };
+}
+
+describe("the city and camera at boot", () => {
+  const view = "clat=46.97630&clng=7.75056&cyaw=45&cdist=900&cpitch=30";
+  const target = { lat: 46.9763, lng: 7.75056 };
+  const camera = { target, distanceM: 900 };
+  const angles = { yawDeg: 45, pitchDeg: 30 };
+
+  it.each([
+    ["lat=46.9822&Ing=7.7769", "lng"],
+    ["lng=7.7769", "lat"],
+  ])("loads the target and warns once for %s missing %s", (pair, missing) => {
+    // Why this test matters: a typo in either key can leave the city on another continent.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect.soft(parseStartView(`?${pair}&${view}`)).toEqual({
+        start: target,
+        camera,
+        angles,
+      });
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(missing),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps the default start for an address that names no place", () => {
+    // Why this test matters: the app writes camera keys into a bare address
+    // before any place key, so a reload of that address must not move the user
+    // to wherever the view was looking.
+    const nearDefault = "clat=40.7700&clng=-73.9700&cdist=900";
+    const globe = "world=on&clat=46.97630&clng=7.75056&cdist=3000";
+    expect(parseStartPosition(`?${nearDefault}`)).toEqual(DEFAULT_START);
+    expect(parseStartPosition(`?${globe}`)).toEqual(DEFAULT_START);
+  });
+
+  it("keeps a panned globe view beyond the city limits", () => {
+    // Why this test matters: panning moves the target without moving the place.
+    const place = { lat: 46.98, lng: 7.78 };
+    const far = "lat=46.98&lng=7.78&clat=47.1&clng=7.78&cdist=";
+    const farTarget = { lat: 47.1, lng: 7.78 };
+    expect(parseCameraTarget(`?world=zoom&${far}30000`)).toEqual({
+      target: farTarget,
+      distanceM: 30000,
+    });
+    expect(parseCameraTarget(`?${far}30000`)).toBeUndefined();
+    // A shorter distance isolates the target limit from the city distance cap.
+    const tilted = `${far}3000&cyaw=45&cpitch=30`;
+    for (const mode of ["zoom", "on"]) {
+      expect(parseStartView(`?world=${mode}&${tilted}`)).toEqual({
+        start: place,
+        camera: { target: farTarget, distanceM: 3000 },
+        angles,
+      });
+    }
+    expect(parseStartView(`?${tilted}`)).toEqual({
+      start: place,
+      camera: undefined,
+      angles: {},
+    });
+  });
+
+  it("warns only when exactly one coordinate has a finite value", () => {
+    // Why this test matters: a blank half needs a warning but two blanks are harmless.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      parseStartPosition("?lat=51&lng=7");
+      parseStartPosition("?site=porto-ribeira");
+      parseStartPosition("");
+      parseStartPosition("?lat=&lng=");
+      expect(warn).not.toHaveBeenCalled();
+      expect(parseStartPosition("?lat=46.98&lng=")).toEqual(DEFAULT_START);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("lng"),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("opens the default view when the target is thousands of kilometres away", () => {
+    // Why this test matters: stale angles and distance must go with a stale target.
+    expect(parseStartView(`?lat=40.7677&lng=-73.9807&${view}`)).toEqual({
+      start: { lat: 40.7677, lng: -73.9807 },
+      camera: undefined,
+      angles: {},
+    });
+  });
+
+  it("drops the angles of an unusable place whose camera is refused", () => {
+    // Why this test matters: an unusable place lets the target supply the
+    // start only when the camera is usable; otherwise the city loads at
+    // DEFAULT_START, an ocean from this target, and stale angles would turn a
+    // default view toward nothing. MAX_DISTANCE_M (4,800 m) decides which, so
+    // both sides of it are here.
+    const keys = "clat=2&clng=3&cyaw=45&cpitch=30";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      for (const place of ["lat=&lng=", "lat=1", "site=atlantis"]) {
+        for (const cdist of [
+          `cdist=${MAX_DISTANCE_M + 1}`,
+          "cdist=",
+          "debug=1",
+        ]) {
+          expect(parseStartView(`?${place}&${keys}&${cdist}`)).toEqual({
+            start: DEFAULT_START,
+            camera: undefined,
+            angles: {},
+          });
+        }
+        expect(
+          parseStartView(`?${place}&${keys}&cdist=${MAX_DISTANCE_M}`),
+        ).toEqual({
+          start: { lat: 2, lng: 3 },
+          camera: { target: { lat: 2, lng: 3 }, distanceM: MAX_DISTANCE_M },
+          angles: { yawDeg: 45, pitchDeg: 30 },
+        });
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps the in-city view until the target crosses the outer ground limit", () => {
+    // Why this test matters: a valid offset must survive even near the edge of
+    // the city. The two places sit on either side of OUTER_RING.extentM
+    // (5,568 m) from the target, asserted here so the limit cannot move unseen.
+    const nearEdge = { lat: 47.0263, lng: 7.75056 };
+    const pastEdge = { lat: 47.0273, lng: 7.75056 };
+    expect(distanceMetres(nearEdge, target)).toBeLessThan(OUTER_RING.extentM);
+    expect(distanceMetres(pastEdge, target)).toBeGreaterThan(
+      OUTER_RING.extentM,
+    );
+    expect(parseStartView(`?lat=46.9822&lng=7.7769&${view}`)).toEqual({
+      start: { lat: 46.9822, lng: 7.7769 },
+      camera,
+      angles,
+    });
+    expect(parseStartView(`?lat=47.0263&lng=7.75056&${view}`).camera).toEqual(
+      camera,
+    );
+    expect(
+      parseStartView(`?lat=47.0273&lng=7.75056&${view}`).camera,
+    ).toBeUndefined();
+  });
+});
 
 describe("a valid override", () => {
   it("is used", () => {
@@ -44,7 +213,24 @@ describe("a valid override", () => {
   });
 });
 
+/**
+ * Several branches below warn about a half pair; the spy keeps those warnings
+ * out of the test output, and one test reads what they say.
+ */
+function silenceWarnings() {
+  let warn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    warn.mockRestore();
+  });
+  return () => warn;
+}
+
 describe("Null Island — the bug this module was extracted to expose", () => {
+  silenceWarnings();
+
   it("does NOT treat an empty pair as 0,0", () => {
     // `?lat=&lng=` is the literal form the README advertises. `Number('')` is
     // `0` and finite, so before the emptiness check this returned {0,0} and the
@@ -65,6 +251,8 @@ describe("Null Island — the bug this module was extracted to expose", () => {
 });
 
 describe("the other rejection branches, none of which had a test", () => {
+  const warnSpy = silenceWarnings();
+
   it("falls back when the parameters are absent", () => {
     expect(parseStartPosition("")).toEqual(DEFAULT_START);
     expect(parseStartPosition("?debug=1")).toEqual(DEFAULT_START);
@@ -81,6 +269,15 @@ describe("the other rejection branches, none of which had a test", () => {
     expect(parseStartPosition("?lat=north&lng=east")).toEqual(DEFAULT_START);
     expect(parseStartPosition("?lat=NaN&lng=7")).toEqual(DEFAULT_START);
     expect(parseStartPosition("?lat=Infinity&lng=7")).toEqual(DEFAULT_START);
+  });
+
+  it("names the invalid key when a non-numeric value spoils the pair", () => {
+    // Why this test matters: `NaN` parses as a word, not a number, so the
+    // warning must point at `lat`, the key the link got wrong.
+    parseStartPosition("?lat=NaN&lng=7");
+    expect(warnSpy()).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("lat"),
+    );
   });
 
   it("falls back on out-of-range coordinates", () => {
