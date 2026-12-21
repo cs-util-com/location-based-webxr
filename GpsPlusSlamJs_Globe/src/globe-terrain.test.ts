@@ -48,6 +48,16 @@ const mercY = (latDeg: number) =>
   (Math.log(Math.tan(Math.PI / 4 + (latDeg * DEG) / 2)) + Math.PI) /
   (2 * Math.PI);
 
+/** The standard shader of the installed three.js, as the renderer hands it to a hook. */
+function standardShader(): THREE.WebGLProgramParametersWithUniforms {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+  return {
+    vertexShader,
+    fragmentShader,
+    uniforms: {},
+  } as THREE.WebGLProgramParametersWithUniforms;
+}
+
 describe("mercatorToGeographicRange", () => {
   // Why: the library passes the overlay a range normalised in Web
   // Mercator; the imagery is normalised in plate carree. Longitude is
@@ -287,11 +297,7 @@ describe("litTerrainMaterial", () => {
     expect(lit.displacementScale).toBe(3);
     expect(lit.bumpMap).toBe(own.bumpMap);
     expect(lit.bumpScale).toBe(3);
-    const shader = {
-      vertexShader: "#include <common>\nvoid main() {\n#include <uv_vertex>\n}",
-      fragmentShader: "void main() {}",
-      uniforms: {} as Record<string, THREE.IUniform>,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const shader = standardShader();
     lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
     expect(order).toEqual(["terrain", "globe"]);
     expect(shader.vertexShader).toContain("uTerrainGeoBounds");
@@ -319,17 +325,8 @@ describe("litTerrainMaterial", () => {
     const own = new THREE.MeshLambertMaterial();
     const detail = createGlobeDetailUniforms();
     const bounds = { west: 0.1, south: 0.7, east: 0.2, north: 0.8 };
-    const shaderOf = (fragmentShader: string) =>
-      ({
-        vertexShader:
-          "#include <common>\nvoid main() {\n#include <beginnormal_vertex>\n#include <uv_vertex>\n}",
-        fragmentShader,
-        uniforms: {} as Record<string, THREE.IUniform>,
-      }) as unknown as THREE.WebGLProgramParametersWithUniforms;
-    const a = shaderOf(
-      "#include <common>\nvoid main() {\n#include <map_fragment>\n#include <alphamap_fragment>\n}",
-    );
-    const b = shaderOf(a.fragmentShader);
+    const a = standardShader();
+    const b = standardShader();
     litTerrainMaterial(template, own, bounds, detail).onBeforeCompile(
       a,
       {} as THREE.WebGLRenderer,
@@ -346,7 +343,9 @@ describe("litTerrainMaterial", () => {
     expect(fs.indexOf(DETAIL_FRAGMENT)).toBeLessThan(
       fs.indexOf("#include <alphamap_fragment>"),
     );
-    expect(fs.indexOf(DETAIL_DECLARATIONS)).toBeLessThan(fs.indexOf("main"));
+    expect(fs.indexOf(DETAIL_DECLARATIONS)).toBeLessThan(
+      fs.indexOf("void main()"),
+    );
     for (const name of [
       "uDetail",
       "uDetailOn",
@@ -356,13 +355,38 @@ describe("litTerrainMaterial", () => {
       expect(a.uniforms[name]).toBe(detail[name]);
       expect(b.uniforms[name]).toBe(detail[name]);
     }
-    const missing = shaderOf("#include <common>\nvoid main() {}");
+    const missing = standardShader();
+    missing.fragmentShader = missing.fragmentShader.replace(
+      "#include <map_fragment>",
+      "",
+    );
     expect(() =>
       litTerrainMaterial(template, own, bounds, detail).onBeforeCompile(
         missing,
         {} as THREE.WebGLRenderer,
       ),
     ).toThrow("#include <map_fragment>");
+  });
+
+  // Why: a three.js update that renames a chunk would draw the relief with
+  // its imagery shifted by kilometres, or its sea floors 10 km deep, and
+  // nothing would say so.
+  it.each([
+    "#include <common>",
+    "#include <uv_vertex>",
+    "#include <displacementmap_vertex>",
+  ])("fails loudly when the vertex shader has no %s", (anchor) => {
+    const lit = litTerrainMaterial(
+      new THREE.MeshStandardMaterial(),
+      new THREE.MeshLambertMaterial(),
+      { west: 0.1, south: 0.7, east: 0.2, north: 0.8 },
+    );
+    const shader = standardShader();
+    expect(shader.vertexShader).toContain(anchor);
+    shader.vertexShader = shader.vertexShader.replaceAll(anchor, "");
+    expect(() =>
+      lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer),
+    ).toThrow(anchor);
   });
 
   // Why: the detail factor reads the geodetic normal `vGeoNormal`, which
@@ -475,15 +499,7 @@ describe("bathymetry clamped at the surface", () => {
       east: 0.1,
       north: 0.1,
     });
-    const shader = {
-      vertexShader: [
-        "#include <common>",
-        "#include <uv_vertex>",
-        "#include <displacementmap_vertex>",
-      ].join("\n"),
-      fragmentShader: "#include <bumpmap_pars_fragment>",
-      uniforms: {} as Record<string, THREE.IUniform>,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const shader = standardShader();
     lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
     expect(shader.vertexShader).not.toContain(
       "#include <displacementmap_vertex>",
@@ -611,13 +627,7 @@ describe("createGlobeTerrain", () => {
     expect(terrain.litTiles()).toBe(1);
     // Every loaded tile reads the terrain's one detail uniforms object,
     // off until the page sets a grid.
-    const compiled = {
-      vertexShader:
-        "#include <common>\nvoid main() {\n#include <beginnormal_vertex>\n#include <uv_vertex>\n}",
-      fragmentShader:
-        "#include <common>\nvoid main() {\n#include <map_fragment>\n}",
-      uniforms: {} as Record<string, THREE.IUniform>,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const compiled = standardShader();
     mesh.material.onBeforeCompile(compiled, {} as THREE.WebGLRenderer);
     expect(compiled.uniforms.uDetail).toBe(terrain.detail.uDetail);
     expect(terrain.detail.uDetailOn.value).toBe(0);

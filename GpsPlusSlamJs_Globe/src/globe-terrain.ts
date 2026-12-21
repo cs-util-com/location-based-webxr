@@ -290,15 +290,20 @@ transformed += normalize( objectNormal ) * ( max( texture2D( displacementMap, vD
 /** The detail's geodetic normal, as the globe's surface hook declares it. */
 const GEO_NORMAL_VARYING = "\nvarying vec3 vGeoNormal;";
 
-/** `source` with `code` after `anchor`, which must occur exactly once. */
-function after(source: string, anchor: string, code: string): string {
+/** `source` with `code` for `anchor`, which must occur exactly once. */
+function instead(source: string, anchor: string, code: string): string {
   const parts = source.split(anchor);
   if (parts.length !== 2) {
     throw new Error(
       `globe terrain: "${anchor}" occurs ${parts.length - 1} times in the shader, expected once`,
     );
   }
-  return `${parts[0]}${anchor}${code}${parts[1]}`;
+  return `${parts[0]}${code}${parts[1]}`;
+}
+
+/** `source` with `code` after `anchor`, which must occur exactly once. */
+function after(source: string, anchor: string, code: string): string {
+  return instead(source, anchor, `${anchor}${code}`);
 }
 
 /**
@@ -308,8 +313,8 @@ function after(source: string, anchor: string, code: string): string {
  * the imagery UV from the geodetic normal over `bounds`, and the relief's
  * side of the altitude band's dither (`GLOBE_FADE_SIDE` 1). With `detail`
  * (the uniforms every tile shares), the detail factor (`globe-detail.ts`)
- * multiplies the imagery right after the map is read; an anchor missing
- * from the shader then throws, naming it.
+ * multiplies the imagery right after the map is read. An anchor missing
+ * from the shader throws at compile, naming it.
  */
 export function litTerrainMaterial(
   template: THREE.MeshStandardMaterial,
@@ -340,13 +345,19 @@ export function litTerrainMaterial(
     terrainHook.call(own, shader, renderer);
     globeHook.call(template, shader, renderer);
     shader.uniforms.uTerrainGeoBounds = geoBounds;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform vec4 uTerrainGeoBounds;",
-      )
-      .replace("#include <uv_vertex>", `#include <uv_vertex>${GEO_UV_VERTEX}`)
-      .replace("#include <displacementmap_vertex>", SEA_CLAMPED_DISPLACEMENT);
+    shader.vertexShader = instead(
+      after(
+        after(
+          shader.vertexShader,
+          "#include <common>",
+          "\nuniform vec4 uTerrainGeoBounds;",
+        ),
+        "#include <uv_vertex>",
+        GEO_UV_VERTEX,
+      ),
+      "#include <displacementmap_vertex>",
+      SEA_CLAMPED_DISPLACEMENT,
+    );
     // The bump chunk reads heights too: below 0 they shade as 0.
     shader.fragmentShader = shader.fragmentShader.replace(
       /texture2D\( bumpMap, ([^)]*) \)\.x/g,

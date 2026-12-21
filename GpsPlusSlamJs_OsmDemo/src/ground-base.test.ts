@@ -107,6 +107,26 @@ describe("the ground at street level", () => {
   });
 });
 
+describe("the anchors in three's shader", () => {
+  // Why this matters: a three.js update that renames a chunk would leave the
+  // ground in the city's own colours beside the globe, with nothing saying so.
+  it.each([
+    ["vertexShader", "#include <common>"],
+    ["vertexShader", "#include <begin_vertex>"],
+    ["fragmentShader", "#include <common>"],
+    ["fragmentShader", "#include <color_fragment>"],
+  ] as const)("fails loudly when the %s has no %s", (stage, anchor) => {
+    const { lit } = setup();
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;
+    expect(shader[stage]).toContain(anchor);
+    shader[stage] = shader[stage].replaceAll(anchor, "");
+    expect(() =>
+      lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer),
+    ).toThrow(`has no "${anchor}" to patch after`);
+  });
+});
+
 describe("the wall at the ground's edge", () => {
   // Why this matters: the wall has the bare base at every distance. After a
   // jump from far out to the street it would stand there in the satellite

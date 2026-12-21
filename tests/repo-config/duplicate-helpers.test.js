@@ -252,6 +252,11 @@ const JUSTIFIED = [
     why: "the same copy as uniformIn above, in the same file; held to the same code by uniform-arbitrary-copies.test.js",
   },
   {
+    name: "insertAfterAnchor",
+    file: "GpsPlusSlamJs_Osm/src/three/shader-anchor.ts",
+    why: "the OSM package does not depend on the framework (the framework depends on it); its own test holds the copy to the same two promises, the error on a missing anchor and `$` patterns as written",
+  },
+  {
     name: "escapeHtml",
     file: "GpsPlusSlamJs_Landing/src/chapter-dots.ts",
     why: "the landing page does not depend on the framework, and will not gain that dependency to share ten lines; held to the same contract by escape-html-copies.test.js",

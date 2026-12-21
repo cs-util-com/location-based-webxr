@@ -132,6 +132,24 @@ describe("applyGroundTint", () => {
     expect(material.customProgramCacheKey()).toContain("ground-tint");
   });
 
+  // WHY: a three.js update that renames a chunk would leave the ground without
+  // its paint, or with half a patch, and nothing would say so.
+  it.each([
+    ["vertexShader", "#include <common>"],
+    ["vertexShader", "#include <begin_vertex>"],
+    ["fragmentShader", "#include <common>"],
+    ["fragmentShader", "#include <map_fragment>"],
+  ] as const)("fails loudly when the %s has no %s", (stage, anchor) => {
+    const material = new THREE.MeshStandardMaterial();
+    applyGroundTint(material, tint());
+    const s = shader();
+    expect(s[stage]).toContain(anchor);
+    s[stage] = s[stage].replaceAll(anchor, "");
+    expect(() =>
+      material.onBeforeCompile(s, {} as THREE.WebGLRenderer),
+    ).toThrow(`has no "${anchor}" to patch after`);
+  });
+
   // WHY: the layer switch toggles a uniform (no recompile). Off, the patch
   // multiplies by the neutral everywhere, which IS the plain ground, so the
   // material stays white (a neutral colour there would square it, darker).

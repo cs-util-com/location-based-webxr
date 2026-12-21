@@ -8,6 +8,7 @@
  * @see ground-base.ts.md
  */
 import * as THREE from "three";
+import { insertAfterAnchor } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import type { GroundCut } from "gps-plus-slam-globe/view";
 import type { EnuFrame } from "osm-h3";
@@ -255,21 +256,30 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = shader.vertexShader
-        .replace(
+      const inVertex = `ground base (${name}): the vertex shader`;
+      const inFragment = `ground base (${name}): the fragment shader`;
+      shader.vertexShader = insertAfterAnchor(
+        insertAfterAnchor(
+          shader.vertexShader,
           "#include <common>",
-          "#include <common>\nvarying vec2 vGroundBaseXZ;",
-        )
-        .replace(
-          "#include <begin_vertex>",
-          "#include <begin_vertex>\nvGroundBaseXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>${DECLARATIONS}`)
-        .replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>${code}`,
-        );
+          "\nvarying vec2 vGroundBaseXZ;",
+          inVertex,
+        ),
+        "#include <begin_vertex>",
+        "\nvGroundBaseXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
+        inVertex,
+      );
+      shader.fragmentShader = insertAfterAnchor(
+        insertAfterAnchor(
+          shader.fragmentShader,
+          "#include <common>",
+          DECLARATIONS,
+          inFragment,
+        ),
+        "#include <color_fragment>",
+        code,
+        inFragment,
+      );
     };
     // eslint-disable-next-line @typescript-eslint/unbound-method -- as above.
     const previousKey = material.customProgramCacheKey;
