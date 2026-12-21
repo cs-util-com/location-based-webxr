@@ -34,6 +34,10 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   - `announce(text)` - show `text` as the list's outcome, held as an
     action's is: what the AR strip's Undo of a settle undid
     (`creator-undo.ts`).
+  - `report(text)` - the same, for a report the creator did not cause
+    (`creator-previews.ts`'s items not shown in AR): while an outcome with
+    an Undo is held it waits, and is said when that hold ends (the newest
+    report wins; `reset` drops it), so it never takes a held Undo away.
 - `NOT_BACKED_UP` - the shared "this device could not save a backup copy"
   tail, also `creator-undo.ts`'s.
 - `ObjectEditingDeps` - the creator setup's state and callbacks: the

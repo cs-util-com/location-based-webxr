@@ -315,8 +315,9 @@ were here. What stays is the Finish's side:
     tour. How the previews are kept in line, and where a photo's bytes
     come from: `creator-previews.ts`. A preview that failed (its picture
     or file did not load, its drawing threw) is said in the object list's
-    note (`editing.announce`, `notShownNote`): every item missing now,
-    each with its cause, said at each new failure only.
+    note (`editing.report`, `notShownNote`: the newest failure named,
+    the rest counted), said at each new failure only, and never in place
+    of a held Undo (the report waits for the hold's end).
   - **Draft**: an edit is a record under the same id; a delete of a
     hosted object is `writeDraftDeletion`; the offer names changes and
     deletions (`restoreOfferText`); a restore replaces by id and brings

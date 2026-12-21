@@ -425,9 +425,10 @@ export function wireCreatorSetup(deps: {
     selected: () => editing.selected(),
     // Said in the list's note, held as an action's outcome: an item
     // missing from the AR scene with no word sends the creator looking
-    // for it. Called after a render settles, never during this wiring.
+    // for it. Called after a render settles, never during this wiring;
+    // a report, so it never takes a held Undo away (it waits).
     notShown: (missing) => {
-      editing.announce(notShownNote(missing));
+      editing.report(notShownNote(missing));
     },
     ...(deps.previewDrawings === undefined
       ? {}

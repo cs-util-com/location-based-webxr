@@ -99,6 +99,71 @@ describe("upsertPlaced", () => {
  * they deleted a picture when they deleted a text, and nothing else would
  * notice.
  */
+/**
+ * Why this test matters: an item not shown in AR is reported in the
+ * list's note at a moment the creator did not choose. Said at once, it
+ * would take the Undo held beside a delete's outcome away; it waits until
+ * that hold ends.
+ */
+describe("wireObjectEditing report", () => {
+  it("keeps a held Undo, and says the report once the hold ends", async () => {
+    const ctx = createTourViewerSession();
+    const text: TourObject = {
+      id: "door",
+      kind: "longText",
+      view: "lectern",
+      title: "The door",
+      body: "Painted red in spring.",
+      createdAtIso: "2026-10-19T00:00:00.000Z",
+      geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
+    };
+    ctx.tourDocument.open(tourOf([text]));
+    let handlers: ObjectListHandlers | null = null;
+    const models: { note: string; undo: boolean }[] = [];
+    const holds: { fn: () => void; cancelled: boolean }[] = [];
+    const editing = wireObjectEditing({
+      ctx,
+      arStore: createTourViewerStore(),
+      view: {
+        bind: (h) => {
+          handlers = h;
+        },
+        render: (model) => {
+          models.push({ note: model.note, undo: model.undo });
+        },
+      },
+      getArWorldGroup: () => null,
+      sessionLive: () => false,
+      placementAllowed: () => false,
+      settleInputs: () => ({}) as never,
+      codes: () => [],
+      schedule: (fn) => {
+        const hold = { fn, cancelled: false };
+        holds.push(hold);
+        return () => {
+          hold.cancelled = true;
+        };
+      },
+      syncPreviews: () => undefined,
+      renderAuthorReadout: () => undefined,
+    });
+    handlers!.remove("door");
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    const deleted = models.at(-1)!;
+    expect(deleted.note).toMatch(/^Deleted the long text/);
+    expect(deleted.undo).toBe(true);
+    editing.report('"Gate" is not shown in AR: it could not be drawn.');
+    expect(models.at(-1)).toEqual(deleted);
+    const live = holds.filter((h) => !h.cancelled);
+    expect(live).toHaveLength(1);
+    live[0]!.fn();
+    expect(models.at(-1)).toEqual({
+      note: '"Gate" is not shown in AR: it could not be drawn.',
+      undo: false,
+    });
+  });
+});
+
 describe("wireObjectEditing delete", () => {
   it("names a deleted long text by its kind in the note and the Undo", () => {
     const ctx = createTourViewerSession();

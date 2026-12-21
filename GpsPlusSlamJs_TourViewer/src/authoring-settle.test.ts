@@ -549,6 +549,8 @@ function authoring(
         if (block.kind !== "shortText" || block.view !== "pin") {
           return worldPartOf(block, env);
         }
+        // A pin named "Broken" cannot be drawn: its preview fails.
+        if (block.caption === "Broken") throw new Error("cannot draw");
         const object = new Object3D();
         object.name = block.caption;
         labels.push(object);
@@ -6137,6 +6139,29 @@ describe(
       expect(waited.station).toBeDefined();
       expect(waited.station).not.toBe(nearby);
       expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
+    });
+  },
+);
+
+describe(
+  "an item whose preview fails is said in the object list's note",
+  { timeout: SLOW_MS },
+  () => {
+    // Why this test matters: the previews report a failed item, but only
+    // the page's wiring puts it in front of the creator; without it the
+    // item is missing from AR with no word, and every unit test of the
+    // previews stays green.
+    it("names the pin that could not be drawn", async () => {
+      const a = authoring();
+      a.codes.setInHand({ id: "lvl", json: "{}" }, null);
+      await a.placePin("Broken", [2, 0, -1]);
+      await flush();
+      // Any Undo held beside the placement's outcome ends first.
+      a.fireTimers();
+      await flush();
+      expect(a.dom.objectList.lastModel?.note).toBe(
+        '"Broken" is not shown in AR: it could not be drawn.',
+      );
     });
   },
 );
