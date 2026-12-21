@@ -665,6 +665,27 @@ describe('SkyAtmosphere clouds edge cases', () => {
     expect(largest).toBeCloseTo(0.25, 9);
   });
 
+  // Why this test matters: a caller with a real wind (a weather service's
+  // direction) must be able to steer the drift, and the tile offset and the
+  // live noise's anchor must move the same way, or the clouds and their
+  // shadows part.
+  it('drifts along a given direction, the offset and the anchor alike', () => {
+    const { atmosphere } = setup();
+    const offset = atmosphere.cloudUniforms.atmCloudOffset.value;
+    const startX = offset.x;
+    const startY = offset.y;
+    atmosphere.setCloudNoiseAnchor({ originKm: [10, 20], rotationRad: 0 });
+    atmosphere.advanceClouds(100, 0.01, [0, -1]);
+    expect(offset.x).toBeCloseTo(startX, 12);
+    expect(offset.y).toBeCloseTo(startY - 1 / CLOUD_LAYER.tileKm, 12);
+    const anchor = atmosphere.cloudNoiseAnchor;
+    expect(anchor.originKm[0]).toBeCloseTo(10, 12);
+    expect(anchor.originKm[1]).toBeCloseTo(19, 12);
+    const x = offset.x;
+    atmosphere.advanceClouds(1, 0.01, [Number.NaN, 0]);
+    expect(offset.x).toBe(x);
+  });
+
   // A NaN wind would make the offset NaN for good.
   it('ignores a non-finite wind', () => {
     const { atmosphere } = setup();

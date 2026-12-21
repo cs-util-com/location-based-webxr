@@ -139,8 +139,12 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   drift offset, the hex and live switches, the live lattice and basis, the visible sky's anchor (0 dome, 1 sheet and slab) and
   the far fade, as the uniform objects themselves, for the cloud shadow
   patch ([`cloud-shadow.ts.md`](cloud-shadow.ts.md)).
-- `advanceClouds(seconds, windKmPerSecond = 0.012)` — drift; no GPU work;
-  both arguments validated (finite, seconds ≥ 0). The offset wraps at
+- `advanceClouds(seconds, windKmPerSecond = 0.012, along = [1, 0.35])` -
+  drift; no GPU work; every argument validated (finite, seconds ≥ 0).
+  `along` is the direction the offset moves in the scene's (x, z), per km of
+  wind; the clouds on screen move against it, so a caller with a real wind
+  passes the unit vector toward where it comes from (OsmDemo's live weather).
+  The default is the drift every caller had before. The offset wraps at
   `CLOUD_NOISE_PERIOD_TILES` (13), where the hex-tiled field repeats, not
   at one tile.
 - `configure({ cloudHex })`: the big-shape octave hex-tiled: the shared
