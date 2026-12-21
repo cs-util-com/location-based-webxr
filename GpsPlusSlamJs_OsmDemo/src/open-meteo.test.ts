@@ -88,7 +88,9 @@ describe("the request", () => {
 
   // Why this test matters: the parser reads these exact names and units; a
   // request without `wind_speed_unit=ms` would hand it km/h.
-  it("asks for the hourly fields in UTC, m/s, two days back and ahead", () => {
+  // The forecast's days count today: "2" ends the window at the end of
+  // tomorrow, the window the docs name.
+  it("asks for the hourly fields in UTC, m/s, two days back and to the end of tomorrow", () => {
     const url = new URL(forecastRequestUrl({ lat: 46.9822, lng: 7.7769 }));
     expect(url.origin + url.pathname).toBe(
       "https://api.open-meteo.com/v1/forecast",

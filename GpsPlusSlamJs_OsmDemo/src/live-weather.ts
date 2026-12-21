@@ -7,8 +7,9 @@
  * - no request at all without the switch;
  * - the position rounded to 0.1 degree before it leaves (`open-meteo.ts`);
  * - one request per rounded position for the session, the answer (or the
- *   failure) kept in memory; one answer covers two days back and two ahead,
- *   so moving the sun through those days asks nothing;
+ *   failure) kept in memory; one answer covers the day before yesterday to
+ *   the end of tomorrow (UTC), so moving the sun through those days asks
+ *   nothing;
  * - a failed, refused or slow request (5 s) costs one console warning for
  *   the session and leaves the scene at today's values; nothing waits on it.
  *

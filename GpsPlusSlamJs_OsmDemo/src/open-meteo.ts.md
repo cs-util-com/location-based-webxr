@@ -22,6 +22,10 @@ diffuseWm2}`. A value the parser refused is absent.
 - `forecastRequestUrl(place)` - the request for the rounded place:
   `hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,wind_speed_850hPa,wind_direction_850hPa,direct_radiation,diffuse_radiation,weather_code`,
   `timezone=UTC`, `past_days=2`, `forecast_days=2`, `wind_speed_unit=ms`.
+  The forecast's days count today, so the window runs from the start of the
+  day before yesterday to the end of tomorrow (UTC): 24 to 48 h ahead,
+  depending on the hour. The brief named `forecast_days=2`; asking for 3
+  would reach a full two days ahead.
 - `parseForecast(body)` - the hours of a parsed response body; a
   `TypeError` for a body without an hourly time line of hour stamps (the
   service's error object `{"error": true, "reason": ...}` included).

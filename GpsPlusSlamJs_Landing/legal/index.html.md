@@ -169,6 +169,10 @@ reads device storage or follows visitors across sites needs consent first.
   - the map demo's hosts: the OSM package's `source/overpass-source.ts`
     and `elevation/terrarium.ts`, the demo's `dem-provider.ts` and the
     Leaflet stylesheet in its `index.html`;
+  - the weather host `api.open-meteo.com` (map demo, only with
+    `weather=live`): the demo's `open-meteo.ts` (the request and the
+    rounding to 0.1 degree) and `live-weather.ts` (one request per rounded
+    position, never without the switch);
   - the tile host `osm-tiles.csutil.workers.dev` (map demo, unless
     `tiles=off`, and the Tour Editor's 3D map): the OSM package's
     `source/static-tile-source.ts` (the host is `OSM_TILES_BASE_URL` of

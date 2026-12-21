@@ -449,6 +449,14 @@
             the area or file requested.
           </li>
           <li>
+            Only with <code>weather=live</code> in the demo's address, it asks
+            the Open-Meteo weather forecast (api.open-meteo.com) for the hours
+            around the scene's time. Open-Meteo receives your IP address and the
+            scene's position rounded to 0.1 degree (about 10 km), once per
+            rounded position while the page is open. Without
+            <code>weather=live</code> it is not asked.
+          </li>
+          <li>
             It asks for map data from osm-tiles.csutil.workers.dev first, a file
             store we run on Cloudflare. It receives your IP address and the map
             area requested (an H3 cell, a hexagon of about 5 km²): the one you

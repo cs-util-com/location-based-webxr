@@ -3,8 +3,9 @@
  * the parser and the pick of the scene's hour. Pure: no fetch, no clock,
  * no store (the fetch and the cache are `live-weather.ts`'s).
  *
- * WHAT IS ASKED FOR. The hourly forecast in UTC, two days back and two
- * ahead (`past_days=2`, `forecast_days=2`), wind in m/s, with the fields
+ * WHAT IS ASKED FOR. The hourly forecast in UTC from the start of the day
+ * before yesterday to the end of tomorrow (`past_days=2`, `forecast_days=2`:
+ * the forecast's days count today), wind in m/s, with the fields
  * the brief named. The city's look reads the total cover, the visibility,
  * the 850 hPa wind and the two radiations; the cover by height and the
  * weather code are asked for and not read (the sky has no knob for a

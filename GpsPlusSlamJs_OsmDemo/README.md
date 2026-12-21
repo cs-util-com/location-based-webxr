@@ -214,8 +214,8 @@ Read-only link keys, read once at boot and never written back:
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
   sky and fainter cloud shadows. The data comes from the Open-Meteo forecast
-  API for the scene's place and hour (two days back to two days ahead;
-  outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
+  API for the scene's place and hour (from the day before yesterday to the
+  end of tomorrow, in UTC; outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
   each rounded place is asked once per page load, and nothing is asked
   without the key. If the service fails or takes longer than 5 s, the sky
   stays as it is and the console shows one warning; the page never waits for

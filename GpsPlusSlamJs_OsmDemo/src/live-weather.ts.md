@@ -42,7 +42,7 @@ The view reads it through `selectWeatherLook`; `main.ts` wires it only for
 - **Dispatches only on change**: a new hour object, a new status. A
   timelapse that moves the sun every frame dispatches only when the picked
   hour changes.
-- Outside the forecast's window (more than about two days from now) the
+- Outside the forecast's window (before the day before yesterday or after the end of tomorrow, in UTC) the
   status is `ready` with `hour` null: today's fixed sky, as the brief asks.
 
 ## Examples
