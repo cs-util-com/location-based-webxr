@@ -2079,13 +2079,16 @@ export function createEditorSession(input: {
     }
     if (voice === undefined) return was;
     // A new recording's length is its own: the old one's never carries
-    // over, and one out of the format's range is left out.
+    // over, and one out of the format's range is left out. Its speaker
+    // may be another, so the old credit and synthetic mark go too: a new
+    // voice is a person's with no credit until the creator says otherwise.
     const base: Omit<TourNarration, "audio"> = was ?? { synthetic: false };
-    const { durationMs: _old, ...kept } = base;
+    const { durationMs: _old, voiceCredit: _credit, ...kept } = base;
     const ms =
       change.durationMs === undefined ? NaN : Math.round(change.durationMs);
     return {
       ...kept,
+      synthetic: false,
       audio: voice.id,
       ...(ms >= 1 && ms <= TOUR_NARRATION_MAX_DURATION_MS
         ? { durationMs: ms }

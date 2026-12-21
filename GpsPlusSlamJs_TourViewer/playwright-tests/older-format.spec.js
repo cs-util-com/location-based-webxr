@@ -9,14 +9,18 @@ import { Uint8ArrayReader, ZipReader } from "@zip.js/zip.js";
  * `/ranges-ok/v4-tour.zip`, a format 4 tour), end to end on both creator
  * pages: refused in plain words, and the draft this browser kept for it -
  * which has nothing left to be restored into - deleted, the refusal saying
- * so. Another tour's draft stays: it is its creator's unsaved work.
+ * so, and the way on after it. Another tour's draft stays: it is its
+ * creator's unsaved work.
  */
 
 const V4_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/v4-tour.zip";
 const OTHER_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/tour.zip";
 const REFUSED =
   "This tour is in an older format (version 4) that this version of the app no longer opens; it has to be made again";
-const LOST = `${REFUSED}, and its unsaved changes cannot be restored.`;
+/** The creator's way on, after the refusal (`open-errors.ts`). */
+const NEXT =
+  'To keep its printed code, put a new tour in place of the file at the same link (on the tour page, "New tour - I want to share it now" gives the empty starter tour and the steps for your host), then measure the code again in AR.';
+const LOST = `${REFUSED}, and its unsaved changes cannot be restored. ${NEXT}`;
 
 /**
  * Write a small draft (its meta and one object record) into the draft

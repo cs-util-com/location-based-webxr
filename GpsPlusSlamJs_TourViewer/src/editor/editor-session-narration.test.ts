@@ -335,6 +335,44 @@ describe("who speaks the voice", () => {
     return opened;
   };
 
+  // Why: the credit and the synthetic mark describe one recording. A
+  // replaced voice may be another speaker, so keeping them would credit
+  // the new speaker with the old one's name (or call a person synthetic);
+  // one undo brings the old voice back with both.
+  it("clears the credit and the synthetic mark when the voice is replaced, and one undo brings both back", async () => {
+    const { session, editor } = await voiced();
+    await editor.editNarration("t1", { kind: "synthetic", synthetic: true });
+    await editor.editNarration("t1", {
+      kind: "voiceCredit",
+      text: "Read by Anna Berg",
+    });
+    const before = await editor.narration("t1");
+    if (before.kind !== "narration") throw new Error(before.reason);
+    expect(
+      await editor.editNarration("t1", {
+        kind: "voice",
+        file: new Blob(["w"]),
+        fileName: "w.mp3",
+      }),
+    ).toEqual({ kind: "edited" });
+    const after = await editor.narration("t1");
+    if (after.kind !== "narration") throw new Error(after.reason);
+    expect(after).toMatchObject({
+      hasVoice: true,
+      synthetic: false,
+      voiceCredit: "",
+    });
+    expect(after.audioId).not.toBe(before.audioId);
+
+    editor.undo();
+    expect(await editor.narration("t1")).toMatchObject({
+      audioId: before.audioId,
+      synthetic: true,
+      voiceCredit: "Read by Anna Berg",
+    });
+    await session.close();
+  });
+
   // Why: a voice file brought in is a recording until the creator says
   // otherwise - the editor has no speech tool of its own that would know.
   it("reads a new voice as a person's, with no credit", async () => {

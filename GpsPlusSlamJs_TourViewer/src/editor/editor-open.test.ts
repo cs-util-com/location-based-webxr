@@ -30,6 +30,7 @@ import {
   showOpenedNotices,
 } from "./editor-open.js";
 import { createEditorSession } from "./editor-session.js";
+import { OLDER_FORMAT_NEXT_STEP } from "../open-errors.js";
 import { stationContent, storyOf } from "../test-support/station-content.js";
 import { tourOf } from "../test-support/tour-of.js";
 
@@ -505,8 +506,8 @@ describe("openTourForEditing", () => {
   });
 
   // Why: a tour of an older format is refused, never converted, in the
-  // words the phone uses; the page needs the file's key to delete the
-  // draft this browser kept for it.
+  // words the phone gives a creator, the way on included; the page needs
+  // the file's key to delete the draft this browser kept for it.
   it("refuses a tour of an older format in its own words, with the file's key", async () => {
     const file = await zipFile([
       {
@@ -517,8 +518,7 @@ describe("openTourForEditing", () => {
     const out = await openTourForEditing(file);
     expect(out).toMatchObject({
       kind: "refused",
-      reason:
-        "This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again.",
+      reason: `This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again. ${OLDER_FORMAT_NEXT_STEP}`,
     });
     if (out.kind !== "refused") return;
     expect(out.olderFormat?.fileKey).toMatch(/^local-file:/);

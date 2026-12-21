@@ -34,6 +34,7 @@ import {
   createGlobeSurfaceUniforms,
 } from "./globe-surface-material.js";
 import { GLOBE_SOURCES, type GlobeSource } from "./globe-sources.js";
+import { liveCloudsUrl } from "./globe-live-clouds.js";
 import { celestialToEcefQuaternion } from "./globe-stars.js";
 
 /**
@@ -196,9 +197,72 @@ describe("createGlobeSurface", () => {
       mapsTotal: 2,
       firstLookReady: false,
     });
-    // The credits line reads this: every source drawn is the registry's.
-    expect(globe.activeSources()).toEqual(GLOBE_SOURCES.map((s) => s.id));
+    // The credits line reads this: every source drawn is the registry's,
+    // the live clouds only with their switch.
+    expect(globe.activeSources()).toEqual(
+      GLOBE_SOURCES.filter((s) => s.kind !== "live").map((s) => s.id),
+    );
     expect(globe.group.parent).toBeNull();
+    globe.dispose();
+  });
+
+  // Why: the live clouds come from someone else's service: without the
+  // switch the page must make no request at all; with it, exactly one,
+  // and the credits then name the service.
+  it("requests the live clouds only with their option, and credits them then", () => {
+    const fetchSpy = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const plain = createGlobeSurface(stubLoader());
+      expect(plain.liveClouds).toBeNull();
+      expect(plain.activeSources()).not.toContain("live-clouds");
+      plain.dispose();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const live = createGlobeSurface(stubLoader(), {}, { live: {} });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect((fetchSpy.mock.calls[0] as unknown[])[0]).toBe(liveCloudsUrl());
+      expect(live.activeSources()).toContain("live-clouds");
+      expect(live.activeSources()).toContain("clouds");
+      live.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Why: every cloud reader (the surface, its shadow, the shell, the
+  // volumes) samples `uClouds`: the composed live map must land there in
+  // the same step that swaps the fixed map, and the fixed map must stay
+  // until it is composed.
+  it("swaps the composed live map into the one uniform every reader samples", async () => {
+    const composedTexture = new THREE.Texture();
+    const builder = {
+      slice: (p: ImageBitmap) => Promise.resolve([p]),
+      upload: () => new THREE.Texture(),
+      prepare: () => Promise.resolve(null),
+      compose: () => ({ texture: composedTexture, dispose: () => {} }),
+      dispose: () => {},
+    };
+    const loader = stubLoader();
+    const globe = createGlobeSurface(
+      loader,
+      {},
+      {
+        live: {
+          fetchPicture: () =>
+            Promise.resolve({ close: () => {} } as unknown as ImageBitmap),
+          builder,
+        },
+      },
+    );
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    const renderer = {} as THREE.WebGLRenderer;
+    // The clouds' preview is in.
+    loader.finish[loader.loaded.findIndex((s) => s.id === "clouds")]!();
+    globe.updateClouds(renderer);
+    expect(globe.surfaceUniforms.uClouds.value).toBe(globe.cloudMap.texture);
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    globe.updateClouds(renderer);
+    expect(globe.surfaceUniforms.uClouds.value).toBe(composedTexture);
     globe.dispose();
   });
 

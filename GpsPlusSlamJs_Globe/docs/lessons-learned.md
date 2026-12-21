@@ -78,6 +78,15 @@
   last at rest, the moment the speed grows from (not since any replan: a
   step shrunk to 1e-6 ms lets the positions' float64 resolution hide a
   real jump). A velocity the code matches is a second-order difference.
+- **three's `compileAsync` does not survive a lost context.** In 0.185.1
+  its poll reads `properties.get(material).currentProgram.isReady()` every
+  10 ms with no guard, and a restore replaces the properties table
+  (`initGLContext`), so a loss and restore during the poll throws a
+  `TypeError` in a timer and the promise never settles; while the context
+  stays lost the poll never ends. A fake renderer that only resolves
+  `compileAsync` hides both: the test fake copies three's poll and a
+  table that a restore replaces. The live clouds wait with their own loop
+  that stops at `webglcontextlost`.
 - **Position rounding carries across replans.** Sweep the step and check
   the displacement behind a suspected velocity jump: a fixed 7.8 nm over
   steps from 1e-7 to 0.01 ms is an apparent jump proportional to the

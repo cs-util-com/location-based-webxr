@@ -31,8 +31,19 @@ resolves any picker id _and_ any id in the package's fixture corpus
 Those three are the offline fixture corpus but not places anyone wants in a
 dropdown, so the picker dropped them while this route kept them **reachable** —
 which is what stops the places under test from drifting away from the places you
-can look at. An unrecognised id falls back to the default rather than erroring.
-`?lat=&lng=` wins if you pass both.
+can look at. A valid `lat` and `lng` pair takes precedence over `site`.
+If exactly one coordinate has a finite numeric value, the console warns
+once and names the missing, blank or invalid coordinate.
+
+When the link names a place (`lat`, `lng` or `site`) that is not usable,
+the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
+Otherwise, and for an address with no place at all, it opens at the default
+place: an unusable place whose camera is refused (a blank or missing `cdist`,
+or one beyond 4,800 m without the globe) opens there too. Without the globe, a
+target more than 5,568 m from the place the city opens at, whichever of these
+it is, lies outside a circle that the outer ground covers. The city then opens
+in its default view, ignoring the target, distance, heading and tilt, whatever
+the distance says.
 
 ## What this demo is for
 
@@ -169,7 +180,9 @@ Read-only link keys, read once at boot and never written back:
   figures.
 - `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
   (tilt below the horizon, 5 to 89) pin the view from the restored target
-  and distance; each works alone, and a value out of range is ignored.
+  and distance; each works alone, and a value out of range is ignored. A
+  target outside the city the page loads drops both (see where the city opens,
+  at the top of this file).
 - `orbit=<seconds>` (5 to 600) turns the camera round its target at 6
   degrees a second (a turn a minute) for the given seconds, hands off, so
   `orbit=5` turns 30 degrees and `orbit=120` twice round; it ends on the
@@ -192,7 +205,12 @@ Read-only link keys, read once at boot and never written back:
   there to 5.6 km, which covers the neighbour ring. The outer heights come
   from Mapterhorn alone and are used whole or not at all: if one tile fails,
   or they differ from the near ones by more than 30 m along the seam, the
-  ground ends at 2.4 km and the next load tries again.
+  ground ends at 2.4 km and the next load tries again. With `world` the
+  ground's rim is brought to the globe's heights (Mapterhorn at zoom 14,
+  read along the rim and lowered by the Earth's curve under the flat scene),
+  over a band of 300 m inside it, so the two meet without a step where both
+  are drawn; the buildings, roads and trees in that band stand on the
+  same heights. The ground 300 m or more inside the rim is unchanged.
 - `farland=on` draws the land on out to 20 km around the city, so hills stand
   behind it instead of white haze: coarse land in the ground's colour, sea in the
   water's, without forests, roads or houses. It loads after the city (a few
@@ -210,6 +228,20 @@ Read-only link keys, read once at boot and never written back:
   in AR, and not on a device whose sky has no clouds. A view at rest goes on
   drawing about 10 frames a second. With `world` the globe's own cloud shadows
   take over between 2 and 4 km over the ground.
+- `weather=live` puts the hour's weather on the city's sky: the cloud cover,
+  the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
+  1.5 km height, and under a grey sky a softer sun with more light from the
+  sky and fainter cloud shadows. The data comes from the Open-Meteo forecast
+  API for the scene's place and hour (from the day before yesterday to the
+  end of tomorrow, in UTC; outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
+  each rounded place is asked once per page load, and nothing is asked
+  without the key. If the service fails or takes longer than 5 s, the sky
+  stays as it is and the console shows one warning; the page never waits for
+  it. While the key is on, "Weather data by Open-Meteo.com" is listed under
+  Credits. Open-Meteo's free API is for non-commercial use only; commercial
+  use needs one of its paid plans. The wind is seen only with `cloudshadow`
+  (without it the sky stands still); not in AR. The weather follows the
+  scene's time, so `date=` and `time=` pick its hour.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every
@@ -226,6 +258,21 @@ Read-only link keys, read once at boot and never written back:
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
   before or a `zoomrun` drives it.
+  Both `world=zoom` and `world=on` keep the linked camera and its angles
+  even when the target lies beyond the city's outer ground limit.
+- `clouds=live` (with `world`) gives the globe today's clouds: NOAA's hourly
+  global infrared satellite mosaic (GMGSI), fetched once from nowCOAST's map
+  service when the globe first loads (a globe made again after AR reuses
+  it), replaces the fixed cloud map after it is decoded. With the
+  browser's data saver on, the picture comes at half size (about 20 km a
+  pixel instead of 10). The credits list
+  "Clouds: NOAA GMGSI via nowCOAST" whenever the key is on, also while the
+  picture loads or when it failed. The
+  clouds hold still (no drift). Beyond about 70 degrees of latitude the fixed
+  map stays. Limits: the picture is a few hours old, low fog and stratus are
+  warm and show as clear, and cold snow and ice can show as cloud. A failed
+  or slow fetch keeps the fixed map, with one console warning. Without the
+  key nothing is requested.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
   camera out to the whole Earth and back, hands off; with `perf=1` the log
   dates the distances it passed. A drag stops it.
@@ -331,8 +378,9 @@ OSM data is ODbL. Both the basemap and the derived grid are shown here, so the
 
 The map has one footer line at its bottom right, "© OpenStreetMap | Credits |
 Legal": the OSM credit always visible and linked to its copyright page,
-"Credits" opening every source's credit (the elevation tiles included), each
-linked, and "Legal" the site's legal notice and privacy page. What each
+"Credits" opening every source's credit (the elevation tiles included, and
+"Weather data by Open-Meteo.com" while `weather=live` is on), each linked,
+and "Legal" the site's legal notice and privacy page. What each
 provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
@@ -340,6 +388,10 @@ provider requires is in `src/attribution-view.ts.md`.
 `pnpm run prefill --fill` asks the tile store for up to 100 missing
 example cells by default. When cells are still missing, the last line after any failed requests
 counts cells left unasked by `--max`. A full backlog can also leave a requested cell missing.
+
+With `weather=live` the page also asks `api.open-meteo.com` for the
+forecast, once per place rounded to 0.1 degree; without the key it never
+does.
 
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public

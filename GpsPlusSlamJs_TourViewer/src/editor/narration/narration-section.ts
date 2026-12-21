@@ -153,6 +153,26 @@ function sizeWords(bytes: number): string {
 
 /** A voice file by its name: one of the tour's allowlisted sound types. */
 const VOICE_FILE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i;
+
+/** Said after a voice replaced one that had a credit or the synthetic
+ *  mark: the session takes both off (a new recording may be another
+ *  speaker), and the creator is told how to get back what was set -
+ *  only what was set is named. Empty when neither was. */
+export function voiceReplacedClears(
+  credit: boolean,
+  synthetic: boolean,
+): string {
+  if (credit && synthetic) {
+    return '"Spoken by" and "Synthetic voice" were cleared for the new voice; Undo brings them back.';
+  }
+  if (credit) {
+    return '"Spoken by" was cleared for the new voice; Undo brings it back.';
+  }
+  if (synthetic) {
+    return '"Synthetic voice" was cleared for the new voice; Undo brings it back.';
+  }
+  return "";
+}
 /** A timing file by its name. */
 const TIMING_FILE = /\.(vtt|json|txt)$/i;
 
@@ -709,6 +729,12 @@ export function createNarrationSection(
       return;
     }
     let added = false;
+    // What the voice being replaced carried: the session takes its credit
+    // and synthetic mark off, and the creator is told.
+    const replaced = shown(at) ? facts : null;
+    const clears =
+      replaced?.hasVoice === true &&
+      (replaced.voiceCredit !== "" || replaced.synthetic);
     await running("voice", async () => {
       const ms = await durationOf(file).catch(() => undefined);
       const done = await deps.edit(at.blockId, {
@@ -726,7 +752,7 @@ export function createNarrationSection(
           ? " Its length could not be read, so the tour shows no length for it."
           : "";
       deps.say(
-        `Voice ${file.name} (${sizeWords(file.size)}) added. Save to keep it in the tour.${length}`,
+        `Voice ${file.name} (${sizeWords(file.size)}) added. Save to keep it in the tour.${length}${clears ? ` ${voiceReplacedClears(replaced.voiceCredit !== "", replaced.synthetic)}` : ""}`,
       );
     });
     if (!added) return;

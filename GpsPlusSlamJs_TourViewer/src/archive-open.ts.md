@@ -229,8 +229,9 @@ DOM glue, its own module since the flows plan M6.
 - **A tour of an older format is refused, and a creator's draft for it
   deleted** (versions 1 to 3, `TourManifestOlderFormatError`): the
   manifest status is `broken` as for any unreadable `tour.json`, and the
-  error box says `olderFormatRefusal` (`open-errors.ts`) instead of the
-  reader's message. A creator's page then asks
+  error box says `olderFormatRefusal` (`open-errors.ts`, with the page's
+  mode as its audience: a creator gets the way on, a visitor not) instead
+  of the reader's message. A creator's page then asks
   `calls.forgetRefusedDraft(tourKeyOf(...))` to delete the draft it kept
   for that tour (it has nothing left to be restored into, and is never
   presented); once one was deleted, and the tour is still the open one,

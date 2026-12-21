@@ -1500,25 +1500,43 @@ export class SkyAtmosphere {
    * Drift the clouds by `seconds` of wind. No GPU work: an app that animates
    * clouds calls this per frame; an on-demand renderer (OsmDemo) never needs
    * to. The bake keeps the clouds where they were when it ran.
+   *
+   * `along` is the direction the offset moves in the scene's (x, z), per
+   * km of wind: (1, 0.35) by default, the drift every caller had before it
+   * could be given. The clouds on screen move AGAINST it, so a caller with a
+   * real wind passes the unit vector toward where the wind comes from. A
+   * non-finite value anywhere leaves the clouds where they are.
    */
-  advanceClouds(seconds: number, windKmPerSecond = 0.012): void {
-    if (!Number.isFinite(seconds) || !Number.isFinite(windKmPerSecond)) return;
+  advanceClouds(
+    seconds: number,
+    windKmPerSecond = 0.012,
+    along: readonly [number, number] = [1, 0.35]
+  ): void {
+    if (
+      !Number.isFinite(seconds) ||
+      !Number.isFinite(windKmPerSecond) ||
+      !Number.isFinite(along[0]) ||
+      !Number.isFinite(along[1])
+    ) {
+      return;
+    }
     const step = (windKmPerSecond * seconds) / CLOUD_LAYER.tileKm;
     const offset = this.clouds.atmCloudOffset.value;
     // At the noise's period, not at one tile: the hex-tiled octave repeats
     // only there, and a wrap anywhere else is a jump.
     const period = CLOUD_NOISE_PERIOD_TILES;
-    offset.set((offset.x + step) % period, (offset.y + 0.35 * step) % period);
+    offset.set(
+      (offset.x + along[0] * step) % period,
+      (offset.y + along[1] * step) % period
+    );
     // The live noise's anchor moves the same way, on its plane, in km.
     const { originKm, rotationRad } = this.noiseAnchor;
-    const along = windKmPerSecond * seconds;
+    const dx = along[0] * windKmPerSecond * seconds;
+    const dz = along[1] * windKmPerSecond * seconds;
     const c = Math.cos(rotationRad);
     const s = Math.sin(rotationRad);
     this.setCloudNoiseAnchor({
-      originKm: [
-        originKm[0] + c * along - s * 0.35 * along,
-        originKm[1] + s * along + c * 0.35 * along,
-      ],
+      originKm: [originKm[0] + c * dx - s * dz, originKm[1] + s * dx + c * dz],
       rotationRad,
     });
   }

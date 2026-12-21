@@ -54,6 +54,7 @@ import {
   cameraDampingEnabled,
   orbitSecondsAtBoot,
   worldAtBoot,
+  liveCloudsAtBoot,
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
@@ -73,12 +74,15 @@ import {
   farHazeAtBoot,
   farLandAtBoot,
   hazeRimAtBoot,
+  liveWeatherAtBoot,
   ringAtBoot,
   groundModeAtBoot,
   groundPaintKnobs,
   pixelRatioCap,
 } from "./url-state.js";
 import { createLightDialog } from "./light-dialog.js";
+import { followLiveWeather, selectWeatherLook } from "./live-weather.js";
+import { OPEN_METEO_CREDIT } from "./open-meteo.js";
 import {
   applyLightOrFallback,
   describeLightCopy,
@@ -938,6 +942,24 @@ async function main(): Promise<void> {
   // city's materials do not exist yet at boot, and the switch can always
   // turn a tier that failed off.
   followCityShadows(store, shadowDevice, buildingView);
+  // THE LIVE WEATHER (`weather=live`, `live-weather.ts`): off, nothing is
+  // asked of the service and the sky is today's. On, the service's credit
+  // joins the map's Credits view, the store follows the scene's place and
+  // hour, and the view takes each new look; the page never waits for it.
+  if (liveWeatherAtBoot(window.location.search)) {
+    mapView.setWeatherAttribution([OPEN_METEO_CREDIT]);
+    followLiveWeather(store, {
+      enabled: true,
+      fetch: (url, init) => fetch(url, init),
+    });
+    let weatherShown = selectWeatherLook(store.getState());
+    store.subscribe(() => {
+      const look = selectWeatherLook(store.getState());
+      if (look === weatherShown) return;
+      weatherShown = look;
+      buildingView.setWeather(look);
+    });
+  }
   // THE SUN FOLLOWER (`sun-follow.ts`): the one place the view follows the
   // store's sun (the sun step, its light, the look weights) and the holder
   // of the drivers' timers. Whether the drawn city is the blend is the
@@ -4263,6 +4285,8 @@ async function main(): Promise<void> {
           anchor: () => anchors.origin,
           sunMs: () => selectSun(store.getState()).instantMs,
           coarsePointer,
+          liveClouds: liveCloudsAtBoot(window.location.search),
+          savesData: savesData(navigator),
         });
   linkDistanceM = () => world?.linkDistanceM();
   if (waitsForGlobe(linkDistanceM())) {
@@ -4351,6 +4375,8 @@ function openWorld(
     readonly anchor: () => LatLng;
     readonly sunMs: () => number;
     readonly coarsePointer: boolean;
+    readonly liveClouds: boolean;
+    readonly savesData: boolean;
   },
 ): WorldTrial {
   const { mode, runSeconds, standAtM, view, ...globe } = options;

@@ -38,6 +38,11 @@ import {
 } from "./vendor/generated-surface-plugin.js";
 import { globeMapLoader, type GlobeSurfaceLoader } from "./globe-map-loader.js";
 import { createGlobeCloudMap, type GlobeCloudMap } from "./globe-cloud-map.js";
+import {
+  createLiveClouds,
+  type LiveClouds,
+  type LiveCloudsOptions,
+} from "./globe-live-clouds.js";
 import { litCopy, tileMeshes } from "./globe-tile-meshes.js";
 import type { TerrainImagery } from "./globe-terrain.js";
 
@@ -106,6 +111,11 @@ export interface GlobeSurfaceOptions {
   readonly overlayProjection: string;
   readonly levels: number;
   readonly applyOverlayTexture: boolean;
+}
+
+/** The clouds' options: `live` turns on today's satellite clouds. */
+export interface GlobeSurfaceCloudOptions {
+  readonly live?: LiveCloudsOptions;
 }
 
 export interface GlobeSurface {
@@ -191,6 +201,12 @@ export interface GlobeSurface {
    */
   readonly cloudMap: GlobeCloudMap;
   /**
+   * Today's satellite clouds (`globe-live-clouds.ts`), composed with the
+   * cloud map and swapped into `surfaceUniforms.uClouds` by the same step;
+   * null without the `live` option (then nothing is requested).
+   */
+  readonly liveClouds: LiveClouds | null;
+  /**
    * The globe's first look: a sphere a fraction under the ellipsoid, in the
    * tiles' frame, in the surface's own material without a map (so it shows
    * the imagery's level 0, lit and clouded as the tiles are), drawn until
@@ -206,7 +222,10 @@ export interface GlobeSurface {
    * by the flat layer's share by altitude. RangeError outside 0-1.
    */
   setCloudShellShare(share: number, flat?: number): void;
-  /** The registry sources on screen, for the credits line. */
+  /**
+   * The registry sources on screen, for the credits line (the live clouds
+   * only with the `live` option).
+   */
   activeSources(): GlobeSourceId[];
   dispose(): void;
 }
@@ -310,11 +329,13 @@ export function createGlobeImagery(): XYZTilesOverlay & TerrainImagery {
  * sun with `setSun` and calls `update` every frame; `dispose` frees the
  * tiles, the template and the maps. `loader` fetches the global maps
  * (`globeMapLoader()` by default: off the main thread where the browser
- * can; tests pass a stub).
+ * can; tests pass a stub). `cloudOptions.live` fetches today's satellite
+ * clouds.
  */
 export function createGlobeSurface(
   loader: GlobeSurfaceLoader = globeMapLoader(),
   patch: GlobeSurfacePatchOptions = {},
+  cloudOptions: GlobeSurfaceCloudOptions = {},
 ): GlobeSurface {
   const options: GlobeSurfaceOptions = {
     overlayProjection: GLOBE_SURFACE.overlayProjection,
@@ -353,6 +374,9 @@ export function createGlobeSurface(
     source: globeSource("clouds"),
     loader,
   });
+  const liveClouds = cloudOptions.live
+    ? createLiveClouds(cloudOptions.live)
+    : null;
   // The first look: the imagery pyramid's level 0, the whole Earth in two
   // tiles, loaded with the global maps, long before the tile renderer asks
   // for its first tiles, and drawn on a sphere of its own (`firstLook`): the
@@ -477,10 +501,15 @@ export function createGlobeSurface(
   tiles.addEventListener("load-error", () => {
     tileErrors += 1;
   });
-  // The clouds: load, build, and swap the full map in for every reader.
+  // The clouds: load, build, and swap the full map in for every reader;
+  // with the live clouds, the map composed from it and today's picture.
   const updateClouds = (renderer: THREE.WebGLRenderer) => {
     cloudMap.update(renderer);
-    surfaceUniforms.uClouds.value = cloudMap.texture;
+    const fixed = cloudMap.texture;
+    liveClouds?.update(renderer, fixed, cloudMap.previewSettled);
+    surfaceUniforms.uClouds.value = liveClouds
+      ? liveClouds.texture(fixed)
+      : fixed;
   };
   let cameraSet: THREE.Camera | null = null;
   const resolution = new THREE.Vector2();
@@ -542,16 +571,20 @@ export function createGlobeSurface(
       };
     },
     // Every registry source is drawn: the tiles (with the water mask in
-    // their alpha), and the two maps.
+    // their alpha), and the two maps; the live clouds when they are on.
     celestialToWorld(siderealAngleRad, target = new THREE.Quaternion()) {
       group.getWorldQuaternion(target);
       return target
         .multiply(tiles.group.quaternion)
         .multiply(celestialToEcefQuaternion(siderealAngleRad));
     },
-    activeSources: () => GLOBE_SOURCES.map((s) => s.id),
+    activeSources: () =>
+      GLOBE_SOURCES.filter((s) => s.kind !== "live" || liveClouds).map(
+        (s) => s.id,
+      ),
     cloudShell,
     cloudMap,
+    liveClouds,
     updateClouds,
     firstLook,
     setCloudShellShare(share, flat = 1) {
@@ -576,6 +609,7 @@ export function createGlobeSurface(
       template.dispose();
       night.dispose();
       cloudMap.dispose();
+      liveClouds?.dispose();
       surfaceUniforms.uDayWest.value.dispose();
       surfaceUniforms.uDayEast.value.dispose();
       sun.dispose();

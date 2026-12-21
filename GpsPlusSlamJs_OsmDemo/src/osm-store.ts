@@ -50,6 +50,7 @@ import {
   type LookChoice,
 } from "./look-choice.js";
 import { isMorningAt, lookWeightsAt } from "./look-driver.js";
+import { liveWeatherReducer, type LiveWeatherState } from "./live-weather.js";
 import {
   isPaintedEvening,
   PAINTED_EVENING,
@@ -138,6 +139,11 @@ export interface DemoRootState {
    * the shipped range). Read-only after boot.
    */
   readonly paintedEvening: PaintedEvening;
+  /**
+   * The live weather (`weather=live`, `live-weather.ts`): its status and
+   * the forecast's hour for the scene. Idle without the link's switch.
+   */
+  readonly weather: LiveWeatherState;
 }
 
 /** The sun on screen. */
@@ -686,6 +692,7 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
         state: readonly number[] | null = override,
       ): readonly number[] | null => state,
       paintedEvening: (state: PaintedEvening = paintedEvening) => state,
+      weather: liveWeatherReducer,
     },
     // RESTORED AFTER THE MIGRATION DROPPED IT. The old bare store passed this
     // as ; the factory hardcoded its own and had no

@@ -46,6 +46,7 @@ import { greenwichSiderealAngleRad } from "./globe-stars.js";
 import { sunDirectionEcef } from "./globe-sun.js";
 import { cloudLonOffsetRad } from "./globe-surface-material.js";
 import { createGlobeSurface, type GlobeSurface } from "./globe-surface.js";
+import type { LiveCloudsOptions } from "./globe-live-clouds.js";
 
 /** The fit's margin around the globe (a tenth of its radius). */
 const FIT_MARGIN = 0.1;
@@ -167,6 +168,12 @@ export interface GlobeViewOptions {
   readonly quality?: GlobeQualityName;
   /** False: no sea is compiled, the flat glint stays (default: the sea). */
   readonly sea?: boolean;
+  /**
+   * Today's satellite clouds (`globe-live-clouds.ts`; `{}` for the real
+   * service, tests inject the fetch). The clouds then hold still: a drift
+   * would slide the real cloud bands off their places.
+   */
+  readonly liveClouds?: LiveCloudsOptions;
   /** Tests: the renderer, and the monotonic clock (`performance.now`). */
   readonly createRenderer?: (
     parameters: THREE.WebGLRendererParameters,
@@ -334,13 +341,17 @@ export function createGlobeView(options: GlobeViewOptions): GlobeView {
   let fittedSize = "";
   let frameAt = 0;
   const quality = options.quality ?? resolveGlobeQuality(null, false);
-  const globe = createGlobeSurface(options.mapLoader, {
-    band: options.band === true,
-    // A globe that fills the relief's gaps never discards: its program
-    // keeps the GPU's early stencil test.
-    fill: options.fill === true,
-    ...(options.sea === false ? {} : { sea: GLOBE_QUALITIES[quality].sea }),
-  });
+  const globe = createGlobeSurface(
+    options.mapLoader,
+    {
+      band: options.band === true,
+      // A globe that fills the relief's gaps never discards: its program
+      // keeps the GPU's early stencil test.
+      fill: options.fill === true,
+      ...(options.sea === false ? {} : { sea: GLOBE_QUALITIES[quality].sea }),
+    },
+    options.liveClouds ? { live: options.liveClouds } : {},
+  );
   const sea =
     options.sea === false
       ? null
@@ -456,7 +467,10 @@ export function createGlobeView(options: GlobeViewOptions): GlobeView {
     globe.setSun(
       sunDirectionEcef(globe.tiles.ellipsoid, solarPosition(ms, 0, 0)),
     );
-    globe.surfaceUniforms.uCloudLonOffset.value = driftClouds(mono);
+    const drift = driftClouds(mono);
+    globe.surfaceUniforms.uCloudLonOffset.value = options.liveClouds
+      ? 0
+      : drift;
     siderealAngleRad = greenwichSiderealAngleRad(ms);
     return ms;
   };
@@ -599,7 +613,7 @@ export function createGlobeView(options: GlobeViewOptions): GlobeView {
       frameAt,
       frameRecentres,
       siderealAngleRad,
-      cloudDriftRate: cloudDrift.rate,
+      cloudDriftRate: options.liveClouds ? 0 : cloudDrift.rate,
       cloudLonOffsetRad: globe.surfaceUniforms.uCloudLonOffset.value,
     }),
     dispose() {

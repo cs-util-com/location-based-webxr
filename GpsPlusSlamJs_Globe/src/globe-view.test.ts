@@ -30,6 +30,7 @@ import {
   createGlobeView,
   globeViewFitM,
   viewPoseEcef,
+  type GlobeViewOptions,
   type GlobeViewSeams,
   type GlobeViewSettings,
 } from "./globe-view.js";
@@ -85,6 +86,7 @@ function makeView(
     elevationRad: 0.3,
     azimuthRad: 1.2,
   }),
+  extra: Partial<GlobeViewOptions> = {},
 ) {
   const log: string[] = [];
   const canvas = { clientWidth: 800, clientHeight: 400 };
@@ -99,6 +101,7 @@ function makeView(
     createRenderer: () => fakeRenderer(log) as unknown as THREE.WebGLRenderer,
     monoNow: () => mono,
     seams: typeof seams === "function" ? seams(log) : seams,
+    ...extra,
   });
   view.scene.userData.role = "scene";
   view.sky.scene.userData.role = "sky";
@@ -459,6 +462,34 @@ describe("createGlobeView: the clouds' drift", () => {
     view.resetCloudDrift();
     view.frame();
     expect(view.globe.surfaceUniforms.uCloudLonOffset.value).not.toBe(b);
+  });
+});
+
+describe("createGlobeView: the live clouds", () => {
+  // Why: the live picture puts the clouds where they are today; the drift
+  // that animates the fixed map would slide them off their places, so with
+  // the live clouds they hold still, whatever the drift setting says.
+  it("holds the clouds at their real places, and requests the picture once", () => {
+    const fetchPicture = vi.fn(() => new Promise<null>(() => {}));
+    const { view, advance } = makeView({ cloudDrift: 0.01 }, {}, undefined, {
+      liveClouds: { fetchPicture },
+    });
+    view.frame();
+    advance(5000);
+    view.frame();
+    expect(view.globe.surfaceUniforms.uCloudLonOffset.value).toBe(0);
+    expect(view.state().cloudDriftRate).toBe(0);
+    expect(view.globe.liveClouds).not.toBeNull();
+    expect(fetchPicture).toHaveBeenCalledTimes(1);
+    view.dispose();
+  });
+
+  // Why: without the switch nothing changes: no live clouds, the drift as
+  // before.
+  it("has no live clouds without the option", () => {
+    const { view } = makeView();
+    expect(view.globe.liveClouds).toBeNull();
+    view.dispose();
   });
 });
 

@@ -71,7 +71,8 @@ map scored.
     "Sun steps"): first a 1x1 `gl.readPixels` waits for the GPU to finish
     the frames before it (`gpuWaitMs`), then `rig.setLight` alone is timed
     (`stepMs`), with whether the visibility changed and so rebuilt every
-    sky table (`allTables`). The readback only moves that wait ahead of
+    sky table (`allTables`, from `rig.rebuildsAirFor`: while the live
+    weather's visibility holds the sky, the dialog's does not rebuild it). The readback only moves that wait ahead of
     the step; without `?perf=1` none of it runs.
 - **`atNextFrame(task)`**: runs `task` at the start of the next frame,
   before its render, and schedules that frame; returns a cancel. One task at
@@ -746,6 +747,14 @@ field ask that raised the default was literally about zooming further out.
   runs it, a failed start included.
 - `building-view-ar-hold.test.ts` runs both on a minimal view, through
   three's own frustum test.
+
+## `setWeather()`: the live weather on the sky
+
+- `setWeather(look | null)` hands one hour of weather (`weather-look.ts`) to
+  `AtmosphereRig.setWeather` and draws one frame; null gives today's sky
+  back. The page calls it from the store (`live-weather.ts`), only with
+  `weather=live`. `building-view-weather.test.ts` runs the real method on a
+  minimal view.
 
 ## Land-use tint and scheme ground colours
 

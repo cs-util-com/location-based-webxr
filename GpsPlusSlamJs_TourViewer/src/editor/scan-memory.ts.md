@@ -36,12 +36,27 @@ it as the first add did.
   - `gone` - `NotFoundError`: moved, renamed or deleted since.
   - `failed` - anything else, with its message.
   - A handle without `requestPermission` is read as it is. Never rejects.
+- `createScanOfferSlot(): ScanOfferSlot` - the one standing offer:
+  `hold(offer)` makes it the standing one (removing one held before),
+  `withdraw()` removes it (once), `holds(offer)` says whether it is still
+  the standing one. The page withdraws it on every scan
+  added for the tour, so "again" never shows an older scan than the last
+  one added. The offer is a DOM toast, transient UI, so it lives here and
+  not in the store.
 - `SHOW_SCAN_AGAIN_LABELS` - `idle` "Show the scan again", `busy` "Opening
   the scan…".
 - `scanRememberedLine(name)` - the offer's line.
 - `runShowScanAgain(button, name, deps): Promise<ShowScanAgainResult>` - the
   offer's button (the async-UI rule): off and "Opening the scan…" while
   `deps.reopen()` and `deps.add(file)` run, back to its words on every end.
+  - `deps.busy()` true (another scan is being added): `failed` at once,
+    "The scan <name> was not shown again: another scan is being added. Wait
+    until it is done.", `keepOffer` true; nothing read or added and the
+    button never goes busy (the older scan could land after the newer one).
+  - `deps.current()` false once the scan is read again (the offer was
+    withdrawn meanwhile: a newer scan was added while the read waited, on
+    the browser's prompt for one): `done`, nothing added or said, so the
+    older scan never replaces the newer one.
   - `done` - added, or `add` gave null (the tour changed meanwhile; the
     offer went with the old tour's toasts).
   - `failed` with `line` and `keepOffer`:
@@ -86,8 +101,12 @@ if (kept !== null) {
   (handle kept as itself, no read; no key without a tour id; untrusted
   stored values; a property over remember/forget sequences), `reopenScan`
   on fake handles (permission before the read, denied, gone, failed), and
-  `runShowScanAgain` (busy state seen by its deps, back to idle on every
-  end, the lines, forget only when gone).
+  `runShowScanAgain` (busy state seen by its deps on success and on every
+  failure path, back to idle on every end, the lines, forget only when
+  gone, a click while another add runs refused without a read, a click
+  whose offer was withdrawn while it read adds nothing), and
+  `createScanOfferSlot` (withdrawn once, replaced by a second offer,
+  `holds` after each).
 - `scan-memory.test.ts`, `indexedDbHandleStore` - the adapter on a small
   hand-written IndexedDB stand-in: its database and one-time upgrade, one
   open for many calls, a failed open tried again, a blocked open and a

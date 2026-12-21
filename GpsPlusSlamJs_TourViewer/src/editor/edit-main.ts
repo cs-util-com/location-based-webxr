@@ -31,7 +31,6 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-story";
 import {
   downloadZip,
-  requestPersistentStorage,
   writeFileOrAbort,
 } from "gps-plus-slam-app-framework/storage";
 import { createTourViewerStore } from "../tour-viewer-session.js";
@@ -70,7 +69,7 @@ import {
 } from "../kinds/edit-kinds.js";
 import { objectTitle } from "../object-describe.js";
 import { scanEntryNames } from "../tour-read-set.js";
-import { openDraftStore } from "../draft-store-root.js";
+import { askToKeepStorage, openDraftStore } from "../draft-store-root.js";
 import { DRAFT_PART_UNREAD } from "../tour-document-draft.js";
 import {
   openTourFile,
@@ -232,6 +231,7 @@ import { startNewTour } from "./new-tour.js";
 import {
   SHOW_SCAN_AGAIN_LABELS,
   createScanMemory,
+  createScanOfferSlot,
   indexedDbHandleStore,
   type HandleStore,
   reopenScan,
@@ -3311,6 +3311,10 @@ function startDebugLayer(): void {
   void layer.start();
 }
 
+/** The standing "Show the scan again" offer: withdrawn by any added
+ *  scan (`createScanOfferSlot`). */
+const scanOffer = createScanOfferSlot();
+
 /**
  * "Add debug data…": a debug
  * bundle or a plain Recorder zip, opened as any zip is (its archive caps,
@@ -3342,6 +3346,8 @@ async function addDebugData(file: File): Promise<AddScanOutcome | null> {
     forgetAddedDebug();
     addedDebug = { session: added.session, line: added.line };
     startDebugLayer();
+    // The offer of the scan shown before now names an older one.
+    scanOffer.withdraw();
     rememberScan(mine, file);
     return { kind: "added" };
   });
@@ -3386,6 +3392,8 @@ async function offerRememberedScan(mine: EditorSession): Promise<void> {
           forget: () => {
             void scanMemory.forget(tourId);
           },
+          busy: () => debugAdd.busy(),
+          current: () => scanOffer.holds(offer),
         }).then((result) => {
           if (result.kind === "done" || !result.keepOffer) offer.remove();
           if (result.kind === "failed") {
@@ -3397,6 +3405,7 @@ async function offerRememberedScan(mine: EditorSession): Promise<void> {
     null,
   );
   fileToasts.push(offer);
+  scanOffer.hold(offer);
 }
 
 /**
@@ -3749,7 +3758,11 @@ async function openFile(
       // refusal says so once it is gone.
       void draft.forget(older.fileKey).then((forgotten) => {
         if (forgotten && openError.textContent === outcome.reason) {
-          openError.textContent = olderFormatRefusal(older.error, true);
+          openError.textContent = olderFormatRefusal(
+            older.error,
+            true,
+            "creator",
+          );
         }
       });
     }
@@ -4600,16 +4613,13 @@ async function keepInChosenFile(
   }
 }
 
-/** Whether the browser was asked to keep this site's storage (once). */
-let storageAsked = false;
-
 /** At the first open, ask the browser to keep this site's storage (the
- *  drafts of unsaved work) from being cleared to make room. A refusal
- *  changes nothing: the drafts are written either way. */
+ *  drafts of unsaved work) from being cleared to make room; once per
+ *  page, shared with the ask at the first draft written
+ *  (`askToKeepStorage`). A refusal changes nothing: the drafts are
+ *  written either way. */
 function keepStorage(): void {
-  if (storageAsked) return;
-  storageAsked = true;
-  void requestPersistentStorage();
+  askToKeepStorage(navigator.storage);
 }
 
 /** A save whose tour was closed meanwhile ends quietly; the open tour's

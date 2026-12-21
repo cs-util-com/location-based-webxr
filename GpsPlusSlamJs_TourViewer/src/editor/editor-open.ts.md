@@ -31,7 +31,8 @@ and the codes, or the reason the file cannot be edited, worded by
     - "This tour cannot be read: ..." when the manifest or a level rejects
       after the open succeeded;
     - for a tour of an older format (`TourManifestOlderFormatError`),
-      `olderFormatRefusal(err, false)` (`open-errors.ts`) with
+      `olderFormatRefusal(err, false, "creator")` (`open-errors.ts`, the way
+      on included) with
       `olderFormat: { fileKey, error }` - the file's key (its session's
       `archive.url`, the draft's key) so the page can delete the draft it
       kept for it and say so.

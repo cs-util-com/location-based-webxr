@@ -6,8 +6,9 @@ The behaviour of the creator page's "You already have a tour?" box on a
 phone (tour editor plan 2026-10-17-1816, W1; the question is plan
 2026-10-15-0348's round 2): open a tour from this device or from its link,
 through the page's one open path, then ask "Play it, or continue setting it
-up?". The computer half of the box (a link to `edit.html` and one line) is
-plain markup in `index.html` and has no behaviour here.
+up?". The computer half of the box (a link to `edit.html` and one line),
+and the phone half's plain link to the editor under its actions, are
+plain markup in `index.html` and have no behaviour here.
 
 ## Public API
 

@@ -43,7 +43,9 @@
  * colours (`tagSofteningAtBoot`), `ring=off` without the neighbour ring
  * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
  * at that distance (see {@link hazeRimAtBoot}). `farland=on` draws the land
- * around the city out to 20 km ({@link farLandAtBoot}), `farhaze=<metres>`
+ * around the city out to 20 km ({@link farLandAtBoot}), `weather=live`
+ * puts the hour's weather from Open-Meteo on the city's sky
+ * ({@link liveWeatherAtBoot}), `farhaze=<metres>`
  * moves the start of its haze ({@link farHazeAtBoot}). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
@@ -78,7 +80,8 @@
  * drives the camera out to the whole Earth and back, hands off (see
  * {@link zoomRunSecondsAtBoot}).
  * `cloudshadow=<1 to 3>` lets the city's clouds cast shadows (see
- * {@link cloudShadowAtBoot}).
+ * {@link cloudShadowAtBoot}). `clouds=live` gives the globe today's clouds
+ * from a satellite picture (see {@link liveCloudsAtBoot}).
  * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
@@ -92,8 +95,14 @@
  * @see url-state.ts.md
  */
 
-import { TERRAIN_EXTENT_M, type LatLng } from "osm-h3";
+import {
+  distanceMetres,
+  siteById,
+  TERRAIN_EXTENT_M,
+  type LatLng,
+} from "osm-h3";
 import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
+import { DEFAULT_START, placeById } from "./picker-places.js";
 import { normalisedYawDeg } from "./camera-angles.js";
 import {
   DEFAULT_GROUND_MODE,
@@ -139,6 +148,11 @@ const POSITION_DECIMALS = 5;
  * string without either normalising the other away.
  */
 const OWNED_KEYS = ["lat", "lng", "site"] as const;
+
+/** Whether the query names a place at all, usable or not. */
+function namesPlace(params: URLSearchParams): boolean {
+  return OWNED_KEYS.some((key) => params.has(key));
+}
 
 /** Where the camera is looking, and from how far away. */
 export interface CameraInUrl {
@@ -390,15 +404,47 @@ export function writeCamera(url: PlaceUrl, camera: CameraInUrl): void {
   url.replace(next);
 }
 
+/** Names the other key when exactly one coordinate of the pair is finite. */
+function warnHalfPair(
+  lat: number | undefined,
+  lng: number | undefined,
+  warn: (message: string) => void,
+): void {
+  if ((lat === undefined) === (lng === undefined)) return;
+  const key = lat === undefined ? "lat" : "lng";
+  warn(`Incomplete start position, missing or invalid ${key}`);
+}
+
+/** A valid coordinate pair takes precedence over a picker or corpus site. */
+function parsePlace(
+  params: URLSearchParams,
+  warn?: (message: string) => void,
+): LatLng | undefined {
+  const lat = numberIn(params, "lat");
+  const lng = numberIn(params, "lng");
+  if (warn) warnHalfPair(lat, lng, warn);
+  if (
+    lat !== undefined &&
+    lng !== undefined &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  ) {
+    return { lat, lng };
+  }
+
+  // Corpus sites remain reachable even when absent from the picker.
+  const id = params.get("site")?.trim();
+  if (!id) return undefined;
+  return (placeById(id) ?? siteById(id))?.position;
+}
+
 /**
  * The camera target in a query string, or `undefined` when it is absent or
  * unusable.
  *
- * THE READ SIDE LIVES HERE, next to its writer, rather than in
- * `start-position.ts`. That module answers one question — where does the demo
- * open — and a viewpoint is not a position: folding this into
- * `parseStartPosition` would put two different facts behind one return value.
- * The round trip is what the test pins.
+ * Without the globe, a target beyond the ground of the place the page loads
+ * would show empty space, so it is dropped (see `outsideCity`). When a named
+ * place is unusable the target supplies the start position.
  *
  * **`Number('')` IS `0`, NOT `NaN`**, so emptiness is checked before finiteness
  * — the same trap `start-position.ts` documents, where `?lat=&lng=` opened the
@@ -407,19 +453,70 @@ export function writeCamera(url: PlaceUrl, camera: CameraInUrl): void {
  */
 export function parseCameraTarget(search: string): CameraInUrl | undefined {
   const params = new URLSearchParams(search);
+  const camera = readCamera(params, search);
+  return camera && !outsideCity(params, search) ? camera : undefined;
+}
+
+/**
+ * Where the page loads the city for a query: the usable place it names; else,
+ * when it names a place that is not usable, the target of a usable camera;
+ * else `DEFAULT_START`. Only a link that names a place falls back to its
+ * camera target: the app writes camera keys into a bare address before any
+ * place key, so a reload of that address would otherwise move the user to
+ * wherever the view was. `warn` hears of a half coordinate pair.
+ *
+ * The start reader and the camera's ground limit both use this, so the limit
+ * always measures from the city that actually loads.
+ */
+export function startPlace(
+  params: URLSearchParams,
+  search: string,
+  warn?: (message: string) => void,
+): LatLng {
+  const place = parsePlace(params, warn);
+  if (place !== undefined) return place;
+  if (!namesPlace(params)) return DEFAULT_START;
+  return readCamera(params, search)?.target ?? DEFAULT_START;
+}
+
+/**
+ * Whether the link's target lies beyond the outer ground of the city the page
+ * loads ({@link startPlace}), so the camera would look at empty space. A
+ * target that supplies the start is the start, and always within.
+ *
+ * It reads the target alone, whatever `cdist` says: a target refused for its
+ * distance is still a distant one, and its angles go with it.
+ */
+function outsideCity(params: URLSearchParams, search: string): boolean {
+  if (worldAtBoot(search) !== undefined) return false;
+  const target = readTarget(params);
+  if (!target) return false;
+  const place = startPlace(params, search);
+  return distanceMetres(place, target) > OUTER_RING.extentM;
+}
+
+/** `clat` and `clng` as a finite, in-range point, or `undefined`. */
+function readTarget(params: URLSearchParams): LatLng | undefined {
   const lat = numberIn(params, "clat");
   const lng = numberIn(params, "clng");
-  const distanceM = numberIn(params, "cdist");
-  if (lat === undefined || lng === undefined || distanceM === undefined) {
-    return undefined;
-  }
+  if (lat === undefined || lng === undefined) return undefined;
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  return { lat, lng };
+}
+
+function readCamera(
+  params: URLSearchParams,
+  search: string,
+): CameraInUrl | undefined {
+  const target = readTarget(params);
+  const distanceM = numberIn(params, "cdist");
+  if (target === undefined || distanceM === undefined) return undefined;
   // A camera at or behind its own target has no viewing direction to restore,
   // and one beyond the far plane restores a view of NOTHING — see
   // `MIN_DISTANCE_M`/`MAX_DISTANCE_M` for why nothing downstream catches either.
   if (distanceM < MIN_DISTANCE_M || distanceM > maxDistanceM(search))
     return undefined;
-  return { target: { lat, lng }, distanceM };
+  return { target, distanceM };
 }
 
 /** One finite parameter, or `undefined` if absent, blank or unusable. */
@@ -588,6 +685,16 @@ export function farLandAtBoot(search: string): boolean {
 }
 
 /**
+ * Whether the city's sky takes the live weather (`live-weather.ts`). OFF
+ * unless the query says exactly `weather=live`: the switch is what lets the
+ * page ask a weather service, so nothing else may turn it on. A read-only
+ * boot key (see the header).
+ */
+export function liveWeatherAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("weather") === "live";
+}
+
+/**
  * Where the haze over that land begins (`farhaze`), metres, or undefined for
  * the shipped distance. From the ground's own end to short of the land's;
  * anything else is ignored. The view keeps the start short of the land's end
@@ -730,9 +837,13 @@ const CAMERA_PITCH_RANGE_DEG = [5, 89] as const;
  * {@link CAMERA_PITCH_RANGE_DEG} is ignored, never clamped, because a
  * camera level with the ground or straight above it is a mistyped link, not
  * a view to measure. Each key works alone: the other angle keeps the view's.
+ * A link whose target lies outside the city the page loads (`outsideCity`)
+ * drops both, since they would turn the default view toward nothing.
  */
 export function parseCameraAngles(search: string): CameraAnglesAtBoot {
   const params = new URLSearchParams(search);
+  // Standalone angles still work. Only a distant target loses its angles.
+  if (outsideCity(params, search)) return {};
   const angles: CameraAnglesAtBoot = {};
   const yawDeg = numberIn(params, "cyaw");
   if (yawDeg !== undefined) angles.yawDeg = normalisedYawDeg(yawDeg);
@@ -795,6 +906,16 @@ export function worldAtBoot(search: string): WorldMode | undefined {
 export function cloudShadowAtBoot(search: string): CloudShadowLook | undefined {
   const value = new URLSearchParams(search).get("cloudshadow");
   return value === "1" ? 1 : value === "2" ? 2 : value === "3" ? 3 : undefined;
+}
+
+/**
+ * `clouds=live`: the globe's clouds from today's satellite picture (fetched
+ * once from a public service) instead of the fixed map. Only the exact
+ * value `live` does; without it no request is made. Read once by `main.ts`,
+ * never written.
+ */
+export function liveCloudsAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("clouds") === "live";
 }
 
 /** The lengths of the run out to the whole Earth, in seconds. */

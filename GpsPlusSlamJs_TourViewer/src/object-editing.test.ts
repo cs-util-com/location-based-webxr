@@ -143,3 +143,98 @@ describe("wireObjectEditing delete", () => {
     expect(offers.map((o) => o.target)).toEqual(["delete the long text"]);
   });
 });
+
+/**
+ * Why this test matters: an item not shown in AR is reported in the
+ * list's note at a moment the creator did not choose. Said at once, it
+ * would take the Undo held beside a delete's outcome away; it waits until
+ * that hold ends.
+ */
+describe("wireObjectEditing report", () => {
+  /** One long text on the page, the list's renders, and the holds armed. */
+  function reportHarness() {
+    const ctx = createTourViewerSession();
+    const text: TourObject = {
+      id: "door",
+      kind: "longText",
+      view: "lectern",
+      title: "The door",
+      body: "Painted red in spring.",
+      createdAtIso: "2026-10-19T00:00:00.000Z",
+      geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
+    };
+    ctx.tourDocument.open(tourOf([text]));
+    let handlers: ObjectListHandlers | null = null;
+    const models: { note: string; undo: boolean }[] = [];
+    const holds: { fn: () => void; cancelled: boolean }[] = [];
+    const editing = wireObjectEditing({
+      ctx,
+      arStore: createTourViewerStore(),
+      view: {
+        bind: (h) => {
+          handlers = h;
+        },
+        render: (model) => {
+          models.push({ note: model.note, undo: model.undo });
+        },
+      },
+      getArWorldGroup: () => null,
+      sessionLive: () => false,
+      placementAllowed: () => false,
+      settleInputs: () => ({}) as never,
+      codes: () => [],
+      schedule: (fn) => {
+        const hold = { fn, cancelled: false };
+        holds.push(hold);
+        return () => {
+          hold.cancelled = true;
+        };
+      },
+      syncPreviews: () => undefined,
+      renderAuthorReadout: () => undefined,
+    });
+    return {
+      editing,
+      models,
+      handlers: (): ObjectListHandlers => handlers!,
+      /** The one hold not cancelled; ends it. */
+      fireLive: (): void => {
+        const live = holds.filter((h) => !h.cancelled);
+        expect(live).toHaveLength(1);
+        live[0]!.fn();
+      },
+    };
+  }
+
+  it("keeps a held Undo, and says the report once the hold ends", async () => {
+    const h = reportHarness();
+    h.handlers().remove("door");
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    const deleted = h.models.at(-1)!;
+    expect(deleted.note).toMatch(/^Deleted the long text/);
+    expect(deleted.undo).toBe(true);
+    h.editing.report(() => '"Gate" is not shown in AR: it could not be drawn.');
+    expect(h.models.at(-1)).toEqual(deleted);
+    h.fireLive();
+    expect(h.models.at(-1)).toEqual({
+      note: '"Gate" is not shown in AR: it could not be drawn.',
+      undo: false,
+    });
+  });
+
+  // Why this test matters: a report waits through later outcomes too (an
+  // Undo said within the hold); worded when it arrived, it would name an
+  // item the Undo took away.
+  it("words a waiting report when it is said, and says nothing once nothing is missing", async () => {
+    const h = reportHarness();
+    h.handlers().remove("door");
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    let now = '"Gate" is not shown in AR: it could not be drawn.';
+    h.editing.report(() => now);
+    h.editing.announce("Undid placing the pin.");
+    now = "";
+    h.fireLive();
+    expect(h.models.at(-1)!.note).toBe("Undid placing the pin.");
+    expect(h.models.some((m) => m.note.includes("Gate"))).toBe(false);
+  });
+});

@@ -187,10 +187,12 @@
           <b>In short:</b> no accounts, no advertising, and the apps set no
           cookies. The camera, your location and the motion sensors are used on
           your device; the apps do not send the camera image or the sensor
-          readings anywhere, and your location leaves your device in two ways
-          only, both described below: the map apps ask map services for map
-          images and map data of the area you are in, and the anchor starter
-          writes a placed marker's position into its link. What does leave your
+          readings anywhere, and your location leaves your device in three ways
+          only, all described below: the map apps ask map services for map
+          images and map data of the area you are in, the anchor starter writes
+          a placed marker's position into its link, and the map demo, only when
+          its link turns the live weather on, sends the scene's position,
+          rounded to about 11 km, to a weather service. What does leave your
           device: ordinary web requests, to this website and to the services
           named below, and, in the Recorder, the Tour Viewer and the map demo,
           error reports.
@@ -449,6 +451,15 @@
             the area or file requested.
           </li>
           <li>
+            Only with <code>weather=live</code> in the demo's address, it asks
+            the Open-Meteo weather forecast (api.open-meteo.com) for the scene's
+            position, for a fixed window from two days back to the end of
+            tomorrow; the scene's time is not sent. Open-Meteo receives your IP
+            address and the position rounded to 0.1 degree (about 11 km), once
+            per rounded position while the page is open. Without
+            <code>weather=live</code> it is not asked.
+          </li>
+          <li>
             It asks for map data from osm-tiles.csutil.workers.dev first, a file
             store we run on Cloudflare. It receives your IP address and the map
             area requested (an H3 cell, a hexagon of about 5 km²): the one you
@@ -461,6 +472,14 @@
             say which areas it fetched and when, not who asked; the log is
             deleted after at most 7 days. With <code>tiles=off</code> in the
             demo's address the store is not asked.
+          </li>
+          <li>
+            With <code>clouds=live</code> in the demo's address, its globe
+            loads today's satellite cloud picture of the whole Earth from
+            NOAA's nowCOAST service (nowcoast.noaa.gov, reached through Amazon
+            CloudFront). It receives your IP address and the browser details
+            every web request carries, but not your position: the picture is
+            the same for everyone. Without that key it is not asked.
           </li>
           <li>
             It keeps downloaded map data and terrain heights in your browser so

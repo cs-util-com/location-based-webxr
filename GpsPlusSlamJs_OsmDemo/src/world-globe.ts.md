@@ -12,8 +12,11 @@ the globe is wanted.
 
 - `createWorldGlobe(options): WorldGlobe`: `parts` of the demo's view
   (`WorldParts`), the place (`anchor`), the demo's instant (`sunMs`, so both
-  suns agree), whether the pointer is coarse (the globe's quality) and the
-  ground's base colour (`groundBase`).
+  suns agree), whether the pointer is coarse (the globe's quality), the
+  ground's base colour (`groundBase`) and today's satellite clouds
+  (`liveClouds`, `clouds=live`: the globe fetches the picture once per page;
+  its credit joins `credits` with the switch; with `savesData`, the
+  browser's data saver, at half size).
 - `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
   there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.
@@ -31,10 +34,14 @@ the globe is wanted.
   and moved in place, so a change compiles no shader. It closes when the near
   ground is hidden, missing or beyond 100 km.
 - **The wall** hangs 120 m from the ground's edge and covers the steps
-  between both grounds. The ground reads its outer heights at zoom 12 with
-  the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), which makes those steps smaller
-  in steep country. It has the ground's base colour and is lit as flat ground,
-  so it does not stand out as a line.
+  between both grounds that are left. The ground reads its outer heights at
+  zoom 12 with the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
+  brings its rim to the globe's heights at zoom 14
+  ([`worker/rim-blend.ts`](./worker/rim-blend.ts.md)), allowing for the
+  Earth's curve under the flat scene, so the wall is a fallback: for a ground
+  that ends at 2.4 km, for a failed read of the globe's heights, and for where
+  the globe's mesh is coarser than its heights. It has the ground's base
+  colour and is lit as flat ground, so it does not stand out as a line.
 - **The clouds** must not cover the city: the ground and every shadow-casting
   mesh stand in the clouds' depth as copies that share their geometry.
   Instanced trees cannot, so below 2000 m the near scene is

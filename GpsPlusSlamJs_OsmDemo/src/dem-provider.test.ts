@@ -16,6 +16,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { mapterhornRelief } from "gps-plus-slam-globe/editor";
 
 import {
   MemoryBlobStore,
@@ -27,6 +28,7 @@ import {
 import {
   DEM_ATTRIBUTION_ENTRIES,
   DEM_SOURCE_ID,
+  DEM_URL_TEMPLATES,
   FAST_DEM_SOURCE_ID,
   PREFERRED_DEM_SOURCE_ID,
   FALLBACK_DEM_TIMEOUT_MS,
@@ -34,7 +36,9 @@ import {
   PUBLISH_DEADLINE_MS,
   FAR_LAND_DEM_ZOOM,
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
+  RIM_DEM_ZOOM,
   createDemProvider,
+  createRimDemProvider,
   createOuterDemProvider,
 } from "./dem-provider.js";
 import { TERRAIN_WAIT_TIMEOUT_MS } from "./worker/terrain-gate.js";
@@ -426,6 +430,7 @@ describe("createOuterDemProvider", () => {
     ["11 by default", undefined, "/11/"],
     ["12 beside the globe", OUTER_DEM_ZOOM_BESIDE_GLOBE, "/12/"],
     ["9 for the far land", FAR_LAND_DEM_ZOOM, "/9/"],
+    ["14 at the rim beside the globe", RIM_DEM_ZOOM, "/14/"],
   ] as const)("reads zoom %s", async (_name, zoom, part) => {
     const { fetchImpl, urls } = fakeNetwork();
     const provider = createOuterDemProvider({
@@ -437,5 +442,45 @@ describe("createOuterDemProvider", () => {
     await provider.elevationAt([COLOGNE]);
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.every((url) => url.includes(part))).toBe(true);
+  });
+});
+
+describe("createRimDemProvider", () => {
+  // WHY: the globe's heights at the rim are a download of their own. Without
+  // the globe there is no rim to meet, so nothing may be read and the ground
+  // must stay exactly as it was.
+  it("gives no provider without the globe", () => {
+    const provider = createRimDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      besideGlobe: false,
+    });
+    expect(provider).toBeUndefined();
+  });
+
+  it("reads the globe's finest zoom beside the globe", async () => {
+    const { fetchImpl, urls } = fakeNetwork();
+    const provider = createRimDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      fetchImpl,
+      besideGlobe: true,
+    });
+    await provider?.elevationAt([COLOGNE]);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.every((url) => url.includes(`/${RIM_DEM_ZOOM}/`))).toBe(true);
+  });
+});
+
+describe("RIM_DEM_ZOOM", () => {
+  // WHY: the rim of the ground is brought to the globe's heights. Read at
+  // another zoom than the globe's finest, it would meet another surface and
+  // the step would stay.
+  it("is the finest zoom of the globe's relief", () => {
+    const relief = mapterhornRelief({
+      url: DEM_URL_TEMPLATES.preferred,
+      attribution: "test",
+    });
+    expect(RIM_DEM_ZOOM).toBe(relief.maxZoom);
   });
 });

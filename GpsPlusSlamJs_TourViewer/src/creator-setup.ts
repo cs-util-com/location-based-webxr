@@ -57,6 +57,7 @@ import { wireCreatorCodes, type CreatorCodes } from "./creator-codes.js";
 import { wireCreatorDraft } from "./creator-draft.js";
 import { tourFileKeyOfFile } from "./tour-session.js";
 import {
+  notShownNote,
   wireCreatorPreviews,
   type CreatorPreviewDrawings,
 } from "./creator-previews.js";
@@ -427,6 +428,14 @@ export function wireCreatorSetup(deps: {
     creator,
     objects: () => editing.objects(),
     selected: () => selectedInAr(),
+    // Said in the list's note, held as an action's outcome: an item
+    // missing from the AR scene with no word sends the creator looking
+    // for it. Called after a render settles, never during this wiring;
+    // a report, so it never takes a held Undo away (it waits), worded
+    // from the items missing when it is said.
+    notShown: () => {
+      editing.report(() => notShownNote(previews.notShownNow()));
+    },
     ...(deps.previewDrawings === undefined
       ? {}
       : { drawings: deps.previewDrawings }),

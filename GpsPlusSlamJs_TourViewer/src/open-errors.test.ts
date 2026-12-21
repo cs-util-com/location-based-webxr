@@ -13,6 +13,7 @@ import {
   isDriveUrl,
   OPEN_FILE_ADVICE_LABEL,
   offersFileOpen,
+  OLDER_FORMAT_NEXT_STEP,
   olderFormatRefusal,
 } from "./open-errors.js";
 
@@ -198,19 +199,41 @@ describe("describeOpenError - a refused Drive file for a visitor (U1 milestone r
  * converted, so the refusal is the whole answer a creator gets: which
  * format, that the tour has to be made again, and - only when this device
  * held a draft for it, which the refusal deleted - that its unsaved
- * changes are gone too.
+ * changes are gone too. A creator whose printed code points at such a file
+ * also needs the way on (a new tour at the same link, the code measured
+ * again); a visitor cannot act on that, so their refusal carries none of it.
  */
 describe("olderFormatRefusal", () => {
-  it("names the format and says the tour has to be made again", () => {
-    expect(olderFormatRefusal(new TourManifestOlderFormatError(3), false)).toBe(
-      "This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again.",
+  it("names the format, says the tour has to be made again, and gives the creator the way on", () => {
+    expect(
+      olderFormatRefusal(new TourManifestOlderFormatError(3), false, "creator"),
+    ).toBe(
+      `This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again. ${OLDER_FORMAT_NEXT_STEP}`,
     );
   });
 
   it("adds that its unsaved changes cannot be restored when its draft was deleted", () => {
-    expect(olderFormatRefusal(new TourManifestOlderFormatError(2), true)).toBe(
-      "This tour is in an older format (version 2) that this version of the app no longer opens; it has to be made again, and its unsaved changes cannot be restored.",
+    expect(
+      olderFormatRefusal(new TourManifestOlderFormatError(2), true, "creator"),
+    ).toBe(
+      `This tour is in an older format (version 2) that this version of the app no longer opens; it has to be made again, and its unsaved changes cannot be restored. ${OLDER_FORMAT_NEXT_STEP}`,
     );
+  });
+
+  it("gives a visitor no creator's instructions", () => {
+    expect(
+      olderFormatRefusal(new TourManifestOlderFormatError(3), false, "visitor"),
+    ).toBe(
+      "This tour is in an older format (version 3) that this version of the app no longer opens; it has to be made again.",
+    );
+  });
+
+  it("names the replace at the same link, the start page's new-tour answer and the measure again", () => {
+    expect(OLDER_FORMAT_NEXT_STEP).toContain("same link");
+    expect(OLDER_FORMAT_NEXT_STEP).toContain(
+      '"New tour - I want to share it now"',
+    );
+    expect(OLDER_FORMAT_NEXT_STEP).toContain("measure the code again in AR");
   });
 });
 

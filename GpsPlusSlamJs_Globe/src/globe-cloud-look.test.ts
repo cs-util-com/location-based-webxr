@@ -35,8 +35,10 @@ const unit = fc.double({ min: 0, max: 1, noNaN: true });
 
 describe("the starting look", () => {
   // Why: no page names the look, so these are the values every page draws
-  // with; the numbers are the ones chosen in the lab's comparison (see the
-  // sidecar for why each).
+  // with: the shading strong enough to give the clouds a sunny side, read
+  // along the ground at a cloud edge's scale, the haze cut just over the
+  // map's grey floor on the sea, and the sea a little bluer (the sidecar
+  // says what each does to the picture).
   it("starts the surface at the shading toward the sun, the haze cut and the bluer sea", () => {
     const u = uniforms();
     expect({

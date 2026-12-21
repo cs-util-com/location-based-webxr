@@ -162,6 +162,7 @@ import {
   type CloudShadowLook,
 } from "./atmosphere-rig.js";
 import type { PlacedCity } from "./held-city.js";
+import type { WeatherLook } from "./weather-look.js";
 
 // Re-exported so the many call sites that import these from the view keep working.
 // The table owns them because it owns what they describe: `BuildingStats` is
@@ -1457,6 +1458,16 @@ export class BuildingView {
   }
 
   /**
+   * The live weather on the city's sky (`live-weather.ts`), null for
+   * today's sky; the rig says what it changes (`AtmosphereRig.setWeather`).
+   * Draws one frame, as the view draws on demand.
+   */
+  setWeather(look: WeatherLook | null): void {
+    this.atmosphere.setWeather(look);
+    this.requestFrame();
+  }
+
+  /**
    * The "land-use colours" layer switch (owner Q6). A uniform write, so it
    * needs no rebuild; hidden anyway under the height ramp.
    */
@@ -1808,8 +1819,7 @@ export class BuildingView {
     const recorder = this.perfRecorder;
     const gpuWaitMs = recorder === undefined ? 0 : this.waitForGpu();
     const startedAt = performance.now();
-    const allTables =
-      light.haze.visibilityKm !== this.atmosphere.hazeVisibilityKm;
+    const allTables = this.atmosphere.rebuildsAirFor(light.haze.visibilityKm);
     const direction = this.atmosphere.setLight(light, angles);
     recorder?.sunStep({
       atMs: startedAt,

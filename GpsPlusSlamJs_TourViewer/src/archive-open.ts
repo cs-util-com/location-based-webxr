@@ -672,13 +672,17 @@ export function wireArchiveOpen(deps: {
        *  creator's draft for it has nothing left to be restored into, so
        *  it is deleted, and the refusal says so once it is gone. */
       const refuseOlderFormat = (err: TourManifestOlderFormatError): void => {
-        dom.errorBox.textContent = olderFormatRefusal(err, false);
+        dom.errorBox.textContent = olderFormatRefusal(err, false, deps.mode);
         if (deps.mode !== "creator") return;
         void calls
           .forgetRefusedDraft(tourKeyOf(source, opened))
           .then((deleted) => {
             if (deleted && ctx.session === opened) {
-              dom.errorBox.textContent = olderFormatRefusal(err, true);
+              dom.errorBox.textContent = olderFormatRefusal(
+                err,
+                true,
+                deps.mode,
+              );
             }
           });
       };
