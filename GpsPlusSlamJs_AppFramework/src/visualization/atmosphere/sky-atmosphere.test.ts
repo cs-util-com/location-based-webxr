@@ -519,6 +519,22 @@ describe('SkyAtmosphere', () => {
     expect(device.bakes).toBe(2);
   });
 
+  // Why this test matters: a caller that compiled the scene ahead (the
+  // demo's globe switch swaps the table draws for compiles) left the
+  // tables empty. It must be able to ask this one sky to draw them again,
+  // as after a restore, without a request every sky on the canvas hears.
+  it('redraws its tables on request, as after a restore', () => {
+    const { device, atmosphere } = setup();
+    atmosphere.setSun(UP);
+    atmosphere.redrawTables();
+    expect(device.renders.slice(3)).toEqual([
+      'transmittance',
+      'multiScattering',
+      'skyView',
+    ]);
+    expect(device.bakes).toBe(2);
+  });
+
   // The sky is a mesh drawn first, never culled, writing no depth, so every
   // opaque object draws over it whatever the far plane.
   it('adds a sky mesh that is drawn first and never culled', () => {

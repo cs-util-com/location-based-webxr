@@ -256,6 +256,11 @@ export interface GlobeAtmosphere {
    * drawn on first use; null where the pass is unsupported.
    */
   transmittance(): THREE.Texture | null;
+  /**
+   * Draws the two tables again at the next use, as after a context
+   * restore: for a caller whose compile-only frames took their draw.
+   */
+  redrawTables(): void;
   dispose(): void;
 }
 
@@ -437,6 +442,9 @@ export function createGlobeAtmosphere(
       if (!device.supported) return null;
       buildTables();
       return device.transmittance;
+    },
+    redrawTables() {
+      built = false;
     },
     dispose() {
       stopListening();

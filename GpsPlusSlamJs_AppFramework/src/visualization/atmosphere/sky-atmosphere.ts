@@ -530,10 +530,19 @@ export class SkyAtmosphere {
     this.bakeScene.add(bakeMesh);
 
     this.unsubscribeRestore = device.onContextRestored(() => {
-      // The tables are gone, and so is any staged pass's read.
-      this.abandonPass();
-      this.rebuild(true);
+      this.redrawTables();
     });
+  }
+
+  /**
+   * Draws the tables again (and re-measures and re-bakes), as after a
+   * context restore: for a caller whose compile-only frames took their
+   * draw. Staged, it records the pass for `stepRebuild()`.
+   */
+  redrawTables(): void {
+    // The tables are gone, and so is any staged pass's read.
+    this.abandonPass();
+    this.rebuild(true);
   }
 
   private skyMaterial(

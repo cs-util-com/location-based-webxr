@@ -48,6 +48,10 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   (the horizon and the exposure), `'bake'` (into one reused target), or
   `'idle'`. Immediate mode is unchanged and its `stepRebuild()` is always
   `'idle'` (OsmDemo never calls it).
+- `redrawTables()`: the tables drawn again, re-measured and re-baked, as
+  after a context restore (staged: the pass recorded for `stepRebuild()`),
+  for a caller whose compile-only frames took their draw (the demo's globe
+  switch asks its globe's ground sky only, never the city's sky).
 - `configure({ sunDirection?, visibilityKm?, cloudCover?, cloudMode?, cloudSlabSteps?, sunThroughClouds?, skyBalance? })` - all at once,
   ONE rebuild or re-bake (a preset change); validates everything before
   changing anything. `setSun`, `setVisibilityKm`, `setClouds` and
@@ -241,7 +245,7 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
 - The visible sky clamps its LUT lookup just above the horizon
   (`atmHorizonClampedDir`, the same clamp the haze uses); the environment
   bake does not, so the ground's bounce stays in the IBL.
-- Context restore rebuilds everything.
+- Context restore rebuilds everything; so does `redrawTables()`.
 - `scene.background` is not touched; the sky mesh (render order −1e6,
   depthWrite false, never culled) replaces it.
 
@@ -262,7 +266,7 @@ work, exposure-free bake, the bake gain against both half-float ends (CPU
 sky at −6° to −3°, single-scattering glow next to a 2° to 90° sun), a failed
 readback exposed from the CPU estimate (−1°, −3°, −6°, held below),
 auto-exposure response, sun light, horizon colour,
-context restore, sky mesh flags, disposal; the observer's setter (sky view
+context restore and the redraw request, sky mesh flags, disposal; the observer's setter (sky view
 only, the rescale, free when unchanged, refusals); the staged rebuild (one
 stage per step, the same exposure as immediate, the reused target, a change
 in flight, the medium, a device without the optional calls, a failed read,

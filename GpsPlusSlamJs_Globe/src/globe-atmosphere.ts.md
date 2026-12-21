@@ -51,6 +51,9 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
   - `transmittance()`: the sun's transmittance table, drawn on first use
     (with the multi-scattering table), for the spherical cloud volume's sun;
     null where the pass is unsupported.
+  - `redrawTables()`: the two tables are drawn again at the next use, as
+    after a context restore, for a caller whose compile-only frames took
+    their draw (the demo's globe switch, through `GlobeViewAir`).
   - `dispose()`.
 - Invariants & assumptions:
   - The frame: ECEF metres are scaled per axis so the WGS84 ellipsoid IS
@@ -141,8 +144,8 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
 - Tests: `globe-atmosphere.test.ts` (under Node with a recording fake
   renderer: the look's validation and its recompile on a new step count
   only, the shares' and depth weight's ranges, the depth used only when
-  fresh, the radiance per unit of the tables' sun, the tables drawn once,
-  nothing drawn without float targets or at zero shares) and
+  fresh, the radiance per unit of the tables' sun, the tables drawn once
+  and again after a redraw request, nothing drawn without float targets or at zero shares) and
   `globe-atmosphere-frame.test.ts` (the frame and the look's ranges). In
   the browser, the lab's `globe-atmosphere.smoke.spec.mjs`: the lit limb
   brighter inside and just outside, the night limb unchanged, the day side

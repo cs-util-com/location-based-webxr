@@ -10,7 +10,6 @@
 import * as THREE from "three";
 import type { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
-import { redrawAtmosphereTables } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-luts";
 import {
   createGlobeImagery,
   createGlobeView,
@@ -658,7 +657,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         );
       },
       redrawTables() {
-        redrawAtmosphereTables(renderer.domElement);
+        mountedAir.redrawTables();
       },
       farthestM() {
         const { clientWidth, clientHeight } = container;

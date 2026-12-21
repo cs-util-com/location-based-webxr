@@ -157,6 +157,24 @@ describe("createGlobeAtmosphere", () => {
     expect(compiles()).toBe(2);
   });
 
+  // Why this test matters: the two tables are drawn once, into render
+  // targets. Frames that only compiled (the demo's globe switch) took that
+  // draw, so a caller must be able to ask for it again; without this the
+  // space pass reads empty tables and the limb stays black.
+  it("draws its tables again at the next frame after a redraw request", () => {
+    const { renderer, draws } = fakeRenderer(true);
+    const pass = createGlobeAtmosphere(renderer, RADII);
+    const camera = new THREE.PerspectiveCamera();
+    pass.render(camera, frame());
+    expect(draws()).toBe(3);
+    pass.redrawTables();
+    expect(draws()).toBe(3);
+    pass.render(camera, frame());
+    expect(draws()).toBe(6);
+    pass.render(camera, frame());
+    expect(draws()).toBe(7);
+  });
+
   it("compiles nothing when the device cannot draw the pass", () => {
     const { renderer, compiles } = fakeRenderer(false);
     const pass = createGlobeAtmosphere(renderer, RADII);

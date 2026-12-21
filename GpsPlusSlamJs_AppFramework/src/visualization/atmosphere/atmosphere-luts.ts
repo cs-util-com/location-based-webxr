@@ -26,18 +26,6 @@ import {
   TRANSMITTANCE_LUT_SIZE,
 } from './atmosphere-lut-mapping.js';
 
-/**
- * The event on the renderer's canvas that asks every device's user to
- * redraw its tables as after a context restore, for a caller that left
- * them empty (a compile-only frame swaps the draws for compiles).
- */
-export const ATMOSPHERE_REDRAW_EVENT = 'atmosphere-redraw';
-
-/** Asks the users of the devices on `canvas` to redraw their tables. */
-export function redrawAtmosphereTables(canvas: EventTarget): void {
-  canvas.dispatchEvent(new Event(ATMOSPHERE_REDRAW_EVENT));
-}
-
 /** The three LUTs, in dependency order. */
 export type LutName = 'transmittance' | 'multiScattering' | 'skyView';
 
@@ -102,10 +90,7 @@ export interface AtmosphereDevice {
   beginSkyViewRead?(): SkyViewRead | null;
   /** One LUT texel, RGB, decoded to floats. For the parity check. */
   readTexel(lut: LutName, x: number, y: number): [number, number, number];
-  /**
-   * Subscribe to WebGL context restores and to redraw requests
-   * ({@link redrawAtmosphereTables}); returns the unsubscribe.
-   */
+  /** Subscribe to WebGL context restores; returns the unsubscribe. */
   onContextRestored(listener: () => void): () => void;
   dispose(): void;
 }
@@ -389,11 +374,7 @@ export class WebGlAtmosphereDevice implements AtmosphereDevice {
   onContextRestored(listener: () => void): () => void {
     const canvas = this.renderer.domElement;
     canvas.addEventListener('webglcontextrestored', listener);
-    canvas.addEventListener(ATMOSPHERE_REDRAW_EVENT, listener);
-    return () => {
-      canvas.removeEventListener('webglcontextrestored', listener);
-      canvas.removeEventListener(ATMOSPHERE_REDRAW_EVENT, listener);
-    };
+    return () => canvas.removeEventListener('webglcontextrestored', listener);
   }
 
   dispose(): void {
