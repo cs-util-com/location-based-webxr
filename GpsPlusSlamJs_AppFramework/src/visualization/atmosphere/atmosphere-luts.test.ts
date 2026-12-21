@@ -6,7 +6,7 @@
  * when told: the WebGL context restore, or the explicit redraw request.
  * A listener that hears one but not the other leaves a black sky.
  */
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
 import {

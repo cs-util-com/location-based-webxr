@@ -82,6 +82,7 @@ export function createCompileAhead(
     frame(draw) {
       // Both are the renderer's own properties (set in its constructor),
       // so the originals go back as they were.
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- put back unbound as found, called with `.call`
       const { render, compile } = renderer;
       renderer.render = (scene, camera) => {
         const before = programsOf(scene);

@@ -92,7 +92,7 @@ describe("createCompileAhead", () => {
   it("compiles what the frame draws, draws nothing, and gives the renderer back", () => {
     const { r, draws } = fakeRenderer();
     const { render, compile } = r;
-    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const ahead = createCompileAhead(r);
     const sky = sceneOf("sky");
     const clouds = sceneOf("clouds");
     ahead.frame(() => {
@@ -109,7 +109,7 @@ describe("createCompileAhead", () => {
   it("gives the renderer back when the frame throws", () => {
     const { r } = fakeRenderer();
     const { render, compile } = r;
-    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const ahead = createCompileAhead(r);
     expect(() =>
       ahead.frame(() => {
         throw new Error("context lost");
@@ -121,7 +121,7 @@ describe("createCompileAhead", () => {
 
   it("is done only once every program it saw is ready", () => {
     const { r } = fakeRenderer({ readyAfter: 2 });
-    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const ahead = createCompileAhead(r);
     const scene = sceneOf("a", "b");
     const frame = () =>
       ahead.frame(() => {
@@ -138,7 +138,7 @@ describe("createCompileAhead", () => {
   // its new program: the old one is never polled again.
   it("follows a material to the program it uses now", () => {
     const { r, programs } = fakeRenderer({ readyAfter: 1_000 });
-    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const ahead = createCompileAhead(r);
     const scene = sceneOf("a");
     ahead.frame(() => {
       (r as unknown as CompileAheadRenderer).render(scene, camera);
@@ -152,7 +152,7 @@ describe("createCompileAhead", () => {
 
   it("names a program that did not link, and nothing when all linked", () => {
     const { r } = fakeRenderer({ failing: "space air" });
-    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const ahead = createCompileAhead(r);
     ahead.frame(() => {
       (r as unknown as CompileAheadRenderer).render(sceneOf("ok"), camera);
     });
@@ -207,7 +207,7 @@ describe("createCompileAhead", () => {
 
   it("counts the programs it saw", () => {
     const { r } = fakeRenderer();
-    const ahead = createCompileAhead(r as unknown as CompileAheadRenderer);
+    const ahead = createCompileAhead(r);
     const scene = sceneOf("a", "b");
     ahead.frame(() => {
       (r as unknown as CompileAheadRenderer).render(scene, camera);

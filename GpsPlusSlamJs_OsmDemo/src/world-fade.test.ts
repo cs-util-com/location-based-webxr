@@ -8,7 +8,12 @@
  * texture kept for nothing is megabytes on a phone).
  */
 import { describe, expect, it, vi } from "vitest";
-import { FramebufferTexture, Mesh, ShaderMaterial, type Scene } from "three";
+import {
+  ShaderMaterial,
+  type FramebufferTexture,
+  type Mesh,
+  type Scene,
+} from "three";
 
 import { createWorldFade, WORLD_FADE } from "./world-fade.js";
 

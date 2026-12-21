@@ -13,7 +13,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  Material,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -98,7 +98,7 @@ function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
       for (const m of found) if (!programs.has(m)) make(m);
       return found;
     }),
-    render: vi.fn((scene: Scene) => {
+    render: vi.fn((scene: Scene, _camera?: unknown) => {
       for (const m of materialsOf(scene)) {
         if (m.name === "world-fade") {
           const { uniforms } = m as Material & {
@@ -743,14 +743,14 @@ describe("the switch to the globe and back", () => {
     await flush();
     t.world.ready = true;
     let atMs = 16;
-    for (; atMs < 1000; atMs += 16) {
+    let addedByFirstShown: number | undefined;
+    for (; atMs < 1000 && addedByFirstShown === undefined; atMs += 16) {
       const before = t.renderer.info.programs.length;
-      const shown = t.frame(atMs);
-      if (shown) {
-        expect(t.renderer.info.programs.length).toBe(before);
-        break;
+      if (t.frame(atMs)) {
+        addedByFirstShown = t.renderer.info.programs.length - before;
       }
     }
+    expect(addedByFirstShown).toBe(0);
     expect(t.container.dataset["world"]).toBe("globe");
     expect(t.gpu.stalls()).toBe(0);
     for (let more = 0; more < 10; more++) t.frame((atMs += 16));

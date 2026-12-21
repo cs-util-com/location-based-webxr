@@ -23,7 +23,6 @@ import { createGroundBase } from "./ground-base.js";
 import {
   createCompileAhead,
   type CompileAhead,
-  type CompileAheadRenderer,
 } from "./world-compile-ahead.js";
 import { createWorldFade } from "./world-fade.js";
 import {
@@ -276,9 +275,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         globe = create({ ...options.globe, parts, groundBase });
         fresh = true;
         firstShown = true;
-        compiling = createCompileAhead(
-          renderer as unknown as CompileAheadRenderer,
-        );
+        compiling = createCompileAhead(renderer);
         fetching = false;
         requestFrame();
       })
