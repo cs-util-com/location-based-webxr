@@ -54,6 +54,7 @@ import { planRouteWithIndex } from "../agent-route.js";
 import {
   createDemProvider,
   createOuterDemProvider,
+  createRimDemProvider,
   FAR_LAND_DEM_ZOOM,
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
 } from "../dem-provider.js";
@@ -600,6 +601,12 @@ async function handle<K extends WorkerCallKind>(
             ...(besideGlobe === true
               ? { zoom: OUTER_DEM_ZOOM_BESIDE_GLOBE }
               : {}),
+          }),
+          // Beside the globe the ground's rim is brought to its heights.
+          rimProvider: createRimDemProvider({
+            store,
+            decodePng,
+            besideGlobe: besideGlobe === true,
           }),
           held: heldTerrain,
           updatesInFlight: () => updatesInFlight,

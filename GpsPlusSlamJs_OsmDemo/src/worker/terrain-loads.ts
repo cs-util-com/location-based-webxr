@@ -25,6 +25,7 @@ import {
   withOuterPart,
   type OuterHeight,
 } from "./outer-heights.js";
+import { readRimHeights, RIM_BAND_M, withRim } from "./rim-blend.js";
 import type {
   TerrainLoadTimes,
   TerrainResult,
@@ -68,6 +69,11 @@ export interface TerrainLoadsOptions {
   >;
   /** The source of the ground beyond the near square. */
   readonly outerProvider: ElevationProvider;
+  /**
+   * The globe's own source, beside the globe only: the outer part's rim is
+   * brought to its heights (`rim-blend.ts`). Absent: no blend, no download.
+   */
+  readonly rimProvider?: ElevationProvider | undefined;
   readonly held: HeldTerrain;
   /** `update` handlers now running (`TerrainArrival.updatesInFlight`). */
   readonly updatesInFlight: () => number;
@@ -81,6 +87,8 @@ interface OuterRead {
   settled: boolean;
   /** The heights; `undefined` until they are there, and when one is missing. */
   heights: readonly OuterHeight[] | undefined;
+  /** The globe's heights at the rim, there with `heights` or never. */
+  rim: readonly number[] | undefined;
   /** Resolves with the answer, never rejects. */
   readonly done: Promise<void>;
   stop(): void;
@@ -103,24 +111,34 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
     const stop = (): void => stopper.abort();
     if (signal.aborted) stop();
     signal.addEventListener("abort", stop, { once: true });
+    const near = {
+      side: Math.round((request.extentM * 2) / request.spacingM) + 1,
+      extentM: request.extentM,
+      centreEnu: sampleCentreEnu,
+    };
+    const { rimProvider } = options;
     const read: OuterRead = {
       settled: false,
       heights: undefined,
+      rim: undefined,
       stop,
-      done: readOuterHeights(
-        options.outerProvider,
-        frame,
-        {
-          side: Math.round((request.extentM * 2) / request.spacingM) + 1,
-          extentM: request.extentM,
-          centreEnu: sampleCentreEnu,
-        },
-        ring,
-        stopper.signal,
-      )
+      // Both at once, and joined at once: one rebuild of the city, not two.
+      done: Promise.all([
+        readOuterHeights(
+          options.outerProvider,
+          frame,
+          near,
+          ring,
+          stopper.signal,
+        ),
+        rimProvider === undefined
+          ? undefined
+          : readRimHeights(rimProvider, frame, near, ring, stopper.signal),
+      ])
         .then(
-          (heights) => {
+          ([heights, rim]) => {
             read.heights = heights;
+            read.rim = rim;
           },
           () => undefined,
         )
@@ -132,10 +150,13 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
     return read;
   };
 
-  /** The near grid from the store as it is now, with `heights` if they fit. */
+  /**
+   * The near grid from the store as it is now, with the outer part of `read`
+   * if it fits, and that part's rim at the globe's heights if they are there.
+   */
   const sample = (
     request: TerrainRequest,
-    heights: readonly OuterHeight[] | undefined,
+    read: OuterRead | undefined,
   ): HeightfieldData => {
     const { frame, sampleCentreEnu } = windowOf(request);
     const { extentM, spacingM, geoidUndulationM } = request;
@@ -150,9 +171,12 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
         ? {}
         : { absoluteDatum: { undulationMetres: geoidUndulationM } }),
     });
-    return request.outer === undefined
-      ? near
-      : withOuterPart(near, request.outer, heights);
+    if (request.outer === undefined) return near;
+    return withRim(
+      withOuterPart(near, request.outer, read?.heights),
+      read?.rim,
+      RIM_BAND_M,
+    );
   };
 
   /**
@@ -218,7 +242,7 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
       const there = nowMs();
       // Also while better near heights are due. On a walk they are due at every
       // step, and without the outer ones the far ground would go and come back.
-      const field = sample(request, read?.heights);
+      const field = sample(request, read);
       const result = hold(request, field);
       options.loaded({
         waitMs: Math.max(0, there - start),
@@ -245,7 +269,7 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
       if (outer !== read || !sameGateCentre(centre, keyOf(request))) {
         throw new DOMException("Terrain upgrade superseded", "AbortError");
       }
-      const field = sample(request, read?.heights);
+      const field = sample(request, read);
       // Better near heights moved the stamp when they reached the store. The
       // outer part does it here, and only when the ground now reaches farther
       // or less far than the held one.
