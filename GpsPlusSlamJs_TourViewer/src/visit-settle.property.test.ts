@@ -251,7 +251,7 @@ describe("the settle's one turning rule, over every kind and view", () => {
         ([kind, view], at, rotation, alignYaw, t) => {
           const alignment = alignmentOf(alignYaw, t);
           const geo = placedThrough(
-            { position: at, rotation } as NuePose,
+            { position: at, rotation },
             [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
           ).geo;
           const spotPose: NuePose = { position: at, rotation: [0, 0, 0, 1] };
