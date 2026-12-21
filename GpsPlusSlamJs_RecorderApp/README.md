@@ -1384,7 +1384,7 @@ The implementation covers: WebXR detection → REPLAY_SETUP, session browser UI,
 
 ### Prerequisites
 
-- Node.js 26+ (the `engines` field of every package); pnpm 11 via `corepack enable`
+- Node.js 26+ (the `engines` field of every package); pnpm 11: Node.js 25 and later no longer ship Corepack, so run `npm i -g corepack && corepack enable`, or install pnpm 11 directly
 - Android device with Chrome 142+ (for File System Access API)
 - WebXR-capable browser
 

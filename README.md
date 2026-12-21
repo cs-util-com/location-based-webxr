@@ -53,7 +53,7 @@ A common assumption is that markerless WebXR will drift badly or make content "j
 
 - **Visual-inertial tracking is handled by the WebXR runtime (ARCore on Android), not by this library.** The device's own AR stack already fuses the camera with the IMU to produce local 6-DoF odometry, which stays usable through short stretches of sparse visual features. This framework **consumes** that odometry rather than re-implementing it.
 - **What this framework adds is GPS↔AR alignment.** `gps-plus-slam-js` continuously aligns the local AR odometry with GPS, refining the fit **live as the user moves** rather than re-snapping, so placed content does not teleport on every GPS update. Placement helpers (`createGpsAnchor`) can even defer corrections until an object is off-screen, so the user never watches content being repositioned; a large alignment change does not override that, because the whole AR view moves with it together, in one frame, rather than one object snapping under the user's gaze.
-- **Accuracy is sub-meter, not centimeter - and it improves with motion.** The estimate has no evidence until the user moves: standing still tells it about receiver noise, walking tells it about geometry. The fusion is what keeps locally-placed content sitting on its spot as the user walks around it. How *fast* it converges is deliberately not quoted as a single number here - the project's own corpus measurement (51 recordings) is less flattering than the rules of thumb that circulate.
+- **Global placement is as accurate as GPS; local placement can reach sub-meter consistency after some walking.** The estimate has no evidence until the user moves: standing still tells it about receiver noise, walking tells it about geometry. The fusion is what keeps locally-placed content sitting on its spot as the user walks around it. How *fast* it converges is deliberately not quoted as a single number here - the project's own corpus measurement (51 recordings) is less flattering than the rules of thumb that circulate.
 
 This makes the framework well-suited to large-scale outdoor AR - a walking trail with arrows pointing the way, treasure-hunt markers hidden around a field, or info labels pinned to statues and buildings - provided you treat global placement as GPS-accurate and local stability as motion-dependent rather than guaranteed. For the full rationale, caveats, and the VPS-free positioning model, see the [framework's "Why use GPS+SLAM?" section](GpsPlusSlamJs_AppFramework/README.md). The fastest way to evaluate it is to open an example URL on your phone, step outside, drop an object, and walk around it. If your use case needs accuracy from the very first frame rather than after some walking, anchor the content to a printed QR reference instead - see [Zero-Install Onboarding](#zero-install-onboarding).
 
@@ -84,7 +84,7 @@ Your app composes its own state, screen flow, and visuals on top of the framewor
 
 Focused demos of individual framework capabilities:
 
-- [`GpsPlusSlamJs_QrTrackingDemo`](GpsPlusSlamJs_QrTrackingDemo/) — QR tracking end to end: detect any printed QR, measure its physical size from the depth map, and glue a pose overlay to it. The desktop stand-in for the on-device QR verification gate.
+- [`GpsPlusSlamJs_QrTrackingDemo`](GpsPlusSlamJs_QrTrackingDemo/) - QR tracking end to end: detect any printed QR, measure its physical size from the depth map, and glue a pose overlay to it. The automated stand-in for the on-device check.
 - [`GpsPlusSlamJs_PhysicsDemo`](GpsPlusSlamJs_PhysicsDemo/) — Physics balls bounce off the reconstructed occupancy mesh of a real space, live in AR or against a replayed recording on the desktop.
 - [`GpsPlusSlamJs_WayfindingHudDemo`](GpsPlusSlamJs_WayfindingHudDemo/) — The wayfinding HUD: edge arrows for off-screen targets, on-screen rings, live distance labels, and an anti-flicker hysteresis deadband. Runs in AR on a phone or as a WASD walk simulator on the desktop.
 - [`GpsPlusSlamJs_OsmDemo`](GpsPlusSlamJs_OsmDemo/) — OSM affordance demo: scores OpenStreetMap data into a hex grid beside extruded 3D buildings. Desktop only.
@@ -102,12 +102,12 @@ The recorder app at a glance:
 
 The core alignment library ([`gps-plus-slam-js`](https://www.npmjs.com/package/gps-plus-slam-js)) is **closed-source** and distributed via npm under a proprietary license (EULA). It provides:
 
-- **Sub-meter positioning** - fuses high-frequency AR odometry with noisy GPS.
+- **GPS-accurate placement** - fuses high-frequency AR odometry with noisy GPS; local placement can reach sub-meter consistency after some walking.
 - **On-device** - all of its computation runs on the device and it makes no network requests.
 - **Framework-agnostic** - pure TypeScript with a Redux-based state store. 
 - **Incremental alignment** - the alignment matrix updates live as new observations arrive.
 
-A free community license key ships inside `gps-plus-slam-js` and the framework uses it by default, so you can start building right away - no signup or API key request process required, see the [EULA](https://www.npmjs.com/package/gps-plus-slam-js) for further details on how it works. Each release of `gps-plus-slam-js` re-signs the key for about a year, and a framework version is only published while the key it pulls in has at least 300 days left, so updating to the latest versions keeps the key valid. 
+A free community license key ships inside `gps-plus-slam-js` and the framework uses it by default, so you can start building right away - no signup or API key request process required. Each release of `gps-plus-slam-js` re-signs the key for about a year, and a framework version is only published while the key it pulls in has at least 300 days left, so updating to the latest versions keeps the key valid. An app built today stops working once its key expires, about a year after the core release it uses, so rebuild it with current packages before then. The licence terms are in the [EULA](https://www.npmjs.com/package/gps-plus-slam-js).
 
 ## Quick Start: Try the Recorder
 
