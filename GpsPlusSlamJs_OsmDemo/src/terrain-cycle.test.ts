@@ -31,6 +31,13 @@ import {
 const COLOGNE: LatLng = { lat: 50.9412, lng: 6.9583 };
 const BONN: LatLng = { lat: 50.7339, lng: 7.0997 };
 
+/** No load of these tests fails; one that does must not pass in silence. */
+const unexpected = vi.fn();
+afterEach(() => {
+  expect(unexpected.mock.calls).toEqual([]);
+  unexpected.mockClear();
+});
+
 /**
  * A load whose window and frame are the same point — the pre-anchor shape.
  *
@@ -39,13 +46,6 @@ const BONN: LatLng = { lat: 50.7339, lng: 7.0997 };
  * happens when they differ, and mixing the two concerns here would make an
  * ordering failure look like a frame failure.
  */
-/** No load of these tests fails; one that does must not pass in silence. */
-const unexpected = vi.fn();
-afterEach(() => {
-  expect(unexpected.mock.calls).toEqual([]);
-  unexpected.mockClear();
-});
-
 const at = (position: LatLng) => ({
   centre: position,
   frameOrigin: position,

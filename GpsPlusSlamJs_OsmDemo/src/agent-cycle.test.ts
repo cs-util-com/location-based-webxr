@@ -245,7 +245,7 @@ describe("createAgentCycle", () => {
     expect(shown).toStrictEqual([ROUTE]);
   });
 
-  it("ends the wait when the newer order has no start to plan from", async () => {
+  it("ends the wait when the newer order has no start point", async () => {
     // Why this test matters: a superseded run leaves the wait on for the run
     // that replaces it, so that run must end it on every path, or the cursor
     // stays in its wait state for good.
