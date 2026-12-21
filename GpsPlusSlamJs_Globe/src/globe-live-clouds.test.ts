@@ -1278,35 +1278,36 @@ describe("the GPU builder", () => {
     try {
       // The loss at the compile's start, on a poll's tick and between
       // two; the restore at once or after a poll's tick.
-      for (const lostAtMs of [0, 10, 25]) {
-        for (const restoredAfterMs of [0, 15]) {
-          const at = `lost at ${lostAtMs} ms, restored ${restoredAfterMs} ms later`;
-          const live = createLiveClouds({
-            fetchPicture: () => Promise.resolve(picture()),
-          });
-          await settle();
-          const gpu = threeLikeRenderer();
-          const fixed = named("preview");
+      const sweep = [0, 10, 25].flatMap((lostAtMs) =>
+        [0, 15].map((restoredAfterMs) => ({ lostAtMs, restoredAfterMs })),
+      );
+      for (const { lostAtMs, restoredAfterMs } of sweep) {
+        const at = `lost at ${lostAtMs} ms, restored ${restoredAfterMs} ms later`;
+        const live = createLiveClouds({
+          fetchPicture: () => Promise.resolve(picture()),
+        });
+        await settle();
+        const gpu = threeLikeRenderer();
+        const fixed = named("preview");
+        live.update(gpu.renderer, fixed, true);
+        expect(gpu.compiles, at).toHaveLength(1);
+        vi.advanceTimersByTime(lostAtMs);
+        gpu.lose();
+        vi.advanceTimersByTime(restoredAfterMs);
+        gpu.restore();
+        vi.advanceTimersByTime(50);
+        await settle();
+        expect(live.state().error, at).toBeNull();
+        gpu.control.ready = true;
+        for (let i = 0; i < LIVE_CLOUDS.strips + 2; i++) {
           live.update(gpu.renderer, fixed, true);
-          expect(gpu.compiles, at).toHaveLength(1);
-          vi.advanceTimersByTime(lostAtMs);
-          gpu.lose();
-          vi.advanceTimersByTime(restoredAfterMs);
-          gpu.restore();
-          vi.advanceTimersByTime(50);
+          vi.advanceTimersByTime(20);
           await settle();
-          expect(live.state().error, at).toBeNull();
-          gpu.control.ready = true;
-          for (let i = 0; i < LIVE_CLOUDS.strips + 2; i++) {
-            live.update(gpu.renderer, fixed, true);
-            vi.advanceTimersByTime(20);
-            await settle();
-            if (live.state().status === "in") break;
-          }
-          expect(live.state(), at).toMatchObject({ status: "in", error: null });
-          expect(gpu.compiles, at).toHaveLength(2);
-          live.dispose();
+          if (live.state().status === "in") break;
         }
+        expect(live.state(), at).toMatchObject({ status: "in", error: null });
+        expect(gpu.compiles, at).toHaveLength(2);
+        live.dispose();
       }
     } finally {
       vi.useRealTimers();
