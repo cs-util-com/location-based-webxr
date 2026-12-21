@@ -153,8 +153,8 @@ function harness(
         ? Promise.reject(new Error("cannot decode"))
         : Promise.resolve(new Texture());
     },
-    notShown: (missing) => {
-      notShown.push(missing.map((m) => [m.object.id, m.why]));
+    notShown: () => {
+      notShown.push(previews.notShownNow().map((m) => [m.object.id, m.why]));
     },
     ...(options.drawings === undefined ? {} : { drawings: options.drawings }),
   });

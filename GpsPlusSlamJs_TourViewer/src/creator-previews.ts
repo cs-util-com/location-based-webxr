@@ -161,10 +161,10 @@ export function wireCreatorPreviews(deps: {
   /** The door and the stands; the page's own unless a test injects them
    *  (node has no canvas). */
   drawings?: CreatorPreviewDrawings;
-  /** An item's preview failed: every item missing from the AR scene now,
-   *  in the order they failed. Called once per new failure, never again
-   *  for a render that fails as it did (a sync retries a throw). */
-  notShown?: (missing: readonly NotShown[]) => void;
+  /** An item's preview failed (`notShownNow` lists every item missing
+   *  now). Called once per new failure, never again for a render that
+   *  fails as it did (a sync retries a throw). */
+  notShown?: () => void;
 }): CreatorPreviews {
   const { ctx, arStore, seams, creator } = deps;
   const decodePhoto = deps.decodePhoto ?? decodeFrameTexture;
@@ -294,14 +294,14 @@ export function wireCreatorPreviews(deps: {
   const previewKeys = new Map<string, string>();
   /**
    * The items whose preview failed, by id, newest last: what
-   * `notShown` reports. Forgotten when the item shows, when it is gone,
+   * `notShownNow` lists. Forgotten when the item shows, when it is gone,
    * and with the previews. The same item failing again for the same cause
    * (a throw each sync retries, or a settle that moves it) is not
    * reported again.
    */
   const missing = new Map<string, NotShown>();
   function reportMissing(): void {
-    deps.notShown?.([...missing.values()]);
+    deps.notShown?.();
   }
   /**
    * The bytes of photos a Finish took out of the document's entries: the hosted

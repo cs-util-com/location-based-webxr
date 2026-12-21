@@ -27,8 +27,9 @@ photo is decoded from.
     `makeLectern`, `makeReadingSign`) - the page's own (`worldPartOf` of
     `play-kinds.ts`, `mountLectern`, `mountReadingSign` without a tap)
     unless a node test injects them (node has no canvas).
-  - `notShown(missing)` - every item missing from the AR scene now
-    (`NotShown`: the object and `why`), newest last: a photo whose
+  - `notShown()` - an item's preview failed; `notShownNow()` lists
+    every item missing from the AR scene now (`NotShown`: the object and
+    `why`), newest last: a photo whose
     texture did not load ("its picture did not load", the render's
     `skipped`), a world part whose `ready` rejects ("its file did not
     load", the part the renderer takes away), a drawing that threw ("it
