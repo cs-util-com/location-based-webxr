@@ -84,6 +84,7 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
   const looks: unknown[] = [];
   const patched: unknown[] = [];
   const grounds: HazeGround[] = [];
+  const groundRefs: HazeGround[] = [];
   let stage = "idle";
   const drawers = {
     spacePass: {
@@ -129,6 +130,7 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
         log.push(`haze ${weight} x ${scale}`);
       },
       setGround(ground: HazeGround) {
+        groundRefs.push(ground);
         grounds.push({ ...ground, up: { ...ground.up } });
       },
       dispose() {
@@ -145,6 +147,7 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
     looks,
     patched,
     grounds,
+    groundRefs,
     setStage(next: string) {
       stage = next;
     },
@@ -368,6 +371,8 @@ describe("mountGlobeViewAir", () => {
     air.step();
     air.step();
     expect(fakes.grounds.length).toBe(2);
+    // Reused across frames to avoid per-frame object allocations.
+    expect(fakes.groundRefs[1]).toBe(fakes.groundRefs[0]);
     const { up, heightM, radiusM } = fakes.grounds[1]!;
     expect([up.x, up.y, up.z].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([
       0, 1, 0,

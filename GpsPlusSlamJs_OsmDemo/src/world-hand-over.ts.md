@@ -10,7 +10,6 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 ## Public API
 
 - `WorldMode`: `"zoom"` (the globe once the camera is far out) or `"on"`.
-- `WorldLight`: the brightness steps of `worldlight`, 1 to 3.
 - `WORLD_HAND_OVER`: the trial's constants, each explained at its field.
 - `wantsGlobe(mode, distanceM, drawn)`: out over 2000 m, back under 1500 m,
   so a camera that rests at the border does not switch to and fro.

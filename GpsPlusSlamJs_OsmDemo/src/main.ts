@@ -54,7 +54,6 @@ import {
   cameraDampingEnabled,
   orbitSecondsAtBoot,
   worldAtBoot,
-  worldLightAtBoot,
   liveCloudsAtBoot,
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
@@ -210,7 +209,7 @@ import { createAgentCycle } from "./agent-cycle.js";
 import { createExplainCycle } from "./explain-cycle.js";
 import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
-import type { WorldLight, WorldMode } from "./world-hand-over.js";
+import type { WorldMode } from "./world-hand-over.js";
 import type { WorldTrial, WorldTrialOptions } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
@@ -4265,7 +4264,6 @@ async function main(): Promise<void> {
           anchor: () => anchors.origin,
           sunMs: () => selectSun(store.getState()).instantMs,
           coarsePointer,
-          light: worldLightAtBoot(window.location.search),
           liveClouds: liveCloudsAtBoot(window.location.search),
           savesData: savesData(navigator),
         });
@@ -4356,7 +4354,6 @@ function openWorld(
     readonly anchor: () => LatLng;
     readonly sunMs: () => number;
     readonly coarsePointer: boolean;
-    readonly light: WorldLight;
     readonly liveClouds: boolean;
     readonly savesData: boolean;
   },
