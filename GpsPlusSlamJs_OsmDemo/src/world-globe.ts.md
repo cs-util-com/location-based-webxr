@@ -12,8 +12,11 @@ the globe is wanted.
 
 - `createWorldGlobe(options): WorldGlobe`: `parts` of the demo's view
   (`WorldParts`), the place (`anchor`), the demo's instant (`sunMs`, so both
-  suns agree), whether the pointer is coarse (the globe's quality) and the
-  ground's base colour (`groundBase`).
+  suns agree), whether the pointer is coarse (the globe's quality), the
+  ground's base colour (`groundBase`) and today's satellite clouds
+  (`liveClouds`, `clouds=live`: the globe fetches the picture once per page;
+  its credit joins `credits` with the switch; with `savesData`, the
+  browser's data saver, at half size).
 - `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
   there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.

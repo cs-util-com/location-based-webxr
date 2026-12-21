@@ -5,9 +5,11 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/cs-util-com/location-based-webxr/blob/main/LICENSE)
 [![Node](https://img.shields.io/node/v/gps-plus-slam-app-framework.svg)](https://nodejs.org/)
 
-**Stable outdoor AR in the browser — no native app, no VPS, no signup, not even internet required**
+**Stable outdoor AR in the browser - no native app, no VPS, no signup, and no server for positioning: the fusion runs on the phone**
 
 Three.js + GPS + WebXR sensor fusion that keeps 3D content pinned to real-world coordinates as the user walks.
+
+AR runs on Android phones in Chrome with ARCore; iOS Safari has no WebXR AR.
 
 <p align="center">
   <a href="https://gps.csutil.com"><strong>Live Demos & Examples →</strong></a>
@@ -30,7 +32,7 @@ It is part toolkit, part fusion engine: the toolkit covers the AR + GPS plumbing
 - **Outdoor AR navigation** — arrows and waypoints anchored to real-world GPS coordinates.
 - **GPS-anchored 3D content** — drop persistent 3D objects at lat/lon and have them stay put as the user walks.
 - **AR tour guides and museum trails** — content keyed to location, surfaced when the user is nearby.
-- **Location-based games** — geocaching, scavenger hunts, multi-player AR experiences tied to physical places.
+- **Location-based games** - geocaching, scavenger hunts, AR games tied to physical places (networking between players is up to your app).
 - **Field-data capture tools** — record synchronized GPS, AR poses, camera frames, and depth as reusable datasets for 3D reconstruction (COLMAP / Gaussian splatting), alignment-quality evaluation, desktop replay, geo-anchored site documentation, and ML training.
   - The recorded zips can be opened directly in third-party reconstruction tools such as [colmapview.github.io](https://colmapview.github.io/) or [LichtFeld-Studio](https://github.com/MrNeRF/LichtFeld-Studio).
 
@@ -41,7 +43,7 @@ Because everything runs in the browser, there is no native build to ship, no sto
 The shortest path in is a single QR code: the user points their phone's camera at it and the AR scene opens **directly in the browser**. From there you have two ways to ground the content, and you can pick per experience:
 
 - **Use the QR code as a high-precision GPS fix.** A code placed at a known, surveyed spot can do double duty as a spatial anchor. The framework detects it in the camera feed ([`ar/qr`](#arqr--qr-detection-pose--geo-voting)), solves its pose, and feeds that in as an extremely accurate position observation into the **same** fusion pipeline as the phone's own GPS. It doesn't replace GPS — it seeds the GPS↔AR alignment correctly **from the first second** and then keeps fusing with the ordinary, noisier GPS readings the device collects as the user walks. So you get a correct anchor immediately _and_ it stays robust as people roam away from the marker.
-- **Or let GPS+SLAM do the grounding.** Reusing the onboarding code as an anchor only works when it sits at a known, surveyed spot. Many experiences can't meet that — e.g. when the code lives on flyers the user carries around, or you simply don't want to run continuous QR detection and would rather save the battery. So there are cases where the code is perfect for _opening_ the experience but carries no reliable real-world pose; you skip marker anchoring and rely only on the GPS+SLAM fusion the framework already provides. The GPS↔AR alignment converges over the first seconds of movement into a tight, world-anchored outdoor overlay.
+- **Or let GPS+SLAM do the grounding.** Reusing the onboarding code as an anchor only works when it sits at a known, surveyed spot. Many experiences can't meet that: e.g. when the code lives on flyers the user carries around, or you simply don't want to run continuous QR detection and would rather save the battery. So there are cases where the code is perfect for _opening_ the experience but carries no reliable real-world pose; you skip marker anchoring and rely only on the GPS+SLAM fusion the framework already provides. The GPS↔AR alignment improves as the user walks, and how fast it converges depends on the device, the place and the GPS track (see [Which layer does what](#which-layer-does-what)).
 
 ## Why use GPS+SLAM? (Visual Stability Beyond Raw GPS)
 
@@ -53,16 +55,16 @@ GPS+SLAM fuses GPS observations with the device's AR odometry, so as the user mo
 
 A common assumption is that markerless WebXR will drift badly or make content "jump" in large, visually uniform outdoor spaces (open parks, grass fields), because classic visual SLAM leans on camera feature points that are sparse there. It's worth being precise about which layer does what, so you can judge whether this fits your use case:
 
-- **Visual-inertial tracking is handled by the WebXR runtime (ARCore/ARKit), not by this stack.** The device's own AR stack already fuses the camera with the IMU to produce local 6-DoF odometry, which stays usable through short stretches of sparse visual features. This framework **consumes** that odometry rather than re-implementing it.
+- **Visual-inertial tracking is handled by the WebXR runtime (ARCore on Android), not by this stack.** The device's own AR stack already fuses the camera with the IMU to produce local 6-DoF odometry, which stays usable through short stretches of sparse visual features. This framework **consumes** that odometry rather than re-implementing it.
 - **What this framework adds is GPS↔AR alignment.** `gps-plus-slam-js` continuously aligns the local AR odometry with GPS, refining the fit **live as the user moves** rather than re-snapping, so placed content does not teleport on every GPS update.
-- **Accuracy is sub-meter, not centimeter — and it improves with motion.** The estimate has no evidence until the user moves, so the first moments of a session are its weakest; the fusion is what keeps locally-placed content sitting on its spot as the user walks around it. A convergence _time_ is deliberately not quoted here — see the note under "Alignment improves with motion" below.
+- **Global placement is as accurate as GPS; local placement can reach sub-meter consistency after some walking.** The estimate has no evidence until the user moves, so the first moments of a session are its weakest; the fusion is what keeps locally-placed content sitting on its spot as the user walks around it. A convergence _time_ is deliberately not quoted here: see the note under "Alignment improves with motion" below.
 
-Treat global placement as GPS-accurate and local stability as motion-dependent rather than guaranteed. If your use case needs accuracy from the very first frame rather than after a few seconds of walking, anchor the content to a printed QR reference instead — see [Zero-Install Onboarding](#zero-install-onboarding).
+Treat global placement as GPS-accurate and local stability as motion-dependent rather than guaranteed. If your use case needs accuracy from the very first frame rather than after some walking, anchor the content to a printed QR reference instead: see [Zero-Install Onboarding](#zero-install-onboarding).
 
 ### What that buys you
 
 - **Alignment improves with motion:** walking gives the solver a baseline, because only some alignments make the shape of the GPS track agree with the shape of the odometry track. How stable it feels depends on the device, the environment and how clean the GPS track is — but in our own outdoor tests it consistently held up well enough for content that needs to sit on a specific spot.
-  - **On convergence time, deliberately no single number.** A "roughly 15 seconds" rule of thumb was quoted here until 2026-08-20 and is retracted: the only measurement this project has (51 recordings) puts the median at around two minutes to come within a metre of the estimate's own final answer, with ~7 m still remaining at about twenty seconds. Those two statements measure different quantities - "visible drift vs raw GPS" is not "distance to the configuration's final answer" - which is exactly why quoting either loosely is a bad habit.
+  - **On convergence time, deliberately no single number.** The only measurement this project has (51 recordings) puts the median at around two minutes to come within a metre of the estimate's own final answer, with ~7 m still remaining at about twenty seconds. Rules of thumb that circulate measure something else, "visible drift vs raw GPS", which is not "distance to the configuration's final answer"; that is why quoting either loosely is a bad habit.
 - **VPS-like benefits without a VPS dependency:** Cloud visual-positioning systems can work well, but they usually require network access and a provider-maintained scan of the place where the user stands. GPS+SLAM localizes from the device's own GPS, camera tracking, motion, and orientation sensors, so the same alignment approach works in rural areas, woods, mountains, and private sites that no VPS provider has pre-scanned.
 - **Just a URL, no app install:** The whole experience runs in the mobile browser through WebXR, so end users open a link and are in AR within seconds. There is no app-store gate, no native build per platform, and authors can iterate on the live URL while users keep using the same link.
 - **Heading does not depend only on the compass:** Phone compass data can be noisy, biased, or temporarily wrong enough to make a naive AR overlay rotate in the wrong direction. GPS+SLAM can infer the world heading from how the user actually moves through space, so after the user has walked a few meters the overlay no longer has to trust the device-orientation readings.
@@ -121,7 +123,7 @@ Optional:
 
 ### Licensing
 
-A **free community license key is bundled** with the framework, so you can start building right away — no signup and no API-key request process. The key is refreshed every time a new framework version is released and is valid for a year, so keeping the framework reasonably up to date keeps the license valid automatically. See the core library's [EULA](https://www.npmjs.com/package/gps-plus-slam-js) for the full terms, and pass `licenseKey` to `createSlamAppStore` if you hold a paid key.
+A **free community license key is bundled** with the framework, so you can start building right away: no signup and no API-key request process. The key ships inside `gps-plus-slam-js`, whose every release re-signs it for about a year, and a framework version is only published while the key it pulls in has at least 300 days left, so keeping both packages reasonably up to date keeps the license valid. An app built today stops working once its key expires, about a year after the core release it uses, so rebuild it with current packages before then. See the core library's [EULA](https://www.npmjs.com/package/gps-plus-slam-js) for the full terms, and pass `licenseKey` to `createSlamAppStore` if you hold a paid key.
 
 ## Quick Start
 

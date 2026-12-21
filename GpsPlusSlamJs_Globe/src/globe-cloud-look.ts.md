@@ -55,8 +55,9 @@
     shadow on the ground reads the map without the cut.
 - Accepted costs:
   - The thinnest clouds vanish under the haze cut, with the haze.
-  - The two extra reads cost about 0.1 to 0.8 ms a frame on an integrated
-    laptop GPU (provisional).
+  - The two extra reads cost 0 to 0.6 ms a frame over the flat clouds,
+    measured on an integrated laptop GPU (provisional). The cost on a phone
+    is not measured yet.
 - The values were chosen by eye from a sweep (strength 2 to 14, distances
   8/24 to 40/120 km, haze 0.08 to 0.28, at 28,000, 10,000 and 3,000 km):
   at strength 4 and below the shading was hard to tell from the flat
@@ -70,6 +71,7 @@
 
 - Tests: `globe-cloud-look.test.ts` (the starting values, the even map, the
   sign, the bounds, the distance on the ground, the haze cut, the constants
-  in the GLSL); the terms in their programs and the shell's starting values
-  in `globe-surface-material.test.ts` and `globe-cloud-shell.test.ts`; in
+  in the GLSL); the terms in their programs and the shell sharing the
+  surface's look uniforms in `globe-surface-material.test.ts` and
+  `globe-cloud-shell.test.ts`; in
   the browser `labs/globe/globe-look.smoke.spec.mjs`.

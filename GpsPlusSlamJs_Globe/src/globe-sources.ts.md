@@ -4,7 +4,7 @@
   credit; the globe takes imagery only from here, so nothing loads
   uncredited.
 - Public API:
-  - `GLOBE_SOURCES` - `{ id, kind: "tiles" | "equirect" | "alpha", path,
+  - `GLOBE_SOURCES` - `{ id, kind: "tiles" | "equirect" | "alpha" | "live", path,
 levels?, projection?, colorSpace, grey?, pieces?, credit: { short, full, href } }`: the
     Blue Marble pyramid (WebP; levels 0-5, level 4 is DEC-FB2-4, level 5
     DEC-GL4-3), Black
@@ -21,7 +21,11 @@ rows, width, height }`, a `{col}`/`{row}` template, row 0 the north),
     each piece under the repo's 2 MiB file ceiling; `path` is then the
     small preview the globe shows until the pieces are in. The clouds:
     the 1,024 x 512 preview and NASA's 8,192 x 4,096 map in four
-    4,096 x 2,048 pieces.
+    4,096 x 2,048 pieces. `kind: "live"` (`live-clouds`): today's clouds
+    from NOAA's GMGSI mosaic, fetched at run time from nowCOAST's WMS
+    (`path` is the service) only with the link switch `clouds=live`
+    (`globe-live-clouds.ts`); never committed, and in the credits only
+    while it is on.
   - `globeMapPieces(source)` - a cut map's pieces, row by row from the
     north, each with its `path`, `column`, `row` and its place in the
     whole map's pixels (`left`, `top` from the north, `width`,
