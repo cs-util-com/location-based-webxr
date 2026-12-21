@@ -63,6 +63,9 @@ function fakeRenderer(options: { readyAfter?: number; failing?: string } = {}) {
     return seen;
   };
   const r = {
+    /** The bound target; null for the canvas. */
+    target: null as unknown,
+    getRenderTarget: () => r.target,
     debug: { checkShaderErrors: false, onShaderError: null },
     properties: { get: (m: unknown) => ({ currentProgram: programs.get(m) }) },
     render: vi.fn((scene: Scene) => {
@@ -167,26 +170,39 @@ describe("createCompileAhead", () => {
   // Why this matters: a pass that draws once (the live clouds' compose
   // into its own target) can run inside a compiled frame. Turned into a
   // compile, its one draw is lost and the globe keeps an empty cloud map.
-  // A draw that builds nothing new and whose programs are all ready
-  // stalls nothing, so it draws.
-  it("draws a scene whose programs were built and ready before", () => {
+  // Such a pass compiles its own programs ahead; drawing it stalls
+  // nothing. The globe's own passes, whose programs these frames built,
+  // stay compiles (drawn, they would change what the first shown frame
+  // links), and so does a canvas draw: it is drawn again every frame.
+  it("draws a pass into a target whose programs its own compile built", () => {
     const { r, draws } = fakeRenderer();
     const renderer = r as unknown as CompileAheadRenderer;
     const compose = sceneOf("compose");
+    const live = sceneOf("live compose");
     // Compiled ahead by its own pass, outside the compiled frames.
     r.compile(compose);
     const ahead = createCompileAhead(renderer);
-    const sky = sceneOf("sky");
+    const table = sceneOf("table");
     ahead.frame(() => {
+      // And one compiled ahead by its own pass inside a compiled frame.
+      renderer.compile(live, camera);
+      r.target = "compose target";
       renderer.render(compose, camera);
-      renderer.render(sky, camera);
+      renderer.render(table, camera);
+      r.target = null;
+      renderer.render(compose, camera);
     });
     expect(draws).toEqual([compose]);
-    // The sky's program is new in this frame: compiled only, even ready.
     ahead.frame(() => {
-      renderer.render(sky, camera);
+      r.target = "a target";
+      renderer.render(live, camera);
+      // The table's program was built by these frames: compiled only,
+      // even once ready.
+      renderer.render(table, camera);
+      renderer.render(new Scene(), camera);
+      r.target = null;
     });
-    expect(draws).toEqual([compose, sky]);
+    expect(draws).toEqual([compose, live]);
   });
 
   it("counts the programs it saw", () => {

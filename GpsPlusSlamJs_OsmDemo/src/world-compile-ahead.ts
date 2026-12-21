@@ -3,7 +3,9 @@
  * `frame`, every draw becomes three's `compile` for the same scene, camera
  * and bound target, so the programs the frame would use are built (in
  * parallel where the device has `KHR_parallel_shader_compile`) without a
- * frame waiting on their link. `done` says when all of them are ready.
+ * frame waiting on their link. `done` says when all of them are ready. A
+ * pass into its own target whose programs its own compile built, all
+ * ready, is still drawn (see `render` below).
  *
  * @see world-compile-ahead.ts.md
  */
@@ -19,6 +21,8 @@ export interface CompileAheadRenderer {
     targetScene?: THREE.Object3D | null,
   ): Set<THREE.Material>;
   readonly properties: { get(object: unknown): unknown };
+  /** The bound target; null while drawing to the canvas. */
+  getRenderTarget(): unknown;
   readonly debug: {
     checkShaderErrors: boolean;
     onShaderError: THREE.WebGLDebug["onShaderError"];
@@ -51,6 +55,8 @@ export function createCompileAhead(
   const all = new Set<THREE.Material>();
   /** The materials whose program was not ready when last asked. */
   const waiting = new Set<THREE.Material>();
+  /** The materials whose program a frame's `render` built. */
+  const built = new Set<unknown>();
   const take = (materials: Iterable<THREE.Material>) => {
     for (const m of materials) {
       if (all.has(m)) continue;
@@ -80,14 +86,27 @@ export function createCompileAhead(
       renderer.render = (scene, camera) => {
         const before = programsOf(scene);
         take(compile.call(renderer, scene, camera));
-        // A draw that built nothing and whose programs are all ready
-        // stalls nothing: it is drawn (a pass that draws once, such as
-        // the live clouds' compose, would otherwise lose its draw).
-        for (const [m, program] of programsOf(scene)) {
-          if (program === undefined || program !== before.get(m)) return;
-          if (program.isReady !== undefined && !program.isReady()) return;
+        const now = programsOf(scene);
+        let drawable = now.size > 0;
+        for (const [m, program] of now) {
+          if (program === undefined || program !== before.get(m)) {
+            built.add(m);
+          }
+          if (
+            built.has(m) ||
+            (program?.isReady !== undefined && !program.isReady())
+          ) {
+            drawable = false;
+          }
         }
-        render.call(renderer, scene, camera);
+        // A pass into its own target whose programs its own compile built
+        // (not these frames) and which are all ready stalls nothing: it is
+        // drawn, as a pass that draws only once (the live clouds' compose)
+        // would otherwise lose its draw. The globe's own passes stay
+        // compiles, and a canvas draw is drawn again every frame anyway.
+        if (drawable && renderer.getRenderTarget() !== null) {
+          render.call(renderer, scene, camera);
+        }
       };
       renderer.compile = (scene, camera, targetScene) => {
         const compiled = compile.call(renderer, scene, camera, targetScene);
@@ -119,6 +138,7 @@ export function createCompileAhead(
     dispose() {
       all.clear();
       waiting.clear();
+      built.clear();
     },
   };
 }
