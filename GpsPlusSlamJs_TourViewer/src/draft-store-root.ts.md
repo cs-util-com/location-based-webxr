@@ -16,7 +16,8 @@ wrapper so the phone's creator draft (`creator-draft.ts`, wired in
   The store's first `put` that persisted on the page asks
   `nav.storage.persist()` once, not awaited (the page's first draft
   written; asking at the open would ask for a page that never writes).
-- `askToKeepStorage(storage)` - the one ask, once per page, not awaited;
+- `askToKeepStorage(storage)` - the one ask (the framework's
+  `requestPersistentStorage(storage)`), once per page, not awaited;
   the editor calls it at a tour's first open, the draft store at its first
   write, so a page asks the browser once.
 - `DraftStoreNavigator` - the part of `navigator` it reads

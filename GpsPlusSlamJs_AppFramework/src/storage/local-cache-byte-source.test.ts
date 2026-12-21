@@ -117,4 +117,29 @@ describe('requestPersistentStorage', () => {
 
     await expect(requestPersistentStorage()).resolves.toBe(false);
   });
+
+  // Why this test matters: a page that keeps its own once-per-page guard
+  // (the tour pages' drafts) hands in the storage it guards; the absent,
+  // throwing and rejecting cases must read as "not granted" there too, in
+  // this one place rather than in a copy per caller.
+  it('asks the storage it is handed, and reads a throw or a rejection as not granted', async () => {
+    const persist = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal('navigator', {});
+
+    await expect(requestPersistentStorage({ persist })).resolves.toBe(true);
+    expect(persist).toHaveBeenCalledTimes(1);
+    await expect(
+      requestPersistentStorage({
+        persist: () => {
+          throw new Error('no');
+        },
+      })
+    ).resolves.toBe(false);
+    await expect(
+      requestPersistentStorage({
+        persist: () => Promise.reject(new Error('no')),
+      })
+    ).resolves.toBe(false);
+    await expect(requestPersistentStorage({})).resolves.toBe(false);
+  });
 });

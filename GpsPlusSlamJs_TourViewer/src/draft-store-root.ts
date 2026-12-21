@@ -13,6 +13,7 @@
 
 import {
   openDraftNamespace,
+  requestPersistentStorage,
   type DraftFileStore,
 } from "gps-plus-slam-app-framework/storage";
 
@@ -37,7 +38,9 @@ const askedToPersist = new WeakSet<object>();
  * for the answer. The editor asks at a tour's first open; the first draft
  * written asks here too, and the shared guard keeps it to one ask. A
  * refusal, a rejection, a call that throws or a missing call changes
- * nothing and shows nothing.
+ * nothing and shows nothing. The one deliberate moment the framework's
+ * `requestPersistentStorage` asks for (it may prompt in Firefox) is
+ * this once per page, never a write after it.
  */
 export function askToKeepStorage(
   storage:
@@ -45,11 +48,9 @@ export function askToKeepStorage(
 ): void {
   if (storage === undefined || askedToPersist.has(storage)) return;
   askedToPersist.add(storage);
-  try {
-    void storage.persist?.().catch(() => undefined);
-  } catch {
-    // A call that throws at once reads as a refusal.
-  }
+  // The framework's one ask: a missing, throwing or rejecting call reads
+  // as a refusal there.
+  void requestPersistentStorage(storage);
 }
 
 /**
