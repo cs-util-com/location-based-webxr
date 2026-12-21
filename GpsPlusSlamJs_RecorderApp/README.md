@@ -274,7 +274,7 @@ Permissions are requested in the **SETUP** state before entering AR:
        - `requiredFeatures: ['local-floor']`
        - `optionalFeatures: ['dom-overlay', 'depth-sensing']`
        - `depthSensing: { usagePreference: ['cpu-optimized'], ... }`
-     - This triggers the ARCore/ARKit "create 3D map" permission prompt
+     - This triggers the ARCore "create 3D map" permission prompt
      - End the probe session immediately after it starts
      - Mark WebXR as "granted" if session started successfully
      - **Important:** The permission persists in the browser - subsequent `requestSession()` calls won't re-prompt
@@ -1384,7 +1384,7 @@ The implementation covers: WebXR detection → REPLAY_SETUP, session browser UI,
 
 ### Prerequisites
 
-- Node.js 22.14+ (24 LTS recommended); pnpm 11 via `corepack enable`
+- Node.js 26+ (the `engines` field of every package); pnpm 11: Node.js 25 and later no longer ship Corepack, so run `npm i -g corepack && corepack enable`, or install pnpm 11 directly
 - Android device with Chrome 142+ (for File System Access API)
 - WebXR-capable browser
 
