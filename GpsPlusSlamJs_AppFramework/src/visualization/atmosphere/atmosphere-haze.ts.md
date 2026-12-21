@@ -9,7 +9,15 @@ of three's fog chunks.
 
 ## Public API
 
-- `AtmosphereHaze` — `new AtmosphereHaze({ visibilityKm, observerAltitudeKm?, densityScale? })`
+- `AtmosphereHaze`: `new AtmosphereHaze({ visibilityKm, observerAltitudeKm?, densityScale?, alongView? })`
+  - `alongView` (off by default): compile in the mean air density along the
+    line of sight in place of the density at the camera's height (see
+    "The mean density along the view" below). Without it the shader text,
+    the uniforms and the program key are exactly those of a haze without
+    the option (a snapshot pins them).
+  - `setAlongView(on)`: with the option, switches it per frame through the
+    uniform `atmHazeAlongView` (1 at first), so one program serves both;
+    throws `Error` on a haze built without it.
   - `apply(material)` — patch one material; idempotent while the patch is
     intact, re-patches if the hook was replaced (see below);
     THROWS if another `AtmosphereHaze` already patched it (two hazes would
@@ -73,6 +81,13 @@ of three's fog chunks.
 observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   `hazeBoundaryFade(depth, near, far)`,
   `hazeGroundDistance(down, heightM, radiusM)` (Infinity past the horizon).
+- Twins of the option's GLSL: `HAZE_LEVEL_KM` (0.001, the level band),
+  `hazeMeanDensity(fromKm, toKm, scaleHeightKm)` (`atmHazeMeanExp`),
+  `hazeMeanOzone(fromKm, toKm)` (`atmHazeMeanOzone`),
+  `hazeAlongViewRatio(fromKm, toKm, mieExtinctionPerKm)` (`atmHazeAlongRatio`,
+  per channel, exactly 1 for a level way) and
+  `hazeRiseM(up, distanceM, heightM, radiusM)` (the height a ray gains over
+  a round ground, as the fragment computes it).
 
 ## Invariants & assumptions
 
@@ -126,6 +141,29 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   quotient (`c / (b + sqrt(b² - c))`): as a difference of two Earth radii it
   has no digits left in 32 bits.
 
+- THE MEAN DENSITY ALONG THE VIEW IS AN OPTION, OFF BY DEFAULT. The
+  extinction `atmHazeExtinction` is the air's at the camera's height (the
+  synced observer). Seen from high up, that thin air holds for the whole
+  way down to the ground, so the land takes too little haze and the haze
+  turned from blue to green at about 10 km above a city. With `alongView`
+  the extinction is scaled per channel by the mean of the medium between
+  the camera's height `h0` (from `atmObserverRadius`) and the height of the
+  point the way ends at, over the mean at `h0`:
+  `σ = atmHazeExtinction · mean(h0, h1) / mean(h0, h0)`. Rayleigh and Mie
+  are exponential layers, so their mean is the closed form
+  `H (e^(-a/H) - e^(-b/H)) / (b - a)`; the ozone tent's mean is the
+  difference of its area. Within `HAZE_LEVEL_KM` (1 m) of each other the
+  two heights count as one and the mean is the density at `h0`: no divide
+  by a rise of zero, and a level way keeps the haze it had. `h1` is found
+  from the way and the view's angle to the ground's up (`atmHazeGround.xyz`,
+  the world's y until `setGround`) over `atmHazeGroundRadius`, the rise
+  written as a quotient (`hazeRiseM`), and clamped at 0 km. Assumed: the
+  height runs evenly along the way (a straight ray over at most a few
+  hundred km, where the curve adds well under the spread between the end
+  heights), and the Mie share uses `atmMieExtinction`, the synced sky's. The
+  TypeScript twins are tested against a plain sum of `mediumAt` and pinned
+  to the GLSL's constants.
+
 ## Examples
 
 ```ts
@@ -151,7 +189,14 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   refused), the sky balance (neutral by default, applied to the sky lookup
   before the veil, kept through a sync and shared with patched materials,
   bad gains refused), the ground (its distance along a ray, off by default,
-  only shortening the way, kept through a sync, bad values refused).
+  only shortening the way, kept through a sync, bad values refused); the
+  haze without the option snapshotted (shader text over the anchors, uniform
+  values, program key); with it, the twins against a sum of `mediumAt` for
+  heights from 0 to 80 km, the level case (no division by zero, and no step
+  just past the band), the ozone tent's mean, more haze looking down from
+  20 km and less looking up to it, the rise over a round ground, the switch
+  (and its refusal without the option), and the GLSL holding the twins'
+  constants under its own program key.
 - Pixels: the look-dev smoke asserts the haze changes the distant ridges
   several times more than the near city; that every changed ridge pixel
   moved TOWARD the sky just above it (direction, not only magnitude); and

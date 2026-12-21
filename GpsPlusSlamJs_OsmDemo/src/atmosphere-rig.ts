@@ -437,6 +437,14 @@ export interface AtmosphereRigOptions {
    */
   readonly cloudShadow?: CloudShadowSetting | undefined;
   /**
+   * Build the haze able to take the mean air density along the line of
+   * sight (`AtmosphereHazeOptions.alongView`), switched off: the city keeps
+   * its own look in its own frame, and the world view switches it on for
+   * the frames it draws under the globe's haze (`world-haze.ts`). Absent:
+   * the haze has no such option.
+   */
+  readonly hazeAlongView?: boolean | undefined;
+  /**
    * Builds the sky. Defaults to a real `SkyAtmosphere`; tests substitute a
    * stub. Throwing `SkyAtmosphereUnsupportedError` selects the fallback.
    */
@@ -500,7 +508,11 @@ export class AtmosphereRig {
   constructor(options: AtmosphereRigOptions) {
     this.scene = options.scene;
     this.sun = options.sun;
-    this.haze = new AtmosphereHaze({ visibilityKm: this.visibilityKm });
+    this.haze = new AtmosphereHaze({
+      visibilityKm: this.visibilityKm,
+      alongView: options.hazeAlongView === true,
+    });
+    if (options.hazeAlongView === true) this.haze.setAlongView(false);
     this.nightFloor = new THREE.AmbientLight(NIGHT_FLOOR.colour, 0);
     this.nightFloor.name = NIGHT_FLOOR_NAME;
     this.scene.add(this.nightFloor);

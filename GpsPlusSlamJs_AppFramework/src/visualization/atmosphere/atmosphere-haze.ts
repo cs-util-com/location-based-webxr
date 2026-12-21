@@ -48,6 +48,7 @@ import {
   type Rgb,
 } from './atmosphere-model.js';
 import { smoothstep } from '../../utils/smoothstep.js';
+import { glslFloat } from '../../utils/glsl-float.js';
 import {
   chainShaderPatch,
   type ShaderPatch,
@@ -113,6 +114,111 @@ export function hazeGroundDistance(
   const c = heightM * (2 * radiusM + heightM);
   const disc = b * b - c;
   return down > 0 && disc >= 0 ? c / (b + Math.sqrt(disc)) : Infinity;
+}
+
+/**
+ * Two heights closer than this (km) count as one: the mean density along a
+ * level way is the density at its height, without dividing by the rise.
+ * 1 m: the closed forms lose no visible digits above it in 32 bits.
+ */
+export const HAZE_LEVEL_KM = 0.001;
+
+/**
+ * The mean of `exp(-h / scaleHeightKm)` for h running evenly from `fromKm`
+ * to `toKm`: the mean density of an exponential layer along a straight way
+ * between two heights. Within {@link HAZE_LEVEL_KM} it is the density at
+ * `fromKm`. The GLSL twin is `atmHazeMeanExp`.
+ */
+export function hazeMeanDensity(
+  fromKm: number,
+  toKm: number,
+  scaleHeightKm: number
+): number {
+  const rise = toKm - fromKm;
+  if (Math.abs(rise) < HAZE_LEVEL_KM) return Math.exp(-fromKm / scaleHeightKm);
+  return (
+    (scaleHeightKm *
+      (Math.exp(-fromKm / scaleHeightKm) - Math.exp(-toKm / scaleHeightKm))) /
+    rise
+  );
+}
+
+/** The area under the ozone tent from far below up to `km`, km. */
+function ozoneArea(km: number): number {
+  const w = EARTH_ATMOSPHERE.ozoneHalfWidthKm;
+  const t = Math.min(
+    1,
+    Math.max(-1, (km - EARTH_ATMOSPHERE.ozoneCentreKm) / w)
+  );
+  return w * (t <= 0 ? 0.5 * (t + 1) ** 2 : 1 - 0.5 * (1 - t) ** 2);
+}
+
+/**
+ * The mean of the ozone tent (0 to 1) along a straight way from `fromKm` to
+ * `toKm`; within {@link HAZE_LEVEL_KM} the tent at `fromKm`. The GLSL twin is
+ * `atmHazeMeanOzone`.
+ */
+export function hazeMeanOzone(fromKm: number, toKm: number): number {
+  const rise = toKm - fromKm;
+  if (Math.abs(rise) < HAZE_LEVEL_KM) {
+    return Math.max(
+      0,
+      1 -
+        Math.abs(fromKm - EARTH_ATMOSPHERE.ozoneCentreKm) /
+          EARTH_ATMOSPHERE.ozoneHalfWidthKm
+    );
+  }
+  return (ozoneArea(toKm) - ozoneArea(fromKm)) / rise;
+}
+
+/** The mean extinction (per km) along a straight way between two heights. */
+function meanExtinction(fromKm: number, toKm: number, mie: number): Rgb {
+  const a = EARTH_ATMOSPHERE;
+  const rayleigh = hazeMeanDensity(fromKm, toKm, a.rayleighScaleHeightKm);
+  const mieMean = mie * hazeMeanDensity(fromKm, toKm, a.mieScaleHeightKm);
+  const ozone = hazeMeanOzone(fromKm, toKm);
+  return [0, 1, 2].map(
+    (c) =>
+      a.rayleighScatteringPerKm[c]! * rayleigh +
+      mieMean +
+      a.ozoneAbsorptionPerKm[c]! * ozone
+  ) as unknown as Rgb;
+}
+
+/**
+ * The mean extinction along a straight way from `fromKm` (the camera) to
+ * `toKm` (the point seen), over the extinction at `fromKm`, per channel: the
+ * factor that turns the camera's own air into the mean air along the view.
+ * Exactly 1 for a level way. The height is taken as running evenly along
+ * the way, which holds for a straight ray over a few hundred km. The GLSL
+ * twin is `atmHazeAlongRatio`.
+ */
+export function hazeAlongViewRatio(
+  fromKm: number,
+  toKm: number,
+  mieExtinctionPerKm: number
+): Rgb {
+  const mean = meanExtinction(fromKm, toKm, mieExtinctionPerKm);
+  const here = meanExtinction(fromKm, fromKm, mieExtinctionPerKm);
+  return [mean[0] / here[0], mean[1] / here[1], mean[2] / here[2]];
+}
+
+/**
+ * The height (m) a ray gains over `distanceM` from `heightM` above a sphere
+ * of `radiusM`; `up` is the part of the unit ray that points up, -1 to 1.
+ * Written as a quotient: the difference of two Earth radii has no digits
+ * left in 32 bits. The GLSL computes the same in the haze's fragment.
+ */
+export function hazeRiseM(
+  up: number,
+  distanceM: number,
+  heightM: number,
+  radiusM: number
+): number {
+  const r0 = radiusM + heightM;
+  const gain = distanceM * (2 * r0 * up + distanceM);
+  const r1 = Math.sqrt(Math.max(0, r0 * r0 + gain));
+  return gain === 0 ? 0 : gain / (r0 + r1);
 }
 
 const VERTEX_PARS = /* glsl */ `#include <fog_pars_vertex>
@@ -191,6 +297,63 @@ if (atmHazeMode > 0.5) {
 #endif
 #include <tonemapping_fragment>`;
 
+/** The keep line of the haze without the option, swapped out with it. */
+const KEEP_AT_CAMERA = /* glsl */ `  vec3 atmHazeKeep = exp(-atmHazeExtinction * atmHazeWay) * (1.0 - atmBoundary);`;
+
+/**
+ * The option's declarations: its switch and the closed forms of the mean
+ * medium between two heights (the TypeScript twins `hazeMeanDensity`,
+ * `hazeMeanOzone`, `hazeAlongViewRatio`).
+ */
+const ALONG_VIEW_PARS = /* glsl */ `
+uniform float atmHazeAlongView;
+const float ATM_HAZE_LEVEL_KM = ${glslFloat(HAZE_LEVEL_KM)};
+float atmHazeMeanExp(float a, float b, float scale) {
+  if (abs(b - a) < ATM_HAZE_LEVEL_KM) return exp(-a / scale);
+  return scale * (exp(-a / scale) - exp(-b / scale)) / (b - a);
+}
+float atmHazeOzoneArea(float h) {
+  float t = clamp((h - ATM_OZONE_CENTRE) / ATM_OZONE_HALF_WIDTH, -1.0, 1.0);
+  return ATM_OZONE_HALF_WIDTH * (t <= 0.0 ? 0.5 * (t + 1.0) * (t + 1.0) : 1.0 - 0.5 * (1.0 - t) * (1.0 - t));
+}
+float atmHazeMeanOzone(float a, float b) {
+  if (abs(b - a) < ATM_HAZE_LEVEL_KM) return max(0.0, 1.0 - abs(a - ATM_OZONE_CENTRE) / ATM_OZONE_HALF_WIDTH);
+  return (atmHazeOzoneArea(b) - atmHazeOzoneArea(a)) / (b - a);
+}
+vec3 atmHazeMeanExtinction(float a, float b) {
+  return ATM_RAYLEIGH_SCATTERING * atmHazeMeanExp(a, b, ATM_RAYLEIGH_SCALE_HEIGHT)
+    + vec3(atmMieExtinction * atmHazeMeanExp(a, b, ATM_MIE_SCALE_HEIGHT))
+    + ATM_OZONE_ABSORPTION * atmHazeMeanOzone(a, b);
+}
+vec3 atmHazeAlongRatio(float a, float b) {
+  return atmHazeMeanExtinction(a, b) / atmHazeMeanExtinction(a, a);
+}`;
+
+/**
+ * With the option the extinction is the mean along the way: from the
+ * camera's height to the height of the point the way ends at, over the round
+ * ground (atmHazeGround's up and atmHazeGroundRadius, also when no ground
+ * cuts the way).
+ */
+const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
+  if (atmHazeAlongView > 0.5) {
+    float atmH0 = max(0.0, atmObserverRadius - ATM_GROUND_RADIUS);
+    float atmR0 = atmHazeGroundRadius + atmH0 * 1000.0;
+    float atmGain = atmHazeWay * (2.0 * atmR0 * dot(atmViewDir, atmHazeGround.xyz) + atmHazeWay);
+    float atmRise = atmGain / (atmR0 + sqrt(max(0.0, atmR0 * atmR0 + atmGain)));
+    atmHazeSigma *= atmHazeAlongRatio(atmH0, max(0.0, atmH0 + atmRise / 1000.0));
+  }
+  vec3 atmHazeKeep = exp(-atmHazeSigma * atmHazeWay) * (1.0 - atmBoundary);`;
+
+const FRAGMENT_PARS_ALONG_VIEW = FRAGMENT_PARS.replace(
+  '\n#endif',
+  `${ALONG_VIEW_PARS}\n#endif`
+);
+const FRAGMENT_HAZE_ALONG_VIEW = FRAGMENT_HAZE.replace(
+  KEEP_AT_CAMERA,
+  KEEP_ALONG_VIEW
+);
+
 const FRAGMENT_FOG = /* glsl */ `#ifdef USE_FOG
 if (atmHazeMode < 0.5) {
 #include <fog_fragment>
@@ -234,6 +397,9 @@ export interface HazeUniforms {
   /** The ground below: its up at the camera (world), and the height (m). */
   atmHazeGround: THREE.IUniform<THREE.Vector4>;
   atmHazeGroundRadius: THREE.IUniform<number>;
+  // Only with the `alongView` option, through the index signature (an
+  // optional member does not fit it): `atmHazeAlongView`, 1 for the mean
+  // along the view, 0 for the density at the camera's height.
 }
 
 /** A round ground under the camera (`AtmosphereHaze.setGround`). */
@@ -268,6 +434,12 @@ export interface AtmosphereHazeOptions {
   readonly observerAltitudeKm?: number;
   /** Multiplier on the physical extinction; 1 = physical. */
   readonly densityScale?: number;
+  /**
+   * Compile in the mean density along the line of sight in place of the
+   * density at the camera's height (`setAlongView` switches it, on at
+   * first). Off by default: the shader is then exactly the one without it.
+   */
+  readonly alongView?: boolean;
 }
 
 /**
@@ -328,6 +500,7 @@ export class AtmosphereHaze {
   private veilWeight = 0;
   private skyBalanceGain: Rgb | null = null;
   private rimState: HazeRim | null = null;
+  private readonly alongView: boolean;
 
   constructor(options: AtmosphereHazeOptions) {
     mieExtinctionForVisibility(options.visibilityKm);
@@ -336,6 +509,7 @@ export class AtmosphereHaze {
       options.observerAltitudeKm ?? EARTH_ATMOSPHERE.defaultObserverAltitudeKm
     );
     this.densityScale = options.densityScale ?? 1;
+    this.alongView = options.alongView === true;
     this.neutral = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     this.neutral.needsUpdate = true;
     this.uniforms = {
@@ -357,6 +531,7 @@ export class AtmosphereHaze {
       atmHazeGround: { value: new THREE.Vector4(0, 1, 0, 0) },
       atmHazeGroundRadius: { value: EARTH_ATMOSPHERE.groundRadiusKm * 1000 },
     };
+    if (this.alongView) this.uniforms.atmHazeAlongView = { value: 1 };
     this.updateExtinction();
   }
 
@@ -553,6 +728,23 @@ export class AtmosphereHaze {
     this.uniforms.atmHazeGroundRadius.value = radiusM;
   }
 
+  /**
+   * With the `alongView` option: the mean density along the line of sight
+   * (on) or the density at the camera's height (off, as without the option).
+   * One program serves both, so a frame can switch it without a recompile.
+   *
+   * @throws Error on a haze built without the option (it has no switch).
+   */
+  setAlongView(on: boolean): void {
+    const uniform = this.uniforms.atmHazeAlongView;
+    if (uniform === undefined) {
+      throw new Error(
+        'setAlongView needs a haze built with the alongView option'
+      );
+    }
+    uniform.value = on ? 1 : 0;
+  }
+
   /** Scale the physical extinction (a demo's taste knob). */
   setDensityScale(scale: number): void {
     if (!(Number.isFinite(scale) && scale >= 0)) {
@@ -587,6 +779,12 @@ export class AtmosphereHaze {
     }
     if (patch !== undefined && material.onBeforeCompile === patch.hook) return;
     const uniforms = this.uniforms;
+    const fragmentPars = this.alongView
+      ? FRAGMENT_PARS_ALONG_VIEW
+      : FRAGMENT_PARS;
+    const fragmentHaze = this.alongView
+      ? FRAGMENT_HAZE_ALONG_VIEW
+      : FRAGMENT_HAZE;
     const hazePatch: ShaderPatch = (shader) => {
       // A CHAINING installer that ran after the haze already called the
       // haze's earlier hook; patching again would declare its varyings and
@@ -605,12 +803,12 @@ export class AtmosphereHaze {
       shader.fragmentShader = replaceAnchor(
         shader.fragmentShader,
         '#include <fog_pars_fragment>',
-        FRAGMENT_PARS
+        fragmentPars
       );
       shader.fragmentShader = replaceAnchor(
         shader.fragmentShader,
         '#include <tonemapping_fragment>',
-        FRAGMENT_HAZE
+        fragmentHaze
       );
       shader.fragmentShader = replaceAnchor(
         shader.fragmentShader,
@@ -624,7 +822,7 @@ export class AtmosphereHaze {
     const { hook, key } = chainShaderPatch(
       material,
       hazePatch,
-      'atmosphere-haze',
+      this.alongView ? 'atmosphere-haze-along-view' : 'atmosphere-haze',
       { staleKey: patch?.key }
     );
     OWNER.set(material, { haze: this, hook, key });

@@ -168,7 +168,11 @@ class StubSky {
 }
 
 function rig(
-  options: { unsupported?: boolean; cloudShadow?: CloudShadowSetting } = {},
+  options: {
+    unsupported?: boolean;
+    cloudShadow?: CloudShadowSetting;
+    hazeAlongView?: boolean;
+  } = {},
 ) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x000000, 100, 200);
@@ -179,6 +183,9 @@ function rig(
     scene,
     sun,
     cloudShadow: options.cloudShadow,
+    ...(options.hazeAlongView === undefined
+      ? {}
+      : { hazeAlongView: options.hazeAlongView }),
     createSky: () => {
       if (options.unsupported) throw new SkyAtmosphereUnsupportedError();
       return sky as unknown as SkyLike;
@@ -301,6 +308,17 @@ describe("AtmosphereRig with the physical sky", () => {
     view.prepareFrame(new THREE.PerspectiveCamera());
     expect(material.onBeforeCompile).not.toBe(hazed);
     expect(material.customProgramCacheKey()).toContain("atmosphere-haze");
+  });
+
+  // Why this test matters: the world view draws the city under the globe's
+  // haze, which takes the mean air along the line of sight; the city's haze
+  // must be built able to (the option is compiled in) yet keep its own look
+  // in its own frame, so it starts switched off. Without the option there
+  // is no switch at all.
+  it("builds the haze able to take the mean air along the view, off", () => {
+    const { view } = rig({ hazeAlongView: true });
+    expect(view.haze.uniforms.atmHazeAlongView?.value).toBe(0);
+    expect("atmHazeAlongView" in rig().view.haze.uniforms).toBe(false);
   });
 
   it("disposes the sky and the haze", () => {

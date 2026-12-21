@@ -40,6 +40,7 @@ export function takeGlobeHaze(
     sun: u.atmSunDirection.value.clone(),
     radius: u.atmObserverRadius.value,
     radiance: u.atmRadianceToScene.value,
+    alongView: u.atmHazeAlongView?.value,
   };
   const altitudeKm =
     sky.atmObserverRadius.value - EARTH_ATMOSPHERE.groundRadiusKm;
@@ -56,6 +57,9 @@ export function takeGlobeHaze(
   u.atmSunDirection.value.copy(sky.atmSunDirection.value);
   u.atmObserverRadius.value = sky.atmObserverRadius.value;
   u.atmRadianceToScene.value = sky.atmRadianceToScene.value * exposureRatio;
+  // The globe's haze takes the mean air along the line of sight (its
+  // `alongView`); a haze built with the option follows it for the frame.
+  if (u.atmHazeAlongView !== undefined) u.atmHazeAlongView.value = 1;
   return () => {
     u.atmHazeExtinction.value.copy(own.extinction);
     u.atmHazeVeil.value.copy(own.veil);
@@ -67,5 +71,8 @@ export function takeGlobeHaze(
     u.atmSunDirection.value.copy(own.sun);
     u.atmObserverRadius.value = own.radius;
     u.atmRadianceToScene.value = own.radiance;
+    if (u.atmHazeAlongView !== undefined && own.alongView !== undefined) {
+      u.atmHazeAlongView.value = own.alongView;
+    }
   };
 }

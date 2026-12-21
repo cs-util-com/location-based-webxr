@@ -385,6 +385,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
+      // The mean air along the line of sight, as the city's haze takes it
+      // under the globe's (`takeGlobeHaze`): the land stays blue from high.
+      hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         extra: () =>

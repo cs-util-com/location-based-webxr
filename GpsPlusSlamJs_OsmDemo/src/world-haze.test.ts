@@ -90,4 +90,25 @@ describe("takeGlobeHaze", () => {
       12,
     );
   });
+
+  // Why this test matters: the city is drawn under the globe's haze in the
+  // world view, and the globe's haze takes the mean air along the line of
+  // sight; the city's must too, or the land turns a different colour at the
+  // square's edge from about 10 km up. Its own frame keeps the air at its
+  // height, as before.
+  it("takes the mean air along the view for the frame and puts it back", () => {
+    const haze = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    haze.sync({ sharedUniforms: sky(0.002), visibilityKm: 45 });
+    haze.setAlongView(false);
+    const air = { haze, hazeVisibilityKm: 45 };
+    const before = values(air);
+    const putBack = takeGlobeHaze(air, sky(0.004), 1, 1);
+    expect(haze.uniforms.atmHazeAlongView?.value).toBe(1);
+    putBack();
+    expect(values(air)).toEqual(before);
+    // A haze without the option is left without it.
+    const plain = demoAir();
+    takeGlobeHaze(plain, sky(0.004), 1, 1)();
+    expect("atmHazeAlongView" in plain.haze.uniforms).toBe(false);
+  });
 });
