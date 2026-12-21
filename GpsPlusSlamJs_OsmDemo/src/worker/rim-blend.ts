@@ -19,6 +19,7 @@ import {
   type NearSquare,
   type OuterRing,
 } from "osm-h3";
+import { smoothstep } from "../easing.js";
 
 /**
  * How far in from the rim the ground leads to the globe's heights, metres.
@@ -177,9 +178,4 @@ function blendedMove(
   }
   if (weights === 0) return 0;
   return smoothstep(1 - nearestM / bandM) * (sum / weights);
-}
-
-/** 0 at 0, 1 at 1, flat at both ends. */
-function smoothstep(t: number): number {
-  return t * t * (3 - 2 * t);
 }
