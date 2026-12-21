@@ -38,9 +38,10 @@ once and names the missing, blank or invalid coordinate.
 When the link names a place (`lat`, `lng` or `site`) that is not usable,
 the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
 Otherwise, and for an address with no place at all, it opens at the default
-place. Without the globe, a target more than 5,568 m from the place the city
-opens at (the named, usable place, or the default place for an address with no
-place) lies outside a circle that the outer ground covers. The city then opens
+place: an unusable place whose camera is refused (a blank or missing `cdist`,
+or one beyond 4,800 m without the globe) opens there too. Without the globe, a
+target more than 5,568 m from the place the city opens at, whichever of these
+it is, lies outside a circle that the outer ground covers. The city then opens
 in its default view, ignoring the target, distance, heading and tilt, whatever
 the distance says.
 
@@ -179,7 +180,9 @@ Read-only link keys, read once at boot and never written back:
   figures.
 - `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
   (tilt below the horizon, 5 to 89) pin the view from the restored target
-  and distance; each works alone, and a value out of range is ignored.
+  and distance; each works alone, and a value out of range is ignored. A
+  target outside the city the page loads drops both (see where the city opens,
+  at the top of this file).
 - `orbit=<seconds>` (5 to 600) turns the camera round its target at 6
   degrees a second (a turn a minute) for the given seconds, hands off, so
   `orbit=5` turns 30 degrees and `orbit=120` twice round; it ends on the

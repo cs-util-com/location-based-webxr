@@ -456,11 +456,31 @@ export function parseCameraTarget(search: string): CameraInUrl | undefined {
 }
 
 /**
- * Whether the link's target lies beyond the outer ground of the place the
- * page loads, so the camera would look at empty space. Measured from the
- * place in the address, or from `DEFAULT_START` when the address names none,
- * since that is where such an address loads the city. A named but unusable
- * place lets the target supply the start, so there is nothing to measure.
+ * Where the page loads the city for a query: the usable place it names; else,
+ * when it names a place that is not usable, the target of a usable camera;
+ * else `DEFAULT_START`. Only a link that names a place falls back to its
+ * camera target: the app writes camera keys into a bare address before any
+ * place key, so a reload of that address would otherwise move the user to
+ * wherever the view was. `warn` hears of a half coordinate pair.
+ *
+ * The start reader and the camera's ground limit both use this, so the limit
+ * always measures from the city that actually loads.
+ */
+export function startPlace(
+  params: URLSearchParams,
+  search: string,
+  warn?: (message: string) => void,
+): LatLng {
+  const place = parsePlace(params, warn);
+  if (place !== undefined) return place;
+  if (!namesPlace(params)) return DEFAULT_START;
+  return readCamera(params, search)?.target ?? DEFAULT_START;
+}
+
+/**
+ * Whether the link's target lies beyond the outer ground of the city the page
+ * loads ({@link startPlace}), so the camera would look at empty space. A
+ * target that supplies the start is the start, and always within.
  *
  * It reads the target alone, whatever `cdist` says: a target refused for its
  * distance is still a distant one, and its angles go with it.
@@ -469,11 +489,8 @@ function outsideCity(params: URLSearchParams, search: string): boolean {
   if (worldAtBoot(search) !== undefined) return false;
   const target = readTarget(params);
   if (!target) return false;
-  const place =
-    parsePlace(params) ?? (namesPlace(params) ? undefined : DEFAULT_START);
-  return (
-    place !== undefined && distanceMetres(place, target) > OUTER_RING.extentM
-  );
+  const place = startPlace(params, search);
+  return distanceMetres(place, target) > OUTER_RING.extentM;
 }
 
 /** `clat` and `clng` as a finite, in-range point, or `undefined`. */
@@ -808,6 +825,8 @@ const CAMERA_PITCH_RANGE_DEG = [5, 89] as const;
  * {@link CAMERA_PITCH_RANGE_DEG} is ignored, never clamped, because a
  * camera level with the ground or straight above it is a mistyped link, not
  * a view to measure. Each key works alone: the other angle keeps the view's.
+ * A link whose target lies outside the city the page loads (`outsideCity`)
+ * drops both, since they would turn the default view toward nothing.
  */
 export function parseCameraAngles(search: string): CameraAnglesAtBoot {
   const params = new URLSearchParams(search);

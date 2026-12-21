@@ -20,8 +20,9 @@ Chooses where to load city data for a link.
 
 ## Invariants & assumptions
 
-- The start position and camera target use the same interpretation of the
-  address through `parsePlace`, so they agree on which place the link names.
+- The start position and the camera's ground limit share `startPlace` in
+  `url-state.ts` (which reads the place through `parsePlace`), so they agree
+  on the city the link loads; this function only adds `console.warn`.
 - `parsePlace` uses `numberIn` to reject empty and whitespace-only values
   before conversion because `Number('')` and `Number(' ')` both yield zero.
   Both coordinates must be finite and in range to override a site.
@@ -40,7 +41,11 @@ parseStartPosition("?lat=1&clat=2&clng=3&cdist=900"); // warns about lng, return
 
 `start-position.test.ts` — the valid cases, both Null Island forms, the
 half-empty pair, and the absent / non-numeric / out-of-range branches, with
-their warnings caught by a spy (the one for `?lat=NaN&lng=7` names `lat`).
+their warnings caught by a spy (the one for `?lat=NaN&lng=7` names `lat`);
+an unusable place (blank pair, half pair, unknown site) whose camera is
+refused opens at `DEFAULT_START` without its angles, on both sides of
+`MAX_DISTANCE_M`; and the outer ground limit, with its two places asserted on
+either side of `OUTER_RING.extentM`.
 
 **Why this module exists at all:** it began as a helper inside `main.ts`, which
 is DOM wiring and has no unit tests, while the e2e suite only ever passes a

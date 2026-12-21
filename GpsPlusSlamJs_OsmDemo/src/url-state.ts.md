@@ -22,6 +22,12 @@
   in-range coordinate pair or a recognised picker or corpus site. It returns
   `undefined` when neither is usable. If exactly one coordinate parses as a
   finite number, it calls the optional warning function once with the other key.
+- `startPlace(params, search, warn?): LatLng` names where the page loads the
+  city: the usable place in the address; else, when it names a place that is
+  not usable, the target of a usable camera; else `DEFAULT_START`.
+  `parseStartPosition` returns it, and the ground limit below measures from
+  it, so the two cannot disagree about the city. `warn` is passed to
+  `parsePlace`.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
   incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
   a target farther than `OUTER_RING.extentM` from the start place.
@@ -156,7 +162,11 @@ kann"_.
   5,568 m (`OUTER_RING.extentM`, a circle inside the square of outer ground)
   from it: the named, usable place, or `DEFAULT_START` for an address with no
   place, which the app writes after a 2D map drag. A named but unusable place
-  lets the target supply the start, so nothing is measured and it is kept.
+  lets a usable camera's target supply the start, which is then always
+  within; when that camera is refused (a blank or missing `cdist`, or one
+  past the cap), the city loads at `DEFAULT_START` and the limit measures
+  from there, so the heading and tilt of a distant target go too. Both sides
+  share `startPlace`.
   `DEFAULT_START` lives in `picker-places.ts`, since `start-position.ts`
   imports this module.
 - **All three parameters are required together**, and emptiness is checked before

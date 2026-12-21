@@ -22,11 +22,16 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { CORPUS_SITES } from "osm-h3";
+import { CORPUS_SITES, distanceMetres } from "osm-h3";
 
 import { PICKER_PLACES, placeById } from "./picker-places.js";
 import { DEFAULT_START, parseStartPosition } from "./start-position.js";
-import { parseCameraAngles, parseCameraTarget } from "./url-state.js";
+import {
+  MAX_DISTANCE_M,
+  parseCameraAngles,
+  parseCameraTarget,
+} from "./url-state.js";
+import { OUTER_RING } from "./worker/outer-heights.js";
 
 function parseStartView(search: string) {
   return {
@@ -125,8 +130,50 @@ describe("the city and camera at boot", () => {
     });
   });
 
+  it("drops the angles of an unusable place whose camera is refused", () => {
+    // Why this test matters: an unusable place lets the target supply the
+    // start only when the camera is usable; otherwise the city loads at
+    // DEFAULT_START, an ocean from this target, and stale angles would turn a
+    // default view toward nothing. MAX_DISTANCE_M (4,800 m) decides which, so
+    // both sides of it are here.
+    const keys = "clat=2&clng=3&cyaw=45&cpitch=30";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      for (const place of ["lat=&lng=", "lat=1", "site=atlantis"]) {
+        for (const cdist of [
+          `cdist=${MAX_DISTANCE_M + 1}`,
+          "cdist=",
+          "debug=1",
+        ]) {
+          expect(parseStartView(`?${place}&${keys}&${cdist}`)).toEqual({
+            start: DEFAULT_START,
+            camera: undefined,
+            angles: {},
+          });
+        }
+        expect(
+          parseStartView(`?${place}&${keys}&cdist=${MAX_DISTANCE_M}`),
+        ).toEqual({
+          start: { lat: 2, lng: 3 },
+          camera: { target: { lat: 2, lng: 3 }, distanceM: MAX_DISTANCE_M },
+          angles: { yawDeg: 45, pitchDeg: 30 },
+        });
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("keeps the in-city view until the target crosses the outer ground limit", () => {
-    // Why this test matters: a valid offset must survive even near the edge of the city.
+    // Why this test matters: a valid offset must survive even near the edge of
+    // the city. The two places sit on either side of OUTER_RING.extentM
+    // (5,568 m) from the target, asserted here so the limit cannot move unseen.
+    const nearEdge = { lat: 47.0263, lng: 7.75056 };
+    const pastEdge = { lat: 47.0273, lng: 7.75056 };
+    expect(distanceMetres(nearEdge, target)).toBeLessThan(OUTER_RING.extentM);
+    expect(distanceMetres(pastEdge, target)).toBeGreaterThan(
+      OUTER_RING.extentM,
+    );
     expect(parseStartView(`?lat=46.9822&lng=7.7769&${view}`)).toEqual({
       start: { lat: 46.9822, lng: 7.7769 },
       camera,

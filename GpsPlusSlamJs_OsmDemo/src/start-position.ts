@@ -7,9 +7,10 @@
  * the whole guard could have been deleted and the gate would have stayed green.
  * A `search: string` in, `LatLng` out makes each branch testable without a
  * browser, which is the only reason the Null Island bug was findable at all.
- * Those branches now live in `url-state.ts` (`parsePlace` and its `numberIn`),
- * which the camera readers share; `start-position.test.ts` still drives them
- * through this function.
+ * The parsing lives in `url-state.ts` (`parsePlace`, `numberIn` and
+ * `startPlace`, which adds the camera-target and default fallbacks), shared
+ * with the camera readers; this module reads the browser's query with them
+ * and reports a half coordinate pair on the console.
  *
  * @see start-position.ts.md
  */
@@ -17,7 +18,7 @@
 import type { LatLng } from "osm-h3";
 
 import { DEFAULT_START } from "./picker-places.js";
-import { namesPlace, parseCameraTarget, parsePlace } from "./url-state.js";
+import { startPlace } from "./url-state.js";
 
 /** Where the demo opens without a usable place (see `picker-places.ts`). */
 export { DEFAULT_START };
@@ -43,12 +44,5 @@ export { DEFAULT_START };
  * for a warning when exactly one coordinate has a finite value.
  */
 export function parseStartPosition(search: string): LatLng {
-  const params = new URLSearchParams(search);
-  const place = parsePlace(params, console.warn);
-  if (place !== undefined) return place;
-  // ONLY A LINK THAT NAMES A PLACE falls back to its camera target. The app
-  // writes camera keys into a bare address before any place key, so a reload
-  // of that address would otherwise move the user to wherever the view was.
-  if (!namesPlace(params)) return DEFAULT_START;
-  return parseCameraTarget(search)?.target ?? DEFAULT_START;
+  return startPlace(new URLSearchParams(search), search, console.warn);
 }
