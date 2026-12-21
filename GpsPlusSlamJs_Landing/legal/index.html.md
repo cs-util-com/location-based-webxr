@@ -24,8 +24,10 @@ landing page.
   changes.
 - The summary at the top ("In short") must not claim more than the parts
   below it: it says the camera image and sensor readings are not sent, and
-  names the two ways location does leave the device (map requests for the
-  area you are in, the anchor starter's link).
+  names the three ways location does leave the device (map requests for the
+  area you are in, the anchor starter's link, and the map demo's weather
+  request with `weather=live`, the position rounded to 0.1 degree, about
+  11 km).
 
 ## The operator and the contact address
 
