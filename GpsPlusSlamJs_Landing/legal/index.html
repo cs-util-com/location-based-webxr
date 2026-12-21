@@ -463,6 +463,14 @@
             demo's address the store is not asked.
           </li>
           <li>
+            With <code>clouds=live</code> in the demo's address, its globe
+            loads today's satellite cloud picture of the whole Earth from
+            NOAA's nowCOAST service (nowcoast.noaa.gov, reached through Amazon
+            CloudFront). It receives your IP address and the browser details
+            every web request carries, but not your position: the picture is
+            the same for everyone. Without that key it is not asked.
+          </li>
+          <li>
             It keeps downloaded map data and terrain heights in your browser so
             that a revisit loads faster, and remembers whether you unfolded its
             AR readout.
