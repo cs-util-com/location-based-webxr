@@ -188,7 +188,9 @@ reads device storage or follows visitors across sites needs consent first.
     lines are off in that package's `wrangler.toml`);
   - the developer test pages: `/lookdev/` is the design system's look-dev
     build (`build-lookdev.mjs`), whose modules reach OpenStreetMap tiles,
-    Overpass, Mapterhorn and the AWS terrain tiles; the Recorder's
+    Overpass, Mapterhorn and the AWS terrain tiles, and NOAA's nowCOAST
+    with `clouds=live` in the globe lab's address
+    (`labs/globe/globe-lab.js`); the Recorder's
     `ar-hittest-test.html` and `alignment-timing.html` are extra Vite
     entries that load nothing from other hosts. They carry no link to this
     page, by decision (the repo-config test lists them as exempt).
