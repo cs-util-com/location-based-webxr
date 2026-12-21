@@ -539,7 +539,7 @@ async function main(): Promise<void> {
             dateBootInstant)
           : dateBootInstant;
 
-  const { store, actions, subscribe } = createDemoStore({
+  const { store, actions, subscribe, onDataFailed } = createDemoStore({
     start,
     category: categorySelect.value,
     sun: { instantMs: sunBootInstant, place: bootPlace },
@@ -3833,14 +3833,15 @@ async function main(): Promise<void> {
       // ACCEPTED COST: a toast is transient where the header stayed open
       // until dismissed, so an error can now be missed by looking away. The
       // owner chose that knowingly.
-      if (loading.phase === "error") {
-        toast.show(loading.message);
-        // Any failure ends a switch in progress; its echo will not come. A
-        // switch whose own build failed was reverted by `onBuildFailed`.
-        endBuildSwitches();
-      }
+      if (loading.phase === "error") toast.show(loading.message);
     },
   );
+  // A DATA FAILURE ends a switch in progress; its echo will not come. A switch
+  // whose own build failed was reverted by `onBuildFailed`. A notice of
+  // another flow ends none: the rebuild goes on, and the switch waits for it.
+  onDataFailed(() => {
+    endBuildSwitches();
+  });
 
   subscribe(
     (view) => view.position,
