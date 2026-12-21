@@ -31,7 +31,7 @@ import {
   throughAlignment,
   type NuePose,
 } from "./visit-anchoring.js";
-import { planMove } from "./visit-settle.js";
+import { facingThroughSettle, planMove } from "./visit-settle.js";
 
 // The geodesy is licence-gated; building a store activates it.
 createSlamAppStore({ storageBackend: new NullStorageBackend() });
@@ -235,6 +235,45 @@ describe("the settle's one turning rule, over every kind and view", () => {
           12,
         );
       }),
+    );
+  });
+
+  it("keeps the facing a spot was given by facingThroughSettle, for a turning view under any alignment", () => {
+    // A move and a new pin take their odometry rotation from here: the
+    // spot's own rotation (the identity a reticle has) must not matter.
+    fc.assert(
+      fc.property(
+        row.filter(([, , turns]) => turns),
+        spot,
+        facing,
+        yaw,
+        offset,
+        ([kind, view], at, rotation, alignYaw, t) => {
+          const alignment = alignmentOf(alignYaw, t);
+          const geo = placedThrough(
+            { position: at, rotation } as NuePose,
+            [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+          ).geo;
+          const spotPose: NuePose = { position: at, rotation: [0, 0, 0, 1] };
+          const local = facingThroughSettle(
+            {
+              visit: 1,
+              alignment,
+              zero: ZERO,
+              mintedLevel: null,
+              measurement: null,
+              sighting: null,
+            },
+            spotPose,
+            geo,
+          );
+          expect(local.position).toEqual(spotPose.position);
+          const after = settled(objectOf(kind, view, geo), local, alignment);
+          expect(
+            bearingGap(headingOfGeo(after.geo), headingOfGeo(geo)),
+          ).toBeLessThan(1e-6);
+        },
+      ),
     );
   });
 

@@ -9,7 +9,7 @@ troubleshooting recording's record of each placement. Split out of
 
 ## Public API
 
-- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, stationOf?, render }): CreatorPlacement`
+- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, stationOf?, stationNameOf?, settleInputs?, render }): CreatorPlacement`
   - `codeVoted()` (optional, default false): a code the tour stores voted
     in this visit (`creator-setup.ts`: `ctx.viewerVotedLocks > 0`).
   - `dom` (`CreatorPlacementDom`): `pinButton`, `pinLabel`, `pinSave`,
@@ -126,8 +126,10 @@ troubleshooting recording's record of each placement. Split out of
   object placed in the RUNNING visit is rigid (decision D2, plan §3.2, M2c):
   it goes under the AR world group at its odometry pose, kept beside the
   document as the entry's `placement` (`{ visit, local }`,
-  `creator-document.ts`; a pin's reticle with the identity world facing
-  through `intoOdometry` and the world group's matrix, a photo's capture
+  `creator-document.ts`; a pin's reticle through `intoOdometry` and the
+  world group's matrix, turned to face north through the alignment the
+  settle will use (`facingThroughSettle`, with `settleInputs`: the
+  code-corrected one once the visit saw a stored code), a photo's capture
   pose through `odomNueFromWebXr`), so a
   GPS re-solve moves it together with the camera instead of sliding it
   against the world (symptom A). Anything else - a restored draft object,

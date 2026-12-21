@@ -2647,6 +2647,29 @@ describe(
       expect(gap(headingOfGeo(settled.geo))).toBeLessThan(1e-6);
     });
 
+    // Why: a new pin is taken into odometry with a north facing; once the
+    // code is seen it settles through the code-corrected alignment, so the
+    // facing must be taken back through THAT alignment, as a move's is, or
+    // the pin faces the correction's turn.
+    it("settles a pin placed after a later visit sees the code facing north", async () => {
+      const a = authoring();
+      a.setAlignment(yawAlignment(40, [0, 400, 0]));
+      await a.mint();
+      a.endVisit();
+      a.beginVisit();
+      a.setAlignment(yawAlignment(30, [20, 401, -8]));
+      a.seeTheCode();
+      await flush();
+      await a.placePin("Gate", [2, 0, -1]);
+      const gap = (h: number): number => Math.abs(((h + 540) % 360) - 180);
+      const placed = a.ctx.tourDocument.entries()[0]!.object;
+      expect(gap(headingOfGeo(placed.geo))).toBeLessThan(1e-6);
+      a.endVisit();
+      await flush();
+      const settled = a.ctx.tourDocument.entries()[0]!.object;
+      expect(gap(headingOfGeo(settled.geo))).toBeLessThan(1e-6);
+    });
+
     // Why (the owner's field recording of 2026-10-08): the four pins the
     // creator corrected beside the stored code settled through the visit's
     // plain GPS alignment - turned 104 degrees from the code-corrected one

@@ -102,6 +102,12 @@ draft and logs `tourAuthoring/settled`.
     With a reference kept, the caller keeps it as `mintedLevel`, takes the
     measurement as this visit's sighting, and the visit settles
     `code-corrected`. Whether this visit's view REPLACES a stored pose is decided at the settle (UI round 1, U3: `code-position-settle.ts`, which hands `planVisitSettle` a measurement of the code when it changes) - never a side effect of measuring.
+- `facingThroughSettle(input, at, geo): NuePose` - the spot `at`
+  (odometry-NUE) with the rotation that, settled through the alignment
+  `input` settles through (`settleAlignment`), faces as `geo` does; `at`
+  unchanged when there is no alignment. A new pin (north) and a moved
+  object (its current facing) take their odometry rotation from here, so
+  a turning view keeps its heading against north through the settle.
 - `planMove(input & { object, local })` (M4) - an object moved to `local`
   (the reticle, odometry-NUE) in the running visit: its geo recomputed
   through `settleAlignment`'s choice - the D10b code correction when this
@@ -238,7 +244,8 @@ draft and logs `tourAuthoring/settled`.
   which its drawing ignores. A new pin's odometry rotation is the identity
   world facing taken back through the session alignment (`intoOdometry`,
   `visit-anchoring.ts`), so a pin placed and settled through the same
-  alignment keeps its minted geo exactly. The golden oracle was
+  alignment keeps its minted geo exactly; the alignment is the settle's
+  own (`facingThroughSettle`), code-corrected once the visit saw a code. The golden oracle was
   regenerated for this rule: only pin rotations and headings changed.
 - **The stored code is the reference in a corrected visit**: it is NOT
   re-minted (`level: null`), because the correction maps this visit onto it.

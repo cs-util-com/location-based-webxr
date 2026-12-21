@@ -48,6 +48,10 @@ import type {
 } from "./tour-viewer-session.js";
 import { selectManifestStatus } from "./viewer-session-slice.js";
 import { intoOdometry, odomNueFromWebXr } from "./visit-anchoring.js";
+import {
+  facingThroughSettle,
+  type SettleAlignmentInput,
+} from "./visit-settle.js";
 import { inputText } from "./input-text.js";
 
 /** What the creator is told when the document refuses a placement, by
@@ -126,6 +130,14 @@ export function wireCreatorPlacement(deps: {
   /** The name of the station object `id` is in ("Station 3"), for a
    *  "New station here" placement's note (D8), or null. */
   stationNameOf?: (id: string) => string | null;
+  /** The settle's inputs beside the alignment (the code in hand, its
+   *  measurement and sighting, the GPS accuracy): a new pin's facing is
+   *  taken back through the alignment the settle will use. Absent: no
+   *  code, the visit's plain alignment. */
+  settleInputs?: () => Omit<
+    SettleAlignmentInput,
+    "visit" | "alignment" | "zero"
+  >;
   render: () => void;
 }): CreatorPlacement {
   const { ctx, arStore, arController, seams, dom } = deps;
@@ -427,15 +439,13 @@ export function wireCreatorPlacement(deps: {
     }
     const position = reticle.getWorldPosition(new Vector3());
     // The reticle's place in the world group's own frame (odometry-NUE):
-    // what the rigid preview and the settle work from. The pin faces north
-    // in the world, as minted: its odometry turn is the alignment's
-    // inverse, so the settle through the same alignment gives it back.
+    // what the rigid preview and the settle work from.
     // The matrix is read as the placement record reads it (`toArray`), so
     // the world group's current alignment, after a refresh like
-    // `worldToLocal` does.
+    // `worldToLocal` does. The pin's facing comes after the mint.
     const group = seams.getArWorldGroup();
     group?.updateWorldMatrix(true, false);
-    const local =
+    const at =
       group === null
         ? null
         : intoOdometry(
@@ -458,6 +468,24 @@ export function wireCreatorPlacement(deps: {
       return;
     }
     const visit = ctx.arSessionGeneration;
+    // It faces as minted (north) through the alignment the settle will use:
+    // the code-corrected one once this visit saw a stored code.
+    const local =
+      at === null
+        ? null
+        : facingThroughSettle(
+            {
+              mintedLevel: null,
+              measurement: null,
+              sighting: null,
+              ...deps.settleInputs?.(),
+              visit,
+              alignment: selectAlignmentMatrix(arStore.getState()),
+              zero: selectZeroReference(arStore.getState()),
+            },
+            at,
+            pin.geo,
+          );
     const ownStation = takeNewStationArm();
     const placedPin = placeInTour(
       pin,

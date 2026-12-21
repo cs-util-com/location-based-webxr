@@ -92,7 +92,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - **A move keeps the object's facing against north.** The settle turns a
   view whose placement row turns, so the moved pose's odometry rotation is
   the object's current geo facing brought back through the alignment the
-  move settles through (`settleAlignment`, then `intoOdometry`). The
+  move settles through (`facingThroughSettle`, `visit-settle.ts`). The
   identity in odometry would leave a moved pin facing the session's yaw.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
   `tourAuthoring/objectMoved` (before, after, the reticle in odometry, the

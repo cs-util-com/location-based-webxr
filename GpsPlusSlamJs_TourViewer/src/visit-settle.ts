@@ -69,6 +69,7 @@ import type { LatLong } from "gps-plus-slam-app-framework/core";
 import { visitHeadingSigmaDeg } from "./code-visit-combine.js";
 import { objectPoseNue } from "./content-placement.js";
 import { carryCodeSpots } from "./level-spots.js";
+import { headingOfGeo } from "./placement/geo-pose-rules.js";
 import { blockPlacement } from "./placement/placement-rows.js";
 import {
   carryPrintedText,
@@ -78,6 +79,7 @@ import {
 import {
   correctedAlignment,
   correctionSize,
+  intoOdometry,
   odomNueFromWebXr,
   throughAlignment,
   type NuePose,
@@ -1171,6 +1173,39 @@ function latestCode(views: readonly VisitSettleInput[]): number {
     }
   }
   return best;
+}
+
+/**
+ * The spot `at` (odometry-NUE) turned so that, settled through the
+ * alignment `input` settles through ({@link settleAlignment}: the code
+ * correction once this visit saw a stored code), the object faces as
+ * `geo` does. A new pin (north) and a moved object (its current facing)
+ * take their odometry rotation from here, so a view that turns keeps its
+ * heading against north through the settle; the identity in odometry
+ * would face the session's yaw.
+ *
+ * @returns `at` unchanged when there is no alignment to settle through.
+ */
+export function facingThroughSettle(
+  input: SettleAlignmentInput,
+  at: NuePose,
+  geo: QrGeoPose,
+): NuePose {
+  const choice = settleAlignment(input);
+  if (choice === null) return at;
+  const half = (-headingOfGeo(geo) * Math.PI) / 360;
+  const facing = geo.rotation ?? [0, Math.sin(half), 0, Math.cos(half)];
+  const world = throughAlignment(at, choice.alignment);
+  const local =
+    world === null
+      ? null
+      : intoOdometry(
+          { position: world.position, rotation: [...facing] },
+          choice.alignment,
+        );
+  return local === null
+    ? at
+    : { position: at.position, rotation: local.rotation };
 }
 
 /**

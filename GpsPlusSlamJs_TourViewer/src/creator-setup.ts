@@ -461,6 +461,14 @@ export function wireCreatorSetup(deps: {
   /** The object list and its actions (authoring plan 2026-09-28-0953
    *  §3.4, M4): edit, move and delete over the same in-memory state the
    *  placement fills, and the selection a tap in AR makes. */
+  /** The settle's inputs beside the alignment: what a move and a new
+   *  pin's facing go through, so both take the code correction (D10b). */
+  const settleInputs = () => ({
+    mintedLevel: codes.inHand(),
+    measurement: codes.measurement(),
+    sighting: codes.sighting(),
+    gpsAccuracyM: authorAlignmentInfo().gpsAccuracyM,
+  });
   const editing = wireObjectEditing({
     // Object mode moves the place buttons aside (polish round M3).
     selectionChanged: () => {
@@ -475,12 +483,7 @@ export function wireCreatorSetup(deps: {
     notePlaced: (id) => {
       alignmentPicks.notePlaced(id);
     },
-    settleInputs: () => ({
-      mintedLevel: codes.inHand(),
-      measurement: codes.measurement(),
-      sighting: codes.sighting(),
-      gpsAccuracyM: authorAlignmentInfo().gpsAccuracyM,
-    }),
+    settleInputs,
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
     // Finish wrote the delete needs it).
@@ -936,6 +939,7 @@ export function wireCreatorSetup(deps: {
     },
     stationOf: (id) => stations.placedIn(id),
     stationNameOf: (id) => stations.nameOf(id),
+    settleInputs,
     render: () => {
       renderAuthorReadout();
     },
