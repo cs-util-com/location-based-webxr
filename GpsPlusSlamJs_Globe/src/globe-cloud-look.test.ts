@@ -1,13 +1,14 @@
 /**
  * The far clouds' look.
  *
- * Why this test matters: four versions of the far clouds are compared by
- * link, and the comparison only means something if version A is exactly the
- * look of every page that names none, and if C and D differ from it by what
- * they say: a shading that follows the sun (none on an even cloud sheet, the
- * other way round when the sun changes sides) and a haze cut that leaves
- * every real cloud as dense as it was. The shader has the same formulas;
- * the last block holds the two copies together on their constants.
+ * Why this test matters: the globe has one far-cloud look, a shading that
+ * follows the sun (none on an even cloud sheet, the other way round when
+ * the sun changes sides) and a haze cut that leaves every real cloud as
+ * dense as it was, over a bluer sea. Every page draws it with no link
+ * parameter, so the surface's starting values ARE the look: a default that
+ * drifted would change the app with nothing in a link to show it. The
+ * shader has the same formulas; the last block holds the two copies
+ * together on their constants.
  */
 import * as THREE from "three";
 import fc from "fast-check";
@@ -15,11 +16,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   CLOUD_SUN_SHADE,
-  GLOBE_CLOUD_LOOKS,
+  GLOBE_CLOUD_LOOK,
   GLOBE_CLOUD_LOOK_GLSL,
-  applyCloudLook,
   cloudHazeCut,
-  cloudLookId,
   cloudSunSide,
   cloudSunTint,
   sunwardPoint,
@@ -32,64 +31,39 @@ const uniforms = () =>
     clouds: new THREE.Texture(),
   });
 
-/** The four numbers and the vector a look sets, as plain values. */
-const lookOf = (u: ReturnType<typeof uniforms>) => ({
-  cloudRelief: u.uCloudRelief.value,
-  shade: u.uCloudSunShade.value,
-  reachKm: u.uCloudSunKm.value.toArray(),
-  haze: u.uCloudHaze.value,
-  seaBlue: u.uSeaBlue.value,
-});
-
 const unit = fc.double({ min: 0, max: 1, noNaN: true });
 
-describe("cloudLookId", () => {
-  it("picks a version by its letter, and A for anything else", () => {
-    for (const id of ["A", "B", "C", "D"] as const) {
-      expect(cloudLookId(id)).toBe(id);
-      expect(cloudLookId(id.toLowerCase())).toBe(id);
-    }
-    for (const other of [null, undefined, "", "E", "AB", "1", "toString"]) {
-      expect(cloudLookId(other)).toBe("A");
-    }
-  });
-});
-
-describe("applyCloudLook", () => {
-  // Why: every page but the lab never names a look, so the surface's own
-  // defaults ARE version A; a default that drifted from A would change the
-  // app while the links still said "as today".
-  it("leaves the surface's defaults as they are for A, every new term at 0", () => {
+describe("the starting look", () => {
+  // Why: no page names the look, so these are the values every page draws
+  // with; the numbers are the ones chosen in the lab's comparison (see the
+  // sidecar for why each).
+  it("starts the surface at the shading toward the sun, the haze cut and the bluer sea", () => {
     const u = uniforms();
-    const before = lookOf(u);
-    applyCloudLook(u, GLOBE_CLOUD_LOOKS.A);
-    expect(lookOf(u)).toEqual(before);
-    expect(before).toMatchObject({
-      cloudRelief: 0,
-      shade: 0,
-      haze: 0,
-      seaBlue: 0,
+    expect({
+      shade: u.uCloudSunShade.value,
+      reachKm: u.uCloudSunKm.value.toArray(),
+      haze: u.uCloudHaze.value,
+      seaBlue: u.uSeaBlue.value,
+    }).toEqual({ shade: 8, reachKm: [16, 45], haze: 0.12, seaBlue: 1 });
+    expect(GLOBE_CLOUD_LOOK).toEqual({
+      cloudSunShade: 8,
+      cloudSunNearKm: 16,
+      cloudSunFarKm: 45,
+      cloudHaze: 0.12,
+      seaBlue: 1,
     });
+    expect(Object.isFrozen(GLOBE_CLOUD_LOOK)).toBe(true);
   });
 
-  it("turns on only what each version says", () => {
-    const { A, B, C, D } = GLOBE_CLOUD_LOOKS;
-    expect(B).toEqual({ ...A, cloudRelief: 1 });
-    expect(C).toEqual({ ...A, cloudSunShade: C.cloudSunShade });
-    expect(C.cloudSunShade).toBeGreaterThan(0);
-    expect([C.cloudSunNearKm, C.cloudSunFarKm]).toEqual([16, 45]);
-    expect(D).toEqual({ ...C, cloudHaze: D.cloudHaze, seaBlue: D.seaBlue });
-    expect(D.cloudHaze).toBeGreaterThan(0);
-    expect(D.seaBlue).toBeGreaterThan(0);
-    const u = uniforms();
-    applyCloudLook(u, D);
-    expect(lookOf(u)).toEqual({
-      cloudRelief: 0,
-      shade: D.cloudSunShade,
-      reachKm: [16, 45],
-      haze: D.cloudHaze,
-      seaBlue: D.seaBlue,
-    });
+  // Why: the lab changes these uniforms live; a shared Vector2 or object
+  // would leak one surface's tuning into another globe on the page.
+  it("gives each surface its own uniforms, so one page's tuning stays its own", () => {
+    const a = uniforms();
+    const b = uniforms();
+    a.uCloudSunKm.value.set(1, 2);
+    a.uCloudSunShade.value = 0;
+    expect(b.uCloudSunKm.value.toArray()).toEqual([16, 45]);
+    expect(b.uCloudSunShade.value).toBe(8);
   });
 });
 

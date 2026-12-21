@@ -150,6 +150,11 @@ const PRE_ROUND4_LOOK = {
   // No sky fill (DEC-GL5-11 reached the globe in F1): the floors were
   // measured on the direct light alone.
   skyFloor: "0",
+  // No far-cloud look (tint toward the sun, haze cut, bluer sea): the
+  // floors were measured on the clouds and sea as the map gives them.
+  cloudSunShade: "0",
+  cloudHaze: "0",
+  seaBlue: "0",
 };
 
 /**

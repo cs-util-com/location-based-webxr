@@ -207,24 +207,19 @@
   draws n frames back to back, reads one pixel so the GPU has finished,
   and returns the wall time in ms. Under SwiftShader it is relative only:
   the smokes compare two settings within one page load.
-- The reference look (from a reference image): five switches on the plate's
+- The reference look (from a reference image): four switches on the plate's
   "Reference look" section, each 0 (off, the look before) to 1, each
   compared against its own OFF (`globe-look.smoke.spec.mjs`):
   - `grade` (item 1): the ground desaturated towards a cool blue
     (`uGrade`);
-  - `cloudRelief` (item 2, the shading only; a sharper cloud texture is a
-    data decision, see the round-4 results): thin cloud edges blue-grey and
-    the side of a cloud mass facing the sun lighter, from the coverage's
-    screen-space gradient against the sun's direction on screen
-    (`uCloudRelief`);
-  - `cloudLook` (A, B, C or D; A when absent or unknown): the far clouds'
-    version, four looks to compare by link (`globe-cloud-look.ts`): A as they
-    are, B `cloudRelief=1`, C shaded toward the sun, D the same with the
-    map's haze cut and a bluer sea. It sets `cloudRelief`, `cloudSunShade`
-    (0-20, the strength), `cloudSunNearKm` (1-500) and `cloudSunFarKm`
-    (1-1000) (where the map is compared toward the sun), `cloudHaze` (0-1)
-    and `seaBlue` (0-1); any of them set in the hash wins over the version's
-    value. The plate's "Far clouds" select writes it;
+  - the far clouds' one look (`globe-cloud-look.ts`; not a switch, every
+    page draws it): `cloudSunShade` (0-20, the strength), `cloudSunNearKm`
+    (1-500) and `cloudSunFarKm` (1-1000) (where the map is compared toward
+    the sun), `cloudHaze` (0-1) and `seaBlue` (0-1), each defaulting to
+    `GLOBE_CLOUD_LOOK`'s value, to try another by link; a `cloudLook=` key
+    from before the one look is ignored like any unknown key. The smokes
+    whose pixel floors were measured before it pin it off
+    (`withPreRound4Look`);
   - `twilight` (item 3): the night side faintly blue-grey (from the
     ground's own colour), a soft band just past the terminator, and warm
     orange city lights (`uTwilight`);

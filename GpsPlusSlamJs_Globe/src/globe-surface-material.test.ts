@@ -113,7 +113,6 @@ describe("createGlobeSurfaceUniforms", () => {
     expect(u.uCloudLonOffset.value).toBe(0);
     // The reference image's looks: off by default.
     expect(u.uGrade.value).toBe(0);
-    expect(u.uCloudRelief.value).toBe(0);
     expect(u.uTwilight.value).toBe(0);
     // The band's cross-fade: the relief's share of the pixels, 0 (the
     // globe alone) until the page sets it.
@@ -141,13 +140,11 @@ describe("patchGlobeSurfaceShader", () => {
       "uCloudLonOffset",
       "uCloudCubic",
       "uGrade",
-      "uCloudRelief",
       "uCloudSunShade",
       "uCloudSunKm",
       "uCloudHaze",
       "uSeaBlue",
       "uTwilight",
-      "uSunWorld",
       "uCloudFlat",
       "uDayWest",
       "uDayEast",
@@ -255,8 +252,8 @@ describe("patchGlobeSurfaceShader", () => {
     );
   });
 
-  // Why: the reference image's blue grade, its shaded clouds and its soft
-  // blue-grey night with warm lights are each one uniform, 0 by default, so
+  // Why: the reference image's blue grade and its soft blue-grey night
+  // with warm lights are each one uniform, 0 by default, so
   // each is compared against its own OFF. A term multiplied by its
   // switch everywhere it acts is what makes OFF exactly the look before:
   // checked on the source, and in the browser against pixels
@@ -265,18 +262,18 @@ describe("patchGlobeSurfaceShader", () => {
     const shader = standardShader();
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
-    for (const name of ["uGrade", "uCloudRelief", "uTwilight"]) {
+    for (const name of ["uGrade", "uTwilight"]) {
       expect(count(fs, `uniform float ${name};`)).toBe(1);
     }
     expect(fs).toContain("uGrade * 0.7");
-    // The sun on screen comes from the WORLD-space sun (the view matrix
-    // maps world directions), not from the ECEF one.
-    expect(fs).toContain("viewMatrix * vec4( uSunWorld, 0.0 )");
-    expect(fs).not.toContain("viewMatrix * vec4( uSunEcef, 0.0 )");
-    expect(fs).toContain("mix( vec3( 1.0 ), globeCloudShade, uCloudRelief )");
+    // The clouds' colour is the tint toward the sun alone, with no
+    // view-dependent term.
+    expect(fs).toContain(
+      "diffuseColor.rgb = mix( diffuseColor.rgb, globeCloudSun, globeCloud * uCloudOpacity * uCloudInSurface );",
+    );
     expect(fs).toContain("mix( vec3( 1.0 ), GLOBE_WARM_LIGHTS, uTwilight )");
     expect(fs).toContain("uTwilight * diffuseColor.rgb");
-    // The clouds are still whitened by the opacity, now towards their shade.
+    // The clouds are still whitened by the opacity, towards their tint.
     expect(fs).toContain("globeCloud * uCloudOpacity");
   });
 
@@ -633,8 +630,9 @@ describe("the clouds in the surface or on their own shell", () => {
 
   it("keeps the program key in step with the shader", () => {
     // v12: the clouds through the B-spline; v13: the sea; v14: the far
-    // clouds' look; v15: the ground around a city.
-    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v15");
+    // clouds' look; v15: the ground around a city; v16: the far clouds'
+    // one look, without the screen-space shading.
+    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v16");
   });
 });
 

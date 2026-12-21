@@ -26,13 +26,14 @@
     since the drift uniform joined the program, `-v6` since the sky fill,
     `-v8` since the fill follows the band, `-v10` since the glint's cloud
     mask fades with the flat layer, `-v11` since a tile without its imagery
-    shows the first look, `-v14` since the far clouds' look, `-v15` since the ground around a city). A page with a relief compiles
+    shows the first look, `-v14` since the far clouds' look, `-v15` since
+    the ground around a city, `-v16` since the far clouds' one look,
+    without the screen-space shading). A page with a relief compiles
     the band (`band: true`) under its own key, the same with `-band`, and
     a globe that fills the relief's gaps through the stencil (`band: true,
 fill: true`) under `-band-fill`.
   - `createGlobeSurfaceUniforms({ night, clouds })` returns the one
-    shared uniforms object: `uSunEcef` (unit, ECEF), `uSunWorld` (the
-    same sun in world space, kept by the surface), `uNight`,
+    shared uniforms object: `uSunEcef` (unit, ECEF), `uNight`,
     `uClouds`, `uNightGain`, `uWaterRoughness`, `uCloudOpacity`,
     `uCloudLonOffset` (radians, 0 until the caller sets it), `uCloudCubic`
     (1: the clouds through the B-spline, `globe-cloud-filter.ts`; 0
@@ -126,20 +127,14 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
       three upgrade that renamed one), instead of dropping a term.
   - The reference look's uniforms, each 0 (off: the patch then draws
     exactly as before) to 1: `uGrade` (the ground's colour mixed towards
-    its luma times a cool blue, by 0.7 at 1), `uCloudRelief` (the clouds
-    whiten towards a shade: blue grey where thin, white where thick,
-    lighter on the side facing the sun from the coverage's screen-space
-    gradient against the sun's direction in view space, clamped to
-    0.65-1.3; the sun is `uSunWorld`, the ECEF sun turned by every group
-    above the tiles, which the view matrix maps correctly however the tiles
-    are placed: the ECEF sun was right only while those groups were
-    unturned; the program key is v5 since), `uTwilight` (warm city lights,
+    its luma times a cool blue, by 0.7 at 1), `uTwilight` (warm city lights,
     a faint blue-grey night side and a soft band just past the terminator,
     both from the ground's own colour, added as emission).
-  - The far clouds' look (`globe-cloud-look.ts`, all off by default):
-    `GLOBE_CLOUD_GLSL` ends with the tint toward the sun (`globeCloudSun`)
-    and the haze cut on `globeCloud`, so the glint's mask, the night lights'
-    dimming and the paint read the same cut coverage; `uSeaBlue` tints the
+  - The far clouds' one look (`globe-cloud-look.ts`, on from the start:
+    the uniforms begin at `GLOBE_CLOUD_LOOK`): `GLOBE_CLOUD_GLSL` ends
+    with the tint toward the sun (`globeCloudSun`, which the clouds whiten
+    towards) and the haze cut on `globeCloud`, so the glint's mask, the
+    night lights' dimming and the paint read the same cut coverage; `uSeaBlue` tints the
     imagery's water before the clouds are painted over it.
   - `applyGlobeSurface(material, uniforms)` - sets `onBeforeCompile` (the
     patch) and `customProgramCacheKey`.
