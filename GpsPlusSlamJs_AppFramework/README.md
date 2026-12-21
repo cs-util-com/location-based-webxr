@@ -5,7 +5,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/cs-util-com/location-based-webxr/blob/main/LICENSE)
 [![Node](https://img.shields.io/node/v/gps-plus-slam-app-framework.svg)](https://nodejs.org/)
 
-**Stable outdoor AR in the browser — no native app, no VPS, no signup, not even internet required**
+**Stable outdoor AR in the browser - no native app, no VPS, no signup, and no server for positioning: the fusion runs on the phone**
 
 Three.js + GPS + WebXR sensor fusion that keeps 3D content pinned to real-world coordinates as the user walks.
 
@@ -30,7 +30,7 @@ It is part toolkit, part fusion engine: the toolkit covers the AR + GPS plumbing
 - **Outdoor AR navigation** — arrows and waypoints anchored to real-world GPS coordinates.
 - **GPS-anchored 3D content** — drop persistent 3D objects at lat/lon and have them stay put as the user walks.
 - **AR tour guides and museum trails** — content keyed to location, surfaced when the user is nearby.
-- **Location-based games** — geocaching, scavenger hunts, multi-player AR experiences tied to physical places.
+- **Location-based games** - geocaching, scavenger hunts, AR games tied to physical places (networking between players is up to your app).
 - **Field-data capture tools** — record synchronized GPS, AR poses, camera frames, and depth as reusable datasets for 3D reconstruction (COLMAP / Gaussian splatting), alignment-quality evaluation, desktop replay, geo-anchored site documentation, and ML training.
   - The recorded zips can be opened directly in third-party reconstruction tools such as [colmapview.github.io](https://colmapview.github.io/) or [LichtFeld-Studio](https://github.com/MrNeRF/LichtFeld-Studio).
 
@@ -53,7 +53,7 @@ GPS+SLAM fuses GPS observations with the device's AR odometry, so as the user mo
 
 A common assumption is that markerless WebXR will drift badly or make content "jump" in large, visually uniform outdoor spaces (open parks, grass fields), because classic visual SLAM leans on camera feature points that are sparse there. It's worth being precise about which layer does what, so you can judge whether this fits your use case:
 
-- **Visual-inertial tracking is handled by the WebXR runtime (ARCore/ARKit), not by this stack.** The device's own AR stack already fuses the camera with the IMU to produce local 6-DoF odometry, which stays usable through short stretches of sparse visual features. This framework **consumes** that odometry rather than re-implementing it.
+- **Visual-inertial tracking is handled by the WebXR runtime (ARCore on Android), not by this stack.** The device's own AR stack already fuses the camera with the IMU to produce local 6-DoF odometry, which stays usable through short stretches of sparse visual features. This framework **consumes** that odometry rather than re-implementing it.
 - **What this framework adds is GPS↔AR alignment.** `gps-plus-slam-js` continuously aligns the local AR odometry with GPS, refining the fit **live as the user moves** rather than re-snapping, so placed content does not teleport on every GPS update.
 - **Accuracy is sub-meter, not centimeter — and it improves with motion.** The estimate has no evidence until the user moves, so the first moments of a session are its weakest; the fusion is what keeps locally-placed content sitting on its spot as the user walks around it. A convergence _time_ is deliberately not quoted here — see the note under "Alignment improves with motion" below.
 

@@ -2,14 +2,18 @@
 
 > [It was almost impossible because it was.. the dream was so big](https://www.youtube.com/watch?v=zhl-Cs1-sG4) - Giorgio Moroder 🎶
 
-**Stable outdoor AR in the browser - no native app, no VPS, no signup, not even internet required**
+**Stable outdoor AR in the browser - no native app, no VPS, no signup, and no server for positioning: the fusion runs on the phone**
 
 Three.js + GPS + WebXR sensor fusion that keeps 3D content pinned to real-world coordinates as the user walks.
+
+AR runs on Android phones in Chrome with ARCore; iOS Safari has no WebXR AR. The recorder's replay, the physics demo's replay, the wayfinding walk simulator, the OSM demo and the tour editor also run in a desktop browser.
+
+The framework is Apache-2.0 and builds on the closed-source npm package [`gps-plus-slam-js`](https://www.npmjs.com/package/gps-plus-slam-js), which runs with a free community license key that ships with the framework, so no signup is needed.
 
 [![npm version](https://img.shields.io/npm/v/gps-plus-slam-app-framework.svg)](https://www.npmjs.com/package/gps-plus-slam-app-framework)
 [![npm downloads](https://img.shields.io/npm/dm/gps-plus-slam-app-framework.svg)](https://www.npmjs.com/package/gps-plus-slam-app-framework)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A522.14-brightgreen.svg)](https://nodejs.org/)
+[![Node](https://img.shields.io/badge/node-%E2%89%A526-brightgreen.svg)](https://nodejs.org/)
 
 <p align="center">
   <a href="https://gps.csutil.com"><strong>Live Demos & Examples →</strong></a>
@@ -17,13 +21,13 @@ Three.js + GPS + WebXR sensor fusion that keeps 3D content pinned to real-world 
 
 ---
 
-- Build **outdoor AR apps** like navigation, GPS-anchored scavenger hunts, location-triggered tour guides, ... in the browser -> accurate AR content without the need of an native app or VPS service or requiring the user to be online at all.
+- Build **outdoor AR apps** like navigation, GPS-anchored scavenger hunts, location-triggered tour guides, ... in the browser -> accurate AR content without a native app or a VPS service. The pages load over the network like any web page; the GPS+AR fusion then runs on the device and needs no server.
 
 - Provides a **client-side sensor fusion** pipeline that incrementally refines a GPS-to-AR alignment matrix using outlier-rejected observations. If you want to build any kind of game or experience tied to physical locations, this gives you stable world-anchored coordinates in a web browser.
 
 - A composable Redux-based app framework where you plug in extraReducers and a storage backend, and it handles WebXR sessions, GPS sensors, recording, and replay out of the box.
 
-- Ship location-based AR experiences as progressive web apps - no App Store review, no native SDK dependency, nothing for the user to install, and a free community license key with zero signup.
+- Ship location-based AR experiences as static web pages - no App Store review, no native SDK dependency, nothing for the user to install, and a free community license key with zero signup.
 
 ## Zero-Install Onboarding
 
@@ -39,7 +43,7 @@ The shortest path in is a single QR code: the user points their phone's camera a
 - **Outdoor AR navigation** - arrows and waypoints anchored to real-world GPS coordinates.
 - **GPS-anchored 3D content** - drop persistent 3D objects at lat/lon and have them stay put as the user walks.
 - **AR tour guides and museum trails** - content keyed to location, surfaced when the user is nearby.
-- **Location-based games** - geocaching, scavenger hunts, multi-player AR experiences tied to physical places.
+- **Location-based games** - geocaching, scavenger hunts, AR games tied to physical places (networking between players is up to your app).
 - **Field-data capture tools** - record synchronized GPS, AR poses, camera frames, and depth as reusable datasets for 3D reconstruction (COLMAP / Gaussian splatting), alignment-quality evaluation, desktop replay, geo-anchored site documentation, and ML training.
   - The recorded zips can be opened directly in third-party reconstruction tools such as [colmapview.github.io](https://colmapview.github.io/) or [LichtFeld-Studio](https://github.com/MrNeRF/LichtFeld-Studio).
 
@@ -47,7 +51,7 @@ The shortest path in is a single QR code: the user points their phone's camera a
 
 A common assumption is that markerless WebXR will drift badly or make content "jump" in large, visually uniform outdoor spaces (open parks, grass fields), because classic visual SLAM leans on camera feature points that are sparse there. It's worth being precise about which layer does what, so you can judge whether this fits your use case:
 
-- **Visual-inertial tracking is handled by the WebXR runtime (ARCore/ARKit), not by this library.** The device's own AR stack already fuses the camera with the IMU to produce local 6-DoF odometry, which stays usable through short stretches of sparse visual features. This framework **consumes** that odometry rather than re-implementing it.
+- **Visual-inertial tracking is handled by the WebXR runtime (ARCore on Android), not by this library.** The device's own AR stack already fuses the camera with the IMU to produce local 6-DoF odometry, which stays usable through short stretches of sparse visual features. This framework **consumes** that odometry rather than re-implementing it.
 - **What this framework adds is GPS↔AR alignment.** `gps-plus-slam-js` continuously aligns the local AR odometry with GPS, refining the fit **live as the user moves** rather than re-snapping, so placed content does not teleport on every GPS update. Placement helpers (`createGpsAnchor`) can even defer corrections until an object is off-screen, so the user never watches content being repositioned; a large alignment change does not override that, because the whole AR view moves with it together, in one frame, rather than one object snapping under the user's gaze.
 - **Accuracy is sub-meter, not centimeter - and it improves with motion.** The estimate has no evidence until the user moves: standing still tells it about receiver noise, walking tells it about geometry. The fusion is what keeps locally-placed content sitting on its spot as the user walks around it. How *fast* it converges is deliberately not quoted as a single number here - the project's own corpus measurement (51 recordings) is less flattering than the rules of thumb that circulate.
 
@@ -84,7 +88,7 @@ Focused demos of individual framework capabilities:
 - [`GpsPlusSlamJs_PhysicsDemo`](GpsPlusSlamJs_PhysicsDemo/) — Physics balls bounce off the reconstructed occupancy mesh of a real space, live in AR or against a replayed recording on the desktop.
 - [`GpsPlusSlamJs_WayfindingHudDemo`](GpsPlusSlamJs_WayfindingHudDemo/) — The wayfinding HUD: edge arrows for off-screen targets, on-screen rings, live distance labels, and an anti-flicker hysteresis deadband. Runs in AR on a phone or as a WASD walk simulator on the desktop.
 - [`GpsPlusSlamJs_OsmDemo`](GpsPlusSlamJs_OsmDemo/) — OSM affordance demo: scores OpenStreetMap data into a hex grid beside extruded 3D buildings. Desktop only.
-- [`GpsPlusSlamJs_TourViewer`](GpsPlusSlamJs_TourViewer/) — The QR-scan landing experience: open a cloud-hosted tour zip (share link or ?qr= launch) and stream it via HTTP range requests into a progressive gallery with live stats.
+- [`GpsPlusSlamJs_TourViewer`](GpsPlusSlamJs_TourViewer/) - Location-based AR tours started from a printed code: a guided setup to host a tour, print and hang its code and create it in AR, a desktop editor (`/tour/edit`), and the visitor's page that a scanned code (`?qr=`) opens into AR. Tour zips hosted on cloud storage are read via HTTP range requests.
 
 [`GpsPlusSlamJs_ExampleRecordings`](GpsPlusSlamJs_ExampleRecordings/) holds real-world RecorderApp session ZIPs (data only, not a package) so you can exercise replay without going outside first.
 
@@ -159,7 +163,7 @@ startGpsWatch(
 | [`GpsPlusSlamJs_PhysicsDemo/`](GpsPlusSlamJs_PhysicsDemo/)  | Physics against the reconstructed occupancy mesh.              |
 | [`GpsPlusSlamJs_WayfindingHudDemo/`](GpsPlusSlamJs_WayfindingHudDemo/) | Wayfinding HUD (AR + desktop walk simulator).        |
 | [`GpsPlusSlamJs_OsmDemo/`](GpsPlusSlamJs_OsmDemo/)          | OSM affordance scoring demo (desktop).                        |
-| [`GpsPlusSlamJs_TourViewer/`](GpsPlusSlamJs_TourViewer/)    | QR-launch streaming tour viewer.                              |
+| [`GpsPlusSlamJs_TourViewer/`](GpsPlusSlamJs_TourViewer/)    | AR tours started from a printed code, with a desktop editor.  |
 | [`GpsPlusSlamJs_ExampleRecordings/`](GpsPlusSlamJs_ExampleRecordings/) | Real-world session ZIPs (data only, not a package).   |
 | [`GpsPlusSlamJs_Landing/`](GpsPlusSlamJs_Landing/)          | Static landing page served at the deployment root.            |
 | `signatures/`                                               | License-key public signatures for the closed-source core.     |
