@@ -166,14 +166,16 @@ describe("the settle's one turning rule, over every kind and view", () => {
           const world = { position: at, rotation } as NuePose;
           const { geo, local } = placedThrough(world, alignment);
           const after = settled(objectOf(kind, view, geo), local, alignment);
-          if (turns) {
-            expect(
-              bearingGap(headingOfGeo(after.geo), headingOfGeo(geo)),
-            ).toBeLessThan(1e-6);
-          } else {
-            const r = after.geo.rotation ?? [0, 0, 0, 1];
-            expect(Math.abs(r[3])).toBeCloseTo(1, 12);
-          }
+          // A turning view keeps its heading; a facing view's rotation is
+          // the identity (w = +-1). One assertion carries both.
+          const r = after.geo.rotation ?? [0, 0, 0, 1];
+          const miss = turns
+            ? bearingGap(headingOfGeo(after.geo), headingOfGeo(geo)) / 1e-6
+            : Math.abs(Math.abs(r[3]) - 1) / 5e-13;
+          expect(
+            miss,
+            `${kind}.${view} (turns: ${String(turns)})`,
+          ).toBeLessThan(1);
         },
       ),
     );

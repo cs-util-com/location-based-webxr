@@ -430,6 +430,9 @@ export function wireCreatorPlacement(deps: {
     // what the rigid preview and the settle work from. The pin faces north
     // in the world, as minted: its odometry turn is the alignment's
     // inverse, so the settle through the same alignment gives it back.
+    // The matrix is read as the placement record reads it (`toArray`), so
+    // the world group's current alignment, after a refresh like
+    // `worldToLocal` does.
     const group = seams.getArWorldGroup();
     group?.updateWorldMatrix(true, false);
     const local =
@@ -440,7 +443,7 @@ export function wireCreatorPlacement(deps: {
               position: [position.x, position.y, position.z],
               rotation: [0, 0, 0, 1],
             },
-            group.matrixWorld.elements,
+            group.matrixWorld.toArray(),
           );
     const pin = mintPin({
       id: newObjectId(),
