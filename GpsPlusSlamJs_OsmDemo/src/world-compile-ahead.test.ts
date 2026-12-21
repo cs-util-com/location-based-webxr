@@ -89,6 +89,9 @@ const sceneOf = (...names: string[]) => {
 const camera = new PerspectiveCamera();
 
 describe("createCompileAhead", () => {
+  // Why this test matters: this is the whole trick of the switch. The
+  // globe's programs are built in frames the user does not see, and the
+  // renderer must come back unchanged, or every later frame stays a compile.
   it("compiles what the frame draws, draws nothing, and gives the renderer back", () => {
     const { r, draws } = fakeRenderer();
     const { render, compile } = r;
@@ -106,6 +109,8 @@ describe("createCompileAhead", () => {
     expect(ahead.done()).toBe(true);
   });
 
+  // Why this test matters: a frame that throws must not leave the swapped
+  // render in place; the page would then draw nothing at all.
   it("gives the renderer back when the frame throws", () => {
     const { r } = fakeRenderer();
     const { render, compile } = r;
@@ -119,6 +124,9 @@ describe("createCompileAhead", () => {
     expect(r.compile).toBe(compile);
   });
 
+  // Why this test matters: with parallel compile a program links in the
+  // background; showing the globe before it is ready moves the stall into
+  // the first shown frame, the freeze this module exists to remove.
   it("is done only once every program it saw is ready", () => {
     const { r } = fakeRenderer({ readyAfter: 2 });
     const ahead = createCompileAhead(r);
@@ -134,8 +142,9 @@ describe("createCompileAhead", () => {
     expect(ahead.done()).toBe(true);
   });
 
-  // A material whose program three replaced (a new define) is followed to
-  // its new program: the old one is never polled again.
+  // Why: a material whose program three replaced (a new define) is
+  // followed to its new program; polling the old one would wait on a
+  // program nothing draws, or call the switch done too early.
   it("follows a material to the program it uses now", () => {
     const { r, programs } = fakeRenderer({ readyAfter: 1_000 });
     const ahead = createCompileAhead(r);
@@ -150,6 +159,8 @@ describe("createCompileAhead", () => {
     expect(ahead.done()).toBe(true);
   });
 
+  // Why this test matters: a shader that failed to link would otherwise
+  // pass as ready and leave a hole in the globe with no word in the log.
   it("names a program that did not link, and nothing when all linked", () => {
     const { r } = fakeRenderer({ failing: "space air" });
     const ahead = createCompileAhead(r);
@@ -205,6 +216,8 @@ describe("createCompileAhead", () => {
     expect(draws).toEqual([compose, live]);
   });
 
+  // Why this test matters: the count is the measure the switch reports
+  // (programs built ahead); a wrong count hides a regression.
   it("counts the programs it saw", () => {
     const { r } = fakeRenderer();
     const ahead = createCompileAhead(r);

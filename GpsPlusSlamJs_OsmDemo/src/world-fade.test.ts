@@ -55,6 +55,9 @@ function fakeRenderer() {
 }
 
 describe("createWorldFade", () => {
+  // Why this test matters: a copy at the CSS size, or onto another target,
+  // shows a blurred or shifted city under the fade; and a new texture per
+  // keep would leak one canvas-sized texture per switch.
   it("keeps the canvas at its drawing size, onto the canvas's own target", () => {
     const { renderer, copies } = fakeRenderer();
     const fade = createWorldFade(renderer as never);
@@ -68,6 +71,9 @@ describe("createWorldFade", () => {
     expect(copies[1]).toBe(copies[0]);
   });
 
+  // Why this test matters: the fade is what hides the switch; a picture
+  // that does not start whole jumps, and one that never reaches nothing
+  // leaves the city over the globe.
   it("fades the kept picture from whole to nothing over its time", () => {
     const { renderer, drawn, state } = fakeRenderer();
     const fade = createWorldFade(renderer as never, 400);
@@ -83,7 +89,8 @@ describe("createWorldFade", () => {
     expect(state.target).toBe("own");
   });
 
-  // The ticket's test: the fade ends and frees the picture it kept.
+  // Why: a kept picture is a canvas-sized texture; one left after the fade
+  // holds that GPU memory until the next switch.
   it("ends at its time and frees its kept picture", () => {
     const { renderer, copies } = fakeRenderer();
     const fade = createWorldFade(renderer as never, 400);
@@ -102,6 +109,8 @@ describe("createWorldFade", () => {
     expect(copies[1]).not.toBe(copies[0]);
   });
 
+  // Why this test matters: without a kept picture (a switch from a frame
+  // that drew nothing) a fade would draw an empty texture: a black flash.
   it("starts nothing without a kept picture", () => {
     const { renderer, drawn } = fakeRenderer();
     const fade = createWorldFade(renderer as never);
@@ -111,6 +120,8 @@ describe("createWorldFade", () => {
     expect(drawn).toEqual([]);
   });
 
+  // Why this test matters: the page can leave the globe while it fades in;
+  // the picture and its material must not outlive the fade itself.
   it("frees the picture and its material when disposed mid-fade", () => {
     const { renderer, copies } = fakeRenderer();
     const fade = createWorldFade(renderer as never);
