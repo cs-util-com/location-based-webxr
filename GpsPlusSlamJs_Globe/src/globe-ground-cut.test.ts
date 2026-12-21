@@ -227,6 +227,31 @@ describe("loadGroundCut", () => {
     vi.useRealTimers();
   });
 
+  // WHY: only a 404 is final. A 503 or 429 comes from a brief host outage or
+  // a rate limit; made final, it would leave the city a patch of unknown
+  // ground for the whole session. It must count as missing and be asked again.
+  it.each([503, 429])(
+    "counts a %i tile as missing and asks for it again",
+    async (status) => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue({ ok: false, status } as Response);
+      const seen: (GroundCut | undefined)[] = [];
+      const follower = createGroundCutFollower((cut) => seen.push(cut));
+      follower.follow(VALLEY);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.missing).toBeGreaterThan(0);
+      const callsAfterFirst = fetchSpy.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(GROUND_CUT_RETRY.firstMs + 1);
+      expect(fetchSpy.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+      follower.dispose();
+      vi.useRealTimers();
+    },
+  );
+
   // WHY: a phone that is offline for minutes must still heal when it comes
   // back, so a network failure keeps retrying at the capped interval instead
   // of being treated as final.
