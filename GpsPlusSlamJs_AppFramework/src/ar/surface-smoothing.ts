@@ -7,8 +7,8 @@
  * @see surface-smoothing.ts.md
  */
 
-import { Quaternion, Vector3 } from "three";
-import type { SurfacePoint } from "gps-plus-slam-app-framework/ar/hit-test-reticle-driver";
+import { Quaternion, Vector3 } from 'three';
+import type { SurfacePoint } from './hit-test-reticle-driver.js';
 
 export interface SurfaceSmoothingConfig {
   /** Seconds for the position to close 63 % of its lag (0: no smoothing). */
@@ -57,7 +57,7 @@ export interface SurfaceSmoother {
   update(
     target: SurfacePoint,
     dtS: number,
-    viewDistanceM: number,
+    viewDistanceM: number
   ): SurfacePoint | null;
   /** Forget the ring: the next sample lands where it is. */
   reset(): void;
@@ -66,7 +66,7 @@ export interface SurfaceSmoother {
 function assertSetting(name: string, value: number): void {
   if (!Number.isFinite(value) || value < 0) {
     throw new RangeError(
-      `surface smoothing: ${name} must be a finite number >= 0, got ${String(value)}`,
+      `surface smoothing: ${name} must be a finite number >= 0, got ${String(value)}`
     );
   }
 }
@@ -76,12 +76,12 @@ function isFiniteVector(v: Vector3): boolean {
 }
 
 export function createSurfaceSmoother(
-  overrides: Partial<SurfaceSmoothingConfig> = {},
+  overrides: Partial<SurfaceSmoothingConfig> = {}
 ): SurfaceSmoother {
   const config = { ...DEFAULT_SURFACE_SMOOTHING, ...overrides };
-  assertSetting("positionTauS", config.positionTauS);
-  assertSetting("normalTauS", config.normalTauS);
-  assertSetting("snapRatio", config.snapRatio);
+  assertSetting('positionTauS', config.positionTauS);
+  assertSetting('normalTauS', config.normalTauS);
+  assertSetting('snapRatio', config.snapRatio);
 
   let held = false;
   const position = new Vector3();
@@ -89,6 +89,46 @@ export function createSurfaceSmoother(
   const targetNormal = new Vector3();
   const axis = new Vector3();
   const turn = new Quaternion();
+
+  function turnNormal(dtS: number): void {
+    // The normal turns along the great circle toward the target: repeated
+    // steps toward a held target stay on it, so they compose exactly. The
+    // angle comes from atan2, accurate to about 1e-16 rad all the way to
+    // opposite. The axis is the cross product, whose direction is lost in
+    // float noise within about 1e-14 rad of opposite. There any axis
+    // square to the normal will do, because every great circle through
+    // the normal passes that close to the target, but it must be square:
+    // noise with a part along the normal turns the ring on a cone, which
+    // lands differently for each step count. Not three's
+    // `setFromUnitVectors`: below 1e-8 for 1 + cos (about 0.01 degrees
+    // from opposite, where the circle is still well defined) it turns
+    // about an arbitrary axis, off the circle and sometimes away from the
+    // target.
+    axis.crossVectors(normal, targetNormal);
+    const sin = axis.length();
+    const angle = Math.atan2(sin, normal.dot(targetNormal));
+    if (sin > 0) {
+      // Dividing by `sin` before the final normalise also undoes a length
+      // whose squared components underflowed: they turn subnormal within
+      // about 1e-154 rad of opposite, and near 1e-162 rad the length reads
+      // up to sqrt(2) too long.
+      axis.divideScalar(sin);
+      axis.addScaledVector(normal, -axis.dot(normal));
+    }
+    if (axis.length() < 0.5) {
+      // Exactly opposite or equal (angle 0), or a noise cross that lay
+      // along the normal. A cross shortened only by the division is at
+      // least 0.707 long here: each squared component rounds up by at
+      // most 2x, so `sin` overestimates by at most sqrt(2). Any axis
+      // square to the normal: 0.9 keeps the basis vector at least 0.44
+      // off the normal, so this cross is far from zero.
+      const nearX = Math.abs(normal.x) > 0.9;
+      axis.set(nearX ? 0 : 1, nearX ? 1 : 0, 0).cross(normal);
+    }
+    axis.normalize();
+    turn.setFromAxisAngle(axis, angle * smoothingAlpha(config.normalTauS, dtS));
+    normal.applyQuaternion(turn).normalize();
+  }
 
   function output(): SurfacePoint {
     return { position: position.clone(), normal: normal.clone() };
@@ -117,46 +157,7 @@ export function createSurfaceSmoother(
         return output();
       }
       position.lerp(target.position, smoothingAlpha(config.positionTauS, dtS));
-      // The normal turns along the great circle toward the target: repeated
-      // steps toward a held target stay on it, so they compose exactly. The
-      // angle comes from atan2, accurate to about 1e-16 rad all the way to
-      // opposite. The axis is the cross product, whose direction is lost in
-      // float noise within about 1e-14 rad of opposite. There any axis
-      // square to the normal will do, because every great circle through
-      // the normal passes that close to the target, but it must be square:
-      // noise with a part along the normal turns the ring on a cone, which
-      // lands differently for each step count. Not three's
-      // `setFromUnitVectors`: below 1e-8 for 1 + cos (about 0.01 degrees
-      // from opposite, where the circle is still well defined) it turns
-      // about an arbitrary axis, off the circle and sometimes away from the
-      // target.
-      axis.crossVectors(normal, targetNormal);
-      const sin = axis.length();
-      const angle = Math.atan2(sin, normal.dot(targetNormal));
-      if (sin > 0) {
-        // Dividing by `sin` before the final normalise also undoes a length
-        // whose squared components underflowed: they turn subnormal within
-        // about 1e-154 rad of opposite, and near 1e-162 rad the length reads
-        // up to sqrt(2) too long.
-        axis.divideScalar(sin);
-        axis.addScaledVector(normal, -axis.dot(normal));
-      }
-      if (axis.length() < 0.5) {
-        // Exactly opposite or equal (angle 0), or a noise cross that lay
-        // along the normal. A cross shortened only by the division is at
-        // least 0.707 long here: each squared component rounds up by at
-        // most 2x, so `sin` overestimates by at most sqrt(2). Any axis
-        // square to the normal: 0.9 keeps the basis vector at least 0.44
-        // off the normal, so this cross is far from zero.
-        const nearX = Math.abs(normal.x) > 0.9;
-        axis.set(nearX ? 0 : 1, nearX ? 1 : 0, 0).cross(normal);
-      }
-      axis.normalize();
-      turn.setFromAxisAngle(
-        axis,
-        angle * smoothingAlpha(config.normalTauS, dtS),
-      );
-      normal.applyQuaternion(turn).normalize();
+      turnNormal(dtS);
       return output();
     },
     reset() {

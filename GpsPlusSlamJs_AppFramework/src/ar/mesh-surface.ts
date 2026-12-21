@@ -1,18 +1,6 @@
 /**
- * The surroundings as a mesh, for the creator's cursor (polish round M5,
- * B3; Q-Mesh: a creator's default since 2026-10-15, off with `?mesh=0`):
- * depth samples fold into an occupancy grid, a mesher turns it into the
- * framework's occluder mesh - kept as a HIDDEN pick target, it occludes
- * nothing - under the world group, and
- * `pick()` casts the screen centre against it: the point the reticle then
- * sits on (`startHitTestReticle`'s `surfacePick`). The pieces are the
- * framework's (`OccupancyGrid`, `createOccluderSink`,
- * `createOccluderMeshWorker`, `subscribeReplayOccupancy`, `raycastPointer`,
- * `createFrameTimes`); this composes them for one AR session. The ring
- * lies flat to the mesh around the hit, not to one triangle
- * (`neighbourhoodNormal`), and eases toward each frame's point
- * (`createSurfaceSmoother`) - the owner's phone test of 2026-10-15
- * (mesh-cursor smoothing plan 2026-10-15-0944).
+ * The depth mesh supplies the centre cursor and raw screen taps.
+ * One session owns the grid, mesher and optional depth-only occluder.
  *
  * @see mesh-surface.ts.md
  */
@@ -23,54 +11,54 @@ import {
   type Camera,
   type Intersection,
   type Object3D,
-} from "three";
+} from 'three';
 import {
   DEFAULT_OCCUPANCY_CELL_SIZE_M,
   DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
   OccupancyGrid,
-} from "gps-plus-slam-app-framework/ar/occupancy-grid";
+} from './occupancy-grid.js';
 import {
   DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE,
   DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS,
   type DepthSamplerConfig,
-} from "gps-plus-slam-app-framework/ar/depth-sampler";
+} from './depth-sampler.js';
 import {
   subscribeReplayOccupancy,
   type DepthSampleStore,
-} from "gps-plus-slam-app-framework/state/replay-occupancy-subscriber";
-import { raycastPointer } from "gps-plus-slam-app-framework/visualization/pointer-picking";
+} from '../state/replay-occupancy-subscriber.js';
+import { raycastPointer, type Ndc } from '../visualization/pointer-picking.js';
 import {
   createOccluderSink,
   type OccluderSinkHandle,
-} from "gps-plus-slam-app-framework/visualization/occluder-sink";
-import { createOccluderMeshWorker } from "gps-plus-slam-app-framework/visualization/occluder-mesh-worker-client";
-import type { SurfacePoint } from "gps-plus-slam-app-framework/ar/hit-test-reticle-driver";
+} from '../visualization/occluder-sink.js';
+import { createOccluderMeshWorker } from '../visualization/occluder-mesh-worker-client.js';
+import type { SurfacePoint } from './hit-test-reticle-driver.js';
 import {
   createFrameTimes,
   type FrameTimesSummary,
-} from "gps-plus-slam-app-framework/utils/frame-times";
-import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
-import { neighbourhoodNormal } from "./mesh-neighbourhood-normal.js";
-import { createSurfaceSmoother } from "./surface-smoothing.js";
+} from '../utils/frame-times.js';
+import { createLogger } from '../utils/logger.js';
+import { neighbourhoodNormal } from './mesh-neighbourhood-normal.js';
+import { createSurfaceSmoother } from './surface-smoothing.js';
 
-const log = createLogger("MeshSurface");
+const log = createLogger('MeshSurface');
 
 /** Depth at the reconstruction density (the framework's, as the
  *  RecorderApp and the physics demo use it): 16 x 16 at 1 Hz, the
- *  troubleshooting recording's, is too sparse for a mesh (polish round M5). */
+ *  troubleshooting recording's, is too sparse for a mesh. */
 export const MESH_DEPTH: Partial<DepthSamplerConfig> = {
   intervalMs: DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS,
   gridSize: DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE,
   rgb: false,
 };
 
-/** Mesh only around the creator - a cursor needs the surfaces near the
+/** Mesh only around the camera - a cursor needs the surfaces near the
  *  screen centre, and a brute-force raycast runs every frame against
- *  whatever is meshed (M5 review #4: 12 m outdoors was tens of thousands
+ *  whatever is meshed (12 m outdoors can mean tens of thousands
  *  of triangles). Farther away, the hit-test drives the ring. */
 const MESH_RADIUS_M = 6;
 /** Re-mesh at most once a second: depth arrives at 5 Hz, a cursor surface
- *  does not need its mesh rebuilt as often (M5 review #4). */
+ *  does not need its mesh rebuilt as often. */
 const REFRESH_INTERVAL_MS = 1000;
 /** How many frame gaps the readout keeps (about two seconds at 60 Hz). */
 const FRAME_GAPS_KEPT = 120;
@@ -78,9 +66,21 @@ const FRAME_GAPS_KEPT = 120;
 /** The screen centre, as normalised device coordinates. */
 const SCREEN_CENTRE = { x: 0, y: 0 };
 
+/** A tap from plain JavaScript may be null or not an object at all. */
+function validTap(ndc: Ndc): boolean {
+  if (ndc === null || typeof ndc !== 'object') return false;
+  const { x, y } = ndc;
+  return (
+    Number.isFinite(x) &&
+    Number.isFinite(y) &&
+    Math.abs(x) <= 1 &&
+    Math.abs(y) <= 1
+  );
+}
+
 /** The world point and the world normal of a raycast hit, or null. */
 export function surfacePointFromHit(
-  hit: Intersection | null,
+  hit: Intersection | null
 ): SurfacePoint | null {
   if (hit === null || hit.face === null || hit.face === undefined) return null;
   const normal = hit.face.normal
@@ -90,19 +90,19 @@ export function surfacePointFromHit(
 }
 
 export interface MeshSurfaceStats {
-  /** Frame gaps measured between picks (one pick per frame). */
+  /** Frame gaps measured between centre picks (one pick per frame). */
   frame: FrameTimesSummary | null;
   /** Triangles in the current mesh. */
   triangles: number;
 }
 
 export interface MeshSurface {
-  /** The surface point under the screen centre, or null (no mesh there). */
-  pick(): SurfacePoint | null;
+  /** Smoothed centre or raw tap in NDC. Null for a miss or invalid coordinates. */
+  pick(ndc?: Ndc): SurfacePoint | null;
   stats(): MeshSurfaceStats;
   /** Start again from nothing: the grid and the mesh are cleared (a
    *  tracking origin reset left their cells in a frame that no longer
-   *  exists - follow-up F11), and the ring's smoothing forgets where it
+   *  exists), and the ring's smoothing forgets where it
    *  was; the next samples build it anew. */
   reset(): void;
   /** Stop feeding, free the mesh and the worker (idempotent). */
@@ -111,29 +111,30 @@ export interface MeshSurface {
 
 /** The framework's occluder, set up as the cursor's surface: smooth (the
  *  vertices on the measured points - corner-fit kept the cube's thickness
- *  and sat half a cell above the surface, M5 review #3), hidden. */
+ *  and sat half a cell above the surface). Hidden unless occlusion is requested. */
 function createCursorSink(
   parent: Object3D,
   createWorker: (() => Worker) | undefined,
+  occlude: boolean
 ): OccluderSinkHandle {
   return createOccluderSink(
     parent,
     {
-      meshMode: "smooth",
-      debugStyle: "off",
+      meshMode: 'smooth',
+      debugStyle: 'off',
       radiusM: MESH_RADIUS_M,
       minConfidence: DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
-      occlude: false,
+      occlude,
     },
     {
       createWorker: () =>
         createOccluderMeshWorker(
           createWorker ??
             (() => {
-              throw new Error("no mesh worker: meshing on the main thread");
-            }),
+              throw new Error('no mesh worker: meshing on the main thread');
+            })
         ),
-    },
+    }
   );
 }
 
@@ -146,6 +147,8 @@ export function createMeshSurface(deps: {
   /** The app's mesh worker (`new Worker(new URL(...))`); absent: the
    *  mesher runs on the main thread (the driver's fallback). */
   createWorker?: () => Worker;
+  /** Write depth with the pick mesh. Hidden by default. */
+  occlude?: boolean;
   /** Injectable for tests. */
   createSink?: (parent: Object3D) => OccluderSinkHandle;
   subscribe?: typeof subscribeReplayOccupancy;
@@ -153,16 +156,15 @@ export function createMeshSurface(deps: {
 }): MeshSurface {
   const now = deps.now ?? (() => performance.now());
   // The framework's defaults, with carving guarded at the same floor the
-  // mesh needs - as every other app builds it (M5 review #1: unguarded
-  // carving left floating fragments for the ring to snap to).
+  // mesh needs. Unguarded carving leaves floating fragments for the
+  // ring to snap to.
   const grid = new OccupancyGrid({
     cellSizeM: DEFAULT_OCCUPANCY_CELL_SIZE_M,
     carveConfidenceThreshold: DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
   });
-  const handle = (
-    deps.createSink ??
-    ((parent: Object3D) => createCursorSink(parent, deps.createWorker))
-  )(deps.parent);
+  const handle =
+    deps.createSink?.(deps.parent) ??
+    createCursorSink(deps.parent, deps.createWorker, deps.occlude === true);
   const unsubscribe = (deps.subscribe ?? subscribeReplayOccupancy)({
     store: deps.store,
     grid,
@@ -171,7 +173,7 @@ export function createMeshSurface(deps: {
     },
     refreshIntervalMs: REFRESH_INTERVAL_MS,
     onError: (err) => {
-      log.warn("Mesh cursor: a depth sample could not be meshed", err);
+      log.warn('Mesh cursor: a depth sample could not be meshed', err);
     },
   });
   let disposed = false;
@@ -196,7 +198,7 @@ export function createMeshSurface(deps: {
   /** The ring has no point this frame: the driver falls back to the RAW
    *  hit-test pose, so the smoother forgets the ring and the mesh re-enters
    *  on its own raw point - resuming from the stale one would jump the ring
-   *  back for a frame (r867 review #4). */
+   *  back for a frame. */
   function forget(): void {
     smoother.reset();
     lastSmoothedAt = null;
@@ -204,7 +206,7 @@ export function createMeshSurface(deps: {
 
   /**
    * The hit as the ring's point: the neighbourhood's normal, smoothed in
-   * the PARENT's frame and handed back in world (r867 review #2). The mesh,
+   * the PARENT's frame and handed back in world. The mesh,
    * the camera and the reticle all hang under the world group, which the
    * alignment eases every frame; smoothed in world, each such step would
    * be a lag and the ring would slide over a still surface. In the
@@ -229,7 +231,7 @@ export function createMeshSurface(deps: {
         normal: normal.transformDirection(toParent),
       },
       dtS,
-      hit.distance,
+      hit.distance
     );
     if (local === null) return null;
     lastSmoothedAt = at;
@@ -240,17 +242,22 @@ export function createMeshSurface(deps: {
   }
 
   return {
-    pick() {
+    pick(ndc) {
       if (disposed) return null;
-      const at = noteFrame();
+      if (ndc !== undefined && !validTap(ndc)) return null;
+      const at = ndc === undefined ? noteFrame() : null;
       const camera = deps.getCamera();
-      const point =
+      const hit =
         camera === null
           ? null
-          : smoothed(
-              raycastPointer(camera, SCREEN_CENTRE, [handle.mesh()], raycaster),
-              at,
+          : raycastPointer(
+              camera,
+              ndc ?? SCREEN_CENTRE,
+              [handle.mesh()],
+              raycaster
             );
+      if (at === null) return surfacePointFromHit(hit);
+      const point = smoothed(hit, at);
       if (point === null) forget();
       return point;
     },
@@ -273,17 +280,4 @@ export function createMeshSurface(deps: {
       handle.dispose();
     },
   };
-}
-
-/** The `?debug=1` readout line while the mesh runs: the triangles and the
- *  frame gaps (p50 / p95 / max) between picks - the frame as a whole, not
- *  the mesh's share of it. */
-export function meshSurfaceLine(stats: MeshSurfaceStats): string {
-  const frame =
-    stats.frame === null
-      ? "frame -"
-      : `frame ${[stats.frame.p50, stats.frame.p95, stats.frame.max]
-          .map((ms) => String(Math.round(ms)))
-          .join("/")} ms`;
-  return `mesh: ${String(stats.triangles)} triangles · ${frame}`;
 }

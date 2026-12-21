@@ -12,7 +12,7 @@ Angles the short way round, the package's one copy: wrap an angle into (-pi, pi]
 ## Invariants
 
 - The eased step never exceeds pi in size: an angle just past pi from `from` is reached the short way, never by a near-full spin.
-- Pair `k` with `smoothingAlpha` (`surface-smoothing.ts`) for frame-rate independent easing.
+- Pair `k` with `smoothingAlpha` (framework `ar/surface-smoothing`) for frame-rate independent easing.
 
 ## Users
 

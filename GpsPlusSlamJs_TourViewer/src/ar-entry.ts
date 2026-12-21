@@ -51,9 +51,9 @@ import type { Object3D } from "three";
 import { RECORDING_DEPTH } from "./authoring-recording.js";
 import {
   MESH_DEPTH,
-  meshSurfaceLine,
+  type MeshSurfaceStats,
   type MeshSurface,
-} from "./mesh-surface.js";
+} from "gps-plus-slam-app-framework/ar/mesh-surface";
 import type { ViewerMode } from "./mode.js";
 import { describeOpenError } from "./open-errors.js";
 import type { QrPerfReport } from "./qr-perf-report.js";
@@ -1133,4 +1133,17 @@ export function wireArEntry(deps: {
       renderArState(arController.getState());
     },
   };
+}
+
+/** The `?debug=1` readout line while the mesh runs: the triangles and the
+ *  frame gaps (p50 / p95 / max) between picks - the frame as a whole, not
+ *  the mesh's share of it. */
+function meshSurfaceLine(stats: MeshSurfaceStats): string {
+  const frame =
+    stats.frame === null
+      ? "frame -"
+      : `frame ${[stats.frame.p50, stats.frame.p95, stats.frame.max]
+          .map((ms) => String(Math.round(ms)))
+          .join("/")} ms`;
+  return `mesh: ${String(stats.triangles)} triangles · ${frame}`;
 }

@@ -29,10 +29,7 @@ different surface.
   equal one of `dt` (the alphas compose: `(1 - a1)(1 - a2) = 1 - a(dt1 + dt2)`; the normal
   stays on one great circle). The framework's `clampedAlpha(rate, dt) = min(rate * dt, 1)`
   (`visualization/lerp-utils.ts`) is the linear approximation of this and is only roughly
-  independent; it is left as it is for its four framework users. `1 - exp(-dt / tau)` is a
-  one-liner, so it exists here once for the package as a
-  deliberate copy (shared-helper rule: a one-liner once per package), as it does inline in the
-  framework's elevation estimator, the Landing scene and the Globe.
+  independent.
 - **The snap tests the LAG** (smoothed point to target), not the per-frame jump, so it
   does not depend on the frame rate; it is relative to the target's distance from the
   camera because the cursor sits on the screen-centre ray and what is "far" scales with
@@ -64,7 +61,7 @@ different surface.
   share of 180 degrees and settles on the target (a unit test pins it); WHICH way it
   swings is not specified.
 - The caller supplies `dtS` and the frame: the mesh surface passes the time since the last
-  smoothed pick, resets the smoother whenever its pick has no point (a hole: the hit-test
+  smoothed pick, resets the smoother whenever its centre pick has no point (a hole: the hit-test
   draws the ring meanwhile, so the mesh re-enters on its raw point), and smooths in the
   world group's own frame, not in world (`mesh-surface.ts.md`).
 

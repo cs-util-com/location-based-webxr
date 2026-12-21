@@ -66,6 +66,16 @@
 
 ### Added
 
+- **`ar/mesh-surface`, `ar/surface-smoothing` and
+  `ar/mesh-neighbourhood-normal`** (deep imports; `createMeshSurface`,
+  `MESH_DEPTH`, `MeshSurface` and `MeshSurfaceStats` also in the `ar`
+  barrel): the depth mesh cursor of the Tour Viewer, now shared.
+  `surface.pick()` gives the eased point under the screen centre for the
+  reticle's `surfacePick`; `surface.pick({ x, y })` gives the raw hit of a
+  tap in normalised device coordinates and leaves the ring alone. The
+  `occlude` option lets the same mesh hide virtual objects behind real
+  surfaces.
+
 - **Cloud shadows for a whole scene** (`visualization/atmosphere`):
   `CloudShadow.setStrength(0..1)` fades them without a recompile; a
   `ShaderMaterial` with `userData.cloudShadow = true` takes them too; and

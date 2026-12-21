@@ -11,7 +11,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tourManifestIs } from "./test-support/open-tour.js";
-import { MESH_DEPTH } from "./mesh-surface.js";
+import { MESH_DEPTH } from "gps-plus-slam-app-framework/ar/mesh-surface";
 import type { EnableGpsArConfig } from "gps-plus-slam-app-framework/ar";
 import { createWalkToast } from "./walk-toast.js";
 import { wireArEntry, type ArEntryDom } from "./ar-entry.js";

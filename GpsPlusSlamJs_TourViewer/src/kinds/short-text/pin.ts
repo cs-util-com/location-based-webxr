@@ -39,7 +39,7 @@ import {
 } from "three";
 
 import { easeAngle } from "../../angle-easing.js";
-import { smoothingAlpha } from "../../surface-smoothing.js";
+import { smoothingAlpha } from "gps-plus-slam-app-framework/ar/surface-smoothing";
 import type { WorldEnv, WorldPart } from "../../world-part.js";
 import {
   glyphCanvas,

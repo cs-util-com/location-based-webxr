@@ -136,6 +136,9 @@ const entryFiles = [
   // app-local copies) — deep-imported by consumer apps via the `./ar/*`
   // wildcard, so it must be a per-file dist entry.
   'src/ar/hit-test-reticle-driver.ts',
+  'src/ar/mesh-surface.ts',
+  'src/ar/mesh-neighbourhood-normal.ts',
+  'src/ar/surface-smoothing.ts',
   // WebXR select taps with their target ray - a deep-import subpath the
   // CHANGELOG advertises, so a per-file dist entry.
   'src/ar/xr-select-listener.ts',

@@ -211,6 +211,9 @@ pnpm run test:unit
 pnpm run test:e2e
 ```
 
+The creator uses `gps-plus-slam-app-framework/ar/mesh-surface` for the
+centre ring. The mesh stays hidden so pins behind it remain visible.
+
 Module map: `src/main.ts` is the composition root; `mode.ts` (the split),
 `wizard.ts` (the steps), `visitor-screen.ts` (the consent screen),
 `creator-setup.ts` (measure, place, finish), `content-placement.ts` (the
