@@ -204,13 +204,12 @@ test.describe("character maker", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the prompt step says the prompt is not sent, not that the page sends nothing", async ({
+  test("the prompt step says the prompt is not sent and links the privacy page", async ({
     page,
   }) => {
     // Why this test matters: the page starts error reporting, so a report
-    // leaves the device when something breaks and "This page sends nothing
-    // anywhere" was untrue. What holds is narrower: the prompt itself is
-    // never sent, the person copies and pastes it.
+    // can leave the device and the sentence may promise only that the prompt
+    // itself is not sent; the privacy page beside it says what a report holds.
     await page.goto("/characters.html");
     await page.locator("#makeBtn").click();
     await page.locator("#desc").fill("a friendly fox ranger with a green hat");
@@ -221,6 +220,11 @@ test.describe("character maker", () => {
       "This page does not send your prompt anywhere: you copy it and paste it yourself.",
     );
     await expect(step).not.toContainText("sends nothing anywhere");
+    await expect(page.getByTestId("maker-privacy")).toHaveAttribute(
+      "href",
+      "/legal/#privacy",
+    );
+    await expect(page.getByTestId("maker-privacy")).toBeVisible();
   });
 
   test("a picture that cannot be cut says why, and a JPEG is refused on import", async ({
