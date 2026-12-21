@@ -47,6 +47,7 @@ import {
   orbitSecondsAtBoot,
   worldAtBoot,
   worldLightAtBoot,
+  liveCloudsAtBoot,
   zoomRunSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
@@ -1056,6 +1057,19 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
       expect(worldLightAtBoot(`?worldlight=${value}`)).toBe(1);
     }
     expect(worldLightAtBoot("")).toBe(1);
+  });
+});
+
+describe("the live clouds' boot key (read-only, clouds)", () => {
+  // WHY: the live clouds fetch from someone else's service, so only a link
+  // that asks for them exactly may make that request.
+  it("is on for clouds=live only", () => {
+    expect(liveCloudsAtBoot("?clouds=live")).toBe(true);
+    expect(liveCloudsAtBoot("?world=zoom&clouds=live")).toBe(true);
+    for (const value of ["", "Live", "1", "on", "fixed"]) {
+      expect(liveCloudsAtBoot(`?clouds=${value}`)).toBe(false);
+    }
+    expect(liveCloudsAtBoot("")).toBe(false);
   });
 });
 

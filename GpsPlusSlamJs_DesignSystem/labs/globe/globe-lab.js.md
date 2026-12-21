@@ -774,6 +774,10 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   can compare the two paths pixel for pixel. `cloudCubic` (1) reads the
   cloud map through the B-spline in every reader (`/globe/globe-cloud-filter.js`);
   `cloudCubic=0` is the bilinear look before, live, to compare.
+  `clouds=live`, read at load, gives the globe today's clouds from NOAA's
+  satellite picture (`/globe/globe-live-clouds.js`; its credit joins the
+  credits line); the state's `liveClouds` says its stage and when it went
+  in. Without it nothing is requested.
 - The relief is the default since F2a; `relief=0` keeps the
   plain globe. The smokes that measure the plain globe pin it: the
   pre-round-4 look pin (`withPreRound4Look`) carries `relief=0`, and

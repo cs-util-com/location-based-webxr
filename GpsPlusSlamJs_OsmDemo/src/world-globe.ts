@@ -118,6 +118,8 @@ export interface WorldGlobeOptions {
   readonly groundBase: GroundBase;
   /** The brightness step of city and globe. */
   readonly light: WorldLight;
+  /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
+  readonly liveClouds?: boolean;
 }
 
 const SETTINGS: GlobeViewSettings = Object.freeze({
@@ -320,6 +322,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       stencil: true,
       grade: "neutral",
       quality: resolveGlobeQuality(null, coarsePointer),
+      ...(options.liveClouds === true ? { liveClouds: {} } : {}),
       seams: {
         driveCamera: () => {
           placeCamera();

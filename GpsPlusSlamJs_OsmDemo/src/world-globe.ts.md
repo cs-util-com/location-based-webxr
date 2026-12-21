@@ -13,7 +13,9 @@ the globe is wanted.
 - `createWorldGlobe(options): WorldGlobe`: `parts` of the demo's view
   (`WorldParts`), the place (`anchor`), the demo's instant (`sunMs`, so both
   suns agree), whether the pointer is coarse (the globe's quality), the ground's
-  base colour (`groundBase`) and the brightness step (`light`, `worldlight`).
+  base colour (`groundBase`), the brightness step (`light`, `worldlight`) and
+  today's satellite clouds (`liveClouds`, `clouds=live`: the globe fetches
+  the picture once; its credit joins `credits` only then).
 - `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
   there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.

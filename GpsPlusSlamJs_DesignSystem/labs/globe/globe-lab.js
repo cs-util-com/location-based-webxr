@@ -899,6 +899,9 @@ function readHashParams() {
     // eye-height clearance, the controls allowed down to it, the near plane
     // following the nearest item. Read at start.
     eye: params.get("eye") === "1",
+    // Today's clouds from a satellite picture (`/globe/globe-live-clouds.js`),
+    // read at start: `clouds=live` only; without it nothing is requested.
+    liveClouds: params.get("clouds") === "live",
     // The depth buffer, read at start: standard (the default) or reversed
     // (where the context has EXT_clip_control). Never logarithmic (G0). The
     // scene-depth readers (cloud volume, the space pass) assume standard.
@@ -1527,6 +1530,7 @@ async function start() {
     // A page with a relief compiles the band into the globe's shader; the
     // plain globe draws the program from before the relief.
     mapLoader: startParams.mapBitmap === 0 ? elementMapLoader : undefined,
+    ...(startParams.liveClouds ? { liveClouds: {} } : {}),
     band: startParams.relief === 1,
     sea: startParams.sea === 1,
     quality: resolveGlobeQuality(
@@ -2776,6 +2780,8 @@ async function start() {
       // The cloud map as the GPU has it: its size, one
       // channel, and whether it was decoded off the main thread.
       cloudMap: cloudMapState(globe),
+      // The live clouds' stage and swap time (page ms), or null without.
+      liveClouds: globe.liveClouds?.state() ?? null,
       sunEcef: globe.surfaceUniforms.uSunEcef.value.toArray(),
       // The sky fill as the shader reads it.
       skyFill: {

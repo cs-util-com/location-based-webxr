@@ -226,6 +226,15 @@ Read-only link keys, read once at boot and never written back:
 - `worldlight=1|2|3` (with `world`) picks how bright city and globe are between
   15 and 30 km: 1 (the default) as they are, 2 and 3 brighter. Under 8 km and
   from 60 km on all three are the same.
+- `clouds=live` (with `world`) gives the globe today's clouds: NOAA's hourly
+  global infrared satellite mosaic (GMGSI), fetched once from nowCOAST's map
+  service when the globe loads, replaces the fixed cloud map after it is
+  decoded; the credits then list "Clouds: NOAA GMGSI via nowCOAST". The
+  clouds hold still (no drift). Beyond about 70 degrees of latitude the fixed
+  map stays. Limits: the picture is a few hours old, low fog and stratus are
+  warm and show as clear, and cold snow and ice can show as cloud. A failed
+  or slow fetch keeps the fixed map, with one console warning. Without the
+  key nothing is requested.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
   camera out to the whole Earth and back, hands off; with `perf=1` the log
   dates the distances it passed. A drag stops it.

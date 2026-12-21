@@ -55,6 +55,7 @@ import {
   orbitSecondsAtBoot,
   worldAtBoot,
   worldLightAtBoot,
+  liveCloudsAtBoot,
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
@@ -4265,6 +4266,7 @@ async function main(): Promise<void> {
           sunMs: () => selectSun(store.getState()).instantMs,
           coarsePointer,
           light: worldLightAtBoot(window.location.search),
+          liveClouds: liveCloudsAtBoot(window.location.search),
         });
   linkDistanceM = () => world?.linkDistanceM();
   if (waitsForGlobe(linkDistanceM())) {
@@ -4354,6 +4356,7 @@ function openWorld(
     readonly sunMs: () => number;
     readonly coarsePointer: boolean;
     readonly light: WorldLight;
+    readonly liveClouds: boolean;
   },
 ): WorldTrial {
   const { mode, runSeconds, standAtM, view, ...globe } = options;
