@@ -108,6 +108,11 @@ draft and logs `tourAuthoring/settled`.
   unchanged when there is no alignment. A new pin (north) and a moved
   object (its current facing) take their odometry rotation from here, so
   a turning view keeps its heading against north through the settle.
+  The pick is made when the pin is placed or moved, without picks; the
+  visit's settle picks per object at its end. Where the two differ (the
+  code seen only after the placement, or a pin past the code's reach) the
+  facing turns rigidly by the correction's yaw, as a photo's does; an open
+  follow-up note in `docs/` says how it would close.
 - `planMove(input & { object, local })` (M4) - an object moved to `local`
   (the reticle, odometry-NUE) in the running visit: its geo recomputed
   through `settleAlignment`'s choice - the D10b code correction when this
