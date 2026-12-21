@@ -248,7 +248,7 @@ export async function runShowScanAgain(
 }
 
 /** A shown offer, as the slot needs it: the page's held toast. */
-export interface RemovableOffer {
+interface RemovableOffer {
   remove(): void;
 }
 
