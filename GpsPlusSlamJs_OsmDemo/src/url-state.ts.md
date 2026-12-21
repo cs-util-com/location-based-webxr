@@ -24,7 +24,7 @@
   finite number, it calls the optional warning function once with the other key.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
   incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
-  a target farther than `OUTER_RING.extentM` from the place.
+  a target farther than `OUTER_RING.extentM` from the start place.
   This great-circle distance is separate from `cdist`, which
   measures from the camera to its target.
 - `lightQuery(search: string, value: string | null): string` and
@@ -77,7 +77,9 @@
   along, compass degrees, 0 north and 90 east; any finite value folded into
   [0, 360)) and `cpitch` (degrees below the horizon, kept only from 5 to
   89). Each key is read alone; a blank, non-finite or out-of-range value
-  is ignored. Only a target rejected by the city ground limit drops both angles.
+  is ignored. Only a target beyond the city ground limit drops both angles,
+  measured from `clat` and `clng` alone, so a target also refused for its
+  `cdist` still takes its angles with it.
   Angles without a camera target still work independently.
   `main.ts` applies them with `BuildingView.setViewAngles` after the target
   restore, keeping the target and distance.
@@ -149,10 +151,14 @@ kann"_.
   the target, while `?clat=2&clng=3&cdist=900` names no place and opens at the
   default place. Adding `&lat=0&lng=0` opens at the explicit place with the
   default view.
-- **The ground limit applies only to a named, usable place.** Without the globe,
-  `parseCameraTarget` drops a target more than 5,568 m (`OUTER_RING.extentM`, a
-  circle inside the square of outer ground) from that place. An address with no
-  place has nothing to measure against and keeps its target.
+- **The ground limit is measured from the start place,** where the page loads
+  the city. Without the globe, `parseCameraTarget` drops a target more than
+  5,568 m (`OUTER_RING.extentM`, a circle inside the square of outer ground)
+  from it: the named, usable place, or `DEFAULT_START` for an address with no
+  place, which the app writes after a 2D map drag. A named but unusable place
+  lets the target supply the start, so nothing is measured and it is kept.
+  `DEFAULT_START` lives in `picker-places.ts`, since `start-position.ts`
+  imports this module.
 - **All three parameters are required together**, and emptiness is checked before
   finiteness: `Number('')` is `0`, the same trap that once opened the demo in the
   Gulf of Guinea. A distance of zero or less is refused too — a camera at its own
@@ -218,7 +224,10 @@ writePlace(placeUrl, { position });
 
 - `start-position.test.ts` covers incomplete pairs, panned globe views and
   both sides of the outer ground limit. `url-state.test.ts` also covers
-  unusable places and distant cameras with a named site.
+  unusable places, a blank place whose target supplies the start, distant
+  cameras with a named site, both sides of the limit around `DEFAULT_START`
+  for an address with no place, and the angles of a distant target dropped on
+  both sides of `MAX_DISTANCE_M`.
 - `url-state.test.ts` — the two output forms, dropping the stale key of the other form, leaving unrelated parameters alone, the written precision, the no-op guard, and `replaceState` (including the empty-query fallback) against a faked `window`.
 - The **round trip through `parseStartPosition`** is asserted both by example (a site id) and as a property over arbitrary coordinates: whatever this writes, the reader must return the same place to within the written precision. The two modules are separate and their formats could drift, so the join is stated rather than trusted.
 - `playwright-tests/boot-and-shell.spec.js` — "writes the place into the URL, so a reload comes back to it": the real round trip through an actual browser reload, plus a map click replacing `?site=` with coordinates.

@@ -13,7 +13,10 @@ Chooses where to load city data for a link.
   bare address, and a reload of that address keeps `DEFAULT_START`.
   If exactly one of `lat` and `lng` has a finite numeric value, it warns once
   and names the other key. Two blanks produce no warning.
-- `DEFAULT_START` — Manhattan at the Central Park edge, taken from `PICKER_PLACES[0]` (DEC-R6b-3)
+- `DEFAULT_START`: Manhattan at the Central Park edge, taken from
+  `PICKER_PLACES[0]`. Defined in `picker-places.ts` and re-exported here, so
+  `url-state.ts` can measure a camera target against it without importing
+  this module.
 
 ## Invariants & assumptions
 
@@ -36,7 +39,8 @@ parseStartPosition("?lat=1&clat=2&clng=3&cdist=900"); // warns about lng, return
 ## Tests
 
 `start-position.test.ts` — the valid cases, both Null Island forms, the
-half-empty pair, and the absent / non-numeric / out-of-range branches.
+half-empty pair, and the absent / non-numeric / out-of-range branches, with
+their warnings caught by a spy (the one for `?lat=NaN&lng=7` names `lat`).
 
 **Why this module exists at all:** it began as a helper inside `main.ts`, which
 is DOM wiring and has no unit tests, while the e2e suite only ever passes a

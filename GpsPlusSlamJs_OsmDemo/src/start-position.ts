@@ -2,41 +2,25 @@
  * Where the demo starts, from the URL.
  *
  * WHY THIS IS ITS OWN MODULE. It began as a helper inside `main.ts`, which is
- * DOM wiring and therefore has no unit tests — so every rejection branch here
- * was unreachable by the suite. The e2e suite only ever passes a valid pair, so
+ * DOM wiring and therefore has no unit tests, so its rejection branches were
+ * unreachable by the suite. The e2e suite only ever passes a valid pair, so
  * the whole guard could have been deleted and the gate would have stayed green.
  * A `search: string` in, `LatLng` out makes each branch testable without a
  * browser, which is the only reason the Null Island bug was findable at all.
+ * Those branches now live in `url-state.ts` (`parsePlace` and its `numberIn`),
+ * which the camera readers share; `start-position.test.ts` still drives them
+ * through this function.
  *
  * @see start-position.ts.md
  */
 
 import type { LatLng } from "osm-h3";
 
-import { PICKER_PLACES } from "./picker-places.js";
+import { DEFAULT_START } from "./picker-places.js";
 import { namesPlace, parseCameraTarget, parsePlace } from "./url-state.js";
 
-/**
- * The Central Park edge in Manhattan — the demo's opening frame (DEC-R6b-3).
- *
- * MOVED FROM COLOGNE IN ROUND 7. The sixth session asked for Manhattan at
- * position 1 of the picker, and "the first entry in the list is not where you
- * are" was the specific defect that made it the default too.
- *
- * TAKEN FROM `PICKER_PLACES[0]` rather than written out again, and that is the
- * whole point: the two would otherwise drift, and the drift IS the defect
- * DEC-R6b-3 rejected. A hard-coded pair here would also be a fifteenth place —
- * reachable on every load and listed nowhere.
- *
- * The `??` is unreachable while the list is non-empty (`picker-places.test.ts`
- * asserts both its length and its first entry). It exists because the
- * alternative to a fallback is a module-load throw in a file whose entire job is
- * to never leave the demo without a position.
- */
-export const DEFAULT_START: LatLng = PICKER_PLACES[0]?.position ?? {
-  lat: 40.7677,
-  lng: -73.9807,
-};
+/** Where the demo opens without a usable place (see `picker-places.ts`). */
+export { DEFAULT_START };
 
 /**
  * Parses `?lat=&lng=` or `?site=` from a query string. When the query names a

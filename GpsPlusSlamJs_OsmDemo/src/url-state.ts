@@ -100,7 +100,7 @@ import {
   type LatLng,
 } from "osm-h3";
 import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
-import { placeById } from "./picker-places.js";
+import { DEFAULT_START, placeById } from "./picker-places.js";
 import { normalisedYawDeg } from "./camera-angles.js";
 import {
   DEFAULT_GROUND_MODE,
@@ -440,9 +440,9 @@ export function parsePlace(
  * The camera target in a query string, or `undefined` when it is absent or
  * unusable.
  *
- * Without the globe, a target beyond a named place's ground would show empty
- * space, so it is dropped; an address with no place keeps its target. When a
- * named place is unusable the target supplies the start position.
+ * Without the globe, a target beyond the ground of the place the page loads
+ * would show empty space, so it is dropped (see `outsideCity`). When a named
+ * place is unusable the target supplies the start position.
  *
  * **`Number('')` IS `0`, NOT `NaN`**, so emptiness is checked before finiteness
  * — the same trap `start-position.ts` documents, where `?lat=&lng=` opened the
@@ -452,39 +452,52 @@ export function parsePlace(
 export function parseCameraTarget(search: string): CameraInUrl | undefined {
   const params = new URLSearchParams(search);
   const camera = readCamera(params, search);
-  return outsideCity(params, camera, search) ? undefined : camera;
+  return camera && !outsideCity(params, search) ? camera : undefined;
 }
 
-function outsideCity(
-  params: URLSearchParams,
-  camera: CameraInUrl | undefined,
-  search: string,
-): boolean {
-  if (!camera || worldAtBoot(search) !== undefined) return false;
-  const place = parsePlace(params);
+/**
+ * Whether the link's target lies beyond the outer ground of the place the
+ * page loads, so the camera would look at empty space. Measured from the
+ * place in the address, or from `DEFAULT_START` when the address names none,
+ * since that is where such an address loads the city. A named but unusable
+ * place lets the target supply the start, so there is nothing to measure.
+ *
+ * It reads the target alone, whatever `cdist` says: a target refused for its
+ * distance is still a distant one, and its angles go with it.
+ */
+function outsideCity(params: URLSearchParams, search: string): boolean {
+  if (worldAtBoot(search) !== undefined) return false;
+  const target = readTarget(params);
+  if (!target) return false;
+  const place =
+    parsePlace(params) ?? (namesPlace(params) ? undefined : DEFAULT_START);
   return (
-    place !== undefined &&
-    distanceMetres(place, camera.target) > OUTER_RING.extentM
+    place !== undefined && distanceMetres(place, target) > OUTER_RING.extentM
   );
+}
+
+/** `clat` and `clng` as a finite, in-range point, or `undefined`. */
+function readTarget(params: URLSearchParams): LatLng | undefined {
+  const lat = numberIn(params, "clat");
+  const lng = numberIn(params, "clng");
+  if (lat === undefined || lng === undefined) return undefined;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  return { lat, lng };
 }
 
 function readCamera(
   params: URLSearchParams,
   search: string,
 ): CameraInUrl | undefined {
-  const lat = numberIn(params, "clat");
-  const lng = numberIn(params, "clng");
+  const target = readTarget(params);
   const distanceM = numberIn(params, "cdist");
-  if (lat === undefined || lng === undefined || distanceM === undefined) {
-    return undefined;
-  }
-  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  if (target === undefined || distanceM === undefined) return undefined;
   // A camera at or behind its own target has no viewing direction to restore,
   // and one beyond the far plane restores a view of NOTHING — see
   // `MIN_DISTANCE_M`/`MAX_DISTANCE_M` for why nothing downstream catches either.
   if (distanceM < MIN_DISTANCE_M || distanceM > maxDistanceM(search))
     return undefined;
-  return { target: { lat, lng }, distanceM };
+  return { target, distanceM };
 }
 
 /** One finite parameter, or `undefined` if absent, blank or unusable. */
@@ -798,8 +811,8 @@ const CAMERA_PITCH_RANGE_DEG = [5, 89] as const;
  */
 export function parseCameraAngles(search: string): CameraAnglesAtBoot {
   const params = new URLSearchParams(search);
-  // Standalone angles still work. Only a distant view loses its angles.
-  if (outsideCity(params, readCamera(params, search), search)) return {};
+  // Standalone angles still work. Only a distant target loses its angles.
+  if (outsideCity(params, search)) return {};
   const angles: CameraAnglesAtBoot = {};
   const yawDeg = numberIn(params, "cyaw");
   if (yawDeg !== undefined) angles.yawDeg = normalisedYawDeg(yawDeg);
