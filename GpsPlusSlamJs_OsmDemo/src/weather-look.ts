@@ -49,8 +49,13 @@ export const WEATHER_LIGHT = Object.freeze({
   skyShare: 0.5,
   /** The fastest drift, m/s: a strong 850 hPa wind; above it the clouds race. */
   maxWindMs: 40,
-  /** The haze's visibility, km: the light dialog's own range. */
-  visibilityKm: Object.freeze({ min: 9, max: 60 }),
+  /**
+   * The haze's visibility, km: the light dialog's own range and step. The
+   * step matters: the visibility rebuilds every sky table, so a value on
+   * the step changes only when the air changes by a step (the light
+   * dialog's looks round the same way).
+   */
+  visibilityKm: Object.freeze({ min: 9, max: 60, step: 1 }),
 });
 
 /** What the sky takes from one hour; a field the hour lacked is absent. */
@@ -74,7 +79,7 @@ export interface WeatherLook {
 
 /** The look of one hour of weather. */
 export function weatherLook(hour: WeatherHour): WeatherLook {
-  const { min, max } = WEATHER_LIGHT.visibilityKm;
+  const { min, max, step } = WEATHER_LIGHT.visibilityKm;
   const look: {
     cloudCover?: number;
     visibilityKm?: number;
@@ -83,7 +88,8 @@ export function weatherLook(hour: WeatherHour): WeatherLook {
   } = {};
   if (hour.cloudCover !== undefined) look.cloudCover = hour.cloudCover;
   if (hour.visibilityM !== undefined) {
-    look.visibilityKm = Math.min(max, Math.max(min, hour.visibilityM / 1000));
+    const km = Math.min(max, Math.max(min, hour.visibilityM / 1000));
+    look.visibilityKm = Math.round(km / step) * step;
   }
   if (hour.wind !== undefined) {
     const from = (hour.wind.fromDeg * Math.PI) / 180;

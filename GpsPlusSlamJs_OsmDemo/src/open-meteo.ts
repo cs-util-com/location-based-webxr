@@ -5,11 +5,9 @@
  *
  * WHAT IS ASKED FOR. The hourly forecast in UTC from the start of the day
  * before yesterday to the end of tomorrow (`past_days=2`, `forecast_days=2`:
- * the forecast's days count today), wind in m/s, with the fields
- * the brief named. The city's look reads the total cover, the visibility,
- * the 850 hPa wind and the two radiations; the cover by height and the
- * weather code are asked for and not read (the sky has no knob for a
- * cloud's height, and rain and snow are not drawn).
+ * the forecast's days count today), wind in m/s, and only the fields the
+ * city's look reads: the total cover, the visibility, the 850 hPa wind and
+ * the two radiations.
  *
  * WHAT IS TRUSTED. Nothing: every value is checked on its own, and one that
  * is missing, not a finite number, or out of range is left out, so only
@@ -37,15 +35,11 @@ const OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 /** The hourly fields asked for, in the order the request names them. */
 const HOURLY_FIELDS = [
   "cloud_cover",
-  "cloud_cover_low",
-  "cloud_cover_mid",
-  "cloud_cover_high",
   "visibility",
   "wind_speed_850hPa",
   "wind_direction_850hPa",
   "direct_radiation",
   "diffuse_radiation",
-  "weather_code",
 ] as const;
 
 /** How far the picked hour may lie from the scene's time, ms: half an hour. */
@@ -139,8 +133,8 @@ function inRange(value: unknown, min: number, max: number): number | undefined {
 /**
  * The forecast in a response body (`JSON.parse`d).
  *
- * @throws TypeError for a body without an hourly time line of hour stamps
- *   (the service's error object included).
+ * @throws TypeError for a body without an hourly time line of hour stamps,
+ *   an empty one and the service's error object included.
  */
 export function parseForecast(body: unknown): Forecast {
   const hourly =
@@ -154,6 +148,7 @@ export function parseForecast(body: unknown): Forecast {
   const time = block["time"];
   if (
     !Array.isArray(time) ||
+    time.length === 0 ||
     !time.every((t) => typeof t === "string" && HOUR_STAMP.test(t))
   ) {
     throw new TypeError("the forecast has no time line of hour stamps");
@@ -193,6 +188,10 @@ export function parseForecast(body: unknown): Forecast {
  * radiation is the one of the hour that covers `atMs` (the first stamp at
  * or after it, since each stamp's radiation is the mean of the hour before
  * it), and left out when no stamp covers it.
+ *
+ * The same forecast and the same pair of stamps give the SAME object, so a
+ * caller can tell "still this hour" by reference: a timelapse moving the
+ * sun inside one hour changes nothing downstream.
  */
 export function hourAt(
   forecast: Forecast,
@@ -211,8 +210,19 @@ export function hourAt(
   const covering = forecast.hours.find(
     (hour) => hour.atMs >= atMs && hour.atMs - atMs < HOUR_MS,
   );
+  const memo = picked.get(forecast) ?? new Map<string, WeatherHour>();
+  picked.set(forecast, memo);
+  const memoKey = `${best.atMs}|${covering?.atMs ?? ""}`;
+  const known = memo.get(memoKey);
+  if (known !== undefined) return known;
   const { radiation: _nearest, ...rest } = best;
-  return covering?.radiation === undefined
-    ? rest
-    : { ...rest, radiation: covering.radiation };
+  const hour =
+    covering?.radiation === undefined
+      ? rest
+      : { ...rest, radiation: covering.radiation };
+  memo.set(memoKey, hour);
+  return hour;
 }
+
+/** `hourAt`'s answers per forecast, by its pair of stamps. */
+const picked = new WeakMap<Forecast, Map<string, WeatherHour>>();

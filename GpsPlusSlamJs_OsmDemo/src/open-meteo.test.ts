@@ -74,7 +74,8 @@ function withField(name: string, values: unknown[]): unknown {
 
 describe("the request", () => {
   // Why this test matters: the position leaves the page only rounded to a
-  // tenth of a degree (about 11 km), the privacy line of the brief.
+  // tenth of a degree (about 11 km): the service needs no more to give the
+  // place's weather.
   it("rounds the position to 0.1 degree", () => {
     expect(roundedPlace({ lat: 46.9822, lng: 7.7769 })).toEqual({
       lat: 47,
@@ -99,9 +100,8 @@ describe("the request", () => {
     expect(q.get("latitude")).toBe("47");
     expect(q.get("longitude")).toBe("7.8");
     expect(q.get("hourly")).toBe(
-      "cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility," +
-        "wind_speed_850hPa,wind_direction_850hPa,direct_radiation," +
-        "diffuse_radiation,weather_code",
+      "cloud_cover,visibility,wind_speed_850hPa,wind_direction_850hPa," +
+        "direct_radiation,diffuse_radiation",
     );
     expect(q.get("timezone")).toBe("UTC");
     expect(q.get("past_days")).toBe("2");
@@ -200,6 +200,8 @@ describe("parseForecast", () => {
       { hourly: {} },
       { hourly: { time: "2026" } },
       { hourly: { time: ["not a time"] } },
+      // An empty time line is no forecast, not a ready one with no hour.
+      { hourly: { time: [] } },
       { error: true, reason: "Cannot initialize WeatherVariable" },
     ]) {
       expect(() => parseForecast(bad)).toThrow(TypeError);

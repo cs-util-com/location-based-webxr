@@ -1,8 +1,8 @@
 /**
  * The live weather's state and its one network boundary.
  *
- * WHY THESE TESTS MATTER. The brief's privacy and politeness lines live
- * here: no request at all without the link's switch, the position rounded
+ * WHY THESE TESTS MATTER. The privacy and politeness rules toward a free
+ * service live here: no request at all without the link's switch, the position rounded
  * before it leaves, one request per rounded position for the session, a
  * failed or slow service costing one warning and never a wait. The fetch is
  * mocked at the boundary only; the store is the real one.
@@ -138,6 +138,26 @@ describe("followLiveWeather", () => {
     expect(state.hour?.cloudCover).toBe(0.75);
   });
 
+  // Why this test matters: a timelapse moves the sun every frame; each new
+  // weather state rebuilds the look and resyncs the sky outside the
+  // timelapse's own throttle, so steps inside one hour must leave the
+  // weather state untouched.
+  it("changes nothing for sun steps inside the same hour", async () => {
+    const store = demoStore();
+    const { fetch } = recordingFetch(() => Promise.resolve(body()));
+    followLiveWeather(store, { enabled: true, fetch });
+    await settle();
+    // Just past the stamp: the radiation is now the next hour's mean.
+    store.dispatch(sunMoved(NOON + 60_000));
+    const before = selectLiveWeather(store.getState());
+    expect(before.status).toBe("ready");
+    store.dispatch(sunMoved(NOON + 120_000));
+    store.dispatch(sunMoved(NOON + 600_000));
+    expect(selectLiveWeather(store.getState())).toBe(before);
+    store.dispatch(sunMoved(NOON + 3_600_000));
+    expect(selectLiveWeather(store.getState())).not.toBe(before);
+  });
+
   // Why this test matters: moving the sun through the day, or the user
   // within the same tenth of a degree, must not ask again; another place
   // asks once more.
@@ -184,15 +204,17 @@ describe("followLiveWeather", () => {
     const urls: string[] = [];
     const fetch: WeatherFetch = (url) => {
       urls.push(url);
+      // A good body: only the status may turn this into a failure.
       return Promise.resolve({
         ok: false,
         status: 503,
-        json: () => Promise.resolve({}),
+        json: () => Promise.resolve(body()),
       });
     };
     followLiveWeather(store, { enabled: true, fetch, warn });
     await settle();
     expect(selectLiveWeather(store.getState()).status).toBe("failed");
+    expect(warn).toHaveBeenCalledTimes(1);
     store.dispatch(sunMoved(NOON + 3_600_000));
     store.dispatch(sunPlaceMoved({ lat: 40, lng: 3 }, NOON));
     await settle();

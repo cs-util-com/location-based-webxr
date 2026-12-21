@@ -26,8 +26,11 @@ today's value for every field the look leaves out.
   light dialog's own range (`LIGHT_SETTING_RANGES.hazeVisibilityKm`; a test
   holds the two equal, without an import that would make a cycle). The
   haze and the sky's tables are measured and tuned inside that range. A real
-  hour of 19.4 km passes unchanged. Below 9 km is fog, which the brief
-  leaves out; above 60 km the city at the 2.4 km far plane keeps nearly all
+  hour of 19.4 km becomes 19 km: the value goes on the dialog's 1 km step,
+  as the dialog's own looks do, because a new visibility rebuilds every sky
+  table (31 ms against 17 on the measured phone), and a timelapse through
+  hours of slightly different air should rebuild them only when the step
+  moves. Below 9 km is fog, which this look does not draw; above 60 km the city at the 2.4 km far plane keeps nearly all
   its light, so a clear 70 km day and 60 km look the same.
 - **Wind: the 850 hPa wind, m/s to km/s one to one, capped at 40 m/s**
   (`maxWindMs`). 850 hPa is about 1.5 km up, where the low clouds that

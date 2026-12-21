@@ -3,7 +3,7 @@
  * (`idle`, `loading`, `ready`, `failed`, and the scene's hour) and the one
  * place the page asks Open-Meteo for it (`followLiveWeather`).
  *
- * THE RULES IT KEEPS (the brief's privacy and politeness lines):
+ * THE RULES IT KEEPS (privacy toward a free service, and politeness to it):
  * - no request at all without the switch;
  * - the position rounded to 0.1 degree before it leaves (`open-meteo.ts`);
  * - one request per rounded position for the session, the answer (or the
@@ -245,6 +245,8 @@ export function followLiveWeather(
     } else if (known === "failed") {
       if (weather.status !== "failed") store.dispatch(weatherFailed());
     } else {
+      // hourAt gives the same object for the same hour, so a sun step
+      // inside it dispatches nothing.
       const hour = hourAt(known, sun.instantMs) ?? null;
       if (weather.status !== "ready" || weather.hour !== hour) {
         store.dispatch(weatherReady(hour));

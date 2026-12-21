@@ -36,7 +36,20 @@ describe("weatherLook", () => {
     expect(WEATHER_LIGHT.visibilityKm).toEqual({
       min: LIGHT_SETTING_RANGES.hazeVisibilityKm.min,
       max: LIGHT_SETTING_RANGES.hazeVisibilityKm.max,
+      step: LIGHT_SETTING_RANGES.hazeVisibilityKm.step,
     });
+  });
+
+  // Why this test matters: the visibility is the one value that rebuilds
+  // every sky table; on the dialog's step, a timelapse through hours of
+  // slightly different air rebuilds them only when the step changes.
+  it("puts the visibility on the light dialog's step", () => {
+    const { step } = WEATHER_LIGHT.visibilityKm;
+    for (const visibilityM of [19_420, 28_480, 23_640]) {
+      const km = weatherLook({ ...HOUR, visibilityM }).visibilityKm!;
+      expect(Number.isInteger(km / step)).toBe(true);
+      expect(Math.abs(km - visibilityM / 1000)).toBeLessThanOrEqual(step / 2);
+    }
   });
 
   // Why this test matters: a clear hour, the service's own numbers.

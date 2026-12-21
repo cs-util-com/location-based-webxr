@@ -222,8 +222,8 @@ Read-only link keys, read once at boot and never written back:
   it. While the key is on, "Weather data by Open-Meteo.com" is listed under
   Credits. Open-Meteo's free API is for non-commercial use only; commercial
   use needs one of its paid plans. The wind is seen only with `cloudshadow`
-  (without it the sky stands still); not in AR; the cover by height and the
-  weather code are asked for but not drawn.
+  (without it the sky stands still); not in AR. The weather follows the
+  scene's time, so `date=` and `time=` pick its hour.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every

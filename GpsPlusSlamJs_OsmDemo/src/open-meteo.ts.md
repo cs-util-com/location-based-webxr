@@ -20,29 +20,31 @@ diffuseWm2}`. A value the parser refused is absent.
 - `Forecast` `{hours}` - the hours in the service's order.
 - `roundedPlace(place)` - the place rounded to 0.1 degree (about 11 km).
 - `forecastRequestUrl(place)` - the request for the rounded place:
-  `hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,wind_speed_850hPa,wind_direction_850hPa,direct_radiation,diffuse_radiation,weather_code`,
+  `hourly=cloud_cover,visibility,wind_speed_850hPa,wind_direction_850hPa,direct_radiation,diffuse_radiation`,
   `timezone=UTC`, `past_days=2`, `forecast_days=2`, `wind_speed_unit=ms`.
   The forecast's days count today, so the window runs from the start of the
   day before yesterday to the end of tomorrow (UTC): 24 to 48 h ahead,
-  depending on the hour. The brief named `forecast_days=2`; asking for 3
-  would reach a full two days ahead.
+  depending on the hour. Asking for 3 would reach a full two days ahead;
+  2 keeps the answer small and covers a scene moved a day either way.
 - `parseForecast(body)` - the hours of a parsed response body; a
-  `TypeError` for a body without an hourly time line of hour stamps (the
-  service's error object `{"error": true, "reason": ...}` included).
+  `TypeError` for a body without an hourly time line of hour stamps (an
+  empty one and the service's error object `{"error": true, "reason": ...}` included).
 - `hourAt(forecast, atMs)` - the hour nearest `atMs`, or undefined when none
   lies within half an hour (the scene's time is outside the window). Its
   radiation comes from the hour that covers `atMs` (the first stamp at or
   after it: the service's radiation is the mean of the hour before its
-  stamp), and is left out when no stamp covers it.
+  stamp), and is left out when no stamp covers it. The same forecast and
+  pair of stamps give the same object (a per-forecast memo), so the caller
+  can tell "still this hour" by reference.
 
 ## Invariants & assumptions
 
 - **The fields, checked against the service.** Open-Meteo's forecast docs
   and one real call (HTTP 200, 96 hours, no nulls) agree on the names and
-  units: the cloud covers in % (instant), `visibility` in m (instant), the
+  units: the cloud cover in % (instant), `visibility` in m (instant), the
   pressure-level wind as `wind_speed_850hPa` / `wind_direction_850hPa` in
   m/s with `wind_speed_unit=ms` and degrees, `direct_radiation` and
-  `diffuse_radiation` in W/m², `weather_code` as WMO codes, the time line as
+  `diffuse_radiation` in W/m², the time line as
   `YYYY-MM-DDTHH:MM` in UTC with `timezone=UTC`. The test fixture is
   trimmed from that response, the position changed.
 - **The radiation is the mean of the PRECEDING hour** (the docs say so; the
@@ -55,9 +57,9 @@ diffuseWm2}`. A value the parser refused is absent.
   length is not the time line's is ignored whole. The wind needs both its
   speed and its direction, the radiation both its parts. A direction outside
   0 to 360 is folded into it.
-- **Asked for and not read**: the cover by height (the sky has no knob for a
-  cloud's height) and the weather code (rain and snow are not drawn). They
-  stay in the request because the brief names them, at no extra cost.
+- **Only what is read is asked for**: not the cover by height (the sky has
+  no knob for a cloud's height) nor the weather code (rain and snow are not
+  drawn).
 - **Privacy.** The request carries only the rounded place; there is no key
   (the free tier needs none).
 

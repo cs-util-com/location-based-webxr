@@ -1497,6 +1497,9 @@ describe("AtmosphereRig.setWeather (the live weather, weather=live)", () => {
     expect(view.hazeVisibilityKm).toBe(12);
   });
 
+  // Why this test matters: the weather's sky light is added to the shared
+  // scene lazily; a disposed rig that left it behind would keep lighting
+  // the next view.
   it("removes the sky light on dispose", () => {
     const { view, scene } = rig();
     view.setSun(sunAt(32));

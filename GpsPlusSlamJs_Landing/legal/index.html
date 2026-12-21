@@ -450,10 +450,11 @@
           </li>
           <li>
             Only with <code>weather=live</code> in the demo's address, it asks
-            the Open-Meteo weather forecast (api.open-meteo.com) for the hours
-            around the scene's time. Open-Meteo receives your IP address and the
-            scene's position rounded to 0.1 degree (about 10 km), once per
-            rounded position while the page is open. Without
+            the Open-Meteo weather forecast (api.open-meteo.com) for the scene's
+            position, for a fixed window from two days back to the end of
+            tomorrow; the scene's time is not sent. Open-Meteo receives your IP
+            address and the position rounded to 0.1 degree (about 11 km), once
+            per rounded position while the page is open. Without
             <code>weather=live</code> it is not asked.
           </li>
           <li>

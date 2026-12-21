@@ -39,18 +39,26 @@ The view reads it through `selectWeatherLook`; `main.ts` wires it only for
   sky, and logs ONE console warning per session, however many places fail.
 - **A late answer for a place the scene has left** is cached but does not
   reach the store; the controller re-reads the current place.
-- **Dispatches only on change**: a new hour object, a new status. A
+- **Dispatches only on change**: a new hour object, a new status. `hourAt`
+  gives the same object for the same forecast and pair of stamps, so a
   timelapse that moves the sun every frame dispatches only when the picked
-  hour changes.
+  hour (or the hour its radiation comes from) changes.
 - Outside the forecast's window (before the day before yesterday or after the end of tomorrow, in UTC) the
-  status is `ready` with `hour` null: today's fixed sky, as the brief asks.
+  status is `ready` with `hour` null: today's fixed sky, since a borrowed
+  hour from another day would be a made-up sky.
 
 ## Examples
 
 ```ts
 if (liveWeatherAtBoot(location.search)) {
   followLiveWeather(store, { enabled: true, fetch: (u, i) => fetch(u, i) });
-  store.subscribe(() => view.setWeather(selectWeatherLook(store.getState())));
+  let look = selectWeatherLook(store.getState());
+  store.subscribe(() => {
+    const next = selectWeatherLook(store.getState());
+    if (next === look) return; // only a new look resyncs the sky
+    look = next;
+    view.setWeather(look);
+  });
 }
 ```
 
