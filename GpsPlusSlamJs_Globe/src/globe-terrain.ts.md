@@ -70,7 +70,10 @@
     dither (`globe-surface-material.ts`). With `detail` (`globe-detail.ts`'s
     uniforms, one object for every tile) the detail factor multiplies the
     imagery right after `map_fragment`. A missing or doubled anchor, of the
-    detail or of the vertex patches, throws at compile, naming it. The detail reads the geodetic normal `vGeoNormal`,
+    detail or of the vertex patches, throws at compile, naming it. The clamp
+    of the bump shading rewrites the tile library's own GLSL by pattern: with
+    a bump map set, an Error naming `3d-tiles-renderer` when no height read
+    matches or one is left unclamped. The detail reads the geodetic normal `vGeoNormal`,
     which the globe's surface hook declares; under a template without that
     hook (an app's own plain ground) the copy declares it in both shaders and
     sets it from the object normal after `beginnormal_vertex`, as the surface
@@ -166,7 +169,8 @@
   46.5 N; the overlay adapter's calls; the half-float upload and its
   steps; the box from normals; the lit material's maps, hooks, UV patch
   and key on three's real shader, and the error for each missing vertex
-  chunk; the overlay plugin's defines carried; the tile size passed
+  chunk; the heights clamped in the installed library's own bump code, taken
+  from a tile its plugin builds, and the error when that code changes; the overlay plugin's defines carried; the tile size passed
   through and refused; the tree deepened by `meshMaxLevel`; a 404 walked
   up the source's own pyramid through the real plugin and image source;
   the cache budgeted by tile size and device, the app's own taken, a

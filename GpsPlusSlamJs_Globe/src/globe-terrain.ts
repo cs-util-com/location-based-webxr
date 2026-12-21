@@ -307,6 +307,31 @@ function after(source: string, anchor: string, code: string): string {
 }
 
 /**
+ * `fragmentShader` with the heights that the tile library's bump code reads
+ * below 0 shaded as 0. Throws, naming the library, when it finds none of
+ * those reads or cannot clamp them all.
+ */
+function seaClampedBump(fragmentShader: string): string {
+  // `textureSize( bumpMap, 0 )` asks for the size and reads no height.
+  const reads =
+    fragmentShader.match(/texture(?!Size\b)\w*\s*\(\s*bumpMap\b/g) ?? [];
+  let clamped = 0;
+  const code = fragmentShader.replace(
+    /texture2D\( bumpMap, ([^)]*) \)\.x/g,
+    (_, at: string) => {
+      clamped++;
+      return `max( texture2D( bumpMap, ${at} ).x, 0.0 )`;
+    },
+  );
+  if (clamped === 0 || clamped !== reads.length) {
+    throw new Error(
+      `globe terrain: the bump code of 3d-tiles-renderer has changed: ${clamped} of its ${reads.length} height reads match the pattern that clamps them at 0`,
+    );
+  }
+  return code;
+}
+
+/**
  * A lit copy of the globe's `template` for one terrain tile: the tile's
  * own imagery, displacement and bump maps and scales, the library's
  * compile hook (its bump chunk) and the template's (the globe's look),
@@ -314,7 +339,8 @@ function after(source: string, anchor: string, code: string): string {
  * side of the altitude band's dither (`GLOBE_FADE_SIDE` 1). With `detail`
  * (the uniforms every tile shares), the detail factor (`globe-detail.ts`)
  * multiplies the imagery right after the map is read. An anchor missing
- * from the shader throws at compile, naming it.
+ * from the shader throws at compile, naming it; so does bump code of the
+ * library that this module no longer recognises.
  */
 export function litTerrainMaterial(
   template: THREE.MeshStandardMaterial,
@@ -358,11 +384,9 @@ export function litTerrainMaterial(
       "#include <displacementmap_vertex>",
       SEA_CLAMPED_DISPLACEMENT,
     );
-    // The bump chunk reads heights too: below 0 they shade as 0.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      /texture2D\( bumpMap, ([^)]*) \)\.x/g,
-      "max( texture2D( bumpMap, $1 ).x, 0.0 )",
-    );
+    if (lit.bumpMap) {
+      shader.fragmentShader = seaClampedBump(shader.fragmentShader);
+    }
     if (detail) {
       Object.assign(shader.uniforms, detail);
       // The detail reads the geodetic normal the globe's surface hook
