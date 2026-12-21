@@ -1006,4 +1006,18 @@ describe('the mean density along the view (the option)', () => {
       plain.customProgramCacheKey()
     );
   });
+
+  // Why this test matters: the ratio's denominator is the medium at the
+  // camera. Written as the mean between two equal heights, the D3D compiler
+  // folds the dead sloped branch into a divide by the constant zero and logs
+  // an X4008 warning for every program that holds the haze.
+  it('takes the ratio against the medium at the camera, with no divide by a constant zero', () => {
+    const material = new THREE.MeshStandardMaterial();
+    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
+    const { fragmentShader } = hazeGlsl(material);
+    expect(fragmentShader).not.toMatch(/atmHazeMeanExtinction\(a, a\)/);
+    expect(fragmentShader).toMatch(
+      /atmHazeMeanExtinction\(a, b\) \/ atmHazeExtinctionAt\(a\)/
+    );
+  });
 });

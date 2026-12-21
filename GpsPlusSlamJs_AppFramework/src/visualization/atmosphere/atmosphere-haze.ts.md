@@ -162,7 +162,10 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   hundred km, where the curve adds well under the spread between the end
   heights), and the Mie share uses `atmMieExtinction`, the synced sky's. The
   TypeScript twins are tested against a plain sum of `mediumAt` and pinned
-  to the GLSL's constants.
+  to the GLSL's constants. The GLSL takes the denominator from the medium
+  at `h0` (`atmHazeExtinctionAt`), not from the mean between two equal
+  heights: the D3D compiler folds that call's dead sloped branch into a
+  divide by the constant zero and warns (X4008) for every program.
 
 ## Examples
 
@@ -195,8 +198,9 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   heights from 0 to 80 km, the level case (no division by zero, and no step
   just past the band), the ozone tent's mean, more haze looking down from
   20 km and less looking up to it, the rise over a round ground, the switch
-  (and its refusal without the option), and the GLSL holding the twins'
-  constants under its own program key.
+  (and its refusal without the option), the GLSL holding the twins'
+  constants under its own program key, and its ratio taken against the
+  medium at the camera (no divide by a constant zero).
 - Pixels: the look-dev smoke asserts the haze changes the distant ridges
   several times more than the near city; that every changed ridge pixel
   moved TOWARD the sky just above it (direction, not only magnitude); and

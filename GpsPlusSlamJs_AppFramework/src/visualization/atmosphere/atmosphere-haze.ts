@@ -325,8 +325,13 @@ vec3 atmHazeMeanExtinction(float a, float b) {
     + vec3(atmMieExtinction * atmHazeMeanExp(a, b, ATM_MIE_SCALE_HEIGHT))
     + ATM_OZONE_ABSORPTION * atmHazeMeanOzone(a, b);
 }
+vec3 atmHazeExtinctionAt(float a) {
+  return ATM_RAYLEIGH_SCATTERING * exp(-a / ATM_RAYLEIGH_SCALE_HEIGHT)
+    + vec3(atmMieExtinction * exp(-a / ATM_MIE_SCALE_HEIGHT))
+    + ATM_OZONE_ABSORPTION * max(0.0, 1.0 - abs(a - ATM_OZONE_CENTRE) / ATM_OZONE_HALF_WIDTH);
+}
 vec3 atmHazeAlongRatio(float a, float b) {
-  return atmHazeMeanExtinction(a, b) / atmHazeMeanExtinction(a, a);
+  return atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(a);
 }`;
 
 /**
