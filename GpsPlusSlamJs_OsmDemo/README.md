@@ -31,8 +31,19 @@ resolves any picker id _and_ any id in the package's fixture corpus
 Those three are the offline fixture corpus but not places anyone wants in a
 dropdown, so the picker dropped them while this route kept them **reachable** —
 which is what stops the places under test from drifting away from the places you
-can look at. An unrecognised id falls back to the default rather than erroring.
-`?lat=&lng=` wins if you pass both.
+can look at. A valid `lat` and `lng` pair takes precedence over `site`.
+If exactly one coordinate has a finite numeric value, the console warns
+once and names the missing, blank or invalid coordinate.
+
+When the link names a place (`lat`, `lng` or `site`) that is not usable,
+the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
+Otherwise, and for an address with no place at all, it opens at the default
+place: an unusable place whose camera is refused (a blank or missing `cdist`,
+or one beyond 4,800 m without the globe) opens there too. Without the globe, a
+target more than 5,568 m from the place the city opens at, whichever of these
+it is, lies outside a circle that the outer ground covers. The city then opens
+in its default view, ignoring the target, distance, heading and tilt, whatever
+the distance says.
 
 ## What this demo is for
 
@@ -169,7 +180,9 @@ Read-only link keys, read once at boot and never written back:
   figures.
 - `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
   (tilt below the horizon, 5 to 89) pin the view from the restored target
-  and distance; each works alone, and a value out of range is ignored.
+  and distance; each works alone, and a value out of range is ignored. A
+  target outside the city the page loads drops both (see where the city opens,
+  at the top of this file).
 - `orbit=<seconds>` (5 to 600) turns the camera round its target at 6
   degrees a second (a turn a minute) for the given seconds, hands off, so
   `orbit=5` turns 30 degrees and `orbit=120` twice round; it ends on the
@@ -226,6 +239,8 @@ Read-only link keys, read once at boot and never written back:
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
   before or a `zoomrun` drives it.
+  Both `world=zoom` and `world=on` keep the linked camera and its angles
+  even when the target lies beyond the city's outer ground limit.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
   camera out to the whole Earth and back, hands off; with `perf=1` the log
   dates the distances it passed. A drag stops it.
