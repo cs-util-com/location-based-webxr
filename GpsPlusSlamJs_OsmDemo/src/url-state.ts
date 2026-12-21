@@ -397,10 +397,25 @@ export function writeCamera(url: PlaceUrl, camera: CameraInUrl): void {
   url.replace(next);
 }
 
+/** Names the unusable half when exactly one coordinate of the pair is usable. */
+function warnHalfPair(
+  lat: number | undefined,
+  lng: number | undefined,
+  warn: (message: string) => void,
+): void {
+  if ((lat === undefined) === (lng === undefined)) return;
+  const key = lat === undefined ? "lat" : "lng";
+  warn(`Incomplete start position, missing or invalid ${key}`);
+}
+
 /** A valid coordinate pair takes precedence over a picker or corpus site. */
-export function parsePlace(params: URLSearchParams): LatLng | undefined {
+export function parsePlace(
+  params: URLSearchParams,
+  warn?: (message: string) => void,
+): LatLng | undefined {
   const lat = numberIn(params, "lat");
   const lng = numberIn(params, "lng");
+  if (warn) warnHalfPair(lat, lng, warn);
   if (
     lat !== undefined &&
     lng !== undefined &&
@@ -420,7 +435,7 @@ export function parsePlace(params: URLSearchParams): LatLng | undefined {
  * The camera target in a query string, or `undefined` when it is absent or
  * unusable.
  *
- * A target beyond the city's ground would restore a view of empty space.
+ * Without the globe, a target beyond the city's ground would show empty space.
  * Without an explicit place the target itself supplies the start position.
  *
  * **`Number('')` IS `0`, NOT `NaN`**, so emptiness is checked before finiteness
@@ -431,14 +446,15 @@ export function parsePlace(params: URLSearchParams): LatLng | undefined {
 export function parseCameraTarget(search: string): CameraInUrl | undefined {
   const params = new URLSearchParams(search);
   const camera = readCamera(params, search);
-  return outsideCity(params, camera) ? undefined : camera;
+  return outsideCity(params, camera, search) ? undefined : camera;
 }
 
 function outsideCity(
   params: URLSearchParams,
   camera: CameraInUrl | undefined,
+  search: string,
 ): boolean {
-  if (!camera) return false;
+  if (!camera || worldAtBoot(search) !== undefined) return false;
   const place = parsePlace(params);
   return (
     place !== undefined &&
@@ -777,7 +793,7 @@ const CAMERA_PITCH_RANGE_DEG = [5, 89] as const;
 export function parseCameraAngles(search: string): CameraAnglesAtBoot {
   const params = new URLSearchParams(search);
   // Standalone angles still work. Only a distant view loses its angles.
-  if (outsideCity(params, readCamera(params, search))) return {};
+  if (outsideCity(params, readCamera(params, search), search)) return {};
   const angles: CameraAnglesAtBoot = {};
   const yawDeg = numberIn(params, "cyaw");
   if (yawDeg !== undefined) angles.yawDeg = normalisedYawDeg(yawDeg);

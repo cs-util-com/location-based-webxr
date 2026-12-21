@@ -52,20 +52,16 @@ export const DEFAULT_START: LatLng = PICKER_PLACES[0]?.position ?? {
  * silently mix a URL latitude with a default longitude and land somewhere
  * neither the user nor a test asked for.
  *
- * **`Number('')` is `0`, not `NaN` — and that is the whole reason this function
- * checks for emptiness before it checks for finiteness.** The README advertises
- * the literal form `?lat=&lng=`, which is exactly a present-but-empty pair: it
- * passes `Number.isFinite`, it passes the range check, and the demo silently
- * opens at 0°N 0°E in the Gulf of Guinea with no data and no error. `Number(' ')`
- * is `0` too, so a whitespace-only value does the same.
+ * The start and camera readers share `parsePlace` so they agree on the place
+ * in the address. Its `numberIn` rejects blanks before conversion because
+ * `Number('')` and `Number(' ')` both yield zero. Only the start reader asks
+ * for a warning when exactly one coordinate has a finite value.
  */
 export function parseStartPosition(search: string): LatLng {
   const params = new URLSearchParams(search);
-  if (params.has("lat") !== params.has("lng")) {
-    const missing = params.has("lat") ? "lng" : "lat";
-    console.warn(`Incomplete start position, missing ${missing}`);
-  }
   return (
-    parsePlace(params) ?? parseCameraTarget(search)?.target ?? DEFAULT_START
+    parsePlace(params, console.warn) ??
+    parseCameraTarget(search)?.target ??
+    DEFAULT_START
   );
 }

@@ -32,12 +32,13 @@ Those three are the offline fixture corpus but not places anyone wants in a
 dropdown, so the picker dropped them while this route kept them **reachable** —
 which is what stops the places under test from drifting away from the places you
 can look at. A valid `lat` and `lng` pair takes precedence over `site`.
-If just one key is missing, the console warns once and names it.
+If exactly one coordinate has a finite numeric value, the console warns
+once and names the missing, blank or invalid coordinate.
 
 Without a usable pair or recognised site, the city opens at the camera
 target if `clat`, `clng` and `cdist` are valid. Otherwise it opens at the
-default place. With a place, a target more than 5,568 m away is beyond
-the outer ground limit. The city then opens in its default view, ignoring
+default place. Without the globe, a target more than 5,568 m from the place
+is beyond the outer ground limit. The city then opens in its default view, ignoring
 the target, distance, heading and tilt.
 
 ## What this demo is for
@@ -229,6 +230,8 @@ Read-only link keys, read once at boot and never written back:
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
   before or a `zoomrun` drives it.
+  Both `world=zoom` and `world=on` keep the linked camera and its angles
+  even when the target lies beyond the city's outer ground limit.
 - `worldlight=1|2|3` (with `world`) picks how bright city and globe are between
   15 and 30 km: 1 (the default) as they are, 2 and 3 brighter. Under 8 km and
   from 60 km on all three are the same.

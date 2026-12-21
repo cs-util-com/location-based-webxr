@@ -17,12 +17,14 @@
 - `CameraInUrl` — `{ target: LatLng; distanceM: number }`.
 - `writeCamera(url: PlaceUrl, camera: CameraInUrl): void` — with the same no-op
   guard.
-- `parsePlace(params: URLSearchParams): LatLng | undefined` reads a finite,
+- `parsePlace(params: URLSearchParams, warn?: (message: string) => void): LatLng | undefined` reads a finite,
   in-range coordinate pair or a recognised picker or corpus site. It returns
-  `undefined` when neither is usable.
+  `undefined` when neither is usable. If exactly one coordinate parses as a
+  finite number, it calls the optional warning function once with the other key.
 - `parseCameraTarget(search: string): CameraInUrl | undefined` rejects an
-  incomplete or invalid camera and a target farther than `OUTER_RING.extentM`
-  from the place. This great-circle distance is separate from `cdist`, which
+  incomplete or invalid camera. Unless `world=zoom` or `world=on`, it also rejects
+  a target farther than `OUTER_RING.extentM` from the place.
+  This great-circle distance is separate from `cdist`, which
   measures from the camera to its target.
 - `lightQuery(search: string, value: string | null): string` and
   `writeLight(url: PlaceUrl, value: string | null): void` — the third writer,
@@ -74,7 +76,7 @@
   along, compass degrees, 0 north and 90 east; any finite value folded into
   [0, 360)) and `cpitch` (degrees below the horizon, kept only from 5 to
   89). Each key is read alone; a blank, non-finite or out-of-range value
-  is ignored. A camera beyond the city's ground limit drops both angles.
+  is ignored. Only a target rejected by the city ground limit drops both angles.
   Angles without a camera target still work independently.
   `main.ts` applies them with `BuildingView.setViewAngles` after the target
   restore, keeping the target and distance.
@@ -207,7 +209,7 @@ writePlace(placeUrl, { position });
 
 ## Tests
 
-- `start-position.test.ts` covers missing place keys, distant targets and
+- `start-position.test.ts` covers incomplete pairs, panned globe views and
   both sides of the outer ground limit. `url-state.test.ts` also covers
   unusable places and distant cameras with a named site.
 - `url-state.test.ts` — the two output forms, dropping the stale key of the other form, leaving unrelated parameters alone, the written precision, the no-op guard, and `replaceState` (including the empty-query fallback) against a faked `window`.

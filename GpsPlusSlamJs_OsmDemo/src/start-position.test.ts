@@ -54,6 +54,50 @@ describe("the city and camera at boot", () => {
     }
   });
 
+  it("keeps a panned globe view beyond the city limits", () => {
+    // Why this test matters: panning moves the target without moving the place.
+    const place = { lat: 46.98, lng: 7.78 };
+    const far = "lat=46.98&lng=7.78&clat=47.1&clng=7.78&cdist=";
+    const farTarget = { lat: 47.1, lng: 7.78 };
+    expect(parseCameraTarget(`?world=zoom&${far}30000`)).toEqual({
+      target: farTarget,
+      distanceM: 30000,
+    });
+    expect(parseCameraTarget(`?${far}30000`)).toBeUndefined();
+    // A shorter distance isolates the target limit from the city distance cap.
+    const tilted = `${far}3000&cyaw=45&cpitch=30`;
+    for (const mode of ["zoom", "on"]) {
+      expect(parseStartView(`?world=${mode}&${tilted}`)).toEqual({
+        start: place,
+        camera: { target: farTarget, distanceM: 3000 },
+        angles,
+      });
+    }
+    expect(parseStartView(`?${tilted}`)).toEqual({
+      start: place,
+      camera: undefined,
+      angles: {},
+    });
+  });
+
+  it("warns only when exactly one coordinate has a finite value", () => {
+    // Why this test matters: a blank half needs a warning but two blanks are harmless.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      parseStartPosition("?lat=51&lng=7");
+      parseStartPosition("?site=porto-ribeira");
+      parseStartPosition("");
+      parseStartPosition("?lat=&lng=");
+      expect(warn).not.toHaveBeenCalled();
+      expect(parseStartPosition("?lat=46.98&lng=")).toEqual(DEFAULT_START);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("lng"),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("opens the default view when the target is thousands of kilometres away", () => {
     // Why this test matters: stale angles and distance must go with a stale target.
     expect(parseStartView(`?lat=40.7677&lng=-73.9807&${view}`)).toEqual({
