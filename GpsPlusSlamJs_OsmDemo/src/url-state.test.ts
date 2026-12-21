@@ -56,6 +56,7 @@ import {
   farHazeAtBoot,
   farLandAtBoot,
   hazeRimAtBoot,
+  liveWeatherAtBoot,
   ringAtBoot,
   staticTilesEnabled,
   sunPinnedHref,
@@ -69,6 +70,18 @@ const LOOKING_AT = { target: TOWER_BRIDGE, distanceM: 420 };
 
 // WHY: the land is a download and a changed horizon, so only the exact word
 // may ask for it; a mistyped haze start must not move anything.
+// Why this test matters: the live weather asks a service on the user's
+// behalf, so only the exact switch may turn it on; a typo stays offline.
+describe("the live weather's key", () => {
+  it("is on only for weather=live", () => {
+    expect(liveWeatherAtBoot("?weather=live")).toBe(true);
+    expect(liveWeatherAtBoot("?lat=1&lng=2&weather=live")).toBe(true);
+    for (const search of ["", "?weather", "?weather=on", "?weather=LIVE"]) {
+      expect(liveWeatherAtBoot(search)).toBe(false);
+    }
+  });
+});
+
 describe("the far land's keys", () => {
   it("is off unless the link says on", () => {
     expect(farLandAtBoot("?farland=on")).toBe(true);

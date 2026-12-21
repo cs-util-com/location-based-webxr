@@ -38,6 +38,11 @@ colour that matched the sky at one time of day.
     clouds on every lit material, with `setCloudShadowShare(0..1)` (the
     globe's take over), `setCloudShadows(on)` (off in AR), `castsCloudShadows`
     and `driftClouds(atMs)`.
+  - `setWeather(look | null)` - the live weather (`weather-look.ts`,
+    `weather=live`); see "The live weather" below. `rebuildsAirFor(km)` says
+    whether the dialog's visibility would rebuild the sky's tables (not while
+    the weather's visibility holds them); `WEATHER_SKY_LIGHT_NAME` names its
+    sky light.
   - `setSkyBalance(gain | null)`: the light dialog's sky balance
     (`sky-balance.ts`), handed to the visible sky (`SkyAtmosphere.setSkyBalance`,
     which re-bakes so the surfaces' sky light takes the cast) and to the
@@ -223,6 +228,36 @@ riseDeg)`): full at and below the horizon, falling off over a few
   environment bake. Affordable because the time of day is a deliberate
   control, never a drag.
 
+## The live weather: `setWeather`
+
+One hour of weather (`weather-look.ts.md` has the mapping and its values),
+or null for today's sky. Every field the look leaves out keeps today's
+value, so the switch moves nothing until an hour arrives.
+
+- **Cover and visibility** go to the sky in ONE `configure`, and only the
+  ones that changed (none: no configure). The weather's visibility wins over
+  the light dialog's while it holds: the dialog's value is kept and comes
+  back with null. `hazeVisibilityKm` is the air's (the weather's or the
+  dialog's), since the far land's haze reads it and must agree with the sky.
+- **The light.** After the sky (or the fallback) sets the sun light,
+  `directSunShare(diffuseShare, elevation)` gives d, the share of the
+  direct sun the weather leaves. The sun keeps `sunFloor + (1 - sunFloor) d`
+  of its intensity; `skyShare` of what it lost returns as an even ambient
+  light (`weather-sky-light`, added the first time it is needed, so the
+  scene without weather holds exactly today's lights; an ambient light does
+  not change a program, so it costs no compile); the cloud shadows'
+  strength is multiplied by d, so a closed deck casts none. At or below the
+  horizon d is 1: the night floor stays the night's light.
+- **The drift** follows the weather's wind (`advanceClouds` with its speed
+  and direction) and is today's without one. Only while the clouds cast
+  shadows: without `cloudshadow` the sky stands still, so the wind is not
+  visible then.
+- Validated before any change (`RangeError`): a cover or diffuse share
+  outside [0, 1], a visibility that is not positive and finite, a wind that
+  is not finite.
+- Desktop only: in AR the view is suspended and the AR scene has its own
+  lights.
+
 ## Examples
 
 ```ts
@@ -237,6 +272,11 @@ renderer.render(scene, camera);
 ## Tests
 
 - `atmosphere-rig.test.ts` (stub sky; the fallback runs the real CPU model):
+  the live weather (today's sky without it and for every missing field, cover
+  and visibility in one configure and today's back with null, the sun
+  softened with the sky light and the shadow fade, through a sun step and an
+  exposure change, the night untouched, the drift with its wind, the
+  refusals, the fallback, disposal);
   the cloud shadows on every lit material before the haze, off in AR, none
   without the option or on the fallback, their clouds' size and drift;
   one sun vector for sky and caller, the fog colour following the horizon at

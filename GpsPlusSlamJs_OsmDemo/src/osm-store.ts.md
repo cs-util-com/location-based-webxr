@@ -120,6 +120,13 @@ deviceClass)`: the tier in effect through the framework's
   switch shows or frees them without rebuilding the city.
 - `selectInventedRoofs(state)`.
 
+## The live weather
+
+- `DemoRootState.weather` - the live weather's state (`live-weather.ts`):
+  `{status: "idle" | "loading" | "ready" | "failed", hour}`, `idle` and never
+  touched without `weather=live`. Mounted with `liveWeatherReducer`; the
+  rig reads it through `selectWeatherLook`.
+
 ## The time-of-day blend
 
 `colourScheme` holds a `LookChoice` (`look-choice.ts`): a scheme or

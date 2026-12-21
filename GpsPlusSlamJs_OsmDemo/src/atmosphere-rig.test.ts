@@ -40,6 +40,7 @@ import {
   TONE_MAPPING_EXPOSURE,
   type SkyLike,
   HAZE_RIM_INNER_RATIO,
+  WEATHER_SKY_LIGHT_NAME,
 } from "./atmosphere-rig.js";
 import { applyArEnvironment } from "./ar-scene-environment.js";
 import { veilDisplayLinear, veilSceneColour } from "./haze-veil.js";
@@ -48,6 +49,7 @@ import { lookWeightsAt } from "./look-driver.js";
 import { blendLookLight, lookLightSettings } from "./look-light.js";
 import { sunDirection, type SunAngles } from "./sun-position.js";
 import { blendVeils, veilBlendOf } from "./veil-blend.js";
+import { WEATHER_LIGHT } from "./weather-look.js";
 
 /** A sun at an elevation and an azimuth, degrees (the rig does not care how it was chosen). */
 const sunAt = (elevationDeg: number, azimuthDeg = 250): SunAngles => ({
@@ -76,10 +78,18 @@ class StubSky {
     atmCloudOffset: { value: new THREE.Vector2(0.1, 0.2) },
     atmCloudRepeat: { value: 1 },
   };
-  /** Every drift, as [seconds, km per second]. */
-  readonly drifts: (readonly [number, number])[] = [];
-  advanceClouds(seconds: number, windKmPerSecond = 0.012): void {
-    this.drifts.push([seconds, windKmPerSecond]);
+  /** Every drift, as [seconds, km per second], and its direction when given. */
+  readonly drifts: (readonly unknown[])[] = [];
+  advanceClouds(
+    seconds: number,
+    windKmPerSecond = 0.012,
+    along?: readonly [number, number],
+  ): void {
+    this.drifts.push(
+      along === undefined
+        ? [seconds, windKmPerSecond]
+        : [seconds, windKmPerSecond, along],
+    );
   }
 
   cloudCover: number | undefined = undefined;
@@ -1314,5 +1324,186 @@ describe("AtmosphereRig.setSkyBalance (a colour cast on the sky)", () => {
     expect(() => view.setSkyBalance([1, Number.NaN, 1])).toThrow(RangeError);
     expect(sky.skyBalance).toEqual([0.9, 1, 1.1]);
     expect(view.haze.skyBalance).toEqual([0.9, 1, 1.1]);
+  });
+});
+
+describe("AtmosphereRig.setWeather (the live weather, weather=live)", () => {
+  const SHADOW: CloudShadowSetting = { strength: 0.6, cloudRepeat: 4 };
+  const { sunFloor, skyShare } = WEATHER_LIGHT;
+  const skyLight = (scene: THREE.Scene) =>
+    scene.getObjectByName(WEATHER_SKY_LIGHT_NAME) as
+      | THREE.AmbientLight
+      | undefined;
+  const shadowStrength = (view: AtmosphereRig, scene: THREE.Scene) => {
+    const ground = new THREE.MeshLambertMaterial();
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), ground));
+    view.prepareFrame(new THREE.PerspectiveCamera());
+    const shader = {
+      vertexShader: THREE.ShaderLib.lambert.vertexShader,
+      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+      uniforms: {} as Record<string, THREE.IUniform>,
+    };
+    ground.onBeforeCompile(shader as never, {} as never);
+    return shader.uniforms["atmShadowCloudStrength"]!;
+  };
+
+  // WHY: the switch must not move the shipped look until an hour arrives,
+  // and an hour that lacks a value must leave today's for it, not a zero.
+  it("keeps today's sky without weather and for every field an hour lacks", () => {
+    const { view, scene, sun, sky } = rig();
+    view.setSun(sunAt(32));
+    const intensity = sun.intensity;
+    const configured = sky.configured.length;
+    expect(skyLight(scene)).toBeUndefined();
+    view.setWeather({});
+    expect(sky.configured.length).toBe(configured);
+    expect(sky.cloudCover).toBe(CLOUD_COVER);
+    expect(view.hazeVisibilityKm).toBe(HAZE_VISIBILITY_KM);
+    expect(sun.intensity).toBe(intensity);
+    expect(skyLight(scene)?.intensity ?? 0).toBe(0);
+  });
+
+  // WHY: cover and visibility are the sky's tables; one configure keeps it
+  // to one rebuild, and the haze on the city must read the same air. The
+  // weather's visibility wins over the dialog's while it holds, and the
+  // dialog's comes back when it goes.
+  it("takes the hour's cover and visibility in one configure, and gives today's back", () => {
+    const { view, sky } = rig();
+    view.setSun(sunAt(32));
+    const configured = sky.configured.length;
+    const syncs = sky.syncs;
+    view.setWeather({ cloudCover: 0.9, visibilityKm: 12 });
+    expect(sky.configured.slice(configured)).toEqual([
+      { cloudCover: 0.9, visibilityKm: 12 },
+    ]);
+    expect(sky.syncs).toBe(syncs + 1);
+    expect(view.hazeVisibilityKm).toBe(12);
+    expect(view.rebuildsAirFor(30)).toBe(false);
+    view.setHaze({ visibilityKm: 30, startRatio: 0.5 });
+    expect(sky.visibilityKm).toBe(12);
+    expect(view.hazeStartRatio).toBe(0.5);
+    view.setWeather(null);
+    expect(sky.cloudCover).toBe(CLOUD_COVER);
+    expect(sky.visibilityKm).toBe(30);
+    expect(view.hazeVisibilityKm).toBe(30);
+    expect(view.rebuildsAirFor(30)).toBe(false);
+    expect(view.rebuildsAirFor(20)).toBe(true);
+  });
+
+  // WHY: under a grey sky the light comes from everywhere: the sun must
+  // weaken, the sky's light must stand in for part of it, and the clouds'
+  // shadows must fade, or a closed deck would cast sharp cloud shadows
+  // under a full sun.
+  it("softens the sun by the diffuse share, returns part as sky light, and fades the cloud shadows", () => {
+    const { view, scene, sun } = rig({ cloudShadow: SHADOW });
+    view.setSun(sunAt(32));
+    const intensity = sun.intensity;
+    const strength = shadowStrength(view, scene);
+    expect(strength.value).toBe(0.6);
+
+    view.setWeather({ diffuseShare: 1 });
+    expect(sun.intensity).toBeCloseTo(intensity * sunFloor, 12);
+    expect(skyLight(scene)!.intensity).toBeCloseTo(
+      intensity * (1 - sunFloor) * skyShare,
+      12,
+    );
+    expect(strength.value).toBe(0);
+
+    view.setWeather({ diffuseShare: 0.6 });
+    const direct = 0.4 / (1 - WEATHER_LIGHT.clearDiffuseShare);
+    expect(sun.intensity).toBeCloseTo(
+      intensity * (sunFloor + (1 - sunFloor) * direct),
+      12,
+    );
+    expect(strength.value).toBeCloseTo(0.6 * direct, 12);
+    view.setCloudShadowShare(0.5);
+    expect(strength.value).toBeCloseTo(0.3 * direct, 12);
+
+    view.setWeather({ diffuseShare: 0.1 });
+    expect(sun.intensity).toBe(intensity);
+    expect(skyLight(scene)!.intensity).toBe(0);
+    expect(strength.value).toBeCloseTo(0.3, 12);
+  });
+
+  // WHY: the sky re-derives the sun light at every step; the softening must
+  // ride along, not be lost at the next sun or exposure change.
+  it("keeps the softening through a sun step and an exposure change", () => {
+    const plain = rig();
+    const { view, sun } = rig();
+    view.setWeather({ diffuseShare: 1 });
+    for (const r of [plain.view, view]) {
+      r.setSun(sunAt(20));
+      r.setExposure({ ev: -2, adaptation: 0.5 });
+    }
+    expect(sun.intensity).toBeCloseTo(plain.sun.intensity * sunFloor, 12);
+  });
+
+  // WHY: at night the hour's radiation is zero and says nothing; the night
+  // floor is the city's light then, and the weather must not touch it.
+  it("leaves the night alone", () => {
+    const { view, scene, sun } = rig();
+    view.setSun(sunAt(-10));
+    const intensity = sun.intensity;
+    view.setWeather({ diffuseShare: 1, cloudCover: 1 });
+    expect(sun.intensity).toBe(intensity);
+    expect(skyLight(scene)?.intensity ?? 0).toBe(0);
+  });
+
+  // WHY: the clouds should move the way the hour's wind blows them, and go
+  // back to today's drift when the weather goes.
+  it("drifts the clouds with the hour's wind", () => {
+    const { view, sky } = rig({ cloudShadow: SHADOW });
+    view.setWeather({ wind: { kmPerS: 0.02, along: [0, -1] } });
+    view.driftClouds(1000);
+    view.driftClouds(1100);
+    view.setWeather(null);
+    view.driftClouds(1300);
+    expect(sky.drifts).toEqual([
+      [0.1, 0.02, [0, -1]],
+      [0.2, CLOUD_WIND_KM_PER_S],
+    ]);
+  });
+
+  // WHY: a look the sky cannot draw must fail where it was made, before
+  // anything changes, never as a broken sky.
+  it("refuses a look it cannot draw, changing nothing", () => {
+    const { view, sky, sun } = rig();
+    view.setSun(sunAt(32));
+    const intensity = sun.intensity;
+    const configured = sky.configured.length;
+    for (const bad of [
+      { cloudCover: 1.5 },
+      { visibilityKm: 0 },
+      { visibilityKm: Number.POSITIVE_INFINITY },
+      { diffuseShare: Number.NaN },
+      { wind: { kmPerS: Number.NaN, along: [1, 0] as const } },
+      { wind: { kmPerS: 0.01, along: [Number.NaN, 0] as const } },
+    ]) {
+      expect(() => view.setWeather(bad)).toThrow(RangeError);
+    }
+    expect(sky.configured.length).toBe(configured);
+    expect(sun.intensity).toBe(intensity);
+  });
+
+  // WHY: the fallback's sun is the same light; a grey day must soften it
+  // there too, and its haze must take the hour's visibility.
+  it("softens the fallback's sun and takes its visibility", () => {
+    const plain = rig({ unsupported: true });
+    const { view, sun } = rig({ unsupported: true });
+    plain.view.setSun(sunAt(32));
+    view.setSun(sunAt(32));
+    view.setWeather({ diffuseShare: 1 });
+    expect(sun.intensity).toBeCloseTo(plain.sun.intensity * sunFloor, 12);
+    view.setWeather({ visibilityKm: 12 });
+    expect(view.hazeVisibilityKm).toBe(12);
+  });
+
+  it("removes the sky light on dispose", () => {
+    const { view, scene } = rig();
+    view.setSun(sunAt(32));
+    view.setWeather({ diffuseShare: 1 });
+    expect(skyLight(scene)).toBeDefined();
+    view.dispose();
+    expect(skyLight(scene)).toBeUndefined();
   });
 });

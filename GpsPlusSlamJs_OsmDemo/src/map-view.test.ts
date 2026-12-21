@@ -101,6 +101,29 @@ describe("MapView attribution control", () => {
     });
   });
 
+  // Why this test matters: the weather's credit is owed only while the live
+  // weather is on, and the elevation credits come and go on their own; one
+  // list must never drop the other's entries.
+  it("keeps the weather's credit and the elevation credits apart", () => {
+    calls.length = 0;
+    const view = buildView();
+    const extend = calls.find((c) => c.path === "L.Control.extend");
+    const spec = extend?.args[0] as { onAdd: () => HTMLElement };
+    const element = spec.onAdd();
+    const terrain = { short: "DEM", full: "Elevation by a test source" };
+    const weather = { short: "Weather", full: "Weather data by a test source" };
+    view.setWeatherAttribution([weather]);
+    view.setTerrainAttribution([terrain]);
+    expect(element.textContent).toContain(weather.full);
+    expect(element.textContent).toContain(terrain.full);
+    view.setTerrainAttribution([]);
+    expect(element.textContent).toContain(weather.full);
+    expect(element.textContent).not.toContain(terrain.full);
+    view.setWeatherAttribution([]);
+    expect(element.textContent).not.toContain(weather.full);
+    expect(element.textContent).toContain("OpenStreetMap");
+  });
+
   // Why this test matters: a tap on "Credits" must not also read as a tap
   // on the map, which moves the user.
   it("keeps a click on the control from reaching the map", () => {

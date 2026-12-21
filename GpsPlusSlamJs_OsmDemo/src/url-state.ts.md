@@ -82,6 +82,9 @@
   anything else ignored. Without it the haze follows the ground.
 - `farLandAtBoot(search): boolean` - `farland`, the land around the city out to
   20 km; true only for exactly `farland=on`.
+- `liveWeatherAtBoot(search): boolean` - `weather`, the live weather on the
+  city's sky (`live-weather.ts.md`); true only for exactly `weather=live`,
+  because it is what lets the page ask a weather service.
 - `farHazeAtBoot(search): number | undefined` - `farhaze`, where the haze over
   that land begins, 5568 to 19000 metres; anything else ignored. For comparing
   pictures.
@@ -258,4 +261,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `farland` (`farLandAtBoot`) and `farhaze` (`farHazeAtBoot`) and `world` (`worldAtBoot`) and `worldlight` (`worldLightAtBoot`) and `cloudshadow` (`cloudShadowAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `farland` (`farLandAtBoot`) and `weather` (`liveWeatherAtBoot`) and `farhaze` (`farHazeAtBoot`) and `world` (`worldAtBoot`) and `worldlight` (`worldLightAtBoot`) and `cloudshadow` (`cloudShadowAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

@@ -1,0 +1,206 @@
+/**
+ * The Open-Meteo forecast the `weather=live` link asks for: the request,
+ * the parser and the pick of the scene's hour. Pure: no fetch, no clock,
+ * no store (the fetch and the cache are `live-weather.ts`'s).
+ *
+ * WHAT IS ASKED FOR. The hourly forecast in UTC, two days back and two
+ * ahead (`past_days=2`, `forecast_days=2`), wind in m/s, with the fields
+ * the brief named. The city's look reads the total cover, the visibility,
+ * the 850 hPa wind and the two radiations; the cover by height and the
+ * weather code are asked for and not read (the sky has no knob for a
+ * cloud's height, and rain and snow are not drawn).
+ *
+ * WHAT IS TRUSTED. Nothing: every value is checked on its own, and one that
+ * is missing, not a finite number, or out of range is left out, so only
+ * that value stays at today's look. A response without a time line is
+ * refused whole (`TypeError`).
+ *
+ * @see open-meteo.ts.md
+ */
+
+import type { AttributionEntry } from "./attribution-view.js";
+
+/**
+ * The credit the service asks for ("Weather data by Open-Meteo.com", linked
+ * to its site), for the map's Credits view while the live weather is on.
+ */
+export const OPEN_METEO_CREDIT: AttributionEntry = Object.freeze({
+  short: "Open-Meteo",
+  full: "Weather data by Open-Meteo.com",
+  href: "https://open-meteo.com/",
+});
+
+/** The service's forecast endpoint. */
+const OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
+
+/** The hourly fields asked for, in the order the request names them. */
+const HOURLY_FIELDS = [
+  "cloud_cover",
+  "cloud_cover_low",
+  "cloud_cover_mid",
+  "cloud_cover_high",
+  "visibility",
+  "wind_speed_850hPa",
+  "wind_direction_850hPa",
+  "direct_radiation",
+  "diffuse_radiation",
+  "weather_code",
+] as const;
+
+/** How far the picked hour may lie from the scene's time, ms: half an hour. */
+const HALF_HOUR_MS = 30 * 60 * 1000;
+
+/** A place in degrees. */
+export interface WeatherPlace {
+  readonly lat: number;
+  readonly lng: number;
+}
+
+/** One hour of the forecast; a value the parser refused is absent. */
+export interface WeatherHour {
+  /** The hour, ms since the epoch (UTC). */
+  readonly atMs: number;
+  /** The share of the sky clouded, 0 to 1. */
+  readonly cloudCover?: number;
+  /** The meteorological visibility, metres, at least 0. */
+  readonly visibilityM?: number;
+  /** The wind at 850 hPa (about 1.5 km up, where the clouds drift). */
+  readonly wind?: {
+    /** m/s, at least 0. */
+    readonly speedMs: number;
+    /** Where it blows FROM, degrees clockwise from north, 0 to 360. */
+    readonly fromDeg: number;
+  };
+  /**
+   * The sun's light on the ground, W/m², each at least 0: the service's
+   * mean over the hour BEFORE `atMs`.
+   */
+  readonly radiation?: {
+    readonly directWm2: number;
+    readonly diffuseWm2: number;
+  };
+}
+
+/** A parsed forecast: its hours in the service's order. */
+export interface Forecast {
+  readonly hours: readonly WeatherHour[];
+}
+
+/** One tenth of a degree, about 11 km: all the service learns of a position. */
+function roundTenth(degrees: number): number {
+  return Math.round(degrees * 10) / 10;
+}
+
+/** The position rounded to 0.1 degree, as the request sends it. */
+export function roundedPlace(place: WeatherPlace): WeatherPlace {
+  return { lat: roundTenth(place.lat), lng: roundTenth(place.lng) };
+}
+
+/** The forecast request for a position (rounded here, whatever is passed). */
+export function forecastRequestUrl(place: WeatherPlace): string {
+  const { lat, lng } = roundedPlace(place);
+  const query = new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lng),
+    hourly: HOURLY_FIELDS.join(","),
+    timezone: "UTC",
+    past_days: "2",
+    forecast_days: "2",
+    wind_speed_unit: "ms",
+  });
+  return `${OPEN_METEO_FORECAST_URL}?${query.toString()}`;
+}
+
+/** The service's hour stamps in UTC: `2026-12-21T08:00`. */
+const HOUR_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+/** A column of the hourly block, or undefined when it is not one value per hour. */
+function column(
+  hourly: Record<string, unknown>,
+  name: (typeof HOURLY_FIELDS)[number],
+  length: number,
+): readonly unknown[] | undefined {
+  const values = hourly[name];
+  return Array.isArray(values) && values.length === length ? values : undefined;
+}
+
+/** The value as a finite number in [min, max], or undefined. */
+function inRange(value: unknown, min: number, max: number): number | undefined {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= min &&
+    value <= max
+    ? value
+    : undefined;
+}
+
+/**
+ * The forecast in a response body (`JSON.parse`d).
+ *
+ * @throws TypeError for a body without an hourly time line of hour stamps
+ *   (the service's error object included).
+ */
+export function parseForecast(body: unknown): Forecast {
+  const hourly =
+    typeof body === "object" && body !== null
+      ? (body as { hourly?: unknown }).hourly
+      : undefined;
+  if (typeof hourly !== "object" || hourly === null) {
+    throw new TypeError("the forecast has no hourly block");
+  }
+  const block = hourly as Record<string, unknown>;
+  const time = block["time"];
+  if (
+    !Array.isArray(time) ||
+    !time.every((t) => typeof t === "string" && HOUR_STAMP.test(t))
+  ) {
+    throw new TypeError("the forecast has no time line of hour stamps");
+  }
+  const n = time.length;
+  const cover = column(block, "cloud_cover", n);
+  const visibility = column(block, "visibility", n);
+  const speed = column(block, "wind_speed_850hPa", n);
+  const direction = column(block, "wind_direction_850hPa", n);
+  const direct = column(block, "direct_radiation", n);
+  const diffuse = column(block, "diffuse_radiation", n);
+  const hours = (time as string[]).map((stamp, i): WeatherHour => {
+    const coverPct = inRange(cover?.[i], 0, 100);
+    const visibilityM = inRange(visibility?.[i], 0, Infinity);
+    const speedMs = inRange(speed?.[i], 0, Infinity);
+    const fromDeg = inRange(direction?.[i], -Infinity, Infinity);
+    const directWm2 = inRange(direct?.[i], 0, Infinity);
+    const diffuseWm2 = inRange(diffuse?.[i], 0, Infinity);
+    return {
+      atMs: Date.parse(`${stamp}Z`),
+      ...(coverPct === undefined ? {} : { cloudCover: coverPct / 100 }),
+      ...(visibilityM === undefined ? {} : { visibilityM }),
+      ...(speedMs === undefined || fromDeg === undefined
+        ? {}
+        : { wind: { speedMs, fromDeg: ((fromDeg % 360) + 360) % 360 } }),
+      ...(directWm2 === undefined || diffuseWm2 === undefined
+        ? {}
+        : { radiation: { directWm2, diffuseWm2 } }),
+    };
+  });
+  return { hours };
+}
+
+/**
+ * The forecast's hour nearest `atMs`, or undefined when none lies within
+ * half an hour of it (the scene's time is outside the window).
+ */
+export function hourAt(
+  forecast: Forecast,
+  atMs: number,
+): WeatherHour | undefined {
+  let best: WeatherHour | undefined;
+  let bestGap = Infinity;
+  for (const hour of forecast.hours) {
+    const gap = Math.abs(hour.atMs - atMs);
+    if (gap < bestGap) {
+      best = hour;
+      bestGap = gap;
+    }
+  }
+  return bestGap <= HALF_HOUR_MS ? best : undefined;
+}

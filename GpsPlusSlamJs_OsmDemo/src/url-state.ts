@@ -43,7 +43,9 @@
  * colours (`tagSofteningAtBoot`), `ring=off` without the neighbour ring
  * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
  * at that distance (see {@link hazeRimAtBoot}). `farland=on` draws the land
- * around the city out to 20 km ({@link farLandAtBoot}), `farhaze=<metres>`
+ * around the city out to 20 km ({@link farLandAtBoot}), `weather=live`
+ * puts the hour's weather from Open-Meteo on the city's sky
+ * ({@link liveWeatherAtBoot}), `farhaze=<metres>`
  * moves the start of its haze ({@link farHazeAtBoot}). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
@@ -586,6 +588,16 @@ export function hazeRimAtBoot(search: string): number | undefined {
  */
 export function farLandAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("farland") === "on";
+}
+
+/**
+ * Whether the city's sky takes the live weather (`live-weather.ts`). OFF
+ * unless the query says exactly `weather=live`: the switch is what lets the
+ * page ask a weather service, so nothing else may turn it on. A read-only
+ * boot key (see the header).
+ */
+export function liveWeatherAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("weather") === "live";
 }
 
 /**

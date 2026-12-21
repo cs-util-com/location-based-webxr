@@ -210,6 +210,20 @@ Read-only link keys, read once at boot and never written back:
   in AR, and not on a device whose sky has no clouds. A view at rest goes on
   drawing about 10 frames a second. With `world` the globe's own cloud shadows
   take over between 2 and 4 km over the ground.
+- `weather=live` puts the hour's weather on the city's sky: the cloud cover,
+  the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
+  1.5 km height, and under a grey sky a softer sun with more light from the
+  sky and fainter cloud shadows. The data comes from the Open-Meteo forecast
+  API for the scene's place and hour (two days back to two days ahead;
+  outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
+  each rounded place is asked once per page load, and nothing is asked
+  without the key. If the service fails or takes longer than 5 s, the sky
+  stays as it is and the console shows one warning; the page never waits for
+  it. While the key is on, "Weather data by Open-Meteo.com" is listed under
+  Credits. Open-Meteo's free API is for non-commercial use only; commercial
+  use needs one of its paid plans. The wind is seen only with `cloudshadow`
+  (without it the sky stands still); not in AR; the cover by height and the
+  weather code are asked for but not drawn.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every
@@ -331,8 +345,9 @@ OSM data is ODbL. Both the basemap and the derived grid are shown here, so the
 
 The map has one footer line at its bottom right, "© OpenStreetMap | Credits |
 Legal": the OSM credit always visible and linked to its copyright page,
-"Credits" opening every source's credit (the elevation tiles included), each
-linked, and "Legal" the site's legal notice and privacy page. What each
+"Credits" opening every source's credit (the elevation tiles included, and
+"Weather data by Open-Meteo.com" while `weather=live` is on), each linked,
+and "Legal" the site's legal notice and privacy page. What each
 provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
@@ -340,6 +355,10 @@ provider requires is in `src/attribution-view.ts.md`.
 `pnpm run prefill --fill` asks the tile store for up to 100 missing
 example cells by default. When cells are still missing, the last line after any failed requests
 counts cells left unasked by `--max`. A full backlog can also leave a requested cell missing.
+
+With `weather=live` the page also asks `api.open-meteo.com` for the
+forecast, once per place rounded to 0.1 degree; without the key it never
+does.
 
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public
