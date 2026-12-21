@@ -31,7 +31,6 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-story";
 import {
   downloadZip,
-  requestPersistentStorage,
   writeFileOrAbort,
 } from "gps-plus-slam-app-framework/storage";
 import { createTourViewerStore } from "../tour-viewer-session.js";
@@ -70,7 +69,7 @@ import {
 } from "../kinds/edit-kinds.js";
 import { objectTitle } from "../object-describe.js";
 import { scanEntryNames } from "../tour-read-set.js";
-import { openDraftStore } from "../draft-store-root.js";
+import { askToKeepStorage, openDraftStore } from "../draft-store-root.js";
 import { DRAFT_PART_UNREAD } from "../tour-document-draft.js";
 import {
   openTourFile,
@@ -4613,16 +4612,13 @@ async function keepInChosenFile(
   }
 }
 
-/** Whether the browser was asked to keep this site's storage (once). */
-let storageAsked = false;
-
 /** At the first open, ask the browser to keep this site's storage (the
- *  drafts of unsaved work) from being cleared to make room. A refusal
- *  changes nothing: the drafts are written either way. */
+ *  drafts of unsaved work) from being cleared to make room; once per
+ *  page, shared with the ask at the first draft written
+ *  (`askToKeepStorage`). A refusal changes nothing: the drafts are
+ *  written either way. */
 function keepStorage(): void {
-  if (storageAsked) return;
-  storageAsked = true;
-  void requestPersistentStorage();
+  askToKeepStorage(navigator.storage);
 }
 
 /** A save whose tour was closed meanwhile ends quietly; the open tour's

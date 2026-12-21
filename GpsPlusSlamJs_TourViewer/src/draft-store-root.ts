@@ -20,13 +20,65 @@ import {
 export interface DraftStoreNavigator {
   readonly storage?: {
     readonly getDirectory?: () => Promise<FileSystemDirectoryHandle>;
+    /** Asks the browser not to clear this origin's storage under
+     *  pressure (`StorageManager.persist`). */
+    readonly persist?: () => Promise<boolean>;
+  };
+}
+
+/** The storages asked for persistence already: one per page, since
+ *  `navigator.storage` is one object for the page's life. Weak, so a
+ *  test's stand-in is asked afresh. */
+const askedToPersist = new WeakSet<object>();
+
+/**
+ * Ask the browser, once per page, not to clear this origin's storage
+ * under pressure (the drafts of unsaved work live in it), without waiting
+ * for the answer. The editor asks at a tour's first open; the first draft
+ * written asks here too, and the shared guard keeps it to one ask. A
+ * refusal, a rejection, a call that throws or a missing call changes
+ * nothing and shows nothing.
+ */
+export function askToKeepStorage(
+  storage:
+    Pick<NonNullable<DraftStoreNavigator["storage"]>, "persist"> | undefined,
+): void {
+  if (storage === undefined || askedToPersist.has(storage)) return;
+  askedToPersist.add(storage);
+  try {
+    void storage.persist?.().catch(() => undefined);
+  } catch {
+    // A call that throws at once reads as a refusal.
+  }
+}
+
+/**
+ * `store` with one more duty: the first draft written on the page (a
+ * `put` that persisted) asks for persistent storage
+ * ({@link askToKeepStorage}). Drafts live in best-effort storage, which the
+ * browser may clear under pressure, taking unsaved work with it. A
+ * refusal, a rejection or a missing call changes nothing and shows
+ * nothing: the draft is written either way.
+ */
+function persistOnFirstWrite(
+  store: DraftFileStore,
+  storage: NonNullable<DraftStoreNavigator["storage"]>,
+): DraftFileStore {
+  return {
+    ...store,
+    async put(key, data) {
+      const written = await store.put(key, data);
+      if (written) askToKeepStorage(storage);
+      return written;
+    },
   };
 }
 
 /**
  * Open (creating if needed) the draft namespace `key`, or resolve
  * undefined where there is no persistence: no OPFS, blocked site data, a
- * quota wall. Never rejects.
+ * quota wall. Never rejects. The first draft the page writes asks for
+ * persistent storage ({@link persistOnFirstWrite}).
  */
 export async function openDraftStore(
   nav: DraftStoreNavigator | undefined,
@@ -38,8 +90,13 @@ export async function openDraftStore(
     // `openDraftNamespace` carries its own try/catch precisely so a caller
     // never sees a throw, but this call sits outside it, and the rejection
     // would land in a `void`-ed continuation with no handler.
-    const root = await nav?.storage?.getDirectory?.();
-    return root === undefined ? undefined : await openDraftNamespace(root, key);
+    const storage = nav?.storage;
+    const root = await storage?.getDirectory?.();
+    if (storage === undefined || root === undefined) return undefined;
+    const store = await openDraftNamespace(root, key);
+    return store === undefined
+      ? undefined
+      : persistOnFirstWrite(store, storage);
   } catch {
     return undefined;
   }

@@ -433,7 +433,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   saved - kept in this browser until you save": on such a browser it is
   the one warning against losing work.
 - **Storage kept (at the first open).** The page asks the browser once
-  (`keepStorage`, the framework's `requestPersistentStorage`) to keep
+  (`keepStorage`, `askToKeepStorage` of `draft-store-root.ts`, whose
+  once-per-page guard the first draft written shares) to keep
   this site's storage - the drafts of unsaved work - from being cleared
   to make room; a refusal changes nothing and is not shown.
 - **Autosave.** While the tour is written in place
