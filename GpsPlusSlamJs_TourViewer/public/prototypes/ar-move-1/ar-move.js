@@ -1,5 +1,6 @@
 // AR gesture prototype: a real immersive-ar session with hit test and the DOM
-// overlay. Three items stand on the first floor hit; a tap selects one, two
+// overlay. Three items stand on the floor ahead of where the phone was when
+// the first floor hit came in (that hit sets the floor height); a tap selects one, two
 // fingers size and turn it, and the URL picks the height control and where
 // two fingers may start (NOTES.md lists every variant). The maths lives in
 // gesture-math.js, which has its own tests.
@@ -10,17 +11,19 @@ import {
   SIZE_MAX_M,
   SIZE_MIN_M,
   addTwist,
+  createPointerHolder,
   distancePx,
-  floorOrigin,
-  elevationFromDrag,
   fingersStartOnItem,
+  floorOrigin,
   formatMetres,
-  metresPerPixel,
+  liftForScreenY,
+  ndcYAfterDrag,
   parseVariant,
   pickItem,
   pinchSize,
   projectedRadiusPx,
   twistPastDeadZone,
+  viewDistances,
 } from "./gesture-math.js";
 import { startWithFeedback } from "./start-button.js";
 
@@ -113,6 +116,8 @@ let selected = null;
 const pointers = new Map();
 let gesture = null;
 let noteTimer = 0;
+const handleHolder = createPointerHolder();
+let handleDrag = null;
 
 const marker = createSelectionMarker();
 world.add(marker.group);
@@ -130,6 +135,9 @@ el.overlay.addEventListener("pointermove", onPointerMove);
 el.overlay.addEventListener("pointerup", onPointerUp);
 el.overlay.addEventListener("pointercancel", onPointerUp);
 el.handle.addEventListener("pointerdown", onHandleDown);
+el.handle.addEventListener("pointermove", onHandleMove);
+el.handle.addEventListener("pointerup", onHandleUp);
+el.handle.addEventListener("pointercancel", onHandleUp);
 el.heightSlider.addEventListener("input", () => {
   if (selected) {
     setElevation(selected, Number(el.heightSlider.value));
@@ -282,7 +290,7 @@ function screenInfo(item) {
   const cam = viewCamera();
   tmpBox.setFromObject(item.root).getBoundingSphere(tmpSphere);
   tmpV.copy(tmpSphere.center).applyMatrix4(cam.matrixWorldInverse);
-  const distance = -tmpV.z;
+  const { depth: distance, range } = viewDistances(tmpV);
   const projY = cam.projectionMatrix.elements[5];
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -297,6 +305,7 @@ function screenInfo(item) {
     r: projectedRadiusPx(tmpSphere.radius, distance, projY, h),
     behind: false,
     distance,
+    range,
     projY,
   };
 }
@@ -502,6 +511,7 @@ function placeMarker(item) {
 function select(item) {
   selected = item;
   gesture = null;
+  endHandleDrag();
   el.sizeLabel.hidden = true;
   if (!item) {
     marker.group.visible = false;
@@ -530,7 +540,7 @@ function updateCard() {
     parts.push(`${formatMetres(selected.elevation)} up`);
   }
   if (info && !info.behind) {
-    parts.push(`${formatMetres(info.distance)} away`);
+    parts.push(`${formatMetres(info.range)} away`);
   }
   el.cardName.textContent = selected.spec.name;
   el.cardDetail.textContent = parts.join(" \u00b7 ");
@@ -664,29 +674,60 @@ function endGesture() {
 
 // ---------------------------------------------------------------- height handle
 
+const tmpUp = new THREE.Vector3();
+
+/**
+ * Starts a height drag. One finger holds it; the drag remembers where the
+ * item's centre and the world's up axis were in view space, so each move
+ * solves the lift that puts the centre's image under the finger.
+ */
 function onHandleDown(e) {
-  if (!selected) {
+  e.stopPropagation();
+  if (!selected || !handleHolder.claim(e.pointerId)) {
     return;
   }
-  e.stopPropagation();
   el.handle.setPointerCapture(e.pointerId);
   el.handle.classList.add("dragging");
-  const info = screenInfo(selected);
-  const item = selected;
-  const startY = e.clientY;
-  const startElevation = item.elevation;
-  const mPerPx = metresPerPixel(info.distance, info.projY, window.innerHeight);
-  const move = (ev) => {
-    item.elevation = elevationFromDrag(startElevation, ev.clientY - startY, mPerPx, 0, ELEVATION_MAX_M);
-    applyPose(item);
+  const cam = viewCamera();
+  tmpBox.setFromObject(selected.root).getBoundingSphere(tmpSphere);
+  tmpV.copy(tmpSphere.center).applyMatrix4(cam.matrixWorldInverse);
+  tmpUp.set(0, 1, 0).transformDirection(cam.matrixWorldInverse);
+  const projY = cam.projectionMatrix.elements[5];
+  handleDrag = {
+    pointerId: e.pointerId,
+    item: selected,
+    startY: e.clientY,
+    startElevation: selected.elevation,
+    centre: { y: tmpV.y, z: tmpV.z },
+    up: { y: tmpUp.y, z: tmpUp.z },
+    projY,
+    startNdcY: (projY * tmpV.y) / -tmpV.z,
   };
-  const up = () => {
-    el.handle.classList.remove("dragging");
-    el.handle.removeEventListener("pointermove", move);
-    el.handle.removeEventListener("pointerup", up);
-    el.handle.removeEventListener("pointercancel", up);
-  };
-  el.handle.addEventListener("pointermove", move);
-  el.handle.addEventListener("pointerup", up);
-  el.handle.addEventListener("pointercancel", up);
+}
+
+function onHandleMove(e) {
+  if (!handleDrag || !handleHolder.holds(e.pointerId)) {
+    return;
+  }
+  const d = handleDrag;
+  const target = ndcYAfterDrag(d.startNdcY, e.clientY - d.startY, window.innerHeight);
+  const lift = liftForScreenY(d.centre, d.up, d.projY, target);
+  if (lift !== null) {
+    setElevation(d.item, d.startElevation + lift);
+  }
+}
+
+function onHandleUp(e) {
+  if (handleDrag && handleHolder.holds(e.pointerId)) {
+    endHandleDrag();
+  }
+}
+
+function endHandleDrag() {
+  if (!handleDrag) {
+    return;
+  }
+  handleHolder.release(handleDrag.pointerId);
+  handleDrag = null;
+  el.handle.classList.remove("dragging");
 }

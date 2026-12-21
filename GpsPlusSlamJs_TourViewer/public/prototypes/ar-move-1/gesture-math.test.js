@@ -9,13 +9,14 @@ import { describe, expect, it } from "vitest";
 import {
   ELEVATION_MAX_M,
   SIZE_MAX_M,
-  addTwist,
-  floorOrigin,
   SIZE_MIN_M,
-  elevationFromDrag,
+  addTwist,
+  createPointerHolder,
   fingersStartOnItem,
+  floorOrigin,
   formatMetres,
-  metresPerPixel,
+  liftForScreenY,
+  ndcYAfterDrag,
   parseVariant,
   pickItem,
   pinchSize,
@@ -23,6 +24,7 @@ import {
   touchRadiusPx,
   twistDelta,
   twistPastDeadZone,
+  viewDistances,
 } from "./gesture-math.js";
 import { startWithFeedback } from "./start-button.js";
 
@@ -190,21 +192,68 @@ describe("fingersStartOnItem", () => {
   });
 });
 
-describe("metresPerPixel and elevationFromDrag", () => {
-  it("moves the item as far as the finger moves on screen", () => {
-    // Why this test matters: the height handle feels attached only when one
-    // pixel of drag lifts the item by one pixel of its own image.
-    const mpp = metresPerPixel(10, 2, 800);
-    expect(mpp).toBeCloseTo(0.0125);
-    expect(projectedRadiusPx(mpp, 10, 2, 800)).toBeCloseTo(1);
+describe("liftForScreenY", () => {
+  /** The screen height (NDC y) of a view-space point, as the camera draws it. */
+  const ndcY = (v, projY) => (projY * v.y) / -v.z;
+
+  it("puts the item's centre where the finger is with a level phone", () => {
+    // Why this test matters: the height handle feels attached only when the
+    // item's image follows the finger.
+    const centre = { y: 0, z: -3 };
+    const lift = liftForScreenY(centre, { y: 1, z: 0 }, 2, 0.1);
+    expect(lift).toBeCloseTo(0.15);
+    expect(ndcY({ y: centre.y + lift, z: centre.z }, 2)).toBeCloseTo(0.1);
   });
 
-  it("lifts the item when the finger moves up and clamps the height", () => {
-    // Why this test matters: screen y grows downwards, so the sign is easy to
-    // get wrong; and an item must not sink under the floor.
-    expect(elevationFromDrag(1, -100, 0.01, 0, 8)).toBeCloseTo(2);
-    expect(elevationFromDrag(1, 500, 0.01, 0, 8)).toBe(0);
-    expect(elevationFromDrag(1, -5000, 0.01, 0, 8)).toBe(8);
+  it("still follows the finger with the phone tilted down", () => {
+    // Why this test matters: a creator looks down at a model on the floor; a
+    // lift converted at the item's depth alone overshoots there (about 119 px
+    // of image movement for 100 px of drag at 45 degrees).
+    const s = Math.SQRT1_2;
+    const up = { y: s, z: s };
+    const centre = { y: -0.5, z: -3 };
+    const target = ndcY(centre, 2) + 0.25;
+    const lift = liftForScreenY(centre, up, 2, target);
+    const moved = { y: centre.y + lift * up.y, z: centre.z + lift * up.z };
+    expect(ndcY(moved, 2)).toBeCloseTo(target);
+  });
+
+  it("gives no lift when the up axis points along the view", () => {
+    // Why this test matters: looking straight down, lifting does not move the
+    // image vertically, and solving for it would divide by zero.
+    expect(liftForScreenY({ y: 0, z: -3 }, { y: 0, z: 0 }, 2, 0.1)).toBeNull();
+  });
+});
+
+describe("viewDistances", () => {
+  it("tells the depth from the straight-line distance", () => {
+    // Why this test matters: the card's "away" must not change when the
+    // phone only turns; depth does, the straight-line distance does not.
+    expect(viewDistances({ x: 3, y: 0, z: -4 })).toEqual({ depth: 4, range: 5 });
+  });
+});
+
+describe("createPointerHolder", () => {
+  it("lets one finger hold the height drag", () => {
+    // Why this test matters: a second finger on the handle must neither start
+    // a second drag nor end the first one when it lifts.
+    const holder = createPointerHolder();
+    expect(holder.claim(1)).toBe(true);
+    expect(holder.claim(2)).toBe(false);
+    expect(holder.holds(2)).toBe(false);
+    expect(holder.release(2)).toBe(false);
+    expect(holder.holds(1)).toBe(true);
+    expect(holder.release(1)).toBe(true);
+    expect(holder.claim(2)).toBe(true);
+  });
+});
+
+describe("ndcYAfterDrag", () => {
+  it("moves the target up when the finger moves up", () => {
+    // Why this test matters: screen pixels grow downwards and NDC upwards,
+    // so a sign error would sink the model while the finger lifts it.
+    expect(ndcYAfterDrag(0, -200, 800)).toBeCloseTo(0.5);
+    expect(ndcYAfterDrag(0.5, 400, 800)).toBeCloseTo(-0.5);
   });
 });
 

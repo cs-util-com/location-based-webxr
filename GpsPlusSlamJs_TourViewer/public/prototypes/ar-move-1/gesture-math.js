@@ -88,9 +88,51 @@ export function projectedRadiusPx(radiusM, distanceM, projY, viewportHeightPx) {
   return (radiusM / distanceM) * projY * (viewportHeightPx / 2);
 }
 
-/** Metres in the world per screen pixel at `distanceM` (inverse of the above). */
-export function metresPerPixel(distanceM, projY, viewportHeightPx) {
-  return (2 * distanceM) / (projY * viewportHeightPx);
+/**
+ * How far to lift an item along the world's up axis so its view-space point
+ * `centre` ({ y, z }, z < 0 in front) is drawn at screen height `targetNdcY`
+ * (-1 bottom, 1 top). `up` is the world's up axis in view space ({ y, z }),
+ * so a tilted phone is accounted for. Null when lifting cannot move the
+ * image vertically (the up axis lies along the view).
+ */
+export function liftForScreenY(centre, up, projY, targetNdcY) {
+  const den = projY * up.y + targetNdcY * up.z;
+  if (Math.abs(den) < 1e-6) {
+    return null;
+  }
+  return (-targetNdcY * centre.z - projY * centre.y) / den;
+}
+
+/** A view-space point's depth (for projection) and straight-line distance. */
+export function viewDistances(v) {
+  return { depth: -v.z, range: Math.hypot(v.x, v.y, v.z) };
+}
+
+/**
+ * One pointer holds a drag: `claim` succeeds only while nobody holds it,
+ * `holds` and `release` answer only for the holder.
+ */
+export function createPointerHolder() {
+  let holder = null;
+  return {
+    claim(id) {
+      if (holder !== null) {
+        return false;
+      }
+      holder = id;
+      return true;
+    },
+    holds(id) {
+      return holder === id;
+    },
+    release(id) {
+      if (holder !== id) {
+        return false;
+      }
+      holder = null;
+      return true;
+    },
+  };
 }
 
 /** An item's touch target: its own size on screen, never below the minimum. */
@@ -132,11 +174,11 @@ export function fingersStartOnItem(item, fingers, minRadiusPx) {
 }
 
 /**
- * The height above the floor after a vertical drag of `dyPx` (down is
- * positive), started at `startM`, at `mPerPx` metres per pixel.
+ * The screen height in NDC (-1 bottom, 1 top) a finger reaches after a
+ * vertical drag of `dyPx` CSS pixels (down is positive) from `startNdcY`.
  */
-export function elevationFromDrag(startM, dyPx, mPerPx, minM, maxM) {
-  return clamp(startM - dyPx * mPerPx, minM, maxM);
+export function ndcYAfterDrag(startNdcY, dyPx, viewportHeightPx) {
+  return startNdcY - (2 * dyPx) / viewportHeightPx;
 }
 
 /** A length for the HUD: centimetres below 1 m, decimetres to 10 m, then metres. */

@@ -3,7 +3,9 @@
 A real AR page for the feel questions a desk cannot answer before the tour
 creator moves, turns and sizes items with fingers in AR, directly on the item.
 It starts an `immersive-ar` session with hit test and the DOM overlay from one
-button and puts three items on the first floor hit, along the phone's view:
+button. The first floor hit sets the floor height; three items then stand on
+that floor ahead of where the phone was, along its view, with their distances
+counted from the tester:
 
 - a 3D model about 3 m ahead (largest side 1 m),
 - a pin about 10 m ahead, a little left (a small red marker, 1 m tall, with a
@@ -79,9 +81,12 @@ What the page does so the pin at 10 m and the picture at 20 m stay hittable:
   need about 90 px, so "on the item" means inside a circle of at least 110 px
   radius around the selected item. Without it a far item could never take a
   pinch in that variant.
-- **The handle moves the item one pixel per pixel:** the drag is converted to
-  metres at the item's distance, so the model stays under the finger at 3 m
-  and at 20 m alike.
+- **The handle keeps the item under the finger:** each move solves the lift
+  that draws the item's centre at the finger's height, from where the item
+  and the world's up axis lie in the camera's view at the drag's start. So the
+  model follows the finger at 3 m and at 20 m, with the phone level or tilted
+  down at it. One finger holds the drag; a second finger on the handle is
+  ignored.
 
 The values these rest on, and what would change the verdict:
 
