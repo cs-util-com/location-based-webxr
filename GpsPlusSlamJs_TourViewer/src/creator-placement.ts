@@ -47,7 +47,7 @@ import type {
   TourViewerStore,
 } from "./tour-viewer-session.js";
 import { selectManifestStatus } from "./viewer-session-slice.js";
-import { odomNueFromWebXr } from "./visit-anchoring.js";
+import { intoOdometry, odomNueFromWebXr } from "./visit-anchoring.js";
 import { inputText } from "./input-text.js";
 
 /** What the creator is told when the document refuses a placement, by
@@ -427,9 +427,21 @@ export function wireCreatorPlacement(deps: {
     }
     const position = reticle.getWorldPosition(new Vector3());
     // The reticle's place in the world group's own frame (odometry-NUE):
-    // what the rigid preview and the settle work from.
+    // what the rigid preview and the settle work from. The pin faces north
+    // in the world, as minted: its odometry turn is the alignment's
+    // inverse, so the settle through the same alignment gives it back.
     const group = seams.getArWorldGroup();
-    const local = group === null ? null : group.worldToLocal(position.clone());
+    group?.updateWorldMatrix(true, false);
+    const local =
+      group === null
+        ? null
+        : intoOdometry(
+            {
+              position: [position.x, position.y, position.z],
+              rotation: [0, 0, 0, 1],
+            },
+            group.matrixWorld.elements,
+          );
     const pin = mintPin({
       id: newObjectId(),
       label,
@@ -451,13 +463,7 @@ export function wireCreatorPlacement(deps: {
         ...(local === null
           ? {}
           : {
-              placement: {
-                visit,
-                local: {
-                  position: [local.x, local.y, local.z],
-                  rotation: [0, 0, 0, 1],
-                },
-              },
+              placement: { visit, local },
             }),
       },
       visit,

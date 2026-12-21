@@ -231,8 +231,15 @@ draft and logs `tourAuthoring/settled`.
 - **Only what has odometry is touched.** Objects of other visits and
   restored draft objects (no `placement`) are never in the result; their geo
   stands.
-- **A pin keeps no facing** (the identity rotation, as `mintPin` writes it);
-  a photo's rotation turns with the alignment.
+- **One turning rule:** an object whose placement row turns
+  (`blockPlacement(kind, view)?.turns`, `placement/placement-rows.ts`)
+  keeps its placed facing and turns with the alignment, as a photo always
+  did; a facing view (a pin, a sprite) settles with the identity rotation,
+  which its drawing ignores. A new pin's odometry rotation is the identity
+  world facing taken back through the session alignment (`intoOdometry`,
+  `visit-anchoring.ts`), so a pin placed and settled through the same
+  alignment keeps its minted geo exactly. The golden oracle was
+  regenerated for this rule: only pin rotations and headings changed.
 - **The stored code is the reference in a corrected visit**: it is NOT
   re-minted (`level: null`), because the correction maps this visit onto it.
 - **A re-minted level keeps the id** and takes its geo, its quality block
@@ -398,6 +405,11 @@ const plan = planVisitSettle({
   stored code sighted, a new one measured); two measured codes both
   re-minted. Its five sampled mutants are in
   `scripts/fixtures/creator-setup.mutants.json` ("settle per code").
+- `visit-settle.property.test.ts` - the turning rule over every row of
+  `BLOCK_PLACEMENT`: a turning view keeps its heading through the settle
+  and turns by exactly the alignment's yaw change, a facing view ends with
+  the identity, and a new pin and a photo settle to their minted geo.
+  Seen failing with the old rule (a pin always the identity).
 - `visit-settle.golden.test.ts` - the one-code oracle; since M4b it
   compares the legacy fields and checks `levels` is the legacy `level`;
   its visits start no station, so `stations` must come back empty.

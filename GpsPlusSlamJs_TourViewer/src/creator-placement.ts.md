@@ -126,8 +126,9 @@ troubleshooting recording's record of each placement. Split out of
   object placed in the RUNNING visit is rigid (decision D2, plan §3.2, M2c):
   it goes under the AR world group at its odometry pose, kept beside the
   document as the entry's `placement` (`{ visit, local }`,
-  `creator-document.ts`; a pin's reticle through
-  `worldToLocal`, a photo's capture pose through `odomNueFromWebXr`), so a
+  `creator-document.ts`; a pin's reticle with the identity world facing
+  through `intoOdometry` and the world group's matrix, a photo's capture
+  pose through `odomNueFromWebXr`), so a
   GPS re-solve moves it together with the camera instead of sliding it
   against the world (symptom A). Anything else - a restored draft object,
   an earlier visit's - has only its geo and is placed from it.

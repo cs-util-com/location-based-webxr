@@ -69,6 +69,7 @@ import type { LatLong } from "gps-plus-slam-app-framework/core";
 import { visitHeadingSigmaDeg } from "./code-visit-combine.js";
 import { objectPoseNue } from "./content-placement.js";
 import { carryCodeSpots } from "./level-spots.js";
+import { blockPlacement } from "./placement/placement-rows.js";
 import {
   carryPrintedText,
   readPrintedText,
@@ -745,8 +746,11 @@ function codeCorrectionOf(
 
 /**
  * An object's record with its geo recomputed from its odometry-NUE pose
- * through `alignment`. A pin keeps no facing (the identity, as `mintPin`
- * writes it); a photo's plane turns with the alignment.
+ * through `alignment`. The placement rows say whether its view turns
+ * (`blockPlacement(...).turns`): a turning view (a pin, a sign, a photo's
+ * plane, a model) gets its local pose's rotation through the alignment; a
+ * facing view, whose drawing faces the camera or the viewer whatever its
+ * pose, and a view the rows do not know get the identity.
  *
  * @returns null when the pose cannot be minted (the caller keeps the old).
  */
@@ -766,7 +770,9 @@ function settledObject(
         z: world.position[2],
       },
       worldNueRotation:
-        object.kind === "shortText" ? [0, 0, 0, 1] : [...world.rotation],
+        blockPlacement(object.kind, object.view)?.turns === true
+          ? [...world.rotation]
+          : [0, 0, 0, 1],
       zero,
     });
     return { ...object, geo };
