@@ -14,6 +14,7 @@ import fc from "fast-check";
 import {
   SHOW_SCAN_AGAIN_LABELS,
   createScanMemory,
+  createScanOfferSlot,
   indexedDbHandleStore,
   reopenScan,
   runShowScanAgain,
@@ -280,14 +281,26 @@ describe("runShowScanAgain", () => {
     for (const c of cases) {
       const b = button();
       const forget = vi.fn();
+      // The in-progress state holds on the failure paths too, up to the
+      // last awaited step (the async-UI rule).
+      const seen: unknown[] = [];
       const result = await runShowScanAgain(b, "walk-scan.zip", {
-        reopen: () =>
-          c.reopen === null
+        reopen: () => {
+          seen.push([b.disabled, b.textContent]);
+          return c.reopen === null
             ? reopenScan(fakeHandle().handle)
-            : Promise.resolve(c.reopen),
-        add: () => Promise.resolve(c.added),
+            : Promise.resolve(c.reopen);
+        },
+        add: () => {
+          seen.push([b.disabled, b.textContent]);
+          return Promise.resolve(c.added);
+        },
         forget,
       });
+      for (const state of seen) {
+        expect(state).toEqual([true, SHOW_SCAN_AGAIN_LABELS.busy]);
+      }
+      expect(seen.length).toBe(c.reopen === null ? 2 : 1);
       expect(result).toEqual({ kind: "failed", line: c.line, keepOffer: true });
       expect(forget).not.toHaveBeenCalled();
       expect(b).toEqual({
@@ -313,6 +326,34 @@ describe("runShowScanAgain", () => {
     expect(b.textContent).toBe(SHOW_SCAN_AGAIN_LABELS.idle);
   });
 
+  // Why: while another scan is being added, a click on an older offer
+  // would read the older scan and could land after the newer one, so
+  // "again" would show an older scan than the last one added. The click
+  // is refused in words, nothing is read or added, and the offer stays
+  // (the running add may fail; one that succeeds withdraws the offer).
+  it("refuses a click while another scan is being added: nothing read, said, the offer kept", async () => {
+    const b = button();
+    const reopen = vi.fn(() => reopenScan(fakeHandle().handle));
+    const add = vi.fn(() => Promise.resolve({ kind: "added" as const }));
+    const result = await runShowScanAgain(b, "walk-scan.zip", {
+      reopen,
+      add,
+      forget: () => undefined,
+      busy: () => true,
+    });
+    expect(result).toEqual({
+      kind: "failed",
+      line: "The scan walk-scan.zip was not shown again: another scan is being added. Wait until it is done.",
+      keepOffer: true,
+    });
+    expect(reopen).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+    expect(b).toEqual({
+      disabled: false,
+      textContent: SHOW_SCAN_AGAIN_LABELS.idle,
+    });
+  });
+
   it("is done, saying nothing, when the tour changed meanwhile", async () => {
     // The add's null: another tour opened; the offer went with the old one.
     const result = await runShowScanAgain(button(), "walk-scan.zip", {
@@ -321,6 +362,45 @@ describe("runShowScanAgain", () => {
       forget: () => undefined,
     });
     expect(result).toEqual({ kind: "done" });
+  });
+});
+
+/**
+ * Why these tests matter: the offer of the scan shown before stands in a
+ * held toast. Once the creator adds a scan for that tour, the offer names
+ * an older scan than the last one shown, and a click on it would replace
+ * the newer scan with the older one and remember the older one again. Any
+ * added scan withdraws it, and a second offer replaces the first.
+ */
+describe("createScanOfferSlot", () => {
+  const offer = () => ({ remove: vi.fn() });
+
+  it("withdraws the offer it holds, once", () => {
+    const slot = createScanOfferSlot();
+    const held = offer();
+    slot.hold(held);
+    slot.withdraw();
+    expect(held.remove).toHaveBeenCalledTimes(1);
+    slot.withdraw();
+    expect(held.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the offer it held when another takes its place", () => {
+    const slot = createScanOfferSlot();
+    const first = offer();
+    const second = offer();
+    slot.hold(first);
+    slot.hold(second);
+    expect(first.remove).toHaveBeenCalledTimes(1);
+    expect(second.remove).not.toHaveBeenCalled();
+    slot.withdraw();
+    expect(second.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("withdraws nothing when it holds nothing", () => {
+    expect(() => {
+      createScanOfferSlot().withdraw();
+    }).not.toThrow();
   });
 });
 

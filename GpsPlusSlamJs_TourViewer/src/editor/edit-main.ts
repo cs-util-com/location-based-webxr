@@ -232,6 +232,7 @@ import { startNewTour } from "./new-tour.js";
 import {
   SHOW_SCAN_AGAIN_LABELS,
   createScanMemory,
+  createScanOfferSlot,
   indexedDbHandleStore,
   type HandleStore,
   reopenScan,
@@ -3311,6 +3312,10 @@ function startDebugLayer(): void {
   void layer.start();
 }
 
+/** The standing "Show the scan again" offer: withdrawn by any added
+ *  scan (`createScanOfferSlot`). */
+const scanOffer = createScanOfferSlot();
+
 /**
  * "Add debug data…": a debug
  * bundle or a plain Recorder zip, opened as any zip is (its archive caps,
@@ -3342,6 +3347,8 @@ async function addDebugData(file: File): Promise<AddScanOutcome | null> {
     forgetAddedDebug();
     addedDebug = { session: added.session, line: added.line };
     startDebugLayer();
+    // The offer of the scan shown before now names an older one.
+    scanOffer.withdraw();
     rememberScan(mine, file);
     return { kind: "added" };
   });
@@ -3386,6 +3393,7 @@ async function offerRememberedScan(mine: EditorSession): Promise<void> {
           forget: () => {
             void scanMemory.forget(tourId);
           },
+          busy: () => debugAdd.busy(),
         }).then((result) => {
           if (result.kind === "done" || !result.keepOffer) offer.remove();
           if (result.kind === "failed") {
@@ -3397,6 +3405,7 @@ async function offerRememberedScan(mine: EditorSession): Promise<void> {
     null,
   );
   fileToasts.push(offer);
+  scanOffer.hold(offer);
 }
 
 /**

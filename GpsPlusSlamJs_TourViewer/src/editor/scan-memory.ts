@@ -154,6 +154,9 @@ export interface ShowScanAgainDeps {
   readonly add: (file: File) => Promise<AddScanOutcome | null>;
   /** Forgets the remembered scan (it is gone). */
   readonly forget: () => void;
+  /** Another scan is being added now: a click then reads nothing (the
+   *  older scan could land after the newer one). Absent: never. */
+  readonly busy?: () => boolean;
 }
 
 /** How "Show the scan again" ended: done (shown, or the tour changed),
@@ -217,6 +220,15 @@ export async function runShowScanAgain(
   name: string,
   deps: ShowScanAgainDeps,
 ): Promise<ShowScanAgainResult> {
+  // A click while another scan is being added reads nothing: the older
+  // scan could land after the newer one. The button never went busy.
+  if (deps.busy?.() === true) {
+    return {
+      kind: "failed",
+      line: `The scan ${name} was not shown again: another scan is being added. Wait until it is done.`,
+      keepOffer: true,
+    };
+  }
   button.disabled = true;
   button.textContent = SHOW_SCAN_AGAIN_LABELS.busy;
   try {
@@ -233,4 +245,38 @@ export async function runShowScanAgain(
     button.disabled = false;
     button.textContent = SHOW_SCAN_AGAIN_LABELS.idle;
   }
+}
+
+/** A shown offer, as the slot needs it: the page's held toast. */
+export interface RemovableOffer {
+  remove(): void;
+}
+
+/** The one "Show the scan again" offer standing on the page. */
+export interface ScanOfferSlot {
+  /** `offer` is now the standing one; one held before is removed. */
+  hold(offer: RemovableOffer): void;
+  /** The standing offer goes (a scan was added for the tour, so the
+   *  offer names an older scan than the last one shown). */
+  withdraw(): void;
+}
+
+/**
+ * The slot of the standing offer: any scan added for the tour withdraws
+ * it, so "again" never shows an older scan than the last one added.
+ * The offer is a DOM toast, transient UI no other view reads, so it is
+ * held here and not in the store.
+ */
+export function createScanOfferSlot(): ScanOfferSlot {
+  let held: RemovableOffer | null = null;
+  return {
+    hold(offer) {
+      if (held !== offer) held?.remove();
+      held = offer;
+    },
+    withdraw() {
+      held?.remove();
+      held = null;
+    },
+  };
 }

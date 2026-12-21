@@ -81,7 +81,13 @@ browser, offered back by the next open (`editor-draft.ts`).
     the click, the button busy meanwhile, the scan added as any add is; a
     refusal or failed read said in a toast with the offer kept, a file gone
     since said, forgotten and the offer withdrawn. The offer is a file
-    toast, so it goes when another tour opens.
+    toast, so it goes when another tour opens. It is held in one slot
+    (`scanOffer`, `createScanOfferSlot`): any scan added for the tour
+    (`addDebugData`'s success, through "Add debug data…", a drop or the
+    offer itself) withdraws it, since it then names an older scan than the
+    last one shown; and a click while an add is still running
+    (`debugAdd.busy()`, passed as `busy`) reads nothing and says to wait,
+    the offer kept, because the older scan could land after the newer one.
     The store is IndexedDB (`scanStore`), except in the dev server an
     e2e may set `window.__tourEditorScanStore` (an init script, a
     `HandleStore`): a real handle read back from IndexedDB crashes the
