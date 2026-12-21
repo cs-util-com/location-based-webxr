@@ -99,6 +99,51 @@ describe("upsertPlaced", () => {
  * they deleted a picture when they deleted a text, and nothing else would
  * notice.
  */
+describe("wireObjectEditing delete", () => {
+  it("names a deleted long text by its kind in the note and the Undo", () => {
+    const ctx = createTourViewerSession();
+    const text: TourObject = {
+      id: "door",
+      kind: "longText",
+      view: "lectern",
+      title: "The door",
+      body: "Painted red in spring.",
+      createdAtIso: "2026-10-19T00:00:00.000Z",
+      geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
+    };
+    ctx.tourDocument.open(tourOf([text]));
+    let handlers: ObjectListHandlers | null = null;
+    const notes: string[] = [];
+    const offers: UndoOffer[] = [];
+    wireObjectEditing({
+      ctx,
+      arStore: createTourViewerStore(),
+      view: {
+        bind: (h) => {
+          handlers = h;
+        },
+        render: (model) => {
+          notes.push(model.note);
+        },
+      },
+      getArWorldGroup: () => null,
+      sessionLive: () => false,
+      placementAllowed: () => false,
+      settleInputs: () => ({}) as never,
+      codes: () => [],
+      schedule: () => () => undefined,
+      syncPreviews: () => undefined,
+      renderAuthorReadout: () => undefined,
+      offerUndo: (offer) => {
+        offers.push(offer);
+      },
+    });
+    handlers!.remove("door");
+    expect(notes).toContain("Deleting the long text…");
+    expect(offers.map((o) => o.target)).toEqual(["delete the long text"]);
+  });
+});
+
 /**
  * Why this test matters: an item not shown in AR is reported in the
  * list's note at a moment the creator did not choose. Said at once, it
@@ -161,50 +206,5 @@ describe("wireObjectEditing report", () => {
       note: '"Gate" is not shown in AR: it could not be drawn.',
       undo: false,
     });
-  });
-});
-
-describe("wireObjectEditing delete", () => {
-  it("names a deleted long text by its kind in the note and the Undo", () => {
-    const ctx = createTourViewerSession();
-    const text: TourObject = {
-      id: "door",
-      kind: "longText",
-      view: "lectern",
-      title: "The door",
-      body: "Painted red in spring.",
-      createdAtIso: "2026-10-19T00:00:00.000Z",
-      geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
-    };
-    ctx.tourDocument.open(tourOf([text]));
-    let handlers: ObjectListHandlers | null = null;
-    const notes: string[] = [];
-    const offers: UndoOffer[] = [];
-    wireObjectEditing({
-      ctx,
-      arStore: createTourViewerStore(),
-      view: {
-        bind: (h) => {
-          handlers = h;
-        },
-        render: (model) => {
-          notes.push(model.note);
-        },
-      },
-      getArWorldGroup: () => null,
-      sessionLive: () => false,
-      placementAllowed: () => false,
-      settleInputs: () => ({}) as never,
-      codes: () => [],
-      schedule: () => () => undefined,
-      syncPreviews: () => undefined,
-      renderAuthorReadout: () => undefined,
-      offerUndo: (offer) => {
-        offers.push(offer);
-      },
-    });
-    handlers!.remove("door");
-    expect(notes).toContain("Deleting the long text…");
-    expect(offers.map((o) => o.target)).toEqual(["delete the long text"]);
   });
 });
