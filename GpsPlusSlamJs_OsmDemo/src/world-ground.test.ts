@@ -11,6 +11,7 @@ describe("worldGroundAt", () => {
         landMix: 0,
         seaMix: 0,
         paint: 1,
+        paintSea: 1,
         edgeM: 40,
       });
     }
@@ -22,13 +23,30 @@ describe("worldGroundAt", () => {
     const far = worldGroundAt(15_000);
     expect(far.landMix).toBeCloseTo(1, 9);
     expect(far.paint).toBeCloseTo(0, 9);
-    expect(far.edgeM).toBeCloseTo(1000, 6);
+    expect(far.edgeM).toBeCloseTo(2000, 6);
+  });
+
+  // Why this matters: from 15 km on the painted water alone ended in the
+  // straight line of the map's edge in a river; it goes later than the land.
+  it("keeps the painted water to 10 km and has none from 30 km", () => {
+    expect(worldGroundAt(10_000).paintSea).toBeCloseTo(1, 9);
+    expect(worldGroundAt(10_000).paint).toBeLessThan(0.2);
+    expect(worldGroundAt(15_000).paintSea).toBeGreaterThan(0.5);
+    expect(worldGroundAt(15_000).paintSea).toBeLessThan(0.9);
+    expect(worldGroundAt(30_000).paintSea).toBeCloseTo(0, 9);
   });
 
   // Why this matters: the globe's own water is there from its first frame, at
   // 2 km. A coast outside the painted map has to run on into the city.
   it("has the picture's water on both sides once the globe is drawn", () => {
     expect(worldGroundAt(2000).seaMix).toBeCloseTo(1, 9);
+  });
+
+  // Why this matters: the far edge is wide enough that a map 7 km across
+  // blends into the picture, and it is whole by 8 km, where that was measured.
+  it("has the painted map's far edge, 2 km, from 8 km on", () => {
+    expect(worldGroundAt(8000).edgeM).toBeCloseTo(2000, 6);
+    expect(worldGroundAt(3000).edgeM).toBeLessThan(1000);
   });
 
   // Why this matters: a step in any of them is a flash in the zoom.
@@ -39,6 +57,7 @@ describe("worldGroundAt", () => {
       expect(Math.abs(now.landMix - last.landMix)).toBeLessThan(0.02);
       expect(Math.abs(now.seaMix - last.seaMix)).toBeLessThan(0.03);
       expect(Math.abs(now.paint - last.paint)).toBeLessThan(0.02);
+      expect(Math.abs(now.paintSea - last.paintSea)).toBeLessThan(0.03);
       expect(Math.abs(now.edgeM - last.edgeM)).toBeLessThan(15);
       last = now;
     }

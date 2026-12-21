@@ -73,9 +73,32 @@ function resetNotesOf(store: ReturnType<typeof newStore>) {
   return notes;
 }
 
-/** The log lines without the stats line `logText` appends. */
-const eventLines = (text: string) =>
-  text.split('\n').filter((l) => !l.startsWith('stats:'));
+/** The `revisit-check` notes dispatched into `store` from now on. */
+function checkNotesOf(store: ReturnType<typeof newStore>) {
+  const notes: { atMs: number; detail: Record<string, unknown> }[] = [];
+  const dispatch = store.dispatch;
+  store.dispatch = ((a: UnknownAction) => {
+    const p = (a as { payload?: { kind?: string } }).payload;
+    if (a.type === 'diagnostics/note' && p?.kind === 'revisit-check') {
+      notes.push(p as (typeof notes)[number]);
+    }
+    return dispatch(a);
+  }) as typeof store.dispatch;
+  return notes;
+}
+
+const logUnsubscribes: Array<() => void> = [];
+
+/** Captures `RevisitCorrection` logger messages until `afterEach` cleans up. */
+function captureLogs(): string[] {
+  const messages: string[] = [];
+  logUnsubscribes.push(
+    subscribeToLogs((e) => {
+      if (e.tag === 'RevisitCorrection') messages.push(e.message);
+    })
+  );
+  return messages;
+}
 
 function newStore() {
   const store = configureStore({
@@ -124,17 +147,21 @@ const CORRECTION = correctionOf([
   [20_000, 0.5, 0, 0.2, 3],
 ]);
 
-afterEach(() => clearXrFrameUpdates());
+afterEach(() => {
+  clearXrFrameUpdates();
+  for (const off of logUnsubscribes.splice(0)) off();
+});
 
 describe('createRevisitCorrectionFeed', () => {
   // Why: the correction must reach the store, which is what records it and
   // what the registry re-places from.
   it('dispatches a posted correction into the store', () => {
-    const { worker, store, feed } = setup();
+    const logs = captureLogs();
+    const { worker, store } = setup();
     const { source: _s, ...wire } = CORRECTION;
     worker.emit({ type: 'correction', correction: wire });
     expect(selectRevisitCorrection(store.getState())?.generation).toBe(1);
-    expect(feed.logText()).toMatch(
+    expect(logs.join('\n')).toMatch(
       /switch 1 \(segment 0\): jump 1\.00 m, 2 of 3 edges/
     );
   });
@@ -142,7 +169,8 @@ describe('createRevisitCorrectionFeed', () => {
   // Why: the raw frame moves on a tracking restart, a relocalization or a
   // reference-space reset; the worker must start a new segment at that time.
   it('resets the segment on a frame move, at the capture clock', () => {
-    const { worker, store, setClock, feed } = setup();
+    const logs = captureLogs();
+    const { worker, store, setClock } = setup();
     setClock(61_000);
     store.dispatch(originReset(null));
     expect(resets(worker)).toEqual([
@@ -150,7 +178,7 @@ describe('createRevisitCorrectionFeed', () => {
     ]);
     store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 })); // no move
     expect(resets(worker)).toHaveLength(1);
-    expect(feed.logText()).toMatch(/reset: odometry frame moved/);
+    expect(logs.join('\n')).toMatch(/reset: odometry frame moved/);
   });
 
   // Why: the library's client starts a segment by itself only on a raw pose
@@ -201,6 +229,7 @@ describe('createRevisitCorrectionFeed', () => {
   // refuses one of the old segment; the feed's own guard catches one of a
   // segment the worker started on its own before the reset reached it.
   it('drops a correction that was solved before the last reset', () => {
+    const logs = captureLogs();
     const { worker, store, setClock, feed } = setup();
     setClock(25_000);
     store.dispatch(originReset(null));
@@ -210,7 +239,7 @@ describe('createRevisitCorrectionFeed', () => {
     worker.emit({ type: 'correction', correction: wire });
     expect(feed.stats()?.corrections).toBe(0);
     expect(selectRevisitCorrection(store.getState())).toBeNull();
-    expect(feed.logText()).not.toMatch(/switch 1 /);
+    expect(logs.join('\n')).not.toMatch(/switch 1 /);
     // A segment the worker started at 15 s, before the reset reached it:
     // the client lets it through, the feed drops it by its node times.
     const inFlight = correctionOf(
@@ -224,7 +253,7 @@ describe('createRevisitCorrectionFeed', () => {
     worker.emit({ type: 'correction', correction: inFlightWire });
     expect(feed.stats()?.corrections).toBe(1);
     expect(selectRevisitCorrection(store.getState())).toBeNull();
-    expect(feed.logText()).toMatch(/dropped correction 2/);
+    expect(logs.join('\n')).toMatch(/dropped correction 2/);
     // One of the segment the reset started goes through.
     const next = correctionOf(
       [
@@ -265,12 +294,13 @@ describe('createRevisitCorrectionFeed', () => {
 
   // Why: the session end terminates the worker and leaves a line in the log.
   it('terminates the worker on dispose', () => {
+    const logs = captureLogs();
     const { worker, feed } = setup();
     feed.dispose();
     feed.dispose();
     expect(worker.terminated).toBe(true);
     expect(feed.isEnabled()).toBe(false);
-    expect(feed.logText().match(/session end/g)).toHaveLength(1);
+    expect(logs.filter((m) => /session end/.test(m))).toHaveLength(1);
     expect(feed.offerCapture(capture(1), { projection: PROJECTION })).toBe(
       false
     );
@@ -286,13 +316,14 @@ describe('createRevisitCorrectionFeed', () => {
     ],
     ['returns null', () => null],
   ])('is off when worker creation %s', (_name, createWorker) => {
+    const logs = captureLogs();
     const feed = createRevisitCorrectionFeed({ createWorker, licenseKey: 'k' });
     expect(feed.isEnabled()).toBe(false);
     expect(feed.offerCapture(capture(1), { projection: PROJECTION })).toBe(
       false
     );
     expect(feed.stats()).toBeNull();
-    expect(feed.logText()).toMatch(/off: the correction worker did not start/);
+    expect(logs.join('\n')).toMatch(/off: the correction worker did not start/);
     const store = newStore();
     feed.attach(store);
     store.dispatch(originReset(null));
@@ -309,12 +340,14 @@ describe('createRevisitCorrectionFeed', () => {
     ],
     ['a worker error', (w: ReturnType<typeof fakeWorker>) => w.onerror?.({})],
   ])('turns off after %s', (_name, stop) => {
+    const logs = captureLogs();
     const { worker, feed, store } = setup();
+    const checks = checkNotesOf(store);
     stop(worker);
     // The client reports the stop as one refused record: the feed is off
-    // at once, and the stop is not logged a second time as a refusal.
-    expect(feed.logText()).toMatch(/off: the correction worker stopped/);
-    expect(feed.logText()).not.toMatch(/refused at/);
+    // at once, and the stop is not recorded a second time as a check note.
+    expect(logs.join('\n')).toMatch(/off: the correction worker stopped/);
+    expect(checks).toHaveLength(0);
     feed.renderPose(51_000, [0, 0, 0]);
     expect(feed.isEnabled()).toBe(false);
     expect(feed.offerCapture(capture(52_000), { projection: PROJECTION })).toBe(
@@ -323,7 +356,7 @@ describe('createRevisitCorrectionFeed', () => {
     store.dispatch(originReset(null));
     expect(resets(worker)).toHaveLength(0);
     expect(
-      feed.logText().match(/off: the correction worker stopped/g)
+      logs.filter((m) => /off: the correction worker stopped/.test(m))
     ).toHaveLength(1);
   });
 
@@ -376,9 +409,12 @@ describe('createRevisitCorrectionFeed', () => {
     expect(frame.projection[0]).toBe(2);
   });
 
-  // Why: the copy log lists refusals and the worker's own resets.
-  it('logs refused switches and worker resets', () => {
-    const { worker, feed } = setup();
+  // Why: the recording keeps every refusal, drop, store and worker reset as
+  // a revisit-check note, and the session log mirrors only the worker reset.
+  it('records refused switches, refusals, drops and worker resets, and logs worker resets', () => {
+    const logs = captureLogs();
+    const { worker, store } = setup();
+    const checks = checkNotesOf(store);
     const base = {
       t: 30_000,
       segment: 0,
@@ -417,13 +453,28 @@ describe('createRevisitCorrectionFeed', () => {
       record: { ...base, kind: 'dropped', reason: 'queue full' },
     });
     worker.emit({ type: 'check', record: { ...base, kind: 'stored' } });
-    const text = feed.logText();
-    expect(text).toMatch(/refused a switch of 4\.20 m: jump too large/);
-    expect(text).toMatch(/reset by the worker, segment 1: pose jump/);
-    expect(text).toMatch(/refused at [0-9:.]+: node count mismatch/);
-    expect(text).toMatch(/dropped capture at [0-9:.]+: queue full/);
-    expect(text).toMatch(/stored at [0-9:.]+ seg 0/);
-    expect(eventLines(text)).toHaveLength(5);
+    expect(checks).toHaveLength(5);
+    expect(checks[0]!.detail).toMatchObject({
+      kind: 'solved',
+      switch: 'refused',
+      jumpM: 4.2,
+      reason: 'jump too large',
+    });
+    expect(checks[1]!.detail).toMatchObject({
+      kind: 'reset',
+      segment: 1,
+      reason: 'pose jump',
+    });
+    expect(checks[2]!.detail).toMatchObject({
+      kind: 'refused',
+      reason: 'node count mismatch',
+    });
+    expect(checks[3]!.detail).toMatchObject({
+      kind: 'dropped',
+      reason: 'queue full',
+    });
+    expect(checks[4]!.detail).toMatchObject({ kind: 'stored', segment: 0 });
+    expect(logs).toEqual(['reset by the worker, segment 1: pose jump']);
   });
 
   const RECORD = {
@@ -442,9 +493,12 @@ describe('createRevisitCorrectionFeed', () => {
   };
 
   // Why: the field test reads the stage times, the lag and the counts of
-  // every check from the log; a log of switches only cannot give them.
-  it('logs one compact line per checked, throttled and solved record', () => {
-    const { worker, feed } = setup();
+  // every check from the recording's revisit-check notes, without crowding
+  // the session log with per-capture lines.
+  it('records checked, throttled and solved records as notes without logging them', () => {
+    const logs = captureLogs();
+    const { worker, store } = setup();
+    const checks = checkNotesOf(store);
     worker.emit({ type: 'check', record: { ...RECORD, kind: 'checked' } });
     worker.emit({ type: 'check', record: { ...RECORD, kind: 'throttled' } });
     worker.emit({
@@ -462,16 +516,24 @@ describe('createRevisitCorrectionFeed', () => {
         solveMs: 20,
       },
     });
-    const lines = eventLines(feed.logText());
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toMatch(
-      /checked at [0-9:.]+ seg 0: decode 31\.4 extract 52\.1 match 80\.3 solve 0\.0 ms, lag 140 ms, 412 features, 9 eligible 6 compared 1 skipped, 2 accepted/
-    );
-    expect(lines[1]).toMatch(/throttled at [0-9:.]+ seg 0: decode 31\.4/);
-    expect(lines[2]).toMatch(
-      /solved \(held\) at [0-9:.]+ seg 0: .*solve 12\.5 ms/
-    );
-    expect(lines[3]).toMatch(/solved \(switched, generation 3, jump 1\.23 m\)/);
+    expect(checks).toHaveLength(4);
+    expect(checks[0]!.detail).toEqual({ ...RECORD, kind: 'checked' });
+    expect(checks[1]!.detail).toEqual({ ...RECORD, kind: 'throttled' });
+    expect(checks[2]!.detail).toEqual({
+      ...RECORD,
+      kind: 'solved',
+      switch: 'held',
+      solveMs: 12.5,
+    });
+    expect(checks[3]!.detail).toEqual({
+      ...RECORD,
+      kind: 'solved',
+      switch: 'switched',
+      jumpM: 1.234,
+      generation: 3,
+      solveMs: 20,
+    });
+    expect(logs).toEqual([]);
   });
 
   // Why: the Investigation test reads the records out of the zip; they
@@ -572,8 +634,10 @@ describe('createRevisitCorrectionFeed', () => {
   });
 
   // Why: posted, throttled and skipped captures are what tell a dead
-  // feature from a quiet one; the copy log must carry them.
-  it('appends a stats line with the client counters and the skips', () => {
+  // feature from a quiet one; statsDetail must carry them and each skip
+  // reason is logged once to avoid flooding the session log.
+  it('counts posted, depth-paired, throttled and skipped captures in statsDetail', () => {
+    const logs = captureLogs();
     const { feed } = setup();
     const depth = {
       cameraPosition: [1, 1.5, -2],
@@ -593,20 +657,30 @@ describe('createRevisitCorrectionFeed', () => {
     );
     feed.offerCapture(capture(46_000), { projection: [1, 2, 3] });
     feed.offerCapture(capture(49_000), { projection: [1, 2, 3] });
-    const text = feed.logText();
-    const stats = text.split('\n').at(-1)!;
-    expect(stats).toBe(
-      'stats: posted 2, throttled 1, corrections 0, worker resets 0, ' +
-        'posted with depth 1, without depth 1, ' +
-        'skipped: no projection yet 1, malformed 2'
-    );
+    expect(feed.statsDetail()).toMatchObject({
+      posted: 2,
+      throttled: 1,
+      corrections: 0,
+      workerResets: 0,
+      postedWithDepth: 1,
+      postedWithoutDepth: 1,
+      skipped: 3,
+      'skipped:no-projection-yet': 1,
+      'skipped:malformed': 2,
+    });
     // A malformed capture is logged once, not once per capture.
-    expect(text.match(/skipped capture \(malformed\)/g)).toHaveLength(1);
+    expect(
+      logs.filter((m) => /skipped capture \(malformed\)/.test(m))
+    ).toHaveLength(1);
+    expect(
+      logs.filter((m) => /skipped capture \(no projection yet\)/.test(m))
+    ).toHaveLength(1);
   });
 
   // Why: the reducer ignores a correction while the store has no GPS zero;
   // the log must not claim a switch the store never took.
   it('says so when the store did not take a correction', () => {
+    const logs = captureLogs();
     const worker = fakeWorker();
     const feed = createRevisitCorrectionFeed({
       createWorker: () => worker,
@@ -622,9 +696,7 @@ describe('createRevisitCorrectionFeed', () => {
     const { source: _s, ...wire } = CORRECTION;
     worker.emit({ type: 'correction', correction: wire });
     expect(selectRevisitCorrection(store.getState())).toBeNull();
-    expect(feed.logText()).toMatch(
-      /switch 1 .*\n.*not stored: no GPS zero yet/
-    );
+    expect(logs.join('\n')).toMatch(/switch 1 .*\nnot stored: no GPS zero yet/);
   });
 
   // Why: the XR view's projection array is the platform's; a reference kept
@@ -639,38 +711,6 @@ describe('createRevisitCorrectionFeed', () => {
       projection: number[];
     };
     expect(frame.projection[0]).toBe(1);
-  });
-
-  // Why: the log is bounded; a long session must not grow it without end.
-  it('keeps at most maxLogLines lines', () => {
-    const worker = fakeWorker();
-    const feed = createRevisitCorrectionFeed({
-      createWorker: () => worker,
-      licenseKey: 'k',
-      maxLogLines: 2,
-      now: () => 1,
-    });
-    const store = newStore();
-    feed.attach(store);
-    for (let i = 0; i < 5; i++) store.dispatch(originReset(null));
-    expect(eventLines(feed.logText())).toHaveLength(2);
-    // The default holds a long session's check lines (one a second).
-    const roomy = createRevisitCorrectionFeed({
-      createWorker: () => fakeWorker(),
-      licenseKey: 'k',
-      now: () => 1,
-    });
-    const busy = newStore();
-    roomy.attach(busy);
-    for (let i = 0; i < 3100; i++) busy.dispatch(originReset(null));
-    expect(eventLines(roomy.logText())).toHaveLength(3000);
-    expect(() =>
-      createRevisitCorrectionFeed({
-        createWorker: () => worker,
-        licenseKey: 'k',
-        maxLogLines: 0,
-      })
-    ).toThrow(RangeError);
   });
 });
 
@@ -897,9 +937,9 @@ describe('revisit correction feed: what a recording keeps', () => {
     for (const x of [a, b, c]) x.feed.dispose();
   });
 
-  // Why: the stats line of the copy log is text; a recording needs the
-  // same counts as numbers, with one key per skip reason.
-  it('gives the stats line as numbers', () => {
+  // Why: a recording stores the feed's stats as numbers, with one key per
+  // skip reason, so analysis reads them directly from the revisit-stats note.
+  it('gives the stats detail as numbers', () => {
     const { feed } = setup();
     expect(feed.offerCapture(capture(51_000))).toBe(false);
     const detail = feed.statsDetail();
@@ -913,7 +953,6 @@ describe('revisit correction feed: what a recording keeps', () => {
       'skipped:no-projection-yet': 1,
       stopped: null,
     });
-    expect(feed.logText()).toMatch(/skipped: no projection yet 1$/);
   });
 
   // Why: a recording must say whether the worker ran and with which

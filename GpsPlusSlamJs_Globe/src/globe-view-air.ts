@@ -14,7 +14,8 @@
  * sky, before the Earth), `step` once a frame after its camera is placed
  * (the hand-over and the globe's sun at the eased exposure), `afterScene`
  * in the view's `afterScene` seam (the space pass over the Earth and the
- * sky), and `haze(tiles)` once per relief it draws.
+ * sky), `haze(tiles)` once per relief it draws, and `hazeFill(globe.tiles)`
+ * where a hazed scene of the app's own stands on the globe.
  *
  * The lab's defaults, but one: the space pass's veil over the ground
  * fades with the sky below the edge (the lab's `atmoGround=0`) and the
@@ -26,7 +27,8 @@
  *
  * @see globe-view-air.ts.md
  */
-import type * as THREE from "three";
+import type { Ellipsoid } from "3d-tiles-renderer";
+import * as THREE from "three";
 
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
@@ -71,7 +73,10 @@ interface AirView {
     readonly group: { readonly matrixWorld: THREE.Matrix4 };
     readonly tiles: {
       readonly group: { readonly matrixWorld: THREE.Matrix4 };
-      readonly ellipsoid: { readonly radius: THREE.Vector3 };
+      readonly ellipsoid: Pick<
+        Ellipsoid,
+        "radius" | "getPositionToNormal" | "getPositionElevation"
+      >;
     };
     readonly surfaceUniforms: {
       readonly uSunEcef: { readonly value: THREE.Vector3 };
@@ -103,7 +108,10 @@ interface AirDrawers {
     | "supported"
     | "scene"
   >;
-  readonly haze: Pick<GlobeHaze, "patch" | "sync" | "setWeight" | "dispose">;
+  readonly haze: Pick<
+    GlobeHaze,
+    "patch" | "sync" | "setWeight" | "setGround" | "dispose"
+  >;
 }
 
 /** The relief's tiles, as the haze (and the clouds' shadow) patch them. */
@@ -141,6 +149,12 @@ export interface GlobeViewAir {
    * with the clouds, their shadow first, and the relief they end at.
    */
   haze(tiles: HazedTiles): void;
+  /**
+   * The haze alone, for the globe's own tiles: they are the ground until
+   * the relief's whole view is in, and where a tile of it fails. Call after
+   * the last hook that gives them their material.
+   */
+  hazeFill(tiles: HazedTiles): void;
   /** The heavy clouds on or off (nothing without the clouds). */
   setClouds(on: boolean): void;
   /** The heavy clouds' shell (`GlobeViewClouds.shell`); null without the
@@ -192,7 +206,9 @@ export function mountGlobeViewAir(
   const drawers = (options.drawers ?? createDrawers)(view);
   const { spacePass, groundSky, haze } = drawers;
   const clouds = options.clouds?.(drawers) ?? null;
-  const { radius } = view.globe.tiles.ellipsoid;
+  const { ellipsoid } = view.globe.tiles;
+  const { radius } = ellipsoid;
+  const up = new THREE.Vector3();
   const params: AirParams = {
     groundSky: 1,
     sky: 1,
@@ -229,6 +245,15 @@ export function mountGlobeViewAir(
     air.step(params, {
       cameraEcef: [position.x, position.y, position.z],
       framed: view.frameTarget() !== null,
+    });
+    // The haze ends at the ground the tiles stand for: the coarse ones that
+    // are there first lie tens of km under it.
+    haze.setGround({
+      up: ellipsoid
+        .getPositionToNormal(position, up)
+        .transformDirection(view.globe.tiles.group.matrixWorld),
+      heightM: ellipsoid.getPositionElevation(position),
+      radiusM: (radius.x + radius.z) / 2,
     });
     view.globe.surfaceUniforms.uNightGain.value =
       GLOBE_SURFACE_TUNING.nightGain * nightLightsShare(air.observerKm());
@@ -274,6 +299,9 @@ export function mountGlobeViewAir(
       // The clouds' shadow first: the haze is applied last.
       clouds?.patch(tiles);
       haze.patch(tiles);
+    },
+    hazeFill(tiles) {
+      if (!disposed) haze.patch(tiles);
     },
     setClouds(on) {
       clouds?.setOn(on);

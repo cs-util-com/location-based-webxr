@@ -540,15 +540,7 @@ No errors</pre>
             >
               📜 View Full Logs
             </button>
-            <button
-              id="btn-copy-log"
-              class="flex-1 px-4 py-3 bg-gray-600 hover:bg-gray-500 disabled:opacity-60 disabled:cursor-wait text-white rounded-lg font-medium transition-all"
-            >
-              📋 Copy Log
-            </button>
           </div>
-          <!-- Copy Log's manual-copy box, shown when the clipboard refuses. -->
-          <div id="summary-log-fallback" class="hidden"></div>
 
           <p
             id="summary-footnote"
@@ -1822,8 +1814,8 @@ No errors</pre>
                 Recognises places you walk past again in the captured images and
                 corrects the drift of the tracking; frame tiles placed before
                 move back onto their place. Needs image capture and depth
-                sampling. Applies on the next session. After a session, the HUD
-                menu copies its log (Copy revisit correction log).
+                sampling. Applies on the next session. Its diagnostics are saved
+                in the recording zip.
               </p>
               <label class="flex items-center gap-2 cursor-pointer">
                 <input

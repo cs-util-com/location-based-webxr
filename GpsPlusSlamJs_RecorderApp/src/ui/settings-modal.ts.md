@@ -114,7 +114,7 @@ The per-control wiring is a data table, `OPTION_BINDINGS` — one entry per form
 
 - The `ar-space-correction-apply` checkbox (in the Relocalization section) binds `arSpaceCorrection.applyEnabled`; like the other capture toggles it takes effect at the next Enter AR or replay.
 - The `revisit-alignment-enabled` checkbox (same section, default **ON**) binds `revisitCorrection.alignment`: the GPS alignment on the revisit-corrected odometry, applied at the next recording. It switches the alignment only; the frame tiles follow revisit corrections either way (the registry reads `getRevisitCorrectionAt`, which ignores the switch).
-- The `revisit-correction-enabled` checkbox (same section, default **OFF**) binds `revisitCorrection.enabled`; read at the next Enter AR. Its help text points to the HUD menu's Copy revisit correction log entry ([hud-menu-items.ts.md](hud-menu-items.ts.md)); this module has no copy button.
+- The `revisit-correction-enabled` checkbox (same section, default **OFF**) binds `revisitCorrection.enabled`; read at the next Enter AR. Its help text notes that diagnostics are saved in the recording zip.
 
 ## Examples
 

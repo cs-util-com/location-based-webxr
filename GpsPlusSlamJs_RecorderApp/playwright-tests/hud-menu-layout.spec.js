@@ -81,13 +81,6 @@ for (const vp of VIEWPORTS) {
   }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await fakeWebXRSupport(page);
-    // A clipboard that refuses, so Copy log ends on the manual-copy sheet.
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: { writeText: () => Promise.reject(new Error('refused')) },
-      });
-    });
     await page.goto('/?debug=1');
     await waitForTestHooks(page);
     await page.evaluate(() => window.testHooks.startRecordingWithoutAr());
@@ -99,7 +92,7 @@ for (const vp of VIEWPORTS) {
 
     await test.step('opening keeps the pill width and the dots in place', async () => {
       await more.click();
-      await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+      await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
       const openPill = await box(page, '#hud-pill');
       const openDots = await box(page, '#btn-hud-more');
       expect(Math.abs(openPill.width - closedPill.width)).toBeLessThanOrEqual(
@@ -139,21 +132,6 @@ for (const vp of VIEWPORTS) {
       await expect(more).toHaveAttribute('aria-expanded', 'false');
     });
 
-    // Why: after a refused copy the sheet's buttons sit lowest in the pill,
-    // where the full-width controls row floats. A tap on Done must reach
-    // Done (Playwright's click fails when another element would take it).
-    await test.step('after a refused copy, the sheet takes its own taps', async () => {
-      await more.click();
-      await page.locator('[data-item="copy-log"]').click();
-      const done = page.locator('#hud-menu-sheet-done');
-      await expect(done).toBeVisible();
-      // The sheet keeps the pill's width, so the X sits where the dots were.
-      const sheetDots = await box(page, '#btn-hud-more');
-      expect(Math.abs(sheetDots.x - closedDots.x)).toBeLessThanOrEqual(EPS);
-      await done.click();
-      await expect(more).toHaveAttribute('aria-expanded', 'false');
-    });
-
     await test.step('the debug panel it opens leaves the map pill and Stop free', async () => {
       await more.click();
       await page.locator('[data-item="alignment-debug"]').click();
@@ -182,9 +160,9 @@ for (const vp of VIEWPORTS) {
         pill.y + pill.height + SUMMARY_GAP_PX - EPS
       );
       await more.click();
-      const row = page.locator('[data-item="copy-log"]');
+      const row = page.locator('[data-item="alignment-debug"]');
       await expect(row).toBeVisible();
-      // Copy log is on top of the summary once the drawer has unfolded
+      // The menu row is on top of the summary once the drawer has unfolded
       // (it unfolds over 220 ms, hence the poll).
       await expect
         .poll(() =>
@@ -212,7 +190,7 @@ for (const vp of VIEWPORTS) {
       await transitionsDone(page);
       const cardBefore = await box(page, '#session-summary-panel > div');
       await more.click();
-      await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+      await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
       await transitionsDone(page);
       const aim = await box(page, '#btn-view-logs');
       await page.mouse.click(aim.x + aim.width / 2, aim.y + aim.height / 2);
@@ -255,7 +233,7 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
 
   // The drawer's own height, read once open (its rows render at opening).
   await more.click();
-  await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+  await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
   const drawerHeight = await page
     .locator('.hud-drawer-inner')
     .evaluate((el) => el.scrollHeight);
@@ -303,7 +281,7 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
   const foldedDots = await box(page, '#btn-hud-more');
 
   await more.click();
-  const row = page.locator('[data-item="copy-log"]');
+  const row = page.locator('[data-item="alignment-debug"]');
   await expect(row).toBeVisible();
   await transitionsDone(page);
   await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);
@@ -322,12 +300,12 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
     );
     return hit !== null && el.contains(hit);
   });
-  expect(onTop, 'Copy log takes its own tap').toBe(true);
+  expect(onTop, 'Alignment debug entry takes its own tap').toBe(true);
 });
 
 // Why: the open pill keeps its folded width so the X stays put, but a width
 // taken in landscape must not outlast a rotation: pinned in pixels it would
-// push the X and the sheet's Done past a portrait screen's edge.
+// push the X past a portrait screen's edge.
 test('turning the phone while the menu is open keeps the pill and its X on screen', async ({
   page,
 }) => {
@@ -353,7 +331,7 @@ test('turning the phone while the menu is open keeps the pill and its X on scree
   ).toBeGreaterThan(390);
 
   await more.click();
-  await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+  await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
   await transitionsDone(page);
   // The open pill keeps the width taken at the click, so it must still be
   // wider than portrait: a status update that narrowed the row before the
@@ -497,7 +475,7 @@ test('in landscape over the summary, closing a folded menu leaves the card where
   const cardBefore = await box(page, '#session-summary-panel > div');
 
   await more.click();
-  await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+  await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
   await transitionsDone(page);
   // The case discriminates: the open menu folds the rows.
   await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);

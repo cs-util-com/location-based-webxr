@@ -26,7 +26,12 @@ shadows drift with the clouds and fall where the sky draws them.
   drift and the fine gain with no per-frame call); with the switch the shadow
   reads the live field (`atmCloudLiveGrad`) and its map threshold comes from the
   live table (`configureMap` sets all three). A source without them is the tile.
+  The source's `atmCloudRepeat` (how small its clouds are; absent: 1) is copied
+  too, so the shadows shrink with the clouds.
 - `setEnabled(on)` and `enabled`: a uniform, no recompile.
+- `setStrength(0..1)` and `strength`: how much of the shadow falls, 1 (the
+  default, the column's own) to 0 (none, and no noise read). A uniform, so a
+  caller can fade its shadows per frame. `RangeError` outside 0 to 1.
 - `apply(material)`: patches one lit material (Lambert, Phong, Standard,
   Physical, Toon), chaining its `onBeforeCompile` and adding `|cloud-shadow`
   to its program key through the shared `chainShaderPatch`
@@ -37,6 +42,12 @@ shadows drift with the clouds and fall where the sky draws them.
   is found however an earlier hook spaced it (`void main(` and `) {` on two lines, as
   3d-tiles-renderer's overlay wrapper leaves it): an anchor error thrown
   in the render loop stops three's animation loop for good.
+- **A caller's own lit shader** is patched when `userData.cloudShadow` is
+  `true` on its `ShaderMaterial`. It includes `lights_pars_begin`, takes each
+  directional light through `getDirectionalLightInfo`, and declares and writes
+  `varying vec3 vViewPosition` (minus the view space position) inside
+  `#ifdef ATM_CLOUD_SHADOW`, which the patch defines in both its stages. Other
+  shader materials are left alone.
 - `applyToObject(root)`: patches every lit material under `root` not yet
   patched; returns how many.
 
@@ -119,7 +130,8 @@ cloudShadow.sync(atmosphere);
   the missing anchor; a main re-spaced by an earlier hook (the overlay
   wrapper's, a space, a line break), patched once before it;
   `applyToObject`; the shared texture and offset, the
-  copied threshold, one switch for every material.
+  copied threshold and repeat, one switch for every material; the strength as a uniform
+  and its refusals; a caller's own shader patched only when it asks.
 - `GpsPlusSlamJs_DesignSystem/3d/sun-clouds.smoke.spec.mjs` (removed; in git history): on the GPU,
   ground under a cloud darker than with the patch off where the CPU twin
   (`cloudColumnTransmittanceToward`) says it is, clear ground unchanged, the

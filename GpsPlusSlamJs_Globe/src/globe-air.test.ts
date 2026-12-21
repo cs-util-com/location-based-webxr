@@ -173,10 +173,12 @@ describe("createGlobeAir", () => {
     }
   });
 
-  // The haze copies the ground sky's state only after one of its reads
-  // (anything else would sync half-built tables), and its strength every
-  // frame, after the sync.
-  it("syncs the haze after the ground sky's reads only, then weighs it", () => {
+  // Why this test matters: before its first read the sky's tables are empty.
+  // From then on the haze must follow every frame: the sky's observer moves
+  // at once and its next read comes frames later, and after a jump outward
+  // the haze kept the low camera's thick air, a blue ground around a scene
+  // that already had the thin one.
+  it("syncs the haze each frame from the ground sky's first read on, then weighs it", () => {
     const { air, calls, syncs, weights, read, skyModel } = setup();
     air.step(PARAMS, { cameraEcef: at(1000), framed: true });
     expect(syncs).toHaveLength(0);
@@ -190,6 +192,12 @@ describe("createGlobeAir", () => {
       [0.25, 2],
       [0.25, 2],
     ]);
+    for (const stage of ["luts", "waiting", "idle"]) {
+      read(stage);
+      calls.length = 0;
+      air.step(PARAMS, { cameraEcef: at(1000), framed: true });
+      expect(calls).toEqual(["update", "sync", "weight"]);
+    }
   });
 
   // A ground sky without its framework sky (no float targets) has nothing

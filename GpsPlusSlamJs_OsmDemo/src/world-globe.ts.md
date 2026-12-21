@@ -25,8 +25,8 @@ the globe is wanted.
   its own frame and gets a camera of its own with the globe camera's pose and
   projection, so nothing of it is moved or built again.
 - The demo's renderer comes back as it was after each frame and after
-  `dispose()`; the view's own `renderer.dispose()` is held off
-  (`spare-dispose.ts`), as the renderer is the demo's.
+  `dispose()`; the view's own `renderer.dispose()` is held off for the view's
+  clean-up, as the renderer is the demo's.
 - **The hole** is four clipping planes shared by every globe tile's material
   and moved in place, so a change compiles no shader. It closes when the near
   ground is hidden, missing or beyond 100 km.
@@ -37,14 +37,20 @@ the globe is wanted.
   so it does not stand out as a line.
 - **The clouds** must not cover the city: the ground and every shadow-casting
   mesh stand in the clouds' depth as copies that share their geometry.
-  Instanced trees cannot, so below 2000 m over the sea the near scene is
-  drawn after the clouds instead (`world-hand-over.ts`).
+  Instanced trees cannot, so below 2000 m the near scene is
+  drawn after the clouds instead (`world-hand-over.ts`), counted from the sea.
+  The two heights between which the globe's shadows take over from the
+  city's count from the place's ground with `cloudshadow`, from the sea
+  without it.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built later, they stood as one frame of
   0.8 to 3 s (a PC, an integrated GPU) in the middle of the zoom-out.
 - **The air**: the demo's skies are hidden and its fog is out of reach while
   the globe draws, so there is one sky. Its materials take the globe's haze, whole
-  at every distance ([`world-haze.ts`](./world-haze.ts.md)).
+  at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's own
+  ground carries the same haze from its first visible frame on
+  (`mountedAir.hazeFill`), so the city's square does not stand out while the
+  relief is still loading, or when a relief tile fails.
 - **One ground colour.** The satellite picture under the city's square is cut
   out of the globe's tiles and given to the city's ground, and the globe's land
   takes the city's base colour around it, returning to its own picture between

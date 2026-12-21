@@ -25,6 +25,7 @@
 
 import { fallbackSky } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-fallback";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
+import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-shadow";
 import {
   checkedMapLook,
   mapLookFill,
@@ -370,6 +371,43 @@ export interface LightSetting {
   readonly mapLook?: MapLookSetting;
 }
 
+/** The looks of the clouds' shadows (`?cloudshadow`); 1 is the usual. */
+export type CloudShadowLook = 1 | 2 | 3;
+
+export interface CloudShadowSetting {
+  /** The share of the direct sun a thick cloud takes from the ground, 0 to 1. */
+  readonly strength: number;
+  /**
+   * How often the sky's cloud pattern repeats in its 24 km tile
+   * (`SkyAtmosphere.configure`): at 1 the clouds are 3 to 6 km wide with
+   * edges hundreds of metres soft, so their shadow is only a veil to a
+   * camera near the ground. The sky's clouds shrink with their shadows.
+   */
+  readonly cloudRepeat: number;
+}
+
+/**
+ * The looks, chosen by eye at 400 to 1500 m from the ground: 2 is lighter,
+ * 3 has larger clouds with softer edges.
+ */
+export const CLOUD_SHADOW_LOOKS: Readonly<
+  Record<CloudShadowLook, CloudShadowSetting>
+> = Object.freeze({
+  1: { strength: 0.85, cloudRepeat: 8 },
+  2: { strength: 0.6, cloudRepeat: 8 },
+  3: { strength: 0.85, cloudRepeat: 4 },
+});
+
+/**
+ * The wind that drives the sky's clouds while they cast shadows, km/s: the
+ * globe's calm wind, and eastward as its clouds go (the clouds move against
+ * the offset a positive wind adds).
+ */
+export const CLOUD_WIND_KM_PER_S = -0.01;
+
+/** One step never drifts longer than this, s: a hidden tab resumes in place. */
+const CLOUD_DRIFT_MAX_STEP_S = 1;
+
 /** What the rig uses of `SkyAtmosphere` (the seam its tests stub). */
 export type SkyLike = Pick<
   SkyAtmosphere,
@@ -381,6 +419,8 @@ export type SkyLike = Pick<
   | "setHorizonVeil"
   | "setSkyBalance"
   | "sharedUniforms"
+  | "cloudUniforms"
+  | "advanceClouds"
   | "visibilityKm"
   | "dispose"
 >;
@@ -390,6 +430,12 @@ export interface AtmosphereRigOptions {
   readonly scene: THREE.Scene;
   /** The view's sun; its colour and intensity are set here. */
   readonly sun: THREE.DirectionalLight;
+  /**
+   * The shadow the sky's clouds cast on every lit material, and how small
+   * the clouds are for it. Absent: none, no material is patched and the
+   * clouds keep their size. The fallback's sky has no clouds, so no shadows.
+   */
+  readonly cloudShadow?: CloudShadowSetting | undefined;
   /**
    * Builds the sky. Defaults to a real `SkyAtmosphere`; tests substitute a
    * stub. Throwing `SkyAtmosphereUnsupportedError` selects the fallback.
@@ -413,6 +459,10 @@ const DOME_NAME = "fallback-sky-dome";
 export class AtmosphereRig {
   /** The distance haze; exposed so an AR session can switch it to stock fog. */
   readonly haze: AtmosphereHaze;
+  /** The clouds' shadows (`AtmosphereRigOptions.cloudShadow`), if any. */
+  private readonly cloudShadow: CloudShadow | undefined;
+  private readonly cloudShadowStrength: number;
+  private cloudsDriftedAtMs: number | undefined;
   private readonly scene: THREE.Scene;
   private readonly sun: THREE.DirectionalLight;
   private readonly sky: SkyLike | undefined;
@@ -473,7 +523,14 @@ export class AtmosphereRig {
       if (!(error instanceof SkyAtmosphereUnsupportedError)) throw error;
     }
     this.sky = sky;
+    const shadow = options.cloudShadow;
+    this.cloudShadowStrength = shadow?.strength ?? 0;
     sky?.configure({ cloudCover: CLOUD_COVER });
+    if (sky !== undefined && shadow !== undefined) {
+      sky.configure({ cloudRepeat: shadow.cloudRepeat });
+      this.cloudShadow = new CloudShadow();
+      this.cloudShadow.setStrength(shadow.strength);
+    }
     if (sky === undefined) {
       this.fallback = this.buildFallback();
       this.unsubscribeRestore = () => {};
@@ -751,16 +808,54 @@ export class AtmosphereRig {
     return this.startRatio;
   }
 
+  /** Whether the sky's clouds cast shadows: they drift, so frames must go on. */
+  get castsCloudShadows(): boolean {
+    return this.cloudShadow?.enabled === true;
+  }
+
+  /**
+   * The share of their strength the cloud shadows have this frame, 0 to 1:
+   * the globe's take over as the camera rises (`cloudShadowShares`).
+   */
+  setCloudShadowShare(share: number): void {
+    this.cloudShadow?.setStrength(this.cloudShadowStrength * share);
+  }
+
+  /**
+   * The cloud shadows on or off, for an AR session: the materials it borrows
+   * are patched, and its world is lit by the room.
+   */
+  setCloudShadows(on: boolean): void {
+    this.cloudShadow?.setEnabled(on);
+  }
+
+  /**
+   * Drifts the sky's clouds, and their shadows with them, to `atMs`. Only
+   * while they cast shadows: without them the sky stands still.
+   */
+  driftClouds(atMs: number): void {
+    if (!this.castsCloudShadows) return;
+    const seconds = (atMs - (this.cloudsDriftedAtMs ?? atMs)) / 1000;
+    this.cloudsDriftedAtMs = atMs;
+    if (!(seconds > 0)) return;
+    this.sky?.advanceClouds(
+      Math.min(seconds, CLOUD_DRIFT_MAX_STEP_S),
+      CLOUD_WIND_KM_PER_S,
+    );
+  }
+
   /**
    * Call before every render. Hazes materials built since the last frame
    * (buildings, cells, routes are rebuilt all the time). It would also heal
    * a material whose `onBeforeCompile` a LATER installer re-assigned; none
    * does today (the ground installers run in the constructor, the cell
    * emissive patches a new material), so that half is a guard. An unchanged
-   * material costs a WeakMap lookup. In the fallback, keeps the sky dome on
-   * the camera.
+   * material costs a WeakMap lookup. The cloud shadows go on the same
+   * materials first (the haze fades what they dimmed). In the fallback, keeps
+   * the sky dome on the camera.
    */
   prepareFrame(camera: THREE.Camera): void {
+    this.cloudShadow?.applyToObject(this.scene);
     this.haze.applyToObject(this.scene);
     this.fallback?.dome.position.copy(camera.position);
   }
@@ -789,6 +884,7 @@ export class AtmosphereRig {
     this.fill.setIntensity(this.sun.intensity, weight, look);
     this.setFogColour(sky.horizonColour());
     this.haze.sync(sky);
+    this.cloudShadow?.sync(sky);
   }
 
   private setFogColour(colour: THREE.Color): void {

@@ -150,7 +150,30 @@ describe("BuildingView routes AR content through the content root", () => {
     // `cancelFrame`; the guards around this one pin the calls, this one pins
     // that the helper really cancels and forgets the id.
     expect(SOURCE).toMatch(
-      /private cancelFrame\(\): void \{\s*if \(this\.frame !== undefined\) cancelAnimationFrame\(this\.frame\);\s*this\.frame = undefined;\s*\}/,
+      /private cancelFrame\(\): void \{\s*if \(this\.frame !== undefined\) cancelAnimationFrame\(this\.frame\);\s*this\.frame = undefined;\s*clearTimeout\(this\.cloudTimer\);\s*\}/,
+    );
+  });
+});
+
+describe("the clouds' shadows (`?cloudshadow`)", () => {
+  // WHY: the rig is tested with a fake sky; these lines sit in a class that
+  // needs a WebGL context. Without them AR would dim a room by a city's
+  // clouds, and the shadows would stand still once the camera rests.
+  it("are off while AR owns the view, and back after it", () => {
+    expect(SOURCE).toMatch(
+      /suspend\(\): void \{[\s\S]*?this\.atmosphere\.setCloudShadows\(false\);[\s\S]*?\n {2}\}/,
+    );
+    expect(SOURCE).toMatch(
+      /resume\(\): void \{[\s\S]*?this\.atmosphere\.setCloudShadows\(true\);[\s\S]*?\n {2}\}/,
+    );
+  });
+
+  it("drift before the frame is prepared, and ask for the next frame only while cast", () => {
+    expect(SOURCE).toMatch(
+      /this\.atmosphere\.driftClouds\(atMs\);\s*this\.prepareFrame\(\);/,
+    );
+    expect(SOURCE).toMatch(
+      /\} else if \(this\.atmosphere\.castsCloudShadows\) \{\s*this\.keepCloudsMoving\(\);/,
     );
   });
 });

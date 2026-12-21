@@ -13,6 +13,9 @@
 
 ### Changed
 
+- **The far trees take an app's cloud shadows** (`three`): their material has
+  `userData.cloudShadow`, as the AppFramework's `CloudShadow` asks. Nothing
+  changes without one.
 - **Forests are planted out to 3500 m** (`three`): `FOREST_FAR_M` is 3500
   (was 2500), so a page that asks for the tiles within it loads about twice as
   many. The provider's default cache still holds them.

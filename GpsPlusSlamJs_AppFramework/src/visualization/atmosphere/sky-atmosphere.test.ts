@@ -1855,6 +1855,46 @@ describe('SkyAtmosphere live noise fine gain', () => {
   });
 });
 
+describe('SkyAtmosphere cloud repeat', () => {
+  // WHY: the 24 km tile's clouds are several km wide, so their shadows fall as
+  // one soft veil over a close view. A page that shows the ground needs
+  // smaller clouds, in the sky and in the shadow alike: one uniform, the CPU
+  // twin reading the same field, and only whole numbers, or the drift's wrap
+  // would jump.
+  it('makes the clouds smaller for every reader, at the same cover', () => {
+    const { atmosphere } = setup();
+    const sun = { x: 0, y: 1, z: 0 };
+    atmosphere.configure({ sunDirection: sun, cloudCover: 0.5 });
+    const u = atmosphere.cloudUniforms;
+    expect(u.atmCloudRepeat.value).toBe(1);
+    const threshold = u.atmCloudThreshold.value;
+    const points: [number, number, number][] = Array.from(
+      { length: 40 },
+      (_, i) => [i * 137, 0, i * -211]
+    );
+    const before = points.map((p) => atmosphere.cloudShadowToward(p));
+    atmosphere.configure({ cloudRepeat: 4 });
+    expect(atmosphere.cloudRepeat).toBe(4);
+    expect(u.atmCloudRepeat.value).toBe(4);
+    expect(u.atmCloudThreshold.value).toBe(threshold);
+    // A point a quarter as far from the origin lies under the same cloud.
+    points.forEach(([x, y, z], i) =>
+      expect(atmosphere.cloudShadowToward([x / 4, y, z / 4])).toBeCloseTo(
+        before[i]!,
+        9
+      )
+    );
+  });
+
+  it('takes whole numbers from 1 only', () => {
+    const { atmosphere } = setup();
+    for (const cloudRepeat of [0, -1, 1.5, Number.NaN]) {
+      expect(() => atmosphere.configure({ cloudRepeat })).toThrow(RangeError);
+    }
+    expect(atmosphere.cloudRepeat).toBe(1);
+  });
+});
+
 describe('SkyAtmosphere live noise in the march', () => {
   // WHY: the two finest octaves cost 7 % of the live volume pass for
   // 0.09 % of the variance, so the slab's march reads five (a uniform the

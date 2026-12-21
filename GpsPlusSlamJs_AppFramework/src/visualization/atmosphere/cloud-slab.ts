@@ -425,7 +425,9 @@ export function cloudSlabSourceRadiance(
 /**
  * The noise's level of detail at distance t along a ray: the pixel's
  * footprint there, or the ground a coarse step skips, whichever is larger,
- * in texels (never negative). GLSL twin: the `lod` of the march.
+ * in texels (never negative). GLSL twin: the `lod` of the march, at the
+ * sky's `cloudRepeat` 1 only (the GPU counts repeated texels; this march,
+ * run only by tests, has no repeat).
  */
 export function cloudSlabLod(
   tM: number,

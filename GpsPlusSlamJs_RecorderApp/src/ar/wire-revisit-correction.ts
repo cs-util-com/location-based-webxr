@@ -33,7 +33,7 @@
  * as a `diagnostics/note`.
  * - `revisit-config` once at the start: whether the worker started or why
  *   it is off, and the effective tuning as one JSON string;
- * - `revisit-stats` every 60 s and at Stop: the copy log's stats line as
+ * - `revisit-stats` every 60 s and at Stop: the feed's stats counters as
  *   numbers;
  * - `revisit-switch` once per correction the page receives, written when
  *   the second after it has passed (or at Stop, with `afterWindowMs` the
@@ -120,8 +120,6 @@ export interface RevisitCorrectionWiring {
   onCapture(image: RevisitCaptureLike): void;
   /** Keep a depth sample for the next captures to pair with. */
   onDepth(sample: DepthSample): void;
-  /** The session's log (what the copy entry copies); kept after dispose. */
-  readonly logText: () => string;
   /**
    * Start writing this recording's revisit notes through `dispatchNote`;
    * `onSwitchApplied` gets the `applyMs` of each dispatched switch (the
@@ -175,7 +173,6 @@ const OFF: RevisitCorrectionWiring = {
   onPlaced: undefined,
   onCapture: () => {},
   onDepth: () => {},
-  logText: () => '',
   startRecording: () => null,
   dispose: () => {},
 };
@@ -365,7 +362,6 @@ export function wireRevisitCorrection({
     feed.dispose();
     return {
       ...OFF,
-      logText: feed.logText,
       startRecording(dispatchNote) {
         // Off: the config note says why; there are no stats and no switches.
         const off = createRecordingNotes({
@@ -418,7 +414,6 @@ export function wireRevisitCorrection({
       recentDepth.push(sample);
       if (recentDepth.length > DEPTH_RING_SIZE) recentDepth.shift();
     },
-    logText: feed.logText,
     startRecording(dispatchNote, onSwitchApplied) {
       if (disposed) return null;
       notes?.finish();

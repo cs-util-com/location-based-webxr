@@ -29,11 +29,11 @@ export const WORLD_HAND_OVER = Object.freeze({
   /** Beyond it the near scene is left out and the hole closes. */
   hideNearM: 100_000,
   /**
-   * Under this height over the sea no cloud lies between the camera and the
-   * near scene, which is then drawn over them: their depth holds no trees.
+   * Under this height over the ground the clouds are no veil over the near
+   * scene, which is then drawn over them: their depth holds no trees.
    */
   cloudsAboveM: 2000,
-  /** The clouds' shadow is whole from this height over the sea. */
+  /** The globe's cloud shadow is whole from this height over the ground. */
   shadowWholeFromM: 4000,
   minNearM: 0.5,
   centreFromM: 1e6,
@@ -104,18 +104,45 @@ export function nearSceneShown(distanceM: number): boolean {
   return distanceM <= WORLD_HAND_OVER.hideNearM;
 }
 
-/** Whether the near scene is drawn after the clouds: see `cloudsAboveM`. */
+/**
+ * Whether the near scene is drawn after the clouds: see `cloudsAboveM`.
+ * `altitudeM` over the sea, with or without the city's shadows.
+ */
 export function nearOverClouds(altitudeM: number): boolean {
   return altitudeM < WORLD_HAND_OVER.cloudsAboveM;
 }
 
 /**
- * The clouds' shadow, 0 to 1: none where the near scene is drawn over the
- * clouds and cannot take it, so that its brightness does not jump there.
+ * How much of their shadow the city's clouds and the globe's cast, each 0 to
+ * 1 and together 1, for the camera's height from `cloudShadowHeightM`. The
+ * globe's is none where the near scene is drawn over its clouds and cannot
+ * take it, so that the brightness does not jump there (over the ground too:
+ * `cloudShadowHeightM` counts a ground below the sea from the sea, so it is
+ * never the larger).
  */
-export function cloudShadowShare(altitudeM: number): number {
+export function cloudShadowShares(heightM: number): {
+  readonly city: number;
+  readonly globe: number;
+} {
   const { cloudsAboveM, shadowWholeFromM } = WORLD_HAND_OVER;
-  return eased(cloudsAboveM, shadowWholeFromM, altitudeM);
+  const globe = eased(cloudsAboveM, shadowWholeFromM, heightM);
+  return { city: 1 - globe, globe };
+}
+
+/**
+ * The height the shadow shares go by: over the place's ground while the city
+ * casts shadows of its own, over the sea without them (the old heights, so
+ * the page stays as it was). The sea would put a place 3400 m high above the
+ * hand-over while its streets fill the view. A ground below the sea counts
+ * from the sea, so the height is never above the one over the sea: the globe
+ * casts nothing while the near scene is drawn over its clouds.
+ */
+export function cloudShadowHeightM(
+  altitudeM: number,
+  groundM: number,
+  cityShadows: boolean,
+): number {
+  return cityShadows ? altitudeM - Math.max(groundM, 0) : altitudeM;
 }
 
 /** The hands-off run: out, a hold at the farthest point, back. */

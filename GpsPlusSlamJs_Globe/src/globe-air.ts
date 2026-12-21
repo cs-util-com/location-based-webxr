@@ -11,7 +11,7 @@
  *
  * - `step` (after the clip planes): the observer's height, the sun's world
  *   direction, the ground sky's update or the space view's values, the
- *   haze's sync after each of the ground sky's reads, the haze's weight.
+ *   haze's sync from the ground sky's first read on, the haze's weight.
  * - `finish` (after the cloud volumes' updates): the sun's intensity and
  *   the shell's thickness.
  * - `render` (after the scene): the space pass over the Earth and the sky.
@@ -182,6 +182,8 @@ export function createGlobeAir<Sky, Depth>(
   let observerKm = Number.POSITIVE_INFINITY;
   let shellThickness: number | null = null;
   let stepped = false;
+  /** The ground sky's tables hold a sky: its first read is in. */
+  let skyRead = false;
   return {
     step(params, { cameraEcef, framed }) {
       observerKm = observerAltitudeKm(
@@ -204,12 +206,12 @@ export function createGlobeAir<Sky, Depth>(
           })
         : { weight: 0, exposure: params.sunIntensity };
       onGround = grounded ? groundSky.sunOnGround() : SPACE_SUN;
-      // The haze follows the ground sky: its state after each read, its
-      // strength by the weight. Without its sky there is nothing to copy.
+      // The haze follows the ground sky: its state every frame from the first
+      // read on (its observer moves at once, the next read comes frames
+      // later), its strength by the weight. No sky, nothing to copy.
       const { atmosphere } = groundSky;
-      if (groundSky.state().lastStage === "read" && atmosphere !== null) {
-        haze.sync(atmosphere);
-      }
+      skyRead ||= groundSky.state().lastStage === "read";
+      if (skyRead && atmosphere !== null) haze.sync(atmosphere);
       haze.setWeight(handOver.weight, params.hazeScale);
       stepped = true;
     },

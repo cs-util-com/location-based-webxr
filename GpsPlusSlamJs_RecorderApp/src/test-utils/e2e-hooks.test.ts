@@ -52,7 +52,6 @@ describe('packageRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
-      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -115,7 +114,6 @@ describe('startRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
-      setRevisitLog: () => {},
     });
     (
       window.testHooks as unknown as { startRecordingWithoutAr: () => void }
@@ -142,7 +140,6 @@ describe('stopRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
-      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;
@@ -170,7 +167,6 @@ describe('stopRecordingWithoutAr', () => {
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
-      setRevisitLog: () => {},
     });
     const hooks = window.testHooks as unknown as {
       startRecordingWithoutAr: () => void;

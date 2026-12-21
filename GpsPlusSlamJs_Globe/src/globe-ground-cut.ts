@@ -51,7 +51,17 @@ export interface GroundCut {
    */
   readonly texture: THREE.DataTexture;
   readonly box: GeoBox;
+  /** How many of its tiles did not come; one of another size is not counted. */
+  readonly missing: number;
 }
+
+/** When a cut with a missing tile is loaded again. */
+export const GROUND_CUT_RETRY = Object.freeze({
+  /** The wait before the first new load (ms); each one doubles it. */
+  firstMs: 5_000,
+  /** The longest wait (ms). */
+  maxMs: 60_000,
+});
 
 /** The committed tiles' edge, pixels. */
 const TILE_PX = 256;
@@ -203,7 +213,8 @@ async function readTilePixels(url: string): Promise<TilePixels> {
 
 /**
  * Loads the cut under `box` from the globe's finest tiles. It never rejects:
- * a tile that does not come leaves its texels marked as unknown.
+ * a tile that does not come leaves its texels marked as unknown. One tile
+ * after another, so `read` has one WebGL context open at a time.
  */
 export async function loadGroundCut(
   box: GeoBox,
@@ -211,23 +222,27 @@ export async function loadGroundCut(
 ): Promise<GroundCut> {
   const source = globeSource("blue-marble");
   const plan = planGroundCut(box, (source.levels ?? 1) - 1);
-  const tiles = await Promise.all(
-    plan.parts.map(async ({ tile }) => {
-      const url = source.path
-        .replace("{z}", String(tile.z))
-        .replace("{x}", String(tile.x))
-        .replace("{y}", String(tile.y));
-      try {
-        const pixels = await read(url);
-        return pixels.size === TILE_PX ? pixels : undefined;
-      } catch (error) {
-        // eslint-disable-next-line no-console -- the only trace of a plain patch
-        console.warn("A satellite tile under the city is missing:", error);
-        return undefined;
-      }
-    }),
-  );
-  return { texture: cutTexture(plan, tiles), box: plan.box };
+  const tiles: (TilePixels | undefined)[] = [];
+  let missing = 0;
+  for (const { tile } of plan.parts) {
+    const url = source.path
+      .replace("{z}", String(tile.z))
+      .replace("{x}", String(tile.x))
+      .replace("{y}", String(tile.y));
+    let pixels: TilePixels | undefined;
+    try {
+      pixels = await read(url);
+      // Another size is the source's: no new load brings it, so it is
+      // unknown but not missing.
+      if (pixels.size !== TILE_PX) pixels = undefined;
+    } catch (error) {
+      missing++;
+      // eslint-disable-next-line no-console -- the only trace of a plain patch
+      console.warn("A satellite tile under the city is missing:", error);
+    }
+    tiles.push(pixels);
+  }
+  return { texture: cutTexture(plan, tiles), box: plan.box, missing };
 }
 
 /** Keeps the cut of the box a page stands on. */
@@ -239,7 +254,8 @@ export interface GroundCutFollower {
 
 /**
  * Calls `onCut` with each new cut, after which the one before is freed, and
- * with undefined on `dispose`. A box that another overtook is dropped.
+ * with undefined on `dispose`. A box that another overtook is dropped. A cut
+ * with a missing tile stays until a load of the same box brings a fuller one.
  */
 export function createGroundCutFollower(
   onCut: (cut: GroundCut | undefined) => void,
@@ -247,11 +263,40 @@ export function createGroundCutFollower(
 ): GroundCutFollower {
   let wanted: GeoBox | undefined;
   let held: GroundCut | undefined;
+  /** The box `held` was loaded for. */
+  let heldFor: GeoBox | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const take = (next: GroundCut | undefined) => {
     const before = held;
     held = next;
     onCut(next);
     before?.texture.dispose();
+  };
+  const ask = (asked: GeoBox, waitMs: number) => {
+    load(asked).then(
+      (cut) => {
+        if (wanted !== asked) {
+          cut.texture.dispose();
+          return;
+        }
+        if (heldFor !== asked || cut.missing < (held?.missing ?? Infinity)) {
+          heldFor = asked;
+          take(cut);
+        } else {
+          cut.texture.dispose();
+        }
+        if (cut.missing === 0) return;
+        timer = setTimeout(() => {
+          ask(asked, Math.min(GROUND_CUT_RETRY.maxMs, waitMs * 2));
+        }, waitMs);
+      },
+      (error: unknown) => {
+        // eslint-disable-next-line no-console -- the only trace of a plain city ground
+        console.warn("No satellite picture under the city:", error);
+        // The held one belongs to the box before.
+        if (wanted === asked) take(undefined);
+      },
+    );
   };
   return {
     follow(box) {
@@ -267,21 +312,12 @@ export function createGroundCutFollower(
       // A copy, so each load is its own even when a caller reuses a box.
       const asked = { ...box };
       wanted = asked;
-      load(asked).then(
-        (cut) => {
-          if (wanted === asked) take(cut);
-          else cut.texture.dispose();
-        },
-        (error: unknown) => {
-          // eslint-disable-next-line no-console -- the only trace of a plain city ground
-          console.warn("No satellite picture under the city:", error);
-          // The held one belongs to the box before.
-          if (wanted === asked) take(undefined);
-        },
-      );
+      clearTimeout(timer);
+      ask(asked, GROUND_CUT_RETRY.firstMs);
     },
     dispose() {
       wanted = undefined;
+      clearTimeout(timer);
       take(undefined);
     },
   };

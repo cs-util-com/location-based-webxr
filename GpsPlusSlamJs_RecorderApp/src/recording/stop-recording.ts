@@ -404,8 +404,8 @@ export async function performStop(
     refPoints,
   });
 
-  // The session log stays open until the summary is left, so a packaging
-  // failure after this point is in Copy log too.
+  // The session log stays open until the summary is left, so a retry of zip
+  // packaging after this point still gets diagnostics/logs.txt.
   log.info('Session summary:', summaryData);
 
   hideRecordingControls();

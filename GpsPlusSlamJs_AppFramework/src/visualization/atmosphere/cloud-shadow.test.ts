@@ -273,7 +273,7 @@ describe('CloudShadow uniforms', () => {
     // so the shadow is the same from every viewpoint; only a configured
     // disc (the volume's, centred on the camera) depends on the camera.
     expect(body).toContain(
-      'light.color *= exp(-atmColumnOpticalDepth(noise, threshold, lifted.y, toLight.y));'
+      'light.color *= mix(1.0, exp(-atmColumnOpticalDepth(noise, threshold, lifted.y, toLight.y)), atmShadowCloudStrength);'
     );
     expect(f).not.toContain('#define ATM_CLOUD_DISC');
   });
@@ -291,6 +291,96 @@ describe('CloudShadow uniforms', () => {
     shadow.setEnabled(false);
     expect(ua.atmShadowCloudOn!.value).toBe(0);
     expect(shadow.enabled).toBe(false);
+  });
+});
+
+/**
+ * Why these matter: a caller that hands its shadows over to another set (the
+ * city's to the globe's) fades them by the strength; a strength that only
+ * switched would jump, and one the shader ignored would show both at once.
+ */
+describe('CloudShadow.setStrength', () => {
+  it('is whole by default and mixes the column in by the share', () => {
+    const shadow = new CloudShadow();
+    expect(shadow.strength).toBe(1);
+    const material = new THREE.MeshLambertMaterial();
+    shadow.apply(material);
+    const shader = compileWith(material, 'lambert');
+    expect(shader.fragmentShader).toContain(
+      'light.color *= mix(1.0, exp(-atmColumnOpticalDepth('
+    );
+    shadow.setStrength(0.4);
+    expect(shadow.strength).toBe(0.4);
+    expect(shader.uniforms['atmShadowCloudStrength']!.value).toBe(0.4);
+  });
+
+  it('reads no noise at strength 0', () => {
+    const material = new THREE.MeshLambertMaterial();
+    new CloudShadow().apply(material);
+    expect(compileWith(material, 'lambert').fragmentShader).toContain(
+      'atmShadowCloudOn > 0.5 && atmShadowCloudStrength > 0.0'
+    );
+  });
+
+  it('refuses a strength outside 0 to 1, changing nothing', () => {
+    const shadow = new CloudShadow();
+    for (const bad of [-0.01, 1.01, Number.NaN, Infinity]) {
+      expect(() => shadow.setStrength(bad)).toThrow(RangeError);
+    }
+    expect(shadow.strength).toBe(1);
+  });
+});
+
+/**
+ * Why these matter: a caller's own lit shader (the far woods' stand-ins) is
+ * no three family, so it was skipped in silence and stood bright in a shadow
+ * that covers the ground around it.
+ */
+describe('CloudShadow on a shader that asks for it', () => {
+  const litShader = (asks: boolean) => {
+    const material = new THREE.ShaderMaterial({
+      lights: true,
+      uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
+      vertexShader: 'void main() { gl_Position = vec4(0.0); }',
+      fragmentShader:
+        '#include <common>\n#include <lights_pars_begin>\nvoid main() { }',
+    });
+    if (asks) material.userData['cloudShadow'] = true;
+    return material;
+  };
+  const compiled = (material: THREE.ShaderMaterial) => {
+    const shader = {
+      vertexShader: material.vertexShader,
+      fragmentShader: material.fragmentShader,
+      uniforms: material.uniforms,
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    return shader;
+  };
+
+  it('patches it, and tells both its stages so', () => {
+    const material = litShader(true);
+    const shadow = new CloudShadow();
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    expect(shadow.applyToObject(mesh)).toBe(1);
+    expect(shadow.applyToObject(mesh)).toBe(0);
+    const shader = compiled(material);
+    expect(shader.vertexShader.startsWith('#define ATM_CLOUD_SHADOW\n')).toBe(
+      true
+    );
+    expect(shader.fragmentShader.startsWith('#define ATM_CLOUD_SHADOW\n')).toBe(
+      true
+    );
+    expect(shader.fragmentShader).toContain(
+      '#define getDirectionalLightInfo atmShadowCloudLightInfo'
+    );
+  });
+
+  it('leaves one that does not ask alone', () => {
+    const material = litShader(false);
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    expect(new CloudShadow().applyToObject(mesh)).toBe(0);
+    expect(() => new CloudShadow().apply(material)).toThrow(TypeError);
   });
 });
 
@@ -403,6 +493,30 @@ describe('CloudShadow with the hex-tiled clouds', () => {
     );
     expect(fs).toContain('atmCloudHexGrad(atmShadowCloudTexture');
     expect(shadow.uniforms['atmCoverThresholdsHex']!.value).toHaveLength(33);
+  });
+});
+
+describe('CloudShadow with repeated clouds', () => {
+  // WHY: a shadow of another size than the cloud above it belongs to no
+  // cloud, so the repeat is copied at sync as the hex switch is. A source
+  // that knows no repeat draws the tile once.
+  it('follows the sky’s repeat at sync', () => {
+    const shadow = new CloudShadow();
+    expect(shadow.uniforms.atmShadowCloudRepeat.value).toBe(1);
+    const clouds = {
+      atmCloudTexture: { value: new THREE.Texture() },
+      atmCloudOffset: { value: new THREE.Vector2() },
+      atmCloudThreshold: { value: 0.4 },
+    };
+    shadow.sync({ cloudUniforms: { ...clouds, atmCloudRepeat: { value: 4 } } });
+    expect(shadow.uniforms.atmShadowCloudRepeat.value).toBe(4);
+    const m = new THREE.MeshStandardMaterial();
+    shadow.apply(m);
+    const fs = compileWith(m, 'standard').fragmentShader;
+    expect(fs).toContain('uniform float atmShadowCloudRepeat;');
+    expect(fs).toContain('uv *= atmShadowCloudRepeat;');
+    shadow.sync({ cloudUniforms: clouds });
+    expect(shadow.uniforms.atmShadowCloudRepeat.value).toBe(1);
   });
 });
 

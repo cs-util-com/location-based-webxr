@@ -136,8 +136,7 @@ body {
   display: block;
 }
 .hud-more-btn:focus-visible,
-.hud-menu-item:focus-visible,
-.hud-sheet-btn:focus-visible {
+.hud-menu-item:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: -2px;
 }
@@ -192,8 +191,7 @@ body {
 .hud-pill:not(.is-open) .hud-drawer {
   flex-shrink: 1000;
 }
-.hud-pill.compact .hud-info,
-.hud-pill.is-sheet .hud-info {
+.hud-pill.compact .hud-info {
   display: none;
 }
 
@@ -277,82 +275,6 @@ body {
 .hud-menu-label {
   flex: 1 1 auto;
 }
-.hud-menu-item[aria-busy='true'] {
-  color: #9ca3af;
-}
-.hud-menu-item[aria-busy='true'] .hud-menu-ico {
-  animation: hud-spin 0.9s linear infinite;
-}
-
-/* The manual-copy sheet, after a refused clipboard. */
-.hud-sheet {
-  contain: inline-size;
-  display: none;
-  flex: 0 1 auto;
-  min-height: 0;
-  padding: 12px 14px 14px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-top: 1px solid rgb(255 255 255 / 14%);
-}
-.hud-pill.is-sheet .hud-sheet {
-  display: flex;
-  flex-direction: column;
-}
-.hud-sheet > * {
-  flex: none;
-}
-.hud-sheet-title {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 22px;
-}
-.hud-sheet-note {
-  margin: 0 0 10px;
-  color: #d1d5db;
-  font-size: 13px;
-  line-height: 18px;
-}
-.hud-sheet-warn {
-  color: #fbbf24;
-}
-.hud-sheet .hud-sheet-text {
-  display: block;
-  flex: 1 1 auto;
-  width: 100%;
-  height: 34vh;
-  min-height: 64px;
-  max-height: 260px;
-  padding: 8px;
-  border: 1px solid #4b5563;
-  border-radius: 8px;
-  background: #0b0f14;
-  color: #e5e7eb;
-  font:
-    12px/1.45 ui-monospace,
-    Consolas,
-    monospace;
-  resize: none;
-}
-.hud-sheet-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-.hud-sheet-btn {
-  flex: 1;
-  min-height: 44px;
-  border: 0;
-  border-radius: 8px;
-  background: #374151;
-  color: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.hud-sheet-btn.primary {
-  background: #2563eb;
-}
 
 /* [BEHAVIORAL] Over the session summary (z 50) the HUD and its menu stay
    usable, and the summary starts under the folded pill. */
@@ -373,18 +295,11 @@ body {
   }
 }
 
-@keyframes hud-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .hud-pill,
   .hud-ico,
   .hud-drawer,
-  .hud-rec-dot,
-  .hud-menu-item[aria-busy='true'] .hud-menu-ico {
+  .hud-rec-dot {
     transition-duration: 0ms;
     animation-duration: 0ms;
   }

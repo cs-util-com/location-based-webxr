@@ -25,6 +25,10 @@ fragment shaders, and the visible sky's vertex/fragment pair.
   (60 000), the most the visible sky ever writes (below the largest finite
   half float; see Invariants). Float literals come from the
   package's `utils/glsl-float.ts`; step counts from `EARTH_ATMOSPHERE`.
+- The uniform `atmCloudRepeat` of the chunk below multiplies the cloud uv in
+  `atmCloudNoise` and `atmCloudNoiseLod` (tile and hex), and the footprint with
+  it: at N the pattern repeats N times in the tile, the clouds N times smaller
+  at the same cover. The live noise does not read it.
 - `ATMOSPHERE_CLOUD_GLSL`: the cloud chunk (uniforms, `CLOUD_LAYER`
   constants, `atmCloudDensity`, `atmCloudHorizonFade`, `atmCloudNoise`,
   `atmCloudNoiseLod`, `atmCloudLit`), shared by the sky dome, the

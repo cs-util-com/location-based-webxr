@@ -20,18 +20,20 @@ describe("the world's ground at any distance", () => {
       fc.property(distanceM, distanceM, (a, b) => {
         const near = worldGroundAt(Math.min(a, b));
         const far = worldGroundAt(Math.max(a, b));
-        for (const { landMix, seaMix, paint, edgeM } of [near, far]) {
-          for (const weight of [landMix, seaMix, paint]) {
+        for (const g of [near, far]) {
+          const { landMix, seaMix, paint, paintSea, edgeM } = g;
+          for (const weight of [landMix, seaMix, paint, paintSea]) {
             expect(weight).toBeGreaterThanOrEqual(0);
             expect(weight).toBeLessThanOrEqual(1);
           }
           expect(edgeM).toBeGreaterThanOrEqual(40);
-          expect(edgeM).toBeLessThanOrEqual(1000);
+          expect(edgeM).toBeLessThanOrEqual(2000);
         }
         expect(far.landMix).toBeGreaterThanOrEqual(near.landMix - ROUNDING);
         expect(far.seaMix).toBeGreaterThanOrEqual(near.seaMix - ROUNDING);
         expect(far.edgeM).toBeGreaterThanOrEqual(near.edgeM - ROUNDING);
         expect(far.paint).toBeLessThanOrEqual(near.paint + ROUNDING);
+        expect(far.paintSea).toBeLessThanOrEqual(near.paintSea + ROUNDING);
       }),
     );
   });

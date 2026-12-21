@@ -1,5 +1,5 @@
 /**
- * The haze over the relief below the hand-over edge: the framework's
+ * The haze over the ground below the hand-over edge: the framework's
  * sky-matched aerial perspective (`AtmosphereHaze`, an `onBeforeCompile`
  * patch of three's fog chunks) on the relief's tiles, its strength
  * following the ground sky's weight. Moved out of the globe lab as a pure
@@ -14,11 +14,11 @@
  * - **The strength is the haze's density scale**: the weight times the
  *   scale chosen (`hazeScale`), 0 above the edge, so the look there is
  *   exactly as before.
- * - **The relief's tiles only** (the globe's own tiles are not drawn below
- *   the band but as the fill), each patched on load AFTER the relief's own
- *   hooks and the stencil writer, the haze's own rule: its patch chains the
- *   hooks before it.
- * - **It follows the ground sky** (`sync` after each of its reads), and
+ * - **The tile sets it is handed** (the relief's, and the globe's own where
+ *   an app draws a hazed scene on them), each tile patched on load AFTER
+ *   the set's own hooks and the stencil writer, the haze's own rule: its
+ *   patch chains the hooks before it.
+ * - **It follows the ground sky** (`sync` each frame from its first read on), and
  *   waits in three's stock-fog mode until the first one.
  *
  * @see globe-haze.ts.md
@@ -27,6 +27,7 @@ import * as THREE from "three";
 
 import {
   AtmosphereHaze,
+  type HazeGround,
   type HazeSource,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 
@@ -53,6 +54,8 @@ export interface GlobeHaze {
    * non-finite product.
    */
   setWeight(weight: number, scale: number): void;
+  /** The round ground under the camera (`AtmosphereHaze.setGround`). */
+  setGround(ground: HazeGround): void;
   state(): { synced: boolean; density: number; patched: number };
   dispose(): void;
 }
@@ -60,7 +63,7 @@ export interface GlobeHaze {
 /**
  * The haze for `scene` (it sets `scene.fog` once, for the whole page). Call
  * `patch(tiles)` once per carrier it hazes, `sync(atmosphere)` after the
- * ground sky's read, and `setWeight(weight, scale)` every frame.
+ * ground sky's first read, each frame, and `setWeight(weight, scale)` every frame.
  * RangeError as `AtmosphereHaze` for a visibility out of its range.
  */
 export function createGlobeHaze(
@@ -97,6 +100,9 @@ export function createGlobeHaze(
         density = next;
         haze.setDensityScale(next);
       }
+    },
+    setGround(ground) {
+      haze.setGround(ground);
     },
     state() {
       return { synced, density, patched };

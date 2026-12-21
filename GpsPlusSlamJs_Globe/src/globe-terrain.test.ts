@@ -1059,6 +1059,26 @@ describe("createGlobeTerrain", () => {
       "https://primary/13/4356/2839.webp",
     ]);
     expect(terrain.reliefFallback()).toEqual({ fallbacks: 0, failures: 1 });
+    // Why: the library's grid cache kept a failed download for good, so a
+    // tile asked for again after a lost connection failed without a
+    // request. Both tiles of a failed grid see the failure; the next one
+    // over it asks the network again.
+    requests.length = 0;
+    const grids = (
+      terrain.plugin as unknown as {
+        _gridCache: { lock(...key: number[]): Promise<unknown>; count: number };
+      }
+    )._gridCache;
+    const twice = [grids.lock(1, 1, 13), grids.lock(1, 1, 13)];
+    for (const tile of twice) await expect(tile).rejects.toThrow("HTTP 503");
+    await expect(grids.lock(1, 1, 13)).rejects.toThrow("HTTP 503");
+    expect(requests).toEqual([
+      "https://primary/13/1/1.webp",
+      "https://primary/13/1/1.webp",
+    ]);
+    await vi.waitFor(() => {
+      expect(grids.count).toBe(0);
+    });
     terrain.dispose();
     // Without a fallback the library's own fetch stays in place.
     const plain = createGlobeTerrain({
