@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Requires `gps-plus-slam-js` 1.31.1 or later** (was 1.31.0): 1.31.1 limits
+  the licence's liability by statute instead of by an amount, so every
+  install of the framework gets that licence text.
+
 ## [1.33.0] - 2026-12-21
 
 ### ⚠️ Breaking changes
