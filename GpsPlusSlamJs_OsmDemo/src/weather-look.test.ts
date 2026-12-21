@@ -17,6 +17,12 @@ import { directSunShare, WEATHER_LIGHT, weatherLook } from "./weather-look.js";
 const DEG = Math.PI / 180;
 const HOUR = { atMs: 0 };
 
+/** The look's wind, or a failed test when the mapping left it out. */
+function windOf(look: ReturnType<typeof weatherLook>) {
+  if (!look.wind) throw new Error("the look carries no wind");
+  return look.wind;
+}
+
 describe("weatherLook", () => {
   // Why this test matters: an hour with nothing usable names nothing, so
   // the rig keeps today's value for each (its own test holds those).
@@ -48,9 +54,9 @@ describe("weatherLook", () => {
     expect(look.diffuseShare).toBeCloseTo(100 / 700, 12);
     // From the west: the offset moves toward the west (-x), so the clouds
     // on screen go east.
-    expect(look.wind.kmPerS).toBeCloseTo(0.005, 12);
-    expect(look.wind.along[0]).toBeCloseTo(-1, 12);
-    expect(look.wind.along[1]).toBeCloseTo(0, 12);
+    expect(windOf(look).kmPerS).toBeCloseTo(0.005, 12);
+    expect(windOf(look).along[0]).toBeCloseTo(-1, 12);
+    expect(windOf(look).along[1]).toBeCloseTo(0, 12);
   });
 
   // Why this test matters: broken cloud, a wind from the north-east.
@@ -64,9 +70,9 @@ describe("weatherLook", () => {
     expect(look.cloudCover).toBe(0.6);
     expect(look.diffuseShare).toBe(0.5);
     // North is -z in the scene: from the north-east is (+x, -z).
-    expect(look.wind.along[0]).toBeCloseTo(Math.SQRT1_2, 12);
-    expect(look.wind.along[1]).toBeCloseTo(-Math.SQRT1_2, 12);
-    expect(look.wind.kmPerS).toBeCloseTo(0.012, 12);
+    expect(windOf(look).along[0]).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(windOf(look).along[1]).toBeCloseTo(-Math.SQRT1_2, 12);
+    expect(windOf(look).kmPerS).toBeCloseTo(0.012, 12);
   });
 
   // Why this test matters: a closed deck in fog; the haze must stay inside
@@ -101,7 +107,7 @@ describe("weatherLook", () => {
   // the sky; the drift is held to a speed the eye still reads as wind.
   it("holds the drift to its top speed", () => {
     const look = weatherLook({ ...HOUR, wind: { speedMs: 90, fromDeg: 0 } });
-    expect(look.wind.kmPerS).toBeCloseTo(WEATHER_LIGHT.maxWindMs / 1000, 12);
+    expect(windOf(look).kmPerS).toBeCloseTo(WEATHER_LIGHT.maxWindMs / 1000, 12);
   });
 });
 
