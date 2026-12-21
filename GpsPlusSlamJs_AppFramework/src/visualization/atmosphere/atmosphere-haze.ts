@@ -204,6 +204,22 @@ export function hazeAlongViewRatio(
 }
 
 /**
+ * The height (km) the mean along the view starts at: the ground's height
+ * (`atmHazeGround.w`, the camera's true height) when a ground is set, the
+ * synced observer's otherwise. The sky's observer is rounded in steps; the
+ * ground cut is not, and a way that starts at one height and is cut at the
+ * other ends above or below the ground. The GLSL twin is `atmH0`.
+ */
+export function hazeAlongViewStartKm(
+  groundHeightM: number,
+  observerAltitudeKm: number
+): number {
+  return groundHeightM > 0
+    ? groundHeightM / 1000
+    : Math.max(0, observerAltitudeKm);
+}
+
+/**
  * The height (m) a ray gains over `distanceM` from `heightM` above a sphere
  * of `radiusM`; `up` is the part of the unit ray that points up, -1 to 1.
  * Written as a quotient: the difference of two Earth radii has no digits
@@ -336,13 +352,14 @@ vec3 atmHazeAlongRatio(float a, float b) {
 
 /**
  * With the option the extinction is the mean along the way: from the
- * camera's height to the height of the point the way ends at, over the round
+ * camera's height (the ground's, when one is set) to the height of the point
+ * the way ends at, over the round
  * ground (atmHazeGround's up and atmHazeGroundRadius, also when no ground
  * cuts the way).
  */
 const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
   if (atmHazeAlongView > 0.5) {
-    float atmH0 = max(0.0, atmObserverRadius - ATM_GROUND_RADIUS);
+    float atmH0 = atmHazeGround.w > 0.0 ? atmHazeGround.w / 1000.0 : max(0.0, atmObserverRadius - ATM_GROUND_RADIUS);
     float atmR0 = atmHazeGroundRadius + atmH0 * 1000.0;
     float atmGain = atmHazeWay * (2.0 * atmR0 * dot(atmViewDir, atmHazeGround.xyz) + atmHazeWay);
     float atmRise = atmGain / (atmR0 + sqrt(max(0.0, atmR0 * atmR0 + atmGain)));

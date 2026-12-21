@@ -85,7 +85,9 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   `hazeMeanDensity(fromKm, toKm, scaleHeightKm)` (`atmHazeMeanExp`),
   `hazeMeanOzone(fromKm, toKm)` (`atmHazeMeanOzone`),
   `hazeAlongViewRatio(fromKm, toKm, mieExtinctionPerKm)` (`atmHazeAlongRatio`,
-  per channel, exactly 1 for a level way) and
+  per channel, exactly 1 for a level way),
+  `hazeAlongViewStartKm(groundHeightM, observerAltitudeKm)` (`atmH0`, the
+  height the mean starts at) and
   `hazeRiseM(up, distanceM, heightM, radiusM)` (the height a ray gains over
   a round ground, as the fragment computes it).
 
@@ -147,9 +149,14 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   way down to the ground, so the land takes too little haze and the haze
   turned from blue to green at about 10 km above a city. With `alongView`
   the extinction is scaled per channel by the mean of the medium between
-  the camera's height `h0` (from `atmObserverRadius`) and the height of the
-  point the way ends at, over the mean at `h0`:
-  `σ = atmHazeExtinction · mean(h0, h1) / mean(h0, h0)`. Rayleigh and Mie
+  the camera's height `h0` and the height of the
+  point the way ends at, over the medium at `h0`. `h0` is the ground's
+  height (`atmHazeGround.w`, the camera's true height) when a ground is set,
+  else the synced observer's (`atmObserverRadius`): the sky's observer is
+  rounded in steps, and a way cut at the true ground but started at the
+  rounded height ended above or below the land, its haze jumping with each
+  step. So
+  `σ = atmHazeExtinction · mean(h0, h1) / medium(h0)`. Rayleigh and Mie
   are exponential layers, so their mean is the closed form
   `H (e^(-a/H) - e^(-b/H)) / (b - a)`; the ozone tent's mean is the
   difference of its area. Within `HAZE_LEVEL_KM` (1 m) of each other the
@@ -197,7 +204,8 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   values, program key); with it, the twins against a sum of `mediumAt` for
   heights from 0 to 80 km, the level case (no division by zero, and no step
   just past the band), the ozone tent's mean, more haze looking down from
-  20 km and less looking up to it, the rise over a round ground, the switch
+  20 km and less looking up to it, the start at the ground's height when a
+  ground is set, the rise over a round ground, the switch
   (and its refusal without the option), the GLSL holding the twins'
   constants under its own program key, and its ratio taken against the
   medium at the camera (no divide by a constant zero).

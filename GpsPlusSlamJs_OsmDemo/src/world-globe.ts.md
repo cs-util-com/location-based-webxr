@@ -50,7 +50,9 @@ the globe is wanted.
   at every distance ([`world-haze.ts`](./world-haze.ts.md)). Both hazes take
   the mean air density along the line of sight (`hazeAlongView`), not the
   thin air at the camera's height, so the land under the camera stays blue,
-  not green, from about 10 km up. The globe's own
+  not green, from about 10 km up. Both start that mean at the camera's true
+  height above the ellipsoid (`altitudeM`, handed to `takeGlobeHaze`), so the
+  city's way and the globe's end at the same ground. The globe's own
   ground carries the same haze from its first visible frame on
   (`mountedAir.hazeFill`), so the city's square does not stand out while the
   relief is still loading, or when a relief tile fails.

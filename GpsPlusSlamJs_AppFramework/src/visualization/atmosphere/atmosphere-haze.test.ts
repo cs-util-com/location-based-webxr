@@ -23,6 +23,7 @@ import {
   HAZE_LEVEL_KM,
   HazeAnchorError,
   hazeAlongViewRatio,
+  hazeAlongViewStartKm,
   hazeBoundaryFade,
   hazeExtinctionPerMetre,
   hazeGroundDistance,
@@ -949,6 +950,26 @@ describe('the mean density along the view (the option)', () => {
   // by the round ground's curve too; a level ray climbs slowly away from it,
   // and a ray straight down falls by its whole length. Written as a quotient,
   // the Earth radius cancels without losing the metres.
+  // Why this test matters: the ground cut takes the camera's true height
+  // (the ground's height), while the synced observer is the sky's, rounded
+  // in steps. Started from the rounded height, a ray straight down to the
+  // ground ended hundreds of metres above it, and the land's haze jumped at
+  // every step as the camera climbed.
+  it('starts the mean at the ground height when a ground is set', () => {
+    expect(hazeAlongViewStartKm(10000, 10.25)).toBe(10);
+    expect(hazeAlongViewStartKm(0, 10.25)).toBe(10.25);
+    expect(hazeAlongViewStartKm(0, -0.1)).toBe(0);
+    // Straight down from the true height, the way ends at the ground.
+    expect(
+      hazeAlongViewStartKm(10000, 10.25) + hazeRiseM(-1, 10000, 10000, R) / 1000
+    ).toBeCloseTo(0, 9);
+    const material = new THREE.MeshStandardMaterial();
+    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
+    expect(hazeGlsl(material).fragmentShader).toContain(
+      'float atmH0 = atmHazeGround.w > 0.0 ? atmHazeGround.w / 1000.0 : max(0.0, atmObserverRadius - ATM_GROUND_RADIUS);'
+    );
+  });
+
   it('finds the height gained along a ray above a round ground', () => {
     expect(hazeRiseM(-1, 20000, 20000, R)).toBeCloseTo(-20000, 6);
     expect(hazeRiseM(1, 500, 0, R)).toBeCloseTo(500, 6);
