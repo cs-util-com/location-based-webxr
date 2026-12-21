@@ -223,9 +223,6 @@ Read-only link keys, read once at boot and never written back:
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
   before or a `zoomrun` drives it.
-- `worldlight=1|2|3` (with `world`) picks how bright city and globe are between
-  15 and 30 km: 1 (the default) as they are, 2 and 3 brighter. Under 8 km and
-  from 60 km on all three are the same.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
   camera out to the whole Earth and back, hands off; with `perf=1` the log
   dates the distances it passed. A drag stops it.

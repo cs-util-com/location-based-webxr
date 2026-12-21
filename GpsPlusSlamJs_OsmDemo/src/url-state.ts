@@ -76,8 +76,7 @@
  * `world=zoom` loads the globe once the camera is far out and `world=on`
  * after the first load (see {@link worldAtBoot}), and `zoomrun=<seconds>`
  * drives the camera out to the whole Earth and back, hands off (see
- * {@link zoomRunSecondsAtBoot}); `worldlight=<1 to 3>` picks how bright both
- * are between 15 and 30 km (see {@link worldLightAtBoot}).
+ * {@link zoomRunSecondsAtBoot}).
  * `cloudshadow=<1 to 3>` lets the city's clouds cast shadows (see
  * {@link cloudShadowAtBoot}).
  * No writer sets or clears any of these keys;
@@ -102,7 +101,7 @@ import {
   type GroundMode,
 } from "./ground-mode.js";
 import { OUTER_RING } from "./worker/outer-heights.js";
-import type { WorldLight, WorldMode } from "./world-hand-over.js";
+import type { WorldMode } from "./world-hand-over.js";
 import type { CloudShadowLook } from "./atmosphere-rig.js";
 
 /** Where the user is, and whether they got there by naming the place. */
@@ -786,16 +785,6 @@ export function groundSwitchSecondsAtBoot(search: string): number | undefined {
 export function worldAtBoot(search: string): WorldMode | undefined {
   const value = new URLSearchParams(search).get("world");
   return value === "zoom" || value === "on" ? value : undefined;
-}
-
-/**
- * `worldlight=<1 to 3>`: how bright city and globe are between 15 and 30 km
- * with `?world`: 1 (also for anything else) the usual, 2 and 3 brighter.
- * Read once by `main.ts`, never written.
- */
-export function worldLightAtBoot(search: string): WorldLight {
-  const value = new URLSearchParams(search).get("worldlight");
-  return value === "2" ? 2 : value === "3" ? 3 : 1;
 }
 
 /**
