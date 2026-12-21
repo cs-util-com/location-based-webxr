@@ -35,9 +35,10 @@ can look at. A valid `lat` and `lng` pair takes precedence over `site`.
 If exactly one coordinate has a finite numeric value, the console warns
 once and names the missing, blank or invalid coordinate.
 
-Without a usable pair or recognised site, the city opens at the camera
-target if `clat`, `clng` and `cdist` are valid. Otherwise it opens at the
-default place. Without the globe, a target more than 5,568 m from the place
+When the link names a place (`lat`, `lng` or `site`) that is not usable,
+the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
+Otherwise, and for an address with no place at all, it opens at the default
+place. Without the globe, a target more than 5,568 m from the place
 is beyond the outer ground limit. The city then opens in its default view, ignoring
 the target, distance, heading and tilt.
 

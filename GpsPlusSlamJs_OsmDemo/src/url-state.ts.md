@@ -1,6 +1,6 @@
 # `url-state.ts`
 
-**Purpose.** Writes where the user is back into the URL, so a reload returns there, a pasted link says where a finding was made, and Playwright can navigate to the same scene. The read half is `start-position.ts`; this is the write half, added by DEC-R12-5 after the eighth testing session jumped to London, reloaded, and came back to New York.
+**Purpose.** Writes where the user is back into the URL, so a reload returns there, a pasted link says where a finding was made, and Playwright can navigate to the same scene. `parsePlace` here is the place reader that `start-position.ts` and the camera readers share; the writers are the other half, so that a jump to another city survives a reload instead of returning to the default place.
 
 ## Public API
 
@@ -17,6 +17,7 @@
 - `CameraInUrl` — `{ target: LatLng; distanceM: number }`.
 - `writeCamera(url: PlaceUrl, camera: CameraInUrl): void` — with the same no-op
   guard.
+- `namesPlace(params: URLSearchParams): boolean` says whether `lat`, `lng` or `site` is present at all, usable or not. `parseStartPosition` falls back to the camera target only when it is true.
 - `parsePlace(params: URLSearchParams, warn?: (message: string) => void): LatLng | undefined` reads a finite,
   in-range coordinate pair or a recognised picker or corpus site. It returns
   `undefined` when neither is usable. If exactly one coordinate parses as a

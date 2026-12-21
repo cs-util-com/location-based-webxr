@@ -147,6 +147,11 @@ const POSITION_DECIMALS = 5;
  */
 const OWNED_KEYS = ["lat", "lng", "site"] as const;
 
+/** Whether the query names a place at all, usable or not. */
+export function namesPlace(params: URLSearchParams): boolean {
+  return OWNED_KEYS.some((key) => params.has(key));
+}
+
 /** Where the camera is looking, and from how far away. */
 export interface CameraInUrl {
   /** The point the camera is aimed at, on the ground. */
@@ -397,7 +402,7 @@ export function writeCamera(url: PlaceUrl, camera: CameraInUrl): void {
   url.replace(next);
 }
 
-/** Names the unusable half when exactly one coordinate of the pair is usable. */
+/** Names the other key when exactly one coordinate of the pair is finite. */
 function warnHalfPair(
   lat: number | undefined,
   lng: number | undefined,

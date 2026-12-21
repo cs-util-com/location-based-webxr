@@ -263,9 +263,9 @@ describe("browserPlaceUrl", () => {
  *   the failure would look like "sharing a link sometimes loses the site".
  */
 describe("the camera target in the URL", () => {
-  it("uses the camera for an absent, blank or invalid place", () => {
+  it("uses the camera for a blank or invalid place", () => {
     // Why this test matters: a usable view needs ground even without a usable place.
-    for (const place of ["", "lat=1&lng=", "lat=91&lng=2", "site=unknown"]) {
+    for (const place of ["lat=1&lng=", "lat=91&lng=2", "site=unknown"]) {
       expect(parseStartPosition(`?clat=0&clng=2&cdist=900&${place}`)).toEqual({
         lat: 0,
         lng: 2,

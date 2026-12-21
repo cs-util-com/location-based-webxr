@@ -54,6 +54,16 @@ describe("the city and camera at boot", () => {
     }
   });
 
+  it("keeps the default start for an address that names no place", () => {
+    // Why this test matters: the app writes camera keys into a bare address
+    // before any place key, so a reload of that address must not move the user
+    // to wherever the view was looking.
+    const nearDefault = "clat=40.7700&clng=-73.9700&cdist=900";
+    const globe = "world=on&clat=46.97630&clng=7.75056&cdist=3000";
+    expect(parseStartPosition(`?${nearDefault}`)).toEqual(DEFAULT_START);
+    expect(parseStartPosition(`?${globe}`)).toEqual(DEFAULT_START);
+  });
+
   it("keeps a panned globe view beyond the city limits", () => {
     // Why this test matters: panning moves the target without moving the place.
     const place = { lat: 46.98, lng: 7.78 };

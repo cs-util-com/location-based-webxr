@@ -6,7 +6,7 @@
  * was unreachable by the suite. The e2e suite only ever passes a valid pair, so
  * the whole guard could have been deleted and the gate would have stayed green.
  * A `search: string` in, `LatLng` out makes each branch testable without a
- * browser, which is the only reason the bug below was findable at all.
+ * browser, which is the only reason the Null Island bug was findable at all.
  *
  * @see start-position.ts.md
  */
@@ -14,7 +14,7 @@
 import type { LatLng } from "osm-h3";
 
 import { PICKER_PLACES } from "./picker-places.js";
-import { parseCameraTarget, parsePlace } from "./url-state.js";
+import { namesPlace, parseCameraTarget, parsePlace } from "./url-state.js";
 
 /**
  * The Central Park edge in Manhattan — the demo's opening frame (DEC-R6b-3).
@@ -39,8 +39,9 @@ export const DEFAULT_START: LatLng = PICKER_PLACES[0]?.position ?? {
 };
 
 /**
- * Parses `?lat=&lng=` or `?site=` from a query string, falling back to a
- * usable camera target and then the default.
+ * Parses `?lat=&lng=` or `?site=` from a query string. When the query names a
+ * place that is not usable, a usable camera target serves instead; otherwise
+ * the default.
  *
  * **`?lat=&lng=` wins over `?site=`** when both are given and the pair is
  * usable. The coordinate pair is the more specific instruction, and the e2e
@@ -59,9 +60,11 @@ export const DEFAULT_START: LatLng = PICKER_PLACES[0]?.position ?? {
  */
 export function parseStartPosition(search: string): LatLng {
   const params = new URLSearchParams(search);
-  return (
-    parsePlace(params, console.warn) ??
-    parseCameraTarget(search)?.target ??
-    DEFAULT_START
-  );
+  const place = parsePlace(params, console.warn);
+  if (place !== undefined) return place;
+  // ONLY A LINK THAT NAMES A PLACE falls back to its camera target. The app
+  // writes camera keys into a bare address before any place key, so a reload
+  // of that address would otherwise move the user to wherever the view was.
+  if (!namesPlace(params)) return DEFAULT_START;
+  return parseCameraTarget(search)?.target ?? DEFAULT_START;
 }
