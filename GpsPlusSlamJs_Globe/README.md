@@ -69,12 +69,14 @@ the globe loads from, so every source carries its credit.
 One source is not committed: today's clouds (`src/globe-live-clouds.ts`),
 only with the link switch `clouds=live` (OsmDemo with `world`, and the globe
 lab's hash). NOAA's hourly global infrared satellite mosaic (GMGSI) is
-fetched once per page load from nowCOAST's map service as a 2048 x 1024
-JPEG, decoded off the main thread, turned into cover by a brightness ramp
-and composed on the GPU with the fixed map, which then gives way to it for
+fetched once per page load from nowCOAST's map service as a 4096 x 2048
+JPEG (about 10 km a pixel; 2048 x 1024 with the browser's data saver on),
+decoded and cut into strips off the main thread, sent to the GPU a strip a
+frame, turned into cover by a brightness ramp and composed on the GPU with the fixed map, which then gives way to it for
 every cloud reader. The credits list "Clouds: NOAA GMGSI via nowCOAST" only
 while it is on. The clouds then hold still (no drift). Limits: beyond about
-70 degrees of latitude the fixed map stays (the picture ends at about 72);
+70 degrees of latitude, and wherever the picture is the service's white
+no-data, the fixed map stays;
 low fog and stratus are warm and show as clear; cold snow and ice can show
 as cloud; the picture is two to three hours old. A failed or slow fetch
 keeps the fixed map, with one console warning. Without the switch nothing

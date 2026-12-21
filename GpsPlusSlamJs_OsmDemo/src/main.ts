@@ -4267,6 +4267,7 @@ async function main(): Promise<void> {
           coarsePointer,
           light: worldLightAtBoot(window.location.search),
           liveClouds: liveCloudsAtBoot(window.location.search),
+          savesData: savesData(navigator),
         });
   linkDistanceM = () => world?.linkDistanceM();
   if (waitsForGlobe(linkDistanceM())) {
@@ -4357,6 +4358,7 @@ function openWorld(
     readonly coarsePointer: boolean;
     readonly light: WorldLight;
     readonly liveClouds: boolean;
+    readonly savesData: boolean;
   },
 ): WorldTrial {
   const { mode, runSeconds, standAtM, view, ...globe } = options;

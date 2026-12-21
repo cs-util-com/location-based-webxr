@@ -16,12 +16,12 @@
  *   a new fixed map (the full one after the preview) is composed again,
  *   and a lost WebGL context falls back to the fixed map until restored.
  * The GPU work is a seam (`LiveCloudBuilder`); the real one is checked
- * here on a fake renderer (the shader reads the picture's rows turned, its
- * work is freed on failure) and on the branch preview (screenshots, frame
- * times).
+ * here on a fake renderer (compiled ahead and kept, the shader's lines,
+ * its work freed on failure). Its frame cost was measured in a browser:
+ * see the sidecar.
  */
 import * as THREE from "three";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   LIVE_CLOUDS,
@@ -30,19 +30,25 @@ import {
   fetchLiveClouds,
   liveCloudCover,
   liveCloudsUrl,
+  liveComposedCover,
   livePolarWeight,
   type LiveCloudBuilder,
 } from "./globe-live-clouds.js";
 import { globeSource } from "./globe-sources.js";
 
-const picture = () =>
-  ({ width: 2048, height: 1024, close: vi.fn() }) as unknown as ImageBitmap;
+/** The address a fetch was given. */
+const urlOf = (input: RequestInfo | URL) =>
+  input instanceof Request ? input.url : input.toString();
+
+const picture = (width: number = LIVE_CLOUDS.width) =>
+  ({ width, height: width / 2, close: vi.fn() }) as unknown as ImageBitmap;
 
 describe("liveCloudsUrl", () => {
   // Why: one wrong parameter (CRS:84's lon,lat order under EPSG:4326, a
   // PNG, a smaller size) gives a turned, heavier or blurrier picture with
-  // no error at all.
-  it("asks the registry's service for the whole Earth, latitude first, as a 2048 x 1024 JPEG", () => {
+  // no error at all. The full picture is about 10 km a pixel (the service
+  // refuses 8192 wide); data saver asks for the half, about 20 km.
+  it("asks the registry's service for the whole Earth, latitude first, as a 4096 x 2048 JPEG, or 2048 x 1024 to save data", () => {
     const url = new URL(liveCloudsUrl());
     expect(`${url.origin}${url.pathname}`).toBe(
       globeSource("live-clouds").path,
@@ -56,10 +62,13 @@ describe("liveCloudsUrl", () => {
       styles: "",
       crs: "EPSG:4326",
       bbox: "-90,-180,90,180",
-      width: "2048",
-      height: "1024",
+      width: "4096",
+      height: "2048",
       format: "image/jpeg",
     });
+    const saver = new URL(liveCloudsUrl(LIVE_CLOUDS.saverWidth)).searchParams;
+    expect([saver.get("width"), saver.get("height")]).toEqual(["2048", "1024"]);
+    expect(saver.get("bbox")).toBe("-90,-180,90,180");
   });
 });
 
@@ -103,14 +112,63 @@ describe("livePolarWeight", () => {
     expect(LIVE_CLOUDS.noneLatDeg).toBeLessThan(71.46);
   });
 
-  // Why: the shader runs the GLSL twin; it must use the same numbers as
-  // the tested TypeScript.
-  it("has a GLSL twin built from the same numbers", () => {
-    const n = (v: number) => (v / 255).toFixed(6);
-    expect(LIVE_CLOUDS_GLSL).toContain(n(LIVE_CLOUDS.rampLow));
-    expect(LIVE_CLOUDS_GLSL).toContain(n(LIVE_CLOUDS.rampHigh));
-    expect(LIVE_CLOUDS_GLSL).toContain(LIVE_CLOUDS.fullLatDeg.toFixed(6));
-    expect(LIVE_CLOUDS_GLSL).toContain(LIVE_CLOUDS.noneLatDeg.toFixed(6));
+  // Why: the shader runs the GLSL twins, not the tested TypeScript; a
+  // swapped edge, a dropped "1.0 -", a swapped mix or a wrong threshold
+  // would pass a test that only looks for the numbers, so every line is
+  // pinned.
+  it("has GLSL twins, line for line, built from the same numbers", () => {
+    const n = (v: number) => v.toFixed(6);
+    const { rampLow, rampHigh, fullLatDeg, noneLatDeg, noDataGrey } =
+      LIVE_CLOUDS;
+    expect(
+      LIVE_CLOUDS_GLSL.trim()
+        .split("\n")
+        .map((line) => line.trim()),
+    ).toEqual([
+      "float liveCloudCover(float grey) {",
+      `return smoothstep(${n(rampLow / 255)}, ${n(rampHigh / 255)}, grey);`,
+      "}",
+      "float livePolarWeight(float latDeg) {",
+      `return 1.0 - smoothstep(${n(fullLatDeg)}, ${n(noneLatDeg)}, abs(latDeg));`,
+      "}",
+      "float liveComposedCover(float fixedCover, float grey, float nearMax, float latDeg) {",
+      `float weight = nearMax < ${n(noDataGrey / 255)} ? livePolarWeight(latDeg) : 0.0;`,
+      "return mix(fixedCover, liveCloudCover(grey), weight);",
+      "}",
+    ]);
+  });
+});
+
+describe("liveComposedCover", () => {
+  // Why: this is what every cloud reader sees with the live clouds: the
+  // live cover where the picture has data (not the fixed map's), the fixed
+  // map's beyond the polar blend, and the two blended between.
+  it("takes the live cover inside, the fixed map's beyond the blend, and mixes between", () => {
+    expect(liveComposedCover(0.9, 71, 71, 0)).toBe(0);
+    expect(liveComposedCover(0.1, 200, 200, 0)).toBe(1);
+    expect(liveComposedCover(0.1, 200, 200, -45)).toBe(1);
+    expect(liveComposedCover(0.3, 200, 200, 80)).toBeCloseTo(0.3, 12);
+    expect(liveComposedCover(0.3, 200, 200, -80)).toBeCloseTo(0.3, 12);
+    const mid = (LIVE_CLOUDS.fullLatDeg + LIVE_CLOUDS.noneLatDeg) / 2;
+    expect(liveComposedCover(0.2, 200, 200, mid)).toBeCloseTo(0.6, 9);
+    expect(liveComposedCover(0.2, 200, 200, -mid)).toBeCloseTo(0.6, 9);
+  });
+
+  // Why: the service paints what it has no data for pure white: a column
+  // at the antimeridian in every picture, the polar caps, and an edge that
+  // came down to 68-70 degrees in December pictures. White read as cloud
+  // would draw an overcast line down the Pacific; there the fixed map
+  // shows. The brightest real cloud top in seven hourly pictures was 239
+  // (227-230 within 60 degrees); 240-249 only next to the white, so the
+  // threshold and its one-pixel neighbourhood (`nearMax`) catch the white
+  // and its fringe and no real cloud.
+  it("shows the fixed map where the picture, or a pixel next to it, is the service's white", () => {
+    expect(LIVE_CLOUDS.noDataGrey).toBe(240);
+    expect(liveComposedCover(0.3, 255, 255, 0)).toBeCloseTo(0.3, 12);
+    expect(liveComposedCover(0.3, 71, 255, 0)).toBeCloseTo(0.3, 12);
+    expect(liveComposedCover(0.3, 240, 240, 10)).toBeCloseTo(0.3, 12);
+    expect(liveComposedCover(0.3, 239, 239, 10)).toBe(1);
+    expect(liveComposedCover(0.3, 71, 239, 10)).toBe(0);
   });
 });
 
@@ -188,6 +246,36 @@ describe("fetchLiveClouds", () => {
   });
 });
 
+describe("fetchLiveClouds, at a width", () => {
+  // Why: the saver picture is half as wide; asked for at that width it is
+  // the right size, and the full picture's size check must not refuse it
+  // (or data saver would always keep the fixed map).
+  it("asks for the width given and takes only a picture of that size", async () => {
+    const urls: string[] = [];
+    const fetchFn = (input: RequestInfo | URL) => {
+      urls.push(urlOf(input));
+      return Promise.resolve(new Response(new Blob(["jpeg"])));
+    };
+    const half = LIVE_CLOUDS.saverWidth;
+    const taken = await fetchLiveClouds({
+      width: half,
+      fetch: fetchFn,
+      decode: () => Promise.resolve(picture(half)),
+      warn: vi.fn(),
+    });
+    expect(taken?.width).toBe(half);
+    expect(urls).toEqual([liveCloudsUrl(half)]);
+    const warn = vi.fn();
+    const refused = await fetchLiveClouds({
+      fetch: fetchFn,
+      decode: () => Promise.resolve(picture(half)),
+      warn,
+    });
+    expect(refused).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("fetchLiveClouds, the guards", () => {
   // Why: browsers that ignore the createImageBitmap options would hand
   // back the picture unturned; with no orientation asked for, every
@@ -260,6 +348,40 @@ describe("fetchLiveClouds, the guards", () => {
     expect(wrong.close).toHaveBeenCalledTimes(1);
   });
 
+  // Why: an answer declared too large is not downloaded (the request is
+  // aborted, not just ignored), and no fetch leaves its timeout timer
+  // behind to fire into a finished page.
+  it("aborts an over-budget download and leaves no timer behind", async () => {
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | null | undefined;
+      const over = await fetchLiveClouds({
+        fetch: (_input, init) => {
+          signal = init?.signal;
+          return Promise.resolve(
+            new Response(new Blob(["x"]), {
+              headers: { "content-length": String(LIVE_CLOUDS.maxBytes + 1) },
+            }),
+          );
+        },
+        decode: () => Promise.resolve(picture()),
+        warn: vi.fn(),
+      });
+      expect(over).toBeNull();
+      expect(signal?.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      const ok = await fetchLiveClouds({
+        fetch: () => Promise.resolve(new Response(new Blob(["x"]))),
+        decode: () => Promise.resolve(picture()),
+        warn: vi.fn(),
+      });
+      expect(ok).not.toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Why: OsmDemo makes the globe again after an AR session; the page asks
   // the service once and decodes the kept file for the new globe (the old
   // globe closed its picture).
@@ -290,24 +412,83 @@ describe("fetchLiveClouds, the guards", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  // Why: with data saver on the page asks for the half-size picture (about
+  // a third of the bytes), and keeps it apart from the full one.
+  it("asks for the half-size picture with data saver on", async () => {
+    vi.resetModules();
+    const fetchFn = vi.fn((input: RequestInfo | URL) => {
+      void input;
+      return Promise.resolve(new Response(new Blob(["jpeg"])));
+    });
+    const create = vi.fn(() =>
+      Promise.resolve(picture(LIVE_CLOUDS.saverWidth)),
+    );
+    vi.stubGlobal("fetch", fetchFn);
+    vi.stubGlobal("createImageBitmap", create);
+    try {
+      const fresh = await import("./globe-live-clouds.js");
+      const live = fresh.createLiveClouds({
+        builder: recordingBuilder(),
+        saveData: true,
+      });
+      await vi.waitFor(() => {
+        expect(live.state().status).toBe("decoded");
+      });
+      live.dispose();
+      expect(fetchFn.mock.calls.map(([u]) => urlOf(u))).toEqual([
+        liveCloudsUrl(LIVE_CLOUDS.saverWidth),
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
-/** A builder that records its calls and returns plain textures. */
-function recordingBuilder(): LiveCloudBuilder & {
+/**
+ * A builder that records its calls and returns plain textures; its compile
+ * ends when the test says (`compiled`), or at once.
+ */
+function recordingBuilder({
+  deferCompile = false,
+  strips = 1,
+} = {}): LiveCloudBuilder & {
   log: string[];
   composed: THREE.Texture[];
+  /** The strip textures each compose was given. */
+  composedFrom: THREE.Texture[][];
+  compiled(failure: string | null): void;
 } {
   const log: string[] = [];
   const composed: THREE.Texture[] = [];
+  const composedFrom: THREE.Texture[][] = [];
+  let finish: (failure: string | null) => void = () => {};
   return {
     log,
     composed,
+    composedFrom,
+    compiled: (failure) => finish(failure),
+    slice(p) {
+      if (strips === 1) return Promise.resolve([p]);
+      p.close();
+      return Promise.resolve(
+        Array.from({ length: strips }, () => picture(p.width)),
+      );
+    },
     upload() {
       log.push("upload");
       return new THREE.Texture();
     },
-    compose(_renderer, fixed) {
+    prepare() {
+      log.push("prepare");
+      if (!deferCompile) return Promise.resolve(null);
+      return new Promise<string | null>((resolve) => {
+        finish = resolve;
+      });
+    },
+    compose(_renderer, fixed, live) {
       log.push(`compose ${fixed.name}`);
+      composedFrom.push([...live]);
       const texture = new THREE.Texture();
       composed.push(texture);
       return {
@@ -316,6 +497,9 @@ function recordingBuilder(): LiveCloudBuilder & {
           log.push("dispose composed");
         },
       };
+    },
+    dispose() {
+      log.push("dispose builder");
     },
   };
 }
@@ -339,11 +523,14 @@ const named = (name: string) => {
 };
 
 describe("createLiveClouds", () => {
-  // Why: the swap must cost no long frame: the upload and the compose run
-  // on different frames, never before the fixed map is in (the poles come
-  // from it), and every reader gets the composed map from the same call.
-  it("fetches once, uploads on one frame, composes on the next, and swaps", async () => {
-    const builder = recordingBuilder();
+  // Why: the swap must cost no long frame: the picture goes up and the
+  // compose program compiles (off the frame where the browser compiles in
+  // parallel) on one frame, the compose runs only once the program linked,
+  // never before the fixed map is in (the poles come from it), and every
+  // reader gets the composed map from the same call. The program is kept:
+  // the full map after the preview is composed with no second compile.
+  it("uploads and compiles on one frame, composes once compiled, and swaps", async () => {
+    const builder = recordingBuilder({ deferCompile: true });
     const fetched = deferredPicture();
     const live = createLiveClouds({
       fetchPicture: fetched.fetchPicture,
@@ -356,26 +543,32 @@ describe("createLiveClouds", () => {
     expect(live.texture(fixed)).toBe(fixed);
     expect(live.state().status).toBe("fetching");
     fetched.resolve(picture());
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     // The fixed map is not in yet: nothing is uploaded.
     live.update(r, fixed, false);
     expect(builder.log).toEqual([]);
     live.update(r, fixed, true);
-    expect(builder.log).toEqual(["upload"]);
-    expect(live.texture(fixed)).toBe(fixed);
+    expect(builder.log).toEqual(["upload", "prepare"]);
+    // Still compiling: no compose, the fixed map shows.
     live.update(r, fixed, true);
-    expect(builder.log).toEqual(["upload", "compose preview"]);
+    expect(builder.log).toEqual(["upload", "prepare"]);
+    expect(live.state().status).toBe("uploaded");
+    expect(live.texture(fixed)).toBe(fixed);
+    builder.compiled(null);
+    await settle();
+    live.update(r, fixed, true);
+    expect(builder.log).toEqual(["upload", "prepare", "compose preview"]);
     expect(live.texture(fixed)).toBe(builder.composed[0]);
     expect(live.state()).toMatchObject({ status: "in", swapAtMs: 1234 });
     // Nothing more while the fixed map stays the same.
     live.update(r, fixed, true);
-    expect(builder.log).toHaveLength(2);
+    expect(builder.log).toHaveLength(3);
     // The full map replaces the preview: composed again, the old freed.
     const full = named("full");
     live.update(r, full, true);
     expect(builder.log).toEqual([
       "upload",
+      "prepare",
       "compose preview",
       "dispose composed",
       "compose full",
@@ -383,6 +576,37 @@ describe("createLiveClouds", () => {
     expect(live.texture(full)).toBe(builder.composed[1]);
     expect(fetched.fetchPicture).toHaveBeenCalledTimes(1);
     live.dispose();
+    expect(builder.log.at(-1)).toBe("dispose builder");
+  });
+
+  // Why: a compose program that did not link would compose a black map
+  // (no clouds, no error); it must end in the fixed map with one warning
+  // that says why, and never compose.
+  it("keeps the fixed map, with one warning, when the compose program does not link", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const builder = recordingBuilder({ deferCompile: true });
+      const live = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+        builder,
+      });
+      await settle();
+      const fixed = named("preview");
+      live.update(renderer(), fixed, true);
+      builder.compiled("the compose shader did not link: bad");
+      await settle();
+      for (let i = 0; i < 3; i++) live.update(renderer(), fixed, true);
+      expect(live.texture(fixed)).toBe(fixed);
+      expect(live.state()).toMatchObject({
+        status: "failed",
+        error: "the compose shader did not link: bad",
+      });
+      expect(builder.log).toEqual(["upload", "prepare"]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      live.dispose();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   // Why: a failed fetch keeps the fixed map for the whole session, and
@@ -418,10 +642,11 @@ describe("createLiveClouds", () => {
       fetchPicture: () => Promise.resolve(picture()),
       builder,
     });
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     const fixed = named("preview");
-    for (let i = 0; i < 4; i++) live.update(renderer(), fixed, true);
+    live.update(renderer(), fixed, true);
+    await settle();
+    for (let i = 0; i < 3; i++) live.update(renderer(), fixed, true);
     expect(live.texture(fixed)).toBe(fixed);
     expect(live.state()).toMatchObject({
       status: "failed",
@@ -432,20 +657,23 @@ describe("createLiveClouds", () => {
     live.dispose();
   });
 
-  // Why: a lost WebGL context loses the composed map: the fixed map shows
-  // until the context is back, then the kept picture is composed again
-  // (no second fetch).
-  it("shows the fixed map while the context is lost and composes again after", async () => {
-    const builder = recordingBuilder();
+  // Why: a lost WebGL context loses the composed map and the compiled
+  // program: the fixed map shows until the context is back, then the kept
+  // picture goes up, the program compiles again and the map is composed
+  // again (no second fetch). A compile that ends after the loss is not
+  // trusted.
+  it("shows the fixed map while the context is lost and compiles and composes again after", async () => {
+    const builder = recordingBuilder({ deferCompile: true });
     const kept = picture();
     const fetchPicture = vi.fn(() => Promise.resolve(kept));
     const live = createLiveClouds({ fetchPicture, builder });
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     const canvas = new EventTarget();
     const r = renderer(canvas);
     const fixed = named("preview");
     live.update(r, fixed, true);
+    builder.compiled(null);
+    await settle();
     live.update(r, fixed, true);
     expect(live.state().status).toBe("in");
     canvas.dispatchEvent(new Event("webglcontextlost"));
@@ -454,17 +682,61 @@ describe("createLiveClouds", () => {
     live.update(r, fixed, true);
     expect(builder.log).toEqual([
       "upload",
+      "prepare",
       "compose preview",
       "dispose composed",
     ]);
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     live.update(r, fixed, true);
+    expect(builder.log.slice(4)).toEqual(["upload", "prepare"]);
+    // A compile from before a second loss is not trusted.
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    builder.compiled(null);
+    await settle();
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    live.update(r, fixed, true);
+    live.update(r, fixed, true);
+    expect(builder.log.slice(6)).toEqual(["upload", "prepare"]);
+    builder.compiled(null);
+    await settle();
     live.update(r, fixed, true);
     expect(live.state().status).toBe("in");
     expect(live.texture(fixed)).toBe(builder.composed[1]);
     expect(fetchPicture).toHaveBeenCalledTimes(1);
     live.dispose();
     expect(kept.close).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the full picture in one upload is a frame of 70 to 140 ms; cut in
+  // strips, one goes up per frame (a few ms each), and the compose waits
+  // for the last, so no half-uploaded map is ever shown.
+  it("uploads one strip a frame and composes once all are up", async () => {
+    const builder = recordingBuilder({ strips: 3 });
+    const live = createLiveClouds({
+      fetchPicture: () => Promise.resolve(picture()),
+      builder,
+    });
+    await settle();
+    const r = renderer();
+    const fixed = named("preview");
+    const statuses: string[] = [];
+    for (let frame = 0; frame < 4; frame++) {
+      live.update(r, fixed, true);
+      statuses.push(live.state().status);
+      await settle();
+    }
+    expect(builder.log).toEqual([
+      "upload",
+      "prepare",
+      "upload",
+      "upload",
+      "compose preview",
+    ]);
+    expect(statuses).toEqual(["uploading", "uploading", "uploaded", "in"]);
+    const strips = builder.composedFrom[0] ?? [];
+    expect(strips).toHaveLength(3);
+    expect(new Set(strips).size).toBe(3);
+    live.dispose();
   });
 
   // Why: a source that rejects (not the default one, which resolves null)
@@ -501,61 +773,327 @@ describe("createLiveClouds", () => {
 });
 
 /**
- * A renderer with what the real builder touches; `render` keeps the scene
- * and `runnable` says how the compose program linked.
+ * A renderer with what the real builder touches. Its render target is
+ * state (`getRenderTarget` gives what was set); `compileAsync` notes the
+ * target and whether shader errors were checked, and a program's
+ * diagnostics exist only when they were (as in three); `runnable` says how
+ * the program linked.
  */
-function gpuRenderer(runnable: boolean | undefined) {
+function gpuRenderer({
+  runnable = true,
+  maxTextureSize = 16384,
+  canvas,
+}: {
+  runnable?: boolean;
+  maxTextureSize?: number;
+  canvas?: EventTarget;
+} = {}) {
   const scenes: THREE.Scene[] = [];
-  const r = {
-    capabilities: { maxTextureSize: 16384 },
-    xr: { enabled: true },
-    getRenderTarget: () => null,
-    setRenderTarget: vi.fn(),
-    initTexture: vi.fn(),
-    render: vi.fn((scene: THREE.Scene) => scenes.push(scene)),
-    properties: {
-      get: () =>
-        runnable === undefined
-          ? {}
-          : { currentProgram: { diagnostics: { runnable } } },
+  const compiles: { target: unknown; checked: boolean; scene: THREE.Scene }[] =
+    [];
+  const rendersTo: (THREE.WebGLRenderTarget | null)[] = [];
+  const bands: {
+    y: number;
+    h: number;
+    scissor: boolean;
+    mips: boolean;
+    band: number[];
+    live: unknown;
+  }[] = [];
+  let target: THREE.WebGLRenderTarget | null = null;
+  const program = {
+    name: "compose",
+    get diagnostics() {
+      return compiles.at(-1)?.checked
+        ? { runnable, programLog: "link error" }
+        : undefined;
     },
+    getUniforms: () => ({}),
   };
-  return { renderer: r as unknown as THREE.WebGLRenderer, raw: r, scenes };
+  const r = {
+    domElement: canvas,
+    capabilities: { maxTextureSize },
+    xr: { enabled: true },
+    debug: {
+      checkShaderErrors: false,
+      onShaderError: null as unknown,
+    },
+    getRenderTarget: () => target,
+    setRenderTarget: vi.fn((t: THREE.WebGLRenderTarget | null) => {
+      target = t;
+    }),
+    initTexture: vi.fn(),
+    compileAsync: vi.fn((scene: THREE.Scene) => {
+      compiles.push({ target, checked: r.debug.checkShaderErrors, scene });
+      return Promise.resolve(scene);
+    }),
+    render: vi.fn((scene: THREE.Scene) => {
+      scenes.push(scene);
+      rendersTo.push(target);
+      const uniforms = materialOf(scene).uniforms as {
+        uBand: { value: THREE.Vector2 };
+        tLive: { value: unknown };
+      };
+      bands.push({
+        y: target?.viewport.y ?? -1,
+        h: target?.viewport.w ?? -1,
+        scissor: target?.scissorTest ?? false,
+        mips: target?.texture.generateMipmaps ?? false,
+        band: uniforms.uBand.value.toArray(),
+        live: uniforms.tLive.value,
+      });
+    }),
+    properties: { get: () => ({ currentProgram: program }) },
+  };
+  return {
+    renderer: r as unknown as THREE.WebGLRenderer,
+    raw: r,
+    scenes,
+    compiles,
+    rendersTo,
+    bands,
+  };
+}
+
+/** Frames, a settle after each, until the live map is in (or gives up). */
+async function toIn(
+  live: ReturnType<typeof createLiveClouds>,
+  r: THREE.WebGLRenderer,
+  fixed: THREE.Texture,
+) {
+  for (let i = 0; i < LIVE_CLOUDS.strips + 2; i++) {
+    live.update(r, fixed, true);
+    await settle();
+    if (live.state().status === "in") return;
+  }
 }
 
 const settle = async () => {
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let i = 0; i < 12; i++) await Promise.resolve();
 };
 
+const materialOf = (scene: THREE.Scene | undefined) =>
+  (scene?.children[0] as THREE.Mesh).material as THREE.ShaderMaterial;
+
 describe("the GPU builder", () => {
-  // Why: the picture's rows run from the north and WebGL does not flip an
-  // ImageBitmap; the cloud map's rows run from the south, so the compose
-  // pass reads the picture turned (else Europe gets the Southern Ocean's
-  // clouds). The renderer's state is put back after the pass.
-  it("composes with the picture's rows turned and puts the renderer back", async () => {
+  /** The crops asked of `createImageBitmap`: x, y, width, height. */
+  let crops: number[][] = [];
+  /** The options of each crop. */
+  let cropOptions: unknown[] = [];
+  beforeEach(() => {
+    crops = [];
+    cropOptions = [];
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(
+        (
+          _source: unknown,
+          x: number,
+          y: number,
+          width: number,
+          height: number,
+          options: unknown,
+        ) => {
+          crops.push([x, y, width, height]);
+          cropOptions.push(options);
+          return Promise.resolve({ width, height, close: vi.fn() });
+        },
+      ),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Why: the strips are cut off the main thread from the decoded picture,
+  // whole rows each, with the grey levels kept, and the picture is freed
+  // once cut (it would hold 32 MB for nothing).
+  it("cuts the picture into strips of whole rows and frees it", async () => {
+    const whole = picture();
+    const live = createLiveClouds({
+      fetchPicture: () => Promise.resolve(whole),
+    });
+    await settle();
+    const k = LIVE_CLOUDS.strips;
+    const rows = LIVE_CLOUDS.height / k;
+    expect(crops).toEqual(
+      Array.from({ length: k }, (_, i) => [0, i * rows, 4096, rows]),
+    );
+    expect(cropOptions).toEqual(
+      crops.map(() => ({
+        premultiplyAlpha: "none",
+        colorSpaceConversion: "none",
+      })),
+    );
+    expect(whole.close).toHaveBeenCalledTimes(1);
+    expect(live.state().status).toBe("decoded");
+    live.dispose();
+  });
+
+  // Why: a strip that cannot be cut leaves no half picture: the strips
+  // already cut and the picture are freed, and the fixed map stays.
+  it("frees the strips and the picture when a cut fails", async () => {
+    const made: { close: ReturnType<typeof vi.fn> }[] = [];
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn((_s: unknown, _x: number, y: number, width: number, h: number) => {
+        if (y === h) return Promise.reject(new Error("cut failed"));
+        const strip = { width, height: h, close: vi.fn() };
+        made.push(strip);
+        return Promise.resolve(strip);
+      }),
+    );
+    const whole = picture();
+    const live = createLiveClouds({
+      fetchPicture: () => Promise.resolve(whole),
+    });
+    await settle();
+    expect(live.state()).toMatchObject({
+      status: "failed",
+      error: "cut failed",
+    });
+    expect(made).toHaveLength(LIVE_CLOUDS.strips - 1);
+    expect(made.every((m) => m.close.mock.calls.length === 1)).toBe(true);
+    expect(whole.close).toHaveBeenCalledTimes(1);
+    live.dispose();
+  });
+
+  // Why: each strip fills its own band of the composed map: the picture's
+  // first strip (the north) the top band, and the last band's render makes
+  // the mipmaps for the whole map once (not once per band). The latitude
+  // and the fixed map's place come from the band's place in the whole map.
+  it("composes one band per strip, north at the top, with the mipmaps made once", async () => {
     const live = createLiveClouds({
       fetchPicture: () => Promise.resolve(picture()),
     });
     await settle();
-    const { renderer: r, raw, scenes } = gpuRenderer(true);
+    const gpu = gpuRenderer();
     const fixed = named("preview");
-    live.update(r, fixed, true);
-    live.update(r, fixed, true);
+    for (let i = 0; i < LIVE_CLOUDS.strips + 1; i++) {
+      live.update(gpu.renderer, fixed, true);
+      await settle();
+    }
     expect(live.state().status).toBe("in");
-    const mesh = scenes[0]?.children[0] as THREE.Mesh;
-    const material = mesh.material as THREE.ShaderMaterial;
-    expect(material.fragmentShader).toContain(
-      "texture2D(tLive, vec2(vUv.x, 1.0 - vUv.y))",
+    const k = LIVE_CLOUDS.strips;
+    const height = LIVE_CLOUDS.composeWidth / 2;
+    expect(gpu.bands.map((b) => [b.y, b.h])).toEqual(
+      Array.from({ length: k }, (_, i) => [
+        height - ((i + 1) * height) / k,
+        height / k,
+      ]),
     );
-    expect(raw.setRenderTarget).toHaveBeenLastCalledWith(null);
-    expect(raw.xr.enabled).toBe(true);
+    expect(gpu.bands.map((b) => b.band)).toEqual(
+      Array.from({ length: k }, (_, i) => [1 - (i + 1) / k, 1 / k]),
+    );
+    expect(gpu.bands.map((b) => b.mips)).toEqual(
+      Array.from({ length: k }, (_, i) => i === k - 1),
+    );
+    expect(gpu.bands.every((b) => b.scissor)).toBe(true);
+    expect(new Set(gpu.bands.map((b) => b.live)).size).toBe(k);
     live.dispose();
   });
 
-  // Why: three.js only logs a program that failed to link; the pass must
-  // count as failed (the fixed map stays) and free what it made, and so
-  // must an upload or a compose that throws.
+  // Why: the picture's rows run from the north and WebGL does not flip an
+  // ImageBitmap; the cloud map's rows run from the south, so the compose
+  // pass reads the picture turned (else Europe gets the Southern Ocean's
+  // clouds), and the latitude of a row is its height from the south. The
+  // compose program is compiled ahead, with a render target set (its key
+  // depends on one) and with shader errors checked, and is kept: the
+  // recompose of the full map compiles nothing. The renderer's state is
+  // put back after each step.
+  it("compiles ahead, composes with the picture's rows turned, keeps the program and puts the renderer back", async () => {
+    const live = createLiveClouds({
+      fetchPicture: () => Promise.resolve(picture()),
+    });
+    await settle();
+    const gpu = gpuRenderer();
+    const fixed = named("preview");
+    live.update(gpu.renderer, fixed, true);
+    expect(gpu.compiles).toHaveLength(1);
+    expect(gpu.compiles[0]?.target).toBeInstanceOf(THREE.WebGLRenderTarget);
+    expect(gpu.compiles[0]?.checked).toBe(true);
+    expect(gpu.raw.render).not.toHaveBeenCalled();
+    await settle();
+    expect(gpu.raw.debug.checkShaderErrors).toBe(false);
+    await toIn(live, gpu.renderer, fixed);
+    expect(live.state().status).toBe("in");
+    const material = materialOf(gpu.scenes[0]);
+    expect(materialOf(gpu.compiles[0]?.scene)).toBe(material);
+    for (const line of [
+      "float v = uBand.x + vUv.y * uBand.y;",
+      "vec2 uv = vec2(vUv.x, 1.0 - vUv.y);",
+      "float grey = texture2D(tLive, uv).r;",
+      "float latDeg = (v - 0.5) * 180.0;",
+      "gl_FragColor = vec4(liveComposedCover(texture2D(tFixed, vec2(vUv.x, v)).r, grey, nearMax, latDeg), 0.0, 0.0, 1.0);",
+    ]) {
+      expect(material.fragmentShader).toContain(line);
+    }
+    expect(gpu.raw.getRenderTarget()).toBeNull();
+    expect(gpu.raw.xr.enabled).toBe(true);
+    const k = LIVE_CLOUDS.strips;
+    expect(gpu.raw.render).toHaveBeenCalledTimes(k);
+    live.update(gpu.renderer, named("full"), true);
+    expect(gpu.raw.render).toHaveBeenCalledTimes(2 * k);
+    expect(materialOf(gpu.scenes[k])).toBe(material);
+    expect(gpu.compiles).toHaveLength(1);
+    live.dispose();
+  });
+
+  // Why: the no-data test reads the picture's four neighbours one texel
+  // away, in the strip it samples; a texel of the wrong size reads two
+  // pixels away (the fringe beside the white then shows as cloud) or half
+  // a pixel (the white's fringe is missed).
+  it("steps one texel of the picture it was given, full or half size", async () => {
+    const texels: number[][] = [];
+    for (const width of [LIVE_CLOUDS.width, LIVE_CLOUDS.saverWidth]) {
+      const live = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture(width)),
+      });
+      await settle();
+      const gpu = gpuRenderer();
+      await toIn(live, gpu.renderer, named("preview"));
+      const uniforms = materialOf(gpu.scenes[0]).uniforms as {
+        uTexel: { value: THREE.Vector2 };
+      };
+      texels.push(uniforms.uTexel.value.toArray());
+      live.dispose();
+    }
+    const rows = (width: number) => width / 2 / LIVE_CLOUDS.strips;
+    expect(texels).toEqual([
+      [1 / 4096, 1 / rows(4096)],
+      [1 / 2048, 1 / rows(2048)],
+    ]);
+  });
+
+  // Why: the composed map's size sets the swap frame's cost (filling it
+  // and its mip chain); a smaller one is asked for on a weaker device, and
+  // no device is asked for more than its largest texture.
+  it("composes at the width asked for, capped by the device", async () => {
+    const widths: number[] = [];
+    for (const [composeWidth, maxTextureSize] of [
+      [undefined, 16384],
+      [2048, 16384],
+      [undefined, 2048],
+    ] as const) {
+      const live = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+        ...(composeWidth === undefined ? {} : { composeWidth }),
+      });
+      await settle();
+      const gpu = gpuRenderer({ maxTextureSize });
+      await toIn(live, gpu.renderer, named("preview"));
+      const target = gpu.rendersTo[0];
+      widths.push(target?.width ?? 0);
+      expect(target?.height).toBe((target?.width ?? 0) / 2);
+      live.dispose();
+    }
+    expect(widths).toEqual([LIVE_CLOUDS.composeWidth, 2048, 2048]);
+  });
+
+  // Why: three only logs a program that failed to link, and only while
+  // shader errors are checked (off in a production renderer); the compile
+  // turns the check on, so the failure is seen, nothing is composed and the
+  // fixed map stays. An upload or a compose that throws frees what it made.
   it("frees its work and keeps the fixed map when a step fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const targetDispose = vi.spyOn(
@@ -570,30 +1108,38 @@ describe("the GPU builder", () => {
         fetchPicture: () => Promise.resolve(picture()),
       });
       await settle();
-      const a = gpuRenderer(false);
+      const a = gpuRenderer({ runnable: false });
       unlinked.update(a.renderer, fixed, true);
+      await settle();
       unlinked.update(a.renderer, fixed, true);
-      expect(unlinked.state()).toMatchObject({
-        status: "failed",
-        error: "the compose program did not link",
-      });
+      expect(unlinked.state().status).toBe("failed");
+      expect(unlinked.state().error).toContain("did not link");
       expect(unlinked.texture(fixed)).toBe(fixed);
-      expect(targetDispose).toHaveBeenCalledTimes(1);
+      expect(a.raw.render).not.toHaveBeenCalled();
+      expect(textureDispose).toHaveBeenCalledTimes(1);
       unlinked.dispose();
       // A compose that throws.
-      targetDispose.mockClear();
       const thrown = createLiveClouds({
         fetchPicture: () => Promise.resolve(picture()),
       });
       await settle();
-      const b = gpuRenderer(undefined);
+      const b = gpuRenderer();
       b.raw.render.mockImplementation(() => {
         throw new Error("no framebuffer");
       });
+      for (let i = 0; i < LIVE_CLOUDS.strips; i++) {
+        thrown.update(b.renderer, fixed, true);
+        await settle();
+      }
+      expect(b.raw.render).not.toHaveBeenCalled();
+      targetDispose.mockClear();
       thrown.update(b.renderer, fixed, true);
-      thrown.update(b.renderer, fixed, true);
-      expect(thrown.state().status).toBe("failed");
+      expect(thrown.state()).toMatchObject({
+        status: "failed",
+        error: "no framebuffer",
+      });
       expect(targetDispose).toHaveBeenCalledTimes(1);
+      expect(b.raw.getRenderTarget()).toBeNull();
       thrown.dispose();
       // An upload that throws.
       textureDispose.mockClear();
@@ -601,7 +1147,7 @@ describe("the GPU builder", () => {
         fetchPicture: () => Promise.resolve(picture()),
       });
       await settle();
-      const c = gpuRenderer(undefined);
+      const c = gpuRenderer();
       c.raw.initTexture.mockImplementation(() => {
         throw new Error("out of memory");
       });
@@ -611,6 +1157,7 @@ describe("the GPU builder", () => {
         error: "out of memory",
       });
       expect(textureDispose).toHaveBeenCalledTimes(1);
+      expect(c.compiles).toHaveLength(0);
       upload.dispose();
       expect(warn).toHaveBeenCalledTimes(3);
     } finally {

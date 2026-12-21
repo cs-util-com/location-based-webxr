@@ -236,8 +236,11 @@ describe("createGlobeSurface", () => {
   it("swaps the composed live map into the one uniform every reader samples", async () => {
     const composedTexture = new THREE.Texture();
     const builder = {
+      slice: (p: ImageBitmap) => Promise.resolve([p]),
       upload: () => new THREE.Texture(),
+      prepare: () => Promise.resolve(null),
       compose: () => ({ texture: composedTexture, dispose: () => {} }),
+      dispose: () => {},
     };
     const loader = stubLoader();
     const globe = createGlobeSurface(
@@ -251,13 +254,13 @@ describe("createGlobeSurface", () => {
         },
       },
     );
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 4; i++) await Promise.resolve();
     const renderer = {} as THREE.WebGLRenderer;
     // The clouds' preview is in.
     loader.finish[loader.loaded.findIndex((s) => s.id === "clouds")]!();
     globe.updateClouds(renderer);
     expect(globe.surfaceUniforms.uClouds.value).toBe(globe.cloudMap.texture);
+    for (let i = 0; i < 4; i++) await Promise.resolve();
     globe.updateClouds(renderer);
     expect(globe.surfaceUniforms.uClouds.value).toBe(composedTexture);
     globe.dispose();
