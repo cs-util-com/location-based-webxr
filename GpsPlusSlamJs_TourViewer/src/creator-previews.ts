@@ -90,16 +90,18 @@ interface NotShown {
   readonly why: string;
 }
 
-/** The object list's note for the items missing from the AR scene now:
- *  each named, with its cause. */
+/** The object list's note for the items missing from the AR scene now
+ *  (newest last): the newest named with its cause, the rest counted - the
+ *  note stands in the AR view, where a list of names would be the
+ *  station's items in the HUD. */
 export function notShownNote(missing: readonly NotShown[]): string {
-  const named = (m: NotShown) => `"${objectTitle(m.object)}"`;
-  const [only] = missing;
-  if (missing.length === 1 && only !== undefined) {
-    return `${named(only)} is not shown in AR: ${only.why}.`;
-  }
-  const list = missing.map((m) => `${named(m)} (${m.why})`).join(", ");
-  return `${missing.length} items are not shown in AR: ${list}.`;
+  const newest = missing.at(-1);
+  if (newest === undefined) return "";
+  const named = `"${objectTitle(newest.object)}"`;
+  const rest = missing.length - 1;
+  if (rest === 0) return `${named} is not shown in AR: ${newest.why}.`;
+  const more = rest === 1 ? "1 more item" : `${rest} more items`;
+  return `${named} and ${more} are not shown in AR: ${newest.why}.`;
 }
 
 export interface CreatorPreviews {
@@ -288,16 +290,15 @@ export function wireCreatorPreviews(deps: {
    */
   const previewKeys = new Map<string, string>();
   /**
-   * The items whose preview failed, by id, with the key of the render
-   * that failed: what `notShown` reports. Forgotten when the item shows,
-   * when it is gone, and with the previews. A render of the same key that
-   * fails again (a throw a later sync retries) is not reported again.
+   * The items whose preview failed, by id, newest last: what
+   * `notShown` reports. Forgotten when the item shows, when it is gone,
+   * and with the previews. The same item failing again for the same cause
+   * (a throw each sync retries, or a settle that moves it) is not
+   * reported again.
    */
-  const missing = new Map<string, NotShown & { readonly key: string }>();
+  const missing = new Map<string, NotShown>();
   function reportMissing(): void {
-    deps.notShown?.(
-      [...missing.values()].map(({ object, why }) => ({ object, why })),
-    );
+    deps.notShown?.([...missing.values()]);
   }
   /**
    * The bytes of photos a Finish took out of the document's entries: the hosted
@@ -457,13 +458,11 @@ export function wireCreatorPreviews(deps: {
     const session = ctx.session;
     const env = envFor(entry.object, blob);
     const parts: WorldPart[] = [];
-    /** Whether THIS render failed: a retry renders the same key as the
-     *  render that threw before it, so the key alone cannot tell a retry
-     *  that shows from a part of this render that failed. */
+    /** Whether THIS render failed: the list cannot tell a retry that
+     *  shows from a part of this render that failed. */
     let failedHere = false;
     /** This render's item is missing: listed while the visit still wants
-     *  the render, and reported unless a render of the same key that
-     *  failed before already was (a throw each sync retries). */
+     *  the render, and reported unless it was already, for that cause. */
     const sayNotShown = (why: string): void => {
       if (
         generation !== ctx.arSessionGeneration ||
@@ -472,9 +471,17 @@ export function wireCreatorPreviews(deps: {
         return;
       }
       failedHere = true;
-      const said = missing.get(id)?.key === key;
-      missing.set(id, { object: entry.object, why, key });
-      if (!said) reportMissing();
+      // Said already: the same item, for the same cause. Not the render
+      // key, which holds the item's place: a settle, move or undo of a
+      // broken item renders it under a new key.
+      if (missing.get(id)?.why === why) {
+        missing.set(id, { object: entry.object, why });
+        return;
+      }
+      // Newest last: the note names the newest failure.
+      missing.delete(id);
+      missing.set(id, { object: entry.object, why });
+      reportMissing();
     };
     const drawing: Omit<TourObjectRendererDeps, "scene" | "poseOf"> = {
       zero,
@@ -543,12 +550,15 @@ export function wireCreatorPreviews(deps: {
         }
         ctx.placedPreviews.get(id)?.dispose();
         ctx.placedPreviews.set(id, rendered);
-        // A photo whose texture failed is left out of the render.
-        if (rendered.skipped.includes(id)) {
-          sayNotShown("its picture did not load");
-        } else if (!failedHere) {
-          // Shown now, a retry too (a part that fails later is said then).
-          missing.delete(id);
+        // A photo whose texture failed is left out of the render; a part
+        // the renderer took away is in `skipped` too, and said already.
+        if (!failedHere) {
+          if (rendered.skipped.includes(id)) {
+            sayNotShown("its picture did not load");
+          } else {
+            // Shown now, a retry too (a part that fails later is said then).
+            missing.delete(id);
+          }
         }
         forgetParts(id);
         const framed = parts.filter((part) => part.update !== undefined);

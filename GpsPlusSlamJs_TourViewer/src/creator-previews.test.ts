@@ -717,6 +717,39 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     expect(h.notShown).toEqual([[["pin", "it could not be drawn"]]]);
   });
 
+  // Why this test matters: the render key holds the item's place, so a
+  // settle, a move or an undo of a broken item renders it again under a
+  // new key; said again then, the whole list would overwrite the note of
+  // that settle or undo. Said is judged by the item and its cause.
+  it("says a broken item once, though its place changes between syncs", async () => {
+    const objects: AuthoringObject[] = [hosted(pin)];
+    const h = harness(objects, {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    await h.settled();
+    objects[0] = hosted({ ...pin, geo: { ...pin.geo, lat: 47.5001 } });
+    h.previews.sync();
+    await h.settled();
+    expect(h.notShown).toHaveLength(1);
+  });
+
+  // The visit's generation guard: a throwing drawing that settles after
+  // the visit ended says nothing.
+  it("says nothing for a drawing that threw after the visit ended", async () => {
+    const h = harness([hosted(pin)], {
+      drawings: door(() => {
+        throw new Error("no canvas");
+      }),
+    });
+    h.previews.sync();
+    h.ctx.arSessionGeneration += 1;
+    await h.settled();
+    expect(h.notShown).toEqual([]);
+  });
+
   // Why this test matters: a drawing that threw once and draws on the
   // next sync's retry shows; still listed, it would be named as missing
   // with the next failure of any other item.
@@ -761,17 +794,31 @@ describe("creator-previews: an item that cannot be shown is said", () => {
     ]);
   });
 
-  it("words the note for one item and for several", () => {
+  // Why: the note stands in the AR view; an unbounded list of names is
+  // the station's items in the HUD, and "Photo", "Photo", ... tells
+  // nothing apart. The newest failure is named, the rest counted.
+  it("words the note for one item and for several, naming only the newest", () => {
     const g = { object: photo("g"), why: "its picture did not load" };
     const h = {
       object: { ...pin, caption: "Gate" },
       why: "it could not be drawn",
     };
+    const k = {
+      object: { ...pin, id: "k", caption: "Tower" },
+      why: "its file did not load",
+    };
+    expect(notShownNote([g, h])).toBe(
+      '"Gate" and 1 more item are not shown in AR: it could not be drawn.',
+    );
+    expect(notShownNote([g, h, k])).toBe(
+      '"Tower" and 2 more items are not shown in AR: its file did not load.',
+    );
+  });
+
+  it("words the note for one item", () => {
+    const g = { object: photo("g"), why: "its picture did not load" };
     expect(notShownNote([g])).toBe(
       '"Photo" is not shown in AR: its picture did not load.',
-    );
-    expect(notShownNote([g, h])).toBe(
-      '2 items are not shown in AR: "Photo" (its picture did not load), "Gate" (it could not be drawn).',
     );
   });
 
