@@ -65,6 +65,24 @@ describe("createGlobeHaze", () => {
     expect(haze.state().density).toBe(0);
   });
 
+  // Why this test matters: in space (density 0) the haze cannot change a
+  // pixel, because the fog planes sit at 1e12 m and extinction is 0. Switching
+  // to stock fog mode skips the per-fragment sky-view lookup and ray-sphere
+  // maths while keeping the same pixel output (smoothstep(1e12, 2e12, d) = 0).
+  it("skips the atmosphere haze branch when density is 0 and restores it above 0", () => {
+    const setMode = vi.spyOn(AtmosphereHaze.prototype, "setMode");
+    try {
+      const haze = createGlobeHaze(new THREE.Scene(), { visibilityKm: 60 });
+      expect(setMode).toHaveBeenLastCalledWith("fog");
+      haze.setWeight(0.5, 1);
+      expect(setMode).toHaveBeenLastCalledWith("atmosphere");
+      haze.setWeight(0, 1);
+      expect(setMode).toHaveBeenLastCalledWith("fog");
+    } finally {
+      setMode.mockRestore();
+    }
+  });
+
   it("refuses a negative or non-finite strength, as the framework's", () => {
     const haze = createGlobeHaze(new THREE.Scene(), { visibilityKm: 60 });
     expect(() => haze.setWeight(-1, 2)).toThrow(RangeError);

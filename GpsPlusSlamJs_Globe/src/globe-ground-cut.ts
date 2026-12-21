@@ -173,6 +173,25 @@ function cutTexture(
   return texture;
 }
 
+/** An HTTP error from a tile host, carrying its status code. */
+class TileHttpError extends Error {
+  readonly status: number;
+  constructor(url: string, status: number) {
+    super(`${url}: ${String(status)}`);
+    this.name = "TileHttpError";
+    this.status = status;
+  }
+}
+
+function isFinalTileMissing(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 404
+  );
+}
+
 /**
  * A tile's bytes as they are in the file. A 2D canvas would lose the colour
  * of the water, whose alpha is 0, so a framebuffer of a context of its own
@@ -180,7 +199,7 @@ function cutTexture(
  */
 async function readTilePixels(url: string): Promise<TilePixels> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${String(response.status)}`);
+  if (!response.ok) throw new TileHttpError(url, response.status);
   const image = await createImageBitmap(await response.blob(), {
     premultiplyAlpha: "none",
     colorSpaceConversion: "none",
@@ -236,9 +255,13 @@ export async function loadGroundCut(
       // unknown but not missing.
       if (pixels.size !== TILE_PX) pixels = undefined;
     } catch (error) {
-      missing++;
-      // eslint-disable-next-line no-console -- the only trace of a plain patch
-      console.warn("A satellite tile under the city is missing:", error);
+      // A 404 means the host does not carry this tile (e.g. open water at the
+      // finest zoom): treat it as final so the follower stops reloading the box.
+      if (!isFinalTileMissing(error)) {
+        missing++;
+        // eslint-disable-next-line no-console -- the only trace of a plain patch
+        console.warn("A satellite tile under the city is missing:", error);
+      }
     }
     tiles.push(pixels);
   }

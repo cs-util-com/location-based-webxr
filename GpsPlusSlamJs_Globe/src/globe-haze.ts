@@ -77,7 +77,9 @@ export function createGlobeHaze(
     FOG_OUT_OF_REACH_M * 2,
   );
   scene.fog = fog;
-  haze.setMode("atmosphere");
+  // Density starts at 0: stock fog (out of reach) skips the atmosphere branch
+  // without changing a pixel or recompiling shaders.
+  haze.setMode("fog");
   let synced = false;
   let density = 0;
   let patched = 0;
@@ -97,8 +99,9 @@ export function createGlobeHaze(
     setWeight(weight, scale) {
       const next = weight * scale;
       if (next !== density) {
-        density = next;
         haze.setDensityScale(next);
+        haze.setMode(next > 0 ? "atmosphere" : "fog");
+        density = next;
       }
     },
     setGround(ground) {

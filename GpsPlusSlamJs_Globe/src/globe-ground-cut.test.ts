@@ -201,6 +201,59 @@ describe("loadGroundCut", () => {
     expect(cut.missing).toBe(0);
   });
 
+  // WHY: a 404 tile (such as open water at the finest zoom) does not exist on
+  // the host; counted as missing, the follower would reload the whole box
+  // every minute for the rest of the session.
+  it("treats a 404 tile as final: unknown, not missing, and never retried", async () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue({ ok: false, status: 404 } as Response);
+    const seen: (GroundCut | undefined)[] = [];
+    const follower = createGroundCutFollower((cut) => seen.push(cut));
+    follower.follow(VALLEY);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.missing).toBe(0);
+    expect(texelAt(seen[0]!, 46.9822, 7.7769).alpha).toBe(-1);
+    const callsAfterFirst = fetchSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * GROUND_CUT_RETRY.maxMs);
+    expect(fetchSpy).toHaveBeenCalledTimes(callsAfterFirst);
+    follower.dispose();
+    vi.useRealTimers();
+  });
+
+  // WHY: a phone that is offline for minutes must still heal when it comes
+  // back, so a network failure keeps retrying at the capped interval instead
+  // of being treated as final.
+  it("keeps retrying after network failures and heals when the network returns", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let attempts = 0;
+    const load = vi.fn((box: GeoBox) =>
+      loadGroundCut(box, (url) => {
+        attempts++;
+        // Fail for the first 7 rounds (more than 5 minutes of backoff), then succeed.
+        if (attempts <= 7) {
+          return Promise.reject(new TypeError("Failed to fetch"));
+        }
+        return Promise.resolve(mapTile(url));
+      }),
+    );
+    const seen: (GroundCut | undefined)[] = [];
+    const follower = createGroundCutFollower((cut) => seen.push(cut), load);
+    follower.follow(VALLEY);
+    // Advance past 7 retries (5 + 10 + 20 + 40 + 60 + 60 + 60 = 255 s).
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(load).toHaveBeenCalledTimes(8);
+    expect(seen.at(-1)?.missing).toBe(0);
+    // Once whole, no further retries run.
+    await vi.advanceTimersByTimeAsync(10 * GROUND_CUT_RETRY.maxMs);
+    expect(load).toHaveBeenCalledTimes(8);
+    follower.dispose();
+    vi.useRealTimers();
+  });
+
   // WHY: the real reader opens a WebGL context per tile, and a phone allows
   // about eight on the whole page: four at once could cost the city its own.
   it("reads the tiles one after another", async () => {
