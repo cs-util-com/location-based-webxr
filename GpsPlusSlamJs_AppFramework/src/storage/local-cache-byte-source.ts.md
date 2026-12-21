@@ -17,7 +17,7 @@ blow-up). `LocalCacheStore` abstracts _where_ the complete copy lives.
 - `interface LocalCacheStore { get(url): Promise<CachedArchive | undefined>; put(url, entry: CachedArchive): Promise<void>; delete(url): Promise<void> }`
 - `class InMemoryLocalCacheStore implements LocalCacheStore` — Node/test backing.
 - `class CacheApiStore implements LocalCacheStore` — browser backing (Cache API).
-- `requestPersistentStorage(storage?): Promise<boolean>` — best-effort
+- `requestPersistentStorage(storage?): Promise<boolean>` - best-effort
   `persist()` of the handed storage (`navigator.storage` when omitted),
   false when absent, denied, throwing or rejecting. Explicit and
   separate from `put` on purpose: in Firefox it can raise a permission
