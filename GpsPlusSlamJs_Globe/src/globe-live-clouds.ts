@@ -11,7 +11,10 @@
  */
 import * as THREE from "three";
 
-import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
+import {
+  compileAndCheckPrograms,
+  type CheckedRenderer,
+} from "gps-plus-slam-app-framework/visualization/program-compile-check";
 
 import { smoothstep } from "./globe-ease.js";
 import { globeSource } from "./globe-sources.js";
@@ -60,14 +63,15 @@ export const LIVE_CLOUDS = {
   maxBytes: 1_500_000,
   /**
    * The composed map's width (capped by the device's largest texture):
-   * the fixed full map's half, at about 10 km a pixel still twice the
-   * picture's detail.
+   * the fixed full map's half, about 10 km a pixel, the picture's own
+   * detail.
    */
   composeWidth: 4096,
   /**
    * The picture goes to the GPU in this many strips of whole rows, one a
-   * frame: the whole 4096 picture in one upload was a frame of 83 to 140
-   * ms, a strip of 4096 x 256 one of about 3 to 12 ms.
+   * frame. Measured on a desktop GPU (Chromium on D3D11): the whole 4096
+   * picture in one upload was a frame of 88 to 140 ms, a strip of 4096 x
+   * 256 one of 3 to 9 ms.
    */
   strips: 8,
 } as const;
@@ -164,6 +168,29 @@ const decodeOffThread = (blob: Blob) =>
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/**
+ * The body, read as it streams: past the byte budget the download is
+ * aborted at once (an answer without a declared length is not buffered
+ * whole first).
+ */
+async function readCapped(response: Response, abort: () => void) {
+  const reader = response.body?.getReader();
+  if (!reader) return response.blob();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return new Blob(parts as BlobPart[]);
+    size += value.byteLength;
+    if (size > LIVE_CLOUDS.maxBytes) {
+      abort();
+      void reader.cancel().catch(() => undefined);
+      throw new Error(`over ${LIVE_CLOUDS.maxBytes} bytes, over the budget`);
+    }
+    parts.push(value);
+  }
+}
+
 /** The file, within the timeout and the byte budget; throws otherwise. */
 async function fetchFile(
   doFetch: typeof fetch,
@@ -182,11 +209,7 @@ async function fetchFile(
       controller.abort();
       throw new Error(`${declared} bytes, over the budget`);
     }
-    const blob = await response.blob();
-    if (blob.size > LIVE_CLOUDS.maxBytes) {
-      throw new Error(`${blob.size} bytes, over the budget`);
-    }
-    return blob;
+    return await readCapped(response, () => controller.abort());
   } finally {
     clearTimeout(timer);
   }
@@ -426,6 +449,12 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
   const scene = new THREE.Scene();
   scene.add(mesh);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  /**
+   * three's own compile of the pass and the check after it, settled either
+   * way: until then three polls the material's program every 10 ms, so the
+   * material is freed only after it (see `dispose`).
+   */
+  let compiling: Promise<void> | null = null;
   return {
     slice: sliceOffThread,
     upload(renderer, strip) {
@@ -454,9 +483,23 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
       try {
         // The compile itself runs before the call returns: the probe is
         // bound for it, and unbound before the wait.
+        const watched: CheckedRenderer = {
+          debug: renderer.debug,
+          properties: renderer.properties,
+          compileAsync: (s, c) => {
+            const run = renderer.compileAsync(s, c);
+            compiling = run.then(
+              () => undefined,
+              () => undefined,
+            );
+            return run;
+          },
+        };
         const linked = withTarget(renderer, probe, () =>
-          compileAndCheckPrograms(renderer, scene, camera),
+          compileAndCheckPrograms(watched, scene, camera),
         );
+        // Freed after the check too: it reads the material's program.
+        compiling = Promise.all([compiling, linked]).then(() => undefined);
         return await linked;
       } finally {
         probe.dispose();
@@ -513,8 +556,15 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
       return { texture: target.texture, dispose: () => target.dispose() };
     },
     dispose() {
-      geometry.dispose();
-      material.dispose();
+      const free = () => {
+        geometry.dispose();
+        material.dispose();
+      };
+      // Freed under three's running poll, the material's program would be
+      // gone and three would throw in a timer. A compile that never ends
+      // (a lost context) keeps them: three's poll holds them anyway.
+      if (compiling) void compiling.then(free);
+      else free();
     },
   };
 }
@@ -634,6 +684,9 @@ export function createLiveClouds(options: LiveCloudsOptions = {}): LiveClouds {
   };
   const fail = (e: unknown) => {
     dropGpu();
+    // The fixed map stays for the session: the strips are not needed again.
+    if (strips) closeAll(strips);
+    strips = null;
     failed = true;
     error = why(e);
     // eslint-disable-next-line no-console -- the one trace of a GPU failure

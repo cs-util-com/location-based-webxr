@@ -42,7 +42,8 @@
     options would hand the picture back unturned, so the compose pass turns
     it); resolves null with ONE `console.warn` on a network error, a
     refusal, a fetch slower than the timeout (aborted, the timer cleared), a
-    body over the byte budget (declared or real; not decoded), a failed
+    body over the byte budget (declared, or counted while it streams: the
+    download is aborted at the first chunk past it; not decoded), a failed
     decode or a picture not of the size asked for (closed). `io` injects
     `fetch`, `decode`, `warn`, `timeoutMs` and `width` (tests, data saver).
   - `createLiveClouds(options?)` returns `{ texture(fixed), update(renderer,
@@ -127,11 +128,29 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
     that throws ends in the fixed map with one warning, never into the
     render loop, and frees what it made (the uploaded strips, the render
     target). A compose program that fails to link counts as a throw. A cut
-    that fails frees the strips already cut and the picture.
+    that fails frees the strips already cut and the picture; any failure
+    frees the cut strips at once (the fixed map stays for the session).
+  - The compose pass (its material and triangle) is freed only after
+    three's compile of it and the check after it have ended: three polls
+    the material's program every 10 ms until it is ready, and a material
+    freed under that poll has no program, so three would throw in a timer,
+    outside any catch (a globe disposed during the compile: leaving the
+    world view, starting AR). With a lost context the poll never ends (a
+    lost context reports no program as ready), so the pass is never freed
+    then; three's poll holds it anyway. The probe target is freed when the
+    check resolves (at the latest after its 15 s timeout); the poll does not
+    read it.
+  - The memory held once the live map is in, at 4096 (from the code's
+    sizes; a phone not measured): the cut strips as ImageBitmaps, 4096 x
+    2048 RGBA, about 32 MiB (kept for a lost context); the 8 strip textures,
+    the same 32 MiB on the GPU (kept for a recompose); the composed map,
+    4096 x 2048 one channel with its mipmaps, about 11 MiB (8 MiB and a
+    third). With data saver (2048) the first two are a quarter, about 8 MiB
+    each.
   - The frame cost, measured on a desktop GPU (Chromium, D3D11) with the
     real module, a fixed map of 8192 x 4096 and the globe drawn each frame,
     two runs each, per frame CPU ms: the whole 4096 picture in one upload
-    was a frame of 83 to 140 ms (so it goes in strips); a 4096 x 256 strip
+    was a frame of 88 to 140 ms (so it goes in strips); a 4096 x 256 strip
     3 to 9 ms (one of 25 and one of 28 in sixteen); the compose of all
     bands 3 to 7 ms at `composeWidth` 4096 and 2048 alike; a recompose 1 to
     3 ms. At most one frame was dropped while the strips went up. The 2048
@@ -142,17 +161,21 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
   hemispheres, the composed cover with and without no-data, the GLSL twins'
   exact lines, the fetch's fallback on a network error, a refusal, a failed
   decode and a timeout with one warning each, the abort and the cleared
-  timer, the decode options with no orientation, the byte budget (declared
-  and real) and the wrong picture size, a width asked for and the half-size
+  timer, the decode options with no orientation, the byte budget (declared,
+  and an undeclared body stopped and aborted as it streams past it) and the
+  wrong picture size, a width asked for and the half-size
   picture with data saver, one request per page for two globes, the staged
   swap and its recompose on a new fixed map, one strip a frame, a program
-  that did not link, the fallback when the GPU step throws, the reason kept
+  that did not link, the fallback when the GPU step throws, the cut strips
+  freed at once when it does, the reason kept
   when the source rejects, the context loss and restore without a second
   fetch, a late picture freed after dispose, and the real GPU builder on a
   fake renderer: the strips cut with their options and the picture freed,
   a failed cut freeing what was cut, one band per strip with the mipmaps
   made once, the compile ahead with a target and errors checked, the
-  picture's rows turned and the band's latitude in the compose shader, the
+  picture's rows turned, the four neighbour reads and the band's latitude
+  in the compose shader, the compose pass freed only after a compile still
+  running at dispose has ended (three's poll on a fake renderer), the
   program kept for a recompose, the renderer's state put back, the texel
   size, the composed width and its device cap, and its work freed when the
   program does not link, the compose throws or the upload throws);

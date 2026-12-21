@@ -348,6 +348,41 @@ describe("fetchLiveClouds, the guards", () => {
     expect(wrong.close).toHaveBeenCalledTimes(1);
   });
 
+  // Why: an answer that declares no length is checked while it streams:
+  // past the budget the download stops at once and is aborted, so a
+  // server sending without end never fills the page's memory (only the
+  // 20 s timeout would stop it otherwise).
+  it("stops an undeclared body as soon as it passes the byte budget", async () => {
+    const chunk = 1_000_000;
+    const total = 10;
+    let pulled = 0;
+    let signal: AbortSignal | null | undefined;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > total) controller.close();
+        else controller.enqueue(new Uint8Array(chunk));
+      },
+    });
+    const warn = vi.fn();
+    const decode = vi.fn(() => Promise.resolve(picture()));
+    const result = await fetchLiveClouds({
+      fetch: (_input, init) => {
+        signal = init?.signal;
+        return Promise.resolve(new Response(body));
+      },
+      decode,
+      warn,
+    });
+    expect(result).toBeNull();
+    expect(decode).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(signal?.aborted).toBe(true);
+    expect(pulled).toBeLessThanOrEqual(
+      Math.ceil(LIVE_CLOUDS.maxBytes / chunk) + 1,
+    );
+  });
+
   // Why: an answer declared too large is not downloaded (the request is
   // aborted, not just ignored), and no fetch leaves its timeout timer
   // behind to fire into a finished page.
@@ -457,9 +492,12 @@ function recordingBuilder({
   composed: THREE.Texture[];
   /** The strip textures each compose was given. */
   composedFrom: THREE.Texture[][];
+  /** The strips `slice` made (with more than one). */
+  cut: ImageBitmap[];
   compiled(failure: string | null): void;
 } {
   const log: string[] = [];
+  const cut: ImageBitmap[] = [];
   const composed: THREE.Texture[] = [];
   const composedFrom: THREE.Texture[][] = [];
   let finish: (failure: string | null) => void = () => {};
@@ -467,13 +505,13 @@ function recordingBuilder({
     log,
     composed,
     composedFrom,
+    cut,
     compiled: (failure) => finish(failure),
     slice(p) {
       if (strips === 1) return Promise.resolve([p]);
       p.close();
-      return Promise.resolve(
-        Array.from({ length: strips }, () => picture(p.width)),
-      );
+      cut.push(...Array.from({ length: strips }, () => picture(p.width)));
+      return Promise.resolve([...cut]);
     },
     upload() {
       log.push("upload");
@@ -657,6 +695,38 @@ describe("createLiveClouds", () => {
     live.dispose();
   });
 
+  // Why: after a failure the fixed map stays for the session, so the cut
+  // strips (about 32 MiB at 4096) are freed at once, not held until the
+  // globe goes; and dispose does not free them twice.
+  it("frees the cut strips when the GPU step fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const builder = recordingBuilder({ strips: 3 });
+      builder.compose = () => {
+        throw new Error("no framebuffer");
+      };
+      const live = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+        builder,
+      });
+      await settle();
+      const fixed = named("preview");
+      for (let i = 0; i < 5; i++) {
+        live.update(renderer(), fixed, true);
+        await settle();
+      }
+      expect(live.state().status).toBe("failed");
+      expect(builder.cut).toHaveLength(3);
+      const closes = () =>
+        builder.cut.map((s) => vi.mocked(s.close).mock.calls.length);
+      expect(closes()).toEqual([1, 1, 1]);
+      live.dispose();
+      expect(closes()).toEqual([1, 1, 1]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   // Why: a lost WebGL context loses the composed map and the compiled
   // program: the fixed map shows until the context is back, then the kept
   // picture goes up, the program compiles again and the map is composed
@@ -707,8 +777,9 @@ describe("createLiveClouds", () => {
     expect(kept.close).toHaveBeenCalledTimes(1);
   });
 
-  // Why: the full picture in one upload is a frame of 70 to 140 ms; cut in
-  // strips, one goes up per frame (a few ms each), and the compose waits
+  // Why: the full picture in one upload was a frame of 88 to 140 ms on a
+  // desktop GPU; cut in strips, one goes up per frame (3 to 9 ms each
+  // there), and the compose waits
   // for the last, so no half-uploaded map is ever shown.
   it("uploads one strip a frame and composes once all are up", async () => {
     const builder = recordingBuilder({ strips: 3 });
@@ -1023,6 +1094,11 @@ describe("the GPU builder", () => {
       "float v = uBand.x + vUv.y * uBand.y;",
       "vec2 uv = vec2(vUv.x, 1.0 - vUv.y);",
       "float grey = texture2D(tLive, uv).r;",
+      // The four neighbours of the no-data test, one texel each way.
+      "max(grey, texture2D(tLive, uv + vec2(uTexel.x, 0.0)).r)",
+      "texture2D(tLive, uv - vec2(uTexel.x, 0.0)).r",
+      "texture2D(tLive, uv + vec2(0.0, uTexel.y)).r",
+      "texture2D(tLive, uv - vec2(0.0, uTexel.y)).r",
       "float latDeg = (v - 0.5) * 180.0;",
       "gl_FragColor = vec4(liveComposedCover(texture2D(tFixed, vec2(vUv.x, v)).r, grey, nearMax, latDeg), 0.0, 0.0, 1.0);",
     ]) {
@@ -1037,6 +1113,74 @@ describe("the GPU builder", () => {
     expect(materialOf(gpu.scenes[k])).toBe(material);
     expect(gpu.compiles).toHaveLength(1);
     live.dispose();
+  });
+
+  // Why: three's compileAsync polls the material's program every 10 ms
+  // until it is ready; a globe disposed during the compile (leaving the
+  // world view, starting AR) must not free the material under that poll,
+  // or three reads a program that is gone and throws in a timer, outside
+  // any catch. The pass is freed once the compile has ended.
+  it("frees the compose pass only after a running compile ends", async () => {
+    vi.useFakeTimers();
+    try {
+      const live = createLiveClouds({
+        fetchPicture: () => Promise.resolve(picture()),
+      });
+      await settle();
+      const gpu = gpuRenderer();
+      // three's properties and poll: a disposed material's entry is gone,
+      // and asking for it again gives an empty one.
+      const state = new Map<unknown, { currentProgram?: unknown }>();
+      const props = (m: unknown) => {
+        let entry = state.get(m);
+        if (!entry) {
+          entry = {};
+          state.set(m, entry);
+        }
+        return entry;
+      };
+      let ready = false;
+      Object.assign(gpu.raw, { properties: { get: props } });
+      gpu.raw.compileAsync = vi.fn((scene: THREE.Scene) => {
+        const waiting = new Set<THREE.Material>();
+        scene.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+          if (!m) return;
+          waiting.add(m);
+          props(m).currentProgram = {
+            name: "compose",
+            getUniforms: () => ({}),
+            isReady: () => ready,
+          };
+          m.addEventListener("dispose", () => state.delete(m));
+        });
+        return new Promise<THREE.Scene>((resolve) => {
+          const check = () => {
+            for (const m of waiting) {
+              const program = props(m).currentProgram as {
+                isReady(): boolean;
+              };
+              if (program.isReady()) waiting.delete(m);
+            }
+            if (waiting.size === 0) resolve(scene);
+            else setTimeout(check, 10);
+          };
+          setTimeout(check, 10);
+        });
+      });
+      live.update(gpu.renderer, named("preview"), true);
+      expect(gpu.raw.compileAsync).toHaveBeenCalledTimes(1);
+      live.dispose();
+      vi.advanceTimersByTime(50);
+      await settle();
+      expect(state.size).toBe(1);
+      ready = true;
+      vi.advanceTimersByTime(20);
+      await settle();
+      expect(state.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Why: the no-data test reads the picture's four neighbours one texel
