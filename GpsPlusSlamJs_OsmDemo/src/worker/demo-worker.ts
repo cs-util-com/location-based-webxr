@@ -56,6 +56,7 @@ import {
   createOuterDemProvider,
   FAR_LAND_DEM_ZOOM,
   OUTER_DEM_ZOOM_BESIDE_GLOBE,
+  RIM_DEM_ZOOM,
 } from "../dem-provider.js";
 import { createOsmTileSource, openOsmStore } from "../osm-tile-cache.js";
 import { WALKABLE_CATEGORY, walkableScoreOf } from "../route-penalty.js";
@@ -601,6 +602,16 @@ async function handle<K extends WorkerCallKind>(
               ? { zoom: OUTER_DEM_ZOOM_BESIDE_GLOBE }
               : {}),
           }),
+          // Beside the globe the ground's rim is brought to its heights.
+          ...(besideGlobe === true
+            ? {
+                rimProvider: createOuterDemProvider({
+                  store,
+                  decodePng,
+                  zoom: RIM_DEM_ZOOM,
+                }),
+              }
+            : {}),
           held: heldTerrain,
           updatesInFlight: () => updatesInFlight,
           loaded: (times) => workerTimes.terrainLoaded(times),

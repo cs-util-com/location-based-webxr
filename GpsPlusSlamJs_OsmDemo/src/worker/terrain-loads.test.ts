@@ -10,7 +10,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createHeightfieldCache,
   enuFrameAt,
+  gridOffsets,
   type ElevationProvider,
   type HeightfieldData,
 } from "osm-h3";
@@ -54,6 +56,13 @@ interface Course {
   readonly outerMs?: number;
   /** The outer heights; `undefined` is a failed tile. */
   readonly outerHeight?: number | undefined;
+  /**
+   * The globe's heights at the rim, as the page beside the globe asks for
+   * them; absent: no globe. `undefined` is a failed tile.
+   */
+  readonly rimHeight?: number | undefined;
+  /** When the globe's heights at the rim are there. */
+  readonly rimMs?: number;
 }
 
 /** The loads on fake sources: near ground at 100 m, at 110 once upgraded. */
@@ -120,6 +129,16 @@ function start(course: Course) {
       return positions.map(() => height);
     },
   };
+  const rimAsked: number[] = [];
+  const rimProvider: ElevationProvider = {
+    attribution: "test",
+    sourceId: "rim",
+    async elevationAt(positions) {
+      rimAsked.push(positions.length);
+      await after(course.rimMs ?? 0);
+      return positions.map(() => course.rimHeight);
+    },
+  };
   const loads = createTerrainLoads({
     terrainField,
     demProvider: {
@@ -137,12 +156,13 @@ function start(course: Course) {
       awaitUpgrades: () => upgrade,
     },
     outerProvider,
+    ...("rimHeight" in course ? { rimProvider } : {}),
     held,
     updatesInFlight: () => 0,
     loaded: () => undefined,
   });
   const live = new AbortController().signal;
-  return { loads, held, live, sampledAt, outerSignals };
+  return { loads, held, live, sampledAt, outerSignals, rimAsked };
 }
 
 /** Runs the fake clock until `call` settled; its value and the time it took. */
@@ -355,5 +375,116 @@ describe("createTerrainLoads", () => {
     expect(ms).toBeLessThanOrEqual(10);
     expect(sampledAt[0]?.x).toBeCloseTo(30, 6);
     expect(outerSignals).toHaveLength(0);
+  });
+
+  describe("beside the globe", () => {
+    /** The held grid's border posts, and those of the near square in it. */
+    function partsOf(field: HeightfieldData) {
+      const lines = gridOffsets(field);
+      const last = field.side - 1;
+      const rim: number[] = [];
+      const inner: number[] = [];
+      for (let row = 0; row <= last; row++) {
+        for (let col = 0; col <= last; col++) {
+          const height = field.heights[row * field.side + col] ?? NaN;
+          const fromMiddleM = Math.max(
+            Math.abs(lines[col] ?? NaN),
+            Math.abs(lines[row] ?? NaN),
+          );
+          if (fromMiddleM === field.extentM) rim.push(height);
+          else if (fromMiddleM <= (field.fine?.extentM ?? NaN)) {
+            inner.push(height);
+          }
+        }
+      }
+      return { rim, inner };
+    }
+
+    /** A near square that ends more than a band inside the rim. */
+    const WIDE: TerrainRequest = {
+      ...requestAt(0, 0),
+      extentM: 720,
+      outer: { extentM: 1104, spacingM: 48 },
+    };
+
+    // Why this test matters: the city square sits in a hole of the globe's
+    // terrain. Its rim must stand at the globe's heights on all four sides, or
+    // a step shows from above.
+    it("brings the held grid's rim to the globe's heights", async () => {
+      const { loads, live } = start({ rimHeight: 130, outerMs: 100 });
+      const { value } = await timed(loads.load(WIDE, live));
+      const field = value.field;
+      expect(field?.extentM).toBe(1104);
+      const { rim, inner } = partsOf(field as HeightfieldData);
+      expect(rim.filter((height) => Math.abs(height - 130) > 0.5)).toEqual([]);
+      expect(new Set(inner)).toEqual(new Set([100]));
+    });
+
+    // Why this test matters: the ground is drawn from the reply's grid, and the
+    // buildings, roads and trees stand on the held one. Only if both are the
+    // same blended heights does nothing float or sink in the band.
+    it("holds the blended grid that it replies with", async () => {
+      const { loads, held, live } = start({ rimHeight: 130 });
+      const { value } = await timed(loads.load(WIDE, live));
+      expect(held.grid).toBe(value.field);
+      const ground = createHeightfieldCache()(held.grid);
+      const edge = (value.field?.extentM ?? NaN) - 6;
+      const standing = [
+        [edge, 0],
+        [0, -edge],
+        [-edge, edge],
+      ].map(
+        // `heightAt` reads above the grid's datum; the globe's are raw.
+        ([x = 0, y = 0]) =>
+          (ground?.heightAt({
+            x: x + value.centreEnu.x,
+            y: y + value.centreEnu.y,
+          }) ?? NaN) + (held.grid?.datum ?? NaN),
+      );
+      for (const height of standing) {
+        expect(height).toBeGreaterThan(125);
+        expect(height).toBeLessThanOrEqual(130);
+      }
+    });
+
+    // Why this test matters: the globe's tiles at the rim are a download of
+    // their own. When one fails the far ground stays, without a blend; the
+    // wall under the edge then hides the step as before.
+    it("keeps the outer part unblended when the globe's heights fail", async () => {
+      const { loads, live } = start({ rimHeight: undefined });
+      const { value } = await timed(loads.load(WIDE, live));
+      expect(value.field?.extentM).toBe(1104);
+      const { rim } = partsOf(value.field as HeightfieldData);
+      expect(new Set(rim)).toEqual(new Set([105]));
+    });
+
+    // Why this test matters: the outer part and its rim come as one, or the
+    // city would be rebuilt once for each.
+    it("brings the rim with the outer part in one upgrade", async () => {
+      const { loads, held, live } = start({
+        rimHeight: 130,
+        outerMs: 100,
+        rimMs: 2000,
+      });
+      const first = await timed(loads.load(WIDE, live));
+      expect(first.value.field?.extentM).toBe(720);
+      held.meshBuilt(WIDE.centre);
+      const second = await timed(loads.upgrade(WIDE, live));
+      expect(second.value.field?.extentM).toBe(1104);
+      expect(second.value.meshOutdated).toBe(true);
+      const { rim } = partsOf(second.value.field as HeightfieldData);
+      expect(new Set(rim.map(Math.round))).toEqual(new Set([130]));
+    });
+
+    // Why this test matters: without the globe nothing may change: no
+    // download of the globe's tiles, and exactly today's heights.
+    it("asks nothing and blends nothing without the globe", async () => {
+      const { loads, live, rimAsked } = start({});
+      const { value } = await timed(loads.load(WIDE, live));
+      expect(rimAsked).toEqual([]);
+      const { rim, inner } = partsOf(value.field as HeightfieldData);
+      expect(new Set(rim)).toEqual(new Set([105]));
+      expect(new Set(inner)).toEqual(new Set([100]));
+    });
   });
 });

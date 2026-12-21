@@ -1,0 +1,69 @@
+# `worker/rim-blend.ts`
+
+## Purpose
+
+The rim of the ground beside the globe. With `world=` the city square sits in
+a square hole of the globe's terrain, and the ground's edge (its outer part at
+zoom 12, every 48 m) and the globe's relief (up to zoom 14) disagree by a few
+metres, tens in steep country. This brings the ground's border posts to the
+globe's heights and leads the band inside them from the ground's own heights to
+those, so the two surfaces meet without a step.
+
+## Public API
+
+- `RIM_BAND_M`: 300 m, the width of the band.
+- `rimPoints(near, ring)`: the border posts of the grid that the near square
+  with the outer ring becomes, in the scene's frame, known before any height:
+  the south row and the north row (west to east), then the west column and the
+  east column (south to north). Corners come twice.
+- `readRimHeights(provider, frame, near, ring, signal?)`: the provider's
+  heights at those points, or `undefined` when one is missing or the read
+  failed.
+- `withRim(field, rim, bandM)`: the field with its rim at those heights and the
+  band blended; the field itself without `rim` or when `rim` was read for
+  another grid.
+
+## Invariants & assumptions
+
+- **Applied to the held grid itself** (`terrain-loads.ts`), not to the drawn
+  ground alone. The ground mesh, the buildings, the roads and the trees all read
+  that grid, so they stand on the same blended heights and nothing floats or
+  sinks in the band. That was less code than leaving the blend out under each
+  of them.
+- **Exact on the rim, untouched a band inside.** A border post takes the
+  globe's height; a post `bandM` or more inside keeps its own exactly.
+- **No overshoot, no crease.** A post moves by at most the offsets of the rim
+  posts it faces. Each side's offset fades out over the band with a smoothstep;
+  near a corner the two sides are weighed by the inverse square of their
+  distance, so the move is smooth where the nearer side changes.
+- **Only with the outer part.** When the outer heights do not fit and the
+  ground ends at 2.4 km, the heights read for the outer rim do not fit that
+  grid and nothing is blended. The wall under the edge (`world-globe.ts`) stays
+  in every case and hides what is left.
+- **The band was chosen on the rim steps of the two demo places**, measured
+  between the outer part at zoom 12 and the globe's source at zoom 14 at all
+  2132 border posts: in the valley median 0.3 m, 95th percentile 3.4 m, largest
+  14.3 m; in the city 0.1, 1.1 and 6.4 m. The steepest slope the blend adds is
+  1.5 times the step over the band:
+  - 200 m: up to 10.7 % in the valley, 36 % for a 48 m step in the mountains;
+  - 300 m: up to 7.1 %, and 24 % for 48 m;
+  - 500 m: up to 4.3 %, and 14 % for 48 m, but it reaches to the line where the
+    ground must stay as it is.
+    300 m keeps the added slope below what a viewer reads as a ramp at both
+    places, and ends 200 m before that line.
+
+## Examples
+
+```ts
+const rim = await readRimHeights(provider, frame, near, OUTER_RING);
+const field = withRim(withOuterPart(near, OUTER_RING, outer), rim, RIM_BAND_M);
+```
+
+## Tests
+
+`rim-blend.test.ts`: the points are the joined grid's border posts; with bands
+of 200, 300 and 500 m the rim meets the globe within 0.5 m on all four sides
+and every post 500 m inside keeps its height; no post overshoots the offsets it
+faces; neighbouring posts move no more apart than a smooth fade allows; without
+heights, or with heights for another grid, the field itself comes back; shape
+and datum stay. `terrain-loads.test.ts` covers the wiring beside the globe.

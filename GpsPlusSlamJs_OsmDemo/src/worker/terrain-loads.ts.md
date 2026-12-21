@@ -9,7 +9,8 @@ replaced and whether that asks for a rebuild of the city. Outside
 
 ## Public API
 
-- `createTerrainLoads(options): TerrainLoads`
+- `createTerrainLoads(options): TerrainLoads`; `options.rimProvider` is the
+  globe's source, beside the globe only.
   - `load(request, signal)`: fetches the heights around `request.centre`, holds
     their grid ([`held-terrain.ts`](./held-terrain.ts.md)) and describes it.
   - `upgrade(request, signal)`: waits for the heights still due for the held
@@ -54,6 +55,14 @@ replaced and whether that asks for a rebuild of the city. Outside
 - An empty grid is held and named too: a later build must not stand on the
   previous place's relief, nor wait for terrain that will not come.
 - A request without `outer` gives exactly the near square, centred on the user.
+- **Beside the globe** (`rimProvider`, which the worker passes only with
+  `world=`) the globe's heights at the outer part's rim are read with the outer
+  heights, and the two are joined as one: the rim is brought to them
+  ([`rim-blend.ts`](./rim-blend.ts.md)) in the same reply, so the city is
+  rebuilt once. When the globe's heights fail, the outer part comes without the
+  blend. The held grid is the blended one, so everything that stands on it
+  agrees with the drawn ground. Without `rimProvider` the heights are exactly
+  those without it.
 
 ## Examples
 
@@ -62,6 +71,8 @@ const terrainLoads = createTerrainLoads({
   terrainField,
   demProvider,
   outerProvider: createOuterDemProvider({ store, decodePng }),
+  // Beside the globe only.
+  rimProvider: createOuterDemProvider({ store, decodePng, zoom: RIM_DEM_ZOOM }),
   held: heldTerrain,
   updatesInFlight: () => updatesInFlight,
   loaded: (times) => workerTimes.terrainLoaded(times),
@@ -79,4 +90,8 @@ due they are there from the first reply, also when it is refused; on a walk over
 two places the reach stays and the stamp moves once per place; a stalled far
 tile does not hold back a near upgrade; failed or unfitting ones ask for
 no rebuild; a move drops them; an abandoned load stops and writes nothing; the
-lattice; a request without an outer part.
+lattice; a request without an outer part. Beside the globe: the held grid's rim
+at the globe's heights and the near square untouched; the reply's grid is the
+held one; failed globe heights leave the outer part unblended; late ones come
+with the outer part in one upgrade; without the globe nothing is asked and
+nothing blended.

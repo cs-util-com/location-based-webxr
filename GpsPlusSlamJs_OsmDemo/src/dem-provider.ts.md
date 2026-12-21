@@ -37,7 +37,11 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` â
   `OUTER_DEM_ZOOM_BESIDE_GLOBE` (12), used with `?world`: the ground's edge
   then stays nearer to the globe's terrain beside it, for more tiles. Or
   `FAR_LAND_DEM_ZOOM` (9), for the land out to the horizon
-  ([`worker/far-land.ts`](./worker/far-land.ts.md)).
+  ([`worker/far-land.ts`](./worker/far-land.ts.md)). Or `RIM_DEM_ZOOM` (14),
+  the finest zoom of the globe's relief, read along the ground's rim only
+  ([`worker/rim-blend.ts`](./worker/rim-blend.ts.md)); a test holds it equal
+  to the relief's own. It keeps 32 decoded tiles, the whole rim up to 50
+  degrees of latitude.
 - `PRIMARY_DEM_TIMEOUT_MS`, `FALLBACK_DEM_TIMEOUT_MS`, `PUBLISH_DEADLINE_MS` â€”
   exported so a test can assert the relationships between them and the terrain
   gate rather than restate the numbers.

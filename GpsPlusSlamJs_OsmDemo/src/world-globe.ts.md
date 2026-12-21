@@ -31,9 +31,12 @@ the globe is wanted.
   and moved in place, so a change compiles no shader. It closes when the near
   ground is hidden, missing or beyond 100 km.
 - **The wall** hangs 120 m from the ground's edge and covers the steps
-  between both grounds. The ground reads its outer heights at zoom 12 with
-  the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), which makes those steps smaller
-  in steep country. It has the ground's base colour and is lit as flat ground,
+  between both grounds that are left. The ground reads its outer heights at
+  zoom 12 with the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
+  brings its rim to the globe's heights at zoom 14
+  ([`worker/rim-blend.ts`](./worker/rim-blend.ts.md)), so the wall is a
+  fallback: for a ground that ends at 2.4 km, and for where the globe's mesh
+  is coarser than its heights. It has the ground's base colour and is lit as flat ground,
   so it does not stand out as a line.
 - **The clouds** must not cover the city: the ground and every shadow-casting
   mesh stand in the clouds' depth as copies that share their geometry.
