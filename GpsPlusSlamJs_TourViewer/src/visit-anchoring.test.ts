@@ -142,7 +142,10 @@ describe("odomNueFromWebXr: a raw WebXR pose in the world group's frame", () => 
     // A pin's world facing back through a turned, moved alignment: through
     // the alignment again it must be the same world pose.
     const alignment = yawAlignment(70, [8, 0, -3]);
-    const world = { position: [2, 1, -4], rotation: yawQ(25) };
+    const world = {
+      position: [2, 1, -4] as [number, number, number],
+      rotation: yawQ(25),
+    };
     const local = intoOdometry(world, alignment)!;
     const back = throughAlignment(local, alignment)!;
     expect(maxDiff(back.position, world.position)).toBeLessThan(1e-9);
