@@ -115,6 +115,10 @@ export interface WorldGlobeOptions {
   readonly coarsePointer: boolean;
   /** The base colour on the city's side; it follows the camera already. */
   readonly groundBase: GroundBase;
+  /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
+  readonly liveClouds?: boolean;
+  /** The browser was told to save data: the live picture comes at half size. */
+  readonly savesData?: boolean;
 }
 
 const SETTINGS: GlobeViewSettings = Object.freeze({
@@ -317,6 +321,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       stencil: true,
       grade: "neutral",
       quality: resolveGlobeQuality(null, coarsePointer),
+      ...(options.liveClouds === true
+        ? { liveClouds: { saveData: options.savesData === true } }
+        : {}),
       seams: {
         driveCamera: () => {
           placeCamera();

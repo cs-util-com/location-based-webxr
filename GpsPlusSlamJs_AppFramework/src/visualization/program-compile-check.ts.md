@@ -47,6 +47,16 @@ Promise<string | null>`: `null` when every current program linked;
   back, whose diagnostics from its first use still fail it.
 - **The renderer's debug settings are restored** in every path, the
   timeout included (the page's own error log stays as it was).
+- **Checks on one renderer may overlap** (the map demo's renderer serves
+  the globe's live clouds and the city's shadow switch): a module-private
+  `WeakMap` keyed by the renderer's `debug` object counts the running
+  checks. The first saves `checkShaderErrors` and `onShaderError` and puts
+  in one handler that marks every running check; the last to end puts the
+  saved settings back. Each check saving and restoring on its own would
+  undo the other: the first to end would turn the check off under the
+  second, and the second would restore the first's settings (the check
+  left on, a stale handler). A shader error while checks overlap fails all
+  of them, since three does not say which program it came from.
 - A scene with no drawable material, or a material without a program, has
   nothing that failed.
 
@@ -66,7 +76,9 @@ an unlinked program is named with its log although the renderer started
 with the check off; a failed program the materials no longer use is
 ignored, while a retry that gets it back fails; `onShaderError` during the
 compile fails it; the debug settings come back after a failure, a compile
-that threw and a timeout; a compile that never finishes fails after
+that threw and a timeout; overlapping checks on one renderer keep the check
+on until the last ends, a shader error during the overlap fails each, and
+the settings come back once; a compile that never finishes fails after
 `timeoutMs`; no drawable material is no failure.
 `program-compile-check.property.test.ts`: for any mix of linked and
 unlinked programs, shader errors and starting `checkShaderErrors`, the

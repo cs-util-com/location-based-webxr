@@ -18,7 +18,7 @@
     relief: the template compiles the altitude band's code) returns `{ tiles, group, plugin, overlay,
 options, sun, surfaceUniforms, template, setSun(directionEcef), update(camera,
 renderer), state(), celestialToWorld(siderealAngleRad, target?),
-activeSources(), cloudShell, cloudMap, updateClouds(renderer), firstLook,
+activeSources(), cloudShell, cloudMap, liveClouds, updateClouds(renderer), firstLook,
 setCloudShellShare(share, flat?), dispose() }`.
     - `cloudMap` (`globe-cloud-map.ts`): the clouds in two stages, the
       1,024 preview with the first look, then NASA's 8,192 x 4,096 map from
@@ -29,6 +29,11 @@ setCloudShellShare(share, flat?), dispose() }`.
       swap reaches all of them at once. `updateClouds(renderer)` is that
       step alone, for a page that draws the relief's tiles without the
       globe's.
+    - `liveClouds` (`globe-live-clouds.ts`): with the third argument's
+      `live` option (`createGlobeSurface(loader, patch, { live })`), today's
+      satellite clouds, composed with `cloudMap`'s texture and put into
+      `uClouds` by the same step, so every reader gets them at once; null
+      without it (then nothing is requested).
     - `cloudShell` (`globe-cloud-shell.ts`) sits in a group that copies
       `tiles.group`'s matrix on every sun sync, so it stays in the tiles'
       ECEF frame; hidden until it has a share. `setCloudShellShare(s)` gives
@@ -99,8 +104,9 @@ loadedTiles, refusedTiles, mapsLoaded, mapErrors, mapsTotal }`
       `cloudMap.state()`, so the loading label does not wait for its 4
       MB nor return after a context loss), and as failed only when
       nothing can be drawn (no preview and no full map)).
-    - `activeSources()` names every registry source (all four are drawn),
-      for the credits line.
+    - `activeSources()` names every registry source drawn (the four
+      committed ones; the live clouds only with `live`), for the credits
+      line.
     - `celestialToWorld(θ, target?)`: the rotation from the celestial
       frame into the WORLD at a Greenwich sidereal angle, turned exactly as
       the sun's light is (the group's world rotation x the tile group's
@@ -154,7 +160,9 @@ onError)`, from `globe-map-loader.ts`) fetches the two global maps (night lights
     library's `setResolutionFromRenderer`, which reads `getSize()` in CSS
     pixels: at DPR 2 that refined one level coarser than the pyramid was
     sized for, on exactly the phones sharpness is judged on.
-- Tests: `globe-surface.test.ts` (the celestial rotation carrying the
+- Tests: `globe-surface.test.ts` (no live-clouds request without the
+  `live` option and one with it, their credit, the composed map in
+  `uClouds`; the celestial rotation carrying the
   sun's celestial direction onto the light's world direction under a
   rotated tile group, group and parent; the registry imagery and options, the
   registration, the initial state, the maps from the registry as colour or

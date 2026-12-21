@@ -132,14 +132,19 @@ test("the far clouds draw their one look with no key, and a stale cloudLook key 
   expect(shade).toBeGreaterThan(0.5);
   expect(bareShade).toBeLessThan(0.5);
   expect(blue).toBeGreaterThan(2);
-  // A value of its own wins over the look's, and the rest stay.
-  await applyHash(page, `${VIEW}&cloudSunShade=3`);
+  // A value of its own wins over the look's, for each key the lab passes
+  // on (the shade, the haze, the near distance), and the far one stays.
+  await applyHash(
+    page,
+    `${VIEW}&cloudSunShade=3&cloudHaze=0.2&cloudSunNearKm=20`,
+  );
   expect(
     await page.evaluate(() => {
-      const { cloudSunShade, cloudHaze } = window.__globeLab.state().look;
-      return { cloudSunShade, cloudHaze };
+      const { cloudSunShade, cloudHaze, cloudSunKm } =
+        window.__globeLab.state().look;
+      return { cloudSunShade, cloudHaze, cloudSunKm };
     }),
-  ).toEqual({ cloudSunShade: 3, cloudHaze: 0.12 });
+  ).toEqual({ cloudSunShade: 3, cloudHaze: 0.2, cloudSunKm: [20, 45] });
   expect(errors).toEqual([]);
 });
 
