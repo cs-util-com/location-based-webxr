@@ -266,11 +266,6 @@ describe("patchGlobeSurfaceShader", () => {
       expect(count(fs, `uniform float ${name};`)).toBe(1);
     }
     expect(fs).toContain("uGrade * 0.7");
-    // The clouds' colour is the tint toward the sun alone, with no
-    // view-dependent term.
-    expect(fs).toContain(
-      "diffuseColor.rgb = mix( diffuseColor.rgb, globeCloudSun, globeCloud * uCloudOpacity * uCloudInSurface );",
-    );
     expect(fs).toContain("mix( vec3( 1.0 ), GLOBE_WARM_LIGHTS, uTwilight )");
     expect(fs).toContain("uTwilight * diffuseColor.rgb");
     // The clouds are still whitened by the opacity, towards their tint.
@@ -602,6 +597,11 @@ describe("the clouds in the surface or on their own shell", () => {
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
     expect(fs).toContain("globeCloud * uCloudOpacity * uCloudInSurface");
+    // The clouds' colour is the tint toward the sun alone, with no
+    // view-dependent term.
+    expect(fs).toContain(
+      "diffuseColor.rgb = mix( diffuseColor.rgb, globeCloudSun, globeCloud * uCloudOpacity * uCloudInSurface );",
+    );
     expect(fs).toContain("( 1.0 - 0.8 * globeCloud * uCloudInSurface )");
     // The cloud sample and its shade are the shared block, once.
     expect(count(fs, GLOBE_CLOUD_GLSL)).toBe(1);
