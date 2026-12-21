@@ -53,9 +53,10 @@ test("the visitor's What happens? links the privacy page, says what stays on the
   // The tour's own download is a request the servers see, so "sends nothing
   // anywhere" overclaimed; and an error report leaves the phone when
   // something breaks (the privacy page's "Error reports"), so "sends none
-  // of your data" overclaimed too.
+  // of your data" overclaimed too. "Goes wrong", not "breaks": a report is
+  // also sent for a warning.
   await expect(what).toContainText(
-    "Your camera image and your location stay on your phone. When something breaks, the app sends an error report so that we can fix it. No sign-up, no account.",
+    "Your camera image and your location stay on your phone. When something goes wrong, the app sends an error report so that we can fix it. No sign-up, no account.",
   );
   await expect(what).not.toContainText("sends none of your data");
   await expect(what).not.toContainText("sends nothing anywhere");

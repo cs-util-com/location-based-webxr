@@ -168,7 +168,7 @@ cap), share of svh)`); the page uses `l`,
   `#link-qr-code` by `ar-entry.ts` with `link-qr.ts`), then `#visitor-more` after the
   stage ("What happens?" `#visitor-what`, whose "Stays on your phone"
   says the camera image and the location stay on the phone and that an
-  error report is sent when something breaks (the privacy page's "Error
+  error report is sent when something goes wrong (the privacy page's "Error
   reports"), and links the privacy page; hidden on a phone without AR and for a
   tour not finished yet, whose Start is withheld (`#enter-ar`
   `data-start="withheld"`),
