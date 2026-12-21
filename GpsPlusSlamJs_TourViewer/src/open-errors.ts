@@ -102,20 +102,36 @@ export function describeIntegrityError(err: TourIntegrityError): string {
 }
 
 /**
+ * The creator's way on after an older format's refusal: the printed code
+ * encodes the link, so a new tour put at that link keeps the code, and
+ * measuring it again places the new tour. The start page's new-tour answer
+ * gives the empty starter tour and the host's replace steps; the editor
+ * leads back to that page. No converter exists, so this is the only way.
+ */
+export const OLDER_FORMAT_NEXT_STEP =
+  'To keep its printed code, put a new tour in place of the file at the same link (on the tour page, "New tour - I want to share it now" gives the empty starter tour and the steps for your host), then measure the code again in AR.';
+
+/**
  * A tour in a format this app no longer opens, refused in plain words:
  * which format, and that it has to be made again (no converter exists).
  * `draftDeleted`: this device held unsaved changes for it, which the
  * refusal deleted - they had nothing left to be restored into - and the
- * same sentence says so.
+ * same sentence says so. A creator is then told the way on
+ * ({@link OLDER_FORMAT_NEXT_STEP}); a visitor, who cannot replace the
+ * hosted file, is not.
  */
 export function olderFormatRefusal(
   err: TourManifestOlderFormatError,
   draftDeleted: boolean,
+  audience: "creator" | "visitor",
 ): string {
   const lost = draftDeleted
     ? ", and its unsaved changes cannot be restored"
     : "";
-  return `This tour is in an older format (version ${String(err.version)}) that this version of the app no longer opens; it has to be made again${lost}.`;
+  const refused = `This tour is in an older format (version ${String(err.version)}) that this version of the app no longer opens; it has to be made again${lost}.`;
+  return audience === "creator"
+    ? `${refused} ${OLDER_FORMAT_NEXT_STEP}`
+    : refused;
 }
 
 /** A visitor's words for a host that blocks reads: the download route

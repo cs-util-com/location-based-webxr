@@ -38,13 +38,22 @@ the image-plane loader and the AR entry (flows plan M6 pulled it out of
   end; for `newer-format` instead "made with a newer version of the app,
   reload to update" (not modified, just not checkable here).
   `describeOpenError` delegates to it.
-- `olderFormatRefusal(err: TourManifestOlderFormatError, draftDeleted):
-string` - a tour of a format this app no longer opens (versions 1 to
-  3): "This tour is in an older format (version N) that this version of
-  the app no longer opens; it has to be made again.", with ", and its
-  unsaved changes cannot be restored" before the full stop when the
-  refusal deleted the draft this device held for it (the phone's archive
-  open, `archive-open.ts`; the editor's open, `editor/edit-main.ts`).
+- `olderFormatRefusal(err: TourManifestOlderFormatError, draftDeleted,
+audience): string` - a tour of a format this app no longer opens
+  (versions 1 to 3): "This tour is in an older format (version N) that
+  this version of the app no longer opens; it has to be made again.",
+  with ", and its unsaved changes cannot be restored" before the full stop
+  when the refusal deleted the draft this device held for it (the phone's
+  archive open, `archive-open.ts`; the editor's open,
+  `editor/edit-main.ts`). For `audience` `"creator"` (the creator page,
+  both editor paths) `OLDER_FORMAT_NEXT_STEP` follows; a `"visitor"` (the
+  page's mode, passed by `archive-open.ts`) gets no creator's instructions.
+- `OLDER_FORMAT_NEXT_STEP` - the creator's way on: put a new tour in place
+  of the file at the same link (the start page's "New tour - I want to
+  share it now" gives the empty starter tour and the host's replace
+  steps), then measure the code again in AR. The printed code encodes the
+  link, so it stays valid. Text only: there is no converter and no control
+  for it (older tour files get no migration).
 - `offersFileOpen(cause): boolean` - true for `cors` only: the page shows
   the "Open the downloaded file" button under the error. Offline a
   download is impossible too; a missing, broken or too-large file is not
@@ -83,4 +92,5 @@ describeOpenError(new OpenRemoteArchiveError("x", "missing"));
 
 `open-errors.test.ts` - every cause, the Drive branch for all three Drive
 URL forms, the generic and pass-through branches, and the malformed-URL
-guard.
+guard; the older-format refusal for a creator (with the way on) and a
+visitor (without), with and without a deleted draft.

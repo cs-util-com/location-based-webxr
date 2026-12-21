@@ -3749,7 +3749,11 @@ async function openFile(
       // refusal says so once it is gone.
       void draft.forget(older.fileKey).then((forgotten) => {
         if (forgotten && openError.textContent === outcome.reason) {
-          openError.textContent = olderFormatRefusal(older.error, true);
+          openError.textContent = olderFormatRefusal(
+            older.error,
+            true,
+            "creator",
+          );
         }
       });
     }
