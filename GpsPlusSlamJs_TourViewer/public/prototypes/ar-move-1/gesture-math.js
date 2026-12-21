@@ -93,14 +93,20 @@ export function projectedRadiusPx(radiusM, distanceM, projY, viewportHeightPx) {
  * `centre` ({ y, z }, z < 0 in front) is drawn at screen height `targetNdcY`
  * (-1 bottom, 1 top). `up` is the world's up axis in view space ({ y, z }),
  * so a tilted phone is accounted for. Null when lifting cannot move the
- * image vertically (the up axis lies along the view).
+ * image vertically (the up axis lies along the view), and when the only
+ * solution lies behind the camera (a target past the on-screen point where
+ * vertical lines meet, with the phone tilted steeply down).
  */
 export function liftForScreenY(centre, up, projY, targetNdcY) {
   const den = projY * up.y + targetNdcY * up.z;
   if (Math.abs(den) < 1e-6) {
     return null;
   }
-  return (-targetNdcY * centre.z - projY * centre.y) / den;
+  const lift = (-targetNdcY * centre.z - projY * centre.y) / den;
+  if (centre.z + lift * up.z >= 0) {
+    return null;
+  }
+  return lift;
 }
 
 /** A view-space point's depth (for projection) and straight-line distance. */

@@ -218,6 +218,17 @@ describe("liftForScreenY", () => {
     expect(ndcY(moved, 2)).toBeCloseTo(target);
   });
 
+  it("gives no lift past the point where verticals meet on screen", () => {
+    // Why this test matters: tilted down 60 degrees, the vanishing point of
+    // vertical lines (NDC y about -0.92 here) is on screen; a finger dragged
+    // past it would solve to a point behind the camera, and the height clamp
+    // would throw the model up to its maximum.
+    const up = { y: 0.5, z: Math.sqrt(3) / 2 };
+    const centre = { y: -0.3, z: -1 };
+    expect(liftForScreenY(centre, up, 1.6, -0.98)).toBeNull();
+    expect(liftForScreenY(centre, up, 1.6, -0.9)).toBeLessThan(0);
+  });
+
   it("gives no lift when the up axis points along the view", () => {
     // Why this test matters: looking straight down, lifting does not move the
     // image vertically, and solving for it would divide by zero.
