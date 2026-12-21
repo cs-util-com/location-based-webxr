@@ -38,16 +38,14 @@ describe("the world's ground at any distance", () => {
     );
   });
 
-  it("is never darker than the first step, nor brighter than the third", () => {
+  // Why this matters: at any camera distance the brightness lift must stay
+  // between no change (1) and the middle-distance factor (1.5).
+  it("stays between 1 and 1.5 at every distance", () => {
     fc.assert(
       fc.property(distanceM, (m) => {
-        const [one, two, three] = ([1, 2, 3] as const).map((light) =>
-          worldBrightnessAt(light, m),
-        );
-        expect(one).toBe(1);
-        expect(two).toBeGreaterThanOrEqual(1);
-        expect(three).toBeGreaterThanOrEqual(two!);
-        expect(three).toBeLessThanOrEqual(2.2);
+        const gain = worldBrightnessAt(m);
+        expect(gain).toBeGreaterThanOrEqual(1);
+        expect(gain).toBeLessThanOrEqual(1.5);
       }),
     );
   });

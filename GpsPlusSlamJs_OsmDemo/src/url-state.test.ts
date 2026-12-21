@@ -46,7 +46,6 @@ import {
   MAX_WORLD_DISTANCE_M,
   orbitSecondsAtBoot,
   worldAtBoot,
-  worldLightAtBoot,
   zoomRunSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
@@ -1057,18 +1056,6 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
     expect(parseCameraTarget(cameraQuery("", camera))?.distanceM).toBe(
       MAX_DISTANCE_M,
     );
-  });
-
-  // WHY: a person compares the brightness steps from links; a mistyped one
-  // must show the usual picture, not an undefined exposure.
-  it("reads the brightness step 1 to 3, and 1 for anything else", () => {
-    expect(worldLightAtBoot("?worldlight=1")).toBe(1);
-    expect(worldLightAtBoot("?worldlight=2")).toBe(2);
-    expect(worldLightAtBoot("?worldlight=3")).toBe(3);
-    for (const value of ["", "0", "4", "2.5", "-1", "NaN", "bright"]) {
-      expect(worldLightAtBoot(`?worldlight=${value}`)).toBe(1);
-    }
-    expect(worldLightAtBoot("")).toBe(1);
   });
 });
 

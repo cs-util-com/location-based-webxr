@@ -106,8 +106,6 @@
 - `distanceToWriteM(viewM, linkM | undefined): number` - what `cdist` becomes
   meanwhile: the link's distance while the camera still waits to go there, so
   a link copied during the load keeps its view.
-- `worldLightAtBoot(search): WorldLight` - `worldlight`, how bright city and
-  globe are between 15 and 30 km: 2 or 3 are brighter, anything else is 1.
 - `cloudShadowAtBoot(search): CloudShadowLook | undefined` - `cloudshadow`, the
   look of the clouds' shadows on the city, 1 to 3; anything else is none.
 - `zoomRunSecondsAtBoot(search): number | undefined` - `zoomrun`, the length of
@@ -229,7 +227,7 @@ writePlace(placeUrl, { position });
   blank and non-finite values ignored; `orbit` within 5 to 600 s and
   everything else ignored; `groundswitch` within 0 to 600 s and everything
   else ignored; a property that every writer, in any order, keeps all four
-  as given; `world`, `worldlight`, `cloudshadow` and `zoomrun` read as given and everything else
+  as given; `world`, `cloudshadow` and `zoomrun` read as given and everything else
   ignored; `cdist` to 100 km with `world` and to 4.8 km without.
 
 No test data required.
@@ -261,4 +259,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `farland` (`farLandAtBoot`) and `weather` (`liveWeatherAtBoot`) and `farhaze` (`farHazeAtBoot`) and `world` (`worldAtBoot`) and `worldlight` (`worldLightAtBoot`) and `cloudshadow` (`cloudShadowAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `farland` (`farLandAtBoot`) and `weather` (`liveWeatherAtBoot`) and `farhaze` (`farHazeAtBoot`) and `world` (`worldAtBoot`) and `cloudshadow` (`cloudShadowAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) and `tagsoft` (`tagSofteningAtBoot`: 0 to 1, how far a mapped building colour is pulled into the `warmworld` look, 0 as mapped; anything else is ignored with a warning) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

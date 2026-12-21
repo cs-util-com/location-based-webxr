@@ -12,8 +12,8 @@ the globe is wanted.
 
 - `createWorldGlobe(options): WorldGlobe`: `parts` of the demo's view
   (`WorldParts`), the place (`anchor`), the demo's instant (`sunMs`, so both
-  suns agree), whether the pointer is coarse (the globe's quality), the ground's
-  base colour (`groundBase`) and the brightness step (`light`, `worldlight`).
+  suns agree), whether the pointer is coarse (the globe's quality) and the
+  ground's base colour (`groundBase`).
 - `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
   there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.
@@ -56,8 +56,9 @@ the globe is wanted.
   takes the city's base colour around it, returning to its own picture between
   8 and 45 km from the place ([`ground-base.ts`](./ground-base.ts.md)). A tile
   that does not come leaves the city's neutral there.
-- **The brightness step** multiplies both exposures, so the edge does not see
-  it ([`world-ground.ts`](./world-ground.ts.md)).
+- **The brightness lift** multiplies both exposures (1.5 between 15 and 30 km,
+  1 under 8 km and from 60 km on), so the edge does not see it
+  ([`world-ground.ts`](./world-ground.ts.md)).
 - The ambient occlusion is not drawn while the globe draws.
 - A failure while building frees what was built and throws.
 
@@ -70,7 +71,6 @@ const globe = createWorldGlobe({
   sunMs,
   coarsePointer,
   groundBase,
-  light: 1,
 });
 globe.frame(camera.position.distanceTo(controls.target), false);
 if (globe.ready()) showIt();

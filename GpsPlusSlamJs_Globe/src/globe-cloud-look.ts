@@ -1,10 +1,9 @@
 /**
- * The far clouds' look: four versions to compare (A as it is, B the
- * screen-space shading, C a shading toward the sun in the cloud map's own
- * space, D the same with the map's grey haze taken out and a bluer sea),
- * and the formulas of C and D, in TypeScript and in GLSL. The surface's
- * paint and the cloud shell both read them through the shared cloud block
- * (`GLOBE_CLOUD_GLSL`), so the two agree where they hand over.
+ * The far clouds' look: a shading toward the sun in the cloud map's own
+ * space, the map's grey haze taken out and a bluer sea, and its formulas in
+ * TypeScript and in GLSL. The surface's paint and the cloud shell both read
+ * them through the shared cloud block (`GLOBE_CLOUD_GLSL`), so the two agree
+ * where they hand over.
  *
  * @see globe-cloud-look.ts.md
  */
@@ -12,10 +11,8 @@ import * as THREE from "three";
 
 import { smoothstep } from "./globe-ease.js";
 
-/** One version's settings, under the lab's hash names. */
+/** The look's settings, under the lab's hash names. */
 export interface GlobeCloudLook {
-  /** The screen-space shading (`uCloudRelief`), 0 off to 1. */
-  readonly cloudRelief: number;
   /** The shading toward the sun, 0 off: the gain on the map's difference. */
   readonly cloudSunShade: number;
   /** Where the map is read again toward the sun, km along the ground. */
@@ -27,35 +24,16 @@ export interface GlobeCloudLook {
   readonly seaBlue: number;
 }
 
-export type GlobeCloudLookId = "A" | "B" | "C" | "D";
-
-const A: GlobeCloudLook = Object.freeze({
-  cloudRelief: 0,
-  cloudSunShade: 0,
+/** The one look every page starts at (chosen in the lab; see the sidecar). */
+export const GLOBE_CLOUD_LOOK: GlobeCloudLook = Object.freeze({
+  cloudSunShade: 8,
   cloudSunNearKm: 16,
   cloudSunFarKm: 45,
-  cloudHaze: 0,
-  seaBlue: 0,
-});
-const C: GlobeCloudLook = Object.freeze({ ...A, cloudSunShade: 8 });
-
-/** The four versions; A is the surface's own defaults. */
-export const GLOBE_CLOUD_LOOKS: Readonly<
-  Record<GlobeCloudLookId, GlobeCloudLook>
-> = Object.freeze({
-  A,
-  B: Object.freeze({ ...A, cloudRelief: 1 }),
-  C,
-  D: Object.freeze({ ...C, cloudHaze: 0.12, seaBlue: 1 }),
+  cloudHaze: 0.12,
+  seaBlue: 1,
 });
 
-/** The version a link names, in either case; A for anything else. */
-export function cloudLookId(text: string | null | undefined): GlobeCloudLookId {
-  const id = (text ?? "").toUpperCase();
-  return id === "B" || id === "C" || id === "D" ? id : "A";
-}
-
-/** The uniforms a look sets (the surface's, shared with the shell). */
+/** The uniforms of the look (the surface's, shared with the shell). */
 export interface GlobeCloudLookUniforms {
   readonly uCloudSunShade: { value: number };
   /** The two distances toward the sun, km (near, far). */
@@ -64,30 +42,17 @@ export interface GlobeCloudLookUniforms {
   readonly uSeaBlue: { value: number };
 }
 
-/** The look's uniforms at version A. */
+/** The look's uniforms at `GLOBE_CLOUD_LOOK`, new objects each call. */
 export function createCloudLookUniforms(): GlobeCloudLookUniforms {
+  const look = GLOBE_CLOUD_LOOK;
   return {
-    uCloudSunShade: { value: A.cloudSunShade },
+    uCloudSunShade: { value: look.cloudSunShade },
     uCloudSunKm: {
-      value: new THREE.Vector2(A.cloudSunNearKm, A.cloudSunFarKm),
+      value: new THREE.Vector2(look.cloudSunNearKm, look.cloudSunFarKm),
     },
-    uCloudHaze: { value: A.cloudHaze },
-    uSeaBlue: { value: A.seaBlue },
+    uCloudHaze: { value: look.cloudHaze },
+    uSeaBlue: { value: look.seaBlue },
   };
-}
-
-/** Sets a look on the surface's uniforms, live (no recompile). */
-export function applyCloudLook(
-  uniforms: GlobeCloudLookUniforms & {
-    readonly uCloudRelief: { value: number };
-  },
-  look: GlobeCloudLook,
-): void {
-  uniforms.uCloudRelief.value = look.cloudRelief;
-  uniforms.uCloudSunShade.value = look.cloudSunShade;
-  uniforms.uCloudSunKm.value.set(look.cloudSunNearKm, look.cloudSunFarKm);
-  uniforms.uCloudHaze.value = look.cloudHaze;
-  uniforms.uSeaBlue.value = look.seaBlue;
 }
 
 /** The constants of the shading, in both copies. */

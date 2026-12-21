@@ -78,7 +78,7 @@ const world = view.setWorld((parts, requestFrame) =>
     standAtM: 30_000,
     parts,
     requestFrame,
-    globe: { anchor, sunMs, coarsePointer, light: 1 },
+    globe: { anchor, sunMs, coarsePointer },
     loadGlobe: async () => (await import("./world-globe.js")).createWorldGlobe,
   }),
 );

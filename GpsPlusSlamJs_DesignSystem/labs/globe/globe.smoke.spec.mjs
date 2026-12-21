@@ -633,8 +633,6 @@ test("every control on the plate writes the hash and applies", async ({
       "errorTarget",
       "fovY",
       "grade",
-      "cloudRelief",
-      "cloudLook",
       "twilight",
       "space",
       "starGlow",
