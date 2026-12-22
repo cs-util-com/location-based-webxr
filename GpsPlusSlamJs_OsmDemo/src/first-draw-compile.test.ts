@@ -162,6 +162,42 @@ describe("createFirstDrawCompile", () => {
     expect(released).toHaveBeenCalledTimes(1);
   });
 
+  // Why: past the limit a hold has nothing left to give; even one poll more
+  // would cost a frame on the device that is slowest already.
+  it("does not hold when the compile call alone passed the time limit", () => {
+    const { first, compile, released, materials } = setup({ timeoutMs: 500 });
+    compile.mockImplementation(() => {
+      vi.advanceTimersByTime(600);
+      return new Set<THREE.Material>(materials);
+    });
+    expect(first.holds()).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(released).not.toHaveBeenCalled();
+  });
+
+  // Why: the light dialog draws the canvas without the heat grid to read it.
+  // The frame that puts the grid back must not wait for the hold.
+  it("ends the hold at once, with its one release, on a draw outside a frame", () => {
+    const { first, released } = setup();
+    first.holds();
+    first.drawnOutside();
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(first.holds()).toBe(false);
+    first.drawnOutside();
+    vi.advanceTimersByTime(60_000);
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the dialog can read between a city's arrival and its first frame.
+  // That frame's own compile must still come.
+  it("keeps a due compile on a draw outside a frame", () => {
+    const { first, compile, released } = setup();
+    first.drawnOutside();
+    expect(released).not.toHaveBeenCalled();
+    expect(first.holds()).toBe(true);
+    expect(compile).toHaveBeenCalledTimes(1);
+  });
+
   // Why: a driver that never reports a program ready must not leave the pane
   // blank.
   it("gives the frames back after the time limit", () => {

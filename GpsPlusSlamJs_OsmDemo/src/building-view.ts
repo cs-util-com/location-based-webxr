@@ -1876,6 +1876,9 @@ export class BuildingView {
     litLuma: number;
     margin: number | null;
   } {
+    // Without the grid the canvas is not the view: the frame that puts it
+    // back must not be held.
+    this.firstDraw.drawnOutside();
     return measureLightReadouts({
       grid: [this.cellMesh, this.cellOutlines],
       withMargin,
@@ -2543,8 +2546,9 @@ export class BuildingView {
     // rather than at the call site so the next direct-scene layer does not
     // have to remember to add a line to `drawScene`.
     this.clearUnderground();
-    this.prepareFrame();
-    this.renderer.render(this.scene, this.camera);
+    // A frame, not a draw from here: that would wait for the shader links
+    // the first frames are held for.
+    this.requestFrame();
   }
 
   /**

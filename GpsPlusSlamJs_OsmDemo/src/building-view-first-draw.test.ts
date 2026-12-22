@@ -57,6 +57,53 @@ describe("BuildingView's frames while the first draw compiles", () => {
     expect(drawFrame).toHaveBeenCalledExactlyOnceWith(32);
   });
 
+  // Why: a measurement leaves the canvas without the heat grid and asks for
+  // a frame to put it back. A hold still running would keep the grid away.
+  it("ends the hold before the light is measured on the canvas", () => {
+    const order: string[] = [];
+    const grid = { visible: true, traverse: vi.fn() };
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cellMesh: grid,
+        firstDraw: { drawnOutside: () => order.push("hold ended") },
+        prepareFrame: vi.fn(),
+        ao: { render: vi.fn(), reapply: vi.fn() },
+        renderer: {
+          render: () => order.push("drawn"),
+          getContext: () => ({
+            drawingBufferWidth: 1,
+            drawingBufferHeight: 1,
+            readPixels: vi.fn(),
+          }),
+        },
+        requestFrame: () => order.push("frame asked for"),
+      },
+    );
+    BuildingView.prototype.measureLight.call(view, { withMargin: false });
+    expect(order).toEqual(["hold ended", "drawn", "frame asked for"]);
+  });
+
+  // Why: a clear that draws by itself waits for the links the hold is there
+  // to avoid. A frame repaints the emptied view as well.
+  it("repaints a cleared scene with a frame, not past the hold", () => {
+    const requestFrame = vi.fn();
+    const render = vi.fn();
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        cityLook: { clear: vi.fn() },
+        clearUnderground: vi.fn(),
+        prepareFrame: vi.fn(),
+        renderer: { render },
+        requestFrame,
+      },
+    );
+    BuildingView.prototype.clearScene.call(view);
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+    expect(render).not.toHaveBeenCalled();
+  });
+
   // Why: an empty city (a place without data yet) must not use up the one
   // hold that the first real city needs.
   it("announces a city only when it has parts", () => {

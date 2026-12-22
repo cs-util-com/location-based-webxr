@@ -16,11 +16,17 @@ once they are ready.
     is due, and returns true while the frame must not draw.
   - `cityArrived()`: a city with parts was put into the scene. The first call
     makes a second compile due; later calls do nothing.
+  - `drawnOutside()`: the view draws the canvas outside a frame (the light
+    dialog's measurement), which waits for the links in view itself. A
+    running hold ends with its release, so that the next frame can restore
+    the view; a compile still due stays due.
   - `dispose()`: ends the hold without calling `released`.
 - `prepare` runs before each compile: what the frame does to the materials
   before it renders (the haze patch).
-- `released` is called once per hold, when the programs are ready or the
-  time limit (15 s) has passed. The view asks for a frame there.
+- `released` is called once per hold, when the programs are ready, the time
+  limit (15 s) has passed or `drawnOutside` was called. The view asks for a
+  frame there. The compile call itself counts against the limit; when it
+  alone takes that long, nothing is held.
 
 ## Invariants & assumptions
 
@@ -32,6 +38,10 @@ once they are ready.
   program per variant of a shader. A patch applied between this compile and
   the render, or another render target, gives programs that no frame uses;
   the frame then links its own and waits as before.
+- **The globe's compile-ahead (`world-compile-ahead.ts`) runs inside a
+  drawn frame**, where it swaps the renderer's `render` and `compile` for
+  one synchronous call. A held frame never gets that far, so this compile
+  always reaches the renderer's own `compile`.
 - **Failures are not judged here.** A program that does not link is reported
   by three when the frame uses it, as without this module.
 - A warm shader cache can have every program ready at once: then no frame is
@@ -46,7 +56,8 @@ once they are ready.
 ## Tests
 
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
-  disposed material, thrown compile, dispose) and the second compile.
+  disposed material, thrown compile, draw outside a frame, dispose) and the second compile.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
   nothing happens after dispose, for random orders of events.
-- `building-view-first-draw.test.ts`: the view's frame callback and `render`.
+- `building-view-first-draw.test.ts`: the view's frame callback, `render`,
+  `measureLight` and `clearScene`.

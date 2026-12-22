@@ -22,6 +22,11 @@ export interface FirstDrawCompile {
   holds(): boolean;
   /** A city was put into the scene; only the first one counts. */
   cityArrived(): void;
+  /**
+   * The canvas is drawn outside a frame, which waits for the links in view
+   * itself: a running hold ends now, with its release.
+   */
+  drawnOutside(): void;
   /** Ends the hold without a release. */
   dispose(): void;
 }
@@ -84,7 +89,7 @@ export function createFirstDrawCompile(options: {
       due = false;
       const endsAt = performance.now() + timeoutMs;
       const waiting = compile();
-      if (settle(waiting)) return false;
+      if (settle(waiting) || performance.now() >= endsAt) return false;
       const poll = () => {
         timer = undefined;
         if (settle(waiting) || performance.now() >= endsAt) released();
@@ -97,6 +102,12 @@ export function createFirstDrawCompile(options: {
       if (citySeen) return;
       citySeen = true;
       due = true;
+    },
+    drawnOutside() {
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timer = undefined;
+      released();
     },
     dispose() {
       due = false;
