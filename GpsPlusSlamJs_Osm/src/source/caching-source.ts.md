@@ -62,8 +62,8 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   - The refresh passes `speculative: true`. For the Overpass client that means
     one request per tile and not a race of two, so the second place and the
     second rate-limit slot stay free; the rate limit applies as to any
-    request. For the tile host it means that a refresh without an answer does
-    not close the host for the visible tiles after it.
+    request. For the tile host it means that a refresh that fails at once
+    does not close the host for the visible tiles after it.
   - Refreshes run one at a time. The client has two places
     (`maxConcurrent`), which two speculative tiles would fill.
   - The flag does not give back the one place a refresh holds, for minutes when

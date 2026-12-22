@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import fc from "fast-check";
 import { latLngToCell } from "h3-js";
 import { StaticTileSource } from "./static-tile-source.js";
@@ -278,7 +278,7 @@ describe("StaticTileSource", () => {
       expect(fallback.calls[1]?.options?.speculative).toBe(true);
     });
 
-    it("a silence that nobody waited for leaves the host open for the next tile", async () => {
+    it("a background request that failed at once leaves the host open for the next tile", async () => {
       // Why this test matters: the refresh of an old stored tile runs in the
       // background, also while a phone has no network for a moment. If its
       // silence closed the host, every visible tile of the next minutes would
@@ -293,6 +293,61 @@ describe("StaticTileSource", () => {
       expect(visible.sourceId).toBe("static:tiles.example.dev");
       expect(calls).toHaveLength(2);
       expect(fallback.calls).toHaveLength(1);
+    });
+
+    /** Request limits the test ends itself, so no test waits for one. */
+    const heldLimits = () => {
+      const limits: AbortController[] = [];
+      vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+        const limit = new AbortController();
+        limits.push(limit);
+        return limit.signal;
+      });
+      onTestFinished(() => {
+        vi.restoreAllMocks();
+      });
+      return {
+        expire: (index: number) =>
+          limits[index]?.abort(new DOMException("too late", "TimeoutError")),
+      };
+    };
+
+    it("a background request that ran into the time limit closes the host for the next visible tile", async () => {
+      // Why this test matters: a host that stays silent for the whole limit is
+      // gone, whoever asked. Without this memory the visible tile after a
+      // prefetch waits the full limit again for what is already known.
+      const limits = heldLimits();
+      const { source, fallback, calls } = setup({
+        [`GET ${TILE_URL}`]: [stalled()],
+        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+      });
+      const background = source.fetchTile(TILE, { speculative: true });
+      limits.expire(0);
+      expect((await background).sourceId).toBe("overpass:test");
+      const visible = await source.fetchTile(TILE2);
+      expect(visible.sourceId).toBe("overpass:test");
+      expect(calls).toHaveLength(1);
+      expect(fallback.calls).toHaveLength(2);
+    });
+
+    it("a background request that its caller stopped leaves the host open", async () => {
+      // Why this test matters: a refresh is stopped as soon as a visible tile
+      // needs its place. That silence is ours, not the host's.
+      heldLimits();
+      const { source, calls } = setup({
+        [`GET ${TILE_URL}`]: [stalled()],
+        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+      });
+      const caller = new AbortController();
+      const background = source.fetchTile(TILE, {
+        speculative: true,
+        signal: caller.signal,
+      });
+      caller.abort();
+      await expect(background).rejects.toThrow();
+      const visible = await source.fetchTile(TILE2);
+      expect(visible.sourceId).toBe("static:tiles.example.dev");
+      expect(calls).toHaveLength(2);
     });
 
     it("an answer to a speculative read opens the host again", async () => {

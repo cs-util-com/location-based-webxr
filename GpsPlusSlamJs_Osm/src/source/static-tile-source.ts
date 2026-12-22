@@ -85,16 +85,19 @@ class BadStoredTile extends Error {
  * A request that got no HTTP answer at all (a network error, or no headers
  * within the request limit). `answersAtSend` is how many HTTP answers the
  * host had given when it was sent: only a silence that no later answer
- * overtook says the host is gone.
+ * overtook says the host is gone. `timedOut` tells the silence of a whole
+ * request limit from a request that failed before it.
  */
 class NoAnswer extends Error {
   override readonly name = "NoAnswer";
   readonly answersAtSend: number;
-  constructor(answersAtSend: number, cause: unknown) {
+  readonly timedOut: boolean;
+  constructor(answersAtSend: number, timedOut: boolean, cause: unknown) {
     super(`no answer: ${cause instanceof Error ? cause.name : typeof cause}`, {
       cause,
     });
     this.answersAtSend = answersAtSend;
+    this.timedOut = timedOut;
   }
 }
 
@@ -232,21 +235,24 @@ export class StaticTileSource implements OsmDataSource {
       return await this.read(tile, signal);
     } catch (error) {
       if (isAbort(error) || signal?.aborted === true) throw error;
-      if (options?.speculative !== true) this.noteSilence(error);
+      this.noteSilence(error, options?.speculative === true);
       return undefined;
     }
   }
 
   /**
    * Leaves the host alone for a while when it did not answer, and no later
-   * answer overtook that silence. Only for a tile that somebody waited for: a
-   * background request often meets a moment without a network, and its silence
-   * would send the visible tiles after it to the slower race.
+   * answer overtook that silence. A background request that failed at once
+   * does not count: it often meets a moment without a network, and its silence
+   * would send the visible tiles after it to the slower race. One that ran
+   * into the time limit does: the next visible tile would wait as long for the
+   * same silence.
    */
-  private noteSilence(error: unknown): void {
-    if (error instanceof NoAnswer && error.answersAtSend === this.answers) {
-      this.unreachableUntil = this.monotonicNow() + this.noAnswerMemoryMs;
-    }
+  private noteSilence(error: unknown, speculative: boolean): void {
+    if (!(error instanceof NoAnswer)) return;
+    if (error.answersAtSend !== this.answers) return;
+    if (speculative && !error.timedOut) return;
+    this.unreachableUntil = this.monotonicNow() + this.noAnswerMemoryMs;
   }
 
   private tileUrl(tile: string): string {
@@ -268,10 +274,8 @@ export class StaticTileSource implements OsmDataSource {
     signal: AbortSignal | undefined,
     init: { readonly method?: "POST"; readonly cache?: RequestCache } = {},
   ): Promise<Response> {
-    const limited = composeSignals(
-      signal,
-      AbortSignal.timeout(this.requestTimeoutMs),
-    );
+    const limit = AbortSignal.timeout(this.requestTimeoutMs);
+    const limited = composeSignals(signal, limit);
     const answersAtSend = this.answers;
     try {
       const response = await this.fetchImpl(url, {
@@ -285,7 +289,7 @@ export class StaticTileSource implements OsmDataSource {
       return response;
     } catch (error) {
       if (isAbort(error) || signal?.aborted === true) throw error;
-      throw new NoAnswer(answersAtSend, error);
+      throw new NoAnswer(answersAtSend, limit.aborted, error);
     }
   }
 
