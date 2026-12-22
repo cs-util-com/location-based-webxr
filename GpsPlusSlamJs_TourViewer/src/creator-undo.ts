@@ -36,9 +36,10 @@ export interface UndoOffer {
   /** What a tap takes back, in words: `delete "Gate"`, "the code's
    *  improvement". The chip reads "Undo: " and this. */
   readonly target: string;
-  /** Only the visit it was taken in can take it back (a Move: what its undo
-   *  puts back is still to be settled, which only that visit does); the
-   *  visit's end lets it go. Absent: it outlives the visit. */
+  /** Only the visit it was taken in can take it back (a Move, a delete of
+   *  an item placed or moved in that visit: what its undo puts back is still
+   *  to be settled, which only that visit does); the visit's end lets it go.
+   *  Absent: it outlives the visit. */
   readonly ofVisit?: true;
   /** Take it back: the document's undo with what follows it (the scene,
    *  the log, the note naming what was undone). Settles once the draft

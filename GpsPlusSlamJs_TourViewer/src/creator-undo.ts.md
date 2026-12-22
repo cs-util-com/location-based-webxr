@@ -14,7 +14,8 @@ It says what it will take back.
   nothing to take back, and while a tap's draft writes run.
 - `UndoOffer` - `{ target, run, ofVisit?, dropped? }`: `target` is what a tap takes
   back in words (`delete "Gate"`, `move "Gate"`, "the code's improvement");
-  `ofVisit` - only the visit it was taken in can take it back (a Move);
+  `ofVisit` - only the visit it was taken in can take it back (a Move, a
+  delete of an item placed or moved in that visit);
   `dropped()` is told once when the offer goes untaken (a later step,
   another offer, a withdrawal, its visit's end, a tour's close), so what its undo needed can
   go too; `run()` takes it back
@@ -106,17 +107,26 @@ say })` - the run of a settle's offer: the document's undo, the
 - **Persistent, single level.** The offer outlives the note's 8 s hold and
   AR visits: a settle lands at a visit's END, so the strip offers it in
   the next visit (or at once after a Finish settled the running visit).
-  A Move is the exception (`ofVisit`): its undo belongs to the visit's
-  settle. The settle of an item that already stands where it settles is no
-  step, so the Move could stay the last one into the next visit. For an item
-  placed in the same visit into a station that stood already (no station
-  settles with it then), an undo there would put back the pose of the first
-  tap, which no settle corrects any more. A hosted item would only return to
-  the pose its file has.
+  Two are the exception (`ofVisit`), because their undo belongs to the
+  visit's settle.
+  - A delete of an item placed or moved in the visit: the settle passes over
+    a deleted item, so an undo after the visit would put it back at the
+    position of the tap, which no settle corrects any more. The offer goes
+    with the visit instead of settling the deleted item too: a deleted item
+    is only in the document's history, which no settle rewrites. A delete of
+    any other item outlives the visit.
+  - A Move. The settle of an item that already stands where it settles is no
+    step, so the Move could stay the last one into the next visit. For an
+    item placed in the same visit into a station that stood already (no
+    station settles with it then), an undo there would put back the pose of
+    the first tap, which no settle corrects any more. A hosted item would
+    only return to the pose its file has.
+
   After a tap nothing further is offered (no Redo: not required, and a
   redo of a settle does not re-take the hand, `creator-codes.ts`). A tap
   the document refused keeps the offer: the chip stays as it was, and the
   note says why.
+
 - **Hidden in object mode.** While a selected object's actions replace
   the strip the chip is hidden, like
   the strip's other chips: object mode gives the bottom of the screen to
@@ -195,7 +205,8 @@ undo.offer({ target: 'delete "Gate"', run: () => undoDelete(deleted) });
   any order of offers, changes, opens, taps and refused taps.
 - `authoring-settle.test.ts` - through the composed setup: a delete in AR
   offered in the strip past the note's hold and taken back (list, scene,
-  draft, log); a Move offered, taken back and withdrawn, and the settle after
+  draft, log); a delete's offer after its visit, gone for an item placed or
+  moved in it and standing for any other; a Move offered, taken back and withdrawn, and the settle after
   it equal to one without the Move; withdrawn by a later change; "Undoing…" and the refused
   write; a deleted photo whose picture is gone (the note's words, the
   offer kept); a delete's late outcome after the undo; the note's Undo

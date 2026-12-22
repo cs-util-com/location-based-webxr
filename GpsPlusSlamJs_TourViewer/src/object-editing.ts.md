@@ -121,7 +121,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   picture into the document's side table. A Move made before it was read is
   said to have no backup copy; when the picture arrives the document saves
   the record again with it, and the note says that the Move is kept, unless
-  a newer note stands or the Move is no longer the last step. A picture that cannot be read leaves it
+  a newer note stands. When another change followed the Move, the note that
+  it "could not be backed up" goes instead. A picture that cannot be read leaves it
   without one, though the Finish still writes it.
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a
@@ -171,7 +172,12 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   says "Saved ..." or that this device could not save a backup copy. A
   delete removes the row at once and the note goes "Deleting ..." then the
   outcome. A write that refuses or throws is said, never swallowed.
-- **Delete has an Undo, not a confirm** (M4 review #5). A confirm would
+- **The undo of a delete ends with the visit for an item placed or moved in
+  it** (`creator-undo.ts`, `ofVisit`; the page's note then offers none
+  either, for a delete that lands or is written after the visit). The
+  visit's end settles only what stands then, so the item would come back
+  uncorrected for good.
+- **Delete has an Undo, not a confirm**. A confirm would
   cost every delete a second tap over the camera; an Undo costs nothing
   unless used. It is offered beside the delete's outcome for
   `OUTCOME_HOLD_MS`, on the page and in AR, and withdrawn when the hold

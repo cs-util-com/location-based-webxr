@@ -651,11 +651,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // A picture still being read: the whole record goes to the draft again
     // with it, and only then the Move has its backup copy.
     const unsaved = `Moved ${name}, but ${NOT_BACKED_UP}`;
+    /** The same after another change, whose outcome is not the Move's. */
+    const unsavedBefore = `The move of ${name} could not be backed up: ${NOT_BACKED_UP}`;
     void reading.get(id)?.then((saved) => {
       if (!saved) return;
       pictured = true;
       // The outcome was said without it, and is still the last word.
       if (note === unsaved && tour.isLastStep(moved)) say(movedNote());
+      else if (note === unsavedBefore) say("");
     });
     if (moved.held === true) deps.syncPreviews();
     else took();
@@ -676,9 +679,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         // Another change came meanwhile, and the note is its: only a
         // backup that failed is still said.
         if (!tour.isLastStep(moved)) {
-          return backedUp
-            ? null
-            : `The move of ${name} could not be backed up: ${NOT_BACKED_UP}`;
+          return backedUp ? null : unsavedBefore;
         }
         return backedUp ? movedNote() : unsaved;
       },
@@ -760,6 +761,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       atMs: Date.now(),
       surface: surface(),
     };
+    // Placed or moved in the running visit, it has no settled position yet:
+    // that visit's end settles what stands then, so an undo after it would
+    // bring the item back uncorrected for good.
+    const unsettled = found.placed?.placement?.visit === at.arVisitIndex;
+    const undoable = () =>
+      !unsettled || at.arVisitIndex === ctx.arSessionGeneration;
     /** The document has the delete: one that waited may never land. */
     const took = (): void => {
       // The selection as held: the document lacks the object already.
@@ -775,14 +782,15 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       const deleted: DeletedObject = { object, hosted: found.hosted, name };
       // The strip's Undo offers it now, while the document stands where the
       // delete left it; the note's only beside its outcome.
-      if (tour.isLastStep(gone)) {
+      if (tour.isLastStep(gone) && undoable()) {
         deps.offerUndo?.({
           target: `delete ${name}`,
+          ...(unsettled ? { ofVisit: true } : {}),
           run: () => undoDelete(deleted),
         });
       }
       void whenWritten(gone.backedUp, (ok) => {
-        sayDeleted(gone, deleted, ok);
+        sayDeleted(gone, deleted, ok, undoable());
       });
     };
     const { landed } = gone;
@@ -809,6 +817,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     gone: DocumentChange,
     deleted: DeletedObject,
     ok: boolean,
+    canUndo: boolean,
   ): void {
     const { name, hosted } = deleted;
     // The confirmation only while the delete is still the last step:
@@ -822,19 +831,22 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       return;
     }
     const { generation, revision } = tour.state();
-    // Undo is offered with the outcome either way: a delete the draft
-    // did not record is still a delete in memory, and the next Finish.
+    // Undo is offered with the outcome whether or not it was backed up: a
+    // delete the draft did not record is still a delete in memory, and the
+    // next Finish.
     say(
       ok
         ? `Deleted ${name} - ${hosted ? "it leaves the zip when you save the tour." : "it will not be in the zip."}`
         : `Deleted ${name}, but ${NOT_BACKED_UP}`,
-      {
-        generation,
-        revision,
-        run: () => {
-          void undoDelete(deleted);
-        },
-      },
+      canUndo
+        ? {
+            generation,
+            revision,
+            run: () => {
+              void undoDelete(deleted);
+            },
+          }
+        : null,
     );
   }
 

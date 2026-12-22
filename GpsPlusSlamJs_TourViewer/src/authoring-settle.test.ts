@@ -3593,6 +3593,7 @@ describe(
         ).loadContentEntry = load;
       };
       const JPEG = () => Promise.resolve(new Blob(["jpeg"]));
+      const FAILED_MOVE = `The move of the photo could not be backed up: ${NOT_BACKED_UP}`;
       /** Reads that wait until the test settles them, all at once: the
        *  preview reads the picture too. */
       const slowReads = (a: ReturnType<typeof authoring>) => {
@@ -3808,6 +3809,51 @@ describe(
         await flush();
         expect(a.dom.objectList.lastModel?.note).toBe(said);
       });
+
+      // Why: with another change made before the Move was written, the note
+      // says that the Move has no backup copy. Left standing once the
+      // picture completed that copy, it sends the creator to a Finish that
+      // nothing asks for.
+      it.each([
+        ["the picture arrives", ""],
+        ["it cannot be read after all", FAILED_MOVE],
+        ["the picture arrives after a newer note", "Newer."],
+      ])(
+        "a Move followed by another change is said to have no backup only until it has one: %s",
+        async (how, stands) => {
+          const slow = slowDraftStore();
+          const a = await withHostedTour(
+            [hostedPhoto("item"), hostedPin("h2", "Mill")],
+            slow.store,
+          );
+          const reads = slowReads(a);
+          await a.mint();
+          await slow.release();
+          a.pick.fn = () => "item";
+          a.setup.selectInView(null);
+          await flush();
+          a.setReticle([4, 0, 2]);
+          a.dom.objectList.listHandlers!.move("item");
+          a.ctx.tourDocument.edit(hostedPin("h2", "Mill 2"), "the text");
+          await slow.release();
+          const note = () => a.dom.objectList.lastModel?.note;
+          expect(note()).toBe(FAILED_MOVE);
+          if (stands === "Newer.") {
+            a.ctx.reticle = null;
+            a.dom.objectList.listHandlers!.move("item");
+            stands = note()!;
+            expect(stands).toMatch(/^Point the phone at a surface/);
+          }
+          if (how.startsWith("the picture arrives")) reads.arrive();
+          else reads.fail();
+          await flush();
+          await slow.release();
+          expect(slow.files.has(photoKey("item"))).toBe(
+            how.startsWith("the picture arrives"),
+          );
+          expect(note()).toBe(stands);
+        },
+      );
 
       it("says a moved photo is not backed up when its picture could not be read", async () => {
         const a = await withHostedTour(
@@ -4131,6 +4177,62 @@ describe(
         await flush();
         expect(a.dom.undoLabel.textContent).toBe("Undo");
         expect(a.dom.undoButton.disabled).toBe(true);
+      });
+
+      // Why: the visit's end settles what stands then, so an item deleted
+      // before it keeps the position of the tap, from 20 m of GPS. An Undo
+      // that comes after that end would bring it back there for good, metres
+      // off, with nothing left to correct it.
+      it.each([
+        ["a pin placed in the visit", false],
+        ["a hosted pin moved in the visit", false],
+        ["a pin whose waiting delete lands after the visit", false],
+        ["a pin whose delete is written after the visit", false],
+        ["a hosted pin the visit did not touch", true],
+      ])("the undo of a delete, after the visit: %s", async (what, stays) => {
+        const hosted = what.startsWith("a hosted pin");
+        const slow = slowDraftStore();
+        const a = await withHostedTour(
+          hosted ? [hostedPin("h1", "Gate")] : [],
+          slow.store,
+        );
+        await slow.release();
+        a.setWalk(walked(20));
+        a.setAlignment(yawAlignment(7, [2, 400, -1]));
+        a.setZero(ZERO);
+        if (!hosted) await a.placePin("Gate", [2, 0, -1]);
+        const { id } = a.ctx.tourDocument.objects()[0]!.object;
+        const { listHandlers } = a.dom.objectList;
+        if (what.includes("moved")) {
+          a.setReticle([9, 0, 4]);
+          listHandlers!.move(id);
+        }
+        await slow.release();
+        a.setWalk(walked(80));
+        a.setAlignment(yawAlignment(31, [9, 400, -5]));
+        a.setZero(ZERO);
+        const lands = what.includes("waiting delete");
+        if (lands) a.ctx.store.draftGate.hold(() => undefined);
+        listHandlers!.remove(id);
+        if (!what.includes("written after")) await slow.release();
+        const offered = 'Undo: delete "Gate"';
+        // In its visit it is offered: the item then settles with the rest.
+        expect(a.dom.undoLabel.textContent).toBe(lands ? "Undo" : offered);
+        a.endVisit();
+        if (lands) a.ctx.store.draftGate.release();
+        await flush();
+        await slow.release();
+        expect(a.ctx.tourDocument.objects()).toEqual([]);
+        // The page's own Undo, beside the outcome of a late write.
+        expect(a.dom.objectList.lastModel?.undo).toBe(false);
+        a.beginVisit();
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe(stays ? offered : "Undo");
+        expect(a.dom.undoButton.disabled).toBe(!stays);
+        if (!stays) return;
+        a.dom.undoButton.click();
+        await slow.release();
+        expect(byId(a, id).object.geo).toEqual(hostedPin("h1", "Gate").geo);
       });
 
       it("is offered by name, taken back from the strip, said and logged; any later step withdraws it", async () => {
