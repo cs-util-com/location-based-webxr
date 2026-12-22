@@ -51,10 +51,10 @@ pnpm add gps-plus-slam-app-framework three @zip.js/zip.js h3-js
 ```
 
 ```ts
-import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
-import { initAR } from "gps-plus-slam-app-framework/ar";
-import { startGpsWatch } from "gps-plus-slam-app-framework/sensors";
-import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
+import { createSlamAppStore } from 'gps-plus-slam-app-framework/state';
+import { initAR } from 'gps-plus-slam-app-framework/ar';
+import { startGpsWatch } from 'gps-plus-slam-app-framework/sensors';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
 
 // 1. Compose the store. Use OpfsStorageBackend for durable recording.
 const store = createSlamAppStore({
@@ -62,7 +62,7 @@ const store = createSlamAppStore({
 });
 
 // 2. Start the WebXR AR session.
-await initAR(document.getElementById("app")!);
+await initAR(document.getElementById('app')!);
 
 // 3. Wire GPS into the store.
 startGpsWatch(
@@ -71,7 +71,7 @@ startGpsWatch(
   },
   (err) => {
     /* handle error */
-  },
+  }
 );
 ```
 
