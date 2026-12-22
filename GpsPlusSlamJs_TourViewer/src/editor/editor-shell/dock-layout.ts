@@ -7,10 +7,8 @@
  */
 import type { ShellIcon } from "gps-plus-slam-editor-kit/chrome";
 
-/** Whether the panels dock at this window width: at every width, a
- *  phone held upright included (its sheets, `phone-sheet.ts`, show the
- *  panels only while the docking loads or when it failed to); not in a
- *  window with no width yet. */
+/** Whether a window this wide has panels to dock: every one with a width.
+ *  A tab opened in the background may report none until it shows. */
 export function docksAt(widthPx: number): boolean {
   return Number.isFinite(widthPx) && widthPx > 0;
 }
@@ -163,8 +161,7 @@ export function dockWidths(widthPx: number): {
   };
 }
 
-/** The details' width while they hold the long text's writer, as the
- *  writer's styles give it undocked (`long-text-editor.css`): 360 px,
+/** The details' width while they hold the long text's writer: 360 px,
  *  340 px from 1100 px down; "Wider", up to 540 px and at most 52 % of
  *  the window. */
 export function writerWidthPx(widthPx: number, wide: boolean): number {
@@ -227,8 +224,7 @@ export function phoneGroupPx(
  * 3D view and ONE group holding every other panel as a tab, in the
  * order List, Details, Files, then the bottom panel's four; below the
  * view held upright (the desk's side columns become one bottom group),
- * beside it held sideways. The list is the shown tab, as the phone's
- * sheets opened the list first; `shown` "details" shows the details
+ * beside it held sideways. The list is the shown tab; `shown` "details" shows the details
  * instead (a phone turned with something selected).
  */
 export function phoneDockLayout(
