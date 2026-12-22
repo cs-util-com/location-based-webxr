@@ -20,11 +20,15 @@ export interface GestureVariant {
 export function parseVariant(search: string): GestureVariant {
   const query = new URLSearchParams(search);
   const ignored: string[] = [];
-  const choice = <T extends string>(key: string, known: readonly T[]): T => {
+  const choice = <T extends string>(
+    key: string,
+    known: readonly T[],
+    fallback: T,
+  ): T => {
     const value = query.get(key);
     const found = known.find((k) => k === value);
     if (value !== null && found === undefined) ignored.push(`${key}=${value}`);
-    return found ?? known[0]!;
+    return found ?? fallback;
   };
   /** A number over 0; past `most` the gesture could not be made at all. */
   const number = (key: string, fallback: number, most: number): number => {
@@ -39,8 +43,8 @@ export function parseVariant(search: string): GestureVariant {
   return {
     params: {
       ...d,
-      pan: choice("pan", ["height", "move", "none"]),
-      twist: choice("twist", ["half", "soft", "full"]),
+      pan: choice("pan", ["height", "move", "none"], d.pan),
+      twist: choice("twist", ["half", "soft", "full"], d.twist),
       lock: {
         pinchShare: number("lockpinch", d.lock.pinchShare * 100, 100) / 100,
         twistDeg: number("locktwist", d.lock.twistDeg, 90),
@@ -48,7 +52,7 @@ export function parseVariant(search: string): GestureVariant {
       },
       graceMs: number("grace", d.graceMs, 2000),
     },
-    desk: choice("view", ["ar", "desk"]) === "desk",
+    desk: choice("view", ["ar", "desk"], "ar") === "desk",
     ignored,
   };
 }
