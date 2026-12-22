@@ -16,14 +16,15 @@ reversible, and the only interface everything downstream consumes.
     **It is a hint about urgency, never about correctness**: the same tile comes
     back by the same route, and a source is free to ignore it. `OverpassSource`
     does not — it declines to race a speculative tile, which halves what a ring
-    warm costs the donated servers (7 requests rather than 14). Only the demo's
-    prefetch wiring sets it.
+    warm costs the donated servers (7 requests rather than 14).
+    `StaticTileSource` does not remember its silence as a dead host. Only the demo's
+    prefetch wiring and `CachingSource`'s refresh of an old tile set it.
 - `OsmTileResult` — `{ tile, features, fetchedAt, sourceId, schemaVersion, skipped, osmBaseTimestamp?, timings? }`.
 - `OsmTileTimings` — what ONE DELIVERY of a tile cost.
-  - `servedBy` — `"network" | "cache" | "joined" | "stale-on-rate-limit"`. Four
-    values rather than two because a dedup joiner and a stale-on-rate-limit
-    answer are neither a fetch nor a hit, and filing them as one of those makes
-    a breakdown misattribute the wait.
+  - `servedBy`: `"network" | "cache" | "joined" | "stale-on-rate-limit" |
+"stale-on-error"`. A dedup joiner, and an old tile served because its
+    refetch was refused or failed, are neither a fetch nor a hit, and filing
+    them as one of those makes a breakdown misattribute the wait.
   - `slotWaitMs` — queued behind `maxConcurrent` before any work began. Its own
     field because folded into transport it reads as a slow server, and dropped
     it reads as time that never happened.
@@ -34,7 +35,8 @@ reversible, and the only interface everything downstream consumes.
   - `parseMs` — `parseOverpassJson`. **Genuinely `0` on a cache hit**, because
     the blob already holds features.
   - `attempts` — network attempts; `1` means no retry.
-  - `storeMs?` — the awaited cache write, present only when one happened.
+  - The cache write is not here: it comes after the delivery, so
+    `CachingSource.stats` counts it (`stores`, `storeMs`).
   - `joinedMs?` — a dedup joiner's whole wall wait. Present only when
     `servedBy === "joined"`; the other durations are 0 there, so a joiner's sum
     is `joinedMs + probeMs`. It is NOT `transportMs`: a joiner's wait spans
@@ -97,10 +99,9 @@ Four rules the type cannot enforce, each pinned by `tile-timings.test.ts`:
   delivery; a caller that arrived 200 ms before a 60 s fetch settled spent
   200 ms, and reporting the originator's cost overstates the fetch stage by
   however many callers happened to collide.
-- **The cache WRITE is charged to the miss that paid for it.** It is `await`ed
-  before `fetchTile` resolves, so it is on the click path whether or not anyone
-  thinks of it as fetching — but only added when the inner source measured at
-  all, or an unmeasured source would acquire a partial object of zeros.
+- **The cache WRITE belongs to no delivery.** It is queued and runs after the
+  caller has its tile. What it took is counted in `CachingSource.stats`
+  (`stores`, `storeMs`, `storeFailures`).
 - **Two clocks.** `now` stays epoch (it is `fetchedAt`, user-visible
   provenance); durations use a separate injectable monotonic clock, because
   `Date.now()` stepping backwards on an NTP correction inside a tens-of-seconds

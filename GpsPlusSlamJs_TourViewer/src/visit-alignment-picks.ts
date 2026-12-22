@@ -31,6 +31,7 @@ import {
   type MatureAlignmentPick,
 } from "gps-plus-slam-app-framework/state/alignment-maturity";
 
+import { stationKey } from "./station-key.js";
 import type {
   CodeSighting,
   TimedAlignment,
@@ -62,12 +63,29 @@ interface PickedAlignmentMoment extends AlignmentMoment {
   readonly walkedM?: number | undefined;
 }
 
+/** The entry a move replaced (none for an item without one), kept while an
+ *  undo can put it back. It still follows every alignment change: the move
+ *  undone, the item settles as if it had never been made. */
+export interface ParkedPick {
+  /** The move was undone: the item has its earlier entry again. */
+  restore(): void;
+  /** The move can no longer be undone: the parked entry goes. */
+  forget(): void;
+}
+
 export interface VisitAlignmentTracker {
   /** The alignment as it stands now (call on every change, and before
    *  every note below). */
   noteAlignment(now: PickedAlignmentMoment): void;
-  /** An object was placed, or moved, at `atMs` (re-opens it). */
+  /** An object was placed at `atMs` (re-opens it). */
   notePlacement(id: string, atMs: number): void;
+  /** An object was moved at `atMs`: its entry re-opens, and the one it had
+   *  is parked, for an undo of the move. */
+  noteMove(id: string, atMs: number): ParkedPick;
+  /** Station `stationId` was anchored at item `itemId`, just placed: its
+   *  own entry (`stationKey`), the item's as it stands now. An item without
+   *  an entry gives none. */
+  noteStation(stationId: string, itemId: string): void;
   /** A code was measured in this visit at `atMs` (re-opens its pick);
    *  `levelId` keys it per code (M4c-2), absent for a caller that knows
    *  only one code. */
@@ -120,6 +138,8 @@ function timedAlignment(t: Timed): TimedAlignment {
 export function createVisitAlignmentTracker(): VisitAlignmentTracker {
   let current: PickedAlignmentMoment = NO_ALIGNMENT;
   const objects = new Map<string, Timed>();
+  /** The entries moves replaced, while an undo can put them back. */
+  const parked = new Set<{ readonly was: Timed | undefined }>();
   let measurement: Timed | null = null;
   /** Each code's measurement pick, by level id (M4c-2). */
   const measurements = new Map<string, Timed>();
@@ -146,6 +166,7 @@ export function createVisitAlignmentTracker(): VisitAlignmentTracker {
     noteAlignment(now) {
       current = now;
       for (const t of objects.values()) advance(t);
+      for (const { was } of parked) if (was !== undefined) advance(was);
       if (measurement !== null) advance(measurement);
       for (const t of measurements.values()) {
         if (t !== measurement) advance(t);
@@ -154,6 +175,26 @@ export function createVisitAlignmentTracker(): VisitAlignmentTracker {
     },
     notePlacement(id, atMs) {
       objects.set(id, open(atMs));
+    },
+    noteMove(id, atMs) {
+      const entry = { was: objects.get(id) };
+      parked.add(entry);
+      objects.set(id, open(atMs));
+      return {
+        restore() {
+          // Gone with its visit, or let go: nothing to put back.
+          if (!parked.delete(entry)) return;
+          if (entry.was === undefined) objects.delete(id);
+          else objects.set(id, entry.was);
+        },
+        forget() {
+          parked.delete(entry);
+        },
+      };
+    },
+    noteStation(stationId, itemId) {
+      const item = objects.get(itemId);
+      if (item !== undefined) objects.set(stationKey(stationId), { ...item });
     },
     noteMeasurement(atMs, levelId) {
       measurement = open(atMs);
@@ -213,6 +254,7 @@ export function createVisitAlignmentTracker(): VisitAlignmentTracker {
     reset() {
       current = NO_ALIGNMENT;
       objects.clear();
+      parked.clear();
       measurement = null;
       measurements.clear();
       sightings.length = 0;

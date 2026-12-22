@@ -142,6 +142,11 @@ the only shape that reaches them.
 - **One caching fetch for both providers.** Cache keys are full URLs, so the
   sources cannot collide; a cached tile survives a reload through the injected
   store (the offline-cold-start behaviour `caching-tile-fetch.ts` exists for).
+- **Each source keeps 20 decoded tiles** (`NEAR_TILES_KEPT`), about 25 MB for
+  both. That is the largest terrain window at 65 degrees of latitude (16 tiles)
+  and the row of four that a walk adds. A smaller limit would decode tiles of
+  the ground underfoot again for every new window; the library's default of 64
+  is 80 MB for both.
 - **Pure wiring.** No browser API is touched here; everything browser-bound
   (`navigator.storage`, `OffscreenCanvas`) stays in `demo-worker.ts`, which is
   exactly why this module can be unit-tested and the worker's `init` cannot.
@@ -196,7 +201,10 @@ answers), fallback on a primary 404, a repeat query served from the injected
 store with **zero** network fetches (a second provider instance models a
 reload), the serving stats (primary-served against fell-back), and the
 `DEM_SOURCE_ID`/`DEM_ATTRIBUTION_ENTRIES` identities, and the rim provider:
-none without the globe, zoom-14 tiles beside it.
+none without the globe, zoom-14 tiles beside it. The kept tiles: the largest
+window at 0, 47 and 65 degrees (9, 9 and 16 tiles, counted from the real tile
+arithmetic) is not decoded twice, nor after one step on, and tiles left behind
+are let go.
 
 Two cases carry the deadline and are the ones to keep if anything here is ever
 trimmed:

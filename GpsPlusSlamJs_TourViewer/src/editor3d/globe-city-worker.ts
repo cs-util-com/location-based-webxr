@@ -19,6 +19,7 @@ import {
   OSM_TILES_BASE_URL,
   TERRAIN_EXTENT_M,
   TERRARIUM_URL_TEMPLATE,
+  WriteHold,
   browserPngDecoder,
   buildCity,
   cityDataPlan,
@@ -52,6 +53,7 @@ const core = createCityWorkerCore({
   osm: {
     TERRAIN_EXTENT_M,
     TERRARIUM_URL_TEMPLATE,
+    WriteHold,
     cityDataPlan,
     createCityTileSource,
     createCachingTileFetch,

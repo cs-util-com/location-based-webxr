@@ -7,6 +7,7 @@
 
 export type {
   OsmBlobStore,
+  OsmBlobStoreEntry,
   OsmBlobStoreWarn,
   OpfsOsmBlobStoreOptions,
 } from './opfs-osm-blob-store.js';

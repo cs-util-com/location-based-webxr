@@ -18,6 +18,7 @@ import {
   SIGHTING_SPACING_MS,
   createVisitAlignmentTracker,
 } from "./visit-alignment-picks.js";
+import { stationKey } from "./station-key.js";
 import type { CodeSighting } from "./visit-settle.js";
 
 const ZERO = { lat: 47.5, lon: 8.7 };
@@ -84,6 +85,79 @@ describe("createVisitAlignmentTracker (D33)", () => {
     t.noteAlignment(moment(3, 300));
     expect(tagOf(t.picks().objects.get("pin")?.alignment)).toBe(2);
     expect(t.picks().objects.get("pin")?.atMs).toBe(5_000);
+  });
+
+  // Why: an undo puts the item back where it stood before the move, so it
+  // must settle as if the move had never been: at the moment of its own
+  // placement, through the first mature alignment after it - also when that
+  // alignment came while the move stood. A snapshot put back would have
+  // missed it.
+  it("parks the entry a move replaces, advancing it, until the undo puts it back", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment({ ...moment(1, 5), walkedM: 3 });
+    t.notePlacement("pin", 0);
+    const parked = t.noteMove("pin", 1_000);
+    t.noteAlignment(moment(2, 45));
+    t.noteAlignment(moment(3, 90));
+    expect(t.picks().objects.get("pin")?.atMs).toBe(1_000);
+    expect(t.picks().objects.size).toBe(1);
+    parked.restore();
+    t.noteAlignment(moment(4, 200));
+    const pin = t.picks().objects.get("pin");
+    expect(tagOf(pin?.alignment)).toBe(2);
+    expect([pin?.atMs, pin?.walkedM]).toEqual([0, 3]);
+  });
+
+  it("puts back no entry for an item that had none before its move", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment(moment(1, 5));
+    const parked = t.noteMove("hosted", 1_000);
+    expect(t.picks().objects.has("hosted")).toBe(true);
+    parked.restore();
+    expect(t.picks().objects.has("hosted")).toBe(false);
+  });
+
+  // Why: the first move's undo is gone once a second move was made, and
+  // letting it go must not take the second one's parked entry along.
+  it("drops a parked entry whose undo is gone, and only that one", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment(moment(1, 100));
+    t.notePlacement("pin", 0);
+    const first = t.noteMove("pin", 1_000);
+    const second = t.noteMove("pin", 2_000);
+    first.forget();
+    first.restore();
+    expect(t.picks().objects.get("pin")?.atMs).toBe(2_000);
+    second.restore();
+    expect(t.picks().objects.get("pin")?.atMs).toBe(1_000);
+    // Another visit: an entry of the last one is nothing to put back.
+    const last = t.noteMove("pin", 3_000);
+    t.reset();
+    last.restore();
+    expect(t.picks().objects.size).toBe(0);
+  });
+
+  // Why: a station is anchored where its first item was placed. When the
+  // item is moved its own entry opens again, and the station's must not.
+  it("gives a station its first item's moment, which the item's move leaves alone", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment({ ...moment(1, 5), walkedM: 3 });
+    t.notePlacement("pin", 0);
+    t.noteStation("st", "pin");
+    t.noteAlignment(moment(2, 20));
+    expect(t.picks().objects.get(stationKey("st"))).toEqual(
+      t.picks().objects.get("pin"),
+    );
+    t.noteAlignment(moment(3, 60));
+    t.notePlacement("pin", 5_000);
+    t.noteAlignment(moment(4, 300));
+    const station = t.picks().objects.get(stationKey("st"));
+    expect(tagOf(station?.alignment)).toBe(3);
+    expect(station?.atMs).toBe(0);
+    expect(station?.walkedM).toBe(3);
+    // An item without an entry gives none: the settle then reads the item.
+    t.noteStation("other", "nobody");
+    expect(t.picks().objects.has(stationKey("other"))).toBe(false);
   });
 
   it("keeps no alignment for a placement before any usable one, until one comes", () => {

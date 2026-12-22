@@ -16,11 +16,8 @@
 
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
+import { STATION_PREFIX } from "./station-key.js";
 import { documentObjects, type TourDocumentState } from "./tour-document.js";
-
-/** The editor's prefix of a station's selection (its `STATION_PREFIX`,
- *  which the import fences keep a top-level module from reaching). */
-const STATION = "station:";
 
 export interface CreatorSelectionState {
   /** The selected item's id, `station:<id>`, or null for none. */
@@ -66,8 +63,8 @@ interface SelectionRoot {
 
 /** Whether the document holds what `selection` names. */
 function holds(document: TourDocumentState, selection: string): boolean {
-  if (selection.startsWith(STATION)) {
-    const id = selection.slice(STATION.length);
+  if (selection.startsWith(STATION_PREFIX)) {
+    const id = selection.slice(STATION_PREFIX.length);
     return document.stations.some((s) => s.id === id);
   }
   return documentObjects(document).some((o) => o.object.id === selection);

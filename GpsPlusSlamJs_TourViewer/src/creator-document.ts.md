@@ -5,7 +5,7 @@ handle over the shared `tourDocument` slice (`tour-document.ts`, D29-D31),
 the one copy of the tour both pages edit. Beside the slice it keeps what
 state must never hold, in side tables keyed by object id: a photo's
 picture (a Blob) and where an object was placed in AR (its odometry pose
-in one visit, `VisitPlacement`). The session object carries one per page
+in one visit, `VisitPlacement`, `visit-settle.ts`). The session object carries one per page
 (`ctx.tourDocument`, `tour-viewer-session.ts`); the phone keeps no other
 copy of the tour.
 
@@ -58,13 +58,11 @@ copy of the tour.
   - `moveStation(stationId, geo, what)` - D17, null for an unknown station;
   - `settleBatch()` - a settle's changes as ONE step (plan M3b, Q-D):
     `moveStation(stationId, geo)` and `move(object)` (false for an
-    unknown station or id; a move's AR placement kept, a fresh id minted
-    for a station it may start) are staged by the slice's own reducer, so
+    unknown station or id; a move's AR placement kept) are staged by the slice's own reducer, so
     `state()` and `objects()` read the document as the changes so far
     leave it while nothing reaches the store; `commit({ levels, hand },
 what)` dispatches them with the settle's codes as one
-    `settleApplied`, anchors a station a move started as `move` does,
-    and returns the change (null for no step, and for a second commit).
+    `settleApplied` and returns the change (null for no step, and for a second commit).
     The settle commits through `creator-codes.ts`'s `applySettle`.
   - `restore(work, what)` - a draft's work, already filtered by the
     page (a `TourRestore`: its objects, deletions and its settings
@@ -73,6 +71,11 @@ what)` dispatches them with the settle's codes as one
   - `undo()` - `{ kind: "undone", what, backedUp }`, `{ kind: "nothing" }`,
     or refused: `"saving"` (`canStep`) or `"picture-gone"`
     (`picturesNeeded`, a photo whose picture this page does not hold).
+    The step of a move in AR puts back the AR placement the move replaced,
+    or none;
+  - `isLastStep(change)` - whether `change`, a `move` with a placement, is
+    the step an `undo` takes back now: false while it waits, once dropped,
+    for a move that changed nothing, and after any later change.
 - `newStationArmed()`, `armNewStation(armed)` - the slice's
   `newStationArmed` flag (D8): no edit of the tour (no undo step, no
   revision, no draft write); gone when a tour opens or closes.
@@ -84,8 +87,12 @@ what)` dispatches them with the settle's codes as one
 - `tourChanged()` - the tour's own fields (its name, a station's frame,
   its setting) changed since the last write (`tourFieldChanges`): work
   for a Finish though no object changed.
-- `keepPicture(id, blob)` - a deleted photo's picture, for an undo after a
-  write took it out.
+- `keepPicture(id, blob)` - a photo's picture as read from the opened file:
+  a deleted photo's, for an undo after a write took it out, and a moved
+  one's, for the draft. The draft's reader drops a photo's record that has
+  no picture beside it, so a record of this page is saved again with the
+  picture (`savedAgain`): true once that write landed, false when there was
+  no record to save or it did not land.
 - `open(manifest | null)`, `close()` - see the invariants.
 - `saveLanded(written)` - a save of the open tour landed `written` (the
   save handle dispatched `saved`, `tour-document-save.ts`): the AR
@@ -109,10 +116,10 @@ what)` dispatches them with the settle's codes as one
   read "not backed up" for a write that was not its own.
 - `stationPlacements()` - the AR anchors of the stations an object with
   an AR placement started, by station id (`StationPlacement`: the
-  placement and the `item` it was started for), only stations the
+  placement's `visit` and `local`, and the `item` it was started for), only stations the
   document has now; see the invariants. `StationPlacement` is the
   method's own shape, module-private.
-- `revision()`; the types `VisitPlacement`, `CreatorObject`,
+- `revision()`; the types `CreatorObject`,
   `DocumentChange`, `CreatorDocumentStore` (`PlacedEntry`,
   `PlacedChange`, `DocumentUndo` and `DocumentRename` are the methods' own shapes,
   module-private).
@@ -132,7 +139,16 @@ what)` dispatches them with the settle's codes as one
   move in AR puts back the placement it replaced (or none), since the
   document keeps the old pose and the settle re-poses an object from its
   placement: left in place, the new one would move the object to a spot
-  the document never took.
+  the document never took. With several moves of one object waiting, what
+  comes back is the last placement that landed, not the one an earlier
+  waiting move had set.
+- **An undone move takes its AR placement back** (`replacedAt`): each move
+  in AR notes, by the history position its step ends at, the placement it
+  replaced. `undo` puts it back before its dispatch, so every reader of the
+  undone document finds it. An entry older than the history
+  (`TOUR_HISTORY_LIMIT`) goes, and all go with the tour. The history itself
+  cannot hold it: a placement names one visit's odometry, which is
+  meaningless in a saved tour.
 - **The save status is the slice's**: `save` says whether a write runs
   for the undo (`canStep`); both pages save through the open's save
   handle (`tour-document-save.ts`), which begins and ends it, and the
@@ -214,6 +230,8 @@ else void placed.backedUp.then((ok) => ok || draft.warnNoBackup());
   its anchoring turned off); the codes record followed, with the hand,
   and not written at a tour's close; a held placement or move in AR
   dropped or landed (a dropped move puts back the placement it replaced,
-  or none).
+  or none, and two of them the last one that landed); the undo of a move in
+  AR (the placement it replaced or none, moves that waited, and a property
+  over any order of moves, texts and undos).
 - The composed phone: `authoring-settle.test.ts`, `creator-setup.test.ts`,
   `creator-finish.test.ts`, `tour-document-parity.test.ts`.
