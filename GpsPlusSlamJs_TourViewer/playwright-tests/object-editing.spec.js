@@ -8,6 +8,8 @@ import {
   installTourViewerArFakes,
   levelTexts,
   openFixtureTour as openTour,
+  readZip,
+  worldManifest,
 } from "./ar-fakes.js";
 import { E2E_QR_ARCHIVE } from "./qr-fixture.mjs";
 
@@ -391,16 +393,8 @@ function drawnIds(page) {
   }, TEST_KEY);
 }
 
-test("in AR the creator sees the pin, pictures, model and characters drawn, a tap selects the model, Delete takes it out and Undo brings it back", async ({
-  page,
-}) => {
-  // Why this test matters: the creator's AR previews drew only pins and
-  // photos, so a model, a framed picture or a character could be neither
-  // seen nor tapped in AR, and so never deleted there. Every free item of
-  // this tour (a pin, two plane pictures, a model, two characters) must
-  // stand in the scene by its id, a deleted one must go and come back on
-  // Undo. The other kinds and views are unit-tested
-  // (`creator-previews.test.ts`, `content-placement.test.ts`).
+/** Open {@link BLOCKS_ARCHIVE} at the step AR is entered from. */
+async function openBlocksTour(page) {
   await page.goto("/?nocache=1");
   await page.getByTestId("link-input").fill(BLOCKS_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -415,6 +409,79 @@ test("in AR the creator sees the pin, pictures, model and characters drawn, a ta
   if (!(await step.evaluate((el) => /** @type {any} */ (el).open))) {
     await page.getByTestId("station-measure").click();
   }
+}
+
+test("a picture moved to the ring in AR and taken back with the strip's Undo stands in the zip where it stood, facing as it faced", async ({
+  page,
+}) => {
+  // Why this test matters: the visit's end re-poses what was moved in it
+  // from where the ring put it, so an Undo that only put the picture's spot
+  // back would be undone again by the Finish, after the creator last saw
+  // the item in place.
+  await page.setViewportSize({ width: 360, height: 640 });
+  const response = await page.request.get(BLOCKS_ARCHIVE);
+  const hosted = await readZip(new Uint8Array(await response.body()));
+  /** @param {{ objects: { id: string, geo: unknown }[] }} manifest */
+  const pictureGeo = ({ objects }) =>
+    objects.find((o) => o.id === "gate-photo")?.geo;
+  const stood = pictureGeo(worldManifest(hosted.json["tour.json"]));
+  expect(stood).toBeDefined();
+
+  await openBlocksTour(page);
+  await enterArAndMeasure(page);
+  await page.evaluate(
+    ([key, id]) => {
+      /** @type {any} */ (window)[key].pickId = id;
+      /** @type {any} */ (window)[key].tapXr();
+    },
+    [TEST_KEY, "gate-photo"],
+  );
+  const selected = page.locator(
+    '[data-testid="object-row"][data-selected="true"]',
+  );
+  await selected.getByTestId("object-move").click();
+  const note = page.getByTestId("object-list-note");
+  await expect(note).toHaveText(/Moved the photo to the ring/);
+  // Close the item: the strip is back, and says what it takes back.
+  await selected.getByTestId("object-close").click();
+  const chip = page.getByTestId("setup-undo");
+  await expect(chip).toHaveText("Undo: move the photo");
+  await chip.click();
+  await expect(note).toHaveText(/The photo is back where it stood/);
+  await expect(chip).toBeDisabled();
+
+  // Everything is as it was in the file, so Done has nothing to save: it
+  // ends the visit. A pin's new text then gives the Finish something to
+  // write.
+  await page.getByTestId("enter-ar").click();
+  await expect(page.locator("body")).not.toHaveAttribute(
+    "data-ar-active",
+    "true",
+  );
+  const sign = row(page, "Gate sign");
+  await sign.getByTestId("object-edit").click();
+  await page.getByTestId("object-edit-input").fill("Gate sign 2");
+  await page.getByTestId("object-edit-save").click();
+  await expect(row(page, "Gate sign 2")).toHaveCount(1);
+  await finishAndDownload(page, 0);
+  const zip = await downloadedZip(page, 0);
+  expect(zip.manifest.objects.find((o) => o.id === "gate-pin")?.caption).toBe(
+    "Gate sign 2",
+  );
+  expect(pictureGeo(zip.manifest)).toEqual(stood);
+});
+
+test("in AR the creator sees the pin, pictures, model and characters drawn, a tap selects the model, Delete takes it out and Undo brings it back", async ({
+  page,
+}) => {
+  // Why this test matters: the creator's AR previews drew only pins and
+  // photos, so a model, a framed picture or a character could be neither
+  // seen nor tapped in AR, and so never deleted there. Every free item of
+  // this tour (a pin, two plane pictures, a model, two characters) must
+  // stand in the scene by its id, a deleted one must go and come back on
+  // Undo. The other kinds and views are unit-tested
+  // (`creator-previews.test.ts`, `content-placement.test.ts`).
+  await openBlocksTour(page);
   await enterArAndMeasure(page);
   const items = [
     "gate-arch",

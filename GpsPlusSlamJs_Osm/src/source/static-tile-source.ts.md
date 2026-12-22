@@ -23,7 +23,8 @@ library default is off.
     included; default the race's `DEFAULT_REQUEST_TIMEOUT_MS` (45 s).
     RangeError unless positive and finite.
 - `fetchTile(tile, { signal?, speculative? })` - `OsmDataSource`.
-  `speculative` changes nothing here and is forwarded to the fallback.
+  A `speculative` tile takes the same route, but its silence is not remembered
+  ("No answer" below). The flag is forwarded to the fallback.
 - `sourceId` - `static:<host>`; `attribution` - the OSM attribution.
 
 ## Behaviour
@@ -67,6 +68,9 @@ copy judged>`. The host checks the stored bytes itself before deleting
   request's answer does not set it (the source counts the host's `answers`,
   and each request keeps the count it was sent at; a count, because a clock
   cannot order a send and an answer in the same millisecond).
+  - A `speculative` request does not set it either: a background refresh often
+    meets a moment without a network, and the visible tiles after it would all
+    go to the slower race. It does obey the memory, and its answer clears it.
   - A host that never answers costs one time limit (45 s) per memory. The
     memory is per `StaticTileSource`, so a consumer that builds one per load
     pays it once per load.
@@ -123,7 +127,8 @@ const source = new CachingSource(
   raced after exactly one read (waited for or speculative), a host error
   costing that tile only, the no-answer memory (set by a timeout or a network
   error, skipped for a body that failed, cleared by a later answer, not set
-  by an overtaken request, also within one millisecond, and expiring), bad
+  by an overtaken request, also within one millisecond, nor by a speculative
+  one, and expiring), bad
   files (not JSON, no `elements`, a remark) with their re-read, warning and
   report once per tile, the request time limit, aborts at every stage, the
   base URL check, and the property test.
@@ -131,4 +136,5 @@ const source = new CachingSource(
   report) built from the paths of `osm-tiles-routes.ts`.
 - `GpsPlusSlamJs_OsmTiles/src/client-contract.test.ts`: this source against
   the Worker's real routes.
-- `city/city-data.test.ts`: `createCityTileSource` with and without the option.
+- `city/city-data.test.ts`: `createCityTileSource` with and without the option,
+  and a background refresh without an answer in front of a visible tile.

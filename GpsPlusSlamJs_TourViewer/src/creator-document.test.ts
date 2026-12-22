@@ -10,6 +10,7 @@
  * the state, the draft's writes reported to the change that caused them,
  * and a stable identity for the readers that memoize on it.
  */
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type {
   TourObject,
@@ -30,6 +31,7 @@ import {
   type TourSettingsRecord,
 } from "./tour-document-draft.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
+import type { VisitPlacement } from "./visit-settle.js";
 import { landWrite } from "./test-support/land-write.js";
 import { tourOf, withCaption } from "./test-support/tour-of.js";
 import {
@@ -67,8 +69,16 @@ function photo(id: string): TourPicture {
   };
 }
 
+/** What an anchor keeps of a placement: a point of a visit, no facing. */
+const anchorAt = ({ visit, local }: VisitPlacement, item: string) => ({
+  visit,
+  local,
+  item,
+});
+
 const PLACEMENT = {
   visit: 1,
+  facing: "room" as const,
   local: {
     position: [1, 0, 2] as [number, number, number],
     rotation: [0, 0, 0, 1] as [number, number, number, number],
@@ -188,7 +198,7 @@ describe("the creator's document: identities the readers memoize on", () => {
     doc.open(tourOf([]));
     doc.place(photo("q"), {}, "a photo");
     const before = doc.entries();
-    doc.keepPicture("q", new Blob(["q"]));
+    void doc.keepPicture("q", new Blob(["q"]));
     expect(doc.entries()).not.toBe(before);
     expect(doc.entries()[0]?.blob).toBeInstanceOf(Blob);
   });
@@ -302,7 +312,7 @@ describe("the creator's document: changes through the slice's guards", () => {
       stationsAtStart: doc.state().stations,
     });
     expect(doc.undo()).toEqual({ kind: "refused", reason: "picture-gone" });
-    doc.keepPicture("f", new Blob(["f"]));
+    void doc.keepPicture("f", new Blob(["f"]));
     expect(doc.undo().kind).toBe("undone");
   });
 
@@ -331,6 +341,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
   // an object's AR placement.
   const ELSEWHERE = {
     visit: 2,
+    facing: "room" as const,
     local: {
       position: [40, 0, 9] as [number, number, number],
       rotation: [0, 0, 0, 1] as [number, number, number, number],
@@ -347,7 +358,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
     const station = stationOf(doc, "p");
     expect(stationOf(doc, "q")).toBe(station);
     expect([...doc.stationPlacements()]).toEqual([
-      [station, { ...PLACEMENT, item: "p" }],
+      [station, anchorAt(PLACEMENT, "p")],
     ]);
   });
 
@@ -373,7 +384,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
     doc.move(pin("p", 48.54), "the settle");
     expect(stationOf(doc, "p")).toBe(first);
     expect([...doc.stationPlacements()]).toEqual([
-      [first, { ...PLACEMENT, item: "p" }],
+      [first, anchorAt(PLACEMENT, "p")],
     ]);
   });
 
@@ -387,7 +398,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
     expect(doc.stationPlacements().size).toBe(0);
     store.dispatch(tourDocumentActions.redone());
     expect([...doc.stationPlacements()]).toEqual([
-      [station, { ...PLACEMENT, item: "p" }],
+      [station, anchorAt(PLACEMENT, "p")],
     ]);
   });
 
@@ -427,7 +438,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
       stationsAtStart,
     });
     expect([...doc.stationPlacements()]).toEqual([
-      [stationOf(doc, "q"), { ...ELSEWHERE, item: "q" }],
+      [stationOf(doc, "q"), anchorAt(ELSEWHERE, "q")],
     ]);
   });
 });
@@ -487,7 +498,7 @@ describe("the creator's document: a settle's batch (plan M3b, Q-D)", () => {
     const station = doc.objects().find((o) => o.object.id === "p")!.object
       .station!;
     expect([...doc.stationPlacements()]).toEqual([
-      [station, { ...PLACEMENT, item: "p" }],
+      [station, anchorAt(PLACEMENT, "p")],
     ]);
   });
 });
@@ -507,7 +518,43 @@ describe("the creator's document: the draft follows it", () => {
     expect(calls).toEqual(["save q +picture", "undelete q", "delete a"]);
   });
 
-  // Why this test matters (plan M3b): the draft's codes record follows the
+  // Why: a hosted photo's bytes are read from the zip while the creator
+  // moves it already. Its record went to the draft without them, and the
+  // draft's reader drops such a record: the move was lost with a reload.
+  it("saves a page's record again once its picture arrives, and says so; nothing for a photo that has none", async () => {
+    const doc = fresh();
+    const { draft, calls } = recordingDraft();
+    doc.follow(draft);
+    doc.open(tourOf([photo("q"), photo("still")]));
+    const q = doc.objects().find((o) => o.object.id === "q")!.object;
+    doc.move(
+      { ...q, geo: { ...q.geo, alt: q.geo.alt + 1 } },
+      "a move",
+      PLACEMENT,
+    );
+    expect(calls).toEqual(["save q"]);
+    const saved = doc.keepPicture("q", new Blob(["q"]));
+    expect(calls).toEqual(["save q", "save q +picture"]);
+    await expect(saved).resolves.toBe(true);
+    // Not a record of this page: its picture is only kept.
+    await expect(doc.keepPicture("still", new Blob(["s"]))).resolves.toBe(
+      false,
+    );
+    expect(calls).toHaveLength(2);
+    expect(doc.pictureOf("still")).toBeDefined();
+  });
+
+  it("says when the record of an arrived picture did not land", async () => {
+    const doc = fresh();
+    const { draft } = recordingDraft((call) => !call.endsWith("+picture"));
+    doc.follow(draft);
+    doc.open(tourOf([photo("q")]));
+    const q = doc.objects()[0]!.object;
+    doc.move({ ...q, geo: { ...q.geo, alt: q.geo.alt + 1 } }, "m", PLACEMENT);
+    await expect(doc.keepPicture("q", new Blob(["q"]))).resolves.toBe(false);
+  });
+
+  // Why this test matters: the draft's codes record follows the
   // codes through the same listener, with the hand from the page's code
   // state - but a tour's close empties the book, and a write then would
   // wipe the closed tour's codes from its draft.
@@ -894,6 +941,7 @@ describe("a placement that waits for the draft question", () => {
         blob: new Blob(["jpg"]),
         placement: {
           visit: 1,
+          facing: "room",
           local: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
         },
       },
@@ -932,6 +980,7 @@ describe("a move in AR that waits for the draft question", () => {
   // document never took.
   const MOVED = {
     visit: 2,
+    facing: "room" as const,
     local: {
       position: [5, 0, 5] as [number, number, number],
       rotation: [0, 0, 0, 1] as [number, number, number, number],
@@ -949,7 +998,7 @@ describe("a move in AR that waits for the draft question", () => {
     );
     const a = doc.objects()[0]!.object;
     store.draftGate.hold(() => undefined);
-    const change = doc.move(a, "the move", MOVED);
+    const change = doc.move(moved(a, 1), "the move", MOVED);
     expect(change?.held).toBe(true);
     return { store, doc };
   }
@@ -977,5 +1026,107 @@ describe("a move in AR that waits for the draft question", () => {
     store.draftGate.release();
     await settled();
     expect(doc.entries()[0]?.placement).toEqual(MOVED);
+  });
+
+  // Why: the second of two waiting moves replaced a placement that itself
+  // never landed. Putting that one back leaves the object at a spot the
+  // document never took, and the next settle moves it there.
+  it("puts back the last placement that landed when two moves of one object are dropped", async () => {
+    const { store, doc } = heldMove(PLACEMENT);
+    const a = doc.objects()[0]!.object;
+    expect(doc.move(a, "the second move", at(7))?.held).toBe(true);
+    // Read before the drop: the entries are joined again only when the
+    // side tables say they changed.
+    expect(doc.entries()[0]?.placement).toEqual(at(7));
+    store.draftGate.drop();
+    await settled();
+    expect(doc.entries()[0]?.placement).toEqual(PLACEMENT);
+  });
+
+  it("undoes two moves that waited and landed one by one, each to the placement it replaced", async () => {
+    const { store, doc } = heldMove(PLACEMENT);
+    const a = doc.objects()[0]!.object;
+    const second = doc.move(moved(a, 2), "the second move", at(7))!;
+    store.draftGate.release();
+    await settled();
+    expect(doc.isLastStep(second)).toBe(true);
+    expect(doc.entries()[0]?.placement).toEqual(at(7));
+    expect(doc.undo().kind).toBe("undone");
+    expect(doc.entries()[0]?.placement).toEqual(MOVED);
+    expect(doc.isLastStep(second)).toBe(false);
+    expect(doc.undo().kind).toBe("undone");
+    expect(doc.entries()[0]?.placement).toEqual(PLACEMENT);
+  });
+});
+
+/** A placement of visit 1 told apart by its north. */
+const at = (north: number): VisitPlacement => ({
+  visit: 1,
+  facing: "geo",
+  local: { position: [north, 0, 0], rotation: [0, 0, 0, 1] },
+});
+/** `object`, `n` hundred-thousandths of a degree north. */
+const moved = (object: TourObject, n: number): TourObject => ({
+  ...object,
+  geo: { ...object.geo, lat: 48.52 + n / 100_000 },
+});
+
+describe("the undo of a move in AR", () => {
+  // Why: the document's history holds the object's pose, and the settle
+  // re-poses the object from its AR placement beside it. An undo that puts
+  // back only the pose is taken back by the next settle, which moves the
+  // object to where the creator undid the move from.
+  it("puts back the placement the move replaced, and none for an object without one", () => {
+    for (const replaced of [PLACEMENT, undefined]) {
+      const doc = fresh();
+      doc.open(tourOf([]));
+      doc.place(
+        pin("a"),
+        replaced === undefined ? {} : { placement: replaced },
+        "a pin",
+      );
+      const a = doc.objects()[0]!.object;
+      const change = doc.move(moved(a, 1), "the move", at(5))!;
+      expect(doc.isLastStep(change)).toBe(true);
+      expect(doc.entries()[0]?.placement).toEqual(at(5));
+      expect(doc.undo().kind).toBe("undone");
+      expect(doc.entries()[0]?.placement).toEqual(replaced);
+      expect(doc.isLastStep(change)).toBe(false);
+    }
+  });
+
+  // Why: the step an undo took back and the next step share a place in the
+  // history, so what the first replaced must not come back with the second.
+  it("follows the history through any order of moves, texts and undos", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom("move", "text", "undo"), { maxLength: 25 }),
+        (steps) => {
+          const doc = fresh();
+          doc.open(tourOf([]));
+          doc.place(pin("a"), { placement: at(0) }, "a pin");
+          const past: VisitPlacement[] = [];
+          let now = at(0);
+          for (const [i, step] of steps.entries()) {
+            const { object } = doc.objects()[0]!;
+            if (step === "undo") {
+              const back = past.pop();
+              if (back === undefined) continue;
+              now = back;
+              doc.undo();
+            } else {
+              past.push(now);
+              if (step === "move") {
+                now = at(i + 1);
+                doc.move(moved(object, i + 1), "the move", now);
+              } else {
+                doc.edit(withCaption(object, `text ${String(i)}`), "a text");
+              }
+            }
+            expect(doc.entries()[0]?.placement).toEqual(now);
+          }
+        },
+      ),
+    );
   });
 });

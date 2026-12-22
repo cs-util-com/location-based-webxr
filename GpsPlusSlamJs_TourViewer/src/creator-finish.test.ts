@@ -70,7 +70,7 @@ import {
   generateFixtureKey,
 } from "gps-plus-slam-app-framework/test-utils/tour-signing-fixture";
 import { openTourFile, type TourSession } from "./tour-session.js";
-import type { VisitPlacement } from "./creator-document.js";
+import type { VisitPlacement } from "./visit-settle.js";
 import { describeTourTrust } from "./tour-trust-view.js";
 import { linkTrustKey, type TrustStorage } from "./tour-trust.js";
 import { FINISH_LABELS } from "./qr-author-mode.js";
@@ -340,6 +340,7 @@ async function wireFinishable(options: {
   for (const { object, local } of options.placedInVisit ?? []) {
     put(object, {
       visit: 0,
+      facing: "room" as const,
       local: { position: local, rotation: [0, 0, 0, 1] as const },
     });
   }

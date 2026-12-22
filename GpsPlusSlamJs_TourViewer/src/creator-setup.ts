@@ -489,9 +489,7 @@ export function wireCreatorSetup(deps: {
     getArWorldGroup: () => seams.getArWorldGroup(),
     sessionLive,
     placementAllowed: () => placement.allowed(),
-    notePlaced: (id) => {
-      alignmentPicks.notePlaced(id);
-    },
+    noteMoved: (id) => alignmentPicks.noteMoved(id),
     settleInputs,
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
@@ -512,8 +510,8 @@ export function wireCreatorSetup(deps: {
     },
   });
 
-  /** The strip's persistent Undo: a delete or a
-   *  settle's automatic code change, while it is the document's last step. */
+  /** The strip's persistent Undo: a delete, a move or a settle's automatic
+   *  code change, while it is the document's last step. */
   const undo = wireCreatorUndo({
     tour: ctx.tourDocument,
     dom: undoChip(dom),
@@ -1179,8 +1177,9 @@ export function wireCreatorSetup(deps: {
     },
     endAuthorVisit: () => {
       if (!creator) return;
-      settle.settleVisit("visit-end");
+      // First: the settle's own changes render the readout already.
       measuring.endVisit();
+      settle.settleVisit("visit-end");
       alignmentPicks.reset();
       codes.endVisit();
       settle.endVisit();
@@ -1194,6 +1193,9 @@ export function wireCreatorSetup(deps: {
       // start a station the creator no longer expects (D8).
       stations.endVisit();
       ctx.tourDocument.armNewStation(false);
+      // A Move is taken back in its own visit only: after the settle above
+      // nothing settles what its undo would put back.
+      undo.endVisit();
       // An AR selection means nothing on the page.
       editing.reset();
     },

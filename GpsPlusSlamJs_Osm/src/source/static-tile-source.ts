@@ -209,26 +209,35 @@ export class StaticTileSource implements OsmDataSource {
     options?: FetchTileOptions,
   ): Promise<OsmTileResult> {
     if (options?.signal?.aborted === true) throw abortError();
-    const stored = await this.askHost(tile, options?.signal);
+    const stored = await this.askHost(tile, options);
     return stored ?? this.fallback.fetchTile(tile, options);
   }
 
   /** The host's tile, or `undefined` when the race has to fetch it. */
   private async askHost(
     tile: string,
-    signal: AbortSignal | undefined,
+    options: FetchTileOptions | undefined,
   ): Promise<OsmTileResult | undefined> {
     if (this.now() < this.unreachableUntil) return undefined;
+    const signal = options?.signal;
     try {
       return await this.read(tile, signal);
     } catch (error) {
       if (isAbort(error) || signal?.aborted === true) throw error;
-      // The host did not answer, and no later answer overtook that silence:
-      // leave it alone for a while.
-      if (error instanceof NoAnswer && error.answersAtSend === this.answers) {
-        this.unreachableUntil = this.now() + this.noAnswerMemoryMs;
-      }
+      if (options?.speculative !== true) this.noteSilence(error);
       return undefined;
+    }
+  }
+
+  /**
+   * Leaves the host alone for a while when it did not answer, and no later
+   * answer overtook that silence. Only for a tile that somebody waited for: a
+   * background request often meets a moment without a network, and its silence
+   * would send the visible tiles after it to the slower race.
+   */
+  private noteSilence(error: unknown): void {
+    if (error instanceof NoAnswer && error.answersAtSend === this.answers) {
+      this.unreachableUntil = this.now() + this.noAnswerMemoryMs;
     }
   }
 

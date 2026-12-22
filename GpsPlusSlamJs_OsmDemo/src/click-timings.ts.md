@@ -147,7 +147,7 @@ they are not re-derived — **not as guidance.**
 - **`fetchUnattributedMs` was added**, because `fetchMs` minus the per-tile
   parts exposes loop overhead and unattributed source work.
 - **`ClickStage.counted` decides what enters the total, and only the per-tile
-  split of stages 1-2 is excluded.** Those seven are sums over tiles the loop
+  split of stages 1-2 is excluded.** Those six are sums over tiles the loop
   now fetches two at a time: they are the right answer to "where did a tile's
   time go" and the wrong answer to "how long did the loop take". The loop enters
   the total once, as the `fetch-loop` stage carrying `fetchCriticalPathMs`. On a

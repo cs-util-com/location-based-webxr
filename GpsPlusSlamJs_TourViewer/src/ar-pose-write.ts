@@ -1,0 +1,184 @@
+/**
+ * The one way an edit in AR writes an item's pose: a move, a turn or a
+ * lift of an item the creator sees through the camera.
+ *
+ * WHY ONE. An item placed in the running visit stands at an odometry
+ * placement, and the visit's settle rebuilds its geo from it at the end: a
+ * pose written to the geo alone is lost there. And the geo is not the
+ * placement through the alignment in hand, but through the one the settle
+ * goes through (`settleAlignment`, corrected once this visit saw a stored
+ * code); an edit composed through the raw alignment lands off by the
+ * correction, up to metres and tens of degrees. Both halves are written
+ * here, together.
+ *
+ * Which views stand in the world and which of them turn is the placement
+ * rows' to say (`placement/placement-rows.ts`), never a kind tested here.
+ *
+ * Pure: the caller writes the result into the tour document
+ * (`creator-document.ts` `move`).
+ *
+ * @see ar-pose-write.ts.md
+ */
+
+import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { Quaternion } from "three";
+
+import {
+  headingOfGeo,
+  liftedGeo,
+  turnedGeo,
+} from "./placement/geo-pose-rules.js";
+import { blockPlacement, turnsWithPose } from "./placement/placement-rows.js";
+import {
+  intoOdometry,
+  throughAlignment,
+  type NuePose,
+} from "./visit-anchoring.js";
+import {
+  planMove,
+  settleAlignment,
+  type FacingSource,
+  type SettleAlignmentInput,
+  type SettleChoice,
+  type VisitPlacement,
+} from "./visit-settle.js";
+
+/** What an edit in AR changes. */
+export type ArPoseChange =
+  /** It goes to this spot (odometry-NUE: the ring) and keeps its facing. */
+  | { readonly to: Pick<NuePose, "position"> }
+  /** It turns about up where it stands, clockwise seen from above. */
+  | { readonly turnDeg: number }
+  /** It rises (sinks when negative) where it stands. */
+  | { readonly liftM: number };
+
+/** An edit's two halves, written together. */
+export interface ArPoseWrite {
+  readonly object: TourObject;
+  /** The placement to keep with it; null when the item has none in this
+   *  visit and the edit gives it none (a turn or a lift of a hosted item,
+   *  which stands at its geo). */
+  readonly placement: VisitPlacement | null;
+  /** What the geo went through; null for an edit of the geo itself. */
+  readonly choice: SettleChoice | null;
+}
+
+/** `q` turned `deg` clockwise (seen from above) about up, the turn first
+ *  in the world: the convention of `turnedGeo`. An alignment turns only
+ *  about up, so the turn is the same in odometry. */
+function turnedAboutUp(
+  q: NuePose["rotation"],
+  deg: number,
+): NuePose["rotation"] {
+  const half = (-deg * Math.PI) / 360;
+  const { x, y, z, w } = new Quaternion(0, Math.sin(half), 0, Math.cos(half))
+    .multiply(new Quaternion(...q))
+    .normalize();
+  return [x, y, z, w];
+}
+
+/** The odometry rotation an item at `position` is drawn with to stand as
+ *  `facing` (GPS-world) says, through `alignment`; the identity when it
+ *  cannot be taken back. */
+function drawnFacing(
+  facing: NuePose["rotation"],
+  position: NuePose["position"],
+  alignment: readonly number[],
+): NuePose["rotation"] {
+  const world = throughAlignment(
+    { position, rotation: [0, 0, 0, 1] },
+    alignment,
+  );
+  const local =
+    world === null
+      ? null
+      : intoOdometry(
+          { position: world.position, rotation: [...facing] },
+          alignment,
+        );
+  return local?.rotation ?? [0, 0, 0, 1];
+}
+
+/**
+ * An edit in AR of `object`, whose placement is `placement` (absent, or of
+ * an earlier visit: it stands at its geo).
+ *
+ * - A move always gives it a placement in this visit. Its facing stays
+ *   what it was: the room's when its placement in this visit says so
+ *   (its odometry rotation goes along), else its own geo heading.
+ * - A turn is made by eye against the room, so it makes the facing the
+ *   room's: the facing as drawn now, turned.
+ * - A lift changes the height only.
+ * - A turn or a lift of an item without a placement in this visit edits
+ *   its geo and gives it none.
+ *
+ * @returns null when nothing can be written: a view the world does not
+ *   show, a turn of an item whose turn does not show, a change that is no finite
+ *   number, or (with a placement to write) no alignment or zero to
+ *   convert through.
+ */
+export function writeArPose(
+  input: SettleAlignmentInput & {
+    readonly object: TourObject;
+    readonly placement?: VisitPlacement | undefined;
+    readonly change: ArPoseChange;
+  },
+): ArPoseWrite | null {
+  const { object, change, visit } = input;
+  const row = blockPlacement(object.kind, object.view);
+  if (row?.posed !== true) return null;
+  const placement =
+    input.placement?.visit === visit ? input.placement : undefined;
+
+  const written = (
+    local: NuePose,
+    facing: FacingSource,
+  ): ArPoseWrite | null => {
+    const planned = planMove({ ...input, object, local, facing });
+    if (planned === null) return null;
+    const { object: after, ...choice } = planned;
+    return { object: after, placement: { visit, local, facing }, choice };
+  };
+
+  if ("to" in change) {
+    const { position } = change.to;
+    if (placement?.facing === "room") {
+      const { rotation } = placement.local;
+      return written({ position, rotation }, "room");
+    }
+    const choice = settleAlignment(input);
+    if (choice === null) return null;
+    // A view that always faces the visitor is written with no turn of its
+    // own; drawn with another, its station's frame would be hung askew.
+    const { geo } = object;
+    const facing: NuePose["rotation"] = turnsWithPose(object)
+      ? (geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo)))
+      : [0, 0, 0, 1];
+    const rotation = drawnFacing(facing, position, choice.alignment);
+    return written({ position, rotation }, "geo");
+  }
+  if ("turnDeg" in change) {
+    const { turnDeg } = change;
+    if (!Number.isFinite(turnDeg) || !turnsWithPose(object)) return null;
+    if (placement === undefined) {
+      const geo = turnedGeo(object.geo, turnDeg);
+      return { object: { ...object, geo }, placement: null, choice: null };
+    }
+    const { position, rotation } = placement.local;
+    return written(
+      { position, rotation: turnedAboutUp(rotation, turnDeg) },
+      "room",
+    );
+  }
+  const { liftM } = change;
+  if (!Number.isFinite(liftM)) return null;
+  if (placement === undefined) {
+    const geo = liftedGeo(object.geo, liftM);
+    return { object: { ...object, geo }, placement: null, choice: null };
+  }
+  const [north, up, east] = placement.local.position;
+  return written(
+    { ...placement.local, position: [north, up + liftM, east] },
+    placement.facing,
+  );
+}

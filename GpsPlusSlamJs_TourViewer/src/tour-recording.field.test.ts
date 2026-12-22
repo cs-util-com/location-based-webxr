@@ -716,6 +716,7 @@ describe.skipIf(ZIP === undefined || TOUR_ZIP === undefined)(
                 object: pose.object,
                 placement: {
                   visit: s.arVisitIndex,
+                  facing: "room" as const,
                   local: {
                     position: pose.local,
                     rotation: [0, 0, 0, 1] as [number, number, number, number],

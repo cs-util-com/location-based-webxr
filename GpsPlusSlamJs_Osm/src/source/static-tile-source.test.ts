@@ -271,6 +271,47 @@ describe("StaticTileSource", () => {
       expect(fallback.calls[1]?.options?.speculative).toBe(true);
     });
 
+    it("a silence that nobody waited for leaves the host open for the next tile", async () => {
+      // Why this test matters: the refresh of an old stored tile runs in the
+      // background, also while a phone has no network for a moment. If its
+      // silence closed the host, every visible tile of the next minutes would
+      // go to the slower race.
+      const { source, fallback, calls } = setup({
+        [`GET ${TILE_URL}`]: [new TypeError("Failed to fetch")],
+        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+      });
+      const background = await source.fetchTile(TILE, { speculative: true });
+      expect(background.sourceId).toBe("overpass:test");
+      const visible = await source.fetchTile(TILE2);
+      expect(visible.sourceId).toBe("static:tiles.example.dev");
+      expect(calls).toHaveLength(2);
+      expect(fallback.calls).toHaveLength(1);
+    });
+
+    it("an answer to a speculative read opens the host again", async () => {
+      // An answer is news about the host, whoever asked for it.
+      let answer: ((response: Response) => void) | undefined;
+      const { source, calls } = setup({
+        [`GET ${TILE_URL}`]: [
+          () =>
+            new Promise<Response>((resolve) => {
+              answer = resolve;
+            }),
+        ],
+        [`GET ${TILE2_URL}`]: [
+          new TypeError("Failed to fetch"),
+          new Response(PAYLOAD, { status: 200 }),
+        ],
+      });
+      const background = source.fetchTile(TILE, { speculative: true });
+      expect((await source.fetchTile(TILE2)).sourceId).toBe("overpass:test");
+      answer?.(new Response(PAYLOAD, { status: 200 }));
+      await background;
+      const next = await source.fetchTile(TILE2);
+      expect(next.sourceId).toBe("static:tiles.example.dev");
+      expect(calls).toHaveLength(3);
+    });
+
     it("reads the host again once the no-answer memory has passed", async () => {
       const { source, calls, advance } = setup(
         {
@@ -416,27 +457,27 @@ describe("StaticTileSource", () => {
     });
 
     // Why this test matters: the clock cannot order a request against an
-    // answer that came in the same millisecond. A ring warm can go out just
-    // before an edge cache hit is answered, in the same millisecond: the
-    // answer is newer, so the warm's silence is not news. Counting answers,
+    // answer that came in the same millisecond. A read can go out just before
+    // an edge cache hit is answered, in the same millisecond: the answer is
+    // newer, so the read's silence is not news. Counting answers,
     // not comparing times, tells that.
-    it("a ring warm sent in the same millisecond as another request's answer does not mark the host unreachable", async () => {
-      const warm = held();
+    it("a read sent in the same millisecond as another request's answer does not mark the host unreachable", async () => {
+      const first = held();
       const read = held();
       const { source, calls } = setup({
-        [`GET ${TILE_URL}`]: [warm.reply],
+        [`GET ${TILE_URL}`]: [first.reply],
         [`GET ${TILE2_URL}`]: [
           read.reply,
           new Response(PAYLOAD, { status: 200 }),
         ],
       });
-      const pendingWarm = source.fetchTile(TILE, { speculative: true });
+      const pendingFirst = source.fetchTile(TILE);
       const pendingRead = source.fetchTile(TILE2);
       await vi.waitFor(() => expect(calls).toHaveLength(2));
       read.settle(new Response(PAYLOAD, { status: 200 }));
       expect((await pendingRead).sourceId).toBe("static:tiles.example.dev");
-      warm.settle(new TypeError("Failed to fetch"));
-      expect((await pendingWarm).sourceId).toBe("overpass:test");
+      first.settle(new TypeError("Failed to fetch"));
+      expect((await pendingFirst).sourceId).toBe("overpass:test");
       const next = await source.fetchTile(TILE2);
       expect(next.sourceId).toBe("static:tiles.example.dev");
       expect(calls).toHaveLength(3);

@@ -73,8 +73,8 @@
       "name": "code not measured again",
       "region": "size offer",
       "file": "src/creator-measuring.ts",
-      "from": "    autoMeasured.clear();\n    endQrPipeline(ctx);",
-      "to": "    endQrPipeline(ctx);"
+      "from": "    // The code is measured again at the new size.\n    autoMeasured.clear();\n",
+      "to": ""
     },
     {
       "name": "other stored codes not kept",

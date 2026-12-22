@@ -40,6 +40,7 @@ import {
   tourDocumentActions,
   tourDocumentReducer,
   tourFieldChanges,
+  TOUR_HISTORY_LIMIT,
   type LevelText,
   type SettleChange,
   type TourDocumentState,
@@ -47,25 +48,13 @@ import {
   type TourSaveProgress,
 } from "./tour-document.js";
 import {
+  draftableObject,
   followDocument,
   type TourDocumentDraft,
 } from "./tour-document-draft.js";
 import { newObjectId } from "./content-placement.js";
 import { newTourId } from "./tour-file-key.js";
-import type { NuePose } from "./visit-anchoring.js";
-
-/**
- * Where an object was placed in AR, kept for the settle (authoring plan
- * 2026-09-28-0953 §3.2, M2c): its pose in the world group's frame
- * (odometry-NUE, `visit-anchoring.ts`) and the AR visit that frame belongs
- * to - odometry from another visit is meaningless. Absent for an object
- * that came back from a draft: it has only its geo.
- */
-export interface VisitPlacement {
-  /** `arSessionGeneration` at the tap. */
-  readonly visit: number;
-  readonly local: NuePose;
-}
+import type { VisitPlacement } from "./visit-settle.js";
 
 /**
  * Where a station a visit started is anchored in that visit's odometry:
@@ -74,7 +63,7 @@ export interface VisitPlacement {
  * anchor settles at. The settle re-poses such a station together with its
  * visit's objects, so it stays anchored at its first item.
  */
-interface StationPlacement extends VisitPlacement {
+interface StationPlacement extends Pick<VisitPlacement, "visit" | "local"> {
   readonly item: string;
 }
 
@@ -83,6 +72,8 @@ interface StationPlacement extends VisitPlacement {
 interface PlacedEntry {
   readonly object: TourObject;
   readonly blob?: Blob;
+  /** Where it was placed in AR, kept for the settle. Absent for an object
+   *  that came back from a draft: it has only its geo. */
   readonly placement?: VisitPlacement;
 }
 
@@ -206,9 +197,12 @@ export interface CreatorDocument {
    *  AR placement (a draft's, a hosted one) has none. Gone with the tour,
    *  and for a station a write carried (as its items' placements are). */
   stationPlacements(): ReadonlyMap<string, StationPlacement>;
-  /** Keep a photo's picture (a deleted photo's, for an undo after a
-   *  write took it out). */
-  keepPicture(id: string, blob: Blob): void;
+  /** Keep a photo's picture, read from the opened file (a deleted photo's,
+   *  for an undo after a write took it out; a moved one's, for the draft).
+   *  A record of this page that went to the draft without it is saved
+   *  again: true once that write landed, false when there was no record to
+   *  save or it did not land. */
+  keepPicture(id: string, blob: Blob): Promise<boolean>;
   /** A tour's manifest settled (null: the tour has no `tour.json`): the
    *  document opens it; anything of another tour is gone. */
   open(manifest: TourManifest | null): void;
@@ -276,8 +270,13 @@ export interface CreatorDocument {
     what: string,
   ): DocumentChange;
   /** One step back, unless a write runs (`canStep`) or a photo it brings
-   *  back has no picture here (`picturesNeeded`). */
+   *  back has no picture here (`picturesNeeded`). The step of a move in AR
+   *  puts back the AR placement the move replaced, or none. */
   undo(): DocumentUndo;
+  /** Whether `change` (a move in AR) is the step an {@link undo} takes back
+   *  now: it landed as a step of the open tour, and nothing changed the
+   *  tour since. */
+  isLastStep(change: DocumentChange): boolean;
   /** Counts every edit, undo and redo (`TourDocumentState.revision`). */
   revision(): number;
   /** A save of the open tour landed `written` in the document
@@ -326,7 +325,23 @@ export function createCreatorDocument(
     DocumentChange,
     Promise<{ readonly before: unknown } | null>
   >();
-  let followed = false;
+  /** What each move in AR still in the history replaced, by the history
+   *  position its step ended at: `undo` puts it back. */
+  const replacedAt = new Map<
+    number,
+    { readonly id: string; readonly replaced: VisitPlacement | undefined }
+  >();
+  /** Per object with moves in AR that wait for the draft question: the
+   *  placement the document's own pose has, and how many wait. */
+  const waitingMoves = new Map<
+    string,
+    { landed: VisitPlacement | undefined; waiting: number }
+  >();
+  /** Where the document stood once a change had landed as a step. */
+  const steps = new WeakMap<
+    DocumentChange,
+    { readonly generation: number; readonly revision: number }
+  >();
 
   store.dispatch(tourDocumentActions.opened({ manifest: noTour }));
 
@@ -439,9 +454,90 @@ export function createCreatorDocument(
     sideVersion += 1;
   }
 
+  function putPlacement(id: string, was: VisitPlacement | undefined): void {
+    if (was === undefined) placements.delete(id);
+    else placements.set(id, was);
+    sideVersion += 1;
+  }
+
+  /** `change` took the document from `before` to `after`: remember it as a
+   *  step (not when it changed nothing), and what a move in AR replaced. */
+  function noteStep(
+    taken: DocumentChange,
+    before: TourDocumentState,
+    after: TourDocumentState,
+    move?: { id: string; replaced: VisitPlacement | undefined },
+  ): void {
+    if (after.revision === before.revision) return;
+    const { generation, revision, position } = after;
+    steps.set(taken, { generation, revision });
+    if (move === undefined) return;
+    replacedAt.set(position, move);
+    for (const at of replacedAt.keys()) {
+      if (at <= position - TOUR_HISTORY_LIMIT) replacedAt.delete(at);
+    }
+  }
+
+  /**
+   * Follow a move in AR that waits for the draft question; `replaced` is
+   * the placement it took the place of. Landed, it is a step like any
+   * other. Dropped, the document keeps the old pose, so the last placement
+   * that landed comes back - not `replaced`, which another waiting move may
+   * have set - or the settle would re-pose the object from a spot the
+   * document never took.
+   */
+  function followHeldMove(
+    moved: DocumentChange,
+    action: UnknownAction,
+    id: string,
+    placement: VisitPlacement,
+    replaced: VisitPlacement | undefined,
+  ): void {
+    const waits = waitingMoves.get(id) ?? { landed: replaced, waiting: 0 };
+    waits.waiting += 1;
+    waitingMoves.set(id, waits);
+    void landings.get(moved)?.then((landed) => {
+      // Another tour opened meanwhile: its side tables are its own.
+      if (waitingMoves.get(id) !== waits) return;
+      waits.waiting -= 1;
+      if (waits.waiting === 0) waitingMoves.delete(id);
+      if (landed === null) {
+        if (placements.get(id) === placement) putPlacement(id, waits.landed);
+        return;
+      }
+      const before = selectTourDocument(landed.before as CreatorDocumentRoot);
+      noteStep(moved, before, tourDocumentReducer(before, action), {
+        id,
+        replaced: waits.landed,
+      });
+      waits.landed = placement;
+    });
+  }
+
   function setPicture(id: string, blob: Blob): void {
     pictures.set(id, blob);
     sideVersion += 1;
+  }
+
+  /** The draft that follows the document, once it has one. */
+  let following: TourDocumentDraft | null = null;
+
+  /** The record of `id` saved again as it stands now, and whether it was:
+   *  not for an object that is no record of this page, nor without a
+   *  draft. */
+  function savedAgain(id: string): Promise<boolean> {
+    const s = state();
+    const entry = s.placed.find((p) => p.object.id === id);
+    const draft = following;
+    if (entry === undefined || draft === null) return Promise.resolve(false);
+    const kept = draftableObject(
+      entry.object,
+      s,
+      (asset) => draft.holdsFile?.(asset) ?? true,
+    );
+    return kept === null
+      ? Promise.resolve(false)
+      : draft.saveObject(kept, pictures.get(id)).catch(() => false);
   }
 
   /** A station id the document does not use, for a station a placement
@@ -478,7 +574,8 @@ export function createCreatorDocument(
       known.add(station);
       const placement = placements.get(id);
       if (placement !== undefined) {
-        stationAnchors.set(station, { ...placement, item: id });
+        const { visit, local } = placement;
+        stationAnchors.set(station, { visit, local, item: id });
       }
     }
   }
@@ -487,6 +584,8 @@ export function createCreatorDocument(
     pictures.clear();
     placements.clear();
     stationAnchors.clear();
+    replacedAt.clear();
+    waitingMoves.clear();
     sideVersion += 1;
     // A tour without an id of its own is given one, once (Q-I); "no
     // tour" is none to write.
@@ -514,7 +613,10 @@ export function createCreatorDocument(
       const current = new Set(state().stations.map((s) => s.id));
       return new Map([...stationAnchors].filter(([id]) => current.has(id)));
     },
-    keepPicture: setPicture,
+    keepPicture(id, blob) {
+      setPicture(id, blob);
+      return savedAgain(id);
+    },
     open(opened) {
       // Nothing comes along: placing is locked while no tour is open
       // nor while its manifest is still loading (`creator-placement.ts`),
@@ -584,23 +686,17 @@ export function createCreatorDocument(
       if (!objectFits(before, { ...object, station: seat })) return null;
       const replaced = placements.get(object.id);
       if (placement !== undefined) setPlacement(object.id, placement);
-      const moved = change(
-        tourDocumentActions.moved({
-          object,
-          what,
-          ...(joinStation === undefined ? {} : { joinStation }),
-        }),
-      );
-      if (moved.held === true && placement !== undefined) {
-        // Dropped, it never lands: the document keeps the old pose, so the
-        // placement it replaced comes back, or the settle would re-pose
-        // the object from a spot the document never took.
-        void moved.landed?.then((landed) => {
-          if (landed || placements.get(object.id) !== placement) return;
-          if (replaced === undefined) placements.delete(object.id);
-          else placements.set(object.id, replaced);
-          sideVersion += 1;
-        });
+      const action = tourDocumentActions.moved({
+        object,
+        what,
+        ...(joinStation === undefined ? {} : { joinStation }),
+      });
+      const moved = change(action);
+      if (placement === undefined) return moved;
+      if (moved.held === true) {
+        followHeldMove(moved, action, object.id, placement, replaced);
+      } else {
+        noteStep(moved, before, state(), { id: object.id, replaced });
       }
       return moved;
     },
@@ -698,11 +794,21 @@ export function createCreatorDocument(
       if (picturesNeeded(s, step.view).some((id) => !pictures.has(id))) {
         return { kind: "refused", reason: "picture-gone" };
       }
+      const move = replacedAt.get(s.position);
+      if (move !== undefined) {
+        replacedAt.delete(s.position);
+        putPlacement(move.id, move.replaced);
+      }
       return {
         kind: "undone",
         what: step.what,
         ...change(tourDocumentActions.undone()),
       };
+    },
+    isLastStep: (taken) => {
+      const { generation, revision } = state();
+      const at = steps.get(taken);
+      return at?.generation === generation && at.revision === revision;
     },
     revision: () => state().revision,
     saveLanded(written) {
@@ -732,8 +838,10 @@ export function createCreatorDocument(
       store.dispatch(tourDocumentActions.finishWaitsChanged({ waits }));
     },
     follow(draft) {
-      if (followed) throw new Error("the document already has a draft");
-      followed = true;
+      if (following !== null) {
+        throw new Error("the document already has a draft");
+      }
+      following = draft;
       /** Each write the listener issues, collected for the change that
        *  caused it (`DocumentChange.backedUp`). */
       const collected =

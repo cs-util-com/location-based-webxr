@@ -4,7 +4,7 @@
 
 A weathered rectangular stone doorway — near-black green, moss-covered,
 monumental (≈3.6 × 5.4 units, 4–5× the dot-person) — standing PERMANENTLY
-between the trees near the tents. While "Works anywhere. Fully offline."
+between the trees near the tents. While "Works anywhere. No cloud positioning."
 is on screen (the copy names "a forest with a magic portal that only
 opens at dawn"), the story timeline opens a brighter warm "other world"
 inside the frame: an unlit vertex-gradient plane (turquoise sky over a
