@@ -106,4 +106,70 @@ describe("createHeldTerrain", () => {
       true,
     );
   });
+
+  // Why this test matters: a load runs again for a place whose heights are
+  // held already (a repeated or a very small step, a file read again), and each
+  // cell of the city it rebuilds costs over a second on a desktop.
+  it("asks for no rebuild when a load brings the heights that are held", () => {
+    const worker = drive();
+    worker.load(gridAt(1));
+    worker.update();
+    const again = gridAt(1);
+    worker.load(again);
+    expect(worker.held.grid).toBe(again);
+    expect(worker.held.meshOutdated({ centre: HERE, updatesInFlight: 0 })).toBe(
+      false,
+    );
+    expect(worker.update()).toBe(false);
+    // The next different grid must still be seen as one.
+    worker.load(gridAt(2));
+    expect(worker.update()).toBe(true);
+  });
+
+  // Why this test matters: flat ground is a height like any other. Two failed
+  // downloads in a row leave the city on the same flat ground.
+  it("asks for no rebuild when a second load is empty too", () => {
+    const worker = drive();
+    worker.load(gridAt(1));
+    worker.held.heightsChanged();
+    worker.held.hold(undefined);
+    worker.update();
+    worker.held.heightsChanged();
+    worker.held.hold(undefined);
+    expect(worker.update()).toBe(false);
+  });
+
+  // Why this test matters: a difference that is missed leaves houses floating
+  // over the ground or sunk in it. Each field here changes what a builder
+  // reads at some place, also where every post has the same height.
+  it.each<[string, Partial<HeightfieldData>]>([
+    // The smallest step a post's 32-bit number can take at 1 m.
+    ["one post", { heights: Float32Array.of(1, 1, 1, 1 + 2 ** -23) }],
+    ["the zero the heights are measured from", { datum: -48 }],
+    ["the place of the grid", { centreEnu: { x: 0, y: 48 } }],
+    ["its reach", { extentM: 20 }],
+    ["its fine middle", { fine: { side: 2, extentM: 5 } }],
+  ])("asks for a rebuild when %s differs", (_what, change) => {
+    const worker = drive();
+    worker.load(gridAt(1));
+    worker.update();
+    worker.load({ ...gridAt(1), ...change });
+    expect(worker.update()).toBe(true);
+  });
+
+  // Why this test matters: a gap is filled with a height, and a builder reads
+  // that height. How many posts were gaps shows in no building.
+  it("compares a filled gap by its height, not by its being a gap", () => {
+    const worker = drive();
+    worker.load({ ...gridAt(1), missing: 2 });
+    worker.update();
+    worker.load(gridAt(1));
+    expect(worker.update()).toBe(false);
+    worker.load({
+      ...gridAt(1),
+      missing: 2,
+      heights: Float32Array.of(1, 1, 3, 3),
+    });
+    expect(worker.update()).toBe(true);
+  });
 });
