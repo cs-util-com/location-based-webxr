@@ -291,8 +291,8 @@ export interface CreatorDocument {
    *  back has no picture here (`picturesNeeded`). The step of a move in AR
    *  puts back the AR placement the move replaced, or none. */
   undo(): DocumentUndo;
-  /** Whether `change` (a move in AR, or an edit of an item or a station) is
-   *  the step an {@link undo} takes back now: it landed as a step of the
+  /** Whether `change` (a move in AR, a delete, or an edit of an item or a
+   *  station) is the step an {@link undo} takes back now: it landed as a step of the
    *  open tour, and nothing changed the tour since. */
   isLastStep(change: DocumentChange): boolean;
   /** Whether `change` (as for {@link isLastStep}) is a step of the open
@@ -746,7 +746,19 @@ export function createCreatorDocument(
       if (!documentObjects(state()).some((o) => o.object.id === id)) {
         return null;
       }
-      return change(tourDocumentActions.deleted({ id, what }));
+      const before = state();
+      const action = tourDocumentActions.deleted({ id, what });
+      const taken = change(action);
+      if (taken.held !== true) noteStep(taken, before, state());
+      // Noted before whoever waits for `landed` hears of it.
+      void heldLanding(taken, (landedBefore) => {
+        noteStep(
+          taken,
+          landedBefore,
+          tourDocumentReducer(landedBefore, action),
+        );
+      });
+      return taken;
     },
     moveStation(stationId, geo, what) {
       if (!state().stations.some((s) => s.id === stationId)) return null;

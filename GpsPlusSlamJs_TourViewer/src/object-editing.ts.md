@@ -70,7 +70,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   Undo after a Finish), `schedule`
   (the app's one-shot timer seam), `syncPreviews` and
   `renderAuthorReadout`; the optional `offerUndo`
-  is handed each delete at once, as an `UndoOffer` named `delete <name>`
+  is handed each delete once the document took it, as an `UndoOffer` named `delete <name>`
   whose run is the same `undoDelete` as the note's, and each move the
   document took, as `move <name>`. No draft writes: the document's listener writes
   the draft (`creator-document.ts` `follow`), and each change's
@@ -136,6 +136,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   being saved, and a waiting delete keeps its row, busy with "Deleting…".
   Each carries the item as it stood, so a second change let through after it
   would write over it, or say that it saved an item the delete took.
+- **A text or a delete that waits for the draft question** is logged, and a
+  delete offered for undo, only when it lands; a delete that another waiting
+  change followed is not offered at all, since an undo would take back the
+  other. Dropped, the note says "The text of <name> was not changed." or
+  "<Name> was not deleted.".
 - **A move that waits for the draft question** (`held`,
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not

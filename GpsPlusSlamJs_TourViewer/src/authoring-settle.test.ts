@@ -4012,6 +4012,75 @@ describe(
         }
       }
 
+      // Why: "Saved" said of a text that Restore or "Not now" dropped sends
+      // the creator home without it, and a recording that holds it replays
+      // work the tour never had.
+      for (const { action, log, dropped, landed, undo } of [
+        {
+          action: "editText",
+          log: "tourAuthoring/objectEdited",
+          dropped: 'The text of "Gate" was not changed.',
+          landed: /^Saved "Later" - /,
+          undo: "Undo",
+        },
+        {
+          action: "remove",
+          log: "tourAuthoring/objectDeleted",
+          dropped: '"Gate" was not deleted.',
+          landed: /^Deleted "Gate" - it leaves the zip/,
+          undo: 'Undo: delete "Gate"',
+        },
+      ] as const) {
+        it(`${action}: says that one that waited and was dropped was not made, and logs one only when it lands`, async () => {
+          const a = await withHostedTour(
+            [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
+            memoryDraftStore(),
+          );
+          const list = a.dom.objectList;
+          const { draftGate } = a.ctx.store;
+          draftGate.hold(() => undefined);
+          list.listHandlers![action]("h1", "Later");
+          await flush();
+          expect(a.dom.undoLabel.textContent).toBe("Undo");
+          draftGate.drop();
+          await flush();
+          expect(list.lastModel?.note).toBe(dropped);
+          expect(a.dom.undoLabel.textContent).toBe("Undo");
+          expect(logged(a, log)).toEqual([]);
+
+          list.listHandlers![action]("h1", "Later");
+          await flush();
+          expect(logged(a, log)).toEqual([]);
+          draftGate.release();
+          await vi.waitFor(() => expect(list.lastModel?.note).toMatch(landed));
+          expect(logged(a, log)).toHaveLength(1);
+          expect(a.dom.undoLabel.textContent).toBe(undo);
+        });
+      }
+
+      it("a delete that landed before another waiting change offers no Undo: it would take back the other", async () => {
+        const a = await withHostedTour(
+          [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
+          memoryDraftStore(),
+        );
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        a.dom.objectList.listHandlers!.remove("h1");
+        a.dom.objectList.listHandlers!.editText("h2", "Later");
+        await flush();
+        draftGate.release();
+        await vi.waitFor(() =>
+          expect(logged(a, "tourAuthoring/objectEdited")).toHaveLength(1),
+        );
+        await flush();
+        expect(logged(a, "tourAuthoring/objectDeleted")).toHaveLength(1);
+        expect(a.ctx.tourDocument.objects().map((o) => o.object.id)).toEqual([
+          "h2",
+        ]);
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+        expect(a.dom.objectList.lastModel?.undo).toBe(false);
+      });
+
       it("says a Move that waited and was dropped was not made, and logs and offers one that lands only then", async () => {
         const a = await withHostedTour(
           [hostedPin("h1", "Gate")],

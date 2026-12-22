@@ -79,8 +79,8 @@ what)` dispatches them with the settle's codes as one
     (`picturesNeeded`, a photo whose picture this page does not hold).
     The step of a move in AR puts back the AR placement the move replaced,
     or none;
-  - `isLastStep(change)` - whether `change`, a `move` with a placement, an
-    `edit` or an `editStation`, is the step an `undo` takes back now: false
+  - `isLastStep(change)` - whether `change`, a `move` with a placement, a
+    `remove`, an `edit` or an `editStation`, is the step an `undo` takes back now: false
     while it waits, once dropped, for a move that changed nothing, and
     after any later change.
   - `stands(change)` - whether such a change is a step of the open tour
