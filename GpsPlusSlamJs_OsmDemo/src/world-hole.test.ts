@@ -10,7 +10,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   Group,
-  Material,
+  type Material,
   Mesh,
   MeshStandardMaterial,
   ShaderLib,
