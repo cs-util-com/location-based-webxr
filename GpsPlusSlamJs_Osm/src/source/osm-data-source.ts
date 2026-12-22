@@ -77,8 +77,6 @@ export interface OsmTileTimings {
   readonly parseMs: number;
   /** Network attempts made. 1 means no retry. */
   readonly attempts: number;
-  /** The cache WRITE, present only when one happened — it is `await`ed. */
-  readonly storeMs?: number;
   /**
    * A JOINER's whole wall wait, present only when `servedBy === "joined"`.
    *

@@ -20,7 +20,8 @@ filed follow-up.
   - `openStore()`: the tile store (the shell's persistent store, or one in
     memory), asked for once for the worker's life;
   - `osm`: the Osm library's `cityDataPlan`, `loadCityData`, `buildCity`,
-    `createCityTileSource`, `createCachingTileFetch`, `browserPngDecoder`,
+    `createCityTileSource`, `WriteHold`, `createCachingTileFetch`,
+    `browserPngDecoder`,
     `TERRAIN_EXTENT_M` and `TERRARIUM_URL_TEMPLATE` (`CityWorkerOsm`,
     typed structurally: only what the core reads);
   - `userAgent`: how the app names itself to the Overpass operators;
@@ -58,6 +59,12 @@ filed follow-up.
 - One load at a time; a superseded or aborted load's late replies are
   dropped, and a load superseded while the store opened, or while its
   deep tiles were asked for (those requests are called off), never starts.
+- A city never waits for its tiles to be stored: the tile source writes when
+  the core's `WriteHold` lets it, and a load holds it until its first built
+  city is posted, or until it ends, fails or is stopped without one.
+- One tile source for the worker's life: it holds the tiles whose write has
+  not ended, so the next load does not download them again, and what it has
+  learned about the tile host (down, asked again after 10 minutes) stays.
 - The deep probe costs requests: the city's window holds 9-25 height tiles
   at zoom 14 (16 at Munich and Bern, 25 at Oslo, 9 at Quito; `cityDataPlan`,
   counted 2026-11-04) against 2-4 at zoom 12, each a cache hit on the next
@@ -94,7 +101,8 @@ self.onmessage = (event) => core.handle(event.data);
 ## Tests
 
 - `globe-city-worker-core.test.ts` (recording fakes of the Osm library and
-  the store): a load on the relief's heights replying progress, city,
+  the store): the cache writes held until the first city and let go when a load
+  ends, fails, is refused or is stopped; one tile source for all loads; a load on the relief's heights replying progress, city,
   settled and finished with each buffer transferred once; supersession and
   the dropped late replies; the store opened once; an abort of the named
   load only; a load superseded while the store opened; the deep zoom read

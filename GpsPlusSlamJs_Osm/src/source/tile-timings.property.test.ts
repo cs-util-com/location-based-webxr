@@ -46,9 +46,6 @@ function durations(timings: OsmTileTimings): readonly [string, number][] {
     ["transportMs", timings.transportMs],
     ["decodeMs", timings.decodeMs],
     ["parseMs", timings.parseMs],
-    ...(timings.storeMs === undefined
-      ? []
-      : ([["storeMs", timings.storeMs]] as [string, number][])),
     ...(timings.joinedMs === undefined
       ? []
       : ([["joinedMs", timings.joinedMs]] as [string, number][])),
@@ -130,10 +127,10 @@ describe("no clock produces a negative duration", () => {
             { monotonicNow: clockFrom(readings), schemaVersion: 3 },
           );
 
-          for (const result of [
-            await cached.fetchTile(TILE),
-            await cached.fetchTile(TILE),
-          ]) {
+          const miss = await cached.fetchTile(TILE);
+          await cached.writesSettled(); // so the hit reads the store
+          expect(cached.stats.storeMs).toBeGreaterThanOrEqual(0);
+          for (const result of [miss, await cached.fetchTile(TILE)]) {
             if (result.timings === undefined) continue;
             for (const [field, value] of durations(result.timings)) {
               expect(

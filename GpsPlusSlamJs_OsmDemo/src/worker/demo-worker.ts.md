@@ -53,6 +53,12 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
     [`osm-tile-cache.ts`](../osm-tile-cache.ts.md)** (`openOsmStore`,
     `createOsmTileSource`), the one place the globe's arrival prefetch builds
     them too, so the prefetch warms exactly the cache this worker reads.
+  - **A downloaded cell is stored after the `update` that needed it.** The
+    source writes when `cellWriteHold` (the library's `WriteHold`) lets it, and
+    every running `update` holds it, so the first picture never waits for
+    turning a cell of tens of MB into text and storing it. Until its write has
+    ended the cell is served from memory. A tab closed before the write loses
+    that one cache entry: the cell is downloaded again next time.
   - **A foreground download is posted as it starts.** The source's
     `onForegroundDownload` posts the `WorkerNotice` `downloadStarted`
     (`protocol.ts.md`) whenever a fetch someone waits on goes past the cache.
@@ -308,4 +314,5 @@ colour buffers move to the page with the geometry
   ([`build-memory.ts`](build-memory.ts.md)). Without it no memory is measured.
 - **Step times.** With `reportMemory` the reply also carries `stepTimes`: the last
   terrain load, each cell build and the last ground paint
-  ([`worker-times.ts`](worker-times.ts.md)).
+  ([`worker-times.ts`](worker-times.ts.md)), and the writes of downloaded cells
+  to the store as the tile source counted them.

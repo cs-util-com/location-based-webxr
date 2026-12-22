@@ -8,12 +8,14 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 ## Public API
 
 - `CachingSource` implementing `OsmDataSource`.
-- Options: `schemaVersion?`, `now?`, `monotonicNow?`, `onCacheMiss?(tile, { speculative })`.
+- Options: `schemaVersion?`, `now?`, `monotonicNow?`,
+  `onCacheMiss?(tile, { speculative })`, `writeTurn?()`.
 - `cacheKey(tile)` → `osm/v{schemaVersion}/{tile}`.
 - `ensureTile(tile, { signal?, maxAgeMs? })`.
 - `listCachedTiles()` → `FETCH_RES` (res-7) cell ids.
 - `evictTile(tile)`.
-- `stats` — `{ hits, misses, staleRefetches, deduplicated, staleOnRateLimit }`.
+- `writesSettled()`: resolves when every fetched tile's write has ended.
+- `stats`: `{ hits, misses, staleRefetches, deduplicated, staleOnRateLimit, stores, storeMs, storeFailures }`.
 
 ## Invariants & assumptions
 
@@ -71,6 +73,19 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   tell a download from local work (OsmDemo's loading overlay does exactly
   that). A throwing listener is swallowed; it must not cost the caller its
   tile.
+- **The tile first, the write later.** A fetched tile is returned at once;
+  turning it into a string and storing it (hundreds of milliseconds for a
+  dense cell) waits for `writeTurn` (`deferred-writes.ts`, default: the next
+  task). An app that builds something from the tile passes a `WriteHold` and
+  holds it while it builds.
+  - Until the write has ended the tile is served from memory, as a hit, so a
+    second request downloads nothing. A request whose store read was running
+    when the tile arrived looks there again before it asks the source.
+  - A failed write costs the cache entry only: it is counted
+    (`storeFailures`) and warned about once per source.
+  - A page closed before the write loses that entry and downloads it again.
+  - `listCachedTiles` names what the store holds, so not a tile still waiting.
+    `evictTile` drops a waiting write, or waits for one in progress.
 - **Eviction is never automatic.** Only the host app knows its storage budget
   and which areas the user cares about, so the library exposes
   `listCachedTiles`/`evictTile` and nothing more.
@@ -79,7 +94,8 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 
 `caching-source.test.ts` — the cache key (including the 25-request walking-user
 regression and both schema-version guards), cache-first behaviour, staleness
-policy, the rate-limit fallback and its two negative cases, five corrupt-entry
+policy, the later write (held, slow, failing, evicted, and a second request in
+each gap), the rate-limit fallback and its two negative cases, five corrupt-entry
 shapes plus a throwing store, eviction, decorator transparency, and
 `onCacheMiss` (hit silent, miss before the inner call, the speculative flag, a
 foreground joiner, a stale refetch, a caller aborted during the probe, a
@@ -110,15 +126,17 @@ Per path:
 - **Hit** — `servedBy: "cache"`; the OPFS read is `transportMs`, the blob's
   `JSON.parse` is `decodeMs`, and `parseMs` is **genuinely 0** because
   `parseOverpassJson` never runs.
-- **Miss / stale** — the inner source's timings, plus `storeMs` for the awaited
-  write and `probeMs` for the cache read that did not serve the answer. On a
+  A tile served from memory before its write has zeros throughout.
+- **Miss / stale**: the inner source's timings, plus `probeMs` for the cache
+  read that did not serve the answer. The write is no part of any delivery
+  (nobody waits for it); `stats.stores` and `stats.storeMs` count it. On a
   large blob a stale probe is the second-largest term on that path; unattributed
   it would surface in the residual looking like an unenumerated stage.
 - **Joined** — `joinedMs` **plus `probeMs`**. The joiner runs a full
   `readCachedTimed` before it discovers there is a request to join, and the join
   clock starts after that, so the probe needs carrying explicitly or it belongs
-  to no stage. It was dropped until 2026-08-12 (r504 review), which showed up
-  downstream as click-level residual rather than as a lost measurement.
+  to no stage: a missing one shows up downstream as click-level residual rather
+  than as a lost measurement.
 - **Stale-on-rate-limit** — its own `servedBy`, with `probeMs` carrying the real
   cost. The zeros beside it are true (no request went out), which is only
   readable because `servedBy` says which path produced them.

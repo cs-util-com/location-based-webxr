@@ -99,14 +99,18 @@ describe("the cache key — the decision the whole cache rests on", () => {
   it("changes with the schema version, so a changed query never reuses old tiles", async () => {
     const store = new MemoryBlobStore();
     const innerV1 = new CountingSource();
-    await new CachingSource(innerV1, store, {
+    const v1 = new CachingSource(innerV1, store, {
       schemaVersion: OVERPASS_SCHEMA_VERSION,
-    }).fetchTile(TILE);
+    });
+    await v1.fetchTile(TILE);
+    await v1.writesSettled();
 
     const innerV2 = new CountingSource();
-    await new CachingSource(innerV2, store, {
+    const v2 = new CachingSource(innerV2, store, {
       schemaVersion: OVERPASS_SCHEMA_VERSION + 1,
-    }).fetchTile(TILE);
+    });
+    await v2.fetchTile(TILE);
+    await v2.writesSettled();
 
     expect(innerV1.calls).toBe(1);
     expect(innerV2.calls).toBe(1); // did NOT reuse the v1 entry
@@ -205,7 +209,7 @@ describe("cache-first behaviour", () => {
   });
 
   it("charges a joiner for the cache probe it actually paid for", async () => {
-    // r504 REVIEW. A joiner runs a full `readCachedTimed` before it discovers
+    // A joiner runs a full `readCachedTimed` before it discovers
     // there is a request to join — a `store.get` plus a `JSON.parse` of a
     // multi-megabyte blob — and the join clock only starts AFTER that. So the
     // probe belonged to no stage at all, which is the exact gap `probeMs` was
@@ -234,6 +238,114 @@ describe("cache-first behaviour", () => {
 
     expect(joiner.timings?.servedBy).toBe("joined");
     expect(joiner.timings?.probeMs).toBeGreaterThan(0);
+  });
+});
+
+// Why these tests matter: writing a dense cell takes hundreds of milliseconds
+// and the first picture waited for it. The picture now comes first, which
+// leaves a while in which the tile is in hand but not in the store: a second
+// request in it must not download again, and nothing may be lost for good but
+// the cache entry of a page closed too early.
+describe("the tile comes first, the cache write later", () => {
+  /** A cache whose writes wait for `give()`. */
+  function heldWrites(store: MemoryBlobStore, inner = new CountingSource()) {
+    let give: () => void = () => {};
+    const given = new Promise<void>((resolve) => (give = resolve));
+    const cache = new CachingSource(inner, store, { writeTurn: () => given });
+    return { cache, inner, give };
+  }
+
+  it("returns a fetched tile before anything was written", async () => {
+    const store = new MemoryBlobStore();
+    const { cache, give } = heldWrites(store);
+
+    const tile = await cache.fetchTile(TILE);
+    await settle();
+    expect(tile.features).toHaveLength(1);
+    expect(store.stats.puts).toBe(0);
+
+    give();
+    await cache.writesSettled();
+    expect(await cache.listCachedTiles()).toEqual([TILE]);
+  });
+
+  it("does not make the tile wait for a slow store", async () => {
+    // The store's own part of the cost, with the default turn.
+    class NeverEnds extends MemoryBlobStore {
+      override put(): Promise<void> {
+        this.stats.puts++;
+        return new Promise(() => {});
+      }
+    }
+    const store = new NeverEnds();
+    const cache = new CachingSource(new CountingSource(), store);
+    await expect(cache.fetchTile(TILE)).resolves.toMatchObject({ tile: TILE });
+    await settle();
+    expect(store.stats.puts).toBe(1);
+  });
+
+  it("serves a second request from memory until the write has ended", async () => {
+    const { cache, inner, give } = heldWrites(new MemoryBlobStore());
+    const first = await cache.fetchTile(TILE);
+    const second = await cache.fetchTile(TILE);
+    expect(inner.calls).toBe(1);
+    expect(second.features).toBe(first.features);
+    expect(second.timings?.servedBy).toBe("cache");
+    expect(cache.stats).toMatchObject({ hits: 1, misses: 1 });
+
+    give();
+    await cache.writesSettled();
+    await cache.fetchTile(TILE); // from the store now
+    expect(inner.calls).toBe(1);
+  });
+
+  it("does not download again when the tile arrived during a request's store read", async () => {
+    // The second request looked into the store before the first one's fetch
+    // ended, and looks at the answer after it.
+    let release: () => void = () => {};
+    let gets = 0;
+    class SlowSecondRead extends MemoryBlobStore {
+      override async get(key: string) {
+        const answer = await super.get(key);
+        if (++gets === 2) await new Promise<void>((r) => (release = r));
+        return answer;
+      }
+    }
+    const { cache, inner } = heldWrites(new SlowSecondRead());
+    const first = cache.fetchTile(TILE);
+    const second = cache.fetchTile(TILE);
+    await first;
+    await settle();
+    release();
+    await second;
+    expect(inner.calls).toBe(1);
+  });
+
+  it("only warns when the write fails, once however many fail", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const store = new MemoryBlobStore();
+      vi.spyOn(store, "put").mockRejectedValue(new Error("disk full"));
+      const cache = new CachingSource(new CountingSource(), store);
+      await cache.fetchTile(TILE);
+      await cache.fetchTile(TILE_B);
+      await cache.writesSettled();
+      expect(cache.stats).toMatchObject({ storeFailures: 2, stores: 0 });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("evicts a tile whose write has not ended", async () => {
+    const { cache, inner, give } = heldWrites(new MemoryBlobStore());
+    await cache.fetchTile(TILE);
+    await cache.evictTile(TILE);
+    give();
+    await cache.writesSettled();
+    expect(await cache.listCachedTiles()).toEqual([]);
+    await cache.fetchTile(TILE);
+    expect(inner.calls).toBe(2);
   });
 });
 
@@ -379,6 +491,7 @@ describe("eviction is the host application’s job", () => {
     );
     await cache.fetchTile(TILE);
     await cache.fetchTile(TILE_B);
+    await cache.writesSettled();
 
     expect((await cache.listCachedTiles()).sort()).toEqual(
       [TILE, TILE_B].sort(),
@@ -396,6 +509,7 @@ describe("eviction is the host application’s job", () => {
     await store.put(`osm/v${OVERPASS_SCHEMA_VERSION - 1}/older`, "{}");
     const cache = new CachingSource(new CountingSource(), store);
     await cache.fetchTile(TILE);
+    await cache.writesSettled();
 
     expect(await cache.listCachedTiles()).toEqual([TILE]);
   });
@@ -405,6 +519,7 @@ describe("eviction is the host application’s job", () => {
     const cache = new CachingSource(inner, new MemoryBlobStore());
     await cache.fetchTile(TILE);
     await cache.fetchTile(TILE_B);
+    await cache.writesSettled();
 
     await cache.evictTile(TILE);
 
@@ -419,6 +534,7 @@ describe("eviction is the host application’s job", () => {
     for (let i = 0; i < 50; i++) {
       await cache.fetchTile(latLngToCell(50 + i * 0.05, 6.9, FETCH_RES));
     }
+    await cache.writesSettled();
     expect(store.size).toBe(50);
   });
 });

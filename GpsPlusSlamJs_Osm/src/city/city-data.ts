@@ -282,8 +282,11 @@ export function createCityTileSource(
     readonly staticTiles?: { readonly baseUrl: string };
     /** Forwarded to the cache; see `CachingSourceOptions.onCacheMiss`. */
     readonly onCacheMiss?: CachingSourceOptions["onCacheMiss"];
+    /** Forwarded to the cache; see `CachingSourceOptions.writeTurn`. */
+    readonly writeTurn?: CachingSourceOptions["writeTurn"];
   },
 ): CachingSource {
+  const { onCacheMiss, writeTurn } = options;
   const seam =
     options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl };
   const race = new OverpassSource({ userAgent: options.userAgent, ...seam });
@@ -295,13 +298,10 @@ export function createCityTileSource(
           fallback: race,
           ...seam,
         });
-  return new CachingSource(
-    inner,
-    store,
-    options.onCacheMiss === undefined
-      ? {}
-      : { onCacheMiss: options.onCacheMiss },
-  );
+  return new CachingSource(inner, store, {
+    ...(onCacheMiss === undefined ? {} : { onCacheMiss }),
+    ...(writeTurn === undefined ? {} : { writeTurn }),
+  });
 }
 
 // --- loading ----------------------------------------------------------------

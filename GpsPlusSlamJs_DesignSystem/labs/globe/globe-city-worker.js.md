@@ -44,8 +44,9 @@ message }` when no city was delivered (heights still missing, no tile).
   the tile and the race is never asked; a 404 (the host then stores the
   tile by itself, for later), an error or a timeout hands it to the
   Overpass race at once. After no answer at all the host is not asked
-  anything for 10 minutes, within one load only: each load builds its own
-  source) and `createCachingTileFetch` (tiles and heights side by side,
+  anything for 10 minutes: one source serves every load; it stores a
+  downloaded tile after the first built city, held back by the library's
+  `WriteHold`, so no picture waits for the store) and `createCachingTileFetch` (tiles and heights side by side,
   the first ring delivered first, a 20 s deadline per height tile, retries
   after 10, 30 and 60 s); `buildCity` within the terrain window (R12) with
   the roads, on each delivery, with the delivery's `window` (the loaded

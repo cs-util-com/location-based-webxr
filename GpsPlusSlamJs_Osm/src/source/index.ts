@@ -52,6 +52,7 @@ export {
 
 export type { CachingSourceOptions, EnsureOptions } from "./caching-source.js";
 export { CachingSource } from "./caching-source.js";
+export { WriteHold } from "./deferred-writes.js";
 
 export type {
   EnsureAreaOptions,

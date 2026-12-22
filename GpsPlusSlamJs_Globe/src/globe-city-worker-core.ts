@@ -54,6 +54,11 @@ export interface CityWorkerLoad {
  * library's own parameter types are accepted).
  */
 export interface CityWorkerOsm {
+  /** Keeps the tiles' cache writes back while a city is awaited. */
+  readonly WriteHold: new () => {
+    hold(): () => void;
+    readonly turn: () => Promise<void>;
+  };
   readonly TERRAIN_EXTENT_M: number;
   readonly TERRARIUM_URL_TEMPLATE: string;
   cityDataPlan(
@@ -62,7 +67,11 @@ export interface CityWorkerOsm {
   ): { readonly heightUrls: readonly string[] };
   createCityTileSource(
     store: never,
-    options: { userAgent: string; staticTiles?: { baseUrl: string } },
+    options: {
+      userAgent: string;
+      staticTiles?: { baseUrl: string };
+      writeTurn?: () => Promise<void>;
+    },
   ): unknown;
   createCachingTileFetch(options: { store: never }): unknown;
   browserPngDecoder(): unknown;
@@ -185,24 +194,33 @@ interface LoadMessage {
 
 export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
   const { osm, userAgent, staticTilesBaseUrl } = deps;
-  const tileSourceOptions =
-    staticTilesBaseUrl === undefined
-      ? { userAgent }
-      : { userAgent, staticTiles: { baseUrl: staticTilesBaseUrl } };
+  const cacheWrites = new osm.WriteHold();
+  const tileSourceOptions = {
+    userAgent,
+    writeTurn: cacheWrites.turn,
+    ...(staticTilesBaseUrl === undefined
+      ? {}
+      : { staticTiles: { baseUrl: staticTilesBaseUrl } }),
+  };
   const post: CityWorkerDeps["post"] = (message, transfer) => {
     deps.post(message, transfer);
   };
   const now = deps.now ?? (() => performance.now());
   let store: Promise<unknown> | null = null;
+  /** One for all loads: it holds the tiles whose write has not ended. */
+  let tileSource: unknown;
   let current: {
     id: unknown;
     load: CityWorkerLoad | null;
     /** Calls off the deep heights' probe. */
     probe: AbortController;
+    /** Lets the cache writes run: the city is built, or none will be. */
+    releaseWrites: () => void;
   } | null = null;
   const stopCurrent = () => {
     current?.probe.abort();
     current?.load?.abort();
+    current?.releaseWrites();
   };
 
   /**
@@ -258,13 +276,15 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
     heights: CityHeightsSpec,
     deep: CityHeightsSpec | null,
     firstRings: number,
+    releaseWrites: () => void,
   ) => {
     const planned = await prepare(id, target, heights, deep);
     if (planned === null) return;
     const { opened, heightFetch } = planned;
+    tileSource ??= osm.createCityTileSource(opened, tileSourceOptions);
     let built = false;
     const load = osm.loadCityData(planned.plan as never, {
-      source: osm.createCityTileSource(opened, tileSourceOptions) as never,
+      source: tileSource as never,
       heightFetch: heightFetch as never,
       decodePng: osm.browserPngDecoder() as never,
       firstRings,
@@ -318,6 +338,7 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
           },
           transferables([...city.buildings, ...city.roads]),
         );
+        releaseWrites();
       },
     });
     const mine = current;
@@ -331,6 +352,7 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
     });
     const report = await load.finished;
     if (current?.id !== id) return;
+    releaseWrites();
     if (!built && report.outcome === "settled") {
       post(
         {
@@ -348,7 +370,8 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
   const load = (message: LoadMessage) => {
     const { id, target, zoom, deepZoom, heightsUrl, firstRings } = message;
     stopCurrent();
-    current = { id, load: null, probe: new AbortController() };
+    const releaseWrites = cacheWrites.hold();
+    current = { id, load: null, probe: new AbortController(), releaseWrites };
     let heights: CityHeightsSpec;
     let deep: CityHeightsSpec | null = null;
     try {
@@ -363,14 +386,16 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
         deep = cityHeights(deepZoom, url);
       }
     } catch (error) {
+      releaseWrites();
       current = null;
       post({ id, kind: "city", ok: false, message: messageOf(error) }, []);
       post({ id, kind: "finished", outcome: "invalid-target" }, []);
       return;
     }
-    start(id, target, heights, deep, firstRings ?? 1).catch(
+    start(id, target, heights, deep, firstRings ?? 1, releaseWrites).catch(
       (error: unknown) => {
         if (current?.id !== id) return;
+        releaseWrites();
         post({ id, kind: "city", ok: false, message: messageOf(error) }, []);
         post({ id, kind: "finished", outcome: "settled" }, []);
       },

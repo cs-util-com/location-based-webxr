@@ -34,7 +34,8 @@ reversible, and the only interface everything downstream consumes.
   - `parseMs` — `parseOverpassJson`. **Genuinely `0` on a cache hit**, because
     the blob already holds features.
   - `attempts` — network attempts; `1` means no retry.
-  - `storeMs?` — the awaited cache write, present only when one happened.
+  - The cache write is not here: it comes after the delivery, so
+    `CachingSource.stats` counts it (`stores`, `storeMs`).
   - `joinedMs?` — a dedup joiner's whole wall wait. Present only when
     `servedBy === "joined"`; the other durations are 0 there, so a joiner's sum
     is `joinedMs + probeMs`. It is NOT `transportMs`: a joiner's wait spans

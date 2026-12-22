@@ -32,8 +32,10 @@ zoom, heightsUrl?, firstRings? }` and `{ kind: "abort", id }`; replies
   asked for it; a 404 (the host then stores the tile by itself, for
   later), an error or a timeout hands the tile to the race at once. After
   no answer at all (a network error or a timeout) the host is not asked
-  anything for 10 minutes, within one load only: the core builds a new
-  source for each load, so the next load asks the host again.
+  anything for 10 minutes: the core keeps one source for the worker's
+  life, so a later load within that time goes straight to the race.
+- A downloaded tile is stored after the first built city (the core's hold on
+  the library's cache writes), so no picture waits for the store.
 - The host is always on, with no switch (OsmDemo's `tiles=off`). The
   worker's deps are fixed when it starts and it cannot read the page's
   URL, so a switch would need a new field in the core's load message, for

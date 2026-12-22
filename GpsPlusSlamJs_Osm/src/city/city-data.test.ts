@@ -14,6 +14,7 @@ import {
 import { RateLimitedError } from "../source/overpass-source.js";
 import { MemoryBlobStore } from "../source/memory-blob-store.js";
 import { CachingSource } from "../source/caching-source.js";
+import { WriteHold } from "../source/deferred-writes.js";
 import {
   PROGRESSIVE_RADII,
   SCORE_CHUNK_RES,
@@ -276,7 +277,6 @@ function fakeSource(
         transportMs: 1,
         decodeMs: 0,
         parseMs: 0,
-        storeMs: 0,
         attempts: 1,
       };
       const result: OsmTileResult = {
@@ -813,6 +813,7 @@ describe("createCityTileSource", () => {
       cityDataPlan(LUCERNE, { heights: RELIEF }).overpassTiles[0] ?? "";
     await source.fetchTile(tile);
     expect(agents[0]).toBe("test-app (example.org)");
+    await source.writesSettled();
     expect((await store.keys()).length).toBeGreaterThan(0);
     // A second read is the cache's.
     const again = await source.fetchTile(tile);
@@ -868,6 +869,32 @@ describe("createCityTileSource", () => {
     await source.fetchTile(tile);
     await source.fetchTile(tile);
     expect(misses).toEqual([tile]);
+  });
+
+  // Why this test matters: only the app knows when its city is built, so its
+  // hold on the writes must reach the cache this builds.
+  it("forwards writeTurn to the cache", async () => {
+    const store = new MemoryBlobStore();
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const source = createCityTileSource(store, {
+      userAgent: "test-app (example.org)",
+      writeTurn: writes.turn,
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ version: 0.6, elements: [] }), {
+            status: 200,
+          }),
+        ),
+    });
+    const tile =
+      cityDataPlan(LUCERNE, { heights: RELIEF }).overpassTiles[0] ?? "";
+    await source.fetchTile(tile);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await store.keys()).toEqual([]);
+    release();
+    await source.writesSettled();
+    expect(await store.keys()).toEqual([source.cacheKey(tile)]);
   });
 });
 

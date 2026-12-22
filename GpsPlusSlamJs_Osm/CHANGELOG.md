@@ -13,6 +13,14 @@
 
 ### Changed
 
+- **A fetched tile no longer waits for its cache write** (`source`):
+  `CachingSource` returns the tile first and turns it into text and stores it
+  afterwards. The new option `writeTurn` says when (default: the next task),
+  and the new `WriteHold` keeps writes back while a build runs;
+  `createCityTileSource` forwards the option. Until its write has ended a tile
+  is served from memory; `writesSettled()` waits for all of them. The time
+  moved from `timings.storeMs` (removed) to `stats.storeMs`, beside
+  `stats.stores`.
 - **The far trees take an app's cloud shadows** (`three`): their material has
   `userData.cloudShadow`, as the AppFramework's `CloudShadow` asks. Nothing
   changes without one.

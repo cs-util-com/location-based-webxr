@@ -14,7 +14,7 @@
     without OPFS). `warn` is where the store reports failures (the worker
     passes the framework logger, `worker/osm-store-warn.ts`; the default is
     `console.warn`).
-  - `createOsmTileSource(store, { fetchImpl?, staticTiles?, onForegroundDownload? })` -> the Osm library's
+  - `createOsmTileSource(store, { fetchImpl?, staticTiles?, onForegroundDownload?, writeTurn? })` -> the Osm library's
     `createCityTileSource` (`CachingSource` over `OverpassSource`, the one
     construction the globe's city uses too) with the demo's user agent.
     Every OsmDemo tile fetch (foreground or ring prefetch) goes through one
@@ -25,6 +25,8 @@
     `StaticTileSource`). `onForegroundDownload(tile)` is told when a fetch
     someone waits on goes past the cache (the library's `onCacheMiss`,
     filtered): never for a cache hit, never for a speculative ring warm.
+    `writeTurn` goes to the library's option of that name: when a fetched
+    tile may be written.
 - Invariants & assumptions:
   - The cache key is the library's `osm/v{OVERPASS_SCHEMA_VERSION}/{tile}`
     and the directory is the framework's `OSM_STORE_DIR` (`osm`). Both are

@@ -885,11 +885,13 @@ describe("workerTimesPerfSection", () => {
       },
       cells: { built: 3, ms: [812.34, 640, 95.06] },
       paintMs: 120.04,
+      cellWrites: { stored: 2, failed: 0, ms: 812.34 },
     });
     expect(section.lines).toEqual([
       "last terrain load: 1234.6 ms waiting for the heights, 78.9 ms sampling the grid (extent 2400 m, spacing 20 m)",
       "3 cells built: 812.3, 640, 95.1 ms",
       "last ground paint: 120 ms",
+      "map cells stored: 2, 812.3 ms in all, no picture waited for them",
       "the wait holds downloads and whatever else the worker did meanwhile; the other times are the step's own",
     ]);
     expect(section.json).toEqual({
@@ -901,6 +903,7 @@ describe("workerTimesPerfSection", () => {
       },
       cells: { built: 3, ms: [812.3, 640, 95.1] },
       paintMs: 120,
+      cellWrites: { stored: 2, failed: 0, ms: 812.3 },
     });
   });
 
@@ -912,20 +915,36 @@ describe("workerTimesPerfSection", () => {
       lines: ["not reported"],
       json: null,
     });
-    const section = workerTimesPerfSection({ cells: { built: 0, ms: [] } });
-    expect(section.lines.slice(0, 3)).toEqual([
+    const cellWrites = { stored: 0, failed: 0, ms: 0 };
+    const section = workerTimesPerfSection({
+      cells: { built: 0, ms: [] },
+      cellWrites,
+    });
+    expect(section.lines.slice(0, 4)).toEqual([
       "last terrain load: none yet",
       "no cell built yet",
       "last ground paint: none yet",
+      "no map cell stored yet",
     ]);
     expect(section.json).toEqual({
       terrain: null,
       cells: { built: 0, ms: [] },
       paintMs: null,
+      cellWrites,
     });
     expect(
-      workerTimesPerfSection({ cells: { built: 9, ms: [4, 5] } }).lines[1],
+      workerTimesPerfSection({ cells: { built: 9, ms: [4, 5] }, cellWrites })
+        .lines[1],
     ).toBe("9 cells built, the last 2: 4, 5 ms");
+    // A cache that keeps nothing reads as a slow network everywhere else.
+    expect(
+      workerTimesPerfSection({
+        cells: { built: 0, ms: [] },
+        cellWrites: { stored: 1, failed: 2, ms: 30 },
+      }).lines[3],
+    ).toBe(
+      "map cells stored: 1, 2 failed, 30 ms in all, no picture waited for them",
+    );
   });
 });
 
