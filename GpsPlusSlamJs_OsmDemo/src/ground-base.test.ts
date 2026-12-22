@@ -107,24 +107,30 @@ describe("the ground at street level", () => {
   });
 });
 
-describe("the anchors in three's shader", () => {
-  // Why this matters: a three.js update that renames a chunk would leave the
-  // ground in the city's own colours beside the globe, with nothing saying so.
-  it.each([
-    ["vertexShader", "#include <common>"],
-    ["vertexShader", "#include <begin_vertex>"],
-    ["fragmentShader", "#include <common>"],
-    ["fragmentShader", "#include <color_fragment>"],
-  ] as const)("fails loudly when the %s has no %s", (stage, anchor) => {
-    const { lit } = setup();
-    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
-    const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;
-    expect(shader[stage]).toContain(anchor);
-    shader[stage] = shader[stage].replaceAll(anchor, "");
-    expect(() =>
-      lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer),
-    ).toThrow(`has no "${anchor}" to patch after`);
-  });
+describe("the patch on three's own shader", () => {
+  // Why this matters: the patch replaces chunk names without a check, so a
+  // three.js update that renames one would leave the ground in the city's own
+  // colours beside the globe. Here that update fails.
+  it.each(["standard", "basic"] as const)(
+    "puts its code after all four chunks of the %s shader",
+    (lib) => {
+      const { lit, ramp } = setup();
+      const shader = compiled(lib === "standard" ? lit : ramp, lib);
+      const { vertexShader, fragmentShader } = shader;
+      expect(vertexShader).toContain(
+        "#include <common>\nvarying vec2 vGroundBaseXZ;",
+      );
+      expect(vertexShader).toContain(
+        "#include <begin_vertex>\nvGroundBaseXZ = ",
+      );
+      expect(fragmentShader).toContain(
+        "#include <common>\nvarying vec2 vGroundBaseXZ;",
+      );
+      // Up to the next chunk, the code after the colour is the patch's.
+      const [, rest = ""] = fragmentShader.split("#include <color_fragment>");
+      expect(rest.split("#include")[0]).toContain("if ( baseOn > 0.0 ) {");
+    },
+  );
 });
 
 describe("the wall at the ground's edge", () => {
