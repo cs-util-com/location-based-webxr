@@ -485,18 +485,16 @@ export function wireCreatorPreviews(deps: {
     const session = ctx.session;
     const env = envFor(entry.object, blob);
     const parts: WorldPart[] = [];
+    /** Whether the visit still wants this render. */
+    const wanted = (): boolean =>
+      generation === ctx.arSessionGeneration && previewKeys.get(id) === key;
     /** Whether THIS render failed: the list cannot tell a retry that
      *  shows from a part of this render that failed. */
     let failedHere = false;
     /** This render's item is missing: listed while the visit still wants
      *  the render, and reported unless it was already, for that cause. */
     const sayNotShown = (why: string): void => {
-      if (
-        generation !== ctx.arSessionGeneration ||
-        previewKeys.get(id) !== key
-      ) {
-        return;
-      }
+      if (!wanted()) return;
       failedHere = true;
       // Said already: the same item, for the same cause. Not the render
       // key, which holds the item's place: a settle, move or undo of a
@@ -565,9 +563,7 @@ export function wireCreatorPreviews(deps: {
               scene,
               ...(at === null ? {} : { frameAt: frameUnder(at, hosting.pose) }),
               assets: assetsOf(object),
-              alive: () =>
-                generation === ctx.arSessionGeneration &&
-                previewKeys.get(id) === key,
+              alive: wanted,
             },
             new Map([[id, hosting.scale]]),
           );
@@ -575,10 +571,7 @@ export function wireCreatorPreviews(deps: {
       (rendered) => {
         // The session may have ended while the photo decoded, or the
         // object changed or went away meanwhile.
-        if (
-          generation !== ctx.arSessionGeneration ||
-          previewKeys.get(id) !== key
-        ) {
+        if (!wanted()) {
           rendered.dispose();
           return;
         }
@@ -590,8 +583,15 @@ export function wireCreatorPreviews(deps: {
           if (rendered.skipped.includes(id)) {
             sayNotShown("its picture did not load");
           } else {
-            // Shown now, a retry too (a part that fails later is said then).
-            missing.delete(id);
+            // It shows once its parts loaded, which a render does not wait
+            // for: one that fails then never left the list.
+            Promise.all(parts.map((part) => part.ready)).then(
+              () => {
+                if (wanted()) missing.delete(id);
+              },
+              // Said where the part was made (`worldPart`).
+              () => undefined,
+            );
           }
         }
         forgetParts(id);
