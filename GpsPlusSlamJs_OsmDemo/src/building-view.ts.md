@@ -538,7 +538,11 @@ update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
-renderer the buffer that the globe's drawing needs.
+renderer the buffer that the globe's drawing needs. `hazeAlongView` builds
+the rig's haze able to take the mean air density along the line of sight
+(`AtmosphereRigOptions.hazeAlongView`), switched off in the view's own
+frames; the world view switches it on for the frames under the globe's
+haze. Absent, the haze is as before.
 
 ## `suspend()` / `resume()` — the desktop renderer while AR runs (M5)
 

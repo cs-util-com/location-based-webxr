@@ -445,7 +445,9 @@ and the failure message it shows when a tile cannot be fetched.
   `world-trial.ts`, beside the worker's start; when that file does not
   arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
-  zoom finer. Without it no further file is asked for. With `world=on` the
+  zoom finer, and the view's haze is built able to take the mean air density
+  along the line of sight (`hazeAlongView`, `building-view.ts`). Without it
+  no further file is asked for. With `world=on` the
   orbit starts once the globe is drawn, so its frames are the globe's. When the
   globe fails, or its code does not arrive in time, the orbit still runs, with
   the city's own frames: the log's `world` section then ends in `failed`, or is

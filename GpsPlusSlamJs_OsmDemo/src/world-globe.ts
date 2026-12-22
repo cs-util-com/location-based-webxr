@@ -302,6 +302,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     let seen = false;
     /** The camera's height, where the clouds' rules count. */
     let heightM = 0;
+    /** The camera's height over the ellipsoid, where the haze starts. */
+    let altitudeM = 0;
     let field: Heightfield | undefined;
     const worldFromNear = new THREE.Matrix4();
     const nearFromWorld = new THREE.Matrix4();
@@ -392,6 +394,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
+      // The mean air along the line of sight, as the city's haze takes it
+      // under the globe's (`takeGlobeHaze`): the land stays blue from high.
+      hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         extra: () =>
@@ -542,9 +547,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const size = new THREE.Vector2();
     const updateLayers = (now: number) => {
       cutHole();
-      const altitudeM = ellipsoid.getPositionElevation(
-        view.ecefCamera().position,
-      );
+      altitudeM = ellipsoid.getPositionElevation(view.ecefCamera().position);
       // The shares over the ground with the city's shadows; the draw order
       // over the sea either way, so the switch does not move it.
       heightM = cloudShadowHeightM(
@@ -603,6 +606,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
               groundSky,
               mountedAir.state().weight,
               globeExposure / demoExposure,
+              altitudeM,
             );
       skirt.mesh.visible = true;
       renderer.toneMappingExposure = demoExposure * gain;
