@@ -283,15 +283,7 @@ describe("the settle's one turning rule, over every kind and view", () => {
         yaw,
         offset,
         fc.boolean(),
-        (
-          [kind, view, extra],
-          at,
-          own,
-          drawn,
-          alignYaw,
-          t,
-          headingOnly,
-        ) => {
+        ([kind, view, extra], at, own, drawn, alignYaw, t, headingOnly) => {
           const alignment = alignmentOf(alignYaw, t);
           const { geo: full } = placedThrough(
             { position: at, rotation: own },
