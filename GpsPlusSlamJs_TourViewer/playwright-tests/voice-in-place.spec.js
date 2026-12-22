@@ -11,6 +11,43 @@
 import { expect, test } from "@playwright/test";
 
 /**
+ * Resolves once the browser has loaded its direction data. An offline
+ * rendering that starts earlier sometimes never ends, and the whole page then
+ * stands still. A graph that runs live, into no device, plays the same sound
+ * to both ears until the data is there.
+ *
+ * @param {import("@playwright/test").Page} page
+ */
+async function directionsLoaded(page) {
+  await page.evaluate(async () => {
+    const context = new AudioContext({ sinkId: { type: "none" } });
+    const tone = context.createOscillator();
+    const right = context.createPanner();
+    right.panningModel = "HRTF";
+    right.positionX.value = 1;
+    const ears = context.createChannelSplitter(2);
+    const meters = [0, 1].map((ear) => {
+      const meter = context.createAnalyser();
+      ears.connect(meter, ear);
+      return meter;
+    });
+    tone.connect(right).connect(ears);
+    tone.start();
+    const now = new Float32Array(meters[0].fftSize);
+    // Twice in a row, since the two meters are not read at the same moment.
+    for (let differs = 0; differs < 2;) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const [l, r] = meters.map((meter) => {
+        meter.getFloatTimeDomainData(now);
+        return Math.max(...now);
+      });
+      differs = r - l > 0.1 ? differs + 1 : 0;
+    }
+    await context.close();
+  });
+}
+
+/**
  * A second of low-heavy noise, heard through each setting by ears around a
  * speaker at the origin who speaks along -z.
  *
@@ -18,6 +55,7 @@ import { expect, test } from "@playwright/test";
  */
 async function heard(page) {
   await page.goto("/voice-in-place.html");
+  await directionsLoaded(page);
   return page.evaluate(async () => {
     const folder = "/src/checks/voice-in-place/";
     const { placeOf, playVoice } = await import(`${folder}voice-sound.ts`);
