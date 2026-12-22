@@ -12,7 +12,7 @@ import { dirname, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { HUD_MENU_KEEP_OUT_IDS } from './hud-menu-items';
+import { HUD_MENU_KEEP_OUT_IDS } from './hud-overflow-menu';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const page = new DOMParser().parseFromString(
