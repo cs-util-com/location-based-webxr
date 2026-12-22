@@ -15,16 +15,16 @@ leak-class bugs.
 
 ## Public API
 
-- `createOccluderSink(parent, options, deps?) → OccluderSinkHandle` — build the trio for one
+- `createOccluderSink(parent, options, deps?) → OccluderSinkHandle`: build the trio for one
   session. The caller decides WHETHER; this factory owns HOW, from `OccluderSinkOptions`:
   `meshMode`, `debugStyle`, `radiusM` (0: unbounded), `minConfidence`, and `occlude`
   (default true; false keeps the mesh as a hidden pick target - the raycaster still hits it).
-- `OccluderSinkDeps` — an optional `createWorker` (the app's
+- `OccluderSinkDeps`: an optional `createWorker` (the app's
   `createOccluderMeshWorker(() => new Worker(new URL(...)))`, because the worker file's URL
   resolves against the app's source; absent, the mesh is built on the main thread inside
   `refresh`, and a mesh that cannot be built is logged) and an optional `createMesh` (tests).
 - `OccluderMeshWorker` — `{ driver, dispose() }`, what `createWorker` returns.
-- `OccluderSinkHandle` — `{ sink, mesh(), occlusionMesh(), triangleCount(), dispose() }`. `mesh()` is the depth-only
+- `OccluderSinkHandle`: `{ sink, mesh(), occlusionMesh(), triangleCount(), dispose() }`. `mesh()` is the depth-only
   mesh, for a raycast (the mesh cursor; `colorWrite: false` does not stop the
   raycaster). `occlusionMesh()` is its owner (triangles, shadow receiver). `triangleCount()` is the mesh's own count (0 once disposed), for a readout.
   `dispose()` releases worker + mesh and turns

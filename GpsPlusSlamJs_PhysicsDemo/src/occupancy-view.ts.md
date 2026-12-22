@@ -3,8 +3,7 @@
 ## Purpose
 
 The demo's single reconstructed mesh, used for BOTH the visual occlusion AND the
-physics collider (user feedback: same framework building block): the framework's
-`createEnvironmentMesh` (grid, mesh and lifetime), fed by a store's
+physics collider: the framework's `createEnvironmentMesh` (grid, mesh and lifetime), fed by a store's
 `recordDepthSample` stream via `subscribeReplayOccupancy`. Used by both the desktop
 (with `startReplaySession`'s own occupancy disabled) and live-AR paths.
 
@@ -53,8 +52,7 @@ debugStyle='depth-shaded-wireframe' }`. The voxel size + noise floor come from t
 - **One occluder = occlusion + physics.** The depth-only occluder always writes
   depth (occlusion is on in every shader, incl. `'off'`); its geometry buffer
   (raw-WebXR) is the physics trimesh — so the two never diverge.
-- **Confidence-guarded carving at the noise floor** (2026-07-16 synthetic-scene
-  investigation): the framework carves and meshes at the one
+- **Confidence-guarded carving at the noise floor**: the framework carves and meshes at the one
   `minObservations`, so any voxel solid enough to be
   meshed can no longer be erased by a single deeper depth reading — the
   collider/occluder stays stable instead of churning at silhouette edges.

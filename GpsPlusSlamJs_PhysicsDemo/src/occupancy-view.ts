@@ -1,8 +1,7 @@
 /**
- * Occupancy view — the demo's single reconstructed mesh, used for BOTH the visual
- * occlusion AND the physics collider (user feedback: same framework building
- * block): the framework's `createEnvironmentMesh`, fed by the store's
- * `recordDepthSample` stream (via `subscribeReplayOccupancy`).
+ * Occupancy view: the demo's single reconstructed mesh, used for BOTH the visual
+ * occlusion AND the physics collider. The framework's `createEnvironmentMesh`,
+ * fed by the store's `recordDepthSample` stream (via `subscribeReplayOccupancy`).
  *
  * Matches the RecorderApp's mesh UI:
  * - **mesh mode** (`MeshMode`) — Surface nets (default) / Cubes blocky / Corner-fit —
