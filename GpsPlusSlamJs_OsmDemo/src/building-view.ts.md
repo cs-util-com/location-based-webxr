@@ -358,6 +358,11 @@ map scored.
   so the hold always ends, with one requested frame.
   `building-view-city-shadows.test.ts` runs the real methods on a minimal
   view.
+- **The first frame, and the first with a city, wait for their shaders**
+  ([`first-draw-compile.ts`](./first-draw-compile.ts.md)): the frame callback
+  draws nothing while the compile runs, and a queued `atNextFrame` task stays
+  queued for the frame the hold ends with. The pane keeps its last picture.
+  `building-view-first-draw.test.ts` runs the real methods.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.
 - `data-city-shadow-sun-steps`: the sun steps the maps have caught up with,
