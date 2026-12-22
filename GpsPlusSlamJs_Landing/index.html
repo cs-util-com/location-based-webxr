@@ -1125,7 +1125,7 @@
           </h1>
           <p class="hero-sub">
             The result: 3D content that sticks to real places and gets more
-            precise the longer the user walks. One URL, no app, fully offline.
+            precise the longer the user walks. One URL, no app.
           </p>
           <ul class="hero-points">
             <li>
@@ -1229,8 +1229,8 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
         <div class="copy">
           <h2>What will you build?</h2>
           <p>
-            Anything that needs precise global positioning, runs offline, and
-            places 3D content in the physical world:
+            Anything that needs precise global positioning and places 3D content
+            in the physical world:
           </p>
           <ul>
             <li>
@@ -1266,8 +1266,8 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
             <span id="cta-device-claim"
               >The demos below run on Android phones with Chrome</span
             >
-            — same engine, same repo. No signup — everything you need comes
-            included. Clone it, run it, bring your favorite place to life.
+            and are built from this same repo. Clone it, run it, bring your
+            favorite place to life.
           </p>
           <!-- ONE primary CTA (round-9 R9-4): the GitHub mark moved INTO
                the button and the duplicate "Open source on GitHub" badge
@@ -1504,12 +1504,11 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
           </div>
         </div>
 
-        <!-- Compact FAQ (v2 B6): native <details>, no JS. Round-14
-             reworked the wording; the license row (R14-21) is now a LINK
-             that opens the repo LICENSE in a new tab rather than an
-             expander, so there is no license prose to keep in sync. The
-             accuracy answer stays qualitative (no numeric accuracy
-             classes on the page). -->
+        <!-- Compact FAQ: native <details>, no JS. The license row is a LINK
+             that opens the repo LICENSE in a new tab, so there is no license
+             prose to keep in sync. The license key is answered in the last
+             entry and nowhere else on the page. The accuracy answer stays
+             qualitative (no numeric accuracy classes on the page). -->
         <div class="faq">
           <h3>Common questions</h3>
           <details>
@@ -1539,9 +1538,9 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
           <details>
             <summary>Does it need a server or an internet connection?</summary>
             <p>
-              No. The GPS+WebXR alignment runs entirely on the device — there is
-              no cloud positioning service involved. The page and content are
-              static files you can host anywhere.
+              No positioning server: the GPS+WebXR alignment runs entirely on
+              the device. The page and its content are static files you can host
+              anywhere, and the phone loads them like any other web page.
             </p>
           </details>
           <details>
@@ -1551,6 +1550,17 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
               Minimal Example App is a good starting point, and the Recorder App
               is the most complex example — you can also use it to record
               realistic user input for your test-driven development.
+            </p>
+          </details>
+          <details>
+            <summary>Do I need a license key?</summary>
+            <p>
+              A free one is built in, and the framework uses it by default. It
+              belongs to the closed-source positioning core, the npm package
+              gps-plus-slam-js. Each release brings a fresh key that is valid
+              for about a year, so if you update now and then you never have to
+              think about it. Only an app that was not updated for about a year
+              needs one update.
             </p>
           </details>
         </div>
