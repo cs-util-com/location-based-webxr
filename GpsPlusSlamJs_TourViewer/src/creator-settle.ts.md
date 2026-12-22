@@ -112,9 +112,10 @@ the book, not only the one in hand.
     the Finish causes finds the record and does not re-mint the code a
     moment later (the draft's level would then differ from the one just
     written, and the draft would be offered again after the upload). A
-    Finish that wrote no zip forgets the record while its visit still runs,
-    so the session end settles everything of the visit again, including
-    what was placed after the failure. A Finish tapped on the page settles
+    Finish that wrote no zip, or that failed before it ended the session,
+    forgets the record while its visit still runs, so the session end
+    settles everything of the visit again, including what was placed after
+    the failure. A Finish tapped on the page settles
     nothing and records nothing: `arSessionGeneration` is bumped at the
     session END, so between visits it already names the NEXT visit, and
     marking that number is what once kept the next visit from settling.

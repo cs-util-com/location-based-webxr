@@ -269,7 +269,8 @@ export function wireCreatorFinish(deps: {
     ctx.placementNote = null;
     tour.finishProgressed({ kind: "reading", bytes: current.archive.size });
     deps.render();
-    let wroteZip = false;
+    /** The zip is written and the visit it settled is over. */
+    let visitOver = false;
     /** The zip THIS Finish made, and its result sentences: a failure after
      *  it still hands the zip over (F4 milestone review #1). */
     let madeZip: NewestBytes | null = null;
@@ -386,7 +387,6 @@ export function wireCreatorFinish(deps: {
           written,
         );
         deps.previews.sync();
-        wroteZip = true;
         deps.codes.finished(levels);
         // The result screen said them; the next Finish reports its own.
         deps.settle.afterFinish();
@@ -408,6 +408,7 @@ export function wireCreatorFinish(deps: {
         // started, which is then not ours to end.
         if (sessionGeneration === ctx.arSessionGeneration) {
           await deps.arController.disable();
+          visitOver = true;
           // A close during the session's end already hid the block; showing
           // it now would put the closed tour's button on the next page.
           if (ctx.session !== current) return;
@@ -442,11 +443,12 @@ export function wireCreatorFinish(deps: {
           else if (newest !== null) dom.downloadButton.disabled = false;
         }
       } finally {
-        // A Finish that wrote no zip leaves its visit unsettled again while
-        // it still runs: what the creator places after a failure must
-        // settle with the rest of the visit at its end, through one
-        // alignment - the tap's settle is redone then.
-        if (!wroteZip) deps.settle.unsettle(settledAtTap);
+        // A Finish that wrote no zip, or failed after it and before the
+        // session's end, leaves its visit unsettled again while it still
+        // runs: what the creator places after a failure must settle with
+        // the rest of the visit at its end, through one alignment - the
+        // tap's settle is redone then.
+        if (!visitOver) deps.settle.unsettle(settledAtTap);
         tour.finishReleased(said);
         deps.render();
         // The AR button reads the finish (Saving…, Close AR after a

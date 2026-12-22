@@ -52,10 +52,15 @@ module's sidecar states them as its contract.
     save the previous zip just before the new one (review #5).
   - The Finish settles a visit still running FIRST
     (`settle.settleVisit("finish")`), and forgets that settle again when
-    no zip was written (`settle.unsettle`). A settle that throws is said
-    (`creator-settle.ts`) and logged here, and no Finish starts: its zip
-    would carry uncorrected positions. `start` answers false, so the
-    creator's Done ends the session, whose end settles again.
+    no zip was written, or an error came between the zip and the session's
+    end (`settle.unsettle`): the visit goes on then, and what is placed
+    after it is settled at its end. A Finish that goes through ends the
+    session. Nothing can be placed in that visit afterwards, also when the
+    browser refuses to end it: the AR controller is no longer running
+    (`enable-gps-ar.ts` `disable`), and placing needs that. A settle that
+    throws is said (`creator-settle.ts`) and logged here, and no Finish
+    starts: its zip would carry uncorrected positions. `start` answers
+    false, so the creator's Done ends the session, whose end settles again.
 - `CreatorFinish.start()` - start a Finish now if `canStart()`; whether
   one started. The panel's Finish button and the creator's Done in AR
   (polish round M3, Q-Done, through `creator-setup.ts`'s `finishNow`)

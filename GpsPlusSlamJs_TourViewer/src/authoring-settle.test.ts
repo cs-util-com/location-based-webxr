@@ -1523,6 +1523,14 @@ function viewpointFromItem(a: ReturnType<typeof authoring>, id: string) {
     .invert()
     .multiply(viewpointInWorld(a, id));
 }
+/** Where the short text `caption` of the open tour is stored. */
+function itemsBy(a: ReturnType<typeof authoring>, caption: string) {
+  return a.ctx.tourDocument
+    .objects()
+    .find((o) => "caption" in o.object && o.object.caption === caption)!.object
+    .geo;
+}
+
 function gap(a: Matrix4, b: Matrix4): { m: number; deg: number } {
   const parts = [a, b].map((m) => {
     const at = new Vector3();
@@ -6342,6 +6350,38 @@ describe(
       expect(a.dom.undoLabel.textContent).toBe("Undo");
       expect(a.dom.undoButton.disabled).toBe(true);
       expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
+    });
+
+    // Why: a Finish that wrote its zip ends the session, and the visit is
+    // settled by then. An error between the two leaves the session running
+    // with a settled visit: what the creator places next would keep the
+    // position of its tap for good, unsaid.
+    it("settles what is placed after a Finish whose session keeps running", async () => {
+      const a = authoring({ oneStore: true });
+      await openFinishableTour(a);
+      a.setAlignment(yawAlignment(0, [0, 400, 0]));
+      await a.placePin("Gate", [2, 0, -1]);
+      const broken = vi.spyOn(a.codes, "finished").mockImplementation(() => {
+        throw new Error("broken");
+      });
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      broken.mockRestore();
+      expect(a.device.live).toBe(true);
+      expect(a.dom.finishBlock.hidden).toBe(false);
+      const written = itemsBy(a, "Gate");
+      await a.placePin("Mill", [4, 0, 1]);
+      const end = yawAlignment(20, [15, 401, -8]);
+      a.setAlignment(end);
+      a.endVisit();
+      await flush();
+      expect(
+        worldOf(itemsBy(a, "Mill")).distanceTo(
+          new Vector3(4, 0, 1).applyMatrix4(new Matrix4().fromArray(end)),
+        ),
+      ).toBeLessThan(1e-2);
+      // What the zip has already stays as it was written.
+      expect(itemsBy(a, "Gate")).toEqual(written);
     });
 
     // Why these tests matter: a settle that throws leaves the visit's items
