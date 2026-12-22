@@ -353,8 +353,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   };
 
   /**
-   * The globe's programs: its frames compile, not draw, until all are
-   * ready; a program that did not link fails the globe. Then the tables
+   * The globe's programs: its frames compile, not draw, until the land has
+   * come and all are ready; a program that did not link fails the globe. Then the tables
    * those frames left empty are drawn again. True once done.
    */
   const compileUnder = (
@@ -368,9 +368,11 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       ready.frame(m, false);
       fade.prepare();
     });
-    const done = compiling.done();
-    if (!done && !late) return false;
-    const failure = done ? compiling.failure() : null;
+    // The land's tiles bring materials of their own, seconds after the
+    // globe's sky and clouds.
+    const linked = compiling.done();
+    if (!(linked && ready.landIn()) && !late) return false;
+    const failure = linked ? compiling.failure() : null;
     note(atMs, `${String(compiling.seen())} programs compiled ahead`);
     compiling.dispose();
     compiling = undefined;

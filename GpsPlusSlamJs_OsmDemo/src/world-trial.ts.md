@@ -37,8 +37,9 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   left out (its creation was that frame's work). The next ones are
   compile-only ([`world-compile-ahead.ts`](./world-compile-ahead.ts.md)): the
   globe's whole frame, the fade's picture included, builds its programs
-  without a draw, until the driver has linked them all (parallel compile where
-  the browser has it) or the load's longest time is up. Then the globe's
+  without a draw, until the land has come (`landIn()`: its tiles bring programs
+  of their own, seconds after the sky's) and the driver has linked them all
+  (parallel compile where the browser has it), or the load's longest time is up. Then the globe's
   one-shot tables are drawn again (`redrawTables`), and the hidden frames and
   `ready()` decide as before. A program that does not link is a failure of the
   globe, so the city stays as it was. The perf log notes how many programs were
@@ -113,7 +114,8 @@ world.start(); // once the first load is done
   too, and a gesture that ends it; the link's distance after the first frame,
   and not after a gesture; the city's cloud shadows, whole until the globe
   draws, after its release and after its failure; the ground's colours on the way and their return;
-  the switch: no draw waits on an unbuilt program and the first shown globe
+  the land that comes after the globe's own programs, built ahead too, and the
+  longest wait without it; the switch: no draw waits on an unbuilt program and the first shown globe
   frame adds none, the fade both ways (its opacities), a program that does not
   link leaves the city unchanged, AR's release and the globe's return, and a
   load on the way out with data saver on (fake renderer with programs that link

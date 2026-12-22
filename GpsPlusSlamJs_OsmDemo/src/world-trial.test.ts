@@ -156,7 +156,7 @@ function setup(
     ...(options.failing === undefined ? {} : { failing: options.failing }),
   });
   const { renderer } = gpu;
-  const world = { ready: false, throws: false };
+  const world = { ready: false, land: true, throws: false };
   const drawn = globeScene();
   const globe = {
     frame: vi.fn((_distanceM: number, _shown: boolean) => {
@@ -165,6 +165,7 @@ function setup(
     }),
     redrawTables: vi.fn(),
     ready: () => world.ready,
+    landIn: () => world.land,
     farthestM: () => FARTHEST_M,
     credits: [{ full: "A map maker", href: "https://example.org/" }],
     note: "A note",
@@ -233,6 +234,7 @@ function setup(
     renderer,
     gpu,
     globe,
+    globeScene: drawn,
     loadGlobe,
     world,
     standAt,
@@ -728,6 +730,45 @@ function framesUntilShown(
 
 /** The fade's opacities drawn over the frames, in order. */
 const fadeOpacities = (t: ReturnType<typeof setup>) => [...t.gpu.fades];
+
+describe("the globe's land that comes after its own programs", () => {
+  // WHY: the land's tiles bring materials of their own. They come over the
+  // line seconds after the globe's sky and clouds, and the first frame that
+  // drew them stood still for three to four seconds while they linked.
+  it("has its programs built ahead too, so no draw waits on them", async () => {
+    const t = setup("zoom", { readyAfter: 3 });
+    t.world.land = false;
+    t.trial.start();
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    for (let ms = 100; ms < 1000; ms += 100) t.frame(ms);
+    expect(t.globe.redrawTables).not.toHaveBeenCalled();
+    const land = new MeshBasicMaterial();
+    land.name = "land";
+    t.globeScene.add(new Mesh(undefined, land));
+    t.world.land = t.world.ready = true;
+    let shown = false;
+    for (let ms = 1000; ms < 3000 && !shown; ms += 100) shown = t.frame(ms);
+    expect(shown).toBe(true);
+    expect(t.globe.redrawTables).toHaveBeenCalledTimes(1);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  it("holds the globe back no longer than its longest wait", async () => {
+    const t = setup("zoom");
+    t.world.land = false;
+    t.trial.start();
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    t.frame(100);
+    t.frame(200);
+    expect(t.frame(WORLD_TRIAL.maxLoadMs - 200)).toBe(false);
+    t.frame(200 + WORLD_TRIAL.maxLoadMs);
+    expect(t.frame(300 + WORLD_TRIAL.maxLoadMs)).toBe(true);
+  });
+});
 
 describe("the switch to the globe and back", () => {
   // Why this test matters: the globe's first frames linked its programs
