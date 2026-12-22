@@ -5,94 +5,94 @@ one per H3 resolution-7 cell. The store fills itself: the first time an app
 asks for a cell it answers "not there" at once and fetches the cell in the
 background; from then on it serves it to everyone from R2.
 
-- `GET /osm/v3/<cell>.json.gz` - the cell's Overpass `out geom` JSON
-  (gzip as the operator sent it, or uncompressed and compressed by the edge),
-  open to every origin (`Access-Control-Allow-Origin: *`).
-  When the cell is missing and an app asked (an allowed `Origin`), the answer
-  is an uncached 404 and the store queues the fill itself, under a per-IP
-  limit, a global daily cap and a backlog of 28; what does not fit comes with
-  the next request. A serial queue consumer fetches the exact query the
-  browser would have sent, from the public Overpass instances one after
-  another, asking for gzip, and stores the bytes as sent. If a server is busy
-  and none returns an invalid tile, a missing cell with no prior fault
-  gets retries after about 10, 20 and 40 minutes, even if another server
-  refuses the query.
-- `POST /report/v3/<cell>?etag=` - a viewer found the stored tile bad (app
-  origins only; per-IP limit; daily verify cap). The consumer checks the
-  stored bytes itself and deletes only a bad tile; a report alone deletes
-  nothing.
-
-`v3` is the query schema version (`OVERPASS_SCHEMA_VERSION`); every path
-follows it. The host and the paths have one home, the Osm package's
-`source/osm-tiles-routes.ts`, which the Worker and the client both import.
-
 The client side is the `StaticTileSource` of `GpsPlusSlamJs_Osm`, an opt-in
 of `createCityTileSource`; for a missing cell, or on any error, it takes the
 direct Overpass race at once.
 
-Data (c) OpenStreetMap contributors, ODbL 1.0. The files are an unmodified
-copy of an Overpass server's answer, and each one carries the licence notice in its
-headers (`Link: <https://www.openstreetmap.org/copyright>; rel="license"`
-and `X-Data-License`).
+## The two requests
 
-There is deliberately no list of stored cells. Fills follow viewers' GPS: an
-app asks for the viewer's cell and its six neighbours, and all seven are
-stored, so a group of stored cells can be the area around someone's home. A
-public list with dates would show every such place in one request, while
-without it finding an unknown place takes a probe per cell. Nothing is
-stored about who asked for a cell. When it was fetched can be told: every
-answer carries the date of its map data (`X-Osm-Base`, and the timestamp in
-the body), which is close to it. The Worker's log (Workers Logs, kept for at
-most 7 days) holds queue consumer lines naming cells, outcomes and times.
-Request logging is off (`invocation_logs = false`). The HTTP handler stays
-silent because the runtime attaches the request event, including the
-visitor's IP address, to any line it writes. The private bucket object
-`state/last-request-error` holds one request failure when storage
-is available (last successful write wins). A failed tile read returns an
-uncached 500 with open CORS immediately. Background work has a 25-second
-deadline to avoid a runtime cancellation warning.
+`v3` in both paths is the query schema version (`OVERPASS_SCHEMA_VERSION`);
+every path follows it. The host and the paths have one home, the Osm package's
+`source/osm-tiles-routes.ts`, which the Worker and the client both import.
 
-## Files
+**`GET /osm/v3/<cell>.json.gz`** answers with the cell's Overpass `out geom`
+JSON (gzip as the operator sent it, or uncompressed and compressed by the edge),
+open to every origin (`Access-Control-Allow-Origin: *`).
 
-- `src/osm-tiles-worker.ts` - the entry (routes + queue consumer).
-- `src/routes.ts` - the HTTP surface and the bounds on what a GET may queue.
-- `src/fill-tile.ts` - one fill; `src/verify-tile.ts` - one verify of a
-  reported tile; `src/fill-state.ts` - daily caps, failure backoff, the busy
-  hold, pending markers, verified memos; `src/overpass-body-check.ts` - completeness
-  without parsing; `src/body-window.ts` - bounded head and tail reads of a
-  (gzip) body; `src/tile-cell.ts` - cell validation and keys;
-  `src/bindings.ts` - binding shapes.
-- `../GpsPlusSlamJs_OsmDemo/scripts/prefill-cells.mjs` - lists which cells of
-  our example places are stored and, with `--fill`, asks for the missing ones
-  one a minute.
-- `scripts/` - building a region in advance, see below. Not part of the
-  Worker.
+- When the cell is missing and an app asked (an allowed `Origin`), the answer is
+  an uncached 404 and the store queues the fill itself, under a per-IP limit, a
+  global daily cap and a backlog of 28; what does not fit comes with the next
+  request.
+- A serial queue consumer fetches the exact query the browser would have sent,
+  from the public Overpass instances one after another, asking for gzip, and
+  stores the bytes as sent.
+- If a server is busy and none returns an invalid tile, a missing cell with no
+  prior fault gets retries after about 10, 20 and 40 minutes, even if another
+  server refuses the query.
+- A failed tile read returns an uncached 500 with open CORS immediately.
+  Background work has a 25-second deadline to avoid a runtime cancellation
+  warning.
+
+**`POST /report/v3/<cell>?etag=`** says that a viewer found the stored tile bad
+(app origins only; per-IP limit; daily verify cap). The consumer checks the
+stored bytes itself and deletes only a bad tile; a report alone deletes nothing.
+
+## Licence of the data
+
+Data (c) OpenStreetMap contributors, ODbL 1.0. The files are an unmodified copy
+of an Overpass server's answer, and each one carries the licence notice in its
+headers (`Link: <https://www.openstreetmap.org/copyright>; rel="license"` and
+`X-Data-License`).
+
+## Privacy: no list of stored cells
+
+There is deliberately no list of stored cells. Fills follow viewers' GPS: an app
+asks for the viewer's cell and its six neighbours, and all seven are stored, so
+a group of stored cells can be the area around someone's home. A public list
+with dates would show every such place in one request, while without it finding
+an unknown place takes a probe per cell.
+
+- **Nothing is stored about who asked for a cell.**
+- **When it was fetched can be told:** every answer carries the date of its map
+  data (`X-Osm-Base`, and the timestamp in the body), which is close to it.
+- **The Worker's log** (Workers Logs, kept for at most 7 days) holds queue
+  consumer lines naming cells, outcomes and times. Request logging is off
+  (`invocation_logs = false`), and the HTTP handler stays silent, because the
+  runtime attaches the request event, including the visitor's IP address, to any
+  line it writes.
+- **The last request failure** is kept in the private bucket object
+  `state/last-request-error` when storage is available (last successful write
+  wins).
 
 ## What it costs
 
 Cloudflare's Free plan allows 100,000 Worker requests and 10,000 queue
-operations a day. One cold visit is 7 requests (one per cell; nothing is
-asked twice), 7 queue messages of 3 operations each and, when the operators
-answer at the first try, 7 upstream requests; a later visit is at most 7
-requests and no more. The bound that bites first is `DAILY_UPSTREAM_CAP`
-(300 requests to the donated Overpass servers a day): about 40 new places a
-day at best, fewer when operators are busy. A 401, 403, 408, 429, 451,
-5xx or HTML or XML error page skips that operator's other hosts. A 408,
-429, 5xx, error page or transport failure starts a ten-minute hold if every
-other answer was also busy or a standing refusal (401, 403, 404, 406, 410
-or 451). Any other 4xx prevents the hold. Without a hold, if one server answers 400
-to every cell while the others are busy, each cell can cost four rounds in
-about 70 minutes, each of at least three requests (up to five when
-overpass-api.de is the one that refuses), so 15 to 25 such cells use up the
-daily cap of 300.
+operations a day.
 
-During a hold, waiting messages go back to the queue without an upstream
-request. If each round takes three requests and meets only busy servers,
-each starts a hold. The daily cap of 300 requests allows about 100 holds.
-With 28 messages waiting at 3 operations each, that costs about
-100 x 28 x 3 = 8,400 of the 10,000 free queue operations a day.
-Recalculate this cost before raising either `DAILY_UPSTREAM_CAP` or
-`MAX_PENDING_FILLS`.
+- **One cold visit** is 7 requests (one per cell; nothing is asked twice), 7
+  queue messages of 3 operations each and, when the operators answer at the first
+  try, 7 upstream requests. A later visit is at most 7 requests and no more.
+- **The bound that bites first** is `DAILY_UPSTREAM_CAP` (300 requests to the
+  donated Overpass servers a day): about 40 new places a day at best, fewer when
+  operators are busy.
+
+### When the Overpass servers are busy
+
+- A 401, 403, 408, 429, 451, 5xx or HTML or XML error page skips that operator's
+  other hosts.
+- **The hold:** a 408, 429, 5xx, error page or transport failure starts a
+  ten-minute hold if every other answer was also busy or a standing refusal (401,
+  403, 404, 406, 410 or 451). Any other 4xx prevents it. During a hold, waiting
+  messages go back to the queue without an upstream request.
+- **What a hold costs:** if each round takes three requests and meets only busy
+  servers, each starts a hold, so the daily cap of 300 requests allows about 100
+  holds. With 28 messages waiting at 3 operations each, that costs about
+  100 x 28 x 3 = 8,400 of the 10,000 free queue operations a day. Recalculate
+  this before raising either `DAILY_UPSTREAM_CAP` or `MAX_PENDING_FILLS`.
+- **Without a hold**, if one server answers 400 to every cell while the others are
+  busy, each cell can cost four rounds in about 70 minutes, each of at least three
+  requests (up to five when overpass-api.de is the one that refuses), so 15 to 25
+  such cells use up the daily cap.
 
 ## Build a region in advance
 
@@ -115,70 +115,89 @@ bash scripts/region-overpass.sh remove                      # and its database
 
 - Measured for Switzerland with 4 CPUs (7874 cells): import 51 minutes,
   build 2.3 hours, 2.1 GB of tiles.
+- Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
+  addressed by OpenStreetMap's ids. They hardly grow for a larger country.
+  See `scripts/region-overpass.sh.md` for a smaller form.
 - Build and upload can be stopped and started again at any time. A raised
   `OVERPASS_SCHEMA_VERSION` needs a new folder: the old one counts its cells
   as built, under the old keys.
 - A cell that comes back without elements is not kept and fails the build:
   the server may hold another region. `--allow-empty` keeps such cells.
-- An upload never replaces an object whose data is as new or newer.
-- Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
-  addressed by OpenStreetMap's ids. They hardly grow for a larger country.
-  See `scripts/region-overpass.sh.md` for a smaller form.
 - A cell on the region's border is skipped and filled on demand as before.
+- An upload never replaces an object whose data is as new or newer.
 - A client keeps a tile it holds already; new tiles reach new clients, and
   all of them only with a raised `OVERPASS_SCHEMA_VERSION`.
-- Cells built this way say nothing about where a viewer was, but the rule
-  above stays: no list of what is stored.
+- Cells built this way say nothing about where a viewer was, but the privacy
+  rule above stays: no list of what is stored.
 
-## Develop, test, deploy
+## Development
 
 ```bash
 pnpm test           # format + build the OSM package + typecheck + unit
 pnpm run test:unit
-pnpm run deploy     # wrangler deploy of THIS Worker only
 # which example cells are stored (reads only), and ask for the missing ones
 pnpm --dir ../GpsPlusSlamJs_OsmDemo run prefill
-pnpm --dir ../GpsPlusSlamJs_OsmDemo run prefill --fill
+pnpm --dir ../GpsPlusSlamJs_OsmDemo run prefill --fill    # one a minute
 ```
 
-`wrangler.toml` here is the Worker's whole configuration: the R2 bucket
-`osm-tiles`, the queue `osm-tiles-fill` (producer and serial consumer), the
-per-IP rate limiter and the vars (`DAILY_UPSTREAM_CAP`,
-`DAILY_REPLACE_CAP`, `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`,
-`USER_AGENT`). The
-site Worker and the root `wrangler.toml` are unrelated.
+### Files
 
-`.github/workflows/deploy-osm-tiles.yml` deploys this Worker on a push to
-`main` that touches this package or the Overpass query, and on demand. It
-needs the repository secret `CLOUDFLARE_API_TOKEN` (the "Edit Cloudflare
-Workers" token template, scoped to the account in `wrangler.toml`); without
-it the job skips. Until then deploys are manual (`pnpm run deploy`).
+- `src/osm-tiles-worker.ts` - the entry (routes + queue consumer)
+- `src/routes.ts` - the HTTP surface and the bounds on what a GET may queue
+- `src/fill-tile.ts` - one fill
+- `src/verify-tile.ts` - one verify of a reported tile
+- `src/fill-state.ts` - daily caps, failure backoff, the busy hold, pending
+  markers, verified memos
+- `src/overpass-body-check.ts` - completeness without parsing
+- `src/body-window.ts` - bounded head and tail reads of a (gzip) body
+- `src/tile-cell.ts` - cell validation and keys
+- `src/bindings.ts` - binding shapes
+- `scripts/` - building a region in advance; not part of the Worker
+- `../GpsPlusSlamJs_OsmDemo/scripts/prefill-cells.mjs` - the `prefill` command
+  above
+- `wrangler.toml` - the Worker's whole configuration: the R2 bucket `osm-tiles`,
+  the queue `osm-tiles-fill` (producer and serial consumer), the per-IP rate
+  limiter and the vars (`DAILY_UPSTREAM_CAP`, `DAILY_REPLACE_CAP`,
+  `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `USER_AGENT`). The site Worker and the
+  root `wrangler.toml` are unrelated.
 
-**Deploy order: the client first, then the Worker**, for a change to what
-a stored file may hold. (A change to how a fill is asked for is safe in
-either order: a client that meets a 404 takes the race.) The Worker stores an
-operator's gzip answer on its inflated head alone, so a partial answer
-(Overpass's top-level `remark` after a timeout) can be stored, and only the
-reader catches it: `StaticTileSource` and `OverpassSource` in the Osm
-package refuse a `remark`. Every app that points at the host must run a
-client with that check before this Worker serves gzip-stored tiles;
-otherwise an older client takes a partial tile as the whole tile and keeps
-it in its cache. A merge that changes both deploys them from the same push,
-in no fixed order, so after such a merge deploy the Worker by hand (the
-workflow's manual run) once the site's deploy has finished. Once the
-workflow's secret exists, every such push deploys the Worker and the site
-in no fixed order, a window of minutes in which the new Worker can serve
-before the new client is live. And a deployed site does not reach a tab
-already open: an old client keeps running there until it is reloaded. A
-change that needs the new client first must therefore stay off the
-Worker's storage path until the clients that lack it are gone, not merely
-until the site is deployed.
+## Deployment
 
-The Worker is served on `osm-tiles.<account>.workers.dev`. A custom domain
-is a configuration change: a `routes` entry here and the client's base URL
-(`OSM_TILES_BASE_URL` in the Osm package's `source/osm-tiles-routes.ts`). It goes
-on the Worker only, never on the R2 bucket. The main reason: a bucket
-domain serves every object in it, and the bucket also holds the Worker's
-own `state/` objects (fill failures, the daily counters, the busy hold, the
-verify memos, the markers and `state/last-request-error`), which would become public. It would also serve
-the files without the Worker's licence headers, CORS and data age.
+- **By hand:** `pnpm run deploy` (`wrangler deploy` of this Worker only).
+- **By `.github/workflows/deploy-osm-tiles.yml`:** on demand, and on a push to
+  `main` that touches this package, the Osm package's source or `package.json`, or
+  the lockfile. It needs the repository secret `CLOUDFLARE_API_TOKEN` (the "Edit
+  Cloudflare Workers" token template, scoped to the account in `wrangler.toml`);
+  without it the job skips.
+
+### Deploy order: the client first, then the Worker
+
+This holds for a change to what a stored file may hold. A change to how a fill is
+asked for is safe in either order: a client that meets a 404 takes the race.
+
+- **Why:** the Worker stores an operator's gzip answer on its inflated head alone,
+  so a partial answer (Overpass's top-level `remark` after a timeout) can be
+  stored, and only the reader catches it: `StaticTileSource` and `OverpassSource`
+  in the Osm package refuse a `remark`. Every app that points at the host must run
+  a client with that check before this Worker serves gzip-stored tiles; otherwise
+  an older client takes a partial tile as the whole tile and keeps it in its cache.
+- **One merge that changes both does not keep the order.** With the workflow's
+  secret set, the push deploys the Worker and the site in no fixed order, a window
+  of minutes in which the new Worker can serve before the new client is live.
+  Without it, deploy the Worker by hand once the site's deploy has finished.
+- **A deployed site does not reach a tab already open:** an old client keeps
+  running there until it is reloaded. A change that needs the new client first must
+  therefore stay off the Worker's storage path until the clients that lack it are
+  gone, not merely until the site is deployed.
+
+### The domain
+
+The Worker is served on `osm-tiles.<account>.workers.dev`. A custom domain is a
+configuration change: a `routes` entry here and the client's base URL
+(`OSM_TILES_BASE_URL` in the Osm package's `source/osm-tiles-routes.ts`).
+
+It goes on the Worker only, never on the R2 bucket. A bucket domain serves every
+object in it, and the bucket also holds the Worker's own `state/` objects (fill
+failures, the daily counters, the busy hold, the verify memos, the markers and
+`state/last-request-error`), which would become public. It would also serve the
+files without the Worker's licence headers, CORS and data age.
