@@ -91,7 +91,8 @@ what)` dispatches them with the settle's codes as one
   a deleted photo's, for an undo after a write took it out, and a moved
   one's, for the draft. The draft's reader drops a photo's record that has
   no picture beside it, so a record of this page is saved again with the
-  picture (`savedAgain`); false when that write did not land.
+  picture (`savedAgain`): true once that write landed, false when there was
+  no record to save or it did not land.
 - `open(manifest | null)`, `close()` - see the invariants.
 - `saveLanded(written)` - a save of the open tour landed `written` (the
   save handle dispatched `saved`, `tour-document-save.ts`): the AR

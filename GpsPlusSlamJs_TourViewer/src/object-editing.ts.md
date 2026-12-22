@@ -95,15 +95,16 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   that selects something else (or nothing) withdraws it. The visit's settle goes through
   `creator-document.ts` and never asks.
 - **Every item whose drawing follows its pose can be moved**
-  (`movesWithPose`, `object-list.ts`), whatever its kind, and every sentence names it: a
-  short text by its quoted text, any other by what it is ("the photo").
+  (`movesWithPose`, `placement/placement-rows.ts`), whatever its kind, and
+  every sentence names it: a short text by its quoted text, any other by what
+  it is ("the photo").
 - **A moved photo is backed up with its picture.** A Move makes a hosted
   photo a record of the draft, and the draft's reader drops a captured
   photo's record that has no picture beside it. So a selection reads the
   picture into the document's side table. A Move made before it was read is
   said to have no backup copy; when the picture arrives the document saves
-  the record again with it, and the note says that the Move is kept, while
-  the Move is still the last step. A picture that cannot be read leaves it
+  the record again with it, and the note says that the Move is kept, unless
+  a newer note stands or the Move is no longer the last step. A picture that cannot be read leaves it
   without one, though the Finish still writes it.
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a

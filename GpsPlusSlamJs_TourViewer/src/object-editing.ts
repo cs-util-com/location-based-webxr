@@ -327,8 +327,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   /** The hosted photos' pictures being read (`keepPicture`), by object id:
-   *  each settles true once the picture is kept, and the photo's record
-   *  saved with it. */
+   *  each settles true once the photo's record was saved again with the
+   *  picture; false when there was none to save, or it did not land. */
   const reading = new Map<string, Promise<boolean>>();
 
   /** Mark `id` busy with `label` while `write` runs, then say the outcome;
@@ -523,7 +523,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const { id, before, after, visit, placement, choice, inputs } = planned;
     const { visitAlignment, zero } = planned;
     const name = nameOf(before);
-    let pictured = picturedInDraft(after);
+    /** The draft's record of the move has the picture it needs. */
+    let pictured = false;
     const was = tour.state();
     // The odometry pose is kept, so the visit's own settle recomputes it
     // with the rest of the visit at its end - and the preview is rigid in
@@ -545,6 +546,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     /** The document has the move: the settle's moment, the log and the
      *  Undo follow it only now, for one that waited may never land. */
     const took = (): void => {
+      pictured = picturedInDraft(after);
       // The picks are the running visit's.
       const parked =
         visit === ctx.arSessionGeneration ? deps.noteMoved?.(id) : undefined;
@@ -594,13 +596,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       `${said ?? `Moved ${name} to the ring`} - ${SAVED_SUFFIX}`;
     // A picture still being read: the whole record goes to the draft again
     // with it, and only then the Move has its backup copy.
-    let outcomeSaid = false;
-    void reading.get(id)?.then((ok) => {
-      pictured = ok;
+    const unsaved = `Moved ${name}, but ${NOT_BACKED_UP}`;
+    void reading.get(id)?.then((saved) => {
+      if (!saved) return;
+      pictured = true;
       // The outcome was said without it, and is still the last word.
-      if (ok && outcomeSaid && !undone && tour.isLastStep(moved)) {
-        say(movedNote());
-      }
+      if (note === unsaved && tour.isLastStep(moved)) say(movedNote());
     });
     if (moved.held === true) deps.syncPreviews();
     else took();
@@ -620,7 +621,6 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         if (dropped) return `${asSubject(name)} was not moved.`;
         // Taken back before its backup landed: the note is the undo's.
         if (undone) return null;
-        outcomeSaid = true;
         const backedUp = ok && pictured;
         // Another change came meanwhile, and the note is its: only a
         // backup that failed is still said.
@@ -629,7 +629,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
             ? null
             : `The move of ${name} could not be backed up: ${NOT_BACKED_UP}`;
         }
-        return backedUp ? movedNote() : `Moved ${name}, but ${NOT_BACKED_UP}`;
+        return backedUp ? movedNote() : unsaved;
       },
     );
   }

@@ -3705,6 +3705,31 @@ describe(
         expect(itemOf(a)).toEqual(before);
       });
 
+      // Why: a note said after the outcome is the newer word, also when it
+      // changed nothing in the tour: the creator has not read it yet.
+      it("does not say it over a newer note that changed nothing", async () => {
+        const a = await withHostedTour(
+          [hostedPhoto("item")],
+          memoryDraftStore(),
+        );
+        const reads = slowReads(a);
+        await a.mint();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        a.dom.objectList.listHandlers!.move("item");
+        await flush();
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move("item");
+        const said = a.dom.objectList.lastModel?.note;
+        expect(said).toMatch(/^Point the phone at a surface/);
+        reads.arrive();
+        await flush();
+        await flush();
+        expect(a.dom.objectList.lastModel?.note).toBe(said);
+      });
+
       it("says a moved photo is not backed up when its picture could not be read", async () => {
         const a = await withHostedTour(
           [hostedPhoto("item")],

@@ -123,15 +123,21 @@ injectable so a node test can see which bytes a photo is decoded from.
   GPS-world frame, where up is the altitude, a viewpoint picture of a
   station at 400 m hung 400 m underground. The station's group is the
   root `attach` moves into a code's frame, as the plain root was: both
-  stand in the same GPS-world frame, so no frame is applied twice. An item
-  no station holds (one placed in AR and not saved yet) is drawn at its own
-  pose (`renderTourObjects`).
+  stand in the same GPS-world frame, so no frame is applied twice. The
+  document seats every item in a station as it takes it, so an item whose
+  station the open tour does not hold is only a fallback: it is drawn at its
+  own pose (`renderTourObjects`).
 - **A rigid item brings its station's frame along** (`frameUnder`): the
   station's group hangs under the AR world group where the item lands
   exactly on its placement, which is the placement after the inverse of the
   item's pose in its station (`frameAt` of `renderStationBlocks`). So a
   Move changes the item's place and nothing else: its folders' scale, the
   point a sign or an arrow aims at and a stand-here video's viewpoint stay.
+  Two limits, both of the display only. After a failed Finish the frame of
+  an item that keeps its compass heading stays turned as it was drawn
+  through the alignment of the tap, until the visit ends. And the frame of a
+  Move that waits for the draft question hangs at the old pose until the
+  Move lands.
 - **The preview key** adds the station's place and the folders' scale: for
   an item drawn from geo the station's geo, for a rigid one its own pose in
   the station, so a settle that corrects its geo hangs the frame anew.
