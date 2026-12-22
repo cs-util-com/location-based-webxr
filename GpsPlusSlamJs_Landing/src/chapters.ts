@@ -21,7 +21,7 @@ export const CHAPTERS = [
   { id: "qr", label: "QR code = door + instant anchor" },
   { id: "fusion", label: "Wobbly GPS vs. fused anchor" },
   { id: "dive", label: "Ego view through the phone" },
-  { id: "anywhere", label: "Works anywhere, offline" },
+  { id: "anywhere", label: "Works anywhere, no cloud positioning" },
   { id: "gallery", label: "Use-case gallery" },
   { id: "cta", label: "Code on GitHub + live demos" },
 ] as const satisfies readonly Chapter[];
