@@ -36,7 +36,7 @@ export type DockPlace = Readonly<Record<Side, number>>;
 const NONE: DockPlace = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The panels whose folds the page keeps (`foldedDocks`). */
-export type PlaceFolds = Readonly<
+type PlaceFolds = Readonly<
   Record<Extract<DockPanelId, "list" | "details">, boolean>
 >;
 
