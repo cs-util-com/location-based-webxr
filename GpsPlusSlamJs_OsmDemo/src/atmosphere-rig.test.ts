@@ -1047,6 +1047,7 @@ describe("AtmosphereRig.setLight (one combined update)", () => {
         ...light(20),
         veil: { ...light(20).veil!, colour: [-1, 0, 0] as const },
       },
+      { ...light(20), veil: { ...light(20).veil!, riseDeg: -1 } },
     ];
     for (const setting of bad) {
       expect(() => view.setLight(setting)).toThrow(RangeError);
