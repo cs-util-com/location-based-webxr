@@ -13,6 +13,7 @@ Wires `voice-in-place.html`: start AR, record the voice and the movement, play b
 
 - The microphone is opened once before `requestSession`, so its question never appears inside AR, and closed again at once. A long look at that question can use up the press the browser needs to start AR; the page then asks for a second one.
 - The microphone is closed and the sound output restarted before the voice plays: with an open microphone Android may play sound as in a phone call.
+- Restarting the sound output (`context.resume()`) can fail for two reasons: AR was left, or the phone's sound output cannot start. Neither is reported. In the second case the clock of the sound does not run either, so the king stands still and says nothing; "Record again" tries once more.
 - The track's second 0 is the sound's second 0. Every frame adds a pose until the recorder has stopped, and every frame of the replay asks the voice how far it is, so figure and sound cannot drift apart.
 - Assumed: the recorder starts at once. `startedMs` is read just before it starts, so a start lag makes king and voice move that much behind the words. The lag is neither measured nor corrected. `durationMarks` in `theater/mic-recorder.ts` can measure it on a phone: it is the part by which the file is shorter than the time from `startedMs`. Below about 50 ms it is hardly visible.
 - The button waits for the first pose. A phone that loses its place later still hears from its last one.
