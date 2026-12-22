@@ -42,11 +42,13 @@ export interface OsmTileTimings {
   /**
    * Which path produced this delivery.
    *
-   * Four values rather than the obvious two: a joiner and a stale-on-rate-limit
-   * answer are neither a network fetch nor a cache hit, and reporting either as
-   * one of those makes the breakdown lie about which stage owns the wait.
+   * More than the obvious two: a joiner, and an old tile served because its
+   * refetch was refused (`stale-on-rate-limit`) or failed (`stale-on-error`),
+   * are neither a network fetch nor a cache hit, and reporting one as either
+   * makes the breakdown lie about which stage owns the wait.
    */
-  readonly servedBy: "network" | "cache" | "joined" | "stale-on-rate-limit";
+  readonly servedBy:
+    "network" | "cache" | "joined" | "stale-on-rate-limit" | "stale-on-error";
   /**
    * Time queued behind `maxConcurrent` before any work began; 0 for a tile
    * from the static tile host.
@@ -77,8 +79,6 @@ export interface OsmTileTimings {
   readonly parseMs: number;
   /** Network attempts made. 1 means no retry. */
   readonly attempts: number;
-  /** The cache WRITE, present only when one happened — it is `await`ed. */
-  readonly storeMs?: number;
   /**
    * A JOINER's whole wall wait, present only when `servedBy === "joined"`.
    *
@@ -240,7 +240,8 @@ export interface FetchTileOptions {
    * True when NOBODY is waiting on this tile - a background ring warm.
    *
    * Defaults to false, so every existing caller and implementation keeps the
-   * behaviour it had. Only the prefetch queue sets it.
+   * behaviour it had. Only the prefetch queue and
+   * `CachingSource`'s refresh of an old tile set it.
    *
    * It is a HINT about urgency, never about correctness: a speculative fetch
    * returns the same tile by the same route, and a source is free to ignore it.

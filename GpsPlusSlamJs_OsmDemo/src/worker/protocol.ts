@@ -363,6 +363,16 @@ export interface WorkerStepTimes {
   readonly cells: { readonly built: number; readonly ms: readonly number[] };
   /** The last ground paint; absent until one ended. */
   readonly paintMs?: number;
+  /** Writing the downloaded map cells to the store, all so far. */
+  readonly cellWrites: CellWriteTimes;
+}
+
+/** The map cells' cache writes, which no reply waits for. */
+export interface CellWriteTimes {
+  readonly stored: number;
+  readonly failed: number;
+  /** What all of them took, ms: the worker's own time and the disk's. */
+  readonly ms: number;
 }
 
 /**

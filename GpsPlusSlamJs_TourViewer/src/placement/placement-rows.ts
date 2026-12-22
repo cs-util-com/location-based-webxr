@@ -103,6 +103,10 @@ export interface ViewPlacement {
   /** Its height is its own; false for a station, whose height is the
    *  ground's. */
   readonly lifts: boolean;
+  /** With a viewpoint, what shows stands where the viewpoint says and not
+   *  at the pose: moving the pose shows nothing. Absent: the drawing
+   *  follows its pose. */
+  readonly linedUp?: true;
   /** What its dots change; absent: no dots. */
   readonly extent?: ExtentSpec;
   /** It bends (a ground arrow): a knob behind its start sets its
@@ -151,7 +155,7 @@ const WIDE: ViewPlacement = {
  * viewpoint's lens and depth. So turning the pose shows nothing and it has
  * no width dots; its viewpoint is typed in the inspector.
  */
-const PICTURE_FROM_VIEWPOINT: ViewPlacement = FACING;
+const PICTURE_FROM_VIEWPOINT: ViewPlacement = { ...FACING, linedUp: true };
 /** A video's dots: a picture's, and a slider for the widths a wall, a
  *  table or a doorway takes. */
 const VIDEO_WIDE: ViewPlacement = {
@@ -279,4 +283,33 @@ export function blockPlacement(
   const rows: Readonly<Record<string, ViewPlacement>> =
     BLOCK_PLACEMENT[kind as TourBlockKind];
   return Object.hasOwn(rows, view) ? (rows[view] ?? null) : null;
+}
+
+/** What an item says about its own drawing: its row, and its viewpoint. */
+interface PlacedItem {
+  readonly kind: string;
+  readonly view: string;
+  readonly viewpoint?: unknown;
+}
+
+/** What shows of `item` stands where its viewpoint says, not at its pose. */
+function shownFromViewpoint(item: PlacedItem): boolean {
+  const row = blockPlacement(item.kind, item.view);
+  return row?.linedUp === true && item.viewpoint !== undefined;
+}
+
+/** Whether a new place of `item` shows: the world shows it, and at its
+ *  pose. */
+export function movesWithPose(item: PlacedItem): boolean {
+  const row = blockPlacement(item.kind, item.view);
+  return row?.posed === true && !shownFromViewpoint(item);
+}
+
+/** Whether `item`'s own turn shows: its row turns, or it is a view lined
+ *  up from a viewpoint it does not have, which is a plane at its pose. An
+ *  edit that writes a pose keeps the turn of such an item. */
+export function turnsWithPose(item: PlacedItem): boolean {
+  const row = blockPlacement(item.kind, item.view);
+  if (row === null) return false;
+  return row.turns || (row.linedUp === true && !shownFromViewpoint(item));
 }

@@ -10,6 +10,11 @@ consumer.
 `OsmBlobStore` — `get(key)`, `put(key, value)`, `delete(key)`, `keys()`, all
 promise-returning.
 
+- `listEntries?(prefix)`: the matching entries as `StoredEntry` (`key`,
+  `bytes`, `modifiedAt`). Optional, and the only thing the clean-up of old map
+  cells needs; without it nothing is ever cleaned up. An implementation leaves
+  out an entry it is not certain about.
+
 ## Invariants & assumptions
 
 - **Injected, never imported.** This package runs in Node (tests, the

@@ -8,8 +8,10 @@ consumer to inject.
 ## Public API
 
 - `class OpfsOsmBlobStore implements OsmBlobStore` — `get`, `put`, `delete`,
-  `keys`, plus `stats` (`gets`, `hits`, `puts`, `deletes`, `errors`).
+  `keys`, `listEntries(prefix)`, plus `stats` (`gets`, `hits`, `puts`, `deletes`, `errors`).
   Constructed with `{ directory, warn? }`.
+- `listEntries(prefix)`: `OsmBlobStoreEntry[]` (`key`, `bytes`,
+  `modifiedAt`), which the library's clean-up of old map cells deletes from.
 - `type OsmBlobStoreWarn = (message, details) => void` - where a failed write
   or listing is reported; defaults to `console.warn` with an
   `[OsmBlobStore]` prefix.
@@ -38,7 +40,7 @@ prefetch) keeps the `console.warn` default.
   The framework is published to npm and `osm-h3` is not, so any
   dependency on it — even an optional peer — makes `pnpm install` fail with a
   registry 404 for every framework consumer. `OsmBlobStore` is therefore declared
-  structurally (four methods, stable). This module compiles, ships and installs
+  structurally (small, stable). This module compiles, ships and installs
   standing alone.
   - **Consequence:** anything needing the OSM package's _runtime_ exports (an
     index/score worker) cannot live here until that package is published. It
@@ -57,6 +59,10 @@ prefetch) keeps the `console.warn` default.
   recursive walk for no benefit. `encodeURIComponent` is reversible, which
   `listCachedTiles()`'s prefix filter depends on.
 - **`keys()` ignores files it did not write**, so the directory can be shared.
+- **`listEntries()` is stricter, because things are deleted by it**: a file is
+  on the list only if this store writes that very name, so another spelling of
+  a key, a half-written `.crswap` file and a folder are left out, and so is a
+  file that cannot be read. A listing that fails lists nothing.
 - **The directory is injected**, so the store's constructor cannot fail and a
   consumer can place OSM data somewhere evictable separately from recordings.
 - **Writing goes through
@@ -92,7 +98,8 @@ const source = new CachingSource({ inner: overpass, store });
 
 `opfs-osm-blob-store.test.ts` — key round-tripping and flatness, listing keys in
 their original form, ignoring foreign files, delete idempotence, the three
-failure paths (read, write, list) each staying a miss, and a part-way write
+failure paths (read, write, list) each staying a miss, what `listEntries`
+leaves out, and a part-way write
 leaving the previous entry intact. The fake writable models the real temp-file
 semantics — `close()` commits, `abort()` discards — because a fake with only
 `close()` cannot tell a correct failure path from one that commits a truncated

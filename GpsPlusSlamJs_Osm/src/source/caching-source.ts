@@ -19,6 +19,17 @@ import type { OsmBlobStore } from "./osm-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { InFlightRequests } from "./in-flight-requests.js";
+import { DeferredWrites } from "./deferred-writes.js";
+import { trimStoredCells, type TrimReport } from "./stored-cells.js";
+
+/**
+ * How long a source with a `maxAgeMs` waits between two refreshes of one old
+ * tile. The answer can be old data too (a tile host refreshes a tile only
+ * after someone asked for it), and without a network every try fails; neither
+ * may cost a download per read. An hour: a tile host is done by then, and a
+ * page seldom stays open longer.
+ */
+export const REFRESH_RETRY_MS = 60 * 60 * 1000;
 
 export interface CachingSourceOptions {
   /**
@@ -28,17 +39,19 @@ export interface CachingSourceOptions {
   readonly schemaVersion?: number;
   readonly now?: () => number;
   /**
-   * Monotonic clock for `timings` durations. See `OverpassSource`'s option of
+   * Monotonic clock for `timings` durations and the pause between two
+   * refreshes of a tile. See `OverpassSource`'s option of
    * the same name for why this is separate from {@link now}.
    */
   readonly monotonicNow?: () => number;
   /**
-   * Told when a caller's tile is NOT served from the cache (missing, unreadable
-   * or stale) and the caller now waits on the inner source - that is, on a
+   * Told when a caller's tile is NOT served from the cache (missing,
+   * unreadable, or older than the call's own limit) and the caller now waits on the inner source - that is, on a
    * download. Called once per such caller, before the inner source is asked,
    * with that caller's own `speculative` flag: a foreground caller that joins
    * a background warm already in flight is reported as foreground, because it
-   * is waiting on that download too. Never called for a cache hit.
+   * is waiting on that download too. Never called for a cache hit, nor for the
+   * refresh of an old tile, which nobody waits for.
    *
    * For an app that must tell its user whether a wait is a download or local
    * work. A listener that throws is ignored: it must not cost the caller its
@@ -48,19 +61,34 @@ export interface CachingSourceOptions {
     tile: string,
     info: { readonly speculative: boolean },
   ) => void;
+  /**
+   * Asked before each cache write and each refresh of an old tile, which run
+   * when it resolves. Both are work that nobody waits for, and only the app
+   * knows when the work that needed the tile is done: pass a `WriteHold`'s
+   * `turn` and hold it while a build runs. Defaults to the next task.
+   */
+  readonly writeTurn?: () => Promise<void>;
+  /**
+   * Refresh a stored tile whose data is older than this. The read still gets
+   * the old tile at once; the source downloads the new one afterwards, for the
+   * next read. Applies to every read that brings no
+   * {@link EnsureOptions.maxAgeMs} of its own, at most once per
+   * {@link REFRESH_RETRY_MS} and tile. Default: no limit.
+   */
+  readonly maxAgeMs?: number;
+  /** The room `trimStoredCells` leaves the stored tiles. Default: no limit. */
+  readonly maxStoredBytes?: number;
 }
 
 export interface EnsureOptions {
   readonly signal?: AbortSignal;
   /**
-   * Force a refetch when the cached tile is older than this.
+   * Force a refetch when the cached tile is older than this, and wait for it.
    *
-   * **The library never expires anything on its own.** OSM changes on a
-   * timescale of months for the features that matter here, so cache-first and
-   * stale-is-fine is the right default — but "indefinitely" is too strong for a
-   * UI: an AR overlay showing a building demolished two years ago is a bug, not
-   * acceptable staleness. Expiry is therefore the consumer's policy, expressed
-   * per call, and `fetchedAt` is surfaced so they can decide.
+   * For one call, and exact: every call with it asks the source as long as
+   * the tile is older. A refetch that fails serves the old tile. An app sets a
+   * limit for all tiles, without the wait, with
+   * {@link CachingSourceOptions.maxAgeMs}.
    */
   readonly maxAgeMs?: number;
   /**
@@ -88,18 +116,55 @@ export class CachingSource implements OsmDataSource {
   private readonly monotonicNow: () => number;
   private readonly onCacheMiss: CachingSourceOptions["onCacheMiss"];
   private readonly inFlight = new InFlightRequests<OsmTileResult>();
+  /** Fetched tiles whose write has not ended; a reader gets them from here. */
+  private readonly writes: DeferredWrites<OsmTileResult>;
+  private readonly maxAgeMs: number | undefined;
+  private readonly maxStoredBytes: number | undefined;
+  /**
+   * Old tiles waiting for their refresh, one at a time after the write turn.
+   * Names only: a decoded tile is large, and the wait can be long.
+   */
+  private readonly refreshes: DeferredWrites<object>;
+  private refreshing:
+    { readonly tile: string; readonly stop: AbortController } | undefined;
+  /** The downloads that somebody waits for. */
+  private readonly awaited = new Set<Promise<OsmTileResult>>();
+  /**
+   * When each tile's refresh was planned, or its last request ended. On the
+   * monotonic clock: the wall clock can jump, and a jump back would hold the
+   * refreshes for as long as the jump.
+   */
+  private readonly askedAt = new Map<string, number>();
+  /** Every tile somebody asked this source for: what the app may be showing. */
+  private readonly requested = new Set<string>();
+  private trimming: Promise<TrimReport> | undefined;
 
   readonly stats = {
     hits: 0,
     misses: 0,
+    /** Refetches of a tile older than the caller's own limit. */
     staleRefetches: 0,
     deduplicated: 0,
-    /** Refetches a rate limit refused, answered from the stale copy instead. */
+    /** Deliveries of the old tile because a rate limit refused the refetch. */
     staleOnRateLimit: 0,
+    /** Deliveries of the old tile because the refetch failed otherwise. */
+    staleOnError: 0,
+    /** Refreshes of old tiles that were started, with nobody waiting. */
+    refreshes: 0,
+    /** Those that failed. One that gave way to a download is not counted. */
+    refreshFailures: 0,
+    /** Tiles written to the store. */
+    stores: 0,
+    /**
+     * What those writes, failed ones too, took in all, ms: turning each tile
+     * into a string and storing it. No caller waits for it, so it is counted
+     * here and not in a delivery's `timings`.
+     */
+    storeMs: 0,
     /**
      * Tiles fetched successfully whose cache WRITE failed.
      *
-     * The tile was still returned — see `fetchAndStore`. Non-zero here means
+     * The tile was still returned: see `writeTile`. Non-zero here means
      * the cache is not retaining, so every later click refetches, and the cause
      * is local storage rather than the network. Without the counter that reads
      * as an unexplained slowdown.
@@ -126,6 +191,18 @@ export class CachingSource implements OsmDataSource {
       (() =>
         typeof performance === "undefined" ? Date.now() : performance.now());
     this.onCacheMiss = options.onCacheMiss;
+    this.maxAgeMs = options.maxAgeMs;
+    this.maxStoredBytes = options.maxStoredBytes;
+    const turn =
+      options.writeTurn === undefined ? {} : { turn: options.writeTurn };
+    this.writes = new DeferredWrites({
+      write: (tile, result) => this.writeTile(tile, result),
+      ...turn,
+    });
+    this.refreshes = new DeferredWrites({
+      write: (tile) => this.refresh(tile),
+      ...turn,
+    });
   }
 
   /**
@@ -171,16 +248,18 @@ export class CachingSource implements OsmDataSource {
     options: EnsureOptions = {},
   ): Promise<OsmTileResult> {
     // TIMED AROUND THE READ, not around the whole call, because `readCached`
-    // runs on EVERY path — hit, miss and stale. On a hit its cost IS the
-    // delivery; on a miss and a stale hit it is a probe that did not serve the
+    // runs on EVERY path: hit, miss and refetch. On a hit its cost IS the
+    // delivery; on a miss and a refetch it is a probe that did not serve the
     // answer, and it is carried down to `fetchAndStore` as `probeMs` rather
     // than dropped. On a large blob a stale probe is the second largest term on
     // that path, and an unattributed one would sit in the residual looking like
     // an unenumerated stage.
-    const read = await this.readCachedTimed(tile);
+    this.requested.add(tile);
+    const read = await this.readHeldTimed(tile);
     const cached = read.result;
-    if (cached !== undefined && !this.isStale(cached, options.maxAgeMs)) {
+    if (cached !== undefined && !this.isOlderThan(cached, options.maxAgeMs)) {
       this.stats.hits++;
+      if (options.maxAgeMs === undefined) this.planRefresh(tile, cached);
       return {
         ...cached,
         timings: {
@@ -189,7 +268,7 @@ export class CachingSource implements OsmDataSource {
           transportMs: read.transportMs,
           decodeMs: read.decodeMs,
           // TRULY ZERO, not unmeasured. The blob already holds features, so
-          // `parseOverpassJson` never runs on this path — which is a real and
+          // `parseOverpassJson` never runs on this path, which is a real and
           // useful fact about the warm click, and `servedBy` is what stops it
           // being read as "nobody looked".
           parseMs: 0,
@@ -203,7 +282,34 @@ export class CachingSource implements OsmDataSource {
       this.stats.misses++;
     }
     this.reportMiss(tile, options);
+    const download = this.download(tile, options, cached, read.probeMs);
+    if (options.speculative === true) return download;
+    this.awaited.add(download);
+    try {
+      return await download;
+    } finally {
+      this.awaited.delete(download);
+    }
+  }
 
+  /**
+   * The refresh of an old tile holds a place that a download needs. Not for a
+   * background warm, nor for a caller that has left: neither waits. And not
+   * for a caller of the same tile, which waits for this very request.
+   */
+  private stopRefreshFor(tile: string, options: EnsureOptions): void {
+    if (options.speculative === true || options.signal?.aborted === true)
+      return;
+    if (this.refreshing?.tile !== tile) this.refreshing?.stop.abort();
+  }
+
+  /** The way past the cache; `cached` is the old tile the caller read. */
+  private async download(
+    tile: string,
+    options: EnsureOptions,
+    cached: OsmTileResult | undefined,
+    probeMs: number,
+  ): Promise<OsmTileResult> {
     // THIS is the layer that actually dedups in the demo's wiring, and the
     // joiner copy has to be here rather than only in the inner source. This
     // class runs its own `InFlightRequests` and joins FIRST, so the inner
@@ -212,27 +318,36 @@ export class CachingSource implements OsmDataSource {
     // the click cost a full network fetch.
     const joined = this.inFlight.has(tile);
     if (joined) this.stats.deduplicated++;
+    this.stopRefreshFor(tile, options);
     const startedAt = this.monotonicNow();
 
-    const result = await this.inFlight.join(
-      tile,
-      (dedupSignal) =>
-        this.fetchAndStore(
-          tile,
-          cached,
-          read.probeMs,
-          dedupSignal,
-          options.speculative === true,
-        ),
-      options.signal,
-    );
+    let result: OsmTileResult;
+    try {
+      result = await this.inFlight.join(
+        tile,
+        (dedupSignal) =>
+          this.fetchAndStore(
+            tile,
+            probeMs,
+            dedupSignal,
+            options.speculative === true,
+          ),
+        options.signal,
+      );
+    } catch (error) {
+      // Two failures stay failures. With nothing cached, "not fetched yet" is
+      // a real answer that a caller must be able to tell from "no data here".
+      // And an abort is the caller's own doing, not an answer.
+      if (cached === undefined || options.signal?.aborted === true) throw error;
+      return this.serveOld(cached, error, probeMs);
+    }
     if (!joined) return result;
     return {
       ...result,
       timings: {
         ...joinedTimings(elapsedMs(startedAt, this.monotonicNow())),
-        // THE JOINER PAID FOR ITS OWN PROBE AND MUST BE CHARGED FOR IT
-        // (r504 review). It has already run a full `readCachedTimed` above —
+        // THE JOINER PAID FOR ITS OWN PROBE AND MUST BE CHARGED FOR IT.
+        // It has already run a full `readCachedTimed` in `ensureTile`:
         // a `store.get` plus a `JSON.parse` of a multi-megabyte blob — and
         // `startedAt` is only taken AFTER that, so without this the probe
         // belongs to no stage at all. That is the exact gap `probeMs` was
@@ -242,124 +357,156 @@ export class CachingSource implements OsmDataSource {
         // an attribution gap rather than a lost measurement — but a joining
         // caller is precisely the collision case (`prefetch-queue` against a
         // user click) where the warm-probe cost is real and worth seeing.
-        probeMs: read.probeMs,
+        probeMs,
       },
     };
   }
 
-  /**
-   * The de-duplicated body: fetch, persist, and fall back to `cached`.
-   *
-   * `cached` is passed in rather than re-read because the caller has already
-   * paid for the read, and because it must be the copy the STARTING caller
-   * saw — a joiner arriving later must get the same answer as everyone else
-   * sharing this request.
-   */
-  private fetchAndStore(
+  /** The de-duplicated body: fetch, and queue the write. */
+  private async fetchAndStore(
     tile: string,
-    cached: OsmTileResult | undefined,
     probeMs: number,
     signal: AbortSignal,
     speculative: boolean,
   ): Promise<OsmTileResult> {
-    return this.inner
-      .fetchTile(tile, {
+    let result: OsmTileResult;
+    try {
+      result = await this.inner.fetchTile(tile, {
         signal,
         // FORWARDED RATHER THAN DROPPED. This decorator is the only thing
         // between the prefetch queue and the Overpass client in the demo's
         // wiring, so swallowing the flag here would silently un-exempt every
         // background ring warm and nothing would fail.
         ...(speculative ? { speculative: true } : {}),
-      })
-      .then(async (result) => {
-        // STRIPPED BEFORE PERSISTING, and this is the single most consequential
-        // line in the file for the click-path breakdown. `timings` describes
-        // one DELIVERY; a cached blob describes a TILE, and a tile has no fetch
-        // duration. Left on, the originating network's `transportMs` would be
-        // written into OPFS and handed back on every later hit forever — so the
-        // warm path would report a 60 s fetch it never made, and parse, the
-        // term the plan is hunting, would be measured on the wrong path.
-        const { timings, ...persistable } = result;
-        const storeStart = this.monotonicNow();
-        // A FAILED WRITE MUST NOT LOSE THE TILE. This used to let the rejection
-        // propagate to the `.catch` below, which rethrows anything that is not
-        // a `RateLimitedError` — so a res-7 tile that cost 15–90 s of donated
-        // infrastructure was DISCARDED because the local disk was full, and the
-        // caller rendered nothing while a perfectly good tile sat in memory.
-        //
-        // That inverts what a cache is for: it turns a storage problem into a
-        // data problem. OPFS quota-exceeded is the realistic trigger and it is
-        // not exotic — a tile is ~21 MB and this library never evicts on its
-        // own by design (eviction is the host app's policy), so a user who
-        // browses enough ground WILL reach it. What they would have seen is
-        // "the map stopped working", not "storage is full".
-        //
-        // COUNTED, because the failure is otherwise invisible: the tile draws,
-        // and the only symptom is that every later click refetches it — which
-        // reads as a slow network rather than as a full disk.
-        try {
-          await this.store.put(
-            this.cacheKey(tile),
-            JSON.stringify(persistable),
-          );
-        } catch {
-          this.stats.storeFailures++;
-        }
-        const storeMs = elapsedMs(storeStart, this.monotonicNow());
-        // THE WRITE IS ON THE CLICK PATH because it is awaited before the
-        // caller gets its tile, so it is reported rather than absorbed. Only
-        // when the inner source measured at all — a source without timings must
-        // not acquire a partial object here, since absent and zero are
-        // different facts everywhere else in this type.
-        if (timings === undefined) return result;
-        return { ...result, timings: { ...timings, storeMs, probeMs } };
-      })
-      .catch((error: unknown) => {
-        // A refused slot is not a data problem, and it is the ONE failure where
-        // the cache holds the better answer: nothing is wrong upstream, the
-        // data will be fetchable shortly, and a stale copy beats no copy.
-        // Rethrowing here instead would make `loadTiles` file the tile as
-        // `deferred` and the caller render nothing — while a usable copy sits
-        // in the store, which is the opposite of what a cache is for.
-        //
-        // Deliberately narrow on both axes: only `RateLimitedError`, and only
-        // with something cached. Any other error still propagates (a broken
-        // source must not hide behind a stale render), and a rate limit with an
-        // empty cache still rejects, because "not fetched yet" is a real answer
-        // that the caller needs to be able to tell from "no data here".
-        if (cached !== undefined && error instanceof RateLimitedError) {
-          this.stats.staleOnRateLimit++;
-          // ITS OWN `servedBy`, because this is neither a network fetch nor a
-          // cache hit: the read already happened above, the fetch was refused,
-          // and a breakdown filing this under either would misattribute a
-          // refusal as a cost.
-          //
-          // **`probeMs` CARRIES THE REAL COST, and the other fields are zero
-          // because they really are zero here** — no request went out, nothing
-          // was decoded, nothing was parsed. The first version reported four
-          // hard zeros and nothing else, which said "this delivery cost
-          // nothing" about a path that had just paid a full `store.get` plus
-          // `JSON.parse` on a ~21 MB blob. That is exactly the absent-vs-zero
-          // confusion this type is shaped to prevent, committed by the type's
-          // own author.
-          return {
-            ...cached,
-            timings: {
-              servedBy: "stale-on-rate-limit",
-              slotWaitMs: 0,
-              transportMs: 0,
-              decodeMs: 0,
-              parseMs: 0,
-              attempts: 0,
-              probeMs,
-            },
-          };
-        }
-        throw error;
       });
+    } finally {
+      if (!signal.aborted) this.askedAt.set(tile, this.monotonicNow());
+    }
+    // STRIPPED BEFORE PERSISTING: `timings` describes one DELIVERY, a
+    // cached blob describes a TILE, and a tile has no fetch duration.
+    // Left on, the network's `transportMs` would be written into OPFS and
+    // handed back on every later hit.
+    const { timings, ...persistable } = result;
+    this.writes.add(tile, persistable);
+    // Only when the inner source measured at all: a source without
+    // timings must not acquire a partial object here.
+    if (timings === undefined) return result;
+    return { ...result, timings: { ...timings, probeMs } };
   }
 
-  /** Every tile currently cached, as `FETCH_RES` (res-7) cell ids. */
+  /**
+   * The old tile for a caller whose refetch failed.
+   *
+   * THE OLD TILE BEATS NO TILE, whatever went wrong. Rethrowing would make
+   * `loadTiles` report the tile as missing and the caller render nothing,
+   * while a usable copy sits in the store. That the refetch failed is still
+   * visible, in `servedBy` and `stats`.
+   */
+  private serveOld(
+    cached: OsmTileResult,
+    error: unknown,
+    probeMs: number,
+  ): OsmTileResult {
+    const refused = error instanceof RateLimitedError;
+    if (refused) this.stats.staleOnRateLimit++;
+    else this.stats.staleOnError++;
+    return {
+      ...cached,
+      timings: {
+        // ITS OWN `servedBy`: neither a network fetch nor a cache hit, and
+        // filing it under either would misattribute a refusal as a cost.
+        servedBy: refused ? "stale-on-rate-limit" : "stale-on-error",
+        slotWaitMs: 0,
+        transportMs: 0,
+        decodeMs: 0,
+        parseMs: 0,
+        attempts: 0,
+        // The real cost of this delivery: a full read and decode of the blob.
+        // The zeros beside it are true, because no request brought the tile.
+        probeMs,
+      },
+    };
+  }
+
+  /** Plans the refresh of a tile that was just served although it is old. */
+  private planRefresh(tile: string, held: OsmTileResult): void {
+    if (!this.isOlderThan(held, this.maxAgeMs)) return;
+    const askedAt = this.askedAt.get(tile);
+    const now = this.monotonicNow();
+    if (askedAt !== undefined && now - askedAt < REFRESH_RETRY_MS) return;
+    // Now, not when it ends: a read before that must not start a second one.
+    this.askedAt.set(tile, now);
+    this.refreshes.add(tile, {});
+  }
+
+  /**
+   * Downloads a newer copy of an old tile for the next read. Never rejects:
+   * nobody waits for it, and the old tile stays when it fails.
+   *
+   * It does not start while somebody waits for a download, and stops when
+   * somebody begins to. `speculative` keeps it to one request at a time, but
+   * that one still holds one of the Overpass client's places, for minutes when
+   * every operator is slow.
+   */
+  private async refresh(tile: string): Promise<void> {
+    if (this.awaited.size > 0) {
+      await Promise.allSettled(this.awaited);
+      // Back to the queue for a new turn: the build that waited for those
+      // downloads goes on. Unless the tile was evicted meanwhile.
+      if (this.refreshes.get(tile) !== undefined) this.refreshes.add(tile, {});
+      return;
+    }
+    const stop = new AbortController();
+    this.refreshing = { tile, stop };
+    this.stats.refreshes++;
+    try {
+      await this.inFlight.join(
+        tile,
+        (dedupSignal) => this.fetchAndStore(tile, 0, dedupSignal, true),
+        stop.signal,
+      );
+    } catch {
+      if (!stop.signal.aborted) this.stats.refreshFailures++;
+    } finally {
+      this.refreshing = undefined;
+    }
+  }
+
+  /**
+   * Writes one fetched tile, after its caller has it.
+   *
+   * A FAILED WRITE COSTS ONLY THE CACHE ENTRY. A full disk is the realistic
+   * cause, and the tile is already on screen. Counted and warned about once,
+   * because the only other symptom is that every later visit downloads the
+   * tile again, which reads as a slow network.
+   */
+  private async writeTile(tile: string, result: OsmTileResult): Promise<void> {
+    const start = this.monotonicNow();
+    try {
+      await this.store.put(this.cacheKey(tile), JSON.stringify(result));
+      this.stats.stores++;
+    } catch (error) {
+      if (this.stats.storeFailures === 0) {
+        /* eslint-disable-next-line no-console */
+        console.warn(
+          `[CachingSource] tile ${tile} was not stored, so it is downloaded again next time`,
+          error,
+        );
+      }
+      this.stats.storeFailures++;
+    }
+    this.stats.storeMs += elapsedMs(start, this.monotonicNow());
+  }
+
+  /**
+   * Resolves when every fetched tile's write has ended. Never rejects. Does not
+   * wait for the refresh of an old tile, which can take minutes.
+   */
+  writesSettled(): Promise<void> {
+    return this.writes.settled();
+  }
+
+  /** Every tile in the store, as `FETCH_RES` (res-7) cell ids. */
   async listCachedTiles(): Promise<string[]> {
     const prefix = `osm/v${this.schemaVersion}/`;
     const keys = await this.store.keys();
@@ -371,29 +518,78 @@ export class CachingSource implements OsmDataSource {
   /**
    * Removes one tile from the cache.
    *
-   * Eviction is the host application's problem, not the library's — only the
-   * app knows its storage budget and which areas the user cares about. The
-   * library therefore exposes the controls and never evicts on its own.
+   * For the app: the source itself deletes only in {@link trimStoredCells},
+   * and only when the app calls it.
    */
   async evictTile(tile: string): Promise<void> {
+    // Not awaited: that would wait for the running refresh of another tile.
+    void this.refreshes.drop(tile);
+    if (this.refreshing?.tile === tile) this.refreshing.stop.abort();
+    await this.writes.drop(tile);
     await this.store.delete(this.cacheKey(tile));
   }
 
-  private isStale(
+  /**
+   * Deletes the oldest stored map cells above `maxStoredBytes`, after the
+   * waiting writes. Every tile this source was asked for stays, because the
+   * app may be showing it. Runs once per source (later calls get the first
+   * one's report), so an app can call it after every build. Never rejects.
+   */
+  trimStoredCells(): Promise<TrimReport> {
+    this.trimming ??= this.trim();
+    return this.trimming;
+  }
+
+  private async trim(): Promise<TrimReport> {
+    const maxBytes = this.maxStoredBytes;
+    if (maxBytes === undefined) return { removed: [], freedBytes: 0 };
+    await this.writesSettled();
+    return trimStoredCells(this.store, {
+      maxBytes,
+      inUse: () => this.requested,
+    });
+  }
+
+  /**
+   * Whether a tile's data is older than a limit; without one it never is.
+   *
+   * A tile dated further AHEAD than the limit is old too. It was stored while
+   * the clock was wrong, so its age is unknown, and it would otherwise count
+   * as new until the clock gets there.
+   */
+  private isOlderThan(
     result: OsmTileResult,
     maxAgeMs: number | undefined,
   ): boolean {
-    if (maxAgeMs === undefined) {
-      return false;
+    if (maxAgeMs === undefined) return false;
+    return Math.abs(this.now() - result.fetchedAt) > maxAgeMs;
+  }
+
+  /**
+   * The copy this source holds: a fetched tile whose write has not ended, at
+   * no cost, else the store's.
+   *
+   * Asked again after the store read, because that takes a while: a tile
+   * fetched meanwhile is newer than what the store said, and missing it here
+   * would download it a second time.
+   */
+  private async readHeldTimed(
+    tile: string,
+  ): ReturnType<CachingSource["readCachedTimed"]> {
+    const unwritten = this.writes.get(tile);
+    if (unwritten !== undefined) {
+      return { result: unwritten, transportMs: 0, decodeMs: 0, probeMs: 0 };
     }
-    return this.now() - result.fetchedAt > maxAgeMs;
+    const read = await this.readCachedTimed(tile);
+    const arrived = this.writes.get(tile);
+    return arrived === undefined ? read : { ...read, result: arrived };
   }
 
   /**
    * Reads, validates, and reports what the attempt cost either way.
    *
    * `probeMs` is the WHOLE attempt — read plus decode — and is what a miss or a
-   * stale hit carries forward, because on those paths this work bought nothing
+   * refetch carries forward, because on those paths this work bought nothing
    * and still has to belong to a stage. **Every return path funnels through the
    * `outcome()` closure below**, so the corrupt-entry path reports it too: a
    * `JSON.parse` that spent real time on a large damaged blob before throwing is

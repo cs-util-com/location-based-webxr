@@ -54,6 +54,21 @@ function fakes() {
   const plans: { target: unknown; heights: unknown }[] = [];
   const built: unknown[] = [];
   const sourceOptions: unknown[] = [];
+  /** For each clean-up of old stored cells: the loads holding writes then. */
+  const trims: number[] = [];
+  /** How many loads keep the cache writes back right now. */
+  let holds = 0;
+  class WriteHold {
+    readonly turn = () => Promise.resolve();
+    hold() {
+      let held = true;
+      holds++;
+      return () => {
+        if (held) holds--;
+        held = false;
+      };
+    }
+  }
   let stores = 0;
   const store = deferred<unknown>();
   const shared = chunk();
@@ -81,6 +96,7 @@ function fakes() {
     userAgent: "test-agent",
     now: () => 0,
     osm: {
+      WriteHold,
       TERRAIN_EXTENT_M: 3000,
       TERRARIUM_URL_TEMPLATE: TERRARIUM,
       cityDataPlan: (target, options) => {
@@ -90,7 +106,12 @@ function fakes() {
       },
       createCityTileSource: (_store, options) => {
         sourceOptions.push(options);
-        return { source: true };
+        return {
+          trimStoredCells: () => {
+            trims.push(holds);
+            return Promise.resolve();
+          },
+        };
       },
       createCachingTileFetch: () => heightFetch,
       browserPngDecoder: () => ({ decode: true }),
@@ -131,11 +152,13 @@ function fakes() {
     plans,
     built,
     sourceOptions,
+    trims,
     store,
     asked,
     net,
     heightFetch,
     stores: () => stores,
+    holds: () => holds,
     kinds: () =>
       posted.map(
         (p) => `${String(p.message["kind"])} ${String(p.message["id"])}`,
@@ -470,6 +493,98 @@ describe("createCityWorkerCore", () => {
     ).toEqual(["city", "invalid-target"]);
   });
 
+  // Why: a tile is tens of MB of text once it is stored, and the worker has
+  // one thread: a write before the first built city would delay the picture.
+  // Held for longer than the load needs, nothing would ever be stored.
+  it("holds the cache writes until the first city is built", async () => {
+    const f = fakes();
+    const core = createCityWorkerCore(f.deps);
+    core.handle({ kind: "load", id: 1, target: MUNICH, zoom: 12 });
+    expect(f.holds()).toBe(1);
+    f.store.resolve({});
+    await settle();
+    expect(f.holds()).toBe(1);
+    const data = {
+      stage: "first",
+      features: [],
+      ground: {},
+      tiles: { loaded: 1, missing: [] },
+      groundM: 520,
+    };
+    const onData = f.loads[0]?.options["onData"] as (d: unknown) => void;
+    onData(data);
+    expect(f.holds()).toBe(0);
+    onData(data);
+    expect(f.holds()).toBe(0);
+  });
+
+  // Why: a load that ends without a city would otherwise keep the writes of
+  // every later one back for the worker's life.
+  it("lets the cache writes go when a load is stopped, refused, fails or ends", async () => {
+    const f = fakes();
+    const core = createCityWorkerCore(f.deps);
+    f.store.resolve({});
+    core.handle({ kind: "load", id: 1, target: MUNICH, zoom: 12 });
+    core.handle({ kind: "load", id: 2, target: MUNICH, zoom: 12 });
+    expect(f.holds()).toBe(1);
+    core.handle({ kind: "abort", id: 2 });
+    expect(f.holds()).toBe(0);
+    core.handle({ kind: "load", id: 3, target: MUNICH, zoom: 40 });
+    expect(f.holds()).toBe(0);
+    core.handle({ kind: "load", id: 4, target: MUNICH, zoom: 12 });
+    await settle();
+    f.loads[0]?.finished.resolve({ outcome: "settled", missingTiles: [] });
+    await settle();
+    expect(f.holds()).toBe(0);
+    f.deps.osm.loadCityData = () => {
+      throw new Error("no network");
+    };
+    core.handle({ kind: "load", id: 5, target: MUNICH, zoom: 12 });
+    expect(f.holds()).toBe(1);
+    await settle();
+    expect(f.holds()).toBe(0);
+  });
+
+  // Why: nothing else would ever delete an old map cell from the browser's
+  // store. The source keeps what it was asked for, and does it once, so the
+  // core only has to call it late enough: never before the first picture, and
+  // not for a load that brought none.
+  it("lets the source delete old stored cells once a city is built", async () => {
+    const f = fakes();
+    const core = createCityWorkerCore(f.deps);
+    f.store.resolve({});
+    core.handle({ kind: "load", id: 1, target: MUNICH, zoom: 12 });
+    await settle();
+    f.loads[0]?.finished.resolve({ outcome: "settled", missingTiles: [] });
+    await settle();
+    expect(f.trims).toEqual([]);
+    core.handle({ kind: "load", id: 2, target: MUNICH, zoom: 12 });
+    await settle();
+    expect(f.trims).toEqual([]);
+    (f.loads[1]?.options["onData"] as (d: unknown) => void)({
+      stage: "first",
+      features: [],
+      ground: {},
+      tiles: { loaded: 1, missing: [] },
+      groundM: 520,
+    });
+    expect(f.trims).toEqual([0]);
+  });
+
+  // Why: the source holds the tiles whose write has not ended. A new one per
+  // load would download a tile again that the load before has just fetched.
+  it("asks every load's tiles through one source", async () => {
+    const f = fakes();
+    const core = createCityWorkerCore(f.deps);
+    f.store.resolve({});
+    core.handle({ kind: "load", id: 1, target: MUNICH, zoom: 12 });
+    await settle();
+    core.handle({ kind: "load", id: 2, target: MUNICH, zoom: 12 });
+    await settle();
+    expect(f.sourceOptions).toHaveLength(1);
+    expect(f.loads[1]?.options["source"]).toBe(f.loads[0]?.options["source"]);
+  });
+
   // Why: anything that is not a load or an abort is ignored.
   it("ignores other messages", () => {
     const f = fakes();
@@ -505,6 +620,7 @@ describe("the static tile host opt-in", () => {
     expect(f.sourceOptions).toEqual([
       {
         userAgent: "test-agent",
+        writeTurn: expect.any(Function) as unknown,
         staticTiles: { baseUrl: "https://tiles.example.dev" },
       },
     ]);
@@ -516,6 +632,11 @@ describe("the static tile host opt-in", () => {
     core.handle(load);
     f.store.resolve({ store: true });
     await settle();
-    expect(f.sourceOptions).toEqual([{ userAgent: "test-agent" }]);
+    expect(f.sourceOptions).toEqual([
+      {
+        userAgent: "test-agent",
+        writeTurn: expect.any(Function) as unknown,
+      },
+    ]);
   });
 });

@@ -50,6 +50,7 @@ function expected(steps: readonly Step[]): WorkerStepTimes {
     cells: { built: cells.length, ms: cells.slice(-CELL_TIMES_KEPT) },
     ...(terrain === undefined ? {} : { terrain }),
     ...(paintMs === undefined ? {} : { paintMs }),
+    cellWrites: { stored: 0, failed: 0, ms: 0 },
   };
 }
 
