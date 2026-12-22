@@ -48,27 +48,65 @@ async function directionsLoaded(page) {
 }
 
 /**
- * A second of low-heavy noise, heard through each setting by ears around a
- * speaker at the origin who speaks along -z.
+ * A second of each sound, heard through each setting by ears around a speaker
+ * at the origin who speaks along -z.
  *
  * @param {import("@playwright/test").Page} page
+ * @param {string[]} names - of `sounds` below
  */
-async function heard(page) {
+async function heard(page, names) {
   await page.goto("/voice-in-place.html");
   await directionsLoaded(page);
-  return page.evaluate(async () => {
+  return page.evaluate(async (names) => {
     const folder = "/src/checks/voice-in-place/";
     const { placeOf, playVoice } = await import(`${folder}voice-sound.ts`);
     const { SOUND_SETTINGS } = await import(`${folder}hearing.ts`);
     const RATE = 48_000;
-    const samples = new Float32Array(RATE);
-    let seed = 7;
-    let low = 0;
-    for (let i = 0; i < RATE; i++) {
-      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) | 0;
-      low += 0.063 * (seed / 2 ** 31 - low);
-      samples[i] = low;
-    }
+    /** @param {(noise: number, i: number) => number} at */
+    const make = (at) => {
+      let seed = 7;
+      return Float32Array.from({ length: RATE }, (_, i) => {
+        seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) | 0;
+        return at(seed / 2 ** 31, i);
+      });
+    };
+    /** The part of the noise below a cutoff that grows with `share`. */
+    const lowPart = (share) => {
+      let low = 0;
+      return (noise) => (low += share * (noise - low));
+    };
+    /** An "a": 120 pulses a second through three resonances. */
+    const vowel = () => {
+      const rings = [
+        [700, 90, 1],
+        [1200, 110, 0.6],
+        [2600, 160, 0.3],
+      ].map(([hz, widthHz, part]) => {
+        const r = Math.exp((-Math.PI * widthHz) / RATE);
+        const turn = 2 * r * Math.cos((2 * Math.PI * hz) / RATE);
+        let [y1, y2] = [0, 0];
+        return (x) => {
+          [y1, y2] = [x + turn * y1 - r * r * y2, y1];
+          return part * y1;
+        };
+      });
+      return make((_, i) => {
+        const pulse = i % (RATE / 120) === 0 ? 1 : 0;
+        return rings.reduce((sum, ring) => sum + ring(pulse), 0);
+      });
+    };
+    const sounds = {
+      low: () => make(lowPart(0.063)),
+      white: () => make((noise) => noise),
+      hiss: () => {
+        const low = lowPart(0.41);
+        return make((noise) => noise - low(noise));
+      },
+      clicks: () => make((noise, i) => noise * Math.exp(-(i % 4800) / 30)),
+      vowel,
+      // Its tops are flat: the microphone took no more.
+      cutVowel: () => vowel().map((x) => Math.max(-0.5, Math.min(0.5, x))),
+    };
     const pose = (x, z, yawDeg) => {
       const half = (yawDeg * Math.PI) / 360;
       return {
@@ -111,33 +149,39 @@ async function heard(page) {
           (0.5 * RATE),
       );
     const result = {};
-    for (const [name, setting] of Object.entries(SOUND_SETTINGS)) {
+    for (const name of names) {
+      const sound = { samples: sounds[name](), rate: RATE };
       result[name] = {};
-      for (const [where, by] of Object.entries(ears)) {
-        const context = new OfflineAudioContext(2, 0.8 * RATE, RATE);
-        const sound = { samples, rate: RATE };
-        playVoice(context, sound, setting, placeOf(pose(0, 0, 0)), by);
-        const buffer = await context.startRendering();
-        const [left, right] = [0, 1].map((i) => buffer.getChannelData(i));
-        result[name][where] = {
-          level: db(left, right),
-          bright:
-            db(band(left, "high"), band(right, "high")) -
-            db(band(left, "low"), band(right, "low")),
-          left: db(left),
-          right: db(right),
-          peak: [...left, ...right].reduce((m, x) => Math.max(m, x, -x), 0),
-        };
+      for (const [letter, setting] of Object.entries(SOUND_SETTINGS)) {
+        result[name][letter] = {};
+        for (const [where, by] of Object.entries(ears)) {
+          const context = new OfflineAudioContext(2, 0.8 * RATE, RATE);
+          playVoice(context, sound, setting, placeOf(pose(0, 0, 0)), by);
+          const buffer = await context.startRendering();
+          const [left, right] = [0, 1].map((i) => buffer.getChannelData(i));
+          result[name][letter][where] = {
+            level: db(left, right),
+            bright:
+              db(band(left, "high"), band(right, "high")) -
+              db(band(left, "low"), band(right, "low")),
+            left: db(left),
+            right: db(right),
+            peak: [...left, ...right].reduce((m, x) => Math.max(m, x, -x), 0),
+          };
+        }
       }
     }
     return result;
-  });
+  }, names);
 }
+
+/** How much the left ear loses when the listener turns left by 90 degrees. */
+const lost = ({ front, turned }) => front.left - turned.left;
 
 test("a voice is quieter and duller behind its speaker, and moves between the ears of a listener who turns @pr", async ({
   page,
 }) => {
-  const { a, b, c } = await heard(page);
+  const { a, b, c } = (await heard(page, ["low"])).low;
 
   // The baseline: only quieter behind, not duller, and flat below a metre.
   expect(a.front.level - a.behind.level).toBeGreaterThan(9);
@@ -150,20 +194,34 @@ test("a voice is quieter and duller behind its speaker, and moves between the ea
     expect(setting.near.level - setting.front.level).toBeGreaterThan(5);
   }
 
-  // Louder than full scale is cut off, which sounds broken. The loudest spot
-  // is close by with one ear towards the voice: the direction filter raises
-  // that ear, and the panning adds a part of the other one.
-  for (const { near, nearTurned15, nearTurned45 } of [a, b, c]) {
-    expect(near.peak).toBeLessThan(1);
-    expect(nearTurned15.peak).toBeLessThan(1);
-    expect(nearTurned45.peak).toBeLessThan(1);
-  }
-
   // The listener turns left by 90 degrees on the spot. In setting b the left
   // ear loses 10.5 dB, in the baseline 2: 8 leaves 2.5 dB of room and is far
   // from what the browser does by itself.
-  const lost = ({ front, turned }) => front.left - turned.left;
   expect(lost(b)).toBeGreaterThan(8);
   expect(lost(a)).toBeLessThan(5);
   expect(lost(c)).toBeGreaterThan(lost(b));
+});
+
+// Louder than full scale is cut off, which sounds broken, and a recording can
+// be anything: the direction filter raises high tones the most, so a bright
+// sound goes over where a low one does not. The loudest spot is close by with
+// one ear towards the voice: the filter raises that ear, and the panning adds
+// a part of the other one. What keeps the peak down must not blur where the
+// voice is, so a turned listener's far ear is checked with the same sounds.
+test("no sound is cut off close to the listener's ears, and each still moves between them @pr", async ({
+  page,
+}) => {
+  const sounds = ["low", "white", "hiss", "clicks", "vowel", "cutVowel"];
+  const all = await heard(page, sounds);
+  for (const sound of sounds) {
+    for (const [setting, at] of Object.entries(all[sound])) {
+      for (const where of ["near", "nearTurned15", "nearTurned45"]) {
+        expect
+          .soft(at[where].peak, `${sound}, setting ${setting}, ${where}`)
+          .toBeLessThan(1);
+      }
+    }
+    // The same limit as above, for every sound.
+    expect.soft(lost(all[sound].b), `${sound}, far ear`).toBeGreaterThan(8);
+  }
 });
