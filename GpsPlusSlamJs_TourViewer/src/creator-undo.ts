@@ -15,6 +15,7 @@
  */
 
 import type { CreatorDocument } from "./creator-document.js";
+import { FINISH_RUNS_WAIT } from "./finish-status.js";
 import { NOT_BACKED_UP } from "./object-editing.js";
 import type { SettleUndoneLog } from "./tour-authoring-actions.js";
 import {
@@ -172,7 +173,7 @@ export function undoSettle(deps: {
   if (undone.kind === "refused") {
     deps.say(
       undone.reason === "saving"
-        ? "Wait until the zip is rebuilt, then try again."
+        ? FINISH_RUNS_WAIT
         : "That could not be undone: a photo it brings back is no longer on this device.",
     );
     return null;

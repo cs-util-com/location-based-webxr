@@ -19,7 +19,11 @@
  */
 
 import { writeArPose, type ArPoseWrite } from "./ar-pose-write.js";
-import { finishRunning } from "./finish-status.js";
+import {
+  FINISH_RUNS_WAIT,
+  finishRunning,
+  refusedByFinish,
+} from "./finish-status.js";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import {
@@ -116,6 +120,10 @@ export interface ObjectEditing {
   selected(): string | null;
   /** The tour's objects now (the document's `documentObjects`). */
   objects(): AuthoringObject[];
+  /** Whether the draft can read back a record of the item `id`: false for
+   *  a captured photo whose picture is not kept beside it. A picture not
+   *  read yet is read first, and the photo's record saved with it. */
+  pictureKept(id: string): Promise<boolean>;
   /** A tour closed or a visit ended: the selection and outcome go. */
   reset(): void;
   /** Show `text` as the list's outcome, held as an action's is: what the
@@ -131,7 +139,7 @@ export interface ObjectEditing {
 }
 
 /** True on the page (Finish) and in AR (Done) alike (M3 review #12). */
-const SAVED_SUFFIX = "it goes into the zip when you save the tour.";
+export const SAVED_SUFFIX = "it goes into the zip when you save the tour.";
 export const NOT_BACKED_UP =
   "this device could not save a backup copy - finish before closing the page.";
 
@@ -355,11 +363,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     else say(said);
   }
 
-  /** The actions refuse while a Finish rebuilds the zip: the rebuild has
-   *  read the lists, and a change now would be in neither zip nor list. */
+  /** The actions refuse while a Finish rebuilds the zip
+   *  (`refusedByFinish`): said in the list's note. */
   function refusedDuringFinish(): boolean {
-    if (!finishRunning(ctx.tourDocument.state())) return false;
-    say("Wait until the zip is rebuilt, then try again.");
+    const reason = refusedByFinish(ctx.tourDocument.state());
+    if (reason === null) return false;
+    say(reason);
     return true;
   }
 
@@ -652,7 +661,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     if (undone.kind === "refused") {
       say(
         undone.reason === "saving"
-          ? "Wait until the zip is rebuilt, then try again."
+          ? FINISH_RUNS_WAIT
           : `${asSubject(name)} cannot go back: a picture this needs is no longer on this device.`,
       );
       return null;
@@ -687,6 +696,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
    *  otherwise), which the document hands to the draft with the record. */
   function picturedInDraft(object: TourObject): boolean {
     return !isCapturedPhoto(object) || tour.pictureOf(object.id) !== undefined;
+  }
+
+  function pictureKept(id: string): Promise<boolean> {
+    const found = find(id);
+    if (found === undefined) return Promise.resolve(true);
+    keepPicture(found);
+    return reading.get(id) ?? Promise.resolve(picturedInDraft(found.object));
   }
 
   function remove(id: string): void {
@@ -801,7 +817,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     if (undone.kind === "refused") {
       say(
         undone.reason === "saving"
-          ? "Wait until the zip is rebuilt, then try again."
+          ? FINISH_RUNS_WAIT
           : `${deleted.name} cannot come back: its picture is no longer on this device.`,
       );
       return null;
@@ -883,6 +899,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     select: selectObject,
     selected: selectedNow,
     objects,
+    pictureKept,
     reset: () => {
       asking = null;
       pendingReport = null;
