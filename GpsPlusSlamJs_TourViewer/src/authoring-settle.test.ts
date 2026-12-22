@@ -7787,6 +7787,60 @@ describe(
         ]);
       });
 
+      // Why: the alignment turns and shifts as the visit goes on. What
+      // waited is put through the visit's last one; through that of its tap,
+      // or the first one with enough walk behind it, it lands metres off and
+      // looks as well settled as the rest.
+      it.each(["placed", "moved"])(
+        "goes through the alignment the visit ended with, not an earlier one (%s)",
+        async (how) => {
+          const a = authoring();
+          await openFinishableTour(a);
+          const pin = mintPin({
+            id: "h1",
+            label: "Gate",
+            worldNuePosition: { x: 4, y: 400, z: 2 },
+            zero: ZERO,
+            nowIso: "2026-09-29T10:00:00.000Z",
+          })!;
+          a.ctx.tourDocument.open(tourOf(how === "moved" ? [pin] : []));
+          const visit = [
+            [5, yawAlignment(0, [0, 400, 0])],
+            [60, yawAlignment(6, [4, 400, -3])],
+            [90, yawAlignment(-9, [-6, 400, 7])],
+            [120, yawAlignment(20, [15, 401, -8])],
+          ] as const;
+          const spot: [number, number, number] = [12, 0, -5];
+          for (const [i, [metres, alignment]] of visit.entries()) {
+            a.setWalk(walked(metres));
+            a.setAlignment(alignment);
+            a.setZero(ZERO);
+            if (i > 0) continue;
+            a.ctx.store.draftGate.hold(() => undefined);
+            if (how === "placed") {
+              await a.placePin("Gate", spot);
+            } else {
+              a.setReticle(spot);
+              a.dom.objectList.listHandlers!.move("h1");
+            }
+          }
+          a.endVisit();
+          a.ctx.store.draftGate.release();
+          await flush();
+          const stands = worldOf(a.ctx.tourDocument.entries()[0]!.object.geo);
+          const through = visit.map(([, alignment]) =>
+            stands.distanceTo(
+              new Vector3(...spot).applyMatrix4(
+                new Matrix4().fromArray(alignment),
+              ),
+            ),
+          );
+          expect(through[3]).toBeLessThan(1e-2);
+          // The premise: every other alignment is told apart.
+          expect(Math.min(...through.slice(0, 3))).toBeGreaterThan(5);
+        },
+      );
+
       // Why: the visit settled its other stations each at its own moment.
       // Put through the visit's end with the late item, a station would
       // leave the item it is anchored at, and its visitors look elsewhere.
