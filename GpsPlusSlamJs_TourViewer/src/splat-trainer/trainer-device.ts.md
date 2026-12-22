@@ -11,7 +11,7 @@ trainer never starts on a phone or tablet. Pure: the page's entry
 - `refusesDevice(trainer, device) -> boolean` - true when the page
   refuses. `trainer` is `trainerChoiceFrom(...).trainer`. Never throws.
 - `TrainerDevice` - `{ narrow, mobile, userAgent, maxTouchPoints,
-  coarsePointer }`: `narrow` is the width query's answer, `mobile` is
+coarsePointer }`: `narrow` is the width query's answer, `mobile` is
   `navigator.userAgentData?.mobile` (undefined where the browser lacks it),
   `coarsePointer` is the answer to `(pointer: coarse)`.
 
