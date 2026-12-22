@@ -284,9 +284,9 @@ frame is set once, at the tour, and after that only the view's own
 recentring moves it (`stats().globe.frameChanges` counts every move, for
 the page's check): the old approach set it from the camera's pose every
 frame; the frame is no longer moved per frame. The meteor's knobs come from the link
-(`globe-switch.ts`); its pacing reads what loads at the tour
-(`tourArrivalProgress`: the relief's ground there known, the relief
-settled, then the admitted share of the stations), and the relief's finest ground revises its landing. The run's
+(`globe-switch.ts`). It lands within 15 s of its first frame
+(`APPROACH_MS`) and waits for nothing that loads; the relief's finest ground
+revises its landing when it comes. The run's
 accent line (a progress bar named "Loading tour") hangs in the view's box
 over the page's permanent `#load-line`; its load ends
 (`deps.approach.ended` is called, with `"landed"` or `"taken"`) a beat

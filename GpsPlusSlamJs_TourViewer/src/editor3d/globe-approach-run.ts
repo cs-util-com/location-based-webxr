@@ -74,7 +74,7 @@ interface Place {
  * through the run, so nothing sets the view's frame each frame).
  */
 export interface ApproachDriver {
-  /** The first flight's length at a full pace (ms; 0: a cut to its end). */
+  /** The first flight's whole length (ms; 0: a cut to its end). */
   readonly durationMs: number;
   /** The first drawn frame: the flight's clock starts. */
   start(nowMs: number): void;

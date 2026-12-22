@@ -49,7 +49,9 @@ It opens with a start card: where you start from (a tour you made, as a
 file or from its link; a new, empty tour; the example), then, for the
 first two, an optional scan of the place - a Recorder recording or debug
 data - shown beside the tour while you edit and never saved into it.
-"Open the editor" opens the tour, then adds the scan. Where the browser
+"Open the editor" opens the tour, then adds the scan. The 3D view flies in
+from the whole Earth and lands at the tour within 15 seconds; ground, map
+and stations that still load stream in after that. Where the browser
 has the file picker (Chromium), a scan chosen there is remembered in this
 browser by the tour's id: only where the file is, never its contents, and
 nothing of it goes into the tour file. Opening that tour again offers

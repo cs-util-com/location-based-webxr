@@ -6,10 +6,9 @@
  * - one continuous trajectory from high above to close to the tour,
  *   entering shallow and landing at the landing angle, turning gently, its
  *   speed changing by a bounded ratio from frame to frame over the whole
- *   flight (the globe lab's pace, `METEOR_PACE`);
- * - it is paced by what loads at the tour (`tourArrivalProgress`), lands
- *   soon after that is in, and still lands when it never is (the flight's
- *   safety cap);
+ *   flight (the globe lab's `METEOR_PACE`, on a faster clock);
+ * - it lands within `APPROACH_MS` of its first frame, wherever it starts
+ *   and whatever still loads;
  * - it flies only while approaching or descending;
  * - a tour below the ellipsoid lands over the ellipsoid;
  * - reduced motion is a cut to the end view;
@@ -26,19 +25,15 @@
  */
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import {
-  GLOBE_INTRO,
-  METEOR_PACE,
-  globeViewFitM,
-} from "gps-plus-slam-globe/view";
+import { GLOBE_INTRO, globeViewFitM } from "gps-plus-slam-globe/view";
 import { WGS84_ELLIPSOID } from "gps-plus-slam-globe/test-utils/view-pose";
 
 import { readGlobeSwitch } from "../editor/globe-switch.js";
 import {
+  APPROACH_MS,
   createMeteorApproach,
   isFlyingPhase,
   meteorStartAltitudeM,
-  tourArrivalProgress,
   type MeteorKnobs,
 } from "./globe-approach-meteor.js";
 
@@ -115,12 +110,13 @@ interface Frame {
 function approachOf(
   knobs: MeteorKnobs,
   options: {
-    progress?: () => number;
     reducedMotion?: boolean;
     durationMs?: number;
     tour?: { lat: number; lng: number };
     groundM?: number;
     aspect?: number;
+    /** The relief's ground at the page's clock (null: not loaded). */
+    reliefGroundM?: (tMs: number) => number | null;
   } = {},
 ) {
   const clock = { t: 0 };
@@ -138,8 +134,7 @@ function approachOf(
     tour: options.tour ?? MUNICH,
     groundM: options.groundM ?? GROUND_M,
     knobs,
-    progress: options.progress ?? (() => 1),
-    reliefGroundM: () => null,
+    reliefGroundM: () => options.reliefGroundM?.(clock.t) ?? null,
     reducedMotion: options.reducedMotion ?? false,
     aspect: options.aspect ?? DESKTOP,
     resetSpeed: () => {
@@ -345,57 +340,70 @@ describe("the editor's meteor approach", () => {
     expect(a.speedResets()).toBeGreaterThan(0);
   });
 
-  it("is paced by the tour's loading, and lands without it by the safety cap", () => {
-    // Why: as in the globe lab the flight waits for the data before its
-    // final stretch, but never forever: a tour whose loading never ends
-    // still lands, inside the flight's own cap.
-    const fast = fly(approachOf(DEFAULTS)).landedAt ?? Infinity;
-    const waiting = fly(approachOf(DEFAULTS, { progress: () => 0 }));
-    expect(waiting.landedAt).not.toBeNull();
-    expect(waiting.landedAt ?? 0).toBeGreaterThan(fast + 5_000);
-    expect(waiting.landedAt ?? Infinity).toBeLessThan(fast + 60_000);
-    expect(worstSpeedRatio(waiting.frames)).toBeLessThan(SPEED_RATIO);
-  });
+  describe("lands within its set time", () => {
+    // Why: the flight once waited high above for the tour's tiles before
+    // its final stretch: with tiles that took 30 s it lasted 47 s, and 74 s
+    // when they never came, so a first visitor watched a planet for a
+    // minute. The whole flight, its slow start included, now has one upper
+    // bound, wherever it starts, and nothing that loads can stretch it: the
+    // view lands and what is missing streams in.
+    /** A frame of slack: the landing is seen on the frame after it. */
+    const LATEST_MS = APPROACH_MS + DT;
 
-  for (const inAtMs of [2_000, 6_000, 12_000]) {
-    it(`lands soon after the tour is in at ${inAtMs} ms, well before the safety cap, never before`, () => {
-      // Why: what loads at the tour comes in some seconds after the press;
-      // the flight waits for it before its final stretch, then flies on at
-      // the meteor's pace (no jerk where it is released) and lands well
-      // before the cap. A flight that landed before the load, or only by
-      // the cap, would not be paced by it at all.
-      const box: { a?: Approach } = {};
-      const a = approachOf(DEFAULTS, {
-        progress: () => ((box.a?.clock.t ?? 0) >= inAtMs ? 1 : 0),
-      });
-      box.a = a;
-      const { frames, landedAt } = fly(a);
-      expect(landedAt).not.toBeNull();
-      const t = landedAt ?? Infinity;
-      const capped = fly(approachOf(DEFAULTS, { progress: () => 0 })).landedAt;
-      expect(t).toBeGreaterThan(inAtMs);
-      expect(t).toBeLessThan((capped ?? 0) - 15_000);
-      expect(worstSpeedRatio(frames)).toBeLessThan(SPEED_RATIO);
+    it("is planned for at most 15 seconds", () => {
+      expect(APPROACH_MS).toBeLessThanOrEqual(15_000);
+      expect(approachOf(DEFAULTS).driver.durationMs).toBe(APPROACH_MS);
     });
-  }
 
-  it("is not in until the ground at the tour is known, the relief settled and the stations admitted", () => {
-    // Why: the editor's own "loaded" was only its stations' uploads, which
-    // finish in a few frames whatever the camera does: the gate never
-    // waited on anything. The relief's ground at the tour (its height
-    // known, nothing of the relief loading) is what the landing stands on.
-    const all = {
-      stations: 4,
-      admitted: 4,
-      groundKnown: true,
-      reliefSettled: true,
-    };
-    expect(tourArrivalProgress(all)).toBe(1);
-    expect(tourArrivalProgress({ ...all, groundKnown: false })).toBe(0);
-    expect(tourArrivalProgress({ ...all, reliefSettled: false })).toBe(0);
-    expect(tourArrivalProgress({ ...all, admitted: 2 })).toBe(0.5);
-    expect(tourArrivalProgress({ ...all, stations: 0, admitted: 0 })).toBe(1);
-    expect(tourArrivalProgress({ ...all, admitted: 9 })).toBe(1);
+    for (const startKm of [500, 2_000, 8_000, 20_000, null, 65_000]) {
+      it(`from ${startKm ?? "the zoom-out"} km, at every place and aspect`, () => {
+        for (const { place } of PLACES) {
+          for (const { aspect } of ASPECTS) {
+            const { landedAt, frames } = fly(
+              approachOf({ ...DEFAULTS, startKm }, { tour: place, aspect }),
+            );
+            expect(landedAt).not.toBeNull();
+            expect(landedAt ?? Infinity).toBeLessThanOrEqual(LATEST_MS);
+            // A flight, not a cut: it uses its time, and no frame jumps.
+            expect(landedAt ?? 0).toBeGreaterThan(APPROACH_MS * 0.9);
+            expect(worstSpeedRatio(frames)).toBeLessThan(SPEED_RATIO);
+          }
+        }
+      });
+    }
+
+    for (const reliefAtMs of [0, 3_000, 9_000, 12_000, Infinity]) {
+      it(`with the tour's ground loaded at ${reliefAtMs} ms`, () => {
+        // Why: the ground's own height, when it comes, revises the landing
+        // in flight; a revision that planned a whole new flight would add
+        // its length, however short the flight was to begin with.
+        for (const reliefM of [GROUND_M - 120, GROUND_M + 40]) {
+          const { landedAt, frames } = fly(
+            approachOf(DEFAULTS, {
+              reliefGroundM: (t) => (t >= reliefAtMs ? reliefM : null),
+            }),
+          );
+          expect(landedAt).not.toBeNull();
+          expect(landedAt ?? Infinity).toBeLessThanOrEqual(LATEST_MS);
+          expect(worstSpeedRatio(frames)).toBeLessThan(SPEED_RATIO);
+        }
+      });
+    }
+
+    it("at a slow frame rate too", () => {
+      // Why: a loaded PC draws a few frames a second; the flight is timed by
+      // the page's clock, never by its frames.
+      const a = approachOf(DEFAULTS);
+      a.driver.start(0);
+      let landedAt = Infinity;
+      for (let t = 0; t < 60_000; t += 250) {
+        a.clock.t = t;
+        if (a.driver.drive(t)) continue;
+        landedAt = t;
+        break;
+      }
+      expect(landedAt).toBeLessThanOrEqual(APPROACH_MS + 250);
+    });
   });
 
   it("flies only while approaching or descending", () => {
@@ -434,21 +442,14 @@ describe("the editor's meteor approach", () => {
   it("runs on the page's checks' clock when told how long to take", () => {
     // Why: the page's checks set the flight's length (long to retarget or
     // take it mid-flight, short to see it land); the path is the same.
-    // The meteor's pace starts slow and reaches its full pace over its lag
-    // (`METEOR_PACE`), so a flight lands up to that lag of flight time
-    // later than its length at a full pace: on the checks' clock, the lag
-    // shortened by the same factor as the flight.
-    const natural = approachOf(DEFAULTS).driver.durationMs;
+    // The length is the whole flight's, its slow start included.
     for (const durationMs of [3_000, 6_000]) {
       const a = approachOf(DEFAULTS, { durationMs });
       expect(a.driver.durationMs).toBe(durationMs);
       const landedAt = fly(a).landedAt ?? Infinity;
-      const leadInMs = (METEOR_PACE.lagMs * durationMs) / natural;
       expect(landedAt).toBeGreaterThan(durationMs * 0.9);
-      expect(landedAt).toBeLessThan(durationMs * 1.1 + leadInMs);
+      expect(landedAt).toBeLessThanOrEqual(durationMs + DT);
     }
-    expect(natural).toBeGreaterThan(5_000);
-    expect(natural).toBeLessThan(60_000);
   });
 
   it("under reduced motion cuts to the end view", () => {
@@ -523,12 +524,11 @@ describe("the editor's meteor approach", () => {
       expect(worstSpeedRatio(frames)).toBeLessThan(SPEED_RATIO);
       // The retarget's own frames turn gently; the frame before it is the
       // plain flight, held to the flight's own bound (from the lab's
-      // zoom-out distance it measures up to 6.4 degrees a second 1-2 km
-      // up, the leg after the retarget at most 5.7).
+      // zoom-out distance it measures up to 6.8 degrees a second).
       expect(turnRate(frames, k - 1)).toBeLessThan(10);
       // And continuous: the turn rate steps at the retarget by at most
-      // 2 degrees a second (measured 0.01 at 3 and 9 s, 1.65 at 5 km and
-      // 1.62 at 1 km up, where the plain flight still turns about 6), then
+      // 2 degrees a second (measured 0.1 at 9 s, 1.91 at 5 km and 1.58 at
+      // 1 km up, where the plain flight still turns about 6), then
       // changes smoothly; a retarget that snapped the view would step by
       // its whole turn in one frame (60 times the angle, per second).
       expect(
@@ -547,6 +547,23 @@ describe("the editor's meteor approach", () => {
       ).toBeLessThan(reachOf(DEFAULTS) * 1.05);
     });
   }
+
+  it("flies a leg picked just before the landing at the page's own pace", () => {
+    // Why: the clock is slow by the landing. A pick there starts a new leg
+    // of up to 15 s; kept on the slow clock it took 9 s longer.
+    const atMs = 13_500;
+    const a = approachOf(DEFAULTS);
+    const station = { lat: MUNICH.lat + 0.05, lng: MUNICH.lng };
+    const at = new Map([
+      [atMs, () => a.driver.retarget(station, GROUND_M + 10)],
+    ]);
+    const { frames, landedAt } = fly(a, { at });
+    expect((landedAt ?? Infinity) - atMs).toBeLessThan(17_000);
+    expect(worstSpeedRatio(frames)).toBeLessThan(SPEED_RATIO);
+    for (let i = 2; i < frames.length - 1; i++) {
+      expect(turnRate(frames, i)).toBeLessThan(10);
+    }
+  });
 
   it("moves the bar from 0 to 1 with the height, never back", () => {
     // Why: the bar reads the camera's fall, on a log scale from the start
@@ -582,23 +599,23 @@ function sampleOf(a: Approach) {
 }
 
 /** The default flight to Marienplatz at 60 Hz: its frame count to the landing, and the camera (ECEF m, quaternion) at `SAMPLE_FRACTIONS`. */
-const PINNED_FRAMES = 1181;
+const PINNED_FRAMES = 883;
 const PINNED_SAMPLES: { position: number[]; quaternion: number[] }[] = [
   {
     position: [47321628.407, 9692649.515, -12868041.674],
     quaternion: [0.523480004, 0.641569791, 0.434416526, 0.354456161],
   },
   {
-    position: [13678132.432, 2801622.602, 863784.296],
-    quaternion: [0.523467616, 0.641554608, 0.434438949, 0.354474456],
+    position: [8784103.03, 1799203.342, 2860185.739],
+    quaternion: [0.523464014, 0.641550194, 0.434445467, 0.354479774],
   },
   {
-    position: [4581720.83, 938450.676, 4573811.808],
-    quaternion: [0.523460578, 0.641545982, 0.434451687, 0.354484849],
+    position: [4295681.663, 879862.722, 4689964.068],
+    quaternion: [0.521106533, 0.638660898, 0.438681859, 0.3579364],
   },
   {
-    position: [4193936.642, 859022.805, 4725381.238],
-    quaternion: [0.49452113, 0.606078199, 0.482699422, 0.393851922],
+    position: [4180754.449, 856322.763, 4727579.629],
+    quaternion: [0.456630391, 0.559639838, 0.535847709, 0.437217532],
   },
   {
     position: [4178151.155, 855789.543, 4727498.679],

@@ -1718,66 +1718,36 @@ describe("openGlobeEditor's wiring", () => {
     let t = 5_016;
     for (; t < 5_900; t += 1000 / 60) flyingAt(t);
     expect(flyingAt(5_900)).toBe(true);
-    // The stand-in's stations never upload, so the flight waits for them
-    // until its safety cap (60 s on the flight's clock, which the asked
-    // length speeds up) and lands a few seconds after its first frame. Had its clock
-    // started at mount it would have landed before 5,900.
-    for (; t < 11_000 && open?.stats().flying === true; t += 1000 / 60) {
+    // It lands within its length of its first frame. Had its clock started
+    // at mount it would have landed before 5,900.
+    for (; t < 6_100 && open?.stats().flying === true; t += 1000 / 60) {
       flyingAt(t);
     }
     expect(open?.stats().flying).toBe(false);
   });
 
-  // Why: the approach is paced by what loads at the tour: its stations'
-  // first uploads, the relief's ground at the tour, and nothing of the
-  // relief loading. Every wiring test above lands only through the safety
-  // cap (the stand-in's stations never upload), so a broken pacing passed
-  // them all. Here all of it comes in at a set time: the flight must land
-  // after that and well before the cap, and with any one part missing only
-  // by the cap. A wiring that read nothing (always in) lands before the
-  // load; one that read the wrong thing (never in) lands only by the cap.
-  describe("paced by what loads at the tour", () => {
-    /** Flies the approach at 60 Hz; `inAt` (page ms) is when the ground
-     *  at the tour comes in. Returns when it landed (page ms). */
-    const landingAt = async (
-      inAt: number,
-      part: "all" | "ground" | "settled" | "stations",
-    ) => {
+  // Why: the approach once waited high above for the relief at the tour and
+  // the stations' first uploads, up to a minute on a slow line. It lands on
+  // its set time whatever is missing (here all of it, or each part on its
+  // own), and what comes later streams in around the landed camera.
+  it.each(["nothing", "ground", "settled", "stations", "all"] as const)(
+    "lands on time with %s still loading",
+    async (missing) => {
+      const lacks = (part: string) => missing === part || missing === "all";
       let now = 0;
       vi.spyOn(performance, "now").mockImplementation(() => now);
-      fakes.admits = part !== "stations";
-      fakes.settled = part !== "settled";
-      fakes.groundM = null;
+      fakes.admits = !lacks("stations");
+      fakes.settled = !lacks("settled");
+      fakes.groundM = lacks("ground") ? null : DRAWN_M;
       await openAt(0, { approach: { durationMs: 1_000 } });
       for (now = 0; now < 20_000; now += 1000 / 60) {
-        if (now >= inAt && part !== "ground") fakes.groundM = DRAWN_M;
         frameAt(now);
         if (now > 0 && open?.stats().flying === false) break;
       }
-      expect(open?.stats().flying).toBe(false);
-      open?.dispose();
-      open = null;
-      vi.restoreAllMocks();
-      return now;
-    };
-
-    it("lands after the tour is in, well before the safety cap", async () => {
-      const capped = await landingAt(200, "ground");
-      for (const inAt of [200, 500]) {
-        const landed = await landingAt(inAt, "all");
-        expect(landed).toBeGreaterThan(inAt);
-        expect(landed).toBeLessThan(capped * 0.7);
-      }
-    });
-
-    it.each(["ground", "settled", "stations"] as const)(
-      "lands only by the safety cap without the %s",
-      async (part) => {
-        const landed = await landingAt(200, "all");
-        expect(await landingAt(200, part)).toBeGreaterThan(landed / 0.7);
-      },
-    );
-  });
+      expect(now).toBeGreaterThan(900);
+      expect(now).toBeLessThanOrEqual(1_000 + 1000 / 60);
+    },
+  );
 
   // Why: the page unfolds its rail when the approach's bar goes after a
   // landing (not after a takeover); the view tells it once, after the
@@ -1902,8 +1872,7 @@ describe("openGlobeEditor's wiring", () => {
       approach: { durationMs: 1_000 },
       walk: () => walkNow,
     });
-    // Until it lands (the stand-in's stations never upload: by the
-    // flight's safety cap), then a beat for the bar.
+    // Until it lands, then a beat for the bar.
     for (now = 0; now < 20_000 && open?.stats().flying !== false;) {
       now += 1000 / 60;
       frameAt(now);
