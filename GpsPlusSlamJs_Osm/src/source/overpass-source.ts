@@ -1545,7 +1545,7 @@ function validateOptions(options: OverpassSourceOptions): void {
  * resolution; what matters is that a missing global cannot throw inside the
  * fetch path.
  */
-function defaultMonotonicNow(): number {
+export function defaultMonotonicNow(): number {
   return typeof performance === "undefined" ? Date.now() : performance.now();
 }
 

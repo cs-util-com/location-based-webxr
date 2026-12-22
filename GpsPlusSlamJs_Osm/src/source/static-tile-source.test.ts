@@ -125,6 +125,7 @@ function setup(
   } = {},
 ) {
   let clock = 1_000_000;
+  let elapsed = 0;
   const fetchMock = scriptedFetch(script);
   const fallback = new FallbackSpy();
   const source = new StaticTileSource({
@@ -132,6 +133,7 @@ function setup(
     fallback,
     fetchImpl: fetchMock.impl,
     now: () => clock,
+    monotonicNow: () => elapsed,
     noAnswerMemoryMs: extra.noAnswerMemoryMs ?? 600_000,
     ...(extra.requestTimeoutMs === undefined
       ? {}
@@ -142,6 +144,11 @@ function setup(
     fallback,
     calls: fetchMock.calls,
     advance: (ms: number) => {
+      clock += ms;
+      elapsed += ms;
+    },
+    /** Corrects the wall clock; no time passes. */
+    jumpClock: (ms: number) => {
       clock += ms;
     },
   };
@@ -331,6 +338,37 @@ describe("StaticTileSource", () => {
       expect(result.sourceId).toBe("static:tiles.example.dev");
       expect(calls).toHaveLength(2);
     });
+
+    it.each([
+      ["back", -24 * 60 * 60_000],
+      ["forward", 24 * 60 * 60_000],
+    ])(
+      "keeps the length of the no-answer memory when the clock jumps %s",
+      async (_way, by) => {
+        // Why this test matters: a phone corrects its clock when it finds a
+        // network. Measured on the wall clock, a jump back would keep every
+        // tile on the slower race for as long as the jump, and a jump forward
+        // would make the next tile wait for the silent host again.
+        const { source, calls, advance, jumpClock } = setup(
+          {
+            [`GET ${TILE_URL}`]: [
+              new TypeError("Failed to fetch"),
+              new Response(PAYLOAD, { status: 200 }),
+            ],
+          },
+          { noAnswerMemoryMs: 60_000 },
+        );
+        await source.fetchTile(TILE);
+        jumpClock(by);
+        advance(59_999);
+        await source.fetchTile(TILE);
+        expect(calls).toHaveLength(1);
+        advance(1);
+        const result = await source.fetchTile(TILE);
+        expect(result.sourceId).toBe("static:tiles.example.dev");
+        expect(calls).toHaveLength(2);
+      },
+    );
 
     /** A 200 whose body breaks off after `prefix` (a dropped stream). */
     const brokenBody =

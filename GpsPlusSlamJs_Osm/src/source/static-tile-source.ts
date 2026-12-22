@@ -30,6 +30,7 @@ import { abortError } from "./backoff.js";
 import { composeSignals } from "./compose-signals.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
+  defaultMonotonicNow,
   partialOverpassRemark,
 } from "./overpass-source.js";
 
@@ -39,8 +40,13 @@ export interface StaticTileSourceOptions {
   /** Where a tile goes when the host cannot serve it (the direct race). */
   readonly fallback: OsmDataSource;
   readonly fetchImpl?: typeof fetch;
-  /** Epoch milliseconds (provenance and the no-answer memory). */
+  /** Epoch milliseconds (provenance). */
   readonly now?: () => number;
+  /**
+   * Monotonic clock for the no-answer memory: a jump of the wall clock must
+   * neither extend nor end it.
+   */
+  readonly monotonicNow?: () => number;
   /**
    * How long the host is not asked anything after it gave no answer (a
    * network error, or no headers within the request limit) and answered no
@@ -163,10 +169,11 @@ export class StaticTileSource implements OsmDataSource {
   private readonly fallback: OsmDataSource;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
+  private readonly monotonicNow: () => number;
   private readonly noAnswerMemoryMs: number;
   private readonly requestTimeoutMs: number;
   /**
-   * Until when the host is not asked at all (epoch ms): set when a request
+   * Until when the host is not asked at all (`monotonicNow`): set when a request
    * got no HTTP answer (a network error, or no headers within the request
    * limit), so a host that does not answer costs one request limit per
    * such while, not one per tile.
@@ -194,6 +201,7 @@ export class StaticTileSource implements OsmDataSource {
     this.fetchImpl =
       options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     this.now = options.now ?? (() => Date.now());
+    this.monotonicNow = options.monotonicNow ?? defaultMonotonicNow;
     this.noAnswerMemoryMs = requireMs(
       "noAnswerMemoryMs",
       options.noAnswerMemoryMs ?? DEFAULT_NO_ANSWER_MEMORY_MS,
@@ -218,7 +226,7 @@ export class StaticTileSource implements OsmDataSource {
     tile: string,
     options: FetchTileOptions | undefined,
   ): Promise<OsmTileResult | undefined> {
-    if (this.now() < this.unreachableUntil) return undefined;
+    if (this.monotonicNow() < this.unreachableUntil) return undefined;
     const signal = options?.signal;
     try {
       return await this.read(tile, signal);
@@ -237,7 +245,7 @@ export class StaticTileSource implements OsmDataSource {
    */
   private noteSilence(error: unknown): void {
     if (error instanceof NoAnswer && error.answersAtSend === this.answers) {
-      this.unreachableUntil = this.now() + this.noAnswerMemoryMs;
+      this.unreachableUntil = this.monotonicNow() + this.noAnswerMemoryMs;
     }
   }
 
