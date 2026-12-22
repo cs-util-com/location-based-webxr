@@ -69,7 +69,7 @@ export type InspectorEdit =
     };
 
 /** What a page made of an edit: `reason` is what the creator reads. */
-export interface EditOutcome {
+interface EditOutcome {
   readonly kind: "written" | "unchanged" | "refused";
   readonly reason?: string;
 }

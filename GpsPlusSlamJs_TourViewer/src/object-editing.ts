@@ -119,7 +119,8 @@ export interface ObjectEditing {
   objects(): AuthoringObject[];
   /** Whether the draft can read back a record of the item `id`: false for
    *  a captured photo whose picture is not kept beside it. A picture not
-   *  read yet is read first, and the photo's record saved with it. */
+   *  read yet is read first, and the photo's record saved with it. Asked
+   *  once the item was edited: before, there is no record to save. */
   pictureKept(id: string): Promise<boolean>;
   /** A tour closed or a visit ended: the selection and outcome go. */
   reset(): void;
@@ -697,9 +698,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
 
   function pictureKept(id: string): Promise<boolean> {
     const found = find(id);
-    if (found === undefined) return Promise.resolve(true);
+    // With the picture at hand every write of the record takes it along.
+    if (found === undefined || picturedInDraft(found.object)) {
+      return Promise.resolve(true);
+    }
     keepPicture(found);
-    return reading.get(id) ?? Promise.resolve(picturedInDraft(found.object));
+    return reading.get(id) ?? Promise.resolve(false);
   }
 
   function remove(id: string): void {

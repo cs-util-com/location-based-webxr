@@ -40,7 +40,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   - `pictureKept(id)` - whether the draft can read back a record of the
     item: false for a captured photo without its picture beside it. A
     picture not read yet is read first (as for a selection), and the
-    photo's record saved again with it. True for every other item. What an
+    photo's record saved again with it (false when that did not land, or
+    the photo was not edited: ask after the edit). True for every other
+    item, and for a photo whose picture is at hand. What an
     edit made elsewhere (`ar-edit/ar-edit-commands.ts`) asks before it says
     "Saved".
   - `reset()` - a visit ended or a tour closed: selection and note go.
@@ -220,8 +222,9 @@ editing.render(); // from the panel's render
   "wireObjectEditing report": a report keeps a held Undo and is said
   when the hold ends; one that waited through an Undo is worded then, and
   says nothing once nothing is missing.
-  "wireObjectEditing pictureKept": one read, waited for; false when it
-  fails; true for an item whose record needs no picture.
+  "wireObjectEditing pictureKept": one read, waited for; at
+  once for a picture already read; false when the read or the record's
+  second save fails; true for an item whose record needs no picture.
 - `tour-document-parity.test.ts` - the phone's edit, delete and undo
   write what the desktop's do, an undo after a Finish included.
 - `authoring-settle.test.ts` "editing placed objects, through the composed

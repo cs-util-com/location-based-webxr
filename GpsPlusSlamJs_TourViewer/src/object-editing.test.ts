@@ -305,9 +305,19 @@ describe("wireObjectEditing pictureKept", () => {
     geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
   });
 
-  function harness(loadPicture?: (path: string) => Promise<Blob>) {
+  function harness(
+    loadPicture?: (path: string) => Promise<Blob>,
+    lands: () => Promise<boolean> = () => Promise.resolve(true),
+  ) {
     const ctx = createTourViewerSession();
     ctx.tourDocument.open(tourOf([photo("p", "p"), photo("made", "file")]));
+    ctx.tourDocument.follow({
+      saveObject: lands,
+      saveDeletion: lands,
+      forgetDeletion: lands,
+      forgetObject: () => Promise.resolve(),
+      saveSettings: lands,
+    });
     const editing = wireObjectEditing({
       ctx,
       arStore: createTourViewerStore(),
@@ -322,19 +332,28 @@ describe("wireObjectEditing pictureKept", () => {
       renderAuthorReadout: () => undefined,
       ...(loadPicture === undefined ? {} : { loadPicture }),
     });
-    return { ctx, editing };
+    /** An edit of the photo, as the AR page's commands make one. */
+    const edit = (): void => {
+      const now = ctx.tourDocument.objects().find((o) => o.object.id === "p")!;
+      ctx.tourDocument.edit(
+        { ...now.object, title: "The door" } as TourObject,
+        "the title",
+      );
+    };
+    return { ctx, editing, edit };
   }
 
   it("reads the photo's picture once, waits for it, and answers whether it is kept", async () => {
     const paths: string[] = [];
     let give: (blob: Blob) => void = () => undefined;
-    const { ctx, editing } = harness((path) => {
+    const { ctx, editing, edit } = harness((path) => {
       paths.push(path);
       return new Promise((resolve) => {
         give = resolve;
       });
     });
     editing.select("p");
+    edit();
     const kept = editing.pictureKept("p");
     expect(ctx.tourDocument.pictureOf("p")).toBeUndefined();
     give(new Blob(["jpg"]));
@@ -342,6 +361,28 @@ describe("wireObjectEditing pictureKept", () => {
     expect(ctx.tourDocument.pictureOf("p")).toBeDefined();
     await expect(editing.pictureKept("p")).resolves.toBe(true);
     expect(paths).toEqual(["content/p.jpg"]);
+  });
+
+  it("is true at once for an edit made after the picture was read", async () => {
+    // The read found no record to save again; the edit's own write takes
+    // the picture along.
+    const { ctx, editing, edit } = harness(() =>
+      Promise.resolve(new Blob(["jpg"])),
+    );
+    editing.select("p");
+    while (ctx.tourDocument.pictureOf("p") === undefined)
+      await Promise.resolve();
+    edit();
+    await expect(editing.pictureKept("p")).resolves.toBe(true);
+  });
+
+  it("is false when the record could not be saved again with its picture", async () => {
+    const { editing, edit } = harness(
+      () => Promise.resolve(new Blob(["jpg"])),
+      () => Promise.resolve(false),
+    );
+    edit();
+    await expect(editing.pictureKept("p")).resolves.toBe(false);
   });
 
   it("is false for a photo whose picture cannot be read", async () => {
