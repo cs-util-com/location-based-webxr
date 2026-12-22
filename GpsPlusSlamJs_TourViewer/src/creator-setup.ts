@@ -1177,8 +1177,9 @@ export function wireCreatorSetup(deps: {
     },
     endAuthorVisit: () => {
       if (!creator) return;
-      settle.settleVisit("visit-end");
+      // First: the settle's own changes render the readout already.
       measuring.endVisit();
+      settle.settleVisit("visit-end");
       alignmentPicks.reset();
       codes.endVisit();
       settle.endVisit();

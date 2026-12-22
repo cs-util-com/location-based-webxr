@@ -381,6 +381,9 @@ function authoring(
      *  the object list showing and the namespace being open). */
     storeOpens?: Promise<void>;
     summary?: Pick<SummaryPanel, "show" | "hide">;
+    /** The session's state lives in the AR store, as the page wires it:
+     *  every change of it then renders the readout. */
+    oneStore?: boolean;
   } = {},
 ) {
   /** Whether the AR session is up, as the controller reports it. */
@@ -399,9 +402,11 @@ function authoring(
   >;
   /** The creator's variant of the scan card. */
   const scanCard = { root: el(), title: el(), line: el(), close: el() };
-  const ctx = createTourViewerSession();
-  ctx.session = openTourWithNothingRead();
   const real = createTourViewerStore();
+  const ctx = createTourViewerSession(
+    ...(options.oneStore === true ? [real] : []),
+  );
+  ctx.session = openTourWithNothingRead();
   const gps: {
     alignment: number[];
     zero: { lat: number; lon: number } | null;
@@ -5544,6 +5549,49 @@ describe(
       await flush();
       expect(a.ctx.placementNote).toMatch(/GPS alignment/);
     });
+
+    // Why: the visit's end renders the readout at every change it makes (the
+    // settle, the selection going), and each render measures a code whose
+    // gate is open. A measurement started there outlives its visit: it
+    // reads a session that is being torn down, and keeps the next visit
+    // from measuring until it settles.
+    it.each([
+      ["not measured yet", false],
+      ["whose measurement was refused earlier in the visit", true],
+    ])(
+      "starts no measurement of a code %s while the visit ends",
+      async (_, tried) => {
+        const a = authoring({ oneStore: true });
+        await openFinishableTour(a);
+        if (tried) {
+          a.setZero(null);
+          a.seeTheCode();
+          await flush();
+          a.setZero(ZERO);
+        }
+        await a.placePin("Gate", [2, 0, -1]);
+        // Too few GPS fixes for the gate, until the visit's last moment.
+        a.setWalk({ fixes: [], odometry: [] });
+        a.seeTheCode();
+        await flush();
+        a.ctx.placementNote = null;
+        a.setWalk(walked(20));
+        const measured = () =>
+          a.dispatched.filter((x) => x.type === "tourAuthoring/codeMeasured")
+            .length;
+        expect(measured()).toBe(0);
+        const started = a.ctx.mintGeneration;
+        a.setup.endAuthorVisit();
+        expect(a.ctx.mintGeneration).toBe(started);
+        a.endVisit();
+        await flush();
+        expect(measured()).toBe(0);
+        // The next visit measures it as ever.
+        a.beginVisit();
+        await a.mint();
+        expect(measured()).toBe(1);
+      },
+    );
 
     it("says that nothing is backed up ONCE, however many writes cannot be made", async () => {
       // A creator mid-walk cannot act on it more often, and repeating it
