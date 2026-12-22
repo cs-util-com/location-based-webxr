@@ -765,7 +765,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // that visit's end settles what stands then, so an undo after it would
     // bring the item back uncorrected for good.
     const unsettled = found.placed?.placement?.visit === at.arVisitIndex;
-    const undoable = () =>
+    const inTime = () =>
       !unsettled || at.arVisitIndex === ctx.arSessionGeneration;
     /** The document has the delete: one that waited may never land. */
     const took = (): void => {
@@ -782,7 +782,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       const deleted: DeletedObject = { object, hosted: found.hosted, name };
       // The strip's Undo offers it now, while the document stands where the
       // delete left it; the note's only beside its outcome.
-      if (tour.isLastStep(gone) && undoable()) {
+      if (tour.isLastStep(gone) && inTime()) {
         deps.offerUndo?.({
           target: `delete ${name}`,
           ...(unsettled ? { ofVisit: true } : {}),
@@ -790,7 +790,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         });
       }
       void whenWritten(gone.backedUp, (ok) => {
-        sayDeleted(gone, deleted, ok, undoable());
+        sayDeleted(gone, deleted, ok, inTime());
       });
     };
     const { landed } = gone;

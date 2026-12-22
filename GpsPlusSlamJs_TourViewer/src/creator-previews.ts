@@ -585,7 +585,7 @@ export function wireCreatorPreviews(deps: {
           } else {
             // It shows once its parts loaded, which a render does not wait
             // for: one that fails then never left the list.
-            Promise.all(parts.map((part) => part.ready)).then(
+            Promise.all(parts.flatMap((part) => part.ready ?? [])).then(
               () => {
                 if (wanted()) missing.delete(id);
               },

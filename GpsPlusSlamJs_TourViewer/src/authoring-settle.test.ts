@@ -3838,12 +3838,13 @@ describe(
           await slow.release();
           const note = () => a.dom.objectList.lastModel?.note;
           expect(note()).toBe(FAILED_MOVE);
-          if (stands === "Newer.") {
+          const newer = stands === "Newer.";
+          if (newer) {
             a.ctx.reticle = null;
             a.dom.objectList.listHandlers!.move("item");
             stands = note()!;
-            expect(stands).toMatch(/^Point the phone at a surface/);
           }
+          expect(note()).toMatch(newer ? /^Point the phone/ : /^The move/);
           if (how.startsWith("the picture arrives")) reads.arrive();
           else reads.fail();
           await flush();
