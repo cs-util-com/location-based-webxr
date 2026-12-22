@@ -299,7 +299,8 @@ export function loadPerfSection(
 
 /**
  * The report's `workerTimes` section: the last terrain load, each cell build
- * and the last ground paint, as the worker clocked them (`worker-times.ts`).
+ * and the last ground paint, as the worker clocked them (`worker-times.ts`),
+ * and the map cells it stored.
  */
 export function workerTimesPerfSection(
   times: WorkerStepTimes | undefined,
@@ -308,6 +309,10 @@ export function workerTimesPerfSection(
   const { terrain, paintMs } = times;
   const cells = { built: times.cells.built, ms: times.cells.ms.map(tenthMs) };
   const paint = paintMs === undefined ? null : tenthMs(paintMs);
+  const cellWrites = {
+    ...times.cellWrites,
+    ms: tenthMs(times.cellWrites.ms),
+  };
   const load =
     terrain === undefined
       ? null
@@ -325,10 +330,22 @@ export function workerTimesPerfSection(
       paint === null
         ? "last ground paint: none yet"
         : `last ground paint: ${paint} ms`,
+      cellWritesLine(cellWrites),
       "the wait holds downloads and whatever else the worker did meanwhile; the other times are the step's own",
     ],
-    json: { terrain: load, cells, paintMs: paint },
+    json: { terrain: load, cells, paintMs: paint, cellWrites },
   };
+}
+
+/** The map cells' cache writes, which run after the pictures that need them. */
+function cellWritesLine({
+  stored,
+  failed,
+  ms,
+}: WorkerStepTimes["cellWrites"]): string {
+  if (stored + failed === 0) return "no map cell stored yet";
+  const lost = failed > 0 ? `, ${failed} failed` : "";
+  return `map cells stored: ${stored}${lost}, ${ms} ms in all, no picture waited for them`;
 }
 
 /** Every cell build's time, or the newest ones' when the list was cut. */

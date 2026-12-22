@@ -231,6 +231,15 @@ const OUTER_TILES_KEPT: Readonly<Record<OuterDemZoom, number>> = {
 };
 
 /**
+ * Decoded tiles each of the two near sources keeps: 256 KB each from AWS, 1 MB
+ * from Mapterhorn, so 25 MB together. The square of one terrain window touches
+ * at most 9 tiles up to 47 degrees of latitude and 16 at 65; four more hold
+ * the row a walk adds. Nearer to a pole a new window decodes some of its tiles
+ * again, from the browser's store. A first value.
+ */
+const NEAR_TILES_KEPT = 20;
+
+/**
  * The two arms' tile URLs, the preferred (Mapterhorn) and the fast (AWS).
  *
  * Named here, and used by {@link createDemProvider} itself, because the
@@ -295,7 +304,11 @@ export function createDemProvider(
       ? {}
       : { fetchImpl: options.fetchImpl }),
   });
-  const shared = { decodePng: options.decodePng, fetchImpl: tileFetch };
+  const shared = {
+    decodePng: options.decodePng,
+    fetchImpl: tileFetch,
+    maxCachedTiles: NEAR_TILES_KEPT,
+  };
   return racingProvider(
     new TerrariumProvider({
       ...shared,

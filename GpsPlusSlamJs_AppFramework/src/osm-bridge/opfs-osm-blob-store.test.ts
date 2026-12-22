@@ -26,9 +26,16 @@ import {
   openOsmStoreDirectory,
 } from './opfs-osm-blob-store.js';
 
-/** A minimal in-memory stand-in for `FileSystemDirectoryHandle`. */
-function fakeDirectory(initial: Record<string, string> = {}) {
+/**
+ * A minimal in-memory stand-in for `FileSystemDirectoryHandle`. `folders` are
+ * names it lists that are no files.
+ */
+function fakeDirectory(
+  initial: Record<string, string> = {},
+  folders: readonly string[] = []
+) {
   const files = new Map<string, string>(Object.entries(initial));
+  const modified = new Map<string, number>();
   const failures = {
     read: false,
     write: false,
@@ -44,7 +51,13 @@ function fakeDirectory(initial: Record<string, string> = {}) {
   const handle = {
     files,
     failures,
+    modified,
     getFileHandle(name: string, options?: { create?: boolean }) {
+      if (folders.includes(name)) {
+        return Promise.reject(
+          Object.assign(new Error('a folder'), { name: 'TypeMismatchError' })
+        );
+      }
       if (!files.has(name) && options?.create !== true) {
         return Promise.reject(
           Object.assign(new Error('not found'), { name: 'NotFoundError' })
@@ -55,6 +68,8 @@ function fakeDirectory(initial: Record<string, string> = {}) {
           if (failures.read) return Promise.reject(new Error('read failed'));
           return Promise.resolve({
             text: () => Promise.resolve(files.get(name) ?? ''),
+            size: (files.get(name) ?? '').length,
+            lastModified: modified.get(name) ?? 0,
           });
         },
         createWritable() {
@@ -95,6 +110,7 @@ function fakeDirectory(initial: Record<string, string> = {}) {
     // eslint-disable-next-line @typescript-eslint/require-await -- see above
     async *keys() {
       if (failures.list) throw new Error('list failed');
+      for (const name of folders) yield name;
       for (const name of files.keys()) yield name;
     },
     getDirectoryHandle(_name: string, _options?: { create?: boolean }) {
@@ -163,6 +179,62 @@ describe('reading and writing', () => {
     await expect(store.get('osm/v2/a')).resolves.toBeUndefined();
     // No throw: removing what is not there is the desired end state already.
     await expect(store.delete('osm/v2/a')).resolves.toBeUndefined();
+  });
+});
+
+// Why these tests matter: the clean-up of old map cells deletes what this
+// lists. A name it lists wrongly is a file somebody loses, so everything that
+// this store did not write itself must be left out.
+describe('listEntries, what the clean-up of old map cells sees', () => {
+  const cell = 'osm/v3/871fa199affffff';
+
+  it('tells size and age of the entries under the prefix only', async () => {
+    const directory = fakeDirectory();
+    const store = storeOn(directory);
+    await store.put(cell, '12345');
+    await store.put('rules/v1/table.csv', '12');
+    await store.put('https://tiles.example/13/1/2.png', '123');
+    directory.modified.set(fileNameFor(cell), 77);
+    expect(await store.listEntries('osm/v')).toEqual([
+      { key: cell, bytes: 5, modifiedAt: 77 },
+    ]);
+  });
+
+  it.each([
+    ['a file of somebody else', 'recording.zip'],
+    ['a half-written cell', `${fileNameFor(cell)}.crswap`],
+    // Decodes to a cell's key, but this store never writes it that way, and a
+    // delete of that key would go to another file.
+    ['a cell name in another spelling', 'osm%2fv3%2F871fa199affffff.blob'],
+  ])('leaves out %s', async (_label, name) => {
+    const store = storeOn(fakeDirectory({ [name]: 'x' }));
+    expect(await store.listEntries('')).toEqual([]);
+  });
+
+  it('leaves out a folder and still lists the rest', async () => {
+    const store = storeOn(fakeDirectory({}, [fileNameFor('osm/v3/folder')]));
+    await store.put(cell, '1');
+    expect((await store.listEntries('osm/v')).map((e) => e.key)).toEqual([
+      cell,
+    ]);
+  });
+
+  it('leaves out an entry it cannot read', async () => {
+    const directory = fakeDirectory();
+    const store = storeOn(directory);
+    await store.put(cell, '1');
+    directory.failures.read = true;
+    expect(await store.listEntries('osm/v')).toEqual([]);
+  });
+
+  it('lists nothing when the listing fails', async () => {
+    // Not half of it: half a list looks like a store with room to spare.
+    const directory = fakeDirectory();
+    const store = new OpfsOsmBlobStore({ directory, warn: vi.fn() });
+    await store.put(cell, '1');
+    directory.failures.list = true;
+    expect(await store.listEntries('osm/v')).toEqual([]);
+    expect(store.stats.errors).toBe(1);
   });
 });
 

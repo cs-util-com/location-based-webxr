@@ -253,8 +253,7 @@ export interface DemoStageTimings {
   readonly transportMs: number;
   readonly decodeMs: number;
   readonly parseMs: number;
-  /** The awaited cache write, and the cache read that did not serve. */
-  readonly storeMs: number;
+  /** The cache read that did not serve. */
   readonly probeMs: number;
   /** Queued behind the source's concurrency cap, and waiting on a dedup peer. */
   readonly slotWaitMs: number;
@@ -632,7 +631,6 @@ export class DemoPipeline {
       transportMs: 0,
       decodeMs: 0,
       parseMs: 0,
-      storeMs: 0,
       probeMs: 0,
       slotWaitMs: 0,
       joinedMs: 0,
@@ -749,7 +747,6 @@ export class DemoPipeline {
         totals.transportMs += t.transportMs;
         totals.decodeMs += t.decodeMs;
         totals.parseMs += t.parseMs;
-        totals.storeMs += t.storeMs ?? 0;
         totals.probeMs += t.probeMs ?? 0;
         totals.slotWaitMs += t.slotWaitMs;
         totals.joinedMs += t.joinedMs ?? 0;

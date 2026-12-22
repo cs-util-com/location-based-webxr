@@ -30,6 +30,7 @@ describe("WorkerTimesLog", () => {
     expect(log.latest()).toEqual({
       cells: { built: 2, ms: [300, 120] },
       paintMs: 55,
+      cellWrites: { stored: 0, failed: 0, ms: 0 },
     });
   });
 
@@ -47,6 +48,7 @@ describe("WorkerTimesLog", () => {
     expect(log.latest()).toEqual({
       cells: { built: 0, ms: [] },
       paintMs: 40,
+      cellWrites: { stored: 0, failed: 0, ms: 0 },
     });
   });
 
@@ -68,6 +70,14 @@ describe("WorkerTimesLog", () => {
       built: CELL_TIMES_KEPT + 3,
       ms: times.slice(3),
     });
+  });
+
+  // WHY: no reply waits for the cache writes, so this is the only place
+  // their cost shows; the tile source counts them, the log carries them.
+  it("carries the cell writes it is given", () => {
+    const { log } = clocked();
+    const cellWrites = { stored: 3, failed: 1, ms: 812 };
+    expect(log.latest(cellWrites).cellWrites).toEqual(cellWrites);
   });
 
   // WHY: the reply is built in the worker and read later; a list that still
