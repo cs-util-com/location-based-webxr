@@ -257,6 +257,7 @@ describe("createOccupancyView", () => {
     for (let i = 0; i < 3; i++) store.push(ray(0.9));
     vi.advanceTimersByTime(300);
     const before = view.getMesh();
+    const smooth = vertices(view);
 
     view.setMeshMode("greedy");
 
@@ -266,6 +267,8 @@ describe("createOccupancyView", () => {
     expect(parent.children).not.toContain(before);
     // Re-meshed from the persisted grid immediately: one cell as one cube.
     expect(view.getOcclusionMesh().getTriangleCount()).toBe(12);
+    // ...and in the new mode, not the old one again.
+    expect(vertices(view)).not.toEqual(smooth);
     // The current mode again is no change: the occluder stays.
     const greedy = view.getMesh();
     view.setMeshMode("greedy");
