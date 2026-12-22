@@ -148,6 +148,12 @@ export interface OsmTileResult {
   readonly timings?: OsmTileTimings;
 }
 
+/** `osmBaseTimestamp` as epoch ms, if the answer carries a readable one. */
+export function osmBaseMs(osmBase: string | undefined): number | undefined {
+  const at = Date.parse(osmBase ?? "");
+  return Number.isFinite(at) ? at : undefined;
+}
+
 /**
  * A duration from two clock readings, floored at zero.
  *

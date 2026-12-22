@@ -716,6 +716,81 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     expect(inner.calls).toBe(2);
   });
 
+  /**
+   * Reads a stored tile that is too old and lets its refresh end. `stored` and
+   * `answer` are the OSM data times of the two copies.
+   */
+  async function refreshOnce(stored?: string, answer?: string) {
+    const store = new MemoryBlobStore();
+    let elapsed = 0;
+    const inner = new CountingSource(NOW);
+    const respond = inner.fetchTile.bind(inner);
+    vi.spyOn(inner, "fetchTile").mockImplementation(async (tile) => ({
+      ...(await respond(tile)),
+      ...(answer === undefined ? {} : { osmBaseTimestamp: answer }),
+    }));
+    const cache = new CachingSource(inner, store, {
+      now: () => Date.parse("2026-12-01T00:00:00Z"),
+      monotonicNow: () => elapsed,
+      maxAgeMs: LIMIT,
+    });
+    await store.put(
+      cache.cacheKey(TILE),
+      JSON.stringify({
+        tile: TILE,
+        features: [],
+        fetchedAt: 0,
+        sourceId: "stored",
+        schemaVersion: OVERPASS_SCHEMA_VERSION,
+        skipped: [],
+        ...(stored === undefined ? {} : { osmBaseTimestamp: stored }),
+      }),
+    );
+    const read = async () => {
+      const served = await cache.fetchTile(TILE);
+      await settle();
+      await settle();
+      await cache.writesSettled();
+      return served;
+    };
+    expect((await read()).sourceId).toBe("stored");
+    expect(inner.calls).toBe(1);
+    return { cache, inner, read, wait: (ms: number) => (elapsed += ms) };
+  }
+
+  it("keeps the stored tile when the refresh brings older map data", async () => {
+    // Why this test matters: servers lag behind each other, and the refresh may meet a slower one than the first download did. A
+    // building that was on the map would be gone again.
+    const { cache, inner, read, wait } = await refreshOnce(
+      "2026-10-02T00:00:00Z",
+      "2026-10-01T23:59:59Z",
+    );
+    expect((await read()).sourceId).toBe("stored");
+    expect(cache.stats.stores).toBe(0);
+    expect(cache.stats.refreshFailures).toBe(0);
+    // No second request before the hour is over, and the tile is not given up.
+    expect(inner.calls).toBe(1);
+    wait(REFRESH_RETRY_MS);
+    await read();
+    expect(inner.calls).toBe(2);
+  });
+
+  it.each([
+    ["newer data", "2026-10-01T00:00:00Z", "2026-10-01T00:00:01Z"],
+    // The server confirms the data, so its age counts from now again.
+    ["the same data", "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z"],
+    // Without both times nothing can be compared.
+    ["an answer without a time", "2026-10-01T00:00:00Z", undefined],
+    ["a stored tile without a time", undefined, "2026-10-01T00:00:00Z"],
+    ["an answer with an unreadable time", "2026-10-01T00:00:00Z", "soon"],
+    ["a stored tile with an unreadable time", "soon", "2026-10-01T00:00:00Z"],
+    // Believed, it would keep every later answer out for good.
+    ["a stored time that is still ahead", "2099-01-01", "2026-10-01T00:00:00Z"],
+  ])("replaces the stored tile for %s", async (_what, stored, answer) => {
+    const { read } = await refreshOnce(stored, answer);
+    expect((await read()).sourceId).toBe("counting");
+  });
+
   it("refreshes a tile dated further ahead than the limit, not one a little ahead", async () => {
     // Stored while the clock was wrong: such a tile would count as new until
     // the clock gets there, perhaps for years. A small lead is only two

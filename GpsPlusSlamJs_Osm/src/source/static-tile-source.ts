@@ -18,7 +18,7 @@ import type {
   OsmDataSource,
   OsmTileResult,
 } from "./osm-data-source.js";
-import { OSM_ATTRIBUTION, elapsedMs } from "./osm-data-source.js";
+import { OSM_ATTRIBUTION, elapsedMs, osmBaseMs } from "./osm-data-source.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import {
@@ -156,12 +156,6 @@ function requirePositiveMs(name: string, value: number): number {
     throw new RangeError(`StaticTileSource: ${name} must be > 0`);
   }
   return value;
-}
-
-/** The data's age from its `osm_base`, if the answer carries a valid one. */
-function osmBaseMs(osmBase: string | undefined): number | undefined {
-  const at = Date.parse(osmBase ?? "");
-  return Number.isFinite(at) ? at : undefined;
 }
 
 export class StaticTileSource implements OsmDataSource {
