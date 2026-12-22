@@ -16,6 +16,7 @@ import {
   createTwoPhonesStore,
   liveRound,
   setupChanged,
+  statusChanged,
 } from "./two-phones-store";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -328,7 +329,23 @@ describe("counting", () => {
     expect(a.round().counts).toMatchObject([{ endedEarly: false }]);
     air.all("failed");
     expect(a.round().link.state).toBe("failed");
-    expect(a.state().status).toEqual({ text: "Done.", state: "done" });
+    expect(a.state().status).toEqual({
+      text: "Done.",
+      state: "done",
+      countDone: true,
+    });
+  });
+
+  // Why this test matters: the words on the page may be reworded at any time.
+  // What a later loss of the link does rests on the flag, not on them.
+  it.each([
+    [{ text: "All counted.", countDone: true }, "All counted."],
+    [{ text: "Done." }, "The link was lost."],
+  ])("decides by the flag, not the words: %j", async (words, shown) => {
+    const { a, air } = await linked();
+    a.store.dispatch(statusChanged({ state: "done", ...words }));
+    air.all("failed");
+    expect(a.state().status.text).toBe(shown);
   });
 });
 
