@@ -28,6 +28,11 @@ magnitudes, colors }` (Float32Arrays; directions are unit vectors in the
     t (red minus blue is 0.6 t) as a byte over [-0.5, 0.5], each clamped
     to its range (a Uint8Array would wrap 256 to 0); `magnitudes`:
     the decoded magnitudes, ascending, for counting what a limit draws.
+    The order is a stable sort by magnitude (ties, 0 and -0, by index),
+    done as one native sort of numeric keys (the float's order-preserving
+    bits times 2^21 plus the index) instead of a comparator: the globe packs
+    its ~89k stars in the frame it is built. NaN magnitudes or over 2^21
+    stars take the comparator. Tested against the comparator's order.
   - `octahedralEncode(x, y, z)` / `octahedralDecode(u, v)`, `fromSnorm16`,
     `unpackMagnitude(byte)`: the packing's halves, the same as the star
     shader's decode.

@@ -2215,6 +2215,8 @@ export class BuildingView {
     // AFTER the cost capture: the AO's own renders reset those counters, and
     // the cost reported is the scene's.
     if (!worldDrew) this.ao.render();
+    // Over the whole frame, the AO's too: the switch's cross-fade.
+    this.world?.afterFrame(atMs);
     // DRIVEN FROM THE ON-DEMAND FRAME, and that is the accepted trade
     // (DEC-R3-9). This view deliberately has no permanent rAF loop — one was
     // measured to make the e2e suite ~6x slower and would burn a phone's
