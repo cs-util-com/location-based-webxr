@@ -33,7 +33,7 @@ import {
 } from "./two-finger-lock.js";
 
 /** What two fingers moved in parallel do. */
-export type ParallelShift = "height" | "move" | "none";
+type ParallelShift = "height" | "move" | "none";
 
 export interface GestureParams {
   readonly lock: LockThresholds;

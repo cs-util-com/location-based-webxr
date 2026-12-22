@@ -24,7 +24,7 @@ export interface ArView {
 
 /** Nearest a point may come to the camera's plane (m) and still count as
  *  seen: closer, a pixel means almost nothing. */
-export const MIN_DEPTH_M = 0.1;
+const MIN_DEPTH_M = 0.1;
 
 interface Clip {
   readonly x: number;

@@ -12,6 +12,7 @@ const FRAME = {
   at: { x: 1, y: 1.2, z: -3 },
   ground: { x: 0, y: 0.5, z: -3 },
   baseY: 1.7,
+  metresPerPx: 0.004,
   spritePerPx: 0.001,
   held: false,
 };
@@ -36,6 +37,8 @@ describe("createHeightHandle", () => {
     expect(line.visible).toBe(true);
     expect(line.position.y).toBe(0.5);
     expect(line.scale.y).toBeCloseTo(1.2);
+    // Three CSS pixels wide on any screen.
+    expect(line.scale.x).toBeCloseTo(0.012);
     handle.update({ ...FRAME, baseY: 0.5 });
     expect(line.visible).toBe(false);
   });

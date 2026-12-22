@@ -12,6 +12,7 @@ Draws the height handle (a vertical double arrow that always faces the viewer) a
 ## Invariants and assumptions
 
 - Drawn over everything, at a fixed size on the screen, 1.15 times larger while held.
+- The line is a rod 3 CSS pixels wide: a GL line is one device pixel, hardly visible on a phone.
 - No line below 2 cm.
 
 ## Tests

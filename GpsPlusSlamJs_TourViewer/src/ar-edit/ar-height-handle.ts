@@ -14,6 +14,9 @@ import { AR_PARTS } from "./ar-parts.js";
 const HELD_SCALE = 1.15;
 /** Lower than this an item stands on the ground for the eye. */
 const LEAST_LINE_M = 0.02;
+/** The line is a rod: a GL line is one device pixel wide, a third of a CSS
+ *  pixel on a phone. */
+const LINE_PX = 3;
 const AMBER = "#e9a23b";
 
 /** The double arrow on its dark pill, in the look of the ring's knob. */
@@ -60,6 +63,8 @@ export interface HeightHandleFrame {
   /** The spot on the ground, and the item's base over it. */
   readonly ground: WorldPoint;
   readonly baseY: number;
+  /** Metres per screen pixel at the item. */
+  readonly metresPerPx: number;
   /** A sprite's scale per screen pixel. */
   readonly spritePerPx: number;
   readonly held: boolean;
@@ -79,17 +84,14 @@ export function createHeightHandle(
     }),
   );
   arrow.renderOrder = 26;
-  const lineMaterial = new THREE.LineBasicMaterial({
+  const lineMaterial = new THREE.MeshBasicMaterial({
     color: AMBER,
     transparent: true,
     depthTest: false,
     depthWrite: false,
   });
-  const line = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 1, 0),
-    ]),
+  const line = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0),
     lineMaterial,
   );
   line.renderOrder = 22;
@@ -115,7 +117,8 @@ export function createHeightHandle(
       if (height < LEAST_LINE_M) return;
       line.visible = true;
       line.position.set(frame.ground.x, frame.ground.y, frame.ground.z);
-      line.scale.set(1, height, 1);
+      const width = LINE_PX * frame.metresPerPx;
+      line.scale.set(width, height, width);
     },
     dispose(): void {
       arrow.removeFromParent();
