@@ -849,6 +849,54 @@ describe("createCityTileSource", () => {
     ]);
   });
 
+  it("keeps the tile host for visible tiles when a background refresh gets no answer", async () => {
+    // Why this matters: the refresh of an old tile often meets the moment
+    // without a network. Taken for a dead host, it sent every visible tile of
+    // the next ten minutes to the slow race. Through the real sources, because
+    // the flag that tells the two apart passes the cache on its way.
+    const [old = "", visible = ""] = cityDataPlan(LUCERNE, {
+      heights: RELIEF,
+    }).overpassTiles;
+    expect(visible).not.toBe("");
+    const asked: string[] = [];
+    const store = new MemoryBlobStore();
+    const source = createCityTileSource(store, {
+      userAgent: "test-app (example.org)",
+      staticTiles: { baseUrl: "https://tiles.example.dev" },
+      fetchImpl: (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        asked.push(url);
+        if (url.includes(old)) {
+          return Promise.reject(new TypeError("Failed to fetch"));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ version: 0.6, elements: [] }), {
+            status: 200,
+          }),
+        );
+      },
+    });
+    await store.put(
+      source.cacheKey(old),
+      JSON.stringify({
+        tile: old,
+        features: [],
+        fetchedAt: 0,
+        sourceId: "stored",
+        schemaVersion: OVERPASS_SCHEMA_VERSION,
+        skipped: [],
+      }),
+    );
+    expect((await source.fetchTile(old)).sourceId).toBe("stored");
+    // Once the race is asked, the host's silence has been noted, or not.
+    await vi.waitFor(() => {
+      expect(asked.length).toBeGreaterThan(1);
+    });
+    expect(asked[0]).toContain("tiles.example.dev");
+    const served = await source.fetchTile(visible);
+    expect(served.sourceId).toBe("static:tiles.example.dev");
+  });
+
   it("is the cached Overpass source, identifying itself as asked", async () => {
     const store = new MemoryBlobStore();
     const agents: (string | null)[] = [];
