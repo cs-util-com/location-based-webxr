@@ -39,7 +39,8 @@ export interface CachingSourceOptions {
   readonly schemaVersion?: number;
   readonly now?: () => number;
   /**
-   * Monotonic clock for `timings` durations. See `OverpassSource`'s option of
+   * Monotonic clock for `timings` durations and the pause between two
+   * refreshes of a tile. See `OverpassSource`'s option of
    * the same name for why this is separate from {@link now}.
    */
   readonly monotonicNow?: () => number;
@@ -128,7 +129,11 @@ export class CachingSource implements OsmDataSource {
     { readonly tile: string; readonly stop: AbortController } | undefined;
   /** The downloads that somebody waits for. */
   private readonly awaited = new Set<Promise<OsmTileResult>>();
-  /** When each tile's refresh was planned, or its last request ended. */
+  /**
+   * When each tile's refresh was planned, or its last request ended. On the
+   * monotonic clock: the wall clock can jump, and a jump back would hold the
+   * refreshes for as long as the jump.
+   */
   private readonly askedAt = new Map<string, number>();
   /** Every tile somebody asked this source for: what the app may be showing. */
   private readonly requested = new Set<string>();
@@ -243,7 +248,7 @@ export class CachingSource implements OsmDataSource {
     options: EnsureOptions = {},
   ): Promise<OsmTileResult> {
     // TIMED AROUND THE READ, not around the whole call, because `readCached`
-    // runs on EVERY path — hit, miss and refetch. On a hit its cost IS the
+    // runs on EVERY path: hit, miss and refetch. On a hit its cost IS the
     // delivery; on a miss and a refetch it is a probe that did not serve the
     // answer, and it is carried down to `fetchAndStore` as `probeMs` rather
     // than dropped. On a large blob a stale probe is the second largest term on
@@ -263,7 +268,7 @@ export class CachingSource implements OsmDataSource {
           transportMs: read.transportMs,
           decodeMs: read.decodeMs,
           // TRULY ZERO, not unmeasured. The blob already holds features, so
-          // `parseOverpassJson` never runs on this path — which is a real and
+          // `parseOverpassJson` never runs on this path, which is a real and
           // useful fact about the warm click, and `servedBy` is what stops it
           // being read as "nobody looked".
           parseMs: 0,
@@ -375,7 +380,7 @@ export class CachingSource implements OsmDataSource {
         ...(speculative ? { speculative: true } : {}),
       });
     } finally {
-      if (!signal.aborted) this.askedAt.set(tile, this.now());
+      if (!signal.aborted) this.askedAt.set(tile, this.monotonicNow());
     }
     // STRIPPED BEFORE PERSISTING: `timings` describes one DELIVERY, a
     // cached blob describes a TILE, and a tile has no fetch duration.
@@ -427,11 +432,10 @@ export class CachingSource implements OsmDataSource {
   private planRefresh(tile: string, held: OsmTileResult): void {
     if (!this.isOlderThan(held, this.maxAgeMs)) return;
     const askedAt = this.askedAt.get(tile);
-    if (askedAt !== undefined && this.now() - askedAt < REFRESH_RETRY_MS) {
-      return;
-    }
+    const now = this.monotonicNow();
+    if (askedAt !== undefined && now - askedAt < REFRESH_RETRY_MS) return;
     // Now, not when it ends: a read before that must not start a second one.
-    this.askedAt.set(tile, this.now());
+    this.askedAt.set(tile, now);
     this.refreshes.add(tile, {});
   }
 
@@ -546,12 +550,19 @@ export class CachingSource implements OsmDataSource {
     });
   }
 
-  /** Whether a tile's data is older than a limit; without one it never is. */
+  /**
+   * Whether a tile's data is older than a limit; without one it never is.
+   *
+   * A tile dated further AHEAD than the limit is old too. It was stored while
+   * the clock was wrong, so its age is unknown, and it would otherwise count
+   * as new until the clock gets there.
+   */
   private isOlderThan(
     result: OsmTileResult,
     maxAgeMs: number | undefined,
   ): boolean {
-    return maxAgeMs !== undefined && this.now() - result.fetchedAt > maxAgeMs;
+    if (maxAgeMs === undefined) return false;
+    return Math.abs(this.now() - result.fetchedAt) > maxAgeMs;
   }
 
   /**

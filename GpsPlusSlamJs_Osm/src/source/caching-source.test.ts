@@ -657,12 +657,13 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     // Vitest fails the run on an unhandled rejection, so this test also
     // guards that a failed refresh stays silent.
     const store = await oldTiles();
-    let now = NOW;
+    let elapsed = 0;
     const inner = new CountingSource(0);
     const fetchTile = vi.spyOn(inner, "fetchTile");
     if (answer !== undefined) fetchTile.mockImplementation(answer);
     const cache = new CachingSource(inner, store, {
-      now: () => now,
+      now: () => NOW,
+      monotonicNow: () => elapsed,
       maxAgeMs: LIMIT,
     });
     const readOften = async () => {
@@ -677,10 +678,61 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     expect(fetchTile).toHaveBeenCalledTimes(1);
     expect(cache.stats.refreshes).toBe(1);
     expect(cache.stats.refreshFailures).toBe(answer === undefined ? 0 : 1);
-    now += REFRESH_RETRY_MS;
+    elapsed += REFRESH_RETRY_MS;
     await readOften();
     expect(fetchTile).toHaveBeenCalledTimes(2);
     expect(await store.get(cache.cacheKey(TILE))).toContain('"fetchedAt":0');
+  });
+
+  it.each([
+    ["back", -30 * 24 * REFRESH_RETRY_MS],
+    ["forward", 30 * 24 * REFRESH_RETRY_MS],
+  ])("keeps the pause of an hour when the clock jumps %s", async (_way, by) => {
+    // A phone corrects its clock when it finds a network. Backwards, the
+    // tile would not be asked for again for as long as the jump; forwards,
+    // it would be asked for at once.
+    let now = 40 * 24 * REFRESH_RETRY_MS;
+    let elapsed = 0;
+    const inner = new CountingSource(0);
+    const cache = new CachingSource(inner, await oldTiles(), {
+      now: () => now,
+      monotonicNow: () => elapsed,
+      maxAgeMs: LIMIT,
+    });
+    const read = async () => {
+      await cache.fetchTile(TILE);
+      await settle();
+      await settle();
+      await cache.writesSettled();
+    };
+    await read();
+    expect(inner.calls).toBe(1);
+    now += by;
+    elapsed += REFRESH_RETRY_MS - 1;
+    await read();
+    expect(inner.calls).toBe(1);
+    elapsed += 1;
+    await read();
+    expect(inner.calls).toBe(2);
+  });
+
+  it("refreshes a tile dated further ahead than the limit, not one a little ahead", async () => {
+    // Stored while the clock was wrong: such a tile would count as new until
+    // the clock gets there, perhaps for years. A small lead is only two
+    // clocks that disagree, and must not cost a download.
+    const inner = new CountingSource(0);
+    const ahead = async (ms: number) => {
+      const cache = new CachingSource(inner, await oldTiles(), {
+        now: () => -ms,
+        maxAgeMs: LIMIT,
+      });
+      await cache.fetchTile(TILE);
+      await settle();
+      await settle();
+      return cache.stats.refreshes;
+    };
+    expect(await ahead(LIMIT)).toBe(0);
+    expect(await ahead(LIMIT + 1)).toBe(1);
   });
 
   it("is not a miss, and tells the inner source that nobody waits", async () => {

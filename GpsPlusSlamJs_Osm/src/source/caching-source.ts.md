@@ -35,7 +35,9 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 - **Cache-first, and how old a tile may get is the consumer's policy.** A bare
   `CachingSource` never expires anything. "Indefinitely" is too strong for a
   UI, which would show a building demolished two years ago, so there are two
-  limits, both on the age of the data (`fetchedAt`).
+  limits, both on the age of the data (`fetchedAt`). A tile dated further
+  ahead than the limit counts as old too: it was stored while the clock was
+  wrong.
   - `maxAgeMs` of the source is for an app: all its tiles, the same limit, and
     nobody waits (next point). `createCityTileSource` sets it to 30 days.
   - `maxAgeMs` of a call (`ensureTile`, `loadTiles`) replaces it for that call:
@@ -51,15 +53,17 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   - One try per tile and `REFRESH_RETRY_MS`, counted from the planning and
     again from the answer. Without that pause every read would download again
     while the network is dead, or while the tile host still answers with old
-    data (it refreshes a tile only after someone asked for it).
+    data (it refreshes a tile only after someone asked for it). It is measured
+    on `monotonicNow`, so a corrected wall clock neither ends nor extends it.
   - A failure changes nothing for anybody: the old tile stays, and only
     `stats.refreshFailures` tells.
   - It never calls `onCacheMiss`, and no caller's abort reaches it.
 - **A visible download does not wait behind a refresh.** Four things see to it:
   - The refresh passes `speculative: true`. For the Overpass client that means
     one request per tile and not a race of two, so the second place and the
-    second rate-limit slot stay free. Nothing else changes: the rate limit
-    applies as to any request, and the tile host reads the flag not at all.
+    second rate-limit slot stay free; the rate limit applies as to any
+    request. For the tile host it means that a refresh without an answer does
+    not close the host for the visible tiles after it.
   - Refreshes run one at a time. The client has two places
     (`maxConcurrent`), which two speculative tiles would fill.
   - The flag does not give back the one place a refresh holds, for minutes when
@@ -138,7 +142,7 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 regression and both schema-version guards), cache-first behaviour, staleness
 policy per call (the old tile served when the refetch is refused or fails, with
 the empty-cache and abort cases), the refresh of an old tile (no wait with a dead
-network, the hold, new data for the next read, one try an hour, silence on
+network, the hold, new data for the next read, one try an hour, clock jumps, silence on
 failure, one at a time, giving way to a visible download), the later write (held,
 slow, failing, evicted, and a second request in each gap), the clean-up, five
 corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and

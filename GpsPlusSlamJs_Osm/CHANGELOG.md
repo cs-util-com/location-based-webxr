@@ -13,27 +13,30 @@
 
 ### Changed
 
+- **Breaking: `timings.storeMs` is removed** (`source`): the cache write runs
+  after the delivery now, so it is no part of a tile's time any more. Read
+  `stats.storeMs` of the `CachingSource` instead, the sum over `stats.stores`
+  writes.
 - **A fetched tile no longer waits for its cache write** (`source`):
   `CachingSource` returns the tile first and turns it into text and stores it
   afterwards. The new option `writeTurn` says when (default: the next task),
   and the new `WriteHold` keeps writes back while a build runs, each for 30 s
-  at most;
-  `createCityTileSource` forwards the option. Until its write has ended a tile
-  is served from memory; `writesSettled()` waits for all of them. The time
-  moved from `timings.storeMs` (removed) to `stats.storeMs`, beside
-  `stats.stores`.
+  at most; `createCityTileSource` forwards the option. Until its write has
+  ended a tile is served from memory; `writesSettled()` waits for all of them.
 - **A stored tile older than 30 days is refreshed** (`city`, `source`): it is
   served at once as before, and the source downloads a new one afterwards, for
   the next read. `createCityTileSource` sets the limit
   (`STORED_CELL_MAX_AGE_MS`) through the new `CachingSource` option `maxAgeMs`;
   without that option a tile still never expires. A refresh waits for
   `writeTurn`, runs at most once an hour per tile, gives way to a download that
-  somebody waits for, and changes nothing when it fails. New counters:
+  somebody waits for, and changes nothing when it fails; `StaticTileSource`
+  does not take the silence of a `speculative` request for a dead host. A tile
+  dated further ahead than the limit counts as old too. New counters:
   `stats.refreshes` and `stats.refreshFailures`.
-- **A refetch forced by `ensureTile`'s own `maxAgeMs` serves the old tile when it
-  fails for any reason** (`source`), not only when a rate limit refused it. Such a delivery has the new `servedBy`
-  value `"stale-on-error"` and counts in `stats.staleOnError`. With nothing
-  stored the error is thrown as before.
+- **A refetch forced by `ensureTile`'s own `maxAgeMs` serves the old tile when
+  it fails for any reason** (`source`), not only when a rate limit refused it.
+  Such a delivery has the new `servedBy` value `"stale-on-error"` and counts in
+  `stats.staleOnError`. With nothing stored the error is thrown as before.
 - **The far trees take an app's cloud shadows** (`three`): their material has
   `userData.cloudShadow`, as the AppFramework's `CloudShadow` asks. Nothing
   changes without one.
