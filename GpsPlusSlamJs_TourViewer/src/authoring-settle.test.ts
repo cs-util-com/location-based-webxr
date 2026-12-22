@@ -7708,6 +7708,65 @@ describe(
         },
       );
 
+      // Why: a photo whose encode ended after its visit is settled by its
+      // mint already. Settled again as it lands, it would cost the creator
+      // an undo step that changes nothing, and be in the recording twice.
+      it("settles a photo that its settled visit minted once only", async () => {
+        const a = authoring();
+        await a.mint();
+        a.ctx.store.draftGate.hold(() => undefined);
+        a.encodes.hold = true;
+        a.tapPhoto(CAMERA);
+        a.setAlignment(yawAlignment(20, [15, 401, -8]));
+        a.setZero(ZERO);
+        a.endVisit();
+        for (const land of a.encodes.waiting.splice(0)) land();
+        await flush();
+        expect(a.ctx.tourDocument.entries()).toEqual([]);
+        a.ctx.store.draftGate.release();
+        await flush();
+        const { object } = a.ctx.tourDocument.entries()[0]!;
+        const late = a
+          .settledLogs()
+          .filter((l) => l.payload.trigger === "late-arrival");
+        expect(late).toHaveLength(1);
+        expect(late[0]!.payload.objects.map((o) => o.geo)).toEqual([
+          object.geo,
+        ]);
+      });
+
+      // Why: the visit settled its other stations each at its own moment.
+      // Put through the visit's end with the late item, a station would
+      // leave the item it is anchored at, and its visitors look elsewhere.
+      it("leaves the visit's other stations at their first items", async () => {
+        const a = authoring();
+        await openFinishableTour(a);
+        a.ctx.tourDocument.open(tourOf([]));
+        const at = (m: number, alignment: number[]) => {
+          a.setWalk(walked(m));
+          a.setAlignment(alignment);
+          a.setZero(ZERO);
+        };
+        at(5, yawAlignment(0, [0, 400, 0]));
+        await a.placePin("First", [12, 0, -5]);
+        at(60, yawAlignment(6, [4, 400, -3]));
+        at(90, yawAlignment(-9, [-6, 400, 7]));
+        a.ctx.store.draftGate.hold(() => undefined);
+        a.dom.newStationButton.click();
+        await a.placePin("Late", [1, 0, 1]);
+        at(120, yawAlignment(20, [15, 401, -8]));
+        a.endVisit();
+        a.ctx.store.draftGate.release();
+        await flush();
+        const { stations } = a.ctx.tourDocument.state();
+        const items = a.ctx.tourDocument.entries().map((e) => e.object);
+        expect(stations).toHaveLength(2);
+        for (const { station, geo } of items) {
+          const anchor = stations.find((s) => s.id === station)!.geo;
+          expect(worldOf(anchor).distanceTo(worldOf(geo))).toBeLessThan(1e-3);
+        }
+      });
+
       it("leaves the text of the next pin, typed meanwhile, in the field", async () => {
         const a = authoring();
         await a.mint();
