@@ -12,6 +12,7 @@ import type {
   SplatMesh,
   SplatMeshOptions,
 } from "@sparkjsdev/spark";
+import type * as SparkModule from "@sparkjsdev/spark";
 import { Group, type WebGLRenderer } from "three";
 
 import type { StretchSplat } from "./read-splat-package.js";
@@ -19,7 +20,7 @@ import type { SplatBounds } from "./splat-bounds.js";
 
 /** The part of Spark this module uses. */
 export type Spark = Pick<
-  typeof import("@sparkjsdev/spark"),
+  typeof SparkModule,
   "SparkRenderer" | "SplatMesh" | "SplatFileType"
 >;
 
