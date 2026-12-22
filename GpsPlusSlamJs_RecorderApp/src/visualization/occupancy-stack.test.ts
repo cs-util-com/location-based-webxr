@@ -34,7 +34,7 @@ vi.mock(
     }),
   })
 );
-vi.mock('./occluder-sink', () => ({
+vi.mock('gps-plus-slam-app-framework/visualization/occluder-sink', () => ({
   createOccluderSink: vi.fn(() => ({
     sink: { refresh: vi.fn(), clear: vi.fn() },
     dispose: vi.fn(() => {
@@ -60,7 +60,7 @@ vi.mock('gps-plus-slam-app-framework/utils/logger', () => ({
 
 import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 import { OccupancyCubesVisualizer } from 'gps-plus-slam-app-framework/visualization/occupancy-cubes-visualizer';
-import { createOccluderSink } from './occluder-sink';
+import { createOccluderSink } from 'gps-plus-slam-app-framework/visualization/occluder-sink';
 import { wireOccupancyGridSubscribers } from './wire-occupancy-grid-subscribers';
 import { wireOccupancyStack, type OccupancyStackDeps } from './occupancy-stack';
 
@@ -177,7 +177,8 @@ describe('wireOccupancyStack', () => {
     });
     expect(createOccluderSink).toHaveBeenCalledWith(
       arWorldGroup,
-      expect.objectContaining({ occluderRadiusM: 25 })
+      expect.objectContaining({ radiusM: 25 }),
+      expect.anything()
     );
     expect(wirerOptions().occluder).toBeDefined();
     expect(wirerOptions().refreshOnCameraMoveM).toBeCloseTo(2.4, 10);
@@ -190,6 +191,51 @@ describe('wireOccupancyStack', () => {
       showCubes: false,
     });
     expect(wirerOptions().refreshOnCameraMoveM).toBeUndefined();
+  });
+
+  // Each of the four settings reaches the occluder under another name, so a
+  // dropped or swapped one compiles; the floor must be the grid's carve floor.
+  it('maps the occupancy settings onto the occluder, which writes depth', () => {
+    wireOccupancyStack({
+      arWorldGroup,
+      store,
+      occupancy: occupancy({
+        persistentOcclusion: true,
+        minConfidence: 4,
+        occluderMeshMode: 'corner-fit',
+        occluderDebugStyle: 'matcap',
+        occluderRadiusM: 12,
+      }),
+      depthIntervalMs: 1000,
+      showCubes: false,
+    });
+    expect(createOccluderSink).toHaveBeenCalledTimes(1);
+    const options = vi.mocked(createOccluderSink).mock.calls[0]![1];
+    expect(options).toMatchObject({
+      meshMode: 'corner-fit',
+      debugStyle: 'matcap',
+      radiusM: 12,
+      minConfidence: 4,
+    });
+    expect(options.occlude ?? true).toBe(true);
+    expect(OccupancyGrid).toHaveBeenCalledWith(
+      expect.objectContaining({ carveConfidenceThreshold: 4 })
+    );
+  });
+
+  // The occluder is a mesh, a worker and a re-mesh per depth interval: off
+  // must cost none of them, while the grid still feeds the point export.
+  it('builds no occluder when persistent occlusion is off, and still feeds the grid', () => {
+    const stack = wireOccupancyStack({
+      arWorldGroup,
+      store,
+      occupancy: occupancy({ persistentOcclusion: false }),
+      depthIntervalMs: 1000,
+      showCubes: false,
+    });
+    expect(createOccluderSink).not.toHaveBeenCalled();
+    expect(wirerOptions().occluder).toBeUndefined();
+    expect(wirerOptions().grid).toBe(stack.grid);
   });
 
   it('appends the log context to a grid-update failure', () => {
