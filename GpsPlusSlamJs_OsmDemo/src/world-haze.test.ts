@@ -12,7 +12,7 @@ import {
   type Rgb,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
-import { takeGlobeHaze } from "./world-haze.js";
+import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
 
 /** A sky as the haze reads it: its visibility and its aerosols agree. */
 function sky(radiance: number, visibilityKm = 60, heightKm = 5): HazeSource {
@@ -60,6 +60,37 @@ function hazeShare({ uniforms: u }: AtmosphereHaze, wayM: number): Rgb {
   const keep = hazeTransmittance(wayM, [r * perM, g * perM, b * perM]);
   return [1 - keep[0], 1 - keep[1], 1 - keep[2]];
 }
+
+describe("globeAirFrame", () => {
+  // Why this test matters: this is the only way the city's visibility gets
+  // to the globe. Left out, the globe keeps the air it was made with and
+  // stands clear behind a hazy city. The hour's weather changes it while the
+  // page is open, so it is read at every frame.
+  it("carries the city's visibility of this very frame", () => {
+    const city = { hazeVisibilityKm: 9 };
+    const relief = { shareClouds: () => 1 };
+    expect(globeAirFrame(city, relief).visibilityKm).toBe(9);
+    city.hazeVisibilityKm = 20;
+    expect(globeAirFrame(city, relief).visibilityKm).toBe(20);
+  });
+
+  // Why this test matters: asked with the clouds off, the relief gives the
+  // cloud shell no share, and the globe's clouds would be missing.
+  it("asks the relief for the cloud shell's share, with the clouds on", () => {
+    const asked: [boolean, number][] = [];
+    const frame = globeAirFrame(
+      { hazeVisibilityKm: 9 },
+      {
+        shareClouds(clouds, flat) {
+          asked.push([clouds, flat]);
+          return 0.25;
+        },
+      },
+    );
+    expect(frame.shareClouds(0.75)).toBe(0.25);
+    expect(asked).toEqual([[true, 0.75]]);
+  });
+});
 
 describe("takeGlobeHaze", () => {
   // Why this matters: the veil's colour is premultiplied by its strength, and

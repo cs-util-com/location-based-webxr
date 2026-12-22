@@ -60,7 +60,7 @@ import {
   skirtPositions,
   WORLD_HAND_OVER,
 } from "./world-hand-over.js";
-import { takeGlobeHaze } from "./world-haze.js";
+import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
 export interface WorldParts {
@@ -99,6 +99,11 @@ export interface WorldGlobe {
   frame(distanceM: number, shown: boolean): void;
   /** Whether the terrain around the place is there to be shown. */
   ready(): boolean;
+  /**
+   * Draws the atmosphere's tables again at the next frames: frames that
+   * only compiled (`world-compile-ahead.ts`) left them empty.
+   */
+  redrawTables(): void;
   /** How far the controls may zoom out (camera to place, metres). */
   farthestM(): number;
   readonly credits: readonly WorldCredit[];
@@ -571,10 +576,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         },
       });
       camera.updateMatrixWorld();
-      mountedAir.step({
-        shareClouds: (flat) => relief.shareClouds(true, flat),
-        visibilityKm: atmosphere.hazeVisibilityKm,
-      });
+      mountedAir.step(globeAirFrame(atmosphere, relief));
     };
 
     /** The demo's scene without its own sky and air. */
@@ -649,8 +651,15 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         const { lat, lng } = anchor();
         return (
           terrain.plugin.sampleCartographicElevation(lat * DEG, lng * DEG) !==
-            null && relief.reliefSettled()
+            null &&
+          relief.reliefSettled() &&
+          // The ground sky's tables, drawn again after the compile-only
+          // frames, over a few frames (its rebuild is staged).
+          mountedAir.state().groundSky["rebuildPending"] !== true
         );
+      },
+      redrawTables() {
+        mountedAir.redrawTables();
       },
       farthestM() {
         const { clientWidth, clientHeight } = container;

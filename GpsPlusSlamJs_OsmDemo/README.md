@@ -246,7 +246,9 @@ Read-only link keys, read once at boot and never written back:
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every
-  distance. Without the key nothing of it is loaded. If the globe does not
+  distance. The globe loads on the first zoom-out and builds its shaders
+  before it is shown, so the switch does not stall on them; the old view's
+  last picture fades out over the new one in a quarter second, both ways. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
   `failed` as the last stage of its `world` section, or no such section.
   City and globe share one ground colour: the city's green near the ground,

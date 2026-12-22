@@ -56,6 +56,10 @@
       needs the same haze; null only while no
       ground sky is mounted. At weight 0 the sky is not drawn and its
       values are still returned: ask `state().weight` for that.
+    - `redrawTables()`: asks the space pass and the ground sky (and no
+      other sky on the canvas) to draw their one-shot tables again, as
+      after a context restore, for a caller whose compile-only frames took
+      their draw.
     - `dispose()`: frees the clouds and the three drawers (one that throws leaves the
       others to run); idempotent; every part then does nothing.
 - Invariants & assumptions:
@@ -112,7 +116,8 @@
   the eased sun; the space pass's shares at full and no weight, no scene
   depth; the look by pointer; the haze's tiles and sync, the globe's own tiles
   hazed alone, the ground under the camera each frame; dispose once and
-  nothing after; nothing before the first step; the clouds stepped,
+  nothing after; nothing before the first step; the redraw request reaching
+  both of its skies; the clouds stepped,
   drawn and patched in the lab's order, their switch and state; the
   flat share of 1 without clouds; the frame's visibility given to the ground
   sky before its step, and the haze source, null without a ground sky). The drawing itself is

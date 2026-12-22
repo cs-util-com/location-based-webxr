@@ -6,14 +6,17 @@ The editor's approach flight on opening a tour in the globe view: the
 globe package's own meteor (the pin flight of the globe lab), from high
 above down to close to the tour, on the editor's camera. It is the
 `ApproachDriver` that `globe-approach-run.ts` drives. One set of rules
-with the lab: the trajectory, its pacing on loaded data, its safety cap
-and its landing all come from `gps-plus-slam-globe/view`
+with the lab: the trajectory, its pace and its landing all come from
+`gps-plus-slam-globe/view`
 (`createGlobeApproach`, `createGlobeLandingFlight`, `createApproachDrive`,
-`PIN_FLIGHT`, `METEOR_PACE`, `pinEnd`); this file only wires them to the
-editor.
+`PIN_FLIGHT`, `METEOR_PACE`, `pinEnd`); this file wires them to the
+editor and sets the clock they run on, so the whole flight lands within
+`APPROACH_MS`.
 
 ## Public API
 
+- `APPROACH_MS` - 15,000: the longest the approach may last (page ms), from
+  its second frame to its landing.
 - `MeteorKnobs` - `meteorDeg` (entry angle below the tour's horizon, deg),
   `meteorLandDeg` (landing angle, held over the final stretch, deg),
   `landAglM` (landing height over the tour's ground, m), `startKm` (start
@@ -35,24 +38,19 @@ editor.
     ellipsoid; non-finite or negative reads as 0, as the flight needs: a
     tour below the ellipsoid, at the Dead Sea, lands over the ellipsoid);
   - `knobs` - `MeteorKnobs`;
-  - `progress()` - the tour's loading, 0 to 1 (clamped; NaN reads 0);
   - `reliefGroundM(place)` - the relief's finest ground there, or null;
   - `reducedMotion` - a cut to the end view, no flight;
   - `aspect` - the view's aspect as the page expects it at the first frame
     (the start is placed before the canvas is laid out);
   - `resetSpeed` (optional) - restarts the speed streaks where the flight
     places the camera (a teleport, not a speed);
-  - `durationMs` (optional, the page's checks) - the flight runs on a
-    clock scaled so it lasts that long at a full pace;
+  - `durationMs` (optional, the page's checks) - the whole
+    flight's length instead of `APPROACH_MS`;
   - `now` (optional) - the page clock, default `performance.now`.
 - The returned driver: `durationMs` (0 under reduced motion, else the
-  asked length or the path's own), `start`, `drive` (true only while the
+  asked length or `APPROACH_MS`), `start`, `drive` (true only while the
   flight approaches or descends), `retarget`, `takeOver`, `bar` (see
   `globe-approach-run.ts.md`).
-- `TourArrival` and `tourArrivalProgress(arrival)` - the tour's loading
-  as the flight's progress: 0 until the ground at the tour is known and
-  the relief has settled, then the share of stations admitted (1 for a
-  tour without stations), clamped to 0..1.
 - `isFlyingPhase(phase)` - true for `approaching` and `descending` only.
 
 ## Invariants & assumptions
@@ -63,15 +61,21 @@ editor.
   `meteorLandDeg`, which it holds over the final stretch, and lands
   `landAglM` over the ground (so about `landAglM / sin(meteorLandDeg)` from
   the tour). No settle and no tilt of the editor's own.
-- **Paced as in the globe.** The flight flies the lab's meteor pace
-  (`METEOR_PACE`: a 5 s lag in two stages, an S-curve with no jerk at its
-  start), its gate reads `progress`, and it lands without it after the
-  lab's safety cap (`PIN_FLIGHT.safetyCapMs`). In the editor "loaded" is
-  what loads at the tour whatever the camera does
-  (`tourArrivalProgress`): the relief's ground at the tour known, the
-  relief settled, then the share of stations admitted. The street map
-  near the tour cannot gate it: it loads only within a few kilometres of
-  the camera, so a gate holding high above would wait for it forever.
+- **It lands on time.** The flight lands within `APPROACH_MS` of its second
+  frame (the first compiles the shaders, and its stall is no part of the
+  flight) from every start height and waits for nothing that loads: relief,
+  street map and stations stream in, also after the landing. It uses
+  the time: it lands no earlier than a second before.
+- **Paced as in the globe, on its own clock.** The flight keeps its slow
+  first pace for 2 s of its clock (the frame over that moment is flown in
+  two steps, so a long frame there does not land it late), then flies the
+  lab's meteor pace (`METEOR_PACE`: a 5 s lag in two stages, an S-curve
+  with no jerk at its start). That takes up to 21.7 s, so the clock starts at about 2.3 times
+  the page's pace, high above where it does not show, and slows evenly to
+  0.6 at the landing, where the view turns down to the tour; an evenly fast
+  clock turned the view faster than the lab's 10 degrees a second. After
+  the landing's time (a pick made the flight longer) the clock eases to the
+  page's own pace.
 - **The frame is never set here.** Only `placeCameraEcef` is called; the
   view's frame follows through its own recentring: the frame is no
   longer moved per frame.
@@ -105,7 +109,6 @@ const driver = createMeteorApproach({
   knobs: { meteorDeg: 20, meteorLandDeg: 50, landAglM: 150, startKm: null },
   aspect: innerWidth / innerHeight,
   resetSpeed: () => dust.reset(),
-  progress: () => admitted / stations,
   reliefGroundM: () => null,
   reducedMotion: false,
 });
@@ -121,20 +124,22 @@ high-latitude goal and a goal across the date line, times three knob
 settings (the defaults; 20 to 60; 30 to 45 from 65,000 km): the landing
 within the chosen distance, the angles at the entry and the landing, a
 bounded turn rate, the speed from one frame to the next bounded over the
-whole flight (below 1.08), the first placement on the line, the pacing by
-loading and its cap, the arrival's parts, the flying phases, a tour below
-the ellipsoid, the checks' clock, the reduced-motion
-cut, the takeover, retargets kept continuous (one below the bend; the
-frame before a retarget is the plain flight, held to its 10 degrees a
-second), the bar, the start at the lab's zoom-out distance at four aspects
-(phone portrait and landscape, desktop, square: at least the fit and
-the intro's distance, the speed bound kept), the `startKm` override and
-the streaks' reset. `globe-approach-meteor.property.test.ts`: over
+whole flight (below 1.08), the first placement on the line, the landing
+within `APPROACH_MS` (six start heights at every place and aspect, the
+corners of the link's ranges, the relief's ground coming early, late or
+never, four frames a second, long frames at the start), the flying phases,
+a tour below the ellipsoid, the checks' clock, the reduced-motion cut, the
+takeover, retargets kept continuous (one below the bend; the frame before
+a retarget is the plain flight, held to its 10 degrees a second), a pick
+just before the landing, the bar, the start at the lab's zoom-out distance
+at four aspects (phone portrait and landscape, desktop, square: at least
+the fit and the intro's distance, the speed bound kept), the `startKm`
+override and the streaks' reset. `globe-approach-meteor.property.test.ts`: over
 aspects and fields of view, the derived start is never inside twice the
 fit nor nearer than the intro's distance, no nearer on a narrower view,
-an override is taken as it is, and a bad aspect reads as 16:9.
-`editor3d-globe.test.ts` wires the arrival with a stand-in that admits:
-the flight lands soon after the tour is in, well before the safety cap,
-and only by the cap without each part.
+an override is taken as it is, a bad aspect reads as 16:9, and the
+flight lands on time at any frame intervals up to a second.
+`editor3d-globe.test.ts` lands the view's flight on time with the relief,
+its settling or the stations still missing.
 `playwright-tests/editor3d-globe-approach.spec.js` covers it in the page,
 including the frame moved only by its recentring.

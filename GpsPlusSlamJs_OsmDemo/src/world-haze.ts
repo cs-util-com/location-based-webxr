@@ -13,6 +13,21 @@ import {
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
 /**
+ * What the globe's air takes from the city's at every frame: its visibility
+ * (the look's, or the hour's with live weather), so that both stand in one
+ * air, and the cloud shell's share from the globe's relief.
+ */
+export function globeAirFrame(
+  city: { readonly hazeVisibilityKm: number },
+  relief: { shareClouds(clouds: boolean, flat: number): number },
+) {
+  return {
+    shareClouds: (flat: number) => relief.shareClouds(true, flat),
+    visibilityKm: city.hazeVisibilityKm,
+  };
+}
+
+/**
  * Gives the demo's materials the globe's haze, whole: the globe's sky at the
  * camera's height, in that sky's visibility, and its `strength`, in place of
  * the demo's own air, sky colour, pale veil and rim. All of the air comes

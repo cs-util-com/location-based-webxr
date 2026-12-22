@@ -95,6 +95,9 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
         log.push("space");
         renders.push(frame);
       },
+      redrawTables() {
+        log.push("redraw space");
+      },
       dispose() {
         log.push("dispose space");
       },
@@ -104,6 +107,9 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
       atmosphere: {
         sharedUniforms: {},
         visibilityKm: 60,
+        redrawTables() {
+          log.push("redraw ground");
+        },
       } as unknown as GlobeGroundSky["atmosphere"],
       update(frame: SkyFrame) {
         updates.push(frame);
@@ -543,6 +549,20 @@ describe("mountGlobeViewAir", () => {
     air.afterSky();
     air.afterScene();
     expect(fakes.log).toEqual([]);
+  });
+
+  // Why this test matters: frames that only compiled (the demo's globe
+  // switch) left the air's one-shot tables empty. The redraw must reach
+  // both of the globe's own skies, and only them: a request on the shared
+  // canvas also rebuilt the city's sky, synchronously, in the switch frame.
+  it("asks its own two skies to redraw their tables", () => {
+    const fakes = fakeDrawers();
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    air.redrawTables();
+    expect(fakes.log).toEqual(["redraw space", "redraw ground"]);
   });
 
   // Why this test matters: the frame carries the height, so the fade of the
