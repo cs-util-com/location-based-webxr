@@ -103,6 +103,10 @@ export interface ViewPlacement {
   /** Its height is its own; false for a station, whose height is the
    *  ground's. */
   readonly lifts: boolean;
+  /** With a viewpoint, what shows stands where the viewpoint says and not
+   *  at the pose: moving the pose shows nothing. Absent: the drawing
+   *  follows its pose. */
+  readonly linedUp?: true;
   /** What its dots change; absent: no dots. */
   readonly extent?: ExtentSpec;
   /** It bends (a ground arrow): a knob behind its start sets its
@@ -151,7 +155,7 @@ const WIDE: ViewPlacement = {
  * viewpoint's lens and depth. So turning the pose shows nothing and it has
  * no width dots; its viewpoint is typed in the inspector.
  */
-const PICTURE_FROM_VIEWPOINT: ViewPlacement = FACING;
+const PICTURE_FROM_VIEWPOINT: ViewPlacement = { ...FACING, linedUp: true };
 /** A video's dots: a picture's, and a slider for the widths a wall, a
  *  table or a doorway takes. */
 const VIDEO_WIDE: ViewPlacement = {

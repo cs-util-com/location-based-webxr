@@ -13,6 +13,11 @@ folder and a station), what the 3D editor's handles do with it:
   plate): no turn knob, and turning keys do nothing.
 - `lifts` - its height is its own. False for a station, whose height is
   the ground's.
+- `linedUp` - with a viewpoint, what shows stands where the viewpoint says,
+  not at the pose (the viewpoint pictures); without one the view draws at
+  its pose. So such an item gets no Move in AR (`object-list.ts`
+  `movesWithPose`). A stand-here video is none: its projection hangs at its
+  pose.
 - `extent` - what its dots change (absent: no dots). Three meanings,
   never mixed: `size` (a real size of the drawing, which scales with it:
   a model's `sizeM`, a picture's `widthM`), `reach` (a distance that is
@@ -36,7 +41,7 @@ a porthole, a window or a stand-here projection free, a card in a story).
   note under a size field).
   `min` and `max` are inclusive; metres for `size` and `reach`, a ratio for
   `factor`.
-- `ViewPlacement` - `{ posed, turns, lifts, extent?, bends? }`; `bends`: a
+- `ViewPlacement` - `{ posed, turns, lifts, linedUp?, extent?, bends? }`; `bends`: a
   knob behind the start sets the block's `bendDeg` (a ground arrow).
 - `writesBlockNumber(spec)` - whether the dots write a number on the block
   itself (`size` or `scale`): the one test the session's `setExtent` and the

@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
+import { TOUR_PICTURE_VIEWPOINT_VIEWS } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import type {
   TourObject,
   TourPicture,
@@ -257,6 +258,39 @@ describe("objectListModel in AR", () => {
         ]);
       }
     }
+  });
+
+  // Why: a picture seen from its viewpoint is drawn where the viewpoint
+  // says. A Move of it would write a new pose, say "Moved", and change
+  // nothing the creator or a visitor sees. Without a viewpoint the same view
+  // draws as a plane at its pose, and a stand-here video hangs at its pose
+  // whatever its viewpoint: both can be moved.
+  it("offers no Move for a picture lined up from its viewpoint", () => {
+    const viewpoint = {
+      position: [0, 1.6, 8],
+      rotation: [0, 0, 0, 1],
+      hfovDeg: 56,
+      distanceM: 6,
+    };
+    const offered = (fields: object, inAr = true) =>
+      objectListModel(
+        state({
+          inAr,
+          selectedId: "x",
+          entries: [entry({ ...photo("x"), ...fields })],
+        }),
+      );
+    for (const view of TOUR_PICTURE_VIEWPOINT_VIEWS) {
+      const aligned = offered({ view, viewpoint });
+      expect([view, aligned.rows[0]?.canMove]).toEqual([view, false]);
+      // It is still found by its distance, and still edited and deleted.
+      expect(aligned.rows[0]?.enabled).toBe(true);
+      expect(offered({ view, viewpoint }, false).hint).toBe("");
+      expect([view, offered({ view }).rows[0]?.canMove]).toEqual([view, true]);
+    }
+    expect(offered({ view: "plane", viewpoint }).rows[0]?.canMove).toBe(true);
+    const video = { kind: "video", view: "standHere", viewpoint };
+    expect(offered(video).rows[0]?.canMove).toBe(true);
   });
 
   it("says on the page how an item is moved, whatever its kind", () => {

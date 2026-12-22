@@ -85,8 +85,8 @@ interface ObjectRowModel {
   readonly busy: string | null;
   /** Edit text: pins only (a photo's caption is shown nowhere). */
   readonly canEditText: boolean;
-  /** Move to the ring: every item the world shows, and only in AR (the
-   *  page has no ring). */
+  /** Move to the ring: every item whose drawing follows its pose
+   *  ({@link movesWithPose}), and only in AR (the page has no ring). */
   readonly canMove: boolean;
   /** Close: let the selection go, back to placing - the selected row in AR
    *  only (H1's object bar, polish round M3). */
@@ -126,15 +126,23 @@ function standing(entry: ObjectListEntry): string {
     : "new, not yet in the zip";
 }
 
-/** The world shows it, so it can be moved there: the placement rows say. */
-export function standsInWorld(object: TourObject): boolean {
+/** The world shows it: the placement rows say. */
+function standsInWorld(object: TourObject): boolean {
   return blockPlacement(object.kind, object.view)?.posed === true;
 }
 
+/** Whether a new pose shows: the world shows the item, and not where its
+ *  viewpoint says (a row that is `linedUp`, on an item with one). */
+export function movesWithPose(object: TourObject): boolean {
+  if (!standsInWorld(object)) return false;
+  const linedUp = blockPlacement(object.kind, object.view)?.linedUp === true;
+  return !(linedUp && "viewpoint" in object && object.viewpoint !== undefined);
+}
+
 /** Every object's row: no kind or view is left out, so every item of the
- *  tour can be found, edited and deleted here. Where it stands (the
- *  distance, the Move) is offered only for a view the world shows: a
- *  card stands nowhere. */
+ *  tour can be found, edited and deleted here. Its distance is said only
+ *  for a view the world shows (a card stands nowhere), and its Move is
+ *  offered only where a new pose shows. */
 function rowOf(entry: ObjectListEntry, state: ObjectListState): ObjectRowModel {
   const { object } = entry;
   const posed = standsInWorld(object);
@@ -156,7 +164,7 @@ function rowOf(entry: ObjectListEntry, state: ObjectListState): ObjectRowModel {
     selected: object.id === state.selectedId,
     busy,
     canEditText: object.kind === "shortText",
-    canMove: posed && state.inAr,
+    canMove: state.inAr && movesWithPose(object),
     canDeselect: state.inAr && object.id === state.selectedId,
     enabled: busy === null && !state.locked,
   };
@@ -167,7 +175,7 @@ export function objectListModel(state: ObjectListState): ObjectListModel {
   const rows = state.entries.map((entry) => rowOf(entry, state));
   const count = rows.length;
   const heading = `Objects in this tour (${String(count)})`;
-  const movable = state.entries.some((entry) => standsInWorld(entry.object));
+  const movable = state.entries.some((entry) => movesWithPose(entry.object));
   if (!state.inAr) {
     return {
       hidden: count === 0 && state.note === "",

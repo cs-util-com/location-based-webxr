@@ -39,7 +39,7 @@ import { kindNoun } from "./kinds/edit-kinds.js";
 import { moveNote, moveQuestion, type MoveQuestion } from "./move-question.js";
 import {
   objectListModel,
-  standsInWorld,
+  movesWithPose,
   type ObjectListView,
 } from "./object-list.js";
 import {
@@ -423,11 +423,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   /** The item a Move applies to, or null after saying why it cannot (a
-   *  card stands nowhere, so the list offers it no Move). */
+   *  new pose of a card shows nothing, so the list offers it no Move). */
   function movable(id: string): AuthoringObject | null {
     if (refusedDuringFinish()) return null;
     const found = find(id);
-    if (found === undefined || !standsInWorld(found.object)) return null;
+    if (found === undefined || !movesWithPose(found.object)) return null;
     if (deps.sessionLive() && deps.placementAllowed()) return found;
     say(
       "Moving needs the AR setup running with the code measured and GPS aligned.",

@@ -3670,6 +3670,36 @@ describe(
         expect(a.dom.objectList.lastModel?.note).toBe(said);
       });
 
+      // Why: the list offers no Move for it, but the action itself must not
+      // write a pose that nothing on the screen follows either.
+      it("writes nothing for a picture lined up from its viewpoint", async () => {
+        const a = await withHostedTour(
+          [
+            {
+              ...hostedPhoto("item"),
+              view: "window",
+              viewpoint: {
+                position: [0, 1.6, 8],
+                rotation: [0, 0, 0, 1],
+                hfovDeg: 56,
+                distanceM: 6,
+              },
+            } as unknown as TourObject,
+          ],
+          memoryDraftStore(),
+        );
+        pictureReads(a, JPEG);
+        await a.mint();
+        const before = itemOf(a);
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        a.dom.objectList.listHandlers!.move("item");
+        await flush();
+        expect(itemOf(a)).toEqual(before);
+      });
+
       it("says a moved photo is not backed up when its picture could not be read", async () => {
         const a = await withHostedTour(
           [hostedPhoto("item")],

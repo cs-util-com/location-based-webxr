@@ -94,8 +94,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   third, silent answer. The question's own buttons answer it, and a tap
   that selects something else (or nothing) withdraws it. The visit's settle goes through
   `creator-document.ts` and never asks.
-- **Every item the world shows can be moved** (`standsInWorld`,
-  `object-list.ts`), whatever its kind, and every sentence names it: a
+- **Every item whose drawing follows its pose can be moved**
+  (`movesWithPose`, `object-list.ts`), whatever its kind, and every sentence names it: a
   short text by its quoted text, any other by what it is ("the photo").
 - **A moved photo is backed up with its picture.** A Move makes a hosted
   photo a record of the draft, and the draft's reader drops a captured
