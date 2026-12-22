@@ -233,10 +233,15 @@ surfaceShadow }`, or null where the ground sky cannot draw).
 - `centre()` is the place UNDER the camera, not a look-at target (eye mode
   has none), and `groundAt(place)` the ground there, in the tour file's
   ellipsoidal heights: the drawn ground plus the geoid's N (the
-  editing's). With no ground loaded under the camera, `centre()` is the
-  camera's height less `eyeM` (plus N) at or under the relief's ceiling,
-  and null above it: the tree's "+" then says to come closer instead of
-  adding a station kilometres in the air.
+  editing's). With no ground loaded under the camera, `centre()` is, at or
+  under the relief's ceiling, the drawn height of the opened tour's
+  nearest station or code within `STAND_IN_REACH_M` of the tour as opened
+  (not the tour's mean height: from a valley up to a summit that is
+  neither's), so a station added right after the approach on a slow line
+  does not hang at the camera's height. It is never over the camera's
+  height less `eyeM`, and is that height farther out (all plus N). It is
+  null above the ceiling: the tree's "+" then says to come closer instead
+  of adding a station kilometres in the air.
 - Editing is `editor3d-editing.ts`'s (`createSceneEditing`): `turn`,
   `cancelGesture`, `handleScreen`, `underAt`, `gizmoSizes`, `modelParts`,
   `showSoundIcons`, `modelScreenOf` and `characterCheck` are the editing's. Its camera leases the globe's
@@ -284,9 +289,9 @@ frame is set once, at the tour, and after that only the view's own
 recentring moves it (`stats().globe.frameChanges` counts every move, for
 the page's check): the old approach set it from the camera's pose every
 frame; the frame is no longer moved per frame. The meteor's knobs come from the link
-(`globe-switch.ts`); its pacing reads what loads at the tour
-(`tourArrivalProgress`: the relief's ground there known, the relief
-settled, then the admitted share of the stations), and the relief's finest ground revises its landing. The run's
+(`globe-switch.ts`). It lands within 15 s of its second frame
+(`APPROACH_MS`) and waits for nothing that loads; the relief's finest ground
+revises its landing when it comes. The run's
 accent line (a progress bar named "Loading tour") hangs in the view's box
 over the page's permanent `#load-line`; its load ends
 (`deps.approach.ended` is called, with `"landed"` or `"taken"`) a beat
@@ -336,9 +341,10 @@ The view disposes the run once the arrival is over.
   the tour has nothing positioned (no station, no code); a tour with stations keeps
   framing them. A scan far from the tour frame's centre keeps its place
   on screen (`globe-debug-layer.ts.md`, "Precision").
-- The flight's clock starts at its first drawn frame (the run's first
-  `drive` in the frame's camera step), not at mount: the box's fit and the first tiles
-  can take a while, and a flight timed from mount would skip its start.
+- The flight's clock starts at its second drawn frame (the run's second
+  `drive` in the frame's camera step), not at mount: the box's fit, the
+  first tiles and the first frame's shaders can take a while, and a flight
+  timed from mount would skip its start.
 - Takeover: a pointerdown or a wheel on the canvas (capture phase), the
   controls' `onTake`, the arrows, the zoom steps and the toolbar's camera
   verbs stop the flight where it is.
@@ -450,13 +456,15 @@ see-through), null without buildings.
   distance measured to the tour's centre where no ground answers at tour
   heights 0, 515 and 2,500 m, the zoom (button and double click) walking
   forward from eye height 3 to 10 degrees down, the approach's clock
-  starting at its first frame, no load counts (the map's coverage, the
+  starting at its second frame, no load counts (the map's coverage, the
   relief's) read during the approach, a walk that comes after the approach drawn
   from its arrival and re-read when it changes, the double click's zoom from 300 m, 8 km
   and 40 km (the ground beyond 5 km; loaded, and not), a button's step
   50 km from the tour (to the ground ahead), no step under eye height
   (from 1.8 to 40 m up, steep and shallow), `centre` with no ground
-  loaded either side of the relief's ceiling, and the order of
+  loaded near the tour and far from it, in a tour from a valley up to a
+  summit, under the nearest station's height and either side of the
+  relief's ceiling, and the order of
   `dispose` (the air freed before the view).
 - `globe-editor-look.test.ts` (the pure rules), `editor3d-stations.test.ts`
   ("hides single stations and codes, and nothing hidden is picked"),

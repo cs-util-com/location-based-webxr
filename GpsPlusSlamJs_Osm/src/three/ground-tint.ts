@@ -11,6 +11,7 @@ import * as THREE from "three";
 
 import { MAX_CITY_LOOKS } from "../mesh/colour-scheme.js";
 import { GROUND_CLASS_NAMES, type GroundTint } from "../mesh/ground-tint.js";
+import { insertAfterAnchor } from "./shader-anchor.js";
 
 /** O2's fade to the plain ground at the window's edge, metres. */
 export const GROUND_TINT_FADE_M = 40;
@@ -388,20 +389,25 @@ export function applyGroundTint(
       groundFade: uniforms.groundFade,
       groundOn: uniforms.groundOn,
     });
-    shader.vertexShader = shader.vertexShader
-      .replace(
+    const inVertex = "ground tint: the vertex shader";
+    const inFragment = "ground tint: the fragment shader";
+    shader.vertexShader = insertAfterAnchor(
+      insertAfterAnchor(
+        shader.vertexShader,
         "#include <common>",
-        "#include <common>\nvarying vec2 vGroundXZ;",
-      )
-      .replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nvGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
+        "\nvarying vec2 vGroundXZ;",
+        inVertex,
+      ),
+      "#include <begin_vertex>",
+      "\nvGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
+      inVertex,
+    );
+    shader.fragmentShader = insertAfterAnchor(
+      insertAfterAnchor(
+        shader.fragmentShader,
         "#include <common>",
         [
-          "#include <common>",
+          "",
           "#define GROUND_TINT",
           "varying vec2 vGroundXZ;",
           ...(looks === 0
@@ -413,25 +419,26 @@ export function applyGroundTint(
           "uniform float groundFade;",
           "uniform float groundOn;",
         ].join("\n"),
-      )
-      .replace(
-        "#include <map_fragment>",
-        [
-          "#include <map_fragment>",
-          "vec2 groundEnu = vec2(vGroundXZ.x, -vGroundXZ.y);",
-          "vec2 groundUv = (groundEnu - groundOrigin) / groundSize;",
-          ...(looks === 0
-            ? [
-                "vec4 groundSample = texture2D(groundTint, groundUv);",
-                "vec3 groundPaint = groundSample.rgb;",
-                "float groundLand = groundSample.a;",
-              ]
-            : LOOKS_PAINT),
-          "vec2 groundEdge = min(groundEnu - groundOrigin, groundOrigin + groundSize - groundEnu);",
-          "float groundInside = smoothstep(0.0, groundFade, min(groundEdge.x, groundEdge.y)) * groundOn;",
-          "diffuseColor.rgb *= mix(groundNeutral, groundPaint, groundInside);",
-        ].join("\n"),
-      );
+        inFragment,
+      ),
+      "#include <map_fragment>",
+      [
+        "",
+        "vec2 groundEnu = vec2(vGroundXZ.x, -vGroundXZ.y);",
+        "vec2 groundUv = (groundEnu - groundOrigin) / groundSize;",
+        ...(looks === 0
+          ? [
+              "vec4 groundSample = texture2D(groundTint, groundUv);",
+              "vec3 groundPaint = groundSample.rgb;",
+              "float groundLand = groundSample.a;",
+            ]
+          : LOOKS_PAINT),
+        "vec2 groundEdge = min(groundEnu - groundOrigin, groundOrigin + groundSize - groundEnu);",
+        "float groundInside = smoothstep(0.0, groundFade, min(groundEdge.x, groundEdge.y)) * groundOn;",
+        "diffuseColor.rgb *= mix(groundNeutral, groundPaint, groundInside);",
+      ].join("\n"),
+      inFragment,
+    );
   };
   // eslint-disable-next-line @typescript-eslint/unbound-method -- as `previous` above.
   const previousKey = material.customProgramCacheKey;

@@ -16,7 +16,7 @@
  * the geometry itself is `cell-mesh.test.ts`'s subject and did not move.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createCellMeshCycle,
@@ -34,6 +34,16 @@ function request(overrides: Partial<CellMeshRequest> = {}): CellMeshRequest {
     ...overrides,
   };
 }
+
+/** No build of these tests fails; one that does must not pass in silence. */
+const unexpected = vi.fn();
+afterEach(() => {
+  const [failure] = unexpected.mock.calls;
+  unexpected.mockClear();
+  if (failure !== undefined) {
+    throw new Error("a build failed", { cause: failure[0] });
+  }
+});
 
 /** A worker whose replies can be released in whatever order a test wants. */
 function deferredWorker() {
@@ -59,7 +69,7 @@ describe("createCellMeshCycle", () => {
   it("applies a finished build", async () => {
     const worker = deferredWorker();
     const apply = vi.fn();
-    const cycle = createCellMeshCycle({ worker, apply });
+    const cycle = createCellMeshCycle({ worker, onFailed: unexpected, apply });
 
     const done = cycle(request());
     worker.pending[0]?.resolve(EMPTY_CELL_MESH);
@@ -74,7 +84,7 @@ describe("createCellMeshCycle", () => {
     // and `terrain-cycle.ts` already made for the same reason.
     const worker = deferredWorker();
     const apply = vi.fn();
-    const cycle = createCellMeshCycle({ worker, apply });
+    const cycle = createCellMeshCycle({ worker, onFailed: unexpected, apply });
 
     void cycle(request({ threshold: 1 }));
     void cycle(request({ threshold: 2 }));
@@ -107,7 +117,7 @@ describe("createCellMeshCycle", () => {
     // and therefore invisible.
     const worker = deferredWorker();
     const apply = vi.fn();
-    const cycle = createCellMeshCycle({ worker, apply });
+    const cycle = createCellMeshCycle({ worker, onFailed: unexpected, apply });
 
     void cycle(request({ threshold: 1 }));
     const first = worker.pending[0];
@@ -123,8 +133,30 @@ describe("createCellMeshCycle", () => {
 
   it("passes the abort signal through, so the worker can stop early", () => {
     const worker = deferredWorker();
-    const cycle = createCellMeshCycle({ worker, apply: () => {} });
+    const cycle = createCellMeshCycle({
+      worker,
+      onFailed: unexpected,
+      apply: () => {},
+    });
     void cycle(request());
     expect(worker.pending[0]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("reports a failed build and paints nothing", async () => {
+    // Why this test matters: the old grid stays on screen, so without a word
+    // the user reads it as the answer to the box just ticked.
+    const error = new Error("the build broke");
+    const apply = vi.fn();
+    const onFailed = vi.fn();
+    const cycle = createCellMeshCycle({
+      worker: { call: () => Promise.reject(error) },
+      apply,
+      onFailed,
+    });
+
+    await cycle(request());
+
+    expect(onFailed.mock.calls).toEqual([[error]]);
+    expect(apply).not.toHaveBeenCalled();
   });
 });

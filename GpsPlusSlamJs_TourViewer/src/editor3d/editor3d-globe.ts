@@ -109,7 +109,11 @@ import {
   STATION_PREFIX as STATION,
   selectedStationOf,
 } from "../editor/editor-model.js";
-import { tourCentre, tourReach } from "../editor/tour-origin.js";
+import {
+  nearestTourPoint,
+  tourCentre,
+  tourReach,
+} from "../editor/tour-origin.js";
 import type { GlobeSwitch } from "../editor/globe-switch.js";
 import type { DebugLayerState } from "../editor/debug-layer-slice.js";
 import type {
@@ -157,7 +161,6 @@ import {
 import {
   createMeteorApproach,
   meteorStartAltitudeM,
-  tourArrivalProgress,
 } from "./globe-approach-meteor.js";
 import {
   ARRIVAL,
@@ -375,7 +378,23 @@ export async function openGlobeEditor(
       ),
       STAND_IN_REACH_M,
     );
-  let nearTour = reachOf(manifest);
+  /** The same for the tour as it was opened: only there do its points'
+   *  heights (`openedHeightM`) say how high the ground is. */
+  const nearOpenedTour = reachOf(manifest);
+  const openedCodes = codeGeosOf(levels);
+  /** The drawn height (m over the ellipsoid) of the opened tour's station
+   *  or code nearest to a place near that tour; null elsewhere. Not the
+   *  tour's mean: from a valley up to a summit that is neither's. */
+  const openedHeightM = (place: { lat: number; lon: number }) => {
+    if (!nearOpenedTour(place)) return null;
+    const point = nearestTourPoint(
+      place,
+      manifest?.stations ?? [],
+      openedCodes,
+    );
+    return point === null ? null : point.alt - undulationAt(point);
+  };
+  let nearTour = nearOpenedTour;
 
   // Everything made from here on is undone, last first, by `dispose` - and
   // by a failure before the view is handed out.
@@ -473,8 +492,8 @@ export async function openGlobeEditor(
           );
           // The approach places the camera while it flies (the camera
           // only: the frame follows below); the controls take it from where
-          // it is once it lands or is taken. Its clock starts at the first
-          // drawn frame (this one, the first time).
+          // it is once it lands or is taken. Its clock starts at the second
+          // drawn frame (the first compiles the shaders).
           flightDrives = approach?.drive(performance.now()) === true;
           if (flightDrives) {
             controls.followIntro();
@@ -1535,16 +1554,6 @@ export async function openGlobeEditor(
         tour: { lat: centre.lat, lng: centre.lng },
         groundM: centreHeightM,
         knobs,
-        // Paced by what loads at the tour: the relief's ground there and
-        // nothing of it loading, then its stations' first uploads.
-        progress: () =>
-          tourArrivalProgress({
-            stations: tourNow?.stations.length ?? 0,
-            admitted: admitted.size,
-            groundKnown:
-              ground.groundAt(centre.lat * DEG, centre.lng * DEG) !== null,
-            reliefSettled: reliefMount.reliefSettled(),
-          }),
         reliefGroundM: (p) => ground.groundAt(p.lat * DEG, p.lng * DEG),
         reducedMotion,
         aspect: expectedAspect,
@@ -1800,9 +1809,11 @@ export async function openGlobeEditor(
         marks.showWalk(!hiddenLayers.includes("walk"));
       },
       // The tour file's heights (ellipsoidal): the drawn ground plus N.
-      // With no ground loaded under the camera: eye height under it near
-      // the ground; none above the relief's ceiling (a station kilometres
-      // in the air is no place).
+      // With no ground loaded under the camera: near the opened tour the
+      // height of its nearest station or code (the approach may land before
+      // the ground is in), never over eye height under the camera, which it
+      // is farther out; none above the relief's ceiling (a station
+      // kilometres in the air is no place).
       centre() {
         const pose = poseNow();
         if (ground.groundAt(pose.lat * DEG, pose.lng * DEG) !== null)
@@ -1810,10 +1821,11 @@ export async function openGlobeEditor(
         const altitudeM = pose.altitudeKm * 1000;
         if (altitudeM > GLOBE_EDITOR_LOOK.reliefCeilingM) return null;
         const place = { lat: pose.lat, lon: pose.lng };
-        return {
-          ...place,
-          alt: altitudeM - GLOBE_EDITOR_LOOK.eyeM + undulationAt(place),
-        };
+        const groundM = Math.min(
+          openedHeightM(place) ?? Infinity,
+          altitudeM - GLOBE_EDITOR_LOOK.eyeM,
+        );
+        return { ...place, alt: groundM + undulationAt(place) };
       },
       groundAt: (place) => editing.groundAt(place),
       origin: () => ({ lat: centre.lat, lng: centre.lng }),

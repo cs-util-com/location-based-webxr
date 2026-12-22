@@ -25,10 +25,17 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   - the list's `deselect()` handler - the row's Close: clears the selection, same
     note rule as a tap (polish round M3; the Previous / Next chooser is
     gone).
-  - `selected()` - the selected id or null; `deps.selectionChanged` is
-    told after a tap or Close changed the selection, so the place buttons
-    follow object mode. A delete and `reset` do not tell it (`reset` runs
-    inside a visit's teardown, M3 review #14); the next render catches up.
+  - `selected()` - the selected id or null, read from the page's store
+    (`creator-selection-slice.ts`, `selectCreatorSelected`): `select`,
+    Close, a delete and `reset` dispatch `creatorSelection/selected`, and
+    no closure keeps a copy, so the previews, the ring and the place
+    buttons (`creator-setup.ts`) read the same value from the store.
+    `deps.selectionChanged` is told after a tap or Close changed the
+    selection, so the place buttons follow object mode. A delete and
+    `reset` do not tell it (`reset` runs inside a visit's teardown); the
+    next render catches up. A render drops a selection whose object the
+    document no longer holds, so an undo bringing the object back selects
+    nothing.
   - `objects()` - the document's objects now.
   - `reset()` - a visit ended or a tour closed: selection and note go.
   - `announce(text)` - show `text` as the list's outcome, held as an
@@ -89,6 +96,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   a pin moved in a later visit lands where the code says. The entry keeps
   the new odometry pose and this visit, so the preview is rigid in AR and
   the visit's own settle recomputes it with the rest at the end.
+- **A move keeps the object's facing against north.** The settle turns a
+  view whose placement row turns, so the moved pose's odometry rotation is
+  the object's current geo facing brought back through the alignment the
+  move settles through (`facingThroughSettle`, `visit-settle.ts`). The
+  identity in odometry would leave a moved pin facing the session's yaw.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
   `tourAuthoring/objectMoved` (before, after, the reticle in odometry, the
   basis, the visit and used alignments, the sighting, a refused correction,
@@ -173,7 +185,8 @@ editing.render(); // from the panel's render
   setup" - hosted objects rendered and listed, an edit in place with its
   log, the in-progress and final states with a held and a refused draft
   write, a hosted delete as a tombstone, a local delete, a move through the
-  code correction in a later visit, and the tap-select; Undo of a hosted
+  code correction in a later visit, a moved pin keeping its facing under
+  a turned alignment and through the settle, and the tap-select; Undo of a hosted
   delete (list, scene, draft, log), of an edited hosted pin with its edit
   and of a local pin with its record, its expiry at `OUTCOME_HOLD_MS`,
   Delete's "Deleting…" and Move's "Moving…" with their refused (and

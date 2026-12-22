@@ -7,7 +7,8 @@
  * the number it shows is where the 3D view draws the station, and a
  * place typed there in metres is found back by `placeAtEastNorth`.
  * `tourReach` says whether a place is near the tour: within a margin of
- * the box its stations and codes span.
+ * the box its stations and codes span; `nearestTourPoint` which of them
+ * stands nearest to a place.
  *
  * @see tour-origin.ts.md
  */
@@ -142,6 +143,31 @@ export function placeAtEastNorth(
     };
   }
   return isPlace(place.lat, place.lon) ? place : null;
+}
+
+/**
+ * The tour's station or code that stands nearest to a place (degrees), in
+ * metres over the ground, whatever the heights. A point without a place or
+ * a height is left out; null with none left, or for a place that is none.
+ */
+export function nearestTourPoint(
+  place: { readonly lat: number; readonly lon: number },
+  stations: readonly { readonly geo: GeoPoint }[],
+  codes: readonly GeoPoint[],
+): GeoPoint | null {
+  const origin = { lat: place.lat, lng: place.lon };
+  let nearest: GeoPoint | null = null;
+  let nearestM = Infinity;
+  for (const p of [...stations.map((s) => s.geo), ...codes]) {
+    const en = Number.isFinite(p.alt) ? eastNorthOf(p, origin) : null;
+    if (en === null) continue;
+    const distanceM = Math.hypot(en.eastM, en.northM);
+    if (distanceM < nearestM) {
+      nearest = p;
+      nearestM = distanceM;
+    }
+  }
+  return nearest;
 }
 
 /**

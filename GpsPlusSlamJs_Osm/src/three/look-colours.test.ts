@@ -10,13 +10,17 @@ import {
   setTrimWeights,
 } from "./look-colours.js";
 
-/** The shader chunks the patch hooks, as three's standard material has them. */
+/**
+ * The standard shader of the installed three.js, as the renderer hands it to
+ * the hook. A made-up shader would keep the anchors that three.js renames.
+ */
 function shader(): THREE.WebGLProgramParametersWithUniforms {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
   return {
     uniforms: {},
-    vertexShader: "#include <common>\n#include <begin_vertex>",
-    fragmentShader: "#include <common>\n#include <color_fragment>",
-  } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    vertexShader,
+    fragmentShader,
+  } as THREE.WebGLProgramParametersWithUniforms;
 }
 
 /** A one-triangle chunk carrying `looks` look colour buffers. */
@@ -136,6 +140,30 @@ describe("applyLookColours", () => {
     expect((s.uniforms["lookDecode"] as { value: unknown }).value).toBe(
       lookDecodeTexture(),
     );
+  });
+
+  // WHY: a three.js update that renames a chunk would draw the whole city
+  // white (its `color` attribute is gone) and nothing would say so.
+  it.each([
+    ["vertexShader", "#include <common>"],
+    ["vertexShader", "#include <begin_vertex>"],
+    ["fragmentShader", "#include <common>"],
+    ["fragmentShader", "#include <color_fragment>"],
+  ] as const)("fails loudly when the %s has no %s", (stage, anchor) => {
+    const material = new THREE.MeshStandardMaterial();
+    applyLookColours(
+      new THREE.BufferGeometry(),
+      material,
+      [new Uint8Array(3)],
+      "linear",
+      createLookMix(),
+    );
+    const s = shader();
+    expect(s[stage]).toContain(anchor);
+    s[stage] = s[stage].replaceAll(anchor, "");
+    expect(() =>
+      material.onBeforeCompile(s, {} as THREE.WebGLRenderer),
+    ).toThrow(`has no "${anchor}" to patch after`);
   });
 
   // WHY: three caches compiled programs by this key; one key for two look

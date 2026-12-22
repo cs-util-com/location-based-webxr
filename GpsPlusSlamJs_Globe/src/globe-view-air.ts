@@ -95,7 +95,7 @@ interface AirView {
 interface AirDrawers {
   readonly spacePass: Pick<
     GlobeAtmosphere,
-    "setLook" | "render" | "dispose" | "transmittance"
+    "setLook" | "render" | "dispose" | "transmittance" | "redrawTables"
   >;
   readonly groundSky: Pick<
     GlobeGroundSky,
@@ -171,6 +171,13 @@ export interface GlobeViewAir {
   /** The ground sky's tables and sun, live, for another scene's haze; null
    *  where the device draws no ground sky. */
   skyUniforms(): GlobeAirSky | null;
+  /**
+   * Asks the globe's own two skies (the space pass and the ground sky)
+   * to draw their one-shot tables again, as after a context restore: for
+   * a caller whose compile-only frames took their draw. No other sky on
+   * the canvas hears it.
+   */
+  redrawTables(): void;
   /** Frees the drawers (and the clouds); every part then does nothing.
    *  Idempotent. */
   dispose(): void;
@@ -180,20 +187,32 @@ interface GlobeViewAirOptions {
   /** A touch screen: the space pass marches fewer samples (the lab's). */
   readonly coarsePointer: boolean;
   /** Tests: the drawers (default: the real ones, made for the view). */
-  readonly drawers?: (view: AirView) => AirDrawers;
+  readonly drawers?: (view: AirView, options: DrawerOptions) => AirDrawers;
+  /**
+   * The haze takes the mean air density along the line of sight, not the
+   * density at the camera's height (`createGlobeHaze`'s `alongView`); off
+   * by default.
+   */
+  readonly hazeAlongView?: boolean;
   /** The heavy clouds, made over the drawers (`globeViewClouds(view)`);
    *  absent: none. */
   readonly clouds?: CloudsFactory;
 }
 
+/** What the drawers are made with, fixed for their life. */
+interface DrawerOptions {
+  readonly hazeAlongView: boolean;
+}
+
 /** The real drawers, made for the view's renderer and scene. */
-function createDrawers(view: AirView): AirDrawers {
+function createDrawers(view: AirView, options: DrawerOptions): AirDrawers {
   const { x, y, z } = view.globe.tiles.ellipsoid.radius;
   const spacePass = createGlobeAtmosphere(view.renderer, [x, y, z]);
   const groundSky = createGlobeGroundSky(view.renderer);
   const haze = createGlobeHaze(view.scene, {
     visibilityKm:
       groundSky.atmosphere?.visibilityKm ?? GLOBE_ATMOSPHERE.visibilityKm,
+    alongView: options.hazeAlongView,
   });
   return { spacePass, groundSky, haze };
 }
@@ -203,7 +222,9 @@ export function mountGlobeViewAir(
   view: AirView,
   options: GlobeViewAirOptions,
 ): GlobeViewAir {
-  const drawers = (options.drawers ?? createDrawers)(view);
+  const drawers = (options.drawers ?? createDrawers)(view, {
+    hazeAlongView: options.hazeAlongView === true,
+  });
   const { spacePass, groundSky, haze } = drawers;
   const clouds = options.clouds?.(drawers) ?? null;
   const { ellipsoid } = view.globe.tiles;
@@ -317,6 +338,10 @@ export function mountGlobeViewAir(
       clouds: clouds?.state() ?? null,
     }),
     skyUniforms: () => groundSky.atmosphere?.sharedUniforms ?? null,
+    redrawTables() {
+      spacePass.redrawTables();
+      groundSky.atmosphere?.redrawTables();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

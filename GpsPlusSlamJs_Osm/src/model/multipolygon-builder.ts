@@ -333,19 +333,15 @@ export function isClosedRing(positions: readonly LatLng[]): boolean {
 }
 
 /**
- * Ray-casting point-in-ring test, used to assign holes to the outer ring that
- * actually contains them.
+ * A position as the shared point-in-ring test takes it, for assigning holes to
+ * the outer ring that actually contains them.
  *
- * Operates directly on lat/lng degrees. That is correct here because
+ * Works directly in lat/lng degrees. That is correct here because
  * containment is a purely topological question — no distance or area is
  * computed — so the degree anisotropy that matters elsewhere is
  * irrelevant. The antimeridian is NOT handled; a multipolygon spanning it would
  * need splitting first, and none exist at the scales this package works at.
  */
-export function isPointInRing(point: LatLng, ring: Ring): boolean {
-  return containsPoint(ring.map(planar), planar(point));
-}
-
 function planar({ lng, lat }: LatLng): PlanarPoint {
   return { x: lng, y: lat };
 }

@@ -28,6 +28,7 @@ import {
   roundReplaced,
   statusChanged,
   stepShown,
+  type PageStatus,
   type Pairing,
   type TwoPhonesStore,
 } from "./two-phones-store";
@@ -86,7 +87,7 @@ const FIRST_BACK_MS = 5000;
 /** A link that was interrupted may need this long to come back. */
 const BACK_MS = 40_000;
 const PRESS_POWER_MS = 60_000;
-const COUNT_DONE = "Done.";
+const COUNT_DONE = { text: "Done.", state: "done", countDone: true } as const;
 const LINK_LOST = { text: "The link was lost.", state: "error" } as const;
 const STOPPED = "Stopped. Nothing was kept.";
 
@@ -130,7 +131,7 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
   /** Does one thing at a time and says what came of it. */
   async function perform(
     text: string,
-    work: (signal: AbortSignal) => Promise<string | typeof LINK_LOST>,
+    work: (signal: AbortSignal) => Promise<string | PageStatus>,
   ): Promise<void> {
     if (isBusy()) return;
     say(text, "busy");
@@ -190,7 +191,7 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
     mine.guard.end();
     if (mine.opened) {
       const { status } = store.getState();
-      if (status.state !== "busy" && status.text !== COUNT_DONE) {
+      if (status.state !== "busy" && status.countDone !== true) {
         store.dispatch(statusChanged(LINK_LOST));
       }
     } else {

@@ -102,6 +102,17 @@ draft and logs `tourAuthoring/settled`.
     With a reference kept, the caller keeps it as `mintedLevel`, takes the
     measurement as this visit's sighting, and the visit settles
     `code-corrected`. Whether this visit's view REPLACES a stored pose is decided at the settle (UI round 1, U3: `code-position-settle.ts`, which hands `planVisitSettle` a measurement of the code when it changes) - never a side effect of measuring.
+- `facingThroughSettle(input, at, geo): NuePose` - the spot `at`
+  (odometry-NUE) with the rotation that, settled through the alignment
+  `input` settles through (`settleAlignment`), faces as `geo` does; `at`
+  unchanged when there is no alignment. A new pin (north) and a moved
+  object (its current facing) take their odometry rotation from here, so
+  a turning view keeps its heading against north through the settle.
+  The pick is made when the pin is placed or moved, without picks; the
+  visit's settle picks per object at its end. Where the two differ (the
+  code seen only after the placement, or a pin past the code's reach) the
+  facing turns rigidly by the correction's yaw, as a photo's does; an open
+  follow-up note in `docs/` says how it would close.
 - `planMove(input & { object, local })` (M4) - an object moved to `local`
   (the reticle, odometry-NUE) in the running visit: its geo recomputed
   through `settleAlignment`'s choice - the D10b code correction when this
@@ -231,8 +242,16 @@ draft and logs `tourAuthoring/settled`.
 - **Only what has odometry is touched.** Objects of other visits and
   restored draft objects (no `placement`) are never in the result; their geo
   stands.
-- **A pin keeps no facing** (the identity rotation, as `mintPin` writes it);
-  a photo's rotation turns with the alignment.
+- **One turning rule:** an object whose placement row turns
+  (`blockPlacement(kind, view)?.turns`, `placement/placement-rows.ts`)
+  keeps its placed facing and turns with the alignment, as a photo always
+  did; a facing view (a pin, a sprite) settles with the identity rotation,
+  which its drawing ignores. A new pin's odometry rotation is the identity
+  world facing taken back through the session alignment (`intoOdometry`,
+  `visit-anchoring.ts`), so a pin placed and settled through the same
+  alignment keeps its minted geo exactly; the alignment is the settle's
+  own (`facingThroughSettle`), code-corrected once the visit saw a code. The golden oracle was
+  regenerated for this rule: only pin rotations and headings changed.
 - **The stored code is the reference in a corrected visit**: it is NOT
   re-minted (`level: null`), because the correction maps this visit onto it.
 - **A re-minted level keeps the id** and takes its geo, its quality block
@@ -398,6 +417,11 @@ const plan = planVisitSettle({
   stored code sighted, a new one measured); two measured codes both
   re-minted. Its five sampled mutants are in
   `scripts/fixtures/creator-setup.mutants.json` ("settle per code").
+- `visit-settle.property.test.ts` - the turning rule over every row of
+  `BLOCK_PLACEMENT`: a turning view keeps its heading through the settle
+  and turns by exactly the alignment's yaw change, a facing view ends with
+  the identity, and a new pin and a photo settle to their minted geo.
+  Seen failing with the old rule (a pin always the identity).
 - `visit-settle.golden.test.ts` - the one-code oracle; since M4b it
   compares the legacy fields and checks `levels` is the legacy `level`;
   its visits start no station, so `stations` must come back empty.

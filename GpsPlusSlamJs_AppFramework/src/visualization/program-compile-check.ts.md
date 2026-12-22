@@ -23,6 +23,14 @@ Promise<string | null>`: `null` when every current program linked;
   room, while a compile that never resolves still gives the caller's held
   frames back. A value under the phone's real compile time would revert a
   switch that would have worked.
+- `firstUnlinkedProgram(renderer, materials) -> string | null`: the same
+  link check for a caller that compiled its own way (the demo's globe
+  switch compiles a frame at a time): the first program the given
+  materials use now that did not link, as the same message, or `null`.
+  It turns `debug.checkShaderErrors` on for the forced first use and puts
+  it back as found; a program still compiling blocks until it is done,
+  so a caller asks only once its programs report ready.
+  `compileAndCheckPrograms` uses it for the scene's materials.
 - `CheckedRenderer`: the parts of a `WebGLRenderer` it reads (`debug`,
   `properties`, `compileAsync`), so unit tests pass a fake. The program it
   finds through `properties` needs `name`, `diagnostics` and `getUniforms`
@@ -79,7 +87,9 @@ compile fails it; the debug settings come back after a failure, a compile
 that threw and a timeout; overlapping checks on one renderer keep the check
 on until the last ends, a shader error during the overlap fails each, and
 the settings come back once; a compile that never finishes fails after
-`timeoutMs`; no drawable material is no failure.
+`timeoutMs`; no drawable material is no failure; `firstUnlinkedProgram`
+names the unlinked program of the given materials, is `null` when all
+linked or a material has none, and leaves the debug settings as found.
 `program-compile-check.property.test.ts`: for any mix of linked and
 unlinked programs, shader errors and starting `checkShaderErrors`, the
 verdict is `null` exactly when nothing failed and the debug settings come
