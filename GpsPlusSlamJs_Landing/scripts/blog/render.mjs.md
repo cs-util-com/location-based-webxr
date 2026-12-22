@@ -10,9 +10,11 @@
   publication gate). `card: { alt? }` says that the post has its own
   `og-card.png`; `design` holds the content, template, style and script URLs of
   a post with a page folder.
-- `renderDesignedContent(post, { figures, requires }, warn): string | null`:
-  the text of such a post, with its figures at their markers and each `##`
-  heading and what follows it in `<section id="section-...">`. `null` when a
+- `renderDesignedContent(post, { figures, requires }, warn): { intro, sections } | null`:
+  the text of such a post, with its figures at their markers: what stands
+  before the first `##` heading, and each such heading with what follows it in
+  `<section id="section-...">`. A template without `{{intro}}` gets both parts
+  as its `{{content}}`. `null` when a
   required figure is not placed; the caller then renders the plain post. It
   never throws on wiki text: each dropped marker and unplaced figure is one
   `warn` line.

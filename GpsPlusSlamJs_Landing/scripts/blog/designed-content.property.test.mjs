@@ -45,8 +45,8 @@ const blocks = fc.array(fc.oneof(marker, section, other), { maxLength: 12 });
 const names = fc.uniqueArray(fc.constantFrom(...NAMES));
 
 /** @param {Block[]} parts @param {string[]} figures @param {string[]} requires */
-const render = (parts, figures, requires = []) =>
-  renderDesignedContent(
+const render = (parts, figures, requires = []) => {
+  const content = renderDesignedContent(
     { slug: "a-post", body: parts.map((part) => part.text).join("\n\n") },
     {
       figures: new Map(figures.map((name) => [name, figureHtml(name)])),
@@ -54,6 +54,8 @@ const render = (parts, figures, requires = []) =>
     },
     () => {},
   );
+  return content && content.intro + content.sections;
+};
 
 /** @param {Block[]} parts @param {string[]} figures in the order placed */
 const expectedFigures = (parts, figures) => [

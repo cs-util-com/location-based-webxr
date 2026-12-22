@@ -40,7 +40,9 @@ blog-pages/why-outdoor-webxr-drifts/
   and single dashes.
 - **`page.html`**: the inside of `<main>`, for a first screen above the text
   and an end below it. `{{content}}` is the text with its figures and must be
-  there exactly once; `{{title}}`, `{{description}}`, `{{date}}` and
+  there exactly once. With `{{intro}}` in the template, the text before the
+  first `##` heading goes there, for example into the first screen, and
+  `{{content}}` is the rest. `{{title}}`, `{{description}}`, `{{date}}` and
   `{{tags}}` come from the wiki, escaped for text and quoted attributes.
   Without this file the page has the plain article layout. With it `<main>`
   has the full width: the page sets its own margins (the shared style has

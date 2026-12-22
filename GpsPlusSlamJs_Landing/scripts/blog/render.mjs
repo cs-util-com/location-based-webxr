@@ -46,16 +46,25 @@
 
 import { Marked } from "marked";
 
-import { fillTemplate } from "./designed-page.mjs";
+import { fillTemplate, hasIntroSlot } from "./designed-page.mjs";
 import { slugify } from "./post-meta.mjs";
 
 /** @typedef {import('./post-meta.mjs').Post} Post */
 
 /**
+ * The rendered text of a post with its own page folder.
+ *
+ * @typedef {object} DesignedContent
+ * @property {string} intro what stands before the first `##` heading; all of
+ *   it when there is none
+ * @property {string} sections the rest, one `<section>` per `##` heading
+ */
+
+/**
  * What a post with its own page folder adds to the plain rendering.
  *
  * @typedef {object} Design
- * @property {string} content from {@link renderDesignedContent}
+ * @property {DesignedContent} content
  * @property {string} [template] the inside of `<main>`; the plain article
  *   layout when absent
  * @property {string} [css]
@@ -348,7 +357,7 @@ function plainText(tokens) {
  * @param {readonly string[]} page.requires
  * @param {(line: string) => void} warn called for each marker that was dropped
  *   and each figure that was not placed
- * @returns {string | null} null when a required figure is missing from the
+ * @returns {DesignedContent | null} null when a required figure is missing from the
  *   text: the page would be broken, so the caller renders the plain post
  */
 export function renderDesignedContent(post, { figures, requires }, warn) {
@@ -359,6 +368,7 @@ export function renderDesignedContent(post, { figures, requires }, warn) {
   const quote = (token) => JSON.stringify(token.raw.trim().slice(0, 80));
 
   let html = "";
+  let intro = "";
   /** @type {import('marked').Token[]} */
   let pending = [];
   const flush = () => {
@@ -387,6 +397,10 @@ export function renderDesignedContent(post, { figures, requires }, warn) {
   /** @param {import('marked').Tokens.Generic} heading */
   const openSection = (heading) => {
     flush();
+    if (ids.size === 0) {
+      intro = html;
+      html = "";
+    }
     const slug = slugify(plainText(heading.tokens ?? [])) || "untitled";
     let id = `section-${slug}`;
     for (let n = 2; ids.has(id); n += 1) {
@@ -411,6 +425,9 @@ export function renderDesignedContent(post, { figures, requires }, warn) {
   flush();
   if (ids.size > 0) {
     html += "</section>\n";
+  } else {
+    intro = html;
+    html = "";
   }
 
   safeMarked.walkTokens(tokens, (token) => {
@@ -430,7 +447,9 @@ export function renderDesignedContent(post, { figures, requires }, warn) {
       complain(`figure "${name}" has no marker in the text`);
     }
   }
-  return requires.every((name) => placed.has(name)) ? html : null;
+  return requires.every((name) => placed.has(name))
+    ? { intro, sections: html }
+    : null;
 }
 
 /**
@@ -481,8 +500,9 @@ export function renderPost(post, { origin, card, design }) {
   const title = escapeHtml(post.title);
   const date = escapeHtml(post.date);
   const tags = post.tags.map((tag) => escapeHtml(tag)).join(" · ");
-  const content =
-    design?.content ?? safeMarked.parse(post.body, { async: false });
+  const content = design
+    ? design.content.intro + design.content.sections
+    : safeMarked.parse(post.body, { async: false });
   const body =
     design?.template === undefined
       ? `      <article>\n` +
@@ -496,7 +516,10 @@ export function renderPost(post, { origin, card, design }) {
           description: escapeHtml(post.description),
           date,
           tags,
-          content,
+          intro: design.content.intro,
+          content: hasIntroSlot(design.template)
+            ? design.content.sections
+            : content,
         });
   return page({
     title: post.title,
