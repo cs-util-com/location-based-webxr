@@ -224,13 +224,13 @@ describe("what an item keeps in its station's frame, moved onto another station"
     const half = (deg * Math.PI) / 360;
     return [0, Math.sin(half), 0, Math.cos(half)] as const;
   };
-  const POSE = { position: [30, 0.5, -12], rotation: turned(35) };
+  const POSE = { position: [30, 0.5, -12], rotation: turned(35) } as const;
   const VIEWPOINT = {
     position: [27, 1.6, -4],
     rotation: turned(-80),
     hfovDeg: 56,
     distanceM: 6,
-  };
+  } as const;
   const picture = {
     kind: "picture",
     view: "window",
@@ -238,14 +238,14 @@ describe("what an item keeps in its station's frame, moved onto another station"
     widthM: 1.2,
     viewpoint: VIEWPOINT,
     pose: POSE,
-  };
+  } as const;
   const arrow = {
     kind: "shortText",
     view: "pin",
     caption: "There",
     pointsTo: [22, 3, -12],
     pose: POSE,
-  };
+  } as const;
   const createdAtIso = "2026-11-06T00:00:00.000Z";
   const facing = (id: string, at: typeof WELL, deg: number, kids: unknown[]) =>
     ({

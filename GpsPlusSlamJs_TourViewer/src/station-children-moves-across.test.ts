@@ -133,7 +133,7 @@ describe("movedToStation", () => {
       } as unknown as TourBlock;
       const arrow = {
         ...pin("arrow"),
-        pointsTo: [1, 3, 9],
+        pointsTo: [1, 3, 9] as const,
       };
       const items = [seen, arrow];
       const from = station(
