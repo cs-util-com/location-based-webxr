@@ -657,7 +657,8 @@ copy asked for during a save waiting for it.
 `editor-session-waiting-edits.test.ts`: a title then a body of one text in
 each state of the question; every pair of edits that share an item, a
 place or an order, and random runs of any, against the same edits with no
-question asked; an edit after a dropped one, and after a waiting delete; a
+question asked; a list place or a folder pose read before a waiting edit
+changed it; an edit after a dropped one, and after a waiting delete; a
 value typed and typed back.
 
 ## Narration

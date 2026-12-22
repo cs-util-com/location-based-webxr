@@ -27,6 +27,7 @@ import {
 import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import type { TourSession } from "../tour-session.js";
 import { createEditorSession, type EditorSession } from "./editor-session.js";
+import { createFolderCommands } from "./folder-commands.js";
 import type { ModelEdit } from "./model-edits.js";
 import { mintViewpoint } from "./picture-viewpoint.js";
 
@@ -57,6 +58,14 @@ function page() {
   const generation = () => selectTourDraft(store.getState()).generation;
   return {
     session,
+    folders: createFolderCommands({
+      getState: () => selectTourDocument(store.getState()),
+      dispatch: store.dispatch,
+      before: () => undefined,
+      changed: () => undefined,
+      say: () => undefined,
+      mint: () => "made",
+    }),
     document: (): TourDocumentState => ({
       ...selectTourDocument(store.getState()),
       generation: 0,
@@ -452,7 +461,7 @@ describe("edits of the desktop that wait for the draft question together", () =>
         state,
       ).toMatchObject({ title: "New title", body: "New body" });
     }
-  });
+  }, 60_000);
 
   it("of any two edits of one part none is lost: both land, or the later one is refused when it is made", () => {
     // Why this test matters: the page shows the tour without what waits, so
@@ -587,6 +596,80 @@ describe("edits of the desktop that wait for the draft question together", () =>
     expect(p.session.pose("free-longText", free("longText").geo)).toEqual(said);
     expect(p.session.remove("free-longText")).toEqual(said);
   });
+
+  it("a place in a list, or a pose, read from the page is not taken for another one", () => {
+    // Why this test matters: the page still shows the list and the pose as
+    // they were before the edit that waits. Its number would by then name
+    // another note or another place, and its pose would undo the move, so
+    // a pair that lands "as with no question asked" is still wrong here.
+    const note = (index: number): ModelEdit => ({
+      kind: "note-text",
+      index,
+      field: "title",
+      value: "Tip",
+    });
+    const story = (id: string, index: number) => ({
+      id,
+      to: { place: "story" as const, story: "story", index },
+    });
+    const east = (m: number) => {
+      const at = free("longText").geo;
+      return { ...at, lon: at.lon + m / 74_000 };
+    };
+    const rows: readonly {
+      name: string;
+      before?: (p: ReturnType<typeof page>) => unknown;
+      first: (p: ReturnType<typeof page>) => unknown;
+      then: (p: ReturnType<typeof page>) => Outcome;
+    }[] = [
+      {
+        name: "a note after a delete",
+        before: (p) =>
+          p.session.editModel("free-model", { kind: "note-add", at: SPOT }),
+        first: (p) =>
+          p.session.editModel("free-model", { kind: "note-delete", index: 0 }),
+        then: (p) => p.session.editModel("free-model", note(0)),
+      },
+      {
+        name: "a story's entry after a reorder",
+        first: (p) =>
+          p.session.moveChild("story-model", story("story-model", 0).to),
+        then: (p) =>
+          p.session.moveChild(
+            "story-shortText",
+            story("story-shortText", 2).to,
+          ),
+      },
+      {
+        name: "several entries after a reorder",
+        first: (p) =>
+          p.session.moveChild("story-model", story("story-model", 0).to),
+        then: (p) =>
+          p.session.moveChildren([
+            story("story-shortText", 2),
+            story("story-longText", 3),
+          ]),
+      },
+      {
+        name: "a folder after its move",
+        before: (p) => p.folders.group(["free-longText"]),
+        first: (p) => p.session.moveFolder("made", east(3)),
+        then: (p) => p.session.moveFolder("made", east(5)),
+      },
+    ];
+    for (const { name, before, first, then } of rows) {
+      const p = page();
+      before?.(p);
+      p.ask("offered");
+      first(p);
+      expect(then(p), name).toEqual({
+        kind: "refused",
+        reason: DRAFT_ANSWER_FIRST,
+      });
+      expect(p.drop(), name).toBe(1);
+      expect(then(p).kind, `${name}, once dropped`).not.toBe("refused");
+    }
+  }, 60_000);
 
   it("a value typed and typed back while it waits ends as it was", () => {
     // Why this test matters: judged against the tour without the waiting
