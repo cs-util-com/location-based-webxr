@@ -20,7 +20,6 @@ imports alike).
     (`page-inert`);
   - the status lines (`status-lines`) and the ground wait (`ground-wait`);
   - the shell's icons (`shell-icons`);
-  - the docks' fold rule and its default layout (`dock-rule`);
   - the tree's reorder, drag and click rules (`tree-reorder`, `tree-drag`,
     `tree-nest-drag`, `tree-click`);
   - the scene's menu (`scene-menu`).

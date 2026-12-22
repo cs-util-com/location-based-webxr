@@ -13,36 +13,9 @@
 
 import * as THREE from "three";
 import { WEBXR_TO_NUE } from "gps-plus-slam-app-framework/ar/webxr-nue-basis";
+import type { OcclusionMesh } from "gps-plus-slam-app-framework/visualization/occlusion-mesh";
 import { createPhysicsWorld } from "./physics-world";
 import { createPhysicsSession } from "./physics-session";
-
-/**
- * The reconstructed occlusion mesh the collider follows — the SAME mesh the scene
- * renders/occludes with, so physics and occlusion use one building block. The
- * runtime reads its `THREE.Mesh` geometry (raw-WebXR positions, matching the
- * physics space) and builds a Rapier trimesh from it.
- */
-export interface OccluderMeshSource {
-  getMesh(): THREE.Mesh;
-}
-
-/** Extract `{positions, indices}` from an occluder mesh, or null when empty. */
-function readTrimesh(
-  mesh: THREE.Mesh,
-): { positions: Float32Array; indices: Uint32Array } | null {
-  const posAttr = mesh.geometry.getAttribute("position");
-  const idxAttr = mesh.geometry.getIndex();
-  if (!posAttr || !idxAttr || idxAttr.count < 3) return null;
-  const positions =
-    posAttr.array instanceof Float32Array
-      ? posAttr.array
-      : new Float32Array(posAttr.array);
-  const indices =
-    idxAttr.array instanceof Uint32Array
-      ? idxAttr.array
-      : new Uint32Array(idxAttr.array);
-  return { positions, indices };
-}
 
 export interface PhysicsRuntimeOptions {
   /** Min delay between collider rebuilds (ms). Default 500 (coalesce). */
@@ -84,11 +57,13 @@ export interface PhysicsRuntime {
  * Create the runtime. `arWorldGroup` is the scene node carrying the alignment
  * (replay scene or live AR); the balls hang under a `WEBXR_TO_NUE` child of it so
  * they ride the same chain as the reconstructed mesh. `meshSource` is the occlusion
- * mesh whose trimesh becomes the collider (or `null` to run without a collider).
+ * mesh the scene renders with, so physics and occlusion use one surface: its
+ * triangles (raw WebXR, matching the physics space) become the collider (or `null`
+ * to run without a collider).
  */
 export function createPhysicsRuntime(
   arWorldGroup: THREE.Object3D,
-  meshSource: OccluderMeshSource | null,
+  meshSource: Pick<OcclusionMesh, "getTriangles"> | null,
   options: PhysicsRuntimeOptions = {},
 ): PhysicsRuntime {
   const colliderRebuildMs = options.colliderRebuildMs ?? 500;
@@ -105,11 +80,11 @@ export function createPhysicsRuntime(
   return {
     step(nowMs: number): void {
       if (meshSource && nowMs - lastRebuild >= colliderRebuildMs) {
-        const trimesh = readTrimesh(meshSource.getMesh());
+        const trimesh = meshSource.getTriangles();
         if (trimesh) {
           session.setColliderFromTrimesh(trimesh.positions, trimesh.indices);
           // Only a successful rebuild consumes the throttle window: a null
-          // read (mesh still empty) is a cheap attribute check, and counting
+          // read (mesh still empty) is a cheap check, and counting
           // it would delay the FIRST collider by up to colliderRebuildMs
           // after geometry appears.
           lastRebuild = nowMs;

@@ -137,6 +137,8 @@ const entryFiles = [
   // wildcard, so it must be a per-file dist entry.
   'src/ar/hit-test-reticle-driver.ts',
   'src/ar/mesh-surface.ts',
+  // Grid, mesh and depth feed as one unit - deep-imported by apps.
+  'src/ar/environment-mesh.ts',
   'src/ar/mesh-neighbourhood-normal.ts',
   'src/ar/surface-smoothing.ts',
   // WebXR select taps with their target ray - a deep-import subpath the
@@ -700,6 +702,8 @@ const entryFiles = [
   // resolution at runtime).
   'src/visualization/wayfinding-hud.ts',
   'src/visualization/wayfinding-placement.ts',
+  // Deep-imported by the recorder's grid wiring.
+  'src/visualization/viewer-pose.ts',
   // Advertised as a deep import by the CHANGELOG and the `./visualization/*`
   // wildcard; the repo-config guard reads the CHANGELOG's "(deep import)"
   // markers, so an advertised module without an entry fails at the gate.

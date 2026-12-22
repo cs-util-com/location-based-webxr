@@ -10,8 +10,11 @@ import {
   dockBottomPx as bottomPx,
   dockSettled,
   dockWidthsAt as widths,
+  gotoEditor,
   openSampleIn3d,
+  openZip,
 } from "./editor3d-fixture.js";
+import { editorTour } from "./editor-tours.js";
 
 /**
  * The editor's panels docked around the 3D view at a desk: the list at
@@ -148,7 +151,6 @@ for (const size of SIZES) {
     await expect(details.locator(".dv-default-tab-action")).toBeHidden();
     await expect(host.getByRole("tab", { name: "3D view" })).toHaveCount(0);
     await expect(host.getByRole("tab", { name: "Problems" })).toBeHidden();
-    await expect(page.locator("#shell-panel")).toBeHidden();
 
     // Nothing selected: the Details panel says how to fill it.
     await expect(page.locator("#shell-inspector")).toBeHidden();
@@ -206,7 +208,6 @@ for (const size of SIZES) {
     await expect(problemsTab).toBeVisible();
     await expect(problemsTab).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#shell-pane-problems")).toBeVisible();
-    await expect(page.locator("#shell-panel")).toBeHidden();
     const pane = await box(page.locator(".dock-pane-problems"));
     expect(pane.y + pane.height, at).toBeCloseTo(foot, 0);
     expect(
@@ -245,13 +246,10 @@ for (const size of SIZES) {
   });
 }
 
-// Why: this test said the opposite until the panels docked on a phone:
-// "a phone held upright keeps its sheets; narrowing undocks". Now a phone
-// held upright docks its panels too, and a window narrowed from a desk's
-// width keeps them docked, laid out anew as the phone's one group under
-// the 3D view (`editor3d-phone.spec.js` pins that layout). The phone's
-// sheets are only the fallback while the docking loads or when it failed
-// to, so no panel goes back into the view.
+// Why: a window narrowed from a desk's width keeps its panels docked, laid
+// out anew as the phone's one group under the 3D view
+// (`editor3d-phone.spec.js` pins that layout); a panel that went back into
+// the view would be out of sight there.
 test("a phone held upright docks its panels; narrowing keeps them docked", async ({
   page,
 }) => {
@@ -274,7 +272,6 @@ test("a phone held upright docks its panels; narrowing keeps them docked", async
   await expect(
     page.locator(".dock-host .dock-pane-view canvas.view3d-canvas"),
   ).toHaveCount(1);
-  await expect(page.locator("#shell-panel")).toBeHidden();
   await expect(page.locator("#tree-body")).toBeVisible();
   await expect
     .poll(async () => (await dockState(page)).strips)
@@ -928,51 +925,215 @@ test("maximized over a keyboard, the scrollers keep their margin and their last 
   }
 });
 
-// Why: a docking module that fails to load is said once; every resize
-// asks for the layout again, and a toast each time would bury the page.
-test("a docking that fails to load is said once, not on every resize", async ({
+/** The docking library's module, as the dev server serves it. */
+const DOCK_MODULE = "**/editor-shell/dock-host.ts*";
+
+/**
+ * The editor opened on a tour of its own id (its draft is offered back
+ * for the same tour only) as a dropped file, with no file pickers.
+ * @param {import("@playwright/test").Page} page
+ * @param {Buffer} zip
+ */
+async function openOwnTour(page, zip) {
+  await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
+  await openZip(page, zip, "own.zip");
+}
+
+// Why: no other layout stands in for the docked one, so a docking library
+// that does not load must be said where the panels would be, inside the
+// window at every shape and clear of the 3D view, and said once: every
+// resize asks for the layout again. Its button reloads the page, and what
+// the creator typed and changed without the panels must come back: the
+// draft holds it.
+test("panels that cannot be loaded are said in their place, and the notice's reload loses no typed or changed work", async ({
   page,
 }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await answerHosts(page);
-  await page.route("**/editor-shell/dock-host.ts*", (route) => route.abort());
   await page.addInitScript(() => {
-    const said = { n: 0 };
-    /** @type {any} */ (window).__dockFailedSaid = said;
-    new MutationObserver((records) => {
-      for (const r of records) {
-        for (const node of r.addedNodes) {
-          if (
-            node instanceof HTMLElement &&
-            node.textContent?.includes("The panels could not be docked") ===
-              true
-          ) {
-            said.n += 1;
-          }
-        }
-      }
-    }).observe(document, { childList: true, subtree: true });
+    // @ts-expect-error - absent in this browser for the test.
+    delete window.showOpenFilePicker;
+    // @ts-expect-error - absent in this browser for the test.
+    delete window.showSaveFilePicker;
   });
-  await openSampleIn3d(page);
-  const said = () =>
-    page.evaluate(() => /** @type {any} */ (window).__dockFailedSaid.n);
-  await expect.poll(said).toBe(1);
-  // Undocked, the debug panel still stands over the canvas, right of the
-  // tree, never under a dock.
-  const debugBox = await box(page.locator("#view3d > #debug-panel"));
-  const canvasBox = await box(page.locator("#view3d canvas.view3d-canvas"));
-  expect(
-    inside(debugBox, canvasBox),
-    JSON.stringify({ debugBox, canvasBox }),
-  ).toBe(true);
-  for (const width of [1200, 600, 1300]) {
-    await page.setViewportSize({ width, height: 900 });
+  await answerHosts(page);
+  await page.route(DOCK_MODULE, (route) => route.abort());
+  const zip = await editorTour({ tourId: "0123456789abcdef0123456789abcdef" });
+  await gotoEditor(page);
+  await openOwnTour(page, zip);
+  await expect(page.locator("body")).toHaveAttribute("data-view", "3d", {
+    timeout: 60_000,
+  });
+  const notice = page.locator("#view3d").getByRole("alert");
+  await expect(notice).toBeVisible();
+  await expect(notice.locator("p")).toHaveText(
+    "The panels could not be loaded. Please reload the page.",
+  );
+  await capture(page, test.info().outputPath("panels-failed-1440.png"));
+  const canvas = page.locator("#view3d canvas.view3d-canvas");
+  for (const [width, height, edge] of /** @type {const} */ ([
+    [1200, 800, "left"],
+    [390, 844, "bottom"],
+    [844, 390, "right"],
+    [1440, 900, "left"],
+  ])) {
+    const at = `at ${String(width)} x ${String(height)}`;
+    await page.setViewportSize({ width, height });
     await afterFrames(page, 3);
+    await expect(notice, at).toHaveCount(1);
+    const said = await box(notice);
+    const seen = await box(canvas);
+    const area = { x: 0, y: TOP_PX, width, height: height - TOP_PX - BAR_PX };
+    expect(inside(said, area), `${at}: ${JSON.stringify(said)}`).toBe(true);
+    expect(
+      inside(await box(notice.getByRole("button")), said),
+      `${at}: the button`,
+    ).toBe(true);
+    if (edge === "left") expect(seen.x, at).toBeGreaterThanOrEqual(said.width);
+    if (edge === "right")
+      expect(seen.x + seen.width, at).toBeLessThanOrEqual(said.x + 0.5);
+    if (edge === "bottom")
+      expect(seen.y + seen.height, at).toBeLessThanOrEqual(said.y + 0.5);
+    await expect(page.locator("#shell-tree"), at).toBeHidden();
+    // The map controls keep their corner of the view, not of the window.
+    expect(inside(await box(page.locator("#map-controls")), seen), at).toBe(
+      true,
+    );
   }
-  await expect(page.locator(".dock-host")).toHaveCount(0);
-  expect(await said()).toBe(1);
+
+  // Typed and changed without the panels: the tour's name, a new station.
+  await page.locator("#tour-name").click();
+  await page.locator("#details-name").fill("Named without panels");
+  await page.locator("#details-apply").click();
+  const stations = () =>
+    page.evaluate(
+      () => /** @type {any} */ (window).__tourEditor.manifest().stations.length,
+    );
+  const before = await stations();
+  await page.keyboard.press("Control+k");
+  await page.locator("#add-palette-input").fill("new station");
+  await page.keyboard.press("Enter");
+  await expect.poll(stations).toBe(before + 1);
+  await expect(page.locator("body")).toHaveAttribute("data-draft", "saved");
+
+  /** @type {string[]} */
+  const dialogs = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.unroute(DOCK_MODULE);
+  const loaded = page.waitForEvent("load");
+  await notice.getByRole("button", { name: "Reload the page" }).click();
+  await loaded;
+  // The page's own question, never the browser's second one.
+  expect(dialogs).toEqual(["confirm"]);
+  await openOwnTour(page, zip);
+  await page
+    .locator(".toast.draft-offer")
+    .getByRole("button", { name: "Restore" })
+    .click();
+  await dockSettled(page, 1440);
+  await expect(page.locator(".dock-failed")).toHaveCount(0);
+  await expect.poll(stations).toBe(before + 1);
+  await expect(page.locator("#tour-name-text")).toHaveText(
+    "Named without panels",
+  );
 });
+
+/**
+ * Holds the docking library's module back: the panels dock once `arrive`
+ * is called.
+ * @param {import("@playwright/test").Page} page
+ */
+async function holdDocking(page) {
+  /** @type {() => void} */
+  let arrive = () => undefined;
+  const held = new Promise((resolve) => {
+    arrive = () => resolve(undefined);
+  });
+  await page.route(DOCK_MODULE, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return () => {
+    arrive();
+  };
+}
+
+for (const { width, height, kept } of [
+  { width: 1440, height: 900, kept: false },
+  { width: 1440, height: 900, kept: true },
+  { width: 390, height: 844, kept: false },
+  { width: 844, height: 390, kept: false },
+]) {
+  const at = `at ${String(width)} x ${String(height)}${kept ? ", a kept layout" : ""}`;
+  // Why: while the docking library is on its way the creator already works
+  // in the view. The panels' place stays empty and the view keeps the box
+  // it has docked: a canvas that jumped when they appear would move what
+  // the creator is reaching for. A layout they arranged is that place too.
+  // What the bar is asked for meanwhile shows once the panels are there.
+  test(`the 3D view stands in its docked place while the panels load ${at}`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width, height });
+    await answerHosts(page);
+    if (kept) {
+      await openSampleIn3d(page);
+      await dockSettled(page, width);
+      await dragFilesBelowDetails(page);
+      await expect.poll(() => keptFilesAlone(page, "desk")).toBe(true);
+      // The list wider than its first width, by its splitter.
+      const list = await box(page.locator(".dock-host .dock-pane-list"));
+      await page.mouse.move(list.x + list.width, list.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(list.x + list.width + 70, list.y + 200, {
+        steps: 4,
+      });
+      await page.mouse.up();
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            window.localStorage
+              .getItem("editor-dock-layout:desk")
+              ?.includes('"size":318'),
+          ),
+        )
+        .toBe(true);
+    }
+    const arrive = await holdDocking(page);
+    await openSampleIn3d(page);
+    await afterFrames(page, 3);
+    await expect(page.locator(".dock-host")).toHaveCount(0);
+    for (const id of ["#shell-tree", "#shell-inspector", "#shell-shelf"]) {
+      await expect(page.locator(id), `${id} ${at}`).toBeHidden();
+    }
+    await expect(page.locator(".dock-failed")).toHaveCount(0);
+    await capture(page, test.info().outputPath("panels-loading.png"));
+    const canvas = page.locator("#view3d canvas.view3d-canvas");
+    const controls = page.locator("#map-controls");
+    const waiting = {
+      canvas: await box(canvas),
+      controls: await box(controls),
+    };
+    // The bar works: Files is asked for before there is a panel.
+    if (!kept) await page.locator("#shelf-toggle").click();
+    arrive();
+    await dockSettled(page, width);
+    await expectCanvas(page, waiting.canvas, at);
+    const docked = await box(controls);
+    expect(Math.abs(docked.x - waiting.controls.x), at).toBeLessThan(1.5);
+    expect(Math.abs(docked.y - waiting.controls.y), at).toBeLessThan(1.5);
+    if (!kept) {
+      await expect(page.locator("#shelf-toggle")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(page.locator("#shell-shelf")).toBeVisible();
+    }
+  });
+}
 
 // Why: the list's head is a row of buttons; at a narrow list one past the
 // list's edge is clipped under the 3D view and cannot be pressed. Measured

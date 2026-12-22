@@ -3,9 +3,8 @@
 ## Purpose
 
 The demo's single reconstructed mesh, used for BOTH the visual occlusion AND the
-physics collider (user feedback: same framework building block). Owns an
-`OccupancyGrid` fed by a store's `recordDepthSample` stream (via the framework's
-`subscribeReplayOccupancy`) driving ONE `OcclusionMesh`. Used by both the desktop
+physics collider: the framework's `createEnvironmentMesh` (grid, mesh and lifetime), fed by a store's
+`recordDepthSample` stream via `subscribeReplayOccupancy`. Used by both the desktop
 (with `startReplaySession`'s own occupancy disabled) and live-AR paths.
 
 ## Public API
@@ -23,9 +22,11 @@ debugStyle='depth-shaded-wireframe' }`. The voxel size + noise floor come from t
   sharper test case.
 - **`OccupancyView`**:
   - `getMesh(): THREE.Mesh` — the CURRENT occluder's mesh (a stable handle across
-    `setMeshMode` recreation), whose trimesh feeds the physics collider.
+    `setMeshMode` recreation).
+  - `getTriangles()` - its `{ positions, indices }` for the physics collider, or
+    null while it is empty.
   - `setMeshMode(mode)` — `MeshMode` (`'smooth'` Surface nets / `'greedy'` Cubes /
-    `'corner-fit'`). Since the mode is an `OcclusionMesh` CONSTRUCTION option, this
+    `'corner-fit'`). Since the mode is fixed when a mesh is built, this
     **recreates** the occluder and re-meshes from the persisted grid.
   - `getOcclusionMesh(): OcclusionMesh` — the CURRENT occluder itself, for the
     AR shadows, which give it their receiver every frame (a new one after
@@ -51,20 +52,24 @@ debugStyle='depth-shaded-wireframe' }`. The voxel size + noise floor come from t
 - **One occluder = occlusion + physics.** The depth-only occluder always writes
   depth (occlusion is on in every shader, incl. `'off'`); its geometry buffer
   (raw-WebXR) is the physics trimesh — so the two never diverge.
-- **Confidence-guarded carving at the noise floor** (2026-07-16 synthetic-scene
-  investigation): the grid is built with
-  `carveConfidenceThreshold = minObservations`, so any voxel solid enough to be
+- **Confidence-guarded carving at the noise floor**: the framework carves and meshes at the one
+  `minObservations`, so any voxel solid enough to be
   meshed can no longer be erased by a single deeper depth reading — the
   collider/occluder stays stable instead of churning at silhouette edges.
 - **Grid persists across mode changes** — `setMeshMode` disposes/rebuilds only the
   occluder and re-meshes from the existing grid, so no depth data is lost.
+- **No camera window, main thread.** The whole room stays meshed when the camera walks
+  away (a ball keeps resting there), and each mesh is built inside the refresh. A mesh
+  that cannot be built is logged and leaves the last one standing.
 - No cube visualizer — "Cubes (blocky)" is the `'greedy'` mesher mode of the
   occluder, not a separate instanced mesh.
 
 ## Tests
 
 - `occupancy-view.test.ts` (real framework objects + fake store) — each depth
-  sample folds into the grid and re-meshes the occluder; defaults to Surface nets +
+  sample folds into the grid and re-meshes the occluder, at most every 250 ms; each
+  mode gives exactly the mesher's bytes; the whole room stays meshed; the depth-only
+  mesh occludes in every skin; `getTriangles` follows the current occluder; defaults to Surface nets +
   the combined shader; `setDebugStyle` switches live; `setMeshMode` yields a NEW
   `getMesh()` handle and re-meshes; `remesh` re-meshes the current occluder and
   adds no sample; the confidence guard keeps an established
