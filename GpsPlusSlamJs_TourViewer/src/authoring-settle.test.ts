@@ -7644,6 +7644,70 @@ describe(
         },
       );
 
+      // Why: in AR the question is answered after the visit, so what waited
+      // lands behind its visit's settle. Not corrected then, it keeps the
+      // position of the tap from the first metres of GPS, for good.
+      it.each([
+        "pin",
+        "photo",
+        "pin in its own station",
+        "pin beside another that waited, in its station",
+        "move",
+      ])(
+        "stands where the visit's settle puts one that did not wait (%s)",
+        async (what) => {
+          const settledAt = async (waits: boolean) => {
+            const a = authoring();
+            await a.mint();
+            await a.placePin("First", [1, 0, 1]);
+            if (waits) a.ctx.store.draftGate.hold(() => undefined);
+            if (what === "photo") {
+              a.tapPhoto(CAMERA);
+              await flush();
+            } else if (what === "move") {
+              const { id } = a.ctx.tourDocument.entries()[0]!.object;
+              a.setReticle([6, 0, -4]);
+              a.dom.objectList.listHandlers!.move(id);
+              await flush();
+            } else {
+              if (what !== "pin") a.dom.newStationButton.click();
+              await a.placePin("Gate", [2, 0, -1]);
+              if (what.startsWith("pin beside")) {
+                await a.placePin("Mill", [3, 0, -1]);
+              }
+            }
+            a.setAlignment(yawAlignment(20, [15, 401, -8]));
+            a.setZero(ZERO);
+            a.endVisit();
+            expect(a.ctx.store.draftGate.waiting()).toBe(waits);
+            a.ctx.store.draftGate.release();
+            await flush();
+            const late = a
+              .settledLogs()
+              .filter((l) => l.payload.trigger === "late-arrival")
+              .flatMap((l) => l.payload.objects.map((o) => o.geo));
+            const items = a.ctx.tourDocument.entries().map((e) => e.object.geo);
+            const anchors = a.ctx.tourDocument
+              .state()
+              .stations.map((s) => s.geo);
+            return { late, items, spots: [...items, ...anchors].map(worldOf) };
+          };
+          const waited = await settledAt(true);
+          const direct = await settledAt(false);
+          expect(waited.spots).toHaveLength(direct.spots.length);
+          waited.spots.forEach((spot, i) => {
+            expect(spot.distanceTo(direct.spots[i]!), String(i)).toBeLessThan(
+              1e-3,
+            );
+          });
+          // The recording has the settled position of each item that waited.
+          expect(direct.late).toEqual([]);
+          expect(waited.late).toEqual(
+            what === "move" ? [] : waited.items.slice(1),
+          );
+        },
+      );
+
       it("leaves the text of the next pin, typed meanwhile, in the field", async () => {
         const a = authoring();
         await a.mint();

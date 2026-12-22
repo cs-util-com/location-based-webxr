@@ -20,8 +20,11 @@ the book, not only the one in hand.
     `endAuthorVisit`, `"finish"` from a Finish tapped in a session). READS
     THE STORE, so it runs before the session's teardown.
   - `record(visit)` - what a settled visit settled through (a late photo
-    is minted through it); `lateArrival(visit, photo)` logs such a photo
-    as that settle's; `unsettle(visit)` forgets the running visit's settle
+    is minted through it); `lateArrival(visit, object)` logs such a photo
+    as that settle's; `settleLate(visit, id)` settles an item that reached
+    the document after its visit's settle (it waited for the draft
+    question, which in AR is answered after the visit), with the station it
+    started, through that record, as one step of its own; `unsettle(visit)` forgets the running visit's settle
     (a Finish that wrote nothing, so the session end settles it again)
     and withdraws that settle's offer (`withdrawUndo`).
   - `refusalLead()`, `judgeRefusal()`, `judgeOnNewFix()`,

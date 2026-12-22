@@ -9,7 +9,7 @@ troubleshooting recording's record of each placement. Split out of
 
 ## Public API
 
-- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, stationOf?, stationNameOf?, settleInputs?, render }): CreatorPlacement`
+- `wireCreatorPlacement({ ctx, arStore, arController, seams, dom, alignmentPicks, draft, previews, alignmentInfo, codeVoted?, sizeOf, settledVisit, lateArrival, settleLate, stationOf?, stationNameOf?, settleInputs?, render }): CreatorPlacement`
   - `codeVoted()` (optional, default false): a code the tour stores voted
     in this visit (`creator-setup.ts`: `ctx.viewerVotedLocks > 0`).
   - `dom` (`CreatorPlacementDom`): `pinButton`, `pinLabel`, `pinSave`,
@@ -27,7 +27,9 @@ troubleshooting recording's record of each placement. Split out of
     in), `encodeFrameJpeg` (the photo's bytes).
   - `settledVisit(visit)` - the settle record of a visit that already
     settled; `lateArrival(visit, photo)` logs a photo minted through it as
-    that settle's late arrival (`creator-settle.ts` owns the settle).
+    that settle's late arrival; `settleLate(visit, id)` settles an item
+    that waited for the draft question and landed after its visit's settle
+    (`creator-settle.ts` owns the settle).
   - `stationOf(id)` (optional, tour editor plan 2026-10-17-1816 W3 "AR
     authoring") - where the just-placed object went among the stations,
     as `creator-stations.ts` words it ("it starts Station 2", "in
@@ -59,7 +61,10 @@ troubleshooting recording's record of each placement. Split out of
   the one callback `placeInTour` runs once an object is in. The log's raw
   inputs are read at the tap (`placementLog`), because at the landing the
   phone is elsewhere and the visit may be over (`authoring-settle.test.ts`,
-  "a placement that waited, once it lands"). It keeps the "New station
+  "a placement that waited, once it lands"). In AR the question is
+  answered after the visit, so its settle ran without the item: it is
+  settled as it lands (`settleLate`), or it would keep the position of the
+  tap for good. It keeps the "New station
   here" arm it took while it waits
   and when it lands (it lands with that station). Dropped instead
   (Restore, "Not now": `DocumentChange.landed` answers false), it was

@@ -121,6 +121,9 @@ export function wireCreatorPlacement(deps: {
   /** A photo minted through a settled visit's record: log it as that
    *  settle's late arrival. */
   lateArrival: (visit: number, photo: TourPicture) => void;
+  /** An item that waited for the draft question landed: settle it when its
+   *  visit settled meanwhile (`CreatorSettle.settleLate`). */
+  settleLate: (visit: number, id: string) => void;
   /** Where object `id` went among the stations, for its note ("it starts
    *  Station 3", "in Station 2"; `creator-stations.ts`), or null. Absent:
    *  the note names no station. */
@@ -270,6 +273,7 @@ export function wireCreatorPlacement(deps: {
     placed: (object: TourObject, ownStation: boolean) => void,
   ): void {
     const armTaken = extras.ownStation === true;
+    const mintedSettled = deps.settledVisit(visit) !== undefined;
     const what =
       object.kind === "shortText"
         ? `the pin "${object.caption}"`
@@ -296,6 +300,7 @@ export function wireCreatorPlacement(deps: {
             .objects()
             .find((o) => o.object.id === object.id);
           placed(seated?.object ?? change.object, change.ownStation);
+          if (!mintedSettled) deps.settleLate(visit, object.id);
           return;
         }
         giveBackNewStationArm(armTaken, visit);

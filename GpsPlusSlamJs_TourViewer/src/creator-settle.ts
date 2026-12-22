@@ -11,10 +11,7 @@
 
 import type { MintAlignmentInfo } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
-import type {
-  TourObject,
-  TourPicture,
-} from "gps-plus-slam-app-framework/ar/tour-manifest";
+import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import {
   GPS_POINT_SOURCE_SYNTHETIC_QR,
   gpsPointSourceOf,
@@ -96,6 +93,7 @@ import {
   liveCodeChoices,
   type CodeMeasurement,
   type LiveCodeChoices,
+  type VisitSettle,
   type VisitSettleInput,
   storedGeo,
   type CodeSighting,
@@ -285,9 +283,14 @@ export interface CreatorSettle {
   settleVisit(trigger: "visit-end" | "finish"): void;
   /** What `visit` settled through, once it settled. */
   record(visit: number): VisitSettleRecord | undefined;
-  /** A photo minted through its settled visit's record: logged as that
+  /** An item minted through its settled visit's record: logged as that
    *  settle's late arrival. */
-  lateArrival(visit: number, photo: TourPicture): void;
+  lateArrival(visit: number, object: TourObject): void;
+  /** The item `id`, placed in `visit`, reached the document only now (it
+   *  waited for the draft question). When its visit settled without it, it
+   *  and the station it started are put where that settle's record puts
+   *  them, and logged as its late arrival. */
+  settleLate(visit: number, id: string): void;
   /** Forget the running visit's settle (a Finish that wrote nothing). */
   unsettle(visit: number | null): void;
   /** The refused correction's line as the live line's lead, or "". */
@@ -342,6 +345,73 @@ function moveWithPoints(batch: SettleBatch, object: TourObject): void {
       ? object
       : withPointsAlong(object, now.object.geo, station),
   );
+}
+
+/**
+ * The poses `plan` settled `placed` (of `visit`) to, written into `batch`.
+ *
+ * The stations first, each to where its first item
+ * settles: a station moves its items rigidly, and each settled
+ * item is then put at its own settled spot - so none is moved by the
+ * settle twice, and a station stays anchored at its first item. An
+ * item of such a station that is not settled here (earlier work
+ * moved into it, a restored draft) is put back where it stood: the
+ * visit's correction says nothing about it (as the code move's `stay`).
+ */
+function poseSettled(
+  batch: SettleBatch,
+  plan: VisitSettle,
+  placed: VisitSettleInput["placed"],
+  visit: number,
+): void {
+  const own = new Set(
+    placed.flatMap((p) => (p.placement?.visit === visit ? [p.object.id] : [])),
+  );
+  const settling = new Set(plan.stations.map((s) => s.id));
+  const stay = batch
+    .objects()
+    .filter(
+      (o) =>
+        !own.has(o.object.id) &&
+        o.object.station !== undefined &&
+        settling.has(o.object.station),
+    );
+  /** The frame each corrected station had before. */
+  const reposed = new Map<string, QrGeoPose>();
+  for (const { id, at } of plan.stations) {
+    const frame = batch.state().stations.find((s) => s.id === id);
+    if (frame === undefined) continue;
+    const { lat, lon, alt } = frame.geo;
+    if (lat === at.lat && lon === at.lon && alt === at.alt) continue;
+    reposed.set(id, frame.geo);
+    batch.moveStation(id, { ...frame.geo, ...at });
+  }
+  /** `object` with what it keeps in its station's frame where it was in
+   *  the world, though the settle moved that station. */
+  const pointsStaying = (object: TourObject): TourObject => {
+    const from = reposed.get(object.station ?? "");
+    const to = stationGeoOf(batch, object);
+    return from === undefined || to === undefined
+      ? object
+      : withPointsInWorld(object, from, to);
+  };
+  for (const o of stay) {
+    if (o.object.station === undefined || !reposed.has(o.object.station)) {
+      continue;
+    }
+    batch.move(pointsStaying(o.object));
+  }
+  for (const { index, object } of plan.objects) {
+    const entry = placed[index];
+    if (entry === undefined || entry.object === object) continue;
+    // Its AR placement is kept: a later settle of this visit recomputes
+    // it from there (a Finish's tap settle, then the visit's end).
+    if (entry.placement?.pointsStay === true) {
+      batch.move(pointsStaying(object));
+    } else {
+      moveWithPoints(batch, object);
+    }
+  }
 }
 
 export function wireCreatorSettle(deps: {
@@ -894,10 +964,7 @@ export function wireCreatorSettle(deps: {
     const settlePicks = device === null ? picks : throughDevice(picks, device);
     const unclaimed = device !== null && device.fit === null;
     // The stations this visit started: they settle with its objects.
-    const stations = [...ctx.tourDocument.stationPlacements()].flatMap(
-      ([id, { visit: at, local, item }]) =>
-        at === visit ? [{ id, placement: { visit: at, local }, item }] : [],
-    );
+    const stations = stationsStartedIn(visit);
     const input = {
       visit,
       placed: ctx.tourDocument.entries(),
@@ -1068,62 +1135,11 @@ export function wireCreatorSettle(deps: {
       }
       return;
     }
-    // The visit's own stations first, each to where its first item
-    // settles: a station moves its items rigidly, and each of the visit's
-    // items is then put at its own settled spot - so none is moved by the
-    // settle twice, and a station stays anchored at its first item. An
-    // item of such a station that this visit did not place (earlier work
-    // moved into it, a restored draft) is put back where it stood: the
-    // visit's correction says nothing about it (as the code move's `stay`).
     // Every move and the codes re-minted reach the document as ONE step at
-    // the end (plan M3b, Q-D): one undo takes the settle back, and the
+    // the end: one undo takes the settle back, and the
     // draft follows it in one write round (several writes, not atomic).
     const batch = ctx.tourDocument.settleBatch();
-    const settling = new Set(plan.stations.map((s) => s.id));
-    const stay = batch
-      .objects()
-      .filter(
-        (o) =>
-          o.placed?.placement?.visit !== visit &&
-          o.object.station !== undefined &&
-          settling.has(o.object.station),
-      );
-    /** The frame each corrected station had before. */
-    const reposed = new Map<string, QrGeoPose>();
-    for (const { id, at } of plan.stations) {
-      const frame = batch.state().stations.find((s) => s.id === id);
-      if (frame === undefined) continue;
-      const { lat, lon, alt } = frame.geo;
-      if (lat === at.lat && lon === at.lon && alt === at.alt) continue;
-      reposed.set(id, frame.geo);
-      batch.moveStation(id, { ...frame.geo, ...at });
-    }
-    /** `object` with what it keeps in its station's frame where it was in
-     *  the world, though the settle moved that station. */
-    const pointsStaying = (object: TourObject): TourObject => {
-      const from = reposed.get(object.station ?? "");
-      const to = stationGeoOf(batch, object);
-      return from === undefined || to === undefined
-        ? object
-        : withPointsInWorld(object, from, to);
-    };
-    for (const o of stay) {
-      if (o.object.station === undefined || !reposed.has(o.object.station)) {
-        continue;
-      }
-      batch.move(pointsStaying(o.object));
-    }
-    for (const { index, object } of plan.objects) {
-      const entry = input.placed[index];
-      if (entry === undefined || entry.object === object) continue;
-      // Its AR placement is kept: a later settle of this visit recomputes
-      // it from there (a Finish's tap settle, then the visit's end).
-      if (entry.placement?.pointsStay === true) {
-        batch.move(pointsStaying(object));
-      } else {
-        moveWithPoints(batch, object);
-      }
-    }
+    poseSettled(batch, plan, input.placed, visit);
     // Every code's pose BEFORE this settle re-mints any: each earlier
     // object belongs to one code, judged against these (M5 design review
     // #7 - two improved codes moved one object twice).
@@ -1334,6 +1350,58 @@ export function wireCreatorSettle(deps: {
       recordSpots(out, visit, code.id, result, false);
     }
     return out;
+  }
+
+  /** The stations `visit` started, as its settle takes them. */
+  function stationsStartedIn(
+    visit: number,
+  ): NonNullable<VisitSettleInput["stations"]>[number][] {
+    return [...ctx.tourDocument.stationPlacements()].flatMap(
+      ([id, { visit: at, local, item }]) =>
+        at === visit ? [{ id, placement: { visit: at, local }, item }] : [],
+    );
+  }
+
+  function settleLate(visit: number, id: string): void {
+    const record = visitSettles.get(visit);
+    const placed = ctx.tourDocument.entries().filter((e) => e.object.id === id);
+    // Not settled yet: the visit's own settle takes it.
+    if (record === undefined || placed.length === 0) return;
+    // Through what the visit settled through at its end, as a late photo:
+    // the picks went with the visit.
+    const plan = planVisitSettle({
+      visit,
+      placed,
+      stations: stationsStartedIn(visit).filter((s) => s.item === id),
+      alignment: record.alignment,
+      zero: record.zero,
+      mintedLevel: null,
+      measurement: null,
+      sighting: null,
+      alignmentInfo: deps.alignmentInfo(),
+      nowIso: new Date().toISOString(),
+    });
+    if (plan === null) return;
+    const batch = ctx.tourDocument.settleBatch();
+    poseSettled(batch, plan, placed, visit);
+    noteUnlanded(deps.codes.applySettle(batch, [], "the settle of this visit"));
+    deps.previews.sync();
+    for (const { object } of plan.objects) lateArrival(visit, object);
+  }
+
+  function lateArrival(visit: number, object: TourObject): void {
+    const settled = visitSettles.get(visit);
+    if (settled === undefined) return;
+    const { basis, alignment, refused } = settled;
+    logSettle(
+      visit,
+      "late-arrival",
+      settled,
+      [{ object, basis, alignment, refused }],
+      null,
+      null,
+      [],
+    );
   }
 
   /** THIS visit's device fixes, sliced at its start: defensive, because
@@ -1949,26 +2017,8 @@ export function wireCreatorSettle(deps: {
   return {
     settleVisit,
     record: (visit) => visitSettles.get(visit),
-    lateArrival: (visit, photo) => {
-      const settled = visitSettles.get(visit);
-      if (settled === undefined) return;
-      logSettle(
-        visit,
-        "late-arrival",
-        settled,
-        [
-          {
-            object: photo,
-            basis: settled.basis,
-            alignment: settled.alignment,
-            refused: settled.refused,
-          },
-        ],
-        null,
-        null,
-        [],
-      );
-    },
+    lateArrival,
+    settleLate,
     unsettle: unsettleRunningVisit,
     refusalLead,
     judgeRefusal: () => {

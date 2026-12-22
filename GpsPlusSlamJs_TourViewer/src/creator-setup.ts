@@ -944,6 +944,9 @@ export function wireCreatorSetup(deps: {
     lateArrival: (visit, photo) => {
       settle.lateArrival(visit, photo);
     },
+    settleLate: (visit, id) => {
+      settle.settleLate(visit, id);
+    },
     stationOf: (id) => stations.placedIn(id),
     stationNameOf: (id) => stations.nameOf(id),
     settleInputs,
