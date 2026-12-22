@@ -38,9 +38,10 @@ visit's settle rebuilds that geo from are always two views of one pose.
   One that faces the room of this visit keeps its odometry rotation; any
   other keeps its geo's heading (`facing: "geo"`), drawn meanwhile through
   the choice's alignment.
-  An item whose turn does not show is written with no turn of its own
-  and drawn with none, so the station's frame hung from its placement
-  (`creator-previews.ts`) stands upright and turned as the station is.
+  The view does not matter: an item whose turn does not show keeps its
+  heading too, for the view it may be switched to, and its placement is
+  drawn with that heading, so the station's frame hung from it
+  (`creator-previews.ts`) is turned as the station is.
 - **A turn makes the facing the room's**: the creator set it against what
   stands around it, so a later correction turns it with the room.
 - **An item with no placement in this visit stands at its geo**, so a turn

@@ -104,7 +104,7 @@ draft and logs `tourAuthoring/settled`.
     `code-corrected`. Whether this visit's view REPLACES a stored pose is decided at the settle (UI round 1, U3: `code-position-settle.ts`, which hands `planVisitSettle` a measurement of the code when it changes) - never a side effect of measuring.
 - `VisitPlacement` - where an object stands in one AR visit: `visit`,
   `local` (its odometry pose, NUE, what its preview is drawn at) and
-  `facing: FacingSource`, where a turning view's facing comes from at the
+  `facing: FacingSource`, where the item's facing comes from at the
   settle: `"room"` (`local`'s rotation) or `"geo"` (the object's own
   compass heading). See "One turning rule". A `VisitStation`'s placement is
   its `visit` and `local` only: an anchor is a point.
@@ -238,10 +238,8 @@ draft and logs `tourAuthoring/settled`.
 - **Only what has odometry is touched.** Objects of other visits and
   restored draft objects (no `placement`) are never in the result; their geo
   stands.
-- **One turning rule:** an object whose own turn shows
-  (`turnsWithPose(object)`, `placement/placement-rows.ts`: its row turns, or
-  it is a view lined up from a viewpoint it does not have, a plane at its
-  pose) faces where its placement says its facing comes from:
+- **One turning rule:** an object faces where its placement says its facing
+  comes from, whatever its kind and view:
   - `"room"`: `local`'s rotation, turned by whatever alignment the settle
     picks. A photo (the camera's pose) and an item turned in AR: set
     against what the creator saw around it, so a correction of the room
@@ -252,8 +250,13 @@ draft and logs `tourAuthoring/settled`.
     neither the alignment guessed at the tap nor a later correction may
     turn it. `local`'s rotation is then only what the preview is drawn
     with.
-  - A facing view (a sprite, an overlay) settles with the identity
-    rotation, which its drawing ignores.
+  - A view that shows no heading (a sound's icon, a hint at the edge, a
+    picture seen from its viewpoint) keeps one all the same: switched back
+    to a view that turns, the item faces as before. No reader needs the
+    identity for such a view. The one that takes the rotation of an item in
+    any view is the station's frame hung from the item's placement
+    (`creator-previews.ts`), which needs only that the placement and the geo
+    agree about it (`ar-pose-write.ts`).
 - **The stored code is the reference in a corrected visit**: it is NOT
   re-minted (`level: null`), because the correction maps this visit onto it.
 - **A re-minted level keeps the id** and takes its geo, its quality block
@@ -420,10 +423,11 @@ const plan = planVisitSettle({
   re-minted. Its five sampled mutants are in
   `scripts/fixtures/creator-setup.mutants.json` ("settle per code").
 - `visit-settle.property.test.ts` - the turning rule over every row of
-  `BLOCK_PLACEMENT`: a turning view facing the room turns by exactly the
-  alignment's yaw change, one facing a compass heading keeps its rotation
-  and heading bit for bit through any alignment, a facing view ends with
-  the identity, and a photo settles to its minted geo.
+  `BLOCK_PLACEMENT`: an item facing the room turns by exactly the
+  alignment's yaw change, also when it was switched to another view for the
+  settle and back; one facing a compass heading keeps its rotation and
+  heading bit for bit through any alignment; and a photo settles to its
+  minted geo.
 - `ar-pose-write.property.test.ts` - `planMove` through the one writer of
   AR poses: what it writes is what the settle makes of the placement.
 - `visit-settle.golden.test.ts` - the one-code oracle; since M4b it

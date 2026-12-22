@@ -148,12 +148,12 @@ export function writeArPose(
     }
     const choice = settleAlignment(input);
     if (choice === null) return null;
-    // A view that always faces the visitor is written with no turn of its
-    // own; drawn with another, its station's frame would be hung askew.
+    // Drawn as the geo faces, in every view: the station's frame is hung
+    // from this rotation and the geo's, and would hang askew if they
+    // differed.
     const { geo } = object;
-    const facing: NuePose["rotation"] = turnsWithPose(object)
-      ? (geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo)))
-      : [0, 0, 0, 1];
+    const facing =
+      geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
     const rotation = drawnFacing(facing, position, choice.alignment);
     return written({ position, rotation }, "geo");
   }

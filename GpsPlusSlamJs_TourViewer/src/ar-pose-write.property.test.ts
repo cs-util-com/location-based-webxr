@@ -348,7 +348,6 @@ describe("writeArPose, over every kind and view that stands in the world", () =>
   it("a move keeps the facing: the room's where the item faces the room of this visit, else its compass heading", () => {
     fc.assert(
       fc.property(room, before, spot, (r, b, position) => {
-        fc.pre(b.row.turns);
         const { object, placement, written } = write(r, b, {
           to: { position },
         });
