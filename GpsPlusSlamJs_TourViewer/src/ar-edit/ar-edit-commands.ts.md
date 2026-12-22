@@ -43,8 +43,8 @@ No page wires it yet.
     read back a record of the item. A rejection counts as no.
 - `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
   1, so outcomes of edits made close together are told apart. `kind`:
-  - `saving` at once, then exactly one of `saved` or
-    `not-backed-up`;
+  - `saving` at once, then one of `saved` or `not-backed-up`, or neither
+    (below);
   - `unchanged` ("Nothing changed.") or `refused` (why), alone.
 
 ## Invariants & assumptions
@@ -63,6 +63,10 @@ No page wires it yet.
   `../finish-status.ts`), before the rule is asked.
 - **"Saved" means the draft can give it back**: every draft write of the
   edit landed, and a captured photo's picture is kept.
+- **Nothing is said of an edit that is gone.** Undone, its item or station
+  deleted, or the tour closed before its backup ended, an edit has no
+  second report, whether the backup landed or not: the change that took it
+  away has the last word. A page that shows `saving` replaces it then.
 - **No edit waits for the draft question.** While the draft of the tour is
   being read, undecided or being deleted, every edit is refused before its
   rule is asked, with what to do first (`refusedByDraft`,
@@ -96,6 +100,7 @@ commands.block("wall", "title", "The tower"); // "written"
 - `ar-edit-commands.test.ts` - each command written, not backed up, and
   refused during a Finish and while the draft question is open; unchanged and refused edits with their words; the pose
   edits refused; the log; two edits
-  whose backups end in the other order.
+  whose backups end in the other order; an edit undone, or its item gone,
+  before its backup ended.
 - `../tour-document-parity.test.ts` - against the desktop editor's
   session: the same tour and the same refusals.

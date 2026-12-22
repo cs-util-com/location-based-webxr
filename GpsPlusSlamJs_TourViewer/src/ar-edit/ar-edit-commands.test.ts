@@ -26,6 +26,7 @@ import {
   inspectorTour,
   STORY_STATION,
 } from "../test-support/inspector-tour.js";
+import { stationIdOf } from "../test-support/tour-of.js";
 import type { TourDocumentDraft } from "../tour-document-draft.js";
 import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import {
@@ -433,4 +434,123 @@ describe("two edits at once", () => {
       [1, "not-backed-up"],
     ]);
   });
+});
+
+describe("an edit that is gone when its backup ends", () => {
+  // Why: a backup takes seconds on a slow phone. "Saved the title" said
+  // after the creator took the title back, or deleted the item, tells of
+  // work the tour no longer has, over the words of what they did last.
+  const TITLE = (c: ArEditCommands) =>
+    c.block("free-longText", "title", "The tower");
+  const STATION = WRITES.station;
+  type Harness = ReturnType<typeof slow>["h"];
+
+  function slow() {
+    const ends: ((ok: boolean) => void)[] = [];
+    const h = harness({
+      lands: () =>
+        new Promise((resolve) => {
+          ends.push(resolve);
+        }),
+    });
+    return {
+      h,
+      land: async (ok: boolean) => {
+        for (const end of ends.splice(0)) end(ok);
+        await settled();
+        for (const end of ends.splice(0)) end(ok);
+        await settled();
+      },
+    };
+  }
+  const undo = (h: Harness) => {
+    expect(h.tour.undo().kind).toBe("undone");
+  };
+  const remove = (h: Harness) => {
+    expect(h.tour.remove("free-longText", "the delete")).not.toBeNull();
+  };
+
+  const GONE: Readonly<
+    Record<string, { edit: typeof TITLE; then: (h: Harness) => void }>
+  > = {
+    "an item's edit, undone": { edit: TITLE, then: undo },
+    "a station's edit, undone": {
+      edit: (c) => STATION(c) as ReturnType<typeof TITLE>,
+      then: undo,
+    },
+    "an edit undone, and another made in its place": {
+      edit: TITLE,
+      then: (h) => {
+        undo(h);
+        h.tour.edit(
+          { ...h.object("free-shortText"), caption: "x" } as TourObject,
+          "another",
+        );
+      },
+    },
+    "an edit undone with a later one": {
+      edit: TITLE,
+      then: (h) => {
+        h.tour.remove("free-shortText", "another");
+        undo(h);
+        undo(h);
+      },
+    },
+    "an edit whose item was deleted": { edit: TITLE, then: remove },
+    "a station's edit whose station went with its only item": {
+      edit: (c) =>
+        c.station(stationIdOf("free-model"), {
+          foundRadiusM: 40,
+        }),
+      then: (h) => {
+        h.tour.remove("free-model", "the delete");
+      },
+    },
+    "an edit of a tour that was closed": {
+      edit: TITLE,
+      then: (h) => {
+        h.tour.close();
+      },
+    },
+    "an edit of a tour opened again": {
+      edit: TITLE,
+      then: (h) => {
+        h.tour.open(inspectorTour());
+      },
+    },
+  };
+  for (const [what, { edit, then }] of Object.entries(GONE)) {
+    for (const ok of [true, false]) {
+      it(`${what}: nothing is said when its backup ${ok ? "landed" : "failed"}`, async () => {
+        const { h, land } = slow();
+        edit(h.commands);
+        then(h);
+        await land(ok);
+        expect(h.reports.map((r) => r.kind)).toEqual(["saving"]);
+      });
+    }
+  }
+
+  const STANDS: Readonly<Record<string, (h: Harness) => void>> = {
+    "a later change was undone": (h) => {
+      h.tour.remove("free-shortText", "another");
+      undo(h);
+    },
+    "its item was deleted and came back": (h) => {
+      remove(h);
+      undo(h);
+    },
+    "another item was deleted": (h) => {
+      h.tour.remove("free-shortText", "another");
+    },
+  };
+  for (const [when, then] of Object.entries(STANDS)) {
+    it(`is still said when ${when}`, async () => {
+      const { h, land } = slow();
+      TITLE(h.commands);
+      then(h);
+      await land(true);
+      expect(h.reports.map((r) => r.kind)).toEqual(["saving", "saved"]);
+    });
+  }
 });

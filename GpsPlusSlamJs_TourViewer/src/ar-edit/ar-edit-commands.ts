@@ -49,8 +49,9 @@ export interface ArEditReport {
    *  one is still being saved has its own outcome. */
   readonly write: number;
   /**
-   * - `saving`: in the tour, its backup still being written; exactly one
-   *   of the next two follows;
+   * - `saving`: in the tour, its backup still being written; one of the
+   *   next two follows, or none once the edit was undone, its item deleted
+   *   or the tour closed meanwhile: then the last word is that change's;
    * - `saved`, `not-backed-up`: in the tour, with or without a backup;
    * - `unchanged`, `refused`: nothing was written.
    */
@@ -120,6 +121,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       follow(write, what, taken, {
         log: (at) => objectEdited({ before, after, ...at }),
         readable: () => deps.pictureKept(after.id),
+        there: () => tour.objects().some((o) => o.object.id === after.id),
       });
       return "written";
     }
@@ -131,6 +133,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     follow(write, what, taken, {
       log: (at) => stationEdited({ stationId, edit, ...at }),
       readable: () => Promise.resolve(true),
+      there: () => tour.state().stations.some((s) => s.id === stationId),
     });
     return "written";
   }
@@ -147,6 +150,8 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
         readonly surface: "ar";
       }) => Parameters<ArEditCommandsDeps["log"]>[0];
       readonly readable: () => Promise<boolean>;
+      /** Whether the tour still has what was edited. */
+      readonly there: () => boolean;
     },
   ): void {
     report({ write, kind: "saving", text: `Saving ${what}…` });
@@ -160,6 +165,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     deps.changed();
     void Promise.all([taken.backedUp, item.readable().catch(() => false)]).then(
       (kept) => {
+        if (!tour.stands(taken) || !item.there()) return;
         report(
           kept.every(Boolean)
             ? { write, kind: "saved", text: `Saved ${what} - ${SAVED_SUFFIX}` }
