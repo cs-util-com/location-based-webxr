@@ -841,10 +841,25 @@ export const PROJECTS = [
   {
     // Landing has no framework dependency: no build:framework stage, and its
     // e2e runs directly against the vite build.
+    // The blog posts' own pages in blog-pages/ are source as well: formatted,
+    // and their style sheets linted (the HTML glob of lint:css already
+    // reaches their fragments).
     name: "GpsPlusSlamJs_Landing",
     dir: "GpsPlusSlamJs_Landing",
     chainNames: ["test:core", "check:all"],
-    stages: demoAppStages().filter((stage) => stage.name !== "build:framework"),
+    stages: demoAppStages()
+      .filter((stage) => stage.name !== "build:framework")
+      .map((stage) =>
+        stage.name === "format"
+          ? { ...stage, command: `${stage.command} "blog-pages"` }
+          : stage.name === "lint:css"
+            ? {
+                ...stage,
+                command:
+                  'stylelint "blog-pages/**/*.css" "**/*.html" --config config/stylelint.config.mjs --allow-empty-input',
+              }
+            : stage,
+      ),
   },
   demoAppProject("GpsPlusSlamJs_PhysicsDemo"),
   demoAppProject("GpsPlusSlamJs_WayfindingHudDemo"),

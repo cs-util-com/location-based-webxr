@@ -1,8 +1,8 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Vitest scoping for the landing page. Unit tests live under `src/` and
-// `scripts/` (the blog/marketing suites); the Playwright e2e specs live in
+// Vitest scoping for the landing page. Unit tests live under `src/`,
+// `blog-pages/` (the posts' own pages) and `scripts/` (the blog/marketing suites); the Playwright e2e specs live in
 // `playwright-tests/*.spec.js` and must never be collected by Vitest (they
 // import @playwright/test, which throws under a foreign runner) — both globs
 // exclude `playwright-tests/`, which keeps the two runners separated,
@@ -20,6 +20,10 @@ export default defineConfig({
         new URL("../scripts/test-timing/fast-check-time-limit.mjs", import.meta.url)
       ),
     ],
-    include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"],
+    include: [
+      "src/**/*.test.ts",
+      "blog-pages/**/*.test.ts",
+      "scripts/**/*.test.mjs",
+    ],
   },
 });
