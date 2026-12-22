@@ -24,7 +24,7 @@
  *
  * @see add-palette.ts.md
  */
-import { shellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon } from "../../shell-icons.js";
 
 import {
   highlightParts,

@@ -51,7 +51,7 @@
 import type { ShellPictures } from "./shell-pictures.js";
 import { FREE_LIST } from "../../station-children-moves.js";
 import { FOLDER_PREFIX } from "../editor-model.js";
-import { shellIcon, type ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon, type ShellIcon } from "../../shell-icons.js";
 import { fileFieldPart } from "./inspector-file.js";
 import {
   TOUR_STORY_TITLE_RULE,

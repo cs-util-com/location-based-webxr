@@ -10,10 +10,10 @@ error at this list, not a silent fallback somewhere in a page. Pure data
 plus a few derived words; no DOM.
 
 It lives in `src/kinds/`, not in `src/editor/`, because the creator pages
-at the top of `src/` (the object list, the placement words) read it too, and top-level modules may not import the editor. For the same
-reason a row's `look` is a plain word and not the editor kit's `ShellIcon`
-type: modules outside the editor may not import the kit. The editor's own
-modules that draw a look as an icon (`tree-add-menu.ts`,
+at the top of `src/` (the object list, the placement words) read it too, and top-level modules
+may not import the editor. A row's `look` is a plain word and not the
+`ShellIcon` type of `shell-icons.ts`: how a kind is drawn is the drawer's.
+The editor's own modules that draw a look as an icon (`tree-add-menu.ts`,
 `add-palette-model.ts`, `shell-inspector.ts`, `shell-tree.ts`) pass it
 where a `ShellIcon` is expected, so a look that is no icon fails to compile
 there.

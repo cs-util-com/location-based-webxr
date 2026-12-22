@@ -21,7 +21,6 @@
  *
  * @see tree-nest-drag.ts.md
  */
-import { shellIcon } from "./shell-icons.js";
 import { movedAcross } from "./tree-reorder.js";
 
 /** Where a row stands: its list and its id in it. */
@@ -110,6 +109,8 @@ export function createNestDrag(deps: {
     readonly keyOf: (scope: HTMLElement) => string | null;
     readonly accepts: (from: NestPlace, key: string) => boolean;
   };
+  /** A new "cannot land here" icon for the ghost's badge: the app's. */
+  readonly refusedIcon: () => Element;
   /** The ghost's words for the carried row (default: its text). */
   readonly label?: (row: HTMLElement) => string;
 }): { dispose(): void } {
@@ -273,7 +274,7 @@ export function createNestDrag(deps: {
     name.textContent = (deps.label?.(row) ?? row.textContent).trim();
     const badge = doc.createElement("span");
     badge.className = "nest-ghost-no";
-    badge.append(shellIcon("ban"), REFUSED_WORDS);
+    badge.append(deps.refusedIcon(), REFUSED_WORDS);
     ghost.append(name, badge);
     doc.body.append(ghost);
     return ghost;

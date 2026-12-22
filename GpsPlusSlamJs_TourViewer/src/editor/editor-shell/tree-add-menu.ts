@@ -23,11 +23,8 @@
  *
  * @see tree-add-menu.ts.md
  */
-import {
-  setItemDisabled,
-  shellIcon,
-  type ShellIcon,
-} from "gps-plus-slam-editor-kit/chrome";
+import { setItemDisabled } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon, type ShellIcon } from "../../shell-icons.js";
 
 import { ADD_CHOICES, type AddKind } from "../../kinds/edit-kinds.js";
 import type { StepKind } from "../story-step-edits.js";

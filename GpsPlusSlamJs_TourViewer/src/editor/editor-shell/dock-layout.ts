@@ -5,7 +5,7 @@
  *
  * @see dock-layout.ts.md
  */
-import type { ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import type { ShellIcon } from "../../shell-icons.js";
 
 /** Whether a window this wide has panels to dock: every one with a width.
  *  A tab opened in the background may report none until it shows. */

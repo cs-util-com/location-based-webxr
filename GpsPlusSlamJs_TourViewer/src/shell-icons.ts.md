@@ -3,7 +3,10 @@
 ## Purpose
 
 The 3D view's shell icons: small line drawings on a 16-unit grid, drawn
-in the current text colour, as SVG elements.
+in the current text colour, as SVG elements. It sits at the top of `src/`,
+not in the editor and not in the editor kit: the pages visitors and phone
+creators open may load it, and an inspector drawn there shows the same
+icons.
 
 ## Public API
 
@@ -32,6 +35,7 @@ in the current text colour, as SVG elements.
 
 ## Invariants & assumptions
 
+- No imports: any page may load it.
 - Constant markup only: nothing from a tour reaches an icon.
 - Original simple paths, the studio prototype's.
 - `lock` and `unlock`: the station pose lock's two states (inline SVG, as every icon here).

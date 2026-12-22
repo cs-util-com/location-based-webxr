@@ -20,7 +20,7 @@ group, icon }`, the 3D view first. `element` is the adopted page element's id
   (`shell-tree`, `shell-inspector`, `shell-shelf`, `shell-pane-<tab>`), null
   for the 3D view, whose canvas the host moves in. `group` is where it
   starts: `centre`, `left`, `right` or `bottom`. `icon` names the panel's
-  icon in the editor kit's shell set, on its tab and on its rail. `fold`
+  icon in the shell's set (`shell-icons.ts`), on its tab and on its rail. `fold`
   (the list's only, `#tree-fold`) is its head's own fold button, where
   its group shows no tab strip unfolded: an unfold from the rail gives
   the focus there.

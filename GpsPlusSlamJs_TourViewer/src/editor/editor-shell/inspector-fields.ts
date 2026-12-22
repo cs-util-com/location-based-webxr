@@ -7,7 +7,7 @@
  *
  * @see inspector-fields.ts.md
  */
-import { shellIcon, type ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon, type ShellIcon } from "../../shell-icons.js";
 
 /** An element of `tag` with the class `className` and, given, its text. */
 export function el<K extends keyof HTMLElementTagNameMap>(

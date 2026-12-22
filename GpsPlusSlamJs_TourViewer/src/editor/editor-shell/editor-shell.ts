@@ -103,9 +103,6 @@ import {
   createSceneMenu,
   type GroundPlace,
   type SceneMenuOffer,
-  placeShellIcons,
-  shellIcon,
-  type ShellIcon,
   createNestDrag,
   createTreeDrag,
   movedTo,
@@ -114,6 +111,11 @@ import {
   treeClickPlan,
   type TreeClickMemory,
 } from "gps-plus-slam-editor-kit/chrome";
+import {
+  placeShellIcons,
+  shellIcon,
+  type ShellIcon,
+} from "../../shell-icons.js";
 import {
   ALIGNED_DEG,
   barActions,
@@ -2122,6 +2124,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   };
   createNestDrag({
     body: tree.body,
+    refusedIcon: () => shellIcon("ban"),
     grip: "[data-move]",
     rows: ".head, .folder, .kid, .emptyrow",
     scope: ".card[data-station]",

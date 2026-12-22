@@ -61,6 +61,13 @@ function acceptsUnordered(from: NestPlace, to: string): boolean {
   return accepts(from, to);
 }
 
+/** The app's own "cannot land here" icon, known by its mark. */
+function refusedIcon(): Element {
+  const icon = document.createElement("i");
+  icon.dataset["mark"] = "refused";
+  return icon;
+}
+
 function setUp(
   options: {
     accepts?: (from: NestPlace, to: string) => boolean;
@@ -85,6 +92,7 @@ function setUp(
     accepts: options.accepts ?? accepts,
     move,
     ...(options.across === undefined ? {} : { across: options.across }),
+    refusedIcon,
     label: (row) => `item ${row.dataset["item"] ?? ""}`,
   });
   const row = (id: string) =>
@@ -275,7 +283,10 @@ describe("createNestDrag", () => {
     const ghost = document.querySelector<HTMLElement>(".nest-ghost");
     expect(ghost?.textContent).toContain("item p");
     expect(ghost?.hasAttribute("data-refused")).toBe(true);
-    expect(ghost?.querySelector(".nest-ghost-no svg")).not.toBe(null);
+    // The badge draws the icon the app handed in: the kit has none.
+    expect(ghost?.querySelectorAll(".nest-ghost-no [data-mark]").length).toBe(
+      1,
+    );
     expect(ghost?.style.left).toBe("34px");
     expect(root.dataset["nestDrag"]).toBe("refused");
     pointer(window, "pointermove", 90);
@@ -382,6 +393,7 @@ describe("createNestDrag", () => {
         intoOf: () => null,
         accepts: () => true,
         move: () => undefined,
+        refusedIcon,
       }),
     ).toThrow(RangeError);
     const { drag, grip, move } = setUp();

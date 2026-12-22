@@ -23,7 +23,7 @@ import {
   type IDockviewPanel,
   type ITabRenderer,
 } from "dockview";
-import { shellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon } from "../../shell-icons.js";
 
 import {
   bottomStartPx,

@@ -13,7 +13,7 @@
  *
  * @see shelf-panel.ts.md
  */
-import { shellIcon, type ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon, type ShellIcon } from "../../shell-icons.js";
 
 import { el } from "../editor-shell/inspector-fields.js";
 import type { AssetPlace } from "./asset-places.js";

@@ -174,7 +174,7 @@ load, `dock-place.ts` holds the panels' place.
 - Each tab is the host's own (`createTabComponent`, asked for only
   because `defaultTabComponent` names one; without a name the library
   draws its own tab): its panel's icon
-  (`dock-layout.ts`'s `icon`, from the editor kit's set), its title (on
+  (`dock-layout.ts`'s `icon`, from `shell-icons.ts`'s set), its title (on
   an upright rail only its accessible name) and its count, a
   `role="img"` mark named by the badge's words. A tap on a tab of a
   folded group unfolds it. It has no close button: its element is the

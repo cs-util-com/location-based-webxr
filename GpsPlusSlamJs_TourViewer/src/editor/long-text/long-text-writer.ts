@@ -44,7 +44,7 @@ import {
   type WriterEdit,
 } from "./writer-edits.js";
 import { readMinutes, wordCount } from "../../long-text-sheet.js";
-import { shellIcon, type ShellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon, type ShellIcon } from "../../shell-icons.js";
 import type { InspectorLongText } from "../editor-shell/inspector-model.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import {

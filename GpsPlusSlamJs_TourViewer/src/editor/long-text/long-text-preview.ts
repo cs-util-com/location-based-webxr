@@ -15,7 +15,7 @@ import {
   type LongTextSheet,
   type LongTextSheetContent,
 } from "../../long-text-sheet.js";
-import { shellIcon } from "gps-plus-slam-editor-kit/chrome";
+import { shellIcon } from "../../shell-icons.js";
 
 /** The phone's size in CSS pixels (a common phone held upright). */
 export const PHONE_W = 390;
