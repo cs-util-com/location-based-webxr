@@ -5,6 +5,6 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.vitest.tsbuildinfo",
     "types": ["vite/client", "node", "vitest/globals"]
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "blog-pages/**/*.ts"],
   "exclude": ["dist", "coverage", "node_modules"]
 }

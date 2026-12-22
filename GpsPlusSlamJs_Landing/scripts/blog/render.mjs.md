@@ -5,12 +5,22 @@
 
 ## Public API
 
-- `renderPost(post: Post, { origin: string }): string` — one complete HTML
-  document. **Throws** if handed a draft (defence in depth behind the D14
-  gate).
-- `renderIndex(posts: readonly Post[], { origin: string }): string` — the
-  `/blog/` listing, sorted newest first; renders an explicit "No posts
-  published yet." when empty.
+- `renderPost(post: Post, { origin, card?, design? }): string`: one complete
+  HTML document. **Throws** if handed a draft (defence in depth behind the
+  publication gate). `card: { alt? }` says that the post has its own
+  `og-card.png`; `design` holds the content, template, style and script URLs of
+  a post with a page folder.
+- `renderDesignedContent(post, { figures, requires }, warn): string | null`:
+  the text of such a post, with its figures at their markers and each `##`
+  heading and what follows it in `<section id="section-...">`. `null` when a
+  required figure is not placed; the caller then renders the plain post. It
+  never throws on wiki text: each dropped marker and unplaced figure is one
+  `warn` line.
+- `externalImages(body, pageUrl): string[]`: the images in a post's text that
+  the policy of a designed page blocks, for the build log.
+- `renderIndex(posts: readonly Post[], { origin, cards? }): string`: the
+  `/blog/` listing with a picture for each slug in `cards`, sorted newest
+  first; renders an explicit "No posts published yet." when empty.
 
 Escaping is module-private: every string that reaches an HTML attribute goes
 through it on the way out, so there is nothing for a caller to do.
@@ -26,7 +36,20 @@ through it on the way out, so there is nothing for a caller to do.
   `twitter:card: summary_large_image`, and that with no image renders _worse_
   than `summary` would — a bare text card, on exactly the channels this blog
   exists to feed. `og:image`/`twitter:image` point at the landing page's
-  existing `{origin}/og-card.png`.
+  existing `{origin}/og-card.png`, or at the post's own card with its size and
+  alt text.
+- **The wiki chooses which existing figure stands where, and nothing else.**
+  Markers are recognised in the parsed markdown, not by a text search, so code
+  blocks are never touched and only a whole top-level comment counts. The name
+  is a key into the figures that exist. The fragment is joined to the finished
+  HTML and never passes through the markdown renderer, and the wiki's part
+  keeps both rules of the module header. Marker text in a warning is quoted and
+  cut, so it cannot forge log lines.
+- Section ids have the prefix `section-`, so a heading typed in the wiki cannot
+  take an id that the page's own markup or script uses.
+- A designed page carries a content security policy: files of this site only, no
+  inline script. The plain page has none, and its output does not depend on any
+  page folder.
 - **Metadata is always escaped; post bodies are sanitised by construction.**
   This bullet used to say bodies were "passed through deliberately" on the
   strength of "a repository only the owner can push to" — a claim the code
@@ -53,4 +76,9 @@ const html = renderPost(post, { origin: "https://gps.csutil.com" });
 `render.test.mjs` — canonical/og URLs, title and description, markdown
 rendering, attribute escaping (a quote in a title must not break the head), the
 machine-readable date, the link back to the site, index ordering, the empty
-index, and the draft refusal.
+index, and the draft refusal. `designed-content.test.mjs` - the markers as
+attacks (paths, unknown and inherited names, HTML in and behind a marker, code,
+lists, log lines), sections and their ids, the two style modes, the policy. `designed-content.property.test.mjs` - the same
+function for any order of such blocks: each named figure once, nothing else
+added, balanced sections with unique ids, `null` exactly when a required figure
+is missing.
