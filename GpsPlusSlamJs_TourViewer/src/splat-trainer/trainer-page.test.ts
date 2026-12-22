@@ -96,6 +96,14 @@ describe("census and the trainer", () => {
     expect(q('[data-ref="refusalHead"]').textContent).toBe(
       "Use a desktop computer",
     );
+    // Why: tablets are refused by the same words, so they must be true
+    // for a tablet too.
+    expect(q('[data-ref="refusalBody"]').textContent).toContain(
+      "A phone or tablet cannot do that",
+    );
+    expect(q('[data-ref="refusalBody"]').textContent).not.toContain(
+      "from your phone",
+    );
   });
 });
 

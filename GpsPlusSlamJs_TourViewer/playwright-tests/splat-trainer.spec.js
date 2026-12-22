@@ -221,6 +221,32 @@ test.describe("refusals", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  // Why: only the page's entry reads the device, so this pins that a phone
+  // held sideways, wider than a narrow window, reaches the refusal, and
+  // that the practice run stays open there.
+  test.describe("a phone held sideways", () => {
+    test.use({
+      viewport: { width: 844, height: 390 },
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+    });
+
+    test("is refused by the real trainer, not by the practice one", async ({
+      page,
+    }) => {
+      const refusal = page.getByRole("heading", {
+        name: "Use a desktop computer",
+      });
+      await page.goto("/splat/");
+      await expect(refusal).toBeVisible();
+      await page.goto("/splat/?trainer=practice");
+      await expect(
+        page.getByRole("button", { name: "Choose recording" }),
+      ).toBeVisible();
+      await expect(refusal).toBeHidden();
+    });
+  });
+
   test("no WebGPU refuses the page", async ({ page }) => {
     await page.goto("/splat/?trainer=practice&gpu=no-webgpu");
     await expect(

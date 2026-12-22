@@ -15,7 +15,9 @@ thing it keeps itself is which dialog is open.
   - `controller`: `PageController` - the store (`getState`, `dispatch`,
     `subscribe`), `sides.previews` and `sides.sharpLooks`,
     `chooseRecording`, `save`; `createTrainerPageStore` provides it.
-  - `env`: `{ win, isPhone, decode? }`; on a phone the page refuses at
+  - `env`: `{ win, isPhone, decode? }`; `isPhone` is true for any device
+    the page turns away (a phone, a tablet, a narrow window; decided by
+    `trainer-device.ts`), and the page then refuses at
     once. `decode(blob)` turns a sharp copy back into a picture for the
     loupe; without it the loupe shows the tile's small picture.
 - Pure text helpers, exported for tests: `minutesText`, `barText`,
@@ -42,8 +44,8 @@ or the time left), a practice run (every print says "Practice: a drawing,
 not a splat"), the stop dialog, stopped (continue, save the finished ones),
 done (verdicts with reasons and actions, save), the save dialog (contents,
 the location privacy note, saving, failure), the closer look, and the
-refusals (phone, no WebGPU, a recording without depth by the reader's
-`no-depth` code, any other recording that cannot be used).
+refusals (phone or tablet, no WebGPU, a recording without depth by the
+reader's `no-depth` code, any other recording that cannot be used).
 
 ## Invariants
 
@@ -98,8 +100,8 @@ refusals (phone, no WebGPU, a recording without depth by the reader's
 GPU trainer's start button without the chip, the read bar and busy
 button from the first frame to the census or the refusal, each print's
 stage, percent and time left, a failed start ended in words, the
-practice note on every print, the phone refusal, focus after a decision and across
-a progress tick, the stop dialog's live text and target, Keep training
+practice note on every print, the phone refusal (worded for a tablet
+too), focus after a decision and across a progress tick, the stop dialog's live text and target, Keep training
 starting the held stretch, the closer look skipping waiting stretches,
 showing the sharp copy and closing it (also when the decode lands late), and
 the bar texts, refusals by code, the save lock and its failure text,

@@ -156,8 +156,8 @@ function refusalOf(s: TrainerPageState): Refusal | null {
       art: "phone",
       head: "Use a desktop computer",
       body: [
-        "Making a splat keeps a graphics card busy for a long time. A phone cannot do that, so this page only works on a desktop computer with Chrome or Edge.",
-        "Copy the recording from your phone to the computer, then open this page there.",
+        "Making a splat keeps a graphics card busy for a long time. A phone or tablet cannot do that, so this page only works on a desktop computer with Chrome or Edge.",
+        "Copy the recording to the computer, then open this page there.",
       ],
       action: "copy",
     };
@@ -440,7 +440,8 @@ function ringPath(seed: number): string {
 export interface PageEnvironment {
   /** The window the page lives in (clipboard, save dialog, location). */
   readonly win: Window & SavePickerWindow;
-  /** True on a phone-sized screen: the page refuses. */
+  /** True on a device the page turns away (a phone, a tablet or a narrow
+   *  window): the page refuses. */
   readonly isPhone: boolean;
   /** Turns a finished stretch's sharp copy back into a picture for the
    *  loupe. Absent, the loupe shows the tile's small picture. */
