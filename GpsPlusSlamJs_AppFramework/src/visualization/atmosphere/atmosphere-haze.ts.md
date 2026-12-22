@@ -45,13 +45,15 @@ of three's fog chunks.
     neutral 1×1 texture bound (AR, or no atmosphere yet).
   - `mode` — the requested mode (so an AR session can restore it).
   - `setDensityScale(k)` — multiplier on the physical extinction (≥ 0).
-  - `setVeil(rgb | null, strength = 1)`, `veil` and `veilStrength`: a fixed
+  - `setVeil(rgb | null, strength = 1, riseDeg = 0)`, `veil` and `veilStrength`: a fixed
     scene-linear colour the haze fades toward in place of the sky-view LUT
     colour (an app's look control); `null` (the default) is the sky's
     colour, and zeroes the colour uniform. Each channel must be finite and
     ≥ 0, the strength in [0, 1] (`RangeError`). The colour is
     premultiplied by the strength, as `SkyAtmosphere.setHorizonVeil`'s:
     the haze keeps `1 - strength` of the balanced sky and adds the colour.
+    With a rise the veil falls off above the horizon with the weight of
+    `horizon-veil.ts`, as the visible sky's does; 0 keeps it at every height.
     Survives `sync`.
   - `setSkyBalance(rgb | null)` and `skyBalance`: the gain the visible sky
     takes (`SkyAtmosphere.setSkyBalance`), applied to the sky colour the
@@ -125,12 +127,15 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
 
 - THE VEIL IS A MIX, OFF BY DEFAULT. The shader computes the sky colour as
   always, then
-  `atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1 - atmHazeVeilOn) + atmHazeVeil`
+  `atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1 - atmHazeVeilOn * w) + atmHazeVeil * w`,
+  `w` 1 without a rise, else the horizon veil's weight in the view direction
   (the sky balance `atmHazeSkyBalance` is (1, 1, 1) by default; the veil's
   colour is premultiplied by its strength, so code that writes the uniforms
   itself clears both); with `atmHazeVeilOn` 0 and a black veil the sky colour passes unchanged, so an app that
   never calls `setVeil` renders exactly what it did. The veil is constant
-  across view directions (the sky's colour varies with the sun's azimuth),
+  across azimuths (the sky's colour varies with the sun's); above the horizon
+  it follows the sky's own fall-off when the app names a rise, so a fully
+  hazed tower is the sky behind it and not a white shape before a darker sky,
   and it is scene-linear: an app that states it as a screen colour inverts
   its own tone mapping first. Fog mode ignores it.
 - THE RIM IS OFF BY DEFAULT and only ever raises the boundary fade

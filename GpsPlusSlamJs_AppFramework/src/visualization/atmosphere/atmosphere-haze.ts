@@ -53,7 +53,11 @@ import {
   chainShaderPatch,
   type ShaderPatch,
 } from '../../utils/chain-shader-patch.js';
-import { checkedVeilStrength } from './horizon-veil.js';
+import {
+  checkedVeilStrength,
+  HORIZON_VEIL_GLSL,
+  horizonVeilRise,
+} from './horizon-veil.js';
 
 /** Thrown when three's shader no longer contains a chunk the patch hooks. */
 export class HazeAnchorError extends Error {
@@ -255,12 +259,14 @@ uniform float atmObserverRadius;
 uniform float atmRadianceToScene;
 uniform vec3 atmHazeVeil;
 uniform float atmHazeVeilOn;
+uniform float atmHazeVeilRise;
 uniform vec3 atmHazeSkyBalance;
 uniform vec4 atmHazeRim;
 uniform float atmHazeRimOn;
 uniform vec4 atmHazeGround;
 uniform float atmHazeGroundRadius;
 ${ATMOSPHERE_COMMON_GLSL}
+${HORIZON_VEIL_GLSL}
 #endif`;
 
 const FRAGMENT_HAZE = /* glsl */ `#ifdef USE_FOG
@@ -278,7 +284,10 @@ if (atmHazeMode > 0.5) {
   // veil alone, strength 0 (black) the sky colour unchanged.
   // The sky balance first (SkyAtmosphere.setSkyBalance), so the haze fades
   // toward the sky on screen; a veil replaces the balanced sky.
-  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;
+  // With a rise the veil falls off above the horizon exactly as the visible
+  // sky's does, so what is fully hazed there is the sky behind it.
+  float atmVeilWeight = atmHazeVeilRise > 0.0 ? atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise) : 1.0;
+  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;
   #ifdef FOG_EXP2
     float atmBoundary = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   #else
@@ -400,6 +409,8 @@ export interface HazeUniforms {
   atmHazeVeil: THREE.IUniform<THREE.Vector3>;
   /** 1 while a veil is set, else 0. */
   atmHazeVeilOn: THREE.IUniform<number>;
+  /** The veil's rise (`horizonVeilRise`); 0 = the full veil at every height. */
+  atmHazeVeilRise: THREE.IUniform<number>;
   /** The sky balance's gain on the sky colour, (1, 1, 1) for none. */
   atmHazeSkyBalance: THREE.IUniform<THREE.Vector3>;
   /** The rim: centre x, centre z, inner and outer radius, metres. */
@@ -539,6 +550,7 @@ export class AtmosphereHaze {
       atmRadianceToScene: { value: 0 },
       atmHazeVeil: { value: new THREE.Vector3() },
       atmHazeVeilOn: { value: 0 },
+      atmHazeVeilRise: { value: 0 },
       atmHazeSkyBalance: { value: new THREE.Vector3(1, 1, 1) },
       // Rising edges even while off (setRim keeps them rising).
       atmHazeRim: { value: new THREE.Vector4(0, 0, 0, 1) },
@@ -619,10 +631,16 @@ export class AtmosphereHaze {
    * strength 1, the default, is the veil alone, strength 0 with a black
    * colour the sky alone, and a blend never divides by a strength sum.
    *
+   * `riseDeg` lets the veil fall off above the horizon as the visible sky's
+   * does (the rise given to `SkyAtmosphere.setHorizonVeil`): a tower that
+   * stands before the sky then fades toward the sky behind it. 0, the
+   * default, keeps the full veil at every height.
+   *
    * @throws RangeError for a colour that is not three finite values of at
-   *   least 0, or a strength outside [0, 1] (nothing changes).
+   *   least 0, a strength outside [0, 1], or a rise `horizonVeilRise`
+   *   refuses (nothing changes).
    */
-  setVeil(colour: Rgb | null, strength = 1): void {
+  setVeil(colour: Rgb | null, strength = 1, riseDeg = 0): void {
     if (colour !== null && !colour.every((c) => Number.isFinite(c) && c >= 0)) {
       throw new RangeError(
         `haze veil must be three finite values of at least 0, got ${colour.join(', ')}`
@@ -630,10 +648,12 @@ export class AtmosphereHaze {
     }
     const weight =
       colour === null ? 0 : checkedVeilStrength(strength, 'haze veil');
+    const rise = colour === null ? 0 : horizonVeilRise(riseDeg);
     this.veilColour =
       colour === null ? null : [colour[0], colour[1], colour[2]];
     this.veilWeight = weight;
     this.uniforms.atmHazeVeilOn.value = weight;
+    this.uniforms.atmHazeVeilRise.value = rise;
     this.uniforms.atmHazeVeil.value.set(...(colour ?? [0, 0, 0]));
   }
 

@@ -78,8 +78,10 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
 - **The painted scheme's light** is the app framework's map look, read from
   its module (`MAP_LOOK`) and never written here as a number: the shipped EV
   plus the look's offset for the Neutral curve, its haze start, and its veil
-  colour as `vcol` would read it (each axis on its slider's step), with no
-  rise up the sky. `oldtown` and `warmworld` take `OLD_TOWN_LOOK` the same way. It is the light by day; `painted-light.ts` hands it over
+  colour as `vcol` would read it (each axis on its slider's step), with a
+  rise of `MAP_LOOK_VEIL_RISE_DEG` (3) degrees up the sky, so the hazed ground
+  meets the sky without a step (at 0 a near white edge stood before a flat dark
+  grey band). `oldtown` and `warmworld` take `OLD_TOWN_LOOK` the same way. It is the light by day; `painted-light.ts` hands it over
   to the shipped one as the sun goes down.
 - `mapLookOf(scheme)`: the framework's map look a scheme's daylight is made of
   (`MAP_LOOK` for `painted`, `OLD_TOWN_LOOK` for `oldtown` and `warmworld`), `undefined` for

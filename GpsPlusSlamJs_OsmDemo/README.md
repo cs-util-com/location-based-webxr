@@ -213,7 +213,7 @@ Read-only link keys, read once at boot and never written back:
   same heights. The ground 300 m or more inside the rim is unchanged.
 - `farland=on` draws the land on out to 20 km around the city, so hills stand
   behind it instead of white haze: coarse land in the ground's colour, sea in the
-  water's, without forests, roads or houses. It loads after the city (a few
+  water's, without forests, roads or houses. It loads after the first houses (a few
   height tiles, about 0.5 MB, more in the far north); not in AR, not with
   the browser's data saver on, and not while the globe is shown or with
   `ground=cpu-ramp` or `ground=none`. If one height is missing, the view stays
@@ -245,8 +245,10 @@ Read-only link keys, read once at boot and never written back:
   scene's time, so `date=` and `time=` pick its hour.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
-  again under 1.5 km; `world=on` shows it after the first load at every
-  distance. The globe loads on the first zoom-out and builds its shaders
+  again under 1.5 km; `world=on` shows it at every distance. The
+  globe loads on the first zoom-out; with `world=on` or a `zoomrun` it loads
+  right after the first houses, coarse at first, beside the rest of the city
+  (with the browser's data saver on, not before the city is complete). It builds its shaders
   before it is shown, so the switch does not stall on them; the old view's
   last picture fades out over the new one in a quarter second, both ways. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has

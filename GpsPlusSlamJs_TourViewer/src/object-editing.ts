@@ -1,6 +1,6 @@
 /**
  * Editing placed objects: the object list's actions - Edit text, Move to
- * the reticle, Delete - and the AR selection they apply to, which lives in
+ * the ring, Delete - and the AR selection they apply to, which lives in
  * the page's store (`creator-selection-slice.ts`) so every reader of it
  * sees the newest value.
  *
@@ -18,6 +18,7 @@
  * @see object-editing.ts.md
  */
 
+import { writeArPose, type ArPoseWrite } from "./ar-pose-write.js";
 import { finishRunning } from "./finish-status.js";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
@@ -37,23 +38,22 @@ import type { UndoOffer } from "./creator-undo.js";
 import { kindNoun } from "./kinds/edit-kinds.js";
 import { moveNote, moveQuestion, type MoveQuestion } from "./move-question.js";
 import { objectListModel, type ObjectListView } from "./object-list.js";
+import { movesWithPose } from "./placement/placement-rows.js";
 import {
   objectDeleted,
   objectDeleteUndone,
   objectEdited,
   objectMoved,
+  objectMoveUndone,
 } from "./tour-authoring-actions.js";
 import { isCapturedPhoto, pinTextChange } from "./tour-document.js";
 import type {
   TourViewerSession,
   TourViewerStore,
 } from "./tour-viewer-session.js";
+import type { ParkedPick } from "./visit-alignment-picks.js";
 import type { NuePose } from "./visit-anchoring.js";
-import {
-  facingThroughSettle,
-  planMove,
-  type SettleAlignmentInput,
-} from "./visit-settle.js";
+import type { SettleAlignmentInput } from "./visit-settle.js";
 
 /** One object of the tour as the creator sees it now. */
 export type AuthoringObject = CreatorObject;
@@ -72,9 +72,10 @@ export interface ObjectEditingDeps {
   readonly placementAllowed: () => boolean;
   /** An object was moved in the running visit, now: the settle composes
    *  it through the first mature alignment after the MOVE (D33,
-   *  `visit-alignment-picks.ts`). Optional: without it the move settles
-   *  through the end alignment. */
-  readonly notePlaced?: (id: string) => void;
+   *  `visit-alignment-picks.ts`). The moment it settled through before is
+   *  parked, for an undo. Optional: without it the move settles through the
+   *  end alignment. */
+  readonly noteMoved?: (id: string) => ParkedPick;
   /** The settle's inputs as they stand (the level in hand, this visit's
    *  measurement and sighting, the GPS accuracy): what a move goes
    *  through, so it takes the same code correction (D10b). */
@@ -84,9 +85,11 @@ export interface ObjectEditingDeps {
   >;
   /** The stored codes' geo, for the list's distances. */
   readonly codes: () => readonly QrGeoPose[];
-  /** Read a photo's picture from the open tour's file: a delete keeps it,
-   *  so an Undo after a Finish wrote the delete can bring the photo back.
-   *  Absent: such an Undo is refused, in words. */
+  /** Read a photo's picture from the open tour's file. A delete keeps it,
+   *  so an Undo after a Finish wrote the delete can bring the photo back;
+   *  a selection keeps it, so a Move's draft record can be read back.
+   *  Absent: such an Undo is refused, and such a Move said to have no
+   *  backup copy. */
   readonly loadPicture?: (image: string) => Promise<Blob>;
   /** A one-shot timer (the app's `schedule` seam): returns the cancel. */
   readonly schedule: (fn: () => void, ms: number) => () => void;
@@ -94,9 +97,9 @@ export interface ObjectEditingDeps {
   readonly syncPreviews: () => void;
   /** The panel should re-read state (placement count, Finish). */
   readonly renderAuthorReadout: () => void;
-  /** A delete was just taken: the AR strip's persistent Undo offers it
-   *  (`creator-undo.ts`). Absent: only the note's
-   *  Undo offers it. */
+  /** A delete or a move was just taken: the AR strip's persistent Undo
+   *  offers it (`creator-undo.ts`). Absent: a delete is offered by the
+   *  note's Undo only, a move by none. */
   readonly offerUndo?: (offer: UndoOffer) => void;
 }
 
@@ -157,24 +160,24 @@ interface Undoable {
   readonly run: () => void;
 }
 
-/** A Move to the reticle as planned at the tap, its write still to come. */
-interface PlannedPinMove {
+/** A Move to the ring as planned at the tap, its write still to come. */
+interface PlannedMove {
   readonly id: string;
   readonly before: TourObject;
   readonly after: TourObject;
   readonly visit: number;
-  readonly local: NuePose;
-  readonly planned: NonNullable<ReturnType<typeof planMove>>;
+  readonly placement: NonNullable<ArPoseWrite["placement"]>;
+  readonly choice: NonNullable<ArPoseWrite["choice"]>;
   readonly inputs: ReturnType<ObjectEditingDeps["settleInputs"]>;
   readonly visitAlignment: ReturnType<typeof selectAlignmentMatrix>;
   readonly zero: NonNullable<ReturnType<typeof selectZeroReference>>;
 }
 
 /** A Move waiting for the creator's answer: nothing is written until it
- *  comes, so a reload meanwhile finds the pin where it was. Withdrawn when
+ *  comes, so a reload meanwhile finds the item where it was. Withdrawn when
  *  the document moved on or the visit ended under the question. */
 interface AskedMove {
-  readonly move: PlannedPinMove;
+  readonly move: PlannedMove;
   readonly question: MoveQuestion;
   readonly generation: number;
   readonly revision: number;
@@ -184,9 +187,21 @@ interface AskedMove {
 interface DeletedObject {
   readonly object: TourObject;
   readonly hosted: boolean;
-  /** The kind's word ("the long text", "the photo") or the pin's quoted
-   *  text. */
+  /** What it is called (`nameOf`). */
   readonly name: string;
+}
+
+/** What the outcomes call an item: a short text's own text, quoted, else
+ *  what it is ("the photo", "the long text"). */
+function nameOf(object: TourObject): string {
+  return object.kind === "shortText"
+    ? `"${object.caption}"`
+    : `the ${kindNoun(object.kind)}`;
+}
+
+/** `name` at the start of a sentence. */
+function asSubject(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
@@ -311,12 +326,18 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return deps.sessionLive() ? "ar" : "page";
   }
 
-  /** Mark `id` busy with `label` while `write` runs, then say the outcome. */
+  /** The hosted photos' pictures being read (`keepPicture`), by object id:
+   *  each settles true once the photo's record was saved again with the
+   *  picture; false when there was none to save, or it did not land. */
+  const reading = new Map<string, Promise<boolean>>();
+
+  /** Mark `id` busy with `label` while `write` runs, then say the outcome;
+   *  one without words (null) leaves the note as it stands. */
   async function withBusy(
     id: string,
     label: string,
     write: () => Promise<boolean>,
-    outcome: (ok: boolean) => string,
+    outcome: (ok: boolean) => string | null,
   ): Promise<void> {
     busy.set(id, label);
     // A new action: the previous outcome (and its Undo) give way to it.
@@ -326,7 +347,9 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     render();
     const ok = await write().catch(() => false);
     busy.delete(id);
-    say(outcome(ok));
+    const said = outcome(ok);
+    if (said === null) render();
+    else say(said);
   }
 
   /** The actions refuse while a Finish rebuilds the zip: the rebuild has
@@ -396,11 +419,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return { position: [p.x, p.y, p.z], rotation: [0, 0, 0, 1] };
   }
 
-  /** The pin a Move applies to, or null after saying why it cannot. */
-  function movablePin(id: string): AuthoringObject | null {
+  /** The item a Move applies to, or null after saying why it cannot (a
+   *  new pose of a card shows nothing, so the list offers it no Move). */
+  function movable(id: string): AuthoringObject | null {
     if (refusedDuringFinish()) return null;
     const found = find(id);
-    if (found === undefined || found.object.kind !== "shortText") return null;
+    if (found === undefined || !movesWithPose(found.object)) return null;
     if (deps.sessionLive() && deps.placementAllowed()) return found;
     say(
       "Moving needs the AR setup running with the code measured and GPS aligned.",
@@ -409,7 +433,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   function move(id: string): void {
-    const found = movablePin(id);
+    const found = movable(id);
     if (found === null) return;
     const at = reticlePose();
     if (at === null) {
@@ -423,41 +447,46 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const zero = selectZeroReference(state);
     const visit = ctx.arSessionGeneration;
     const inputs = deps.settleInputs();
-    const local = facingThroughSettle(
-      { ...inputs, visit, alignment: visitAlignment, zero },
-      at,
-      found.object.geo,
-    );
-    const planned = planMove({
+    const planned = writeArPose({
       ...inputs,
       visit,
       alignment: visitAlignment,
       zero,
       object: found.object,
-      local,
+      placement: found.placed?.placement,
+      change: { to: at },
     });
-    if (planned === null || zero === null) {
-      say("No usable GPS alignment yet - the pin was not moved.");
+    const placement = planned?.placement ?? null;
+    const choice = planned?.choice ?? null;
+    if (
+      planned === null ||
+      placement === null ||
+      choice === null ||
+      zero === null
+    ) {
+      say(
+        `No usable GPS alignment yet - ${nameOf(found.object)} was not moved.`,
+      );
       return;
     }
-    const pinMove: PlannedPinMove = {
+    const plannedMove: PlannedMove = {
       id,
       before: found.object,
       after: planned.object,
       visit,
-      local,
-      planned,
+      placement,
+      choice,
       inputs,
       visitAlignment,
       zero,
     };
     const question = moveQuestion(tour.state(), id, planned.object.geo);
     if (question === null) {
-      writeMove(pinMove);
+      writeMove(plannedMove);
       return;
     }
     const { generation, revision } = tour.state();
-    asking = { move: pinMove, question, generation, revision };
+    asking = { move: plannedMove, question, generation, revision };
     busy.set(id, "Asking…");
     say("");
   }
@@ -482,60 +511,179 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       now.revision !== was.revision ||
       ctx.arSessionGeneration !== was.move.visit
     ) {
-      say("The tour changed meanwhile - the pin was not moved.");
+      say(
+        `The tour changed meanwhile - ${nameOf(was.move.before)} was not moved.`,
+      );
       return;
     }
     writeMove(was.move, yes ? was.question.stationId : undefined);
   }
 
-  function writeMove(pin: PlannedPinMove, joinStation?: string): void {
-    const { id, before, after, visit, local, planned, inputs } = pin;
-    const { visitAlignment, zero } = pin;
-    const label = before.kind === "shortText" ? before.caption : "the pin";
+  function writeMove(planned: PlannedMove, joinStation?: string): void {
+    const { id, before, after, visit, placement, choice, inputs } = planned;
+    const { visitAlignment, zero } = planned;
+    const name = nameOf(before);
+    /** The draft's record of the move has the picture it needs. */
+    let pictured = false;
     const was = tour.state();
     // The odometry pose is kept, so the visit's own settle recomputes it
     // with the rest of the visit at its end - and the preview is rigid in
-    // AR meanwhile, like a newly placed pin.
+    // AR meanwhile, like a newly placed item.
     const moved = tour.move(
       after,
-      `the move of "${label}"`,
-      { visit, local },
+      `the move of ${name}`,
+      placement,
       joinStation,
     );
     if (moved === null) {
       // Beyond what its station can carry (the format's bound, kilometres).
-      say(`That spot is too far from its station - "${label}" was not moved.`);
+      say(`That spot is too far from its station - ${name} was not moved.`);
       return;
     }
-    deps.notePlaced?.(after.id);
-    arStore.dispatch(
-      objectMoved({
-        before,
-        after,
-        arVisitIndex: visit,
-        atMs: Date.now(),
-        reticleOdomNue: local.position,
-        basis: planned.basis,
-        visitAlignment,
-        usedAlignment: planned.alignment,
-        sighting:
-          planned.basis === "code-corrected" ? (inputs.sighting ?? null) : null,
-        refusedCorrection: planned.refused,
-        zero,
-      }),
-    );
-    deps.syncPreviews();
-    deps.renderAuthorReadout();
-    const said = moveNote(was, tour.state(), id);
+    const atMs = Date.now();
+    let said: string | null = null;
+    let undone = false;
+    /** The document has the move: the settle's moment, the log and the
+     *  Undo follow it only now, for one that waited may never land. */
+    const took = (): void => {
+      pictured = picturedInDraft(after);
+      // The picks are the running visit's.
+      const parked =
+        visit === ctx.arSessionGeneration ? deps.noteMoved?.(id) : undefined;
+      arStore.dispatch(
+        objectMoved({
+          before,
+          after,
+          arVisitIndex: visit,
+          atMs,
+          reticleOdomNue: placement.local.position,
+          basis: choice.basis,
+          visitAlignment,
+          usedAlignment: choice.alignment,
+          sighting:
+            choice.basis === "code-corrected"
+              ? (inputs.sighting ?? null)
+              : null,
+          refusedCorrection: choice.refused,
+          zero,
+        }),
+      );
+      deps.syncPreviews();
+      deps.renderAuthorReadout();
+      said = moveNote(was, tour.state(), id);
+      if (
+        deps.offerUndo === undefined ||
+        !tour.isLastStep(moved) ||
+        // Landed after its visit: too late for that visit's settle.
+        visit !== ctx.arSessionGeneration
+      ) {
+        parked?.forget();
+        return;
+      }
+      deps.offerUndo({
+        target: `move ${name}`,
+        ofVisit: true,
+        run: () => {
+          const writes = undoMove(id, name, parked);
+          undone = writes !== null;
+          return writes;
+        },
+        dropped: () => parked?.forget(),
+      });
+    };
+    let dropped = false;
+    const movedNote = () =>
+      `${said ?? `Moved ${name} to the ring`} - ${SAVED_SUFFIX}`;
+    // A picture still being read: the whole record goes to the draft again
+    // with it, and only then the Move has its backup copy.
+    const unsaved = `Moved ${name}, but ${NOT_BACKED_UP}`;
+    void reading.get(id)?.then((saved) => {
+      if (!saved) return;
+      pictured = true;
+      // The outcome was said without it, and is still the last word.
+      if (note === unsaved && tour.isLastStep(moved)) say(movedNote());
+    });
+    if (moved.held === true) deps.syncPreviews();
+    else took();
     void withBusy(
       id,
       "Moving…",
-      () => moved.backedUp,
-      (ok) =>
-        ok
-          ? `${said ?? `Moved "${label}" to the ring`} - ${SAVED_SUFFIX}`
-          : `Moved "${label}", but ${NOT_BACKED_UP}`,
+      () => {
+        if (moved.landed === undefined) return moved.backedUp;
+        return moved.landed.then((landed) => {
+          dropped = !landed;
+          if (landed) took();
+          else deps.syncPreviews();
+          return moved.backedUp;
+        });
+      },
+      (ok) => {
+        if (dropped) return `${asSubject(name)} was not moved.`;
+        // Taken back before its backup landed: the note is the undo's.
+        if (undone) return null;
+        const backedUp = ok && pictured;
+        // Another change came meanwhile, and the note is its: only a
+        // backup that failed is still said.
+        if (!tour.isLastStep(moved)) {
+          return backedUp
+            ? null
+            : `The move of ${name} could not be backed up: ${NOT_BACKED_UP}`;
+        }
+        return backedUp ? movedNote() : unsaved;
+      },
     );
+  }
+
+  /** The strip's Undo of a Move: the document's undo, which puts back the
+   *  item's pose with its AR placement, and its parked pick with them, so
+   *  the visit settles as if the item had never been moved. */
+  function undoMove(
+    id: string,
+    name: string,
+    parked: ParkedPick | undefined,
+  ): Promise<boolean> | null {
+    if (refusedDuringFinish()) return null;
+    const before = find(id)?.object;
+    const undone = tour.undo();
+    if (undone.kind === "nothing") return null;
+    if (undone.kind === "refused") {
+      say(
+        undone.reason === "saving"
+          ? "Wait until the zip is rebuilt, then try again."
+          : `${asSubject(name)} cannot go back: a picture this needs is no longer on this device.`,
+      );
+      return null;
+    }
+    parked?.restore();
+    const after = find(id)?.object;
+    if (before !== undefined && after !== undefined) {
+      arStore.dispatch(
+        objectMoveUndone({
+          before,
+          after,
+          arVisitIndex: ctx.arSessionGeneration,
+          atMs: Date.now(),
+        }),
+      );
+    }
+    deps.syncPreviews();
+    deps.renderAuthorReadout();
+    say(`Moving ${name} back…`);
+    return undone.backedUp.then((ok) => {
+      say(
+        ok
+          ? `${asSubject(name)} is back where it stood.`
+          : `${asSubject(name)} is back where it stood, but ${NOT_BACKED_UP}`,
+      );
+      return ok;
+    });
+  }
+
+  /** Whether a draft record of `object` can be read back: a captured
+   *  photo's only with its picture (`draft-persistence.ts` drops it
+   *  otherwise), which the document hands to the draft with the record. */
+  function picturedInDraft(object: TourObject): boolean {
+    return !isCapturedPhoto(object) || tour.pictureOf(object.id) !== undefined;
   }
 
   function remove(id: string): void {
@@ -543,17 +691,17 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const found = find(id);
     if (found === undefined) return;
     const object = found.object;
-    const name =
-      object.kind === "shortText"
-        ? `"${object.caption}"`
-        : `the ${kindNoun(object.kind)}`;
+    const name = nameOf(object);
     keepPicture(found);
     const gone = tour.remove(id, `the delete of ${name}`);
     if (gone === null) return;
     /** Where the delete left the document: its Undo is offered while the
      *  document stays there. */
     const { generation, revision } = tour.state();
-    if (selectedNow() === id) setSelected(null);
+    // The selection as held: the document lacks the object already.
+    if (selectCreatorSelectionHeld(ctx.store.getState()) === id) {
+      setSelected(null);
+    }
     arStore.dispatch(
       objectDeleted({
         object,
@@ -607,9 +755,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   /**
-   * Keep a deleted photo's picture beside the document: an Undo after a
-   * Finish wrote the delete brings the photo back as an object the file no
-   * longer carries, which needs its bytes (`picturesNeeded`). A photo
+   * Keep a photo's picture beside the document. A selected one's, because a
+   * Move makes the photo a record of the draft, which is read back only
+   * with its picture. A deleted one's, because an Undo after a Finish wrote
+   * the delete brings the photo back as an object the file no longer
+   * carries, which needs its bytes (`picturesNeeded`). A photo
    * placed on this device has them already; one the opened file carries
    * is read from it now, while it is at hand.
    */
@@ -618,16 +768,20 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const load = deps.loadPicture;
     if (!isCapturedPhoto(object) || !found.hosted || load === undefined) return;
     if (tour.pictureOf(object.id) !== undefined) return;
+    if (reading.has(object.id)) return;
     const generation = tour.state().generation;
-    void load(object.imageAsset.path).then(
-      (blob) => {
-        // Not into another tour's table: the side table is the open one's.
-        if (tour.state().generation === generation) {
-          tour.keepPicture(object.id, blob);
-        }
-      },
-      () => undefined,
-    );
+    const kept = load(object.imageAsset.path)
+      // Not into another tour's table: the side table is the open one's.
+      .then((blob) =>
+        tour.state().generation === generation
+          ? tour.keepPicture(object.id, blob)
+          : false,
+      )
+      .catch(() => false)
+      .finally(() => {
+        if (reading.get(object.id) === kept) reading.delete(object.id);
+      });
+    reading.set(object.id, kept);
   }
 
   /**
@@ -676,10 +830,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   function selectObject(id: string | null): void {
     // The question stands on the selected row's card: another selection
     // ends the Move, unwritten.
-    if (id !== selectedNow() && endAsking() !== null) {
-      say("The pin was not moved.");
+    const unwritten = id === selectedNow() ? null : endAsking();
+    if (unwritten !== null) {
+      say(`${asSubject(nameOf(unwritten.move.before))} was not moved.`);
     }
     setSelected(id);
+    const found = id === null ? undefined : find(id);
+    if (found !== undefined) keepPicture(found);
     // A tap in AR is also how the creator carries on, so it must not take
     // an outcome off the screen before it could be read (M4 review #6);
     // once the hold is over it clears it.
@@ -731,11 +888,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       undoable = null;
       stopHold();
       busy.clear();
+      reading.clear();
       render();
-      // Not `selectionChanged`: a reset runs inside a visit's teardown,
-      // and a full readout render there could start a measurement after
-      // the visit's own had been cleared (M3 review #14). The next render
-      // brings the place buttons and the ring along.
+      // `selectionChanged` is not told: the page renders its whole readout
+      // on every change of its store, so letting the selection go above has
+      // brought the place buttons and the ring along.
     },
   };
 }

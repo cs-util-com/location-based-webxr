@@ -102,24 +102,19 @@ draft and logs `tourAuthoring/settled`.
     With a reference kept, the caller keeps it as `mintedLevel`, takes the
     measurement as this visit's sighting, and the visit settles
     `code-corrected`. Whether this visit's view REPLACES a stored pose is decided at the settle (UI round 1, U3: `code-position-settle.ts`, which hands `planVisitSettle` a measurement of the code when it changes) - never a side effect of measuring.
-- `facingThroughSettle(input, at, geo): NuePose` - the spot `at`
-  (odometry-NUE) with the rotation that, settled through the alignment
-  `input` settles through (`settleAlignment`), faces as `geo` does; `at`
-  unchanged when there is no alignment. A new pin (north) and a moved
-  object (its current facing) take their odometry rotation from here, so
-  a turning view keeps its heading against north through the settle.
-  The pick is made when the pin is placed or moved, without picks; the
-  visit's settle picks per object at its end. Where the two differ (the
-  code seen only after the placement, or a pin past the code's reach) the
-  facing turns rigidly by the correction's yaw, as a photo's does; an open
-  follow-up note in `docs/` says how it would close.
-- `planMove(input & { object, local })` (M4) - an object moved to `local`
-  (the reticle, odometry-NUE) in the running visit: its geo recomputed
-  through `settleAlignment`'s choice - the D10b code correction when this
-  visit saw a stored code - so a pin moved in a later visit lands where
-  the code says. Returns `{ object, basis, alignment, refused }`, or null
-  without an alignment or a zero. The record keeps its id, text and
-  creation time.
+- `VisitPlacement` - where an object stands in one AR visit: `visit`,
+  `local` (its odometry pose, NUE, what its preview is drawn at) and
+  `facing: FacingSource`, where a turning view's facing comes from at the
+  settle: `"room"` (`local`'s rotation) or `"geo"` (the object's own
+  compass heading). See "One turning rule". A `VisitStation`'s placement is
+  its `visit` and `local` only: an anchor is a point.
+- `planMove(input & { object, local, facing })` - the settle of one object
+  at `local` (odometry-NUE) in the running visit: its geo recomputed
+  through `settleAlignment`'s choice, the code correction when this
+  visit saw a stored code, by the rule the visit's own settle uses. Every
+  AR pose change goes through it by way of `ar-pose-write.ts`. Returns
+  `{ object, basis, alignment, refused }`, or null without an alignment or
+  a zero. The record keeps its id, text and creation time.
 - `sightedCodeOffset(input)` (M4 review #3) - how far, and turned by how
   much, the code as this visit sees it lies from its stored pose, with NO
   plausibility bound: what an explicit replace moves the code by for every
@@ -161,12 +156,13 @@ draft and logs `tourAuthoring/settled`.
   placed, started and measured nothing, or when `settleAlignment` is null.
 - **Stations a visit started: `input.stations` and `stations`.** Each
   `VisitStation` (`id`, `placement` - the odometry pose of the item it
-  was started for - and that `item`'s id) of THIS visit is settled through
-  the choice its item gets (its pick, its nearest code), as a point
-  (`SettledStation`: lat, lon, alt; the station's orientation is its own):
-  the anchor and its first item share one odometry pose and one
-  alignment, so the anchor lands exactly where that item does, at any
-  correction. Both shapes are module-private (`VisitSettleInput` and
+  was started for - and that `item`'s id) of THIS visit is settled as a
+  point (`SettledStation`: lat, lon, alt; the station's orientation is its
+  own) through the choice of the moment it was placed (its pick, the code
+  nearest it): its own entry of `picks.objects` under `stationKey(id)`,
+  else its item's. The two entries are the same until the item is moved,
+  so the anchor lands exactly where its unmoved item does, at any
+  correction, and a moved item leaves it where it was. Both shapes are module-private (`VisitSettleInput` and
   `VisitSettle` carry them). Another visit's stations are left out (that visit's settle
   placed them).
 - **Several codes (code book refactor plan M4b): `codes` and `levels`.**
@@ -242,16 +238,22 @@ draft and logs `tourAuthoring/settled`.
 - **Only what has odometry is touched.** Objects of other visits and
   restored draft objects (no `placement`) are never in the result; their geo
   stands.
-- **One turning rule:** an object whose placement row turns
-  (`blockPlacement(kind, view)?.turns`, `placement/placement-rows.ts`)
-  keeps its placed facing and turns with the alignment, as a photo always
-  did; a facing view (a pin, a sprite) settles with the identity rotation,
-  which its drawing ignores. A new pin's odometry rotation is the identity
-  world facing taken back through the session alignment (`intoOdometry`,
-  `visit-anchoring.ts`), so a pin placed and settled through the same
-  alignment keeps its minted geo exactly; the alignment is the settle's
-  own (`facingThroughSettle`), code-corrected once the visit saw a code. The golden oracle was
-  regenerated for this rule: only pin rotations and headings changed.
+- **One turning rule:** an object whose own turn shows
+  (`turnsWithPose(object)`, `placement/placement-rows.ts`: its row turns, or
+  it is a view lined up from a viewpoint it does not have, a plane at its
+  pose) faces where its placement says its facing comes from:
+  - `"room"`: `local`'s rotation, turned by whatever alignment the settle
+    picks. A photo (the camera's pose) and an item turned in AR: set
+    against what the creator saw around it, so a correction of the room
+    turns it with the room.
+  - `"geo"`: its own rotation and heading, kept bit for bit, whatever the
+    alignment. A new pin (north) and an item moved in AR that was not
+    turned there: a compass heading says nothing about the room, so
+    neither the alignment guessed at the tap nor a later correction may
+    turn it. `local`'s rotation is then only what the preview is drawn
+    with.
+  - A facing view (a sprite, an overlay) settles with the identity
+    rotation, which its drawing ignores.
 - **The stored code is the reference in a corrected visit**: it is NOT
   re-minted (`level: null`), because the correction maps this visit onto it.
 - **A re-minted level keeps the id** and takes its geo, its quality block
@@ -418,10 +420,12 @@ const plan = planVisitSettle({
   re-minted. Its five sampled mutants are in
   `scripts/fixtures/creator-setup.mutants.json` ("settle per code").
 - `visit-settle.property.test.ts` - the turning rule over every row of
-  `BLOCK_PLACEMENT`: a turning view keeps its heading through the settle
-  and turns by exactly the alignment's yaw change, a facing view ends with
-  the identity, and a new pin and a photo settle to their minted geo.
-  Seen failing with the old rule (a pin always the identity).
+  `BLOCK_PLACEMENT`: a turning view facing the room turns by exactly the
+  alignment's yaw change, one facing a compass heading keeps its rotation
+  and heading bit for bit through any alignment, a facing view ends with
+  the identity, and a photo settles to its minted geo.
+- `ar-pose-write.property.test.ts` - `planMove` through the one writer of
+  AR poses: what it writes is what the settle makes of the placement.
 - `visit-settle.golden.test.ts` - the one-code oracle; since M4b it
   compares the legacy fields and checks `levels` is the legacy `level`;
   its visits start no station, so `stations` must come back empty.

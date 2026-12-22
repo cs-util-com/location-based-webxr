@@ -39,7 +39,6 @@ const arbInput = (n: fc.Arbitrary<number>): fc.Arbitrary<ClickTimingInput> =>
       transportMs: n,
       decodeMs: n,
       parseMs: n,
-      storeMs: n,
       probeMs: n,
       slotWaitMs: n,
       joinedMs: n,
@@ -208,7 +207,6 @@ describe("the reconciliation identity holds for any inputs", () => {
             p.transportMs,
             p.decodeMs,
             p.parseMs,
-            p.storeMs,
             p.probeMs,
             p.slotWaitMs,
             p.joinedMs,
@@ -229,7 +227,6 @@ describe("the reconciliation identity holds for any inputs", () => {
               p.decodeMs +
               p.parseMs +
               p.probeMs +
-              p.storeMs +
               p.joinedMs +
               p.mergeMs) <
             0 ||

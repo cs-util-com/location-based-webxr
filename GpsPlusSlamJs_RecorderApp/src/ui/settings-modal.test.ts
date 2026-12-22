@@ -2228,21 +2228,25 @@ describe('settings-modal', () => {
   });
 
   describe('backdrop click', () => {
-    it('closes modal when clicking backdrop', () => {
+    // Why this test matters: a click beside the dialog is a common way to
+    // leave it, and it must drop the edits; a click inside the dialog bubbles
+    // up to the same element and must not close it under the user's finger.
+    it('closes without saving on the backdrop, and stays open on a click inside', () => {
       initSettingsModal();
       showSettingsModal();
+      const modal = document.getElementById('settings-modal')!;
+      const depth = document.getElementById(
+        'depth-enabled'
+      ) as HTMLInputElement;
+      const stored = depth.checked;
+      depth.click();
+      expect(depth.checked).toBe(!stored);
+      expect(isSettingsModalVisible()).toBe(true);
 
-      const modal = document.getElementById('settings-modal');
-      modal?.dispatchEvent(
-        new MouseEvent('click', {
-          bubbles: true,
-          target: modal,
-        } as MouseEventInit)
-      );
-
-      // Note: This test may not work perfectly in JSDOM because event.target
-      // might not match the modal element properly, so we just verify the modal exists
-      expect(modal).not.toBeNull();
+      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(isSettingsModalVisible()).toBe(false);
+      showSettingsModal();
+      expect(depth.checked).toBe(stored);
     });
   });
 

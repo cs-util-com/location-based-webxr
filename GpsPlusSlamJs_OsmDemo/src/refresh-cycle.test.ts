@@ -1616,7 +1616,10 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
             ...(payload.reportMemory === true
               ? {
                   memory: { indexFeatures: 3, ringFeatures: 12 },
-                  stepTimes: { cells: { built: 1, ms: [5] } },
+                  stepTimes: {
+                    cells: { built: 1, ms: [5] },
+                    cellWrites: { stored: 0, failed: 0, ms: 0 },
+                  },
                 }
               : {}),
           });

@@ -74,6 +74,11 @@ authoring recording plan
     corrected one when `basis` is `code-corrected`), `sighting`,
     `refusedCorrection` and `zero` - the settle's set, so a replay
     recomputes the moved geo.
+  - `objectMoveUndone(payload)` - `tourAuthoring/objectMoveUndone`: a Move
+    taken back from the AR strip's Undo: `before` (the object as the move
+    left it), `after` (as the undo put it back), `arVisitIndex` (the visit
+    of the tap), `atMs` - so a replay that applied the `objectMoved` can
+    take it back.
   - `objectDeleted(payload)` - `tourAuthoring/objectDeleted`: `object`,
     `hosted` (a tombstone the Finish applies, or only on this device),
     `arVisitIndex`, `atMs`, `surface`.

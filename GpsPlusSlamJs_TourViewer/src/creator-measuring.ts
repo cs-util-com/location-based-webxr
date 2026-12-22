@@ -105,7 +105,8 @@ export interface CreatorMeasuring {
   maybeMeasure(canMint: boolean, measure: boolean): void;
   /** A measurement is in flight (Finish waits for it). */
   inFlight(): boolean;
-  /** A visit ended: its tries go. */
+  /** The visit is ending, called before anything else of its end: its
+   *  tries go, and nothing is measured on its own in it any more. */
   endVisit(): void;
   /** A tour closed: the sizes adopted for its codes go. */
   reset(): void;
@@ -171,6 +172,9 @@ export function wireCreatorMeasuring(deps: {
   /** The codes measured on their own in this visit, by visit and text:
    *  each once per visit (UI round 1, U3; plan review #1; `maybeMeasure`). */
   const autoMeasured = new Set<string>();
+  /** The visit whose end began last: each change of the teardown renders
+   *  the readout, and none of those renders may start a measurement. */
+  let endedVisit: number | null = null;
   /** When the last code was detected (page clock, ms). */
   let lastDetectionAtMs = Number.NEGATIVE_INFINITY;
 
@@ -393,6 +397,8 @@ export function wireCreatorMeasuring(deps: {
   function beginVisit(): void {
     cancelWait?.();
     const visit = ctx.arSessionGeneration;
+    // An end that threw leaves the visit's number to this one.
+    endedVisit = null;
     cancelWait = seams.schedule(() => {
       waitOverIn = visit;
     }, SCAN_GATE_ESCAPE_MS);
@@ -789,7 +795,7 @@ export function wireCreatorMeasuring(deps: {
 
   /**
    * Measure the code in view on its own when `codeOutcome` says so and the
-   * gate is open: never during a Finish. A measurement that lost the gate
+   * gate is open: never during a Finish or while the visit ends. A measurement that lost the gate
    * before it ran is tried again; one the mint or the identity refused is
    * not, until the next visit (its reason stands as the panel's note).
    */
@@ -797,6 +803,8 @@ export function wireCreatorMeasuring(deps: {
     const text = ctx.lastDetectedText;
     if (!canMint || !measure || text === null) return;
     if (finishRunning(ctx.tourDocument.state()) || !deps.sessionLive()) return;
+    // The session still counts as live while it ends.
+    if (endedVisit === ctx.arSessionGeneration) return;
     // Only a code in view now: see FRESH_DETECTION_MS.
     if (!(Date.now() - lastDetectionAtMs <= FRESH_DETECTION_MS)) return;
     const key = visitKeyOf(text);
@@ -815,6 +823,7 @@ export function wireCreatorMeasuring(deps: {
     maybeMeasure,
     inFlight: () => inFlight > 0,
     endVisit: () => {
+      endedVisit = ctx.arSessionGeneration;
       autoMeasured.clear();
       cancelWait?.();
       cancelWait = null;
