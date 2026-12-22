@@ -178,9 +178,12 @@ async function runSession(
         closeMic();
         const sound = await decodeChunks(recorded);
         if (over) return;
-        void context.resume();
+        // Fails only when AR is left, which `over` tells.
+        const sounding = context.resume().catch(() => undefined);
         if (checksTone) {
           hint.textContent = TEXT.tone;
+          // It is timed by the page: begun late, it would overlap the voice.
+          await sounding;
           await playSweep(context);
           if (over) return;
         }

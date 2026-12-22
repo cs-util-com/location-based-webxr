@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decodeChunks, openMic } from "../theater/mic-recorder";
+import { decodeChunks, openMic, startRecording } from "../theater/mic-recorder";
 import { TEXT, startVoiceInPlace } from "./voice-in-place";
 import { SOUND_SETTINGS } from "./hearing";
 import { createVoiceScene, type VoiceScene } from "./voice-scene";
@@ -63,7 +63,7 @@ let endSession: () => void;
 const requestSession = vi.fn();
 const isSessionSupported = vi.fn();
 
-beforeEach(async () => {
+beforeEach(() => {
   document.body.innerHTML = (/<body>([\s\S]*)<script type="module">/.exec(
     PAGE,
   ) ?? ["", ""])[1]!;
@@ -101,8 +101,7 @@ beforeEach(async () => {
       close: () => events.push("mic closed"),
     });
   });
-  const recorder = await import("../theater/mic-recorder");
-  vi.mocked(recorder.startRecording).mockImplementation(() => {
+  vi.mocked(startRecording).mockImplementation(() => {
     startedMs = performance.now();
     return { stop: () => stopRecording() as never };
   });
@@ -220,6 +219,24 @@ describe("the voice in its place", () => {
     expect(events).toEqual(["mic open", "mic closed"]);
   });
 
+  it("closes a microphone that opens only after AR was left, and records nothing", async () => {
+    await inAr();
+    let micOpens = (): void => {};
+    const close = vi.fn();
+    vi.mocked(openMic).mockReturnValue(
+      new Promise((resolve) => {
+        micOpens = () =>
+          resolve({ stream: {} as MediaStream, health: vi.fn(), close });
+      }),
+    );
+    byId("voice").click();
+    expect(label()).toBe(TEXT.opening);
+    endSession();
+    micOpens();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(startRecording).not.toHaveBeenCalled();
+  });
+
   it("plays nothing when AR is left while the recording is prepared", async () => {
     await inAr();
     await recordOnce();
@@ -241,7 +258,7 @@ describe("the speaker's movement", () => {
     byId("voice").click();
     await shows(TEXT.done);
     const { startedMs } = await stopRecording();
-    for (let i = 1; i <= seconds * 10; i++) {
+    for (let i = 0; i <= seconds * 10; i++) {
       frame(at(x(i / 10)), startedMs + i * 100);
     }
     byId("voice").click();
@@ -263,7 +280,7 @@ describe("the speaker's movement", () => {
     expect(seenAt(3)).toBeCloseTo(4, 6);
     // The pause after the last word, then the next round.
     expect(seenAt(60)).toBeCloseTo(5, 6);
-    expect(seenAt(0)).toBeCloseTo(1, 3);
+    expect(seenAt(0)).toBeCloseTo(1, 6);
   });
 
   it("goes on while the listener's phone has lost its place", async () => {
@@ -332,6 +349,28 @@ describe("what the address asks for", () => {
       ]);
       expect(byId("hint").textContent).toBe(TEXT.hint);
     }
+  });
+
+  // A tone that waits for the output would sound together with the voice.
+  it("waits with the tone until sound comes out again", async () => {
+    let soundRuns = (): void => {};
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        resume = () => new Promise<void>((resolve) => (soundRuns = resolve));
+        suspend = () => Promise.resolve();
+        close = () => Promise.resolve();
+      },
+    );
+    await inAr("?check=tone");
+    vi.mocked(playSweep).mockClear();
+    await recordOnce();
+    await vi.waitFor(() => expect(byId("hint").textContent).toBe(TEXT.tone));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(playSweep).not.toHaveBeenCalled();
+    soundRuns();
+    await shows(TEXT.again);
+    expect(playSweep).toHaveBeenCalledOnce();
   });
 
   it("says what the tone is, and plays no voice when AR is left during it", async () => {
