@@ -21,8 +21,8 @@ import {
 
 describe("where the panels dock", () => {
   // Why: the panels dock at every width, a phone held upright (390 px)
-  // included: its sheets are only the fallback while the docking loads
-  // or when it failed to. A window without a width yet docks nothing.
+  // included: no other layout shows them. A window without a width yet
+  // docks nothing.
   it("docks at every window width, a phone's included", () => {
     expect(docksAt(390)).toBe(true);
     expect(docksAt(700)).toBe(true);
