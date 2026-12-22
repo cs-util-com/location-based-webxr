@@ -17,7 +17,7 @@ reversible, and the only interface everything downstream consumes.
     back by the same route, and a source is free to ignore it. `OverpassSource`
     does not — it declines to race a speculative tile, which halves what a ring
     warm costs the donated servers (7 requests rather than 14). Only the demo's
-    prefetch wiring sets it.
+    prefetch wiring and `CachingSource`'s refresh of an old tile set it.
 - `OsmTileResult` — `{ tile, features, fetchedAt, sourceId, schemaVersion, skipped, osmBaseTimestamp?, timings? }`.
 - `OsmTileTimings` — what ONE DELIVERY of a tile cost.
   - `servedBy`: `"network" | "cache" | "joined" | "stale-on-rate-limit" |

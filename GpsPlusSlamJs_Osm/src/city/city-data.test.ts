@@ -821,7 +821,9 @@ describe("createCityTileSource", () => {
         fetchImpl: fetchImpl,
       });
       await store.put(source.cacheKey(tile), stored(ageDays));
-      void source.fetchTile(tile).catch(() => undefined);
+      // The stored cell is served at any age; an old one is asked for after.
+      const served = await source.fetchTile(tile);
+      expect(served.sourceId).toBe("stored");
       await new Promise((resolve) => setTimeout(resolve, 5));
       return fetchImpl.mock.calls.length > 0;
     };

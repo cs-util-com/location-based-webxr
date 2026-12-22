@@ -36,8 +36,8 @@ zoom, heightsUrl?, firstRings? }` and `{ kind: "abort", id }`; replies
   life, so a later load within that time goes straight to the race.
 - A downloaded tile is stored after the first built city (the core's hold on
   the library's cache writes), so no picture waits for the store.
-- A stored tile older than 30 days is fetched again (the old one is served when
-  that fails), and after the first built city the oldest map cells above 500 MB
+- A stored tile older than 30 days is shown at once and refreshed after the
+  build, for the next visit; and after the first built city the oldest map cells above 500 MB
   are deleted, and nothing else in the store. Both are the library's limits;
   the core asks for the clean-up.
 - The host is always on, with no switch (OsmDemo's `tiles=off`). The

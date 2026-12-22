@@ -61,8 +61,8 @@ message }` when no city was delivered (heights still missing, no tile).
     `missing`, which reads 0 over a failed tile whose neighbours answered).
   - After a built city the source's `trimStoredCells()` deletes the oldest map
     cells above the library's limit (500 MB), once, and nothing else in the
-    store; a cell older than 30 days is fetched again (the library's limit
-    too).
+    store; a cell older than 30 days is shown at once and refreshed after the
+    build, for the next visit (the library's limit too).
   - The data parse (a cold res-7 tile is about 21 MB of JSON) runs here,
     never on the page's main thread.
   - It identifies itself to Overpass as `gps-plus-slam-globe`.

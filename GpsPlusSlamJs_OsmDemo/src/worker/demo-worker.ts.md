@@ -62,8 +62,9 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
   - **Old cells are deleted once per visit**, after the first answered `update`
     and its cell writes: `trimStoredCells()` of the library's source keeps the
     stored cells under 500 MB. It keeps every cell this visit asked for and
-    never touches the other two tenants. A cell older than 30 days is fetched
-    again, and served as it is when that fails.
+    never touches the other two tenants. A cell older than 30 days is
+    drawn at once and refreshed after the build, for the next read; that
+    download posts no `downloadStarted`.
   - **A foreground download is posted as it starts.** The source's
     `onForegroundDownload` posts the `WorkerNotice` `downloadStarted`
     (`protocol.ts.md`) whenever a fetch someone waits on goes past the cache.

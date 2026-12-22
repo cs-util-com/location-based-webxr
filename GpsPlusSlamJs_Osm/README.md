@@ -75,8 +75,9 @@ aspirational:
   interior and at most 3 near a vertex.
 - **Cache-first storage**, keyed by the fixed H3 cell rather than by the query
   bbox. A walking user produces a slightly different bbox every time, so a
-  bbox-keyed cache never hits. `createCityTileSource` fetches a stored cell
-  again after 30 days, and serves the old one when that fails;
+  bbox-keyed cache never hits. `createCityTileSource` serves a stored cell
+  at once at any age and refreshes one older than 30 days afterwards, for the
+  next read;
   `trimStoredCells()`, called after the first picture, deletes the oldest map
   cells above 500 MB and touches nothing else in the store. A `CachingSource`
   built by hand has neither limit until it is given one.

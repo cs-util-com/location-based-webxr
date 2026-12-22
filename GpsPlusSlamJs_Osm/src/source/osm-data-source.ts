@@ -240,7 +240,8 @@ export interface FetchTileOptions {
    * True when NOBODY is waiting on this tile - a background ring warm.
    *
    * Defaults to false, so every existing caller and implementation keeps the
-   * behaviour it had. Only the prefetch queue sets it.
+   * behaviour it had. Only the prefetch queue and
+   * `CachingSource`'s refresh of an old tile set it.
    *
    * It is a HINT about urgency, never about correctness: a speculative fetch
    * returns the same tile by the same route, and a source is free to ignore it.

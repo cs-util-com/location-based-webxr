@@ -8,7 +8,7 @@ room all of them may take, and the clean-up that deletes the oldest ones.
 ## Public API
 
 - `STORED_CELL_MAX_AGE_MS`: 30 days. `createCityTileSource` passes it to the
-  cache, which then fetches an older cell again.
+  cache, which serves an older cell at once and refreshes it afterwards.
 - `STORED_CELLS_MAX_BYTES`: 500 MB. Passed the same way.
 - `trimStoredCells(store, { maxBytes, inUse })` resolves to a `TrimReport`
   (`removed` keys, `freedBytes`). Apps call the method of the same name on

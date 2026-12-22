@@ -10,8 +10,8 @@ import { FETCH_RES } from "../spatial/resolutions.js";
 import type { OsmBlobStore, StoredEntry } from "./osm-blob-store.js";
 
 /**
- * A stored cell older than this is fetched again: 30 days, the age at which
- * the project's tile host refreshes a cell itself. Asking earlier would get
+ * A stored cell older than this is refreshed after it was served: 30 days, the
+ * age at which the project's tile host refreshes a cell itself. Asking earlier would get
  * the same data back.
  */
 export const STORED_CELL_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
