@@ -62,6 +62,30 @@ function frame(
 }
 
 describe("createGizmo", () => {
+  // Why: from eye height a knob 35 cm up is drawn a hand's breadth off its
+  // ring, where the finger does not look for it.
+  it("lies at the heights it is given, and at the 3D view's own without them", () => {
+    const heights = (lifts?: Parameters<typeof createGizmo>[2]) => {
+      const gizmo = createGizmo(new THREE.Scene(), PICTURES, lifts);
+      gizmo.update({
+        ...frame(STATION, null),
+        layout: gizmoLayout(
+          { ...STATION, extent: { kind: "size", value: 2 } },
+          M_PER_PX,
+        ),
+        groundY: () => 500,
+      });
+      const { ring, disc, dots, knob, bar } = gizmo.parts;
+      return [ring, disc, dots[0]!, knob, bar].map((o) =>
+        Number((o.position.y - 500).toFixed(6)),
+      );
+    };
+    expect(heights()).toEqual([0.15, 0.16, 0.3, 0.35, 0.16]);
+    expect(
+      heights({ ringM: 0.01, discM: 0.02, dotM: 0.03, knobM: 0.04 }),
+    ).toEqual([0.01, 0.02, 0.03, 0.04, 0.02]);
+  });
+
   // Why: the found radius is drawn over the ground without a depth test,
   // so only the draw order keeps it under the gizmo whose dots sit on it.
   it("draws every part after the found radius's ring", () => {
