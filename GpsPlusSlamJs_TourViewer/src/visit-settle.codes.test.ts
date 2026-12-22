@@ -96,6 +96,7 @@ function placedPin(id: string, local: [number, number, number]) {
     object: object as TourObject,
     placement: {
       visit: 1,
+      facing: "room" as const,
       local: { position: local, rotation: [0, 0, 0, 1] as const },
     },
   };

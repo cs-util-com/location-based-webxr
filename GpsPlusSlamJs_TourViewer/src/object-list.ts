@@ -1,7 +1,7 @@
 /**
- * The creator's list of placed objects (authoring plan 2026-09-28-0953
- * §3.4, M4): every object the tour will carry - the hosted zip's and this
- * device's - with Edit text, Move to the reticle (pins in AR) and Delete.
+ * The creator's list of placed objects: every object the tour will carry -
+ * the hosted zip's and this device's - with Edit text, Move to the ring
+ * (in AR) and Delete.
  *
  * Two halves:
  * - {@link objectListModel} - PURE: what the list shows for a given state
@@ -23,7 +23,7 @@
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { KIND_EDIT, type KindLook } from "./kinds/edit-kinds.js";
-import { blockPlacement } from "./placement/placement-rows.js";
+import { blockPlacement, movesWithPose } from "./placement/placement-rows.js";
 import { codeDistanceLine, objectTitle } from "./object-describe.js";
 
 /** One object as the list sees it. */
@@ -85,8 +85,8 @@ interface ObjectRowModel {
   readonly busy: string | null;
   /** Edit text: pins only (a photo's caption is shown nowhere). */
   readonly canEditText: boolean;
-  /** Move to the reticle: pins only, and only in AR (a photo's pose is
-   *  where it was taken). */
+  /** Move to the ring: every item whose drawing follows its pose
+   *  ({@link movesWithPose}), and only in AR (the page has no ring). */
   readonly canMove: boolean;
   /** Close: let the selection go, back to placing - the selected row in AR
    *  only (H1's object bar, polish round M3). */
@@ -115,9 +115,9 @@ export interface ObjectListModel {
  *  (`object-pick.ts`); "aim the ring" read as the new selection ring (M3
  *  review #12). */
 export const SELECT_HINT = "Tap an item to select it.";
-/** Said on the page when there are pins. */
+/** Said on the page when an item could be moved in AR. */
 const MOVE_HINT =
-  "To move a pin, start the AR setup, select the pin and tap Move to the reticle.";
+  "To move an item, start the AR setup, select it, point the ring at its new place and tap Move.";
 
 function standing(entry: ObjectListEntry): string {
   if (!entry.changed) return "in the zip";
@@ -126,13 +126,18 @@ function standing(entry: ObjectListEntry): string {
     : "new, not yet in the zip";
 }
 
+/** The world shows it: the placement rows say. */
+function standsInWorld(object: TourObject): boolean {
+  return blockPlacement(object.kind, object.view)?.posed === true;
+}
+
 /** Every object's row: no kind or view is left out, so every item of the
- *  tour can be found, edited and deleted here. Where it stands (the
- *  distance, the Move) is offered only for a view the world shows: a
- *  card stands nowhere. */
+ *  tour can be found, edited and deleted here. Its distance is said only
+ *  for a view the world shows (a card stands nowhere), and its Move is
+ *  offered only where a new pose shows. */
 function rowOf(entry: ObjectListEntry, state: ObjectListState): ObjectRowModel {
   const { object } = entry;
-  const posed = blockPlacement(object.kind, object.view)?.posed === true;
+  const posed = standsInWorld(object);
   const busy = state.busy.get(object.id) ?? null;
   const title = objectTitle(object);
   const distance = posed ? codeDistanceLine(object, state.codes) : "";
@@ -151,7 +156,7 @@ function rowOf(entry: ObjectListEntry, state: ObjectListState): ObjectRowModel {
     selected: object.id === state.selectedId,
     busy,
     canEditText: object.kind === "shortText",
-    canMove: posed && object.kind === "shortText" && state.inAr,
+    canMove: state.inAr && movesWithPose(object),
     canDeselect: state.inAr && object.id === state.selectedId,
     enabled: busy === null && !state.locked,
   };
@@ -162,12 +167,12 @@ export function objectListModel(state: ObjectListState): ObjectListModel {
   const rows = state.entries.map((entry) => rowOf(entry, state));
   const count = rows.length;
   const heading = `Objects in this tour (${String(count)})`;
-  const hasPins = rows.some((row) => row.kind === "pin");
+  const movable = state.entries.some((entry) => movesWithPose(entry.object));
   if (!state.inAr) {
     return {
       hidden: count === 0 && state.note === "",
       heading,
-      hint: hasPins ? MOVE_HINT : "",
+      hint: movable ? MOVE_HINT : "",
       rows,
       note: state.note,
       undo: state.undo,

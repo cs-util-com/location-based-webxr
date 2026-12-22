@@ -13,7 +13,7 @@ User-configurable recording options for controlling high-frequency data streams 
 - `images.qualityFilter` — `QualityFilterConfig` / `DEFAULT_QUALITY_FILTER` / `QUALITY_FILTER_CONSTRAINTS` / `validateQualityFilterConfig` from `gps-plus-slam-app-framework/ar/image-quality`.
 - `OccluderDebugStyle` + `OCCLUDER_DEBUG_STYLES` from `gps-plus-slam-app-framework/visualization/occlusion-mesh` (the style's consumer owns it; the recorder's `occluderDebugStyle` validator enum-checks against the exported array).
 
-`validateImageOptions` delegates the two nested gate groups to their framework validators. `MOTION_FILTER_CONSTRAINTS` / `QUALITY_FILTER_CONSTRAINTS` are **re-exported** from here (like `OccluderDebugStyle`) so this catalog stays the recorder's ONE options surface and `ui/settings-modal.ts` reads every slider range from a single import. They are pass-throughs, not restatements — the bounds have exactly one definition, in the gate that gives them meaning.
+`validateImageOptions` delegates the two nested gate groups to their framework validators. `MOTION_FILTER_CONSTRAINTS` / `QUALITY_FILTER_CONSTRAINTS` are **re-exported** from here so this catalog stays the recorder's ONE options surface and `ui/settings-modal.ts` reads every slider range from a single import. They are pass-throughs, not restatements — the bounds have exactly one definition, in the gate that gives them meaning.
 
 `RecordingOptions` is deliberately a `type` alias, not an `interface`: object-literal type aliases get an implicit index signature, so the value is assignable to the framework's opaque `SessionMetadata.recordingOptions?: Record<string, unknown>` (`state/recording-slice.ts` stores it for replay context; the recorder narrows on read).
 

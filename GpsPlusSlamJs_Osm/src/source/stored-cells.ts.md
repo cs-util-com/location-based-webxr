@@ -1,0 +1,57 @@
+# `source/stored-cells.ts`
+
+## Purpose
+
+The policy for map cells kept on the device: how old one may get, how much
+room all of them may take, and the clean-up that deletes the oldest ones.
+
+## Public API
+
+- `STORED_CELL_MAX_AGE_MS`: 30 days. `createCityTileSource` passes it to the
+  cache, which serves an older cell at once and refreshes it afterwards.
+- `STORED_CELLS_MAX_BYTES`: 500 MB. Passed the same way.
+- `trimStoredCells(store, { maxBytes, inUse })` resolves to a `TrimReport`
+  (`removed` keys, `freedBytes`). Apps call the method of the same name on
+  their `CachingSource`, which knows the cells in use: all it was asked for.
+
+## Invariants & assumptions
+
+- **It deletes map cells and nothing else.** The browser folder is shared: the
+  rule table and the height tiles sit beside the cells, and an app may put
+  something there that nobody can download again. An entry is a map cell only
+  if its key is exactly `osm/v<number>/<cell>`, where `<cell>` is 15 lower-case
+  hex digits, a valid H3 cell, and of the size this package fetches
+  (`FETCH_RES`). Everything else is neither counted nor deleted, whatever its
+  age or size.
+- **A cell of an older schema version counts as a map cell.** Nothing reads it
+  any more.
+- **In doubt it deletes nothing**: a store without `listEntries`, a failing
+  listing, a limit that is no number, an `inUse` that throws. A failing
+  deletion ends the clean-up.
+- **An entry without a usable size or time stays and is not counted**; the
+  others are cleaned up as usual. One damaged file must not end the limit for
+  good.
+- **A cell in use stays**, even if the rest is then above the limit. `inUse`
+  is asked before every deletion, because the user moves while it runs.
+- **"Oldest" is the time of the last write**, not the age of the map data. A
+  cell somebody still visits is written again once it is too old, so it moves
+  to the end of the line.
+- **Another page may read a cell while it is deleted here.** It loses nothing
+  it has read, and downloads the cell again next time.
+- Both limits are first values and have not been measured on phones.
+
+## Examples
+
+```ts
+const source = createCityTileSource(store, { userAgent });
+// after the first picture:
+void source.trimStoredCells();
+```
+
+## Tests
+
+`stored-cells.test.ts`: which cells go (oldest first, the limit, cells in use,
+older versions), a list of foreign names that must survive, the same as a
+property over random mixes, and every "in doubt" case. The real browser store
+is exercised by `opfs-osm-blob-store.test.ts` in the AppFramework and
+`osm-tile-cache.test.ts` in OsmDemo.

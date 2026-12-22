@@ -106,10 +106,7 @@ import {
   type TimedAlignment,
   type VisitAlignmentPicks,
 } from "./visit-settle.js";
-
-/** The prefix of a station's key among the ids an improved code took
- *  along (D17): objects are claimed by id, stations by this and theirs. */
-const STATION_CLAIM = "station:";
+import { STATION_PREFIX, stationKey } from "./station-key.js";
 
 /** What a visit settled through (`visitSettles`). */
 interface VisitSettleRecord {
@@ -1150,9 +1147,7 @@ export function wireCreatorSettle(deps: {
     // object goes with ONE code at most.
     // The stations this visit started were settled with it, through the
     // improved code already: no code moves them again.
-    const claimed = new Set<string>(
-      stations.map((s) => `${STATION_CLAIM}${s.id}`),
-    );
+    const claimed = new Set<string>(stations.map((s) => stationKey(s.id)));
     let movedWithCodes = false;
     decisions.forEach((d, i) => {
       if (!d.applied || d.reapplied || d.plan.decision.kind !== "replace") {
@@ -1655,8 +1650,8 @@ export function wireCreatorSettle(deps: {
       others,
       claimed: new Set(
         [...claimed].flatMap((key) =>
-          key.startsWith(STATION_CLAIM)
-            ? [key.slice(STATION_CLAIM.length)]
+          key.startsWith(STATION_PREFIX)
+            ? [key.slice(STATION_PREFIX.length)]
             : [],
         ),
       ),
@@ -1674,7 +1669,7 @@ export function wireCreatorSettle(deps: {
     for (const station of result.stations) {
       if (!movedIds.has(station.id)) continue;
       batch.moveStation(station.id, station.geo);
-      claimed.add(`${STATION_CLAIM}${station.id}`);
+      claimed.add(stationKey(station.id));
     }
     for (const o of stay) batch.move(o.object);
     return movedIds;
