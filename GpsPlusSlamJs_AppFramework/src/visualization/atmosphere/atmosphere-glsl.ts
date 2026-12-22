@@ -684,15 +684,30 @@ ${SKY_LEVEL_CLAMP}
 `;
 
 /**
+ * The lookup of a sky seen from high up, at least ATM_HORIZON_CLAMP above the
+ * true horizon. That floor can lie below level, so the flat part takes the
+ * length the height leaves it: a `normalize` would push a steep view back
+ * under the horizon, into the ground's half of the table.
+ */
+const SKY_TRUE_HORIZON_DIR = /* glsl */ `vec3 atmTrueHorizonClampedDir(vec3 dir, float r) {
+  float up = max(dir.y, atmHorizonMu(r) + ATM_HORIZON_CLAMP);
+  float flatScale = sqrt(max(0.0, 1.0 - up * up)) / max(length(dir.xz), 1e-6);
+  return vec3(dir.x * flatScale, up, dir.z * flatScale);
+}
+
+void main() {`;
+
+/**
  * The sky's fragment for an observer high up, where the horizon dips below
  * level (3 degrees at 8.5 km, 4.5 at 20 km): the lookup is clamped as far
  * above the TRUE horizon as the other above level, so the bright low air just
  * over the far land shows, not the thin blue air above it. On the ground both
- * are the same sky.
+ * clamp at the same height.
  */
 export const SKY_TRUE_HORIZON_FRAGMENT_GLSL = SKY_FRAGMENT_GLSL.replace(
+  'void main() {',
+  SKY_TRUE_HORIZON_DIR
+).replace(
   SKY_LEVEL_CLAMP,
-  /* glsl */ `  vec3 lookup = atmClampHorizon > 0.5
-    ? normalize(vec3(dir.x, max(dir.y, atmHorizonMu(r) + ATM_HORIZON_CLAMP), dir.z))
-    : dir;`
+  /* glsl */ `  vec3 lookup = atmClampHorizon > 0.5 ? atmTrueHorizonClampedDir(dir, r) : dir;`
 );
