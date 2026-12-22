@@ -3073,6 +3073,23 @@ describe("docked folds and counts", () => {
     made.shell.hide();
   });
 
+  // Why: while the docking loads there is no panel to show; a toggle
+  // pressed or a file dropped then must not be a silent no-op.
+  it("shows the panel asked for before the panels dock, once they do", async () => {
+    const made = setUp();
+    const dock = sharedGroupDock();
+    made.shell.hide();
+    made.shell.reveal("problems");
+    Object.assign(made.deps, { dock: dock.load });
+    made.shell.show(made.view);
+    made.shell.reveal("files");
+    expect(dock.host.reveal).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(dock.host.reveal).toHaveBeenLastCalledWith("files");
+    });
+    made.shell.hide();
+  });
+
   it("keeps a tab's count for when the panels dock", async () => {
     const made = setUp();
     const dock = sharedGroupDock();

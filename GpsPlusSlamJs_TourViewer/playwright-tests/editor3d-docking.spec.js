@@ -1078,6 +1078,7 @@ for (const { width, height, kept } of [
   // in the view. The panels' place stays empty and the view keeps the box
   // it has docked: a canvas that jumped when they appear would move what
   // the creator is reaching for. A layout they arranged is that place too.
+  // What the bar is asked for meanwhile shows once the panels are there.
   test(`the 3D view stands in its docked place while the panels load ${at}`, async ({
     page,
   }) => {
@@ -1122,12 +1123,21 @@ for (const { width, height, kept } of [
       canvas: await box(canvas),
       controls: await box(controls),
     };
+    // The bar works: Files is asked for before there is a panel.
+    if (!kept) await page.locator("#shelf-toggle").click();
     arrive();
     await dockSettled(page, width);
     await expectCanvas(page, waiting.canvas, at);
     const docked = await box(controls);
     expect(Math.abs(docked.x - waiting.controls.x), at).toBeLessThan(1.5);
     expect(Math.abs(docked.y - waiting.controls.y), at).toBeLessThan(1.5);
+    if (!kept) {
+      await expect(page.locator("#shelf-toggle")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(page.locator("#shell-shelf")).toBeVisible();
+    }
   });
 }
 

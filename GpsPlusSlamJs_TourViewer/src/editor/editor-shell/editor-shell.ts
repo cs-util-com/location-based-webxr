@@ -379,10 +379,8 @@ export interface EditorShellDeps {
   /** Reloads the page (asking first where work would be lost): the button
    *  of the notice that stands for panels that could not be loaded. */
   readonly reload?: () => void;
-  /** The panels docked or undocked (the asset shelf redraws for it). */
-  readonly onDocked?: (docked: boolean) => void;
-  /** Docked, the Files panel came into sight or went out of it (the
-   *  asset shelf's toggle says which). */
+  /** The Files panel came into sight or went out of it (the asset shelf's
+   *  toggle says which). */
   readonly onFilesShown?: (shown: boolean) => void;
 }
 
@@ -427,8 +425,8 @@ export interface EditorShell {
   clearSearch(): void;
   /** Whether the panels are docked around the 3D view now. */
   docked(): boolean;
-  /** Docked, shows a panel (its side unfolded, it the shown tab); else
-   *  nothing. */
+  /** Shows a panel (its side unfolded, it the shown tab); while the
+   *  docking still loads, once it is there. */
   reveal(id: DockPanelId): void;
   /** Docked, takes a shown panel out of sight: `instead` shown in its
    *  place when its group holds it, else the group's next panel, or, alone
@@ -2897,6 +2895,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
    *  stands, and nothing is tried again before a reload (the browser keeps
    *  a failed import's answer for the page's life). */
   let dockFailed = false;
+  /** The panel last asked for while there was no layout to show it in. */
+  let askedFor: DockPanelId | null = null;
   let filesWereShown = false;
   const filesShown = () =>
     dockHost !== null &&
@@ -3013,7 +3013,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     });
     if (keyboardPx > 0) host.keyboard(keyboardPx);
     drawSheets();
-    deps.onDocked?.(true);
+    if (askedFor !== null) host.reveal(askedFor);
+    askedFor = null;
   };
   const syncDock = () => {
     const load = deps.dock;
@@ -3039,6 +3040,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       return;
     }
     dockWait.clear();
+    askedFor = null;
     if (dockHost === null) return;
     stopDockFolds?.();
     stopDockFolds = null;
@@ -3048,7 +3050,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     dockHost = null;
     drawSheets();
     syncFilesShown();
-    deps.onDocked?.(false);
   };
 
   return {
@@ -3060,7 +3061,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     },
     reveal(id) {
       // The store learns of an unfold from the docking (`syncFromDock`).
-      dockHost?.reveal(id);
+      if (dockHost !== null) dockHost.reveal(id);
+      else if (view !== null) askedFor = id;
     },
     badge: setBadge,
     show(next, options) {

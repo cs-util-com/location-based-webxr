@@ -195,7 +195,6 @@ to a station, a story's name in the head takes the focus, selected.
     rather than undone by it. The tour's problem count (`bottom-panel-model.ts`'s
     `problemsBadge`, the Problems toggle's own) is the Problems tab's
     badge, so a folded rail shows it;
-  - `deps.onDocked?(docked)` - the panels docked or undocked;
   - `deps.onFilesShown?(shown)` - docked, the Files panel came into sight
     or went (the asset shelf's toggle redraws);
   - a docking that failed to load, or to lay the panels out, is not tried
@@ -257,7 +256,8 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   rule, and after a takeover the folded tree is what they left.
 - `EditorShell.docked()` - whether the panels are docked now;
   `EditorShell.reveal(id)` - docked, shows a panel (`dock-layout.ts`'s ids),
-  its group unfolded (the store follows); undocked, nothing (the asset
+  its group unfolded (the store follows); while the docking still loads,
+  the last panel asked for is shown once it is there (the asset
   shelf's toggle reveals the Files panel through it). The shell itself reveals the details when they come into sight, and on
   a NEW selection (one compared with the selection last drawn, so a
   redraw of the same one leaves the creator's tab alone) while the list is
