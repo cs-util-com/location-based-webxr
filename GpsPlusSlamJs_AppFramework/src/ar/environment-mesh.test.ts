@@ -93,7 +93,7 @@ describe('createEnvironmentMesh', () => {
   });
 
   // One floor for both: a cell solid enough to be drawn must not be erased by
-  // a single deeper reading. Unguarded, the floor here vanishes at once.
+  // a single deeper reading.
   it.each([1, 3, 5])(
     'carves and meshes at the same confidence floor (%i)',
     (minConfidence) => {
@@ -108,9 +108,11 @@ describe('createEnvironmentMesh', () => {
         ([x, , z]) => [x, -1.5, z] as [number, number, number]
       );
       s.env.grid.addSample(makeWorldPointSample(CAMERA, deeper));
-      expect(s.env.grid.getOccupiedCells(minConfidence).length).toBeGreaterThan(
-        0
-      );
+      // The cell under the camera, which the reading straight down went
+      // through; the slanted ones miss most of the others.
+      expect(s.env.grid.getOccupiedCells(minConfidence)).toContainEqual([
+        0, 0, 0,
+      ]);
       s.env.dispose();
     }
   );
@@ -201,6 +203,20 @@ describe('createEnvironmentMesh', () => {
     expect(s.env.triangleCount()).toBe(0);
     s.env.rebuild();
     expect(s.env.triangleCount()).toBe(0);
+    s.env.dispose();
+  });
+
+  // The old pose is in the frame a tracking restart ended: windowed by it,
+  // the new room could be cut away.
+  it('clear forgets the window of the last refresh', () => {
+    const s = setup({ mesh: { ...LOOK, radiusM: 3 } });
+    s.see(2, [20, 1.6, 0]);
+    s.env.clear();
+    const sample = makeWorldPointSample(CAMERA, FLOOR);
+    s.env.grid.addSample(sample);
+    s.env.grid.addSample(sample);
+    s.env.remesh();
+    expect(s.env.triangleCount()).toBeGreaterThan(0);
     s.env.dispose();
   });
 
