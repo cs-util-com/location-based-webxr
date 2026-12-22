@@ -7,9 +7,15 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 
 ## Public API
 
-- `takeGlobeHaze(rig, sky, strength, exposureRatio, cameraHeightM) -> () => void`: gives the
-  demo's haze the globe's sky, the extinction at the camera's height times
-  `strength`, and no veil and no rim of its own. A haze built with the mean
+- `globeAirFrame(city, relief) -> { shareClouds, visibilityKm }`: what the
+  globe's air is stepped with each frame: the city's visibility
+  (`hazeVisibilityKm` of its atmosphere, read at the call) and the cloud
+  shell's share from the globe's relief. Does not throw.
+- `takeGlobeHaze(haze, globeSky, strength, exposureRatio, cameraHeightM) -> () => void`:
+  gives `haze`, the demo's, the globe's sky (`globeSky`, the `HazeSource` the
+  globe's own haze reads: `GlobeViewAir.hazeSource()`), the extinction of that
+  sky's visibility at the camera's height times `strength` (and `strength`
+  as the scale of the mean along the view), and no veil and no rim of its own. A haze built with the mean
   density along the view (`AtmosphereRigOptions.hazeAlongView`) has it
   switched on for the frame, as the globe's haze has it. `cameraHeightM`,
   the camera's true height over the ellipsoid, is the city's ground for the
@@ -18,15 +24,20 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 
 ## Invariants & assumptions
 
+- **One air on both sides of the city's edge.** Everything of the air,
+  visibility included, comes from `globeSky`; the demo's own visibility is
+  not read here. The live weather used to reach the city alone while the
+  globe stayed at 60 km: in 9 km of visibility, 900 m up, the city 8 km away
+  took 64 % haze (green) and the land right behind it 18 %, a hard border
+  with the nearer ground the hazier one. The demo hands its visibility to
+  the globe's sky instead (`globeAirFrame`, stepped by `world-globe.ts`).
 - Whole at every distance: the globe beside the city has the whole haze as
   soon as it is drawn, so a share would show as an edge.
 - The veil's colour is premultiplied by its strength, so both are set to zero.
 - The mean density along the view on both sides: the globe's haze takes it
   (`world-globe.ts`), so the city's must, or the land on either side of the
   square's edge takes a different haze from about 10 km up. The Mie share
-  of its ratio uses the globe sky's `atmMieExtinction`, while the extinction
-  is the demo's visibility at the camera's height; both are the same air
-  unless the two visibilities differ.
+  of the mean uses the globe sky's `atmMieExtinction`.
 - The mean starts at the camera's true height on both sides: the globe's
   haze has it as its ground (`globe-view-air.ts`), the city's gets it here.
   The sky's observer is rounded in steps; started from it, the way ended
@@ -40,20 +51,27 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 ## Examples
 
 ```ts
-const back = takeGlobeHaze(
-  view.atmosphere,
-  sky,
-  strength,
-  far / near,
-  altitudeM,
-);
+const globeSky = air.hazeSource(); // null where there is no ground sky
+const back =
+  globeSky === null
+    ? undefined
+    : takeGlobeHaze(
+        view.atmosphere.haze,
+        globeSky,
+        strength,
+        far / near,
+        altitudeM,
+      );
 renderer.render(scene, camera);
-back();
+back?.();
 ```
 
 ## Tests
 
-`world-haze.test.ts`: the veil's colour out and back, the same brightness with
+`world-haze.test.ts`: the city's visibility handed to the globe's air as it
+is at that frame, with the cloud shell's share; never less haze behind the city's edge than before it
+(four visibilities, four heights, three edges, three visibilities of the
+demo's own), the veil's colour out and back, the same brightness with
 two unequal exposures, the globe's sky and its whole strength, the mean
 density along the view on for the frame and back off after it (and left
 absent on a haze without the option), and the camera's true height as the
