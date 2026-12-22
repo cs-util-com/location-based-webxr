@@ -126,6 +126,17 @@ the book, not only the one in hand.
     late is (its capture a moment before the end) - and logged as `tourAuthoring/settled` with trigger
     `late-arrival`. Minting it through the store instead would use an
     alignment that belongs to no visit (the teardown resets it).
+  - **A settle that throws is said** in the placement note (the status line,
+    on the page too) and thrown on, so the framework logs it. The items
+    stand where the tap put them, which can be metres off, and the creator
+    would publish them unaware. A throw comes before the visit's record or
+    after it. Without a record what lands later (`settleLate`) cannot be
+    settled either, so the note is said again for it
+    (`uncorrectedVisits`). An error of `settleLate` itself is said the
+    same way and logged, not thrown on: its caller still has the item's
+    busy row to free. At a Finish the visit still runs: the record, if
+    any, is forgotten, the Finish writes nothing (`creator-finish.ts`), and
+    the visit's end settles everything.
   - **An item is settled once per placement.** The record keeps the
     placements its settle took (`settled`, by identity), and
     `settleLate` leaves those alone. A new item that waited was not among

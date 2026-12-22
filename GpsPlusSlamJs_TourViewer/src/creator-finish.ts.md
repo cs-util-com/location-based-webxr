@@ -52,7 +52,10 @@ module's sidecar states them as its contract.
     save the previous zip just before the new one (review #5).
   - The Finish settles a visit still running FIRST
     (`settle.settleVisit("finish")`), and forgets that settle again when
-    no zip was written (`settle.unsettle`).
+    no zip was written (`settle.unsettle`). A settle that throws is said
+    (`creator-settle.ts`) and logged here, and no Finish starts: its zip
+    would carry uncorrected positions. `start` answers false, so the
+    creator's Done ends the session, whose end settles again.
 - `CreatorFinish.start()` - start a Finish now if `canStart()`; whether
   one started. The panel's Finish button and the creator's Done in AR
   (polish round M3, Q-Done, through `creator-setup.ts`'s `finishNow`)

@@ -23,6 +23,7 @@ import {
   selectOdometryPositions,
   selectZeroReference,
 } from "gps-plus-slam-app-framework/state";
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import {
   alignmentTurnDeg,
   codePositionSentence,
@@ -111,6 +112,15 @@ import {
   withPointsAlong,
   withPointsInWorld,
 } from "./station-points.js";
+
+const log = createLogger("CreatorSettle");
+
+/** Said when a visit's settle threw. */
+const VISIT_UNCORRECTED =
+  "The positions of this visit's items could not be corrected: they stand where they were placed, which can be some metres off. Check them on the map.";
+/** The same for a Finish: its visit still runs, and its end settles again. */
+const NOT_SAVED_UNCORRECTED =
+  "The tour was not saved: the positions of this visit's items could not be corrected. Close AR, then save it on the page.";
 
 /** What a visit settled through (`visitSettles`). */
 interface VisitSettleRecord {
@@ -282,7 +292,9 @@ function spotResult(
 }
 
 export interface CreatorSettle {
-  /** Settle the running visit (at its end, or at a Finish tapped in it). */
+  /** Settle the running visit (at its end, or at a Finish tapped in it).
+   *  An error is said in the placement note and thrown on; one at a Finish
+   *  leaves the visit unsettled, so its end settles it. */
   settleVisit(trigger: "visit-end" | "finish"): void;
   /** What `visit` settled through, once it settled. */
   record(visit: number): VisitSettleRecord | undefined;
@@ -292,7 +304,9 @@ export interface CreatorSettle {
   /** The item `id` was placed or moved in `visit`, and the document has
    *  that only now (it waited for the draft question). When its visit
    *  settled without it, it and the station it started are put where that
-   *  settle's record puts them, and logged as its late arrival. */
+   *  settle's record puts them, and logged as its late arrival. When its
+   *  visit's settle threw, there is no record, and that is said again.
+   *  Never throws. */
   settleLate(visit: number, id: string): void;
   /** Forget the running visit's settle (a Finish that wrote nothing). */
   unsettle(visit: number | null): void;
@@ -750,6 +764,8 @@ export function wireCreatorSettle(deps: {
    * Recorded even for a visit with nothing to settle yet, for that photo.
    */
   const visitSettles = new Map<number, VisitSettleRecord>();
+  /** The visits whose end threw before it settled anything. */
+  const uncorrectedVisits = new Set<number>();
 
   /**
    * Settle the running AR visit (authoring plan 2026-09-28-0953 §3.2, M2c):
@@ -767,6 +783,30 @@ export function wireCreatorSettle(deps: {
   function settleVisit(trigger: "visit-end" | "finish"): void {
     const visit = ctx.arSessionGeneration;
     if (visitSettles.has(visit)) return;
+    try {
+      settleOnce(visit, trigger);
+    } catch (err) {
+      if (trigger === "finish") {
+        unsettleRunningVisit(visit);
+        sayOnce(NOT_SAVED_UNCORRECTED);
+      } else {
+        uncorrectedVisits.add(visit);
+        sayOnce(VISIT_UNCORRECTED);
+      }
+      throw err;
+    }
+  }
+
+  /** Put `text` before the placement note (the AR line shows only its
+   *  start), unless it says it already. */
+  function sayOnce(text: string): void {
+    const note = ctx.placementNote ?? "";
+    if (note.includes(text)) return;
+    ctx.placementNote = note === "" ? text : `${text} ${note}`;
+  }
+
+  /** `settleVisit` for a visit that has no record yet. */
+  function settleOnce(visit: number, trigger: "visit-end" | "finish"): void {
     // The picks see the alignment as it stands at the end (the fallback).
     deps.alignmentPicks.sync();
     const state = arStore.getState();
@@ -1378,9 +1418,22 @@ export function wireCreatorSettle(deps: {
   }
 
   function settleLate(visit: number, id: string): void {
+    try {
+      settleLanded(visit, id);
+    } catch (err) {
+      // Not thrown on: whoever landed the item still has its row to free.
+      log.error("The late settle of an item threw:", err);
+      sayOnce(VISIT_UNCORRECTED);
+    }
+  }
+
+  function settleLanded(visit: number, id: string): void {
     const record = visitSettles.get(visit);
-    // Not settled yet: the visit's own settle takes it.
-    if (record === undefined) return;
+    if (record === undefined) {
+      // Not settled yet: the visit's own settle takes it, unless it threw.
+      if (uncorrectedVisits.has(visit)) sayOnce(VISIT_UNCORRECTED);
+      return;
+    }
     const placed = ctx.tourDocument
       .entries()
       .filter(

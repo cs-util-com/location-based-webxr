@@ -618,13 +618,17 @@ function authoring(
    *  store still holds the visit's alignment), then the entry's teardown
    *  (`ar-entry.ts` onSessionEnd) - here the parts the setup reads. */
   function endVisit(): void {
-    setup.endAuthorVisit();
-    device.live = false;
-    ctx.arSessionGeneration += 1;
-    endQrPipeline(ctx);
-    ctx.lastDetectedText = null;
-    for (const preview of ctx.placedPreviews.values()) preview.dispose();
-    ctx.placedPreviews.clear();
+    try {
+      setup.endAuthorVisit();
+    } finally {
+      device.live = false;
+      ctx.arSessionGeneration += 1;
+      endQrPipeline(ctx);
+      ctx.lastDetectedText = null;
+      for (const preview of ctx.placedPreviews.values()) preview.dispose();
+      ctx.placedPreviews.clear();
+      setup.renderAuthorReadout();
+    }
   }
 
   /** A new AR session: a fresh pipeline, then the visit's start. */
@@ -6338,6 +6342,138 @@ describe(
       expect(a.dom.undoLabel.textContent).toBe("Undo");
       expect(a.dom.undoButton.disabled).toBe(true);
       expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
+    });
+
+    // Why these tests matter: a settle that throws leaves the visit's items
+    // where the first metres of GPS put them, metres off. Unsaid, the
+    // creator publishes a tour that sends its visitors to the wrong spots.
+    describe("a settle that throws", () => {
+      const TEXT = /could not be corrected/;
+      /** Breaks the settle before it has a record (`stationPlacements`),
+       *  or once it has one (`settleBatch`). */
+      const breakSettle = (
+        a: ReturnType<typeof authoring>,
+        where: "stationPlacements" | "settleBatch" = "stationPlacements",
+      ) =>
+        vi.spyOn(a.ctx.tourDocument, where).mockImplementation(() => {
+          throw new Error("broken");
+        });
+      const visit = async () => {
+        const a = authoring({ oneStore: true });
+        await openFinishableTour(a);
+        a.setAlignment(yawAlignment(0, [0, 400, 0]));
+        await a.placePin("Gate", [2, 0, -1]);
+        return a;
+      };
+
+      it("is said on the page as the visit ends", async () => {
+        const a = await visit();
+        const broken = breakSettle(a);
+        expect(a.endVisit).toThrow("broken");
+        broken.mockRestore();
+        expect(a.dom.status.textContent).toMatch(TEXT);
+      });
+
+      // Why: these land once the question on the page is answered, after
+      // the note may have gone; nothing settles them any more either.
+      it.each(["a pin that waited", "a Move that waited", "a photo"])(
+        "is said again for what lands later: %s",
+        async (what) => {
+          const a = await visit();
+          if (what === "a photo") {
+            a.encodes.hold = true;
+            a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+          } else {
+            a.ctx.store.draftGate.hold(() => undefined);
+          }
+          if (what === "a pin that waited") await a.placePin("Mill", [4, 0, 1]);
+          if (what === "a Move that waited") {
+            a.setReticle([9, 0, 4]);
+            const { id } = a.ctx.tourDocument.entries()[0]!.object;
+            a.dom.objectList.listHandlers!.move(id);
+          }
+          const broken = breakSettle(a);
+          expect(a.endVisit).toThrow("broken");
+          broken.mockRestore();
+          a.ctx.placementNote = null;
+          // The next visit's alignment is not this one's.
+          a.setAlignment(yawAlignment(90, [50, 400, 50]));
+          a.ctx.store.draftGate.release();
+          for (const land of a.encodes.waiting.splice(0)) land();
+          await flush();
+          expect(a.dom.status.textContent).toMatch(TEXT);
+          // Nothing is lost: it stands where the tap put it.
+          const { object } = a.ctx.tourDocument.entries().at(-1)!;
+          const tapped = {
+            "a pin that waited": [4, 400, 1],
+            "a Move that waited": [9, 400, 4],
+            "a photo": [2, 401.4, 1],
+          }[what]!;
+          expect(
+            worldOf(object.geo).distanceTo(new Vector3().fromArray(tapped)),
+          ).toBeLessThan(1e-2);
+        },
+      );
+
+      // Why: the item's own settle runs behind the answer on the page. An
+      // error there would leave the item's row locked, its work unsaid.
+      it.each(["pin", "Move"])(
+        "is said when it is the late settle of what waited: a %s",
+        async (what) => {
+          const a = await visit();
+          const pin = mintPin({
+            id: "h1",
+            label: "Hosted",
+            worldNuePosition: { x: 4, y: 400, z: 2 },
+            zero: ZERO,
+            nowIso: "2026-09-29T10:00:00.000Z",
+          })!;
+          a.ctx.tourDocument.open(tourOf([pin]));
+          a.ctx.store.draftGate.hold(() => undefined);
+          if (what === "pin") await a.placePin("Mill", [4, 0, 1]);
+          else {
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move("h1");
+          }
+          a.endVisit();
+          expect(a.dom.status.textContent).not.toMatch(TEXT);
+          const broken = breakSettle(a, "settleBatch");
+          a.ctx.store.draftGate.release();
+          await flush();
+          await flush();
+          broken.mockRestore();
+          expect(a.dom.status.textContent).toMatch(TEXT);
+          expect(a.dom.objectList.lastModel?.rows.map((r) => r.busy)).toEqual(
+            what === "pin" ? [null, null] : [null],
+          );
+        },
+      );
+
+      // Why: a Finish that went on would write the uncorrected positions
+      // into the zip. It writes nothing and says so, and the visit's end
+      // still gets to settle them.
+      it.each(["stationPlacements", "settleBatch"] as const)(
+        "stops the Finish it runs for, and the visit's end settles after all (%s)",
+        async (where) => {
+          const a = await visit();
+          const downloads = vi.spyOn(a.seams, "downloadZip");
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          const broken = breakSettle(a, where);
+          a.dom.finishButton.click();
+          await flush();
+          broken.mockRestore();
+          expect(a.dom.status.textContent).toMatch(
+            /^The tour was not saved: .*could not be corrected/,
+          );
+          expect(downloads).not.toHaveBeenCalled();
+          a.endVisit();
+          const { geo } = a.ctx.tourDocument.entries()[0]!.object;
+          const settled = new Vector3(2, 0, -1).applyMatrix4(
+            new Matrix4().fromArray(yawAlignment(20, [15, 401, -8])),
+          );
+          expect(worldOf(geo).distanceTo(settled)).toBeLessThan(1e-2);
+        },
+      );
     });
 
     it("says that nothing is backed up ONCE, however many writes cannot be made", async () => {

@@ -28,7 +28,8 @@ troubleshooting recording's record of each placement. Split out of
   - `settledVisit(visit)` - the settle record of a visit that already
     settled; `lateArrival(visit, photo)` logs a photo minted through it as
     that settle's late arrival; `settleLate(visit, id)` settles an item
-    that waited for the draft question and landed after its visit's settle
+    that waited for the draft question and landed after its visit's settle;
+    told of every item placed, it does nothing while the visit runs
     (`creator-settle.ts` owns the settle).
   - `stationOf(id)` (optional, tour editor plan 2026-10-17-1816 W3 "AR
     authoring") - where the just-placed object went among the stations,
@@ -153,8 +154,11 @@ troubleshooting recording's record of each placement. Split out of
 - **A photo whose visit settled while it encoded** (its session ended, or
   a Finish ran) is minted through that visit's recorded alignment and zero,
   not the store's, which may already belong to no visit; it is then
-  settled, and logged as the settle's late arrival. Its pick opens at the
-  capture, not when the encode lands (D33).
+  settled, and logged as the settle's late arrival. One whose visit is over
+  without a record (its settle threw) is minted through the alignment of
+  its tap: the store's may be another visit's by then, and would put it
+  tens of metres off. `settleLate` then says that it is not corrected. Its
+  pick opens at the capture, not when the encode lands (D33).
 - **The troubleshooting recording's record** (`tourAuthoring/objectPlaced`):
   dispatched once the document took the object, with the object as the
   document took it (naming its own station after "New station here", D8) and the

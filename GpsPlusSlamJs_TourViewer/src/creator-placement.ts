@@ -310,6 +310,8 @@ export function wireCreatorPlacement(deps: {
     }
     notePicks(object.id, visit, noteMoment);
     placed(change.object, change.ownStation);
+    // Nothing in a visit that runs; a photo can land after its visit.
+    deps.settleLate(visit, object.id);
   }
 
   /** The moments the settle reads for `id`, placed in AR in `visit`: its
@@ -587,6 +589,11 @@ export function wireCreatorPlacement(deps: {
     // The visit the frame's odometry belongs to, taken at the tap: the
     // encode is async and the session may end meanwhile.
     const visit = ctx.arSessionGeneration;
+    const linedUp = () => ({
+      alignment: selectAlignmentMatrix(arStore.getState()),
+      zero: selectZeroReference(arStore.getState()),
+    });
+    const atTap = linedUp();
     // Its id now, so its pick opens at the capture (D33), not when the
     // encode lands.
     const photoId = newObjectId();
@@ -597,17 +604,24 @@ export function wireCreatorPlacement(deps: {
         // A visit that settled while this encoded (its session ended, or a
         // Finish ran) has its alignment on record: minted through that, the
         // photo IS settled - and the store's alignment may already belong
-        // to no visit at all (the teardown resets it).
+        // to no visit at all (the teardown resets it), or to a later one.
+        // A visit over without a record (its settle threw): as at the tap.
         const settled = deps.settledVisit(visit);
+        const through =
+          settled !== undefined
+            ? {
+                // 16 finite numbers: `visitEndChoice` checked them.
+                alignment: settled.alignment as unknown as Matrix4,
+                zero: settled.zero,
+              }
+            : visit === ctx.arSessionGeneration
+              ? linedUp()
+              : atTap;
         const photo = mintPhoto({
           id: photoId,
           cameraPose,
-          alignmentMatrix:
-            settled === undefined
-              ? selectAlignmentMatrix(arStore.getState())
-              : // 16 finite numbers: `visitEndChoice` checked them.
-                (settled.alignment as unknown as Matrix4),
-          zero: settled?.zero ?? selectZeroReference(arStore.getState()),
+          alignmentMatrix: through.alignment,
+          zero: through.zero,
           imageWidth: jpeg.width,
           imageHeight: jpeg.height,
           nowIso: new Date().toISOString(),

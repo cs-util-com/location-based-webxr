@@ -491,7 +491,7 @@ export function wireCreatorSetup(deps: {
     placementAllowed: () => placement.allowed(),
     noteMoved: (id) => alignmentPicks.noteMoved(id),
     settleLate: (visit, id) => {
-      settle.settleLate(visit, id);
+      settleLate(visit, id);
     },
     settleInputs,
     codes: () => codes.storedPoses(),
@@ -947,9 +947,7 @@ export function wireCreatorSetup(deps: {
     lateArrival: (visit, photo) => {
       settle.lateArrival(visit, photo);
     },
-    settleLate: (visit, id) => {
-      settle.settleLate(visit, id);
-    },
+    settleLate,
     stationOf: (id) => stations.placedIn(id),
     stationNameOf: (id) => stations.nameOf(id),
     settleInputs,
@@ -1034,6 +1032,12 @@ export function wireCreatorSetup(deps: {
       settleOffer = null;
     },
   });
+
+  /** An item landed: settled when its visit is over, a failure shown. */
+  function settleLate(visit: number, id: string): void {
+    settle.settleLate(visit, id);
+    renderAuthorReadout();
+  }
 
   /** What the save guard reads (`finish-guard.ts`). */
   function guardInput(): FinishGuardInput {

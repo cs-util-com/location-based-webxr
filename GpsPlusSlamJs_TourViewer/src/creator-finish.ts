@@ -13,6 +13,7 @@
 
 import { createProgressGate, finishRunning } from "./finish-status.js";
 import type { TourManifest } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import type { CreatorCodes } from "./creator-codes.js";
 import type { CreatorDebugSave } from "./creator-debug-save.js";
 import type { CreatorDraft } from "./creator-draft.js";
@@ -38,6 +39,8 @@ import type {
 } from "./tour-viewer-session.js";
 import { selectManifestStatus } from "./viewer-session-slice.js";
 import type { Wizard } from "./wizard.js";
+
+const log = createLogger("CreatorFinish");
 
 /** The elements the Finish reads and owns, in step 4. */
 export interface CreatorFinishDom {
@@ -224,7 +227,17 @@ export function wireCreatorFinish(deps: {
     // zip (plan §3.2): its objects and its code are written as settled, not
     // as tapped. A visit already over was settled at its end.
     const settledAtTap = deps.sessionLive() ? ctx.arSessionGeneration : null;
-    if (settledAtTap !== null) deps.settle.settleVisit("finish");
+    if (settledAtTap !== null) {
+      try {
+        deps.settle.settleVisit("finish");
+      } catch (err) {
+        // Said by the settle. No zip of uncorrected positions, and no throw:
+        // the creator's Done then ends the session, whose end settles again.
+        log.error("The settle of the visit threw; nothing is saved:", err);
+        deps.render();
+        return false;
+      }
+    }
     // Read AFTER the settle, which may re-mint the code in hand. Null for a
     // desk edit (M4d, §9 D4): no level is written then.
     const minted = deps.codes.inHand();
