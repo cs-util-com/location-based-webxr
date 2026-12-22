@@ -1,9 +1,9 @@
 /**
  * The HUD's overflow menu: three dots at the end of the status pill's first
- * row unfold the pill downward into a drawer of extra actions (today the
- * alignment debug panel with `?debug=1`). Shown only when at least one entry
- * is visible; without one, no dots are shown while the pill keeps its height
- * cap and `--hud-pill-bottom` tracking.
+ * row unfold the pill downward into a drawer with one button, which toggles
+ * the alignment debug panel. The dots show only while that panel exists
+ * (`?debug=1`); without it the pill still keeps its height cap and
+ * `--hud-pill-bottom` tracking.
  *
  * WHY IN THE PILL. A new floating button would compete with Stop, Mark Point
  * and the map pill for the thumb; the pill is already there, top left, away
@@ -15,8 +15,7 @@
  * judged at pointerup but the toggle runs at click, so the re-layout never
  * lets the touch's click land on whatever moved under the finger.
  *
- * Every entry is one item in one list (`HudMenuItem`); the menu only lays
- * them out. The open state is transient UI and stays here, not in the store.
+ * The open state is transient UI and stays here, not in the store.
  *
  * @see hud-overflow-menu.ts.md
  */
@@ -36,21 +35,22 @@ export const VIEWPORT_GAP_PX = 16;
 /** The pill never gets shorter than this (px): the status row and a row. */
 export const MIN_PILL_HEIGHT_PX = 88;
 
-export type MenuView = 'closed' | 'menu';
 /**
- * `toggle`: the dots. `dismiss`: a tap outside, Escape, or the status.
+ * The controls the open menu must never cover (ids in `index.html`): the
+ * recording row, and in replay the playback row.
  */
-export type MenuEvent = 'toggle' | 'dismiss';
-
-/** The menu's one transition rule. */
-export function nextMenuView(view: MenuView, event: MenuEvent): MenuView {
-  switch (event) {
-    case 'toggle':
-      return view === 'closed' ? 'menu' : 'closed';
-    case 'dismiss':
-      return 'closed';
-  }
-}
+export const HUD_MENU_KEEP_OUT_IDS: readonly string[] = [
+  'btn-start',
+  'btn-stop',
+  'recording-indicator',
+  'btn-ref-point',
+  'btn-new-ref-point',
+  'map-pill',
+  'replay-play-pill',
+  'replay-progress',
+  'btn-camera-toggle',
+  'replay-map-pill',
+];
 
 export interface PressPoint {
   readonly id: number;
@@ -62,54 +62,15 @@ export interface PressPoint {
 /** True when a pointer went down and up as one short, still press. */
 export function isDeliberateTap(
   down: PressPoint | null,
-  up: PressPoint,
-  slopPx: number = TAP_SLOP_PX,
-  maxMs: number = TAP_MAX_MS
+  up: PressPoint
 ): boolean {
   if (down === null || down.id !== up.id) return false;
   const held = up.t - down.t;
   return (
-    Math.hypot(up.x - down.x, up.y - down.y) <= slopPx &&
+    Math.hypot(up.x - down.x, up.y - down.y) <= TAP_SLOP_PX &&
     held >= 0 &&
-    held <= maxMs
+    held <= TAP_MAX_MS
   );
-}
-
-type HudMenuIcon = 'sliders';
-
-/** What an item's `run` can do with the menu. */
-interface HudMenuRunContext {
-  readonly close: () => void;
-}
-
-export interface HudMenuItem {
-  readonly id: string;
-  readonly label: string;
-  readonly icon: HudMenuIcon;
-  /** Debug items sit under their own heading, after the others. */
-  readonly group?: 'debug';
-  /** Read at each opening; an item that throws here is left out. */
-  visible(): boolean;
-  run(context: HudMenuRunContext): void | Promise<void>;
-}
-
-/** The items to show, normal ones first, then the debug group. */
-export function visibleMenuRows(items: readonly HudMenuItem[]): {
-  readonly normal: HudMenuItem[];
-  readonly debug: HudMenuItem[];
-} {
-  const shown = items.filter((item) => {
-    try {
-      return item.visible();
-    } catch (err) {
-      log.warn(`Menu item ${item.id} could not say whether it shows:`, err);
-      return false;
-    }
-  });
-  return {
-    normal: shown.filter((item) => item.group !== 'debug'),
-    debug: shown.filter((item) => item.group === 'debug'),
-  };
 }
 
 export interface RectLike {
@@ -148,7 +109,8 @@ export interface HudOverflowMenuDeps {
   readonly info: HTMLElement;
   /** The status (`#status`): its tap keeps its own job and closes the menu. */
   readonly status: HTMLElement;
-  readonly items: readonly HudMenuItem[];
+  /** The panel the drawer's button toggles, or null without `?debug=1`. */
+  readonly getDebugPanel: () => { toggle(): void } | null;
   /** Whether a recording runs, for the drawer's caption. */
   readonly isRecording: () => boolean;
   /** The controls the pill must never cover, hidden ones included. */
@@ -158,71 +120,34 @@ export interface HudOverflowMenuDeps {
 }
 
 export interface HudOverflowMenu {
-  view(): MenuView;
-  open(): void;
-  close(): void;
   /** Re-measures the pill's height cap and updates dots visibility. */
   layout(): void;
   dispose(): void;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+const FILLED = 'fill="currentColor"';
+const OUTLINED =
+  'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
-/** Icon shapes, as path data and circles in a 24 x 24 box. */
-const ICON_SHAPES: Record<
-  HudMenuIcon | 'dots' | 'close',
-  { paths: string[]; circles?: Array<[number, number, number]>; fill?: true }
-> = {
-  sliders: {
-    paths: ['M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12'],
-    circles: [
-      [16, 6, 2],
-      [10, 12, 2],
-      [18, 18, 2],
-    ],
-  },
-  dots: {
-    paths: [],
-    circles: [
-      [12, 5, 2.2],
-      [12, 12, 2.2],
-      [12, 19, 2.2],
-    ],
-    fill: true,
-  },
-  close: { paths: ['M6 6l12 12M18 6L6 18'] },
-};
+/** An icon's markup; `shapes` are drawn in a 24 x 24 box. */
+const icon = (className: string, paint: string, shapes: string): string =>
+  `<svg viewBox="0 0 24 24" class="${className}" aria-hidden="true" ${paint}>${shapes}</svg>`;
 
-function icon(
-  name: keyof typeof ICON_SHAPES,
-  className: string
-): SVGSVGElement {
-  const shape = ICON_SHAPES[name];
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', className);
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('fill', shape.fill ? 'currentColor' : 'none');
-  if (!shape.fill) {
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-  }
-  for (const d of shape.paths) {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  for (const [cx, cy, r] of shape.circles ?? []) {
-    const circle = document.createElementNS(SVG_NS, 'circle');
-    circle.setAttribute('cx', String(cx));
-    circle.setAttribute('cy', String(cy));
-    circle.setAttribute('r', String(r));
-    svg.append(circle);
-  }
-  return svg;
-}
+const DOTS_ICON = icon(
+  'hud-ico-svg',
+  FILLED,
+  '<circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/>'
+);
+const CLOSE_ICON = icon(
+  'hud-ico-svg',
+  OUTLINED,
+  '<path d="M6 6l12 12M18 6L6 18"/>'
+);
+const SLIDERS_ICON = icon(
+  'hud-menu-ico',
+  OUTLINED,
+  '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'
+);
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -242,7 +167,7 @@ export function createHudOverflowMenu(
   deps: HudOverflowMenuDeps
 ): HudOverflowMenu {
   const { pill, head, info, status } = deps;
-  let view: MenuView = 'closed';
+  let open = false;
 
   // --- DOM -----------------------------------------------------------------
   const divider = element('span', 'hud-head-divider');
@@ -252,18 +177,16 @@ export function createHudOverflowMenu(
   dots.setAttribute('aria-expanded', 'false');
   dots.setAttribute('aria-controls', 'hud-menu-drawer');
   dots.setAttribute('aria-label', 'More actions');
-  const dotsIcon = element('span', 'hud-ico hud-ico-dots');
-  dotsIcon.append(icon('dots', 'hud-ico-svg'));
-  const closeIcon = element('span', 'hud-ico hud-ico-close');
-  closeIcon.append(icon('close', 'hud-ico-svg'));
-  dots.append(dotsIcon, closeIcon);
+  dots.innerHTML =
+    `<span class="hud-ico hud-ico-dots">${DOTS_ICON}</span>` +
+    `<span class="hud-ico hud-ico-close">${CLOSE_ICON}</span>`;
   head.append(divider, dots);
 
   const drawer = element('div', 'hud-drawer', 'hud-menu-drawer');
   const inner = element('div', 'hud-drawer-inner');
   const body = element('div', 'hud-drawer-body');
   const caption = element('div', 'hud-drawer-caption', 'hud-menu-caption');
-  // Plain buttons in a labelled group: the drawer is a disclosure (the dots
+  // A plain button in a labelled group: the drawer is a disclosure (the dots
   // carry aria-expanded), not an ARIA menu with its arrow-key contract.
   const menu = element('div', 'hud-menu', 'hud-menu');
   menu.setAttribute('role', 'group');
@@ -274,18 +197,21 @@ export function createHudOverflowMenu(
 
   info.after(drawer);
 
-  // --- Rendering -----------------------------------------------------------
-  const hasVisibleItems = (): boolean => {
-    const { normal, debug } = visibleMenuRows(deps.items);
-    return normal.length > 0 || debug.length > 0;
-  };
+  const heading = element('div', 'hud-menu-group-label');
+  heading.textContent = 'Debug';
+  const row = element('button', 'hud-menu-item');
+  row.type = 'button';
+  row.dataset['item'] = 'alignment-debug';
+  row.innerHTML = `${SLIDERS_ICON}<span class="hud-menu-label">Alignment debug panel</span>`;
 
+  // --- Rendering -----------------------------------------------------------
+  /** Shows the dots only while there is a panel to toggle; returns whether. */
   const syncDotsVisibility = (): boolean => {
-    const hasEntries = hasVisibleItems();
-    pill.classList.toggle('has-more', hasEntries);
-    divider.hidden = !hasEntries;
-    dots.hidden = !hasEntries;
-    return hasEntries;
+    const hasPanel = deps.getDebugPanel() !== null;
+    pill.classList.toggle('has-more', hasPanel);
+    divider.hidden = !hasPanel;
+    dots.hidden = !hasPanel;
+    return hasPanel;
   };
 
   const renderCaption = (): void => {
@@ -299,33 +225,12 @@ export function createHudOverflowMenu(
     }
   };
 
-  const rowFor = (item: HudMenuItem): HTMLButtonElement => {
-    const row = element('button', 'hud-menu-item');
-    row.type = 'button';
-    row.dataset['item'] = item.id;
-    const label = element('span', 'hud-menu-label');
-    label.textContent = item.label;
-    row.append(icon(item.icon, 'hud-menu-ico'), label);
-    return row;
-  };
-
-  const renderRows = (): void => {
-    const { normal, debug } = visibleMenuRows(deps.items);
-    const rows: HTMLElement[] = normal.map(rowFor);
-    if (debug.length > 0) {
-      const heading = element('div', 'hud-menu-group-label');
-      heading.textContent = 'Debug';
-      rows.push(heading, ...debug.map(rowFor));
-    }
-    menu.replaceChildren(...rows);
-  };
-
   // The folded pill ends at its info rows. Measured from those, not from
   // the pill: right after a close the drawer is still folding up over its
   // transition, and the pill would report its open height, moving the
   // summary card under the tap that closed the menu.
   const setPillBottom = (): void => {
-    if (view !== 'closed') return;
+    if (open) return;
     const bottom = Math.round(info.getBoundingClientRect().bottom);
     document.documentElement.style.setProperty(
       '--hud-pill-bottom',
@@ -334,8 +239,8 @@ export function createHudOverflowMenu(
   };
 
   const layout = (): void => {
-    if (!syncDotsVisibility() && view !== 'closed') {
-      go('dismiss');
+    if (!syncDotsVisibility() && open) {
+      setOpen(false);
       return;
     }
     pill.style.maxHeight = '';
@@ -356,7 +261,7 @@ export function createHudOverflowMenu(
     // Too tall with the info rows? Fold them while the drawer is open (the
     // status row stays); the drawer scrolls as a last resort.
     if (
-      view === 'menu' &&
+      open &&
       head.offsetHeight + info.scrollHeight + inner.scrollHeight > limit
     ) {
       pill.classList.add('compact');
@@ -364,37 +269,30 @@ export function createHudOverflowMenu(
     setPillBottom();
   };
 
-  const render = (): void => {
-    const isOpen = view !== 'closed';
-    pill.classList.toggle('is-open', isOpen);
-    pill.classList.toggle('is-menu', view === 'menu');
-    dots.setAttribute('aria-expanded', String(isOpen));
-    dots.setAttribute('aria-label', isOpen ? 'Close menu' : 'More actions');
-    layout();
-  };
-
-  function go(event: MenuEvent): void {
-    const next = nextMenuView(view, event);
-    if (next === view) return;
-    if (next === 'menu' && !syncDotsVisibility()) return;
-    // Open, the pill keeps its folded width: folding the info rows must not
-    // narrow or widen it, or the X would move away from where the dots were.
-    // Never past the pill's own max-width: a width taken in landscape must
-    // still fit after turning the phone.
-    if (view === 'closed') {
+  function setOpen(next: boolean): void {
+    if (next === open) return;
+    if (next && !syncDotsVisibility()) return;
+    if (next) {
+      // Open, the pill keeps its folded width: folding the info rows must not
+      // narrow or widen it, or the X would move away from where the dots were.
+      // Never past the pill's own max-width: a width taken in landscape must
+      // still fit after turning the phone.
       const folded = pill.getBoundingClientRect().width;
       pill.style.minWidth = `min(${folded}px, calc(100vw - 2rem))`;
-    } else if (next === 'closed') {
+      renderCaption();
+      // Not before the first opening: the folded drawer is only clipped, so
+      // without a debug panel Tab would reach a button nobody can see.
+      menu.replaceChildren(heading, row);
+    } else {
       pill.style.minWidth = '';
     }
-    if (next === 'menu') {
-      renderCaption();
-      renderRows();
-    }
-    const opening = view === 'closed';
-    view = next;
-    render();
-    if (opening) {
+    open = next;
+    pill.classList.toggle('is-open', next);
+    pill.classList.toggle('is-menu', next);
+    dots.setAttribute('aria-expanded', String(next));
+    dots.setAttribute('aria-label', next ? 'Close menu' : 'More actions');
+    layout();
+    if (next) {
       try {
         deps.onOpen?.();
       } catch (err) {
@@ -412,94 +310,73 @@ export function createHudOverflowMenu(
     y: e.clientY,
     t: performance.now(),
   });
-  const onDotsDown = (e: PointerEvent): void => {
+  dots.addEventListener('pointerdown', (e) => {
     press = point(e);
     dots.classList.add('pressed');
-  };
-  const onDotsCancel = (): void => {
+  });
+  dots.addEventListener('pointercancel', () => {
     press = null;
     dots.classList.remove('pressed');
-  };
-  const onDotsLeave = (): void => dots.classList.remove('pressed');
-  const onDotsUp = (e: PointerEvent): void => {
+  });
+  dots.addEventListener('pointerleave', () => dots.classList.remove('pressed'));
+  dots.addEventListener('pointerup', (e) => {
     dots.classList.remove('pressed');
     pressOk = isDeliberateTap(press, point(e));
     press = null;
-  };
-  const onDotsClick = (e: MouseEvent): void => {
+  });
+  dots.addEventListener('click', (e) => {
     const keyboard = e.detail === 0; // Enter or Space
     if (!keyboard && !pressOk) return;
     pressOk = false;
-    go('toggle');
-    if (keyboard && view === 'menu') {
-      menu.querySelector<HTMLElement>('.hud-menu-item')?.focus();
-    }
-  };
-  dots.addEventListener('pointerdown', onDotsDown);
-  dots.addEventListener('pointercancel', onDotsCancel);
-  dots.addEventListener('pointerleave', onDotsLeave);
-  dots.addEventListener('pointerup', onDotsUp);
-  dots.addEventListener('click', onDotsClick);
-
-  // --- Rows ----------------------------------------------------------------
-  const context = (): HudMenuRunContext => ({
-    close: () => go('dismiss'),
+    setOpen(!open);
+    if (keyboard && open) row.focus();
   });
-  const onMenuClick = (e: MouseEvent): void => {
-    const row = (e.target as Element | null)?.closest<HTMLButtonElement>(
-      '.hud-menu-item'
-    );
-    if (!row) return;
-    const item = deps.items.find((it) => it.id === row.dataset['item']);
-    if (!item) return;
+
+  row.addEventListener('click', () => {
+    // Closed first, so the menu and the panel never stack.
+    setOpen(false);
     try {
-      void Promise.resolve(item.run(context())).catch((err: unknown) =>
-        log.error(`Menu item ${item.id} failed:`, err)
-      );
+      deps.getDebugPanel()?.toggle();
     } catch (err) {
-      log.error(`Menu item ${item.id} failed:`, err);
+      log.error('Toggling the alignment debug panel failed:', err);
     }
-  };
-  menu.addEventListener('click', onMenuClick);
+  });
 
   // --- Closing: one tap outside, Escape, or the status ----------------------
+  const listeners = new AbortController();
+  const { signal } = listeners;
   // The outside tap is NOT swallowed: a tap that lands on Stop still stops.
-  const onDocDown = (e: PointerEvent): void => {
-    if (view === 'closed') return;
-    if (e.target instanceof Node && pill.contains(e.target)) return;
-    go('dismiss');
-  };
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || view === 'closed') return;
-    go('dismiss');
-    dots.focus();
-  };
-  const onStatusClick = (): void => go('dismiss');
-  document.addEventListener('pointerdown', onDocDown, true);
-  document.addEventListener('keydown', onKey);
-  status.addEventListener('click', onStatusClick);
-  window.addEventListener('resize', layout);
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!pill.contains(e.target as Node | null)) setOpen(false);
+    },
+    { capture: true, signal }
+  );
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || !open) return;
+      setOpen(false);
+      dots.focus();
+    },
+    { signal }
+  );
+  status.addEventListener('click', () => setOpen(false), { signal });
+  window.addEventListener('resize', layout, { signal });
 
   // The folded pill's bottom follows its info rows as they appear.
   const observer =
     typeof ResizeObserver === 'undefined'
       ? null
-      : new ResizeObserver(() => setPillBottom());
+      : new ResizeObserver(setPillBottom);
   observer?.observe(pill);
   layout();
 
-  const api: HudOverflowMenu = {
-    view: () => view,
-    open: () => {
-      if (view === 'closed') go('toggle');
-    },
-    close: () => go('dismiss'),
+  return {
     layout,
     dispose() {
-      document.removeEventListener('pointerdown', onDocDown, true);
-      document.removeEventListener('keydown', onKey);
-      status.removeEventListener('click', onStatusClick);
-      window.removeEventListener('resize', layout);
+      listeners.abort();
       observer?.disconnect();
       divider.remove();
       dots.remove();
@@ -510,5 +387,4 @@ export function createHudOverflowMenu(
       document.documentElement.style.removeProperty('--hud-pill-bottom');
     },
   };
-  return api;
 }
