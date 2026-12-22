@@ -6,7 +6,7 @@ AR tracking (ARCore) is precise over short distances, but it drifts and knows no
 
 The recorder is the **full** rung of the example ladder. If you are new to the framework, start with a smaller one:
 
-- **trivial:** [`GpsPlusSlamJs_MinimalExample`](../GpsPlusSlamJs_MinimalExample/) (resolve and run)
+- **trivial:** [`GpsPlusSlamJs_MinimalExample`](../GpsPlusSlamJs_MinimalExample/) (tap to place in one GPS + AR session, nothing saved)
 - **starter:** [`GpsPlusSlamJs_AnchorStarter`](../GpsPlusSlamJs_AnchorStarter/) (a readable demo of a persistent GPS anchor)
 - **full:** this app
 
@@ -235,7 +235,8 @@ interface RefPointObservation {
   timestamp: number;
   arPose: { position: Vector3; rotation: Quaternion };
   gpsPoint: GpsPoint;
-  fusedGpsPoint?: GpsPoint; // the aligned place, when there was an alignment
+  // the aligned place, when there was an alignment
+  fusedGpsPoint?: { latitude: number; longitude: number; altitude?: number };
 }
 ```
 
@@ -443,7 +444,7 @@ pnpm run bench             # benchmarks
 
 ### Tests
 
-- **Unit (Vitest):** store and slices, the schema of the recorded actions (a changed schema breaks the replay of old recordings), storage, zip export and the UI modules. Integration tests replay real recordings; those that need a local recording skip themselves when it is absent.
+- **Unit (Vitest):** store and slices, the schema of the recorded actions (a changed schema breaks the replay of old recordings), storage, zip export and the UI modules. Integration tests replay real recordings; those that need a local recording look for it in `TestData/` and skip themselves when it is absent.
 - **End to end (Playwright, desktop browser):** the setup screen, settings, the way into AR, the summary, incomplete zips, the map browser and the replay. The specs are in [`playwright-tests/`](playwright-tests/).
 - **On the phone:** everything that needs AR or real sensors, see [Testing on the phone](#testing-on-the-phone).
 

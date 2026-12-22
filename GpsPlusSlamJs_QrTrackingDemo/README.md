@@ -3,8 +3,9 @@
 A standalone QR-tracking **debug/demo** app consuming
 `gps-plus-slam-app-framework`. It carries the one check that proves marker
 tracking works: a person on a device sees the axis overlay stay glued to a
-printed code. Its automated tests are the desktop stand-in for that manual
-check, not a replacement.
+printed code. The app runs on an Android phone with ARCore. Its Playwright test
+drives the same page in a desktop browser with faked camera frames: it covers
+the automated part of that check and does not replace it.
 
 > **Live:** <https://gps.csutil.com/qr-demo/>
 

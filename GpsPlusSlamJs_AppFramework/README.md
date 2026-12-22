@@ -11,7 +11,7 @@ The framework combines Three.js, GPS and WebXR so that 3D content stays pinned t
 
 - A **WebXR + Three.js scene** with image and depth capture, replay rendering, and tracking-state monitoring.
 - **GPS, orientation, and permission wiring** ready to plug into the store.
-- **QR detection and pose solving** (planar PnP in plain JavaScript) that can feed a surveyed marker in as a high-precision position observation.
+- **QR detection and pose solving** (planar PnP in plain JavaScript) that can feed a code at a surveyed spot into the fusion as a position observation.
 - **OPFS + ZIP record and replay** with a `StorageBackend` interface you can swap.
 - A **composable Redux store factory** (`createSlamAppStore`) that combines the core library's reducers with your own slices.
 
@@ -109,7 +109,7 @@ From here:
 
 All of these are deployed at **<https://gps.csutil.com>**; open them on a WebXR-capable phone. Three apps build on each other, from the smallest to the full one:
 
-- [`GpsPlusSlamJs_MinimalExample`](https://github.com/cs-util-com/location-based-webxr/tree/main/GpsPlusSlamJs_MinimalExample) ([live](https://gps.csutil.com/minimal/)): the smallest possible consumer and the starting template. A single-file GPS + AR hit-test demo (Enable GPS AR button, reticle, tap to place) that contrasts an uncompensated floater cube with a drift-corrected `createGpsAnchor` marker.
+- [`GpsPlusSlamJs_MinimalExample`](https://github.com/cs-util-com/location-based-webxr/tree/main/GpsPlusSlamJs_MinimalExample) ([live](https://gps.csutil.com/minimal/)): the smallest possible consumer and the starting template. A small GPS + AR hit-test demo (Enable GPS AR button, reticle, tap to place) that contrasts an uncompensated floater cube with a drift-corrected `createGpsAnchor` marker.
 - [`GpsPlusSlamJs_AnchorStarter`](https://github.com/cs-util-com/location-based-webxr/tree/main/GpsPlusSlamJs_AnchorStarter) ([live](https://gps.csutil.com/starter/)): GPS-anchored placement with URL-based persistence (`?show=`), so an anchor survives a reload and can be shared across devices.
 - [`GpsPlusSlamJs_RecorderApp`](https://github.com/cs-util-com/location-based-webxr/tree/main/GpsPlusSlamJs_RecorderApp) ([live](https://gps.csutil.com/recorder/)): the full-featured reference app. It captures AR sessions on a phone, exports each session as a self-contained ZIP, replays it on a desktop with full 3D scene reconstruction, and helps to debug alignment quality.
 
@@ -138,7 +138,7 @@ A common assumption is that markerless WebXR drifts badly or makes content "jump
 - **Local placement can reach sub-meter consistency after some walking.** Walking gives the solver a baseline, because only some alignments make the shape of the GPS track agree with the shape of the odometry track. Without movement the estimate has no evidence, so the first moments of a session are its weakest.
 - **Stability is not guaranteed.** It depends on the device, the environment and how clean the GPS track is. In our own outdoor tests it consistently held up well enough for content that needs to sit on a specific spot.
 - **Convergence takes minutes.** The only measurement this project has (51 recordings) puts the median at around two minutes to come within a metre of the estimate's own final answer, with about 7 m still remaining at about twenty seconds. Rules of thumb that circulate measure "visible drift vs raw GPS", which is a different quantity, so do not compare them with these numbers.
-- **For accuracy from the very first frame**, anchor the content to a printed QR code: see [Zero-Install Onboarding](#zero-install-onboarding).
+- **For accuracy before the user has walked**, anchor the content to a printed QR code at a surveyed spot: see [Zero-Install Onboarding](#zero-install-onboarding).
 
 To judge whether this is stable enough for your use case, open one of the [live demos](https://gps.csutil.com) on your own phone, step outside, drop an object, and walk around it.
 
@@ -157,9 +157,9 @@ Everything runs in the mobile browser, so end users open a link and are in AR wi
 
 The shortest path in is a single QR code: the user points their phone's camera at it and the AR scene opens **directly in the browser**. There are two ways to ground the content, and you can pick per experience:
 
-- **Use the QR code as a high-precision GPS fix.** This needs a code at a known, surveyed spot.
-  - The framework detects it in the camera feed ([`ar/qr`](#arqr-qr-detection-pose--geo-voting)), solves its pose, and feeds that as an extremely accurate position observation into the **same** fusion pipeline as the phone's own GPS.
-  - This seeds the GPS-to-AR alignment correctly **from the first second**. The fusion then continues with the ordinary, noisier GPS readings as the user walks, so the anchor also holds when people roam away from the marker.
+- **Use the QR code as a surveyed reference point.** This needs a code at a known, surveyed spot.
+  - The framework detects it in the camera feed ([`ar/qr`](#arqr-qr-detection-pose--geo-voting)), solves its pose, and feeds each detection as a position observation into the **same** fusion pipeline as the phone's own GPS.
+  - A few detections in a row already correct the GPS-to-AR alignment, which can get as accurate as the survey of the code, not better. The fusion then continues with the ordinary GPS readings as the user walks, so the content also holds when people roam away from the code.
 - **Let GPS+SLAM do the grounding.** Use this when the code only opens the experience and carries no reliable real-world pose, for example on flyers the user carries around, or when you want to save the battery that continuous QR detection costs. The alignment then improves as the user walks (see [What accuracy to expect](#what-accuracy-to-expect)).
 
 ## Architecture
@@ -393,7 +393,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
 
 ### `ar/qr`: QR Detection, Pose & Geo Voting
 
-Everything needed to turn a printed QR code into a high-precision position observation: detection, planar PnP pose solving in plain JavaScript (no OpenCV), physical-size measurement from the depth map, sliding-window pose stabilization, and GPS voting. See [Zero-Install Onboarding](#zero-install-onboarding) for when to use it.
+Everything needed to turn a printed QR code into a position observation for the fusion: detection, planar PnP pose solving in plain JavaScript (no OpenCV), physical-size measurement from the depth map, sliding-window pose stabilization, and GPS voting. See [Zero-Install Onboarding](#zero-install-onboarding) for when to use it.
 
 - **Detection**
   - `BarcodeDetectorFrontEnd` / `createBarcodeDetectorFrontEnd()`: QR front end over the native `BarcodeDetector`.

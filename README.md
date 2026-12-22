@@ -51,10 +51,10 @@ pnpm add gps-plus-slam-app-framework three @zip.js/zip.js h3-js
 ```
 
 ```ts
-import { createSlamAppStore } from 'gps-plus-slam-app-framework/state';
-import { initAR } from 'gps-plus-slam-app-framework/ar';
-import { startGpsWatch } from 'gps-plus-slam-app-framework/sensors';
-import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage';
+import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
+import { initAR } from "gps-plus-slam-app-framework/ar";
+import { startGpsWatch } from "gps-plus-slam-app-framework/sensors";
+import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 
 // 1. Compose the store. Use OpfsStorageBackend for durable recording.
 const store = createSlamAppStore({
@@ -62,7 +62,7 @@ const store = createSlamAppStore({
 });
 
 // 2. Start the WebXR AR session.
-await initAR(document.getElementById('app')!);
+await initAR(document.getElementById("app")!);
 
 // 3. Wire GPS into the store.
 startGpsWatch(
@@ -71,7 +71,7 @@ startGpsWatch(
   },
   (err) => {
     /* handle error */
-  }
+  },
 );
 ```
 
@@ -84,7 +84,7 @@ Because everything runs in the browser, there is no native build to ship, no sto
 
 The shortest path in is a single QR code: the user points their phone's camera at it and the AR scene opens **directly in the browser**. From there you have two ways to ground the content, and you can pick per experience:
 
-- **Use the QR code as a high-precision GPS fix.** A code placed at a known, surveyed spot can double as a spatial anchor. The framework detects it in the camera feed, solves its pose, and feeds that in as an extremely accurate position observation into the **same** fusion pipeline as the phone's own GPS. It seeds the GPS↔AR alignment correctly **from the first second** and then keeps fusing with the ordinary, noisier GPS readings the device collects as the user walks. So you get a correct anchor immediately _and_ it stays robust as people roam away from the marker.
+- **Use the QR code as a surveyed reference point.** This needs a code at a known, surveyed spot. The framework detects it in the camera feed, solves its pose, and feeds each detection as a position observation into the **same** fusion pipeline as the phone's own GPS. A few detections in a row already correct the GPS↔AR alignment, which can get as accurate as the survey of the code, not better. The fusion then continues with the ordinary GPS readings as the user walks, so the content also holds when people roam away from the code.
 - **Or let GPS+SLAM do the grounding.** Many experiences have no code at a surveyed spot, for example when it is printed on flyers the user carries around. Others skip continuous QR detection to save battery. The code then only _opens_ the experience, and the content relies on the GPS+SLAM fusion alone. That alignment improves as the user walks, and how fast it converges depends on the device, the place and the GPS track: see [How It Works](#how-it-works-sensor-fusion--outdoor-stability).
 
 ## How It Works: Sensor Fusion & Outdoor Stability
@@ -95,9 +95,9 @@ A common assumption is that markerless WebXR will drift badly or make content "j
 - **What this framework adds is GPS↔AR alignment.** `gps-plus-slam-js` continuously aligns the local AR odometry with GPS, refining the fit **live as the user moves** rather than re-snapping, so placed content does not teleport on every GPS update. Placement helpers (`createGpsAnchor`) can even defer corrections until an object is off-screen, so the user does not watch content being repositioned; a large alignment change does not override that, because the whole AR view moves with it together, in one frame, rather than one object snapping under the user's gaze.
 - **Global placement is as accurate as GPS; local placement can reach sub-meter consistency after some walking.** The estimate has no evidence until the user moves: standing still tells it about receiver noise, walking tells it about geometry. The fusion is what keeps locally-placed content sitting on its spot as the user walks around it. How _fast_ it converges is deliberately not quoted as a single number here: the project's own measurement over 51 recordings is less flattering than the rules of thumb that circulate.
 
-This suits large-scale outdoor AR, such as a walking trail with arrows pointing the way, treasure-hunt markers hidden around a field, or info labels pinned to statues and buildings, provided you treat global placement as GPS-accurate and local stability as motion-dependent rather than guaranteed. If your use case needs accuracy from the very first frame, anchor the content to a printed QR reference instead (see [Zero-Install Onboarding](#zero-install-onboarding)).
+This suits large-scale outdoor AR, such as a walking trail with arrows pointing the way, treasure-hunt markers hidden around a field, or info labels pinned to statues and buildings, provided you treat global placement as GPS-accurate and local stability as motion-dependent rather than guaranteed. If your use case needs accuracy before the user has walked, anchor the content to a printed QR code at a surveyed spot instead (see [Zero-Install Onboarding](#zero-install-onboarding)).
 
-For the full rationale, caveats, and the VPS-free positioning model, see the [framework's "Why use GPS+SLAM?" section](GpsPlusSlamJs_AppFramework/README.md).
+For the full rationale, caveats, and the VPS-free positioning model, see the [framework's "Why use GPS+SLAM?" section](GpsPlusSlamJs_AppFramework/README.md#why-use-gpsslam-visual-stability-beyond-raw-gps).
 
 ### Architecture
 
@@ -133,7 +133,7 @@ The framework, and the apps to learn from, smallest first:
 
 Focused demos of individual capabilities:
 
-- [`GpsPlusSlamJs_QrTrackingDemo`](GpsPlusSlamJs_QrTrackingDemo/) ([live](https://gps.csutil.com/qr-demo/)) - QR tracking end to end: detect any printed QR, measure its physical size from the depth map, and glue a pose overlay to it.
+- [`GpsPlusSlamJs_QrTrackingDemo`](GpsPlusSlamJs_QrTrackingDemo/) ([live](https://gps.csutil.com/qr-demo/)) - QR tracking end to end: detect any printed QR, measure its physical size from the depth map, and glue a pose overlay to it. Runs on an Android phone with ARCore; its Playwright test drives it with faked camera frames, as the automated part of the on-device check.
 - [`GpsPlusSlamJs_PhysicsDemo`](GpsPlusSlamJs_PhysicsDemo/) ([live](https://gps.csutil.com/physics/)) - physics balls bounce off the reconstructed occupancy mesh of a real space, live in AR or against a replayed recording on the desktop.
 - [`GpsPlusSlamJs_WayfindingHudDemo`](GpsPlusSlamJs_WayfindingHudDemo/) ([live](https://gps.csutil.com/wayfinding/)) - the wayfinding HUD: edge arrows for off-screen targets, on-screen rings, live distance labels, and an anti-flicker hysteresis deadband. Runs in AR on a phone or as a WASD walk simulator on the desktop.
 - [`GpsPlusSlamJs_OsmDemo`](GpsPlusSlamJs_OsmDemo/) ([live](https://gps.csutil.com/osm/)) - scores OpenStreetMap data into a hex grid beside extruded 3D buildings. Desktop only.
@@ -145,7 +145,7 @@ Building blocks and data you can use on their own:
 - [`GpsPlusSlamJs_DesignSystem`](GpsPlusSlamJs_DesignSystem/) - the HUD design system of the AR apps, as plain HTML and CSS.
 - [`GpsPlusSlamJs_ExampleRecordings`](GpsPlusSlamJs_ExampleRecordings/) - real-world recorder session ZIPs (data only, not a package), so you can exercise replay without going outside first.
 
-The remaining `GpsPlusSlamJs_*` folders are internal parts of the website and the tour editor; each has its own README.
+The remaining folders are internal parts of the website, the demos and the tour editor: [`GpsPlusSlamJs_Globe`](GpsPlusSlamJs_Globe/), [`GpsPlusSlamJs_EditorKit`](GpsPlusSlamJs_EditorKit/), [`GpsPlusSlamJs_Landing`](GpsPlusSlamJs_Landing/), [`GpsPlusSlamJs_SiteWorker`](GpsPlusSlamJs_SiteWorker/) and [`GpsPlusSlamJs_OsmTiles`](GpsPlusSlamJs_OsmTiles/).
 
 ## Developing This Repository
 
@@ -187,4 +187,4 @@ The framework, the apps and the examples in this repository are licensed under t
 
 The framework builds on the core alignment library [`gps-plus-slam-js`](https://www.npmjs.com/package/gps-plus-slam-js), which is **closed-source** and distributed via npm under a proprietary license. The license terms are in its [EULA](https://www.npmjs.com/package/gps-plus-slam-js).
 
-A free community license key ships inside `gps-plus-slam-js` and the framework uses it by default, so you can start building right away - no signup or API key request process required. Each release of `gps-plus-slam-js` re-signs the key for about a year, and a framework version is only published while the key it pulls in has at least 300 days left, so updating to the latest versions keeps the key valid. An app built today stops working once its key expires, about a year after the core release it uses, so rebuild it with current packages before then.
+A free community license key ships inside `gps-plus-slam-js` and the framework uses it by default, so you can start building right away - no signup or API key request process required. Each new library release brings a fresh key that is valid for about a year. If you update your packages now and then, you never have to think about it. Only an app that has not been updated for about a year needs one update to keep running.
