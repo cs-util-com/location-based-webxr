@@ -26,8 +26,11 @@ room all of them may take, and the clean-up that deletes the oldest ones.
 - **A cell of an older schema version counts as a map cell.** Nothing reads it
   any more.
 - **In doubt it deletes nothing**: a store without `listEntries`, a failing
-  listing, an entry without a usable size or time, a limit that is no number,
-  an `inUse` that throws. A failing deletion ends the clean-up.
+  listing, a limit that is no number, an `inUse` that throws. A failing
+  deletion ends the clean-up.
+- **An entry without a usable size or time stays and is not counted**; the
+  others are cleaned up as usual. One damaged file must not end the limit for
+  good.
 - **A cell in use stays**, even if the rest is then above the limit. `inUse`
   is asked before every deletion, because the user moves while it runs.
 - **"Oldest" is the time of the last write**, not the age of the map data. A

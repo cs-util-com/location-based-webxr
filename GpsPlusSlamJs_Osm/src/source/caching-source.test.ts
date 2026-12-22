@@ -20,7 +20,7 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { latLngToCell } from "h3-js";
 import { CachingSource, REFRESH_RETRY_MS } from "./caching-source.js";
-import { WriteHold } from "./deferred-writes.js";
+import { WRITE_HOLD_MAX_MS, WriteHold } from "./deferred-writes.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { MemoryBlobStore } from "./memory-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
@@ -773,6 +773,81 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     expect(cache.stats.refreshFailures).toBe(0);
   });
 
+  it("does not start while somebody waits for a download, however long the build", async () => {
+    // A hold gives a write its turn after half a minute even when the build
+    // goes on. A refresh started then could take a place in the Overpass
+    // client before a visible tile that is still at the tile host.
+    const store = await oldTiles();
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const { inner, requests } = heldSource();
+    const cache = new CachingSource(inner, store, {
+      now: () => NOW,
+      maxAgeMs: LIMIT,
+      writeTurn: writes.turn,
+    });
+    const missing = latLngToCell(10, 13.405, FETCH_RES);
+    await cache.fetchTile(TILE);
+    const visible = cache.fetchTile(missing);
+    await vi.advanceTimersByTimeAsync(10 * WRITE_HOLD_MAX_MS);
+    expect(requests.map((request) => request.tile)).toEqual([missing]);
+
+    // The build goes on after its last download, and the refresh waits again.
+    requests[0]?.succeed();
+    await visible;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(requests).toHaveLength(1);
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(requests.map((request) => request.tile)).toEqual([missing, TILE]);
+  });
+
+  it("stops for a caller that joins a background download", async () => {
+    // That download may be queued behind the refresh, and now somebody waits.
+    const { inner, requests } = heldSource();
+    const cache = new CachingSource(inner, await oldTiles(), {
+      now: () => NOW,
+      maxAgeMs: LIMIT,
+    });
+    await cache.fetchTile(TILE);
+    await vi.waitFor(() => {
+      expect(requests).toHaveLength(1);
+    });
+    const missing = latLngToCell(10, 13.405, FETCH_RES);
+    void cache.fetchTile(missing, { speculative: true });
+    await settle();
+    void cache.fetchTile(missing);
+    await settle();
+    expect(cache.stats.deduplicated).toBe(1);
+    expect(requests[0]?.options?.signal?.aborted).toBe(true);
+  });
+
+  it("does not bring back a tile that was evicted", async () => {
+    const store = await oldTiles();
+    const { inner, requests } = heldSource();
+    const cache = new CachingSource(inner, store, {
+      now: () => NOW,
+      maxAgeMs: LIMIT,
+    });
+    // One refresh runs, the other one waits.
+    await cache.fetchTile(TILE);
+    await cache.fetchTile(TILE_B);
+    await vi.waitFor(() => {
+      expect(requests).toHaveLength(1);
+    });
+    await cache.evictTile(TILE_B);
+    await cache.evictTile(TILE);
+    expect(requests[0]?.options?.signal?.aborted).toBe(true);
+    await settle();
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(await store.keys()).toEqual([]);
+  });
+
   it("lets a caller with its own limit join the refresh, and serves it the old tile when that fails", async () => {
     const { inner, requests } = heldSource();
     const cache = new CachingSource(inner, await oldTiles(), {
@@ -786,6 +861,7 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     const strict = cache.ensureTile(TILE, { maxAgeMs: LIMIT });
     await settle();
     expect(requests).toHaveLength(1);
+    expect(requests[0]?.options?.signal?.aborted).toBe(false);
     requests[0]?.fail(new Error("HTTP 500"));
     const served = await strict;
     expect(served.fetchedAt).toBe(0);

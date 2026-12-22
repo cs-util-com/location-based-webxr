@@ -114,6 +114,23 @@ describe("DeferredWrites", () => {
     expect(writes.get("b")).toBeUndefined();
   });
 
+  it("goes on after a write that throws before it returns a promise", async () => {
+    // The queue would end there: every later cell stays in memory, unstored.
+    const written: string[] = [];
+    const writes = new DeferredWrites<string>({
+      write: (key) => {
+        if (key === "a") throw new Error("not ready");
+        written.push(key);
+        return Promise.resolve();
+      },
+      turn: macrotask,
+    });
+    writes.add("a", "1");
+    writes.add("b", "2");
+    await expect(writes.settled()).resolves.toBeUndefined();
+    expect(written).toEqual(["b"]);
+  });
+
   it("drops a waiting value, and waits for a write in progress", async () => {
     // Deleting a stored cell needs both: a write that ends after the delete
     // would bring the cell back.

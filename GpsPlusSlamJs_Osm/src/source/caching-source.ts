@@ -123,9 +123,11 @@ export class CachingSource implements OsmDataSource {
    * Old tiles waiting for their refresh, one at a time after the write turn.
    * Names only: a decoded tile is large, and the wait can be long.
    */
-  private readonly refreshes: DeferredWrites<true>;
-  /** Stops the running refresh. */
-  private refreshing: AbortController | undefined;
+  private readonly refreshes: DeferredWrites<object>;
+  private refreshing:
+    { readonly tile: string; readonly stop: AbortController } | undefined;
+  /** The downloads that somebody waits for. */
+  private readonly awaited = new Set<Promise<OsmTileResult>>();
   /** When each tile's refresh was planned, or its last request ended. */
   private readonly askedAt = new Map<string, number>();
   /** Every tile somebody asked this source for: what the app may be showing. */
@@ -275,17 +277,25 @@ export class CachingSource implements OsmDataSource {
       this.stats.misses++;
     }
     this.reportMiss(tile, options);
-    return this.download(tile, options, cached, read.probeMs);
+    const download = this.download(tile, options, cached, read.probeMs);
+    if (options.speculative === true) return download;
+    this.awaited.add(download);
+    try {
+      return await download;
+    } finally {
+      this.awaited.delete(download);
+    }
   }
 
   /**
    * The refresh of an old tile holds a place that a download needs. Not for a
-   * background warm, nor for a caller that has left: neither waits.
+   * background warm, nor for a caller that has left: neither waits. And not
+   * for a caller of the same tile, which waits for this very request.
    */
-  private stopRefreshFor(options: EnsureOptions): void {
+  private stopRefreshFor(tile: string, options: EnsureOptions): void {
     if (options.speculative === true || options.signal?.aborted === true)
       return;
-    this.refreshing?.abort();
+    if (this.refreshing?.tile !== tile) this.refreshing?.stop.abort();
   }
 
   /** The way past the cache; `cached` is the old tile the caller read. */
@@ -303,7 +313,7 @@ export class CachingSource implements OsmDataSource {
     // the click cost a full network fetch.
     const joined = this.inFlight.has(tile);
     if (joined) this.stats.deduplicated++;
-    else this.stopRefreshFor(options);
+    this.stopRefreshFor(tile, options);
     const startedAt = this.monotonicNow();
 
     let result: OsmTileResult;
@@ -422,29 +432,37 @@ export class CachingSource implements OsmDataSource {
     }
     // Now, not when it ends: a read before that must not start a second one.
     this.askedAt.set(tile, this.now());
-    this.refreshes.add(tile, true);
+    this.refreshes.add(tile, {});
   }
 
   /**
    * Downloads a newer copy of an old tile for the next read. Never rejects:
    * nobody waits for it, and the old tile stays when it fails.
    *
-   * It stops when somebody starts to wait for a download. `speculative` keeps
-   * it to one request at a time, but that one still holds one of the Overpass
-   * client's places, for minutes when every operator is slow.
+   * It does not start while somebody waits for a download, and stops when
+   * somebody begins to. `speculative` keeps it to one request at a time, but
+   * that one still holds one of the Overpass client's places, for minutes when
+   * every operator is slow.
    */
   private async refresh(tile: string): Promise<void> {
-    const own = new AbortController();
-    this.refreshing = own;
+    if (this.awaited.size > 0) {
+      await Promise.allSettled(this.awaited);
+      // Back to the queue for a new turn: the build that waited for those
+      // downloads goes on. Unless the tile was evicted meanwhile.
+      if (this.refreshes.get(tile) !== undefined) this.refreshes.add(tile, {});
+      return;
+    }
+    const stop = new AbortController();
+    this.refreshing = { tile, stop };
     this.stats.refreshes++;
     try {
       await this.inFlight.join(
         tile,
         (dedupSignal) => this.fetchAndStore(tile, 0, dedupSignal, true),
-        own.signal,
+        stop.signal,
       );
     } catch {
-      if (!own.signal.aborted) this.stats.refreshFailures++;
+      if (!stop.signal.aborted) this.stats.refreshFailures++;
     } finally {
       this.refreshing = undefined;
     }
@@ -500,6 +518,9 @@ export class CachingSource implements OsmDataSource {
    * and only when the app calls it.
    */
   async evictTile(tile: string): Promise<void> {
+    // Not awaited: that would wait for the running refresh of another tile.
+    void this.refreshes.drop(tile);
+    if (this.refreshing?.tile === tile) this.refreshing.stop.abort();
     await this.writes.drop(tile);
     await this.store.delete(this.cacheKey(tile));
   }

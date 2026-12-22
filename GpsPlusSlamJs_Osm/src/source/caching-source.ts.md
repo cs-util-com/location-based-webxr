@@ -45,8 +45,9 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   through the host's time limit and every retry for a city the device holds.
   - The read is an ordinary cache hit. The new data is for the next read; a
     view that shows the old tile is not told.
-  - The refresh waits for `writeTurn`, so it does not start while a build runs
-    (a `WriteHold` gives way after 30 s, to a refresh as to a write).
+  - The refresh waits for `writeTurn`, so it does not start while a build runs.
+    A `WriteHold` gives way after 30 s, to a refresh as to a write, but a
+    refresh then still waits until no caller waits for a download.
   - One try per tile and `REFRESH_RETRY_MS`, counted from the planning and
     again from the answer. Without that pause every read would download again
     while the network is dead, or while the tile host still answers with old
@@ -54,7 +55,7 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   - A failure changes nothing for anybody: the old tile stays, and only
     `stats.refreshFailures` tells.
   - It never calls `onCacheMiss`, and no caller's abort reaches it.
-- **A visible download does not wait behind a refresh.** Three things see to it:
+- **A visible download does not wait behind a refresh.** Four things see to it:
   - The refresh passes `speculative: true`. For the Overpass client that means
     one request per tile and not a race of two, so the second place and the
     second rate-limit slot stay free. Nothing else changes: the rate limit
@@ -62,9 +63,11 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   - Refreshes run one at a time. The client has two places
     (`maxConcurrent`), which two speculative tiles would fill.
   - The flag does not give back the one place a refresh holds, for minutes when
-    all operators are slow. So the running refresh is aborted when a caller
-    that is not `speculative` starts a download. Its try for this hour is
-    spent; the tiles still waiting get theirs.
+    all operators are slow. So a refresh does not start while a caller that is
+    not `speculative` waits for a download; it takes a new turn afterwards.
+  - The running refresh is aborted when such a caller begins to wait, also when
+    it joins a background download that is already queued. Its try for this
+    hour is spent; the tiles still waiting get theirs.
 - **`fetchedAt` is preserved through the cache**, so provenance describes when
   the data was retrieved rather than when it was last read.
 - **A refetch that a caller waits for (its own `maxAgeMs`) and that fails serves
@@ -120,7 +123,8 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     (`storeFailures`) and warned about once per source.
   - A page closed before the write loses that entry and downloads it again.
   - `listCachedTiles` names what the store holds, so not a tile still waiting.
-    `evictTile` drops a waiting write, or waits for one in progress.
+    `evictTile` drops a waiting write, or waits for one in progress, and calls
+    off the tile's refresh.
 - **Nothing is deleted unless the app asks.** `trimStoredCells` runs only when
   called, once per source, after the waiting writes. It keeps every tile this
   source was asked for, one that is being refreshed included, because the app

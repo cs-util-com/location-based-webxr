@@ -54,6 +54,15 @@ export class DeferredWrites<T> {
     return this.draining ?? Promise.resolve();
   }
 
+  /** One write. A failure, also one before the first await, ends here. */
+  private async attempt(key: string, value: T): Promise<void> {
+    try {
+      await this.write(key, value);
+    } catch {
+      // The one who writes reports it; the later values still get their turn.
+    }
+  }
+
   private async drain(): Promise<void> {
     while (this.waiting.size > 0) {
       try {
@@ -64,7 +73,7 @@ export class DeferredWrites<T> {
       const next = this.waiting.entries().next();
       if (next.done === true) break;
       const [key, value] = next.value;
-      this.current = this.write(key, value).catch(() => undefined);
+      this.current = this.attempt(key, value);
       await this.current;
       this.current = undefined;
       // A newer value that came during the write keeps its place.
