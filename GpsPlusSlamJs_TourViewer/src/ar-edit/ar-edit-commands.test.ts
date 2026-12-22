@@ -114,6 +114,8 @@ const WRITES: Readonly<
 const NAMES = Object.keys(WRITES) as (keyof ArEditCommands)[];
 
 describe("a written edit", () => {
+  // Why: one undo must take back the whole edit, a replay applies each
+  // logged edit once, and "Saved" is what tells the creator to walk on.
   for (const name of NAMES) {
     it(`${name}: is one step, said as saving and then as saved, and logged once`, async () => {
       const h = harness();
@@ -158,6 +160,8 @@ describe("a written edit", () => {
   });
 
   it("a text of a story's block is its station's edit, and logged as one", () => {
+    // Why: a story's block is no item of its own, so a replay could not find
+    // it by an item's action.
     const h = harness();
     expect(h.commands.block("story-shortText", "caption", "Good day")).toBe(
       "written",
@@ -181,6 +185,8 @@ describe("a written edit", () => {
 });
 
 describe("an edit the draft did not take", () => {
+  // Why: the phone holds the only copy until the zip is saved. An edit said
+  // as saved though no backup took it is gone at the next reload.
   for (const name of NAMES) {
     it(`${name}: is said as changed but not backed up`, async () => {
       const h = harness({ lands: () => Promise.resolve(false) });
@@ -208,6 +214,8 @@ describe("an edit the draft did not take", () => {
   });
 
   it("a picture's answer that fails counts as not backed up", async () => {
+    // Why: an answer lost to an error would leave the edit at "Saving" for
+    // ever, or claim a backup nobody saw.
     const h = harness({ pictureKept: () => Promise.reject(new Error("no")) });
     h.commands.block("free-picture", "caption", "At noon");
     await settled();
@@ -217,6 +225,8 @@ describe("an edit the draft did not take", () => {
 
 describe("an edit that writes nothing", () => {
   it("says so, and counts as written so the field takes the tour's text", () => {
+    // Why: a value typed back is no mistake, so it needs no refusal, but it
+    // must not become an undo step or a logged edit either.
     const h = harness();
     const before = h.tour.state();
     for (const out of [
@@ -238,6 +248,8 @@ describe("an edit that writes nothing", () => {
   });
 
   it("is refused in the rule's words", () => {
+    // Why: a refused text leaves the field as it was; without the reason the
+    // creator cannot tell a slip from a broken field.
     const h = harness();
     const before = h.tour.state();
     expect(h.commands.block("free-longText", "title", "")).toBe("refused");

@@ -119,6 +119,8 @@ describe("blockFieldWrite", () => {
   });
 
   it("refuses a needed text emptied with the same words, free or in a story", () => {
+    // Why: the two are written by different paths, and one rule must not
+    // read as two.
     const words = refusal("A title cannot be empty.");
     expect(blockFieldWrite(state, "free-longText", "title", " ")).toEqual(
       words,
@@ -129,6 +131,8 @@ describe("blockFieldWrite", () => {
   });
 
   it("changes nothing for the text it has and for a field the block lacks", () => {
+    // Why: a field left untouched is committed too; written, it would be an
+    // undo step that undoes nothing.
     for (const [id, field, value] of [
       ["free-longText", "title", "The wall"],
       ["free-longText", "no-such-field", "x"],
@@ -158,6 +162,8 @@ describe("blockViewWrite", () => {
   });
 
   it("keeps a viewpoint the picture already has", () => {
+    // Why: the creator lined that viewpoint up by hand; a view tried out and
+    // back must not cost it.
     const first = blockViewWrite(state, "free-picture", "thenNow");
     if (first.kind !== "item") throw new Error("not written");
     const viewpoint = {
@@ -177,6 +183,7 @@ describe("blockViewWrite", () => {
   });
 
   it("refuses a view of another kind, a story's card and a model", () => {
+    // Why: a view the kind lacks makes a tour the format's reader refuses.
     const notItsView = refusal("This block cannot be shown that way.");
     expect(blockViewWrite(state, "free-shortText", "plane")).toEqual(
       notItsView,
@@ -188,6 +195,7 @@ describe("blockViewWrite", () => {
   });
 
   it("changes nothing for the view in use", () => {
+    // Why: choosing the view in use again must be no undo step.
     expect(blockViewWrite(state, "free-shortText", "pin")).toEqual({
       kind: "unchanged",
     });
@@ -215,6 +223,8 @@ describe("pictureTagWrite", () => {
   });
 
   it("is refused for what is no picture", () => {
+    // Why: the tag is a field of pictures alone; on another kind the file
+    // would carry a field its reader does not know.
     expect(pictureTagWrite(state, "free-video", false)).toEqual(
       refusal("Only a picture has a tag."),
     );
@@ -251,6 +261,7 @@ describe("a model's view and its notes", () => {
   });
 
   it("only a placed model, its view untouched, counts as nobody's choice", () => {
+    // Why: a view the creator chose must not be switched behind their back.
     const views = createDefaultViews();
     expect(views.explicitView("free-model")).toBe(true);
     views.placed(objectOf("free-picture"));
@@ -275,6 +286,8 @@ describe("a model's view and its notes", () => {
   });
 
   it("is refused for what is no model", () => {
+    // Why: notes and sections on another kind are fields its reader does not
+    // know.
     expect(modelWrite(state, "free-picture", note, true)).toEqual(
       refusal("Only a 3D model has notes, sections and views."),
     );
@@ -300,6 +313,8 @@ describe("extentWrite", () => {
   });
 
   it("writes the field its view's placement row names", () => {
+    // Why: the size is a width, a height or a radius by the view; written
+    // into the wrong one, the item would keep its size and be said to change.
     expect(extentWrite(state, "free-model", 3)).toMatchObject({
       field: "sizeM",
       what: 'the size of "The arch"',
@@ -313,6 +328,8 @@ describe("extentWrite", () => {
 
 describe("stationWrite", () => {
   it("names the step after the station and refuses in the field's words", () => {
+    // Why: several stations can be edited in a row, and the undo button has
+    // only this name to tell them apart.
     expect(
       stationWrite(state, STORY_STATION, { foundRadiusM: 40 }),
     ).toMatchObject({
@@ -334,6 +351,8 @@ describe("stationWrite", () => {
 
 describe("stationPoseOf", () => {
   it("is the item's pose in its station, the anchor for one it lacks", () => {
+    // Why: a viewpoint made from this pose is stored in the station's frame;
+    // in another frame it would stand somewhere else after the save.
     const manifest = inspectorTour();
     const [station] = manifest.stations;
     const moved = {
