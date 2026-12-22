@@ -110,7 +110,7 @@ describe("createFirstDrawCompile, for any order of events", () => {
           const holding = run(s);
           if (s.do === "drawn outside") free = true;
           else if (s.do === "city") free = false;
-          if (free) expect(holding).toBe(false);
+          expect(free && holding).toBe(false);
         }
       }),
     );
