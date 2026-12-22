@@ -69,7 +69,7 @@ import type { LatLong } from "gps-plus-slam-app-framework/core";
 import { visitHeadingSigmaDeg } from "./code-visit-combine.js";
 import { objectPoseNue } from "./content-placement.js";
 import { carryCodeSpots } from "./level-spots.js";
-import { blockPlacement } from "./placement/placement-rows.js";
+import { turnsWithPose } from "./placement/placement-rows.js";
 import { stationKey } from "./station-key.js";
 import {
   carryPrintedText,
@@ -772,8 +772,8 @@ function codeCorrectionOf(
 
 /**
  * An object's record with its geo recomputed from its odometry-NUE pose
- * through `alignment`. The placement rows say whether its view turns
- * (`blockPlacement(...).turns`): a turning view (a pin, a sign, a photo's
+ * through `alignment`. The placement rows say whether its own turn shows
+ * (`turnsWithPose`): a turning view (a pin, a sign, a photo's
  * plane, a model) gets its local pose's rotation through the alignment,
  * or keeps its own rotation and heading exactly when its facing is the
  * document's ({@link FacingSource}); a facing view, whose drawing faces
@@ -790,7 +790,7 @@ function settledObject(
 ): TourObject | null {
   const world = throughAlignment(local, alignment);
   if (world === null) return null;
-  const turns = blockPlacement(object.kind, object.view)?.turns === true;
+  const turns = turnsWithPose(object);
   try {
     const geo = mintQrGeoPose({
       worldNuePosition: {

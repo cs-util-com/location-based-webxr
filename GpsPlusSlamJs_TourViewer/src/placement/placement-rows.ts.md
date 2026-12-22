@@ -14,10 +14,9 @@ folder and a station), what the 3D editor's handles do with it:
 - `lifts` - its height is its own. False for a station, whose height is
   the ground's.
 - `linedUp` - with a viewpoint, what shows stands where the viewpoint says,
-  not at the pose (the viewpoint pictures); without one the view draws at
-  its pose. So such an item gets no Move in AR (`object-list.ts`
-  `movesWithPose`). A stand-here video is none: its projection hangs at its
-  pose.
+  not at the pose (the viewpoint pictures); without one the view draws as a
+  plane at its pose, turn included. A stand-here video is none: its
+  projection hangs at its pose.
 - `extent` - what its dots change (absent: no dots). Three meanings,
   never mixed: `size` (a real size of the drawing, which scales with it:
   a model's `sizeM`, a picture's `widthM`), `reach` (a distance that is
@@ -55,6 +54,14 @@ a porthole, a window or a stand-here projection free, a card in a story).
   extent on `foundRadiusM` from 2 to 300 m.
 - `blockPlacement(kind, view)` - the row, or null for a kind or view the
   table does not know (an own property check: `toString` is no view).
+- `movesWithPose(item)` - a new place of the item shows: its row is `posed`,
+  and it is not lined up from a viewpoint it has. AR offers a Move only then
+  (`object-list.ts`, `object-editing.ts`).
+- `turnsWithPose(item)` - the item's own turn shows: its row `turns`, or it
+  is a `linedUp` view without a viewpoint. What writes a pose
+  (`ar-pose-write.ts`, `visit-settle.ts`) asks this and not `turns`, or a
+  Move would lose the heading of such a picture. The editor's turn knob
+  follows the row alone.
 
 ## The rows
 

@@ -23,7 +23,7 @@
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { KIND_EDIT, type KindLook } from "./kinds/edit-kinds.js";
-import { blockPlacement } from "./placement/placement-rows.js";
+import { blockPlacement, movesWithPose } from "./placement/placement-rows.js";
 import { codeDistanceLine, objectTitle } from "./object-describe.js";
 
 /** One object as the list sees it. */
@@ -129,14 +129,6 @@ function standing(entry: ObjectListEntry): string {
 /** The world shows it: the placement rows say. */
 function standsInWorld(object: TourObject): boolean {
   return blockPlacement(object.kind, object.view)?.posed === true;
-}
-
-/** Whether a new pose shows: the world shows the item, and not where its
- *  viewpoint says (a row that is `linedUp`, on an item with one). */
-export function movesWithPose(object: TourObject): boolean {
-  if (!standsInWorld(object)) return false;
-  const linedUp = blockPlacement(object.kind, object.view)?.linedUp === true;
-  return !(linedUp && "viewpoint" in object && object.viewpoint !== undefined);
 }
 
 /** Every object's row: no kind or view is left out, so every item of the

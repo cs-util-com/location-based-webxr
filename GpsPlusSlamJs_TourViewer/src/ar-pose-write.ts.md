@@ -21,8 +21,9 @@ visit's settle rebuilds that geo from are always two views of one pose.
   - `choice` - the settle's choice the geo went through (its basis, the
     alignment, a refused correction); null when the geo was changed
     directly.
-  - Null, nothing to write: a view the world does not show, a turn of a view
-    that always faces the visitor (`placement-rows.ts` decides both), a turn
+  - Null, nothing to write: a view the world does not show, a turn of an item
+    whose turn does not show (`placement-rows.ts` decides both: `posed` and
+    `turnsWithPose`), a turn
     or lift by no finite number, and no alignment or zero for a pose that
     needs one.
 
@@ -37,7 +38,7 @@ visit's settle rebuilds that geo from are always two views of one pose.
   One that faces the room of this visit keeps its odometry rotation; any
   other keeps its geo's heading (`facing: "geo"`), drawn meanwhile through
   the choice's alignment.
-  A view that always faces the visitor is written with no turn of its own
+  An item whose turn does not show is written with no turn of its own
   and drawn with none, so the station's frame hung from its placement
   (`creator-previews.ts`) stands upright and turned as the station is.
 - **A turn makes the facing the room's**: the creator set it against what

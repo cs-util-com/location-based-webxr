@@ -37,11 +37,8 @@ import {
 import type { UndoOffer } from "./creator-undo.js";
 import { kindNoun } from "./kinds/edit-kinds.js";
 import { moveNote, moveQuestion, type MoveQuestion } from "./move-question.js";
-import {
-  objectListModel,
-  movesWithPose,
-  type ObjectListView,
-} from "./object-list.js";
+import { objectListModel, type ObjectListView } from "./object-list.js";
+import { movesWithPose } from "./placement/placement-rows.js";
 import {
   objectDeleted,
   objectDeleteUndone,

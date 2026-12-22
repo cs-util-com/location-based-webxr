@@ -3477,6 +3477,12 @@ describe(
       const ITEMS: readonly (readonly [string, string, TourObject])[] = [
         ["a photo", "the photo", facing70(hostedPhoto("item"))],
         [
+          // Drawn as a plane at its pose, so its turn shows.
+          "a photo to look through that has no viewpoint yet",
+          "the photo",
+          facing70({ ...hostedPhoto("item"), view: "window" } as TourObject),
+        ],
+        [
           "a model",
           "the 3D model",
           facing70({

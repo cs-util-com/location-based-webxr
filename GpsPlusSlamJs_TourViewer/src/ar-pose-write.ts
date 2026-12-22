@@ -28,7 +28,7 @@ import {
   liftedGeo,
   turnedGeo,
 } from "./placement/geo-pose-rules.js";
-import { blockPlacement } from "./placement/placement-rows.js";
+import { blockPlacement, turnsWithPose } from "./placement/placement-rows.js";
 import {
   intoOdometry,
   throughAlignment,
@@ -113,7 +113,7 @@ function drawnFacing(
  *   its geo and gives it none.
  *
  * @returns null when nothing can be written: a view the world does not
- *   show, a turn of a view that does not turn, a change that is no finite
+ *   show, a turn of an item whose turn does not show, a change that is no finite
  *   number, or (with a placement to write) no alignment or zero to
  *   convert through.
  */
@@ -151,7 +151,7 @@ export function writeArPose(
     // A view that always faces the visitor is written with no turn of its
     // own; drawn with another, its station's frame would be hung askew.
     const { geo } = object;
-    const facing: NuePose["rotation"] = row.turns
+    const facing: NuePose["rotation"] = turnsWithPose(object)
       ? (geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo)))
       : [0, 0, 0, 1];
     const rotation = drawnFacing(facing, position, choice.alignment);
@@ -159,7 +159,7 @@ export function writeArPose(
   }
   if ("turnDeg" in change) {
     const { turnDeg } = change;
-    if (!Number.isFinite(turnDeg) || !row.turns) return null;
+    if (!Number.isFinite(turnDeg) || !turnsWithPose(object)) return null;
     if (placement === undefined) {
       const geo = turnedGeo(object.geo, turnDeg);
       return { object: { ...object, geo }, placement: null, choice: null };
