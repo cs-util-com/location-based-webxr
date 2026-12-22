@@ -190,10 +190,10 @@ import { odometryTrackingRestarted } from 'gps-plus-slam-app-framework/core';
 import { debugUiEnabledFromSearch } from 'gps-plus-slam-app-framework/utils/debug-flag';
 import { createDebugWheel, type DebugWheel } from './ui/hud-debug-wheel';
 import {
+  HUD_MENU_KEEP_OUT_IDS,
   createHudOverflowMenu,
   type HudOverflowMenu,
 } from './ui/hud-overflow-menu';
-import { HUD_MENU_KEEP_OUT_IDS, createHudMenuItems } from './ui/hud-menu-items';
 import { createArSessionScope } from './utils/ar-session-scope';
 import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
@@ -891,9 +891,7 @@ function mountHudMenu(): HudOverflowMenu | null {
     head,
     info,
     status,
-    items: createHudMenuItems({
-      getDebugPanel: () => debugWheel,
-    }),
+    getDebugPanel: () => debugWheel,
     isRecording: () => store.getState().recording.isRecording,
     keepOut: () =>
       HUD_MENU_KEEP_OUT_IDS.flatMap((id) => {
