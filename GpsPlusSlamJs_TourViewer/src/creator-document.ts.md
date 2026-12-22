@@ -47,6 +47,12 @@ copy of the tour.
     shutter tap, not when its encode lands) and gives it back if the item
     is not placed (`creator-placement.ts`);
   - `edit(object, what)` - `objectFits`; the AR placement is kept;
+  - `editStation(stationId, edit, what)` - a station's own fields
+    (`StationEdit`: name, radius, texts, picture, a text of its story), one
+    step, by the format's rules (`stationEditChange`). Null, nothing
+    changed, for an unknown station, a refused edit and one that changes
+    nothing: a caller that needs the words asks `stationWrite`
+    (`editor/inspector-write-rules.ts`) first;
   - `move(object, what, placement?, joinStation?)` - null, nothing kept,
     for an id the document lacks or a spot its station cannot carry
     (`objectFits`). The object keeps its station, in or out of the circle,
@@ -220,7 +226,8 @@ else void placed.backedUp.then((ok) => ok || draft.warnNoBackup());
   placement out, the stations' AR anchors (a placement's, a move's in AR
   and by a settle; none without an AR placement or for a
   tour's station; kept through undo and redo; gone with the tour and for a
-  written station), and the draft following (writes from the listener with
+  written station), a station's edit (one step, refused, dropped by the
+  document, held, its draft write), and the draft following (writes from the listener with
   the picture, a failure reported to its change, the station poses'
   record, nothing for an open, a close or a landed write); a settle's
   batch (its staged reads, the store untouched until the commit, one step,

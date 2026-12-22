@@ -35,6 +35,7 @@ import {
   objectFits,
   picturesNeeded,
   selectTourDocument,
+  stationEditChange,
   detailsChange,
   effectiveDetails,
   tourDocumentActions,
@@ -43,6 +44,7 @@ import {
   TOUR_HISTORY_LIMIT,
   type LevelText,
   type SettleChange,
+  type StationEdit,
   type TourDocumentState,
   type TourRestore,
   type TourSaveProgress,
@@ -231,6 +233,16 @@ export interface CreatorDocument {
   armNewStation(armed: boolean): void;
   /** A pin's text changed (`objectFits`); its placement is kept. */
   edit(object: TourObject, what: string): DocumentChange | null;
+  /** A station's own fields changed (its name, radius, texts, picture, or a
+   *  text of its story), checked by the format's rules
+   *  (`stationEditChange`): one step. Null, nothing changed, for a station
+   *  the document lacks, an edit the format refuses and one that changes
+   *  nothing; `stationEditChange` says which. */
+  editStation(
+    stationId: string,
+    edit: StationEdit,
+    what: string,
+  ): DocumentChange | null;
   /** An object moved: it keeps its station, in or out of the circle, or
    *  changes to `joinStation`, the creator's answer (`moved`). `placement`
    *  replaces its AR placement when given (a move in AR), else it is kept
@@ -672,6 +684,20 @@ export function createCreatorDocument(
     edit(object, what) {
       if (!objectFits(state(), object)) return null;
       return change(tourDocumentActions.edited({ object, what }));
+    },
+    editStation(stationId, edit, what) {
+      const before = state();
+      if (stationEditChange(before, stationId, edit).kind !== "edited") {
+        return null;
+      }
+      const taken = change(
+        tourDocumentActions.stationEdited({ stationId, edit, what }),
+      );
+      // The document drops an edit that leaves a station with nothing of
+      // its own (one a delete emptied): no step was taken.
+      return taken.held !== true && state().revision === before.revision
+        ? null
+        : taken;
     },
     move(object, what, placement, joinStation) {
       const before = state();
