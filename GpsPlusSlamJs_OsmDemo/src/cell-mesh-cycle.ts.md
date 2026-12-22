@@ -15,7 +15,7 @@ only the newest build ever reaches the screen.
     through the worker's `meshOptions` and the one missed when the frame was
     fixed, so the overlay stayed pinned to the user while the buildings under it
     did not — the two sliding apart by the walked distance.
-- `CellMeshCycleOptions` — `{ worker, apply }`. `worker` is narrowed
+- `CellMeshCycleOptions`: `{ worker, apply, onFailed }`. `worker` is narrowed
   structurally to the one call, so a test can drive it with a stub.
 - `createCellMeshCycle(options): LatestOnly<CellMeshRequest>`.
 
@@ -37,9 +37,9 @@ only the newest build ever reaches the screen.
 - **The cells come from the caller, not from the worker's own scoring state.**
   The demo draws the snapshot it holds; a grid built from whatever the worker
   scored last would be a second source of truth for what is on screen.
-- **A failure clears nothing.** A grid that could not be rebuilt is not evidence
-  the previous one was wrong, and blanking on a superseded call is the bug
-  DEC-R3-12 removed.
+- **A failure is reported and clears nothing.** A grid that could not be rebuilt
+  is not evidence the previous one was wrong, but without a word the user would
+  read it as the answer to the box just ticked. A superseded build is no failure.
 - **Switching the `cells` layer off does NOT go through here** — `main.ts`
   renders `EMPTY_CELL_MESH` synchronously, because an empty grid needs no
   arithmetic and a round trip would leave the old grid up while the checkbox
@@ -51,13 +51,15 @@ only the newest build ever reaches the screen.
 const buildGrid = createCellMeshCycle({
   worker,
   apply: (mesh) => buildingView.renderCells(mesh),
+  onFailed: (error) => reportFailure("grid", error, notify),
 });
 void buildGrid({ cells, centre, threshold, scale, showBelowThreshold });
 ```
 
 ## Tests
 
-`cell-mesh-cycle.test.ts` — a finished build is applied; the intermediate
+`cell-mesh-cycle.test.ts`: a finished build is applied; a failed one is
+reported and paints nothing; the intermediate
 request never reaches the worker while the newest always does; a reply that
 arrives after being superseded is **not** painted; and the abort signal is
 passed through so the worker can stop early. The geometry itself is

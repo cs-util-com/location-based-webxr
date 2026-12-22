@@ -9,7 +9,7 @@
   - Dispatches `fetchStarted` → (`snapshotReady` | `fetchFailed`), and for a
     failed city build (`city.failed` on the reply) `snapshotReady` then
     `nonFatalError`: the map keeps the pass's snapshot, the 3D view keeps what
-    it drew of that cell, and the error on screen ends the widening. `onCity`
+    it drew of that cell, and the run ends there. `onCity`
     gets the reply's city all the same, so the other cells go on being built.
     The next refresh tries the failed cell again.
   - Every failure is logged by [`failure-log.ts`](failure-log.ts.md): never with
@@ -35,7 +35,7 @@
 - **The cycle publishes once per ring, and every publish sets `loading: idle`.** `PROGRESSIVE_RADII` is `[2, 3, 4, 5, 6]` and `snapshotReady` is `{ ...state, snapshot, loading: IDLE }`, so a subscriber that treats `idle` as "the answer is final" is wrong on every pass but the last. That is not a bug in the reducer — the first ring genuinely IS a usable answer, which is the whole point of W16 — but it means **"is this the last one?" has to be asked of the snapshot's `radius`, never of `loading`**. Before `isFinalRing` existed, the status line presented ring 2's counts exactly as it presents the final ones and the e2e helper inferred the end of widening from 500 ms of status quiescence, which worker contention defeated: one run scored 845 cells where another scored 1692 from the same fixture (F42).
 
 - **A neighbour cell costs no refresh.** It adds geometry and leaves the scored cells and regions as they are, so [`city-loop.ts`](city-loop.ts.md) brings it between two refreshes, without the busy state, the map or an error message.
-- **An ordinary refresh clears the message on screen at its start and ends on one that arrives.** That one can be about an earlier build; it stays until the next ordinary refresh, which then also finishes the widening.
+- **Only a data failure ends the run, never a notice of another flow.** The run compares `selectDataFailures` with its value at the start: a `fetchFailed` from outside (the worker died) ends it before the reply in flight is published. A `nonFatalError` (a refused location, a failed quest search, a view that threw) sets the same `error` phase but says nothing about the place, so every wider pass still runs. Its message is a toast, which a later snapshot does not erase. A view that throws is drawn again by the next pass, and may report again.
 
 ## Examples
 
@@ -73,7 +73,7 @@ subscribe(
 
 ## Tests
 
-`refresh-cycle.test.ts`, against a fake pipeline and a real store - the phase sequence is observable _during_ the fetch (two independent witnesses); intent is read at call time, not captured; overlapping refreshes coalesce to the most recent intent; a data failure clears the snapshot and reports the message; a thrown non-`Error` still reports; the next successful refresh recovers; a failed city build keeps the snapshot, reports non-fatally, hands its reply's city on
+`refresh-cycle.test.ts`, against a fake pipeline and a real store - the phase sequence is observable _during_ the fetch (two independent witnesses); intent is read at call time, not captured; overlapping refreshes coalesce to the most recent intent; a data failure clears the snapshot and reports the message; a thrown non-`Error` still reports; the next successful refresh recovers; a notice during the first or a later pass stops nothing, a data failure from outside does; a failed city build keeps the snapshot, reports non-fatally, hands its reply's city on
 and is logged with the worker's stack frames and its choices, without its
 message; any other failure is logged without its message, its frames kept in
 the Firefox and Safari format too; and `renderSafely` reports a view failure **without** discarding the snapshot, does not touch the store on success, and lets one failing view fail without stopping the next.
