@@ -36,8 +36,12 @@ room all of them may take, and the clean-up that deletes the oldest ones.
 - **"Oldest" is the time of the last write**, not the age of the map data. A
   cell somebody still visits is written again once it is too old, so it moves
   to the end of the line.
-- **Another page may read a cell while it is deleted here.** It loses nothing
-  it has read, and downloads the cell again next time.
+- **`inUse` knows this page only, so the clean-up can delete a cell that another
+  tab shows or has just stored.** That tab loses nothing it has read. When it
+  reads the cell again it downloads it once, and stores it again. Without a
+  network at that moment the read fails, as for a cell never stored, and a later
+  one tries again. A list of cells in use shared by all tabs would save that one
+  download and is not worth its upkeep.
 - Both limits are first values and have not been measured on phones.
 
 ## Examples
@@ -50,7 +54,8 @@ void source.trimStoredCells();
 
 ## Tests
 
-`stored-cells.test.ts`: which cells go (oldest first, the limit, cells in use,
+`caching-source.test.ts` ("two tabs over one store"): what a clean-up costs
+another tab. `stored-cells.test.ts`: which cells go (oldest first, the limit, cells in use,
 older versions), a list of foreign names that must survive, the same as a
 property over random mixes, and every "in doubt" case. The real browser store
 is exercised by `opfs-osm-blob-store.test.ts` in the AppFramework and

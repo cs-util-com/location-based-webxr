@@ -1130,6 +1130,80 @@ describe("trimStoredCells", () => {
   });
 });
 
+// Why these tests matter: a clean-up knows only the tiles of its own tab. What
+// it takes from another one must cost that tab a download, never the picture.
+describe("two tabs over one store", () => {
+  /** Tells sizes and write order; `onList` runs once a listing is made. */
+  class SharedStore extends MemoryBlobStore {
+    onList = (): Promise<void> => Promise.resolve();
+    async listEntries() {
+      const keys = await this.keys();
+      await this.onList();
+      return keys.map((key, i) => ({ key, bytes: 10, modifiedAt: i }));
+    }
+  }
+
+  it("a tile that the other tab shows is deleted, and costs that tab one download when read again", async () => {
+    const store = new SharedStore();
+    const network = new CountingSource();
+    const showing = new CachingSource(network, store);
+    const shown = await showing.fetchTile(TILE);
+    await showing.writesSettled();
+    const cleaning = new CachingSource(network, store, { maxStoredBytes: 0 });
+    expect((await cleaning.trimStoredCells()).removed).toEqual([
+      showing.cacheKey(TILE),
+    ]);
+    // What the tab has read is its own.
+    expect(shown.features).toHaveLength(1);
+    expect(network.calls).toBe(1);
+
+    const again = await showing.fetchTile(TILE);
+    expect(again.features).toHaveLength(1);
+    await showing.writesSettled();
+    await showing.fetchTile(TILE);
+    expect(network.calls).toBe(2);
+    expect(await store.keys()).toEqual([showing.cacheKey(TILE)]);
+  });
+
+  it("a tile that the other tab stores again during the clean-up can be deleted, and costs one download too", async () => {
+    // The list is older than that write, so the tile still looks like the
+    // oldest one.
+    const store = new SharedStore();
+    const network = new CountingSource();
+    const storing = new CachingSource(network, store);
+    await storing.fetchTile(TILE);
+    await storing.writesSettled();
+    store.onList = async () => {
+      await storing.ensureTile(TILE, { maxAgeMs: 0 });
+      await storing.writesSettled();
+    };
+    const cleaning = new CachingSource(network, store, { maxStoredBytes: 0 });
+    await cleaning.trimStoredCells();
+    expect(await store.keys()).toEqual([]);
+    expect(network.calls).toBe(2);
+    expect((await storing.fetchTile(TILE)).features).toHaveLength(1);
+    expect(network.calls).toBe(3);
+  });
+
+  it("without a network the deleted tile is missing until there is one again", async () => {
+    // The one case that is more than a download: a read that the store would
+    // have answered fails. The error stays visible, and the next read retries.
+    const store = new SharedStore();
+    const network = new CountingSource();
+    const showing = new CachingSource(network, store);
+    await showing.fetchTile(TILE);
+    await showing.writesSettled();
+    await new CachingSource(network, store, {
+      maxStoredBytes: 0,
+    }).trimStoredCells();
+    vi.spyOn(network, "fetchTile").mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
+    await expect(showing.fetchTile(TILE)).rejects.toThrow("Failed to fetch");
+    expect((await showing.fetchTile(TILE)).features).toHaveLength(1);
+  });
+});
+
 describe("a broken cache entry must never poison a tile", () => {
   it.each([
     ["truncated JSON", '{"tile":"abc",'],
