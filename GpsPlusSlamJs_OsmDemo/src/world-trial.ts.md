@@ -37,8 +37,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   `start()` it draws a frame each `besideLoadFrameMs`, so the rest of the
   city's load keeps the processor. It asks for coarse land only (`setCoarse`)
   until `start()` and until it is shown, whichever is later, so the first land
-  does not wait for the fine one. Its longest wait counts
-  from `start()`, as the two share the line. Near the ground (`zoom`) it loads
+  does not wait for the fine one. Its longest wait and
+  its code's time limit count from `start()`, as the two share the line. Near the ground (`zoom`) it loads
   hidden and in silence: the stage stays `city`, with no label, until the
   camera is far enough out. The way out then needs no second load. With the
   browser's data saver on nothing is asked for early: `on` waits for `start()`,

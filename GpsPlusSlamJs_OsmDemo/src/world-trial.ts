@@ -294,11 +294,22 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     requestFrame();
   };
 
+  let endFirstLoad = () => {};
+  const firstLoad = new Promise<void>((resolve) => {
+    endFirstLoad = resolve;
+  });
+  /** The globe's code; its time limit starts when the first load is over. */
+  const globeCode = async () => {
+    const code = options.loadGlobe();
+    if (besideLoad()) await Promise.race([code, firstLoad]);
+    return arrivesWithin(code, WORLD_TRIAL.maxFetchMs);
+  };
+
   const fetchGlobe = () => {
     if (fetching) return;
     fetching = true;
     const mine = generation;
-    arrivesWithin(options.loadGlobe(), WORLD_TRIAL.maxFetchMs)
+    globeCode()
       .then((create) => {
         if (mine !== generation) return;
         globe = create({ ...options.globe, parts, groundBase });
@@ -565,6 +576,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     },
     start() {
       started = true;
+      endFirstLoad();
       refineWhenShown();
       requestFrame();
     },
