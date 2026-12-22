@@ -2518,7 +2518,6 @@ describe(
       })!;
     }
 
-    /** A photo the hosted zip carries, by the zero. */
     /** A stand-here video with a viewpoint somebody measured. */
     function hostedVideo(id: string): TourObject {
       const { geo, createdAtIso } = hostedPhoto(id);
@@ -2533,6 +2532,8 @@ describe(
         geo,
       } as unknown as TourObject;
     }
+
+    /** A photo the hosted zip carries, by the zero. */
     function hostedPhoto(id: string): TourObject {
       return {
         id,
