@@ -22,7 +22,7 @@ can use it; the recorder owns only the off-by-default toggle + scene wiring.
   (raw WebXR coordinates), for a consumer that is not a renderer, such as a physics
   collider. Null while nothing is meshed and after `dispose()`. The mesh's own arrays,
   replaced by a re-mesh: read-only.
-- `getAabbs(): readonly Aabb[]` — the AABB list from the last `update` (physics-export hook).
+- `getAabbs(): readonly Aabb[]`: the AABB list from the last `update` (physics-export hook). `applyMeshData`, which an occluder sink uses, brings none and empties it, so it is empty for a mesh that only a sink fills.
 - `getMesh(): THREE.Mesh` — the underlying depth-only `THREE.Mesh`, for a pointer-raycast layer to target the real occluder surface (2026-07-15 replay-harness Part B; `pointer-picking.ts`). `colorWrite:false` does not affect `THREE.Raycaster`. Treat as read-only — re-mesh via `update` / restyle via `setDebugStyle` instead of mutating it.
 - `setVisible(visible: boolean): void` — show/hide the WHOLE occluder (depth mesh + active debug skins). Hiding stops the depth mesh writing depth, so a co-located visualizer (the occupancy cubes at the same surface) is no longer occluded by the otherwise-invisible occluder — used by a mesh-view controller to switch to a cubes-only view. Independent of `setDebugStyle` (a later style change re-adds skins visible; re-apply `setVisible` if needed).
 - `setDebugStyle(style: OccluderDebugStyle): void`: select which **visible debug skin(s)** render the meshed surface so its shape/structure can be judged on-device:

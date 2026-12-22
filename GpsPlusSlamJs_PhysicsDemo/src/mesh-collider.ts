@@ -2,9 +2,11 @@
  * Mesh collider — turn the framework's reconstructed occupancy geometry into a
  * static Rapier collider the balls bounce off.
  *
- * The framework stays physics-engine-agnostic: it emits geometry (the AABB list
- * from `OcclusionMesh.getAabbs()` / mesher `aabbs`, and the `{positions, indices}`
- * trimesh), and THIS demo binds it to Rapier. Two collider shapes, per the design:
+ * The framework stays physics-engine-agnostic: it emits geometry, and THIS demo
+ * binds it to Rapier. The AABB list is the mesher's (`meshOccupiedCells(...).aabbs`);
+ * `OcclusionMesh.getAabbs()` stays empty for a mesh that an occluder sink fills, as
+ * this demo's is. The `{positions, indices}` trimesh is
+ * `OcclusionMesh.getTriangles()`. Two collider shapes, per the design:
  *   - **AABB-compound** — one fixed body with a cuboid per occupied AABB. Cheap,
  *     robust, incrementally rebuildable. Pairs with the Cubes mesh view.
  *   - **Trimesh** — one fixed body from the meshed surface. Exact, but a full

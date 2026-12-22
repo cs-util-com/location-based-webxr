@@ -4,15 +4,12 @@
  * scene (`ar/wire-ar-scene.ts`) and for the replay scene
  * (`replay/replay-mode.ts`).
  *
- * Until 2026-09-04 the two call sites each built this inline, and the replay
- * copy kept parity with the live one through four "parity with main.ts"
- * comments that pointed at a file the live wiring had already left. The two
- * sites differ in exactly two inputs, and those are parameters here: whether
- * the debug cubes render (live: the `occupancyCubes` toggle; replay: always,
- * so a recording can be inspected), and the log context. Everything else -
+ * The two sites differ in exactly two inputs, and those are parameters here:
+ * whether the debug cubes render (live: the `occupancyCubes` toggle; replay:
+ * always, so a recording can be inspected), and the log context. Everything else -
  * the noise floor of the grid, the cubes and the occluder, the occluder's
  * settings, the refresh throttle tied to the depth cadence and the
- * camera-move epsilon - is one expression now, so it cannot drift.
+ * camera-move epsilon - is one expression, so it cannot drift.
  *
  * Two things deliberately stay at the call sites: WHERE the options come
  * from (live snapshots them at Enter-AR; replay re-reads them per replay so
