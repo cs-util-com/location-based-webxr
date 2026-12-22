@@ -8,13 +8,16 @@ import { Euler } from "three";
 export const DEFAULT_PARAMS = Object.freeze({
   /** How far the head turns before the body follows, degrees, for a person. */
   deadZoneDeg: 0,
-  /** The body's critically damped spring, rad/s (higher follows sooner). */
+  /** The fastest the body turns towards the head, rad/s. */
   followRate: 3,
   /** The body's part of the head's pitch and roll, 0 to 1. */
   bodyShare: 1 / 3,
   /** The head's lag behind the body's vertical bob, half-life in seconds. */
   bobHalfLife: 0.1,
 });
+
+/** How softly the body's turn starts and stops: a spring's half-life. */
+export const TURN_HALF_LIFE_S = 0.08;
 
 const PERSON_M = 1.7;
 /** A rise up to this part of the height stretches the figure; more lifts it. */
@@ -29,12 +32,31 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** One exact step of a critically damped spring; `s` is `{ x, v }`. */
-export function stepSpring(s, target, rate, dt) {
+function stepSpring(s, target, rate, dt) {
   const d = s.x - target;
   const k = s.v + rate * d;
   const e = Math.exp(-rate * dt);
   s.x = target + (d + k * dt) * e;
   s.v = (s.v - rate * k * dt) * e;
+}
+
+/**
+ * Turns `s` (`{ x, v }`) after a target that went from `from` to `to` in
+ * `dt`: a critically damped spring on the target's place AND speed, so it does
+ * not trail a steady turn, whose own speed never passes `cap`. Short inner
+ * steps keep it independent of the frame rate.
+ */
+function followTurn(s, from, to, cap, dt) {
+  const rate = HALF_LIFE_X / TURN_HALF_LIFE_S;
+  const n = Math.ceil(dt * 960);
+  const h = dt / n;
+  const soften = 1 - Math.exp(-2 * rate * h);
+  for (let i = 0; i < n; i++) {
+    const target = from + ((to - from) * i) / n;
+    const wanted = (rate / 2) * (target - s.x) + (to - from) / dt;
+    s.v += (clamp(wanted, -cap, cap) - s.v) * soften;
+    s.x += s.v * h;
+  }
 }
 
 /**
@@ -65,8 +87,9 @@ export function createPoseMapper({ size, headY }) {
       headYaw += wrap(euler.y - headYaw);
 
       const zone = params.deadZoneDeg * (Math.PI / 180) * Math.min(1, size / PERSON_M);
+      const from = bodyTarget;
       bodyTarget = clamp(bodyTarget, headYaw - zone, headYaw + zone);
-      stepSpring(body, bodyTarget, params.followRate, dt);
+      if (dt > 0) followTurn(body, from, bodyTarget, params.followRate, dt);
 
       if (params.bobHalfLife > 0) {
         stepSpring(lagged, rise, HALF_LIFE_X / params.bobHalfLife, dt);

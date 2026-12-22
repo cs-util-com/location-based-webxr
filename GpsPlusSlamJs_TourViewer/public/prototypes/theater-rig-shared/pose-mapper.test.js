@@ -2,7 +2,8 @@
 import { Euler, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_PARAMS, createPoseMapper } from "./pose-mapper.js";
+import { DEFAULT_PARAMS, TURN_HALF_LIFE_S, createPoseMapper } from "./pose-mapper.js";
+import { stagePoseAt } from "./tracks.js";
 
 const RAD = Math.PI / 180;
 const HEAD_Y = 1.4;
@@ -61,13 +62,70 @@ describe("body yaw", () => {
     expect(out.bodyYaw).toBeCloseTo(190 * RAD, 3);
   });
 
-  it("does not overshoot and does not depend on the frame rate", () => {
-    // Why this test matters: a phone drops frames; a figure that swings past
-    // its target or moves differently at 20 fps cannot be compared.
-    const fast = hold(head(60), 0.5, {}, 1.7, 1 / 120);
-    const slow = hold(head(60), 0.5, {}, 1.7, 1 / 20);
+  it("keeps the gap in the dead zone while the head turns within the cap", () => {
+    // Why this test matters: the slider promises that the body follows once
+    // the head has used up the dead zone. A spring that trails a steady turn
+    // would add its own gap, and the figure would look past its own feet.
+    // Only the smoothed start may exceed the zone: the body comes up to the
+    // cap as cap * (1 - e^(-2 rate t)), which leaves at most cap / (2 rate)
+    // behind, about 4 degrees at 3 rad/s.
+    for (const deadZoneDeg of [0, 30]) {
+      for (const speed of [1, 2.9]) {
+        const mapper = createPoseMapper({ size: 1.7, headY: HEAD_Y });
+        const params = { ...DEFAULT_PARAMS, deadZoneDeg };
+        const start = params.followRate / (2 * (1.678 / TURN_HALF_LIFE_S));
+        mapper.update(head(), 0, params);
+        for (let i = 1; i <= 240; i++) {
+          const t = i / 60;
+          const { neckYaw } = mapper.update(head((speed * t) / RAD), 1 / 60, params);
+          const allowed = deadZoneDeg * RAD + (t < 1.5 ? start : 0.002);
+          expect(Math.abs(neckYaw), `zone ${deadZoneDeg}, ${speed} rad/s, ${t} s`).toBeLessThan(allowed);
+        }
+      }
+    }
+  });
+
+  it("keeps up with the slow look-around at the starting values", () => {
+    // Why this test matters: this is the motion that shows whether a head
+    // turn turns the whole character, and it stays below the cap.
+    const mapper = createPoseMapper({ size: 1.7, headY: HEAD_Y });
+    let widest = 0;
+    for (let i = 0; i <= 480; i++) {
+      const { quaternion } = stagePoseAt("look", i / 60, { size: 1.7, headY: HEAD_Y });
+      const pose = { position: head().position, quaternion };
+      const { neckYaw } = mapper.update(pose, i ? 1 / 60 : 0, DEFAULT_PARAMS);
+      widest = Math.max(widest, Math.abs(neckYaw));
+    }
+    expect(widest).toBeLessThan(2 * RAD);
+  });
+
+  it("never turns the body faster than the cap, and closes the gap after", () => {
+    // Why this test matters: a fast head turn must outrun the body, then the
+    // body has to arrive without swinging past the way the head looks.
+    const mapper = createPoseMapper({ size: 1.7, headY: HEAD_Y });
+    mapper.update(head(), 0, DEFAULT_PARAMS);
+    let before = 0;
+    let fastest = 0;
+    let out;
+    for (let i = 1; i <= 120; i++) {
+      out = mapper.update(head(Math.min(90, i * 10)), 1 / 60, DEFAULT_PARAMS);
+      fastest = Math.max(fastest, (out.bodyYaw - before) * 60);
+      before = out.bodyYaw;
+      if (i === 9) expect(out.neckYaw).toBeGreaterThan(50 * RAD);
+      expect(out.bodyYaw).toBeLessThan(90.01 * RAD);
+    }
+    expect(fastest).toBeLessThanOrEqual(DEFAULT_PARAMS.followRate + 1e-9);
+    expect(fastest).toBeGreaterThan(0.9 * DEFAULT_PARAMS.followRate);
+    expect(out.neckYaw).toBeCloseTo(0, 3);
+  });
+
+  it("does not depend on the frame rate", () => {
+    // Why this test matters: a phone drops frames; a figure that moves
+    // differently at 20 fps cannot be compared.
+    const fast = hold(head(60), 0.2, {}, 1.7, 1 / 120);
+    const slow = hold(head(60), 0.2, {}, 1.7, 1 / 20);
     expect(slow.bodyYaw).toBeCloseTo(fast.bodyYaw, 6);
-    expect(fast.bodyYaw).toBeLessThan(60 * RAD);
+    expect(fast.bodyYaw).toBeGreaterThan(10 * RAD);
   });
 });
 

@@ -142,7 +142,7 @@ export function tiltToHead(tilt, neutral) {
 /**
  * Follows the phone's tilt. Resolves once a reading arrives, and rejects
  * with a sentence for the person when none does.
- * @returns {Promise<{ quaternion(): Quaternion, stop(): void }>}
+ * @returns {Promise<{ quaternion(): Quaternion, recentre(): void, stop(): void }>}
  */
 export function startTilt({ target = window, timeoutMs = 1500 } = {}) {
   return new Promise((resolve, reject) => {
@@ -162,7 +162,12 @@ export function startTilt({ target = window, timeoutMs = 1500 } = {}) {
       if (now !== angle) neutral = latest;
       angle = now;
       clearTimeout(timer);
-      resolve({ quaternion: () => tiltToHead(latest, neutral), stop });
+      resolve({
+        quaternion: () => tiltToHead(latest, neutral),
+        // The way the phone is held now becomes rest.
+        recentre: () => (neutral = latest),
+        stop,
+      });
     }
     target.addEventListener("deviceorientation", onTilt);
   });
