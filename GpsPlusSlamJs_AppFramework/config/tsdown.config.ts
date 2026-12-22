@@ -137,6 +137,8 @@ const entryFiles = [
   // wildcard, so it must be a per-file dist entry.
   'src/ar/hit-test-reticle-driver.ts',
   'src/ar/mesh-surface.ts',
+  // Grid, mesh and depth feed as one unit - deep-imported by apps.
+  'src/ar/environment-mesh.ts',
   'src/ar/mesh-neighbourhood-normal.ts',
   'src/ar/surface-smoothing.ts',
   // WebXR select taps with their target ray - a deep-import subpath the
