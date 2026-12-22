@@ -11,7 +11,11 @@
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { describe, expect, it } from "vitest";
 
-import { DRAFT_EDIT_NOT_APPLIED } from "../draft-edit-gate.js";
+import {
+  DRAFT_BEING_READ,
+  DRAFT_DECIDE_BEFORE_EDIT,
+  DRAFT_DELETING,
+} from "../draft-edit-gate.js";
 import {
   NOT_IN_TOUR,
   STATION_REFUSALS,
@@ -23,6 +27,7 @@ import {
   STORY_STATION,
 } from "../test-support/inspector-tour.js";
 import type { TourDocumentDraft } from "../tour-document-draft.js";
+import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import {
   createTourViewerSession,
   createTourViewerStore,
@@ -327,37 +332,81 @@ describe("an edit that would change where something stands", () => {
   });
 });
 
-describe("an edit that waits for the draft question", () => {
-  for (const name of ["block", "station"] as const) {
-    it(`${name}: is logged and said as saved only once it landed`, async () => {
-      const h = harness();
-      h.store.draftGate.hold(() => undefined);
-      expect(WRITES[name](h.commands)).toBe("written");
-      await settled();
-      expect(h.reports.map((r) => r.kind)).toEqual(["saving"]);
-      expect(h.logged).toEqual([]);
-      expect(h.changes()).toBe(0);
-      h.store.draftGate.release();
-      await settled();
-      expect(h.reports.map((r) => r.kind)).toEqual(["saving", "saved"]);
-      expect(h.logged).toHaveLength(1);
-      expect(h.changes()).toBe(1);
-    });
-
-    it(`${name}: is said as not applied when it is dropped`, async () => {
-      const h = harness();
-      h.store.draftGate.hold(() => undefined);
-      WRITES[name](h.commands);
-      h.store.draftGate.drop();
-      await settled();
-      expect(h.reports.map((r) => [r.kind, r.text]).at(-1)).toEqual([
-        "dropped",
-        DRAFT_EDIT_NOT_APPLIED,
-      ]);
-      expect(h.logged).toEqual([]);
-      expect(h.changes()).toBe(0);
-    });
+describe("an edit while the draft question is open", () => {
+  // Why: an edit carries the whole item as its rule read it. One that waited
+  // for the answer would write over what an earlier waiting change of the
+  // same item made, so none waits: each is refused, with what to do first.
+  const OPEN = {
+    "the draft is still being read": {
+      ask: () => undefined,
+      text: `${DRAFT_BEING_READ} Try again in a moment.`,
+    },
+    "the draft is offered": {
+      ask: (h: ReturnType<typeof harness>) => {
+        offer(h);
+      },
+      text: DRAFT_DECIDE_BEFORE_EDIT,
+    },
+    "the draft is put off": {
+      ask: (h: ReturnType<typeof harness>) => {
+        h.store.dispatch(tourDraftActions.declined(offer(h)));
+      },
+      text: DRAFT_DECIDE_BEFORE_EDIT,
+    },
+    "the draft is being deleted": {
+      ask: (h: ReturnType<typeof harness>) => {
+        h.store.dispatch(tourDraftActions.deleteStarted(offer(h)));
+      },
+      text: `${DRAFT_DELETING} Try again in a moment.`,
+    },
+  };
+  function offer(h: ReturnType<typeof harness>): { generation: number } {
+    const { generation } = selectTourDraft(h.store.getState());
+    h.store.dispatch(tourDraftActions.found({ generation, text: "Saved" }));
+    return { generation };
   }
+
+  for (const [when, { ask, text }] of Object.entries(OPEN)) {
+    for (const name of NAMES) {
+      it(`${name}: is refused in words while ${when}, and taken after the answer`, async () => {
+        const h = harness();
+        h.store.dispatch(tourDraftActions.readStarted());
+        h.store.draftGate.hold(() => undefined);
+        ask(h);
+        const before = h.tour.state();
+        expect(WRITES[name](h.commands)).toBe(
+          name === "scene" ? false : "refused",
+        );
+        await settled();
+        expect(h.reports.map((r) => [r.kind, r.text])).toEqual([
+          ["refused", text],
+        ]);
+        // It does not wait either: the answer finds nothing to apply.
+        expect(h.store.draftGate.release()).toBe(0);
+        expect(h.tour.state()).toBe(before);
+        expect(h.logged).toEqual([]);
+        expect(h.changes()).toBe(0);
+        expect(WRITES[name](h.commands)).toBe(
+          name === "scene" ? true : "written",
+        );
+      });
+    }
+  }
+
+  it("is refused before its rule: a value typed back is not 'Nothing changed'", () => {
+    // Why: a change of the same item may be waiting, so what the tour holds
+    // now is not what the creator last wrote.
+    const h = harness();
+    h.store.draftGate.hold(() => undefined);
+    h.commands.text("free-shortText", "The gate");
+    h.commands.text("gone", "x");
+    expect(h.reports.map((r) => [r.kind, r.text])).toEqual(
+      Array.from({ length: 2 }, () => [
+        "refused",
+        `${DRAFT_BEING_READ} Try again in a moment.`,
+      ]),
+    );
+  });
 });
 
 describe("two edits at once", () => {

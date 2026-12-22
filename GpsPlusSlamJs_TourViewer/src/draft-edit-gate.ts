@@ -14,7 +14,12 @@ import type { Middleware, UnknownAction } from "@reduxjs/toolkit";
 import { isAnyOf } from "@reduxjs/toolkit";
 
 import { tourDocumentActions } from "./tour-document.js";
-import { tourDraftActions } from "./tour-draft-slice.js";
+import {
+  selectDraftUndecided,
+  selectTourDraft,
+  tourDraftActions,
+  type TourDraftState,
+} from "./tour-draft-slice.js";
 
 /** The question's words when an edit waits for it: said after the
  *  offer's own, on both pages. */
@@ -45,6 +50,28 @@ export const DRAFT_DELETING = "Deleting...";
 
 /** Said while an edit waits for a draft still being read. */
 export const DRAFT_BEING_READ = "Reading saved work for this tour...";
+
+/** Said in AR for a change that is refused, not held, while the draft is
+ *  undecided (the offer is out of sight there). */
+export const DRAFT_DECIDE_BEFORE_EDIT =
+  "Unsaved work for this tour is on this device. Leave AR and choose Restore or Delete it first, then make this change.";
+
+/** Why a change that must not wait is refused now, in AR's words, or null
+ *  when it may be made: a change built from the whole item as it stands
+ *  would, let through later, write over an earlier one that waited. */
+export function refusedByDraft(store: {
+  readonly draftGate: Pick<DraftEditGate, "holding">;
+  readonly getState: () => { readonly tourDraft: TourDraftState };
+}): string | null {
+  if (!store.draftGate.holding()) return null;
+  const state = store.getState();
+  if (selectTourDraft(state).deleting) {
+    return `${DRAFT_DELETING} Try again in a moment.`;
+  }
+  return selectDraftUndecided(state)
+    ? DRAFT_DECIDE_BEFORE_EDIT
+    : `${DRAFT_BEING_READ} Try again in a moment.`;
+}
 
 /** What a held edit's dispatch returns instead of the action. */
 export interface HeldEdit {

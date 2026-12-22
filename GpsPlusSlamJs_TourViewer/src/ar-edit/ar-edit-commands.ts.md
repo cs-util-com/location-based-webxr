@@ -35,7 +35,7 @@ No page wires it yet.
   field takes the tour's text again.
 
 - `ArEditCommandsDeps`
-  - `ctx` - the page's `tourDocument` and `arSessionGeneration`;
+  - `ctx` - the page's `store`, `tourDocument` and `arSessionGeneration`;
   - `log(action)` - each edit that landed, as an action for the recording;
   - `report(report)` - the outcome in words, see below;
   - `changed()` - the tour changed: redraw previews and panel;
@@ -43,8 +43,8 @@ No page wires it yet.
     read back a record of the item. A rejection counts as no.
 - `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
   1, so outcomes of edits made close together are told apart. `kind`:
-  - `saving` at once, then exactly one of `saved`, `not-backed-up` or
-    `dropped`;
+  - `saving` at once, then exactly one of `saved` or
+    `not-backed-up`;
   - `unchanged` ("Nothing changed.") or `refused` (why), alone.
 
 ## Invariants & assumptions
@@ -58,14 +58,18 @@ No page wires it yet.
   first viewpoint from where the item stands then. Its viewpoint does not
   follow a later settle of the item.
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one
-  undo step, held while the draft question is undecided.
+  undo step.
 - **Refused while a Finish rebuilds the zip** (`refusedByFinish`,
   `../finish-status.ts`), before the rule is asked.
 - **"Saved" means the draft can give it back**: every draft write of the
   edit landed, and a captured photo's picture is kept.
-- **An edit that waits for the draft question** says `saving` meanwhile;
-  it is logged and `changed` is called only once it landed. Dropped, it
-  says "Your change was not applied." and is not logged.
+- **No edit waits for the draft question.** While the draft of the tour is
+  being read, undecided or being deleted, every edit is refused before its
+  rule is asked, with what to do first (`refusedByDraft`,
+  `../draft-edit-gate.ts`). An edit carries the whole item, built from the
+  item as it stands, so one let through later would write over an earlier
+  change that waited, and a value typed back would read as "Nothing
+  changed.".
 - Logged as `tourAuthoring/objectEdited` (an item) or
   `tourAuthoring/stationEdited` (a station), `surface: "ar"`, with the
   visit and the time of the edit.
@@ -90,8 +94,8 @@ commands.block("wall", "title", "The tower"); // "written"
 ## Tests
 
 - `ar-edit-commands.test.ts` - each command written, not backed up, and
-  refused during a Finish; unchanged and refused edits with their words; the pose
-  edits refused; the log; an edit held, landed and dropped; two edits
+  refused during a Finish and while the draft question is open; unchanged and refused edits with their words; the pose
+  edits refused; the log; two edits
   whose backups end in the other order.
 - `../tour-document-parity.test.ts` - against the desktop editor's
   session: the same tour and the same refusals.
