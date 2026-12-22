@@ -374,7 +374,10 @@ export async function openGlobeEditor(
       ),
       STAND_IN_REACH_M,
     );
-  let nearTour = reachOf(manifest);
+  /** The same for the tour as it was opened: only there is
+   *  `centreHeightM` the height of what stands near. */
+  const nearOpenedTour = reachOf(manifest);
+  let nearTour = nearOpenedTour;
 
   // Everything made from here on is undone, last first, by `dispose` - and
   // by a failure before the view is handed out.
@@ -1789,9 +1792,10 @@ export async function openGlobeEditor(
         marks.showWalk(!hiddenLayers.includes("walk"));
       },
       // The tour file's heights (ellipsoidal): the drawn ground plus N.
-      // With no ground loaded under the camera: eye height under it near
-      // the ground; none above the relief's ceiling (a station kilometres
-      // in the air is no place).
+      // With no ground loaded under the camera: the opened tour's own height
+      // near it (the approach may land before the ground is in), else eye
+      // height under the camera; none above the relief's ceiling (a station
+      // kilometres in the air is no place).
       centre() {
         const pose = poseNow();
         if (ground.groundAt(pose.lat * DEG, pose.lng * DEG) !== null)
@@ -1799,10 +1803,10 @@ export async function openGlobeEditor(
         const altitudeM = pose.altitudeKm * 1000;
         if (altitudeM > GLOBE_EDITOR_LOOK.reliefCeilingM) return null;
         const place = { lat: pose.lat, lon: pose.lng };
-        return {
-          ...place,
-          alt: altitudeM - GLOBE_EDITOR_LOOK.eyeM + undulationAt(place),
-        };
+        const groundM = nearOpenedTour(place)
+          ? centreHeightM
+          : altitudeM - GLOBE_EDITOR_LOOK.eyeM;
+        return { ...place, alt: groundM + undulationAt(place) };
       },
       groundAt: (place) => editing.groundAt(place),
       origin: () => ({ lat: centre.lat, lng: centre.lng }),

@@ -233,9 +233,12 @@ surfaceShadow }`, or null where the ground sky cannot draw).
 - `centre()` is the place UNDER the camera, not a look-at target (eye mode
   has none), and `groundAt(place)` the ground there, in the tour file's
   ellipsoidal heights: the drawn ground plus the geoid's N (the
-  editing's). With no ground loaded under the camera, `centre()` is the
-  camera's height less `eyeM` (plus N) at or under the relief's ceiling,
-  and null above it: the tree's "+" then says to come closer instead of
+  editing's). With no ground loaded under the camera, `centre()` is, at or
+  under the relief's ceiling, the tour's own drawn height
+  (`centreHeightM`) within `STAND_IN_REACH_M` of the tour as opened, so a
+  station added right after the approach on a slow line does not hang at
+  the camera's height, and farther out the camera's height less `eyeM`
+  (both plus N); it is null above the ceiling: the tree's "+" then says to come closer instead of
   adding a station kilometres in the air.
 - Editing is `editor3d-editing.ts`'s (`createSceneEditing`): `turn`,
   `cancelGesture`, `handleScreen`, `underAt`, `gizmoSizes`, `modelParts`,
@@ -456,7 +459,8 @@ see-through), null without buildings.
   and 40 km (the ground beyond 5 km; loaded, and not), a button's step
   50 km from the tour (to the ground ahead), no step under eye height
   (from 1.8 to 40 m up, steep and shallow), `centre` with no ground
-  loaded either side of the relief's ceiling, and the order of
+  loaded near the tour and far from it, either side of the relief's
+  ceiling, and the order of
   `dispose` (the air freed before the view).
 - `globe-editor-look.test.ts` (the pure rules), `editor3d-stations.test.ts`
   ("hides single stations and codes, and nothing hidden is picked"),

@@ -1248,23 +1248,88 @@ describe("openGlobeEditor's wiring", () => {
 
   // Why: with no ground loaded the place under the camera was given at
   // the CAMERA's height, so "+" from 3 km up put a station 3 km in the
-  // air. Near the ground it is now the camera's height less eye height;
-  // above the relief's ceiling there is none (the page says why). Swept
-  // either side of the ceiling.
+  // air. Near the tour it is the tour's own height (the camera lands about
+  // 150 m up, often before the ground is in, and a station added then is
+  // kept at that height in the file); farther out the camera's height less
+  // eye height; above the relief's ceiling there is none (the page says
+  // why). Swept either side of the ceiling.
   it.each([
     GLOBE_EDITOR_LOOK.eyeM,
     300,
     GLOBE_EDITOR_LOOK.reliefCeilingM - 100,
   ])(
-    "gives eye height under a camera %s m up with no ground loaded",
+    "gives the tour's height under a camera %s m up near it with no ground loaded",
+    async (aboveM) => {
+      for (const tourM of [0, DRAWN_M]) {
+        fakes.groundM = null;
+        const view = await openAt(tourM);
+        placeCamera(aboveM, -30, null);
+        const at = view.centre();
+        if (at === null) throw new Error("no centre");
+        expect(at.alt).toBeCloseTo(tourM + N, 3);
+        expect(at.lat).toBeCloseTo(MUNICH.lat, 6);
+        view.dispose();
+        open = null;
+      }
+    },
+  );
+  it.each([
+    GLOBE_EDITOR_LOOK.eyeM,
+    300,
+    GLOBE_EDITOR_LOOK.reliefCeilingM - 100,
+  ])(
+    "gives eye height under a camera %s m up far from the tour with no ground loaded",
     async (aboveM) => {
       fakes.groundM = null;
-      const view = await openAt(0);
-      placeCamera(aboveM, -30, null);
+      const view = await openAt(DRAWN_M);
+      placeCamera(aboveM, -30, null, 50_000);
       const at = view.centre();
       if (at === null) throw new Error("no centre");
       expect(at.alt).toBeCloseTo(aboveM - GLOBE_EDITOR_LOOK.eyeM + N, 3);
-      expect(at.lat).toBeCloseTo(MUNICH.lat, 6);
+      expect(Math.abs(at.lat - MUNICH.lat)).toBeGreaterThan(0.4);
+    },
+  );
+  // Why: the tour's height known here is the opened tour's. A station
+  // added elsewhere later (a new tour has none to begin with) says nothing
+  // about it: taken there, the next station would be kept at the opened
+  // tour's height, under a hill.
+  it.each([[], [{ id: "s1", geo: { ...MUNICH, alt: N }, foundRadiusM: 5 }]])(
+    "gives eye height near a station added away from the opened tour with no ground loaded",
+    async (...opened) => {
+      fakes.groundM = null;
+      fakes.manifest = { stations: opened };
+      let listener: () => void = () => undefined;
+      let doc: object = {};
+      const store = {
+        getState: () => ({
+          tourDocument: doc,
+          editorView: { selected: null, modelFocus: null, modelPick: null },
+        }),
+        subscribe: (l: () => void) => {
+          listener = l;
+          return () => undefined;
+        },
+        dispatch: () => undefined,
+      } as unknown as Editor3dDeps["store"];
+      open = await openGlobeEditor(
+        { ...deps(), store },
+        { ...readGlobeSwitch(""), hidePx: 4, crowdPx: 16 },
+      );
+      const hill = {
+        lat: MUNICH.lat - 50_000 / 111_200,
+        lon: MUNICH.lon,
+        alt: 2500 + N,
+      };
+      fakes.manifest = {
+        stations: [...opened, { id: "hill", geo: hill, foundRadiusM: 5 }],
+      };
+      doc = {};
+      listener();
+      placeCamera(2500 + 300, -30, null, 50_000);
+      expect(open.centre()?.alt).toBeCloseTo(
+        2500 + 300 - GLOBE_EDITOR_LOOK.eyeM + N,
+        3,
+      );
     },
   );
   it.each([GLOBE_EDITOR_LOOK.reliefCeilingM + 100, 40_000])(
