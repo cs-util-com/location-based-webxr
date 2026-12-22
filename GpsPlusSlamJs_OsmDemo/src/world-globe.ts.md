@@ -18,7 +18,12 @@ the globe is wanted.
   its credit joins `credits` with the switch; with `savesData`, the
   browser's data saver, at half size).
 - `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
-  there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
+  there and at rest, and the ground sky's tables are rebuilt),
+  `redrawTables()` (the atmosphere's one-shot tables are drawn again, after
+  compile-only frames took their draw: through the globe's air
+  (`GlobeViewAir.redrawTables`), so the space pass and the ground sky
+  redraw theirs and the city's sky, whose tables these frames never
+  touched, is left alone), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.
 
 ## Invariants & assumptions
@@ -54,7 +59,12 @@ the globe is wanted.
   0.8 to 3 s (a PC, an integrated GPU) in the middle of the zoom-out.
 - **The air**: the demo's skies are hidden and its fog is out of reach while
   the globe draws, so there is one sky. Its materials take the globe's haze, whole
-  at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's own
+  at every distance ([`world-haze.ts`](./world-haze.ts.md)). Both hazes take
+  the mean air density along the line of sight (`hazeAlongView`), not the
+  thin air at the camera's height, so the land under the camera stays blue,
+  not green, from about 10 km up. Both start that mean at the camera's true
+  height above the ellipsoid (`altitudeM`, handed to `takeGlobeHaze`), so the
+  city's way and the globe's end at the same ground. The globe's own
   ground carries the same haze from its first visible frame on
   (`mountedAir.hazeFill`), so the city's square does not stand out while the
   relief is still loading, or when a relief tile fails.

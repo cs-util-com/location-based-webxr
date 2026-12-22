@@ -10,10 +10,12 @@
   which the lab's import map points at the `/fw/` source and this package's
   `tsconfig.app.json` `paths` and vitest alias resolve to the same source.
 - Public API:
-  - `createGlobeHaze(scene, { visibilityKm })` sets `scene.fog` once (a
+  - `createGlobeHaze(scene, { visibilityKm, alongView? })` sets `scene.fog` once (a
     `THREE.Fog` at `FOG_OUT_OF_REACH_M`, 1e12 m, and twice that) and
     returns `GlobeHaze`; RangeError as `AtmosphereHaze` for a visibility out
-    of its range:
+    of its range. `alongView` (off by default) compiles in the mean air
+    density along the line of sight (`AtmosphereHazeOptions.alongView`),
+    which an app's world view asks for through `globe-view-air.ts`:
     - `patch(tiles)`: patches every mesh `tiles` loads from now on (call
       it after every other `load-model` listener that changes the
       material: the relief's own lit material and the stencil writer).
@@ -68,7 +70,8 @@ scale` (0 above the edge); a no-op when unchanged; RangeError as the
   when density is 0 and restoring it above 0; a refused strength keeps the
   last density and mode; the framework's RangeErrors; the
   patching of what loads after `patch`, counted once per material; the
-  sync; the fog removed on dispose). In the browser,
+  sync; the fog removed on dispose; the mean density along the view
+  compiled in only when asked, seen in the patched program's key). In the browser,
   `labs/globe/globe-ground-sky.smoke.spec.mjs`: the renderer's program
   count is constant across the edge (the fog never flips), and the frame's
   continuity through the cross-fade with the haze on.

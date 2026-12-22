@@ -18,8 +18,8 @@ tells it the camera's altitude.
 - `BAR_DONE_MS` - 300, how long a landed line stays a full progress bar
   before the load ends.
 - `ApproachDriver` - the flight a run drives: `durationMs` (its first
-  flight's length at a full pace, 0 for a cut to its end),
-  `start(nowMs)` (the first drawn frame: its clock starts),
+  flight's whole length, 0 for a cut to its end),
+  `start(nowMs)` (the first drawn frame, before its `drive`),
   `drive(nowMs)` (places the camera; false from the frame it lands on),
   `retarget(place, groundM)` (a new leg from the camera as it is),
   `takeOver(nowMs)` (the flight stops) and `bar(altitudeKm)` (the bar's
@@ -32,7 +32,7 @@ tells it the camera's altitude.
   - `timing` - the arrival's timing (the short one under reduced
     motion), for a walk the view draws after the arrival;
   - `drive(nowMs)` - each frame before the controls: while flying the
-    driver places the camera (the first call starts its clock) and true
+    driver places the camera (its clock starts at the second call) and true
     is returned, else false (the camera is the controls');
   - `step(nowMs, altitudeKm)` - each frame after the camera is placed:
     lands once the driver said so (the line full), else moves the line to

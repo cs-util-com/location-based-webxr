@@ -226,6 +226,40 @@ describe("packStarField", () => {
     );
   });
 
+  // Why this test matters: the globe packs its ~89k stars in the frame it is
+  // built, and the packing's sort is a large share of that frame. A faster
+  // sort must give the very same bytes: a different order among equal
+  // magnitudes (ties, 0 and -0) would reshuffle which stars a fainter limit
+  // drops. The reference is the plain stable sort by magnitude.
+  it("packs in the order of a stable sort by magnitude, ties by index", () => {
+    const reference = (field: Parameters<typeof packStarField>[0]): number[] =>
+      Array.from({ length: field.count }, (_, i) => i).sort(
+        (a, b) => (field.magnitudes[a] ?? 0) - (field.magnitudes[b] ?? 0),
+      );
+    const ties = {
+      count: 6,
+      directions: new Float32Array([
+        0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, -1, -1, 0, 0, 0, -1, 0,
+      ]),
+      colors: new Float32Array(18).fill(1),
+      magnitudes: new Float32Array([3, -0, 0, 3, -1.5, 0]),
+    };
+    for (const field of [ties, generateStarField({ seed: 5, magLimit: 6 })]) {
+      const packed = packStarField(field);
+      const order = reference(field);
+      const d = field.directions;
+      order.forEach((from, to) => {
+        const [u, v] = octahedralEncode(
+          d[3 * from] ?? 0,
+          d[3 * from + 1] ?? 0,
+          d[3 * from + 2] ?? 1,
+        );
+        expect(packed.octahedral[2 * to]).toBe(Math.round(u * 32767) + 0);
+        expect(packed.octahedral[2 * to + 1]).toBe(Math.round(v * 32767) + 0);
+      });
+    }
+  });
+
   // Why: the bytes are a Uint8Array, which WRAPS a value outside 0-255
   // (256 reads as 0). A tint or magnitude outside its packed range, from a
   // field built by hand or a future generator, must clamp to the nearest

@@ -5,7 +5,11 @@
 Chains a shader patch onto a material's earlier compile hook and program
 cache key, and inserts patch code after a three.js chunk anchor. The cloud
 shadow, the atmosphere haze and the painted ground use it, so the subtle
-part of chaining (keeping what the earlier key said) is written once.
+part of chaining (keeping what the earlier key said) is written once. The OSM
+demo's cell materials use `insertAfterAnchor` alone. The OSM package, which does not
+depend on this one, holds a deliberate copy of it (`three/shader-anchor.ts`);
+a change to one belongs in both, and
+`tests/repo-config/shader-anchor-copies.test.js` compares them.
 
 ## Public API
 
