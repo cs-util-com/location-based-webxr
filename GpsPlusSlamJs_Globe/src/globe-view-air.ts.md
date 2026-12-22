@@ -8,14 +8,17 @@
   the sun's disc, the stars and navy space: without the air the sky is
   black at noon. Reached through the package's `./view` export.
 - Public API:
-  - `mountGlobeViewAir(view, { coarsePointer, drawers?, clouds? })`
+  - `mountGlobeViewAir(view, { coarsePointer, drawers?, clouds?, hazeAlongView? })`
     returns `GlobeViewAir`. `clouds` is a `CloudsFactory`
     (`globeViewClouds(view)`, `globe-view-clouds.ts`): made with the
     drawers, then stepped, drawn and patched in the lab's order;
     absent, no heavy clouds. `view` is a `GlobeView` (structurally: its renderer,
     scene, camera, globe, `ecefCamera()`, `frameTarget()`); `drawers` is
     a test seam (default: the real three, made for the view's renderer
-    and scene; the haze sets `scene.fog` once).
+    and scene; the haze sets `scene.fog` once), called with the view and
+    `{ hazeAlongView }`. `hazeAlongView` (off by default) builds the haze
+    with the mean air density along the line of sight
+    (`createGlobeHaze`'s `alongView`); the editor's globe leaves it off.
     - `afterSky()`: call from the view's `afterSky` seam. The ground sky
       over the space sky, before the Earth (nothing above the edge).
     - `step({ shareClouds? })`: once a frame after the camera is placed
@@ -46,6 +49,10 @@
       into the same frame that needs the same haze; null only while no
       ground sky is mounted. At weight 0 the sky is not drawn and its
       values are still returned: ask `state().weight` for that.
+    - `redrawTables()`: asks the space pass and the ground sky (and no
+      other sky on the canvas) to draw their one-shot tables again, as
+      after a context restore, for a caller whose compile-only frames took
+      their draw.
     - `dispose()`: frees the clouds and the three drawers (one that throws leaves the
       others to run); idempotent; every part then does nothing.
 - Invariants & assumptions:
@@ -102,7 +109,8 @@
   the eased sun; the space pass's shares at full and no weight, no scene
   depth; the look by pointer; the haze's tiles and sync, the globe's own tiles
   hazed alone, the ground under the camera each frame; dispose once and
-  nothing after; nothing before the first step; the clouds stepped,
+  nothing after; nothing before the first step; the redraw request reaching
+  both of its skies; the clouds stepped,
   drawn and patched in the lab's order, their switch and state; the
   flat share of 1 without clouds). The drawing itself is
   checked in a browser by the Tour Viewer's `editor3d-globe.spec.js` (the

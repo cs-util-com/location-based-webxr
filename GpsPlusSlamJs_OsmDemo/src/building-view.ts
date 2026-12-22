@@ -361,6 +361,12 @@ export interface BuildingViewOptions {
   readonly farHazeM?: number | undefined;
   /** The shadows the sky's clouds cast (`cloudshadow`); absent means none. */
   readonly cloudShadow?: CloudShadowLook | undefined;
+  /**
+   * The world view (`?world`): the haze is built able to take the mean air
+   * along the line of sight, for the frames drawn under the globe's haze
+   * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
+   */
+  readonly hazeAlongView?: boolean | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -873,6 +879,7 @@ export class BuildingView {
       sun: this.sun,
       cloudShadow:
         options.cloudShadow && CLOUD_SHADOW_LOOKS[options.cloudShadow],
+      hazeAlongView: options.hazeAlongView,
     });
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
@@ -2215,6 +2222,8 @@ export class BuildingView {
     // AFTER the cost capture: the AO's own renders reset those counters, and
     // the cost reported is the scene's.
     if (!worldDrew) this.ao.render();
+    // Over the whole frame, the AO's too: the switch's cross-fade.
+    this.world?.afterFrame(atMs);
     // DRIVEN FROM THE ON-DEMAND FRAME, and that is the accepted trade
     // (DEC-R3-9). This view deliberately has no permanent rAF loop — one was
     // measured to make the e2e suite ~6x slower and would burn a phone's

@@ -19,7 +19,6 @@ import fc from "fast-check";
 import {
   stitchRings,
   isClosedRing,
-  isPointInRing,
   groupRingsIntoPolygons,
   signedRingArea,
 } from "./multipolygon-builder.js";
@@ -155,41 +154,6 @@ describe("stitchRings properties", () => {
           0,
         );
       }),
-    );
-  });
-});
-
-describe("isPointInRing properties", () => {
-  it("the centre of a circle-derived ring is inside it", () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 5, max: 30 }), (corners) => {
-        expect(isPointInRing({ lat: 0, lng: 0 }, circleRing(corners, 1))).toBe(
-          true,
-        );
-      }),
-    );
-  });
-
-  it("a point well outside the ring is outside it", () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 5, max: 30 }), (corners) => {
-        expect(
-          isPointInRing({ lat: 50, lng: 50 }, circleRing(corners, 1)),
-        ).toBe(false);
-      }),
-    );
-  });
-
-  it("is translation-invariant", () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 5, max: 20 }),
-        fc.double({ min: -20, max: 20, noNaN: true }),
-        (corners, shift) => {
-          const shifted = circleRing(corners, 1, shift, shift);
-          expect(isPointInRing({ lat: shift, lng: shift }, shifted)).toBe(true);
-        },
-      ),
     );
   });
 });

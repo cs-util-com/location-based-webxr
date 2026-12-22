@@ -49,7 +49,7 @@ describe("takeGlobeHaze", () => {
     const air = demoAir();
     const before = values(air);
     expect(air.haze.uniforms.atmHazeVeil.value.length()).toBeGreaterThan(0);
-    const putBack = takeGlobeHaze(air, sky(0.004), 1, 1);
+    const putBack = takeGlobeHaze(air, sky(0.004), 1, 1, 0);
     expect(air.haze.uniforms.atmHazeVeil.value.toArray()).toEqual([0, 0, 0]);
     expect(air.haze.uniforms.atmHazeVeilOn.value).toBe(0);
     expect(air.haze.uniforms.atmHazeRimOn.value).toBe(0);
@@ -68,7 +68,7 @@ describe("takeGlobeHaze", () => {
     ] as const) {
       const air = demoAir();
       const globeSky = sky(0.004);
-      takeGlobeHaze(air, globeSky, 1, globe / city);
+      takeGlobeHaze(air, globeSky, 1, globe / city, 0);
       const shown = air.haze.uniforms.atmRadianceToScene.value * city;
       expect(shown).toBeCloseTo(globeSky.atmRadianceToScene.value * globe, 12);
     }
@@ -80,8 +80,8 @@ describe("takeGlobeHaze", () => {
     const air = demoAir();
     const full = demoAir();
     const globeSky = sky(0.004);
-    takeGlobeHaze(full, globeSky, 1, 1);
-    takeGlobeHaze(air, globeSky, 0.25, 1);
+    takeGlobeHaze(full, globeSky, 1, 1, 0);
+    takeGlobeHaze(air, globeSky, 0.25, 1, 0);
     const u = air.haze.uniforms;
     expect(u.atmHazeSkyView.value).toBe(globeSky.atmSkyViewLut.value);
     expect(u.atmObserverRadius.value).toBe(6365);
@@ -89,5 +89,46 @@ describe("takeGlobeHaze", () => {
       full.haze.uniforms.atmHazeExtinction.value.y / 4,
       12,
     );
+  });
+
+  // Why this test matters: the city is drawn under the globe's haze in the
+  // world view, and the globe's haze takes the mean air along the line of
+  // sight; the city's must too, or the land turns a different colour at the
+  // square's edge from about 10 km up. Its own frame keeps the air at its
+  // height, as before.
+  it("takes the mean air along the view for the frame and puts it back", () => {
+    const haze = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    haze.sync({ sharedUniforms: sky(0.002), visibilityKm: 45 });
+    haze.setAlongView(false);
+    const air = { haze, hazeVisibilityKm: 45 };
+    const before = values(air);
+    const putBack = takeGlobeHaze(air, sky(0.004), 1, 1, 0);
+    expect(haze.uniforms.atmHazeAlongView?.value).toBe(1);
+    putBack();
+    expect(values(air)).toEqual(before);
+    // A haze without the option is left without it.
+    const plain = demoAir();
+    takeGlobeHaze(plain, sky(0.004), 1, 1, 0)();
+    expect("atmHazeAlongView" in plain.haze.uniforms).toBe(false);
+  });
+
+  // Why this test matters: the globe's haze starts the mean along the view
+  // at the camera's true height (its ground), not at the sky's rounded
+  // observer. The city under it must start at the same height, or the
+  // square's land takes a different haze from the globe's beside it.
+  it("gives the city the camera's true height as its ground for the frame", () => {
+    const haze = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    haze.sync({ sharedUniforms: sky(0.002), visibilityKm: 45 });
+    const air = { haze, hazeVisibilityKm: 45 };
+    const before = values(air);
+    const putBack = takeGlobeHaze(air, sky(0.004), 1, 1, 12345);
+    expect(haze.uniforms.atmHazeGround.value.toArray()).toEqual([
+      0, 1, 0, 12345,
+    ]);
+    putBack();
+    expect(values(air)).toEqual(before);
+    // Below the ground sphere there is no ground to cut at.
+    takeGlobeHaze(air, sky(0.004), 1, 1, -20);
+    expect(haze.uniforms.atmHazeGround.value.w).toBe(0);
   });
 });

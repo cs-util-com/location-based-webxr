@@ -68,13 +68,20 @@ export interface GlobeHaze {
  * The haze for `scene` (it sets `scene.fog` once, for the whole page). Call
  * `patch(tiles)` once per carrier it hazes, `sync(atmosphere)` after the
  * ground sky's first read, each frame, and `setWeight(weight, scale)` every frame.
+ * `alongView` compiles in the mean air density along the line of sight in
+ * place of the density at the camera's height (`AtmosphereHazeOptions`);
+ * off by default.
  * RangeError as `AtmosphereHaze` for a visibility out of its range.
  */
 export function createGlobeHaze(
   scene: THREE.Scene,
-  { visibilityKm }: { visibilityKm: number },
+  { visibilityKm, alongView }: { visibilityKm: number; alongView?: boolean },
 ): GlobeHaze {
-  const haze = new AtmosphereHaze({ visibilityKm, densityScale: 0 });
+  const haze = new AtmosphereHaze({
+    visibilityKm,
+    densityScale: 0,
+    alongView: alongView === true,
+  });
   const fog = new THREE.Fog(
     0x000000,
     FOG_OUT_OF_REACH_M,
