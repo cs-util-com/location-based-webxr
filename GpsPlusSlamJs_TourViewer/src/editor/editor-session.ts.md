@@ -256,7 +256,7 @@ never state).
       row's `size` extent names (`../placement/placement-rows.ts`): a
       placed model's `sizeM`, 0.05 m to 500 m, a picture's `widthM`,
       0.05 m to 50 m; refused out of the row's bounds ("Its size must be
-      from ..."), and for a block whose row has no size (`NO_EXTENT`).
+      from ..."), and for a block whose row has no size.
     - `moveFolder(folderId, geo)` - a plain folder's origin at a whole
       pose (the gizmo's drag of a folder chosen in the tree, its typed
       place): written as its pose in its holder (`folderMoved`), its
@@ -471,9 +471,9 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 - `editModel(id, edit)` - one of a model's own edits (`model-edits.ts`:
   its view, a note, a section, its clip), one undo step named for the part
   and the model ("the title of note 2 of The arch"). Refused for an id that
-  is no model (`NOT_A_MODEL_EDIT`) and for what the format refuses, in
+  is no model and for what the format refuses, in
   words. The default view rule applies only to a model placed in this
-  session whose view the creator has not touched (`defaultViews`): every
+  session whose view the creator has not touched (`createDefaultViews`): every
   model read from the file, restored from a draft or copied counts as the
   creator's choice, so a reopen never hands a saved view back to the rule
   (the old in-memory set of chosen views let a first note
@@ -742,3 +742,14 @@ copy asked for during a save waiting for it.
 - `moveStoryEntry(id, geo)` writes a story's posed entry where the 3D view's disc was let go: `geo`'s position is read into the station's frame, the entry keeps its own rotation (the disc does not turn it), and `stationEdited` with `storyPose` writes it in its story in place. One dispatch, one undo step.
 - Refused, with nothing written, for an id no story holds ("no such story" wording), a spot off the map, and a pose beyond the format's reach ("It cannot go that far: a story's entry must stay within ... km of its station.").
 - Tested in `editor-session-stations.test.ts` ("moveStoryEntry moves a story's entry in its story as one step, its facing kept").
+
+## The inspector's edits
+
+`editText`, `editBlockField`, `editBlockView`, the picture's tag,
+`editModel`, `setExtent` and `editStation` decide nothing themselves: each
+asks its rule in `inspector-write-rules.ts` (what to write, what the undo
+calls it, or the refusal's words) and dispatches the answer. The AR
+creator page writes by the same rules, so a rule is changed there, never
+here. The session adds only what is its own: which models were placed in
+this session, and a refusal when the document did not take the edit.
+`NOT_IN_TOUR` is exported again from here for who reads it with the session.
