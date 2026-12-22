@@ -3,9 +3,9 @@
 ## Context
 
 `src/composition/replay-session.ts` builds its own occupancy grid with
-`new OccupancyGrid({ cellSizeM })`, without `carveConfidenceThreshold`. Every
-other depth consumer guards carving at the floor it draws from, so that one
-deeper reading cannot erase a solid cell. A replay started through
+`new OccupancyGrid({ cellSizeM })`, without `carveConfidenceThreshold`. The
+recorder, the physics demo, the OSM demo and the mesh cursor guard carving at the
+floor they read from, so that one deeper reading cannot erase a solid cell. A replay started through
 `startReplaySession` can therefore show a room with holes and flicker at
 silhouettes that the recorder, the physics demo and the mesh cursor do not show.
 This is read from the code, not measured on a recording.
