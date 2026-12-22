@@ -339,7 +339,7 @@ describe("counting", () => {
   // Why this test matters: the words on the page may be reworded at any time.
   // What a later loss of the link does rests on the flag, not on them.
   it.each([
-    [{ text: "All counted.", countDone: true }, "All counted."],
+    [{ text: "All counted.", countDone: true as const }, "All counted."],
     [{ text: "Done." }, "The link was lost."],
   ])("decides by the flag, not the words: %j", async (words, shown) => {
     const { a, air } = await linked();
