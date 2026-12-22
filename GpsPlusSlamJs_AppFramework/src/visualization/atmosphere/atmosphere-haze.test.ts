@@ -27,6 +27,7 @@ import {
   hazeTransmittance,
 } from './atmosphere-haze.js';
 import type { AtmosphereUniforms } from './atmosphere-luts.js';
+import { HORIZON_VEIL_GLSL, horizonVeilRise } from './horizon-veil.js';
 import { mediumAt, mieExtinctionForVisibility } from './atmosphere-model.js';
 
 function sharedUniforms(): AtmosphereUniforms {
@@ -503,7 +504,7 @@ describe('AtmosphereHaze.setVeil (a haze colour of its own)', () => {
     const f = compile(material, 'standard').fragmentShader;
     const lookupAt = f.indexOf('vec3 atmHazeSky = texture2D(');
     const veilAt = f.indexOf(
-      'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;'
+      'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;'
     );
     const blendAt = f.indexOf(
       'gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep'
@@ -535,6 +536,42 @@ describe('AtmosphereHaze.setVeil (a haze colour of its own)', () => {
       expect(() => h.setVeil([0.1, 0.1, 0.1], bad)).toThrow(RangeError);
     }
     expect(h.uniforms.atmHazeVeilOn.value).toBe(0);
+  });
+
+  // WHY: the visible sky lets the veil fall off with the height above the
+  // horizon (`SkyAtmosphere.setHorizonVeil`). A haze that kept the full veil
+  // at every height drew the top of a far tower near white before the sky's
+  // own darker colour. With the sky's rise and the sky's own weight in the
+  // same direction, a fully hazed tower is the sky behind it.
+  it('lets the veil fall off with height by the rise, with the weight the sky uses', () => {
+    const h = haze();
+    const material = new THREE.MeshStandardMaterial();
+    h.apply(material);
+    const shader = compile(material, 'standard');
+    expect(shader.fragmentShader).toContain(HORIZON_VEIL_GLSL);
+    expect(shader.fragmentShader).toContain(
+      'atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise)'
+    );
+    h.setVeil([0.5, 0.6, 0.7], 1, 3);
+    expect(shader.uniforms.atmHazeVeilRise.value).toBe(horizonVeilRise(3));
+  });
+
+  // WHY: an app that names no rise has a sky without a veil, and its ground
+  // must still fade to the full veil, as before the rise existed.
+  it('keeps the full veil at every height without a rise', () => {
+    const h = haze();
+    const material = new THREE.MeshStandardMaterial();
+    h.apply(material);
+    h.setVeil([0.5, 0.6, 0.7], 1, 3);
+    h.setVeil([0.5, 0.6, 0.7]);
+    expect(h.uniforms.atmHazeVeilRise.value).toBe(0);
+    expect(compile(material, 'standard').fragmentShader).toContain(
+      'atmHazeVeilRise > 0.0 ? atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise) : 1.0'
+    );
+    for (const bad of [-1, 91, Number.NaN]) {
+      expect(() => h.setVeil([0.1, 0.1, 0.1], 1, bad)).toThrow(RangeError);
+    }
+    expect(h.veil).toEqual([0.5, 0.6, 0.7]);
   });
 
   it('refuses a colour that is not three finite values of at least 0, changing nothing', () => {
@@ -763,7 +800,7 @@ describe('AtmosphereHaze.setSkyBalance (the sky balance reaches the haze)', () =
     const f = compile(material, 'standard').fragmentShader;
     expect(
       f.indexOf(
-        'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;'
+        'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;'
       )
     ).toBeGreaterThan(f.indexOf('vec3 atmHazeSky = texture2D('));
   });

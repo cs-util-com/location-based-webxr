@@ -42,7 +42,8 @@ horizonVeilWeight(0, rise); // 1, at the horizon
 horizonVeilWeight(Math.sin((8 * Math.PI) / 180), rise); // about 0.14, at 8 degrees
 ```
 
-Used by `sky-atmosphere.ts` (`setHorizonVeil`) through `atmosphere-glsl.ts`,
+Used by `atmosphere-haze.ts` (`setVeil` with a rise) and by
+`sky-atmosphere.ts` (`setHorizonVeil`) through `atmosphere-glsl.ts`,
 which mixes the visible sky toward the veil colour by this weight before tone
 mapping.
 

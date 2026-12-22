@@ -772,7 +772,11 @@ export class AtmosphereRig {
   }
 
   private applyVeil(veil: VeilBlend | null): void {
-    this.haze.setVeil(veil?.colour ?? null, veil?.strength ?? 1);
+    this.haze.setVeil(
+      veil?.colour ?? null,
+      veil?.strength ?? 1,
+      veil?.riseDeg ?? 0,
+    );
     this.sky?.setHorizonVeil(
       veil?.colour ?? null,
       veil?.riseDeg ?? 0,
