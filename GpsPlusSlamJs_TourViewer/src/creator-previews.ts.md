@@ -3,12 +3,10 @@
 ## Purpose
 
 The creator's previews of the tour's objects in AR: each object rendered by
-id, rigid when placed in the running visit and from geo otherwise, inside
+id, rigid when placed or moved in the running visit and from geo otherwise, inside
 the earlier visits' frame that a sighting of the code moves; and the bytes
-of photos a Finish took out of the placed list. Split out of
-`creator-setup.ts` unchanged,
-with the photo decoder injectable so a node test can see which bytes a
-photo is decoded from.
+of photos a Finish took out of the placed list. The photo decoder is
+injectable so a node test can see which bytes a photo is decoded from.
 
 ## Public API
 
@@ -111,12 +109,12 @@ photo is decoded from.
   walks one live set, no copy per frame; the visitor's per-frame tick
   (`tickWorldParts`) frames only parts under a station's content group,
   so a preview is never framed twice.
-- **Where a preview goes** (decision D2, plan §3.2, M2c): an object placed
+- **Where a preview goes:** an object placed or moved
   in THIS visit is rigid in AR, under the world group at its odometry pose;
   anything else has only its geo and is placed from it in the earlier
   visits' frame (the scene root outside a visit).
-- **A hosted item is drawn in its station's frame** (`stationOf`): an
-  item not rigid in AR whose station the open tour holds goes through
+- **An item of a station is drawn in its station's frame** (`stationOf`):
+  an item whose station the open tour holds goes through
   `renderStationBlocks`, as the visitor draws it: the station's group at
   its geo pose, the item at its pose in it (`localPoseOf`), its folders'
   scale (`tourFreeEntries`). A world part reads its parent as its
@@ -125,11 +123,18 @@ photo is decoded from.
   GPS-world frame, where up is the altitude, a viewpoint picture of a
   station at 400 m hung 400 m underground. The station's group is the
   root `attach` moves into a code's frame, as the plain root was: both
-  stand in the same GPS-world frame, so no frame is applied twice. A rigid
-  item (only a pin or a photo is placed in AR) and one no station holds
-  are drawn at their own pose (`renderTourObjects`); a pin there aims at
-  nothing (a pin placed in AR has no `pointsTo`). The preview key adds
-  the station's pose and the scale.
+  stand in the same GPS-world frame, so no frame is applied twice. An item
+  no station holds (one placed in AR and not saved yet) is drawn at its own
+  pose (`renderTourObjects`).
+- **A rigid item brings its station's frame along** (`frameUnder`): the
+  station's group hangs under the AR world group where the item lands
+  exactly on its placement, which is the placement after the inverse of the
+  item's pose in its station (`frameAt` of `renderStationBlocks`). So a
+  Move changes the item's place and nothing else: its folders' scale, the
+  point a sign or an arrow aims at and a stand-here video's viewpoint stay.
+- **The preview key** adds the station's place and the folders' scale: for
+  an item drawn from geo the station's geo, for a rigid one its own pose in
+  the station, so a settle that corrects its geo hangs the frame anew.
 - **Incremental, by id** (`previewKey`: the whole object - any field may
   be part of its look now that every kind is drawn, a view, a size, a
   clip - and the local pose when rigid): a preview whose object changed
@@ -179,6 +184,12 @@ photo is decoded from.
   (`renderTourStation` as the oracle), a viewpoint 1.6 m above the
   station's ground at 400 m, a folder's scale of 2; a real ray
   (`pickObject`) hits a drawn model's preview and misses an empty root.
+- `creator-previews.test.ts` "a hosted item moved in this visit": the size
+  in a folder of scale 2, the point a moved sign, ground arrow and pin aims
+  at, a moved stand-here video's viewpoint, the frame hung anew after a
+  settle; and as a property over every view the world shows, station and
+  alignment turns, folder scales and spots: a Move changes the drawn place
+  only.
 - e2e `object-editing.spec.js` "in AR the creator sees the pin, pictures,
   model and characters drawn...": the blocks tour's free items (a pin, two
   plane pictures, a model, two characters) in the AR scene, a tap selects

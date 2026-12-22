@@ -2,20 +2,21 @@
  * `creator-previews.ts` on its own, with the photo decoder injected: the
  * composed suites cannot decode a texture in node (`decodeFrameTexture`
  * needs `createImageBitmap`), so which BYTES a photo preview is decoded
- * from was invisible to them - the sampled mutant "finished photo bytes
- * dropped" survived as a known gap until this split (code book refactor
- * plan M1 review #6, M2).
+ * from is invisible to them.
  */
 
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   BoxGeometry,
   type Camera,
   Group,
   Mesh,
+  type Matrix4,
   MeshBasicMaterial,
   Object3D,
   PerspectiveCamera,
+  Quaternion,
   Texture,
   Vector3,
 } from "three";
@@ -31,6 +32,7 @@ import {
 import { tourObjects } from "gps-plus-slam-app-framework/ar/tour-station-pose";
 import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
 import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
+import { writeArPose } from "./ar-pose-write.js";
 import { objectPoseNue, renderTourStation } from "./content-placement.js";
 import { pickObject } from "./object-pick.js";
 import {
@@ -39,6 +41,7 @@ import {
   type CreatorPreviewDrawings,
 } from "./creator-previews.js";
 import type { AuthoringObject } from "./object-editing.js";
+import { BLOCK_PLACEMENT } from "./placement/placement-rows.js";
 import type { TourSession } from "./tour-session.js";
 import {
   createTourViewerSession,
@@ -98,6 +101,8 @@ function harness(
     viewHeightPx?: number;
     /** Every photo's decode rejects. */
     decodeFails?: boolean;
+    /** The AR world group (its matrix is the visit's alignment). */
+    worldGroup?: Group;
   } = {},
 ) {
   const ctx = createTourViewerSession();
@@ -134,7 +139,7 @@ function harness(
     arStore,
     seams: {
       getScene: () => scene,
-      getArWorldGroup: () => null,
+      getArWorldGroup: () => options.worldGroup ?? null,
       createLabel: () => ({ object: new Object3D(), dispose: () => undefined }),
       getViewerCamera: () => camera.value,
       loadGlbModel: (blob) => {
@@ -641,6 +646,285 @@ describe("creator-previews: a hosted item is drawn in its station's frame", () =
     none.scene.updateMatrixWorld(true);
     const empty = none.ctx.placedPreviews.get("arch")!.root;
     expect(pickObject(camera, new Map([["arch", empty]]))).toBeNull();
+  });
+});
+
+describe("creator-previews: a hosted item moved in this visit", () => {
+  const VISIT_ZERO_UP = 400;
+  type Row = { readonly posed: boolean; readonly turns: boolean };
+  /** Every view the world shows. */
+  const VIEWS = Object.entries(BLOCK_PLACEMENT).flatMap(([kind, views]) =>
+    Object.entries(views as Record<string, Row>)
+      .filter(([, row]) => row.posed)
+      .map(([view]) => ({ kind, view })),
+  );
+  const VIEWPOINT = {
+    position: [0, 1.6, -3],
+    rotation: [0, 0, 0, 1],
+    hfovDeg: 60,
+    distanceM: 3,
+  };
+  const yaw = (deg: number): [number, number, number, number] => {
+    const half = (deg * Math.PI) / 360;
+    return [0, Math.sin(half), 0, Math.cos(half)];
+  };
+
+  interface Case {
+    readonly item: Record<string, unknown>;
+    readonly stationYaw: number;
+    readonly itemYaw: number;
+    readonly scale: number;
+    /** The visit's alignment: its turn and its place. */
+    readonly alignmentYaw: number;
+    readonly shift: readonly [number, number];
+    /** The spot moved to, in odometry. */
+    readonly to: readonly [number, number, number];
+  }
+
+  /** The item of `c` in its folder, drawn as hosted, then moved in AR and
+   *  drawn again: what each drawing looks like in the world. */
+  async function moved(c: Case) {
+    const manifest = {
+      ...createEmptyTourManifest(),
+      assets: [{ id: "old", path: "content/old.jpg", kind: "image" }],
+      stations: [
+        {
+          id: "gate",
+          geo: {
+            lat: 47.5002,
+            lon: 8.7003,
+            alt: 401,
+            rotation: yaw(c.stationYaw),
+          },
+          activateRadiusM: 50,
+          foundRadiusM: 25,
+          hint: "arrow",
+          children: [
+            {
+              id: "folder",
+              kind: "folder",
+              pose: { position: [2, 0, 1], rotation: yaw(30) },
+              scale: c.scale,
+              children: [
+                {
+                  id: "it",
+                  ...c.item,
+                  pose: { position: [1, 0.5, 0], rotation: yaw(c.itemYaw) },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as TourManifest;
+    const object = tourObjects(manifest)[0]!;
+    const entries: AuthoringObject[] = [hosted(object)];
+    const worldGroup = new Group();
+    worldGroup.position.set(c.shift[0], VISIT_ZERO_UP, c.shift[1]);
+    worldGroup.quaternion.set(...yaw(c.alignmentYaw));
+    worldGroup.updateMatrixWorld(true);
+    const door = recordingDoor();
+    const h = harness(entries, {
+      drawings: door.drawings,
+      manifest,
+      worldGroup,
+    });
+    const drawn = async () => {
+      h.previews.sync();
+      // A plane's picture decodes a few awaits deep.
+      await modelLoaded(h);
+      h.scene.updateMatrixWorld(true);
+      worldGroup.updateMatrixWorld(true);
+      let it: Object3D | null = null;
+      h.ctx.placedPreviews.get("it")!.root.traverse((o) => {
+        if (o.userData["objectId"] === "it") it = o;
+      });
+      const found = it as Object3D | null;
+      if (found === null) throw new Error("the item is not drawn");
+      return {
+        at: found.getWorldPosition(new Vector3()),
+        scale: found.getWorldScale(new Vector3()),
+        /** What a world part reads its station's frame from. */
+        frame: found.parent!.matrixWorld.clone(),
+        turn: found.quaternion.clone(),
+      };
+    };
+    const before = await drawn();
+    const visit = h.ctx.arSessionGeneration;
+    const written = writeArPose({
+      visit,
+      alignment: worldGroup.matrixWorld.toArray(),
+      zero: ZERO,
+      mintedLevel: null,
+      measurement: null,
+      sighting: null,
+      object,
+      change: { to: { position: [...c.to] } },
+    })!;
+    entries[0] = {
+      object: written.object,
+      hosted: true,
+      changed: true,
+      placed: { object: written.object, placement: written.placement! },
+    };
+    const after = await drawn();
+    const to = new Vector3(...c.to).applyMatrix4(worldGroup.matrixWorld);
+    /** A settle writes the item's geo anew; its placement stays. */
+    const settledAt = (geo: TourObject["geo"]) => {
+      const { object: was, placed } = entries[0]!;
+      const now = { ...was, geo };
+      entries[0] = {
+        ...entries[0]!,
+        object: now,
+        placed: { ...placed!, object: now },
+      };
+      return drawn();
+    };
+    return { before, after, to, geo: written.object.geo, settledAt };
+  }
+
+  /** How far apart two frames put the points a part reads in them. */
+  function frameGapM(a: Matrix4, b: Matrix4): number {
+    return Math.max(
+      ...[
+        [0, 0, 0],
+        [6, 0, 5],
+        [0, 1.6, -3],
+      ].map((p) =>
+        new Vector3(...p)
+          .applyMatrix4(a)
+          .distanceTo(new Vector3(...p).applyMatrix4(b)),
+      ),
+    );
+  }
+
+  const plain: Omit<Case, "item"> = {
+    stationYaw: 45,
+    itemYaw: 20,
+    scale: 2,
+    alignmentYaw: 70,
+    shift: [5, -8],
+    to: [4, 0, -6],
+  };
+
+  // Why this test matters: an item drawn straight under the AR world group
+  // has no folder around it, so a model in a folder of scale 2 shrank to
+  // half its size at the very tap that moved it.
+  it("keeps the size its folder draws it at", async () => {
+    const { before, after, to } = await moved({
+      ...plain,
+      item: { kind: "model", view: "placed", asset: "arch", sizeM: 2 },
+    });
+    expect(before.scale.x).toBeCloseTo(2, 5);
+    expect(after.scale.x).toBeCloseTo(2, 5);
+    expect(after.at.distanceTo(to)).toBeLessThan(1e-2);
+  });
+
+  // Why this test matters: a sign, a pin and a ground arrow read the point
+  // they aim at in their station's frame. Read in the world group's, the
+  // arrow turned to a spot near where the AR session began.
+  it.each(["sign", "ground", "pin"])(
+    "aims a moved %s at the same point as before",
+    async (view) => {
+      const { before, after, to } = await moved({
+        ...plain,
+        item: {
+          kind: "shortText",
+          view,
+          caption: "This way",
+          pointsTo: [6, 0, 5],
+        },
+      });
+      const aim = (m: Matrix4) => new Vector3(6, 0, 5).applyMatrix4(m);
+      expect(aim(after.frame).distanceTo(aim(before.frame))).toBeLessThan(1e-2);
+      expect(after.at.distanceTo(to)).toBeLessThan(1e-2);
+    },
+  );
+
+  // Why this test matters: the spot a stand-here video is watched from is
+  // the station's, not the video's: moving the projection must not carry
+  // its footprints away to the session's origin.
+  it("leaves a moved stand-here video's viewpoint where it was", async () => {
+    const { before, after } = await moved({
+      ...plain,
+      item: {
+        kind: "video",
+        view: "standHere",
+        video: "clip",
+        widthM: 1,
+        viewpoint: VIEWPOINT,
+      },
+    });
+    const eye = (m: Matrix4) => new Vector3(0, 1.6, -3).applyMatrix4(m);
+    expect(eye(after.frame).distanceTo(eye(before.frame))).toBeLessThan(1e-2);
+  });
+
+  // Why this test matters: a settle in the middle of a visit corrects the
+  // item's geo while the item itself stays where it was put. Its station
+  // is then somewhere else beside it, so an arrow drawn from the frame of
+  // before goes on aiming beside its point.
+  it("hangs the station's frame anew when a settle corrects the item's geo", async () => {
+    const { after, to, geo, settledAt } = await moved({
+      ...plain,
+      item: {
+        kind: "shortText",
+        view: "ground",
+        caption: "C",
+        pointsTo: [6, 0, 5],
+      },
+    });
+    const now = await settledAt({ ...geo, alt: geo.alt + 3 });
+    expect(now.at.distanceTo(to)).toBeLessThan(1e-2);
+    const aim = (m: Matrix4) => new Vector3(6, 0, 5).applyMatrix4(m);
+    expect(aim(after.frame).y - aim(now.frame).y).toBeCloseTo(3, 3);
+  });
+
+  // Why this test matters: the ones above are single views; what a part
+  // reads its frame for is the part's own business, so for EVERY view the
+  // move must change the item's place and nothing else: its size, the
+  // frame of its station, and (for a view that turns) its facing in it.
+  it("changes an item's place only, in every view, however the visit is aligned", async () => {
+    const deg = fc.double({ min: -180, max: 180, noNaN: true });
+    const m = fc.double({ min: -40, max: 40, noNaN: true });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...VIEWS),
+        fc.record({
+          stationYaw: deg,
+          itemYaw: deg,
+          scale: fc.double({ min: 0.2, max: 5, noNaN: true }),
+          alignmentYaw: deg,
+          shift: fc.tuple(m, m),
+          to: fc.tuple(m, fc.double({ min: -2, max: 2, noNaN: true }), m),
+        }),
+        async ({ kind, view }, c) => {
+          const { before, after, to } = await moved({
+            ...c,
+            item: {
+              kind,
+              view,
+              caption: "C",
+              title: "T",
+              body: "B",
+              image: "old",
+              widthM: 1,
+              viewpoint: VIEWPOINT,
+            },
+          });
+          expect(after.at.distanceTo(to)).toBeLessThan(1e-2);
+          expect(after.scale.distanceTo(before.scale)).toBeLessThan(1e-5);
+          expect(frameGapM(after.frame, before.frame)).toBeLessThan(2e-2);
+          const row = (
+            BLOCK_PLACEMENT as unknown as Record<string, Record<string, Row>>
+          )[kind]![view]!;
+          const turnGap = row.turns
+            ? new Quaternion().copy(after.turn).angleTo(before.turn)
+            : 0;
+          expect(turnGap).toBeLessThan(1e-3);
+        },
+      ),
+      { numRuns: 150 },
+    );
   });
 });
 

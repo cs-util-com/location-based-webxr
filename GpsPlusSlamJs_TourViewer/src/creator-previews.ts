@@ -17,13 +17,15 @@ import {
   tourFreeEntries,
   tourObjectBlock,
 } from "gps-plus-slam-app-framework/ar/tour-station-pose";
+import type { TourLocalPose } from "gps-plus-slam-app-framework/ar/tour-items";
 import type { LatLong } from "gps-plus-slam-app-framework/core";
 import { selectZeroReference } from "gps-plus-slam-app-framework/state";
 import { decodeFrameTexture } from "gps-plus-slam-app-framework/visualization/frame-texture-decoder";
-import { Group, type Object3D } from "three";
+import { Group, Quaternion, Vector3, type Object3D } from "three";
 import {
   renderStationBlocks,
   renderTourObjects,
+  type ObjectPoseNue,
   type RenderedTourObjects,
   type TourObjectRendererDeps,
 } from "./content-placement.js";
@@ -102,6 +104,28 @@ export function notShownNote(missing: readonly NotShown[]): string {
   if (rest === 0) return `${named} is not shown in AR: ${newest.why}.`;
   const more = rest === 1 ? "1 more item" : `${rest} more items`;
   return `${named} and ${more} are not shown in AR: ${newest.why}.`;
+}
+
+/**
+ * Where a station's frame stands so that an item at `inStation` in it
+ * lands on `placed`: `placed` after the inverse of `inStation`. An item
+ * the visit holds at an odometry pose thus brings its station's frame
+ * along, for the parts that read it.
+ */
+function frameUnder(
+  placed: VisitPlacement["local"],
+  inStation: TourLocalPose,
+): ObjectPoseNue {
+  const turn = new Quaternion(...placed.rotation)
+    .multiply(new Quaternion(...inStation.rotation).invert())
+    .normalize();
+  const at = new Vector3(...placed.position).sub(
+    new Vector3(...inStation.position).applyQuaternion(turn),
+  );
+  return {
+    positionNue: [at.x, at.y, at.z],
+    rotationNue: [turn.x, turn.y, turn.z, turn.w],
+  };
 }
 
 export interface CreatorPreviews {
@@ -234,10 +258,13 @@ export function wireCreatorPreviews(deps: {
 
   /** An entry placed in THIS visit is rigid in AR and in no code's frame. */
   function isRigid(entry: AuthoringObject): boolean {
+    return placementNow(entry) !== null;
+  }
+
+  /** The entry's placement when it is of THIS visit; null otherwise. */
+  function placementNow(entry: AuthoringObject): VisitPlacement | null {
     const placement = entry.placed?.placement;
-    return (
-      placement !== undefined && placement.visit === ctx.arSessionGeneration
-    );
+    return placement?.visit === ctx.arSessionGeneration ? placement : null;
   }
 
   /** Put a rendered preview in the frame its object belongs to now - a
@@ -259,29 +286,21 @@ export function wireCreatorPreviews(deps: {
   }
 
   /**
-   * Where a preview goes. An object placed in THIS visit is RIGID in AR
-   * (decision D2): under the world group at its odometry pose, where GPS
+   * Where a preview goes. An object placed or moved in THIS visit is RIGID
+   * in AR: under the world group at its odometry pose (`at`), where GPS
    * re-solves move it together with the camera. Anything else has only its
-   * geo and is placed from it in `fromGeo` - the earlier visits' frame, or
-   * the scene root outside a visit (plan §3.2).
+   * geo (`at` null) and is placed from it in `fromGeo` - the earlier
+   * visits' frame, or the scene root outside a visit.
    */
   function previewFrame(
-    placement: VisitPlacement | undefined,
+    entry: AuthoringObject,
     fromGeo: Object3D,
-  ): Pick<TourObjectRendererDeps, "scene" | "poseOf"> {
+  ): { readonly scene: Object3D; readonly at: VisitPlacement["local"] | null } {
     const group = seams.getArWorldGroup();
-    if (
-      placement === undefined ||
-      placement.visit !== ctx.arSessionGeneration ||
-      group === null
-    ) {
-      return { scene: fromGeo };
-    }
-    const { position, rotation } = placement.local;
-    return {
-      scene: group,
-      poseOf: () => ({ positionNue: position, rotationNue: rotation }),
-    };
+    const placement = placementNow(entry);
+    return placement === null || group === null
+      ? { scene: fromGeo, at: null }
+      : { scene: group, at: placement.local };
   }
 
   /**
@@ -312,16 +331,20 @@ export function wireCreatorPreviews(deps: {
 
   function previewKey(entry: AuthoringObject): string {
     const { object } = entry;
-    const placement = entry.placed?.placement;
-    const rigid =
-      placement !== undefined && placement.visit === ctx.arSessionGeneration;
-    // The whole object: any field may be part of its look now that every
-    // kind is drawn (a view, a size, a clip). A rigid preview is placed
-    // from its local pose, so its geo is not part of the key; one drawn in
-    // its station adds the station's pose and its folders' scale.
-    if (rigid)
-      return JSON.stringify([{ ...object, geo: null }, placement.local]);
+    const placement = placementNow(entry);
     const hosting = stationOf(entry);
+    // The whole object: any field may be part of its look (a view, a size,
+    // a clip). A rigid preview is placed from its local pose, so its geo
+    // is not part of the key; one drawn in its station adds its folders'
+    // scale and the station's place - for a rigid one as its own pose in
+    // it, which is where its station's frame is hung from.
+    if (placement !== null) {
+      return JSON.stringify([
+        { ...object, geo: null },
+        placement.local,
+        hosting === null ? null : [hosting.pose, hosting.scale],
+      ]);
+    }
     return JSON.stringify([
       object,
       hosting === null ? null : [hosting.station.geo, hosting.scale],
@@ -425,27 +448,28 @@ export function wireCreatorPreviews(deps: {
   }
 
   /**
-   * The station an object not rigid in AR is drawn in, as the visitor
-   * draws it (`renderStationBlocks`): a world part reads its parent as its
+   * The station an object is drawn in, as the visitor draws it
+   * (`renderStationBlocks`): a world part reads its parent as its
    * station's frame (a viewpoint, a point an arrow or pin aims at, the
-   * ground under a framed picture), and its folders' scale. Null for a
-   * rigid object (only a pin or a photo is placed in AR, under the world
-   * group at its odometry pose) and for one no station of the open tour
-   * holds: those are drawn at their own pose (`renderTourObjects`).
+   * ground under a framed picture); with the object's pose in it and its
+   * folders' scale. Null for one no station of the open tour holds, which
+   * is drawn at its own pose (`renderTourObjects`).
    */
-  function stationOf(
-    entry: AuthoringObject,
-  ): { readonly station: TourStation; readonly scale: number } | null {
-    const id = entry.object.station;
-    if (id === undefined || isRigid(entry)) return null;
+  function stationOf(entry: AuthoringObject): {
+    readonly station: TourStation;
+    readonly pose: TourLocalPose;
+    readonly scale: number;
+  } | null {
+    const { object } = entry;
+    const id = object.station;
+    if (id === undefined) return null;
     const station = ctx.tourDocument
       .manifest()
       ?.stations.find((s) => s.id === id);
     if (station === undefined) return null;
-    const own = tourFreeEntries(station).find(
-      (e) => e.block.id === entry.object.id,
-    );
-    return { station, scale: own?.scale ?? 1 };
+    const own = tourFreeEntries(station).find((e) => e.block.id === object.id);
+    const pose = localPoseOf(object.geo, station.geo);
+    return { station, pose, scale: own?.scale ?? 1 };
   }
 
   function renderPreview(
@@ -514,25 +538,32 @@ export function wireCreatorPreviews(deps: {
     };
     const hosting = stationOf(entry);
     const { object } = entry;
+    const { scene, at } = previewFrame(entry, fromGeo);
     const render: Promise<RenderedTourObjects> =
       hosting === null
         ? renderTourObjects([object], {
-            ...previewFrame(entry.placed?.placement, fromGeo),
+            scene,
+            ...(at === null
+              ? {}
+              : {
+                  poseOf: () => ({
+                    positionNue: at.position,
+                    rotationNue: at.rotation,
+                  }),
+                }),
             ...drawing,
           })
-        : // Its station's frame is the root `attach` moves, as the plain
-          // root was: both stand in the same GPS-world frame.
+        : // Its station's frame is the root: `attach` moves it into a
+          // code's frame, which is GPS-world as the plain one is; a rigid
+          // item's hangs under the world group, where the item lands on
+          // its placement.
           renderStationBlocks(
             { geo: hosting.station.geo },
-            [
-              tourObjectBlock(
-                object,
-                localPoseOf(object.geo, hosting.station.geo),
-              ),
-            ],
+            [tourObjectBlock(object, hosting.pose)],
             {
               ...drawing,
-              scene: fromGeo,
+              scene,
+              ...(at === null ? {} : { frameAt: frameUnder(at, hosting.pose) }),
               assets: assetsOf(object),
               alive: () =>
                 generation === ctx.arSessionGeneration &&

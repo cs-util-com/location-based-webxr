@@ -77,15 +77,14 @@ function turnedAboutUp(
   return [x, y, z, w];
 }
 
-/** The odometry rotation an item at `position` is drawn with to face as
- *  its geo says, through `alignment`; the identity when it cannot be
- *  taken back. */
+/** The odometry rotation an item at `position` is drawn with to stand as
+ *  `facing` (GPS-world) says, through `alignment`; the identity when it
+ *  cannot be taken back. */
 function drawnFacing(
-  geo: TourObject["geo"],
+  facing: NuePose["rotation"],
   position: NuePose["position"],
   alignment: readonly number[],
 ): NuePose["rotation"] {
-  const facing = geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
   const world = throughAlignment(
     { position, rotation: [0, 0, 0, 1] },
     alignment,
@@ -149,7 +148,13 @@ export function writeArPose(
     }
     const choice = settleAlignment(input);
     if (choice === null) return null;
-    const rotation = drawnFacing(object.geo, position, choice.alignment);
+    // A view that always faces the visitor is written with no turn of its
+    // own; drawn with another, its station's frame would be hung askew.
+    const { geo } = object;
+    const facing: NuePose["rotation"] = row.turns
+      ? (geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo)))
+      : [0, 0, 0, 1];
+    const rotation = drawnFacing(facing, position, choice.alignment);
     return written({ position, rotation }, "geo");
   }
   if ("turnDeg" in change) {
