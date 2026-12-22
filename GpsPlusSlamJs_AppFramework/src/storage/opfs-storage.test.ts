@@ -270,6 +270,21 @@ describe('opfs-storage', () => {
       expect(parsed).toEqual(action);
     });
 
+    it('resolves to the bytes written, counted as UTF-8 of the file', async () => {
+      // Why: an app that adds up its recording's size needs what reached
+      // storage; the text's length would miss multi-byte characters, and
+      // the action's own size would miss the packing of depth samples.
+      const bytes = await writeAction({ type: 'test/ü' }, 1);
+
+      const actionsDir = (await (
+        getSessionHandle() as unknown as MockOPFSDirectoryHandle
+      ).getDirectoryHandle('actions')) as unknown as MockOPFSDirectoryHandle;
+      expect(bytes).toBe(
+        actionsDir.getStoredContent('000001.json')!.byteLength
+      );
+      expect(bytes).toBe('{"type":"test/ü"}'.length + 1);
+    });
+
     it('writes a depth sample packed and every action as compact JSON (scan pass S2)', async () => {
       // Why: the packed depth grid is what makes a recording about 17x
       // smaller per sample, and it is applied here, below the store - the
@@ -390,6 +405,11 @@ describe('opfs-storage', () => {
       const content = framesDir.getStoredContent('frame-000001.jpg');
       expect(content).toBeDefined();
       expect(content!.byteLength).toBeGreaterThan(0);
+    });
+
+    it("resolves to the blob's size", async () => {
+      // Why: photos are most of a recording, so its size rests on them.
+      expect(await writeFrame(new Blob([new Uint8Array(321)]), 1)).toBe(321);
     });
 
     it('preserves binary blob content', async () => {

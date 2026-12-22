@@ -489,6 +489,13 @@ export async function clearRefPointsCacheForAllScenarios(): Promise<ClearRefPoin
  * selected during setup.
  */
 export class ScenarioWrappingStorageBackend implements StorageBackend {
+  /** Hears the size of every action and frame file once it is written. */
+  private readonly onBytesWritten: ((bytes: number) => void) | undefined;
+
+  constructor(options: { onBytesWritten?: (bytes: number) => void } = {}) {
+    this.onBytesWritten = options.onBytesWritten;
+  }
+
   async createSession(
     timestamp: Date,
     contextTag?: string
@@ -519,11 +526,21 @@ export class ScenarioWrappingStorageBackend implements StorageBackend {
   }
 
   async writeAction(action: unknown, index: number): Promise<void> {
-    await opfsWriteAction(action, index);
+    this.reportWritten(await opfsWriteAction(action, index));
   }
 
   async writeFrame(blob: Blob, index: number): Promise<void> {
-    await opfsWriteFrame(blob, index);
+    this.reportWritten(await opfsWriteFrame(blob, index));
+  }
+
+  /** The file is written: a listener that throws must not make it look
+   *  like a failed write. */
+  private reportWritten(bytes: number): void {
+    try {
+      this.onBytesWritten?.(bytes);
+    } catch (err) {
+      log.error('The listener for written bytes threw:', err);
+    }
   }
 
   async writeSessionMetadata(metadata: SessionMetadata): Promise<void> {

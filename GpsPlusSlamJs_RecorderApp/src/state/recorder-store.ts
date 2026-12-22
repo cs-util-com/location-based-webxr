@@ -53,6 +53,10 @@ import {
   type SessionExportState,
 } from './session-export-slice';
 import {
+  recordingSizeReducer,
+  type RecordingSizeState,
+} from './recording-size-slice';
+import {
   unfinishedSheetReducer,
   type UnfinishedSheetState,
 } from './unfinished-sheet-slice';
@@ -82,6 +86,7 @@ export interface CombinedRootState extends LibraryRootState {
   scenario: ScenarioState;
   qrDetected: QrDetectedState;
   sessionExport: SessionExportState;
+  recordingSize: RecordingSizeState;
   unfinishedSheet: UnfinishedSheetState;
   recordingCounter: RecordingCounterState;
   replayNotes: ReplayNotesState;
@@ -240,6 +245,9 @@ export function createRecorderStore(
       // App workflow state (Stop steps, background packaging). Its prefix
       // is deliberately NOT in persistedExtraPrefixes above.
       sessionExport: sessionExportReducer,
+      // The bytes this recording has written; not persisted either (a
+      // persisted count would be a file to count).
+      recordingSize: recordingSizeReducer,
       // The setup screen's sheet of recordings whose zip is incomplete,
       // loaded from the list file and OPFS; not persisted into recordings.
       unfinishedSheet: unfinishedSheetReducer,
