@@ -2,7 +2,7 @@
  * `recordingSize` slice: how many bytes the running recording has written to
  * storage, and whether its one size warning was shown.
  *
- * The tour viewer and the splat trainer refuse a zip above the framework's
+ * The splat trainer refuses a zip above the framework's
  * `maxArchiveBytes`, so the recorder warns before a walk grows past it. The
  * files are packed without compression, so their sum is close to the zip's
  * size.
@@ -36,7 +36,9 @@ import {
  * From which share of the archive limit the recording is warned about. A
  * starting value, not tried in the field: the last 10 % (about 100 MB) are
  * several minutes of recording, and also hold what the zip adds to the
- * counted files (its list of contents, the COLMAP model, the log). At 0.6
+ * counted files (its list of contents, the COLMAP model, the log). A very
+ * small depth cell size makes the COLMAP model alone larger than that, and
+ * the warning then comes too late; only the summary's sentence is left. At 0.6
  * the warning would end walks that still fit; 0.95 halves the room for both.
  */
 export const SIZE_WARNING_SHARE = 0.9;

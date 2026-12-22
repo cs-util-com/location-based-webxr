@@ -3,7 +3,7 @@
 ## Purpose
 
 Joins the storage's byte count to the store and the one warning a recording
-shows when it nears the size the tour viewer and the splat trainer open.
+shows when it nears the size the splat trainer opens.
 
 ## Public API
 

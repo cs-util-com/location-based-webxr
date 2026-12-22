@@ -3,12 +3,15 @@
 ## Purpose
 
 Counts the bytes the running recording has written to storage, so the user
-can be warned before its zip grows past the size other pages open.
+can be warned before its zip grows past the size the splat trainer opens.
 
-- The tour viewer and the splat trainer refuse a zip above
+- The splat trainer refuses a zip above
   `DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes` (1 GiB, the framework's
   `storage/archive-limits.ts`). The recorder's own list and replay have no
   such cap. A larger zip is complete; it only cannot be opened there.
+- The tour viewer and its editor have the same cap, but refuse a long
+  recording for its number of files much earlier (20,000, about 42 minutes
+  at the default settings), so no text here promises that they open it.
 
 ## Public API
 
@@ -33,8 +36,12 @@ can be warned before its zip grows past the size other pages open.
   the COLMAP model, reference points, QR data and the log. The last tenth of
   the limit leaves room for them.
 - **`SIZE_WARNING_SHARE` is a starting value,** not tried in the field. 0.9
-  leaves about 100 MB: about 17 minutes at the default capture settings
-  (about 360 MB an hour), less with the splatting preset. At 0.6 the warning
+  leaves about 100 MB: at most 17 minutes at the default capture settings
+  (about 360 MB an hour), less by what is not counted, estimated at half of
+  that room for a recording of this length, and less with the splatting
+  preset. A depth cell size far below its default would reverse the value:
+  the COLMAP model's points then outgrow the room, and only the summary's
+  sentence tells. At 0.6 the warning
   would come more than an hour before the limit at the default settings, and
   end walks that still fit; at 0.95 the room is half as large, and a big
   COLMAP model could use it up.

@@ -78,10 +78,13 @@ describe('countRecordingBytes', () => {
     expect(warn.mock.calls).toEqual([[SIZE_WARNING_MESSAGE]]);
   });
 
-  // Why: the message must name the limit the readers hold, not a number
+  // Why: the message must name the limit the reader holds, not a number
   // copied from it, and say what to do.
   it('names the limit and the way out', () => {
     expect(SIZE_WARNING_MESSAGE).toContain('1.0 GB');
+    // The tour viewer refuses a long recording for its number of files well
+    // before this size, so the text must not promise that it opens there.
+    expect(SIZE_WARNING_MESSAGE).not.toMatch(/tour viewer/i);
     expect(SIZE_WARNING_MESSAGE).toMatch(/stop .*start a new recording/i);
   });
 });

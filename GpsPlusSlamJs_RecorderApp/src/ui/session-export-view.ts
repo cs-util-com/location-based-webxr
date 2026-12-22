@@ -50,11 +50,11 @@ function packagingProgressLabel(filesDone: number, filesTotal: number): string {
   return filesTotal > 0 ? 'Finishing zip…' : 'Packaging…';
 }
 
-/** What the footnote adds for a zip above the size other pages open. */
+/** What the footnote adds for a zip above the size the splat trainer opens. */
 function tooLargeNote(zipSizeBytes: number | null): string {
   const limit = DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes;
   return zipSizeBytes !== null && zipSizeBytes > limit
-    ? ` The zip is complete, but larger than the ${formatFileSize(limit)} the tour viewer and the splat trainer can open.`
+    ? ` The zip is complete, but larger than the ${formatFileSize(limit)} the splat trainer can open.`
     : '';
 }
 

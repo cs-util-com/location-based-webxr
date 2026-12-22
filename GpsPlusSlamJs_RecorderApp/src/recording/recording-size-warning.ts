@@ -1,6 +1,6 @@
 /**
  * Counts what a recording writes and warns once when it nears the size
- * other pages open. A warning only: it never blocks or stops a recording.
+ * the splat trainer opens. A warning only: it never blocks or stops a recording.
  *
  * @see recording-size-warning.ts.md
  */
@@ -14,7 +14,7 @@ import {
   sizeWarningShown,
 } from '../state/recording-size-slice';
 
-export const SIZE_WARNING_MESSAGE = `This recording nears ${formatFileSize(DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes)}, the most the tour viewer and the splat trainer can open. Stop it soon and start a new recording.`;
+export const SIZE_WARNING_MESSAGE = `This recording nears ${formatFileSize(DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes)}, the most the splat trainer can open. Stop it soon and start a new recording.`;
 
 /**
  * The listener for the storage's written bytes: adds them up in `store` and

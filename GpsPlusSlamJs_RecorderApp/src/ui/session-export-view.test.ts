@@ -98,8 +98,8 @@ describe('describeSessionExport', () => {
     );
     expect(footnoteFor(limit + 1)).toBe(
       'Zip ready. The recording is also stored on this device. ' +
-        'The zip is complete, but larger than the 1.0 GB the tour viewer ' +
-        'and the splat trainer can open.'
+        'The zip is complete, but larger than the 1.0 GB the splat trainer ' +
+        'can open.'
     );
   });
 

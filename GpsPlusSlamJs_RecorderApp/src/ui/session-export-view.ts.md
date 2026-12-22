@@ -21,7 +21,7 @@ at the end of a recording, plus the follower that redraws it on every change
     recording is also stored on this device otherwise; names the reason on
     a failure; adds, for a zip above the framework's
     `DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes`, that it is complete but too
-    large for the tour viewer and the splat trainer.
+    large for the splat trainer.
   - `newRecordingDisabled`: true while packaging.
   - `qrAnchors`: the QR verdicts once ready, else `null` (leave as drawn).
 - `stopStepLabel(step)`: the Stop button label for each step, `null` for done.
