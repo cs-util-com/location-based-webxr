@@ -164,13 +164,10 @@ describe('gateCommands', () => {
   });
 
   // Why this test matters:
-  // the Tour Viewer, AnchorStarter and the other demo apps resolve the
-  // framework through its package `exports`, i.e. through `dist`, and their
-  // own `build:framework` stage comes AFTER `typecheck` and `test:unit`. On a
-  // framework change the framework's own gate builds nothing, so without this
-  // step a dependent type-checked and unit-tested against whatever `dist` was
-  // on disk: a false green whenever the source had removed an export the old
-  // `dist` still had. CI was safe only because it builds first.
+  // the repo-config tests and the dead-code check read the framework's `dist`
+  // before any package gate has built it, and the framework's own gate builds
+  // nothing. Without this step they check whatever `dist` is on disk: a false
+  // green whenever the source has removed an export the old `dist` still has.
   it('builds the framework dist (when stale) before ANY package gate runs', () => {
     const commands = gateCommands(['gps-plus-slam-app-framework'], {
       skipBrowserEnv: ENV,

@@ -11,14 +11,9 @@
 // its corresponding type declarations", followed by a cascade of implicit-any
 // errors that read like the consumer's own bug.
 //
-// WHY IT IS PARAMETERISED. It was framework-only, and the workspace has two
-// such libraries: `gps-plus-slam-app-framework` and `osm-h3`. The
-// framework survived without a guaranteed build because RecorderApp maps it to
-// SOURCE via tsconfig `paths` and its `build:framework` stage happens to run
-// before the other consumers in the cascade. The OSM package has neither, so
-// nothing in the gate or in `build-site.mjs` ever built it — which broke the
-// Cloudflare deployment of /osm/ while every local run passed on a stale dist
-// left behind by an earlier e2e run.
+// WHY IT IS PARAMETERISED. The workspace has two such libraries:
+// `gps-plus-slam-app-framework` and `osm-h3`. Every consumer's gate builds the
+// ones it depends on first.
 //
 // The consumers are deliberately NOT given `paths` mappings to source instead:
 // OsmDemo exists to prove the OSM package's public surface works from outside
