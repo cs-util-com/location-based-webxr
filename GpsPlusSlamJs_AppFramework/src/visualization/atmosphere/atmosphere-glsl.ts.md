@@ -87,7 +87,9 @@ fragment shaders, and the visible sky's vertex/fragment pair.
 - `SKY_TRUE_HORIZON_FRAGMENT_GLSL`: `SKY_FRAGMENT_GLSL` with that one lookup
   clamped as far above the TRUE horizon of `atmObserverRadius`
   (`atmHorizonMu(r) + ATM_HORIZON_CLAMP`), for a sky seen from km up, where the
-  horizon dips below level. On the ground both clamp at the same height. The
+  horizon dips below level. On the ground both agree for shallow views only:
+  looking steeply down, the level clamp's `normalize` raises the lookup, up to
+  the zenith straight down. The
   floor can lie below level, so `atmTrueHorizonClampedDir` keeps the height
   and scales the flat part instead of normalising, which would push a steep
   view back under the horizon, into the ground's half of the table.

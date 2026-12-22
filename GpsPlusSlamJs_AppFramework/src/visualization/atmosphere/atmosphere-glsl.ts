@@ -702,7 +702,8 @@ void main() {`;
  * level (3 degrees at 8.5 km, 4.5 at 20 km): the lookup is clamped as far
  * above the TRUE horizon as the other above level, so the bright low air just
  * over the far land shows, not the thin blue air above it. On the ground both
- * clamp at the same height.
+ * agree for shallow views; looking steeply down, the level clamp's `normalize`
+ * raises the lookup (straight down it is the zenith), this one does not.
  */
 export const SKY_TRUE_HORIZON_FRAGMENT_GLSL = SKY_FRAGMENT_GLSL.replace(
   'void main() {',
