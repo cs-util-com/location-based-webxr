@@ -125,7 +125,7 @@ describe("the landing page's static links", () => {
     expect(textOf(last, "summary")).toBe("Do I need a license key?");
     const elsewhere = html.replace(last, "");
     expect(elsewhere).not.toMatch(/license\s+key/i);
-    expect(html).not.toMatch(/\bsign-?\s?up\b/i);
+    expect(html).not.toMatch(/\bsign[-\s]*up\b/i);
   });
 
   it("links the legal page by its name", () => {

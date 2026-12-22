@@ -1540,7 +1540,8 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
             <p>
               No positioning server: the GPS+WebXR alignment runs entirely on
               the device. The page and its content are static files you can host
-              anywhere, and the phone loads them like any other web page.
+              anywhere, and the phone loads them like any other web page. Once
+              they are loaded, positioning needs no connection.
             </p>
           </details>
           <details>
@@ -1557,10 +1558,10 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
             <p>
               A free one is built in, and the framework uses it by default. It
               belongs to the closed-source positioning core, the npm package
-              gps-plus-slam-js. Each release brings a fresh key that is valid
-              for about a year, so if you update now and then you never have to
-              think about it. Only an app that was not updated for about a year
-              needs one update.
+              gps-plus-slam-js. Each release of that package brings a fresh key
+              that is valid for about a year, so if you update now and then you
+              never have to think about it. Only an app that was not updated for
+              about a year needs one update to keep running.
             </p>
           </details>
         </div>
