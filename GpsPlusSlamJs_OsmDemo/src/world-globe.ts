@@ -60,7 +60,7 @@ import {
   skirtPositions,
   WORLD_HAND_OVER,
 } from "./world-hand-over.js";
-import { takeGlobeHaze } from "./world-haze.js";
+import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
 import { createWorldHole } from "./world-hole.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
@@ -546,9 +546,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         },
       });
       camera.updateMatrixWorld();
-      mountedAir.step({
-        shareClouds: (flat) => relief.shareClouds(true, flat),
-      });
+      mountedAir.step(globeAirFrame(atmosphere, relief));
     };
 
     /** The demo's scene without its own sky and air. */
@@ -571,14 +569,14 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       for (const sky of skies) sky.visible = false;
       fog.near = NOWHERE_M;
       fog.far = 2 * NOWHERE_M;
-      const groundSky = mountedAir.skyUniforms();
+      const globeSky = mountedAir.hazeSource();
       const gain = worldBrightnessAt(distanceM);
       const ownHaze =
-        groundSky === null
+        globeSky === null
           ? undefined
           : takeGlobeHaze(
-              atmosphere,
-              groundSky,
+              atmosphere.haze,
+              globeSky,
               mountedAir.state().weight,
               globeExposure / demoExposure,
               altitudeM,
