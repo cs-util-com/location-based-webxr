@@ -1491,37 +1491,43 @@ function switchView(a: ReturnType<typeof authoring>, id: string, view: string) {
   if (made.kind !== "item") throw new Error(`no switch: ${made.kind}`);
   a.ctx.tourDocument.edit(made.after, made.what);
 }
-/** The item's viewpoint in the world (GPS-world, north-up-east). */
+/** The frame at `geo` in the world (GPS-world, north-up-east). */
+function frameAt(geo: TourObject["geo"]) {
+  return new Matrix4().compose(
+    worldOf(geo),
+    new Quaternion(...objectPoseNue(geo, ZERO).rotationNue),
+    new Vector3(1, 1, 1),
+  );
+}
+/** The frame of the item's station in the world. */
+function stationFrame(a: ReturnType<typeof authoring>, id: string) {
+  const { station } = itemOf(a, id);
+  return frameAt(
+    a.ctx.tourDocument.state().stations.find((s) => s.id === station)!.geo,
+  );
+}
+/** The item's viewpoint in the world. */
 function viewpointInWorld(a: ReturnType<typeof authoring>, id: string) {
-  const { viewpoint, station } = itemOf(a, id);
-  const frame = a.ctx.tourDocument
-    .state()
-    .stations.find((s) => s.id === station)!;
-  return new Matrix4()
-    .compose(
-      worldOf(frame.geo),
-      new Quaternion(...objectPoseNue(frame.geo, ZERO).rotationNue),
+  const { viewpoint } = itemOf(a, id);
+  return stationFrame(a, id).multiply(
+    new Matrix4().compose(
+      new Vector3(...viewpoint!.position),
+      new Quaternion(...viewpoint!.rotation),
       new Vector3(1, 1, 1),
-    )
-    .multiply(
-      new Matrix4().compose(
-        new Vector3(...viewpoint!.position),
-        new Quaternion(...viewpoint!.rotation),
-        new Vector3(1, 1, 1),
-      ),
-    );
+    ),
+  );
 }
 /** The viewpoint as it is seen from the item. */
 function viewpointFromItem(a: ReturnType<typeof authoring>, id: string) {
-  const { geo } = itemOf(a, id);
-  return new Matrix4()
-    .compose(
-      worldOf(geo),
-      new Quaternion(...objectPoseNue(geo, ZERO).rotationNue),
-      new Vector3(1, 1, 1),
-    )
-    .invert()
-    .multiply(viewpointInWorld(a, id));
+  return frameAt(itemOf(a, id).geo).invert().multiply(viewpointInWorld(a, id));
+}
+/** The spot in the world a short text points to. */
+function aimInWorld(a: ReturnType<typeof authoring>, id: string) {
+  const { object } = a.ctx.tourDocument
+    .objects()
+    .find((o) => o.object.id === id)!;
+  if (object.kind !== "shortText") throw new Error("not a short text");
+  return new Vector3(...object.pointsTo!).applyMatrix4(stationFrame(a, id));
 }
 /** Where the short text `caption` of the open tour is stored. */
 function itemsBy(a: ReturnType<typeof authoring>, caption: string) {
@@ -3954,6 +3960,75 @@ describe(
         );
       });
 
+      // Why: an arrow is read by where it points. The spot it points to is
+      // stored in its station's frame like a viewpoint, so the settle has
+      // the same two cases: one set from where the text stood in the visit
+      // goes with the text, and one from before the visit stays where it is.
+      it("keeps an aim point made in the visit where it was, seen from the text, at any correction", async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            alignment,
+            alignment,
+            fc.boolean(),
+            async (tap, end, pinFirst) => {
+              const a = await withHostedTour([]);
+              a.setAlignment(tap);
+              if (pinFirst) await a.placePin("Gate", [4, 0, 3]);
+              await a.placePin("Mill", [1, 0, -2]);
+              const { object } = a.ctx.tourDocument
+                .entries()
+                .find(
+                  (p) => "caption" in p.object && p.object.caption === "Mill",
+                )!;
+              a.ctx.tourDocument.edit(
+                { ...object, pointsTo: [6, 1.5, -9] } as TourObject,
+                "the aim",
+              );
+              const fromText = () =>
+                aimInWorld(a, object.id).applyMatrix4(
+                  frameAt(itemOf(a, object.id).geo).invert(),
+                );
+              const seen = fromText();
+              a.setAlignment(end);
+              a.endVisit();
+              expect(fromText().distanceTo(seen)).toBeLessThan(1e-3);
+            },
+          ),
+          { numRuns: 20 },
+        );
+      });
+
+      it.each(["keeps its station", "joined a station the settle moves"])(
+        "leaves an aim point from before the visit where it is in the world, through a Move and the settle: the text %s",
+        async (how) => {
+          const a = await withHostedTour([
+            {
+              ...hostedPin("arrow", "This way"),
+              pointsTo: [6, 1.5, -9],
+            },
+          ]);
+          a.setAlignment(yawAlignment(0, [60, 400, 0]));
+          await a.placePin("Gate", [0, 0, 0]);
+          a.setReticle([2, 0, 1]);
+          const aim = aimInWorld(a, "arrow");
+          a.dom.objectList.listHandlers!.move("arrow");
+          // The spot is in the pin's station: the Move asks.
+          a.dom.objectList.listHandlers!.answer(how !== "keeps its station");
+          await flush();
+          const moved = worldOf(itemOf(a, "arrow").geo);
+          a.setAlignment(yawAlignment(30, [70, 401, 5]));
+          a.endVisit();
+          await flush();
+          // The settle did correct the text.
+          expect(
+            worldOf(itemOf(a, "arrow").geo).distanceTo(moved),
+          ).toBeGreaterThan(5);
+          // 5 mm: two station frames 60 m apart measure a degree of
+          // longitude differently.
+          expect(aimInWorld(a, "arrow").distanceTo(aim)).toBeLessThan(5e-3);
+        },
+      );
+
       const joinFirst = (a: ReturnType<typeof authoring>, id: string) => {
         const first = a.ctx.tourDocument
           .entries()
@@ -4009,8 +4084,13 @@ describe(
           if (how === "placed in the visit too") {
             a.setReticle([2, 0, 1]);
             a.dom.objectList.listHandlers!.move("photo");
+            // The spot is in the pin's station: the Move asks.
+            a.dom.objectList.listHandlers!.answer(false);
             await flush();
           }
+          expect(
+            a.ctx.tourDocument.entries().some((p) => p.object.id === "photo"),
+          ).toBe(how === "placed in the visit too");
           const stood = viewpointInWorld(a, "photo");
           const home = joinFirst(a, "photo");
           const frame = () =>
