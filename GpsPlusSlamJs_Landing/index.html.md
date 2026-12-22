@@ -70,6 +70,8 @@ id="hero-snippet">` expander: ships COLLAPSED (phones keep their
   there. The page does not advertise "no signup" either: whether an app
   has a sign-up is its developer's decision. The meta description keeps its
   factual "Apache-2.0 framework" mention for search and social cards.
+  No text promises offline use: the page, map tiles and other data come over
+  the network, and only the positioning needs no cloud.
 
 - `<head>` carries the social-card meta (v2 B7): og:title/description/
   type/url/image + twitter summary_large_image. The og:url/og:image URLs
