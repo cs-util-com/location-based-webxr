@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { ArItemPose } from "./ar-gesture.js";
 import { AR_PARTS, arParts, handleSpot, touchTargetAt } from "./ar-parts.js";
 import { phoneView, type PhoneStand } from "./ar-test-view.js";
-import { projectToScreen, type ArView } from "./ar-view.js";
+import { metresPerPxAt, projectToScreen, type ArView } from "./ar-view.js";
 
 /** The page's three distances, with the size of what stands there. */
 const PLACES = [
@@ -113,7 +113,9 @@ it("leaves the middle of the ring to the item", () => {
 
 it("keeps the dots of an item larger than the screen in reach", () => {
   const view = facing(2.5);
-  const { layout } = partsOf(view, pose(2.5, 3));
+  const { layout, ringM } = partsOf(view, pose(2.5, 3));
+  const metresPerPx = metresPerPxAt(view, { x: 0, y: 0, z: -2.5 })!;
+  expect(ringM / metresPerPx).toBeCloseTo(150, 6);
   for (const dot of layout.dots) {
     expect(drawn(view, dot).x).toBeGreaterThan(20);
     expect(drawn(view, dot).x).toBeLessThan(392);
@@ -149,10 +151,10 @@ describe("the height handle", () => {
 
   it("stands beside the item, on the other side where the screen ends", () => {
     const p = pose(6, 1.4);
-    const right = partsOf(facing(6), p).handle;
+    const right = partsOf(facing(6), p).handle!;
     expect(right.side).toBe(1);
     expect(right.dx).toBeGreaterThan(44);
-    const atTheEdge = partsOf(facing(6, { headingDeg: -12 }), p).handle;
+    const atTheEdge = partsOf(facing(6, { headingDeg: -12 }), p).handle!;
     expect(atTheEdge.side).toBe(-1);
     expect(atTheEdge.dx).toBeLessThan(-44);
   });
@@ -166,7 +168,57 @@ describe("the height handle", () => {
       turns: true,
       side: -1,
     })!;
-    expect(parts.handle.side).toBe(-1);
+    expect(parts.handle?.side).toBe(-1);
+  });
+
+  // A handle left at the screen's edge would lift an item nobody sees.
+  it("is there only while the item is on the screen, and then all of it", () => {
+    const seen = { on: 0, off: 0 };
+    for (const [at, sizeM, liftM] of [
+      [2.5, 0.8, 0],
+      [2.5, 3, 0],
+      [6, 1.4, 0],
+      [6, 1.4, 2.5],
+      [10, 1, 0],
+    ] as const) {
+      for (let headingDeg = -40; headingDeg <= 40; headingDeg += 1) {
+        const view = facing(at, { headingDeg });
+        const parts = partsOf(view, pose(at, sizeM, { liftM }));
+        const base = projectToScreen(view, parts.base)!;
+        const perM = 1 / metresPerPxAt(view, { x: 0, y: 0, z: -at })!;
+        const half = (sizeM / 3) * perM;
+        const on = base.x + half > 0 && base.x - half < 412;
+        const spot = handleSpot(view, parts);
+        expect(spot !== null, `${at} m, ${headingDeg} degrees`).toBe(on);
+        seen[on ? "on" : "off"] += 1;
+        if (spot === null) continue;
+        const { x } = projectToScreen(view, spot)!;
+        expect(x).toBeGreaterThanOrEqual(AR_PARTS.handleWidthPx / 2);
+        expect(x).toBeLessThanOrEqual(412 - AR_PARTS.handleWidthPx / 2);
+      }
+    }
+    expect(Math.min(seen.on, seen.off)).toBeGreaterThan(50);
+  });
+
+  it("leaves the screen's edge to the scene when the item is above, below or beside it", () => {
+    for (const over of [
+      { headingDeg: 40 },
+      { headingDeg: -40 },
+      { pitchDeg: 75 },
+      { pitchDeg: -35 },
+    ]) {
+      const view = facing(6, over);
+      const parts = partsOf(view, pose(6, 1.4));
+      expect(handleSpot(view, parts)).toBeNull();
+      for (const x of [10, 24, 206, 388, 402]) {
+        for (let y = 5; y < 915; y += 20) {
+          expect(touchTargetAt(view, parts, { x, y }, () => null)).toEqual({
+            part: null,
+            itemId: null,
+          });
+        }
+      }
+    }
   });
 
   it("goes as far on the screen as the item it lifts", () => {

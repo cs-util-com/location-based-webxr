@@ -106,6 +106,9 @@ export interface GestureStage {
   dispose(): void;
 }
 
+/** The side of the item its height handle stands on. */
+const sideOf = (parts: ArParts | null) => parts?.handle?.side;
+
 export function createGestureStage(input: {
   readonly store: GestureItemsStore;
   readonly params: GestureParams;
@@ -223,7 +226,7 @@ export function createGestureStage(input: {
       ...(held && { held: held.ring }),
       ...(held?.ring.kind === "lift" && { keepHandle: held.place }),
     });
-    if (parts !== null) side = parts.handle.side;
+    side = sideOf(parts) ?? side;
   }
 
   const fingers = listenToFingers({

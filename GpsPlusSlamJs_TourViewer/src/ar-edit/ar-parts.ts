@@ -64,7 +64,8 @@ export interface ArParts {
   readonly ringM: number;
   /** Where the item's base is, in the air or on the ground. */
   readonly base: WorldPoint;
-  readonly handle: HandlePlace;
+  /** Null while the item is off the screen. */
+  readonly handle: HandlePlace | null;
 }
 
 const clamp = (v: number, min: number, max: number): number =>
@@ -108,6 +109,20 @@ function knobRisePx(
   }
   return rise;
 }
+
+/** Whether any of the item's outline, `base` below its middle, is on the
+ *  screen. */
+const onScreen = (
+  view: ArView,
+  base: ScreenPoint | null,
+  halfWidthPx: number,
+  heightPx: number,
+): boolean =>
+  base !== null &&
+  base.x + halfWidthPx > 0 &&
+  base.x - halfWidthPx < view.widthPx &&
+  base.y > 0 &&
+  base.y - heightPx < view.heightPx;
 
 /**
  * The height handle's place: beside the item, on the right unless that is off
@@ -182,21 +197,25 @@ export function arParts(input: {
     metresPerPx,
   );
   const knobM = ringM + GIZMO.knobGapPx * metresPerPx;
-  const handle =
-    input.keepHandle ??
-    handlePlace({
-      view,
-      spot,
-      risePx: knobRisePx(view, centre, spot, knobM),
-      halfWidthPx: shape.halfWidthM / metresPerPx,
-      heightPx: shape.heightM / metresPerPx,
-      side: input.side ?? 1,
-    });
+  const base = { ...centre, y: input.groundY + pose.liftM };
+  const halfWidthPx = shape.halfWidthM / metresPerPx;
+  const heightPx = shape.heightM / metresPerPx;
+  const place = () =>
+    onScreen(view, projectToScreen(view, base), halfWidthPx, heightPx)
+      ? handlePlace({
+          view,
+          spot,
+          risePx: knobRisePx(view, centre, spot, knobM),
+          halfWidthPx,
+          heightPx,
+          side: input.side ?? 1,
+        })
+      : null;
   return {
     layout: shownLayout(view, full, held?.kind ?? null),
     ringM,
-    base: { ...centre, y: input.groundY + pose.liftM },
-    handle,
+    base,
+    handle: input.keepHandle ?? place(),
   };
 }
 
@@ -226,9 +245,13 @@ function shownLayout(
 }
 
 /** Where the height handle is in the world: facing the viewer, as far away
- *  as the item's base. Null when that is behind the viewer. */
-export const handleSpot = (view: ArView, parts: ArParts): WorldPoint | null =>
-  beside(view, parts.base, { x: parts.handle.dx, y: parts.handle.dy });
+ *  as the item's base. Null when that is behind the viewer or the item is off
+ *  the screen. */
+export const handleSpot = (
+  view: ArView,
+  { base, handle }: ArParts,
+): WorldPoint | null =>
+  handle && beside(view, base, { x: handle.dx, y: handle.dy });
 
 /** What a finger at `pointer` comes down on: the height handle, the knob or a
  *  dot, else the scene with the item `itemAt` finds there. */
@@ -239,13 +262,13 @@ export function touchTargetAt(
   itemAt: (at: ScreenPoint) => string | null,
 ): TouchTarget {
   if (parts === null) return { part: null, itemId: itemAt(pointer) };
-  const { layout } = parts;
+  const { layout, handle } = parts;
   const y = layout.centre.y;
   const drawn = (spot: GroundSpot) => projectToScreen(view, { ...spot, y });
   const base = projectToScreen(view, parts.base);
-  if (base !== null) {
-    const dx = Math.abs(pointer.x - base.x - parts.handle.dx);
-    const dy = Math.abs(pointer.y - base.y - parts.handle.dy);
+  if (base !== null && handle !== null) {
+    const dx = Math.abs(pointer.x - base.x - handle.dx);
+    const dy = Math.abs(pointer.y - base.y - handle.dy);
     if (
       dx <= AR_PARTS.gripPx / 2 &&
       dy <= Math.max(AR_PARTS.gripPx, AR_PARTS.handleHeightPx) / 2
