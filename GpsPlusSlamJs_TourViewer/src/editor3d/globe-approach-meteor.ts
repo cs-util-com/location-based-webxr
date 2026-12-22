@@ -61,9 +61,9 @@ const SLOW_START_MS = 2_000;
 
 /**
  * What the slow start and the pace's ramp add to the path's length at a
- * full pace (ms on the flight's clock), rounded up from the most measured,
- * which is from the lowest start (500 km): the flight lands just within its
- * time, never after it.
+ * full pace (ms on the flight's clock), rounded up from the most measured
+ * over the link's ranges, which is from the lowest start (500 km): the
+ * flight lands just within its time, never after it.
  */
 const SPEED_UP_MS = 6_700;
 

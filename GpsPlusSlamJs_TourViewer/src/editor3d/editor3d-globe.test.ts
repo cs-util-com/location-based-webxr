@@ -1726,10 +1726,11 @@ describe("openGlobeEditor's wiring", () => {
     expect(open?.stats().flying).toBe(false);
   });
 
-  // Why: the approach once waited high above for the relief at the tour and
-  // the stations' first uploads, up to a minute on a slow line. It lands on
-  // its set time whatever is missing (here all of it, or each part on its
-  // own), and what comes later streams in around the landed camera.
+  // Why: an approach that waits for the relief at the tour or the stations'
+  // first uploads keeps a creator on a slow line high above for a minute.
+  // It lands on its set time whatever is missing (here all of it, or each
+  // part on its own), and what comes later streams in around the landed
+  // camera.
   it.each(["nothing", "ground", "settled", "stations", "all"] as const)(
     "lands on time with %s still loading",
     async (missing) => {

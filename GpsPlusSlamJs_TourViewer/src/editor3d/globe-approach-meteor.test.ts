@@ -28,7 +28,7 @@ import * as THREE from "three";
 import { GLOBE_INTRO, globeViewFitM } from "gps-plus-slam-globe/view";
 import { WGS84_ELLIPSOID } from "gps-plus-slam-globe/test-utils/view-pose";
 
-import { readGlobeSwitch } from "../editor/globe-switch.js";
+import { GLOBE_SWITCH, readGlobeSwitch } from "../editor/globe-switch.js";
 import {
   APPROACH_MS,
   createMeteorApproach,
@@ -341,12 +341,11 @@ describe("the editor's meteor approach", () => {
   });
 
   describe("lands within its set time", () => {
-    // Why: the flight once waited high above for the tour's tiles before
-    // its final stretch: with tiles that took 30 s it lasted 47 s, and 74 s
-    // when they never came, so a first visitor watched a planet for a
-    // minute. The whole flight, its slow start included, now has one upper
-    // bound, wherever it starts, and nothing that loads can stretch it: the
-    // view lands and what is missing streams in.
+    // Why: a flight that waits for the tour's tiles leaves a first visitor
+    // on a slow line watching a planet for a minute. The whole flight, its
+    // slow start included, has one upper bound, wherever it starts, and
+    // nothing that loads can stretch it: the view lands and what is missing
+    // streams in.
     /** A frame of slack: the landing is seen on the frame after it. */
     const LATEST_MS = APPROACH_MS + DT;
 
@@ -371,6 +370,23 @@ describe("the editor's meteor approach", () => {
         }
       });
     }
+
+    it("at the corners of what the link accepts", () => {
+      // Why: the time the slow start and the ramp add (`SPEED_UP_MS`) is a
+      // measured number; a link's angles, landing height and start height
+      // change the path's shape, and none of them may land the flight late.
+      const ends = (k: { param: string; min: number; max: number }) =>
+        [k.min, k.max].map((v) => `${k.param}=${v}`);
+      for (const enter of ends(GLOBE_SWITCH.meteorDeg))
+        for (const land of ends(GLOBE_SWITCH.meteorLandDeg))
+          for (const agl of ends(GLOBE_SWITCH.landAglM))
+            for (const from of ends(GLOBE_SWITCH.startKm)) {
+              const link = `?${[enter, land, agl, from].join("&")}`;
+              const { landedAt } = fly(approachOf(readGlobeSwitch(link)));
+              expect(landedAt, link).not.toBeNull();
+              expect(landedAt ?? Infinity, link).toBeLessThanOrEqual(LATEST_MS);
+            }
+    });
 
     for (const reliefAtMs of [0, 3_000, 9_000, 12_000, Infinity]) {
       it(`with the tour's ground loaded at ${reliefAtMs} ms`, () => {
@@ -550,7 +566,7 @@ describe("the editor's meteor approach", () => {
 
   it("flies a leg picked just before the landing at the page's own pace", () => {
     // Why: the clock is slow by the landing. A pick there starts a new leg
-    // of up to 15 s; kept on the slow clock it took 9 s longer.
+    // of up to 15 s, which on the slow clock takes 9 s longer.
     const atMs = 13_500;
     const a = approachOf(DEFAULTS);
     const station = { lat: MUNICH.lat + 0.05, lng: MUNICH.lng };

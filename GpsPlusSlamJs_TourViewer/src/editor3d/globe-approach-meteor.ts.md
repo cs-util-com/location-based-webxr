@@ -63,10 +63,8 @@ editor and sets the clock they run on, so the whole flight lands within
   the tour). No settle and no tilt of the editor's own.
 - **It lands on time.** The flight lands within `APPROACH_MS` of its first
   frame from every start height and waits for nothing that loads: relief,
-  street map and stations stream in, also after the landing. (It once
-  waited high above for them: with tiles that took 30 s it lasted 47 s,
-  and 74 s when they never came.) It uses the time: it lands no earlier
-  than a second before.
+  street map and stations stream in, also after the landing. It uses
+  the time: it lands no earlier than a second before.
 - **Paced as in the globe, on its own clock.** The flight keeps its slow
   first pace for 2 s of its clock, then flies the lab's meteor pace
   (`METEOR_PACE`: a 5 s lag in two stages, an S-curve with no jerk at its
@@ -125,7 +123,8 @@ settings (the defaults; 20 to 60; 30 to 45 from 65,000 km): the landing
 within the chosen distance, the angles at the entry and the landing, a
 bounded turn rate, the speed from one frame to the next bounded over the
 whole flight (below 1.08), the first placement on the line, the landing
-within `APPROACH_MS` (six start heights at every place and aspect, the
+within `APPROACH_MS` (six start heights at every place and aspect, the corners of the link's
+ranges, the
 relief's ground coming early, late or never, four frames a second), the
 flying phases, a tour below
 the ellipsoid, the checks' clock, the reduced-motion
