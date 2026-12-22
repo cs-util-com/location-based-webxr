@@ -139,7 +139,9 @@ pass for the ratio.
 
 `archive-limits.test.ts`: the defaults against the corpus numbers (at least
 3x every measured maximum, the largest recording fits even re-deflated), the
-allowance floor/ratio/ceiling and a monotonicity property, override
+allowance floor/ratio/ceiling and a monotonicity property, the default 64 MiB
+floor with an archive just under and just over the size where the ratio takes
+over, override
 validation, and the plain-words messages; `ZIP_APPEND_DIRECTORY_LIMITS`
 at least as wide as the defaults, with a directory at its full entry cap
 (111 bytes a record, the most measured) inside its directory cap.
