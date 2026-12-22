@@ -748,6 +748,29 @@ describe("a link that will need the globe", () => {
     expect(t.globe.setCoarse.mock.calls).toEqual([[true], [false]]);
   });
 
+  // WHY: beside the first load the code shares a slow line; counted from the
+  // opening, its limit took the globe away for good before the city was there.
+  it("gives the globe's code its full time from the end of the first load", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup("zoom", {
+        runSeconds: 600,
+        fromM: 1800,
+        loadHangs: true,
+      });
+      t.frame(0);
+      await vi.advanceTimersByTimeAsync(3 * WORLD_TRIAL.maxFetchMs);
+      expect(t.container.dataset["world"]).toBe("loading");
+      t.trial.start();
+      await vi.advanceTimersByTimeAsync(WORLD_TRIAL.maxFetchMs - 1);
+      expect(t.container.dataset["world"]).toBe("loading");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(t.container.dataset["world"]).toBe("failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks for nothing early with data saver on", async () => {
     const t = await opened("zoom", {
       runSeconds: 20,
