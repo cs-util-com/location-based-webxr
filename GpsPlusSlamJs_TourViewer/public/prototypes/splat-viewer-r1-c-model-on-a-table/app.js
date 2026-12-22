@@ -663,6 +663,7 @@ function manifestFile(change) {
 
 const calmly = async () => {
   const { stage } = app;
+  touched(stage); // the slow turn never rests by itself
   while (stage.moving || stage.parts.some((p) => p.status === 'ready' && p.revealing !== 'done')) await pause(30);
 };
 
