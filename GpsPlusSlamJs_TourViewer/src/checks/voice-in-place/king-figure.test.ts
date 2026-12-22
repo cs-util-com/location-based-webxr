@@ -5,9 +5,14 @@
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import {
+  BackSide,
+  DoubleSide,
   Euler,
+  FrontSide,
   Mesh,
+  type MeshBasicMaterial,
   type Object3D,
+  type PlaneGeometry,
   Quaternion,
   Texture,
   Vector3,
@@ -24,8 +29,8 @@ function phone(yaw: number, pitch = 0, roll = 0): Pose {
   return { position: [2, 1.5, -3], rotation: [q.x, q.y, q.z, q.w] };
 }
 
-const picture = { texture: new Texture(), widthM: 0.5, heightM: 1 };
-const sides = { front: picture, back: picture, side: picture };
+const picture = () => ({ texture: new Texture(), widthM: 0.5, heightM: 1 });
+const sides = { front: picture(), back: picture(), side: picture() };
 const king = createKing({ head: sides, body: sides });
 
 /** Where a part's own `axis` points in the world. */
@@ -84,19 +89,28 @@ describe("the king", () => {
   });
 
   // A flat card seen from its edge is a line: each part also has a card
-  // that shows its profile, whose nose points to the front.
+  // that shows its profile, whose nose points to the front. A face where the
+  // cloak belongs would turn every direction round.
   it.each(["head", "body"])("shows its %s from every side", (name) => {
     king.pose(phone(0));
-    const cards = part(name).children.filter((c) => c instanceof Mesh);
-    const seen = cards.map((card) =>
-      points(card, [0, 0, 1]).toArray().map(Math.round),
+    const cards = part(name).children.filter(
+      (c): c is Mesh<PlaneGeometry, MeshBasicMaterial> => c instanceof Mesh,
     );
-    expect(seen).toContainEqual([0, 0, -1]);
-    expect(seen.some(([x]) => Math.abs(x!) === 1)).toBe(true);
-    const profile = cards.find(
-      (card) => Math.abs(points(card, [0, 0, 1]).x) > 0.5,
-    )!;
-    // The right edge of its picture is at the front, which is -z here.
+    const showing = (texture: Texture) =>
+      cards.find(({ material }) => material.map === texture)!;
+    const front = showing(sides.front.texture);
+    const back = showing(sides.back.texture);
+    const profile = showing(sides.side.texture);
+    expect(cards).toHaveLength(3);
+    // Both cards look ahead, which is -z here: one is seen from there, the
+    // other from behind.
+    for (const card of [front, back]) {
+      expect(apart(points(card, [0, 0, 1]), [0, 0, -1])).toBeLessThan(1e-6);
+    }
+    expect(front.material.side).toBe(FrontSide);
+    expect(back.material.side).toBe(BackSide);
+    expect(profile.material.side).toBe(DoubleSide);
+    // The right edge of the profile's picture is at the front.
     expect(apart(points(profile, [1, 0, 0]), [0, 0, -1])).toBeLessThan(1e-6);
   });
 });
