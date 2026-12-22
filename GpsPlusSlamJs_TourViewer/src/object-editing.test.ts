@@ -199,8 +199,14 @@ describe("wireObjectEditing delete", () => {
  * that hold ends.
  */
 describe("wireObjectEditing report", () => {
-  /** One long text on the page, the list's renders, and the holds armed. */
-  function reportHarness() {
+  const MISSING = '"Mill" is not shown in AR: it could not be drawn.';
+  async function ticks(): Promise<void> {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  }
+
+  /** A long text and a pin on the page, the list's renders, the holds
+   *  armed, and (with `slow`) draft writes that wait for `land`. */
+  function reportHarness(slow = false) {
     const ctx = createTourViewerSession();
     const text: TourObject = {
       id: "door",
@@ -211,7 +217,23 @@ describe("wireObjectEditing report", () => {
       createdAtIso: "2026-10-19T00:00:00.000Z",
       geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
     };
-    ctx.tourDocument.open(tourOf([text]));
+    ctx.tourDocument.open(tourOf([text, pin("gate", "Gate")]));
+    const writes: (() => void)[] = [];
+    if (slow) {
+      const write = () =>
+        new Promise<boolean>((resolve) => {
+          writes.push(() => {
+            resolve(true);
+          });
+        });
+      ctx.tourDocument.follow({
+        saveObject: write,
+        saveDeletion: write,
+        forgetDeletion: write,
+        forgetObject: () => write().then(() => undefined),
+        saveSettings: write,
+      });
+    }
     let handlers: ObjectListHandlers | null = null;
     const models: { note: string; undo: boolean }[] = [];
     const holds: { fn: () => void; cancelled: boolean }[] = [];
@@ -242,9 +264,18 @@ describe("wireObjectEditing report", () => {
       renderAuthorReadout: () => undefined,
     });
     return {
+      ctx,
       editing,
       models,
+      note: () => models.at(-1)!.note,
       handlers: (): ObjectListHandlers => handlers!,
+      /** Land every draft write issued so far, and what follows it. */
+      land: async (): Promise<void> => {
+        for (let round = 0; round < 3; round += 1) {
+          for (const write of writes.splice(0)) write();
+          await ticks();
+        }
+      },
       /** The one hold not cancelled; ends it. */
       fireLive: (): void => {
         const live = holds.filter((h) => !h.cancelled);
@@ -284,6 +315,108 @@ describe("wireObjectEditing report", () => {
     h.fireLive();
     expect(h.models.at(-1)!.note).toBe("Undid placing the pin.");
     expect(h.models.some((m) => m.note.includes("Gate"))).toBe(false);
+  });
+
+  // Why this test matters: saving a pin's text unchanged clears the note and
+  // with it the hold the report waited for. With no other hold to end, the
+  // creator would never hear that an item is missing in AR.
+  it("says a waiting report when an action without words ends the hold", async () => {
+    const h = reportHarness();
+    h.handlers().remove("door");
+    await ticks();
+    h.editing.report(() => MISSING);
+    expect(h.note()).toMatch(/^Deleted the long text/);
+    h.handlers().editText("gate", "Gate");
+    expect(h.models.at(-1)).toEqual({ note: MISSING, undo: false });
+  });
+
+  // Why these tests matter: a report said while an action is still being
+  // written stands only until the action's outcome replaces it, a moment
+  // later, so nobody reads it.
+  describe("while an action is being written", () => {
+    it.each([
+      {
+        what: "a delete",
+        act: (h: ReturnType<typeof reportHarness>) => {
+          h.handlers().remove("door");
+        },
+        during: "Deleting the long text…",
+        outcome: /^Deleted the long text/,
+      },
+      {
+        what: "an edit",
+        act: (h: ReturnType<typeof reportHarness>) => {
+          h.handlers().editText("gate", "Mill gate");
+        },
+        during: "",
+        outcome: /^Saved "Mill gate"/,
+      },
+    ])("waits for the outcome of $what", async ({ act, during, outcome }) => {
+      const h = reportHarness(true);
+      act(h);
+      h.editing.report(() => MISSING);
+      expect(h.note()).toBe(during);
+      await h.land();
+      expect(h.note()).toMatch(outcome);
+      h.fireLive();
+      expect(h.note()).toBe(MISSING);
+    });
+
+    it("waits for the outcome of an Undo", async () => {
+      const h = reportHarness(true);
+      h.handlers().remove("door");
+      await h.land();
+      h.handlers().undo();
+      h.editing.report(() => MISSING);
+      expect(h.note()).toBe("Restoring the long text…");
+      await h.land();
+      expect(h.note()).toBe("Restored the long text.");
+      h.fireLive();
+      expect(h.note()).toBe(MISSING);
+    });
+
+    // The outcome is another change's then, and may have been said and gone.
+    it("is said at the end of a slow write that has no outcome to say", async () => {
+      const h = reportHarness(true);
+      h.handlers().remove("door");
+      h.editing.report(() => MISSING);
+      h.ctx.tourDocument.edit(pin("gate", "Mill gate"), "the text");
+      h.fireLive();
+      expect(h.note()).toBe("Deleting the long text…");
+      await h.land();
+      expect(h.note()).toBe(MISSING);
+    });
+  });
+
+  // Why this test matters: the newest report is the whole list of what is
+  // missing. An older one said after it would name items that came back.
+  it("does not say an older waiting report after a newer one", async () => {
+    const h = reportHarness();
+    h.handlers().remove("door");
+    await ticks();
+    h.editing.report(() => "the older report");
+    h.handlers().editText("gate", "Mill gate");
+    await ticks();
+    h.editing.report(() => MISSING);
+    expect(h.note()).toBe(MISSING);
+    h.fireLive();
+    expect(h.note()).toBe(MISSING);
+    expect(h.models.some((m) => m.note === "the older report")).toBe(false);
+  });
+
+  // Why this test matters: a report is about one visit's scene. Said after
+  // the visit ended or another tour opened, it names items of a scene that
+  // is gone.
+  it("drops a waiting report at a reset", async () => {
+    const h = reportHarness();
+    h.handlers().remove("door");
+    await ticks();
+    h.editing.report(() => MISSING);
+    h.editing.reset();
+    h.handlers().editText("gate", "Mill gate");
+    await ticks();
+    h.fireLive();
+    expect(h.models.some((m) => m.note === MISSING)).toBe(false);
   });
 });
 

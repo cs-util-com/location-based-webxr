@@ -128,8 +128,9 @@ export interface ObjectEditing {
    *  strip's Undo of a settle undid (`creator-undo.ts`). */
   announce(text: string): void;
   /** Show the note `text` gives as the list's note, but never in place
-   *  of an Undo held beside the last action's outcome: then it waits
-   *  until that hold ends (a report the creator did not cause,
+   *  of an Undo held beside the last action's outcome, nor while an action
+   *  is being written, whose outcome would replace it at once: then it
+   *  waits until that hold ends (a report the creator did not cause,
    *  `creator-previews.ts`'s items not shown in AR). Worded when it is
    *  said, so an outcome within the hold (an Undo that took the item away)
    *  is in it; an empty note says nothing. */
@@ -290,9 +291,39 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     );
   }
 
-  /** A report waiting for the hold of an outcome with an Undo to end
-   *  (`report`), worded when it is said; the newest one wins. */
+  /** A report not said yet (`report`), worded when it is said; the newest
+   *  one wins. */
   let pendingReport: (() => string) | null = null;
+  /** The actions whose draft writes run, their outcomes still to come. */
+  const writing = new Set<object>();
+
+  /** Say the report that waits, if any, unless it has to wait on: for a
+   *  held Undo or for an action's outcome. Whether something was said. */
+  function sayReport(): boolean {
+    if (writing.size > 0 || (held && undoable !== null)) return false;
+    const text = pendingReport?.() ?? "";
+    pendingReport = null;
+    if (text === "") return false;
+    say(text);
+    return true;
+  }
+
+  /** Run `outcome` with how an action's draft writes ended. A report made
+   *  meanwhile waits: said at once, that outcome would replace it before
+   *  anybody read it. */
+  async function whenWritten(
+    writes: Promise<boolean>,
+    outcome: (ok: boolean) => void,
+  ): Promise<boolean> {
+    const action = {};
+    writing.add(action);
+    const ok = await writes.catch(() => false);
+    writing.delete(action);
+    outcome(ok);
+    // An outcome said is held, and the report follows that hold.
+    if (!held) sayReport();
+    return ok;
+  }
 
   function stopHold(): void {
     cancelHold?.();
@@ -315,18 +346,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       cancelHold = deps.schedule(() => {
         cancelHold = null;
         held = false;
-        // A report that waited for this hold (`report`) is said now.
-        const waiting = pendingReport?.() ?? "";
-        pendingReport = null;
-        if (waiting !== "") {
-          say(waiting);
-          return;
-        }
+        if (sayReport()) return;
         if (undoable !== null) {
           undoable = null;
           render();
         }
       }, OUTCOME_HOLD_MS);
+    } else if (sayReport()) {
+      return;
     }
     render();
   }
@@ -340,12 +367,15 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
    *  picture; false when there was none to save, or it did not land. */
   const reading = new Map<string, Promise<boolean>>();
 
-  /** Mark `id` busy with `label` while `write` runs, then say the outcome;
-   *  one without words (null) leaves the note as it stands. */
+  /** Mark `id` busy with `label` until `change` is written, then say the
+   *  outcome; one without words (null) leaves the note as it stands. A
+   *  change that waits for the draft question tells `answered` whether it
+   *  landed. */
   async function withBusy(
     id: string,
     label: string,
-    write: () => Promise<boolean>,
+    change: DocumentChange,
+    answered: (landed: boolean) => void,
     outcome: (ok: boolean) => string | null,
   ): Promise<void> {
     busy.set(id, label);
@@ -354,11 +384,17 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     undoable = null;
     stopHold();
     render();
-    const ok = await write().catch(() => false);
-    busy.delete(id);
-    const said = outcome(ok);
-    if (said === null) render();
-    else say(said);
+    if (change.landed !== undefined) {
+      // The answer can take minutes: no report waits for it.
+      sayReport();
+      answered(await change.landed);
+    }
+    await whenWritten(change.backedUp, (ok) => {
+      busy.delete(id);
+      const said = outcome(ok);
+      if (said === null) render();
+      else say(said);
+    });
   }
 
   /** The actions refuse while a Finish rebuilds the zip
@@ -411,13 +447,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     void withBusy(
       id,
       "Saving…",
-      () => {
-        if (changed.landed === undefined) return changed.backedUp;
-        return changed.landed.then((landed) => {
-          dropped = !landed;
-          if (landed) took();
-          return changed.backedUp;
-        });
+      changed,
+      (landed) => {
+        dropped = !landed;
+        if (landed) took();
       },
       (ok) => {
         if (dropped) return `The text of ${nameOf(before)} was not changed.`;
@@ -629,14 +662,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     void withBusy(
       id,
       "Moving…",
-      () => {
-        if (moved.landed === undefined) return moved.backedUp;
-        return moved.landed.then((landed) => {
-          dropped = !landed;
-          if (landed) took();
-          else deps.syncPreviews();
-          return moved.backedUp;
-        });
+      moved,
+      (landed) => {
+        dropped = !landed;
+        if (landed) took();
+        else deps.syncPreviews();
       },
       (ok) => {
         if (dropped) return `${asSubject(name)} was not moved.`;
@@ -690,13 +720,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     deps.syncPreviews();
     deps.renderAuthorReadout();
     say(`Moving ${name} back…`);
-    return undone.backedUp.then((ok) => {
+    return whenWritten(undone.backedUp, (ok) => {
       say(
         ok
           ? `${asSubject(name)} is back where it stood.`
           : `${asSubject(name)} is back where it stood, but ${NOT_BACKED_UP}`,
       );
-      return ok;
     });
   }
 
@@ -752,7 +781,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
           run: () => undoDelete(deleted),
         });
       }
-      void gone.backedUp.then((ok) => {
+      void whenWritten(gone.backedUp, (ok) => {
         sayDeleted(gone, deleted, ok);
       });
     };
@@ -870,13 +899,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     deps.syncPreviews();
     deps.renderAuthorReadout();
     say(`Restoring ${deleted.name}…`);
-    return undone.backedUp.then((ok) => {
+    return whenWritten(undone.backedUp, (ok) => {
       say(
         ok
           ? `Restored ${deleted.name}.`
           : `Restored ${deleted.name}, but ${NOT_BACKED_UP}`,
       );
-      return ok;
     });
   }
 
@@ -924,13 +952,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       say(text);
     },
     report: (text) => {
-      // Never in place of a held Undo: it waits for the hold's end.
-      if (held && undoable !== null) {
-        pendingReport = text;
-        return;
-      }
-      const now = text();
-      if (now !== "") say(now);
+      pendingReport = text;
+      sayReport();
     },
     select: selectObject,
     selected: selectedNow,

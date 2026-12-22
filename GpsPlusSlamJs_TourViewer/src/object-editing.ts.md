@@ -51,9 +51,17 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
     (`creator-undo.ts`).
   - `report(text)` - the same, for a report the creator did not cause
     (`creator-previews.ts`'s items not shown in AR); `text` is a function
-    that words the note. While an outcome with an Undo is held it waits,
-    and is said when that hold ends (the newest report wins; `reset`
-    drops it), so it never takes a held Undo away. It is worded when it
+    that words the note. It waits:
+    - while an outcome with an Undo is held, so it never takes a held Undo
+      away;
+    - while an action's draft writes run (a text, a Move, a delete, the
+      undo of either), whose outcome would replace it before anybody read
+      it. It then follows the hold of that outcome, or is said at once when
+      the action ends without one. The wait of a change for the draft
+      question is not one of these: that answer can take minutes.
+  - A waiting report is said when the hold ends, also when an action
+    without words ends it (a text saved unchanged). The newest report wins,
+    said or waiting, and `reset` drops it. It is worded when it
     is said, not when it arrived: an outcome within the hold (an Undo
     that took the item away) is in it, and an empty note says nothing.
 - `NOT_BACKED_UP`, `SAVED_SUFFIX` - the shared tails of an outcome ("this
@@ -230,8 +238,11 @@ editing.render(); // from the panel's render
   shared list functions the document builds on).
   An undone delete does not select its object again.
   "wireObjectEditing report": a report keeps a held Undo and is said
-  when the hold ends; one that waited through an Undo is worded then, and
-  says nothing once nothing is missing.
+  when the hold ends, an action without words included; one that waited
+  through an Undo is worded then, and says nothing once nothing is missing;
+  it waits for the outcome of a delete, an edit and an Undo being written,
+  and is said after a write without one; an older one is never said after a
+  newer one; a reset drops it.
   "wireObjectEditing pictureKept": one read, waited for; at
   once for a picture already read; false when the read or the record's
   second save fails; true for an item whose record needs no picture.
