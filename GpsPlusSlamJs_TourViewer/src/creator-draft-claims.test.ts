@@ -24,6 +24,7 @@ import type {
 
 import { draftKeyForTour } from "./authoring-draft.js";
 import { wireCreatorDraft } from "./creator-draft.js";
+import { draftObjectWrites } from "./draft-actions.js";
 import {
   META_KEY,
   objectKey,
@@ -40,6 +41,7 @@ import {
   createTourViewerSession,
   createTourViewerStore,
 } from "./tour-viewer-session.js";
+import { DRAFT_PART_UNREAD } from "./tour-document-draft.js";
 import { createVisitLog } from "./visit-log.js";
 
 const TOUR = "local-file:00000000000000000000000000000001";
@@ -174,6 +176,14 @@ function newPage(disk: Pick<MemoryDraftStores, "open">) {
     syncPreviews: () => undefined,
     render: () => undefined,
   });
+  // As the page wires it: every change of the document is written, and what
+  // a Restore puts there is one.
+  ctx.tourDocument.follow({
+    ...draftObjectWrites(draft),
+    saveSettings: (settings) => draft.saveSettings(settings),
+    settingsUnsaved: () => draft.settingsUnsaved(),
+    saveCodes: (record) => draft.saveCodes(record),
+  });
   const close = (): void => {
     draft.reset();
     ctx.tourDocument.close();
@@ -216,11 +226,15 @@ function filesOf(disk: MemoryDraftStores, url: string) {
   return disk.spaces.get(draftKeyForTour(url)) ?? new Map<string, never>();
 }
 
-function metaOf(disk: MemoryDraftStores, url: string) {
-  return JSON.parse(filesOf(disk, url).get(META_KEY) as string) as {
-    tourUrl: string;
-    sizeM: number;
-  };
+/** What the tests read in a draft's meta. */
+interface Meta {
+  tourUrl: string;
+  sizeM: number;
+  rejected?: string[];
+}
+
+function metaOf(disk: MemoryDraftStores, url: string): Meta {
+  return JSON.parse(filesOf(disk, url).get(META_KEY) as string) as Meta;
 }
 
 /** What a creator finds in the tour after taking the offer. */
@@ -678,7 +692,6 @@ describe("an edit made after Delete it, whose write still waits", () => {
       const page = newPage(disk);
       page.open(TOUR);
       await flush();
-      // Only the objects wait, so the reopened page can finish its read.
       disk.holdRemovesOf = OBJECTS;
       page.dom.draftDiscard.click();
       await flush();
@@ -689,7 +702,9 @@ describe("an edit made after Delete it, whose write still waits", () => {
       });
       page.open(TOUR);
       await flush();
-      expect(page.takesEdits()).toBe(true);
+      expect(page.takesEdits(), "the read waits for the older write").toBe(
+        false,
+      );
       const newer = page.draft.writeObject(pin("a", "a newer"));
       const next = page.draft.writeObject(pin("b", "b newer"));
       await flush();
@@ -1573,11 +1588,10 @@ describe("an open whose reads of the meta fail", () => {
 async function otherTab(
   disk: MemoryDraftStores,
   change: { rejects?: string; takesBack?: string },
+  url = TOUR,
 ): Promise<void> {
-  const store = await disk.open(draftKeyForTour(TOUR));
-  const meta = JSON.parse((await store.getText(META_KEY))!) as {
-    rejected?: string[];
-  };
+  const store = await disk.open(draftKeyForTour(url));
+  const meta = JSON.parse((await store.getText(META_KEY))!) as Meta;
   const { rejects, takesBack } = change;
   await store.put(
     META_KEY,
@@ -1597,12 +1611,13 @@ async function otherTabWrites(
   disk: MemoryDraftStores,
   id: string,
   caption: string,
+  url = TOUR,
 ): Promise<void> {
   const own = memoryDraftStores();
-  const store = await own.open(draftKeyForTour(TOUR));
+  const store = await own.open(draftKeyForTour(url));
   await writeDraftObject(store, pin(id, caption));
-  for (const [key, file] of filesOf(own, TOUR)) {
-    disk.spaces.get(draftKeyForTour(TOUR))!.set(key, file);
+  for (const [key, file] of filesOf(own, url)) {
+    disk.spaces.get(draftKeyForTour(url))!.set(key, file);
   }
 }
 
@@ -1847,6 +1862,396 @@ describe("a Finish whose saved file opens before its draft is copied", () => {
     expect(await within(moved, "the move")).toBe(true);
     await flush();
     expect(page.offers(), "the deletion failed").toBe(true);
+    expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
+  });
+});
+
+/** `disk` with the reads of what `reads.of` names failing or waiting. */
+function brokenReads(disk: MemoryDraftStores) {
+  const reads = {
+    of: /./,
+    failing: false,
+    waiting: null as Promise<void> | null,
+  };
+  const read = async <T>(k: string, get: () => Promise<T>): Promise<T> => {
+    if (!reads.of.test(k)) return get();
+    if (reads.failing) {
+      throw new DOMException("the read failed", "NotReadableError");
+    }
+    const got = await get();
+    await reads.waiting;
+    return got;
+  };
+  return {
+    reads,
+    open: async (key: string) => {
+      const store = await disk.open(key);
+      return {
+        ...store,
+        getText: (k: string) => read(k, () => store.getText(k)),
+        getBlob: (k: string) => read(k, () => store.getBlob(k)),
+      };
+    },
+  };
+}
+
+/** A wait, and what ends it. */
+function gateway() {
+  let open = (): void => undefined;
+  const shut = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { shut, open: () => open() };
+}
+
+/** `disk` refusing the next `refuse.times` writes that reject object a. */
+function refusingDeletion(disk: MemoryDraftStores) {
+  const refuse = { times: 0 };
+  return {
+    refuse,
+    open: async (key: string) => {
+      const store = await disk.open(key);
+      return {
+        ...store,
+        put: async (k: string, data: unknown) => {
+          const rejects =
+            k === META_KEY &&
+            (JSON.parse(data as string) as Meta).rejected?.includes("a");
+          if (refuse.times > 0 && rejects === true) {
+            refuse.times -= 1;
+            return false;
+          }
+          return store.put(k, data as string);
+        },
+      };
+    },
+  };
+}
+
+describe("a Delete it tapped during a move that could not be written", () => {
+  // Why this matters: the creator reads that the draft is still there and
+  // will be offered again. Whatever the page writes next, a poster's size or
+  // the save's own meta, must not carry the deletion out after all.
+  it.each([
+    ["once", 1],
+    ["for good", Infinity],
+  ])("stays undone when the disk refused it %s", async (_how, times) => {
+    const disk = await diskWithDraft();
+    const refusing = refusingDeletion(disk);
+    const page = newPage(refusing);
+    page.open(TOUR);
+    await flush();
+    disk.holdPuts = true;
+    const saved = page.saveCode("old");
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    refusing.refuse.times = times;
+    page.dom.draftDiscard.click();
+    await flush();
+    disk.releasePuts();
+    expect(await within(Promise.all([saved, moved]), "the move")).toEqual([
+      true,
+      true,
+    ]);
+    await flush();
+    expect(page.offers(), "the draft is still offered").toBe(true);
+    refusing.refuse.times = 0;
+    expect(await page.draft.saveMeta()).toBe(true);
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
+  });
+});
+
+describe("a poster size stated while the reopened draft is not read", () => {
+  /** How the reopen's read ends, or that it has not yet. */
+  const READS = ["failed", "is still running"] as const;
+
+  async function reopened(
+    disk: MemoryDraftStores,
+    page: Page,
+    broken: ReturnType<typeof brokenReads>,
+    how: (typeof READS)[number],
+  ): Promise<() => Promise<void>> {
+    const gate = gateway();
+    broken.reads.of = how === "failed" ? /^meta$/ : OBJECTS;
+    if (how === "failed") broken.reads.failing = true;
+    else broken.reads.waiting = gate.shut;
+    page.open(TOUR);
+    await flush();
+    broken.reads.failing = false;
+    broken.reads.waiting = null;
+    return async () => {
+      gate.open();
+      await flush();
+    };
+  }
+
+  // Why this matters: the page still knows what it deleted at its last visit.
+  // Another tab has edited one of those since, and stated from the old list
+  // the meta hides that edit, and the next open removes it.
+  it.each(READS)("keeps what another tab edited: the read %s", async (how) => {
+    const disk = await diskWithDraft();
+    const broken = brokenReads(disk);
+    const page = newPage(broken);
+    await openAndDelete(page);
+    page.close();
+    await flush();
+    await otherTab(disk, { takesBack: "a" });
+    await otherTabWrites(disk, "a", "a of the other tab");
+    const letRead = await reopened(disk, page, broken, how);
+    const saved = page.draft.saveMeta();
+    await letRead();
+    expect(await within(saved, "the size")).toBe(true);
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...NOTHING,
+      objects: { ...NOTHING.objects, a: "a of the other tab" },
+    });
+  });
+
+  // Why this matters: the other direction. The old list does not have what
+  // the other tab deleted, and stated from it the meta brings that back.
+  it.each(READS)("keeps what another tab deleted: the read %s", async (how) => {
+    const disk = await diskWithDraft();
+    const broken = brokenReads(disk);
+    const page = newPage(broken);
+    page.open(TOUR);
+    await flush();
+    page.close();
+    await otherTab(disk, { rejects: "b" });
+    const letRead = await reopened(disk, page, broken, how);
+    const saved = page.draft.saveMeta();
+    await letRead();
+    expect(await within(saved, "the size")).toBe(true);
+    await flush();
+    const { b: _gone, ...left } = OLD_WORK.objects;
+    expect(await nextOpen(disk)).toEqual({ ...OLD_WORK, objects: left });
+  });
+});
+
+describe("an edit after an open that could not read the draft", () => {
+  // Why this matters: the settings and the codes are one record each, and a
+  // write replaces the whole of it. Nobody offered the creator the old one,
+  // so one new setting must not cost the title and one new code the others.
+  it("replaces no record that nobody was offered", async () => {
+    const disk = await diskWithDraft();
+    const broken = brokenReads(disk);
+    const page = newPage(broken);
+    broken.reads.failing = true;
+    page.open(TOUR);
+    await flush();
+    const { placementNote } = page.ctx;
+    broken.reads.failing = false;
+    // Not saved, and the creator is told: the old record is still the one.
+    expect(await page.draft.saveSettings({ needsNoGps: true })).toBe(false);
+    expect(await page.saveCode("new")).toBe(true);
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...OLD_WORK,
+      codes: ["new", "old"],
+    });
+    expect(placementNote).toContain(DRAFT_PART_UNREAD);
+  });
+
+  // Why this matters: the same while the disk still fails. What cannot be
+  // read may be there, so it is not written over, and that is not "saved".
+  it("writes over nothing it still cannot read", async () => {
+    const disk = await diskWithDraft();
+    const broken = brokenReads(disk);
+    const page = newPage(broken);
+    broken.reads.failing = true;
+    page.open(TOUR);
+    await flush();
+    expect(await page.saveTitle("New title")).toBe(false);
+    expect(await page.saveCode("new")).toBe(false);
+    await flush();
+    expect(await nextOpen(disk)).toEqual(OLD_WORK);
+  });
+});
+
+describe("an edit that lands after the tour was opened again", () => {
+  // Why this matters: the reopened page reads the older text and offers it.
+  // Its Restore writes what it restores, so a read that did not wait for the
+  // edit puts the old text over the new one, which was reported saved.
+  it("is what the reopened page restores", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    disk.holdPutsOf = OBJECTS;
+    const edit = KINDS["an object"]!.edit(page);
+    page.close();
+    page.open(TOUR);
+    await flush();
+    disk.releasePuts();
+    expect(await within(edit, "the edit")).toBe(true);
+    await flush();
+    expect(page.offers()).toBe(true);
+    page.dom.draftRestore.click();
+    await flush();
+    page.close();
+    await flush();
+    expect((await nextOpen(disk)).objects["a"]).toBe("a new");
+  });
+
+  // Why this matters: the same through a Finish: the edit is made while the
+  // draft is being copied, and the creator opens the file just saved.
+  it("is what the saved file restores after a Finish", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    disk.holdPutsOf = OBJECTS;
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    const edit = KINDS["an object"]!.edit(page);
+    page.open(SAVED);
+    await flush();
+    disk.releasePuts();
+    await within(Promise.all([moved, edit]), "the move");
+    await flush();
+    expect(page.offers()).toBe(true);
+    page.dom.draftRestore.click();
+    await flush();
+    page.close();
+    await flush();
+    expect((await nextOpen(disk, SAVED)).objects["a"]).toBe("a new");
+  });
+});
+
+/** A file that has object a itself, and a draft that says nothing more. */
+const WITH_A = tourOf([pin("hosted", "hosted"), pin("a", "a old")]);
+
+async function diskWithSpentDraft(): Promise<MemoryDraftStores> {
+  const disk = memoryDraftStores();
+  const page = newPage(disk);
+  page.open(TOUR, WITH_A);
+  await flush();
+  await page.draft.writeObject(pin("a", "a old"));
+  await page.draft.saveMeta();
+  page.close();
+  await flush();
+  return disk;
+}
+
+describe("a draft with nothing the file does not have", () => {
+  // Why this matters: the reopened page finds the draft used up and removes
+  // it. The edit that was still on its way is not used up: the file does not
+  // have it, and removed with the rest it is gone without a word.
+  it("keeps the edit that was on its way when it was opened", async () => {
+    const disk = await diskWithSpentDraft();
+    const page = newPage(disk);
+    page.open(TOUR, WITH_A);
+    await flush();
+    await page.draft.writeObject(pin("a", "a old"));
+    disk.holdPutsOf = OBJECTS;
+    const edit = KINDS["an object"]!.edit(page);
+    page.close();
+    page.open(TOUR, WITH_A);
+    await flush();
+    disk.releasePuts();
+    expect(await within(edit, "the edit")).toBe(true);
+    await flush();
+    expect((await nextOpen(disk, TOUR, WITH_A)).objects["a"]).toBe("a new");
+  });
+
+  // Why this matters: the save arrived while the draft was still being read.
+  // Its end cleaned up in the saved tour's folder under the old address, and
+  // the edit the creator made meanwhile was hidden there.
+  it("keeps an edit made during its read when a save moves it", async () => {
+    const disk = await diskWithSpentDraft();
+    const broken = brokenReads(disk);
+    const gate = gateway();
+    broken.reads.of = OBJECTS;
+    broken.reads.waiting = gate.shut;
+    const page = newPage(broken);
+    page.open(TOUR, WITH_A);
+    await flush();
+    page.ctx.tourDocument.edit(pin("a", "a new"), "the text");
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    gate.open();
+    broken.reads.waiting = null;
+    expect(await within(moved, "the move")).toBe(true);
+    await flush();
+    expect(page.takesEdits()).toBe(true);
+    expect(metaOf(disk, SAVED).tourUrl).toBe(SAVED);
+    expect((await nextOpen(disk, SAVED, WITH_A)).objects["a"]).toBe("a new");
+  });
+});
+
+describe("a Finish while a Delete it is being written", () => {
+  // Why this matters: the tour is the same one under the saved file's name.
+  // An edit that waited for the answer must go on once the answer is given;
+  // it and all that followed waited for good, and went with the tour.
+  it("lets the waiting edit go on", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.ctx.tourDocument.edit(pin("hosted", "hosted new"), "the text");
+    disk.holdPutsOf = /^meta$/;
+    page.dom.draftDiscard.click();
+    await flush();
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    disk.releasePuts();
+    expect(await within(moved, "the move")).toBe(true);
+    await flush();
+    expect(page.ctx.store.draftGate.holding()).toBe(false);
+    expect(page.takesEdits()).toBe(true);
+    expect(await nextOpen(disk, SAVED)).toEqual({
+      ...NOTHING,
+      objects: { hosted: "hosted new" },
+    });
+  });
+});
+
+describe("a move into a folder that has a draft of its own", () => {
+  // Why this matters: what the saved tour's folder had deleted is a matter of
+  // that folder. A late write there must not mark the moved work as deleted.
+  it("keeps the moved work that the other draft had deleted", async () => {
+    const disk = await diskWithDraft(TOUR, SAVED);
+    const page = newPage(disk);
+    page.open(SAVED);
+    await flush();
+    disk.holdPutsOf = OBJECTS;
+    const late = [
+      page.draft.writeObject(pin("c", "c first")),
+      page.draft.writeObject(pin("c", "c last")),
+    ];
+    page.close();
+    await flush();
+    await otherTab(disk, { rejects: "b" }, SAVED);
+    page.open(TOUR);
+    await flush();
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    disk.releasePuts();
+    expect(await within(moved, "the move")).toBe(true);
+    await within(Promise.all(late), "the late writes");
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual({
+      ...OLD_WORK,
+      objects: { ...OLD_WORK.objects, c: "c last" },
+    });
+  });
+
+  // Why this matters: the reverse. What was deleted there and not swept yet
+  // must not come back because another draft moved in.
+  it("does not bring back what was deleted there", async () => {
+    const disk = await diskWithDraft(TOUR, SAVED);
+    await otherTabWrites(disk, "c", "c deleted", SAVED);
+    await otherTab(disk, { rejects: "c" }, SAVED);
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    await flush();
     expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
   });
 });

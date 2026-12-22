@@ -211,13 +211,9 @@ describe("the phone's draft says what it could not read", () => {
     expect(ctx.placementNote).toBe(DRAFT_PART_UNREAD);
   });
 
-  // Why: a "Delete it" that lands between the open's settings read and its
-  // draft read makes that read refuse the record it read (it is rejected
-  // now). The read's "a station did not read" went with it, but the flag
-  // that keeps a record with a lost station was kept, so the spent open
-  // treated a deleted record as one that may still read again and left
-  // its removal to the sweep alone. Refused, the record is no record at
-  // all: the spent open removes it as it removes any other.
+  // Why: a "Delete it" in another tab can land while the open reads the
+  // settings record. Rejected, the record is no record at all: nothing of
+  // it is said lost, and its file goes.
   it("forgets a lost station of a record the read refused once it was rejected", async () => {
     const ns = await space(
       JSON.stringify({ needsNoGps: false, createdStations: [unreadable] }),
@@ -246,10 +242,6 @@ describe("the phone's draft says what it could not read", () => {
     };
     const { ctx } = await wired(Object.assign(ns, { open: rejectMidRead }));
     expect(ctx.placementNote, "nothing is said lost").toBeNull();
-    const removals = ns.log.filter((e) => e === `remove ${SETTINGS_KEY}`);
-    expect(removals, "the sweep and the spent open's own removal").toHaveLength(
-      2,
-    );
     expect(ns.files(OLD).has(SETTINGS_KEY)).toBe(false);
   });
 
@@ -861,6 +853,8 @@ describe("an object edited after Delete it claims its id wherever its write runs
       return Promise.resolve();
     };
     page.draft.present(OLD);
+    // The reopen's read waits for the sweep that is still running.
+    ns.releasePuts();
     await flush();
     expect(metaPuts).toBe(2);
     expect(page.dom.draftOffer.hidden, "nothing is offered").toBe(true);
@@ -903,12 +897,12 @@ describe("an object edited after Delete it claims its id wherever its write runs
     expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
   });
 
-  // Why: a reopen whose draft is spent rebuilds its rejections from the
-  // ids its read saw on disk, after awaiting the hosted zip's codes. A
-  // claim that landed during that await had dropped the id from the open
-  // lists; the rebuild rejected it again and the spent draft's sweep
-  // removed the claimed edit, reported landed.
-  it("a claim that lands while a spent reopen reads the hosted codes keeps the edit", async () => {
+  // Why: a reopen compares the draft it read with the hosted zip's codes,
+  // which can take long. An edit made before it, still waiting for the
+  // sweep of "Delete it", must be in what the reopen read: read without
+  // it, the draft counted as spent, and its sweep removed the edit after
+  // it was reported landed.
+  it("an edit still waiting when the tour opens again is offered, however slow the hosted codes read", async () => {
     const ns = namespaces();
     const first = await wired(ns);
     expect(await first.draft.writeObject(pin("a", "draft"))).toBe(true);
@@ -942,7 +936,7 @@ describe("an object edited after Delete it claims its id wherever its write runs
     await flush();
     hostedRead();
     await flush();
-    expect(page.dom.draftOffer.hidden, "the draft was spent").toBe(true);
+    expect(page.dom.draftOffer.hidden, "the edit is offered").toBe(false);
     expect(ns.files(OLD).get(objectKey("a")) as string).toContain("edited");
     const meta = JSON.parse(ns.files(OLD).get(META_KEY) as string) as {
       rejected?: string[];
@@ -1244,11 +1238,13 @@ describe("a draft folder's rejections outlive the open that made them", () => {
     expect(next.dom.draftOffer.hidden, "the code is offered").toBe(false);
   });
 
-  // Why: a folder whose meta went (site data cleared meanwhile) rejects
-  // nothing, so there is nothing to claim. A meta stated for it after the
-  // close would hold the size field of the next tour.
-  it("a claim that runs after the tour closed writes no meta where there is none", async () => {
+  // Why: files without a meta are no draft, so an edit written into a
+  // folder whose meta went (site data cleared meanwhile, a first meta write
+  // that failed) was never offered. The meta it makes must state its own
+  // tour: by the time it runs, the size field may be the next tour's.
+  it("an edit that runs after the tour closed makes the missing meta, with its own tour's size", async () => {
     const { ns, page, wrote } = await closedWithEditWaiting();
+    const { sizeM } = metaOf(ns);
     ns.files(OLD).delete(META_KEY);
     page.dom.sizeInput.value = "33";
     page.draft.present(NEW);
@@ -1257,7 +1253,9 @@ describe("a draft folder's rejections outlive the open that made them", () => {
     expect(await wrote).toBe(true);
     await flush();
     expect(ns.files(OLD).get(objectKey("a")) as string).toContain("edited");
-    expect(ns.files(OLD).has(META_KEY), "no meta is made up").toBe(false);
+    expect(metaOf(ns)).toMatchObject({ tourUrl: OLD, sizeM });
+    const next = await wired(ns);
+    expect(next.dom.draftOffer.hidden, "the edit is offered").toBe(false);
   });
 
   // Why: the first copy ran to its end and the second one carried it on, so
@@ -1305,7 +1303,10 @@ describe("a draft folder's rejections outlive the open that made them", () => {
     page.draft.present(other);
     await flush();
     ns.releasePuts();
-    expect(await moved).toBe(false);
+    // The whole draft is in the saved file's folder: the move landed,
+    // whatever is open by now.
+    expect(await moved).toBe(true);
+    expect(metaOf(ns, NEW).tourUrl).toBe(NEW);
     await flush();
     expect(metaOf(ns, other).tourUrl).toBe(other);
   });

@@ -105,6 +105,24 @@ const PHOTO_PREFIX = "photo:";
 const DELETED_PREFIX = "deleted:";
 const VISIT_PREFIX = "visit:";
 const BASE_PREFIX = "base:";
+const ENTRY_PREFIXES = [
+  OBJECT_PREFIX,
+  PHOTO_PREFIX,
+  DELETED_PREFIX,
+  VISIT_PREFIX,
+  BASE_PREFIX,
+];
+
+/** The entry of a meta's `rejected` list that covers the file `key`: an
+ *  object's or a visit's id, or a whole record's; undefined for a file no
+ *  entry covers (the meta). By the prefix that MATCHED, never by the first
+ *  colon: a prefix without one would turn every delete into a no-op. */
+export function draftEntryOf(key: string): string | undefined {
+  if (key === SETTINGS_KEY) return SETTINGS_REJECTED;
+  if (key === CODES_KEY) return CODES_REJECTED;
+  const prefix = ENTRY_PREFIXES.find((p) => key.startsWith(p));
+  return prefix === undefined ? undefined : key.slice(prefix.length);
+}
 
 /** An object's base (M6 E2p): its known versions (`DraftBase`) as JSON.
  *  Its own file, so a draft from before E2p reads unchanged. */
@@ -160,6 +178,17 @@ export async function removeDraftObject(
   await store.remove(deletedKey(id));
   await store.remove(visitKey(id));
   await store.remove(baseKey(id));
+}
+
+/** Delete the files of one entry of a meta's `rejected` list
+ *  (`draftEntryOf`): a whole record's one, or an id's. */
+export async function removeDraftEntry(
+  store: DraftFileStore,
+  id: string,
+): Promise<void> {
+  if (id === SETTINGS_REJECTED) return store.remove(SETTINGS_KEY);
+  if (id === CODES_REJECTED) return store.remove(CODES_KEY);
+  return removeDraftObject(store, id);
 }
 
 /**
@@ -237,18 +266,22 @@ export async function writeDraftBase(
 }
 
 /** Add one key to an object's base (M6 E2p), read and written in place;
- *  a key already there writes nothing, and a write that fails removes the
- *  base. */
+ *  a key already there writes nothing, and a base that cannot be read or
+ *  written is removed. */
 export async function addDraftBaseKey(
   store: DraftFileStore,
   id: string,
   list: keyof DraftBase,
   key: string,
 ): Promise<boolean> {
-  const before = parseDraftBase(await store.getText(baseKey(id)));
-  const after = withBaseKey(before, list, key);
-  if (after === before) return true;
-  if (await store.put(baseKey(id), JSON.stringify(after))) return true;
+  try {
+    const before = parseDraftBase(await store.getText(baseKey(id)));
+    const after = withBaseKey(before, list, key);
+    if (after === before) return true;
+    if (await store.put(baseKey(id), JSON.stringify(after))) return true;
+  } catch {
+    // Its other keys are unknown: gone with it, below.
+  }
   // An older base left beside a newer record could call this device's own
   // work "replaced"; no base is never superseded.
   await store.remove(baseKey(id));
@@ -305,7 +338,7 @@ export interface DraftCodes {
 }
 
 /** No codes: a draft without the codes file, or one that does not read. */
-const NO_CODES: DraftCodes = { level: null, levels: [] };
+export const NO_CODES: DraftCodes = { level: null, levels: [] };
 
 /** What the meta file holds. */
 export interface DraftMeta {
@@ -366,15 +399,15 @@ export async function metaRejectedIds(
  * The settings record's text, or undefined when there is none or the
  * meta rejects it (`SETTINGS_REJECTED`): a record "Delete it" threw away
  * is inert whether or not its file is still on disk. A meta that does
- * not read rejects nothing (`rejectedIdsOf`'s rule).
+ * not read rejects nothing (`rejectedIdsOf`'s rule). The meta is asked
+ * after the record is read, so a rejection that lands meanwhile counts.
  */
 export async function readSettingsText(
   store: DraftFileStore,
 ): Promise<string | undefined> {
-  if ((await metaRejectedIds(store)).includes(SETTINGS_REJECTED)) {
-    return undefined;
-  }
-  return store.getText(SETTINGS_KEY);
+  const text = await store.getText(SETTINGS_KEY);
+  const rejected = await metaRejectedIds(store);
+  return rejected.includes(SETTINGS_REJECTED) ? undefined : text;
 }
 
 /** Validate one object by the manifest's own rules. Returns null for
@@ -532,14 +565,15 @@ function codesOf(value: unknown): DraftCodes {
  * Read the draft's codes: the codes file only. The code fields an older
  * meta carried are not read (debug-captures plan M3b, D5: no old drafts
  * to carry over). None when the file is missing or does not read, or
- * the meta rejects it (`CODES_REJECTED`).
+ * the meta rejects it (`CODES_REJECTED`; asked last, as in
+ * `readSettingsText`).
  */
 export async function readDraftCodes(
   store: DraftFileStore,
 ): Promise<DraftCodes> {
-  if ((await metaRejectedIds(store)).includes(CODES_REJECTED)) return NO_CODES;
   const text = await store.getText(CODES_KEY);
   if (text === undefined) return NO_CODES;
+  if ((await metaRejectedIds(store)).includes(CODES_REJECTED)) return NO_CODES;
   try {
     return codesOf(JSON.parse(text));
   } catch {
@@ -626,6 +660,12 @@ export interface StoredDraft {
    * did not read, which the caller tells the creator.
    */
   photosUnread: number;
+  /**
+   * How many files the store failed to read (none for one that is missing
+   * or does not parse): each costs itself, but it may hold work, so the
+   * draft is not known to be spent.
+   */
+  unread: number;
 }
 
 /**
@@ -663,7 +703,12 @@ export async function readDraft(
   // throw away every placement the creator made, which is the opposite of
   // the rule two screens up: a record that does not read costs itself and
   // nothing else. `readDraftCodes` reads each field so.
-  const codes = await readDraftCodes(store);
+  let unread = 0;
+  const failed = (): undefined => {
+    unread += 1;
+    return undefined;
+  };
+  const codes = (await readDraftCodes(store).catch(failed)) ?? NO_CODES;
 
   const keys = await store.keys();
   // The committed rejections. Read from the raw parsed value, not through
@@ -673,31 +718,9 @@ export async function readDraft(
   const objects: TourObject[] = [];
   const photos = new Map<string, Blob>();
   let photosUnread = 0;
-  // One snapshot, both prefixes: a photo file whose record never landed has
+  // One snapshot, every prefix: a photo file whose record never landed has
   // no `object:` key at all, so listing only those would miss it.
-  // Sliced by the prefix that MATCHED, not by the first colon. The colon
-  // version was coupled to "every prefix contains exactly one colon"
-  // rather than to the constants: rename `PHOTO_PREFIX` to `photo-` and
-  // `indexOf` returns -1, `slice(0)` hands back the whole key, and the
-  // deletes become two no-ops - a silent leak no current test could catch,
-  // because every one of them builds its keys with `objectKey`/`photoKey`
-  // on both sides.
-  const storedIds = [
-    ...new Set(
-      keys.flatMap((key) => {
-        for (const prefix of [
-          OBJECT_PREFIX,
-          PHOTO_PREFIX,
-          DELETED_PREFIX,
-          VISIT_PREFIX,
-          BASE_PREFIX,
-        ]) {
-          if (key.startsWith(prefix)) return [key.slice(prefix.length)];
-        }
-        return [];
-      }),
-    ),
-  ];
+  const entries = new Set(keys.flatMap((key) => draftEntryOf(key) ?? []));
   // The deletions (tombstones), unless rejected: a discarded draft's
   // deletions go with it.
   const deleted = keys.flatMap((key) =>
@@ -716,7 +739,7 @@ export async function readDraft(
     // the photo read below, so a rejected photo's bytes never reach the
     // finish either.
     if (rejected.has(key.slice(OBJECT_PREFIX.length))) continue;
-    const text = await store.getText(key);
+    const text = await store.getText(key).catch(failed);
     if (text === undefined) continue;
     const object = parseDraftObject(text);
     // A corrupt record costs itself and nothing else - the reason each one
@@ -730,8 +753,8 @@ export async function readDraft(
     // (`handle.getFile()`), whose reads fail once the entry is written
     // again or removed - and a restore writes this very entry again. A
     // snapshot that does not read is a missing photo.
-    const stored = await store.getBlob(photoKey(object.id));
-    const bytes = await stored?.arrayBuffer().catch(() => undefined);
+    const stored = await store.getBlob(photoKey(object.id)).catch(failed);
+    const bytes = await stored?.arrayBuffer().catch(failed);
     const blob =
       stored === undefined || bytes === undefined
         ? undefined
@@ -760,13 +783,13 @@ export async function readDraft(
     if (!key.startsWith(BASE_PREFIX)) continue;
     const id = key.slice(BASE_PREFIX.length);
     if (rejected.has(id)) continue;
-    const base = parseDraftBase(await store.getText(key));
+    // One that cannot be read is no base: never superseded.
+    const base = parseDraftBase(
+      await store.getText(key).catch(() => undefined),
+    );
     if (base !== undefined) bases.set(id, base);
   }
-  const visits = await readVisits(store, keys, rejected);
-  const onDisk = new Set(storedIds);
-  if (keys.includes(SETTINGS_KEY)) onDisk.add(SETTINGS_REJECTED);
-  if (keys.includes(CODES_KEY)) onDisk.add(CODES_REJECTED);
+  const visits = await readVisits(store, keys, rejected, failed);
   return {
     draft: {
       tourUrl: meta.tourUrl,
@@ -778,11 +801,14 @@ export async function readDraft(
       ...(bases.size === 0 ? {} : { bases }),
     },
     photos,
-    rejectedIds: [...rejected].filter((id) => onDisk.has(id)),
+    rejectedIds: [...rejected].filter((id) => entries.has(id)),
     rejectedOnDisk: [...rejected],
     visits,
-    storedIds,
+    storedIds: [...entries].filter(
+      (id) => id !== SETTINGS_REJECTED && id !== CODES_REJECTED,
+    ),
     photosUnread,
+    unread,
   };
 }
 
@@ -792,12 +818,13 @@ async function readVisits(
   store: DraftFileStore,
   keys: readonly string[],
   rejected: ReadonlySet<string>,
+  failed: () => undefined,
 ): Promise<VisitLogEntry[]> {
   const visits: VisitLogEntry[] = [];
   for (const key of keys) {
     if (!key.startsWith(VISIT_PREFIX)) continue;
     if (rejected.has(key.slice(VISIT_PREFIX.length))) continue;
-    const text = await store.getText(key);
+    const text = await store.getText(key).catch(failed);
     const entry = text === undefined ? null : parseVisitLogEntry(text);
     if (entry !== null) visits.push(entry);
   }
