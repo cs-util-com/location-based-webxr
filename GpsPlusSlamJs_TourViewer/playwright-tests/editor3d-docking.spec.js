@@ -1034,7 +1034,7 @@ test("panels that cannot be loaded are said in their place, and the notice's rel
     .getByRole("button", { name: "Restore" })
     .click();
   await dockSettled(page, 1440);
-  await expect(page.locator("#view3d").getByRole("alert")).toHaveCount(0);
+  await expect(page.locator(".dock-failed")).toHaveCount(0);
   await expect.poll(stations).toBe(before + 1);
   await expect(page.locator("#tour-name-text")).toHaveText(
     "Named without panels",
@@ -1109,7 +1109,7 @@ for (const { width, height, kept } of [
     for (const id of ["#shell-tree", "#shell-inspector", "#shell-shelf"]) {
       await expect(page.locator(id), `${id} ${at}`).toBeHidden();
     }
-    await expect(page.locator("#view3d").getByRole("alert")).toHaveCount(0);
+    await expect(page.locator(".dock-failed")).toHaveCount(0);
     await capture(page, test.info().outputPath("panels-loading.png"));
     const canvas = page.locator("#view3d canvas.view3d-canvas");
     const controls = page.locator("#map-controls");
