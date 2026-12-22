@@ -11,7 +11,11 @@
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { describe, expect, it } from "vitest";
 
-import { DRAFT_EDIT_NOT_APPLIED } from "../draft-edit-gate.js";
+import {
+  DRAFT_BEING_READ,
+  DRAFT_DECIDE_BEFORE_EDIT,
+  DRAFT_DELETING,
+} from "../draft-edit-gate.js";
 import {
   NOT_IN_TOUR,
   STATION_REFUSALS,
@@ -22,7 +26,9 @@ import {
   inspectorTour,
   STORY_STATION,
 } from "../test-support/inspector-tour.js";
+import { stationIdOf } from "../test-support/tour-of.js";
 import type { TourDocumentDraft } from "../tour-document-draft.js";
+import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import {
   createTourViewerSession,
   createTourViewerStore,
@@ -108,6 +114,8 @@ const WRITES: Readonly<
 const NAMES = Object.keys(WRITES) as (keyof ArEditCommands)[];
 
 describe("a written edit", () => {
+  // Why: one undo must take back the whole edit, a replay applies each
+  // logged edit once, and "Saved" is what tells the creator to walk on.
   for (const name of NAMES) {
     it(`${name}: is one step, said as saving and then as saved, and logged once`, async () => {
       const h = harness();
@@ -152,6 +160,8 @@ describe("a written edit", () => {
   });
 
   it("a text of a story's block is its station's edit, and logged as one", () => {
+    // Why: a story's block is no item of its own, so a replay could not find
+    // it by an item's action.
     const h = harness();
     expect(h.commands.block("story-shortText", "caption", "Good day")).toBe(
       "written",
@@ -175,6 +185,8 @@ describe("a written edit", () => {
 });
 
 describe("an edit the draft did not take", () => {
+  // Why: the phone holds the only copy until the zip is saved. An edit said
+  // as saved though no backup took it is gone at the next reload.
   for (const name of NAMES) {
     it(`${name}: is said as changed but not backed up`, async () => {
       const h = harness({ lands: () => Promise.resolve(false) });
@@ -202,6 +214,8 @@ describe("an edit the draft did not take", () => {
   });
 
   it("a picture's answer that fails counts as not backed up", async () => {
+    // Why: an answer lost to an error would leave the edit at "Saving" for
+    // ever, or claim a backup nobody saw.
     const h = harness({ pictureKept: () => Promise.reject(new Error("no")) });
     h.commands.block("free-picture", "caption", "At noon");
     await settled();
@@ -211,6 +225,8 @@ describe("an edit the draft did not take", () => {
 
 describe("an edit that writes nothing", () => {
   it("says so, and counts as written so the field takes the tour's text", () => {
+    // Why: a value typed back is no mistake, so it needs no refusal, but it
+    // must not become an undo step or a logged edit either.
     const h = harness();
     const before = h.tour.state();
     for (const out of [
@@ -232,6 +248,8 @@ describe("an edit that writes nothing", () => {
   });
 
   it("is refused in the rule's words", () => {
+    // Why: a refused text leaves the field as it was; without the reason the
+    // creator cannot tell a slip from a broken field.
     const h = harness();
     const before = h.tour.state();
     expect(h.commands.block("free-longText", "title", "")).toBe("refused");
@@ -327,37 +345,81 @@ describe("an edit that would change where something stands", () => {
   });
 });
 
-describe("an edit that waits for the draft question", () => {
-  for (const name of ["block", "station"] as const) {
-    it(`${name}: is logged and said as saved only once it landed`, async () => {
-      const h = harness();
-      h.store.draftGate.hold(() => undefined);
-      expect(WRITES[name](h.commands)).toBe("written");
-      await settled();
-      expect(h.reports.map((r) => r.kind)).toEqual(["saving"]);
-      expect(h.logged).toEqual([]);
-      expect(h.changes()).toBe(0);
-      h.store.draftGate.release();
-      await settled();
-      expect(h.reports.map((r) => r.kind)).toEqual(["saving", "saved"]);
-      expect(h.logged).toHaveLength(1);
-      expect(h.changes()).toBe(1);
-    });
-
-    it(`${name}: is said as not applied when it is dropped`, async () => {
-      const h = harness();
-      h.store.draftGate.hold(() => undefined);
-      WRITES[name](h.commands);
-      h.store.draftGate.drop();
-      await settled();
-      expect(h.reports.map((r) => [r.kind, r.text]).at(-1)).toEqual([
-        "dropped",
-        DRAFT_EDIT_NOT_APPLIED,
-      ]);
-      expect(h.logged).toEqual([]);
-      expect(h.changes()).toBe(0);
-    });
+describe("an edit while the draft question is open", () => {
+  // Why: an edit carries the whole item as its rule read it. One that waited
+  // for the answer would write over what an earlier waiting change of the
+  // same item made, so none waits: each is refused, with what to do first.
+  const OPEN = {
+    "the draft is still being read": {
+      ask: () => undefined,
+      text: `${DRAFT_BEING_READ} Try again in a moment.`,
+    },
+    "the draft is offered": {
+      ask: (h: ReturnType<typeof harness>) => {
+        offer(h);
+      },
+      text: DRAFT_DECIDE_BEFORE_EDIT,
+    },
+    "the draft is put off": {
+      ask: (h: ReturnType<typeof harness>) => {
+        h.store.dispatch(tourDraftActions.declined(offer(h)));
+      },
+      text: DRAFT_DECIDE_BEFORE_EDIT,
+    },
+    "the draft is being deleted": {
+      ask: (h: ReturnType<typeof harness>) => {
+        h.store.dispatch(tourDraftActions.deleteStarted(offer(h)));
+      },
+      text: `${DRAFT_DELETING} Try again in a moment.`,
+    },
+  };
+  function offer(h: ReturnType<typeof harness>): { generation: number } {
+    const { generation } = selectTourDraft(h.store.getState());
+    h.store.dispatch(tourDraftActions.found({ generation, text: "Saved" }));
+    return { generation };
   }
+
+  for (const [when, { ask, text }] of Object.entries(OPEN)) {
+    for (const name of NAMES) {
+      it(`${name}: is refused in words while ${when}, and taken after the answer`, async () => {
+        const h = harness();
+        h.store.dispatch(tourDraftActions.readStarted());
+        h.store.draftGate.hold(() => undefined);
+        ask(h);
+        const before = h.tour.state();
+        expect(WRITES[name](h.commands)).toBe(
+          name === "scene" ? false : "refused",
+        );
+        await settled();
+        expect(h.reports.map((r) => [r.kind, r.text])).toEqual([
+          ["refused", text],
+        ]);
+        // It does not wait either: the answer finds nothing to apply.
+        expect(h.store.draftGate.release()).toBe(0);
+        expect(h.tour.state()).toBe(before);
+        expect(h.logged).toEqual([]);
+        expect(h.changes()).toBe(0);
+        expect(WRITES[name](h.commands)).toBe(
+          name === "scene" ? true : "written",
+        );
+      });
+    }
+  }
+
+  it("is refused before its rule: a value typed back is not 'Nothing changed'", () => {
+    // Why: a change of the same item may be waiting, so what the tour holds
+    // now is not what the creator last wrote.
+    const h = harness();
+    h.store.draftGate.hold(() => undefined);
+    h.commands.text("free-shortText", "The gate");
+    h.commands.text("gone", "x");
+    expect(h.reports.map((r) => [r.kind, r.text])).toEqual(
+      Array.from({ length: 2 }, () => [
+        "refused",
+        `${DRAFT_BEING_READ} Try again in a moment.`,
+      ]),
+    );
+  });
 });
 
 describe("two edits at once", () => {
@@ -384,4 +446,123 @@ describe("two edits at once", () => {
       [1, "not-backed-up"],
     ]);
   });
+});
+
+describe("an edit that is gone when its backup ends", () => {
+  // Why: a backup takes seconds on a slow phone. "Saved the title" said
+  // after the creator took the title back, or deleted the item, tells of
+  // work the tour no longer has, over the words of what they did last.
+  const TITLE = (c: ArEditCommands) =>
+    c.block("free-longText", "title", "The tower");
+  const STATION = WRITES.station;
+  type Harness = ReturnType<typeof slow>["h"];
+
+  function slow() {
+    const ends: ((ok: boolean) => void)[] = [];
+    const h = harness({
+      lands: () =>
+        new Promise((resolve) => {
+          ends.push(resolve);
+        }),
+    });
+    return {
+      h,
+      land: async (ok: boolean) => {
+        for (const end of ends.splice(0)) end(ok);
+        await settled();
+        for (const end of ends.splice(0)) end(ok);
+        await settled();
+      },
+    };
+  }
+  const undo = (h: Harness) => {
+    expect(h.tour.undo().kind).toBe("undone");
+  };
+  const remove = (h: Harness) => {
+    expect(h.tour.remove("free-longText", "the delete")).not.toBeNull();
+  };
+
+  const GONE: Readonly<
+    Record<string, { edit: typeof TITLE; then: (h: Harness) => void }>
+  > = {
+    "an item's edit, undone": { edit: TITLE, then: undo },
+    "a station's edit, undone": {
+      edit: (c) => STATION(c) as ReturnType<typeof TITLE>,
+      then: undo,
+    },
+    "an edit undone, and another made in its place": {
+      edit: TITLE,
+      then: (h) => {
+        undo(h);
+        h.tour.edit(
+          { ...h.object("free-shortText"), caption: "x" } as TourObject,
+          "another",
+        );
+      },
+    },
+    "an edit undone with a later one": {
+      edit: TITLE,
+      then: (h) => {
+        h.tour.remove("free-shortText", "another");
+        undo(h);
+        undo(h);
+      },
+    },
+    "an edit whose item was deleted": { edit: TITLE, then: remove },
+    "a station's edit whose station went with its only item": {
+      edit: (c) =>
+        c.station(stationIdOf("free-model"), {
+          foundRadiusM: 40,
+        }),
+      then: (h) => {
+        h.tour.remove("free-model", "the delete");
+      },
+    },
+    "an edit of a tour that was closed": {
+      edit: TITLE,
+      then: (h) => {
+        h.tour.close();
+      },
+    },
+    "an edit of a tour opened again": {
+      edit: TITLE,
+      then: (h) => {
+        h.tour.open(inspectorTour());
+      },
+    },
+  };
+  for (const [what, { edit, then }] of Object.entries(GONE)) {
+    for (const ok of [true, false]) {
+      it(`${what}: nothing is said when its backup ${ok ? "landed" : "failed"}`, async () => {
+        const { h, land } = slow();
+        edit(h.commands);
+        then(h);
+        await land(ok);
+        expect(h.reports.map((r) => r.kind)).toEqual(["saving"]);
+      });
+    }
+  }
+
+  const STANDS: Readonly<Record<string, (h: Harness) => void>> = {
+    "a later change was undone": (h) => {
+      h.tour.remove("free-shortText", "another");
+      undo(h);
+    },
+    "its item was deleted and came back": (h) => {
+      remove(h);
+      undo(h);
+    },
+    "another item was deleted": (h) => {
+      h.tour.remove("free-shortText", "another");
+    },
+  };
+  for (const [when, then] of Object.entries(STANDS)) {
+    it(`is still said when ${when}`, async () => {
+      const { h, land } = slow();
+      TITLE(h.commands);
+      then(h);
+      await land(true);
+      expect(h.reports.map((r) => r.kind)).toEqual(["saving", "saved"]);
+    });
+  }
 });

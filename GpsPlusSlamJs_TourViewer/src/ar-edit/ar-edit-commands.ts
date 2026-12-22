@@ -13,7 +13,7 @@
  * @see ar-edit-commands.ts.md
  */
 import type { DocumentChange } from "../creator-document.js";
-import { DRAFT_EDIT_NOT_APPLIED } from "../draft-edit-gate.js";
+import { refusedByDraft } from "../draft-edit-gate.js";
 import type {
   ShellEditCommands,
   TypedEditOutcome,
@@ -49,19 +49,21 @@ export interface ArEditReport {
    *  one is still being saved has its own outcome. */
   readonly write: number;
   /**
-   * - `saving`: in the tour (or waiting for the draft question), its backup
-   *   still being written; exactly one of the next three follows;
+   * - `saving`: in the tour, its backup still being written; one of the
+   *   next two follows, or none once the edit was undone, its item deleted
+   *   or the tour closed meanwhile: then the last word is that change's;
    * - `saved`, `not-backed-up`: in the tour, with or without a backup;
-   * - `dropped`: it waited for the draft question and was not applied;
    * - `unchanged`, `refused`: nothing was written.
    */
-  readonly kind:
-    "saving" | "saved" | "not-backed-up" | "dropped" | "unchanged" | "refused";
+  readonly kind: "saving" | "saved" | "not-backed-up" | "unchanged" | "refused";
   readonly text: string;
 }
 
 export interface ArEditCommandsDeps {
-  readonly ctx: Pick<TourViewerSession, "tourDocument" | "arSessionGeneration">;
+  readonly ctx: Pick<
+    TourViewerSession,
+    "store" | "tourDocument" | "arSessionGeneration"
+  >;
   /** The recording's store: each edit that landed is dispatched to it. */
   readonly log: (
     action: ReturnType<typeof objectEdited> | ReturnType<typeof stationEdited>,
@@ -93,8 +95,8 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
   const tour = ctx.tourDocument;
   let writes = 0;
 
-  /** One edit: refused while a Finish runs, else what `rule` makes of it,
-   *  written and said. */
+  /** One edit: refused while a Finish runs or the draft question is open,
+   *  else what `rule` makes of it, written and said. */
   function run(rule: () => InspectorWrite): TypedEditOutcome {
     writes += 1;
     const write = writes;
@@ -106,8 +108,8 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       report({ write, kind: "unchanged", text: NOTHING_CHANGED });
       return "written";
     };
-    const finishing = refusedByFinish(tour.state());
-    if (finishing !== null) return refuse(finishing);
+    const notNow = refusedByFinish(tour.state()) ?? refusedByDraft(ctx.store);
+    if (notNow !== null) return refuse(notNow);
     const made = rule();
     if (made.kind === "refused") return refuse(made.reason);
     if (made.kind === "unchanged") return unchanged();
@@ -119,6 +121,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       follow(write, what, taken, {
         log: (at) => objectEdited({ before, after, ...at }),
         readable: () => deps.pictureKept(after.id),
+        there: () => tour.objects().some((o) => o.object.id === after.id),
       });
       return "written";
     }
@@ -130,11 +133,12 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     follow(write, what, taken, {
       log: (at) => stationEdited({ stationId, edit, ...at }),
       readable: () => Promise.resolve(true),
+      there: () => tour.state().stations.some((s) => s.id === stationId),
     });
     return "written";
   }
 
-  /** Log the edit once it is in the tour, and say how it ends. */
+  /** Log an edit the tour took, and say how it ends. */
   function follow(
     write: number,
     what: string,
@@ -146,42 +150,33 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
         readonly surface: "ar";
       }) => Parameters<ArEditCommandsDeps["log"]>[0];
       readonly readable: () => Promise<boolean>;
+      /** Whether the tour still has what was edited. */
+      readonly there: () => boolean;
     },
   ): void {
-    const at = {
-      arVisitIndex: ctx.arSessionGeneration,
-      atMs: Date.now(),
-      surface: "ar",
-    } as const;
-    const inTour = (): void => {
-      deps.log(item.log(at));
-      deps.changed();
-    };
     report({ write, kind: "saving", text: `Saving ${what}…` });
-    const { landed } = taken;
-    if (landed === undefined) inTour();
-    void (async () => {
-      if (landed !== undefined) {
-        if (!(await landed)) {
-          report({ write, kind: "dropped", text: DRAFT_EDIT_NOT_APPLIED });
-          return;
-        }
-        inTour();
-      }
-      const kept = await Promise.all([
-        taken.backedUp,
-        item.readable().catch(() => false),
-      ]);
-      report(
-        kept.every(Boolean)
-          ? { write, kind: "saved", text: `Saved ${what} - ${SAVED_SUFFIX}` }
-          : {
-              write,
-              kind: "not-backed-up",
-              text: `Changed ${what}, but ${NOT_BACKED_UP}`,
-            },
-      );
-    })();
+    deps.log(
+      item.log({
+        arVisitIndex: ctx.arSessionGeneration,
+        atMs: Date.now(),
+        surface: "ar",
+      }),
+    );
+    deps.changed();
+    void Promise.all([taken.backedUp, item.readable().catch(() => false)]).then(
+      (kept) => {
+        if (!tour.stands(taken) || !item.there()) return;
+        report(
+          kept.every(Boolean)
+            ? { write, kind: "saved", text: `Saved ${what} - ${SAVED_SUFFIX}` }
+            : {
+                write,
+                kind: "not-backed-up",
+                text: `Changed ${what}, but ${NOT_BACKED_UP}`,
+              },
+        );
+      },
+    );
   }
 
   const refusal = (reason: string): InspectorWrite => ({

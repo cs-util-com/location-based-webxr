@@ -1214,3 +1214,58 @@ describe("an edit of a station", () => {
     }
   });
 });
+
+describe("whether an edit still stands", () => {
+  // Why: an edit's outcome is said when its backup ends, seconds later; by
+  // then an undo may have taken it back, and only this handle knows which
+  // step an undo took.
+  const titled = (doc: ReturnType<typeof createCreatorDocument>, t: string) => {
+    const change = doc.editStation(
+      doc.manifest()!.stations[0]!.id,
+      { title: t },
+      "a name",
+    );
+    expect(change).not.toBeNull();
+    return change!;
+  };
+  function open() {
+    const store = createTourViewerStore();
+    const doc = createCreatorDocument(store);
+    doc.open(tourOf([pin("a")]));
+    return { store, doc };
+  }
+
+  it("until its own step is undone, whatever comes after or is undone before", () => {
+    const { doc } = open();
+    const first = titled(doc, "One");
+    const second = titled(doc, "Two");
+    const item = doc.edit(withCaption(doc.objects()[0]!.object, "x"), "w")!;
+    expect([first, second, item].map((c) => doc.stands(c))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(doc.isLastStep(item)).toBe(true);
+    doc.undo();
+    doc.undo();
+    expect([first, second, item].map((c) => doc.stands(c))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // A new step at the same place of the history is not the undone one.
+    const third = titled(doc, "Three");
+    expect(doc.stands(second)).toBe(false);
+    doc.undo();
+    expect([first, third].map((c) => doc.stands(c))).toEqual([true, false]);
+  });
+
+  it("not in the next tour, nor while it waits for the draft question", () => {
+    const { store, doc } = open();
+    const change = titled(doc, "One");
+    doc.open(tourOf([pin("a")]));
+    expect(doc.stands(change)).toBe(false);
+    store.draftGate.hold(() => undefined);
+    expect(doc.stands(titled(doc, "Two"))).toBe(false);
+  });
+});
