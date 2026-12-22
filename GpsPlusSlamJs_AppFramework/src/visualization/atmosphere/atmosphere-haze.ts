@@ -187,20 +187,23 @@ function meanExtinction(fromKm: number, toKm: number, mie: number): Rgb {
 
 /**
  * The mean extinction along a straight way from `fromKm` (the camera) to
- * `toKm` (the point seen), over the extinction at `fromKm`, per channel: the
- * factor that turns the camera's own air into the mean air along the view.
- * Exactly 1 for a level way. The height is taken as running evenly along
- * the way, which holds for a straight ray over a few hundred km. The GLSL
- * twin is `atmHazeAlongRatio`.
+ * `toKm` (the point seen), over the extinction at `baseKm`, per channel: the
+ * factor that turns the base extinction, built at `baseKm`, into the mean air
+ * along the view. `baseKm` is the sky's observer, rounded in steps, and
+ * `fromKm` the true height; the base must cancel, or the haze jumps with each
+ * step. Exactly 1 for a level way at the base height. The height is taken as
+ * running evenly along the way, which holds for a straight ray over a few
+ * hundred km. The GLSL twin is `atmHazeAlongRatio`.
  */
 export function hazeAlongViewRatio(
   fromKm: number,
   toKm: number,
-  mieExtinctionPerKm: number
+  mieExtinctionPerKm: number,
+  baseKm: number = fromKm
 ): Rgb {
   const mean = meanExtinction(fromKm, toKm, mieExtinctionPerKm);
-  const here = meanExtinction(fromKm, fromKm, mieExtinctionPerKm);
-  return [mean[0] / here[0], mean[1] / here[1], mean[2] / here[2]];
+  const base = meanExtinction(baseKm, baseKm, mieExtinctionPerKm);
+  return [mean[0] / base[0], mean[1] / base[1], mean[2] / base[2]];
 }
 
 /**
@@ -346,8 +349,9 @@ vec3 atmHazeExtinctionAt(float a) {
     + vec3(atmMieExtinction * exp(-a / ATM_MIE_SCALE_HEIGHT))
     + ATM_OZONE_ABSORPTION * max(0.0, 1.0 - abs(a - ATM_OZONE_CENTRE) / ATM_OZONE_HALF_WIDTH);
 }
+// Over the medium atmHazeExtinction was built at: the sky's rounded observer.
 vec3 atmHazeAlongRatio(float a, float b) {
-  return atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(a);
+  return atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(max(0.0, atmObserverRadius - ATM_GROUND_RADIUS));
 }`;
 
 /**

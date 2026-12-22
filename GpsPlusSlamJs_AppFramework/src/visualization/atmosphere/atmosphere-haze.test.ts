@@ -1028,17 +1028,39 @@ describe('the mean density along the view (the option)', () => {
     );
   });
 
-  // Why this test matters: the ratio's denominator is the medium at the
-  // camera. Written as the mean between two equal heights, the D3D compiler
+  // Why this test matters: the base extinction is built at the sky's observer,
+  // rounded in steps, while the mean starts at the camera's true height. The
+  // ratio must divide by the medium the base was built at; divided by the
+  // medium at the true height, a factor stayed over and the land's haze
+  // jumped by several percent at every step as the camera climbed.
+  it('gives the same mean whichever step the base extinction was built at', () => {
+    const mean = summedMean(10, 0, mie);
+    for (const observerKm of [9.75, 10, 10.25]) {
+      const base = hazeExtinctionPerMetre(45, observerKm);
+      const ratio = hazeAlongViewRatio(10, 0, mie, observerKm);
+      for (let c = 0; c < 3; c += 1) {
+        const along = base[c]! * 1000 * ratio[c]!;
+        expect(Math.abs(along - mean[c]!)).toBeLessThan(1e-5 * mean[c]!);
+      }
+    }
+    const material = new THREE.MeshStandardMaterial();
+    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
+    expect(hazeGlsl(material).fragmentShader).toContain(
+      'atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(max(0.0, atmObserverRadius - ATM_GROUND_RADIUS));'
+    );
+  });
+
+  // Why this test matters: the ratio's denominator is the medium at one
+  // height. Written as the mean between two equal heights, the D3D compiler
   // folds the dead sloped branch into a divide by the constant zero and logs
   // an X4008 warning for every program that holds the haze.
-  it('takes the ratio against the medium at the camera, with no divide by a constant zero', () => {
+  it('takes the ratio against the medium at one height, with no divide by a constant zero', () => {
     const material = new THREE.MeshStandardMaterial();
     new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
     const { fragmentShader } = hazeGlsl(material);
     expect(fragmentShader).not.toMatch(/atmHazeMeanExtinction\(a, a\)/);
     expect(fragmentShader).toMatch(
-      /atmHazeMeanExtinction\(a, b\) \/ atmHazeExtinctionAt\(a\)/
+      /atmHazeMeanExtinction\(a, b\) \/ atmHazeExtinctionAt\(/
     );
   });
 });
