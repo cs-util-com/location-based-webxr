@@ -96,7 +96,7 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   `hazeRiseM(up, distanceM, heightM, radiusM)` (`atmHazeRise`: the height a
   ray gains over a round ground; any one unit for all four) and
   `hazeAlongViewLight(ray, air)` (`atmHazeLight`: the colour of the haze
-  along the way, in `HAZE_LIGHT_STEPS` = 4 pieces; `HazeLightRay` holds the
+  along the way, in 4 pieces; `HazeLightRay` holds the
   line of sight, `HazeLightAir` the air and the two tables as functions).
 
 ## Invariants & assumptions

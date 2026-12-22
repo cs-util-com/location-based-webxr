@@ -240,7 +240,7 @@ export function hazeRiseM(
 }
 
 /** The pieces the way is cut into for {@link hazeAlongViewLight}. */
-export const HAZE_LIGHT_STEPS = 4;
+const HAZE_LIGHT_STEPS = 4;
 
 /** One line of sight for {@link hazeAlongViewLight}. */
 export interface HazeLightRay {
