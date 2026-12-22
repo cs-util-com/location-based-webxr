@@ -131,7 +131,7 @@ const menu = createHudOverflowMenu({
     close and dispose, the height cap against hidden, lateral and overlapping
     controls, measured again at an opening and a resize; the info rows folded
     only while the open menu does not fit; `--hud-pill-bottom` standing still
-    while open.
+    while open, and following a resize of the pill through the observer.
   - `onOpen` called once per opening and a throwing hook only logged.
   - Dispose removing nodes, classes, styles and page listeners, and a new
     menu taking the place.

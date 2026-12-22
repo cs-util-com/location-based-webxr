@@ -677,5 +677,37 @@ describe('createHudOverflowMenu', () => {
       escape();
       expect(pillBottom()).toBe('138px');
     });
+
+    // Why this test matters: info rows appear while recording without any
+    // call to `layout()`; only the observer then moves the line. The stub
+    // reports a resize for observed elements only, as a browser does, so an
+    // observer that is never connected fails here.
+    it('follows the info rows by itself when the pill resizes, until dispose', () => {
+      const observing = new Map<Element, () => void>();
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          readonly #callback: () => void;
+          constructor(callback: () => void) {
+            this.#callback = callback;
+          }
+          observe(el: Element) {
+            observing.set(el, this.#callback);
+          }
+          disconnect() {
+            observing.clear();
+          }
+        }
+      );
+      menu.dispose();
+      menu = mount();
+      expect(pillBottom()).toBe('68px');
+      place(info(), new DOMRect(16, 48, 322, 44.6));
+      observing.get(pill())?.();
+      expect(pillBottom()).toBe('93px');
+
+      menu.dispose();
+      expect(observing.size).toBe(0);
+    });
   });
 });
