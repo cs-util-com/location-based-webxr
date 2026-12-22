@@ -107,6 +107,8 @@ export interface WorldGlobe {
    * only compiled (`world-compile-ahead.ts`) left them empty.
    */
   redrawTables(): void;
+  /** The relief's few coarse tiles only, or its full detail (as created). */
+  setCoarse(coarse: boolean): void;
   /** How far the controls may zoom out (camera to place, metres). */
   farthestM(): number;
   readonly credits: readonly WorldCredit[];
@@ -142,6 +144,8 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
+/** The relief's error target while the land may be coarse. */
+const COARSE_ERROR_PX = 16;
 const DESKTOP_MIN_WIDTH_PX = 768;
 /** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
@@ -344,6 +348,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     undo.push(() => {
       terrain.dispose();
     });
+    const fullErrorPx = terrain.tiles.errorTarget;
     const { ellipsoid } = terrain.tiles;
     const reliefGroup = terrain.tiles.group;
     reliefGroup.updateMatrixWorld(true);
@@ -628,6 +633,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       },
       redrawTables() {
         mountedAir.redrawTables();
+      },
+      setCoarse(coarse) {
+        terrain.tiles.errorTarget = coarse ? COARSE_ERROR_PX : fullErrorPx;
       },
       farthestM() {
         const { clientWidth, clientHeight } = container;

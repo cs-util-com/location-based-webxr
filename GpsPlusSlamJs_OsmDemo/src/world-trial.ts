@@ -43,6 +43,8 @@ export const WORLD_TRIAL = Object.freeze({
   minLoadMs: 500,
   /** And shown after this long, complete or not. */
   maxLoadMs: 20_000,
+  /** Beside the first load the globe draws a frame each so many ms. */
+  besideLoadFrameMs: 200,
   /** The hands-off run turns back at this distance: the whole Earth. */
   runToM: 25_000_000,
   /** The run holds here until the globe draws. */
@@ -166,6 +168,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   /** Counts releases, so a load that one overtook is dropped. */
   let generation = 0;
   let loadingSince: number | undefined;
+  /** From here its longest wait counts. */
+  let lateFrom: number | undefined;
   /** The frame after the globe was made: its making filled that frame. */
   let fresh = false;
   /** Until its programs are ready, the globe's frames only compile. */
@@ -180,6 +184,17 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   let run: RunState | undefined;
   let runQueued = runSeconds !== undefined;
   let linkM = runQueued ? undefined : options.standAtM;
+  /**
+   * The link will show the globe for certain: it loads beside the first
+   * load, not after it. Not with the browser's data saver on.
+   */
+  const early =
+    (runQueued || mode === "on") && options.globe.savesData !== true;
+  /** The first load goes first: the globe takes little until it is over. */
+  const besideLoad = () => early && !started;
+  let paceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The early load is still to be finished. */
+  let ahead = early;
 
   const note = (atMs: number, what: string) => {
     events.push({ atMs: Math.round(atMs * 10) / 10, what });
@@ -273,6 +288,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       .then((create) => {
         if (mine !== generation) return;
         globe = create({ ...options.globe, parts, groundBase });
+        if (besideLoad()) globe.setCoarse(true);
         fresh = true;
         firstShown = true;
         compiling = createCompileAhead(renderer);
@@ -386,7 +402,10 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     show("loading", atMs);
     loadingSince ??= atMs;
     const passedMs = atMs - loadingSince;
-    const late = passedMs >= WORLD_TRIAL.maxLoadMs;
+    // Beside the first load it has no longest wait: the line is shared.
+    if (!ahead || started) lateFrom ??= atMs;
+    const late =
+      lateFrom !== undefined && atMs - lateFrom >= WORLD_TRIAL.maxLoadMs;
     if (fresh) {
       fresh = false;
       return false;
@@ -395,15 +414,19 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     ready.frame(m, false);
     const settled = passedMs >= WORLD_TRIAL.minLoadMs && ready.ready();
     if (!settled && !late) return false;
-    loadingSince = undefined;
-    show("globe", atMs);
-    if (!fade.fading()) fade.start(atMs);
+    loadingSince = lateFrom = undefined;
+    ahead = false;
     return true;
   };
+
+  /** Shown, or drawn under the city while it loads. */
+  const drawsGlobe = () =>
+    stage === "globe" || (stage === "loading" && globe !== undefined);
 
   container.dataset["world"] = stage;
   if (runQueued) container.dataset["zoomrun"] = "waiting";
   steer();
+  if (early) fetchGlobe();
 
   return {
     driveCamera(atMs) {
@@ -418,20 +441,29 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       if (stage === "failed") return false;
       // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
-      const allowed = mode === "zoom" || started;
-      if (!allowed || !wantsGlobe(mode, m, stage === "globe")) {
+      const allowed = mode === "zoom" || started || early;
+      // An early load has no way out to wait for: the nearer distance counts.
+      const wanted = allowed && wantsGlobe(mode, m, stage === "globe" || ahead);
+      if (!wanted && !ahead) {
         if (stage === "globe" && !fade.fading()) fade.start(atMs);
         show("city", atMs);
-        loadingSince = undefined;
+        loadingSince = lateFrom = undefined;
         return false;
       }
+      // The city comes first; its first houses ask for a frame.
+      if (ahead && !started && parts.city.children.length === 0) return false;
       if (globe === undefined) {
         show("loading", atMs);
         fetchGlobe();
         return false;
       }
       try {
-        if (stage !== "globe" && !loadUnder(globe, m, atMs)) return false;
+        if (stage !== "globe") {
+          if (!loadUnder(globe, m, atMs)) return false;
+          show(wanted ? "globe" : "city", atMs);
+          if (!wanted) return false;
+          if (!fade.fading()) fade.start(atMs);
+        }
         // One frame's passes are counted together.
         renderer.info.autoReset = false;
         renderer.info.reset();
@@ -455,6 +487,10 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       }
     },
     afterFrame(atMs) {
+      clearTimeout(paceTimer);
+      if (besideLoad() && drawsGlobe()) {
+        paceTimer = setTimeout(requestFrame, WORLD_TRIAL.besideLoadFrameMs);
+      }
       if (fade.fading()) {
         fade.draw(atMs);
         return;
@@ -467,8 +503,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       if (keeping) fade.keep();
     },
     wantsFrame: () =>
-      stage === "globe" ||
-      (stage === "loading" && globe !== undefined) ||
+      (drawsGlobe() && !besideLoad()) ||
       fade.fading() ||
       run !== undefined ||
       (runQueued && started),
@@ -490,10 +525,12 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     }),
     release() {
       stopRun();
+      clearTimeout(paceTimer);
       linkM = undefined;
       generation += 1;
       fetching = false;
-      loadingSince = undefined;
+      loadingSince = lateFrom = undefined;
+      ahead = false;
       fresh = false;
       compiling?.dispose();
       compiling = undefined;
@@ -508,6 +545,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     },
     start() {
       started = true;
+      if (early) globe?.setCoarse(false);
       requestFrame();
     },
     linkDistanceM: () => linkM,

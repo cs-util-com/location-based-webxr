@@ -13,6 +13,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  Group,
   type Material,
   Mesh,
   MeshBasicMaterial,
@@ -138,10 +139,13 @@ function setup(
     readyAfter?: number;
     /** The name of a globe program that does not link. */
     failing?: string;
+    savesData?: boolean;
+    /** The camera's distance when the page opens. */
+    fromM?: number;
   } = {},
 ) {
   const camera = new PerspectiveCamera();
-  camera.position.set(0, 600, 800);
+  camera.position.set(0, 600, 800).setLength(options.fromM ?? 1000);
   const controls = {
     target: new Vector3(),
     maxDistance: options.maxDistance ?? 4800,
@@ -158,12 +162,16 @@ function setup(
   const { renderer } = gpu;
   const world = { ready: false, land: true, throws: false };
   const drawn = globeScene();
+  const city = new Group();
+  city.add(new Mesh(undefined, new MeshBasicMaterial()));
+  drawn.add(city);
   const globe = {
     frame: vi.fn((_distanceM: number, _shown: boolean) => {
       if (world.throws) throw new Error("context lost");
       renderer.render(drawn, camera);
     }),
     redrawTables: vi.fn(),
+    setCoarse: vi.fn<(coarse: boolean) => void>(),
     ready: () => world.ready,
     landIn: () => world.land,
     farthestM: () => FARTHEST_M,
@@ -181,6 +189,7 @@ function setup(
   });
   const lit = new MeshStandardMaterial();
   const setCloudShadowShare = vi.fn<(share: number) => void>();
+  const requestFrame = vi.fn();
   const trial = createWorldTrial({
     mode,
     runSeconds: options.runSeconds,
@@ -191,9 +200,11 @@ function setup(
       container,
       renderer,
       scene: new Scene(),
+      city,
       ground: new Mesh(undefined, lit),
       groundMaterials: { lit, ramp: new MeshBasicMaterial() },
       groundNeutral: () => 0x808080,
+      terrain: () => ({}),
       atmosphere: { setCloudShadowShare },
     } as unknown as WorldParts,
     loadGlobe,
@@ -201,8 +212,9 @@ function setup(
       anchor: () => ({ lat: 1, lng: 2 }),
       sunMs: () => 0,
       coarsePointer: false,
+      savesData: options.savesData === true,
     },
-    requestFrame: vi.fn(),
+    requestFrame,
   });
   const shader = {
     uniforms: {} as Record<string, { value: unknown }>,
@@ -235,7 +247,9 @@ function setup(
     gpu,
     globe,
     globeScene: drawn,
+    city,
     loadGlobe,
+    requestFrame,
     world,
     standAt,
     frame,
@@ -467,8 +481,8 @@ describe("createWorldTrial", () => {
     expect(t.loadGlobe).toHaveBeenCalledTimes(1);
   });
 
-  it("with `on` asks for it after the first load, not before", () => {
-    const t = setup("on");
+  it("with `on` and data saver asks for it after the first load, not before", () => {
+    const t = setup("on", { savesData: true });
     t.frame(0);
     expect(t.loadGlobe).not.toHaveBeenCalled();
     t.trial.start();
@@ -626,6 +640,143 @@ describe("createWorldTrial", () => {
     expect(t.renderer.setRenderTarget).toHaveBeenLastCalledWith(null);
     expect(t.frame(1016)).toBe(false);
     expect(t.container.dataset["world"]).toBe("failed");
+  });
+});
+
+/**
+ * Why these tests matter: the run and `world=on` always show the land around
+ * the city. Asked for only after the first load, it came half a minute after
+ * the first houses, which stood on a small plate until then.
+ */
+describe("a link that will need the globe", () => {
+  /** Frames before `start()`, the load's answer after the first. */
+  async function opened(
+    mode: WorldMode,
+    options: Parameters<typeof setup>[1],
+    untilMs = 2000,
+  ) {
+    const t = setup(mode, options);
+    t.world.ready = true;
+    await flush();
+    const shownAt = framesUntilShown(t, 0, untilMs);
+    return { ...t, shownAt };
+  }
+
+  it("asks for it at once and shows it beside the first load, the run still waiting", async () => {
+    const t = await opened("zoom", { runSeconds: 20, fromM: 1800 });
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+    expect(t.shownAt).toBeDefined();
+    expect(t.container.dataset["world"]).toBe("globe");
+    expect(t.container.dataset["zoomrun"]).toBe("waiting");
+    expect(t.distanceM()).toBeCloseTo(1800, 6);
+  });
+
+  it("does so with `on` from any distance", async () => {
+    const t = await opened("on", { fromM: 300 });
+    expect(t.container.dataset["world"]).toBe("globe");
+  });
+
+  // WHY: the city is what the page is for. The globe's programs, frames and
+  // tiles beside its load made the first houses come half as late again.
+  it("fetches its code at once, but starts it only with the first houses", async () => {
+    const t = setup("zoom", { runSeconds: 20, fromM: 1800 });
+    const [houses] = t.city.children.splice(0);
+    t.world.ready = true;
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(framesUntilShown(t, 0, 1000)).toBeUndefined();
+    expect(t.globe.frame).not.toHaveBeenCalled();
+    expect(t.trial.wantsFrame()).toBe(false);
+    if (houses !== undefined) t.city.add(houses);
+    expect(framesUntilShown(t, 1000)).toBeDefined();
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  // WHY: at sea, or with the map data out, no houses come at all.
+  it("does not wait for houses that are not there after the first load", async () => {
+    const t = setup("zoom", { runSeconds: 600, fromM: 1800 });
+    t.city.clear();
+    t.world.ready = true;
+    await flush();
+    t.trial.start();
+    expect(framesUntilShown(t, 0)).toBeDefined();
+  });
+
+  // WHY: near the ground the city draws alone, but the run goes out from
+  // there and would hold at 2.5 km for the whole load.
+  it("loads it under the city near the ground and shows it on the way out, with no second load", async () => {
+    const t = await opened("zoom", { runSeconds: 20, fromM: 1000 });
+    expect(t.shownAt).toBeUndefined();
+    expect(t.container.dataset["world"]).toBe("city");
+    expect(t.trial.wantsFrame()).toBe(false);
+    t.standAt(2100);
+    expect(framesUntilShown(t, 5000)).toBeDefined();
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  it("asks for nothing early with data saver on", async () => {
+    const t = await opened("zoom", {
+      runSeconds: 20,
+      fromM: 1800,
+      savesData: true,
+    });
+    expect(t.loadGlobe).not.toHaveBeenCalled();
+    expect(t.container.dataset["world"]).toBe("city");
+  });
+
+  // WHY: on a slow line the first load itself takes longer than the longest
+  // wait; the globe would come up with a hole under the city.
+  it("counts its longest wait from the end of the first load", async () => {
+    const t = setup("zoom", { runSeconds: 600, fromM: 1800 });
+    await flush();
+    const late = 2 * WORLD_TRIAL.maxLoadMs;
+    expect(framesUntilShown(t, 0, late)).toBeUndefined();
+    t.trial.start();
+    const shownAt = framesUntilShown(t, late, 2 * late);
+    expect(shownAt).toBeGreaterThanOrEqual(late + WORLD_TRIAL.maxLoadMs);
+  });
+
+  // WHY: drawn at full speed and in full detail, the globe took the processor
+  // from the first load, and the first houses came three times later.
+  it("draws a few frames a second and coarse land until the first load is over", async () => {
+    const t = await opened("zoom", { runSeconds: 20, fromM: 1800 });
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    if (t.shownAt === undefined) throw new Error("the globe was never shown");
+    vi.useFakeTimers();
+    try {
+      t.frame(t.shownAt + 16);
+      // The switch's fade is short and needs every frame.
+      expect(t.trial.wantsFrame()).toBe(true);
+      t.frame(t.shownAt + 1000);
+      t.frame(t.shownAt + 1016);
+      expect(t.trial.wantsFrame()).toBe(false);
+      t.requestFrame.mockClear();
+      vi.advanceTimersByTime(WORLD_TRIAL.besideLoadFrameMs);
+      expect(t.requestFrame).toHaveBeenCalledTimes(1);
+      t.trial.release();
+      vi.advanceTimersByTime(1000);
+      expect(t.requestFrame).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes on at full speed and in full detail once the first load is over", async () => {
+    const t = await opened("on", { fromM: 1800 });
+    t.trial.start();
+    t.frame(5000);
+    expect(t.globe.setCoarse).toHaveBeenLastCalledWith(false);
+    expect(t.trial.wantsFrame()).toBe(true);
+  });
+
+  it("asks for nothing again once AR has let it go", async () => {
+    const t = await opened("zoom", { runSeconds: 20, fromM: 1800 });
+    t.trial.release();
+    expect(framesUntilShown(t, 5000)).toBeUndefined();
+    await flush();
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+    expect(t.container.dataset["world"]).toBe("city");
   });
 });
 

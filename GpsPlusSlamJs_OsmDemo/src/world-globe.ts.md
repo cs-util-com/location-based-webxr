@@ -6,7 +6,7 @@ The globe around the demo's city, for the trial `?world`: the Globe package's
 view, relief, air and clouds on the demo's own renderer, with the demo's scene
 drawn into the same frame and a hole in the globe's terrain where the demo's
 ground lies. Heavy; only [`world-trial.ts`](./world-trial.ts.md) gets it, once
-the globe is wanted.
+the globe is wanted or a link will want it for certain.
 
 ## Public API
 
@@ -24,7 +24,8 @@ the globe is wanted.
   compile-only frames took their draw: through the globe's air
   (`GlobeViewAir.redrawTables`), so the space pass and the ground sky
   redraw theirs and the city's sky, whose tables these frames never
-  touched, is left alone), `farthestM()` (the whole Earth fits), `credits`, `note`,
+  touched, is left alone), `setCoarse(coarse)` (the relief asks for a few
+  coarse tiles only, or for its full detail as created), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.
 
 ## Invariants & assumptions
