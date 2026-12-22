@@ -389,8 +389,8 @@ export interface EditorShell {
    *  tree does (else to its station); nothing while no view shows. */
   frame(id: string): void;
   /** The approach's bar went. After a landing the tree folded for it
-   *  unfolds (animated, unless reduced motion); after a takeover it stays a tab for the creator to open.
-   *  Once; a creator's fold or unfold before it ends the hold. */
+   *  unfolds (animated, unless reduced motion); after a takeover it stays a
+   *  tab for the creator to open. Once; a creator's fold or unfold before it ends the hold. */
   approachEnded(how: "landed" | "taken"): void;
   /** Writes the typing not yet in the tour (an inspector field being
    *  typed in, a long text's writer before its pause): the page calls it
