@@ -259,6 +259,18 @@ async function nextOpen(
   return found(page);
 }
 
+/**
+ * The same with ONE open. An open states the meta itself, so files left
+ * without one are found by the second open: only this shows that the first
+ * offered nothing.
+ */
+async function firstOpen(disk: MemoryDraftStores, url = TOUR): Promise<Found> {
+  const page = newPage(copyOf(disk));
+  page.open(url);
+  await flush();
+  return found(page);
+}
+
 function copyOf(disk: MemoryDraftStores): MemoryDraftStores {
   const copy = memoryDraftStores();
   for (const [key, files] of disk.spaces) copy.spaces.set(key, new Map(files));
@@ -1734,6 +1746,108 @@ describe("a tour opened again after another tab deleted from its draft", () => {
       ...OLD_WORK,
       objects: { ...OLD_WORK.objects, a: "a new" },
     });
+  });
+});
+
+describe("a Finish whose saved file opens before its draft is copied", () => {
+  /** A Finish whose copy waits at the objects; the draft was restored. */
+  async function finishing() {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    disk.holdPutsOf = OBJECTS;
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    return { disk, page, moved };
+  }
+
+  // Why this matters: the copy left the files without a meta, and a draft
+  // without one is no draft. The creator opened the file just saved and was
+  // offered none of the work that was not in it.
+  it("offers the work in that same open", async () => {
+    const { disk, page, moved } = await finishing();
+    page.open(SAVED);
+    page.codes.restored = [];
+    await flush();
+    disk.releasePuts();
+    await within(moved, "the move");
+    await flush();
+    expect(page.offers()).toBe(true);
+    expect(await found(page)).toEqual(OLD_WORK);
+  });
+
+  // Why this matters: the same with the tour only closed. The size is the
+  // moved tour's: the field shows the next one's by the time the copy ends,
+  // and a code solved with a wrong size puts everything in the wrong place.
+  it.each([
+    ["no tour", undefined],
+    ["another tour", OTHER],
+  ])(
+    "offers it at the next open, with %s open meanwhile",
+    async (_w, other) => {
+      const { disk, page, moved } = await finishing();
+      page.close();
+      if (other !== undefined) page.open(other);
+      await flush();
+      disk.releasePuts();
+      await within(moved, "the move");
+      await flush();
+      expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
+      expect(metaOf(disk, SAVED)).toMatchObject({
+        tourUrl: SAVED,
+        sizeM: 0.31,
+      });
+      if (other !== undefined) expectMetaKept(disk, other);
+    },
+  );
+
+  // Why this matters: a deletion that did not land was reported as failed. The
+  // saved tour's list must not carry it out after all.
+  it("does not carry out a Delete it that failed", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    disk.holdPutsOf = /^meta$/;
+    page.dom.draftDiscard.click();
+    await flush();
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    disk.releasePuts(false);
+    await within(moved, "the move");
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
+    await page.draft.saveMeta();
+    expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
+  });
+
+  // Why this matters: the same with the tap after the save, while the copy
+  // still waits for an older write. The saved tour's first meta is written
+  // before the deletion's own, and must not contain it.
+  it("does not carry out one tapped during the move that then fails", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    disk.holdPuts = true;
+    const code = page.saveCode("old");
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    page.dom.draftDiscard.click();
+    await flush();
+    disk.releasePuts();
+    disk.holdPutsOf = /^meta$/;
+    await flush();
+    disk.releasePuts();
+    disk.failPutsOf = /^meta$/;
+    expect(await within(code, "the code")).toBe(true);
+    expect(await within(moved, "the move")).toBe(true);
+    await flush();
+    expect(page.offers(), "the deletion failed").toBe(true);
+    expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
   });
 });
 

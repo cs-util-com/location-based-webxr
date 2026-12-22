@@ -93,7 +93,9 @@ Split out of `creator-setup.ts` unchanged.
     every file of the old one into it inside the queue's `exclusive` task
     (after every write already queued, before every one issued since - so
     the old copy of a file never lands over a newer write; a photo's bytes
-    as a blob), and re-states the meta under the new key. The old
+    as a blob), and states the meta under the new key as the last step of
+    that same task, with the url, and the printed size as the field held it
+    at the switch. The old
     namespace keeps what it holds: the file is not known to be put
     anywhere ("NOT cleared here" in `creator-finish.ts`), so the opened
     file opened again offers what it did. True once the draft is under
@@ -102,10 +104,14 @@ Split out of `creator-setup.ts` unchanged.
     the same file; that follow's own copy reports its result); false when
     a listed file could not be read or a write did not land, or another
     tour opened or the draft moved to another key meanwhile. A tour closed
-    while the copy ran is such a case: no meta is written then, since the
-    open store may be another tour's. A draft that a later move took on
-    while the copy ran is not: the copy's own result is reported, and the
-    later move states the meta at its key.
+    while the copy ran reads false too, but the copy and its meta are
+    written: into the store the move opened, never through the open tour's.
+    So the saved file opened before the copy ended is offered the work in
+    that same open: its reads wait for the copy, and files without a meta
+    would read as no draft. The meta rejects only what the old one on disk
+    did: a "Delete it" still on its way is committed by its own write. A
+    draft that a later move took on while the copy ran reports the copy's
+    own result.
     `creator-setup.ts` calls it from the hand-off's `onDelivered` with
     `tourFileKeyOfFile` of the delivered file, for a file-opened tour only,
     and on a false or failed move (still the same tour) says no backup is
@@ -632,13 +638,14 @@ stored url and size, does not commit a "Delete it" that was refused, and
 takes only its own id from one that landed, and writes no meta where
 there is none; a code saved during the first
 read claims the codes record; a reopen offers nothing until a pending
-"Delete it" settled; a move whose tour closed writes no meta into
+"Delete it" settled; a move whose tour closed writes nothing into
 the tour open by then, and one whose draft moved on reports its own
 copy); every kind of edit made after "Delete it" against every close,
 reopen, other tour, second "Delete it", failed meta write and Finish
 between the edit and its write, read as the next open finds it, an open
 whose reads of the meta fail, another tab's deletion or edit between a
-write and its landing, and a
+write and its landing, a saved file opened (once) before its draft was
+copied, and a
 property over any order of them: `creator-draft-claims.test.ts`; composed, two Finishes and the reopen of the saved file:
 `tour-document-parity.test.ts`. The gate: `draft-edit-gate.test.ts`
 (rows and a property);

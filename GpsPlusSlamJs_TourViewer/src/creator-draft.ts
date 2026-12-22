@@ -953,8 +953,12 @@ export function wireCreatorDraft(deps: {
     }
     // Synchronously: every write issued from here on lands in the new one,
     // which shares the old one's lists until the copy starts.
+    const key = draftKeyForTour(tourUrl);
     const folder = folderOf(fromUrl);
-    folders.set(draftKeyForTour(tourUrl), folder);
+    folders.set(key, folder);
+    // Now, while the field is this tour's: by the end of the copy it may be
+    // another one's.
+    const sizeM = printedSizeM();
     draftStore = opened;
     draftTourUrl = tourUrl;
     // Alone in the queue: the writes queued for the old namespace land
@@ -965,7 +969,8 @@ export function wireCreatorDraft(deps: {
         // The old namespace's writes have all landed, and what they claimed
         // is out of the lists: the copy holds those writes, so the new meta
         // must not reject them again. From here on each folder has its own.
-        folders.set(draftKeyForTour(tourUrl), { ...folder });
+        const moved = { ...folder };
+        folders.set(key, moved);
         let ok = true;
         for (const key of await from.keys()) {
           if (key === META_KEY) continue;
@@ -991,14 +996,25 @@ export function wireCreatorDraft(deps: {
           }
           ok = landed && ok;
         }
-        return ok;
+        // Stated here and into the new folder itself, not through
+        // `recordMeta`: the open tour may be another one by now, or the
+        // saved file opened again, whose reads wait for this task. Files
+        // without a meta are no draft, so that open would offer nothing of
+        // them. Of the disk's list only: a "Delete it" still on its way is
+        // committed by its own write, which waits behind this task.
+        const stated = await metaWrites.run(key, () =>
+          putMeta(opened, moved, {
+            tourUrl,
+            sizeM,
+            rejected: moved.rejected.filter((id) => moved.onDisk.has(id)),
+          }),
+        );
+        return stated && ok;
       })
       .catch(() => false);
-    // `recordMeta` writes to the open tour's store, which is another one by
-    // now: the tour closed (no draft here any more), or a later move of the
-    // same open took the draft on and states the meta where it went.
-    if (draftStore !== opened) return copied && open === presentEpoch;
-    return (await recordMeta(tourUrl)) && copied;
+    // A tour closed since has nobody left to tell; a later move of the same
+    // open reports its own copy.
+    return copied && open === presentEpoch;
   }
 
   function forgetRefused(tourUrl: string): Promise<boolean> {
