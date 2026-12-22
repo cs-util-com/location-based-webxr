@@ -14,7 +14,7 @@ milliseconds; nobody should wait for that to see the city.
   - `drop(key)`: forgets it, resolves when no write is in progress.
   - `settled()`: resolves when nothing is waiting or being written.
 - `WriteHold`: `hold()` returns a release; `turn()` resolves in a task in which
-  nobody holds. Only `WriteHold` is exported from the package, for the
+  nobody holds, or after `WRITE_HOLD_MAX_MS` (30 s). Only `WriteHold` is exported from the package, for the
   `writeTurn` option of `CachingSource`.
 
 ## Invariants & assumptions
@@ -27,8 +27,12 @@ milliseconds; nobody should wait for that to see the city.
   is written next.
 - **A failed write or a broken turn stops nothing**: the value is let go and
   the next one is written. Reporting the failure is `write`'s job.
-- **`settled()` can wait as long as a hold lasts.** A hold must be released on
-  every way out, failures included.
+- **A hold delays each write by 30 s at most.** Someone who walks or clicks on
+  asks for the next picture before the last hold is released, so there may
+  never be a moment without a hold. Then one value is written every 30 s, not
+  the whole queue at once. 30 s is a first value, not measured.
+- **`settled()` can wait that long for every value in the queue.** Release a
+  hold on every way out, failures included.
 - **Why a hold and not an idle callback:** workers have no
   `requestIdleCallback`, and a plain timer would fire between a cell's arrival
   and the build that waits for the terrain. Only the app knows when its build
@@ -53,4 +57,4 @@ try {
 `deferred-writes.test.ts`: a value held through its write, one write per turn,
 a newer value during a write, failed writes and turns, `drop`, a property over
 add/pause interleavings, and the hold (two holders, double release, a new hold
-before the turn).
+before the turn, holds that never leave a gap).

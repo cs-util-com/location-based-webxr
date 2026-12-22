@@ -16,7 +16,8 @@
 - **A fetched tile no longer waits for its cache write** (`source`):
   `CachingSource` returns the tile first and turns it into text and stores it
   afterwards. The new option `writeTurn` says when (default: the next task),
-  and the new `WriteHold` keeps writes back while a build runs;
+  and the new `WriteHold` keeps writes back while a build runs, each for 30 s
+  at most;
   `createCityTileSource` forwards the option. Until its write has ended a tile
   is served from memory; `writesSettled()` waits for all of them. The time
   moved from `timings.storeMs` (removed) to `stats.storeMs`, beside

@@ -8,9 +8,13 @@
  * @see deferred-writes.ts.md
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import fc from "fast-check";
-import { DeferredWrites, WriteHold } from "./deferred-writes.js";
+import {
+  DeferredWrites,
+  WRITE_HOLD_MAX_MS,
+  WriteHold,
+} from "./deferred-writes.js";
 
 const macrotask = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0));
@@ -207,5 +211,46 @@ describe("WriteHold", () => {
     releaseNext();
     await turn;
     expect(given).toBe(true);
+  });
+
+  it("gives the turn after half a minute when the holds never leave a gap", async () => {
+    // Somebody who walks or clicks on asks for the next picture before the
+    // last one's hold is released. Without a limit the fetched cells would
+    // stay in memory, be lost with the tab, and the clean-up would never run.
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const hold = new WriteHold();
+    let release = hold.hold();
+    const written: string[] = [];
+    const writes = new DeferredWrites<string>({
+      write: (key) => {
+        written.push(key);
+        return Promise.resolve();
+      },
+      turn: hold.turn,
+    });
+    writes.add("a", "1");
+    writes.add("b", "2");
+    const goOnFor = async (ms: number): Promise<void> => {
+      for (let passed = 0; passed < ms; passed += 1000) {
+        const next = hold.hold();
+        release();
+        release = next;
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+    };
+
+    await goOnFor(WRITE_HOLD_MAX_MS - 1000);
+    expect(written).toEqual([]);
+    await goOnFor(2000);
+    expect(written).toEqual(["a"]); // one write, not the whole queue
+    await goOnFor(WRITE_HOLD_MAX_MS);
+    expect(written).toEqual(["a", "b"]);
+
+    release();
+    await writes.settled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

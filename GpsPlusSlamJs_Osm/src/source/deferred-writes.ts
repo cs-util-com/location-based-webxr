@@ -77,12 +77,19 @@ export class DeferredWrites<T> {
 }
 
 /**
+ * The longest a hold keeps one write back. The next picture can be asked for
+ * before the last one's hold is released, again and again; without a limit
+ * nothing would be stored in such a session. Longer than a usual build.
+ */
+export const WRITE_HOLD_MAX_MS = 30_000;
+
+/**
  * Keeps writes back while work that someone waits for is running. `turn` is
  * what a `CachingSource` takes as its `writeTurn`.
  */
 export class WriteHold {
   private holds = 0;
-  private waiters: (() => void)[] = [];
+  private readonly waiters = new Set<() => void>();
 
   /** Holds writes back until the returned release is called. */
   hold(): () => void {
@@ -93,18 +100,34 @@ export class WriteHold {
       released = true;
       this.holds -= 1;
       if (this.holds > 0) return;
-      const waiters = this.waiters;
-      this.waiters = [];
-      for (const wake of waiters) wake();
+      for (const wake of this.waiters) wake();
+      this.waiters.clear();
     };
   }
 
-  /** Resolves in a task of its own in which nobody holds. */
+  /**
+   * Resolves in a task of its own in which nobody holds, or after
+   * {@link WRITE_HOLD_MAX_MS}.
+   */
   readonly turn = async (): Promise<void> => {
-    for (;;) {
-      await nextTask();
-      if (this.holds === 0) return;
-      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    let late = false;
+    let wake = (): void => {};
+    const limit = setTimeout(() => {
+      late = true;
+      this.waiters.delete(wake);
+      wake();
+    }, WRITE_HOLD_MAX_MS);
+    try {
+      for (;;) {
+        await nextTask();
+        if (late || this.holds === 0) return;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+          this.waiters.add(resolve);
+        });
+      }
+    } finally {
+      clearTimeout(limit);
     }
   };
 }
