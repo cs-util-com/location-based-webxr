@@ -152,8 +152,8 @@ frameHeight)` from the framework, unchanged: it already is the
   160 of the recordings looked at mixes sizes, and how large the odd share
   is there is unknown. At 0.6 a walk that loses up to four photos in ten
   would also be read; at 0.95 a walk of 100 photos would be refused for
-  six odd ones, even scattered ones that leave no gap. The measured odd share of recordings that mix sizes
-  would settle it.
+  six odd ones, even scattered ones that leave no gap. The measured odd
+  share of recordings that mix sizes would settle it.
 - **Order.** `capturedAt` is the XR frame time, monotonic within a
   session, while the order the captures were written in can differ (the
   photo encoding is asynchronous); so the captures are sorted by it
@@ -204,7 +204,8 @@ else console.log(read.inputs.census.frames, read.inputs.intrinsics);
   captures (one with a broken pose among them); photos of another or no
   recorded size left out and counted (the first photo among them, an
   untimed one, exactly at the share and one below it, and a run of 20
-  checked through the window plan and the training jobs); a re-captured file (its
+  checked through the window plan and the training jobs); a re-captured
+  file (its
   size judged by the kept capture) and a wrapping folder; clip-plane
   changes accepted; every refusal above with its words; each archive cap
   (the directory cap included); the read's progress from 0 to its total;

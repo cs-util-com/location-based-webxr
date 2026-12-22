@@ -465,25 +465,22 @@ describe("readSplatInputs leaves out photos of another size", () => {
       kept.map((_, k) => k),
     );
 
-    const seen = new Set<string>();
-    for (const p of planned) {
-      for (const photo of planWindowJob(inputs, p, 1, TRAINER_DEFAULTS)
-        .photos) {
-        seen.add(photo.entry);
-        const i = rec.photoEntries.indexOf(photo.entry);
-        expect(isOdd(i)).toBe(false);
-        expect(photo.pose).toEqual(rec.poses[i]);
-        expect([photo.camera.width, photo.camera.height]).toEqual([
-          SYNTHETIC_FRAME_SIZE.width,
-          SYNTHETIC_FRAME_SIZE.height,
-        ]);
-        if (photo.train) {
-          expect(photo.depth.map((s) => s.timestamp)).toEqual([
-            rec.capturedAt[i],
-          ]);
-        }
-      }
-    }
+    const photos = planned.flatMap(
+      (p) => planWindowJob(inputs, p, 1, TRAINER_DEFAULTS).photos,
+    );
+    const seen = new Set(photos.map((p) => p.entry));
+    const indexOf = (entry: string): number => rec.photoEntries.indexOf(entry);
+    expect(photos.map((p) => p.pose)).toEqual(
+      photos.map((p) => rec.poses[indexOf(p.entry)]),
+    );
+    const sizes = photos.map((p) => `${p.camera.width}x${p.camera.height}`);
+    expect([...new Set(sizes)]).toEqual([
+      `${SYNTHETIC_FRAME_SIZE.width}x${SYNTHETIC_FRAME_SIZE.height}`,
+    ]);
+    const trained = photos.filter((p) => p.train);
+    expect(trained.map((p) => p.depth.map((s) => s.timestamp))).toEqual(
+      trained.map((p) => [rec.capturedAt[indexOf(p.entry)]]),
+    );
     expect([...seen].sort()).toEqual(
       kept.map((i) => rec.photoEntries[i]).sort(),
     );

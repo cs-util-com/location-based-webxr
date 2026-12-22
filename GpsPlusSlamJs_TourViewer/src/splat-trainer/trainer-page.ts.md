@@ -38,7 +38,8 @@ Start (drop or choose), reading (the choose button busy and a
 determinate bar of entries read, with the percent in words, from the
 first frame after the pick), census (sentences, photos
 missing from the file and photos of another size counted apart, the
-built-in graphics warning), training (developing prints, each with its own stage, percent,
+built-in graphics warning), training (developing prints, each with its
+own stage, percent,
 time left and newest look; the strip; the bar saying "Loading the
 trainer...", "Preparing the graphics card...", "Checking the result..."
 or the time left), a practice run (every print says "Practice: a drawing,

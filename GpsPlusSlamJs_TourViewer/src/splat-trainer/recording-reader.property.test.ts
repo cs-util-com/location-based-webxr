@@ -98,17 +98,23 @@ describe("readSplatInputs (property)", () => {
           );
           // The other size's shape does not fit the walk's lens, so a walk
           // it dominates is refused as well.
-          if (usual.length / sizes.length < DOMINANT_SIZE_SHARE) {
-            expect(read.kind).toBe("refused");
-            return;
-          }
-          if (read.kind !== "read") throw new Error(read.reason);
-          const { captures, census } = read.inputs;
-          expect(captures.map((c) => c.entry)).toEqual(
-            usual.map((i) => rec.photoEntries[i]),
+          const outcome =
+            read.kind === "refused"
+              ? "refused"
+              : {
+                  entries: read.inputs.captures.map((c) => c.entry),
+                  frames: read.inputs.census.frames,
+                  otherSizeFrames: read.inputs.census.otherSizeFrames,
+                };
+          expect(outcome).toEqual(
+            usual.length / sizes.length < DOMINANT_SIZE_SHARE
+              ? "refused"
+              : {
+                  entries: usual.map((i) => rec.photoEntries[i]),
+                  frames: usual.length,
+                  otherSizeFrames: sizes.length - usual.length,
+                },
           );
-          expect(census.frames + census.otherSizeFrames).toBe(sizes.length);
-          expect(census.frames).toBe(usual.length);
         },
       ),
       { numRuns: 50 },
