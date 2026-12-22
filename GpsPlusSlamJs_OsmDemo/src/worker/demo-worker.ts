@@ -39,6 +39,7 @@ import {
   buildRegionSlabs,
   cityGround,
   enuFrameAt,
+  type CachingSource,
   type CityGround,
   explainCell,
   loadRuleTable,
@@ -48,6 +49,7 @@ import {
   type OsmFeature,
   type RuleTable,
   type ForestTileOptions,
+  WriteHold,
 } from "osm-h3";
 
 import { planRouteWithIndex } from "../agent-route.js";
@@ -90,7 +92,7 @@ import {
 } from "./ring-cells.js";
 import { readFarLand } from "./far-land.js";
 import { readHeapMemory } from "../forest-perf.js";
-import { createTerrainGate, needsTerrainFor } from "./terrain-gate.js";
+import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
 import { createTerrainLoads, type TerrainLoads } from "./terrain-loads.js";
 import { createTerrainUpgradeSink } from "./terrain-upgrade-sink.js";
 import {
@@ -113,6 +115,8 @@ startWorkerErrorReporting({ app: "osm-demo", prod: import.meta.env.PROD });
 
 /** Everything the worker owns, built once on `init`. */
 interface WorkerState {
+  /** Every map cell's fetch goes through this cache. */
+  readonly source: CachingSource;
   readonly pipeline: DemoPipeline;
   readonly table: RuleTable;
   /**
@@ -303,6 +307,9 @@ let forests = makeForests({});
  */
 let updatesInFlight = 0;
 
+/** Keeps the map cells' cache writes back while an `update` runs. */
+const cellWriteHold = new WriteHold();
+
 /**
  * Packs below-surface outlines into ENU x,y pairs.
  *
@@ -457,12 +464,16 @@ function workerReport(
   pipeline: DemoPipeline,
   ring: RingCells | undefined,
 ): Pick<UpdateResult, "memory" | "stepTimes"> {
-  return reportMemory === true
-    ? {
-        memory: workerMemory(pipeline, ring),
-        stepTimes: workerTimes.latest(),
-      }
-    : {};
+  if (reportMemory !== true) return {};
+  const { stores, storeFailures, storeMs } = requireState().source.stats;
+  return {
+    memory: workerMemory(pipeline, ring),
+    stepTimes: workerTimes.latest({
+      stored: stores,
+      failed: storeFailures,
+      ms: storeMs,
+    }),
+  };
 }
 
 /** The state, or a clear error rather than a confusing `undefined` dereference. */
@@ -516,6 +527,7 @@ async function handle<K extends WorkerCallKind>(
       }
       const source = createOsmTileSource(store, {
         staticTiles: staticTiles === true,
+        writeTurn: cellWriteHold.turn,
         // THE PAGE'S "LOADING" TEXT HANGS ON THIS. A cached tile is local
         // work and the overlay says so; only a fetch that went past the cache
         // (never a ring warm) is a download worth naming.
@@ -581,6 +593,7 @@ async function handle<K extends WorkerCallKind>(
               },
             });
       state = {
+        source,
         pipeline,
         table: loaded.table,
         // Through the SAME source, so a prefetched tile is written to the same
@@ -721,9 +734,14 @@ async function handle<K extends WorkerCallKind>(
       // where the held field is ~99 m out. The comment above predicted this
       // class of failure and named the frame origin; the datum got there first.
       const wantedField = { ...position, undulationM: geoidUndulationM };
-      if (needsTerrainFor(terrainLoads.centre, wantedField)) {
-        await terrainGate.waitFor(wantedField, signal);
-      }
+      // THROWS FOR A SUPERSEDED REQUEST, before the prefetch is aimed and the
+      // city is built: both would be for the place the user has left.
+      await terrainStandsFor(
+        terrainGate,
+        terrainLoads.centre,
+        wantedField,
+        signal,
+      );
       const terrainWaitMs = Math.max(0, nowMs() - terrainStart);
       // THE RING, AFTER the visible work. Queued here rather than before the
       // fetch loop because the user's own tile must never wait behind a
@@ -1033,6 +1051,8 @@ self.addEventListener("message", (event: MessageEvent) => {
   // `.finally` below, and needs no try/finally threaded through a handler whose
   // only exit is a `return` sixty lines down.
   if (kind === "update") updatesInFlight += 1;
+  const releaseCellWrites =
+    kind === "update" ? cellWriteHold.hold() : undefined;
   // The forest tiles wait while a mesh build or a terrain load runs.
   const releaseForests = forestHold.begin(kind);
 
@@ -1047,6 +1067,9 @@ self.addEventListener("message", (event: MessageEvent) => {
         // it and a late success would be applied to a position the user left.
         if (controller.signal.aborted) return;
         postToMain({ id, ok: true, value }, transferablesOf(kind, value));
+        // Old map cells go once per visit (the source sees to that), when the
+        // first picture is out and the new cells are stored.
+        if (kind === "update") void state?.source.trimStoredCells();
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -1071,6 +1094,7 @@ self.addEventListener("message", (event: MessageEvent) => {
       // A neighbour cell's next try that came due meanwhile.
       if (updatesInFlight === 0) state?.ringPrefetch?.updatesDone();
       releaseForests();
+      releaseCellWrites?.();
       inFlight.delete(id);
     });
 });

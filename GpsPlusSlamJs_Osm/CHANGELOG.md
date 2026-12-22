@@ -13,6 +13,30 @@
 
 ### Changed
 
+- **Breaking: `timings.storeMs` is removed** (`source`): the cache write runs
+  after the delivery now, so it is no part of a tile's time any more. Read
+  `stats.storeMs` of the `CachingSource` instead, the sum over `stats.stores`
+  writes.
+- **A fetched tile no longer waits for its cache write** (`source`):
+  `CachingSource` returns the tile first and turns it into text and stores it
+  afterwards. The new option `writeTurn` says when (default: the next task),
+  and the new `WriteHold` keeps writes back while a build runs, each for 30 s
+  at most; `createCityTileSource` forwards the option. Until its write has
+  ended a tile is served from memory; `writesSettled()` waits for all of them.
+- **A stored tile older than 30 days is refreshed** (`city`, `source`): it is
+  served at once as before, and the source downloads a new one afterwards, for
+  the next read. `createCityTileSource` sets the limit
+  (`STORED_CELL_MAX_AGE_MS`) through the new `CachingSource` option `maxAgeMs`;
+  without that option a tile still never expires. A refresh waits for
+  `writeTurn`, runs at most once an hour per tile, gives way to a download that
+  somebody waits for, and changes nothing when it fails; `StaticTileSource`
+  does not take the silence of a `speculative` request for a dead host. A tile
+  dated further ahead than the limit counts as old too. New counters:
+  `stats.refreshes` and `stats.refreshFailures`.
+- **A refetch forced by `ensureTile`'s own `maxAgeMs` serves the old tile when
+  it fails for any reason** (`source`), not only when a rate limit refused it.
+  Such a delivery has the new `servedBy` value `"stale-on-error"` and counts in
+  `stats.staleOnError`. With nothing stored the error is thrown as before.
 - **The far trees take an app's cloud shadows** (`three`): their material has
   `userData.cloudShadow`, as the AppFramework's `CloudShadow` asks. Nothing
   changes without one.
@@ -42,6 +66,13 @@
 
 ### Added
 
+- **Old map cells can be cleaned up** (`source`):
+  `CachingSource.trimStoredCells()` deletes the oldest stored cells above the
+  option `maxStoredBytes` (`createCityTileSource`: 500 MB,
+  `STORED_CELLS_MAX_BYTES`). It runs when the app calls it, once per source,
+  deletes only entries whose key is a map cell's, and never a cell the source
+  was asked for. It needs the new optional method
+  `OsmBlobStore.listEntries(prefix)`; a store without it is left alone.
 - **A coarse ring of heights around a height field** (`elevation`):
   `outerPoints(near, ring)` lists the points a ring needs and
   `withOuterHeights(near, ring, heights)` joins both into one grid with a
@@ -108,6 +139,9 @@
 
 ### Removed
 
+- **`isPointInRing`** (`model`): nothing used it, and it copied the ring on
+  every call. `containsPoint` (`spatial`) is the same test over `{ x, y }`,
+  with longitude as x and latitude as y.
 - **`rankPoiKinds`, `parseUsageCount` and `RankedPoiKind`** (`mesh`): the
   ranking of POI kinds by usage count read the `Count` column, which no
   longer ships; it now runs in a test over the usage counts the rule-table

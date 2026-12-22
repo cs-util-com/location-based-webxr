@@ -39,3 +39,16 @@ describe("the globe lab's city worker and the tile host", () => {
     assert.match(calls[0][1], /staticTiles: \{ baseUrl: OSM_TILES_BASE_URL \}/);
   });
 });
+
+// Why: the lab writes the same browser store as OsmDemo and the Tour Editor,
+// and only a call of the library's clean-up deletes old map cells from it. It
+// must come after a built city is posted, or the picture waits for it.
+describe("the globe lab's city worker and old stored cells", () => {
+  it("asks for the clean-up once, after the built city is posted", () => {
+    const calls = [...source.matchAll(/source\.trimStoredCells\(\)/g)];
+    assert.equal(calls.length, 1);
+    const posted = source.indexOf("transferables([...city.buildings");
+    assert.ok(posted > 0 && posted < calls[0].index);
+    assert.ok(calls[0].index < source.indexOf("current.load = load"));
+  });
+});

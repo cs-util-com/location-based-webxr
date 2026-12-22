@@ -103,6 +103,20 @@ describe('DEFAULT_ARCHIVE_LIMITS against the measured corpus', () => {
   });
 });
 
+describe('the default floor of the total allowance', () => {
+  // Why this test matters: a small hand-made tour is mostly JSON, which can
+  // deflate 20x or more, so the ratio alone would refuse it. The floor is
+  // what opens it, and also what a tiny zip bomb may inflate to, so neither
+  // a lower nor a higher value may slip in unnoticed.
+  it('is 64 MiB, and gives way to the ratio just above a twentieth of it', () => {
+    const floor = 64 * 1024 * 1024;
+    const lastBelow = Math.floor(floor / 20);
+    expect(totalBytesAllowance(0)).toBe(floor);
+    expect(totalBytesAllowance(lastBelow)).toBe(floor);
+    expect(totalBytesAllowance(lastBelow + 1)).toBe(20 * (lastBelow + 1));
+  });
+});
+
 describe('totalBytesAllowance', () => {
   const limits = resolveArchiveLimits({
     totalFloorBytes: 100,

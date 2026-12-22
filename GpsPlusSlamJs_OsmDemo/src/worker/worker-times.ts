@@ -4,10 +4,16 @@
  * @see worker-times.ts.md
  */
 
-import type { TerrainLoadTimes, WorkerStepTimes } from "./protocol.js";
+import type {
+  CellWriteTimes,
+  TerrainLoadTimes,
+  WorkerStepTimes,
+} from "./protocol.js";
 
 /** The cell builds whose times are kept, the newest ones. */
 export const CELL_TIMES_KEPT = 64;
+
+const NO_WRITES: CellWriteTimes = { stored: 0, failed: 0, ms: 0 };
 
 /** Keeps the last terrain load, each cell build and the last ground paint. */
 export class WorkerTimesLog {
@@ -37,11 +43,13 @@ export class WorkerTimesLog {
     this.terrain = load;
   }
 
-  latest(): WorkerStepTimes {
+  /** Everything so far, beside the cell writes the tile source counted. */
+  latest(cellWrites: CellWriteTimes = NO_WRITES): WorkerStepTimes {
     return {
       ...(this.terrain === undefined ? {} : { terrain: this.terrain }),
       cells: { built: this.cellsBuilt, ms: [...this.cellMs] },
       ...(this.paintMs === undefined ? {} : { paintMs: this.paintMs }),
+      cellWrites,
     };
   }
 }

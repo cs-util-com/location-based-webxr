@@ -62,13 +62,16 @@ id="hero-snippet">` expander: ships COLLAPSED (phones keep their
   `src/qr-handoff.ts` (v2 B2) fills it with a client-generated QR of the
   live URL on desktop-class devices without immersive-ar; on every other
   device (and with JS disabled) it stays invisible. Between the demos hub
-  and the links row sits the compact FAQ (v2 B6): five native `<details>`
-  accordions (devices, accuracy in the locked B10 qualitative wording,
-  license, offline, how to start) — no JS. The license question
-  consciously softens round-3's F-drop: license honesty returns in FAQ
-  form (Apache-2.0 framework + bundled community-licensed core, details
-  on GitHub), never as a footer disclaimer; the meta description keeps
-  its factual "Apache-2.0 framework" mention for SEO/social.
+  and the links row sits the compact FAQ: five native `<details>`
+  accordions (devices, accuracy in qualitative wording, server and
+  internet, how to start, license key) plus the license row, a link that
+  opens the repo LICENSE; no JS. The license key is answered in the last
+  entry and nowhere else on the page, because a developer looks for it
+  there. The page does not advertise "no signup" either: whether an app
+  has a sign-up is its developer's decision. The meta description keeps its
+  factual "Apache-2.0 framework" mention for search and social cards.
+  No text promises offline use: the page, map tiles and other data come over
+  the network, and only the positioning needs no cloud.
 
 - `<head>` carries the social-card meta (v2 B7): og:title/description/
   type/url/image + twitter summary_large_image. The og:url/og:image URLs

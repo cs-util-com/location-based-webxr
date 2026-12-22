@@ -103,7 +103,6 @@ const PER_TILE: OsmTileTimings = {
   decodeMs: 20,
   parseMs: 30,
   attempts: 1,
-  storeMs: 5,
   probeMs: 2,
 };
 
@@ -141,7 +140,6 @@ describe("DemoSnapshot.timings covers stages 1-5", () => {
     expect(snapshot.timings.transportMs).toBe(100 * n);
     expect(snapshot.timings.decodeMs).toBe(20 * n);
     expect(snapshot.timings.parseMs).toBe(30 * n);
-    expect(snapshot.timings.storeMs).toBe(5 * n);
     expect(snapshot.timings.probeMs).toBe(2 * n);
     expect(snapshot.timings.slotWaitMs).toBe(1 * n);
   });

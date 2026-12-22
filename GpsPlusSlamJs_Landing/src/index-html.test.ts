@@ -104,14 +104,39 @@ describe("the landing page's static links", () => {
     }
   });
 
-  it("offers four FAQ expanders and the license as a link", () => {
-    expect(html.match(/<details>/g)).toHaveLength(4);
+  it("offers five FAQ expanders and the license as a link", () => {
+    expect(html.match(/<details>/g)).toHaveLength(5);
     const license = anchors.find((a) => a.classes.includes("faq-link"));
     expect(license?.href).toBe(
       "https://github.com/cs-util-com/location-based-webxr/blob/main/LICENSE",
     );
     expect(license?.target).toBe("_blank");
     expect(license?.rel).toMatch(/noopener/);
+  });
+
+  // Why this test matters: the page itself, map tiles and other data come over
+  // the network, so an offline promise would be false. Only the positioning
+  // needs no cloud. The social card is the text people read before the page.
+  it("promises positioning without a cloud, never offline use", () => {
+    expect(html).toContain("<h2>Works anywhere. No cloud positioning.</h2>");
+    expect(html).toMatch(
+      /property="og:description"\s+content="[^"]*No cloud positioning service\./,
+    );
+    expect(html).not.toMatch(/\boffline\b/i);
+  });
+
+  // Why this test matters: a developer looks for the license key in the FAQ.
+  // Anywhere else on the page it reads as a hurdle, and a "no signup" line
+  // advertises something that each app built on the framework decides itself.
+  it("answers the license key question once, as the last FAQ entry", () => {
+    const entries = [...html.matchAll(/<details>([\s\S]*?)<\/details>/g)].map(
+      ([, inner = ""]) => inner,
+    );
+    const last = entries.at(-1) ?? "";
+    expect(textOf(last, "summary")).toBe("Do I need a license key?");
+    const elsewhere = html.replace(last, "");
+    expect(elsewhere).not.toMatch(/license\s+key/i);
+    expect(html).not.toMatch(/\bsign[-\s]*up\b/i);
   });
 
   it("links the legal page by its name", () => {

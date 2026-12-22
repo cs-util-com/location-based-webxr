@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The in-recording settings wheel: a panel opened from the HUD menu's "Alignment debug panel" entry (`hud-menu-items.ts`), there only with `?debug=1` (the framework's `utils/debug-flag.ts`), usable DURING a running recording to switch alignment presets and compass options. Every control is a store action, so a switch takes effect on the next GPS fix and lands in the recording's action stream, where the framework replayer re-applies it.
+The in-recording settings wheel: a panel opened from the HUD menu's "Alignment debug panel" entry (`hud-overflow-menu.ts`), there only with `?debug=1` (the framework's `utils/debug-flag.ts`), usable DURING a running recording to switch alignment presets and compass options. Every control is a store action, so a switch takes effect on the next GPS fix and lands in the recording's action stream, where the framework replayer re-applies it.
 
 ## Public API
 

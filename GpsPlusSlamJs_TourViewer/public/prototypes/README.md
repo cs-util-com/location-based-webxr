@@ -518,6 +518,15 @@ wired into its logic: every interaction is faked.
   houses. Switches for view, density and shadows are in its notes;
   `window.__mapLook.sample(ms)` returns frame, CPU and GPU times.
 
+- `ar-move-1/` - a real AR page (an `immersive-ar` session with hit test and
+  the DOM overlay) for moving tour items with fingers: pinch to size, the
+  height control for a model as a handle or a sheet (`?height=handle|sheet`),
+  where two fingers may start (`?twofinger=anywhere|item`), a pin's twist, and
+  picking and pinching items 10 m and 20 m away. Its `NOTES.md` lists every
+  link and what to try on the phone. Its pure maths sits in
+  `gesture-math.js` with a test next to it, which the package's vitest
+  config collects.
+
 **Kept, the chosen and the unchosen:** another developer may prefer a variant
 that was not chosen and ask their own coding agent to build that one.
 

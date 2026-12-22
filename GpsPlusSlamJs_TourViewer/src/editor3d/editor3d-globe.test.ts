@@ -1248,23 +1248,134 @@ describe("openGlobeEditor's wiring", () => {
 
   // Why: with no ground loaded the place under the camera was given at
   // the CAMERA's height, so "+" from 3 km up put a station 3 km in the
-  // air. Near the ground it is now the camera's height less eye height;
-  // above the relief's ceiling there is none (the page says why). Swept
-  // either side of the ceiling.
+  // air. Near the tour it is the height of the tour's nearest station or
+  // code (the camera lands about 150 m up, often before the ground is in,
+  // and a station added then is kept at that height in the file); farther
+  // out the camera's height less eye height; above the relief's ceiling
+  // there is none (the page says why). Swept either side of the ceiling.
+  it.each([
+    GLOBE_EDITOR_LOOK.eyeM,
+    300,
+    GLOBE_EDITOR_LOOK.reliefCeilingM - DRAWN_M - 100,
+  ])(
+    "gives the tour's height under a camera %s m over it with no ground loaded",
+    async (aboveM) => {
+      for (const tourM of [0, DRAWN_M]) {
+        fakes.groundM = null;
+        const view = await openAt(tourM);
+        placeCamera(tourM + aboveM, -30, null);
+        const at = view.centre();
+        if (at === null) throw new Error("no centre");
+        expect(at.alt).toBeCloseTo(tourM + N, 3);
+        expect(at.lat).toBeCloseTo(MUNICH.lat, 6);
+        view.dispose();
+        open = null;
+      }
+    },
+  );
+  // Why: a tour from a valley up to a summit has a mean height that is
+  // neither's: a station added at the summit was kept 600 m under it, one
+  // added in the valley 600 m over it. The nearest station's height is
+  // right to what the ground rises between the two; a code placed nearer
+  // than any station counts as well.
+  it.each([
+    ["in the valley", 200, 800],
+    ["at the summit", 3800, 2000],
+    ["at a code half way", 2100, 1200],
+  ])(
+    "gives the nearest station's or code's height %s with no ground loaded",
+    async (_where, southM, groundM) => {
+      fakes.groundM = null;
+      const south = (m: number, heightM: number) => ({
+        lat: MUNICH.lat - m / 111_200,
+        lon: MUNICH.lon,
+        alt: heightM + N,
+      });
+      fakes.manifest = {
+        stations: [
+          { id: "valley", geo: south(0, 800), foundRadiusM: 5 },
+          { id: "summit", geo: south(4000, 2000), foundRadiusM: 5 },
+        ],
+      };
+      const levels = new Map([
+        ["door", { qr: { id: "door", geo: south(2000, 1200) } }],
+      ]) as unknown as ReturnType<Editor3dDeps["levels"]>;
+      open = await openGlobeEditor(
+        { ...deps(), levels: () => levels },
+        { ...readGlobeSwitch(""), hidePx: 4, crowdPx: 16 },
+      );
+      placeCamera(150, -30, groundM, southM);
+      expect(open.centre()?.alt).toBeCloseTo(groundM + N, 3);
+    },
+  );
+  // Why: a camera flown down into a valley beside the tour is under the
+  // nearest station; a station "under the camera" must not land over it.
+  it("gives no height over a camera lower than the nearest station with no ground loaded", async () => {
+    fakes.groundM = null;
+    const view = await openAt(DRAWN_M);
+    placeCamera(DRAWN_M - 100, -30, null, 1000);
+    expect(view.centre()?.alt).toBeCloseTo(
+      DRAWN_M - 100 - GLOBE_EDITOR_LOOK.eyeM + N,
+      3,
+    );
+  });
   it.each([
     GLOBE_EDITOR_LOOK.eyeM,
     300,
     GLOBE_EDITOR_LOOK.reliefCeilingM - 100,
   ])(
-    "gives eye height under a camera %s m up with no ground loaded",
+    "gives eye height under a camera %s m up far from the tour with no ground loaded",
     async (aboveM) => {
       fakes.groundM = null;
-      const view = await openAt(0);
-      placeCamera(aboveM, -30, null);
+      const view = await openAt(DRAWN_M);
+      placeCamera(aboveM, -30, null, 50_000);
       const at = view.centre();
       if (at === null) throw new Error("no centre");
       expect(at.alt).toBeCloseTo(aboveM - GLOBE_EDITOR_LOOK.eyeM + N, 3);
-      expect(at.lat).toBeCloseTo(MUNICH.lat, 6);
+      expect(Math.abs(at.lat - MUNICH.lat)).toBeGreaterThan(0.4);
+    },
+  );
+  // Why: the heights known here are the opened tour's. A station added
+  // elsewhere later (a new tour has none to begin with) says nothing about
+  // them: taken there, the next station would be kept at the opened tour's
+  // height, under a hill.
+  it.each([[], [{ id: "s1", geo: { ...MUNICH, alt: N }, foundRadiusM: 5 }]])(
+    "gives eye height near a station added away from the opened tour with no ground loaded",
+    async (...opened) => {
+      fakes.groundM = null;
+      fakes.manifest = { stations: opened };
+      let listener: () => void = () => undefined;
+      let doc: object = {};
+      const store = {
+        getState: () => ({
+          tourDocument: doc,
+          editorView: { selected: null, modelFocus: null, modelPick: null },
+        }),
+        subscribe: (l: () => void) => {
+          listener = l;
+          return () => undefined;
+        },
+        dispatch: () => undefined,
+      } as unknown as Editor3dDeps["store"];
+      open = await openGlobeEditor(
+        { ...deps(), store },
+        { ...readGlobeSwitch(""), hidePx: 4, crowdPx: 16 },
+      );
+      const hill = {
+        lat: MUNICH.lat - 50_000 / 111_200,
+        lon: MUNICH.lon,
+        alt: 2500 + N,
+      };
+      fakes.manifest = {
+        stations: [...opened, { id: "hill", geo: hill, foundRadiusM: 5 }],
+      };
+      doc = {};
+      listener();
+      placeCamera(2500 + 300, -30, null, 50_000);
+      expect(open.centre()?.alt).toBeCloseTo(
+        2500 + 300 - GLOBE_EDITOR_LOOK.eyeM + N,
+        3,
+      );
     },
   );
   it.each([GLOBE_EDITOR_LOOK.reliefCeilingM + 100, 40_000])(
@@ -1701,8 +1812,9 @@ describe("openGlobeEditor's wiring", () => {
   // Why: the flight's clock started when the view was made, before its
   // first drawn frame (the box is laid out, the first frame compiles), so
   // a slow start ate the flight's opening and could land the camera on its
-  // first frame. It starts at the first drawn frame.
-  it("starts the approach's clock at its first drawn frame", async () => {
+  // first frame. It starts at the second drawn frame: the first compiles,
+  // here for 2 s, which are no part of the flight.
+  it("starts the approach's clock at its second drawn frame", async () => {
     let now = 0;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     await openAt(0, { approach: { durationMs: 1_000 } });
@@ -1714,70 +1826,42 @@ describe("openGlobeEditor's wiring", () => {
       frameAt(t);
       return open?.stats().flying;
     };
-    expect(flyingAt(5_016)).toBe(true);
-    let t = 5_016;
-    for (; t < 5_900; t += 1000 / 60) flyingAt(t);
-    expect(flyingAt(5_900)).toBe(true);
-    // The stand-in's stations never upload, so the flight waits for them
-    // until its safety cap (60 s on the flight's clock, which the asked
-    // length speeds up) and lands a few seconds after its first frame. Had its clock
-    // started at mount it would have landed before 5,900.
-    for (; t < 11_000 && open?.stats().flying === true; t += 1000 / 60) {
+    let t = 7_000;
+    expect(flyingAt(t)).toBe(true);
+    for (; t < 7_900; t += 1000 / 60) flyingAt(t);
+    expect(flyingAt(7_900)).toBe(true);
+    // It lands within its length of its second frame. Had its clock started
+    // at mount or at the first frame it would have landed before 7,900.
+    for (; t < 8_100 && open?.stats().flying === true; t += 1000 / 60) {
       flyingAt(t);
     }
     expect(open?.stats().flying).toBe(false);
   });
 
-  // Why: the approach is paced by what loads at the tour: its stations'
-  // first uploads, the relief's ground at the tour, and nothing of the
-  // relief loading. Every wiring test above lands only through the safety
-  // cap (the stand-in's stations never upload), so a broken pacing passed
-  // them all. Here all of it comes in at a set time: the flight must land
-  // after that and well before the cap, and with any one part missing only
-  // by the cap. A wiring that read nothing (always in) lands before the
-  // load; one that read the wrong thing (never in) lands only by the cap.
-  describe("paced by what loads at the tour", () => {
-    /** Flies the approach at 60 Hz; `inAt` (page ms) is when the ground
-     *  at the tour comes in. Returns when it landed (page ms). */
-    const landingAt = async (
-      inAt: number,
-      part: "all" | "ground" | "settled" | "stations",
-    ) => {
+  // Why: an approach that waits for the relief at the tour or the stations'
+  // first uploads keeps a creator on a slow line high above for a minute.
+  // It lands on its set time whatever is missing (here all of it, or each
+  // part on its own), and what comes later streams in around the landed
+  // camera.
+  it.each(["nothing", "ground", "settled", "stations", "all"] as const)(
+    "lands on time with %s still loading",
+    async (missing) => {
+      const lacks = (part: string) => missing === part || missing === "all";
       let now = 0;
       vi.spyOn(performance, "now").mockImplementation(() => now);
-      fakes.admits = part !== "stations";
-      fakes.settled = part !== "settled";
-      fakes.groundM = null;
+      fakes.admits = !lacks("stations");
+      fakes.settled = !lacks("settled");
+      fakes.groundM = lacks("ground") ? null : DRAWN_M;
       await openAt(0, { approach: { durationMs: 1_000 } });
       for (now = 0; now < 20_000; now += 1000 / 60) {
-        if (now >= inAt && part !== "ground") fakes.groundM = DRAWN_M;
         frameAt(now);
         if (now > 0 && open?.stats().flying === false) break;
       }
-      expect(open?.stats().flying).toBe(false);
-      open?.dispose();
-      open = null;
-      vi.restoreAllMocks();
-      return now;
-    };
-
-    it("lands after the tour is in, well before the safety cap", async () => {
-      const capped = await landingAt(200, "ground");
-      for (const inAt of [200, 500]) {
-        const landed = await landingAt(inAt, "all");
-        expect(landed).toBeGreaterThan(inAt);
-        expect(landed).toBeLessThan(capped * 0.7);
-      }
-    });
-
-    it.each(["ground", "settled", "stations"] as const)(
-      "lands only by the safety cap without the %s",
-      async (part) => {
-        const landed = await landingAt(200, "all");
-        expect(await landingAt(200, part)).toBeGreaterThan(landed / 0.7);
-      },
-    );
-  });
+      expect(now).toBeGreaterThan(900);
+      // From its second frame, and seen on the frame after the landing.
+      expect(now).toBeLessThanOrEqual(1_000 + 2 * (1000 / 60));
+    },
+  );
 
   // Why: the page unfolds its rail when the approach's bar goes after a
   // landing (not after a takeover); the view tells it once, after the
@@ -1902,8 +1986,7 @@ describe("openGlobeEditor's wiring", () => {
       approach: { durationMs: 1_000 },
       walk: () => walkNow,
     });
-    // Until it lands (the stand-in's stations never upload: by the
-    // flight's safety cap), then a beat for the bar.
+    // Until it lands, then a beat for the bar.
     for (now = 0; now < 20_000 && open?.stats().flying !== false;) {
       now += 1000 / 60;
       frameAt(now);

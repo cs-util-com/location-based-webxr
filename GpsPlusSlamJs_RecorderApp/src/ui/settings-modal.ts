@@ -25,14 +25,9 @@ import {
   QR_CONSTRAINTS,
   COMPASS_DEBUG_CONSTRAINTS,
   type RecordingOptions,
-  type OccluderMeshMode,
-  type OccluderDebugStyle,
 } from '../state/recording-options';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
-import {
-  BLUR_METRIC_IDS,
-  type BlurMetricId,
-} from 'gps-plus-slam-app-framework/ar/image-quality';
+import { BLUR_METRIC_IDS } from 'gps-plus-slam-app-framework/ar/image-quality';
 import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { showConfirmDialog } from './confirm-dialog';
 
@@ -109,7 +104,7 @@ function formatMinLuminance(luma: number): string {
   return rounded === 0 ? '0 (off)' : `${rounded} / 255`;
 }
 
-// --- Declarative option↔DOM binding table ---
+// --- Binding types and the three control kinds ---
 
 /**
  * Enabled-state rule for a control. Reads the CURRENT DOM state of the
@@ -120,49 +115,176 @@ function formatMinLuminance(luma: number): string {
  */
 type OptionPredicate = () => boolean;
 
-interface SliderRange {
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
+/** A control resolved to its live DOM element. */
+interface BoundControl {
+  input: HTMLInputElement | HTMLSelectElement;
+  /** Push the option's value (and label) into the control. */
+  show: (options: RecordingOptions) => void;
+  /** Write the control's value into the options. */
+  store: (options: RecordingOptions) => void;
 }
 
-interface CheckboxBinding {
-  kind: 'checkbox';
+interface OptionBinding {
+  kind: 'checkbox' | 'slider' | 'select';
   id: string;
-  get: (options: RecordingOptions) => boolean;
-  set: (options: RecordingOptions, value: boolean) => void;
   enabledWhen?: OptionPredicate;
+  /** Null when the element is missing or of the wrong type. */
+  resolve: (el: HTMLElement | null) => BoundControl | null;
 }
 
-interface SliderBinding {
-  kind: 'slider';
-  id: string;
+/**
+ * Dotted path of every option field whose type is assignable to `V`, so a
+ * misspelt field, or one of another type than the control edits, does not
+ * compile.
+ */
+type FieldPath<V, Group = RecordingOptions> = {
+  [K in keyof Group & string]: Group[K] extends V
+    ? K
+    : Group[K] extends object
+      ? `${K}.${FieldPath<V, Group[K]>}`
+      : never;
+}[keyof Group & string];
+
+/** Typed read and write of one option field; `FieldPath` vouches for the casts. */
+function fieldAccess<V>(path: FieldPath<V>): {
+  get: (options: RecordingOptions) => V;
+  set: (options: RecordingOptions, value: V) => void;
+} {
+  const groups = path.split('.');
+  const key = groups.pop() as string;
+  const groupIn = (options: RecordingOptions): Record<string, unknown> =>
+    groups.reduce<Record<string, unknown>>(
+      (node, name) => node[name] as Record<string, unknown>,
+      options
+    );
+  return {
+    get: (options) => groupIn(options)[key] as V,
+    set: (options, value) => {
+      groupIn(options)[key] = value;
+    },
+  };
+}
+
+function checkbox(
+  id: string,
+  path: FieldPath<boolean>,
+  enabledWhen?: OptionPredicate
+): OptionBinding {
+  const { get, set } = fieldAccess<boolean>(path);
+  return {
+    kind: 'checkbox',
+    id,
+    enabledWhen,
+    resolve: (el) =>
+      el instanceof HTMLInputElement
+        ? {
+            input: el,
+            show: (options) => {
+              el.checked = get(options);
+            },
+            store: (options) => set(options, el.checked),
+          }
+        : null,
+  };
+}
+
+interface SliderSettings {
   /**
    * Slider min/max/step, in SLIDER units (after `toSlider`). Sourced from the
    * validation constraints — one source of truth, so the UI can never offer a
    * value the validator would clamp away.
    */
-  range: SliderRange;
-  get: (options: RecordingOptions) => number;
-  set: (options: RecordingOptions, value: number) => void;
+  range: { readonly min: number; readonly max: number; readonly step: number };
+  /** Text for the sibling `${id}-value` label, from the MODEL value. */
+  format: (model: number) => string;
+  enabledWhen?: OptionPredicate;
   /** Model → slider units (e.g. metres → cm). Identity when omitted. */
   toSlider?: (model: number) => number;
   /** Slider → model units. Identity when omitted. */
   fromSlider?: (slider: number) => number;
-  /** Text for the sibling `${id}-value` label, from the MODEL value. */
-  format: (model: number) => string;
-  enabledWhen?: OptionPredicate;
 }
 
-interface SelectBinding {
-  kind: 'select';
-  id: string;
-  get: (options: RecordingOptions) => string;
-  set: (options: RecordingOptions, value: string) => void;
-  enabledWhen?: OptionPredicate;
+function slider(
+  id: string,
+  path: FieldPath<number>,
+  {
+    range,
+    format,
+    enabledWhen,
+    toSlider = (model) => model,
+    fromSlider = (value) => value,
+  }: SliderSettings
+): OptionBinding {
+  const { get, set } = fieldAccess<number>(path);
+  return {
+    kind: 'slider',
+    id,
+    enabledWhen,
+    resolve: (el) => {
+      if (!(el instanceof HTMLInputElement)) return null;
+      el.min = String(range.min);
+      el.max = String(range.max);
+      el.step = String(range.step);
+      const label = document.getElementById(`${id}-value`);
+      const showLabel = (options: RecordingOptions): void => {
+        if (label) label.textContent = format(get(options));
+      };
+      return {
+        input: el,
+        show: (options) => {
+          el.value = String(toSlider(get(options)));
+          showLabel(options);
+        },
+        store: (options) => {
+          const value = Number(el.value);
+          // Defensive: never write NaN into the working copy.
+          if (!Number.isFinite(value)) return;
+          set(options, fromSlider(value));
+          showLabel(options);
+        },
+      };
+    },
+  };
 }
 
-type OptionBinding = CheckboxBinding | SliderBinding | SelectBinding;
+/**
+ * The stored string is whatever `<option>` value the page offers; save-time
+ * validation resolves an unknown one to the field's default. `normalize`
+ * replaces it earlier, before it reaches the working copy or the control.
+ */
+function select(
+  id: string,
+  path: FieldPath<string | undefined>,
+  enabledWhen?: OptionPredicate,
+  normalize = (value: string | undefined): string => value ?? ''
+): OptionBinding {
+  const { get, set } = fieldAccess<string | undefined>(path);
+  return {
+    kind: 'select',
+    id,
+    enabledWhen,
+    resolve: (el) =>
+      el instanceof HTMLSelectElement
+        ? {
+            input: el,
+            show: (options) => {
+              el.value = normalize(get(options));
+            },
+            store: (options) => set(options, normalize(el.value)),
+          }
+        : null,
+  };
+}
+
+/**
+ * Options persisted before the metric toggle existed may lack `blurMetric`, and
+ * an unknown id must not sit in the working copy: both become the default.
+ */
+function knownBlurMetric(value: string | undefined): string {
+  return BLUR_METRIC_IDS.find((id) => id === value) ?? 'variance-of-laplacian';
+}
+
+// --- Enabled-state rules ---
 
 /** DOM read for the gating rules; `fallback` applies when the element is absent. */
 function isChecked(id: string, fallback: boolean): boolean {
@@ -170,7 +292,7 @@ function isChecked(id: string, fallback: boolean): boolean {
   return el instanceof HTMLInputElement ? el.checked : fallback;
 }
 
-// Enabled-state rules. Sub-controls grey out while their parent toggle is off.
+// Sub-controls grey out while their parent toggle is off.
 const depthOn: OptionPredicate = () => isChecked('depth-enabled', true);
 const imagesOn: OptionPredicate = () => isChecked('images-enabled', true);
 // The motion/quality threshold controls require BOTH capture and their gate on.
@@ -193,651 +315,245 @@ const compassPriorConsumerOn: OptionPredicate = () =>
 const compassExperimentOff: OptionPredicate = () =>
   !isChecked('compass-experiment', false);
 
+// --- Declarative option↔DOM binding table ---
+
 const OPTION_BINDINGS: readonly OptionBinding[] = [
   // Depth sampling
-  {
-    kind: 'checkbox',
-    id: 'depth-enabled',
-    get: (o) => o.depth.enabled,
-    set: (o, v) => {
-      o.depth.enabled = v;
-    },
-  },
-  {
-    kind: 'slider',
-    id: 'depth-interval',
+  checkbox('depth-enabled', 'depth.enabled'),
+  slider('depth-interval', 'depth.intervalMs', {
     range: DEPTH_CONSTRAINTS.intervalMs,
-    get: (o) => o.depth.intervalMs,
-    set: (o, v) => {
-      o.depth.intervalMs = v;
-    },
     format: (v) => `${(v / 1000).toFixed(1)}s`,
     enabledWhen: depthOn,
-  },
-  {
-    kind: 'slider',
-    id: 'depth-grid',
+  }),
+  slider('depth-grid', 'depth.gridSize', {
     range: DEPTH_CONSTRAINTS.gridSize,
-    get: (o) => o.depth.gridSize,
-    set: (o, v) => {
-      o.depth.gridSize = v;
-    },
     format: (v) => `${v}×${v}`,
     enabledWhen: depthOn,
-  },
-  {
-    kind: 'checkbox',
-    id: 'depth-rgb',
-    get: (o) => o.depth.rgb,
-    set: (o, v) => {
-      o.depth.rgb = v;
-    },
-    enabledWhen: depthOn,
-  },
+  }),
+  checkbox('depth-rgb', 'depth.rgb', depthOn),
 
   // Image capture
-  {
-    kind: 'checkbox',
-    id: 'images-enabled',
-    get: (o) => o.images.enabled,
-    set: (o, v) => {
-      o.images.enabled = v;
-    },
-  },
-  {
-    kind: 'slider',
-    id: 'images-interval',
+  checkbox('images-enabled', 'images.enabled'),
+  slider('images-interval', 'images.intervalMs', {
     range: IMAGE_CONSTRAINTS.intervalMs,
-    get: (o) => o.images.intervalMs,
-    set: (o, v) => {
-      o.images.intervalMs = v;
-    },
     format: formatImageInterval,
     enabledWhen: imagesOn,
-  },
-  {
-    kind: 'slider',
-    id: 'images-quality',
+  }),
+  slider('images-quality', 'images.quality', {
     range: IMAGE_CONSTRAINTS.quality,
-    get: (o) => o.images.quality,
-    set: (o, v) => {
-      o.images.quality = v;
-    },
     format: (v) => `${Math.round(v * 100)}%`,
     enabledWhen: imagesOn,
-  },
-  {
-    kind: 'slider',
-    id: 'images-resolution-divisor',
+  }),
+  slider('images-resolution-divisor', 'images.resolutionDivisor', {
     range: IMAGE_CONSTRAINTS.resolutionDivisor,
-    get: (o) => o.images.resolutionDivisor,
-    set: (o, v) => {
-      o.images.resolutionDivisor = v;
-    },
     format: formatResolutionDivisor,
     enabledWhen: imagesOn,
-  },
+  }),
 
   // Blurry-frame motion gate. Thresholds are
   // stored in rad/s and m/s (the units the gate compares against), so the
   // slider value IS the stored value.
-  {
-    kind: 'checkbox',
-    id: 'images-motion-filter',
-    get: (o) => o.images.motionFilter.enabled,
-    set: (o, v) => {
-      o.images.motionFilter.enabled = v;
-    },
-    enabledWhen: imagesOn,
-  },
-  {
-    kind: 'slider',
-    id: 'images-max-angular',
+  checkbox('images-motion-filter', 'images.motionFilter.enabled', imagesOn),
+  slider('images-max-angular', 'images.motionFilter.maxAngularVelocity', {
     range: MOTION_FILTER_CONSTRAINTS.maxAngularVelocity,
-    get: (o) => o.images.motionFilter.maxAngularVelocity,
-    set: (o, v) => {
-      o.images.motionFilter.maxAngularVelocity = v;
-    },
     format: formatAngularVelocity,
     enabledWhen: motionGateOn,
-  },
-  {
-    kind: 'slider',
-    id: 'images-max-linear',
+  }),
+  slider('images-max-linear', 'images.motionFilter.maxLinearVelocity', {
     range: MOTION_FILTER_CONSTRAINTS.maxLinearVelocity,
-    get: (o) => o.images.motionFilter.maxLinearVelocity,
-    set: (o, v) => {
-      o.images.motionFilter.maxLinearVelocity = v;
-    },
     format: (v) => `${v.toFixed(2)} m/s`,
     enabledWhen: motionGateOn,
-  },
+  }),
 
   // Image-quality gate (blur/blackness): thresholds stored exactly as the
   // slider value (a 0–1 fraction for blur, a 0–255 luma cutoff for blackness).
-  {
-    kind: 'checkbox',
-    id: 'images-quality-filter',
-    get: (o) => o.images.qualityFilter.enabled,
-    set: (o, v) => {
-      o.images.qualityFilter.enabled = v;
-    },
-    enabledWhen: imagesOn,
-  },
-  {
-    kind: 'select',
-    id: 'images-blur-metric',
-    // Persisted pre-toggle options may lack blurMetric — render the default.
-    get: (o) => o.images.qualityFilter.blurMetric ?? 'variance-of-laplacian',
-    // Membership-check rather than trusting the DOM value — save-time
-    // validation would catch it too, but never let an invalid id sit in the
-    // working copy.
-    set: (o, v) => {
-      o.images.qualityFilter.blurMetric = BLUR_METRIC_IDS.includes(
-        v as BlurMetricId
-      )
-        ? (v as BlurMetricId)
-        : 'variance-of-laplacian';
-    },
-    enabledWhen: qualityGateOn,
-  },
-  {
-    kind: 'slider',
-    id: 'images-blur-threshold',
-    range: QUALITY_FILTER_CONSTRAINTS.blurRelativeThreshold,
-    get: (o) => o.images.qualityFilter.blurRelativeThreshold,
-    set: (o, v) => {
-      o.images.qualityFilter.blurRelativeThreshold = v;
-    },
-    format: formatBlurThreshold,
-    enabledWhen: qualityGateOn,
-  },
-  {
-    kind: 'slider',
-    id: 'images-min-luminance',
+  checkbox('images-quality-filter', 'images.qualityFilter.enabled', imagesOn),
+  select(
+    'images-blur-metric',
+    'images.qualityFilter.blurMetric',
+    qualityGateOn,
+    knownBlurMetric
+  ),
+  slider(
+    'images-blur-threshold',
+    'images.qualityFilter.blurRelativeThreshold',
+    {
+      range: QUALITY_FILTER_CONSTRAINTS.blurRelativeThreshold,
+      format: formatBlurThreshold,
+      enabledWhen: qualityGateOn,
+    }
+  ),
+  slider('images-min-luminance', 'images.qualityFilter.minMeanLuminance', {
     range: QUALITY_FILTER_CONSTRAINTS.minMeanLuminance,
-    get: (o) => o.images.qualityFilter.minMeanLuminance,
-    set: (o, v) => {
-      o.images.qualityFilter.minMeanLuminance = v;
-    },
     format: formatMinLuminance,
     enabledWhen: qualityGateOn,
-  },
+  }),
 
-  // AR crash isolation (Phase 1 diagnostic flags)
-  {
-    kind: 'checkbox',
-    id: 'ar-dom-overlay-enabled',
-    get: (o) => o.arCrashIsolation.enableDomOverlay,
-    set: (o, v) => {
-      o.arCrashIsolation.enableDomOverlay = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'ar-camera-access-enabled',
-    get: (o) => o.arCrashIsolation.enableCameraAccess,
-    set: (o, v) => {
-      o.arCrashIsolation.enableCameraAccess = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'ar-depth-sensing-enabled',
-    get: (o) => o.arCrashIsolation.enableDepthSensingFeature,
-    set: (o, v) => {
-      o.arCrashIsolation.enableDepthSensingFeature = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'ar-css3d-enabled',
-    get: (o) => o.arCrashIsolation.enableCss3dRenderer,
-    set: (o, v) => {
-      o.arCrashIsolation.enableCss3dRenderer = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'ar-camera-texture-enabled',
-    get: (o) => o.arCrashIsolation.enableCameraTextureAcquisition,
-    set: (o, v) => {
-      o.arCrashIsolation.enableCameraTextureAcquisition = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'ar-chromium-projection-layer-workaround',
-    get: (o) => o.arCrashIsolation.applyChromiumProjectionLayerWorkaround,
-    set: (o, v) => {
-      o.arCrashIsolation.applyChromiumProjectionLayerWorkaround = v;
-    },
-  },
+  // AR crash isolation (diagnostic flags)
+  checkbox('ar-dom-overlay-enabled', 'arCrashIsolation.enableDomOverlay'),
+  checkbox('ar-camera-access-enabled', 'arCrashIsolation.enableCameraAccess'),
+  checkbox(
+    'ar-depth-sensing-enabled',
+    'arCrashIsolation.enableDepthSensingFeature'
+  ),
+  checkbox('ar-css3d-enabled', 'arCrashIsolation.enableCss3dRenderer'),
+  checkbox(
+    'ar-camera-texture-enabled',
+    'arCrashIsolation.enableCameraTextureAcquisition'
+  ),
+  checkbox(
+    'ar-chromium-projection-layer-workaround',
+    'arCrashIsolation.applyChromiumProjectionLayerWorkaround'
+  ),
 
   // Occupancy grid. The voxel-size slider operates in centimetres for
   // readability; the stored option (occupancy.cellSizeM) is metres — a unit
   // mismatch would silently feed the grid a 100× wrong cell size, so both
   // directions are unit-tested.
-  {
-    kind: 'slider',
-    id: 'occupancy-cell-size',
+  slider('occupancy-cell-size', 'occupancy.cellSizeM', {
     range: {
       min: OCCUPANCY_CONSTRAINTS.cellSizeM.min * 100,
       max: OCCUPANCY_CONSTRAINTS.cellSizeM.max * 100,
       step: OCCUPANCY_CONSTRAINTS.cellSizeM.step * 100,
     },
-    get: (o) => o.occupancy.cellSizeM,
-    set: (o, v) => {
-      o.occupancy.cellSizeM = v;
-    },
     toSlider: (m) => Math.round(m * 100),
     fromSlider: (cm) => cm / 100,
     format: (m) => `${Math.round(m * 100)} cm`,
-  },
+  }),
   // Voxel noise filter: minimum observations before a cell is rendered;
   // 1 = unfiltered.
-  {
-    kind: 'slider',
-    id: 'occupancy-min-confidence',
+  slider('occupancy-min-confidence', 'occupancy.minConfidence', {
     range: OCCUPANCY_CONSTRAINTS.minConfidence,
-    get: (o) => o.occupancy.minConfidence,
-    set: (o, v) => {
-      o.occupancy.minConfidence = v;
-    },
     format: (n) => (n === 1 ? '1 (unfiltered)' : String(n)),
-  },
+  }),
   // Live CPU-depth occluder — live-AR only; applies on the next Enter-AR and
   // composes with the persistent mesh (both can be on).
-  {
-    kind: 'checkbox',
-    id: 'occupancy-live-occlusion',
-    get: (o) => o.occupancy.liveOcclusion,
-    set: (o, v) => {
-      o.occupancy.liveOcclusion = v;
-    },
-  },
+  checkbox('occupancy-live-occlusion', 'occupancy.liveOcclusion'),
   // Persistent depth-only occlusion mesh — applies on the next Enter-AR /
   // replay load, like the voxel-size knobs.
-  {
-    kind: 'checkbox',
-    id: 'occupancy-persistent-occlusion',
-    get: (o) => o.occupancy.persistentOcclusion,
-    set: (o, v) => {
-      o.occupancy.persistentOcclusion = v;
-    },
-  },
+  checkbox('occupancy-persistent-occlusion', 'occupancy.persistentOcclusion'),
   // Debug-visualization style of the persistent occluder mesh (off / matcap /
   // depth-shaded / wireframe / both). Validated on save — an unknown <option>
   // value resolves to 'off'.
-  {
-    kind: 'select',
-    id: 'occupancy-occluder-debug-style',
-    get: (o) => o.occupancy.occluderDebugStyle,
-    set: (o, v) => {
-      o.occupancy.occluderDebugStyle = v as OccluderDebugStyle;
-    },
-  },
+  select('occupancy-occluder-debug-style', 'occupancy.occluderDebugStyle'),
   // Persistent-occluder mesher style (blocky / corner-fit / surface nets) for
   // on-device A/B tests. Validated on save — an unexpected <option> value
   // resolves to the default.
-  {
-    kind: 'select',
-    id: 'occupancy-occluder-mesh-mode',
-    get: (o) => o.occupancy.occluderMeshMode,
-    set: (o, v) => {
-      o.occupancy.occluderMeshMode = v as OccluderMeshMode;
-    },
-  },
+  select('occupancy-occluder-mesh-mode', 'occupancy.occluderMeshMode'),
   // Camera-local occluder window; 0 = unlimited. Applies on the next
   // Enter-AR / replay load.
-  {
-    kind: 'slider',
-    id: 'occupancy-occluder-radius',
+  slider('occupancy-occluder-radius', 'occupancy.occluderRadiusM', {
     range: OCCUPANCY_CONSTRAINTS.occluderRadiusM,
-    get: (o) => o.occupancy.occluderRadiusM,
-    set: (o, v) => {
-      o.occupancy.occluderRadiusM = v;
-    },
     format: formatOccluderRadius,
-  },
+  }),
 
-  // Frame-tile DISPLAY resolution (D7-resolution) — distinct from the capture
+  // Frame-tile DISPLAY resolution: distinct from the capture
   // images.resolutionDivisor; only downscales the in-AR/replay tile texture to
   // save GPU memory. Reuses the same ÷N label formatter.
-  {
-    kind: 'slider',
-    id: 'frame-tile-display-divisor',
+  slider('frame-tile-display-divisor', 'frameTileDisplay.divisor', {
     range: FRAME_TILE_DISPLAY_CONSTRAINTS.divisor,
-    get: (o) => o.frameTileDisplay.divisor,
-    set: (o, v) => {
-      o.frameTileDisplay.divisor = v;
-    },
     format: formatResolutionDivisor,
-  },
+  }),
   // Live frame-tile FIFO cap.
   // Live-only: replay never applies it (full-path coverage auditing).
-  {
-    kind: 'slider',
-    id: 'frame-tile-max-tiles',
+  slider('frame-tile-max-tiles', 'frameTileDisplay.maxTiles', {
     range: FRAME_TILE_DISPLAY_CONSTRAINTS.maxTiles,
-    get: (o) => o.frameTileDisplay.maxTiles,
-    set: (o, v) => {
-      o.frameTileDisplay.maxTiles = v;
-    },
     format: formatMaxTiles,
-  },
+  }),
 
-  // Live debug-overlay toggles (Finding B). Each gates only what is drawn live
+  // Live debug-overlay toggles. Each gates only what is drawn live
   // during recording; replay is unaffected. Read once at the next Enter-AR.
-  {
-    kind: 'checkbox',
-    id: 'viz-frame-tiles',
-    get: (o) => o.visualization.frameTiles,
-    set: (o, v) => {
-      o.visualization.frameTiles = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'viz-occupancy-cubes',
-    get: (o) => o.visualization.occupancyCubes,
-    set: (o, v) => {
-      o.visualization.occupancyCubes = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'viz-gps-alignment-markers',
-    get: (o) => o.visualization.gpsAlignmentMarkers,
-    set: (o, v) => {
-      o.visualization.gpsAlignmentMarkers = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'viz-compass-cubes',
-    get: (o) => o.visualization.compassCubes,
-    set: (o, v) => {
-      o.visualization.compassCubes = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'viz-heading-up-map',
-    get: (o) => o.visualization.headingUpMap,
-    set: (o, v) => {
-      o.visualization.headingUpMap = v;
-    },
-  },
+  checkbox('viz-frame-tiles', 'visualization.frameTiles'),
+  checkbox('viz-occupancy-cubes', 'visualization.occupancyCubes'),
+  checkbox('viz-gps-alignment-markers', 'visualization.gpsAlignmentMarkers'),
+  checkbox('viz-compass-cubes', 'visualization.compassCubes'),
+  checkbox('viz-heading-up-map', 'visualization.headingUpMap'),
   // Stats.js perf panels: unlike its siblings this one also applies to replay.
-  {
-    kind: 'checkbox',
-    id: 'viz-stats-overlay',
-    get: (o) => o.visualization.statsOverlay,
-    set: (o, v) => {
-      o.visualization.statsOverlay = v;
-    },
-  },
+  checkbox('viz-stats-overlay', 'visualization.statsOverlay'),
 
-  // Compass alignment debug toggles (Phase-4). Feed the absolute-orientation
+  // Compass alignment debug toggles. Feed the absolute-orientation
   // compass into the live GPS alignment; applied on the next session/reload.
-  {
-    kind: 'checkbox',
-    id: 'compass-cold-start-override',
-    get: (o) => o.compassDebug.coldStartOverride,
-    set: (o, v) => {
-      o.compassDebug.coldStartOverride = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'compass-rotation-prior',
-    get: (o) => o.compassDebug.rotationPrior,
-    set: (o, v) => {
-      o.compassDebug.rotationPrior = v;
-    },
-    enabledWhen: compassExperimentOff,
-  },
-  {
-    kind: 'checkbox',
-    id: 'compass-webxr-consistency',
-    get: (o) => o.compassDebug.webXRConsistency,
-    set: (o, v) => {
-      o.compassDebug.webXRConsistency = v;
-    },
-  },
+  checkbox('compass-cold-start-override', 'compassDebug.coldStartOverride'),
+  checkbox(
+    'compass-rotation-prior',
+    'compassDebug.rotationPrior',
+    compassExperimentOff
+  ),
+  checkbox('compass-webxr-consistency', 'compassDebug.webXRConsistency'),
   // Field-test toggles: experiment combo and the alternative robust-solver
   // comparison arm.
-  {
-    kind: 'checkbox',
-    id: 'compass-experiment',
-    get: (o) => o.compassDebug.experiment,
-    set: (o, v) => {
-      o.compassDebug.experiment = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'compass-consensus-solver-comparison',
-    get: (o) => o.compassDebug.consensusSolverComparison,
-    set: (o, v) => {
-      o.compassDebug.consensusSolverComparison = v;
-    },
-  },
-  {
-    kind: 'slider',
-    id: 'compass-vote-weight',
+  checkbox('compass-experiment', 'compassDebug.experiment'),
+  checkbox(
+    'compass-consensus-solver-comparison',
+    'compassDebug.consensusSolverComparison'
+  ),
+  slider('compass-vote-weight', 'compassDebug.voteWeight', {
     range: COMPASS_DEBUG_CONSTRAINTS.voteWeight,
-    get: (o) => o.compassDebug.voteWeight,
-    set: (o, v) => {
-      o.compassDebug.voteWeight = v;
-    },
     format: (v) => v.toFixed(2),
     enabledWhen: compassPriorConsumerOn,
-  },
+  }),
 
   // AR content correction after a relocalization (default ON). Read once at
   // Enter AR; off stops only the scene correction, never the recording.
-  {
-    kind: 'checkbox',
-    id: 'ar-space-correction-apply',
-    get: (o) => o.arSpaceCorrection.applyEnabled,
-    set: (o, v) => {
-      o.arSpaceCorrection.applyEnabled = v;
-    },
-  },
+  checkbox('ar-space-correction-apply', 'arSpaceCorrection.applyEnabled'),
   // Revisit correction (experimental, default OFF). Read once at Enter AR.
-  {
-    kind: 'checkbox',
-    id: 'revisit-correction-enabled',
-    get: (o) => o.revisitCorrection.enabled,
-    set: (o, v) => {
-      o.revisitCorrection.enabled = v;
-    },
-  },
+  checkbox('revisit-correction-enabled', 'revisitCorrection.enabled'),
   // The alignment on the revisit-corrected odometry (default ON). Applied
   // at the next recording.
-  {
-    kind: 'checkbox',
-    id: 'revisit-alignment-enabled',
-    get: (o) => o.revisitCorrection.alignment,
-    set: (o, v) => {
-      o.revisitCorrection.alignment = v;
-    },
-  },
+  checkbox('revisit-alignment-enabled', 'revisitCorrection.alignment'),
 
-  // QR detection (recorder live-QR WS-2/WS-5). Opt-in; the interval + capture
-  // sliders are gated on the enabled checkbox (mirrors depth/images).
-  {
-    kind: 'checkbox',
-    id: 'qr-enabled',
-    get: (o) => o.qr.enabled,
-    set: (o, v) => {
-      o.qr.enabled = v;
-    },
-  },
-  {
-    kind: 'checkbox',
-    id: 'qr-use-levels',
-    get: (o) => o.qr.useLevels,
-    set: (o, v) => {
-      o.qr.useLevels = v;
-    },
-    enabledWhen: qrOn,
-  },
-  {
-    kind: 'slider',
-    id: 'qr-interval',
+  // QR detection. Opt-in; the interval + capture sliders are gated on the
+  // enabled checkbox (mirrors depth/images).
+  checkbox('qr-enabled', 'qr.enabled'),
+  checkbox('qr-use-levels', 'qr.useLevels', qrOn),
+  slider('qr-interval', 'qr.intervalMs', {
     range: QR_CONSTRAINTS.intervalMs,
-    get: (o) => o.qr.intervalMs,
-    set: (o, v) => {
-      o.qr.intervalMs = v;
-    },
     format: (v) => `${v} ms`,
     enabledWhen: qrOn,
-  },
-  {
-    kind: 'slider',
-    id: 'qr-capture-size',
+  }),
+  slider('qr-capture-size', 'qr.captureSize', {
     range: QR_CONSTRAINTS.captureSize,
-    get: (o) => o.qr.captureSize,
-    set: (o, v) => {
-      o.qr.captureSize = v;
-    },
     format: (v) => `${v} px`,
     enabledWhen: qrOn,
-  },
+  }),
 ];
 
 // --- Binding engine ---
 
-/** A table entry resolved to its live DOM element(s). */
-type BoundControl =
-  | { kind: 'checkbox'; binding: CheckboxBinding; input: HTMLInputElement }
-  | {
-      kind: 'slider';
-      binding: SliderBinding;
-      input: HTMLInputElement;
-      label: HTMLElement | null;
-    }
-  | { kind: 'select'; binding: SelectBinding; input: HTMLSelectElement };
-
 /** Resolved controls; rebuilt on every `initSettingsModal`. */
-let boundControls: BoundControl[] = [];
+let boundControls: (BoundControl & Pick<OptionBinding, 'enabledWhen'>)[] = [];
 
 /**
- * Resolve one table entry against the DOM. Returns null (control stays inert)
- * when the element is missing or of the wrong type — the binding-completeness
- * test guards against this happening in production HTML.
+ * Look up all bound elements, apply slider bounds, attach listeners. A control
+ * whose element is missing or of the wrong type stays inert; the
+ * binding-completeness test guards against this in production HTML.
  */
-function resolveBinding(binding: OptionBinding): BoundControl | null {
-  const el = document.getElementById(binding.id);
-  switch (binding.kind) {
-    case 'checkbox':
-      return el instanceof HTMLInputElement
-        ? { kind: 'checkbox', binding, input: el }
-        : null;
-    case 'slider':
-      return el instanceof HTMLInputElement
-        ? {
-            kind: 'slider',
-            binding,
-            input: el,
-            label: document.getElementById(`${binding.id}-value`),
-          }
-        : null;
-    case 'select':
-      return el instanceof HTMLSelectElement
-        ? { kind: 'select', binding, input: el }
-        : null;
-  }
-}
-
-/** Look up all bound elements, apply slider bounds, attach listeners. */
 function bindOptionControls(): void {
   boundControls = [];
-  for (const binding of OPTION_BINDINGS) {
-    const control = resolveBinding(binding);
+  for (const { id, kind, enabledWhen, resolve } of OPTION_BINDINGS) {
+    const control = resolve(document.getElementById(id));
     if (!control) {
-      log.warn(`Settings control #${binding.id} not found in DOM`);
+      log.warn(`Settings control #${id} not found in DOM`);
       continue;
     }
-    if (control.kind === 'slider') {
-      const { min, max, step } = control.binding.range;
-      control.input.min = String(min);
-      control.input.max = String(max);
-      control.input.step = String(step);
-      // A swipe that starts on this slider is kept from editing it by the
-      // page-wide slider guard `main.ts` installs; it listens in the capture
-      // phase, so the binding listener below needs no particular registration
-      // order.
-    }
-    boundControls.push(control);
+    boundControls.push({ ...control, enabledWhen });
     // Sliders update continuously while dragging; checkboxes/selects on commit.
-    const eventName = control.kind === 'slider' ? 'input' : 'change';
+    // A swipe that starts on a slider is kept from editing it by the page-wide
+    // slider guard `main.ts` installs; it listens in the capture phase, so this
+    // listener needs no particular registration order.
+    const eventName = kind === 'slider' ? 'input' : 'change';
     control.input.addEventListener(eventName, () => {
-      handleControlChange(control);
+      // No working copy exists while the modal is hidden, but gating always
+      // refreshes: it reads the DOM, not the copy.
+      if (workingOptions) control.store(workingOptions);
+      refreshControlStates();
     });
   }
 }
 
-/**
- * Write one control's DOM value into the working copy and refresh the UI.
- * The working-copy write is skipped while the modal is hidden (no working
- * copy), but gating always refreshes — it reads the DOM, not the copy.
- */
-function handleControlChange(control: BoundControl): void {
-  if (workingOptions) {
-    switch (control.kind) {
-      case 'checkbox':
-        control.binding.set(workingOptions, control.input.checked);
-        break;
-      case 'slider': {
-        const sliderValue = Number(control.input.value);
-        if (!Number.isFinite(sliderValue)) {
-          break; // defensive: never write NaN into the working copy
-        }
-        const { binding, label } = control;
-        binding.set(
-          workingOptions,
-          binding.fromSlider ? binding.fromSlider(sliderValue) : sliderValue
-        );
-        if (label) {
-          label.textContent = binding.format(binding.get(workingOptions));
-        }
-        break;
-      }
-      case 'select':
-        control.binding.set(workingOptions, control.input.value);
-        break;
-    }
-  }
-  refreshControlStates();
-}
-
 /** Push `options` into every bound control (values, labels, enabled states). */
 function populateForm(options: RecordingOptions): void {
-  for (const control of boundControls) {
-    switch (control.kind) {
-      case 'checkbox':
-        control.input.checked = control.binding.get(options);
-        break;
-      case 'slider': {
-        const { binding, input, label } = control;
-        const model = binding.get(options);
-        input.value = String(
-          binding.toSlider ? binding.toSlider(model) : model
-        );
-        if (label) {
-          label.textContent = binding.format(model);
-        }
-        break;
-      }
-      case 'select':
-        control.input.value = control.binding.get(options);
-        break;
-    }
-  }
+  for (const control of boundControls) control.show(options);
   refreshControlStates();
 }
 
@@ -859,9 +575,9 @@ const GATED_ACTION_BUTTONS: readonly {
  * buttons) against the current DOM state.
  */
 function refreshControlStates(): void {
-  for (const { binding, input } of boundControls) {
-    if (binding.enabledWhen) {
-      input.disabled = !binding.enabledWhen();
+  for (const { input, enabledWhen } of boundControls) {
+    if (enabledWhen) {
+      input.disabled = !enabledWhen();
     }
   }
   for (const { id, enabledWhen } of GATED_ACTION_BUTTONS) {
@@ -912,36 +628,23 @@ export function initSettingsModal(
   bindOptionControls();
 
   // Buttons and backdrop keep bespoke wiring — they are actions, not options.
-  document
-    .getElementById('btn-settings')
-    ?.addEventListener('click', showSettingsModal);
-  document
-    .getElementById('btn-settings-close')
-    ?.addEventListener('click', hideSettingsModal);
-  document
-    .getElementById('btn-settings-save')
-    ?.addEventListener('click', handleSave);
-  document
-    .getElementById('btn-settings-reset')
-    ?.addEventListener('click', handleReset);
-  document
-    .getElementById('btn-ar-minimal-baseline')
-    ?.addEventListener('click', applyMinimalArBaselinePreset);
-  document
-    .getElementById('btn-images-splat-preset')
-    ?.addEventListener('click', () => {
-      applyImageCapturePreset(SPLAT_CAPTURE_IMAGE_PRESET);
-    });
-  document
-    .getElementById('btn-images-default-preset')
-    ?.addEventListener('click', () => {
-      applyImageCapturePreset(DEFAULT_RECORDING_OPTIONS.images);
-    });
-  document
-    .getElementById('btn-clear-refpoint-cache')
-    ?.addEventListener('click', () => {
-      void handleClearRefPointCache();
-    });
+  const onClick = (id: string, handler: () => void): void => {
+    document.getElementById(id)?.addEventListener('click', handler);
+  };
+  onClick('btn-settings', showSettingsModal);
+  onClick('btn-settings-close', hideSettingsModal);
+  onClick('btn-settings-save', handleSave);
+  onClick('btn-settings-reset', handleReset);
+  onClick('btn-ar-minimal-baseline', applyMinimalArBaselinePreset);
+  onClick('btn-images-splat-preset', () => {
+    applyImageCapturePreset(SPLAT_CAPTURE_IMAGE_PRESET);
+  });
+  onClick('btn-images-default-preset', () => {
+    applyImageCapturePreset(DEFAULT_RECORDING_OPTIONS.images);
+  });
+  onClick('btn-clear-refpoint-cache', () => {
+    void handleClearRefPointCache();
+  });
 
   // Modal backdrop click to close
   modal.addEventListener('click', (e) => {

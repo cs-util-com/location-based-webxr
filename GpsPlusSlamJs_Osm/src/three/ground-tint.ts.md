@@ -46,6 +46,9 @@ the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
   number in the looks mode. After `<map_fragment>` the fragment holds
   `groundPaint` (linear colour), `groundLand` (1 land, 0 water), `groundEdge`,
   `groundFade` and `groundOn`, and the define `GROUND_TINT` says so.
+- **A missing three.js chunk throws at compile**, naming the patch and the
+  chunk (`shader-anchor.ts`), so a renamed one never draws the ground
+  untinted.
 - Why RGBA8 and not an R8 index: the spike in `mesh/ground-tint.ts.md`.
 - Field parcels need nothing here: a parcel tone or a boundary is one more
   palette entry (`GROUND_TINT_PALETTE_LENGTH`, 42), so the RGBA texture
@@ -55,7 +58,7 @@ the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
 ## Tests
 
 - `ground-tint.test.ts` - texel bytes and order, colour space and mipmaps,
-  unknown class bytes, the size check, the water's mark in both modes, the shader patch and its uniforms, a
+  unknown class bytes, the size check, the water's mark in both modes, the patch on three.js's own standard shader and its uniforms, the error for each missing chunk, a
   chained hook, the cache key, the switch, `dispose`, the fade check; a later tint reaching the program
   compiled for an earlier one, and a stale handle being inert.
 

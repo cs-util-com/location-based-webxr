@@ -583,17 +583,41 @@ describe("createRefreshCycle — progressive scoring (W16, DEC-R2-30)", () => {
   });
 });
 
-describe("createRefreshCycle — an error stops the widening (W16)", () => {
-  it("does not let a later ring erase a message the user needs to read", async () => {
-    // A DEFECT W16 INTRODUCED, fixed and pinned. Publishing a snapshot returns
-    // the loading phase to `idle`, which erases whatever is on the status line.
-    // With one emission per refresh that window was negligible; with three it
-    // spans the whole widening, so an error arriving mid-run — a refused
-    // geolocation permission was the real case — got wiped by the next ring and
-    // the demo looked like it had done nothing at all.
-    //
-    // Found by an e2e that had nothing to do with scoring, which is the argument
-    // for keeping end-to-end tests of things that "cannot" interact.
+describe("createRefreshCycle - a notice of another flow does not stop the load", () => {
+  // Why these tests matter: a refused location, a failed quest search or a
+  // failed details panel can arrive while the city is still loading. It used
+  // to throw away the pass in flight and every wider one, so the user was left
+  // with a half-loaded place although nothing about the place had failed.
+  it.each([
+    ["the first pass, with nothing on the map yet", 0],
+    ["the second pass", 1],
+  ])("goes on after a notice during %s", async (_when, during) => {
+    const seen: number[] = [];
+    const { store, actions, refresh } = setup((_p, category, radius) => {
+      seen.push(radius);
+      if (radius === PROGRESSIVE_RADII[during]) {
+        queueMicrotask(() =>
+          store.dispatch(actions.nonFatalError("location denied")),
+        );
+      }
+      return Promise.resolve(snapshotAt(category, radius));
+    });
+
+    await refresh();
+
+    expect(seen).toEqual([...PROGRESSIVE_RADII]);
+    const view = selectOsmView(store.getState());
+    expect(view.snapshot?.radius).toBe(PROGRESSIVE_RADII.at(-1));
+    expect(view.loading.phase).toBe("idle");
+  });
+});
+
+describe("createRefreshCycle - a data failure stops the widening", () => {
+  it("does not publish over a data failure reported from outside the run", async () => {
+    // Why this test matters: when the worker dies, the page reports a data
+    // failure and the store drops the snapshot. A reply already in flight must
+    // not put a snapshot back and return the phase to idle, or the demo would
+    // look like nothing had gone wrong.
     const seen: number[] = [];
     const { store, actions, refresh } = setup((_p, category, radius) => {
       seen.push(radius);
@@ -1592,7 +1616,10 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
             ...(payload.reportMemory === true
               ? {
                   memory: { indexFeatures: 3, ringFeatures: 12 },
-                  stepTimes: { cells: { built: 1, ms: [5] } },
+                  stepTimes: {
+                    cells: { built: 1, ms: [5] },
+                    cellWrites: { stored: 0, failed: 0, ms: 0 },
+                  },
                 }
               : {}),
           });

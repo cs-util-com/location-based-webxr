@@ -61,9 +61,14 @@ export function createOsmTileSource(
      * to the page, whose loading overlay names a download only then.
      */
     readonly onForegroundDownload?: (tile: string) => void;
+    /**
+     * Asked before each cache write (the library's `writeTurn`). The worker
+     * passes its hold, so no write runs while an `update` does.
+     */
+    readonly writeTurn?: () => Promise<void>;
   } = {},
 ): CachingSource {
-  const { onForegroundDownload } = options;
+  const { onForegroundDownload, writeTurn } = options;
   return createCityTileSource(store, {
     userAgent: OSM_DEMO_USER_AGENT,
     ...(onForegroundDownload === undefined
@@ -79,6 +84,7 @@ export function createOsmTileSource(
     ...(options.fetchImpl === undefined
       ? {}
       : { fetchImpl: options.fetchImpl }),
+    ...(writeTurn === undefined ? {} : { writeTurn }),
     ...(options.staticTiles === true
       ? { staticTiles: { baseUrl: OSM_TILES_BASE_URL } }
       : {}),

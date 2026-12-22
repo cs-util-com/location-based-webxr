@@ -24,9 +24,9 @@
  * `apply` makes "the grid and everything it was built from move together" the
  * shape of the code rather than a rule to remember.
  *
- * WHAT HAPPENS ON FAILURE: nothing is drawn and nothing is cleared. A grid that
- * could not be rebuilt is not evidence that the previous one was wrong — and
- * blanking on a superseded call is precisely the bug DEC-R3-12 removed.
+ * WHAT HAPPENS ON FAILURE: it is reported through `onFailed`, nothing is drawn
+ * and nothing is cleared. A grid that could not be rebuilt is not evidence that
+ * the previous one was wrong. A superseded build is not a failure.
  *
  * @see cell-mesh-cycle.ts.md
  */
@@ -84,6 +84,8 @@ export interface CellMeshCycleOptions {
   };
   /** Called with a finished grid. Never called for a superseded build. */
   readonly apply: (mesh: CellMesh) => void;
+  /** Told of a build that failed. Never called for a superseded build. */
+  readonly onFailed: (error: unknown) => void;
 }
 
 export type CellMeshCycle = LatestOnly<CellMeshRequest>;
@@ -91,12 +93,15 @@ export type CellMeshCycle = LatestOnly<CellMeshRequest>;
 export function createCellMeshCycle(
   options: CellMeshCycleOptions,
 ): CellMeshCycle {
-  return latestOnly(async (request: CellMeshRequest, signal: AbortSignal) => {
-    const built = await options.worker.call("cellMesh", request, { signal });
-    // Checked AFTER the await as well as being handed the signal: a build that
-    // was superseded while in flight must not paint, and `latestOnly` can only
-    // stop the CALL, not a reply already on its way.
-    if (signal.aborted) return;
-    options.apply(built);
-  });
+  return latestOnly(
+    async (request: CellMeshRequest, signal: AbortSignal) => {
+      const built = await options.worker.call("cellMesh", request, { signal });
+      // Checked AFTER the await as well as being handed the signal: a build that
+      // was superseded while in flight must not paint, and `latestOnly` can only
+      // stop the CALL, not a reply already on its way.
+      if (signal.aborted) return;
+      options.apply(built);
+    },
+    (error) => options.onFailed(error),
+  );
 }

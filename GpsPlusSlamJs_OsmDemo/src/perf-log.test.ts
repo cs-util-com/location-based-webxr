@@ -25,7 +25,7 @@ import {
  * someone else can judge the woods governor without screenshots.
  * These pin the recorder's bounds and rules (only chained intervals are
  * frame times), the summary's numbers, and the report's privacy promise:
- * nothing of the URL but the three knobs.
+ * nothing of the URL but the named knobs.
  */
 
 const DEVICE = {
@@ -286,14 +286,20 @@ describe("pickQueryKnobs", () => {
   // `hazerim` sets how much of the far ground is seen, and `forestreach` how
   // many trees are planted and held. `world` and `zoomrun` say whether the
   // globe drew with the city, and how long the run out to it was.
-  // `cloudshadow` says whether every lit pixel read the clouds too.
-  it("keeps only the woods, forest, ground, orbit, look and ring knobs", () => {
+  // `cloudshadow` says whether every lit pixel read the clouds too. The rest,
+  // from `farland` on, are the page's other switches of what is drawn, how it
+  // is lit or how the camera moves: a file that hides one reads as a
+  // measurement of the default page.
+  it("keeps only the knobs of the drawing, never the place or the view", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700&forestfar=3500" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
-          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2",
+          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2" +
+          "&farland=on&farhaze=9000&cityShadows=all&clouds=live&weather=live&roofs=off" +
+          "&markings=off&furniture=off&lookWeights=1&paintevening=1&tagsoft=0.5" +
+          "&timelapse=60&tiles=off&damping=off&date=2026-06-21&time=21:30",
       ),
     ).toEqual({
       woodsauto: null,
@@ -321,6 +327,20 @@ describe("pickQueryKnobs", () => {
       world: "on",
       zoomrun: "60",
       cloudshadow: "2",
+      farland: "on",
+      farhaze: "9000",
+      cityShadows: "all",
+      clouds: "live",
+      weather: "live",
+      roofs: "off",
+      markings: "off",
+      furniture: "off",
+      lookWeights: "1",
+      paintevening: "1",
+      tagsoft: "0.5",
+      timelapse: "60",
+      tiles: "off",
+      damping: "off",
     });
   });
 });
@@ -885,11 +905,13 @@ describe("workerTimesPerfSection", () => {
       },
       cells: { built: 3, ms: [812.34, 640, 95.06] },
       paintMs: 120.04,
+      cellWrites: { stored: 2, failed: 0, ms: 812.34 },
     });
     expect(section.lines).toEqual([
       "last terrain load: 1234.6 ms waiting for the heights, 78.9 ms sampling the grid (extent 2400 m, spacing 20 m)",
       "3 cells built: 812.3, 640, 95.1 ms",
       "last ground paint: 120 ms",
+      "map cells stored: 2, 812.3 ms in all, no picture waited for them",
       "the wait holds downloads and whatever else the worker did meanwhile; the other times are the step's own",
     ]);
     expect(section.json).toEqual({
@@ -901,6 +923,7 @@ describe("workerTimesPerfSection", () => {
       },
       cells: { built: 3, ms: [812.3, 640, 95.1] },
       paintMs: 120,
+      cellWrites: { stored: 2, failed: 0, ms: 812.3 },
     });
   });
 
@@ -912,20 +935,36 @@ describe("workerTimesPerfSection", () => {
       lines: ["not reported"],
       json: null,
     });
-    const section = workerTimesPerfSection({ cells: { built: 0, ms: [] } });
-    expect(section.lines.slice(0, 3)).toEqual([
+    const cellWrites = { stored: 0, failed: 0, ms: 0 };
+    const section = workerTimesPerfSection({
+      cells: { built: 0, ms: [] },
+      cellWrites,
+    });
+    expect(section.lines.slice(0, 4)).toEqual([
       "last terrain load: none yet",
       "no cell built yet",
       "last ground paint: none yet",
+      "no map cell stored yet",
     ]);
     expect(section.json).toEqual({
       terrain: null,
       cells: { built: 0, ms: [] },
       paintMs: null,
+      cellWrites,
     });
     expect(
-      workerTimesPerfSection({ cells: { built: 9, ms: [4, 5] } }).lines[1],
+      workerTimesPerfSection({ cells: { built: 9, ms: [4, 5] }, cellWrites })
+        .lines[1],
     ).toBe("9 cells built, the last 2: 4, 5 ms");
+    // A cache that keeps nothing reads as a slow network everywhere else.
+    expect(
+      workerTimesPerfSection({
+        cells: { built: 0, ms: [] },
+        cellWrites: { stored: 1, failed: 2, ms: 30 },
+      }).lines[3],
+    ).toBe(
+      "map cells stored: 1, 2 failed, 30 ms in all, no picture waited for them",
+    );
   });
 });
 

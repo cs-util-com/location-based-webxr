@@ -25,7 +25,6 @@ export const ZERO_STAGE_TIMINGS: DemoStageTimings = {
   transportMs: 0,
   decodeMs: 0,
   parseMs: 0,
-  storeMs: 0,
   probeMs: 0,
   slotWaitMs: 0,
   joinedMs: 0,
