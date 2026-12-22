@@ -195,14 +195,18 @@ export function createHudOverflowMenu(
   inner.append(body);
   drawer.append(inner);
 
-  info.after(drawer);
-
   const heading = element('div', 'hud-menu-group-label');
   heading.textContent = 'Debug';
   const row = element('button', 'hud-menu-item');
   row.type = 'button';
   row.dataset['item'] = 'alignment-debug';
   row.innerHTML = `${SLIDERS_ICON}<span class="hud-menu-label">Alignment debug panel</span>`;
+  menu.append(heading, row);
+
+  // Folded, the drawer is only clipped: `inert` takes it out of the Tab order
+  // and from a screen reader while closed, and lets the fold still be seen.
+  drawer.toggleAttribute('inert', true);
+  info.after(drawer);
 
   // --- Rendering -----------------------------------------------------------
   /** Shows the dots only while there is a panel to toggle; returns whether. */
@@ -280,13 +284,13 @@ export function createHudOverflowMenu(
       const folded = pill.getBoundingClientRect().width;
       pill.style.minWidth = `min(${folded}px, calc(100vw - 2rem))`;
       renderCaption();
-      // Not before the first opening: the folded drawer is only clipped, so
-      // without a debug panel Tab would reach a button nobody can see.
-      menu.replaceChildren(heading, row);
     } else {
       pill.style.minWidth = '';
+      // An inert drawer drops the focus to the page; the dots take it.
+      if (drawer.contains(document.activeElement)) dots.focus();
     }
     open = next;
+    drawer.toggleAttribute('inert', !next);
     pill.classList.toggle('is-open', next);
     pill.classList.toggle('is-menu', next);
     dots.setAttribute('aria-expanded', String(next));

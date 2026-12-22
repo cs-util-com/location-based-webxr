@@ -74,16 +74,19 @@ describe('createHudOverflowMenu', () => {
   const pill = () => document.getElementById('hud-pill')!;
   const dots = () =>
     document.getElementById('btn-hud-more') as HTMLButtonElement;
+  const drawer = () => document.getElementById('hud-menu-drawer')!;
   const row = () =>
     document.querySelector<HTMLButtonElement>('[data-item="alignment-debug"]');
   const isOpen = () => {
     const open = pill().classList.contains('is-open');
-    // The state shows in three places that must never disagree.
+    // The state shows in four places that must never disagree.
     expect(pill().classList.contains('is-menu')).toBe(open);
     expect(dots().getAttribute('aria-expanded')).toBe(String(open));
     expect(dots().getAttribute('aria-label')).toBe(
       open ? 'Close menu' : 'More actions'
     );
+    // Closed, neither Tab nor a screen reader may get into the drawer.
+    expect(drawer().hasAttribute('inert')).toBe(!open);
     return open;
   };
   const mount = (over: Partial<HudOverflowMenuDeps> = {}) =>
@@ -155,8 +158,8 @@ describe('createHudOverflowMenu', () => {
   // Why: without a debug panel (normal sessions without `?debug=1`), the dots
   // must stay hidden and opening the menu must be a no-op, while the pill
   // still keeps its height cap and `--hud-pill-bottom` tracking. The folded
-  // drawer is only clipped, so its button must not be in the page either:
-  // Tab would reach it.
+  // drawer is only clipped, so it must be inert, or Tab would reach its
+  // button (`isOpen` checks it).
   it('hides the dots without a debug panel and shows them once there is one', () => {
     menu.dispose();
     panel = null;
@@ -171,7 +174,6 @@ describe('createHudOverflowMenu', () => {
     dots().click();
     expect(isOpen()).toBe(false);
     expect(onOpen).not.toHaveBeenCalled();
-    expect(row()).toBeNull();
 
     panel = { toggle: vi.fn() };
     menu.layout();
@@ -235,6 +237,23 @@ describe('createHudOverflowMenu', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(dots());
+  });
+
+  // Why this test matters: the closed drawer is inert, so a focus left in it
+  // falls to the page and a keyboard user starts over from the top. A focus
+  // that is elsewhere is not the menu's to move.
+  it('hands the focus from its button back to the dots on close, and no other focus', () => {
+    dots().click();
+    expect(document.activeElement).toBe(row());
+    row()!.click();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(dots());
+
+    dots().click();
+    document.getElementById('btn-stop')!.focus();
+    document.getElementById('status')!.click();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement?.id).toBe('btn-stop');
   });
 
   // Why: the button's own press starts inside the pill, so it must not count
@@ -517,7 +536,7 @@ describe('createHudOverflowMenu', () => {
   it('calls onOpen with the menu open, and at nothing but an opening', () => {
     menu.dispose();
     const seen: boolean[] = [];
-    menu = mount({ onOpen: () => seen.push(isOpen() && row() !== null) });
+    menu = mount({ onOpen: () => seen.push(isOpen()) });
     expect(seen).toEqual([]);
     dots().click();
     menu.layout();
