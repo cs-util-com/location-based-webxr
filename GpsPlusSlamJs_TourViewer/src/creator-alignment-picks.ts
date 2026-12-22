@@ -19,7 +19,10 @@ import {
 } from "gps-plus-slam-app-framework/state";
 import type { TourViewerStore } from "./tour-viewer-session.js";
 import type { CreatorCodes } from "./creator-codes.js";
-import { createVisitAlignmentTracker } from "./visit-alignment-picks.js";
+import {
+  createVisitAlignmentTracker,
+  type ParkedPick,
+} from "./visit-alignment-picks.js";
 import type { CodeSighting } from "./visit-settle.js";
 import { createWalkedDistanceTracker } from "./walked-distance-tracker.js";
 
@@ -28,8 +31,11 @@ type VisitAlignmentTracker = ReturnType<typeof createVisitAlignmentTracker>;
 export interface CreatorAlignmentPicks {
   /** Hand the picks the alignment as it stands now, when it changed. */
   sync(): void;
-  /** An object placed or moved in the running visit, now. */
+  /** An object placed in the running visit, now. */
   notePlaced(id: string): void;
+  /** An object moved in the running visit, now: the pick it had is parked
+   *  for an undo of the move. */
+  noteMoved(id: string): ParkedPick;
   /** Station `stationId` was anchored at item `itemId`, just placed: it
    *  settles at the item's moment, wherever the item goes later. */
   noteStation(stationId: string, itemId: string): void;
@@ -107,10 +113,16 @@ export function wireCreatorAlignmentPicks(deps: {
     });
   }
 
-  /** An object placed or moved in the running visit, now. */
+  /** An object placed in the running visit, now. */
   function notePlaced(id: string): void {
     syncAlignmentPicks();
     alignmentPicks.notePlacement(id, Date.now());
+  }
+
+  /** An object moved in the running visit, now. */
+  function noteMoved(id: string): ParkedPick {
+    syncAlignmentPicks();
+    return alignmentPicks.noteMove(id, Date.now());
   }
 
   /** The visit's sighting of the code in hand changed. */
@@ -129,6 +141,7 @@ export function wireCreatorAlignmentPicks(deps: {
   return {
     sync: syncAlignmentPicks,
     notePlaced,
+    noteMoved,
     noteStation: (stationId, itemId) => {
       alignmentPicks.noteStation(stationId, itemId);
     },

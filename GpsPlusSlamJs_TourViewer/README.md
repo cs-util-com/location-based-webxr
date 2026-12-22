@@ -113,10 +113,12 @@ and audio files are kept as they come
    see selects it; "Move" then takes it to the ring - a photo, a sign or a
    model as well as a pin - and it keeps facing the way it faced ("Close"
    goes back to placing). "Undo", above them,
-   takes back the last delete, or the last automatic change of a code's
-   saved position together with the pins and stations it moved, and says
-   which ("Undo: delete "Gate"", "Undo: the code's improvement"); it stays
-   until something else changes the tour. "Done" finishes: it ends the
+   takes back the last delete, the last "Move" (the item stands again where
+   it stood, as if it had never been moved), or the last automatic change of
+   a code's saved position together with the pins and stations it moved, and
+   says which ("Undo: delete "Gate"", "Undo: move the photo", "Undo: the
+   code's improvement"); it stays until something else changes the tour.
+   "Done" finishes: it ends the
    session and writes the tour file. A creator who measured and then left
    AR finishes from the page instead, with "Finish and save your changes"
    below the step (it reads "Finish - rebuild the zip" once nothing is

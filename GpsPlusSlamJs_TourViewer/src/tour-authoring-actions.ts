@@ -300,6 +300,18 @@ export const objectEdited = logAction<ObjectEditedLog>()(
 export const objectMoved = logAction<ObjectMovedLog>()(
   "tourAuthoring/objectMoved",
 );
+/** A Move to the ring undone: the object as the move left it (`before`) and
+ *  as the undo put it back (`after`). */
+interface ObjectMoveUndoneLog {
+  readonly before: TourObject;
+  readonly after: TourObject;
+  /** The visit the tap was made in. */
+  readonly arVisitIndex: number;
+  readonly atMs: number;
+}
+export const objectMoveUndone = logAction<ObjectMoveUndoneLog>()(
+  "tourAuthoring/objectMoveUndone",
+);
 export const objectDeleted = logAction<ObjectDeletedLog>()(
   "tourAuthoring/objectDeleted",
 );

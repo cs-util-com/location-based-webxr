@@ -168,6 +168,49 @@ describe("the strip's Undo", () => {
     expect(undo.target()).toBeNull();
   });
 
+  // Why: a move's offer keeps the pick its undo would put back. Once the
+  // step can no longer be taken back here, nobody else would let it go.
+  it("tells an offer once that it went untaken, however it went", async () => {
+    for (const [how, go] of [
+      ["a later step", ({ at, undo }) => ((at.revision += 1), undo.render())],
+      [
+        "a later step, then the tap",
+        ({ at, dom }) => ((at.revision += 1), dom.tap()),
+      ],
+      ["another offer", ({ undo }) => undo.offer(counted("delete").offer)],
+      ["a tour's close", ({ undo }) => undo.reset()],
+      ["a withdrawal", ({ undo }, offer) => undo.withdraw(offer)],
+    ] as readonly [
+      string,
+      (w: ReturnType<typeof wired>, offer: UndoOffer) => unknown,
+    ][]) {
+      const w = wired();
+      let dropped = 0;
+      const offer = { ...counted("move").offer, dropped: () => (dropped += 1) };
+      w.undo.offer(offer);
+      expect([how, dropped]).toEqual([how, 0]);
+      go(w, offer);
+      w.undo.render();
+      w.undo.reset();
+      await flush();
+      expect([how, dropped]).toEqual([how, 1]);
+    }
+  });
+
+  it("does not tell an offer that was taken, or refused and still stands", async () => {
+    for (const result of [Promise.resolve(true), null]) {
+      const w = wired();
+      let dropped = 0;
+      w.undo.offer({
+        ...counted("move", result).offer,
+        dropped: () => (dropped += 1),
+      });
+      w.dom.tap();
+      await flush();
+      expect(dropped).toBe(0);
+    }
+  });
+
   it("takes back exactly the last step offered, once", async () => {
     const { dom, undo } = wired();
     const first = counted('delete "Gate"');

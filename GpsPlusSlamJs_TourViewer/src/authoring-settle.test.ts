@@ -3601,6 +3601,198 @@ describe(
       });
     });
 
+    // Why these tests matter: a move the creator did not mean is taken back
+    // with one tap, and then nothing of it may be left: not the pose, not
+    // where the settle re-poses the item from, not the moment it settles
+    // at. Any of them left behind shows only after the visit's end, when
+    // the item has moved again on its own.
+    describe("the undo of a Move", () => {
+      const byId = (a: ReturnType<typeof authoring>, id: string) =>
+        a.ctx.tourDocument.objects().find((o) => o.object.id === id)!;
+
+      /** The item after the visit's settle, with a Move and its undo in the
+       *  middle of the visit or without them. The alignment differs at every
+       *  step, and the extent grows by 15 m at each change, so with 20 m at
+       *  the move the item's pick matures while the move stands. */
+      async function settledItem(
+        kind: "placed pin" | "hosted photo",
+        extentM: number,
+        changes: number,
+        how: "settle alone" | "move and undo" | "dropped move",
+      ) {
+        const a = await withHostedTour([facing70Photo()]);
+        const align = (metres: number, deg: number) => {
+          a.setWalk(walked(metres));
+          a.setAlignment(yawAlignment(deg, [deg / 3, 400, -deg / 5]));
+          a.setZero(ZERO);
+        };
+        align(5, 0);
+        let id = "photo";
+        if (kind === "placed pin") {
+          await a.placePin("Gate", [2, 0, -1]);
+          id = a.ctx.tourDocument.entries()[0]!.object.id;
+        }
+        align(extentM, 7);
+        // From 40 m on the item's pick is mature by now, and this later
+        // alignment is one that only the move's own would take.
+        align(extentM + 10, 31);
+        const before = byId(a, id);
+        if (how === "dropped move") {
+          a.ctx.store.draftGate.hold(() => undefined);
+        }
+        if (how !== "settle alone") {
+          a.setReticle([9, 0, 4]);
+          a.dom.objectList.listHandlers!.move(id);
+          await flush();
+        }
+        for (let i = 1; i <= changes; i += 1) {
+          align(extentM + 15 * i, 7 + 11 * i);
+        }
+        if (how === "move and undo") {
+          expect(byId(a, id).object.geo).not.toEqual(before.object.geo);
+          expect(a.dom.undoButton.disabled).toBe(false);
+          a.dom.undoButton.click();
+          await flush();
+          expect(logged(a, "tourAuthoring/objectMoveUndone")).toHaveLength(1);
+        }
+        if (how === "dropped move") {
+          expect(a.ctx.store.draftGate.drop()).toBe(1);
+          await flush();
+          // The question is answered: the settle's own change is not to wait.
+          a.ctx.store.draftGate.release();
+          expect(logged(a, "tourAuthoring/objectMoved")).toEqual([]);
+        }
+        const back = byId(a, id);
+        expect(back.object.geo).toEqual(before.object.geo);
+        expect(back.placed?.placement).toEqual(before.placed?.placement);
+        align(extentM + 75, -13);
+        a.endVisit();
+        await flush();
+        return byId(a, id).object.geo;
+      }
+      const facing70Photo = (): TourObject => {
+        const photo = hostedPhoto("photo");
+        return { ...photo, geo: turnedGeo(photo.geo, 70) };
+      };
+
+      for (const kind of ["placed pin", "hosted photo"] as const) {
+        for (const extentM of [20, 40, 80]) {
+          for (const changes of [0, 1, 2, 3]) {
+            it(`leaves the settle as if it had never been: a ${kind}, ${String(extentM)} m of GPS, ${String(changes)} alignment changes between`, async () => {
+              expect(
+                await settledItem(kind, extentM, changes, "move and undo"),
+              ).toEqual(
+                await settledItem(kind, extentM, changes, "settle alone"),
+              );
+            });
+          }
+        }
+      }
+
+      // Why: a move that waits for the draft question may never land, and
+      // its item then settles at its own moment, not at that of a move the
+      // document never took.
+      it("leaves the settle as if it had never been when the Move waited and was dropped", async () => {
+        expect(await settledItem("placed pin", 40, 2, "dropped move")).toEqual(
+          await settledItem("placed pin", 40, 2, "settle alone"),
+        );
+      });
+
+      it("is offered by name, taken back from the strip, said and logged; any later step withdraws it", async () => {
+        const a = await withHostedTour(
+          [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
+          memoryDraftStore(),
+        );
+        const list = a.dom.objectList;
+        const before = byId(a, "h1").object;
+        a.setReticle([9, 0, 4]);
+        list.listHandlers!.move("h1");
+        await flush();
+        const after = byId(a, "h1").object;
+        expect(a.dom.undoLabel.textContent).toBe('Undo: move "Gate"');
+        a.dom.undoButton.click();
+        await flush();
+        expect(byId(a, "h1").object.geo).toEqual(before.geo);
+        expect(list.lastModel?.note).toBe('"Gate" is back where it stood.');
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+        const log = logged(a, "tourAuthoring/objectMoveUndone");
+        expect(log).toHaveLength(1);
+        expect(log[0]!.payload).toMatchObject({
+          before: { id: "h1", geo: after.geo },
+          after: { id: "h1", geo: before.geo },
+          arVisitIndex: a.ctx.arSessionGeneration,
+        });
+
+        list.listHandlers!.move("h1");
+        await flush();
+        expect(a.dom.undoButton.disabled).toBe(false);
+        list.listHandlers!.editText("h2", "Later");
+        await flush();
+        expect(a.dom.undoButton.disabled).toBe(true);
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+      });
+
+      // Why: the async-UI rule. The chip runs until the draft's writes
+      // landed, a refused write is said, and the move's own outcome,
+      // arriving after the undo, must not claim that the item moved.
+      it("says when its backup failed, and a Move's late outcome does not overwrite it", async () => {
+        const slow = slowDraftStore();
+        const a = await withHostedTour([hostedPin("h1", "Gate")], slow.store);
+        await slow.release();
+        const list = a.dom.objectList;
+        list.listHandlers!.editText("h1", "Gate 2");
+        await slow.release();
+        const notes: string[] = [];
+        const draw = list.render.bind(list);
+        list.render = (model: ObjectListModel) => {
+          notes.push(model.note);
+          draw(model);
+        };
+        a.setReticle([9, 0, 4]);
+        list.listHandlers!.move("h1");
+        await flush();
+        slow.mode.refuse = true;
+        a.dom.undoButton.click();
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe("Undoing…");
+        await slow.release();
+        await slow.release();
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+        expect(list.lastModel?.note).toMatch(
+          /^"Gate 2" is back where it stood, but this device could not save a backup copy/,
+        );
+        expect(notes.filter((n) => n.startsWith("Moved"))).toEqual([]);
+      });
+
+      it("says a Move that waited and was dropped was not made, and logs and offers one that lands only then", async () => {
+        const a = await withHostedTour(
+          [hostedPin("h1", "Gate")],
+          memoryDraftStore(),
+        );
+        const list = a.dom.objectList;
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        a.setReticle([9, 0, 4]);
+        list.listHandlers!.move("h1");
+        await flush();
+        expect(a.dom.undoButton.disabled).toBe(true);
+        draftGate.drop();
+        await flush();
+        expect(list.lastModel?.note).toBe('"Gate" was not moved.');
+        expect(a.dom.undoButton.disabled).toBe(true);
+
+        list.listHandlers!.move("h1");
+        await flush();
+        expect(logged(a, "tourAuthoring/objectMoved")).toEqual([]);
+        draftGate.release();
+        await vi.waitFor(() =>
+          expect(list.lastModel?.note).toMatch(/^Moved "Gate" to the ring/),
+        );
+        expect(logged(a, "tourAuthoring/objectMoved")).toHaveLength(1);
+        expect(a.dom.undoLabel.textContent).toBe('Undo: move "Gate"');
+      });
+    });
+
     // Why: window.confirm does not exist in an XR session, so AR's question
     // stands in the list, and while it stands nothing may be half applied:
     // a reload then finds the pin where it was. Each way out has its end

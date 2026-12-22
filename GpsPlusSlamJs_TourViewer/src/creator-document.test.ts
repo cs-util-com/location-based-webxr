@@ -10,6 +10,7 @@
  * the state, the draft's writes reported to the change that caused them,
  * and a stable identity for the readers that memoize on it.
  */
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type {
   TourObject,
@@ -961,7 +962,7 @@ describe("a move in AR that waits for the draft question", () => {
     );
     const a = doc.objects()[0]!.object;
     store.draftGate.hold(() => undefined);
-    const change = doc.move(a, "the move", MOVED);
+    const change = doc.move(moved(a, 1), "the move", MOVED);
     expect(change?.held).toBe(true);
     return { store, doc };
   }
@@ -989,5 +990,107 @@ describe("a move in AR that waits for the draft question", () => {
     store.draftGate.release();
     await settled();
     expect(doc.entries()[0]?.placement).toEqual(MOVED);
+  });
+
+  // Why: the second of two waiting moves replaced a placement that itself
+  // never landed. Putting that one back leaves the object at a spot the
+  // document never took, and the next settle moves it there.
+  it("puts back the last placement that landed when two moves of one object are dropped", async () => {
+    const { store, doc } = heldMove(PLACEMENT);
+    const a = doc.objects()[0]!.object;
+    expect(doc.move(a, "the second move", at(7))?.held).toBe(true);
+    // Read before the drop: the entries are joined again only when the
+    // side tables say they changed.
+    expect(doc.entries()[0]?.placement).toEqual(at(7));
+    store.draftGate.drop();
+    await settled();
+    expect(doc.entries()[0]?.placement).toEqual(PLACEMENT);
+  });
+
+  it("undoes two moves that waited and landed one by one, each to the placement it replaced", async () => {
+    const { store, doc } = heldMove(PLACEMENT);
+    const a = doc.objects()[0]!.object;
+    const second = doc.move(moved(a, 2), "the second move", at(7))!;
+    store.draftGate.release();
+    await settled();
+    expect(doc.isLastStep(second)).toBe(true);
+    expect(doc.entries()[0]?.placement).toEqual(at(7));
+    expect(doc.undo().kind).toBe("undone");
+    expect(doc.entries()[0]?.placement).toEqual(MOVED);
+    expect(doc.isLastStep(second)).toBe(false);
+    expect(doc.undo().kind).toBe("undone");
+    expect(doc.entries()[0]?.placement).toEqual(PLACEMENT);
+  });
+});
+
+/** A placement of visit 1 told apart by its north. */
+const at = (north: number): VisitPlacement => ({
+  visit: 1,
+  facing: "geo",
+  local: { position: [north, 0, 0], rotation: [0, 0, 0, 1] },
+});
+/** `object`, `n` hundred-thousandths of a degree north. */
+const moved = (object: TourObject, n: number): TourObject => ({
+  ...object,
+  geo: { ...object.geo, lat: 48.52 + n / 100_000 },
+});
+
+describe("the undo of a move in AR", () => {
+  // Why: the document's history holds the object's pose, and the settle
+  // re-poses the object from its AR placement beside it. An undo that puts
+  // back only the pose is taken back by the next settle, which moves the
+  // object to where the creator undid the move from.
+  it("puts back the placement the move replaced, and none for an object without one", () => {
+    for (const replaced of [PLACEMENT, undefined]) {
+      const doc = fresh();
+      doc.open(tourOf([]));
+      doc.place(
+        pin("a"),
+        replaced === undefined ? {} : { placement: replaced },
+        "a pin",
+      );
+      const a = doc.objects()[0]!.object;
+      const change = doc.move(moved(a, 1), "the move", at(5))!;
+      expect(doc.isLastStep(change)).toBe(true);
+      expect(doc.entries()[0]?.placement).toEqual(at(5));
+      expect(doc.undo().kind).toBe("undone");
+      expect(doc.entries()[0]?.placement).toEqual(replaced);
+      expect(doc.isLastStep(change)).toBe(false);
+    }
+  });
+
+  // Why: the step an undo took back and the next step share a place in the
+  // history, so what the first replaced must not come back with the second.
+  it("follows the history through any order of moves, texts and undos", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom("move", "text", "undo"), { maxLength: 25 }),
+        (steps) => {
+          const doc = fresh();
+          doc.open(tourOf([]));
+          doc.place(pin("a"), { placement: at(0) }, "a pin");
+          const past: VisitPlacement[] = [];
+          let now = at(0);
+          for (const [i, step] of steps.entries()) {
+            const { object } = doc.objects()[0]!;
+            if (step === "undo") {
+              const back = past.pop();
+              if (back === undefined) continue;
+              now = back;
+              doc.undo();
+            } else {
+              past.push(now);
+              if (step === "move") {
+                now = at(i + 1);
+                doc.move(moved(object, i + 1), "the move", now);
+              } else {
+                doc.edit(withCaption(object, `text ${String(i)}`), "a text");
+              }
+            }
+            expect(doc.entries()[0]?.placement).toEqual(now);
+          }
+        },
+      ),
+    );
   });
 });

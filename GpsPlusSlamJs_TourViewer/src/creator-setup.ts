@@ -489,9 +489,7 @@ export function wireCreatorSetup(deps: {
     getArWorldGroup: () => seams.getArWorldGroup(),
     sessionLive,
     placementAllowed: () => placement.allowed(),
-    notePlaced: (id) => {
-      alignmentPicks.notePlaced(id);
-    },
+    noteMoved: (id) => alignmentPicks.noteMoved(id),
     settleInputs,
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
@@ -512,8 +510,8 @@ export function wireCreatorSetup(deps: {
     },
   });
 
-  /** The strip's persistent Undo: a delete or a
-   *  settle's automatic code change, while it is the document's last step. */
+  /** The strip's persistent Undo: a delete, a move or a settle's automatic
+   *  code change, while it is the document's last step. */
   const undo = wireCreatorUndo({
     tour: ctx.tourDocument,
     dom: undoChip(dom),

@@ -32,8 +32,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
     buttons (`creator-setup.ts`) read the same value from the store.
     `deps.selectionChanged` is told after a tap or Close changed the
     selection, so the place buttons follow object mode. A delete and
-    `reset` do not tell it (`reset` runs inside a visit's teardown); the
-    next render catches up. A render drops a selection whose object the
+    `reset` do not tell it: the page renders its readout on every change of
+    its store. A render drops a selection whose object the
     document no longer holds, so an undo bringing the object back selects
     nothing.
   - `objects()` - the document's objects now.
@@ -52,8 +52,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   tail, also `creator-undo.ts`'s.
 - `ObjectEditingDeps` - the creator setup's state and callbacks: the
   session object, the store, the view, the world group, `sessionLive`,
-  `placementAllowed`, the optional `notePlaced` (a move is a new placement
-  for the settle's per-moment alignment, D33), `settleInputs` (the level in hand, this visit's
+  `placementAllowed`, the optional `noteMoved` (a move is a new placement
+  for the settle's per-moment alignment; the pick it had comes back as a
+  `ParkedPick`, for an undo), `settleInputs` (the level in hand, this visit's
   measurement and sighting, the GPS accuracy), the stored codes, the
   optional `loadPicture` (a hosted photo's picture from the open file,
   kept when the photo is selected, for a Move, and at its delete, for an
@@ -61,7 +62,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   (the app's one-shot timer seam), `syncPreviews` and
   `renderAuthorReadout`; the optional `offerUndo`
   is handed each delete at once, as an `UndoOffer` named `delete <name>`
-  whose run is the same `undoDelete` as the note's. No draft writes: the document's listener writes
+  whose run is the same `undoDelete` as the note's, and each move the
+  document took, as `move <name>`. No draft writes: the document's listener writes
   the draft (`creator-document.ts` `follow`), and each change's
   `backedUp` says whether they landed.
 - `OUTCOME_HOLD_MS` (8 000) - how long an outcome stands against a tap
@@ -107,6 +109,21 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   an item moved in a later visit lands where the code says. The entry keeps
   the new odometry pose and this visit, so the preview is rigid in AR and
   the visit's own settle recomputes it with the rest at the end.
+- **A move has an Undo, in the AR strip only** (`creator-undo.ts`): the
+  document's undo puts back the pose and the AR placement the move
+  replaced, and the parked pick returns with them, so the visit settles
+  exactly as if the item had never been moved. Logged
+  `tourAuthoring/objectMoveUndone`; "<Name> is back where it stood." or the
+  not-backed-up wording. The parked pick goes as soon as the move is no
+  longer the document's last step. No redo.
+- **A move that waits for the draft question** (`held`,
+  `creator-document.ts`) is logged, given its settle moment and offered to
+  the strip only when it lands. Dropped, the note says "<Name> was not
+  moved." and none of the three happen. The row shows "Moving…" meanwhile.
+- **A move's outcome is said only while the move is the document's last
+  step**: an Undo or a later change may come before its backup landed, and
+  the note is theirs. A backup that failed is still said after a later
+  change ("The move of <name> could not be backed up: ...").
 - **A move keeps the object's facing** (`ar-pose-write.ts`): its compass
   heading, bit for bit through the move and the settle, unless it already
   faces the room of this visit (a photo taken in it, an item turned in it),
@@ -186,6 +203,7 @@ editing.render(); // from the panel's render
 - `object-editing.test.ts` - `authoringObjects` (and a property that it
   lists exactly what `applyObjectChanges` writes), `upsertPlaced` (the
   shared list functions the document builds on).
+  An undone delete does not select its object again.
   "wireObjectEditing report": a report keeps a held Undo and is said
   when the hold ends; one that waited through an Undo is worded then, and
   says nothing once nothing is missing.
@@ -195,7 +213,10 @@ editing.render(); // from the panel's render
   setup" - hosted objects rendered and listed, an edit in place with its
   log, the in-progress and final states with a held and a refused draft
   write, a hosted delete as a tombstone, a local delete, a move through the
-  code correction in a later visit, a moved pin keeping its facing under
+  code correction in a later visit, "the undo of a Move" (the settle after
+  it equal to the settle alone, swept over the GPS extent and the alignment
+  changes; the strip's words, log and withdrawal; a refused write; a move
+  that waited, dropped and landed), a moved pin keeping its facing under
   a turned alignment and through the settle, and the tap-select; Undo of a hosted
   delete (list, scene, draft, log), of an edited hosted pin with its edit
   and of a local pin with its record, its expiry at `OUTCOME_HOLD_MS`,
