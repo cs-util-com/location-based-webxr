@@ -27,7 +27,7 @@ import {
 } from "./atmosphere-rig.js";
 import { rgbToLab } from "osm-h3";
 
-import { AR_COLOUR_SCHEME } from "./colour-schemes.js";
+import { AR_COLOUR_SCHEME, COLOUR_SCHEME_NAMES } from "./colour-schemes.js";
 import { LOOK_CHOICES } from "./look-choice.js";
 import { skyBalanceGain } from "./sky-balance.js";
 
@@ -40,6 +40,7 @@ import {
 import {
   DEFAULT_LIGHT_SETTINGS,
   LIGHT_SETTING_RANGES,
+  MAP_LOOK_VEIL_RISE_DEG,
   describeLightCopy,
   describeLightSettings,
   gainOf,
@@ -711,6 +712,19 @@ describe("a colour scheme's light defaults", () => {
     }
   });
 
+  // WHY: the haze on the ground ends in the veil's colour. A veil that does not
+  // reach up the sky leaves the sky's own band above it, by day a flat dark
+  // grey behind a near white edge of the world: the city seemed to stand
+  // before an empty background. Too high a rise whitens the whole sky.
+  it("lets every scheme's veil meet the sky at the horizon", () => {
+    for (const name of COLOUR_SCHEME_NAMES) {
+      const light = lightDefaultsFor(name);
+      if (light.hazeVeilLightness === 0) continue;
+      expect(light.hazeVeilRiseDeg, name).toBeGreaterThanOrEqual(3);
+      expect(light.hazeVeilRiseDeg, name).toBeLessThanOrEqual(10);
+    }
+  });
+
   // WHY: the painted day light is the measured map look; a literal here would
   // stay behind when a measurement moves the module's numbers. The dialog
   // shows these values, so they must also lie on its sliders.
@@ -731,7 +745,7 @@ describe("a colour scheme's light defaults", () => {
         hazeVeilLightness: painted.hazeVeilLightness,
         hazeVeilTint: painted.hazeVeilTint,
         hazeVeilTintA: painted.hazeVeilTintA,
-        hazeVeilRiseDeg: 0,
+        hazeVeilRiseDeg: MAP_LOOK_VEIL_RISE_DEG,
       });
       // The veil is the module's colour to one slider step.
       const shown = veilOf(painted)!;
