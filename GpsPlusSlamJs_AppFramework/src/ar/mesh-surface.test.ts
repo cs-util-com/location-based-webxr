@@ -30,6 +30,11 @@ import {
   surfacePointFromHit,
 } from './mesh-surface.js';
 
+/** The fake sinks stand in with a plain mesh; the cursor reads nothing else. */
+const noOcclusionMesh = (): never => {
+  throw new Error('the mesh surface reads mesh() only');
+};
+
 /** A 4 x 4 m floor at y = 0 (two triangles), facing up. */
 function floor(): Mesh {
   const geometry = new BufferGeometry();
@@ -113,6 +118,7 @@ describe('createMeshSurface', () => {
       sink: { refresh: vi.fn(), clear: vi.fn() },
       mesh: () => mesh ?? new Group(),
       triangleCount: () => 12,
+      occlusionMesh: noOcclusionMesh,
       dispose: vi.fn(),
     };
     const unsubscribe = vi.fn();
@@ -535,6 +541,7 @@ describe('createMeshSurface smooths the ring', () => {
         sink: { refresh: vi.fn(), clear: vi.fn() },
         mesh: () => mesh,
         triangleCount: () => 0,
+        occlusionMesh: noOcclusionMesh,
         dispose: vi.fn(),
       }),
       subscribe: vi.fn(() => () => undefined),
@@ -714,6 +721,7 @@ describe('createMeshSurface smooths the ring', () => {
         sink: { refresh: vi.fn(), clear: vi.fn() },
         mesh: () => floorMesh,
         triangleCount: () => 0,
+        occlusionMesh: noOcclusionMesh,
         dispose: vi.fn(),
       }),
       subscribe: vi.fn(() => () => undefined),

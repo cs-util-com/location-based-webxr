@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
+  `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
+  feed as one unit. It carves and meshes at the same confidence floor,
+  releases the mesh when the feed fails to start, and switches the mesh mode
+  and debug skin while depth keeps arriving.
+- **`OcclusionMesh.getTriangles()`**: the drawn surface as
+  `{ positions, indices }`, or null, for a physics collider.
+- **`createOccluderSink` works without a worker** (`visualization/occluder-sink`):
+  `createWorker` is optional and the mesh is then built on the main thread.
+  `OccluderSinkHandle` has a new member `occlusionMesh()`; a hand-written
+  handle (a test double) must add it.
+
 ### Changed
 
 - **Requires `gps-plus-slam-js` 1.31.1 or later** (was 1.31.0): 1.31.1 limits
@@ -332,7 +346,7 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-  odometryFrame?)` takes the store's odometry of the same fixes
+odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a
