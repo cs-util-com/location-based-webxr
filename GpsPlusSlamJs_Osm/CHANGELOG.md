@@ -139,6 +139,9 @@
 
 ### Removed
 
+- **`isPointInRing`** (`model`): nothing used it, and it copied the ring on
+  every call. `containsPoint` (`spatial`) is the same test over `{ x, y }`,
+  with longitude as x and latitude as y.
 - **`rankPoiKinds`, `parseUsageCount` and `RankedPoiKind`** (`mesh`): the
   ranking of POI kinds by usage count read the `Count` column, which no
   longer ships; it now runs in a test over the usage counts the rule-table

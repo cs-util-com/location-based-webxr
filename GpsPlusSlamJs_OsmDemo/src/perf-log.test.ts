@@ -25,7 +25,7 @@ import {
  * someone else can judge the woods governor without screenshots.
  * These pin the recorder's bounds and rules (only chained intervals are
  * frame times), the summary's numbers, and the report's privacy promise:
- * nothing of the URL but the three knobs.
+ * nothing of the URL but the named knobs.
  */
 
 const DEVICE = {
@@ -286,14 +286,20 @@ describe("pickQueryKnobs", () => {
   // `hazerim` sets how much of the far ground is seen, and `forestreach` how
   // many trees are planted and held. `world` and `zoomrun` say whether the
   // globe drew with the city, and how long the run out to it was.
-  // `cloudshadow` says whether every lit pixel read the clouds too.
-  it("keeps only the woods, forest, ground, orbit, look and ring knobs", () => {
+  // `cloudshadow` says whether every lit pixel read the clouds too. The rest,
+  // from `farland` on, are the page's other switches of what is drawn, how it
+  // is lit or how the camera moves: a file that hides one reads as a
+  // measurement of the default page.
+  it("keeps only the knobs of the drawing, never the place or the view", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700&forestfar=3500" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
-          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2",
+          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2" +
+          "&farland=on&farhaze=9000&cityShadows=all&clouds=live&weather=live&roofs=off" +
+          "&markings=off&furniture=off&lookWeights=1&paintevening=1&tagsoft=0.5" +
+          "&timelapse=60&tiles=off&damping=off&date=2026-06-21&time=21:30",
       ),
     ).toEqual({
       woodsauto: null,
@@ -321,6 +327,20 @@ describe("pickQueryKnobs", () => {
       world: "on",
       zoomrun: "60",
       cloudshadow: "2",
+      farland: "on",
+      farhaze: "9000",
+      cityShadows: "all",
+      clouds: "live",
+      weather: "live",
+      roofs: "off",
+      markings: "off",
+      furniture: "off",
+      lookWeights: "1",
+      paintevening: "1",
+      tagsoft: "0.5",
+      timelapse: "60",
+      tiles: "off",
+      damping: "off",
     });
   });
 });

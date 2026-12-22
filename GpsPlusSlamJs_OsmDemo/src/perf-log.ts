@@ -1,16 +1,10 @@
 /**
  * OsmDemo's `?perf=1` perf log: wires the framework's `perf-recorder.ts` to
  * the woods governor's gap threshold and restricts URL query capture to the
- * OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
- * `forestdensity`, `forestnear`, `forestfar`, `trees`, `treedetail`), the ground's
- * (`ground`, `paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`),
- * the hands-off orbit's length (`orbit`) and ground switch
- * (`groundswitch`), the look's (`ao`, `scheme`, `forests`), the haze's
- * (`hazerim`) and the globe trial's (`world`, `zoomrun`). The
- * camera's heading and tilt stay out: with the place dropped they say
- * little, but a view is not a knob. The ground in use is its own section
- * ({@link groundPerfSection}), and so is the orbit's window
- * ({@link orbitPerfSection}).
+ * page's knobs ({@link QUERY_KNOBS}). The camera's heading and tilt stay
+ * out: with the place dropped they say little, but a view is not a knob. The
+ * ground in use is its own section ({@link groundPerfSection}), and so is the
+ * orbit's window ({@link orbitPerfSection}).
  *
  * PRIVATE BY CONSTRUCTION. Nothing here sees a location, a camera position,
  * a tile or a cell: `pickQueryKnobs` drops every other query key.
@@ -37,8 +31,57 @@ import type { WorkerStepTimes } from "./worker/protocol.js";
 export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
-const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, forestreach, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests, ring, hazerim, world, zoomrun and cloudshadow knobs.";
+/**
+ * The query keys a report keeps: those that change what is drawn, how it is
+ * lit or how the camera moves, so two logs that differ in one of them are not
+ * comparable. An ALLOW list: a key that names the place, the view or the time
+ * of the visit never joins it. `perf-log-link-keys.test.ts` fails on a key
+ * the page reads that is neither here nor in its list of left-out keys.
+ */
+const QUERY_KNOBS = [
+  "woodsauto",
+  "treeform",
+  "perf",
+  "forestdensity",
+  "forestnear",
+  "forestfar",
+  "forestreach",
+  "trees",
+  "treedetail",
+  "ground",
+  "paintoct",
+  "paintamp",
+  "paintscale",
+  "paintsun",
+  "pr",
+  "orbit",
+  "groundswitch",
+  "ao",
+  "scheme",
+  "forests",
+  "ring",
+  "hazerim",
+  "world",
+  "zoomrun",
+  "cloudshadow",
+  "farland",
+  "farhaze",
+  "cityShadows",
+  "clouds",
+  "weather",
+  "roofs",
+  "markings",
+  "furniture",
+  "lookWeights",
+  "paintevening",
+  "tagsoft",
+  "timelapse",
+  "tiles",
+  "damping",
+] as const;
+
+const OSMDEMO_PRIVACY_NOTE = `Contains no location, camera position, tile or cell ids; of the URL only these knobs: ${QUERY_KNOBS.join(", ")}.`;
+
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -88,45 +131,12 @@ export function createPerfRecorder(
   return createFrameworkPerfRecorder(limits, gapMs);
 }
 
-/**
- * The query keys a report keeps: the woods', the ground's, the orbit's, and
- * the look's (`ao`, `scheme`, `forests`), each of which changes a frame's
- * per-pixel or per-tree work.
- */
-const QUERY_KNOBS = [
-  "woodsauto",
-  "treeform",
-  "perf",
-  "forestdensity",
-  "forestnear",
-  "forestfar",
-  "forestreach",
-  "trees",
-  "treedetail",
-  "ground",
-  "paintoct",
-  "paintamp",
-  "paintscale",
-  "paintsun",
-  "pr",
-  "orbit",
-  "groundswitch",
-  "ao",
-  "scheme",
-  "forests",
-  "ring",
-  "hazerim",
-  "world",
-  "zoomrun",
-  "cloudshadow",
-] as const;
-
 export type QueryKnobs = Readonly<
   Record<(typeof QUERY_KNOBS)[number], string | null>
 >;
 
 /**
- * The woods, forest and ground knobs from a query string, and nothing else:
+ * The knobs ({@link QUERY_KNOBS}) from a query string, and nothing else:
  * the link also carries the place and the camera, which the report must
  * never contain.
  */

@@ -74,9 +74,9 @@ interface Place {
  * through the run, so nothing sets the view's frame each frame).
  */
 export interface ApproachDriver {
-  /** The first flight's length at a full pace (ms; 0: a cut to its end). */
+  /** The first flight's whole length (ms; 0: a cut to its end). */
   readonly durationMs: number;
-  /** The first drawn frame: the flight's clock starts. */
+  /** The first drawn frame, before its `drive`. */
   start(nowMs: number): void;
   /** Places the camera for `nowMs`; false from the frame it lands on. */
   drive(nowMs: number): boolean;
@@ -93,7 +93,7 @@ export interface ApproachRun {
   /** The arrival's timing (the short one under reduced motion). */
   readonly timing: ArrivalTiming;
   /** Each frame, before the controls: while flying the flight places the
-   *  camera (the first call starts its clock) and true is returned; else
+   *  camera (its clock starts at the second call) and true is returned; else
    *  false (the camera is the controls'). */
   drive(nowMs: number): boolean;
   /** Each frame, after the camera is placed: its altitude (km over the

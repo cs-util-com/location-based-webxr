@@ -32,7 +32,11 @@
 
 import { PROGRESSIVE_RADII, SCORE_DISK_MAX_RADIUS } from "osm-h3";
 
-import { failedBuildError, reportFailedBuild } from "./failure-log.js";
+import {
+  failedBuildError,
+  reportFailedBuild,
+  reportFailure,
+} from "./failure-log.js";
 import { latestOnly, type LatestOnly } from "./latest-only.js";
 import {
   composeClickSummary,
@@ -43,7 +47,12 @@ import {
 import { nowMs, nowEpochMs } from "./monotonic-clock.js";
 import { isLayerEnabled } from "./layers.js";
 import type { AnchorHolder } from "./scene-anchor.js";
-import { selectLayers, selectOsmView, type DemoStore } from "./osm-store.js";
+import {
+  selectDataFailures,
+  selectLayers,
+  selectOsmView,
+  type DemoStore,
+} from "./osm-store.js";
 import type {
   DrawnCityKeys,
   MeshBuildChoices,
@@ -358,6 +367,7 @@ export function createRefreshCycle(
       // initial load) reads the same origin it read last time, which is exactly
       // right: the ENU frame belongs to the scene, not to this call.
       const frameOrigin = anchors.origin;
+      const failuresAtStart = selectDataFailures(store.getState());
 
       // THE CLICK-LEVEL WALL CLOCK, OPENED BEFORE THE DISPATCH (r504 review).
       // It used to open twenty-two lines below, after `fetchStarted` — while
@@ -450,25 +460,18 @@ export function createRefreshCycle(
           // remaining rings belong to a place the user has left, and scoring them
           // would spend the worker on ground nobody is looking at.
           if (signal.aborted) return;
-          // AN ERROR ON SCREEN STOPS THE WIDENING, and this is a defect W16
-          // introduced rather than defensive tidiness. Publishing a snapshot
-          // returns the loading phase to `idle`, which erases whatever message is
-          // showing. With one emission per refresh that window was negligible;
-          // with three it spans the whole widening, so an error arriving in the
-          // middle of it — a refused geolocation permission was the real case —
-          // was wiped off the status line by the next ring, and the demo looked
-          // like it had done nothing at all.
+          // A DATA FAILURE REPORTED WHILE THIS PASS WAS IN FLIGHT ENDS THE RUN
+          // (the worker died): the store dropped the snapshot, and this reply
+          // must not bring one back over the error.
           //
-          // CHECKED HERE, immediately before publishing, rather than at the top of
-          // the pass. An error can arrive while a ring is already in flight, and
-          // that ring's own dispatch is then what erases it — a top-of-loop check
-          // runs too early to see it.
+          // NOT the error phase: a notice of another flow (a refused location,
+          // a failed quest search) sets the same phase and says nothing about
+          // this place. Its message is a toast, which the next snapshot does
+          // not erase, so the load goes on under it.
           //
-          // NOT ALWAYS AN ERROR OF THIS RUN. `fetchStarted` clears what was on
-          // screen at the top, but a failure reported while the run is under
-          // way can be about an earlier build; it stays until the next
-          // ordinary refresh.
-          if (selectOsmView(store.getState()).loading.phase === "error") return;
+          // CHECKED HERE, immediately before publishing, because the failure
+          // can arrive while a pass is already in flight.
+          if (selectDataFailures(store.getState()) !== failuresAtStart) return;
           // Mesh FIRST, then dispatch. The 3D view draws from a snapshot
           // subscription, so a dispatch before the mesh is in place would draw the
           // new snapshot's cells over the PREVIOUS mesh — one frame of buildings
@@ -481,9 +484,9 @@ export function createRefreshCycle(
           //
           // A FAILED CITY BUILD KEEPS THE MAP. The snapshot is sound (scoring
           // and the map do not depend on the mesh), so it is published and
-          // the failure reported beside it as non-fatal: the error is on
-          // screen, which ends the widening, and the 3D view keeps what it drew
-          // last of that cell. The reply's city still goes to the page: it
+          // the failure reported beside it as non-fatal. The run ends here, as a
+          // wider pass would fail the same way, and the 3D view keeps what it
+          // drew last of that cell. The reply's city still goes to the page: it
           // names the cells that can be built, and they are asked for next.
           if (city.failed !== undefined) {
             reportFailedBuild(
@@ -557,6 +560,12 @@ export function createRefreshCycle(
         reportFailedBuild(error, options.onBuildFailed);
         store.dispatch(actions.fetchFailed(messageOf(error)));
       }
+    },
+    // Its own catch reports what a run can fail at; this is for what escapes it.
+    (error) => {
+      reportFailure("the refresh", error, (message) => {
+        store.dispatch(actions.nonFatalError(message));
+      });
     },
     options.onBusyChange === undefined
       ? {}

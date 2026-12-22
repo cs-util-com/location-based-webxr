@@ -67,33 +67,36 @@ export function createFarLandCycle(options: {
     apply(undefined);
   };
 
-  const load = latestOnly(async (asked: DrawnGround, newer) => {
-    // Asked for before the session started, and waiting since.
-    if (ar) return;
-    const own = new AbortController();
-    const { signal } = own;
-    stop = () => own.abort();
-    newer.addEventListener("abort", stop, { once: true });
-    let land: FarLandMesh | undefined;
-    try {
-      land = await worker.call(
-        "farLand",
-        { frameOrigin: asked.frameOrigin },
-        { signal },
-      );
-    } catch (error) {
-      // Keep the view without it; nothing is owed to the user.
-      if (!signal.aborted) warn("the far land did not load", error);
-    }
-    if (signal.aborted || ground !== asked) return;
-    // The worker may already hold the next ground: its edge would not fit.
-    if (land === undefined || !fits(land, asked)) {
-      clear();
-      return;
-    }
-    drawnFor = asked;
-    apply(land);
-  });
+  const load = latestOnly(
+    async (asked: DrawnGround, newer) => {
+      // Asked for before the session started, and waiting since.
+      if (ar) return;
+      const own = new AbortController();
+      const { signal } = own;
+      stop = () => own.abort();
+      newer.addEventListener("abort", stop, { once: true });
+      let land: FarLandMesh | undefined;
+      try {
+        land = await worker.call(
+          "farLand",
+          { frameOrigin: asked.frameOrigin },
+          { signal },
+        );
+      } catch (error) {
+        // Keep the view without it; nothing is owed to the user.
+        if (!signal.aborted) warn("the far land did not load", error);
+      }
+      if (signal.aborted || ground !== asked) return;
+      // The worker may already hold the next ground: its edge would not fit.
+      if (land === undefined || !fits(land, asked)) {
+        clear();
+        return;
+      }
+      drawnFor = asked;
+      apply(land);
+    },
+    (error) => warn("the far land could not be drawn", error),
+  );
 
   const ask = (): void => {
     if (cityStands && !ar && ground?.field !== undefined) void load(ground);

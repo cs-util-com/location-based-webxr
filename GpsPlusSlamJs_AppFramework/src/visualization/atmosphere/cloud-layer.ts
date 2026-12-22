@@ -264,11 +264,20 @@ export function cloudThresholdForCover(
   field: Float32Array,
   cover: number
 ): number {
+  if (checkedCover(cover) === 0) return Number.POSITIVE_INFINITY;
+  return quantileOfSorted(Float32Array.from(field).sort(), cover);
+}
+
+/** `cover` itself; RangeError when it is outside [0, 1]. */
+function checkedCover(cover: number): number {
   if (!(Number.isFinite(cover) && cover >= 0 && cover <= 1)) {
     throw new RangeError(`cloud cover must be in [0, 1], got ${cover}`);
   }
-  if (cover === 0) return Number.POSITIVE_INFINITY;
-  const sorted = Float32Array.from(field).sort();
+  return cover;
+}
+
+/** The (1 − cover) quantile of an ascending `sorted` field, cover in (0, 1]. */
+function quantileOfSorted(sorted: Float32Array, cover: number): number {
   return sorted[
     Math.min(sorted.length - 1, Math.floor((1 - cover) * sorted.length))
   ]!;
@@ -288,7 +297,10 @@ export function cloudThreshold(
     sorted = combinedCloudNoise(cloudNoise(size, seed), size).sort();
     sortedCache.set(key, sorted);
   }
-  return cloudThresholdForCover(sorted, cover);
+  // Read in place: a copy and re-sort per call cost the globe's 33-entry
+  // cover table about 100 ms in the frame it is built.
+  if (checkedCover(cover) === 0) return Number.POSITIVE_INFINITY;
+  return quantileOfSorted(sorted, cover);
 }
 
 /** The noise as a repeating, mipmapped single-channel texture. */

@@ -99,8 +99,9 @@ export interface ForestLayerStats {
   /** Generation times of the tiles the worker built, ms, newest last. */
   readonly generationMs: readonly number[];
   /**
-   * Clock in ms when the drawer accepted its first tile with a tree
-   * within `nearM` of the first target. Undefined until then.
+   * Clock in ms when the drawer accepted its first tile that holds a tree
+   * and whose box comes within `nearM` of the first target. The tree itself
+   * can stand farther away than `nearM`. Undefined until then.
    */
   readonly firstNearMs: number | undefined;
   /** The worker cache's bytes, as of the last reply. */

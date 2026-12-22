@@ -582,14 +582,27 @@ export function createCreatorDocument(
       const seat = joinStation ?? found.object.station;
       if (seat === undefined) return null;
       if (!objectFits(before, { ...object, station: seat })) return null;
+      const replaced = placements.get(object.id);
       if (placement !== undefined) setPlacement(object.id, placement);
-      return change(
+      const moved = change(
         tourDocumentActions.moved({
           object,
           what,
           ...(joinStation === undefined ? {} : { joinStation }),
         }),
       );
+      if (moved.held === true && placement !== undefined) {
+        // Dropped, it never lands: the document keeps the old pose, so the
+        // placement it replaced comes back, or the settle would re-pose
+        // the object from a spot the document never took.
+        void moved.landed?.then((landed) => {
+          if (landed || placements.get(object.id) !== placement) return;
+          if (replaced === undefined) placements.delete(object.id);
+          else placements.set(object.id, replaced);
+          sideVersion += 1;
+        });
+      }
+      return moved;
     },
     remove(id, what) {
       if (!documentObjects(state()).some((o) => o.object.id === id)) {

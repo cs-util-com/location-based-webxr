@@ -31,7 +31,11 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 import { mintPhoto, mintPin } from "./content-placement.js";
 import { planCodePosition } from "./code-position-settle.js";
 import { moveWithCode } from "./move-with-code.js";
-import { throughAlignment, type NuePose } from "./visit-anchoring.js";
+import {
+  intoOdometry,
+  throughAlignment,
+  type NuePose,
+} from "./visit-anchoring.js";
 import {
   planMove,
   planVisitSettle,
@@ -203,7 +207,9 @@ function scenario(seed: number): Scenario {
       span(-30, 30),
     ];
     const id = `obj-${String(seed)}-${String(i)}`;
-    // Photos too: their plane turns with the alignment, a pin's does not.
+    // Photos too. Both turn with the alignment; a pin is placed facing
+    // north through `end` (its odometry turn is `end`'s inverse, as the
+    // creator places one), so only a later alignment turns it.
     const photo = (seed + i) % 3 === 0;
     const rotation = photo ? yawQ(span(-90, 90)) : yawQ(0);
     const object = (
@@ -234,7 +240,19 @@ function scenario(seed: number): Scenario {
     // Every fifth object was placed in an EARLIER visit: not this
     // visit's to settle.
     const placedIn = (seed + i) % 5 === 4 ? 1 : visit;
-    const pose: NuePose = { position: local, rotation };
+    const pose: NuePose = photo
+      ? { position: local, rotation }
+      : {
+          position: local,
+          rotation: intoOdometry(
+            {
+              position: throughAlignment({ position: local, rotation }, end)!
+                .position,
+              rotation: [0, 0, 0, 1],
+            },
+            end,
+          )!.rotation,
+        };
     return { object, placement: { visit: placedIn, local: pose } };
   });
   const objectPicks = new Map(placed.map((p) => [p.object.id, pick()]));
