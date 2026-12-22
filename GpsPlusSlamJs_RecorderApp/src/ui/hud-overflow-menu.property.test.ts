@@ -15,10 +15,7 @@ import {
   TAP_SLOP_PX,
   VIEWPORT_GAP_PX,
   isDeliberateTap,
-  nextMenuView,
   pillHeightLimit,
-  type MenuEvent,
-  type MenuView,
 } from './hud-overflow-menu';
 
 describe('pillHeightLimit (properties)', () => {
@@ -93,21 +90,6 @@ describe('isDeliberateTap (properties)', () => {
         }
       ),
       { numRuns: 300 }
-    );
-  });
-});
-
-describe('nextMenuView (properties)', () => {
-  const event = fc.constantFrom<MenuEvent>('toggle', 'dismiss');
-  it('one dismiss always closes, and toggle flips between closed and menu', () => {
-    fc.assert(
-      fc.property(fc.array(event, { maxLength: 20 }), (events) => {
-        const view = events.reduce<MenuView>(nextMenuView, 'closed');
-        expect(nextMenuView(view, 'dismiss')).toBe('closed');
-        expect(nextMenuView(view, 'toggle')).toBe(
-          view === 'closed' ? 'menu' : 'closed'
-        );
-      })
     );
   });
 });

@@ -23,7 +23,11 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 
 import { mintPin, objectPoseNue } from "./content-placement.js";
 import { readCodeSpots } from "./level-spots.js";
-import { odomNueFromWebXr, throughAlignment } from "./visit-anchoring.js";
+import {
+  intoOdometry,
+  odomNueFromWebXr,
+  throughAlignment,
+} from "./visit-anchoring.js";
 import {
   CORRECTION_MAX_YAW_DEG,
   correctionBoundM,
@@ -84,7 +88,8 @@ function levelThrough(alignment: number[]): { id: string; json: string } {
 }
 
 /** A pin placed at odometry-NUE `local` in `visit`, its tap-time geo
- *  through `tapAlignment`. */
+ *  through `tapAlignment`, facing north there: its odometry turn is
+ *  `tapAlignment`'s inverse, as the creator places one. */
 function placedPin(
   id: string,
   local: [number, number, number],
@@ -110,7 +115,13 @@ function placedPin(
     object: object as TourObject,
     placement: {
       visit,
-      local: { position: local, rotation: [0, 0, 0, 1] as const },
+      local: {
+        position: local,
+        rotation: intoOdometry(
+          { position: world.position, rotation: [0, 0, 0, 1] },
+          tapAlignment,
+        )!.rotation,
+      },
     },
   };
 }

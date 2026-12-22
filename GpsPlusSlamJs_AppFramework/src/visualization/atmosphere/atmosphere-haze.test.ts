@@ -20,14 +20,25 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   AtmosphereHaze,
+  HAZE_LEVEL_KM,
   HazeAnchorError,
+  hazeAlongViewRatio,
+  hazeAlongViewStartKm,
   hazeBoundaryFade,
   hazeExtinctionPerMetre,
   hazeGroundDistance,
+  hazeMeanDensity,
+  hazeMeanOzone,
+  hazeRiseM,
   hazeTransmittance,
 } from './atmosphere-haze.js';
 import type { AtmosphereUniforms } from './atmosphere-luts.js';
-import { mediumAt, mieExtinctionForVisibility } from './atmosphere-model.js';
+import {
+  EARTH_ATMOSPHERE,
+  mediumAt,
+  mieExtinctionForVisibility,
+} from './atmosphere-model.js';
+import { glslFloat } from '../../utils/glsl-float.js';
 
 function sharedUniforms(): AtmosphereUniforms {
   return {
@@ -779,5 +790,277 @@ describe('AtmosphereHaze.setSkyBalance (the sky balance reaches the haze)', () =
       expect(() => h.setSkyBalance(bad)).toThrow(RangeError);
     }
     expect(h.skyBalance).toEqual([1.1, 1, 0.9]);
+  });
+});
+
+type TextureImage = { width?: number; height?: number } | null | undefined;
+/** A texture's size as text, for the uniform snapshot. */
+const textureSize = (image: TextureImage) =>
+  `texture ${image?.width ?? '?'}x${image?.height ?? '?'}`;
+
+describe('the haze without the mean density along the view (the default)', () => {
+  /** The uniform values as plain data: vectors as arrays, textures by kind. */
+  const uniformValues = (h: AtmosphereHaze) =>
+    Object.fromEntries(
+      Object.entries(h.uniforms).map(([name, { value }]) => [
+        name,
+        value instanceof THREE.Vector3 || value instanceof THREE.Vector4
+          ? value.toArray()
+          : value instanceof THREE.Texture
+            ? textureSize(value.image as TextureImage)
+            : value,
+      ])
+    );
+
+  // Why this test matters: other pages share this file and must draw exactly
+  // what they drew before the option existed; the snapshot was recorded from
+  // the haze before it had the option, so any change to the default shader
+  // text or uniform set shows here.
+  it('patches the same shader text and keeps the same uniforms as before', () => {
+    const h = haze();
+    const material = new THREE.MeshStandardMaterial();
+    h.apply(material);
+    // Only the anchors the patch hooks, so the snapshot is the haze's own
+    // GLSL and a three upgrade that changes its ShaderLib leaves it alone.
+    const shader = {
+      vertexShader: '#include <fog_pars_vertex>\n#include <fog_vertex>',
+      fragmentShader:
+        '#include <fog_pars_fragment>\n#include <tonemapping_fragment>\n#include <fog_fragment>',
+      uniforms: {},
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    expect(shader.vertexShader).toMatchSnapshot('vertex');
+    expect(shader.fragmentShader).toMatchSnapshot('fragment');
+    expect(uniformValues(h)).toMatchSnapshot('uniforms');
+    expect(material.customProgramCacheKey()).toMatchSnapshot('cache key');
+  });
+});
+
+/** The haze's own GLSL: a shader of only the anchors the patch hooks. */
+function hazeGlsl(material: THREE.Material) {
+  const shader = {
+    vertexShader: '#include <fog_pars_vertex>\n#include <fog_vertex>',
+    fragmentShader:
+      '#include <fog_pars_fragment>\n#include <tonemapping_fragment>\n#include <fog_fragment>',
+    uniforms: {},
+  } as unknown as THREE.WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  return shader;
+}
+
+/** The mean extinction along a straight climb from a to b (km), by sum. */
+function summedMean(a: number, b: number, mie: number, steps = 20000) {
+  const sum = [0, 0, 0];
+  for (let i = 0; i < steps; i += 1) {
+    const e = mediumAt(a + ((b - a) * (i + 0.5)) / steps, mie).extinction;
+    for (let c = 0; c < 3; c += 1) sum[c]! += e[c]! / steps;
+  }
+  return sum;
+}
+
+describe('the mean density along the view (the option)', () => {
+  const mie = mieExtinctionForVisibility(45);
+  const R = EARTH_ATMOSPHERE.groundRadiusKm * 1000;
+
+  // Why this test matters: the closed forms replace a march through the air
+  // per pixel; were one of them off (a sign, a scale height swapped), the
+  // haze along a steep view would be wrong while a level view still looked
+  // right. A plain sum of the model's own medium is the reference.
+  it('is the mean of the medium between the two heights, for every pair of heights', () => {
+    const heights = [0, 0.5, 2, 9, 20, 30, 45, 80];
+    for (const a of heights) {
+      for (const b of heights) {
+        if (a === b) continue;
+        const ratio = hazeAlongViewRatio(a, b, mie);
+        const atA = mediumAt(a, mie).extinction;
+        const summed = summedMean(a, b, mie);
+        for (let c = 0; c < 3; c += 1) {
+          expect(Math.abs(ratio[c]! * atA[c]! - summed[c]!)).toBeLessThan(
+            1e-5 * summed[c]!
+          );
+        }
+      }
+    }
+  });
+
+  // Why this test matters: a level line of sight must keep today's haze
+  // exactly, and the level case is where the closed form divides by the
+  // rise: it must return the density at the point, never NaN or Infinity.
+  it('gives the density at the point for a level line, without dividing by zero', () => {
+    for (const h of [0, 1.2, 8, 25, 99]) {
+      expect(hazeMeanDensity(h, h, 8)).toBe(Math.exp(-h / 8));
+      expect(hazeMeanDensity(h, h + HAZE_LEVEL_KM / 2, 1.2)).toBe(
+        Math.exp(-h / 1.2)
+      );
+      expect(hazeMeanOzone(h, h)).toBe(
+        Math.max(
+          0,
+          1 -
+            Math.abs(h - EARTH_ATMOSPHERE.ozoneCentreKm) /
+              EARTH_ATMOSPHERE.ozoneHalfWidthKm
+        )
+      );
+      expect(hazeAlongViewRatio(h, h, mie)).toEqual([1, 1, 1]);
+    }
+    // Just past the level band the closed form takes over without a step:
+    // over so short a way the mean is the density half way.
+    const rise = HAZE_LEVEL_KM * 1.01;
+    const past = hazeMeanDensity(2, 2 + rise, 1.2);
+    expect(past).toBeCloseTo(Math.exp(-(2 + rise / 2) / 1.2), 7);
+  });
+
+  // Why this test matters: the ozone layer is a tent, not an exponential;
+  // its mean must follow it through the peak and outside it.
+  it('averages the ozone tent, through its peak and outside it', () => {
+    const tent = (h: number) =>
+      Math.max(
+        0,
+        1 -
+          Math.abs(h - EARTH_ATMOSPHERE.ozoneCentreKm) /
+            EARTH_ATMOSPHERE.ozoneHalfWidthKm
+      );
+    for (const [a, b] of [
+      [0, 50],
+      [20, 30],
+      [30, 12],
+      [0, 5],
+      [45, 60],
+    ] as const) {
+      let sum = 0;
+      for (let i = 0; i < 20000; i += 1)
+        sum += tent(a + ((b - a) * (i + 0.5)) / 20000) / 20000;
+      expect(hazeMeanOzone(a, b)).toBeCloseTo(sum, 6);
+    }
+  });
+
+  // Why this test matters: looking down from high up, the line of sight runs
+  // into ever thicker air, so it takes more haze than the camera's own thin
+  // air gives (which is what turned the land green from about 10 km); looking
+  // up from the ground it takes less than the ground's air gives.
+  it('gives more haze looking down from 20 km and less looking up to it', () => {
+    const down = hazeAlongViewRatio(20, 0, mie);
+    const up = hazeAlongViewRatio(0, 20, mie);
+    for (let c = 0; c < 3; c += 1) {
+      expect(down[c]).toBeGreaterThan(2);
+      expect(up[c]).toBeLessThan(0.5);
+    }
+  });
+
+  // Why this test matters: the end of the way lies above or below the camera
+  // by the round ground's curve too; a level ray climbs slowly away from it,
+  // and a ray straight down falls by its whole length. Written as a quotient,
+  // the Earth radius cancels without losing the metres.
+  // Why this test matters: the ground cut takes the camera's true height
+  // (the ground's height), while the synced observer is the sky's, rounded
+  // in steps. Started from the rounded height, a ray straight down to the
+  // ground ended hundreds of metres above it, and the land's haze jumped at
+  // every step as the camera climbed.
+  it('starts the mean at the ground height when a ground is set', () => {
+    expect(hazeAlongViewStartKm(10000, 10.25)).toBe(10);
+    expect(hazeAlongViewStartKm(0, 10.25)).toBe(10.25);
+    expect(hazeAlongViewStartKm(0, -0.1)).toBe(0);
+    // Straight down from the true height, the way ends at the ground.
+    expect(
+      hazeAlongViewStartKm(10000, 10.25) + hazeRiseM(-1, 10000, 10000, R) / 1000
+    ).toBeCloseTo(0, 9);
+    const material = new THREE.MeshStandardMaterial();
+    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
+    expect(hazeGlsl(material).fragmentShader).toContain(
+      'float atmH0 = atmHazeGround.w > 0.0 ? atmHazeGround.w / 1000.0 : max(0.0, atmObserverRadius - ATM_GROUND_RADIUS);'
+    );
+  });
+
+  it('finds the height gained along a ray above a round ground', () => {
+    expect(hazeRiseM(-1, 20000, 20000, R)).toBeCloseTo(-20000, 6);
+    expect(hazeRiseM(1, 500, 0, R)).toBeCloseTo(500, 6);
+    expect(hazeRiseM(0, 0, 20000, R)).toBe(0);
+    const level = hazeRiseM(0, 100000, 10000, R);
+    const exact = Math.hypot(R + 10000, 100000) - (R + 10000);
+    expect(level).toBeCloseTo(exact, 6);
+    // A level ray of 1 km rises by far less than the level band.
+    expect(hazeRiseM(0, 1000, 10000, R)).toBeLessThan(HAZE_LEVEL_KM * 1000);
+  });
+
+  // Why this test matters: the option is compiled into the shader; its
+  // runtime switch is a uniform, so the globe frame and the city's own frame
+  // can share one program. A haze without the option must refuse the switch
+  // rather than ignore it.
+  it('adds its uniform and switch only with the option', () => {
+    const on = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    expect(on.uniforms.atmHazeAlongView?.value).toBe(1);
+    on.setAlongView(false);
+    expect(on.uniforms.atmHazeAlongView?.value).toBe(0);
+    on.setAlongView(true);
+    expect(on.uniforms.atmHazeAlongView?.value).toBe(1);
+    const off = haze();
+    expect('atmHazeAlongView' in off.uniforms).toBe(false);
+    expect(() => off.setAlongView(true)).toThrow(/alongView/);
+  });
+
+  // Why this test matters: the TypeScript twins are only worth their tests
+  // while the GLSL uses the same constants and the same level band; and a
+  // program with the option must not share a cache key with one without it.
+  it('patches the GLSL twin of the closed forms, with its own cache key', () => {
+    const on = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    const material = new THREE.MeshStandardMaterial();
+    on.apply(material);
+    const { fragmentShader } = hazeGlsl(material);
+    expect(fragmentShader).toContain(
+      `const float ATM_HAZE_LEVEL_KM = ${glslFloat(HAZE_LEVEL_KM)};`
+    );
+    expect(fragmentShader).toContain('uniform float atmHazeAlongView;');
+    expect(fragmentShader).toMatch(
+      /atmHazeMeanExp\(a, b, ATM_RAYLEIGH_SCALE_HEIGHT\)/
+    );
+    expect(fragmentShader).toMatch(
+      /atmHazeMeanExp\(a, b, ATM_MIE_SCALE_HEIGHT\)/
+    );
+    expect(fragmentShader).toMatch(/atmHazeMeanOzone\(a, b\)/);
+    expect(fragmentShader).toContain('ATM_OZONE_CENTRE');
+    expect(fragmentShader).toContain('ATM_OZONE_HALF_WIDTH');
+    expect(fragmentShader).toMatch(
+      /exp\(-atmHazeSigma \* atmHazeWay\) \* \(1\.0 - atmBoundary\)/
+    );
+    const plain = new THREE.MeshStandardMaterial();
+    haze().apply(plain);
+    expect(material.customProgramCacheKey()).not.toBe(
+      plain.customProgramCacheKey()
+    );
+  });
+
+  // Why this test matters: the base extinction is built at the sky's observer,
+  // rounded in steps, while the mean starts at the camera's true height. The
+  // ratio must divide by the medium the base was built at; divided by the
+  // medium at the true height, a factor stayed over and the land's haze
+  // jumped by several percent at every step as the camera climbed.
+  it('gives the same mean whichever step the base extinction was built at', () => {
+    const mean = summedMean(10, 0, mie);
+    for (const observerKm of [9.75, 10, 10.25]) {
+      const base = hazeExtinctionPerMetre(45, observerKm);
+      const ratio = hazeAlongViewRatio(10, 0, mie, observerKm);
+      for (let c = 0; c < 3; c += 1) {
+        const along = base[c]! * 1000 * ratio[c]!;
+        expect(Math.abs(along - mean[c]!)).toBeLessThan(1e-5 * mean[c]!);
+      }
+    }
+    const material = new THREE.MeshStandardMaterial();
+    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
+    expect(hazeGlsl(material).fragmentShader).toContain(
+      'atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(max(0.0, atmObserverRadius - ATM_GROUND_RADIUS));'
+    );
+  });
+
+  // Why this test matters: the ratio's denominator is the medium at one
+  // height. Written as the mean between two equal heights, the D3D compiler
+  // folds the dead sloped branch into a divide by the constant zero and logs
+  // an X4008 warning for every program that holds the haze.
+  it('takes the ratio against the medium at one height, with no divide by a constant zero', () => {
+    const material = new THREE.MeshStandardMaterial();
+    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
+    const { fragmentShader } = hazeGlsl(material);
+    expect(fragmentShader).not.toMatch(/atmHazeMeanExtinction\(a, a\)/);
+    expect(fragmentShader).toMatch(
+      /atmHazeMeanExtinction\(a, b\) \/ atmHazeExtinctionAt\(/
+    );
   });
 });

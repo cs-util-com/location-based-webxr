@@ -45,7 +45,6 @@ export type { Ring, StitchResult } from "./multipolygon-builder.js";
 export {
   stitchRings,
   isClosedRing,
-  isPointInRing,
   groupRingsIntoPolygons,
   signedRingArea,
 } from "./multipolygon-builder.js";

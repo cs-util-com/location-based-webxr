@@ -14,6 +14,12 @@ export interface FullScreenPass {
   readonly camera: THREE.OrthographicCamera;
   /** Draws the triangle into the renderer's current target. */
   render(renderer: THREE.WebGLRenderer): void;
+  /**
+   * Builds the triangle's program for the renderer's current target
+   * without drawing, so a pass that draws nothing yet does not link it
+   * in the frame of its first draw.
+   */
+  compile(renderer: THREE.WebGLRenderer): void;
   /** Frees the triangle's geometry; the material stays the caller's. */
   dispose(): void;
 }
@@ -41,6 +47,9 @@ export function fullScreenPass(material: THREE.Material): FullScreenPass {
     camera,
     render(renderer) {
       renderer.render(scene, camera);
+    },
+    compile(renderer) {
+      renderer.compile(scene, camera);
     },
     dispose() {
       geometry.dispose();

@@ -1,9 +1,8 @@
 # gps-plus-slam-editor-kit (private)
 
 The globe editor's generic building blocks, taken out of the Tour Viewer's
-editor so a second editor can be built from them. Today it holds the shell
-chrome; the touch gestures, the 3D scene's blocks and the globe's come as
-they move.
+editor so a second editor can be built from them. So far it holds the shell
+chrome only.
 
 ## Entries
 
@@ -15,14 +14,16 @@ imports alike).
   touch gestures a visitor's page may share. The only entry a visitor's
   page may load.
 - `gps-plus-slam-editor-kit/chrome` (`src/chrome/index.ts`) - the shell
-  chrome: DOM only, no three. The menu button and its item states
-  (`menu-button`), the key target rules (`key-target`), the page-inert
-  hold (`page-inert`), the status
-  lines (`status-lines`), the ground wait (`ground-wait`), the shell's
-  icons (`shell-icons`), the docks' fold rule and its default layout
-  (`dock-rule`), the tree's reorder, drag and click rules (`tree-reorder`,
-  `tree-drag`, `tree-nest-drag`, `tree-click`) and the scene's menu (`scene-menu`). An
-  editor's page loads it statically.
+  chrome: DOM only, no three. An editor's page loads it statically. It holds
+  - the menu button and its item states (`menu-button`);
+  - the key target rules (`key-target`) and the page-inert hold
+    (`page-inert`);
+  - the status lines (`status-lines`) and the ground wait (`ground-wait`);
+  - the shell's icons (`shell-icons`);
+  - the docks' fold rule and its default layout (`dock-rule`);
+  - the tree's reorder, drag and click rules (`tree-reorder`, `tree-drag`,
+    `tree-nest-drag`, `tree-click`);
+  - the scene's menu (`scene-menu`).
 - `gps-plus-slam-editor-kit/scene` (`src/scene/`, not created yet) - the 3D
   scene's blocks; brings three. An editor's page reaches it by `import()`
   only.
@@ -52,15 +53,14 @@ pages that may load them:
   visitor's and the phone's top-level modules and the landing import no
   kit `chrome`, `scene` or `globe`.
 
-A kit change selects the Tour Viewer's gate in full (the served-by edge in
-`scripts/test-changed/select.mjs`): its editor e2e is the kit's only
-browser check.
-
-## Its own gate
+## Development
 
 `pnpm test` in this folder runs `format`, `lint`, `check:cycles`,
-`typecheck`, `typecheck:tests` and `test:unit` (no e2e, see above). Run a
-single test with `pnpm run test:unit src/chrome/<file>.test.ts`.
+`typecheck`, `typecheck:tests` and `test:unit`. Run a single test with
+`pnpm run test:unit src/chrome/<file>.test.ts`. There is no e2e here: the
+Tour Viewer's editor e2e is the kit's only browser check, so a kit change
+selects the Tour Viewer's gate in full (the served-by edge in
+`scripts/test-changed/select.mjs`).
 
 The kit's `tsconfig.app.json` keeps `erasableSyntaxOnly` for its own files
 and resolves a dependency through that dependency's package `exports` and
@@ -69,9 +69,6 @@ dependency's source, type-checked that source under the kit's flags and
 failed). It has no dependencies yet; the framework, the globe and `three`
 arrive with the blocks that need them.
 
-## Dead code
-
-`knip.json` turns `includeEntryExports` on for this workspace: the kit is
-private, so every export of an entry must have a consumer in the
-workspace, and an unused one is reported by the root `check:deadcode`
-(verified by a planted unused export).
+The workspace root's `knip.json` turns `includeEntryExports` on for the kit:
+it is private, so every export of an entry must have a consumer in the
+workspace, and the root `check:deadcode` reports an unused one.

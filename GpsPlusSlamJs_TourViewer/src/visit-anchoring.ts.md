@@ -28,6 +28,11 @@ Pure: three.js math only, no store, no DOM. `visit-settle.ts` and
   consumer below refuses.
 - `throughAlignment(local, alignment): NuePose | null` - `alignment · local`
   into GPS-world NUE. Null when the alignment is not 16 finite numbers.
+- `intoOdometry(world, alignment): NuePose | null` - `alignment^-1 · world`,
+  the inverse of `throughAlignment`: a GPS-world pose in the visit's
+  odometry frame. A new pin's placement takes its identity world facing
+  back through it. Null for an alignment that is not 16 finite numbers or
+  cannot be inverted.
 - `codeCorrection(measured, stored): number[] | null` - the rigid move
   (column-major 4x4) that puts this visit's code measurement onto the
   code's stored pose, both GPS-world NUE: `T(p) = R_yaw (p - m) + s`.
@@ -93,7 +98,8 @@ const noteWorld = corrected && throughAlignment(noteLocal, corrected);
   (group, basis node, raw pose) with the group yawed 90 degrees, agreement
   with `qrWorldPoseFromOdom`, the correction's identity / exact mapping /
   kept Up, the cross-visit recovery of the measuring visit's alignment, and
-  the guard on the real solver staying yaw-only.
+  the guard on the real solver staying yaw-only, and `intoOdometry` as
+  the alignment's inverse.
 - `visit-anchoring.property.test.ts` - identity, exact mapping, distance and
   height preservation, independence from the visit's alignment, the
   recovery of the measuring visit's placement of any point when the second

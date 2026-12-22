@@ -18,6 +18,8 @@ export default defineConfig({
         ),
       ),
     ],
-    include: ["src/**/*.test.ts"],
+    // A prototype may keep its pure maths in its own module with a test next
+    // to it; the page imports that module without a build.
+    include: ["src/**/*.test.ts", "public/prototypes/**/*.test.js"],
   },
 });

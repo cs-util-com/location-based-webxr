@@ -1,8 +1,8 @@
 /**
- * Editing placed objects (authoring plan 2026-09-28-0953 §3.4, M4; owner
- * item 6: "create works; move, edit and delete do not"): the object list's
- * actions - Edit text, Move to the reticle, Delete - and the AR selection
- * they apply to, over the creator's in-memory state.
+ * Editing placed objects: the object list's actions - Edit text, Move to
+ * the reticle, Delete - and the AR selection they apply to, which lives in
+ * the page's store (`creator-selection-slice.ts`) so every reader of it
+ * sees the newest value.
  *
  * THE MODEL is the shared tour document (`tour-document.ts`, through the
  * page's handle `ctx.tourDocument`, `creator-document.ts`): an edit, a
@@ -28,6 +28,11 @@ import {
 import { Vector3, type Object3D } from "three";
 
 import type { CreatorObject } from "./creator-document.js";
+import {
+  creatorSelectionActions,
+  selectCreatorSelected,
+  selectCreatorSelectionHeld,
+} from "./creator-selection-slice.js";
 import type { UndoOffer } from "./creator-undo.js";
 import { kindNoun } from "./kinds/edit-kinds.js";
 import { moveNote, moveQuestion, type MoveQuestion } from "./move-question.js";
@@ -44,7 +49,11 @@ import type {
   TourViewerStore,
 } from "./tour-viewer-session.js";
 import type { NuePose } from "./visit-anchoring.js";
-import { planMove, type SettleAlignmentInput } from "./visit-settle.js";
+import {
+  facingThroughSettle,
+  planMove,
+  type SettleAlignmentInput,
+} from "./visit-settle.js";
 
 /** One object of the tour as the creator sees it now. */
 export type AuthoringObject = CreatorObject;
@@ -183,7 +192,6 @@ interface DeletedObject {
 export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   const { ctx, arStore, view } = deps;
   const tour = ctx.tourDocument;
-  let selectedId: string | null = null;
   let note = "";
   /** The note is still within {@link OUTCOME_HOLD_MS}: a tap that only
    *  selects leaves it standing. */
@@ -207,14 +215,30 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     );
   }
 
+  /** The selection as the page's store holds it (beside the document it
+   *  names), null for one the document lacks. */
+  function selectedNow(): string | null {
+    return selectCreatorSelected(ctx.store.getState());
+  }
+
+  function setSelected(id: string | null): void {
+    ctx.store.dispatch(creatorSelectionActions.selected({ id }));
+  }
+
   function find(id: string): AuthoringObject | undefined {
     return objects().find((o) => o.object.id === id);
   }
 
   function render(): void {
     const all = objects();
-    if (selectedId !== null && !all.some((o) => o.object.id === selectedId)) {
-      selectedId = null;
+    // A selection whose object went (a delete, an undo of its placement,
+    // another tour) is dropped, so an undo bringing it back selects
+    // nothing.
+    if (
+      selectCreatorSelectionHeld(ctx.store.getState()) !== null &&
+      selectedNow() === null
+    ) {
+      setSelected(null);
     }
     // A change came after the delete (an edit, a placement, a settle's
     // re-pose) or another tour opened: the document's undo would take back
@@ -227,7 +251,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         entries: all,
         codes: deps.codes(),
         inAr: deps.sessionLive(),
-        selectedId,
+        selectedId: selectedNow(),
         busy,
         locked: finishRunning(ctx.tourDocument.state()),
         note,
@@ -387,8 +411,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   function move(id: string): void {
     const found = movablePin(id);
     if (found === null) return;
-    const local = reticlePose();
-    if (local === null) {
+    const at = reticlePose();
+    if (at === null) {
       say(
         "Point the phone at a surface until the ring appears, then tap Move again.",
       );
@@ -399,6 +423,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const zero = selectZeroReference(state);
     const visit = ctx.arSessionGeneration;
     const inputs = deps.settleInputs();
+    const local = facingThroughSettle(
+      { ...inputs, visit, alignment: visitAlignment, zero },
+      at,
+      found.object.geo,
+    );
     const planned = planMove({
       ...inputs,
       visit,
@@ -524,7 +553,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     /** Where the delete left the document: its Undo is offered while the
      *  document stays there. */
     const { generation, revision } = tour.state();
-    if (selectedId === id) selectedId = null;
+    if (selectedNow() === id) setSelected(null);
     arStore.dispatch(
       objectDeleted({
         object,
@@ -647,10 +676,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   function selectObject(id: string | null): void {
     // The question stands on the selected row's card: another selection
     // ends the Move, unwritten.
-    if (id !== selectedId && endAsking() !== null) {
+    if (id !== selectedNow() && endAsking() !== null) {
       say("The pin was not moved.");
     }
-    selectedId = id;
+    setSelected(id);
     // A tap in AR is also how the creator carries on, so it must not take
     // an outcome off the screen before it could be read (M4 review #6);
     // once the hold is over it clears it.
@@ -692,12 +721,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       if (now !== "") say(now);
     },
     select: selectObject,
-    selected: () => selectedId,
+    selected: selectedNow,
     objects,
     reset: () => {
       asking = null;
       pendingReport = null;
-      selectedId = null;
+      setSelected(null);
       note = "";
       undoable = null;
       stopHold();
