@@ -15,38 +15,26 @@ import { describe, it, expect, beforeAll } from "vitest";
 import * as THREE from "three";
 import { WEBXR_TO_NUE } from "gps-plus-slam-app-framework/ar/webxr-nue-basis";
 import { initRapier } from "./physics-world";
-import {
-  createPhysicsRuntime,
-  type OccluderMeshSource,
-} from "./physics-runtime";
+import { createPhysicsRuntime } from "./physics-runtime";
 
 /** A quad (2 triangles) at y=0; the trimesh source the collider follows. */
-function quad(): { positions: Float32Array; indices: Uint32Array } {
+function quad(): Triangles {
   return {
     positions: new Float32Array([-2, 0, -2, 2, 0, -2, 2, 0, 2, -2, 0, 2]),
     indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
   };
 }
 
+type Triangles = { positions: Float32Array; indices: Uint32Array };
+
 /** A mutable occluder-mesh source so a test can grow the reconstructed mesh. */
-function meshSource(
-  initial: { positions: Float32Array; indices: Uint32Array } | null,
-): OccluderMeshSource & {
-  set(data: { positions: Float32Array; indices: Uint32Array }): void;
-} {
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry());
-  const apply = (
-    data: { positions: Float32Array; indices: Uint32Array } | null,
-  ): void => {
-    if (!data) return;
-    mesh.geometry.setAttribute(
-      "position",
-      new THREE.BufferAttribute(data.positions, 3),
-    );
-    mesh.geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
+function meshSource(triangles: Triangles | null) {
+  return {
+    getTriangles: () => triangles,
+    set(next: Triangles): void {
+      triangles = next;
+    },
   };
-  apply(initial);
-  return { getMesh: () => mesh, set: apply };
 }
 
 beforeAll(async () => {

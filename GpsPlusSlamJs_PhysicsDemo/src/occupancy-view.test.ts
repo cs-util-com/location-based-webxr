@@ -329,6 +329,25 @@ describe("createOccupancyView", () => {
     view.dispose();
   });
 
+  // The physics runtime asks every rebuild: it must get the CURRENT
+  // occluder's surface, also after a mode change replaced it.
+  it("getTriangles follows the current occluder, and is null while empty", () => {
+    vi.useFakeTimers();
+    const store = makeFakeStore();
+    const view = createOccupancyView(new THREE.Group(), store);
+    expect(view.getTriangles()).toBeNull();
+    for (let i = 0; i < 3; i++) store.push(ray(0.9));
+    vi.advanceTimersByTime(300);
+    for (const mode of ["greedy", "smooth"] as const) {
+      view.setMeshMode(mode);
+      const { positions, indices } = view.getTriangles()!;
+      const geometry = view.getMesh().geometry;
+      expect(positions).toBe(geometry.getAttribute("position").array);
+      expect(indices).toBe(geometry.getIndex()!.array);
+    }
+    view.dispose();
+  });
+
   // The shadow probe re-meshes on demand (the paused replay has no depth
   // stream): it must re-mesh the CURRENT occluder from the grid, the same
   // call a depth refresh makes, without adding a sample.
