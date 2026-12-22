@@ -22,7 +22,10 @@
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 import type { RecorderStore } from '../state/recorder-store';
 import { followRecordings } from '../state/recording-counter';
-import type { ViewerPose } from 'gps-plus-slam-app-framework/visualization/occupancy-cubes-visualizer';
+import {
+  hasUsablePosition,
+  type ViewerPose,
+} from 'gps-plus-slam-app-framework/visualization/viewer-pose';
 
 /** Default minimum delay between two visualizer refreshes. */
 const DEFAULT_REFRESH_INTERVAL_MS = 1000;
@@ -162,12 +165,17 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
   };
 
   // True when the camera left the ε-sphere around the last-rendered position
-  // (or either pose is unknown — then a refresh is the safe answer). Only
-  // consulted when `refreshOnCameraMoveM` is set.
+  // (or either pose is unknown: then a refresh is the safe answer). A render
+  // without a usable position left the windows somewhere else, so the first
+  // usable one after it counts as moved; while the position is unusable there
+  // is nowhere to move them to. Only consulted when `refreshOnCameraMoveM` is
+  // set.
   const cameraMovedBeyondEpsilon = (): boolean => {
     if (lastViewerPose === null || lastRenderedPose === null) {
       return true;
     }
+    if (!hasUsablePosition(lastViewerPose)) return false;
+    if (!hasUsablePosition(lastRenderedPose)) return true;
     const a = lastViewerPose.cameraPos;
     const b = lastRenderedPose.cameraPos;
     const dx = a[0] - b[0];
