@@ -53,10 +53,6 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='40' fill='%23ef4444'/%3E%3Ccircle cx='50' cy='50' r='15' fill='%23fff'/%3E%3C/svg%3E"
       type="image/svg+xml"
     />
-    <link
-      rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    />
     <!--
       design.css is a VERBATIM copy of GpsPlusSlamJs_DesignSystem/design.css,
       written by `pnpm run vendor` there and held byte-identical by
@@ -67,6 +63,12 @@
     -->
     <link rel="stylesheet" href="/design.css" />
     <style>
+      /* The map library's own rules, written into this block by the build. They
+         come from the installed package, never from another site: a stylesheet
+         that does not arrive holds back every script of the page. They stay
+         first, so the page's rules below win. */
+      @import url("leaflet/dist/leaflet.css");
+
       :root {
         color-scheme: dark;
 
