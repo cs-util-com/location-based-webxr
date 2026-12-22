@@ -192,7 +192,7 @@ are not part of the page's first load.
   layout to 140 px wide / 90 px high (not a group folded meanwhile), since a plain size is overruled by
   the relayout a constraint change starts. The bottom group starts hidden
   and gets its first height when first shown.
-- The canvas, the model's notes, the map controls and the debug panel
+- The canvas, the model's notes, the selection's line, the map controls and the debug panel
   (`#debug-panel`, which `edit-main.ts` puts in the view box only while
   the 3D view shows and takes back to the page over the map) move into
   the 3D view's panel; a mutation observer moves those the view adds later (a

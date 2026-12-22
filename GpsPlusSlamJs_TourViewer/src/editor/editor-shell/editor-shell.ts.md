@@ -198,8 +198,10 @@ to a station, a story's name in the head takes the focus, selected.
   - `deps.onDocked?(docked)` - the panels docked or undocked;
   - `deps.onFilesShown?(shown)` - docked, the Files panel came into sight
     or went (the asset shelf's toggle redraws);
-  - a docking that failed to load is said once and not tried again until
-    a reload;
+  - a docking that failed to load, or to lay the panels out, is not tried
+    again until a reload: the panels' place says so with a button that
+    calls `deps.reload` (`dock-place.ts`, which also keeps that place free
+    while the docking loads); the error goes to the console;
   - `deps.stations` (`ShellStationCommands`) - the page's commands:
     `add(place, "centre" | "here")`, `reorder(order)`, `split(itemId)`,
     `duplicate(selection)`, `remove(selection)`;

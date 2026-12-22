@@ -152,6 +152,7 @@ import {
 import { createBottomPanel } from "./bottom-panel.js";
 import type { DockBadge, DockHost, mountDockHost } from "./dock-host.js";
 import { BOTTOM_PANEL_IDS, docksAt, type DockPanelId } from "./dock-layout.js";
+import { createDockPlace } from "./dock-place.js";
 import { watchKeyboard } from "./phone-keyboard.js";
 import {
   SHELL_DOCK_LAYOUT,
@@ -375,6 +376,9 @@ export interface EditorShellDeps {
   readonly dock?: () => Promise<{
     readonly mountDockHost: typeof mountDockHost;
   }>;
+  /** Reloads the page (asking first where work would be lost): the button
+   *  of the notice that stands for panels that could not be loaded. */
+  readonly reload?: () => void;
   /** The panels docked or undocked (the asset shelf redraws for it). */
   readonly onDocked?: (docked: boolean) => void;
   /** Docked, the Files panel came into sight or went out of it (the
@@ -2889,8 +2893,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     sheets.sync(shownSheet(model));
   };
   let dockLoading = false;
-  /** The docking failed to load: said once, not tried again on every
-   *  resize (a module that failed to load fails again at once). */
+  /** The docking failed to load or to lay the panels out: the notice
+   *  stands, and nothing is tried again before a reload (the browser keeps
+   *  a failed import's answer for the page's life). */
   let dockFailed = false;
   let filesWereShown = false;
   const filesShown = () =>
@@ -2904,6 +2909,19 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     deps.onFilesShown?.(shown);
   };
   let stopDockFolds: (() => void) | null = null;
+  /** The panels' place while they are not docked: kept free while the
+   *  docking loads, the notice's when it did not. */
+  const dockWait = createDockPlace({
+    box: viewBox,
+    storage,
+    reload: () => {
+      deps.reload?.();
+    },
+  });
+  const keepPlace = () => {
+    const { tree: list, inspector: details } = state().editorView.foldedDocks;
+    dockWait.wait({ list, details });
+  };
   const dockEmpty = document.createElement("p");
   dockEmpty.className = "dock-empty";
   dockEmpty.textContent =
@@ -2962,6 +2980,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
     const host = mount({ box: viewBox, onChange: syncFromDock, storage });
     dockHost = host;
+    dockWait.clear();
     host.content("details").append(dockEmpty);
     for (const [id, badge] of dockBadges) host.badge(id, badge);
     if (host.restored()) {
@@ -2999,24 +3018,27 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   const syncDock = () => {
     const load = deps.dock;
     if (view !== null && load !== undefined && docksAt(window.innerWidth)) {
-      if (dockHost !== null || dockLoading || dockFailed) return;
+      if (dockHost !== null) return;
+      keepPlace();
+      if (dockFailed) dockWait.fail();
+      if (dockLoading || dockFailed) return;
       dockLoading = true;
-      load().then(
-        ({ mountDockHost: mount }) => {
-          dockLoading = false;
-          // The view may have closed, or the window narrowed, meanwhile.
+      load()
+        .then(({ mountDockHost: mount }) => {
+          // The view may have closed meanwhile.
           mountDock(mount);
-        },
-        (error: unknown) => {
-          dockLoading = false;
+        })
+        .catch((error: unknown) => {
           dockFailed = true;
-          deps.say(
-            `The panels could not be docked: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        },
-      );
+          console.error("The panels could not be docked:", error);
+          if (view !== null) dockWait.fail();
+        })
+        .finally(() => {
+          dockLoading = false;
+        });
       return;
     }
+    dockWait.clear();
     if (dockHost === null) return;
     stopDockFolds?.();
     stopDockFolds = null;
