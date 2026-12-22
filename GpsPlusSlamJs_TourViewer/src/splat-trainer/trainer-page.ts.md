@@ -104,7 +104,8 @@ GPU trainer's start button without the chip, the read bar and busy
 button from the first frame to the census or the refusal, each print's
 stage, percent and time left, a failed start ended in words, the
 practice note on every print, the phone refusal (worded for a tablet
-too), focus after a decision and across a progress tick, the stop dialog's live text and target, Keep training
+too), focus after a decision and across a progress tick, the stop
+dialog's live text and target, Keep training
 starting the held stretch, the closer look skipping waiting stretches,
 showing the sharp copy and closing it (also when the decode lands late), and
 the bar texts, refusals by code, the save lock and its failure text,
