@@ -18,7 +18,7 @@ import {
   DEFAULTS,
   DT,
   flyFrames,
-} from "../test-support/approach-flight.js";
+} from "./test-support/approach-flight.js";
 
 const RADIUS_M = WGS84_ELLIPSOID.radius.x;
 const aspect = fc.double({ min: 0.25, max: 4, noNaN: true });

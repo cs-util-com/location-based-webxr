@@ -44,7 +44,7 @@ import {
   GROUND_M,
   MUNICH,
   type Approach,
-} from "../test-support/approach-flight.js";
+} from "./test-support/approach-flight.js";
 
 const DEG = Math.PI / 180;
 /** Marienplatz, a high-latitude goal (Tromso) and one across the date

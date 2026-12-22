@@ -6,8 +6,8 @@ import { WGS84_ELLIPSOID } from "gps-plus-slam-globe/test-utils/view-pose";
 import {
   createMeteorApproach,
   type MeteorKnobs,
-} from "../editor3d/globe-approach-meteor.js";
-import { readGlobeSwitch } from "../editor/globe-switch.js";
+} from "../globe-approach-meteor.js";
+import { readGlobeSwitch } from "../../editor/globe-switch.js";
 
 /** A frame at 60 Hz (ms). */
 export const DT = 1000 / 60;
