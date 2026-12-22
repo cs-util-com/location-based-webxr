@@ -48,10 +48,8 @@ import type {
 } from "./tour-viewer-session.js";
 import { selectManifestStatus } from "./viewer-session-slice.js";
 import { intoOdometry, odomNueFromWebXr } from "./visit-anchoring.js";
-import {
-  facingThroughSettle,
-  type SettleAlignmentInput,
-} from "./visit-settle.js";
+import { writeArPose } from "./ar-pose-write.js";
+import type { SettleAlignmentInput } from "./visit-settle.js";
 import { inputText } from "./input-text.js";
 
 /** What the creator is told when the document refuses a placement, by
@@ -131,9 +129,9 @@ export function wireCreatorPlacement(deps: {
    *  "New station here" placement's note (D8), or null. */
   stationNameOf?: (id: string) => string | null;
   /** The settle's inputs beside the alignment (the code in hand, its
-   *  measurement and sighting, the GPS accuracy): a new pin's facing is
-   *  taken back through the alignment the settle will use. Absent: no
-   *  code, the visit's plain alignment. */
+   *  measurement and sighting, the GPS accuracy): a new pin is drawn
+   *  facing north through the alignment the settle would take now.
+   *  Absent: no code, the visit's plain alignment. */
   settleInputs?: () => Omit<
     SettleAlignmentInput,
     "visit" | "alignment" | "zero"
@@ -468,34 +466,28 @@ export function wireCreatorPlacement(deps: {
       return;
     }
     const visit = ctx.arSessionGeneration;
-    // It faces as minted (north) through the alignment the settle will use:
-    // the code-corrected one once this visit saw a stored code.
-    const local =
+    // It faces north by the compass, whatever alignment the settle picks,
+    // and is drawn facing it through the one the settle would take now.
+    const placement =
       at === null
         ? null
-        : facingThroughSettle(
-            {
-              mintedLevel: null,
-              measurement: null,
-              sighting: null,
-              ...deps.settleInputs?.(),
-              visit,
-              alignment: selectAlignmentMatrix(arStore.getState()),
-              zero: selectZeroReference(arStore.getState()),
-            },
-            at,
-            pin.geo,
-          );
+        : (writeArPose({
+            mintedLevel: null,
+            measurement: null,
+            sighting: null,
+            ...deps.settleInputs?.(),
+            visit,
+            alignment: selectAlignmentMatrix(arStore.getState()),
+            zero: selectZeroReference(arStore.getState()),
+            object: pin,
+            change: { to: at },
+          })?.placement ?? { visit, local: at, facing: "geo" as const });
     const ownStation = takeNewStationArm();
     const placedPin = placeInTour(
       pin,
       {
         ownStation,
-        ...(local === null
-          ? {}
-          : {
-              placement: { visit, local },
-            }),
+        ...(placement === null ? {} : { placement }),
       },
       visit,
     );
@@ -508,7 +500,7 @@ export function wireCreatorPlacement(deps: {
       deps.render();
       return;
     }
-    if (local !== null) deps.alignmentPicks.notePlaced(pin.id);
+    if (placement !== null) deps.alignmentPicks.notePlaced(pin.id);
     logPlacement(placedPin.object, { reticleWorld: position });
     clearLabelInput();
     hideLabelInput();
@@ -591,8 +583,13 @@ export function wireCreatorPlacement(deps: {
           {
             blob: jpeg.blob,
             // The capture pose is RAW WebXR: through the one conversion into
-            // the world group's frame, never composed by hand.
-            placement: { visit, local: odomNueFromWebXr(cameraPose) },
+            // the world group's frame, never composed by hand. It faces
+            // what the camera saw: the room, not a compass heading.
+            placement: {
+              visit,
+              local: odomNueFromWebXr(cameraPose),
+              facing: "room",
+            },
             ownStation,
           },
           visit,

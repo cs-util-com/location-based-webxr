@@ -27,7 +27,7 @@ import {
   type RenderedTourObjects,
   type TourObjectRendererDeps,
 } from "./content-placement.js";
-import type { VisitPlacement } from "./creator-document.js";
+import type { VisitPlacement } from "./visit-settle.js";
 import { mountLectern } from "./lectern-view.js";
 import { horizontalM } from "./move-with-code.js";
 import { objectTitle } from "./object-describe.js";

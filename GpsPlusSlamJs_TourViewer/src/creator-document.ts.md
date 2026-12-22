@@ -5,7 +5,7 @@ handle over the shared `tourDocument` slice (`tour-document.ts`, D29-D31),
 the one copy of the tour both pages edit. Beside the slice it keeps what
 state must never hold, in side tables keyed by object id: a photo's
 picture (a Blob) and where an object was placed in AR (its odometry pose
-in one visit, `VisitPlacement`). The session object carries one per page
+in one visit, `VisitPlacement`, `visit-settle.ts`). The session object carries one per page
 (`ctx.tourDocument`, `tour-viewer-session.ts`); the phone keeps no other
 copy of the tour.
 
@@ -109,10 +109,10 @@ what)` dispatches them with the settle's codes as one
   read "not backed up" for a write that was not its own.
 - `stationPlacements()` - the AR anchors of the stations an object with
   an AR placement started, by station id (`StationPlacement`: the
-  placement and the `item` it was started for), only stations the
+  placement's `visit` and `local`, and the `item` it was started for), only stations the
   document has now; see the invariants. `StationPlacement` is the
   method's own shape, module-private.
-- `revision()`; the types `VisitPlacement`, `CreatorObject`,
+- `revision()`; the types `CreatorObject`,
   `DocumentChange`, `CreatorDocumentStore` (`PlacedEntry`,
   `PlacedChange`, `DocumentUndo` and `DocumentRename` are the methods' own shapes,
   module-private).

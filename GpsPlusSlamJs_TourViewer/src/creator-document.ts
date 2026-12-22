@@ -52,20 +52,7 @@ import {
 } from "./tour-document-draft.js";
 import { newObjectId } from "./content-placement.js";
 import { newTourId } from "./tour-file-key.js";
-import type { NuePose } from "./visit-anchoring.js";
-
-/**
- * Where an object was placed in AR, kept for the settle (authoring plan
- * 2026-09-28-0953 §3.2, M2c): its pose in the world group's frame
- * (odometry-NUE, `visit-anchoring.ts`) and the AR visit that frame belongs
- * to - odometry from another visit is meaningless. Absent for an object
- * that came back from a draft: it has only its geo.
- */
-export interface VisitPlacement {
-  /** `arSessionGeneration` at the tap. */
-  readonly visit: number;
-  readonly local: NuePose;
-}
+import type { VisitPlacement } from "./visit-settle.js";
 
 /**
  * Where a station a visit started is anchored in that visit's odometry:
@@ -74,7 +61,7 @@ export interface VisitPlacement {
  * anchor settles at. The settle re-poses such a station together with its
  * visit's objects, so it stays anchored at its first item.
  */
-interface StationPlacement extends VisitPlacement {
+interface StationPlacement extends Pick<VisitPlacement, "visit" | "local"> {
   readonly item: string;
 }
 
@@ -83,6 +70,8 @@ interface StationPlacement extends VisitPlacement {
 interface PlacedEntry {
   readonly object: TourObject;
   readonly blob?: Blob;
+  /** Where it was placed in AR, kept for the settle. Absent for an object
+   *  that came back from a draft: it has only its geo. */
   readonly placement?: VisitPlacement;
 }
 
@@ -478,7 +467,8 @@ export function createCreatorDocument(
       known.add(station);
       const placement = placements.get(id);
       if (placement !== undefined) {
-        stationAnchors.set(station, { ...placement, item: id });
+        const { visit, local } = placement;
+        stationAnchors.set(station, { visit, local, item: id });
       }
     }
   }

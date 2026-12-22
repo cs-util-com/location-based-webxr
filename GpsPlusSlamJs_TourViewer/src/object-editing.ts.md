@@ -91,16 +91,16 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   third, silent answer. The question's own buttons answer it, and a tap
   that selects something else (or nothing) withdraws it. The visit's settle goes through
   `creator-document.ts` and never asks.
-- **A move takes the settle's alignment** (`planMove`, `visit-settle.ts`):
-  corrected through the code when this visit saw a stored code (D10b), so
+- **A move takes the settle's alignment** (`writeArPose`,
+  `ar-pose-write.ts`): corrected through the code when this visit saw a
+  stored code, so
   a pin moved in a later visit lands where the code says. The entry keeps
   the new odometry pose and this visit, so the preview is rigid in AR and
   the visit's own settle recomputes it with the rest at the end.
-- **A move keeps the object's facing against north.** The settle turns a
-  view whose placement row turns, so the moved pose's odometry rotation is
-  the object's current geo facing brought back through the alignment the
-  move settles through (`facingThroughSettle`, `visit-settle.ts`). The
-  identity in odometry would leave a moved pin facing the session's yaw.
+- **A move keeps the object's facing** (`ar-pose-write.ts`): its compass
+  heading, bit for bit through the move and the settle, unless it already
+  faces the room of this visit (a photo taken in it, an item turned in it),
+  whose facing stays the room's.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
   `tourAuthoring/objectMoved` (before, after, the reticle in odometry, the
   basis, the visit and used alignments, the sighting, a refused correction,

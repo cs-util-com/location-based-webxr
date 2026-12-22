@@ -5,12 +5,16 @@
  * guess: a settle that wrote the identity for every short text made a pin
  * or a sign turned in the editor, then moved in AR, lose its turn, and it
  * turned the facing views of other kinds by an alignment nothing draws.
- * Swept over every kind and view of `BLOCK_PLACEMENT`, any alignment and
- * objects 0.5 to 50 m from the zero:
- * - a turning view keeps its heading through a settle with the alignment
- *   it was placed through, and turns by exactly the yaw between two
- *   alignments otherwise;
- * - a facing view ends with the identity;
+ * And where a turning view's facing comes from is its placement's to say:
+ * the room (its odometry rotation) or the compass (its own geo). Swept
+ * over every kind and view of `BLOCK_PLACEMENT`, any alignment and objects
+ * 0.5 to 50 m from the zero:
+ * - a turning view facing the room keeps its heading through a settle with
+ *   the alignment it was placed through, and turns by exactly the yaw
+ *   between two alignments otherwise;
+ * - one facing a compass heading keeps its rotation and its heading bit
+ *   for bit through any alignment, and stands where the room says;
+ * - a facing view ends with the identity, whatever its placement says;
  * - an object placed through the placement rule (`intoOdometry`), then
  *   settled through the same alignment, has the geo it was minted with.
  */
@@ -31,7 +35,7 @@ import {
   throughAlignment,
   type NuePose,
 } from "./visit-anchoring.js";
-import { facingThroughSettle, planMove } from "./visit-settle.js";
+import { planMove, type FacingSource } from "./visit-settle.js";
 
 // The geodesy is licence-gated; building a store activates it.
 createSlamAppStore({ storageBackend: new NullStorageBackend() });
@@ -88,6 +92,7 @@ function settled(
   object: TourObject,
   local: NuePose,
   alignment: number[],
+  facing: FacingSource = "room",
 ): TourObject {
   const moved = planMove({
     visit: 1,
@@ -98,6 +103,7 @@ function settled(
     sighting: null,
     object,
     local,
+    facing,
   });
   if (moved === null) throw new Error("the settle refused");
   return moved.object;
@@ -238,40 +244,46 @@ describe("the settle's one turning rule, over every kind and view", () => {
     );
   });
 
-  it("keeps the facing a spot was given by facingThroughSettle, for a turning view under any alignment", () => {
-    // A move and a new pin take their odometry rotation from here: the
-    // spot's own rotation (the identity a reticle has) must not matter.
+  it("keeps a compass heading bit for bit through any alignment, for a turning view; a facing view still gets the identity", () => {
+    // Why: a new pin's north and a moved item's heading say nothing about
+    // the room, so the odometry rotation beside them (what the preview is
+    // drawn with, here any rotation at all) must not reach the geo. A
+    // hosted item may carry a heading and no rotation: kept so.
     fc.assert(
       fc.property(
-        row.filter(([, , turns]) => turns),
+        row,
         spot,
+        facing,
         facing,
         yaw,
         offset,
-        ([kind, view], at, rotation, alignYaw, t) => {
+        fc.boolean(),
+        ([kind, view, turns], at, own, drawn, alignYaw, t, headingOnly) => {
           const alignment = alignmentOf(alignYaw, t);
-          const geo = placedThrough(
-            { position: at, rotation },
-            [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-          ).geo;
-          const spotPose: NuePose = { position: at, rotation: [0, 0, 0, 1] };
-          const local = facingThroughSettle(
-            {
-              visit: 1,
-              alignment,
-              zero: ZERO,
-              mintedLevel: null,
-              measurement: null,
-              sighting: null,
-            },
-            spotPose,
-            geo,
+          const { geo: full } = placedThrough(
+            { position: at, rotation: own },
+            alignment,
           );
-          expect(local.position).toEqual(spotPose.position);
-          const after = settled(objectOf(kind, view, geo), local, alignment);
-          expect(
-            bearingGap(headingOfGeo(after.geo), headingOfGeo(geo)),
-          ).toBeLessThan(1e-6);
+          const geo: TourObject["geo"] = headingOnly
+            ? {
+                lat: full.lat,
+                lon: full.lon,
+                alt: full.alt,
+                headingDeg: headingOfGeo(full),
+              }
+            : full;
+          const local: NuePose = { position: [3, 1, -2], rotation: drawn };
+          const object = objectOf(kind, view, geo);
+          const after = settled(object, local, alignment, "geo").geo;
+          const rigid = settled(object, local, alignment).geo;
+          expect([after.lat, after.lon, after.alt]).toEqual([
+            rigid.lat,
+            rigid.lon,
+            rigid.alt,
+          ]);
+          const { rotation, headingDeg } = turns ? geo : rigid;
+          expect(after.rotation).toEqual(rotation);
+          expect(after.headingDeg).toEqual(headingDeg);
         },
       ),
     );

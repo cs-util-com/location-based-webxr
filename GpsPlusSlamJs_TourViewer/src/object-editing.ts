@@ -18,6 +18,7 @@
  * @see object-editing.ts.md
  */
 
+import { writeArPose, type ArPoseWrite } from "./ar-pose-write.js";
 import { finishRunning } from "./finish-status.js";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
@@ -49,11 +50,7 @@ import type {
   TourViewerStore,
 } from "./tour-viewer-session.js";
 import type { NuePose } from "./visit-anchoring.js";
-import {
-  facingThroughSettle,
-  planMove,
-  type SettleAlignmentInput,
-} from "./visit-settle.js";
+import type { SettleAlignmentInput } from "./visit-settle.js";
 
 /** One object of the tour as the creator sees it now. */
 export type AuthoringObject = CreatorObject;
@@ -163,8 +160,8 @@ interface PlannedPinMove {
   readonly before: TourObject;
   readonly after: TourObject;
   readonly visit: number;
-  readonly local: NuePose;
-  readonly planned: NonNullable<ReturnType<typeof planMove>>;
+  readonly placement: NonNullable<ArPoseWrite["placement"]>;
+  readonly choice: NonNullable<ArPoseWrite["choice"]>;
   readonly inputs: ReturnType<ObjectEditingDeps["settleInputs"]>;
   readonly visitAlignment: ReturnType<typeof selectAlignmentMatrix>;
   readonly zero: NonNullable<ReturnType<typeof selectZeroReference>>;
@@ -423,20 +420,23 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const zero = selectZeroReference(state);
     const visit = ctx.arSessionGeneration;
     const inputs = deps.settleInputs();
-    const local = facingThroughSettle(
-      { ...inputs, visit, alignment: visitAlignment, zero },
-      at,
-      found.object.geo,
-    );
-    const planned = planMove({
+    const planned = writeArPose({
       ...inputs,
       visit,
       alignment: visitAlignment,
       zero,
       object: found.object,
-      local,
+      placement: found.placed?.placement,
+      change: { to: at },
     });
-    if (planned === null || zero === null) {
+    const placement = planned?.placement ?? null;
+    const choice = planned?.choice ?? null;
+    if (
+      planned === null ||
+      placement === null ||
+      choice === null ||
+      zero === null
+    ) {
       say("No usable GPS alignment yet - the pin was not moved.");
       return;
     }
@@ -445,8 +445,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       before: found.object,
       after: planned.object,
       visit,
-      local,
-      planned,
+      placement,
+      choice,
       inputs,
       visitAlignment,
       zero,
@@ -489,7 +489,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   }
 
   function writeMove(pin: PlannedPinMove, joinStation?: string): void {
-    const { id, before, after, visit, local, planned, inputs } = pin;
+    const { id, before, after, visit, placement, choice, inputs } = pin;
     const { visitAlignment, zero } = pin;
     const label = before.kind === "shortText" ? before.caption : "the pin";
     const was = tour.state();
@@ -499,7 +499,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const moved = tour.move(
       after,
       `the move of "${label}"`,
-      { visit, local },
+      placement,
       joinStation,
     );
     if (moved === null) {
@@ -514,13 +514,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         after,
         arVisitIndex: visit,
         atMs: Date.now(),
-        reticleOdomNue: local.position,
-        basis: planned.basis,
+        reticleOdomNue: placement.local.position,
+        basis: choice.basis,
         visitAlignment,
-        usedAlignment: planned.alignment,
+        usedAlignment: choice.alignment,
         sighting:
-          planned.basis === "code-corrected" ? (inputs.sighting ?? null) : null,
-        refusedCorrection: planned.refused,
+          choice.basis === "code-corrected" ? (inputs.sighting ?? null) : null,
+        refusedCorrection: choice.refused,
         zero,
       }),
     );

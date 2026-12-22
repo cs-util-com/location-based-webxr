@@ -115,6 +115,7 @@ function placedPin(
     object: object as TourObject,
     placement: {
       visit,
+      facing: "room" as const,
       local: {
         position: local,
         rotation: intoOdometry(
@@ -233,7 +234,11 @@ describe("settling the visit that measured the code (B2)", () => {
         createdAtIso: NOW,
         geo: { lat: ZERO.lat, lon: ZERO.lon, alt: 401.4 },
       } as TourObject,
-      placement: { visit: 0, local: odomNueFromWebXr(cameraPose) },
+      placement: {
+        visit: 0,
+        local: odomNueFromWebXr(cameraPose),
+        facing: "room" as const,
+      },
     };
     const plan = planVisitSettle({
       visit: 0,
@@ -986,6 +991,7 @@ describe("moving a pin to the reticle (M4) goes through the settle's alignment",
     const moved = planMove({
       object: hostedPin,
       local: reticle,
+      facing: "room" as const,
       visit: 1,
       alignment: a2,
       zero: ZERO,
@@ -1011,6 +1017,7 @@ describe("moving a pin to the reticle (M4) goes through the settle's alignment",
     const moved = planMove({
       object: hostedPin,
       local: reticle,
+      facing: "room" as const,
       visit: 1,
       alignment: a2,
       zero: ZERO,
@@ -1029,6 +1036,7 @@ describe("moving a pin to the reticle (M4) goes through the settle's alignment",
     const base = {
       object: hostedPin,
       local: reticle,
+      facing: "room" as const,
       visit: 1,
       mintedLevel: stored,
       measurement: null,

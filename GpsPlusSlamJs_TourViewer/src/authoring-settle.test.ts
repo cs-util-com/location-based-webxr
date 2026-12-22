@@ -14,7 +14,7 @@
  * that had the symptom. Only the device (QR controller, reticle, camera)
  * is stood in.
  */
-import { headingOfGeo } from "./placement/geo-pose-rules.js";
+import { headingOfGeo, turnedGeo } from "./placement/geo-pose-rules.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import {
   setLevelTexts,
@@ -2621,17 +2621,24 @@ describe(
     // Why: a pin's view turns (its placement row), so the settle carries
     // the moved pin's odometry rotation through the alignment. A move that
     // wrote the identity in odometry left the pin facing the session's
-    // yaw, an arbitrary direction; it must keep the facing it had. The
-    // first visit is turned 40 degrees, so the code-corrected alignment of
-    // the second is turned too (seen failing 40 degrees off).
+    // yaw, an arbitrary direction; it must keep the facing it had, here
+    // the 70 degrees it was turned to, so a move that resets it to north
+    // fails too. The first visit is turned 40 degrees, so the
+    // code-corrected alignment of the second is turned as well.
     it("keeps a moved pin's facing against north under a turned alignment, and through the settle", async () => {
       const a = authoring();
       a.setAlignment(yawAlignment(40, [0, 400, 0]));
       await a.mint();
       await a.placePin("Gate", [2, 0, -1]);
       a.endVisit();
+      const placed = a.ctx.tourDocument.entries()[0]!.object;
+      a.ctx.tourDocument.edit(
+        { ...placed, geo: turnedGeo(placed.geo, 70) },
+        "a turn",
+      );
       const gate = a.ctx.tourDocument.entries()[0]!.object;
       const before = headingOfGeo(gate.geo);
+      expect(before).toBeCloseTo(70, 6);
       a.beginVisit();
       a.setAlignment(yawAlignment(30, [20, 401, -8]));
       a.seeTheCode();
@@ -2672,7 +2679,165 @@ describe(
       expect(gap(headingOfGeo(settled.geo))).toBeLessThan(1e-6);
     });
 
-    // Why (the owner's field recording of 2026-10-08): the four pins the
+    // Why these tests matter: the settle may pick another alignment than
+    // the one in hand at the tap, turned from it by degrees to tens of
+    // degrees: a stored code seen only afterwards, an object past the
+    // code's reach, a first visit whose alignment still turns while the
+    // walk is short. A sign with no orientation set shows its heading to
+    // visitors, and a pin's is stored, so a facing taken through the
+    // alignment at the tap came out wrong by the turn between the two. A
+    // new pin's north and a moved item's own heading are facts about the
+    // compass, not about the room, so no later alignment may turn them.
+    // The alignments differ by 5, 15 and 40 degrees: the size of a turn
+    // decides nothing, any turn must leave them exactly as they were.
+    describe("a facing that is a compass heading survives the settle's choice of alignment", () => {
+      const SIGN = "sign";
+      /** What stands in the tour before the visit: a sign turned to 70. */
+      function sign(): TourObject {
+        const at = hostedPin(SIGN, "This way");
+        return {
+          ...at,
+          view: "sign",
+          geo: turnedGeo(at.geo, 70),
+        };
+      }
+      /** The two ways an item takes a compass heading in AR. */
+      const WAYS = [
+        [
+          "a placed pin",
+          async (a: ReturnType<typeof authoring>, spot: Spot) => {
+            await a.placePin("New", spot);
+            return a.ctx.tourDocument
+              .objects()
+              .find((o) => o.object.id !== SIGN)!.object;
+          },
+        ],
+        [
+          "a moved sign turned to 70 degrees",
+          async (a: ReturnType<typeof authoring>, spot: Spot) => {
+            const before = objectIn(a, SIGN);
+            a.setReticle(spot);
+            a.dom.objectList.listHandlers!.move(SIGN);
+            await flush();
+            const after = objectIn(a, SIGN);
+            expect(headingOfGeo(after.geo)).toBeCloseTo(70, 6);
+            expect(facingOf(after)).toEqual(facingOf(before));
+            return after;
+          },
+        ],
+      ] as const;
+      type Spot = [number, number, number];
+
+      function objectIn(
+        a: ReturnType<typeof authoring>,
+        id: string,
+      ): TourObject {
+        return a.ctx.tourDocument.objects().find((o) => o.object.id === id)!
+          .object;
+      }
+
+      function facingOf(object: TourObject) {
+        const { rotation, headingDeg } = object.geo;
+        return { rotation, headingDeg };
+      }
+
+      /** The visit's settle: what it did with `object`, with the facing
+       *  before and after. */
+      async function settledWith(
+        a: ReturnType<typeof authoring>,
+        object: TourObject,
+      ) {
+        a.endVisit();
+        await flush();
+        const log = a
+          .settledLogs()
+          .at(-1)!
+          .payload.objects.find((o) => o.id === object.id)!;
+        const after = objectIn(a, object.id);
+        return { log, after };
+      }
+
+      /** A tour whose stored code was measured at a visit turned 40
+       *  degrees, the sign standing in it, and the next visit begun with
+       *  its alignment turned otherwise. */
+      async function laterVisit() {
+        const a = authoring();
+        await openFinishableTour(a);
+        a.ctx.tourDocument.open(tourOf([sign()]));
+        a.setAlignment(yawAlignment(40, [0, 400, 0]));
+        await a.mint();
+        a.endVisit();
+        a.beginVisit();
+        a.setAlignment(yawAlignment(30, [20, 401, -8]));
+        return a;
+      }
+
+      for (const [way, act] of WAYS) {
+        it(`${way}: a stored code seen only after the tap`, async () => {
+          const a = await laterVisit();
+          const placed = await act(a, [2, 0, -1]);
+          a.seeTheCode();
+          await flush();
+          const { log, after } = await settledWith(a, placed);
+          expect(log.basis).toBe("code-corrected");
+          expect(facingOf(after)).toEqual(facingOf(placed));
+        });
+
+        it(`${way}: past the code's reach`, async () => {
+          const a = await laterVisit();
+          // 80 m out: twice the reach of a code's sighting.
+          const fixes: unknown[] = [];
+          const odometry: number[][] = [];
+          for (let i = 0; i <= 80; i += 1) {
+            fixes.push({
+              latitude: ZERO.lat + (i / 6_371_000) * (180 / Math.PI),
+              longitude: ZERO.lon,
+              latLongAccuracy: 6,
+            });
+            odometry.push([i, 0, 0]);
+          }
+          a.setWalk({
+            fixes: fixes.slice(0, 5),
+            odometry: odometry.slice(0, 5),
+          });
+          a.seeTheCode();
+          await flush();
+          a.setWalk({ fixes, odometry });
+          a.setup.renderAuthorReadout();
+          const placed = await act(a, [80, 0, 1]);
+          const { log, after } = await settledWith(a, placed);
+          expect(log.basis).not.toBe("code-corrected");
+          expect(facingOf(after)).toEqual(facingOf(placed));
+        });
+
+        for (const turnDeg of [5, 15, 40]) {
+          it(`${way}: a first visit with no code, its alignment turned by ${String(turnDeg)} degrees after the tap`, async () => {
+            const a = await withHostedTour([sign()]);
+            const placed = await act(a, [2, 0, -1]);
+            const later = yawAlignment(turnDeg, [3, 400, -2]);
+            a.setAlignment(later);
+            const { log, after } = await settledWith(a, placed);
+            expect(log.usedAlignment).toEqual(later);
+            expect(facingOf(after)).toEqual(facingOf(placed));
+          });
+        }
+      }
+
+      it("a photo still turns rigidly with the alignment: its facing is the room's", async () => {
+        const a = await withHostedTour([]);
+        a.tapPhoto({ position: [1, 1.5, -2], rotation: yawQ(25) });
+        await flush();
+        const placed = a.ctx.tourDocument.entries()[0]!.object;
+        a.setAlignment(yawAlignment(15, [3, 400, -2]));
+        const { after } = await settledWith(a, placed);
+        const turned =
+          ((headingOfGeo(after.geo) - headingOfGeo(placed.geo) + 540) % 360) -
+          180;
+        expect(turned).toBeCloseTo(-15, 6);
+      });
+    });
+
+    // Why (seen in a field recording): the four pins the
     // creator corrected beside the stored code settled through the visit's
     // plain GPS alignment - turned 104 degrees from the code-corrected one
     // they were moved through - once the visit walked on and saw the code

@@ -67,6 +67,7 @@ describe("the settle hands the planner every code of the visit (M4c-2)", () => {
       {
         placement: {
           visit: 0,
+          facing: "room",
           local: { position: local, rotation: [0, 0, 0, 1] },
         },
       },

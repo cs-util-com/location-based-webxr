@@ -30,6 +30,7 @@ import {
   type TourSettingsRecord,
 } from "./tour-document-draft.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
+import type { VisitPlacement } from "./visit-settle.js";
 import { landWrite } from "./test-support/land-write.js";
 import { tourOf, withCaption } from "./test-support/tour-of.js";
 import {
@@ -67,8 +68,16 @@ function photo(id: string): TourPicture {
   };
 }
 
+/** What an anchor keeps of a placement: a point of a visit, no facing. */
+const anchorAt = ({ visit, local }: VisitPlacement, item: string) => ({
+  visit,
+  local,
+  item,
+});
+
 const PLACEMENT = {
   visit: 1,
+  facing: "room" as const,
   local: {
     position: [1, 0, 2] as [number, number, number],
     rotation: [0, 0, 0, 1] as [number, number, number, number],
@@ -331,6 +340,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
   // an object's AR placement.
   const ELSEWHERE = {
     visit: 2,
+    facing: "room" as const,
     local: {
       position: [40, 0, 9] as [number, number, number],
       rotation: [0, 0, 0, 1] as [number, number, number, number],
@@ -347,7 +357,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
     const station = stationOf(doc, "p");
     expect(stationOf(doc, "q")).toBe(station);
     expect([...doc.stationPlacements()]).toEqual([
-      [station, { ...PLACEMENT, item: "p" }],
+      [station, anchorAt(PLACEMENT, "p")],
     ]);
   });
 
@@ -373,7 +383,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
     doc.move(pin("p", 48.54), "the settle");
     expect(stationOf(doc, "p")).toBe(first);
     expect([...doc.stationPlacements()]).toEqual([
-      [first, { ...PLACEMENT, item: "p" }],
+      [first, anchorAt(PLACEMENT, "p")],
     ]);
   });
 
@@ -387,7 +397,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
     expect(doc.stationPlacements().size).toBe(0);
     store.dispatch(tourDocumentActions.redone());
     expect([...doc.stationPlacements()]).toEqual([
-      [station, { ...PLACEMENT, item: "p" }],
+      [station, anchorAt(PLACEMENT, "p")],
     ]);
   });
 
@@ -427,7 +437,7 @@ describe("the creator's document: the AR anchors of the stations it starts", () 
       stationsAtStart,
     });
     expect([...doc.stationPlacements()]).toEqual([
-      [stationOf(doc, "q"), { ...ELSEWHERE, item: "q" }],
+      [stationOf(doc, "q"), anchorAt(ELSEWHERE, "q")],
     ]);
   });
 });
@@ -487,7 +497,7 @@ describe("the creator's document: a settle's batch (plan M3b, Q-D)", () => {
     const station = doc.objects().find((o) => o.object.id === "p")!.object
       .station!;
     expect([...doc.stationPlacements()]).toEqual([
-      [station, { ...PLACEMENT, item: "p" }],
+      [station, anchorAt(PLACEMENT, "p")],
     ]);
   });
 });
@@ -894,6 +904,7 @@ describe("a placement that waits for the draft question", () => {
         blob: new Blob(["jpg"]),
         placement: {
           visit: 1,
+          facing: "room",
           local: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
         },
       },
@@ -932,6 +943,7 @@ describe("a move in AR that waits for the draft question", () => {
   // document never took.
   const MOVED = {
     visit: 2,
+    facing: "room" as const,
     local: {
       position: [5, 0, 5] as [number, number, number],
       rotation: [0, 0, 0, 1] as [number, number, number, number],
