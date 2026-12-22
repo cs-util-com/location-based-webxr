@@ -295,8 +295,8 @@
       "name": "late photo minted through the store alignment",
       "region": "placement",
       "file": "src/creator-placement.ts",
-      "from": "            settled === undefined\n",
-      "to": "            true\n"
+      "from": "          settled !== undefined\n",
+      "to": "          false\n"
     },
     {
       "name": "late photo not logged as a late arrival",
