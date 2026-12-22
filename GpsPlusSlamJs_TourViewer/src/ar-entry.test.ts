@@ -376,6 +376,30 @@ describe("wireArEntry session end", () => {
     expect(settle).toBeLessThan(order.indexOf(resetGpsSessionData.type));
   });
 
+  // Why this test matters: an end that throws used to leave the session
+  // half torn down, under the visit's old number. The next visit then ran
+  // under that number too, and its settle put an item of the dead session
+  // through the new session's alignment: at a wrong place, for good.
+  it("raises the visit's number and tears the session down though the creator's visit fails to end", async () => {
+    const h = harness({ mode: "creator" });
+    const types: string[] = [];
+    const dispatch = h.arStore.dispatch.bind(h.arStore);
+    h.arStore.dispatch = ((action: { type: string }) => {
+      types.push(action.type);
+      return dispatch(action as never);
+    }) as typeof h.arStore.dispatch;
+    h.hooks.endAuthorVisit = () => {
+      throw new Error("the settle broke");
+    };
+    h.ctx.lastDetectedText = "a code of this visit";
+    // Not swallowed: the framework logs what a session's end throws.
+    await expect(h.enterAndEnd()).rejects.toThrow("the settle broke");
+    expect(h.ctx.arSessionGeneration).toBe(1);
+    expect(h.ctx.lastDetectedText).toBeNull();
+    expect(types).toContain(endSession.type);
+    expect(types).toContain(resetGpsSessionData.type);
+  });
+
   // Why this test matters: the station guide's end of session
   // dispatches into the store (its presence cleared). While the placement
   // trigger was still subscribed, that dispatch re-entered the placement

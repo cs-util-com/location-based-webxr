@@ -131,8 +131,9 @@ were here. What stays is the Finish's side:
     manifest, so it cannot be asked earlier), `forgetRefusedDraft` (a tour
     refused as an older format: the draft's `forgetRefused`; a visitor's
     page resolves false), `beginAuthorVisit`,
-    `endAuthorVisit` (it also ends the stations' line and ring, and
-    disarms "New station here": the chip is the session's, D8),
+    `endAuthorVisit` (the settle, then the end of every module's visit,
+    also when the settle throws; it also ends the stations' line and ring,
+    and disarms "New station here": the chip is the session's),
     `tickStations` (every camera frame in a creator's session: the
     previews' world parts (`creator-previews.ts` `tick`, with the editing
     selection), and the open

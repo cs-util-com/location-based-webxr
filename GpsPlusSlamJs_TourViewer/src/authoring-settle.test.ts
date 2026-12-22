@@ -6231,6 +6231,34 @@ describe(
       ).toHaveLength(1);
     });
 
+    // Why: the visit's Undo puts an item back where the settle would have
+    // to correct it, so it must not outlive its visit, and an arm left on
+    // would start a station in the next one. Neither may hang on whether
+    // the settle went through.
+    it("ends the visit's Undo and its armed station though the settle throws", async () => {
+      const a = authoring({ oneStore: true });
+      await openFinishableTour(a);
+      await a.placePin("Gate", [2, 0, -1]);
+      const { id } = a.ctx.tourDocument.entries()[0]!.object;
+      a.dom.objectList.listHandlers!.remove(id);
+      await flush();
+      a.dom.newStationButton.click();
+      expect(a.dom.undoLabel.textContent).toBe('Undo: delete "Gate"');
+      expect(a.ctx.tourDocument.newStationArmed()).toBe(true);
+      const broken = vi
+        .spyOn(a.ctx.tourDocument, "stationPlacements")
+        .mockImplementation(() => {
+          throw new Error("broken");
+        });
+      expect(() => {
+        a.setup.endAuthorVisit();
+      }).toThrow("broken");
+      broken.mockRestore();
+      expect(a.dom.undoLabel.textContent).toBe("Undo");
+      expect(a.dom.undoButton.disabled).toBe(true);
+      expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
+    });
+
     it("says that nothing is backed up ONCE, however many writes cannot be made", async () => {
       // A creator mid-walk cannot act on it more often, and repeating it
       // would push the live readout off the line.

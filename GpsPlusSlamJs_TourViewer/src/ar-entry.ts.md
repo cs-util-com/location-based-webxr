@@ -188,7 +188,10 @@ entry; C7).
   generation bump and before `endTourArRuntime`, whose
   `teardownArSessionState` resets the alignment the settle reads
   (`ar-entry.test.ts` pins the order against `endSession` and
-  `resetGpsSessionData`). A visitor's never calls it. Once the runtime runs
+  `resetGpsSessionData`). The bump and the teardown follow it also when
+  it throws (the framework logs the error): under the old number the next
+  visit's settle would put this one's items through its own alignment, at
+  a wrong place. A visitor's never calls it. Once the runtime runs
   and the reticle exists, `hooks.beginAuthorVisit()` shows the earlier
   visits' objects.
 - `#ar-status` and `#enter-ar` must stay DOM children of `#ar-root` (the

@@ -1179,25 +1179,30 @@ export function wireCreatorSetup(deps: {
       if (!creator) return;
       // First: the settle's own changes render the readout already.
       measuring.endVisit();
-      settle.settleVisit("visit-end");
-      alignmentPicks.reset();
-      codes.endVisit();
-      settle.endVisit();
-      statusExpanded = false;
-      ctx.tourDocument.finishWaits(false);
-      scanCardDismissed = false;
-      // What the previews were made from, and the earlier visits' frame.
-      previews.endVisit();
-      // The open station's line and ring belong to the session, and so
-      // does "New station here": an arm left for the next visit would
-      // start a station the creator no longer expects (D8).
-      stations.endVisit();
-      ctx.tourDocument.armNewStation(false);
-      // A Move is taken back in its own visit only: after the settle above
-      // nothing settles what its undo would put back.
-      undo.endVisit();
-      // An AR selection means nothing on the page.
-      editing.reset();
+      try {
+        settle.settleVisit("visit-end");
+      } finally {
+        // The rest of the visit ends also when its settle throws: an Undo
+        // or an arm left on would reach into the next visit.
+        alignmentPicks.reset();
+        codes.endVisit();
+        settle.endVisit();
+        statusExpanded = false;
+        ctx.tourDocument.finishWaits(false);
+        scanCardDismissed = false;
+        // What the previews were made from, and the earlier visits' frame.
+        previews.endVisit();
+        // The open station's line and ring belong to the session, and so
+        // does "New station here": an arm left for the next visit would
+        // start a station the creator no longer expects (D8).
+        stations.endVisit();
+        ctx.tourDocument.armNewStation(false);
+        // A Move is taken back in its own visit only: after the settle above
+        // nothing settles what its undo would put back.
+        undo.endVisit();
+        // An AR selection means nothing on the page.
+        editing.reset();
+      }
     },
     resetFinishStep: () => {
       // A Done waiting for a measurement was for the closing tour.

@@ -654,18 +654,27 @@ export function wireArEntry(deps: {
     renderArStatus();
   }
 
+  /** The creator's visit ends, then the session is torn down - also when
+   *  the visit's end throws: a visit's number not raised would let the next
+   *  visit settle this one's items through its own alignment. */
   function onSessionEnd(): void {
     // FIRST, while the visit is still the current one and the store still
     // holds its alignment: the creator's settle reads both, and the
-    // teardown at the end of this function resets the alignment
-    // (authoring plan 2026-09-28-0953 §3.2, M2c; a test pins the order).
-    if (authorMode) hooks.endAuthorVisit();
+    // teardown resets the alignment (a test pins the order).
+    try {
+      if (authorMode) hooks.endAuthorVisit();
+    } finally {
+      tearDownSession();
+    }
+  }
+
+  function tearDownSession(): void {
     ctx.arSessionGeneration += 1;
     // Full teardown, not just capture stop: the AR entry is re-enterable,
     // and an open recording would blend the dead session's odom frame into
-    // the next alignment (PR #359 review). The QR window and its tracked
-    // text are session state too — a re-entry must not mint from the dead
-    // session's odom-frame poses (milestone review #2). Disposed, not just
+    // the next alignment. The QR window and its tracked
+    // text are session state too: a re-entry must not mint from the dead
+    // session's odom-frame poses. Disposed, not just
     // dropped: a lock still in flight must not land in the next session.
     endQrPipeline(ctx);
     ctx.qrDebugView?.dispose();
