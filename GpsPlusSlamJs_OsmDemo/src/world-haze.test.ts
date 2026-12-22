@@ -161,7 +161,8 @@ describe("takeGlobeHaze", () => {
     haze.sync(sky(0.002, 45));
     haze.setAlongView(false);
     const before = values(haze);
-    const putBack = takeGlobeHaze(haze, sky(0.004), 1, 1, 0);
+    // A strength other than the haze's own scale, or its way back is unseen.
+    const putBack = takeGlobeHaze(haze, sky(0.004), 0.25, 1, 0);
     expect(haze.uniforms.atmHazeAlongView?.value).toBe(1);
     putBack();
     expect(values(haze)).toEqual(before);

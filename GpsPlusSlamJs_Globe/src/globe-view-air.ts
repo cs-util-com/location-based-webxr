@@ -31,7 +31,10 @@ import type { Ellipsoid } from "3d-tiles-renderer";
 import * as THREE from "three";
 
 import type { HazeSource } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
-import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
+import {
+  EARTH_ATMOSPHERE,
+  mieExtinctionForVisibility,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
 import { createGlobeAir, type AirParams } from "./globe-air.js";
 import {
@@ -311,6 +314,8 @@ export function mountGlobeViewAir(
       if (disposed) return;
       // Before the ground sky's step: the haze synced after it is in this air.
       if (frame.visibilityKm !== undefined) {
+        // Only for its RangeError: without a ground sky nothing else checks.
+        mieExtinctionForVisibility(frame.visibilityKm);
         groundSky.atmosphere?.configure({ visibilityKm: frame.visibilityKm });
       }
       stepAir();

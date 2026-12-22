@@ -33,7 +33,9 @@
       of the air under the hand-over's edge, for an app that knows the
       place's: the ground sky takes it before its step, and the haze follows
       the sky. The same value again does nothing; a new one rebuilds the
-      sky's tables once. Left out, the sky keeps its own (60 km). The space
+      sky's tables once. Left out, the sky keeps the last
+      one given (60 km before the first). RangeError unless positive and
+      finite, also without a ground sky. The space
       pass and the light on the cloud shell keep 60 km: they stand for the
       whole Earth, and the space pass is gone under the edge.
     - `afterScene()`: call from the view's `afterScene` seam. The space

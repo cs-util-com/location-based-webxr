@@ -264,6 +264,20 @@ describe("mountGlobeViewAir", () => {
     expect(air.hazeSource()).toBeNull();
   });
 
+  // Why this test matters: a bad visibility must not pass on the devices
+  // that draw no ground sky and throw on all others.
+  it("refuses a bad visibility without a ground sky too", () => {
+    const fakes = fakeDrawers();
+    (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = null;
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    for (const visibilityKm of [0, -9, Number.NaN, Infinity]) {
+      expect(() => air.step({ visibilityKm })).toThrow(RangeError);
+    }
+  });
+
   it("tells the ground sky when the view has no local frame", () => {
     const fakes = fakeDrawers({ weight: 0, exposure: 5 });
     const air = mountGlobeViewAir(fakeView(2, false), {

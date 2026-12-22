@@ -51,15 +51,19 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 ## Examples
 
 ```ts
-const back = takeGlobeHaze(
-  view.atmosphere.haze,
-  air.hazeSource(),
-  strength,
-  far / near,
-  altitudeM,
-);
+const globeSky = air.hazeSource(); // null where there is no ground sky
+const back =
+  globeSky === null
+    ? undefined
+    : takeGlobeHaze(
+        view.atmosphere.haze,
+        globeSky,
+        strength,
+        far / near,
+        altitudeM,
+      );
 renderer.render(scene, camera);
-back();
+back?.();
 ```
 
 ## Tests
