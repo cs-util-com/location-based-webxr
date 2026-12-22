@@ -17,7 +17,8 @@ three.js update renames fails at compile instead of drawing unpatched.
 
 - **A deliberate copy** of the app framework's `insertAfterAnchor`
   (`utils/chain-shader-patch.ts`): this package does not depend on the
-  framework. A change to one belongs in both.
+  framework. A change to one belongs in both;
+  `tests/repo-config/shader-anchor-copies.test.js` compares them.
 - A function replacer puts the code in as written: `$&`, `$1` or `$$` in GLSL
   are not expanded.
 - Internal to the package, not exported from it.

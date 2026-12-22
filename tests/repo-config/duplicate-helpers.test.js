@@ -254,7 +254,7 @@ const JUSTIFIED = [
   {
     name: "insertAfterAnchor",
     file: "GpsPlusSlamJs_Osm/src/three/shader-anchor.ts",
-    why: "the OSM package does not depend on the framework (the framework depends on it); its own test holds the copy to the same two promises, the error on a missing anchor and `$` patterns as written",
+    why: "the OSM package does not depend on the framework (the framework depends on it); held to the same code by shader-anchor-copies.test.js",
   },
   {
     name: "escapeHtml",
