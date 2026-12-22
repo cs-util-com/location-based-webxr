@@ -16,6 +16,7 @@ import fc from "fast-check";
 
 import {
   eastNorthOf,
+  nearestTourPoint,
   placeAtEastNorth,
   tourCentre,
   tourReach,
@@ -217,5 +218,52 @@ describe("tourReach", () => {
     expect(near({ lat: Number.NaN, lon: 11 })).toBe(false);
     expect(() => tourReach([], [], -1)).toThrow(RangeError);
     expect(() => tourReach([], [], Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe("nearestTourPoint", () => {
+  const point = (lat: number, lon: number, alt: number) => ({ lat, lon, alt });
+  const valley = point(47, 11, 800);
+  const summit = point(47.03, 11, 2000);
+
+  // Why: with no ground loaded the 3D view takes a new station's height
+  // from what stands nearest. By plain degrees a point to the east would
+  // count as farther than it is (a degree of longitude is shorter).
+  it("is the nearest in metres of the stations and the codes", () => {
+    const stations = [{ geo: valley }, { geo: summit }];
+    expect(nearestTourPoint({ lat: 47.01, lon: 11 }, stations, [])).toBe(
+      valley,
+    );
+    expect(nearestTourPoint({ lat: 47.02, lon: 11 }, stations, [])).toBe(
+      summit,
+    );
+    const code = point(47.015, 11.001, 1300);
+    expect(nearestTourPoint({ lat: 47.016, lon: 11 }, stations, [code])).toBe(
+      code,
+    );
+    const east = point(47, 11.012, 900);
+    expect(
+      nearestTourPoint(
+        { lat: 47, lon: 11 },
+        [{ geo: point(47.01, 11, 1) }, { geo: east }],
+        [],
+      ),
+    ).toBe(east);
+  });
+
+  // Why: a point without a height or a place cannot stand in for the
+  // ground; with none left, or asked for no place, there is no answer.
+  it("leaves out what has no place or height, and is null with none", () => {
+    const at = { lat: 47, lon: 11 };
+    const noHeight = point(47, 11, Number.NaN);
+    const noPlace = point(Number.NaN, 11, 800);
+    expect(
+      nearestTourPoint(at, [{ geo: noHeight }, { geo: summit }], [noPlace]),
+    ).toBe(summit);
+    expect(nearestTourPoint(at, [{ geo: noHeight }], [noPlace])).toBeNull();
+    expect(nearestTourPoint(at, [], [])).toBeNull();
+    expect(
+      nearestTourPoint({ lat: Number.NaN, lon: 11 }, [{ geo: summit }], []),
+    ).toBeNull();
   });
 });

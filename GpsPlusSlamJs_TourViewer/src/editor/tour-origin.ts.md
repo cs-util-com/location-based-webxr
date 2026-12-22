@@ -30,6 +30,11 @@ view draws the point.
   nothing is near. Throws `RangeError` for a margin that is not a finite,
   non-negative distance. The globe view holds its no-ground stand-in to
   the tour's reach by it.
+- `nearestTourPoint(place, stations, codes)` -> the station's or code's
+  point nearest to a place (degrees), in metres over the ground whatever
+  the heights, or null. Points without a place or a height are left out.
+  The globe view takes the height of a station added before the ground is
+  in from it.
 
 ## Invariants & assumptions
 
@@ -62,4 +67,6 @@ that is not a place; `placeAtEastNorth` read back by `eastNorthOf` within
 a millimetre (property, 2 km either way, latitudes to 80 degrees), and
 null for metres or an origin that are no place; `tourReach` either side
 of a 5 km margin on all four sides, codes counted, unplaceable points and
-places left out, and a bad margin thrown.
+places left out, and a bad margin thrown; `nearestTourPoint` among
+stations and codes, by metres and not by degrees, with points that have no
+place or height left out, and null with none.
