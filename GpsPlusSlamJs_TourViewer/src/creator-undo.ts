@@ -1,15 +1,15 @@
 /**
- * The persistent Undo of the creator's AR action strip: one chip that takes back the tour document's last step when that
- * step is one the page offered - a delete, or a settle that changed a
- * stored code automatically together with the stations and objects it
- * moved (one step).
+ * The persistent Undo of the creator's AR action strip: one chip that takes
+ * back the tour document's last step when that step is one the page offered
+ * - a delete, a Move to the ring, or a settle that changed a stored code
+ * automatically together with the stations and objects it moved (one step).
  *
- * The callers OFFER a step right after taking it (`object-editing.ts` at
- * a delete, `creator-settle.ts` at a settle's commit); the offer stands
- * while the document stays where that step left it (the same open, the
- * same revision, every code the step set still at that text), because the
- * document's undo takes back its LAST step. Single level: a tap takes the
- * offered step back and offers nothing further; a refused tap keeps it.
+ * The callers OFFER a step right after taking it (`object-editing.ts` at a
+ * delete and a move, `creator-settle.ts` at a settle's commit); the offer
+ * stands while the document stays where that step left it (the same open,
+ * the same revision, every code the step set still at that text), because
+ * the document's undo takes back its LAST step. Single level: a tap takes
+ * the offered step back and offers nothing further; a refused tap keeps it.
  *
  * @see creator-undo.ts.md
  */
@@ -35,11 +35,19 @@ export interface UndoOffer {
   /** What a tap takes back, in words: `delete "Gate"`, "the code's
    *  improvement". The chip reads "Undo: " and this. */
   readonly target: string;
+  /** Only the visit it was taken in can take it back (a Move: what its undo
+   *  puts back is still to be settled, which only that visit does); the
+   *  visit's end lets it go. Absent: it outlives the visit. */
+  readonly ofVisit?: true;
   /** Take it back: the document's undo with what follows it (the scene,
    *  the log, the note naming what was undone). Settles once the draft
    *  writes it caused did (true: all landed); null when nothing was taken
    *  back - refused, which the run says in words itself. */
   run(): Promise<boolean> | null;
+  /** Told once when the offer goes and nobody took it (a later step,
+   *  another offer, a withdrawal, its visit's end, a tour's close): what its undo needed
+   *  can go too. */
+  dropped?(): void;
 }
 
 /** The chip's text: what a tap takes back, "Undo" with nothing, and
@@ -209,6 +217,8 @@ export interface CreatorUndo {
   /** `offer` no longer stands (a failed Finish forgot its settle): it
    *  goes, if it is the one offered; any other offer stays. */
   withdraw(offer: UndoOffer): void;
+  /** The visit ended: an offer that is only that visit's goes. */
+  endVisit(): void;
   /** A tour closed: the offer goes. */
   reset(): void;
 }
@@ -232,6 +242,13 @@ export function wireCreatorUndo(deps: {
   /** A tap's draft writes are running. */
   let busy = false;
 
+  /** The offer goes, untaken. */
+  function letGo(): void {
+    const gone = offered;
+    offered = null;
+    gone?.offer.dropped?.();
+  }
+
   /** The offer, while the document stands where its step left it: the
    *  same open, the same revision, and every code the step set still at
    *  that text - a code changes without a step of its own (the code-spot
@@ -247,7 +264,7 @@ export function wireCreatorUndo(deps: {
       offered.revision !== state.revision ||
       codesMoved
     ) {
-      offered = null;
+      letGo();
       return null;
     }
     return offered.offer;
@@ -293,6 +310,7 @@ export function wireCreatorUndo(deps: {
 
   return {
     offer(offer) {
+      letGo();
       const { generation, revision } = tour.state();
       offered = { generation, revision, offer };
       render();
@@ -301,11 +319,16 @@ export function wireCreatorUndo(deps: {
     render,
     withdraw(offer) {
       if (offered?.offer !== offer) return;
-      offered = null;
+      letGo();
+      render();
+    },
+    endVisit() {
+      if (offered?.offer.ofVisit !== true) return;
+      letGo();
       render();
     },
     reset() {
-      offered = null;
+      letGo();
       render();
     },
   };

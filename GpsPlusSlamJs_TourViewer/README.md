@@ -114,10 +114,15 @@ that step.
      of where it lands, else starts a new one there. "New station here" makes
      the next one start its own station even within that radius (for places
      closer together than any radius can separate); a second tap cancels it.
-   - **"Undo"**, above them, takes back the last delete, or the last automatic
-     change of a code's saved position together with the pins and stations it
-     moved, and says which ("Undo: delete "Gate"", "Undo: the code's
-     improvement"). It stays until something else changes the tour.
+   - **"Move":** a tap on any item you see selects it; "Move" then takes it to
+     the ring - a photo, a sign or a model as well as a pin - and it keeps
+     facing the way it faced. "Close" goes back to placing.
+   - **"Undo"**, above them, takes back the last delete, the last "Move" (the
+     item stands again where it stood, as if it had never been moved), or the
+     last automatic change of a code's saved position together with the pins and
+     stations it moved, and says which ("Undo: delete "Gate"", "Undo: move the
+     photo", "Undo: the code's improvement"). It stays until something else
+     changes the tour; for a "Move" it also goes when the AR visit ends.
    - **"Done"** ends the session and writes the tour file. A creator who
      measured and then left AR finishes from the page instead, with "Finish
      and save your changes" below the step (it reads "Finish - rebuild the

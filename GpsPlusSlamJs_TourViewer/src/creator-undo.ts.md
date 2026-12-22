@@ -4,16 +4,20 @@
 
 The persistent Undo of the creator's AR action strip: one chip, `#setup-undo`, that takes back the
 tour document's last step when that step is one the page offered - a
-delete, or a settle that changed a stored code automatically, together
-with the stations and objects it moved (one step).
+delete, a Move to the ring, or a settle that changed a stored code
+automatically, together with the stations and objects it moved (one step).
 It says what it will take back.
 
 ## Public API
 
 - `UNDO_IDLE` ("Undo"), `UNDO_BUSY` ("Undoing…") - the chip's words with
   nothing to take back, and while a tap's draft writes run.
-- `UndoOffer` - `{ target, run }`: `target` is what a tap takes back in
-  words (`delete "Gate"`, "the code's improvement"); `run()` takes it back
+- `UndoOffer` - `{ target, run, ofVisit?, dropped? }`: `target` is what a tap takes
+  back in words (`delete "Gate"`, `move "Gate"`, "the code's improvement");
+  `ofVisit` - only the visit it was taken in can take it back (a Move);
+  `dropped()` is told once when the offer goes untaken (a later step,
+  another offer, a withdrawal, its visit's end, a tour's close), so what its undo needed can
+  go too; `run()` takes it back
   and returns a promise that settles once its draft writes did (true: all
   landed), or null when it took nothing back (refused - `run` says why in
   words itself).
@@ -47,7 +51,7 @@ say })` - the run of a settle's offer: the document's undo, the
   - A refusal (a Finish rebuilds, a photo's picture is gone) is said and
     returns null.
 - `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden })` ->
-  `{ offer, target, render, withdraw, reset }`:
+  `{ offer, target, render, withdraw, endVisit, reset }`:
   - `offer(o)` - a step was just taken; the offer stands while the
     document's `generation` and `revision` stay what they were now, and
     every code the document's last step sets still holds the text it set.
@@ -58,17 +62,22 @@ say })` - the run of a settle's offer: the document's undo, the
   - `withdraw(o)` - `o` no longer stands (a failed Finish forgot the
     settle it names, `creator-setup.ts`): it goes if it is the one
     offered; a later offer stays.
+  - `endVisit()` - the visit ended: an `ofVisit` offer goes, any other
+    stays.
   - `reset()` - a tour closed.
 
 ## Decisions, and why
 
-- **What it undoes: a delete, or a settle's automatic code change - not
-  every step.** These are the two kinds of step it offers. The
-  phone's other steps stay out on purpose: a move in AR keeps the visit's
-  odometry placement beside the document (`creator-document.ts` side
-  table), so an undone move would be re-applied by the visit's own settle
-  at its end; a placement, an edit and a draft restore have their own
-  controls (Delete, Edit, "Delete it"). A step that is not offered leaves
+- **What it undoes: a delete, a Move to the ring, or a settle's automatic
+  code change - not every step.** The phone's other steps stay out on
+  purpose: a placement, an edit and a draft restore have their own
+  controls (Delete, Edit, "Delete it").
+  A move in AR keeps the visit's odometry placement and its moment beside
+  the document, and the visit's settle re-poses the item from them, so the
+  document's undo alone would be re-applied at the visit's end. The undo
+  therefore puts back all three: the pose, the AR placement the move
+  replaced (`creator-document.ts`), and the parked pick
+  (`visit-alignment-picks.ts`). A step that is not offered leaves
   the chip disabled, because the document's undo takes back only its LAST
   step - a delete before it is not reachable without taking that step
   back first. For the same reason no "place a pin and undo it" e2e
@@ -97,6 +106,13 @@ say })` - the run of a settle's offer: the document's undo, the
 - **Persistent, single level.** The offer outlives the note's 8 s hold and
   AR visits: a settle lands at a visit's END, so the strip offers it in
   the next visit (or at once after a Finish settled the running visit).
+  A Move is the exception (`ofVisit`): its undo belongs to the visit's
+  settle. The settle of an item that already stands where it settles is no
+  step, so the Move could stay the last one into the next visit. For an item
+  placed in the same visit into a station that stood already (no station
+  settles with it then), an undo there would put back the pose of the first
+  tap, which no settle corrects any more. A hosted item would only return to
+  the pose its file has.
   After a tap nothing further is offered (no Redo: not required, and a
   redo of a settle does not re-take the hand, `creator-codes.ts`). A tap
   the document refused keeps the offer: the chip stays as it was, and the
@@ -118,8 +134,10 @@ say })` - the run of a settle's offer: the document's undo, the
   never take back two different things.
 - **After an undo:** the hand lets go of the codes taken back (the
   `creator-codes.ts` listener); the list's note names what was undone
-  ("Restored "Gate"." for a delete, "Undone: the code's improvement - ..."
-  for a settle) and a delete's late outcome no longer overwrites it; the
+  ("Restored "Gate"." for a delete, ""Gate" is back where it stood." for a
+  move, "Undone: the code's improvement - ..."
+  for a settle) and a delete's or a move's late outcome no longer
+  overwrites it; the
   settle's per-code records go with it (`creator-settle.ts`
   `settleUndone`), so the Finish's result line does not report an
   improvement the creator took back.
@@ -171,12 +189,14 @@ undo.offer({ target: 'delete "Gate"', run: () => undoDelete(deleted) });
 - `creator-undo.test.ts` - the words; enablement and withdrawal (a later
   change, another open, a code of the step rewritten, a withdrawal by
   name, a Finish, object mode, a reset); a tap runs only the last offer,
-  once, and nothing after an unrendered change; a refused run keeps the
+  once, and nothing after an unrendered change; an untaken offer told once,
+  a taken or refused one never; a refused run keeps the
   offer; the busy state on success, failure and rejection; a property over
   any order of offers, changes, opens, taps and refused taps.
 - `authoring-settle.test.ts` - through the composed setup: a delete in AR
   offered in the strip past the note's hold and taken back (list, scene,
-  draft, log); withdrawn by a later change; "Undoing…" and the refused
+  draft, log); a Move offered, taken back and withdrawn, and the settle after
+  it equal to one without the Move; withdrawn by a later change; "Undoing…" and the refused
   write; a deleted photo whose picture is gone (the note's words, the
   offer kept); a delete's late outcome after the undo; the note's Undo
   kept on the page; a settle's improvement offered at the next visit and
@@ -188,7 +208,7 @@ undo.offer({ target: 'delete "Gate"', run: () => undoDelete(deleted) });
   the change; the Finish's result line after the undo, against the same
   flow without it.
 - `playwright-tests/object-editing.spec.js`, `code-auto-move.spec.js` -
-  the composed page in AR: a delete and an automatic move taken back from
+  the composed page in AR: a delete, a Move and an automatic move taken back from
   the strip, the code's saved position back in the next Finish's zip.
   `ar-layout.spec.js` - the chip's place in H1 (the camera view clear from
   its top) and a long label at 390 and 320 px in a wide face.

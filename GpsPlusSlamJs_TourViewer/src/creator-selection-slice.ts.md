@@ -42,9 +42,8 @@ behind.
 - Not recorded: no `creatorSelection/*` action is among the page's
   persisted prefixes, so the selection never enters a troubleshooting
   recording's action log.
-- The station prefix `station:` is the editor's `STATION_PREFIX`, written
-  out here because the import fences keep a top-level module out of
-  `editor/`.
+- A station's selection starts with `STATION_PREFIX` (`station-key.ts`),
+  the editor's too.
 
 ## Examples
 
