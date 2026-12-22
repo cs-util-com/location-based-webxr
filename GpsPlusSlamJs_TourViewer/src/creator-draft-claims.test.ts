@@ -28,6 +28,7 @@ import {
   META_KEY,
   objectKey,
   writeDraftDeletion,
+  writeDraftObject,
 } from "./draft-persistence.js";
 import {
   memoryDraftOps,
@@ -250,13 +251,22 @@ async function nextOpen(
   url = TOUR,
   file = FILE,
 ): Promise<Found> {
+  const page = newPage(copyOf(disk));
+  page.open(url, file);
+  await flush();
+  page.open(url, file);
+  await flush();
+  return found(page);
+}
+
+function copyOf(disk: MemoryDraftStores): MemoryDraftStores {
   const copy = memoryDraftStores();
   for (const [key, files] of disk.spaces) copy.spaces.set(key, new Map(files));
-  const page = newPage(copy);
-  page.open(url, file);
-  await flush();
-  page.open(url, file);
-  await flush();
+  return copy;
+}
+
+/** What `page` holds once its offer, if there is one, is taken. */
+async function found(page: Page): Promise<Found> {
   if (page.offers()) page.dom.draftRestore.click();
   const picture = page.ctx.tourDocument.pictureOf("ph");
   return {
@@ -1413,6 +1423,319 @@ async function newRun() {
     edits: () => edits.length,
   };
 }
+
+/** Reads of the meta that fail, as a browser's file read may at any time. */
+function failingMetaReads(disk: MemoryDraftStores) {
+  const reads = { failing: 0 };
+  return {
+    reads,
+    open: async (key: string) => {
+      const store = await disk.open(key);
+      return {
+        ...store,
+        getText: async (k: string) => {
+          if (k === META_KEY && reads.failing > 0) {
+            reads.failing -= 1;
+            throw new DOMException("the read failed", "NotReadableError");
+          }
+          return store.getText(k);
+        },
+      };
+    },
+  };
+}
+
+describe("an open whose reads of the meta fail", () => {
+  /** The first two: the look for an older format's draft, and the lists. */
+  const FIRST = 2;
+
+  // Why this matters: the open ended before the page had a place to write
+  // to, and a page without one takes every edit for saved. The creator works
+  // on for an hour, is told nothing, and the next open offers none of it.
+  it.each([
+    ["the first of them", FIRST],
+    ["every one", Infinity],
+  ])(
+    "still backs up what is edited after it: %s",
+    async (_which, failing) => {
+      const disk = await diskWithDraft();
+      const broken = failingMetaReads(disk);
+      const page = newPage(broken);
+      broken.reads.failing = failing;
+      page.open(TOUR);
+      await flush();
+      broken.reads.failing = 0;
+      if (page.offers()) page.dom.draftRestore.click();
+      await flush();
+      expect(page.takesEdits()).toBe(true);
+      expect(await page.draft.writeObject(pin("a", "a new"))).toBe(true);
+      await flush();
+      expect(await nextOpen(disk)).toEqual({
+        ...OLD_WORK,
+        objects: { ...OLD_WORK.objects, a: "a new" },
+      });
+    },
+    LIMIT_MS,
+  );
+
+  /** "Delete it" landed, then the tab died before the old files went. */
+  async function deletedButNotSwept(): Promise<MemoryDraftStores> {
+    const disk = await diskWithDraft();
+    await deleteWithSweepHeld(disk, newPage(disk));
+    return copyOf(disk);
+  }
+
+  async function openedWithoutTheMeta(disk: MemoryDraftStores) {
+    const broken = failingMetaReads(disk);
+    const page = newPage(broken);
+    broken.reads.failing = Infinity;
+    page.open(TOUR);
+    await flush();
+    return { page, broken };
+  }
+
+  // Why this matters: the page does not know that the disk rejects the id. An
+  // edit written without a look at the disk is called saved, hidden by the
+  // next open and then removed by it.
+  it.each(KIND_NAMES)(
+    "takes %s off the disk's list before it writes it",
+    async (name) => {
+      const disk = await deletedButNotSwept();
+      const { page, broken } = await openedWithoutTheMeta(disk);
+      broken.reads.failing = 0;
+      expect(await within(KINDS[name]!.edit(page), "the edit")).toBe(true);
+      await flush();
+      expect(await nextOpen(disk)).toEqual(leftBy(name));
+      expectMetaKept(disk);
+    },
+    LIMIT_MS,
+  );
+
+  // Why this matters: an edit whose list could not be read may be hidden by
+  // it. It is written all the same, and the creator must hear that it may not
+  // be safe; the next edit repairs it.
+  it.each(KIND_NAMES)(
+    "does not call %s saved while the list cannot be read",
+    async (name) => {
+      const disk = await deletedButNotSwept();
+      const { page, broken } = await openedWithoutTheMeta(disk);
+      expect(await within(KINDS[name]!.edit(page), "the edit")).toBe(false);
+      broken.reads.failing = 0;
+      expect(await within(KINDS[name]!.edit(page), "the edit")).toBe(true);
+      await flush();
+      expect(await nextOpen(disk)).toEqual(leftBy(name));
+    },
+    LIMIT_MS,
+  );
+
+  // Why this matters: a code or a poster size states the meta. Stated from
+  // lists the page never read, it would bring the deleted draft back; and
+  // over a list it cannot read it must not write at all.
+  it("states no meta that forgets what was deleted", async () => {
+    const disk = await deletedButNotSwept();
+    const { page, broken } = await openedWithoutTheMeta(disk);
+    expect(await page.draft.saveMeta()).toBe(false);
+    expect(await nextOpen(disk)).toEqual(NOTHING);
+    broken.reads.failing = 0;
+    expect(await page.draft.saveMeta()).toBe(true);
+    await flush();
+    expect(await nextOpen(disk)).toEqual(NOTHING);
+  });
+
+  // Why this matters: a Finish copies the deleted files along, and the saved
+  // tour's list must reject them there too. While that list cannot be read
+  // the draft stays where it is, and the creator hears that it did.
+  it("moves no deleted draft to the saved tour", async () => {
+    const disk = await deletedButNotSwept();
+    const { page, broken } = await openedWithoutTheMeta(disk);
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    expect(filesOf(disk, SAVED).size).toBe(0);
+    broken.reads.failing = 0;
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    await flush();
+    expect(await nextOpen(disk, SAVED)).toEqual(NOTHING);
+  });
+});
+
+/** Another tab's "Delete it", or its edit of a deleted object. */
+async function otherTab(
+  disk: MemoryDraftStores,
+  change: { rejects?: string; takesBack?: string },
+): Promise<void> {
+  const store = await disk.open(draftKeyForTour(TOUR));
+  const meta = JSON.parse((await store.getText(META_KEY))!) as {
+    rejected?: string[];
+  };
+  const { rejects, takesBack } = change;
+  await store.put(
+    META_KEY,
+    JSON.stringify({
+      ...meta,
+      rejected: [
+        ...(meta.rejected ?? []).filter((id) => id !== takesBack),
+        ...(rejects === undefined ? [] : [rejects]),
+      ],
+    }),
+  );
+}
+
+/** A pin's record as a page writes it, whatever the disk holds back for
+ *  the closed page's writes. */
+async function otherTabWrites(
+  disk: MemoryDraftStores,
+  id: string,
+  caption: string,
+): Promise<void> {
+  const own = memoryDraftStores();
+  const store = await own.open(draftKeyForTour(TOUR));
+  await writeDraftObject(store, pin(id, caption));
+  for (const [key, file] of filesOf(own, TOUR)) {
+    disk.spaces.get(draftKeyForTour(TOUR))!.set(key, file);
+  }
+}
+
+describe("a write of a closed tour that another tab opened meanwhile", () => {
+  // Why this matters: the closed page's list is older than the disk's. Its
+  // claim of one id, written from that list, brought back what the other tab
+  // had deleted since.
+  it("keeps what the other tab deleted deleted", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    await deleteWithSweepHeld(disk, page);
+    const edits = [
+      KINDS["an object"]!.edit(page),
+      KINDS["the settings"]!.edit(page),
+    ];
+    page.close();
+    await otherTabWrites(disk, "c", "c of the other tab");
+    await otherTab(disk, { rejects: "c" });
+    disk.releasePuts();
+    expect(await within(Promise.all(edits), "the edits")).toEqual([true, true]);
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...leftBy("an object"),
+      title: "New title",
+    });
+    expectMetaKept(disk);
+  });
+
+  // Why this matters: the same for a claim that began while the tour was open
+  // and rewrites the list after the close: it looked at the disk before the
+  // other tab changed it, or not at all.
+  it("keeps it deleted when the claim was already running", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    await openAndDelete(page);
+    holdAllButMeta(disk);
+    const edit = KINDS["an object"]!.edit(page);
+    await flush();
+    page.close();
+    await otherTabWrites(disk, "c", "c of the other tab");
+    await otherTab(disk, { rejects: "c" });
+    disk.releasePuts();
+    expect(await within(edit, "the edit")).toBe(true);
+    await flush();
+    expect(await nextOpen(disk)).toEqual(leftBy("an object"));
+  });
+
+  // Why this matters: a claim removes the old files and then reads the meta.
+  // Ended by a read that fails, it left neither the old object nor the edit
+  // on the disk. The edit is written, and not called saved.
+  it("writes the edit when the claim cannot read the list", async () => {
+    const disk = await diskWithDraft();
+    const broken = failingMetaReads(disk);
+    const page = newPage(broken);
+    await openAndDelete(page);
+    holdAllButMeta(disk);
+    const edit = KINDS["an object"]!.edit(page);
+    await flush();
+    page.close();
+    broken.reads.failing = Infinity;
+    disk.releasePuts();
+    expect(await within(edit, "the edit")).toBe(false);
+    await flush();
+    expect(filesOf(disk, TOUR).get(objectKey("a"))).toContain("a new");
+    expect(await nextOpen(disk)).toEqual(NOTHING);
+  });
+
+  // Why this matters: the other direction. The other tab edited an object
+  // after the deletion; the closed page's older list would reject it again,
+  // and the next open would remove the edit.
+  it("keeps what the other tab edited", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    disk.holdRemovesOf = new RegExp(`^${objectKey("a")}$`);
+    page.dom.draftDiscard.click();
+    await flush();
+    const edit = KINDS["an object"]!.edit(page);
+    page.close();
+    await otherTab(disk, { takesBack: "b" });
+    await otherTabWrites(disk, "b", "b of the other tab");
+    disk.releasePuts();
+    expect(await within(edit, "the edit")).toBe(true);
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...NOTHING,
+      objects: { ...NOTHING.objects, a: "a new", b: "b of the other tab" },
+    });
+  });
+
+  // Why this matters: the closed page's list names nothing, so its write went
+  // out unclaimed: called saved, hidden by the other tab's deletion, and
+  // removed at the next open.
+  it("claims an id only the disk rejects", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    disk.holdPutsOf = OBJECTS;
+    const first = page.draft.writeObject(pin("a", "a first"));
+    const second = page.draft.writeObject(pin("a", "a second"));
+    page.close();
+    await flush();
+    await otherTab(disk, { rejects: "a" });
+    disk.releasePuts();
+    expect(await within(Promise.all([first, second]), "the edits")).toEqual([
+      true,
+      true,
+    ]);
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...OLD_WORK,
+      objects: { ...OLD_WORK.objects, a: "a second" },
+    });
+    expectMetaKept(disk);
+  });
+});
+
+describe("a tour opened again after another tab deleted from its draft", () => {
+  // Why this matters: the page still has the list of its last open. When the
+  // new open cannot read the disk's, that older list says nothing of what the
+  // other tab deleted, and an edit of it would be hidden and then removed.
+  it("claims the id although this open could not read the list", async () => {
+    const disk = await diskWithDraft();
+    const broken = failingMetaReads(disk);
+    const page = newPage(broken);
+    page.open(TOUR);
+    await flush();
+    page.close();
+    await otherTab(disk, { rejects: "a" });
+    broken.reads.failing = Infinity;
+    page.open(TOUR);
+    await flush();
+    broken.reads.failing = 0;
+    expect(await within(KINDS["an object"]!.edit(page), "the edit")).toBe(true);
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...OLD_WORK,
+      objects: { ...OLD_WORK.objects, a: "a new" },
+    });
+  });
+});
 
 describe("any order of opening, deleting, editing and waiting", () => {
   // Why this matters: the orders above are the ones somebody thought of. What

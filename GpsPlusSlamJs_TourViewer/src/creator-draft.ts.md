@@ -346,7 +346,23 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     whose files are gone while the meta still rejects it, and an edit of
     it, not claimed, was hidden at the next read and swept.
   - The page's first open of a folder loads both from the meta before the
-    first write can run (`metaRejectedIds`).
+    first write can run (`readLists`). A read that fails does not end the
+    open there: the store is still set, or every edit would count as saved
+    and none be written. The folder then has no entry in `folders`: its
+    lists are UNKNOWN, not empty.
+  - The lists in memory are the truth only for the open tour whose draft was
+    read (`caughtUp`). For any other folder - its tour closed, or its read
+    failed - `writeClaimed` asks the disk first (`readLists`), and `claim`
+    starts from the list it is about to replace. Another tab may have opened
+    the tour since: from memory alone, the claim brought back what that tab
+    deleted, rejected what it had edited, and an id only the disk rejects
+    was written unclaimed. `adoptLists` keeps this page's own rejection that
+    has not landed.
+  - While the disk's list cannot be read, a change is written all the same
+    and reported as not saved (it may be hidden); `recordMeta` leaves the
+    meta alone when it knows no list for it; `follow` moves nothing and
+    returns false, since the copy takes the rejected files along.
+  - Not covered: two tabs with the same tour OPEN. Each trusts its own lists.
   - `present` takes the read's lists after `readDraft`, unless a meta write
     landed while the read ran (`onDisk` is a new set then): the landed list
     is newer, and an id it no longer names stays claimed. Without that the
@@ -620,7 +636,9 @@ read claims the codes record; a reopen offers nothing until a pending
 the tour open by then, and one whose draft moved on reports its own
 copy); every kind of edit made after "Delete it" against every close,
 reopen, other tour, second "Delete it", failed meta write and Finish
-between the edit and its write, read as the next open finds it, and a
+between the edit and its write, read as the next open finds it, an open
+whose reads of the meta fail, another tab's deletion or edit between a
+write and its landing, and a
 property over any order of them: `creator-draft-claims.test.ts`; composed, two Finishes and the reopen of the saved file:
 `tour-document-parity.test.ts`. The gate: `draft-edit-gate.test.ts`
 (rows and a property);

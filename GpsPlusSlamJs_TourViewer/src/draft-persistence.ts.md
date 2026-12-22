@@ -150,10 +150,15 @@ are the framework's.
   `CODES_REJECTED`. `readDraft` keeps an entry in `rejectedIds` only
   while its record's file is there, so the next meta write prunes it.
 - `metaRejectedIds(store)` - every id the store's meta rejects (none for
-  a missing meta or one that does not read as one).
+  a missing meta or one that does not read as one). Rejects when the read
+  itself fails, like `storedMeta`.
+- `rejectedIdsOf(value)` - the same list out of a meta already read
+  (`storedMeta(store)`'s `rejected`).
 - `storedMeta(store)` - the store's meta (tour, printed size, rejected ids
   as stored), or undefined for a missing meta or one that does not read as
-  one; never rejects. The phone's claim of a rejected id takes the tour and
+  one. REJECTS when the read itself fails (the store's `getText` can: the
+  file is there and its bytes do not read), which is not the same as "no
+  meta": a caller must not take it for an empty list. The phone's claim of a rejected id takes the tour and
   the size from it when its tour is not the open one (`creator-draft.ts`'s
   `claim`).
 - `StoredDraft.rejectedOnDisk` (M6 E2c review #3) - EVERY id the meta on

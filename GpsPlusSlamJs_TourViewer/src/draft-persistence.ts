@@ -308,7 +308,7 @@ export interface DraftCodes {
 const NO_CODES: DraftCodes = { level: null, levels: [] };
 
 /** What the meta file holds. */
-interface DraftMeta {
+export interface DraftMeta {
   tourUrl: string;
   sizeM: number;
   /**
@@ -333,7 +333,7 @@ interface DraftMeta {
  * has produced four times, while offering a discarded draft a second time
  * costs a prompt with a "Delete it" button on it.
  */
-function rejectedIdsOf(value: unknown): string[] {
+export function rejectedIdsOf(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((id): id is string => typeof id === "string");
 }

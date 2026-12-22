@@ -41,6 +41,7 @@ import {
   readDraft,
   readDraftCodes,
   readSettingsText,
+  rejectedIdsOf,
   removeDraftObject,
   SETTINGS_REJECTED,
   storedMeta,
@@ -52,6 +53,7 @@ import {
   isOlderVersionDraft,
   writeDraftVisit,
   type DraftCodes,
+  type DraftMeta,
 } from "./draft-persistence.js";
 import type { CreatorCodes } from "./creator-codes.js";
 import {
@@ -314,9 +316,12 @@ export function wireCreatorDraft(deps: {
    * What this page knows of each draft folder, by namespace key: made at
    * the folder's first open and kept for the page's life, so a write that
    * finishes after its tour was closed, reopened or moved still finds the
-   * lists of the folder it writes to.
+   * lists of the folder it writes to. A folder whose meta could not be read
+   * yet has no entry: its lists are UNKNOWN, which is not the same as empty.
    */
   const folders = new Map<string, DraftFolder>();
+  /** The folder's entry, made empty where there is none: only for a caller
+   *  that knows the lists or is about to set them. */
   function folderOf(tourUrl: string): DraftFolder {
     const key = draftKeyForTour(tourUrl);
     const known = folders.get(key);
@@ -324,6 +329,36 @@ export function wireCreatorDraft(deps: {
     const folder: DraftFolder = { rejected: [], onDisk: new Set() };
     folders.set(key, folder);
     return folder;
+  }
+  /**
+   * The folder's lists brought up to the ids its meta on disk rejects now.
+   * Another tab may have written that meta since: what it rejected is
+   * rejected here too, and what it took off the list is off it here. A
+   * rejection of this page's own whose write has not landed stays as it is,
+   * in `rejected` alone.
+   */
+  function adoptLists(tourUrl: string, onDisk: readonly string[]): void {
+    const folder = folderOf(tourUrl);
+    const before = folder.onDisk;
+    const now = new Set(onDisk);
+    folder.rejected = [
+      ...folder.rejected.filter((id) => now.has(id) || !before.has(id)),
+      ...onDisk.filter(
+        (id) => !before.has(id) && !folder.rejected.includes(id),
+      ),
+    ];
+    folder.onDisk = now;
+  }
+  /** Reads the folder's lists from its meta, in the folder's turn of
+   *  `metaWrites`; false when the meta could not be read, and the lists stay
+   *  what they were. */
+  function readLists(store: DraftFileStore, tourUrl: string): Promise<boolean> {
+    return metaWrites
+      .run(draftKeyForTour(tourUrl), async () => {
+        adoptLists(tourUrl, await metaRejectedIds(store));
+        return true;
+      })
+      .catch(() => false);
   }
   /**
    * The draft's writes, queued so that each lands after the ones issued
@@ -679,6 +714,12 @@ export function wireCreatorDraft(deps: {
    * tour may have closed, reopened or moved to another key since the write
    * was queued. Skipped then, the write landed under a meta that still
    * rejected it, and the next open swept it without a word.
+   *
+   * Which ids are rejected is the page's own memory only for the open tour
+   * whose draft was read. For any other folder the disk is asked: another
+   * tab may have opened it since, or this page could not read its meta. A
+   * list that cannot be read may name the id, so the change is written and
+   * reported as not backed up.
    */
   async function writeClaimed(
     store: DraftFileStore,
@@ -686,13 +727,16 @@ export function wireCreatorDraft(deps: {
     id: string,
     write: (store: DraftFileStore) => Promise<boolean>,
   ): Promise<boolean> {
-    const folder = folderOf(tourUrl);
-    // Nothing to claim, the common case: the write is issued in this same
-    // turn.
+    const key = draftKeyForTour(tourUrl);
+    // The open tour with nothing to claim, the common case: the write is
+    // issued in this same turn.
+    const listsRead =
+      draftStore === store && caughtUp ? true : await readLists(store, tourUrl);
+    const folder = folders.get(key);
     const claimed =
-      folder.rejected.includes(id) || folder.onDisk.has(id)
+      folder?.rejected.includes(id) === true || folder?.onDisk.has(id) === true
         ? await claim(store, tourUrl, id)
-        : true;
+        : listsRead;
     const wrote = await write(store);
     return claimed && wrote;
   }
@@ -710,8 +754,18 @@ export function wireCreatorDraft(deps: {
       // stated its meta: before that the field still shows another tour's
       // size and the draft's own is about to be read, and after a close or
       // a move it is the next tour's.
-      const stored =
-        draftStore === store && caughtUp ? undefined : await storedMeta(store);
+      const own = draftStore === store && caughtUp;
+      let stored: DraftMeta | undefined;
+      try {
+        stored = own ? undefined : await storedMeta(store);
+      } catch {
+        // Not rewritten from a guess: the id stays rejected, on the disk and
+        // here, and the next change of it claims it again.
+        return false;
+      }
+      // The list this rewrite starts from is the one it replaces.
+      if (stored !== undefined)
+        adoptLists(tourUrl, rejectedIdsOf(stored.rejected));
       if (stored === undefined && draftStore !== store) {
         // No meta, so nothing to rewrite: it rejects nothing, and one
         // stated now would hold the next tour's size.
@@ -762,7 +816,8 @@ export function wireCreatorDraft(deps: {
   ): void {
     void draftWrites
       .run(entryChainKey(tourUrl, id), async () => {
-        if (draftStore !== store || !folderOf(tourUrl).rejected.includes(id)) {
+        const folder = folders.get(draftKeyForTour(tourUrl));
+        if (draftStore !== store || folder?.rejected.includes(id) !== true) {
           return;
         }
         await removeEntry(store, id);
@@ -840,19 +895,32 @@ export function wireCreatorDraft(deps: {
     // omitted the list would hand a rejected draft back on the next read.
     // (NOT on each placement - a placement's write is the object file only
     // and never reaches here.)
-    const { rejected } = folderOf(tourUrl);
+    const key = draftKeyForTour(tourUrl);
+    const rejected = folders.get(key)?.rejected;
     // Values captured NOW, write ordered by call within this tour. The
     // chain keeps one refused write from breaking the queue behind it.
     // When it runs, the list drops what the folder has stopped rejecting
     // since the call (a claim, a refused commit's rollback). It never gains
     // an id, so no rejection is committed before its own write.
     return draftWrites.run(metaChainKey(tourUrl), () =>
-      metaWrites.run(draftKeyForTour(tourUrl), () => {
+      metaWrites.run(key, async () => {
+        if (!folders.has(key)) {
+          // No read of this folder's meta succeeded yet. One that fails
+          // again leaves the meta alone: a list written without knowing
+          // what it replaces would bring a deleted draft back.
+          try {
+            adoptLists(tourUrl, await metaRejectedIds(store));
+          } catch {
+            return false;
+          }
+        }
         const folder = folderOf(tourUrl);
         return putMeta(store, folder, {
           tourUrl,
           sizeM,
-          rejected: rejected.filter((id) => folder.rejected.includes(id)),
+          rejected: (rejected ?? folder.rejected).filter((id) =>
+            folder.rejected.includes(id),
+          ),
         });
       }),
     );
@@ -867,6 +935,9 @@ export function wireCreatorDraft(deps: {
     const open = presentEpoch;
     const opened = await deps.openDraftStore(draftKeyForTour(tourUrl));
     if (opened === undefined) return false;
+    // The copy takes the rejected files along, so the new meta must reject
+    // them too. While nobody can say which they are, the draft stays.
+    if (!caughtUp && !(await readLists(from, fromUrl))) return false;
     // Another tour opened, or the draft moved meanwhile: not this move's -
     // unless it moved where this one was going (a second quick Finish of
     // the same file), which is the draft where it belongs.
@@ -1288,11 +1359,11 @@ export function wireCreatorDraft(deps: {
         await discardOlderFormatDraft(store);
         // The page's first open of this folder: what its meta rejects is
         // known before the first write, for one that runs during the read
-        // below (a code, a visit).
-        const key = draftKeyForTour(tourUrl);
-        if (!folders.has(key)) {
-          const rejected = await metaRejectedIds(store);
-          folders.set(key, { rejected, onDisk: new Set(rejected) });
+        // below (a code, a visit). A meta that cannot be read must not end
+        // the open here: without a store below, every edit of this tour
+        // counts as saved and none is written.
+        if (!folders.has(draftKeyForTour(tourUrl))) {
+          await readLists(store, tourUrl);
         }
       }
       if (stale()) return false;
@@ -1340,8 +1411,8 @@ export function wireCreatorDraft(deps: {
       if (stale()) return false;
       await codesRead.catch(() => undefined);
       if (stale()) return false;
-      const folder = folderOf(tourUrl);
-      const onDiskBefore = folder.onDisk;
+      const key = draftKeyForTour(tourUrl);
+      const onDiskBefore = folders.get(key)?.onDisk;
       const stored = await readDraft(store);
       if (stale()) return false;
       // A "Delete it" whose commit landed between the record's read and
@@ -1369,7 +1440,9 @@ export function wireCreatorDraft(deps: {
       // The read's lists, unless a write of an earlier open landed on the
       // meta while it ran: that one is newer than what the read saw, and an
       // id it claimed must not be rejected (and swept) again.
-      if (folder.onDisk === onDiskBefore) {
+      const readMeanwhile = folders.get(key)?.onDisk !== onDiskBefore;
+      const folder = folderOf(tourUrl);
+      if (!readMeanwhile) {
         folder.onDisk = new Set(stored?.rejectedOnDisk ?? []);
       }
       folder.rejected = (stored?.rejectedIds ?? []).filter((id) =>
