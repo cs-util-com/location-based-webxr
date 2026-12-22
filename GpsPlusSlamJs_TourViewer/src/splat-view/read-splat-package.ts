@@ -51,7 +51,7 @@ interface SplatRefusal<Kind extends string = string> {
 }
 
 /** A stretch's splat, ready to draw. */
-interface StretchSplat {
+export interface StretchSplat {
   /** The PLY, as the package holds it. */
   readonly bytes: ArrayBuffer;
   readonly splats: number;

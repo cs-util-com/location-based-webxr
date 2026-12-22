@@ -1,3 +1,6 @@
+/** The splat renderer's package, wherever pnpm installs it. */
+const SPARK = "/node_modules/@sparkjsdev/spark/";
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   options: {
@@ -9,7 +12,8 @@ module.exports = {
     // further down can see it. Anchored, so the other workspace packages
     // the same options now resolve (the globe's source among them) stay
     // out of the graph, as before.
-    includeOnly: ["^src/", "^\\.\\./GpsPlusSlamJs_EditorKit/src/"],
+    // Spark (the splat renderer) too, as a leaf, for its rules below.
+    includeOnly: ["^src/", "^\\.\\./GpsPlusSlamJs_EditorKit/src/", SPARK],
     // Without these the cruiser does not resolve a workspace package's
     // `exports` to its `.ts` source (it reported the kit's import as
     // unresolvable, and `includeOnly` hid it).
@@ -107,6 +111,43 @@ module.exports = {
         pathNot: ["\\.test\\.ts$", "^src/debug-captures\\.ts$"],
       },
       to: { path: "^src/(debug-captures|capture-geo-join)\\.ts$" },
+    },
+
+    // Spark, the splat renderer, is a 3 MB script with WebAssembly in it.
+    // One module names it, and only through `import()`, so a page pays for
+    // it when it draws its first splat and never before. Types are erased
+    // and may be imported. What the built pages load is held by
+    // `src/app-bundle.test.ts`.
+    {
+      name: "spark-only-through-splat-layer",
+      severity: "error",
+      from: { pathNot: "^src/splat-view/splat-layer\\.ts$" },
+      to: { path: SPARK },
+    },
+    {
+      name: "spark-only-by-dynamic-import",
+      severity: "error",
+      from: {},
+      to: {
+        path: SPARK,
+        dynamic: false,
+        dependencyTypesNot: ["type-only"],
+      },
+    },
+    // ...and the module that names it stays with the pages that draw
+    // splats: today the check page.
+    {
+      name: "splat-layer-only-from-splat-pages",
+      severity: "error",
+      from: {
+        path: "^src/",
+        pathNot: [
+          "\\.test\\.ts$",
+          "^src/splat-view/",
+          "^src/checks/splat-view/",
+        ],
+      },
+      to: { path: "^src/splat-view/splat-layer\\.ts$" },
     },
 
     // The tour a creator edits has ONE copy: the tour document

@@ -15,6 +15,7 @@ hands out its stretches one at a time. The only reader of these files.
 splats, bounds }` (the PLY byte for byte, its splat count, its box by
   `splat-bounds.ts`) or `{ kind: "refused", refusal }`. Rejects with a
   RangeError for a number the manifest does not list, a caller's mistake.
+- `StretchSplat` - what `readStretch` read, which `splat-layer.ts` draws.
 - A refusal is `{ kind, sentence, field? }`: `sentence` is for the
   person, `field` names the manifest field at fault, for a log.
 
@@ -64,7 +65,7 @@ const read = await readSplatPackage(file);
 if (read.kind === "refused") return say(read.refusal.sentence);
 for (const { number } of read.manifest.stretches) {
   const stretch = await read.readStretch(number);
-  if (stretch.kind === "read") draw(number, stretch.bytes);
+  if (stretch.kind === "read") await layer.add(number, stretch);
 }
 ```
 
