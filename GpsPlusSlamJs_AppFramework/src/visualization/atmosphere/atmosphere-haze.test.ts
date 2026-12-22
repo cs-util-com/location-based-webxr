@@ -1195,14 +1195,38 @@ describe('the mean density along the view (the option)', () => {
     expect(skyErrors).toBeGreaterThan(2);
   });
 
-  // Why this test matters: the colour is light over share; a way of no
-  // length, or no density at all, has neither and must stay a finite colour.
-  it('stays finite without a way or without air', () => {
+  // Why this test matters: the colour is light over share, and a way of no
+  // length or an air of no density has neither. The far fade and the rim still
+  // turn the ground into that colour at full strength, so it must be the one
+  // of a very short way or a very thin air, not black.
+  it('keeps its colour without a way or without air', () => {
     const air = modelAir(20, 0.2);
-    const ray = { up: -0.5, sunUp: 0.2, sunCos: 0.1, fromKm: 10, wayKm: 0 };
-    expect(hazeAlongViewLight(ray, air).every(Number.isFinite)).toBe(true);
-    const none = { ...air, densityScale: 0 };
-    expect(hazeAlongViewLight({ ...ray, wayKm: 15 }, none)).toEqual([0, 0, 0]);
+    const ray = { up: -0.5, sunUp: 0.2, sunCos: 0.1, fromKm: 10, wayKm: 15 };
+    const expectNear = (value: Rgb, wanted: Rgb) => {
+      for (const c of [0, 1, 2]) {
+        expect(wanted[c]).toBeGreaterThan(0);
+        expect(value[c]! / wanted[c]!).toBeCloseTo(1, 1);
+      }
+    };
+    expectNear(
+      hazeAlongViewLight(ray, { ...air, densityScale: 0 }),
+      hazeAlongViewLight(ray, { ...air, densityScale: 0.01 })
+    );
+    expectNear(
+      hazeAlongViewLight({ ...ray, wayKm: 0 }, air),
+      hazeAlongViewLight({ ...ray, wayKm: 0.01 }, air)
+    );
+  });
+
+  // Why this test matters: far above the air the density is 0 in the numbers
+  // too, and a quotient of two zeros would spoil the whole way's colour.
+  it('stays finite from far above the air', () => {
+    const ray = { up: -1, sunUp: 0.2, sunCos: 0.1, fromKm: 10_000 };
+    const light = hazeAlongViewLight(
+      { ...ray, wayKm: 10_000 },
+      modelAir(20, 0.2)
+    );
+    expect(light.every((v) => Number.isFinite(v) && v > 0)).toBe(true);
   });
 
   // Why this test matters: the tables exist only in the sky's own WebGL
@@ -1422,6 +1446,29 @@ describe('the mean density along the view (the option)', () => {
       }
     }
     expect(cut).toBeGreaterThan(5);
+  });
+
+  // Why this test matters: the shader's fade goes to this colour whatever the
+  // density is, so a density of 0 must not draw the far ground black.
+  it('fades to a lit colour in the shader text at density 0', () => {
+    const source = sharedUniforms();
+    source.atmMieExtinction.value = mieExtinctionForVisibility(20);
+    source.atmObserverRadius.value = EARTH_ATMOSPHERE.groundRadiusKm + 10;
+    source.atmSunDirection.value.set(0.6, 0.48, 0.64);
+    const h = new AtmosphereHaze({ visibilityKm: 20, alongView: true });
+    h.sync({ sharedUniforms: source, visibilityKm: 20 });
+    const dir = new THREE.Vector3(0.8, -0.6, 0);
+    const at = (densityScale: number) => {
+      h.setDensityScale(densityScale);
+      return shaderHaze(h, dir, 15_000);
+    };
+    const thin = at(0.01).colour;
+    const none = at(0);
+    expect(none.keep).toEqual([0.75, 0.75, 0.75]);
+    for (const c of [0, 1, 2]) {
+      expect(thin[c]).toBeGreaterThan(0);
+      expect(none.colour[c]! / thin[c]!).toBeCloseTo(1, 1);
+    }
   });
 
   // Why this test matters: the air at the camera is one value for the whole

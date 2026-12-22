@@ -242,6 +242,16 @@ export function hazeRiseM(
 /** The pieces the way is cut into for {@link hazeAlongViewLight}. */
 const HAZE_LIGHT_STEPS = 4;
 
+/**
+ * The haze's colour stays that of a very thin air or a very short way when
+ * there is none: the far fade and the rim still turn the ground into it. So the
+ * colour counts at least this density, and each piece hides at least this share.
+ */
+const HAZE_LIGHT_LEAST_DENSITY = 1e-3;
+const HAZE_LIGHT_LEAST_SHARE = 1e-6;
+/** Per km; far above the air the densities are 0 in 32 bits: no 0 / 0. */
+const HAZE_LIGHT_LEAST_EXTINCTION = 1e-20;
+
 /** One line of sight for {@link hazeAlongViewLight}. */
 export interface HazeLightRay {
   /** The part of the unit ray that points up at the camera, -1 to 1. */
@@ -297,6 +307,7 @@ export function hazeAlongViewLight(ray: HazeLightRay, air: HazeLightAir): Rgb {
   const light = [0, 0, 0];
   const share = [0, 0, 0];
   const through = [1, 1, 1];
+  const density = Math.max(air.densityScale, HAZE_LIGHT_LEAST_DENSITY);
   for (let k = 0; k < HAZE_LIGHT_STEPS; k++) {
     const from = ray.wayKm * hazeLightPlace(k);
     const to = ray.wayKm * hazeLightPlace(k + 1);
@@ -321,15 +332,18 @@ export function hazeAlongViewLight(ray: HazeLightRay, air: HazeLightAir): Rgb {
       const source =
         (sun[c]! * (rayleigh * rayleighToEye + mie * mieToEye) +
           multiple[c]! * (rayleigh + mie)) /
-        extinction[c]!;
-      const kept = Math.exp(-air.densityScale * extinction[c]! * (to - from));
+        Math.max(extinction[c]!, HAZE_LIGHT_LEAST_EXTINCTION);
+      const kept = Math.min(
+        Math.exp(-density * extinction[c]! * (to - from)),
+        1 - HAZE_LIGHT_LEAST_SHARE
+      );
       const weight = through[c]! * (1 - kept);
       light[c]! += weight * source;
       share[c]! += weight;
       through[c]! *= kept;
     }
   }
-  return light.map((l, c) => l / Math.max(share[c]!, 1e-6)) as unknown as Rgb;
+  return light.map((l, c) => l / share[c]!) as unknown as Rgb;
 }
 
 const VERTEX_PARS = /* glsl */ `#include <fog_pars_vertex>
@@ -464,6 +478,7 @@ vec3 atmHazeLight(float up, float sunUp, float sunCos, float h0, float way) {
   vec3 light = vec3(0.0);
   vec3 share = vec3(0.0);
   vec3 through = vec3(1.0);
+  float density = max(atmHazeAlongScale, ${glslFloat(HAZE_LIGHT_LEAST_DENSITY)});
   float from = 0.0;
   float low = h0;
   for (float k = 0.0; k < ATM_HAZE_LIGHT_STEPS; k += 1.0) {
@@ -478,8 +493,8 @@ vec3 atmHazeLight(float up, float sunUp, float sunCos, float h0, float way) {
     float mieExtinction = atmMieExtinction * atmHazeMeanExp(low, high, ATM_MIE_SCALE_HEIGHT);
     float mie = ATM_MIE_ALBEDO * mieExtinction;
     vec3 extinction = rayleigh + vec3(mieExtinction) + ATM_OZONE_ABSORPTION * atmHazeMeanOzone(low, high);
-    vec3 source = (sun * (rayleigh * rayleighToEye + vec3(mie * mieToEye)) + multiple * (rayleigh + vec3(mie))) / extinction;
-    vec3 kept = exp(-atmHazeAlongScale * extinction * (to - from));
+    vec3 source = (sun * (rayleigh * rayleighToEye + vec3(mie * mieToEye)) + multiple * (rayleigh + vec3(mie))) / max(extinction, vec3(${HAZE_LIGHT_LEAST_EXTINCTION.toExponential(1)}));
+    vec3 kept = min(exp(-density * extinction * (to - from)), vec3(1.0 - ${HAZE_LIGHT_LEAST_SHARE.toExponential(1)}));
     vec3 weight = through * (1.0 - kept);
     light += weight * source;
     share += weight;
@@ -487,7 +502,7 @@ vec3 atmHazeLight(float up, float sunUp, float sunCos, float h0, float way) {
     from = to;
     low = high;
   }
-  return light / max(share, vec3(1e-6));
+  return light / share;
 }
 `;
 

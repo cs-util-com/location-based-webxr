@@ -199,6 +199,10 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
     between its two heights and the light at its middle: the sun through the
     air above (transmittance LUT) times the phases, and the light scattered
     more than once (multi-scattering LUT). Eight table reads per pixel.
+  - the colour does not go dark where there is no haze (a density scale of 0, a
+    way of no length): the far fade and the rim still turn the ground into it.
+    It then is the colour of a density scale of 0.001, and each piece hides at
+    least a millionth. The share of haze itself is not touched.
   - the sky balance and the veil lie over it as over the sky's colour.
   - it does not follow the shadow of the clouds or of the hills, as the sky
     does not.
@@ -250,7 +254,8 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   own text, run as JavaScript, against the twins for ways down, level and up,
   with and without a ground, and on the switched-off and the plain haze; its
   own program key, and no air at the camera worked out per pixel; the light
-  along the way against a fine sum, finite without a way or without air, and
+  along the way against a fine sum, its colour kept without a way or without
+  air (the shader's text too), finite from far above the air, and
   its two tables bound with the option and not in fog mode.
 - Pixels: the look-dev smoke asserts the haze changes the distant ridges
   several times more than the near city; that every changed ridge pixel
