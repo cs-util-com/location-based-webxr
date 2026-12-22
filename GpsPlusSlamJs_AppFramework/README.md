@@ -485,7 +485,7 @@ H3-based proximity matching for GPS-anchored points.
   - `createWayfindingHud(options)` / `validateWayfindingHudOptions(...)` — Frustum-locked target indicators (edge arrows for off-screen targets, on-screen rings, distance labels, hysteresis deadband) parented to the camera.
   - `computeTargetPlacement(...)` / `formatDistanceLabel(...)` / `getHudFrustumExtents(...)` — The pure seam the HUD is built on.
 - **Occupancy & occlusion**
-  - `OcclusionMesh` — Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content. `getTriangles()` hands its surface to a physics engine as `{ positions, indices }`.
+  - `OcclusionMesh`: persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content. `getTriangles()` hands its surface to a physics engine as `{ positions, indices }`.
   - `OccupancyCubesVisualizer` / `pickNearestSubset(...)` — Instanced debug cubes of the occupancy grid.
 - **Markers & overlays**
   - `GpsEventVisualizer` — Three.js spheres for GPS event positions. While `setVisible(false)` is in force no sphere is built, and markers for fixes and snapshots that arrive then are not built later; the alignment-snapshot positions are still kept.

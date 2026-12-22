@@ -120,10 +120,29 @@ physics engine: it hands out two typed arrays.
 2. Add the function, and the accessor.
 3. Move the physics demo, the recorder and the mesh surface, one at a time.
 
+## What it cost, measured after the move
+
+Lines without comments and blank lines, before and after:
+
+- `occupancy-view.ts` 103 to 82, `physics-runtime.ts` 101 to 83
+- `occupancy-stack.ts` 86 to 82, the recorder's `occluder-sink.ts` 43 to 0
+- `mesh-surface.ts` 210 to 186
+- `environment-mesh.ts` 0 to 134, plus the triangle accessor and the
+  main-thread default in the files they belong to
+
+So the callers lose 110 lines and the framework gains more than that: this is
+**more code in total**, not less. What it pays for: the two confidence floors,
+the release after a failed start and the teardown order exist once, two callers
+gain the release they lacked, and a fourth app gets the mesh in one call. The
+weakest case is the recorder, whose own stack file hardly shrinks; its gain is
+the adapter that goes. If no further app ever uses the function, leaving the
+three alone would have been the cheaper choice.
+
 ## Not part of this
 
 - `src/composition/replay-session.ts` builds a fourth, similar chain, with an
   unguarded grid and a merged-cube mesh. Moving it would change what a replay
-  draws, so it needs its own decision.
+  draws, so it needs its own decision
+  ([follow-up](2026-12-22-0115-replay-session-unguarded-carving-followup.md)).
 - `GpsPlusSlamJs_OsmDemo/src/ar-depth-pipeline.ts` builds a grid without a mesh
   and without a store; it has nothing to share here.

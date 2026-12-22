@@ -849,7 +849,7 @@ GpsPlusSlamJs_RecorderApp/
     │                       # map-browser, session-summary, ref-point-picker, dialogs
     ├── global.d.ts         # WebXR & File System Access type declarations
     ├── utils/              # ar-session-scope, dom-helpers, sentry
-    ├── visualization/      # ref-point-visualizer, frame tiles, occluder sink/worker client
+    ├── visualization/      # ref-point-visualizer, frame tiles, occupancy stack/occluder worker client
     ├── workers/            # occlusion-mesher.worker.ts
     └── test-utils/         # e2e-hooks, html-fixtures
 ```
