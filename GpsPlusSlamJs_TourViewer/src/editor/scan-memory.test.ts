@@ -387,7 +387,6 @@ describe("runShowScanAgain", () => {
       const forget = vi.fn();
       const result = await runShowScanAgain(button(), "walk-scan.zip", {
         ...ALONE,
-        ...ALONE,
         reopen: () => {
           standing = false;
           return read();
