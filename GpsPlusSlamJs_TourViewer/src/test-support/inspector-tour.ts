@@ -106,6 +106,7 @@ export function inspectorTour(): TourManifest {
     assets: [
       { id: "clip", path: "content/clip.mp4", kind: "video" },
       { id: "sound", path: "content/sound.mp3", kind: "audio" },
+      { id: "voice", path: "content/voice.mp3", kind: "audio" },
       { id: "mesh", path: "content/mesh.glb", kind: "model" },
       { id: "cut", path: "content/cut.png", kind: "image" },
     ],
