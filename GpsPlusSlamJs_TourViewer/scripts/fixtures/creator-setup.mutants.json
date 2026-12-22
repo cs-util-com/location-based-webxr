@@ -16,9 +16,9 @@
     {
       "name": "placement backup failure not noted",
       "region": "draft",
-      "file": "src/creator-draft.ts",
-      "from": "      if (!ok) noteNoPersistence();\n    });\n  }\n\n  /**\n   * Record one AR visit",
-      "to": "    });\n  }\n\n  /**\n   * Record one AR visit"
+      "file": "src/creator-placement.ts",
+      "from": "      if (!ok) deps.draft.warnNoBackup();\n",
+      "to": ""
     },
     {
       "name": "manifest not advanced",
@@ -94,8 +94,8 @@
       "name": "claimed id stays rejected",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "draftRejected = draftRejected.filter((rejected) => rejected !== id);",
-      "to": "draftRejected = [...draftRejected];"
+      "from": "          (r) => r !== id && folder.onDisk.has(r),",
+      "to": "          (r) => folder.onDisk.has(r),"
     },
     {
       "name": "backup notice repeated every time",
@@ -115,7 +115,7 @@
       "name": "discard does not record the rejection",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "    draftRejected = rejectedIds;\n",
+      "from": "    folder.rejected = rejectedIds;\n",
       "to": ""
     },
     {
