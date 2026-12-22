@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import type {
@@ -800,11 +800,14 @@ describe("createCityTileSource", () => {
     // share carries them, and no app passes them.
     const tile = latLngToCell(LUCERNE.lat, LUCERNE.lng, FETCH_RES);
     const day = 24 * 60 * 60 * 1000;
+    const today = 1_000 * day;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(today);
+    onTestFinished(() => clock.mockRestore());
     const stored = (ageDays: number) =>
       JSON.stringify({
         tile,
         features: [],
-        fetchedAt: Date.now() - ageDays * day,
+        fetchedAt: today - ageDays * day,
         sourceId: "stored",
         schemaVersion: OVERPASS_SCHEMA_VERSION,
         skipped: [],
