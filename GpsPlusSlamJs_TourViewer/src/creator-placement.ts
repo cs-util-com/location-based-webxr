@@ -273,7 +273,6 @@ export function wireCreatorPlacement(deps: {
     placed: (object: TourObject, ownStation: boolean) => void,
   ): void {
     const armTaken = extras.ownStation === true;
-    const mintedSettled = deps.settledVisit(visit) !== undefined;
     const what =
       object.kind === "shortText"
         ? `the pin "${object.caption}"`
@@ -300,7 +299,7 @@ export function wireCreatorPlacement(deps: {
             .objects()
             .find((o) => o.object.id === object.id);
           placed(seated?.object ?? change.object, change.ownStation);
-          if (!mintedSettled) deps.settleLate(visit, object.id);
+          deps.settleLate(visit, object.id);
           return;
         }
         giveBackNewStationArm(armTaken, visit);

@@ -490,6 +490,9 @@ export function wireCreatorSetup(deps: {
     sessionLive,
     placementAllowed: () => placement.allowed(),
     noteMoved: (id) => alignmentPicks.noteMoved(id),
+    settleLate: (visit, id) => {
+      settle.settleLate(visit, id);
+    },
     settleInputs,
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a

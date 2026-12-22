@@ -71,7 +71,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   session object, the store, the view, the world group, `sessionLive`,
   `placementAllowed`, the optional `noteMoved` (a move is a new placement
   for the settle's per-moment alignment; the pick it had comes back as a
-  `ParkedPick`, for an undo), `settleInputs` (the level in hand, this visit's
+  `ParkedPick`, for an undo), the optional `settleLate` (a Move that
+  waited landed: its visit may have settled without it), `settleInputs` (the level in hand, this visit's
   measurement and sighting, the GPS accuracy), the stored codes, the
   optional `loadPicture` (a hosted photo's picture from the open file,
   kept when the photo is selected, for a Move, and at its delete, for an
@@ -154,6 +155,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not
   moved." and none of the three happen. The row shows "Moving…" meanwhile.
+  In AR it lands after its visit, whose settle did not see an item of the
+  opened file that no change had touched: it is settled as it lands
+  (`settleLate`), or it would stay where the tap put it. That settle is
+  the document's last step then, and the Move's outcome is said all the
+  same.
 - **A move's outcome is said only while the move is the document's last
   step**: an Undo or a later change may come before its backup landed, and
   the note is theirs. A backup that failed is still said after a later

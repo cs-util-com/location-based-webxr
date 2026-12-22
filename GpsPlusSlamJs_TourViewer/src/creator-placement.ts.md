@@ -63,7 +63,8 @@ troubleshooting recording's record of each placement. Split out of
   phone is elsewhere and the visit may be over (`authoring-settle.test.ts`,
   "a placement that waited, once it lands"). In AR the question is
   answered after the visit, so its settle ran without the item: it is
-  settled as it lands (`settleLate`), or it would keep the position of the
+  settled as it lands (`settleLate`, which leaves a photo minted through
+  its settled visit alone), or it would keep the position of the
   tap for good. It keeps the "New station
   here" arm it took while it waits
   and when it lands (it lands with that station). Dropped instead

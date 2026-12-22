@@ -21,10 +21,11 @@ the book, not only the one in hand.
     THE STORE, so it runs before the session's teardown.
   - `record(visit)` - what a settled visit settled through (a late photo
     is minted through it); `lateArrival(visit, object)` logs such a photo
-    as that settle's; `settleLate(visit, id)` settles an item that reached
-    the document after its visit's settle (it waited for the draft
-    question, which in AR is answered after the visit), with the station it
-    started, through that record, as one step of its own; `unsettle(visit)` forgets the running visit's settle
+    as that settle's; `settleLate(visit, id)` settles an item whose
+    placement or Move reached the document after its visit's settle (it
+    waited for the draft question, which in AR is answered after the
+    visit), with the station it started, through that record, as one step
+    of its own; `unsettle(visit)` forgets the running visit's settle
     (a Finish that wrote nothing, so the session end settles it again)
     and withdraws that settle's offer (`withdrawUndo`).
   - `refusalLead()`, `judgeRefusal()`, `judgeOnNewFix()`,
@@ -124,6 +125,14 @@ the book, not only the one in hand.
     late is (its capture a moment before the end) - and logged as `tourAuthoring/settled` with trigger
     `late-arrival`. Minting it through the store instead would use an
     alignment that belongs to no visit (the teardown resets it).
+  - **An item is settled once per placement.** The record keeps the
+    placements its settle took (`settled`, by identity), and
+    `settleLate` leaves those alone. A new item that waited was not among
+    the page's entries at the settle, and neither was an item of the opened
+    file whose first change is a Move that waited: both are settled as they
+    land. The waiting Move of an item that was an entry already is not: its
+    new placement stands from the tap, so the visit's settle took it, and
+    that settle lands after the Move.
   - The mint records its measurement (its raw inputs and visit) with the
     level in the code module (`codes.setInHand`), which clears it whenever
     the level is cleared (a new tap, an adopted print size, a tour close

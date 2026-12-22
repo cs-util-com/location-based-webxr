@@ -103,6 +103,7 @@ import {
   readAlignment,
   type TimedAlignment,
   type VisitAlignmentPicks,
+  type VisitPlacement,
 } from "./visit-settle.js";
 import { STATION_PREFIX, stationKey } from "./station-key.js";
 import {
@@ -128,6 +129,8 @@ interface VisitSettleRecord {
   } | null;
   /** A code correction the plausibility bound refused; null otherwise. */
   readonly refused: CorrectionRefusal | null;
+  /** The placements settled through it: what `settleLate` leaves alone. */
+  readonly settled: Set<VisitPlacement>;
 }
 
 /** One code's automatic code-spot result in a visit (M6 v5.1). */
@@ -286,10 +289,10 @@ export interface CreatorSettle {
   /** An item minted through its settled visit's record: logged as that
    *  settle's late arrival. */
   lateArrival(visit: number, object: TourObject): void;
-  /** The item `id`, placed in `visit`, reached the document only now (it
-   *  waited for the draft question). When its visit settled without it, it
-   *  and the station it started are put where that settle's record puts
-   *  them, and logged as its late arrival. */
+  /** The item `id` was placed or moved in `visit`, and the document has
+   *  that only now (it waited for the draft question). When its visit
+   *  settled without it, it and the station it started are put where that
+   *  settle's record puts them, and logged as its late arrival. */
   settleLate(visit: number, id: string): void;
   /** Forget the running visit's settle (a Finish that wrote nothing). */
   unsettle(visit: number | null): void;
@@ -1102,6 +1105,11 @@ export function wireCreatorSettle(deps: {
       sighting: choice.basis === "code-corrected" ? choice.sighting : null,
       referenceLevel: choice.level,
       refused: choice.refused,
+      settled: new Set(
+        input.placed.flatMap(({ placement }) =>
+          placement === undefined ? [] : [placement],
+        ),
+      ),
     };
     visitSettles.set(visit, record);
     const logged = decisions.map((d) => ({
@@ -1364,9 +1372,17 @@ export function wireCreatorSettle(deps: {
 
   function settleLate(visit: number, id: string): void {
     const record = visitSettles.get(visit);
-    const placed = ctx.tourDocument.entries().filter((e) => e.object.id === id);
     // Not settled yet: the visit's own settle takes it.
-    if (record === undefined || placed.length === 0) return;
+    if (record === undefined) return;
+    const placed = ctx.tourDocument
+      .entries()
+      .filter(
+        ({ object, placement }) =>
+          object.id === id &&
+          placement !== undefined &&
+          !record.settled.has(placement),
+      );
+    if (placed.length === 0) return;
     // Through what the visit settled through at its end, as a late photo:
     // the picks went with the visit.
     const plan = planVisitSettle({
@@ -1393,6 +1409,10 @@ export function wireCreatorSettle(deps: {
     const settled = visitSettles.get(visit);
     if (settled === undefined) return;
     const { basis, alignment, refused } = settled;
+    const placement = ctx.tourDocument
+      .entries()
+      .find((e) => e.object.id === object.id)?.placement;
+    if (placement !== undefined) settled.settled.add(placement);
     logSettle(
       visit,
       "late-arrival",

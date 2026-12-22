@@ -80,6 +80,10 @@ export interface ObjectEditingDeps {
    *  parked, for an undo. Optional: without it the move settles through the
    *  end alignment. */
   readonly noteMoved?: (id: string) => ParkedPick;
+  /** A Move made in `visit` waited for the draft question and landed:
+   *  settle the item when that visit settled without it
+   *  (`CreatorSettle.settleLate`). Absent: no visit settles. */
+  readonly settleLate?: (visit: number, id: string) => void;
   /** The settle's inputs as they stand (the level in hand, this visit's
    *  measurement and sighting, the GPS accuracy): what a move goes
    *  through, so it takes the same code correction (D10b). */
@@ -232,12 +236,13 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return tour.objects();
   }
 
-  /** Whether `undo` still names the document's last step. */
-  function stillUndoable(undo: Undoable): boolean {
-    const state = tour.state();
-    return (
-      state.generation === undo.generation && state.revision === undo.revision
-    );
+  /** Whether the document stands where it stood at `at`: an Undoable's
+   *  delete is then its last step. */
+  function standsAt(
+    at: Pick<ReturnType<typeof tour.state>, "generation" | "revision">,
+  ): boolean {
+    const { generation, revision } = tour.state();
+    return generation === at.generation && revision === at.revision;
   }
 
   /** The selection as the page's store holds it (beside the document it
@@ -268,7 +273,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // A change came after the delete (an edit, a placement, a settle's
     // re-pose) or another tour opened: the document's undo would take back
     // that, not the delete.
-    if (undoable !== null && !stillUndoable(undoable)) {
+    if (undoable !== null && !standsAt(undoable)) {
       undoable = null;
     }
     view.render(
@@ -646,6 +651,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       });
     };
     let dropped = false;
+    /** Where the settle of a Move that landed after its visit left the
+     *  document, when nothing but it came after the Move. */
+    let settledAt: ReturnType<typeof tour.state> | null = null;
+    /** Nothing the creator did came after the Move. */
+    const isLast = () =>
+      tour.isLastStep(moved) || (settledAt !== null && standsAt(settledAt));
     const movedNote = () =>
       `${said ?? `Moved ${name} to the ring`} - ${SAVED_SUFFIX}`;
     // A picture still being read: the whole record goes to the draft again
@@ -657,7 +668,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       if (!saved) return;
       pictured = true;
       // The outcome was said without it, and is still the last word.
-      if (note === unsaved && tour.isLastStep(moved)) say(movedNote());
+      if (note === unsaved && isLast()) say(movedNote());
       else if (note === unsavedBefore) say("");
     });
     if (moved.held === true) deps.syncPreviews();
@@ -668,8 +679,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       moved,
       (landed) => {
         dropped = !landed;
-        if (landed) took();
-        else deps.syncPreviews();
+        if (!landed) {
+          deps.syncPreviews();
+          return;
+        }
+        took();
+        const last = tour.isLastStep(moved);
+        deps.settleLate?.(visit, id);
+        if (last) settledAt = tour.state();
       },
       (ok) => {
         if (dropped) return `${asSubject(name)} was not moved.`;
@@ -678,7 +695,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         const backedUp = ok && pictured;
         // Another change came meanwhile, and the note is its: only a
         // backup that failed is still said.
-        if (!tour.isLastStep(moved)) {
+        if (!isLast()) {
           return backedUp ? null : unsavedBefore;
         }
         return backedUp ? movedNote() : unsaved;
@@ -950,7 +967,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       undoable = null;
       // Checked again at the tap: a change that rendered nothing may have
       // landed since the button was shown.
-      if (pending !== null && stillUndoable(pending)) pending.run();
+      if (pending !== null && standsAt(pending)) pending.run();
       else render();
     },
     deselect: () => {

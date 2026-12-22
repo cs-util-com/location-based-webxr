@@ -4180,6 +4180,58 @@ describe(
         expect(a.dom.undoButton.disabled).toBe(true);
       });
 
+      // Why: a scan in AR opens a tour whose draft is undecided, and the Move
+      // of an item from its file waits. The visit's settle does not see that
+      // item, so without its own settle it stays where the tap put it, by the
+      // first metres of GPS, for good.
+      it("a hosted pin's Move that waited stands where the settle puts one that did not wait", async () => {
+        const movedAt = async (waits: boolean) => {
+          const a = await withHostedTour(
+            [hostedPin("h1", "Gate"), hostedPin("h2", "Mill", 40, 30)],
+            memoryDraftStore(),
+          );
+          a.setAlignment(yawAlignment(7, [2, 400, -1]));
+          if (waits) a.ctx.store.draftGate.hold(() => undefined);
+          a.setReticle([9, 0, 4]);
+          a.dom.objectList.listHandlers!.move("h1");
+          await flush();
+          a.setAlignment(yawAlignment(20, [15, 401, -8]));
+          a.endVisit();
+          expect(a.ctx.store.draftGate.waiting()).toBe(waits);
+          a.ctx.store.draftGate.release();
+          await flush();
+          // The outcome follows the draft's writes.
+          await flush();
+          const late = a
+            .settledLogs()
+            .filter((l) => l.payload.trigger === "late-arrival")
+            .flatMap((l) => l.payload.objects.map((o) => o.geo));
+          return {
+            late,
+            geo: byId(a, "h1").object.geo,
+            other: byId(a, "h2").object.geo,
+            stations: a.ctx.tourDocument.state().stations.map((s) => s.geo),
+            note: a.dom.objectList.lastModel?.note,
+          };
+        };
+        const waited = await movedAt(true);
+        const direct = await movedAt(false);
+        expect(
+          worldOf(waited.geo).distanceTo(worldOf(direct.geo)),
+        ).toBeLessThan(1e-3);
+        expect(waited.stations).toHaveLength(direct.stations.length);
+        waited.stations.forEach((geo, i) => {
+          expect(
+            worldOf(geo).distanceTo(worldOf(direct.stations[i]!)),
+          ).toBeLessThan(1e-3);
+        });
+        expect(waited.other).toEqual(direct.other);
+        // Once in the recording, and said as any Move is.
+        expect(direct.late).toEqual([]);
+        expect(waited.late).toEqual([waited.geo]);
+        expect(waited.note).toMatch(/^Moved "Gate" to the ring - /);
+      });
+
       // Why: the visit's end settles what stands then, so an item deleted
       // before it keeps the position of the tap, from 20 m of GPS. An Undo
       // that comes after that end would bring it back there for good, metres
