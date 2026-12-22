@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
   AtmosphereHaze,
-  hazeAlongViewRatio,
+  hazeMeanExtinction,
   hazeTransmittance,
   type HazeSource,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
@@ -51,18 +51,13 @@ const values = (haze: AtmosphereHaze) =>
 /** The haze's share (0 to 1) of ground `wayM` away, as its shader has it. */
 function hazeShare({ uniforms: u }: AtmosphereHaze, wayM: number): Rgb {
   const ground = 0;
-  const ratio = hazeAlongViewRatio(
+  const [r, g, b] = hazeMeanExtinction(
     u.atmHazeGround.value.w / 1000,
     ground,
     u.atmMieExtinction.value,
-    u.atmObserverRadius.value - EARTH_ATMOSPHERE.groundRadiusKm,
   );
-  const [r, g, b] = u.atmHazeExtinction.value.toArray();
-  const keep = hazeTransmittance(wayM, [
-    r * ratio[0],
-    g * ratio[1],
-    b * ratio[2],
-  ]);
+  const perM = (u.atmHazeAlongScale?.value as number) / 1000;
+  const keep = hazeTransmittance(wayM, [r * perM, g * perM, b * perM]);
   return [1 - keep[0], 1 - keep[1], 1 - keep[2]];
 }
 
@@ -119,6 +114,10 @@ describe("takeGlobeHaze", () => {
       full.uniforms.atmHazeExtinction.value.y / 4,
       12,
     );
+    // The mean along the view has its own scale, and takes it too.
+    const along = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    takeGlobeHaze(along, globeSky, 0.25, 1, 0);
+    expect(along.uniforms.atmHazeAlongScale?.value).toBe(0.25);
   });
 
   // Why this test matters: the city is drawn under the globe's haze in the

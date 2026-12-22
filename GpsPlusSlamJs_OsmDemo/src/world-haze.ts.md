@@ -10,7 +10,8 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 - `takeGlobeHaze(haze, globeSky, strength, exposureRatio, cameraHeightM) -> () => void`:
   gives `haze`, the demo's, the globe's sky (`globeSky`, the `HazeSource` the
   globe's own haze reads: `GlobeViewAir.hazeSource()`), the extinction of that
-  sky's visibility at the camera's height times `strength`, and no veil and no rim of its own. A haze built with the mean
+  sky's visibility at the camera's height times `strength` (and `strength`
+  as the scale of the mean along the view), and no veil and no rim of its own. A haze built with the mean
   density along the view (`AtmosphereRigOptions.hazeAlongView`) has it
   switched on for the frame, as the globe's haze has it. `cameraHeightM`,
   the camera's true height over the ellipsoid, is the city's ground for the
@@ -32,8 +33,7 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 - The mean density along the view on both sides: the globe's haze takes it
   (`world-globe.ts`), so the city's must, or the land on either side of the
   square's edge takes a different haze from about 10 km up. The Mie share
-  of its ratio uses the globe sky's `atmMieExtinction`, while the extinction
-  is that sky's visibility at the camera's height: the same air.
+  of the mean uses the globe sky's `atmMieExtinction`.
 - The mean starts at the camera's true height on both sides: the globe's
   haze has it as its ground (`globe-view-air.ts`), the city's gets it here.
   The sky's observer is rounded in steps; started from it, the way ended

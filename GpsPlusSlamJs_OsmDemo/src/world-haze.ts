@@ -44,6 +44,7 @@ export function takeGlobeHaze(
     radius: u.atmObserverRadius.value,
     radiance: u.atmRadianceToScene.value,
     alongView: u.atmHazeAlongView?.value as number | undefined,
+    alongScale: u.atmHazeAlongScale?.value as number | undefined,
     ground: u.atmHazeGround.value.clone(),
   };
   const altitudeKm =
@@ -66,6 +67,7 @@ export function takeGlobeHaze(
   // The globe's haze takes the mean air along the line of sight (its
   // `alongView`); a haze built with the option follows it for the frame.
   if (u.atmHazeAlongView !== undefined) u.atmHazeAlongView.value = 1;
+  if (u.atmHazeAlongScale !== undefined) u.atmHazeAlongScale.value = strength;
   // The mean starts at the camera's true height, as the globe's does (its
   // ground), not at the sky's rounded observer; the city's up is its y.
   u.atmHazeGround.value.set(0, 1, 0, Math.max(0, cameraHeightM));
@@ -83,6 +85,9 @@ export function takeGlobeHaze(
     u.atmHazeGround.value.copy(own.ground);
     if (u.atmHazeAlongView !== undefined && own.alongView !== undefined) {
       u.atmHazeAlongView.value = own.alongView;
+    }
+    if (u.atmHazeAlongScale !== undefined && own.alongScale !== undefined) {
+      u.atmHazeAlongScale.value = own.alongScale;
     }
   };
 }

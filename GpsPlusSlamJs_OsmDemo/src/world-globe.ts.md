@@ -59,8 +59,9 @@ the globe is wanted.
   `weather=live`), and the city takes its haze from that same air, so the
   land behind the city is never clearer than the city. Both hazes take
   the mean air density along the line of sight (`hazeAlongView`), not the
-  thin air at the camera's height, so the land under the camera stays blue,
-  not green, from about 10 km up. Both start that mean at the camera's true
+  thin air at the camera's height, so the land under the camera stays blue
+  until about 15 to 30 km out, depending on the place, where it turned green
+  from about 10 km. Both start that mean at the camera's true
   height above the ellipsoid (`altitudeM`, handed to `takeGlobeHaze`), so the
   city's way and the globe's end at the same ground. The globe's own
   ground carries the same haze from its first visible frame on
