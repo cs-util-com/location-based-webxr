@@ -14,6 +14,7 @@ Remembers how the speaker held the phone during a recording, and tells it for an
 ## Invariants & assumptions
 
 - Times are on the page's clock (`performance.now()`), which AR frames and the recorder share.
+- `startedMs` is read just before the recorder starts, not at its first sample. A recorder that starts late moves the track behind the words by as much. This is neither measured nor corrected; see `voice-in-place.ts.md`.
 - Between two frames the place moves in a straight line and the rotation turns the short way at an even pace.
 - A gap longer than 250 ms is held, then jumped: a slow glide would show a movement nobody made.
 - A frame that is not newer than the last one is left out.

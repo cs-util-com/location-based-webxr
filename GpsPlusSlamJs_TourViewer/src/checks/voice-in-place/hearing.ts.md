@@ -53,7 +53,7 @@ Rendered in Chromium with `OfflineAudioContext`, one value changed at a time, wi
   - `away.toDeg`: 180 leaves only 2 dB at 90 degrees; 90 makes that 6 dB, but turning further then changes nothing.
   - `nearestM`: 0.7 is 3 dB louder from 0.7 m on, but leaves only 3 of the 6 dB between 0.5 and 1 m. Take it if `b` is too quiet on a phone.
   - `falloff`: 1.6 loses another 11 dB at 4 m; a voice behind the figure is then lost.
-- Tried and left out: lifting the quiet parts of the voice. At the same highest peak it gained only 1.5 dB on a speech-like signal.
+- Quiet parts are not lifted: at the same peak that gains only 1.5 dB.
 - These are measurements, not a verdict: which setting is best only ears on a phone can say.
 
 ## Tests
