@@ -50,6 +50,13 @@ visit's settle rebuilds that geo from are always two views of one pose.
   AR has no way to set one again, so one taken along would overwrite a spot
   somebody measured. The first placement in a visit notes whether the item
   had one (`pointsStay`), for the settle.
+- **Known limit: `pointsStay` is decided once per visit**, so a viewpoint
+  made after an item's first Move of a visit can get the wrong correction.
+  An item that had one before keeps the first Move's answer, and its new
+  viewpoint is left uncorrected. One made between two Moves is corrected
+  from the later Move's moment, not from its own. Nothing reaches this
+  today: no AR page makes a viewpoint or an aim point. An edit that does
+  has to decide it anew.
 - **An item with no placement in this visit stands at its geo**, so a turn
   or a lift changes that geo (`geo-pose-rules.ts`) and it still has none:
   the settle leaves it alone.
