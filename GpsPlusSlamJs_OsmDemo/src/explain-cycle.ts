@@ -107,14 +107,9 @@ export function createExplainCycle(
         // IN THE PANEL, NOT THROUGH `nonFatalError`, and that distinction is the
         // whole point. This is a legitimate, routine state — the selection
         // outlives one working set, so after a move the worker no longer scores
-        // the cell — but `nonFatalError` sets `loading.phase = "error"`, and two
-        // subscribers act on the PHASE rather than on the message:
-        // `refresh-cycle.ts` drops the remaining rings of a progressive
-        // widening, and `main.ts` expands a collapsed header. Since a new
-        // snapshot re-explains whatever is still selected, and one widening
-        // publishes three, moving with a stale cell selected silently cost the
-        // user rings 2 and 3 and replaced the counts with "Failed: …".
-        // Raised in review on #265; pinned by `explain-cycle.test.ts`.
+        // the cell. `nonFatalError` would show it as an error message, again on
+        // every new snapshot while the stale cell stays selected, for a state
+        // that is not an error. Pinned by `explain-cycle.test.ts`.
         unavailable(cell);
         return;
       }

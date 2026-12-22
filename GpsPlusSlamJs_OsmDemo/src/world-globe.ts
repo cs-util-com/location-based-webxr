@@ -99,6 +99,11 @@ export interface WorldGlobe {
   frame(distanceM: number, shown: boolean): void;
   /** Whether the terrain around the place is there to be shown. */
   ready(): boolean;
+  /**
+   * Draws the atmosphere's tables again at the next frames: frames that
+   * only compiled (`world-compile-ahead.ts`) left them empty.
+   */
+  redrawTables(): void;
   /** How far the controls may zoom out (camera to place, metres). */
   farthestM(): number;
   readonly credits: readonly WorldCredit[];
@@ -302,6 +307,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     let seen = false;
     /** The camera's height, where the clouds' rules count. */
     let heightM = 0;
+    /** The camera's height over the ellipsoid, where the haze starts. */
+    let altitudeM = 0;
     let field: Heightfield | undefined;
     const worldFromNear = new THREE.Matrix4();
     const nearFromWorld = new THREE.Matrix4();
@@ -392,6 +399,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
+      // The mean air along the line of sight, as the city's haze takes it
+      // under the globe's (`takeGlobeHaze`): the land stays blue from high.
+      hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         extra: () =>
@@ -542,9 +552,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const size = new THREE.Vector2();
     const updateLayers = (now: number) => {
       cutHole();
-      const altitudeM = ellipsoid.getPositionElevation(
-        view.ecefCamera().position,
-      );
+      altitudeM = ellipsoid.getPositionElevation(view.ecefCamera().position);
       // The shares over the ground with the city's shadows; the draw order
       // over the sea either way, so the switch does not move it.
       heightM = cloudShadowHeightM(
@@ -603,6 +611,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
               groundSky,
               mountedAir.state().weight,
               globeExposure / demoExposure,
+              altitudeM,
             );
       skirt.mesh.visible = true;
       renderer.toneMappingExposure = demoExposure * gain;
@@ -644,8 +653,15 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         const { lat, lng } = anchor();
         return (
           terrain.plugin.sampleCartographicElevation(lat * DEG, lng * DEG) !==
-            null && relief.reliefSettled()
+            null &&
+          relief.reliefSettled() &&
+          // The ground sky's tables, drawn again after the compile-only
+          // frames, over a few frames (its rebuild is staged).
+          mountedAir.state().groundSky["rebuildPending"] !== true
         );
+      },
+      redrawTables() {
+        mountedAir.redrawTables();
       },
       farthestM() {
         const { clientWidth, clientHeight } = container;

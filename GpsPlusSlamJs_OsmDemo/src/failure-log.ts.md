@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How a failed refresh or city build is written to the log: what it was built
+How a failed refresh, city build or other load is written to the log: what it was built
 from and where in the code it failed, never where the user is.
 
 ## Public API
@@ -10,6 +10,9 @@ from and where in the code it failed, never where the user is.
 - `reportFailedBuild(error, onBuildFailed?)`: logs at ERROR under the tag
   `OsmRefresh`. A failed city build is logged with its choices, which also go to
   `onBuildFailed`; every other failure by its name and stack frames.
+- `reportFailure(what, error, notify)`: any other load that failed (the terrain,
+  the grid). Logs under the same tag without the message, and hands `notify` the
+  line for the page, `<what> failed: <message>`.
 - `failedBuildError(failed)`: a reply's `CityBuildFailure` as the
   `MeshBuildError` the page throws or logs, with the worker's stack.
 
@@ -34,6 +37,7 @@ if (reply.city.failed !== undefined) {
 
 ## Tests
 
-Through its caller in `refresh-cycle.test.ts`: a failed build is logged with
+`failure-log.test.ts`: `reportFailure` shows the message and keeps it out of the
+log. The rest through its caller in `refresh-cycle.test.ts`: a failed build is logged with
 the worker's frames and its choices and without its message; any other failure
 without its message, in V8's stack format and in Firefox's and Safari's.

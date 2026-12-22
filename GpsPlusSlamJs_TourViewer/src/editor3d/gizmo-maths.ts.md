@@ -24,8 +24,9 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
   and at least 34 px, its move disc 26 px at the pivot.
 - `KEY_STEPS` - nudge 0.1 m (Shift 1 m), turn 5 degrees (Shift 15), lift
   0.1 m (Shift 1 m).
-- `norm360(deg)` (the framework's `normalizeBearingDeg`: [0, 360), an
-  in-range value exactly), `angleDiffDeg(a, b)` (the signed turn from `a`
+- `norm360(deg)` (re-exported from `../placement/geo-pose-rules.ts`: the
+  framework's `normalizeBearingDeg`, [0, 360), an in-range value
+  exactly), `angleDiffDeg(a, b)` (the signed turn from `a`
   to `b`: the framework's `bearingDeltaDeg(b, a)`, in (-180, 180], so a
   half turn lands on +180),
   `compassDeg(from, to)` (a bearing in degrees clockwise from north; world

@@ -13,6 +13,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -26,10 +27,104 @@ import {
 import type { WorldGlobe, WorldParts } from "./world-globe.js";
 import type { WorldMode } from "./world-hand-over.js";
 import { createWorldTrial, WORLD_TRIAL } from "./world-trial.js";
+import { WORLD_FADE } from "./world-fade.js";
 
 const FARTHEST_M = 20_000_000;
 
 const flush = () => new Promise((done) => setTimeout(done, 0));
+
+interface FakeProgram {
+  readonly name: string;
+  polls: number;
+  readonly failure: string | undefined;
+  diagnostics?: { runnable: boolean; programLog: string };
+  isReady(): boolean;
+  getUniforms(): unknown;
+}
+
+/**
+ * A renderer whose programs behave as three's with parallel compiles: a
+ * compile starts one and returns, it is ready after `readyAfter` polls,
+ * and a draw that needs a program not ready (or not there) waits on its
+ * link: a stall, the freeze this switch had.
+ */
+function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
+  const programs = new Map<Material, FakeProgram>();
+  const made: FakeProgram[] = [];
+  /** The fade's opacity at each of its draws. */
+  const fades: number[] = [];
+  let stalls = 0;
+  const make = (m: Material): FakeProgram => {
+    const p: FakeProgram = {
+      name: m.name,
+      polls: 0,
+      failure: m.name === opts.failing ? "too many varyings" : undefined,
+      isReady: () => p.polls++ >= opts.readyAfter,
+      getUniforms() {
+        if (renderer.debug.checkShaderErrors && p.diagnostics === undefined) {
+          p.diagnostics = {
+            runnable: p.failure === undefined,
+            programLog: p.failure ?? "",
+          };
+        }
+        return {};
+      },
+    };
+    programs.set(m, p);
+    made.push(p);
+    renderer.info.programs.push(p);
+    return p;
+  };
+  const materialsOf = (scene: Scene) => {
+    const found = new Set<Material>();
+    scene.traverse((o) => {
+      const m = (o as Mesh).material as Material | undefined;
+      if (m !== undefined) found.add(m);
+    });
+    return found;
+  };
+  const renderer = {
+    info: { autoReset: true, reset: vi.fn(), programs: [] as FakeProgram[] },
+    debug: { checkShaderErrors: false, onShaderError: null },
+    properties: { get: (m: Material) => ({ currentProgram: programs.get(m) }) },
+    autoClear: true,
+    setRenderTarget: vi.fn(),
+    getRenderTarget: () => null,
+    getDrawingBufferSize: (size: { set(x: number, y: number): unknown }) =>
+      size.set(640, 400),
+    copyFramebufferToTexture: vi.fn(),
+    compile: vi.fn((scene: Scene) => {
+      const found = materialsOf(scene);
+      for (const m of found) if (!programs.has(m)) make(m);
+      return found;
+    }),
+    render: vi.fn((scene: Scene, _camera?: unknown) => {
+      for (const m of materialsOf(scene)) {
+        if (m.name === "world-fade") {
+          const { uniforms } = m as Material & {
+            uniforms: Record<string, { value: number }>;
+          };
+          fades.push(uniforms["uOpacity"]!.value);
+        }
+        const p = programs.get(m) ?? make(m);
+        if (!p.isReady()) stalls += 1;
+        p.polls = Number.POSITIVE_INFINITY;
+      }
+    }),
+  };
+  return { renderer, made, fades, stalls: () => stalls };
+}
+
+/** The globe's own scene: what its frames draw. */
+function globeScene() {
+  const scene = new Scene();
+  for (const name of ["globe sky", "globe ground", "space air"]) {
+    const material = new MeshBasicMaterial();
+    material.name = name;
+    scene.add(new Mesh(undefined, material));
+  }
+  return scene;
+}
 
 function setup(
   mode: WorldMode,
@@ -39,6 +134,10 @@ function setup(
     loadFails?: boolean;
     loadHangs?: boolean;
     standAtM?: number;
+    /** The polls a program needs before it is ready. */
+    readyAfter?: number;
+    /** The name of a globe program that does not link. */
+    failing?: string;
   } = {},
 ) {
   const camera = new PerspectiveCamera();
@@ -52,15 +151,19 @@ function setup(
     touches: { ONE: 1 },
   };
   const container = document.createElement("div");
-  const renderer = {
-    info: { autoReset: true, reset: vi.fn() },
-    setRenderTarget: vi.fn(),
-  };
+  const gpu = fakeRenderer({
+    readyAfter: options.readyAfter ?? 0,
+    ...(options.failing === undefined ? {} : { failing: options.failing }),
+  });
+  const { renderer } = gpu;
   const world = { ready: false, throws: false };
+  const drawn = globeScene();
   const globe = {
     frame: vi.fn((_distanceM: number, _shown: boolean) => {
       if (world.throws) throw new Error("context lost");
+      renderer.render(drawn, camera);
     }),
+    redrawTables: vi.fn(),
     ready: () => world.ready,
     farthestM: () => FARTHEST_M,
     credits: [{ full: "A map maker", href: "https://example.org/" }],
@@ -114,10 +217,13 @@ function setup(
   const standAt = (m: number) => {
     camera.position.sub(controls.target).setLength(m).add(controls.target);
   };
-  /** One of the view's frames; true when the globe drew it. */
+  /** One of the view's frames, as `BuildingView` runs it; true when the
+   *  globe drew it. */
   const frame = (atMs: number) => {
     trial.driveCamera(atMs);
-    return trial.draw(atMs);
+    const globeDrew = trial.draw(atMs);
+    trial.afterFrame(atMs);
+    return globeDrew;
   };
   return {
     trial,
@@ -125,6 +231,7 @@ function setup(
     controls,
     container,
     renderer,
+    gpu,
     globe,
     loadGlobe,
     world,
@@ -137,7 +244,11 @@ function setup(
   };
 }
 
-/** Out to 3 km with the globe loaded and drawn. */
+/**
+ * Out to 3 km with the globe loaded and drawn. Its frames after the load:
+ * the one its making filled, one that compiles its programs (ready at
+ * once here), then those that draw it unseen until it is shown.
+ */
 async function outAtTheGlobe(mode: WorldMode = "zoom", maxDistance?: number) {
   const t = setup(mode, maxDistance === undefined ? {} : { maxDistance });
   t.trial.start();
@@ -145,6 +256,7 @@ async function outAtTheGlobe(mode: WorldMode = "zoom", maxDistance?: number) {
   t.frame(0);
   await flush();
   t.frame(100);
+  t.frame(200);
   t.world.ready = true;
   expect(t.frame(100 + WORLD_TRIAL.minLoadMs)).toBe(true);
   return t;
@@ -213,6 +325,7 @@ async function openedFromFar(
   t.frame(0);
   await flush();
   t.frame(100);
+  t.frame(200);
   expect(t.distanceM()).toBeCloseTo(4800, 3);
   meanwhile?.(t);
   t.world.ready = true;
@@ -385,6 +498,7 @@ describe("createWorldTrial", () => {
     await flush();
     t.frame(100);
     t.frame(200);
+    t.frame(300);
     expect(t.globe.frame.mock.calls.map((c) => c[1])).toEqual([false, false]);
     t.world.ready = true;
     t.frame(100 + WORLD_TRIAL.minLoadMs);
@@ -597,5 +711,142 @@ describe("the hands-off run", () => {
     t.frame(1000);
     expect(t.distanceM()).toBeCloseTo(1000, 6);
     expect(t.container.dataset["zoomrun"]).toBe("stopped");
+  });
+});
+
+/** Frames every 16 ms from `fromMs` until the globe draws one (or `untilMs`). */
+function framesUntilShown(
+  t: ReturnType<typeof setup>,
+  fromMs: number,
+  untilMs = fromMs + 5000,
+): number | undefined {
+  for (let atMs = fromMs; atMs < untilMs; atMs += 16) {
+    if (t.frame(atMs)) return atMs;
+  }
+  return undefined;
+}
+
+/** The fade's opacities drawn over the frames, in order. */
+const fadeOpacities = (t: ReturnType<typeof setup>) => [...t.gpu.fades];
+
+describe("the switch to the globe and back", () => {
+  // Why this test matters: the globe's first frames linked its programs
+  // where they were drawn, and the way out stood still for seconds. Its
+  // programs must be built while the city still shows, no draw may wait
+  // on a link, and the first frame that shows the globe must add no
+  // program at all (renderer.info.programs before and after).
+  it("builds the globe's programs ahead: no draw waits, the first shown frame adds none", async () => {
+    const t = setup("zoom", { readyAfter: 3 });
+    t.trial.start();
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    t.world.ready = true;
+    let atMs = 16;
+    let addedByFirstShown: number | undefined;
+    for (; atMs < 1000 && addedByFirstShown === undefined; atMs += 16) {
+      const before = t.renderer.info.programs.length;
+      if (t.frame(atMs)) {
+        addedByFirstShown = t.renderer.info.programs.length - before;
+      }
+    }
+    expect(addedByFirstShown).toBe(0);
+    expect(t.container.dataset["world"]).toBe("globe");
+    expect(t.gpu.stalls()).toBe(0);
+    for (let more = 0; more < 10; more++) t.frame((atMs += 16));
+    expect(t.gpu.stalls()).toBe(0);
+    expect(t.globe.redrawTables).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: the city and the globe draw sky, haze and rim
+  // each their own way, so a cut between them jumped. The last picture
+  // of the old view covers the first new frame whole and thins out over
+  // the fade's time, on the way out and on the way back.
+  it("fades the old view's last picture out over the new one, both ways", async () => {
+    const t = setup("zoom");
+    t.trial.start();
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    t.world.ready = true;
+    const shownAt = framesUntilShown(t, 16);
+    if (shownAt === undefined) throw new Error("the globe was never shown");
+    expect(t.renderer.copyFramebufferToTexture).toHaveBeenCalled();
+    const d = WORLD_FADE.durationMs;
+    t.frame(shownAt + d / 2);
+    expect(t.trial.wantsFrame()).toBe(true);
+    t.frame(shownAt + d);
+    t.frame(shownAt + d + 100);
+    expect(fadeOpacities(t)).toEqual([1, 0.5]);
+    t.standAt(1400);
+    t.frame(5000);
+    t.frame(5000 + d / 4);
+    t.frame(5000 + d);
+    t.frame(5000 + d + 100);
+    expect(fadeOpacities(t)).toEqual([1, 0.5, 1, 0.75]);
+    // Back over the city with the fade done, nothing more is asked.
+    expect(t.trial.wantsFrame()).toBe(false);
+  });
+
+  // Why this test matters: a globe program that does not link must not
+  // reach the screen: the city stays as it was, drawn by the renderer's
+  // own draw, its ground in its own colours, its controls its own.
+  it("leaves the city unchanged when a globe program does not link", async () => {
+    const t = setup("zoom", { failing: "space air" });
+    const own = t.renderer.render;
+    t.trial.start();
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    t.world.ready = true;
+    expect(framesUntilShown(t, 16, 2000)).toBeUndefined();
+    expect(t.container.dataset["world"]).toBe("failed");
+    expect(t.container.textContent).toContain("did not load");
+    expect(t.globe.dispose).toHaveBeenCalledTimes(1);
+    expect(t.globe.frame.mock.calls.some((c) => c[1])).toBe(false);
+    expect(t.renderer.render).toBe(own);
+    expect(t.farGround()).toBe(false);
+    expect(t.controls.maxDistance).toBe(4800);
+    expect(fadeOpacities(t)).toEqual([]);
+  });
+
+  // Why this test matters: AR frees the globe for its memory. When AR
+  // ends, the way out must load, build and show the globe again, with no
+  // frame waiting on a link either time.
+  it("gives the globe up for AR and brings it back afterwards", async () => {
+    const t = await outAtTheGlobe();
+    t.trial.release();
+    expect(t.globe.dispose).toHaveBeenCalledTimes(1);
+    expect(t.container.dataset["world"]).toBe("city");
+    t.standAt(1000);
+    t.frame(2000);
+    t.standAt(3000);
+    t.frame(3000);
+    await flush();
+    expect(framesUntilShown(t, 3016)).toBeDefined();
+    expect(t.loadGlobe).toHaveBeenCalledTimes(2);
+    expect(t.container.dataset["world"]).toBe("globe");
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  // Why this test matters: the far land waits under data saver, but the
+  // globe is what a person zooming out asked to see; it must still load.
+  it("loads the globe on the way out with data saver on", async () => {
+    const connection = Object.getOwnPropertyDescriptor(navigator, "connection");
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: { saveData: true },
+    });
+    try {
+      const t = await outAtTheGlobe();
+      expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+      expect(t.container.dataset["world"]).toBe("globe");
+    } finally {
+      if (connection === undefined) {
+        delete (navigator as { connection?: unknown }).connection;
+      } else {
+        Object.defineProperty(navigator, "connection", connection);
+      }
+    }
   });
 });

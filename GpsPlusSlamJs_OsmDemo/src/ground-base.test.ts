@@ -107,6 +107,32 @@ describe("the ground at street level", () => {
   });
 });
 
+describe("the patch on three's own shader", () => {
+  // Why this matters: the patch replaces chunk names without a check, so a
+  // three.js update that renames one would leave the ground in the city's own
+  // colours beside the globe. Here that update fails.
+  it.each(["standard", "basic"] as const)(
+    "puts its code after all four chunks of the %s shader",
+    (lib) => {
+      const { lit, ramp } = setup();
+      const shader = compiled(lib === "standard" ? lit : ramp, lib);
+      const { vertexShader, fragmentShader } = shader;
+      expect(vertexShader).toContain(
+        "#include <common>\nvarying vec2 vGroundBaseXZ;",
+      );
+      expect(vertexShader).toContain(
+        "#include <begin_vertex>\nvGroundBaseXZ = ",
+      );
+      expect(fragmentShader).toContain(
+        "#include <common>\nvarying vec2 vGroundBaseXZ;",
+      );
+      // Up to the next chunk, the code after the colour is the patch's.
+      const [, rest = ""] = fragmentShader.split("#include <color_fragment>");
+      expect(rest.split("#include")[0]).toContain("if ( baseOn > 0.0 ) {");
+    },
+  );
+});
+
 describe("the wall at the ground's edge", () => {
   // Why this matters: the wall has the bare base at every distance. After a
   // jump from far out to the street it would stand there in the satellite
