@@ -1,7 +1,7 @@
 /**
  * Test-only: one tour with everything the inspector edits - a free item of
  * every kind, each in a station of its own (`tourOf`), and a station whose
- * story shows texts, a sound, a character and a choice. Read once by the
+ * story shows a block of every kind and a choice. Read once by the
  * format's own reader, so a test never edits a tour no file could hold.
  */
 import {
@@ -90,6 +90,32 @@ export function inspectorTour(): TourManifest {
       view: "speak",
       name: "Otto",
       image: "cut",
+      pose: POSE,
+    },
+    {
+      id: "story-picture",
+      kind: "picture",
+      view: "card",
+      image: "shot",
+      caption: "The mill",
+      widthM: 1,
+      pose: POSE,
+    },
+    {
+      id: "story-video",
+      kind: "video",
+      view: "card",
+      video: "clip",
+      title: "The wheel",
+      pose: POSE,
+    },
+    {
+      id: "story-model",
+      kind: "model",
+      view: "placed",
+      asset: "mesh",
+      sizeM: 1,
+      title: "The bell tower",
       pose: POSE,
     },
     {

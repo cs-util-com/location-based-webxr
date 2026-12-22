@@ -36,6 +36,7 @@ import {
   type StationEdit,
   type TourDocumentState,
 } from "../tour-document.js";
+import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import { openTourFile, type TourSession } from "../tour-session.js";
 import { createTourViewerSession } from "../tour-viewer-session.js";
 import { editorStore } from "./editor-store.js";
@@ -78,6 +79,10 @@ interface EditOutcome {
 interface InspectorPage {
   make(edit: InspectorEdit): EditOutcome;
   document(): TourDocumentState;
+  /** A draft of the tour is found: its question is open. */
+  ask(): void;
+  /** The question is answered with "Delete it". */
+  answer(): void;
 }
 
 /** The tour with an id of its own: a page's open mints a random one for a
@@ -99,8 +104,38 @@ function comparable(state: TourDocumentState): TourDocumentState {
   return { ...state, generation: 0 };
 }
 
+/** The draft question of the page of `store`, asked and answered as the
+ *  page does it. */
+function question(
+  store: ReturnType<typeof editorStore>,
+): Pick<InspectorPage, "ask" | "answer"> {
+  const generation = () => selectTourDraft(store.getState()).generation;
+  return {
+    ask() {
+      store.dispatch(tourDraftActions.readStarted());
+      store.draftGate.hold(() => undefined);
+      store.dispatch(
+        tourDraftActions.found({ generation: generation(), text: "Found" }),
+      );
+    },
+    answer() {
+      store.dispatch(
+        tourDraftActions.deleteStarted({ generation: generation() }),
+      );
+      store.dispatch(
+        tourDraftActions.deleteEnded({
+          generation: generation(),
+          landed: true,
+        }),
+      );
+      store.draftGate.release();
+    },
+  };
+}
+
 function arPage(): InspectorPage {
-  const ctx = createTourViewerSession(editorStore());
+  const store = editorStore();
+  const ctx = createTourViewerSession(store);
   ctx.tourDocument.open(TOUR);
   let reports: ArEditReport[] = [];
   const commands = createArEditCommands({
@@ -147,6 +182,7 @@ function arPage(): InspectorPage {
       return { kind: said.kind === "unchanged" ? "unchanged" : "written" };
     },
     document: () => comparable(ctx.tourDocument.state()),
+    ...question(store),
   };
 }
 
@@ -187,6 +223,7 @@ function desktopPage(file: TourSession): InspectorPage {
       return { kind: out.kind === "unchanged" ? "unchanged" : "written" };
     },
     document: () => comparable(selectTourDocument(store.getState())),
+    ...question(store),
   };
 }
 
@@ -252,13 +289,16 @@ export function valuesOf(kind: TourBlockKind, spec: FieldSpec): string[] {
   return textsAt(capOf(kind, spec.name));
 }
 
-/** The story blocks of the tour that have texts: `story-<kind>`. */
+/** The kinds of the tour's story blocks: `story-<kind>`, all of them. */
 export const STORY_KINDS = [
   "shortText",
   "longText",
   "audio",
   "character",
-] as const;
+  "picture",
+  "video",
+  "model",
+] as const satisfies readonly TourBlockKind[];
 
 const SPOT = {
   position: [0.5, 1, 0] as [number, number, number],

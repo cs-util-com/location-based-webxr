@@ -47,6 +47,7 @@ import {
   packFilesAsZip,
   type DraftFileStore,
 } from "gps-plus-slam-app-framework/storage";
+import { DRAFT_DECIDE_BEFORE_EDIT } from "./draft-edit-gate.js";
 import type { ModelEdit } from "./editor/model-edits.js";
 import { KIND_EDIT, type FieldSpec } from "./kinds/edit-kinds.js";
 import { blockPlacement } from "./placement/placement-rows.js";
@@ -1132,8 +1133,23 @@ describe("the parity contract: the AR page's edits are the desktop inspector's",
           });
         }
       }
-      pages.make({ command: "text", id: `story-${kind}`, text: "Hello" });
+      const id = `story-${kind}`;
+      expect(
+        pages.seen((e) => e.command === "block" && e.id === id),
+        kind,
+      ).toEqual(expect.arrayContaining(["written"]));
+      pages.make({ command: "text", id, text: "Hello" });
+      // The free item's own edits: a story's entry takes none of them.
+      const view = TOUR_FREE_BLOCK_VIEWS[kind][0];
+      pages.make({ command: "view", id, view });
+      pages.make({ command: "pictureTag", id, shown: false });
+      pages.make({ command: "scene", id, value: 2 });
+      for (const edit of MODEL_EDITS) {
+        pages.make({ command: "model", id, edit });
+      }
     }
+    // A kind the story lacks would agree about nothing.
+    expect([...STORY_KINDS].sort()).toEqual([...KINDS].sort());
     for (const value of textsAt(capOf("shortText", "caption"))) {
       const id = "story-shortText";
       pages.make({ command: "block", id, field: "caption", value });
@@ -1149,6 +1165,48 @@ describe("the parity contract: the AR page's edits are the desktop inspector's",
         pages.seen((e) => e.command === "station" && field in e.edit),
         field,
       ).toEqual(expect.arrayContaining(["refused", "written"]));
+    }
+  }, 60_000);
+
+  it("while the draft question is open AR refuses, and the desktop's edit waits", () => {
+    // Why: the desktop shows the question beside the edit, so its edit waits
+    // there for the answer. In AR the question is out of sight, and what
+    // waits is lost over the next change of the item, so the edit is refused
+    // with what to do. Once answered the pages are the same again.
+    const edits: readonly InspectorEdit[] = [
+      { command: "text", id: "free-shortText", text: "North gate" },
+      { command: "block", id: "free-longText", field: "title", value: "New" },
+      { command: "block", id: "story-picture", field: "caption", value: "New" },
+      { command: "view", id: "free-longText", view: "lectern" },
+      { command: "pictureTag", id: "free-picture", shown: false },
+      {
+        command: "model",
+        id: "free-model",
+        edit: { kind: "view", view: "toy" },
+      },
+      { command: "scene", id: "free-model", value: 3 },
+      { command: "station", id: STORY_STATION, edit: { title: "Harbour" } },
+    ];
+    for (const edit of edits) {
+      const { ar, desktop } = inspectorPages(file);
+      const opened = ar.document();
+      expect(desktop.document()).toEqual(opened);
+      ar.ask();
+      desktop.ask();
+      const label = JSON.stringify(edit);
+      expect(ar.make(edit), label).toEqual({
+        kind: "refused",
+        reason: DRAFT_DECIDE_BEFORE_EDIT,
+      });
+      expect(desktop.make(edit), label).toEqual({ kind: "written" });
+      expect(ar.document(), label).toEqual(opened);
+      expect(desktop.document(), label).toEqual(opened);
+      ar.answer();
+      desktop.answer();
+      expect(ar.document(), label).toEqual(opened);
+      expect(desktop.document(), label).not.toEqual(opened);
+      expect(ar.make(edit), label).toEqual({ kind: "written" });
+      expect(ar.document(), label).toEqual(desktop.document());
     }
   });
 
