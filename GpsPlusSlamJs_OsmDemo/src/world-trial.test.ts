@@ -715,6 +715,39 @@ describe("a link that will need the globe", () => {
     expect(t.gpu.stalls()).toBe(0);
   });
 
+  // WHY: near the ground nobody waits for the globe; its label covered the
+  // city for the whole first load.
+  it("loads in silence near the ground, and says so once the camera is out", async () => {
+    const t = setup("zoom", { runSeconds: 600, fromM: 1000 });
+    const stages = new Set<string | undefined>();
+    t.frame(0);
+    await flush();
+    for (let atMs = 100; atMs < 1000; atMs += 100) {
+      t.frame(atMs);
+      stages.add(t.container.dataset["world"]);
+    }
+    expect([...stages]).toEqual(["city"]);
+    expect(t.container.querySelector(".world-label")).toBeNull();
+    expect(t.globe.frame).toHaveBeenCalled();
+    t.standAt(1800);
+    t.frame(1100);
+    expect(t.container.dataset["world"]).toBe("loading");
+  });
+
+  // WHY: the nearer distance and the coarse land hold until the globe is
+  // shown; the hidden load's end took both back, so a camera at 1.8 km saw the
+  // globe or not depending on when it had come out.
+  it("still shows at the nearer distance, coarse land first, after its hidden load has ended", async () => {
+    const t = await opened("zoom", { runSeconds: 600, fromM: 1000 });
+    t.trial.tookCamera();
+    t.trial.start();
+    t.frame(5000);
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    t.standAt(1800);
+    expect(framesUntilShown(t, 5100)).toBeDefined();
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("asks for nothing early with data saver on", async () => {
     const t = await opened("zoom", {
       runSeconds: 20,

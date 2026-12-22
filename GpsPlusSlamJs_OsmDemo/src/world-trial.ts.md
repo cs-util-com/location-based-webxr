@@ -39,14 +39,16 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   until `start()` and until it is shown, whichever is later, so the first land
   does not wait for the fine one. Its longest wait counts
   from `start()`, as the two share the line. Near the ground (`zoom`) it loads
-  hidden and the city stays; the way out then needs no second load. With the
+  hidden and in silence: the stage stays `city`, with no label, until the
+  camera is far enough out. The way out then needs no second load. With the
   browser's data saver on nothing is asked for early: `on` waits for `start()`,
   `zoom` for the way out.
 - **The stages** (`data-world` on the scene pane): `city`, `loading`,
   `globe`, `failed`. While loading, the globe is drawn under the city's own
   frame, so its tiles are asked for; it is shown once the terrain under the
   city is there, or after 20 s without it. With `zoom` it is shown from
-  1500 m on when it was loaded early, as nobody zoomed out for it. The page shows "Loading the globe"
+  1500 m on until it was shown once, when it was loaded early, as nobody
+  zoomed out for it. The page shows "Loading the globe"
   and the controls stop at 6 km.
 - **No frame waits on a shader.** The globe's first frame after its load is
   left out (its creation was that frame's work). The next ones are

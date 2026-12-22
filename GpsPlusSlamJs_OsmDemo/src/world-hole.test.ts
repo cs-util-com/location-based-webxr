@@ -53,6 +53,8 @@ const drops = (shader: ReturnType<typeof compiled>, x: number, z: number) => {
 };
 
 describe("createWorldHole", () => {
+  // WHY: a tile stays loaded while the city's edge moves and closes; a hole
+  // that reached only new tiles would leave land over the city or a gap.
   it("drops what lies inside it, from the tiles already there too, and nothing once closed", () => {
     const hole = createWorldHole();
     const material = new MeshStandardMaterial();
@@ -93,6 +95,8 @@ describe("createWorldHole", () => {
     expect(material.customProgramCacheKey()).toBe("land|world-hole");
   });
 
+  // WHY: a three.js upgrade that renames these chunks must fail loudly, not
+  // quietly drop the hole and lay the globe's land over the city.
   it("says so when a material has no place for it", () => {
     const material = new MeshStandardMaterial();
     material.onBeforeCompile = (shader) => {
