@@ -78,4 +78,7 @@ rendering, attribute escaping (a quote in a title must not break the head), the
 machine-readable date, the link back to the site, index ordering, the empty
 index, and the draft refusal. `designed-content.test.mjs` - the markers as
 attacks (paths, unknown and inherited names, HTML in and behind a marker, code,
-lists, log lines), sections and their ids, the two style modes, the policy.
+lists, log lines), sections and their ids, the two style modes, the policy. `designed-content.property.test.mjs` - the same
+function for any order of such blocks: each named figure once, nothing else
+added, balanced sections with unique ids, `null` exactly when a required figure
+is missing.
