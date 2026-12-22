@@ -171,10 +171,7 @@ import {
   createShelfPanel,
   type ShelfPanel,
 } from "./asset-shelf/shelf-panel.js";
-import {
-  shelfSqueezed,
-  shelvedWords,
-} from "./asset-shelf/shelf-panel-model.js";
+import { shelvedWords } from "./asset-shelf/shelf-panel-model.js";
 import {
   TOUR_HOSTS,
   hostOfLink,
@@ -575,7 +572,6 @@ const toasts = element("toasts");
  *  nothing. */
 const shellTree = element("shell-tree");
 const shellShelf = element("shell-shelf");
-const shellInspector = element("shell-inspector");
 /** The File menu's Save (`edit.html`; the menu: `menu-button.ts`). */
 const saveButton = element<HTMLButtonElement>("file-save");
 /** "Save a copy…": the tour as it stands into a file of its own. */
@@ -2199,48 +2195,9 @@ const storyPreview = createStoryPreview({
 /** The asset shelf's panel of the open tour (`asset-shelf/shelf-panel.ts`). */
 let shelfPanel: ShelfPanel | null = null;
 
-/** The editor's panels docked around the 3D view (`editor-shell/`): the
- *  shelf is its Files panel then. */
-let panelsDocked = false;
-
-/** Docked, the Files tab shown: the shelf opened (its toggle), or files
- *  put on it loose (its add, a drop on the page), so their processing is
- *  in sight. An add that makes or changes an item keeps its Details in
- *  sight instead: its next step is there, and the toggle's badge carries
- *  the processing. */
-function showShelfDocked(): void {
-  if (panelsDocked) shell.reveal("files");
-}
-
-/** Docked, Files out of sight: the shelf's pressed toggle pressed again.
- *  Details takes its place where they share a group, else the group's
- *  next panel; Files alone, its group hides. */
-function hideShelfDocked(): void {
-  if (panelsDocked) shell.conceal("files", "details");
-}
-
-/** A phone's layout: the shelf is a sheet (shelf-panel.css's width). */
+/** A phone's width: the shelf's pill shows. */
 const phoneLayout = window.matchMedia("(width <= 700px)");
 phoneLayout.addEventListener("change", () => {
-  shelfPanel?.refresh();
-});
-
-/** The details (the inspector dock) open: shown and not folded. */
-function detailsOpen(): boolean {
-  return (
-    !shellInspector.hidden && !shellInspector.classList.contains("collapsed")
-  );
-}
-
-// The shelf's squeeze follows the details and the window's width: a
-// redraw whenever either changes (the shell draws the details).
-new MutationObserver(() => {
-  shelfPanel?.refresh();
-}).observe(shellInspector, {
-  attributes: true,
-  attributeFilter: ["hidden", "class"],
-});
-window.addEventListener("resize", () => {
   shelfPanel?.refresh();
 });
 
@@ -2352,21 +2309,21 @@ function openShelfPanel(open: EditorSession): void {
       },
     },
     toast: shelfToast,
-    storage: browserStorage(),
     phone: () => phoneLayout.matches,
-    // Sideways on a phone the open shelf leaves the view no room beside
-    // the details: its rail then, and opening it folds the details.
-    squeezed: () => shelfSqueezed(window.innerWidth, detailsOpen()),
-    makeRoom: () => {
-      store.dispatch(
-        editorViewActions.dockFolded({ dock: "inspector", folded: true }),
-      );
-    },
+    // The shelf is the docked Files panel. It shows when it is opened (its
+    // toggle) or files are put on it loose (its add, a drop on the page),
+    // so their processing is in sight; an add that makes or changes an item
+    // keeps its Details in sight instead, the toggle's badge carrying the
+    // processing. Out of sight, Details takes its place where they share a
+    // group.
     dock: {
-      active: () => panelsDocked,
-      reveal: showShelfDocked,
+      reveal: () => {
+        shell.reveal("files");
+      },
       shown: () => shell.filesShown(),
-      hide: hideShelfDocked,
+      hide: () => {
+        shell.conceal("files", "details");
+      },
       badge: (badge) => {
         shell.badge("files", badge);
       },
@@ -3037,9 +2994,27 @@ function unsavedWork(): boolean {
   );
 }
 
-/** Set once the page asked before leaving itself (a reload of the
- *  cannot-open page): the browser's prompt would ask a second time. */
+/** Set once the page asked before leaving itself (`reloadPage`): the
+ *  browser's prompt would ask a second time. */
 let leavingOnPurpose = false;
+
+/** The page loaded again, for code that did not load (the 3D view's, the
+ *  docked panels'): the browser keeps a failed import's answer for the
+ *  page's life, so only a reload fetches it again. After the same guard as
+ *  leaving, which then holds back the browser's own second prompt. */
+function reloadPage(): void {
+  if (
+    unsavedWork() &&
+    !confirmPausingFrames(
+      "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
+    )
+  ) {
+    return;
+  }
+  leavingOnPurpose = true;
+  window.location.reload();
+}
+
 window.addEventListener("beforeunload", (event) => {
   if (!leavingOnPurpose && unsavedWork()) event.preventDefault();
 });
@@ -5656,10 +5631,7 @@ const shell = createEditorShell({
   store,
   // The docking library comes with the 3D view, never with the page.
   dock: () => import("./editor-shell/dock-host.js"),
-  onDocked: (docked) => {
-    panelsDocked = docked;
-    shelfPanel?.refresh();
-  },
+  reload: reloadPage,
   onFilesShown: () => {
     shelfPanel?.refresh();
   },
@@ -5901,21 +5873,7 @@ wireView3dFailedPage({
     retry: () => {
       view3d.open();
     },
-    // The browser keeps a failed import's answer for the page's life:
-    // only a reload fetches the 3D view's code again. After the same guard
-    // as leaving, which then holds back the browser's own second prompt.
-    reload: () => {
-      if (
-        unsavedWork() &&
-        !confirmPausingFrames(
-          "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
-        )
-      ) {
-        return;
-      }
-      leavingOnPurpose = true;
-      window.location.reload();
-    },
+    reload: reloadPage,
     open: openAnotherTour,
     save: () => {
       void runSave(askSaveFile());
