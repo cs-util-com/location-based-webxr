@@ -11,7 +11,7 @@
  * @see long-text-dock.ts.md
  */
 import type { InspectorLongText } from "../editor-shell/inspector-model.js";
-import { phoneSheets } from "../editor-shell/phone-sheet.js";
+import { phoneWidth } from "../editor-shell/phone-layout.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import type { NarrationSectionDeps } from "../narration/narration-section.js";
 import type { KeptStore } from "./kept-store.js";
@@ -127,7 +127,7 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
   });
 
   const onPhone = () =>
-    phoneSheets((deps.document.defaultView ?? globalThis).innerWidth);
+    phoneWidth((deps.document.defaultView ?? globalThis).innerWidth);
 
   const dropPreview = () => {
     preview?.destroy();

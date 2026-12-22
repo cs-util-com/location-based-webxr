@@ -151,7 +151,6 @@ for (const size of SIZES) {
     await expect(details.locator(".dv-default-tab-action")).toBeHidden();
     await expect(host.getByRole("tab", { name: "3D view" })).toHaveCount(0);
     await expect(host.getByRole("tab", { name: "Problems" })).toBeHidden();
-    await expect(page.locator("#shell-panel")).toBeHidden();
 
     // Nothing selected: the Details panel says how to fill it.
     await expect(page.locator("#shell-inspector")).toBeHidden();
@@ -209,7 +208,6 @@ for (const size of SIZES) {
     await expect(problemsTab).toBeVisible();
     await expect(problemsTab).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#shell-pane-problems")).toBeVisible();
-    await expect(page.locator("#shell-panel")).toBeHidden();
     const pane = await box(page.locator(".dock-pane-problems"));
     expect(pane.y + pane.height, at).toBeCloseTo(foot, 0);
     expect(
@@ -248,13 +246,10 @@ for (const size of SIZES) {
   });
 }
 
-// Why: this test said the opposite until the panels docked on a phone:
-// "a phone held upright keeps its sheets; narrowing undocks". Now a phone
-// held upright docks its panels too, and a window narrowed from a desk's
-// width keeps them docked, laid out anew as the phone's one group under
-// the 3D view (`editor3d-phone.spec.js` pins that layout). The phone's
-// sheets are only the fallback while the docking loads or when it failed
-// to, so no panel goes back into the view.
+// Why: a window narrowed from a desk's width keeps its panels docked, laid
+// out anew as the phone's one group under the 3D view
+// (`editor3d-phone.spec.js` pins that layout); a panel that went back into
+// the view would be out of sight there.
 test("a phone held upright docks its panels; narrowing keeps them docked", async ({
   page,
 }) => {
@@ -277,7 +272,6 @@ test("a phone held upright docks its panels; narrowing keeps them docked", async
   await expect(
     page.locator(".dock-host .dock-pane-view canvas.view3d-canvas"),
   ).toHaveCount(1);
-  await expect(page.locator("#shell-panel")).toBeHidden();
   await expect(page.locator("#tree-body")).toBeVisible();
   await expect
     .poll(async () => (await dockState(page)).strips)
