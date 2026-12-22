@@ -15,7 +15,10 @@ import { describe, expect, it } from 'vitest';
 import { horizonAverage } from './atmosphere-exposure.js';
 import { AUTO_EXPOSURE, autoExposure } from './atmosphere-exposure.js';
 import { fallbackSky, skyIlluminanceCpu } from './atmosphere-fallback.js';
-import { ATMOSPHERE_MAX_SCENE_RADIANCE } from './atmosphere-glsl.js';
+import {
+  ATMOSPHERE_MAX_SCENE_RADIANCE,
+  SKY_FRAGMENT_GLSL,
+} from './atmosphere-glsl.js';
 import { skyRadiance } from './atmosphere-scattering.js';
 import { cloudColumnTransmittanceToward } from './cloud-column.js';
 import { CLOUD_SHEET } from './cloud-sheet.js';
@@ -143,7 +146,7 @@ class FakeDevice implements AtmosphereDevice {
 const UP = { x: 0, y: 1, z: 0 };
 const LOW = { x: Math.cos(0.05), y: Math.sin(0.05), z: 0 };
 
-function setup(options: { sunIntensity?: number } = {}) {
+function setup(options: { sunIntensity?: number; trueHorizon?: boolean } = {}) {
   const scene = new THREE.Scene();
   const device = new FakeDevice();
   const atmosphere = new SkyAtmosphere({ scene, device, ...options });
@@ -721,6 +724,25 @@ describe('SkyAtmosphere clouds edge cases', () => {
       .material as THREE.ShaderMaterial;
     expect(sky.uniforms.atmClampHorizon!.value).toBe(1);
     expect(bake.uniforms.atmClampHorizon!.value).toBe(0);
+  });
+
+  // Why this test matters: from km up the horizon lies degrees below level.
+  // A sky clamped at level shows the thin blue air up there right behind the
+  // pale far land. The option clamps at the true horizon; every sky without
+  // it, and the bake with it, must keep the very shader it had.
+  it('clamps at the true horizon only when asked, and never the bake', () => {
+    const fragment = (material: THREE.Material | THREE.Material[]) =>
+      (material as THREE.ShaderMaterial).fragmentShader;
+    const plain = setup();
+    const high = setup({ trueHorizon: true });
+    high.atmosphere.setSun(UP);
+    expect(fragment(plain.atmosphere.sky.material)).toBe(SKY_FRAGMENT_GLSL);
+    const shown = fragment(high.atmosphere.sky.material);
+    expect(shown).not.toBe(SKY_FRAGMENT_GLSL);
+    expect(shown).toContain('atmHorizonMu(r) + ATM_HORIZON_CLAMP');
+    expect(shown).not.toContain('? atmHorizonClampedDir(dir)');
+    const bake = high.device.bakedScene!.children[0] as THREE.Mesh;
+    expect(fragment(bake.material)).toBe(SKY_FRAGMENT_GLSL);
   });
 });
 

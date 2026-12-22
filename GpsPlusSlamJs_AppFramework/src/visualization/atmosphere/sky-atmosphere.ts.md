@@ -198,6 +198,10 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
 - `readLutTexel(lut, x, y)` — for the look-dev parity check.
 - `dispose()` — frees everything, clears `scene.environment` if it is still
   ours, restores the `environmentIntensity` it found, removes the sky.
+- `SkyAtmosphereOptions.trueHorizon` (off by default): the visible sky below
+  the horizon repeats the sky just above the TRUE horizon, not just above
+  level (`SKY_TRUE_HORIZON_FRAGMENT_GLSL`), for an observer km up. The bake
+  never changes.
 - Options are validated BEFORE a device is built or kept: visibility,
   `observerAltitudeKm` in [0, 100), `sunIntensity` positive; a throw
   disposes a caller-supplied device.
@@ -247,7 +251,8 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   `AtmosphereHaze` does NOT share them: it copies them in `sync`, so a
   disposed and rebuilt atmosphere never leaves patched materials stale.
 - The visible sky clamps its LUT lookup just above the horizon
-  (`atmHorizonClampedDir`, the same clamp the haze uses); the environment
+  (`atmHorizonClampedDir`, the same clamp the haze uses; with `trueHorizon`
+  just above the true one, to meet a haze with `alongView`); the environment
   bake does not, so the ground's bounce stays in the IBL.
 - Context restore rebuilds everything; so does `redrawTables()`.
 - `scene.background` is not touched; the sky mesh (render order −1e6,

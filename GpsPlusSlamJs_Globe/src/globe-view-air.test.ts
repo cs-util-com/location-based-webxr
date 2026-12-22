@@ -620,4 +620,33 @@ describe("mountGlobeViewAir", () => {
     }
     expect(asked).toEqual([true, false]);
   });
+
+  // Why this test matters: with the option the far land takes the light of
+  // the low air, so the sky must meet it at the true horizon; without it the
+  // other pages' sky keeps its clamp at level. One without the other shows
+  // as a step along the whole horizon.
+  it("clamps the real ground sky at the true horizon with the option only", () => {
+    const skyText = (hazeAlongView: boolean) => {
+      const view = fakeView(5000);
+      view.renderer = {
+        extensions: { has: () => true },
+        domElement: {
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        },
+        getRenderTarget: () => null,
+        setRenderTarget: () => undefined,
+      } as unknown as THREE.WebGLRenderer;
+      const air = mountGlobeViewAir(view, {
+        coarsePointer: false,
+        hazeAlongView,
+      });
+      const sky = air.hazeSource() as unknown as { sky: THREE.Mesh };
+      const text = (sky.sky.material as THREE.ShaderMaterial).fragmentShader;
+      air.dispose();
+      return text;
+    };
+    expect(skyText(true)).toContain("atmHorizonMu(r) + ATM_HORIZON_CLAMP");
+    expect(skyText(false)).not.toContain("atmHorizonMu(r) + ATM_HORIZON_CLAMP");
+  });
 });
