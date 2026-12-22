@@ -10,6 +10,14 @@
  * @see osm-blob-store.ts.md
  */
 
+/** One entry of a store, without its value. */
+export interface StoredEntry {
+  readonly key: string;
+  readonly bytes: number;
+  /** When it was last written, epoch ms. */
+  readonly modifiedAt: number;
+}
+
 /**
  * A minimal string-keyed blob store.
  *
@@ -26,4 +34,10 @@ export interface OsmBlobStore {
   delete(key: string): Promise<void>;
   /** Every key currently held. Used by `listCachedTiles()`. */
   keys(): Promise<readonly string[]>;
+  /**
+   * The entries whose key starts with `prefix`, with size and age, for the
+   * clean-up of old map cells (`stored-cells.ts`). Optional: a store without
+   * it is never cleaned up.
+   */
+  listEntries?(prefix: string): Promise<readonly StoredEntry[]>;
 }

@@ -157,9 +157,13 @@ What the package does to stay within that:
   instead of a seven-tile ring. The tiles needed are _derived_ from the cells
   about to be scored, so a move costs 1 request in a tile's interior and at most
   3 near a vertex.
-- **Permanent cache-first storage**, keyed by the fixed H3 cell rather than by
-  the query bbox. A walking user produces a slightly different bbox every time,
-  so a bbox-keyed cache never hits.
+- **Cache-first storage**, keyed by the fixed H3 cell rather than by the query
+  bbox. A walking user produces a slightly different bbox every time, so a
+  bbox-keyed cache never hits. `createCityTileSource` serves a stored cell at
+  once at any age and refreshes one older than 30 days afterwards, for the next
+  read. Its `trimStoredCells()`, called after the first picture, deletes the
+  oldest map cells above 500 MB and touches nothing else in the store. A
+  `CachingSource` built by hand has neither limit until it is given one.
 - **A local slot budget.** `/api/status` is parsed and used to _correct_ the
   budget, never as a pre-flight gate: measured, it lags actual consumption badly
   enough to report a full allocation while queries are being 429'd. When the

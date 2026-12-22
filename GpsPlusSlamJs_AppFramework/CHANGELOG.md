@@ -16,6 +16,9 @@
 - **`visualization/viewer-pose`** (deep import): `ViewerPose` and
   `hasUsablePosition`, which says whether a pose can place a window around
   the camera.
+- **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
+  last write of the stored entries, which `osm-h3` needs to delete its oldest
+  map cells. A file that the store did not name itself is left out.
 
 ### Changed
 

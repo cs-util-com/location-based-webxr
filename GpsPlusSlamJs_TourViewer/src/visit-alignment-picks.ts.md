@@ -54,8 +54,17 @@ lives here.
     quality block. `walkedM` is how far the author has walked in the visit
     (`walked-distance-tracker.ts`); each event noted after it is stamped
     with it.
-  - `notePlacement(id, atMs)` - an object placed or MOVED (re-opens it at the
+  - `notePlacement(id, atMs)` - an object placed (re-opens it at the
     alignment last noted).
+  - `noteMove(id, atMs): ParkedPick` - an object moved: its entry re-opens
+    as for a placement, and the entry it had (or "none") is parked for an
+    undo of the move. `restore()` puts it back in place of the move's,
+    `forget()` drops it (the move can no longer be undone); each is
+    harmless after the other and after a `reset`.
+  - `noteStation(stationId, itemId)` - a station anchored at an item just
+    placed: a copy of the item's entry under `stationKey(stationId)`
+    (`station-key.ts`), which the item's later moves leave alone. Nothing
+    for an item without an entry.
   - `noteMeasurement(atMs, levelId?)` - a code measured in this visit;
     with `levelId` it is also kept per code (`picks().measurements`, code
     book plan M4c-2), and `measurement` stays the latest one.
@@ -92,6 +101,10 @@ lives here.
 - **Fallback.** A pick that never matures follows the alignment to the
   last usable one, which at the settle IS the end-of-visit alignment (the
   caller syncs once more before reading).
+- **A parked entry still advances** on every `noteAlignment`: an item whose
+  move was undone settles through the first mature alignment after its own
+  placement, also when that alignment came while the move stood. `picks()`
+  never lists a parked entry.
 - **No persistence, no dispatch.** A replay re-solves the same alignments; a
   killed tab keeps the tap-time geo as before.
 - **Nothing visible.** Only the settle reads the picks; previews stay rigid
@@ -130,7 +143,8 @@ picks.reset();
 
 - `visit-alignment-picks.test.ts` - frozen at the first mature alignment
   after the placement, or its own when already mature; follows to the latest
-  usable alignment otherwise; a move re-opens; a placement before any
+  usable alignment otherwise; a move re-opens; a move's replaced entry parked,
+  advanced, put back (or none), dropped alone and gone with a reset; a placement before any
   alignment; one sighting per second of looking with its own time and pick;
   a run split where the walked distance changed;
   two codes never merged, and two codes seen in turn merged per code; the mint info and the GPS extent travel with

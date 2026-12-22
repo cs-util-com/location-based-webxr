@@ -130,7 +130,7 @@ interface Scenario {
   kind: Kind;
   answer: Answer;
   input: VisitSettleInput;
-  move: { object: TourObject; local: NuePose };
+  move: { object: TourObject; local: NuePose; facing: "room" };
 }
 
 /** One seeded one-code visit, in today's settle input shape. */
@@ -253,7 +253,10 @@ function scenario(seed: number): Scenario {
             end,
           )!.rotation,
         };
-    return { object, placement: { visit: placedIn, local: pose } };
+    return {
+      object,
+      placement: { visit: placedIn, local: pose, facing: "room" as const },
+    };
   });
   const objectPicks = new Map(placed.map((p) => [p.object.id, pick()]));
   const sightings =
@@ -296,6 +299,7 @@ function scenario(seed: number): Scenario {
     input,
     move: {
       object: placed[0]!.object,
+      facing: "room",
       local: {
         position: [span(-20, 20), 0, span(-20, 20)],
         rotation: [0, 0, 0, 1],

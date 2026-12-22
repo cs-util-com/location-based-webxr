@@ -142,6 +142,54 @@ describe("wireObjectEditing delete", () => {
     expect(notes).toContain("Deleting the long text…");
     expect(offers.map((o) => o.target)).toEqual(["delete the long text"]);
   });
+
+  // Why: the page takes an object's id for selected again as soon as the
+  // document holds it. A delete that left the id in the store would put the
+  // creator back into object mode, with the place buttons gone, by an Undo.
+  it("does not select the object again when its delete is undone", async () => {
+    const ctx = createTourViewerSession();
+    const text: TourObject = {
+      id: "door",
+      kind: "longText",
+      view: "lectern",
+      title: "The door",
+      body: "Painted red in spring.",
+      createdAtIso: "2026-10-19T00:00:00.000Z",
+      geo: { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 },
+    };
+    ctx.tourDocument.open(tourOf([text]));
+    let handlers: ObjectListHandlers | null = null;
+    const offers: UndoOffer[] = [];
+    const editing = wireObjectEditing({
+      ctx,
+      arStore: createTourViewerStore(),
+      view: {
+        bind: (h) => {
+          handlers = h;
+        },
+        render: () => undefined,
+      },
+      getArWorldGroup: () => null,
+      sessionLive: () => true,
+      placementAllowed: () => false,
+      settleInputs: () => ({}) as never,
+      codes: () => [],
+      schedule: () => () => undefined,
+      syncPreviews: () => undefined,
+      renderAuthorReadout: () => undefined,
+      offerUndo: (offer) => {
+        offers.push(offer);
+      },
+    });
+    editing.select("door");
+    expect(editing.selected()).toBe("door");
+    handlers!.remove("door");
+    await offers[0]!.run();
+    expect(ctx.tourDocument.objects().map((o) => o.object.id)).toEqual([
+      "door",
+    ]);
+    expect(editing.selected()).toBeNull();
+  });
 });
 
 /**

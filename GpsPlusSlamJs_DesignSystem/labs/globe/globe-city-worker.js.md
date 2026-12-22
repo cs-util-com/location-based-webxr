@@ -44,8 +44,9 @@ message }` when no city was delivered (heights still missing, no tile).
   the tile and the race is never asked; a 404 (the host then stores the
   tile by itself, for later), an error or a timeout hands it to the
   Overpass race at once. After no answer at all the host is not asked
-  anything for 10 minutes, within one load only: each load builds its own
-  source) and `createCachingTileFetch` (tiles and heights side by side,
+  anything for 10 minutes: one source serves every load; it stores a
+  downloaded tile after the first built city, held back by the library's
+  `WriteHold` for 30 seconds at most, so no picture waits for the store) and `createCachingTileFetch` (tiles and heights side by side,
   the first ring delivered first, a 20 s deadline per height tile, retries
   after 10, 30 and 60 s); `buildCity` within the terrain window (R12) with
   the roads, on each delivery, with the delivery's `window` (the loaded
@@ -58,6 +59,10 @@ message }` when no city was delivered (heights still missing, no tile).
   - Nothing is built while any height is missing, mean-filled posts
     included (the library's guard; the previous worker counted only
     `missing`, which reads 0 over a failed tile whose neighbours answered).
+  - After a built city the source's `trimStoredCells()` deletes the oldest map
+    cells above the library's limit (500 MB), once, and nothing else in the
+    store; a cell older than 30 days is shown at once and refreshed after the
+    build, for the next visit (the library's limit too).
   - The data parse (a cold res-7 tile is about 21 MB of JSON) runs here,
     never on the page's main thread.
   - It identifies itself to Overpass as `gps-plus-slam-globe`.
@@ -67,7 +72,8 @@ message }` when no city was delivered (heights still missing, no tile).
     message for a debugging aid OsmDemo already has (`tiles=off`). The
     library falls back to the race on its own.
 - Tests: `globe-city-worker.test.mjs` (its source: the host is the Osm
-  library's constant and reaches the tile source; the worker imports the
+  library's constant and reaches the tile source; the clean-up of old cells
+  comes after the posted city; the worker imports the
   library by its package name, which `node --test` here cannot load);
   through `globe-city.smoke.spec.mjs` (fixture buildings, walls and
   roads routed, the tile host answering 404, asked before Overpass, the

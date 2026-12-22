@@ -310,9 +310,9 @@ describe("a source that does not measure omits the field entirely", () => {
     expect((await source.fetchTile(elsewhere)).timings).toBeUndefined();
   });
 
-  it("keeps an unmeasured source unmeasured through the cache, apart from the write", async () => {
+  it("keeps an unmeasured source unmeasured through the cache", async () => {
     // The composition that could quietly invent a measurement: `CachingSource`
-    // adds `storeMs`, and doing that unconditionally would give a source that
+    // adds `probeMs`, and doing that unconditionally would give a source that
     // measures nothing a partial timings object — zeros for four stages it
     // never observed, which is precisely the absent-vs-zero confusion the
     // whole field is shaped to avoid.
@@ -373,6 +373,7 @@ describe("CachingSource keeps timings out of the cache", () => {
     const store = new MemoryBlobStore();
     const cached = new CachingSource(new TimedSource(), store);
     await cached.fetchTile(TILE);
+    await cached.writesSettled();
 
     const raw = await store.get(cached.cacheKey(TILE));
     expect(raw).toBeDefined();
@@ -390,6 +391,7 @@ describe("CachingSource keeps timings out of the cache", () => {
     });
 
     await cached.fetchTile(TILE);
+    await cached.writesSettled();
     const hit = await cached.fetchTile(TILE);
 
     expect(inner.calls).toBe(1);
@@ -407,6 +409,7 @@ describe("CachingSource keeps timings out of the cache", () => {
     });
 
     await cached.fetchTile(TILE);
+    await cached.writesSettled();
     const hit = await cached.fetchTile(TILE);
 
     expect(hit.timings?.parseMs).toBe(0);
@@ -492,6 +495,7 @@ describe("CachingSource keeps timings out of the cache", () => {
     });
 
     await cached.fetchTile(TILE);
+    await cached.writesSettled(); // so the probe reads the store
     // Force a refetch of the now-"stale" entry, which the rate limit refuses.
     const stale = await cached.ensureTile(TILE, { maxAgeMs: 1 });
 
@@ -501,20 +505,21 @@ describe("CachingSource keeps timings out of the cache", () => {
     expect(stale.timings?.transportMs).toBe(0);
   });
 
-  it("charges the awaited cache WRITE to the miss that paid for it", async () => {
-    // The write is `await`ed before `fetchTile` resolves, so it is on the click
-    // path whether or not anyone thinks of it as fetching. Reported only when a
-    // write happened, so a hit cannot look like it wrote.
+  it("counts what the later cache WRITE took, outside every delivery", async () => {
+    // Nobody waits for the write, so a delivery must not claim it; and it
+    // still has to be findable, because it holds the worker while it runs.
     const store = new MemoryBlobStore();
     const cached = new CachingSource(new TimedSource(), store, {
       monotonicNow: steppingClock(5),
     });
 
     const miss = await cached.fetchTile(TILE);
-    const hit = await cached.fetchTile(TILE);
+    expect(miss.timings).not.toHaveProperty("storeMs");
+    expect(cached.stats).toMatchObject({ stores: 0, storeMs: 0 });
 
-    expect(miss.timings?.storeMs).toBeGreaterThan(0);
-    expect(hit.timings?.storeMs).toBeUndefined();
+    await cached.writesSettled();
+    expect(cached.stats.stores).toBe(1);
+    expect(cached.stats.storeMs).toBeGreaterThan(0);
   });
 });
 
@@ -526,9 +531,7 @@ describe("a failed cache WRITE does not throw away the tile it just paid for", (
    * the caller renders nothing while holding a perfectly good tile.
    *
    * OPFS quota-exceeded is the realistic trigger, and it is not exotic: the
-   * store holds ~21 MB per tile and the library never evicts on its own by
-   * design (eviction is the host app's policy). A user who browses enough
-   * ground WILL hit it, and the failure they would have seen is "the map stopped
+   * store holds ~21 MB per tile. A user who browses enough ground can hit it, and the failure they would have seen is "the map stopped
    * working", not "storage is full".
    */
   class FullStore extends MemoryBlobStore {
@@ -546,6 +549,7 @@ describe("a failed cache WRITE does not throw away the tile it just paid for", (
     });
 
     const result = await cached.fetchTile(TILE);
+    await cached.writesSettled();
 
     expect(result.features).toEqual((await inner.fetchTile(TILE)).features);
     expect(cached.stats.storeFailures).toBe(1);
@@ -561,21 +565,24 @@ describe("a failed cache WRITE does not throw away the tile it just paid for", (
     });
 
     await cached.fetchTile(TILE);
+    await cached.writesSettled();
     await cached.fetchTile(TILE);
+    await cached.writesSettled();
 
     expect(cached.stats.storeFailures).toBe(2);
     // And the tile really was NOT cached, so both were misses.
     expect(cached.stats.misses).toBe(2);
   });
 
-  it("still reports the timings, so the failed write is not invisible in the breakdown", async () => {
+  it("still reports the timings, and what the failed write took", async () => {
     const cached = new CachingSource(new TimedSource(), new FullStore(), {
       monotonicNow: steppingClock(5),
     });
 
     const result = await cached.fetchTile(TILE);
+    await cached.writesSettled();
 
     expect(result.timings?.servedBy).toBe("network");
-    expect(result.timings?.storeMs).toBeGreaterThanOrEqual(0);
+    expect(cached.stats.storeMs).toBeGreaterThan(0);
   });
 });
