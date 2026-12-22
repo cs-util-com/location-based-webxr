@@ -217,6 +217,14 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     if (overlay !== undefined) container.append(overlay);
   };
 
+  /**
+   * An early globe asks for coarse land until the first load is over and it
+   * is shown: before, the coarse land would wait for the fine one.
+   */
+  const refineWhenDone = () => {
+    if (early && started && !ahead) globe?.setCoarse(false);
+  };
+
   /** Calls those that waited for the globe or its failure. */
   const tellWaiting = () => {
     for (const after of waiting.splice(0)) after();
@@ -288,7 +296,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       .then((create) => {
         if (mine !== generation) return;
         globe = create({ ...options.globe, parts, groundBase });
-        if (besideLoad()) globe.setCoarse(true);
+        if (ahead) globe.setCoarse(true);
         fresh = true;
         firstShown = true;
         compiling = createCompileAhead(renderer);
@@ -416,6 +424,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     if (!settled && !late) return false;
     loadingSince = lateFrom = undefined;
     ahead = false;
+    refineWhenDone();
     return true;
   };
 
@@ -545,7 +554,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     },
     start() {
       started = true;
-      if (early) globe?.setCoarse(false);
+      refineWhenDone();
       requestFrame();
     },
     linkDistanceM: () => linkM,

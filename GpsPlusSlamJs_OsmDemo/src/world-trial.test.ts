@@ -770,6 +770,19 @@ describe("a link that will need the globe", () => {
     expect(t.trial.wantsFrame()).toBe(true);
   });
 
+  // WHY: with a short first load the end of it asked for the full detail while
+  // the globe still loaded, and the coarse land waited for the fine one.
+  it("stays coarse until it is shown, also when the first load ends before", async () => {
+    const t = setup("zoom", { runSeconds: 600, fromM: 1800 });
+    await flush();
+    t.trial.start();
+    expect(framesUntilShown(t, 0, 2000)).toBeUndefined();
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    t.world.ready = true;
+    expect(framesUntilShown(t, 2100)).toBeDefined();
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("asks for nothing again once AR has let it go", async () => {
     const t = await opened("zoom", { runSeconds: 20, fromM: 1800 });
     t.trial.release();

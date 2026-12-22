@@ -34,8 +34,10 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   the trial is made. Its frames, which build its programs and ask for its
   tiles, begin with the city's first houses, or at `start()` when none came:
   begun earlier they made the first houses come about half as late again. Until
-  `start()` it asks for coarse land only (`setCoarse`) and draws a frame each
-  `besideLoadFrameMs`, so the rest of the city's load keeps the processor. Its longest wait counts
+  `start()` it draws a frame each `besideLoadFrameMs`, so the rest of the
+  city's load keeps the processor. It asks for coarse land only (`setCoarse`)
+  until `start()` and until it is shown, whichever is later, so the first land
+  does not wait for the fine one. Its longest wait counts
   from `start()`, as the two share the line. Near the ground (`zoom`) it loads
   hidden and the city stays; the way out then needs no second load. With the
   browser's data saver on nothing is asked for early: `on` waits for `start()`,
@@ -120,7 +122,7 @@ world.start(); // once the first load is done
 
 - `world-trial.test.ts`: no request before the camera is out; a link that will
   need the globe: its code at once, its frames only with the first houses (or
-  after a load without any), coarse and paced until the load is over, hidden
+  after a load without any), paced until the load is over and coarse until it is shown too, hidden
   near the ground, the longest wait from the load's end, nothing early with data
   saver on, nothing again after AR; the city drawn until the terrain is there, and the longest wait; the
   controls lent and given back; the way back with the globe kept; the release,
