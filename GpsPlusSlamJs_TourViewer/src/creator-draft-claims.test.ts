@@ -117,28 +117,26 @@ function element() {
   };
 }
 
-/** Turns of the event loop, and wall clock, without any work on the disk. */
-const QUIET_TURNS = 30;
-const QUIET_MS = 4;
+/** Turns of the event loop without any work on the disk. */
+const QUIET_TURNS = 100;
+/** Turns after which a disk that still works is taken to be in a loop. */
+const MOST_TURNS = 20_000;
 
 /**
- * Until the disk has stopped changing. The shared `settle` waits with timers
- * as well, for work this fake disk never does (a digest, a real file), and
+ * Until the disk has stopped changing, counted in turns of the event loop:
+ * this fake disk waits for promises and blobs only. The shared `settle` waits
+ * with timers as well, for work not done here (a digest, a real file), and
  * each costs 15 ms on Windows: with the hundreds of waits here, minutes.
  */
 async function flush(): Promise<void> {
-  const deadline = performance.now() + LIMIT_MS / 2;
   let seen = memoryDraftOps();
-  let turns = 0;
-  let since = performance.now();
-  while (turns < QUIET_TURNS || performance.now() - since < QUIET_MS) {
+  let quiet = 0;
+  for (let turn = 0; quiet < QUIET_TURNS; turn += 1) {
+    if (turn > MOST_TURNS) throw new Error("the disk never came to rest");
     await new Promise((resolve) => setImmediate(resolve));
-    turns += 1;
-    if (seen === memoryDraftOps()) continue;
-    seen = memoryDraftOps();
-    turns = 0;
-    since = performance.now();
-    if (since > deadline) throw new Error("the disk never came to rest");
+    const now = memoryDraftOps();
+    quiet = now === seen ? quiet + 1 : 0;
+    seen = now;
   }
 }
 
