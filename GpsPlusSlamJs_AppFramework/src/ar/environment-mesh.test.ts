@@ -1,0 +1,268 @@
+/**
+ * The environment mesh: grid, mesh and depth feed as one unit.
+ *
+ * Why these tests matter: the physics demo, the recorder and the mesh cursor
+ * all get their reconstructed surface from this one function, so what each
+ * hand-built copy had to get right is pinned once: carving and meshing at
+ * the same confidence floor, no mesh or worker left behind when the feed
+ * fails to start, the feed stopped before what it feeds is released, and a
+ * replaced mesh that is never empty. Real grid, mesher and mesh; the feed is
+ * driven by hand.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { Group } from 'three';
+
+import {
+  makeWorldPointSample,
+  surfacePatch,
+} from '../test-utils/synthetic-depth-samples.js';
+import type { OccluderSink } from '../visualization/occluder-sink.js';
+import {
+  createEnvironmentMesh,
+  type EnvironmentMeshLook,
+  type EnvironmentMeshOptions,
+} from './environment-mesh.js';
+import {
+  DEFAULT_OCCUPANCY_CELL_SIZE_M,
+  DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
+  type OccupancyGrid,
+} from './occupancy-grid.js';
+
+const CAMERA: [number, number, number] = [0, 1.6, 0];
+/** 13 x 13 cells of floor, one point at each cell centre: one sample is
+ *  exactly one observation of each. */
+const floorOf = (cellSizeM: number) =>
+  surfacePatch(() => 0, 6 * cellSizeM, cellSizeM);
+const FLOOR = floorOf(DEFAULT_OCCUPANCY_CELL_SIZE_M);
+const LOOK: EnvironmentMeshLook = {
+  meshMode: 'smooth',
+  debugStyle: 'off',
+  radiusM: 0,
+};
+
+function setup(
+  options: Partial<EnvironmentMeshOptions> & { mesh?: EnvironmentMeshLook } = {}
+) {
+  const parent = new Group();
+  const stop = vi.fn();
+  let fed: { grid: OccupancyGrid; sink: OccluderSink } | null = null;
+  const env = createEnvironmentMesh({
+    parent,
+    mesh: LOOK,
+    feed: (grid, sink) => {
+      fed = { grid, sink };
+      return stop;
+    },
+    ...options,
+  });
+  const { grid, sink } = fed!;
+  return {
+    env,
+    parent,
+    stop,
+    sink,
+    /** See the floor `times` times from `cameraPos`, then re-mesh. */
+    see(times = DEFAULT_OCCUPANCY_MIN_OBSERVATIONS, cameraPos = CAMERA) {
+      const sample = makeWorldPointSample(CAMERA, floorOf(grid.cellSizeM));
+      for (let i = 0; i < times; i += 1) grid.addSample(sample);
+      sink.refresh(grid, { cameraPos, cameraRot: [0, 0, 0, 1] });
+    },
+  };
+}
+
+describe('createEnvironmentMesh', () => {
+  it('feeds its grid and meshes it on the main thread without a worker', () => {
+    const s = setup();
+    expect(s.env.triangleCount()).toBe(0);
+    s.see();
+    // Synchronously: the refresh itself built the mesh.
+    expect(s.env.triangleCount()).toBeGreaterThan(0);
+    expect(s.parent.children).toEqual([s.env.mesh()]);
+    expect(s.env.occlusionMesh().getMesh()).toBe(s.env.mesh());
+    s.env.dispose();
+  });
+
+  it("uses the framework's cell size and confidence floor by default", () => {
+    const s = setup();
+    expect(s.env.grid.cellSizeM).toBe(DEFAULT_OCCUPANCY_CELL_SIZE_M);
+    s.see(DEFAULT_OCCUPANCY_MIN_OBSERVATIONS - 1);
+    expect(s.env.triangleCount()).toBe(0);
+    s.see(1);
+    expect(s.env.triangleCount()).toBeGreaterThan(0);
+    s.env.dispose();
+  });
+
+  // One floor for both: a cell solid enough to be drawn must not be erased by
+  // a single deeper reading. Unguarded, the floor here vanishes at once.
+  it.each([1, 3, 5])(
+    'carves and meshes at the same confidence floor (%i)',
+    (minConfidence) => {
+      const s = setup({ cellSizeM: 0.2, minConfidence });
+      expect(s.env.grid.cellSizeM).toBe(0.2);
+      s.see(minConfidence - 1);
+      expect(s.env.triangleCount()).toBe(0);
+      s.see(1);
+      expect(s.env.triangleCount()).toBeGreaterThan(0);
+      s.see(1);
+      const deeper = floorOf(0.2).map(
+        ([x, , z]) => [x, -1.5, z] as [number, number, number]
+      );
+      s.env.grid.addSample(makeWorldPointSample(CAMERA, deeper));
+      expect(s.env.grid.getOccupiedCells(minConfidence).length).toBeGreaterThan(
+        0
+      );
+      s.env.dispose();
+    }
+  );
+
+  // The caller never receives a handle then, so nobody else could free them.
+  it('releases the mesh and the worker when the feed fails to start', () => {
+    const parent = new Group();
+    const worker = { driver: { request: vi.fn() }, dispose: vi.fn() };
+    expect(() =>
+      createEnvironmentMesh({
+        parent,
+        mesh: LOOK,
+        createWorker: () => worker,
+        feed: () => {
+          throw new Error('no store');
+        },
+      })
+    ).toThrow('no store');
+    expect(parent.children).toHaveLength(0);
+    expect(worker.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the feed before it releases the mesh, once', () => {
+    const s = setup();
+    s.stop.mockImplementation(() => {
+      expect(s.parent.children).toHaveLength(1);
+    });
+    s.env.dispose();
+    s.env.dispose();
+    expect(s.stop).toHaveBeenCalledTimes(1);
+    expect(s.parent.children).toHaveLength(0);
+    // A late mode switch must not put a mesh back that nobody would free.
+    s.env.rebuild('greedy');
+    expect(s.parent.children).toHaveLength(0);
+  });
+
+  it('releases the mesh even when stopping the feed throws', () => {
+    const s = setup();
+    s.stop.mockImplementation(() => {
+      throw new Error('already gone');
+    });
+    expect(() => s.env.dispose()).toThrow('already gone');
+    expect(s.parent.children).toHaveLength(0);
+  });
+
+  it('rebuild replaces the mesh in the given mode and fills it at once', () => {
+    const s = setup();
+    s.see();
+    const before = s.env.occlusionMesh();
+    const smooth = before.getTriangles();
+    s.env.rebuild('greedy');
+    expect(s.env.occlusionMesh()).not.toBe(before);
+    expect(s.parent.children).toEqual([s.env.mesh()]);
+    const greedy = s.env.occlusionMesh().getTriangles();
+    expect(greedy).not.toBeNull();
+    expect(greedy).not.toEqual(smooth);
+    // Without a mode it keeps the current one, not the first one.
+    s.env.rebuild();
+    expect(s.env.occlusionMesh().getTriangles()).toEqual(greedy);
+    s.env.dispose();
+  });
+
+  it('rebuild ends the old worker and starts another', () => {
+    const workers: { dispose: ReturnType<typeof vi.fn> }[] = [];
+    const s = setup({
+      createWorker: () => {
+        const worker = { driver: { request: vi.fn() }, dispose: vi.fn() };
+        workers.push(worker);
+        return worker;
+      },
+    });
+    s.env.rebuild();
+    expect(workers).toHaveLength(2);
+    expect(workers[0]!.dispose).toHaveBeenCalledTimes(1);
+    expect(workers[1]!.dispose).not.toHaveBeenCalled();
+    s.env.dispose();
+    expect(workers[1]!.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  // Outside a refresh there is no pose, and an unwindowed mesh would bring
+  // back the whole walk for one frame.
+  it('remesh and rebuild keep the window of the last refresh', () => {
+    const s = setup({ mesh: { ...LOOK, radiusM: 3 } });
+    s.see(2, [20, 1.6, 0]);
+    expect(s.env.grid.size).toBeGreaterThan(0);
+    expect(s.env.triangleCount()).toBe(0);
+    s.env.remesh();
+    expect(s.env.triangleCount()).toBe(0);
+    s.env.rebuild();
+    expect(s.env.triangleCount()).toBe(0);
+    s.env.dispose();
+  });
+
+  it('keeps the picked skin through a rebuild', () => {
+    const s = setup();
+    s.env.setDebugStyle('wireframe');
+    expect(s.parent.children).toHaveLength(2);
+    s.env.rebuild();
+    expect(s.parent.children).toHaveLength(2);
+    s.env.setDebugStyle('off');
+    s.env.rebuild();
+    expect(s.parent.children).toEqual([s.env.mesh()]);
+    s.env.dispose();
+  });
+
+  // A pick target that occludes nothing must not start to when its skin or
+  // its mode changes: a new skin is added visible by the mesh itself.
+  it('stays hidden with occlude: false, whatever the skin and mode', () => {
+    const s = setup({ mesh: { ...LOOK, occlude: false } });
+    const visible = () => s.parent.children.map((child) => child.visible);
+    expect(visible()).toEqual([false]);
+    s.env.setDebugStyle('matcap');
+    expect(visible()).toEqual([false, false]);
+    s.env.rebuild('greedy');
+    expect(visible()).toEqual([false, false]);
+    s.env.dispose();
+  });
+
+  // After a tracking restart the old cells sit in a frame that is gone.
+  it.each(['env', 'sink'] as const)('%s.clear empties the mesh', (which) => {
+    const s = setup();
+    s.see();
+    if (which === 'env') s.env.clear();
+    else s.sink.clear();
+    expect(s.env.triangleCount()).toBe(0);
+    // Only the environment's own clear owns the grid too; a feed clears the
+    // grid it was given itself.
+    expect(s.env.grid.size === 0).toBe(which === 'env');
+    s.env.dispose();
+  });
+
+  // The recorder's occlusion switch: the grid still feeds its point export.
+  it('without a mesh feeds the grid and builds nothing else', () => {
+    const parent = new Group();
+    const createWorker = vi.fn();
+    const stop = vi.fn();
+    const env = createEnvironmentMesh({
+      parent,
+      mesh: null as EnvironmentMeshLook | null,
+      createWorker,
+      feed: (grid, sink) => {
+        grid.addSample(makeWorldPointSample(CAMERA, FLOOR));
+        sink.refresh(grid);
+        return stop;
+      },
+    });
+    expect(env.grid.size).toBeGreaterThan(0);
+    expect(parent.children).toHaveLength(0);
+    expect(createWorker).not.toHaveBeenCalled();
+    env.clear();
+    expect(env.grid.size).toBe(0);
+    env.dispose();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
