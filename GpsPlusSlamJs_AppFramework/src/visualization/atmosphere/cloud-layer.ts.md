@@ -35,7 +35,8 @@ by the sun's transmitted colour. This module holds the pure parts; the GLSL
   `cover` of the field lies (a quantile); `+∞` at cover 0. `RangeError`
   outside [0, 1].
 - `cloudThreshold(cover, size?, seed?)` — the same for the shipped texture
-  (sorted field cached).
+  (sorted field cached and read in place: no copy or sort per call, so the
+  33-entry cover table a globe builds at its start costs no frame).
 - `createCloudTexture(size?, seed?)` → repeating, mipmapped `DataTexture`.
 - `cloudDensity(noise, threshold)` — soft step: exactly 0.5 at the
   threshold, 0 for a non-finite threshold (a clear sky).
@@ -72,7 +73,8 @@ atmosphere.advanceClouds(dtSeconds); // per frame, optional
 
 `cloud-layer.test.ts` — periodicity, range, determinism, contrast, density
 around the threshold and monotone in it, horizon fade, cover = clouded share
-(±0.05 at 0.2 / 0.5 / 0.8), the integer octave, the lit-radiance ratio
+(±0.05 at 0.2 / 0.5 / 0.8), the cached sort read in place with the same
+threshold, the integer octave, the lit-radiance ratio
 against the atmosphere model; `cloudNoiseSample` at texel centres, periodic
 in whole tiles, and flat on a uniform texture. Pixels: the look-dev smoke asserts cover
 changes the upper sky.

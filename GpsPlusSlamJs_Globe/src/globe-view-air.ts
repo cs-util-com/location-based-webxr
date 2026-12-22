@@ -95,7 +95,7 @@ interface AirView {
 interface AirDrawers {
   readonly spacePass: Pick<
     GlobeAtmosphere,
-    "setLook" | "render" | "dispose" | "transmittance"
+    "setLook" | "render" | "dispose" | "transmittance" | "redrawTables"
   >;
   readonly groundSky: Pick<
     GlobeGroundSky,
@@ -171,6 +171,13 @@ export interface GlobeViewAir {
   /** The ground sky's tables and sun, live, for another scene's haze; null
    *  where the device draws no ground sky. */
   skyUniforms(): GlobeAirSky | null;
+  /**
+   * Asks the globe's own two skies (the space pass and the ground sky)
+   * to draw their one-shot tables again, as after a context restore: for
+   * a caller whose compile-only frames took their draw. No other sky on
+   * the canvas hears it.
+   */
+  redrawTables(): void;
   /** Frees the drawers (and the clouds); every part then does nothing.
    *  Idempotent. */
   dispose(): void;
@@ -331,6 +338,10 @@ export function mountGlobeViewAir(
       clouds: clouds?.state() ?? null,
     }),
     skyUniforms: () => groundSky.atmosphere?.sharedUniforms ?? null,
+    redrawTables() {
+      spacePass.redrawTables();
+      groundSky.atmosphere?.redrawTables();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -99,6 +99,11 @@ export interface WorldGlobe {
   frame(distanceM: number, shown: boolean): void;
   /** Whether the terrain around the place is there to be shown. */
   ready(): boolean;
+  /**
+   * Draws the atmosphere's tables again at the next frames: frames that
+   * only compiled (`world-compile-ahead.ts`) left them empty.
+   */
+  redrawTables(): void;
   /** How far the controls may zoom out (camera to place, metres). */
   farthestM(): number;
   readonly credits: readonly WorldCredit[];
@@ -648,8 +653,15 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         const { lat, lng } = anchor();
         return (
           terrain.plugin.sampleCartographicElevation(lat * DEG, lng * DEG) !==
-            null && relief.reliefSettled()
+            null &&
+          relief.reliefSettled() &&
+          // The ground sky's tables, drawn again after the compile-only
+          // frames, over a few frames (its rebuild is staged).
+          mountedAir.state().groundSky["rebuildPending"] !== true
         );
+      },
+      redrawTables() {
+        mountedAir.redrawTables();
       },
       farthestM() {
         const { clientWidth, clientHeight } = container;

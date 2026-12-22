@@ -9,7 +9,7 @@
  * throws.
  */
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   CLOUD_LAYER,
@@ -21,6 +21,7 @@ import {
   cloudNoiseAt,
   cloudNoiseSample,
   cloudTextureSample,
+  cloudThreshold,
   cloudThresholdForCover,
   combinedCloudNoise,
 } from './cloud-layer.js';
@@ -162,6 +163,34 @@ describe('cover means share of sky', () => {
     expect(
       field.filter((n) => cloudDensity(n, full) > 0.5).length / field.length
     ).toBeGreaterThan(0.95);
+  });
+
+  // Why this test matters: the globe asks for the 33 thresholds of its cover
+  // table in the frame it is built. Each one copied and re-sorted the cached,
+  // already sorted 64k-value field, which held that frame about 100 ms on a
+  // laptop: a stall the zoom-out to the globe shows. The cached sort is read
+  // in place, with the same value as the copy.
+  it('reads the cached sort in place, with the same threshold', () => {
+    const field = combinedCloudNoise(
+      cloudNoise(CLOUD_TEXTURE_SIZE, 1),
+      CLOUD_TEXTURE_SIZE
+    );
+    cloudThreshold(0.5);
+    const from = vi.spyOn(Float32Array, 'from');
+    const sort = vi.spyOn(Float32Array.prototype, 'sort');
+    try {
+      const got = [0, 0.3, 0.6, 1].map((c) => cloudThreshold(c));
+      expect(from).not.toHaveBeenCalled();
+      expect(sort).not.toHaveBeenCalled();
+      from.mockRestore();
+      sort.mockRestore();
+      expect(got).toEqual(
+        [0, 0.3, 0.6, 1].map((c) => cloudThresholdForCover(field, c))
+      );
+    } finally {
+      from.mockRestore();
+      sort.mockRestore();
+    }
   });
 
   it('rejects a cover outside [0, 1]', () => {
