@@ -922,3 +922,60 @@ describe("a placement that waits for the draft question", () => {
     expect(doc.entries()[0]?.placement?.visit).toBe(1);
   });
 });
+
+describe("a move in AR that waits for the draft question", () => {
+  // Why: a move in AR replaces the object's AR placement beside the
+  // document, and the settle re-poses the object from that placement. A
+  // waiting move dropped (Restore, "Not now") never lands, so the
+  // document keeps the old pose; a side table still holding the new
+  // placement would make the next settle move the object to a spot the
+  // document never took.
+  const MOVED = {
+    visit: 2,
+    local: {
+      position: [5, 0, 5] as [number, number, number],
+      rotation: [0, 0, 0, 1] as [number, number, number, number],
+    },
+  };
+
+  function heldMove(placedWith: typeof PLACEMENT | undefined) {
+    const store = createTourViewerStore();
+    const doc = createCreatorDocument(store);
+    doc.open(tourOf([]));
+    doc.place(
+      pin("a"),
+      placedWith === undefined ? {} : { placement: placedWith },
+      "a pin",
+    );
+    const a = doc.objects()[0]!.object;
+    store.draftGate.hold(() => undefined);
+    const change = doc.move(a, "the move", MOVED);
+    expect(change?.held).toBe(true);
+    return { store, doc };
+  }
+
+  async function settled(): Promise<void> {
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+  }
+
+  it("puts the replaced placement back when it is dropped", async () => {
+    const { store, doc } = heldMove(PLACEMENT);
+    store.draftGate.drop();
+    await settled();
+    expect(doc.entries()[0]?.placement).toEqual(PLACEMENT);
+  });
+
+  it("leaves an object placed without one with none when it is dropped", async () => {
+    const { store, doc } = heldMove(undefined);
+    store.draftGate.drop();
+    await settled();
+    expect(doc.entries()[0]?.placement).toBeUndefined();
+  });
+
+  it("keeps the new placement when it lands", async () => {
+    const { store, doc } = heldMove(PLACEMENT);
+    store.draftGate.release();
+    await settled();
+    expect(doc.entries()[0]?.placement).toEqual(MOVED);
+  });
+});

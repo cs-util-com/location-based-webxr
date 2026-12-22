@@ -10,21 +10,16 @@ frame.
 
 ## Public API
 
-- `headingOfGeo(geo)`: degrees clockwise from north in [0, 360): a
-  heading-only pose's heading; a rotation's bearing of its x axis (the
-  format's heading, `deriveVerticalHeading`'s convention); 0 when that axis
-  is vertical.
-- `turnedGeo(geo, deg)`: turned `deg` clockwise seen from above. A
-  heading-only pose stays heading-only; a rotation is premultiplied by the
-  turn about up and keeps the heading the format derives beside it (none
-  for a tilted pose). RangeError for a turn that is not finite.
+- `headingOfGeo(geo)`, `turnedGeo(geo, deg)`, `liftedGeo(geo, m)`:
+  re-exported from `../placement/geo-pose-rules.ts`, which holds them
+  without three so the phone's AR edits share them (its sidecar has
+  their contract).
 - `placedGeo(geo, place, groundBeforeM, groundAfterM)`: at `place`,
   keeping its height above the ground (`altKeepingHeight`). RangeError for
   anything not finite.
 - `nudgedGeo(geo, eastM, northM, groundAt)`: moved by `offsetGeo` (the
   stack's own geodesy), keeping its height above the ground; where either
   ground is unknown (`groundAt` null: not loaded yet) the altitude is kept.
-- `liftedGeo(geo, m)`: `m` up (down when negative).
 - Types `Place`, `GroundAt`.
 
 ## Invariants & assumptions

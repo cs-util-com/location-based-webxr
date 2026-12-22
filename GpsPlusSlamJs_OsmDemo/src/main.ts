@@ -671,6 +671,8 @@ async function main(): Promise<void> {
       coarsePointer ? "coarse" : "fine",
     ),
     stencil: worldMode !== undefined,
+    // The world view's haze takes the mean air along the line of sight.
+    hazeAlongView: worldMode !== undefined,
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);

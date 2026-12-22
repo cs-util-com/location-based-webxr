@@ -17,10 +17,8 @@
  *
  * @see gizmo-maths.ts.md
  */
-import {
-  bearingDeltaDeg,
-  normalizeBearingDeg,
-} from "gps-plus-slam-app-framework/utils/bearing-degrees";
+import { bearingDeltaDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
+import { norm360 } from "../placement/geo-pose-rules.js";
 import type { LinearRing } from "../placement/placement-rows.js";
 
 /**
@@ -275,10 +273,8 @@ export interface GizmoLayout {
 
 const RAD = Math.PI / 180;
 
-/** `deg` in [0, 360); an in-range value comes back exactly. */
-export function norm360(deg: number): number {
-  return normalizeBearingDeg(deg);
-}
+/** `deg` in [0, 360): the pose rules' own (`geo-pose-rules.ts`). */
+export { norm360 };
 
 /**
  * The signed turn from bearing `a` to bearing `b`, in (-180, 180]: the

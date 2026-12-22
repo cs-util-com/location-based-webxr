@@ -556,4 +556,24 @@ describe("mountGlobeViewAir", () => {
       GLOBE_SURFACE_TUNING.nightGain,
     );
   });
+
+  // Why this test matters: the haze's option is fixed when its drawer is
+  // made, so the air hands the app's choice to the drawers; left out, the
+  // globe's haze stays as every other page has it.
+  it("hands the haze's along-the-view option to the drawers", () => {
+    const asked: unknown[] = [];
+    for (const hazeAlongView of [true, undefined]) {
+      const fakes = fakeDrawers();
+      const air = mountGlobeViewAir(fakeView(5000), {
+        coarsePointer: false,
+        ...(hazeAlongView === undefined ? {} : { hazeAlongView }),
+        drawers: (_view, options) => {
+          asked.push(options.hazeAlongView);
+          return fakes.drawers;
+        },
+      });
+      air.dispose();
+    }
+    expect(asked).toEqual([true, false]);
+  });
 });

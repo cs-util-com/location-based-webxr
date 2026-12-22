@@ -9,6 +9,7 @@ The state of `two-phones-check.html`: the results so far, the step on screen, ho
 - `createTwoPhonesStore(storage)` - the Redux store, filled with what the browser kept.
 - Actions: `stepShown`, `statusChanged`, `setupChanged`, `prepared`, `pairingChanged`, `roundBegun`, `roundReplaced`, `failureAdded`.
 - `liveRound(state)` - the round whose link this page holds.
+- `PageStatus` - the words on screen (`text`), their `state`, and `countDone` while they report a count that ran to its end. What the page does next rests on `state` and `countDone`, never on `text`.
 
 ## Invariants & assumptions
 

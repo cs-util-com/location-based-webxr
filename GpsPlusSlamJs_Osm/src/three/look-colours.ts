@@ -19,6 +19,7 @@ import {
   type LookColourDecode,
 } from "../mesh/chunk-meshes.js";
 import { MAX_CITY_LOOKS } from "../mesh/colour-scheme.js";
+import { insertAfterAnchor } from "./shader-anchor.js";
 
 /**
  * The shared mix of a city's look materials. `trimWeights` is the weight of
@@ -186,24 +187,30 @@ export function applyLookColours(
     previous.call(material, shader, renderer);
     shader.uniforms["trimWeights"] = mix.trimWeights;
     shader.uniforms["lookDecode"] = { value: lookDecodeTexture() };
-    shader.vertexShader = shader.vertexShader
-      .replace(
+    const inVertex = "look colours: the vertex shader";
+    const inFragment = "look colours: the fragment shader";
+    shader.vertexShader = insertAfterAnchor(
+      insertAfterAnchor(
+        shader.vertexShader,
         "#include <common>",
-        `#include <common>\n${vertexHead(looks, row)}`,
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>\n${vertexMix(looks)}`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
+        `\n${vertexHead(looks, row)}`,
+        inVertex,
+      ),
+      "#include <begin_vertex>",
+      `\n${vertexMix(looks)}`,
+      inVertex,
+    );
+    shader.fragmentShader = insertAfterAnchor(
+      insertAfterAnchor(
+        shader.fragmentShader,
         "#include <common>",
-        "#include <common>\nvarying vec3 vLookColour;",
-      )
-      .replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb *= vLookColour;",
-      );
+        "\nvarying vec3 vLookColour;",
+        inFragment,
+      ),
+      "#include <color_fragment>",
+      "\ndiffuseColor.rgb *= vLookColour;",
+      inFragment,
+    );
   };
   // three's default key is the CURRENT hook's source, which after this
   // patch is the patch itself; the earlier hook's source keeps its place.

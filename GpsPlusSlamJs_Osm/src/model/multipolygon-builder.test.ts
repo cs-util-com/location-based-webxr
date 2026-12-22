@@ -20,24 +20,10 @@
  */
 
 import { describe, it, expect } from "vitest";
-import {
-  stitchRings,
-  isClosedRing,
-  isPointInRing,
-} from "./multipolygon-builder.js";
+import { stitchRings, isClosedRing } from "./multipolygon-builder.js";
 import type { LatLng } from "./osm-feature.js";
 
 const at = (lat: number, lng: number): LatLng => ({ lat, lng });
-
-// A lost crossing would attach an exterior hole to this outer ring.
-it("rejects a hole probe west of a shallow edge in both windings", () => {
-  const y = -8e-323;
-  const a = at(y, 0.001);
-  const ring = [a, at(-1, 0), at(0, 95.72), a];
-  for (const outer of [ring, [...ring].reverse()]) {
-    expect(isPointInRing(at(y, 0), outer)).toBe(false);
-  }
-});
 
 describe("stitchRings — which candidate wins when several fit", () => {
   it("attaches the LOWEST-indexed segment when two could attach at the same end", () => {

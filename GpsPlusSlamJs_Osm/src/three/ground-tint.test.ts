@@ -34,13 +34,17 @@ function tint(over: Partial<GroundTint> = {}): GroundTint {
   };
 }
 
-/** The shader chunks the patch hooks, as three's standard material has them. */
+/**
+ * The standard shader of the installed three.js, as the renderer hands it to
+ * the hook. A made-up shader would keep the anchors that three.js renames.
+ */
 function shader(): THREE.WebGLProgramParametersWithUniforms {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
   return {
     uniforms: {},
-    vertexShader: "#include <common>\n#include <begin_vertex>",
-    fragmentShader: "#include <common>\n#include <map_fragment>",
-  } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    vertexShader,
+    fragmentShader,
+  } as THREE.WebGLProgramParametersWithUniforms;
 }
 
 describe("groundTintTexture", () => {
@@ -126,6 +130,24 @@ describe("applyGroundTint", () => {
     expect(s.uniforms["groundFade"]?.value).toBe(GROUND_TINT_FADE_M);
     expect(s.uniforms["groundSize"]?.value).toEqual(new THREE.Vector2(4, 4));
     expect(material.customProgramCacheKey()).toContain("ground-tint");
+  });
+
+  // WHY: a three.js update that renames a chunk would leave the ground without
+  // its paint, or with half a patch, and nothing would say so.
+  it.each([
+    ["vertexShader", "#include <common>"],
+    ["vertexShader", "#include <begin_vertex>"],
+    ["fragmentShader", "#include <common>"],
+    ["fragmentShader", "#include <map_fragment>"],
+  ] as const)("fails loudly when the %s has no %s", (stage, anchor) => {
+    const material = new THREE.MeshStandardMaterial();
+    applyGroundTint(material, tint());
+    const s = shader();
+    expect(s[stage]).toContain(anchor);
+    s[stage] = s[stage].replaceAll(anchor, "");
+    expect(() =>
+      material.onBeforeCompile(s, {} as THREE.WebGLRenderer),
+    ).toThrow(`has no "${anchor}" to patch after`);
   });
 
   // WHY: the layer switch toggles a uniform (no recompile). Off, the patch

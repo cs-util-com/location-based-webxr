@@ -21,6 +21,7 @@
  * @see cell-materials.ts.md
  */
 
+import { insertAfterAnchor } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import * as THREE from "three";
 
 import type { CellPreset } from "./cell-presets.js";
@@ -43,29 +44,32 @@ const CELL_EMISSIVE_INTENSITY = 0.5;
  * shader-compilation failure and then silently does not draw the material. This
  * patch is one additive line against `totalEmissiveRadiance`, a `vec3` that
  * exists in every lit fragment shader, and `installGroundSlope` in
- * `ground-slope-shader.ts` establishes the same pattern. The e2e that counts
- * cell pixels is what catches it if that stops being true.
+ * `ground-slope-shader.ts` establishes the same pattern. A chunk that three
+ * renames throws here; the e2e that counts cell pixels catches the rest.
  */
 function installCellEmissive(
   material: THREE.MeshStandardMaterial,
 ): THREE.MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     shader.uniforms["uCellEmissive"] = { value: CELL_EMISSIVE_INTENSITY };
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
+    const where = "cell emissive: the fragment shader";
+    shader.fragmentShader = insertAfterAnchor(
+      insertAfterAnchor(
+        shader.fragmentShader,
         "#include <common>",
-        `#include <common>
+        `
         uniform float uCellEmissive;`,
-      )
+        where,
+      ),
       // AFTER the emissive chunk, so this adds to whatever it produced rather
       // than being overwritten by it.
-      .replace(
-        "#include <emissivemap_fragment>",
-        `#include <emissivemap_fragment>
+      "#include <emissivemap_fragment>",
+      `
         #ifdef USE_COLOR_ALPHA
           totalEmissiveRadiance += vColor.rgb * uCellEmissive;
         #endif`,
-      );
+      where,
+    );
   };
   // Changing `onBeforeCompile` after a program exists needs this; harmless here
   // because the material is new, and correct if this is ever reused.
