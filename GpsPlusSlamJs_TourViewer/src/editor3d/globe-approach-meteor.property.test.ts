@@ -4,14 +4,21 @@
  * window of any shape), so the derived start is checked over aspects and
  * fields of view, not at a few chosen ones: never inside the fit, never
  * nearer than the globe lab's zoom-out distance, no nearer on a narrower
- * view, and a link's startKm always taken as it is.
+ * view, and a link's startKm always taken as it is. And the flight's time
+ * limit must hold at whatever frame rate a page has.
  */
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { GLOBE_INTRO, globeViewFitM } from "gps-plus-slam-globe/view";
 import { WGS84_ELLIPSOID } from "gps-plus-slam-globe/test-utils/view-pose";
 
-import { meteorStartAltitudeM } from "./globe-approach-meteor.js";
+import { APPROACH_MS, meteorStartAltitudeM } from "./globe-approach-meteor.js";
+import {
+  approachOf,
+  DEFAULTS,
+  DT,
+  flyFrames,
+} from "./test-support/approach-flight.js";
 
 const RADIUS_M = WGS84_ELLIPSOID.radius.x;
 const aspect = fc.double({ min: 0.25, max: 4, noNaN: true });
@@ -75,5 +82,33 @@ describe("meteorStartAltitudeM", () => {
       expect(Number.isFinite(m)).toBe(true);
       expect(m).toBe(derived(16 / 9));
     }
+  });
+});
+
+describe("the approach's time limit", () => {
+  it("holds at any frame intervals up to a second", () => {
+    // Why: a page's frame rate changes from frame to frame. The limit is set
+    // on the page's clock, so no run of intervals may stretch the flight by
+    // more than its last frame.
+    fc.assert(
+      fc.property(
+        fc.array(fc.double({ min: 1, max: 1_000, noNaN: true }), {
+          minLength: 1,
+          maxLength: 40,
+        }),
+        fc.constantFrom(null, 500, 65_000),
+        (intervals, startKm) => {
+          let last = 0;
+          const { second, landedAt } = flyFrames(
+            approachOf({ ...DEFAULTS, startKm }),
+            (i) => (last = intervals[i % intervals.length] ?? DT),
+          );
+          expect(landedAt).toBeLessThanOrEqual(
+            second + APPROACH_MS + last + 1e-6,
+          );
+        },
+      ),
+      { numRuns: 60 },
+    );
   });
 });

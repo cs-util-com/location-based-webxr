@@ -222,8 +222,9 @@ describe("createApproachRun", () => {
   });
 
   it("starts the flight on its first drive, once", () => {
-    // Why: the flight's clock starts at the first drawn frame, not when
-    // the view was made (the first frame can come much later).
+    // Why: the flight starts at the first drawn frame, not when the view
+    // was made (the first frame can come much later); the driver starts
+    // its clock at the second.
     const { flight, r } = run();
     r.drive(16);
     r.drive(32);

@@ -180,4 +180,24 @@ describe("createGlobeHaze", () => {
     haze.dispose();
     expect(scene.fog).toBe(pageFog);
   });
+
+  // Why this test matters: an app's world view asks for the mean air along
+  // the line of sight, and every other page keeps the haze it had; the
+  // option is compiled in, so it shows in the patched materials' program key.
+  it("compiles the mean density along the view in only when asked", () => {
+    const keyOf = (alongView?: boolean) => {
+      const tiles = fakeTiles();
+      const material = new THREE.MeshStandardMaterial();
+      const haze = createGlobeHaze(new THREE.Scene(), {
+        visibilityKm: 60,
+        ...(alongView === undefined ? {} : { alongView }),
+      });
+      haze.patch(tiles);
+      tiles.load(model(material));
+      return material.customProgramCacheKey();
+    };
+    expect(keyOf(true)).toMatch(/\|atmosphere-haze-along-view$/);
+    expect(keyOf()).toMatch(/\|atmosphere-haze$/);
+    expect(keyOf(false)).toMatch(/\|atmosphere-haze$/);
+  });
 });

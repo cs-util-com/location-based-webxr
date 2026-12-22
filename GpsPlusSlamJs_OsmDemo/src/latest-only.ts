@@ -55,11 +55,16 @@ export interface LatestOnlyOptions {
  *
  * Never rejects: a runner that throws leaves the wrapper ready for the next
  * call, because turning a transient Overpass 429 into a permanently dead demo
- * would be a worse failure than the race it replaced. Reporting the error stays
- * the runner's job — it has the context to say what failed.
+ * would be a worse failure than the race it replaced.
+ *
+ * `onFailed` is told of every error of a run that was NOT superseded, with the
+ * input it ran for. It is required, so no caller can lose an error unknowingly.
+ * A runner that reports its own errors is asked too: something can still escape
+ * it. What `onFailed` throws is swallowed.
  */
 export function latestOnly<T>(
   run: (input: T, signal: AbortSignal) => Promise<void>,
+  onFailed: (error: unknown, input: T) => void,
   options: LatestOnlyOptions = {},
 ): LatestOnly<T> {
   let active: Promise<void> | undefined;
@@ -71,13 +76,14 @@ export function latestOnly<T>(
   async function drain(input: T): Promise<void> {
     let next = input;
     for (;;) {
-      current = new AbortController();
+      const { signal } = (current = new AbortController());
       try {
-        await run(next, current.signal);
-      } catch {
-        // Swallowed deliberately — see the docstring. The runner reports.
-        // An abort lands here too, which is correct: a superseded run has
-        // nothing to report, and its replacement is already queued.
+        await run(next, signal);
+      } catch (error) {
+        // The SIGNAL decides, not the error's type: an abort can surface as any
+        // error on its way out. A superseded run has nothing to report, and its
+        // replacement is already queued.
+        if (!signal.aborted) report(error, next);
       }
       current = undefined;
       if (queued === undefined) return;
@@ -119,6 +125,15 @@ export function latestOnly<T>(
     announce(true);
     return active;
   };
+
+  /** Hands a failure on, and never lets the report break the wrapper. */
+  function report(error: unknown, input: T): void {
+    try {
+      onFailed(error, input);
+    } catch {
+      // Nothing left to tell: the report itself failed.
+    }
+  }
 
   /** Reports a transition, and never lets a subscriber break the wrapper. */
   function announce(busy: boolean): void {

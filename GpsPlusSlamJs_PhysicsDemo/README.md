@@ -1,39 +1,36 @@
 # gps-plus-slam-physics-demo
 
-Physics balls bounce off the **reconstructed occupancy mesh** of a real space.
-Two modes, one placement/spawn story:
+Physics balls bounce off the **reconstructed occupancy mesh** of a real space:
+developer content reacts to the real world. It is the next rung after
+[`GpsPlusSlamJs_AnchorStarter`](../GpsPlusSlamJs_AnchorStarter/), and a harness
+for test-driven work: record once, iterate on the desktop.
+
+> **Live:** <https://gps.csutil.com/physics/>
+
+## Two modes
+
+The mode screen is **either-or**: a WebXR-capable device shows only **Start
+AR**, the desktop shows only the recording loader.
 
 - **AR (on device):** a live WebXR session reconstructs the room from the depth
-  stream and balls bounce off it; tap to shoot a ball from the camera along your
-  aim. Android + Chrome; verify with `pnpm dev` on a phone.
-- **Desktop replay (the developer harness):** load a recorded walk (`.zip`) and
-  replay it — the same occupancy mesh reconstructs from the replayed depth stream
-  while you shoot balls against it. No phone, no WebXR, deterministic world.
+  stream; tap to shoot a ball from the camera along your aim. Needs Android +
+  Chrome.
+- **Desktop replay (the developer harness):** load a recorded walk (`.zip`, for
+  example from
+  [`GpsPlusSlamJs_ExampleRecordings`](../GpsPlusSlamJs_ExampleRecordings/)) and
+  replay it. The same occupancy mesh reconstructs from the replayed depth stream
+  while you click to shoot balls against it. No phone, no WebXR, deterministic
+  world.
 
-The mode screen is **either-or**: a WebXR-capable device shows only **Start AR**;
-the desktop shows only the recording loader. An always-on **FPS / memory panel**
-(Stats.js, top-right) is shown in both modes so a developer can watch the framerate
-and JS heap while the physics runs.
+Both modes show an always-on **FPS / memory panel** (Stats.js, top-right), so a
+developer can watch the framerate and JS heap while the physics runs.
 
-This is the next rung after `GpsPlusSlamJs_AnchorStarter`: it demonstrates
-"developer content reacts to the real reconstructed world" and doubles as a
-TDD-friendly harness (record once, iterate on the desktop).
+## How it works
 
-## Status
-
-Both modes implemented: desktop replay (load a recording → live occupancy mesh →
-click to shoot balls that bounce & settle) and live AR (initAR → live occupancy →
-tap to shoot from the camera). Physics is Rapier; the collider is a **trimesh**
-rebuilt from the occluder's own geometry, so occlusion and physics share one mesh.
-An always-on Stats.js FPS/memory panel is auto-shown. The physics logic is
-deterministically tested headlessly with real Rapier; the WebXR AR glue is
-device-verified (`pnpm dev` on a phone). Built on the framework's
-`startReplaySession` + `pointer-picking` + the live-AR seams (`initAR`,
-`subscribeReplayOccupancy`).
-
-See the design + implementation docs in the private repo:
-the replay as dev harness and physics demo design
-and its `…-0751-…-summary-and-followups.md` companion.
+- Physics is Rapier. The collider is a **trimesh** rebuilt from the occluder's
+  own geometry, so occlusion and physics share one mesh.
+- It is built on the framework's `startReplaySession`, `pointer-picking` and the
+  live-AR seams (`initAR`, `subscribeReplayOccupancy`).
 
 ## Develop
 
@@ -45,5 +42,8 @@ pnpm run test:unit
 pnpm run test:e2e
 ```
 
-The framework is a workspace dependency consumed from its built `dist/`; the
-scripts run `build:framework` first, so rebuild after changing framework source.
+- The framework is a workspace dependency consumed from its built `dist/`; the
+  scripts run `build:framework` first, so rerun them after changing framework
+  source.
+- The physics logic is tested headlessly and deterministically with real Rapier.
+  The WebXR AR glue has no automated test: verify it with `pnpm dev` on a phone.

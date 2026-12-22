@@ -196,6 +196,32 @@ describe("subscribeToOsmView", () => {
     expect(seen.mock.lastCall?.[0]).toBeUndefined();
   });
 
+  it("tells a data failure apart from a notice", () => {
+    // Why this test matters: `main.ts` ends every waiting build switch when
+    // the data failed, because no new city will come. A notice of another flow
+    // (a refused location, a failed quest search) shares the error phase but
+    // leaves the rebuild running, so the switch must go on waiting for it.
+    const { store, actions, onDataFailed } = createDemoStore({
+      start: COLOGNE,
+      category: "walkable",
+    });
+    const failed = vi.fn();
+    const off = onDataFailed(failed);
+
+    store.dispatch(actions.nonFatalError("location denied"));
+    store.dispatch(actions.fetchStarted("fetching"));
+    expect(failed).not.toHaveBeenCalled();
+
+    // The same message twice is two failures.
+    store.dispatch(actions.fetchFailed("the worker failed"));
+    store.dispatch(actions.fetchFailed("the worker failed"));
+    expect(failed).toHaveBeenCalledTimes(2);
+
+    off();
+    store.dispatch(actions.fetchFailed("the worker failed"));
+    expect(failed).toHaveBeenCalledTimes(2);
+  });
+
   it("stops firing once unsubscribed", () => {
     const { store, actions, subscribe } = createDemoStore({
       start: COLOGNE,

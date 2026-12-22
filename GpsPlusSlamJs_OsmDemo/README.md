@@ -245,7 +245,9 @@ Read-only link keys, read once at boot and never written back:
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every
-  distance. Without the key nothing of it is loaded. If the globe does not
+  distance. The globe loads on the first zoom-out and builds its shaders
+  before it is shown, so the switch does not stall on them; the old view's
+  last picture fades out over the new one in a quarter second, both ways. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
   `failed` as the last stage of its `world` section, or no such section.
   City and globe share one ground colour: the city's green near the ground,
@@ -253,7 +255,9 @@ Read-only link keys, read once at boot and never written back:
   then the painted water, from 10 to 30 km; the streets stay. Both are drawn
   1.5 times as bright while the camera is 15 to 30 km from the point it looks
   at, rising from 8 km and back to normal at 60 km. That is the whole frame of
-  city and globe. With `world` a link's `cdist` goes to 100 km
+  city and globe. The haze takes the mean air density between the camera and
+  the land it looks at, so the land stays hazy blue until about 30 to 45 km
+  out and only then turns green. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
