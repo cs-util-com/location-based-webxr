@@ -19,8 +19,7 @@ imports alike).
   (`menu-button`), the key target rules (`key-target`), the page-inert
   hold (`page-inert`), the status
   lines (`status-lines`), the ground wait (`ground-wait`), the shell's
-  icons (`shell-icons`), the docks' fold rule and its default layout
-  (`dock-rule`), the tree's reorder, drag and click rules (`tree-reorder`,
+  icons (`shell-icons`), the tree's reorder, drag and click rules (`tree-reorder`,
   `tree-drag`, `tree-nest-drag`, `tree-click`) and the scene's menu (`scene-menu`). An
   editor's page loads it statically.
 - `gps-plus-slam-editor-kit/scene` (`src/scene/`, not created yet) - the 3D
