@@ -3088,6 +3088,69 @@ describe("docked folds and counts", () => {
   });
 });
 
+describe("panels that cannot be docked", () => {
+  /** The shell shown again with a docking that ends as `load` does. */
+  async function shownWith(load: NonNullable<EditorShellDeps["dock"]>) {
+    const made = setUp();
+    made.shell.hide();
+    const reload = vi.fn();
+    const dock = vi.fn(load);
+    Object.assign(made.deps, { dock, reload });
+    made.shell.show(made.view);
+    await vi.advanceTimersByTimeAsync(0);
+    return { ...made, dock, reload };
+  }
+  const notice = () => document.querySelector<HTMLElement>(".dock-failed");
+
+  // Why: there is no other layout to show the panels in, so a docking
+  // library that does not load must be said where the panels would be, with
+  // the one thing that helps. Asked again on every resize it would fail
+  // again at once (the browser keeps a failed import's answer).
+  it("are said once, in their place, with a button that reloads the page", async () => {
+    const { shell, dock, reload } = await shownWith(() =>
+      Promise.reject(new Error("offline")),
+    );
+    expect(notice()?.textContent).toContain(
+      "The panels could not be loaded. Please reload the page.",
+    );
+    window.dispatchEvent(new Event("resize"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dock).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll(".dock-failed")).toHaveLength(1);
+    notice()?.querySelector("button")?.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+    shell.hide();
+    expect(notice()).toBeNull();
+  });
+
+  // Why: a library that loads but cannot lay the panels out leaves the
+  // creator with as little as one that never came.
+  it("are said as well when the docking throws while it lays them out", async () => {
+    const { shell } = await shownWith(() =>
+      Promise.resolve({
+        mountDockHost: () => {
+          throw new Error("no layout");
+        },
+      }),
+    );
+    expect(notice()).not.toBeNull();
+    shell.hide();
+  });
+
+  // Why: until the library is there the creator sees no notice, only the
+  // panels' empty place.
+  it("say nothing while the docking still loads", async () => {
+    const { shell } = await shownWith(() => new Promise(() => undefined));
+    expect(notice()).toBeNull();
+    expect(
+      document
+        .getElementById("view3d")
+        ?.style.getPropertyValue("--s-place-left"),
+    ).toBe("210px");
+    shell.hide();
+  });
+});
+
 describe("framing an item the page just made", () => {
   // Why: choosing an item flies the view to it; one just added from a file
   // lands where the creator may not be looking, so the page frames it the

@@ -3037,9 +3037,27 @@ function unsavedWork(): boolean {
   );
 }
 
-/** Set once the page asked before leaving itself (a reload of the
- *  cannot-open page): the browser's prompt would ask a second time. */
+/** Set once the page asked before leaving itself (`reloadPage`): the
+ *  browser's prompt would ask a second time. */
 let leavingOnPurpose = false;
+
+/** The page loaded again, for code that did not load (the 3D view's, the
+ *  docked panels'): the browser keeps a failed import's answer for the
+ *  page's life, so only a reload fetches it again. After the same guard as
+ *  leaving, which then holds back the browser's own second prompt. */
+function reloadPage(): void {
+  if (
+    unsavedWork() &&
+    !confirmPausingFrames(
+      "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
+    )
+  ) {
+    return;
+  }
+  leavingOnPurpose = true;
+  window.location.reload();
+}
+
 window.addEventListener("beforeunload", (event) => {
   if (!leavingOnPurpose && unsavedWork()) event.preventDefault();
 });
@@ -5656,6 +5674,7 @@ const shell = createEditorShell({
   store,
   // The docking library comes with the 3D view, never with the page.
   dock: () => import("./editor-shell/dock-host.js"),
+  reload: reloadPage,
   onDocked: (docked) => {
     panelsDocked = docked;
     shelfPanel?.refresh();
@@ -5901,21 +5920,7 @@ wireView3dFailedPage({
     retry: () => {
       view3d.open();
     },
-    // The browser keeps a failed import's answer for the page's life:
-    // only a reload fetches the 3D view's code again. After the same guard
-    // as leaving, which then holds back the browser's own second prompt.
-    reload: () => {
-      if (
-        unsavedWork() &&
-        !confirmPausingFrames(
-          "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
-        )
-      ) {
-        return;
-      }
-      leavingOnPurpose = true;
-      window.location.reload();
-    },
+    reload: reloadPage,
     open: openAnotherTour,
     save: () => {
       void runSave(askSaveFile());

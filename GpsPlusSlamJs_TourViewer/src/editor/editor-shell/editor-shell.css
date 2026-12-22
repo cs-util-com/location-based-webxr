@@ -64,35 +64,27 @@ body:not([data-view="3d"]) #shell-bar > :not(#save-status, #view-loading) {
 
 /* The debug panel stands in the 3D view itself (`edit.html`), at its
  * foot on the left, across from the map controls.
- * Docked it is in the view's pane (`dock-host.ts`), so whatever the docks
- * around the view do (a bottom group open, a splitter moved, a phone's
- * group beside the view) it stays inside the view. Undocked (while the
- * docking loads, or where it failed) it stands right of an open tree and
- * clear of the docks on the right, over the bottom panel while it is
- * open. On a phone the docks are sheets over the canvas's foot: the panel
- * is not shown there, File's "Add debug data" and View's switch reach the
- * same layer. */
+ * It is in the view's pane (`dock-host.ts`), so whatever the docks around
+ * the view do (a bottom group open, a splitter moved, a phone's group
+ * beside the view) it stays inside the view. The map controls stand at the
+ * pane's other foot corner: the panel leaves their width free (122 px
+ * measured, with a 12 px gap), or on a narrow pane (a phone held sideways,
+ * just above the width that hides the panel) a long status line widens it
+ * over them (`editor3d-docking.spec.js` measures both). On a phone held
+ * upright the panel is not shown, File's "Add debug data" and View's
+ * switch reach the same layer. */
 #view3d .debug-panel {
   position: absolute;
   right: auto;
-  bottom: calc(14px + var(--s-panel-h, 0px));
-  left: calc(var(--s-view-left, 0px) + 12px);
+  bottom: calc(14px + var(--s-place-bottom, 0px));
+  left: calc(12px + var(--s-place-left, 0px));
   z-index: 4;
   max-width: min(
     320px,
-    calc(100% - var(--s-view-left, 0px) - var(--s-view-right, 0px) - 24px)
+    calc(
+      100% - var(--s-place-left, 0px) - var(--s-place-right, 0px) - 24px - 134px
+    )
   );
-}
-
-/* Docked, the map controls stand at the pane's other foot corner: the
- * panel leaves their width free (122 px measured, with a 12 px gap), or
- * on a narrow pane (a phone held sideways, just above the width that
- * hides the panel) a long status line widens it over them
- * (`editor3d-docking.spec.js` measures both). */
-#view3d.docked .dock-pane-view .debug-panel {
-  bottom: 14px;
-  left: 12px;
-  max-width: min(320px, calc(100% - 24px - 134px));
 }
 
 @media (width <= 700px) {
@@ -1937,22 +1929,16 @@ button.thumb:focus-visible {
 }
 
 /* --- the map controls: white pills, 38 px buttons ------------------------- */
-/* One row at the view's foot: at the right edge, or directly left of the
- * inspector while it shows (the docks run down to the bottom bar), over
- * the bottom panel while it is open. */
+/* One row at the right of the view's foot. */
 #map-controls {
   position: absolute;
-  right: calc(var(--s-shelf-cur, 0px) + 12px);
-  bottom: calc(14px + var(--s-panel-h, 0px));
+  right: calc(12px + var(--s-place-right, 0px));
+  bottom: calc(14px + var(--s-place-bottom, 0px));
   z-index: 4;
   display: flex;
   flex-direction: row;
   align-items: flex-end;
   gap: 8px;
-}
-
-#shell-inspector:not([hidden], .collapsed) ~ #map-controls {
-  right: calc(var(--s-insp-w) + var(--s-shelf-cur, 0px) + 12px);
 }
 
 .pill {
@@ -2167,44 +2153,21 @@ button.thumb:focus-visible {
 }
 
 /* --- the bottom panel ----------------------------------------------------- */
-/* The 3D view's canvas covers only the part of the view no dock covers:
- * right of an open tree, left of an open inspector and of the asset shelf
- * (its panel or its rail). The view centres what it frames on its canvas,
- * so a selection lands in sight, between the docks; a folded dock's head
- * leaves the canvas under it. On a phone the docks are sheets under the
- * canvas, which keeps the width (below). */
-body[data-view="3d"] #view3d {
-  --s-view-left: 0px;
-  --s-view-right: var(--s-shelf-cur, 0px);
-}
-
-body[data-view="3d"] #view3d:has(#shell-tree:not([hidden], .collapsed)) {
-  --s-view-left: var(--s-tree-w);
-}
-
-body[data-view="3d"] #view3d:has(#shell-inspector:not([hidden], .collapsed)) {
-  --s-view-right: calc(var(--s-insp-w) + var(--s-shelf-cur, 0px));
-}
-
-body[data-view="3d"] #view3d .view3d-canvas {
-  width: calc(100% - var(--s-view-left) - var(--s-view-right));
-  margin-left: var(--s-view-left);
-}
-
 /* The line over the scene for the selection (a folder's: its items move
- * together), centred on the canvas between the open docks; a picture of
- * words, so a press goes through to the scene. */
+ * together), centred over the 3D view; a picture of words, so a press goes
+ * through to the scene. */
 .scene-hint {
   position: absolute;
-  top: 12px;
+  top: calc(12px + var(--s-place-top, 0px));
   left: calc(
-    var(--s-view-left, 0px) +
-      (100% - var(--s-view-left, 0px) - var(--s-view-right, 0px)) / 2
+    var(--s-place-left, 0px) +
+      (100% - var(--s-place-left, 0px) - var(--s-place-right, 0px)) / 2
   );
   z-index: 3;
+  width: max-content;
   max-width: min(
     560px,
-    calc(100% - var(--s-view-left, 0px) - var(--s-view-right, 0px) - 32px)
+    calc(100% - var(--s-place-left, 0px) - var(--s-place-right, 0px) - 32px)
   );
   margin: 0;
   padding: 6px 14px;
@@ -2227,10 +2190,6 @@ body[data-view="3d"] #view3d .view3d-canvas {
  * map controls and the toasts keep clear of. It pushes the view up: the
  * view's canvas ends at its top (the view reads its size from the canvas),
  * while the docks keep their height. */
-body[data-view="3d"] #view3d .view3d-canvas {
-  height: calc(100% - var(--s-panel-h, 0px));
-}
-
 #shell-panel {
   position: absolute;
   right: var(--s-shelf-cur, 0px);
@@ -2975,24 +2934,6 @@ body[data-view="3d"] #view3d .view3d-canvas {
     left: 0;
   }
 
-  /* The panels are sheets over the map, the prototype's: the list or an
-   * element's details, the map above them. The sheet and the canvas share
-   * the height over the bottom panel, by `--s-sheet-share`
-   * (`phone-sheet.ts`), so the canvas ends at the sheet's top and what is
-   * flown to stays in sight. The canvas keeps the whole width. */
-  body[data-view="3d"] #view3d,
-  body[data-view="3d"] #view3d:has(#shell-tree:not([hidden], .collapsed)),
-  body[data-view="3d"] #view3d:has(#shell-inspector:not([hidden], .collapsed)) {
-    --s-view-left: 0px;
-    --s-view-right: 0px;
-  }
-
-  body[data-view="3d"] #view3d .view3d-canvas {
-    height: calc(
-      (100% - var(--s-panel-h, 0px)) * (1 - var(--s-sheet-share, 0))
-    );
-  }
-
   #shell-tree,
   #shell-inspector,
   #shell-tree:not(.collapsed),
@@ -3071,23 +3012,6 @@ body[data-view="3d"] #view3d .view3d-canvas {
 
   #inspector-head [data-act="fold"] {
     display: none;
-  }
-
-  #map-controls,
-  #shell-inspector:not([hidden], .collapsed) ~ #map-controls {
-    top: 12px;
-    right: 12px;
-    bottom: auto;
-  }
-
-  /* At the view's top left, beside the map controls at its top right
-   * (a compass and two zoom buttons of 38 px, 8 px apart): the gizmo in
-   * the short view below stays clear. */
-  .scene-hint {
-    left: 12px;
-    max-width: calc(100% - 24px - 3 * 38px - 1px - 8px - 8px);
-    text-align: left;
-    transform: none;
   }
 
   #studio-list {
@@ -4607,8 +4531,8 @@ body[data-view="3d"] #edit-menu-wrap {
  * (`editor3d-model-parts.ts`), placed by a transform each frame. */
 .model-notes {
   position: absolute;
-  /* Over the canvas, which leaves the docks' sides (above). */
-  inset: 0 var(--s-view-right, 0px) 0 var(--s-view-left, 0px);
+  /* Over the canvas. */
+  inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
@@ -5544,6 +5468,62 @@ body:has(.dock-host.dock-phone) .dv-context-menu-item {
   font-size: 14px;
 }
 
+/* Until the panels dock (`dock-place.ts`): the 3D view and what lies over
+ * it stand where they will stand docked, the panels' place beside them
+ * (`--s-place-*`, unset once docked) empty, so only the panels appear.
+ * Where the docking did not load, the place holds the notice. */
+#view3d:not(.docked) > :is(.dock, #shell-panel) {
+  display: none;
+}
+
+#view3d:not(.docked) > :is(.view3d-canvas, .model-notes) {
+  width: calc(100% - var(--s-place-left, 0px) - var(--s-place-right, 0px));
+  height: calc(
+    100% - var(--s-dock-top) - var(--s-place-top, 0px) -
+      var(--s-place-bottom, 0px)
+  );
+  margin: calc(var(--s-dock-top) + var(--s-place-top, 0px)) 0 0
+    var(--s-place-left, 0px);
+}
+
+.dock-place {
+  position: absolute;
+  inset: var(--s-dock-top) 0 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.dock-failed {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 14px;
+  overflow: auto;
+  background: var(--s-bg1);
+  pointer-events: auto;
+}
+
+.dock-failed p {
+  margin: 0;
+}
+
+.dock-failed[data-at="left"] {
+  inset: 0 auto 0 0;
+  width: var(--s-place-left);
+}
+
+.dock-failed[data-at="right"] {
+  inset: 0 0 0 auto;
+  width: var(--s-place-right);
+}
+
+.dock-failed[data-at="bottom"] {
+  inset: auto 0 0;
+  height: var(--s-place-bottom);
+}
+
 #view3d.docked .dock-host {
   position: absolute;
   inset: var(--s-dock-top) 0 var(--s-keyboard-foot);
@@ -5601,23 +5581,6 @@ body:has(.dock-host.dock-phone) .dv-context-menu-item {
 #view3d.docked,
 body.shelf-folded #view3d.docked {
   --s-shelf-cur: 0px;
-}
-
-#view3d.docked .dock-pane-view .view3d-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-
-#view3d.docked .dock-pane-view .model-notes {
-  inset: 0;
-}
-
-#view3d.docked .dock-pane-view #map-controls {
-  top: auto;
-  right: 12px;
-  bottom: 14px;
 }
 
 #view3d.docked .dock-pane > .dock {
