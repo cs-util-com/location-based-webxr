@@ -47,4 +47,6 @@ once they are ready.
 
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
   disposed material, thrown compile, dispose) and the second compile.
+- `first-draw-compile.property.test.ts`: every hold ends with one release and
+  nothing happens after dispose, for random orders of events.
 - `building-view-first-draw.test.ts`: the view's frame callback and `render`.

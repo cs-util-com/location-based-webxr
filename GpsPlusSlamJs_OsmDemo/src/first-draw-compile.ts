@@ -82,9 +82,9 @@ export function createFirstDrawCompile(options: {
       if (timer !== undefined) return true;
       if (!due) return false;
       due = false;
+      const endsAt = performance.now() + timeoutMs;
       const waiting = compile();
       if (settle(waiting)) return false;
-      const endsAt = performance.now() + timeoutMs;
       const poll = () => {
         timer = undefined;
         if (settle(waiting) || performance.now() >= endsAt) released();

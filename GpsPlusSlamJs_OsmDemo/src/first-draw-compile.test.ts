@@ -63,6 +63,8 @@ afterEach(() => {
 });
 
 describe("createFirstDrawCompile", () => {
+  // Why: this is the gain itself, and a second release or compile would
+  // cost what the hold saves.
   it("holds the first frame until every program is ready, then releases once", () => {
     const { first, compile, released, materials, ready, scene, camera } =
       setup();
@@ -109,6 +111,7 @@ describe("createFirstDrawCompile", () => {
     expect(released).not.toHaveBeenCalled();
   });
 
+  // Why: a hold per city would stop the picture at every ring update.
   it("holds again for the first city, and for no later one", () => {
     const { first, compile, materials, ready } = setup();
     for (const m of materials) ready.set(m, true);
@@ -146,6 +149,21 @@ describe("createFirstDrawCompile", () => {
     expect(released).toHaveBeenCalledTimes(1);
   });
 
+  // Why: the compile call itself can block. Its time belongs to the limit,
+  // or a slow phone waits longer than the limit says.
+  it("counts the compile call against the time limit", () => {
+    const { first, compile, released, materials } = setup({ timeoutMs: 500 });
+    compile.mockImplementation(() => {
+      vi.advanceTimersByTime(400);
+      return new Set<THREE.Material>(materials);
+    });
+    expect(first.holds()).toBe(true);
+    vi.advanceTimersByTime(150);
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: a driver that never reports a program ready must not leave the pane
+  // blank.
   it("gives the frames back after the time limit", () => {
     const { first, released } = setup({ timeoutMs: 500 });
     first.holds();
