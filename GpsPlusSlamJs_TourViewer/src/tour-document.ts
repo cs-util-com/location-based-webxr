@@ -163,6 +163,7 @@ import {
   withWrittenBlocks,
 } from "./tour-content.js";
 import { sameJson } from "./same-json.js";
+import { withPointsInWorld } from "./station-points.js";
 import { normalVoiceCredit } from "./voice-credit.js";
 import { blockFileKind, withBlockFile } from "./block-file.js";
 import {
@@ -2478,11 +2479,23 @@ function unseated(object: TourObject): TourObject {
 }
 
 /** `object` in the station `station`: a change of station leaves its
- *  folders (a folder belongs to its station), as `childMove` does. */
-function seatedIn(object: TourObject, station: string): TourObject {
-  return object.station === station
-    ? object
-    : { ...withoutField(object, "folder"), station };
+ *  folders (a folder belongs to its station), as `childMove` does, and
+ *  keeps where a viewpoint or an aim point of it is in the world
+ *  (`stations`: the frames, the new one included). */
+function seatedIn(
+  object: TourObject,
+  station: string,
+  stations: readonly StationFrame[],
+): TourObject {
+  if (object.station === station) return object;
+  const geoOf = (id: string | undefined) =>
+    stations.find((s) => s.id === id)?.geo;
+  const from = geoOf(object.station);
+  const to = geoOf(station);
+  const seated = { ...withoutField(object, "folder"), station };
+  return from === undefined || to === undefined
+    ? seated
+    : withPointsInWorld(seated, from, to);
 }
 
 /** The station the document's object `id` stands in, if any. */
@@ -2536,7 +2549,7 @@ function objectKept(
   const home = homeOf(before, object.id);
   if (home === undefined) return before;
   const station = joinStation ?? home;
-  const kept = seatedIn({ ...object, station: home }, station);
+  const kept = seatedIn({ ...object, station: home }, station, before.stations);
   if (!objectFits(before, kept)) return before;
   return station === home
     ? putObject(before, kept, what)
@@ -2559,22 +2572,24 @@ function objectMove(
   if (newStation !== true) return objectKept(before, object, what, joinStation);
   const home = homeOf(before, object.id);
   if (home === undefined) return before;
-  // A station of its own: the item leaves its folders (`seatedIn`).
-  const seated = seatByRule(before, unseated(withoutField(object, "folder")), {
+  const started = seatByRule(before, unseated(object), {
     newStationId,
     newStation,
   });
-  if (seated === null) return before;
+  if (started === null) return before;
+  const { stations } = started;
+  // A station of its own: the item changes to it as to any other.
+  const moved = seatedIn({ ...object, station: home }, newStationId, stations);
   if (afterHome !== true) {
-    return putObject(before, seated.object, what, seated.stations, home);
+    return putObject(before, moved, what, stations, home);
   }
   // The rule appends the new frame; it moves to right after the home.
-  const made = seated.stations.filter((f) => !before.stations.includes(f));
-  const others = seated.stations.filter((f) => before.stations.includes(f));
+  const made = stations.filter((f) => !before.stations.includes(f));
+  const others = stations.filter((f) => before.stations.includes(f));
   const at = others.findIndex((f) => f.id === home) + 1;
   const next = putObject(
     before,
-    seated.object,
+    moved,
     what,
     [...others.slice(0, at), ...made, ...others.slice(at)],
     home,

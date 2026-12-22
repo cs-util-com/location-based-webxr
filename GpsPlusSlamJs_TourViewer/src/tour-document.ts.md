@@ -164,7 +164,10 @@ afterHome?, joinStation? })`
     or changes to `joinStation`, the creator's answer to the question of
     `move-question.ts`. A spot past that station's reach
     (`objectFits`, the format's bound) or a `joinStation` the document
-    lacks changes nothing: the caller refuses and says so. Only
+    lacks changes nothing: the caller refuses and says so. A change of
+    station (`joinStation` and `newStation` alike) keeps an item's
+    viewpoint and aim point at their spot in the world
+    (`station-points.ts`): their numbers are in the station's frame. Only
     `newStation: true`, "Move to a new station", starts one. A radius
     lowered under its objects moves none of them: they stay in the
     station, outside the circle, until moved. An object outside its circle
