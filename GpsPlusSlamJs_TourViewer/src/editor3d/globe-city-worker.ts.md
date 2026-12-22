@@ -34,12 +34,14 @@ zoom, heightsUrl?, firstRings? }` and `{ kind: "abort", id }`; replies
   no answer at all (a network error or a timeout) the host is not asked
   anything for 10 minutes: the core keeps one source for the worker's
   life, so a later load within that time goes straight to the race.
-- A downloaded tile is stored after the first built city (the core's hold on
-  the library's cache writes), so no picture waits for the store.
-- A stored tile older than 30 days is shown at once and refreshed after the
-  build, for the next visit; and after the first built city the oldest map cells above 500 MB
-  are deleted, and nothing else in the store. Both are the library's limits;
-  the core asks for the clean-up.
+- A downloaded tile is stored after the first built city, or after 30 seconds
+  if the build takes longer (the core's hold on the library's cache writes), so
+  no picture waits for the store.
+- A stored tile older than 30 days is shown at once, and the library tries to
+  refresh it after the build, for a later read. After the first built city the
+  oldest map cells are deleted until the rest fits in 500 MB; cells this visit
+  asked for stay, and nothing else in the store is touched. Both are the
+  library's limits; the core asks for the clean-up.
 - The host is always on, with no switch (OsmDemo's `tiles=off`). The
   worker's deps are fixed when it starts and it cannot read the page's
   URL, so a switch would need a new field in the core's load message, for

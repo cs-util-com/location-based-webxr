@@ -46,7 +46,7 @@ message }` when no city was delivered (heights still missing, no tile).
   Overpass race at once. After no answer at all the host is not asked
   anything for 10 minutes: one source serves every load; it stores a
   downloaded tile after the first built city, held back by the library's
-  `WriteHold`, so no picture waits for the store) and `createCachingTileFetch` (tiles and heights side by side,
+  `WriteHold` for 30 seconds at most, so no picture waits for the store) and `createCachingTileFetch` (tiles and heights side by side,
   the first ring delivered first, a 20 s deadline per height tile, retries
   after 10, 30 and 60 s); `buildCity` within the terrain window (R12) with
   the roads, on each delivery, with the delivery's `window` (the loaded

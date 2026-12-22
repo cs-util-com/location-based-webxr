@@ -61,7 +61,8 @@ filed follow-up.
   deep tiles were asked for (those requests are called off), never starts.
 - A city never waits for its tiles to be stored: the tile source writes when
   the core's `WriteHold` lets it, and a load holds it until its first built
-  city is posted, or until it ends, fails or is stopped without one.
+  city is posted, or until it ends, fails or is stopped without one. The hold
+  keeps one write back for 30 seconds at most.
 - Old map cells are deleted from the browser's store after a built city is
   posted: the core calls the source's `trimStoredCells()`, which does it once,
   after the writes, and keeps every cell it was asked for. How old a cell may

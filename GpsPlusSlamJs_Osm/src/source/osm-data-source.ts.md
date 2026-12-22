@@ -98,10 +98,9 @@ Four rules the type cannot enforce, each pinned by `tile-timings.test.ts`:
   delivery; a caller that arrived 200 ms before a 60 s fetch settled spent
   200 ms, and reporting the originator's cost overstates the fetch stage by
   however many callers happened to collide.
-- **The cache WRITE is charged to the miss that paid for it.** It is `await`ed
-  before `fetchTile` resolves, so it is on the click path whether or not anyone
-  thinks of it as fetching — but only added when the inner source measured at
-  all, or an unmeasured source would acquire a partial object of zeros.
+- **The cache WRITE belongs to no delivery.** It is queued and runs after the
+  caller has its tile. What it took is counted in `CachingSource.stats`
+  (`stores`, `storeMs`, `storeFailures`).
 - **Two clocks.** `now` stays epoch (it is `fetchedAt`, user-visible
   provenance); durations use a separate injectable monotonic clock, because
   `Date.now()` stepping backwards on an NTP correction inside a tens-of-seconds
