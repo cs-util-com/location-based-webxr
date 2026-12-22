@@ -589,11 +589,13 @@ function paint(w: number, h: number, draw: (x: Paint) => void): Picture {
   const x = canvas.getContext("2d")!;
   x.scale(PX_PER_M, PX_PER_M);
   draw(x);
-  const { front } = paintFigure(canvas);
+  const { front, figureH } = paintFigure(canvas);
+  // It may have been shrunk to fit; the king must not be.
+  const pxPerM = figureH / h;
   return {
     texture: canvasTexture(front),
-    widthM: front.width / PX_PER_M,
-    heightM: front.height / PX_PER_M,
+    widthM: front.width / pxPerM,
+    heightM: front.height / pxPerM,
   };
 }
 

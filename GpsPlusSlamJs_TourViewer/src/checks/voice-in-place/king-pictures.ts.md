@@ -23,4 +23,5 @@ const king = createKing(paintKing());
 
 ## Tests
 
-- None: a drawing is judged by eye.
+- `king-pictures.test.ts` - the size in metres, also when the painter shrinks a picture.
+- The drawing itself is judged by eye.
