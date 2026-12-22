@@ -93,7 +93,7 @@ export interface ApproachRun {
   /** The arrival's timing (the short one under reduced motion). */
   readonly timing: ArrivalTiming;
   /** Each frame, before the controls: while flying the flight places the
-   *  camera (the first call starts its clock) and true is returned; else
+   *  camera (its clock starts at the second call) and true is returned; else
    *  false (the camera is the controls'). */
   drive(nowMs: number): boolean;
   /** Each frame, after the camera is placed: its altitude (km over the

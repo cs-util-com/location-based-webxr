@@ -32,7 +32,7 @@ tells it the camera's altitude.
   - `timing` - the arrival's timing (the short one under reduced
     motion), for a walk the view draws after the arrival;
   - `drive(nowMs)` - each frame before the controls: while flying the
-    driver places the camera (the first call starts its clock) and true
+    driver places the camera (its clock starts at the second call) and true
     is returned, else false (the camera is the controls');
   - `step(nowMs, altitudeKm)` - each frame after the camera is placed:
     lands once the driver said so (the line full), else moves the line to

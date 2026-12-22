@@ -64,7 +64,8 @@ const SLOW_START_MS = 2_000;
  * full pace (ms on the flight's clock). At the slowest the start flies at
  * `PIN_FLIGHT.minRate` (0.05) and the ramp then lags by `METEOR_PACE.lagMs`,
  * so at most (1 - 0.05) * (2,000 + 5,000) = 6,650, and a little over: the
- * flight lands just within its time, never after it.
+ * flight's end lies just within its time, and it lands on the frame that
+ * reaches it, so after its time by less than one frame.
  */
 const SPEED_UP_MS = 6_700;
 

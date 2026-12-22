@@ -68,9 +68,9 @@ editor and sets the clock they run on, so the whole flight lands within
   the time: it lands no earlier than a second before.
 - **Paced as in the globe, on its own clock.** The flight keeps its slow
   first pace for 2 s of its clock (the frame over that moment is flown in
-  two steps, so a long frame there does not land it late), then flies the lab's meteor pace
-  (`METEOR_PACE`: a 5 s lag in two stages, an S-curve with no jerk at its
-  start). That takes up to 21.7 s, so the clock starts at about 2.3 times
+  two steps, so a long frame there does not land it late), then flies the
+  lab's meteor pace (`METEOR_PACE`: a 5 s lag in two stages, an S-curve
+  with no jerk at its start). That takes up to 21.7 s, so the clock starts at about 2.3 times
   the page's pace, high above where it does not show, and slows evenly to
   0.6 at the landing, where the view turns down to the tour; an evenly fast
   clock turned the view faster than the lab's 10 degrees a second. After
@@ -125,15 +125,16 @@ settings (the defaults; 20 to 60; 30 to 45 from 65,000 km): the landing
 within the chosen distance, the angles at the entry and the landing, a
 bounded turn rate, the speed from one frame to the next bounded over the
 whole flight (below 1.08), the first placement on the line, the landing
-within `APPROACH_MS` (six start heights at every place and aspect, the corners
-of the link's ranges, the relief's ground coming early, late or never, four
-frames a second, long frames at the start), the flying phases, a tour below the ellipsoid, the checks' clock, the reduced-motion
-cut, the takeover, retargets kept continuous (one below the bend; the
-frame before a retarget is the plain flight, held to its 10 degrees a
-second), a pick just before the landing, the bar, the start at the lab's zoom-out distance at four aspects
-(phone portrait and landscape, desktop, square: at least the fit and
-the intro's distance, the speed bound kept), the `startKm` override and
-the streaks' reset. `globe-approach-meteor.property.test.ts`: over
+within `APPROACH_MS` (six start heights at every place and aspect, the
+corners of the link's ranges, the relief's ground coming early, late or
+never, four frames a second, long frames at the start), the flying phases,
+a tour below the ellipsoid, the checks' clock, the reduced-motion cut, the
+takeover, retargets kept continuous (one below the bend; the frame before
+a retarget is the plain flight, held to its 10 degrees a second), a pick
+just before the landing, the bar, the start at the lab's zoom-out distance
+at four aspects (phone portrait and landscape, desktop, square: at least
+the fit and the intro's distance, the speed bound kept), the `startKm`
+override and the streaks' reset. `globe-approach-meteor.property.test.ts`: over
 aspects and fields of view, the derived start is never inside twice the
 fit nor nearer than the intro's distance, no nearer on a narrower view,
 an override is taken as it is, a bad aspect reads as 16:9, and the

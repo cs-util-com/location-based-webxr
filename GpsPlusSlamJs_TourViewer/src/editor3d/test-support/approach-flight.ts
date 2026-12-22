@@ -92,8 +92,9 @@ export function approachOf(
 
 export type Approach = ReturnType<typeof approachOf>;
 
-/** Flies `a` with a frame every `frameMs(i)` after the `i`th; the
- *  first and the last drawn times (page ms) around the landing. */
+/** Flies `a` with a frame every `frameMs(i)` after the `i`th; the times
+ *  (page ms) of its second frame, where the flight's clock starts, and of
+ *  its landing (Infinity when it never lands). */
 export function flyFrames(a: Approach, frameMs: (i: number) => number) {
   a.driver.start(0);
   let t = 0;
