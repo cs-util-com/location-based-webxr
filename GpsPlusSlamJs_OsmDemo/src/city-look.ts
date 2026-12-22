@@ -31,7 +31,7 @@ import { CityParts } from "./city-parts.js";
 import type { PlacedCity } from "./held-city.js";
 import {
   applySurfaceGain,
-  LANDUSE_PLATE_TAG,
+  createPlateMaterial,
   NEUTRAL_CONTEXT,
   type BuildingStats,
   type MeshLayerContext,
@@ -61,7 +61,7 @@ export interface CityLookTargets {
 /** The caller's part of a draw context: the look decides the plates and the mix. */
 export type CityDrawContext = Omit<
   MeshLayerContext,
-  "drawnHostLayers" | "looks" | "plateColour"
+  "drawnHostLayers" | "looks" | "plateMaterial"
 >;
 
 /**
@@ -110,7 +110,14 @@ export class CityLook {
   private brightnessTrim = 1;
   private weights: readonly number[] | undefined;
   private scheme: string | undefined;
-  private plateColour = colourSchemeOf(undefined).ground.plates;
+  /**
+   * The one material of every plate, held for the page's life. A material
+   * per plate would drop its shader program with the last plate of a
+   * replaced part, and the new part's plates would link it again in a frame.
+   */
+  private readonly plateMaterial = createPlateMaterial(
+    colourSchemeOf(undefined).ground.plates,
+  );
   /** The weights the drawn trees were last mixed at. */
   private treeWeights: readonly number[] | undefined;
   /**
@@ -162,7 +169,7 @@ export class CityLook {
       look.ground.slope,
       waterOf(look),
     );
-    this.setPlateColour(look.ground.plates);
+    this.plateMaterial.color.setHex(look.ground.plates);
     this.setBrightnessTrim(look.brightnessTrim);
     this.scheme = scheme ?? AR_COLOUR_SCHEME;
   }
@@ -194,7 +201,7 @@ export class CityLook {
       setTreeLookWeights(this.targets.root.children, lookWeights);
       this.treeWeights = lookWeights;
     }
-    this.setPlateColour(mixed.plates);
+    this.plateMaterial.color.setHex(mixed.plates);
     this.targets.setGroundColours(mixed.ground, mixed.slope, mixed.water);
   }
 
@@ -245,7 +252,7 @@ export class CityLook {
       layers,
       context: {
         ...(context ?? NEUTRAL_CONTEXT),
-        plateColour: this.plateColour,
+        plateMaterial: this.plateMaterial,
       },
       looksOf: (part) => (drawsLooks(part.colourScheme) ? this.mix : undefined),
     });
@@ -269,16 +276,5 @@ export class CityLook {
   /** Removes and disposes everything drawn. */
   clear(): void {
     this.parts.clear();
-  }
-
-  /** Recolours the drawn plates and holds the colour for the next draw. */
-  private setPlateColour(hex: number): void {
-    this.plateColour = hex;
-    this.targets.root.traverse((object) => {
-      if (object.userData[LANDUSE_PLATE_TAG] !== true) return;
-      const material = (object as THREE.Mesh).material as
-        THREE.MeshStandardMaterial | undefined;
-      material?.color.setHex(hex);
-    });
   }
 }
