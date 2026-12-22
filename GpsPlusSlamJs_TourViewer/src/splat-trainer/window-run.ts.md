@@ -14,7 +14,7 @@ testable with a fake library.
 
 - `RunInput` - `{ photos: { name, blob }[], cameras, seeds, evalFrames,
 maxIters, deadlineMs, prepareCapMs, keepM, trainPositions,
-etaMinIterations, photoBudgetBytes? }`.
+etaMinIterations, photoBudgetBytes?, maxSplats? }`.
 - `durationWords(ms)` - a duration in words ("5 min", "40 s"), also
   used by the worker's load cap.
 - `RunProgress` - `{ stage, fraction, secondsLeft | null, previewEveryS |
@@ -32,7 +32,8 @@ Promise<RunResult>`.
 
 - Session options: `maxIters`, `holdout: -1` (the named `evalFrames` are
   the test set), `evalHoldEvery` `max(1000, maxIters / 4)`, and
-  `trainer: { camOpt: false, expComp: false }`. Splat.js shrinks the
+  `trainer: { camOpt: false, expComp: false }`, with `maxSplats` when given
+  (else the library's own limit). Splat.js shrinks the
   photos to a memory budget: `photoBudgetBytes` when given (as
   `frames: { targetBudgetBytes }`, the card's own budget), else its
   default.

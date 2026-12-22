@@ -466,3 +466,36 @@ describe("serveTrainer", () => {
     expect(posted.map((m) => m.type)).toEqual(["progress", "result"]);
   });
 });
+
+describe("the splat limit", () => {
+  // Why: a limit that stopped at the job would train a phone at the
+  // library's own limit; seeds past it would cost the background shell.
+  it("reaches the library, and thins the seeds to fit under it", async () => {
+    const lib = finishing();
+    const opts: unknown[] = [];
+    const create = lib.mod.createSession;
+    const mod: SplatJsModule = {
+      ...lib.mod,
+      createSession: (o) => {
+        opts.push(o.trainer);
+        return create(o);
+      },
+    };
+    const shell = job([photo("a.jpg", { shell: true })]);
+    const run = (j: WindowJob) =>
+      trainInWorker(
+        { type: "train", job: j, photos: [new Blob()] },
+        () => {},
+        live(),
+        deps({ load: () => Promise.resolve(mod) }),
+      );
+    await run(shell);
+    await run({ ...shell, maxSplats: 6 });
+    expect(opts).toEqual([
+      { camOpt: false, expComp: false },
+      { camOpt: false, expComp: false, maxSplats: 6 },
+    ]);
+    expect(lib.seeds[0]).toHaveLength(4);
+    expect(lib.seeds[1]).toHaveLength(2);
+  });
+});

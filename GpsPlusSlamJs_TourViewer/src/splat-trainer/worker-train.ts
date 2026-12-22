@@ -12,6 +12,7 @@
 import { SplatJsMismatchError, type SplatJsModule } from "./splat-js.js";
 import {
   depthSeeds,
+  seedsWithin,
   shellSeeds,
   voxelThin,
   type ColourAt,
@@ -191,10 +192,13 @@ export async function trainInWorker<P = unknown>(
       false,
     );
   }
-  const seeds = [
-    ...voxelThin(depthPts, job.seedVoxelM),
-    ...voxelThin(shellPts, job.shellVoxelM),
-  ];
+  const seeds = seedsWithin(
+    [
+      ...voxelThin(depthPts, job.seedVoxelM),
+      ...voxelThin(shellPts, job.shellVoxelM),
+    ],
+    job.maxSplats,
+  );
   return runWindow(
     mod,
     {
@@ -216,6 +220,7 @@ export async function trainInWorker<P = unknown>(
       ...(job.photoBudgetBytes === undefined
         ? {}
         : { photoBudgetBytes: job.photoBudgetBytes }),
+      ...(job.maxSplats === undefined ? {} : { maxSplats: job.maxSplats }),
     },
     onProgress,
     signal,

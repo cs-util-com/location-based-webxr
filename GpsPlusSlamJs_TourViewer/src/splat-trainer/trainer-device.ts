@@ -1,8 +1,9 @@
 /**
  * Whether the splat trainer page turns a device away. The real trainer
  * keeps a graphics card busy for a long time, which a phone or tablet
- * cannot do, however wide its window is; the practice trainer needs only
- * the room its layout takes.
+ * is not offered, however wide its window is; the practice trainer needs
+ * only the room its layout takes. The phone's address, typed by someone
+ * who means to try one, lets every device in.
  *
  * @see trainer-device.ts.md
  */
@@ -41,6 +42,7 @@ export function refusesDevice(
   trainer: TrainerChoice["trainer"],
   device: TrainerDevice,
 ): boolean {
+  if (trainer === "phone") return false;
   if (device.narrow) return true;
   if (trainer === "practice") return false;
   return (

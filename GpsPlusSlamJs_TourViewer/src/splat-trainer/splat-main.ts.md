@@ -14,11 +14,14 @@ graphics card.
   by `spawnTrainerWorker` (no Referer reaches the CDN).
 - `?trainer=practice` - the practice trainer on the window's timers, with
   `pace`, `gpu` and `lost` from the address and painted practice pictures.
+- `?trainer=phone` - the GPU trainer and the window plan with
+  `phoneSettings` of the address's values (`trainer-defaults.ts`).
 - The reader's progress (`readSplatInputs`'s `onProgress`) reaches the
   store, which shows it as the read bar.
 - The page refuses, and nothing is probed, when `refusesDevice`
   (`trainer-device.ts`) says so: a window at most 700 px wide for both
-  trainers, and a phone, tablet or headset of any width for the real one.
+  trainers, and a phone, tablet or headset of any width for the real one;
+  with the phone's address it refuses none.
 - Saving writes through the framework's `writeFileOrAbort`, or downloads
   with `downloadBlob` where there is no save dialog.
 - On `pagehide` the page and the store are disposed (the job is aborted),

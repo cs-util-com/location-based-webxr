@@ -15,7 +15,9 @@
  * from the CDN, not installed): {@link SPLAT_JS_MIN_TRAIN_DIM} (`adaptiveTrainCap` in
  * `src/io/frames.js`), and in `trainer-defaults.ts` `targetMemoryBytes`,
  * `bytesPerPixel` (the same file) and `gpuBytesPerPixel` (the packed
- * targets in `src/gs/trainer.js`); and that `src/gpu/context.js` still
+ * targets in `src/gs/trainer.js`); the three splats per seed and the cut at
+ * the end of the list in `splat-inputs.ts` (`src/gs/init.js`,
+ * `src/session.js`); and that `src/gpu/context.js` still
  * requests the adapter's storage binding and buffer limits for its device
  * (up to 4 GiB), since the photo budget is computed from the adapter's.
  */
@@ -99,7 +101,13 @@ interface SplatSessionOptions {
   /** -1: no single chart hold-out; the named `evalFrames` are the test set. */
   readonly holdout: -1;
   readonly evalHoldEvery: number;
-  readonly trainer: { readonly camOpt: false; readonly expComp: false };
+  readonly trainer: {
+    readonly camOpt: false;
+    readonly expComp: false;
+    /** Most splats the model grows to (its own default: four times the
+     *  splats it starts with, at most 600,000). */
+    readonly maxSplats?: number;
+  };
   /** Splat.js's frame options: it shrinks the training photos to fit
    *  `targetBudgetBytes` (its own default 700e6 when absent). */
   readonly frames?: { readonly targetBudgetBytes?: number };

@@ -53,6 +53,8 @@ export interface RunInput {
   /** The photo memory budget (bytes) the library shrinks the photos to;
    *  absent, it keeps its own. */
   readonly photoBudgetBytes?: number;
+  /** Most splats the model grows to; absent, the library decides. */
+  readonly maxSplats?: number;
   /** The shell crop keeps splats within this distance of a training
    *  camera (m). */
   readonly keepM: number;
@@ -191,7 +193,13 @@ export async function runWindow<P = unknown>(
       maxIters: input.maxIters,
       holdout: -1,
       evalHoldEvery: evalEvery(input.maxIters),
-      trainer: { camOpt: false, expComp: false },
+      trainer: {
+        camOpt: false,
+        expComp: false,
+        ...(input.maxSplats === undefined
+          ? {}
+          : { maxSplats: input.maxSplats }),
+      },
       ...(input.photoBudgetBytes === undefined
         ? {}
         : { frames: { targetBudgetBytes: input.photoBudgetBytes } }),

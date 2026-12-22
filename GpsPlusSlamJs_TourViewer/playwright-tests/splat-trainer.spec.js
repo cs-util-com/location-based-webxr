@@ -247,6 +247,38 @@ test.describe("refusals", () => {
     });
   });
 
+  // Why: the phone's address must reach the graphics card's own answer on
+  // the device it is for; stopped by the phone refusal, or by the narrow
+  // window, it could not try anything.
+  test.describe("a phone with the phone's address", () => {
+    test.use({
+      viewport: { width: 412, height: 915 },
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+    });
+
+    test("is told about WebGPU, not turned away as a phone", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "gpu", {
+          configurable: true,
+          value: undefined,
+        });
+      });
+      const phoneRefusal = page.getByRole("heading", {
+        name: "Use a desktop computer",
+      });
+      await page.goto("/splat/?trainer=phone");
+      await expect(
+        page.getByRole("heading", { name: "This browser cannot make splats" }),
+      ).toBeVisible();
+      await expect(phoneRefusal).toBeHidden();
+      await page.goto("/splat/");
+      await expect(phoneRefusal).toBeVisible();
+    });
+  });
+
   test("no WebGPU refuses the page", async ({ page }) => {
     await page.goto("/splat/?trainer=practice&gpu=no-webgpu");
     await expect(

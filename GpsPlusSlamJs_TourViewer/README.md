@@ -192,6 +192,28 @@ a knight, a choice, an arch). Open it with
 its stations to your first GPS fix, in memory only
 (`scripts/build-sample-tour.mjs`, `src/tour-relocation.ts`).
 
+## The splat trainer page (`/tour/splat/`)
+
+It turns a recording from the recorder app into Gaussian splats, one per
+stretch of the walk, on the device's own graphics card; the recording is
+never uploaded. Nothing links to the page yet. It runs in Chrome or Edge on
+a desktop computer and refuses phones, tablets and narrow windows.
+
+- **Try it on a phone:** `/tour/splat/?trainer=phone` lifts that refusal and
+  trains with smaller settings. Added to that address, these change them
+  (a value outside its range counts as not given):
+  - `steps`, training steps per stretch: 500 to 30000, default 3000;
+  - `splats`, most splats per stretch: 50000 to 400000, default 250000;
+  - `photomb`, memory for the photos in MB: 100 to 700, default 400;
+  - `metres`, length of a stretch: 10 to 30, default 30;
+  - `photos`, most training photos per stretch: 40 to 300, default 100. A
+    stretch with more is thinned evenly, where a computer cuts it into
+    several.
+- **Without a graphics card:** `/tour/splat/?trainer=practice` runs a
+  scripted practice trainer that draws pictures instead.
+- The code is in `src/splat-trainer/`; the settings and what each rests on
+  are in `src/splat-trainer/trainer-defaults.ts.md`.
+
 ## What the transport does
 
 - Accepts a pasted share link or direct URL to a hosted `.zip`, or a

@@ -53,7 +53,8 @@ picture: ImageBitmap }` or `{ type: "result", result }`.
   `prepareCapMs` after it began, not twice that.
 - The first progress, before the library is asked for, is `loading`.
 - Only photos with depth samples or a shell flag are decoded; depth seeds
-  are thinned by `seedVoxelM`, shell seeds by `shellVoxelM`.
+  are thinned by `seedVoxelM`, shell seeds by `shellVoxelM`; under a job's
+  `maxSplats` both are then thinned evenly (`seedsWithin`).
 
 ## Tests
 
@@ -63,6 +64,7 @@ downloaded (retry offered), a library that does not arrive within the
 cap, only seeding photos decoded and their seeds
 thinned, the run handed the call's start so both caps fall due at one moment,
 a decode failure in words, a mismatched photo list, a cancel
-while seeding, `loading` said before the library arrives, and the
+while seeding, the splat limit reaching the library with the seeds thinned
+under it, `loading` said before the library arrives, and the
 preview passed on to the run; `serveTrainer` posting a failed result for
 a rejected training and training only the first message.

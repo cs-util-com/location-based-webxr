@@ -2,7 +2,8 @@
  * Entry of the splat trainer page (`splat/index.html`): picks the trainer
  * from the address, builds the page's store with the real recording reader,
  * and mounts the page. The trainer is the real one on the graphics card,
- * in a worker; `?trainer=practice` runs the scripted practice trainer.
+ * in a worker; `?trainer=practice` runs the scripted practice trainer and
+ * `?trainer=phone` the real one with a phone's settings.
  *
  * @see splat-main.ts.md
  */
@@ -19,6 +20,7 @@ import { browserLookTools, lookKeeper } from "./kept-look.js";
 import { readRecordingPhotos, readSplatInputs } from "./recording-reader.js";
 import type { GpuLike } from "./trainer-adapter.js";
 import { trainerChoiceFrom } from "./trainer-choice.js";
+import { phoneSettings, TRAINER_DEFAULTS } from "./trainer-defaults.js";
 import { refusesDevice } from "./trainer-device.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
@@ -42,6 +44,8 @@ if (root !== null) {
     set: (fn: () => void, ms: number) => window.setTimeout(fn, ms),
     clear: (id: unknown) => window.clearTimeout(id as number),
   };
+  const settings =
+    choice.phone === undefined ? TRAINER_DEFAULTS : phoneSettings(choice.phone);
   const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;
   const adapter =
     choice.trainer === "practice"
@@ -57,11 +61,12 @@ if (root !== null) {
           readPhotos: readRecordingPhotos,
           spawn: spawnTrainerWorker,
           timer,
+          settings,
         });
   const controller = createTrainerPageStore({
     adapter,
     read: (file, onProgress) => readSplatInputs(file, { onProgress }),
-    plan: windowPlanner(),
+    plan: windowPlanner(settings),
     write: (handle, blob) => writeFileOrAbort(handle, blob),
     download: (blob, name) => downloadBlob(blob, name, ZIP_FILE_TYPE),
     keepLook: lookKeeper(browserLookTools),

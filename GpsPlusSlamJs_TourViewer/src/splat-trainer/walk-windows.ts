@@ -9,7 +9,7 @@
 
 import type { Vector3 } from "gps-plus-slam-app-framework/core";
 
-import { distance, requirePositive } from "./splat-math.js";
+import { distance, evenlySpaced, requirePositive } from "./splat-math.js";
 import type { TrainerSettings } from "./trainer-defaults.js";
 
 /** What a plan needs of a capture: where it was and when (epoch ms or
@@ -28,8 +28,12 @@ interface WalkWindow {
    *  alone, whose frames no window stands for. */
   readonly core: readonly number[];
   /** The frames it trains on: its core's non-hold-outs plus its
-   *  neighbours' within the overlap reach, never a hold-out. */
+   *  neighbours' within the overlap reach, never a hold-out. A dense
+   *  window under `denseStretch: "thin"` has `maxFrames` of them, spread
+   *  evenly. */
   readonly train: readonly number[];
+  /** How many frames that thinning left out; absent when it left none. */
+  readonly leftOut?: number;
   /** The frames it is scored on: its core's hold-outs, plus neighbours'
    *  of the same segment when its own are fewer than `minHoldouts`. */
   readonly holdouts: readonly number[];
@@ -109,7 +113,9 @@ export function holdoutIndices(count: number, every: number): Set<number> {
  * `windowM`; a group with fewer than `minFrames` training frames absorbs
  * the bins after it until it reaches `minFrames`, and a short last group
  * joins the one before it; a window with more than `maxFrames` is split
- * into equal parts by training count. A window with no training frame at
+ * into equal parts by training count, or with `denseStretch: "thin"` kept
+ * whole and its training frames, overlap included, thinned evenly to
+ * `maxFrames`. A window with no training frame at
  * all (only possible for a segment of hold-outs alone) is dropped, its
  * frames left to no window. Each window then trains on its neighbours'
  * frames within `overlapFraction * windowM` along the walk of its core,
@@ -134,13 +140,17 @@ export function planWindows(
   });
   const reach = settings.overlapFraction * settings.windowM;
   const windows = cores.map(({ segment, core }) => {
-    const train = trainingFrames(
+    const all = trainingFrames(
       core,
       segments[segment] ?? [],
       along,
       held,
       reach,
     );
+    const train =
+      settings.denseStretch === "thin"
+        ? evenlySpaced(all, settings.maxFrames)
+        : all;
     const holdouts = pooledHoldouts(
       core,
       segments[segment] ?? [],
@@ -156,6 +166,9 @@ export function planWindows(
       tooFewHoldouts: holdouts.length < settings.minHoldouts,
       tooFewFrames:
         core.filter((i) => !held.has(i)).length < settings.minFrames,
+      ...(train.length < all.length
+        ? { leftOut: all.length - train.length }
+        : {}),
     };
   });
   return {
@@ -244,6 +257,7 @@ function segmentCores(
     merged.pop();
     merged[merged.length - 1]?.push(...tail);
   }
+  if (settings.denseStretch === "thin") return merged;
   return merged.flatMap((core) => splitByCount(core, held, settings.maxFrames));
 }
 
