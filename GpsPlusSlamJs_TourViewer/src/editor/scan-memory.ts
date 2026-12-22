@@ -155,11 +155,11 @@ export interface ShowScanAgainDeps {
   /** Forgets the remembered scan (it is gone). */
   readonly forget: () => void;
   /** Another scan is being added now: a click then reads nothing (the
-   *  older scan could land after the newer one). Absent: never. */
-  readonly busy?: () => boolean;
+   *  older scan could land after the newer one). */
+  readonly busy: () => boolean;
   /** The clicked offer still stands (no scan was added since): checked
-   *  once the scan is read again, before it is added. Absent: always. */
-  readonly current?: () => boolean;
+   *  once the read ended, however it ended. */
+  readonly current: () => boolean;
 }
 
 /** How "Show the scan again" ended: done (shown, or the tour changed),
@@ -183,6 +183,10 @@ async function showScanAgain(
   deps: ShowScanAgainDeps,
 ): Promise<ShowScanAgainResult> {
   const reopened = await deps.reopen();
+  // A newer scan was added while this one was read (the read can wait on
+  // the browser's prompt): adding this one would replace it, forgetting the
+  // tour's scan would forget it, and a line would name an offer that is gone.
+  if (!deps.current()) return { kind: "done" };
   switch (reopened.kind) {
     case "gone":
       deps.forget();
@@ -204,9 +208,6 @@ async function showScanAgain(
         keepOffer: true,
       };
     case "file": {
-      // A newer scan was added while this one was read (the read can wait
-      // on the browser's prompt): adding it now would replace the newer.
-      if (deps.current?.() === false) return { kind: "done" };
       const added = await deps.add(reopened.file);
       return added?.kind === "refused"
         ? { kind: "failed", line: notAddedLine(added.reason), keepOffer: true }
@@ -228,7 +229,7 @@ export async function runShowScanAgain(
 ): Promise<ShowScanAgainResult> {
   // A click while another scan is being added reads nothing: the older
   // scan could land after the newer one. The button never went busy.
-  if (deps.busy?.() === true) {
+  if (deps.busy()) {
     return {
       kind: "failed",
       line: `The scan ${name} was not shown again: another scan is being added. Wait until it is done.`,

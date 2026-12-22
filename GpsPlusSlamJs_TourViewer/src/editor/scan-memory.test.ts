@@ -19,6 +19,7 @@ import {
   reopenScan,
   runShowScanAgain,
   type HandleStore,
+  type ReopenedScan,
   type ScanHandle,
 } from "./scan-memory.js";
 
@@ -205,6 +206,9 @@ describe("reopenScan", () => {
 });
 
 describe("runShowScanAgain", () => {
+  /** No other scan is being added or was added since. */
+  const ALONE = { busy: () => false, current: () => true };
+
   /** The button's words and state at each call of the deps. */
   function button() {
     return { disabled: false, textContent: SHOW_SCAN_AGAIN_LABELS.idle };
@@ -219,6 +223,7 @@ describe("runShowScanAgain", () => {
     });
     const forget = vi.fn();
     const result = await runShowScanAgain(b, "walk-scan.zip", {
+      ...ALONE,
       reopen: () => {
         seen.push([b.disabled, b.textContent]);
         return reopenScan(fakeHandle().handle);
@@ -243,6 +248,7 @@ describe("runShowScanAgain", () => {
     const forget = vi.fn();
     const add = vi.fn();
     const result = await runShowScanAgain(b, "walk-scan.zip", {
+      ...ALONE,
       reopen: () => Promise.resolve({ kind: "gone" }),
       add,
       forget,
@@ -285,6 +291,7 @@ describe("runShowScanAgain", () => {
       // last awaited step (the async-UI rule).
       const seen: unknown[] = [];
       const result = await runShowScanAgain(b, "walk-scan.zip", {
+        ...ALONE,
         reopen: () => {
           seen.push([b.disabled, b.textContent]);
           return c.reopen === null
@@ -313,6 +320,7 @@ describe("runShowScanAgain", () => {
   it("says a throw in words and still ends back in its words", async () => {
     const b = button();
     const result = await runShowScanAgain(b, "walk-scan.zip", {
+      ...ALONE,
       reopen: () => Promise.reject(new Error("broken")),
       add: () => Promise.resolve(null),
       forget: () => undefined,
@@ -336,6 +344,7 @@ describe("runShowScanAgain", () => {
     const reopen = vi.fn(() => reopenScan(fakeHandle().handle));
     const add = vi.fn(() => Promise.resolve({ kind: "added" as const }));
     const result = await runShowScanAgain(b, "walk-scan.zip", {
+      ...ALONE,
       reopen,
       add,
       forget: () => undefined,
@@ -358,25 +367,45 @@ describe("runShowScanAgain", () => {
   // a click already in flight; that click, waiting on the browser's read
   // prompt while a newer scan was added, would then replace the newer scan
   // with the older one. It must end, saying nothing, without adding.
-  it("adds nothing when a newer scan was added while the clicked one was read", async () => {
-    let standing = true;
-    const add = vi.fn(() => Promise.resolve({ kind: "added" as const }));
-    const result = await runShowScanAgain(button(), "walk-scan.zip", {
-      reopen: () => {
-        standing = false;
-        return reopenScan(fakeHandle().handle);
+  // However the read ended: a missing file forgot the tour's scan, which is
+  // the newer one by then, and a refusal named an offer that is gone.
+  it.each<{ readonly how: string; readonly read: () => Promise<ReopenedScan> }>(
+    [
+      { how: "is read", read: () => reopenScan(fakeHandle().handle) },
+      { how: "is gone", read: () => Promise.resolve({ kind: "gone" }) },
+      { how: "is refused", read: () => Promise.resolve({ kind: "denied" }) },
+      {
+        how: "cannot be read",
+        read: () => Promise.resolve({ kind: "failed", reason: "asleep" }),
       },
-      add,
-      forget: () => undefined,
-      current: () => standing,
-    });
-    expect(result).toEqual({ kind: "done" });
-    expect(add).not.toHaveBeenCalled();
-  });
+    ],
+  )(
+    "adds, forgets and says nothing when a newer scan was added before the clicked one $how",
+    async ({ read }) => {
+      let standing = true;
+      const add = vi.fn(() => Promise.resolve({ kind: "added" as const }));
+      const forget = vi.fn();
+      const result = await runShowScanAgain(button(), "walk-scan.zip", {
+        ...ALONE,
+        ...ALONE,
+        reopen: () => {
+          standing = false;
+          return read();
+        },
+        add,
+        forget,
+        current: () => standing,
+      });
+      expect(result).toEqual({ kind: "done" });
+      expect(add).not.toHaveBeenCalled();
+      expect(forget).not.toHaveBeenCalled();
+    },
+  );
 
   it("is done, saying nothing, when the tour changed meanwhile", async () => {
     // The add's null: another tour opened; the offer went with the old one.
     const result = await runShowScanAgain(button(), "walk-scan.zip", {
+      ...ALONE,
       reopen: () => reopenScan(fakeHandle().handle),
       add: () => Promise.resolve(null),
       forget: () => undefined,

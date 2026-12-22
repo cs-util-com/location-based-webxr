@@ -88,7 +88,7 @@ browser, offered back by the next open (`editor-draft.ts`).
     last one shown; and a click while an add is still running
     (`debugAdd.busy()`, passed as `busy`) reads nothing and says to wait,
     the offer kept, because the older scan could land after the newer one;
-    a click already reading when a newer scan is added adds nothing
+    a click already reading when a newer scan is added adds, forgets and says nothing
     (`current`: `scanOffer.holds(offer)`). `editor.spec.js` "remembers a
     scan picked in the picker" pins the withdraw and that the scan
     remembered is then the newer one.
