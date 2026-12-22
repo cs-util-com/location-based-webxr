@@ -209,8 +209,8 @@ export interface CreatorSetupDom {
   pinSave: HTMLButtonElement;
   pinCancel: HTMLButtonElement;
   photoButton: HTMLButtonElement;
-  /** "New station here" beside the placement chips (owner decision D8;
-   *  `creator-placement.ts`). Absent in the node tests that do not need
+  /** "New station here" beside the placement chips
+   *  (`creator-placement.ts`). Absent in the node tests that do not need
    *  it. */
   newStationButton?: NonNullable<CreatorPlacementDom["newStationButton"]>;
   /** The strip's persistent Undo and its label
@@ -1205,7 +1205,7 @@ export function wireCreatorSetup(deps: {
         previews.endVisit();
         // The open station's line and ring belong to the session, and so
         // does "New station here": an arm left for the next visit would
-        // start a station the creator no longer expects (D8).
+        // start a station the creator no longer expects.
         stations.endVisit();
         ctx.tourDocument.armNewStation(false);
         // A Move is taken back in its own visit only: after the settle above

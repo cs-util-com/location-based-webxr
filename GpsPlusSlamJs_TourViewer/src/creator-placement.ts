@@ -78,9 +78,9 @@ export interface CreatorPlacementDom {
   pinSave: HTMLButtonElement;
   pinCancel: HTMLButtonElement;
   photoButton: HTMLButtonElement;
-  /** "New station here" (owner decision D8 of the editor round-2 plan):
-   *  arms the next placement to start its own station. Absent in the node
-   *  tests that do not need it. */
+  /** "New station here": arms the next placement to start its own
+   *  station, where the distance alone would put it into a standing one.
+   *  Absent in the node tests that do not need it. */
   newStationButton?: Pick<
     HTMLButtonElement,
     "hidden" | "disabled" | "setAttribute" | "addEventListener"
@@ -129,7 +129,7 @@ export function wireCreatorPlacement(deps: {
    *  the note names no station. */
   stationOf?: (id: string) => string | null;
   /** The name of the station object `id` is in ("Station 3"), for a
-   *  "New station here" placement's note (D8), or null. */
+   *  "New station here" placement's note, or null. */
   stationNameOf?: (id: string) => string | null;
   /** The settle's inputs beside the alignment (the code in hand, its
    *  measurement and sighting, the GPS accuracy): a new pin is drawn
@@ -331,7 +331,7 @@ export function wireCreatorPlacement(deps: {
     }
   }
 
-  /** Take "New station here" for the item being committed now (D8): the
+  /** Take "New station here" for the item being committed now: the
    *  arm goes at once, so one arm starts one station, whatever lands
    *  meanwhile. Whether it was armed. */
   function takeNewStationArm(): boolean {
@@ -366,7 +366,7 @@ export function wireCreatorPlacement(deps: {
    *  (tour editor plan W3, D20, D21), or "". */
   function stationPart(id: string, ownStation: boolean): string {
     if (ownStation) {
-      // "New station here" (D8): the result in words, the station named.
+      // "New station here": the result in words, the station named.
       const name = deps.stationNameOf?.(id) ?? null;
       return ` - New station started${name === null ? "" : `: ${name}`}`;
     }
@@ -551,9 +551,9 @@ export function wireCreatorPlacement(deps: {
     );
   });
 
-  // "New station here" (owner decision D8): a toggle, so a second tap
-  // disarms it. The arm is the tour document's flag (`newStationArmed`),
-  // read by the station line and consumed by the next placement taken.
+  // "New station here": a toggle, so a second tap disarms it. The arm is
+  // the tour document's flag (`newStationArmed`), read by the station line
+  // and consumed by the next placement taken.
   dom.newStationButton?.addEventListener("click", () => {
     const armed = !ctx.tourDocument.newStationArmed();
     ctx.tourDocument.armNewStation(armed);
@@ -578,7 +578,7 @@ export function wireCreatorPlacement(deps: {
     }
     capturing = true;
     dom.photoButton.disabled = true;
-    // "New station here" goes with the photo at its shutter tap (D8): the
+    // "New station here" goes with the photo at its shutter tap: the
     // encode is async, and an arm read when it lands would miss a photo
     // whose visit ended meanwhile, or catch one shot before the arm.
     const ownStation = takeNewStationArm();

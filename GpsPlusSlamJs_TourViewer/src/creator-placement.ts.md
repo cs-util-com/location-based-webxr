@@ -14,7 +14,7 @@ troubleshooting recording's record of each placement. Split out of
     in this visit (`creator-setup.ts`: `ctx.viewerVotedLocks > 0`).
   - `dom` (`CreatorPlacementDom`): `pinButton`, `pinLabel`, `pinSave`,
     `pinCancel`, `photoButton`, `newStationButton?` ("New station
-    here", D8, below), whose clicks this module handles; `pinLabelCount?`,
+    here", below), whose clicks this module handles; `pinLabelCount?`,
     the pin text's "12 / 40" beside the field (`pin-text.ts`), counted as
     it is typed, marked `data-over` past the limit, shown and hidden with
     the field and recounted when the page clears it; `pinDescription?` and
@@ -37,7 +37,7 @@ troubleshooting recording's record of each placement. Split out of
     Station 1"), or null. The pin's and the photo's note carry it after
     "placed" (`Pin "Gate" placed - in Station 1 · ...`); absent or null,
     the note names no station.
-  - `stationNameOf(id)` (optional, D8) - the name of the station the
+  - `stationNameOf(id)` (optional) - the name of the station the
     object is in ("Station 2", `creator-stations.ts` `nameOf`), for a
     "New station here" placement's note.
 - `CreatorPlacement`:
@@ -158,10 +158,11 @@ troubleshooting recording's record of each placement. Split out of
   without a record (its settle threw) is minted through the alignment of
   its tap: the store's may be another visit's by then, and would put it
   tens of metres off. `settleLate` then says that it is not corrected. Its
-  pick opens at the capture, not when the encode lands (D33).
+  pick opens at the capture, not when the encode lands: by then the
+  alignment may be a later moment's.
 - **The troubleshooting recording's record** (`tourAuthoring/objectPlaced`):
   dispatched once the document took the object, with the object as the
-  document took it (naming its own station after "New station here", D8) and the
+  document took it (naming its own station after "New station here") and the
   raw inputs as the tap (a photo: its encode's end) saw them - the reticle
   in the world group's frame for a pin, the frame's capture pose for a
   photo, the store's alignment, the group's matrix, the code last in view
