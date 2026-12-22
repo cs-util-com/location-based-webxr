@@ -21,9 +21,10 @@ now? }) → MeshSurface` - composes the framework's pieces:
     depth without colour, hiding virtual objects behind it. Content that sits on the
     surface (the reticle's ring, a pin) then needs its own lift or depth bias, or the
     mesh hides part of it where it tilts against the triangles; the occlusion reaches
-    only the 6 m window and follows the scene at most once a second.
-  - `createOccluderMeshWorker(createWorker)`; without `createWorker` a throwing factory, so
-    the driver meshes on the main thread;
+    only the 6 m window (the last usable one while the camera has no usable position) and
+    follows the scene at most once a second.
+  - `createOccluderMeshWorker(createWorker)`; without `createWorker` the mesh is built on
+    the main thread;
   - `subscribeReplayOccupancy` on the store's `recording.latestDepthSample`, re-meshing at
     most once a second, a sample that fails to fold logged as a warning.
   - `pick()` - the ring's point under the screen centre, or null (no mesh there): the

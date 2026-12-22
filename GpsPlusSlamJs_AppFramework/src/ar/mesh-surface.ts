@@ -109,7 +109,7 @@ export function createMeshSurface(deps: {
   store: DepthSampleStore;
   getCamera: () => Camera | null;
   /** The app's mesh worker (`new Worker(new URL(...))`); absent: the
-   *  mesher runs on the main thread (the driver's fallback). */
+   *  mesher runs on the main thread (slower, never broken). */
   createWorker?: () => Worker;
   /** Write depth with the pick mesh. Hidden by default. */
   occlude?: boolean;
@@ -118,6 +118,7 @@ export function createMeshSurface(deps: {
   subscribe?: typeof subscribeReplayOccupancy;
   now?: () => number;
 }): MeshSurface {
+  const { createWorker } = deps;
   const now = deps.now ?? (() => performance.now());
   // The framework's cell size and confidence floor. Smooth puts the vertices
   // on the measured points: corner-fit kept the cube's thickness and sat half
@@ -130,13 +131,8 @@ export function createMeshSurface(deps: {
       radiusM: MESH_RADIUS_M,
       occlude: deps.occlude === true,
     },
-    createWorker: () =>
-      createOccluderMeshWorker(
-        deps.createWorker ??
-          (() => {
-            throw new Error('no mesh worker: meshing on the main thread');
-          })
-      ),
+    createWorker:
+      createWorker && (() => createOccluderMeshWorker(createWorker)),
     createSink: deps.createSink,
     feed: (grid, sink) =>
       (deps.subscribe ?? subscribeReplayOccupancy)({
