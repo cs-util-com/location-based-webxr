@@ -84,6 +84,10 @@ fragment shaders, and the visible sky's vertex/fragment pair.
   `atmCloudDiscExponent`, 0 = off (exactly 1).
 - `atmHorizonClampedDir(dir)` in the common chunk: the one horizon clamp
   the visible sky (when `atmClampHorizon > 0.5`) and the haze share.
+- `SKY_TRUE_HORIZON_FRAGMENT_GLSL`: `SKY_FRAGMENT_GLSL` with that one lookup
+  clamped as far above the TRUE horizon of `atmObserverRadius`
+  (`atmHorizonMu(r) + ATM_HORIZON_CLAMP`), for a sky seen from km up, where the
+  horizon dips below level. The two are the same sky at the ground.
 
 ## Invariants & assumptions
 

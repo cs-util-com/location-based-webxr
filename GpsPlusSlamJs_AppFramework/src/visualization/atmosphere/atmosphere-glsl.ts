@@ -563,6 +563,9 @@ void main() {
 }
 `;
 
+/** The sky's lookup, clamped just above LEVEL; see {@link SKY_TRUE_HORIZON_FRAGMENT_GLSL}. */
+const SKY_LEVEL_CLAMP = /* glsl */ `  vec3 lookup = atmClampHorizon > 0.5 ? atmHorizonClampedDir(dir) : dir;`;
+
 /**
  * The sky's fragment: sky-view LUT + an analytic limb-darkened sun disc, scaled
  * into scene units, then three's own tone mapping and output colour space.
@@ -646,7 +649,7 @@ void main() {
   float r = atmObserverRadius;
   // The visible sky clamps below the horizon (like the haze); the bake does
   // not, so undersides keep the ground's bounce light.
-  vec3 lookup = atmClampHorizon > 0.5 ? atmHorizonClampedDir(dir) : dir;
+${SKY_LEVEL_CLAMP}
   vec3 radiance = texture2D(atmSkyViewLut, atmSkyViewUv(r, lookup, atmSunDirection)).rgb;
 
   // The sun disc: illuminance / (π · angular radius²), limb-darkened, dimmed by
@@ -679,3 +682,17 @@ void main() {
   #include <colorspace_fragment>
 }
 `;
+
+/**
+ * The sky's fragment for an observer high up, where the horizon dips below
+ * level (3 degrees at 8.5 km, 4.5 at 20 km): the lookup is clamped as far
+ * above the TRUE horizon as the other above level, so the bright low air just
+ * over the far land shows, not the thin blue air above it. On the ground both
+ * are the same sky.
+ */
+export const SKY_TRUE_HORIZON_FRAGMENT_GLSL = SKY_FRAGMENT_GLSL.replace(
+  SKY_LEVEL_CLAMP,
+  /* glsl */ `  vec3 lookup = atmClampHorizon > 0.5
+    ? normalize(vec3(dir.x, max(dir.y, atmHorizonMu(r) + ATM_HORIZON_CLAMP), dir.z))
+    : dir;`
+);

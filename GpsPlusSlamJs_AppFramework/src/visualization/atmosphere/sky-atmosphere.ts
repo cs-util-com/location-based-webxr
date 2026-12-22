@@ -42,6 +42,7 @@ import {
 import {
   ATMOSPHERE_RADIANCE_SCALE,
   SKY_FRAGMENT_GLSL,
+  SKY_TRUE_HORIZON_FRAGMENT_GLSL,
   SKY_VERTEX_GLSL,
 } from './atmosphere-glsl.js';
 import { skyIlluminanceCpu } from './atmosphere-fallback.js';
@@ -197,6 +198,13 @@ export interface SkyAtmosphereOptions {
    * asynchronous read, the bake), so no frame carries a whole rebuild.
    */
   readonly rebuild?: 'immediate' | 'staged';
+  /**
+   * The visible sky below the horizon repeats the sky just above it. By
+   * default that is just above LEVEL, which is right near the ground; with
+   * `true` just above the TRUE horizon, which dips below level with the
+   * observer's height. For a sky that is seen from km up.
+   */
+  readonly trueHorizon?: boolean;
 }
 
 /**
@@ -494,7 +502,10 @@ export class SkyAtmosphere {
         1,
         this.visibleCloudThreshold,
         this.cloudAnchored,
-        this.skyVeil
+        this.skyVeil,
+        options.trueHorizon === true
+          ? SKY_TRUE_HORIZON_FRAGMENT_GLSL
+          : SKY_FRAGMENT_GLSL
       )
     );
     this.sky.name = 'atmosphere-sky';
@@ -552,12 +563,13 @@ export class SkyAtmosphere {
     clampHorizon: number,
     threshold: THREE.IUniform<number>,
     anchored: THREE.IUniform<number>,
-    veil: Record<string, THREE.IUniform>
+    veil: Record<string, THREE.IUniform>,
+    fragmentShader: string = SKY_FRAGMENT_GLSL
   ): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       name,
       vertexShader: SKY_VERTEX_GLSL,
-      fragmentShader: SKY_FRAGMENT_GLSL,
+      fragmentShader,
       // Spread, not cloned: every material reads the SAME uniform objects, so
       // one update reaches the sky, the bake and (later) the haze.
       uniforms: {

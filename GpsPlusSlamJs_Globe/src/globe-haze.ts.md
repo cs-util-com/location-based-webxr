@@ -14,7 +14,8 @@
     `THREE.Fog` at `FOG_OUT_OF_REACH_M`, 1e12 m, and twice that) and
     returns `GlobeHaze`; RangeError as `AtmosphereHaze` for a visibility out
     of its range. `alongView` (off by default) compiles in the mean air
-    density along the line of sight (`AtmosphereHazeOptions.alongView`),
+    density along the line of sight and the light scattered along it
+    (`AtmosphereHazeOptions.alongView`),
     which an app's world view asks for through `globe-view-air.ts`:
     - `patch(tiles)`: patches every mesh `tiles` loads from now on (call
       it after every other `load-model` listener that changes the

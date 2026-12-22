@@ -8,7 +8,18 @@
   the licence's liability by statute instead of by an amount, so every
   install of the framework gets that licence text.
 
+- **A haze with `alongView` takes its colour from the light along the line of
+  sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
+  at the camera's height, whose thin blue air turned land seen from 10 km up
+  as blue as water. It samples two more textures. A haze without the option
+  is unchanged.
+
 ### Added
+
+- **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
+  below the horizon repeats the sky just above the true horizon, which dips
+  below level with the observer's height, so it meets an `alongView` haze.
+  Off by default.
 
 - **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
   last write of the stored entries, which `osm-h3` needs to delete its oldest
@@ -338,7 +349,7 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-  odometryFrame?)` takes the store's odometry of the same fixes
+odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a

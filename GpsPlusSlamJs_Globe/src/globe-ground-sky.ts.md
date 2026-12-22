@@ -12,7 +12,9 @@ which the lab's import map resolves to the `/fw/` source.
 
 ## Public API
 
-- `createGlobeGroundSky(renderer)` returns (the sky in the framework's units,
+- `createGlobeGroundSky(renderer, { trueHorizon? })` (`trueHorizon`, off by
+  default, is the framework sky's option: the sky below the horizon repeats
+  the sky just above the true horizon, not above level) returns (the sky in the framework's units,
   a sun intensity of 1, so its scene scale is its exposure):
   - `supported`: false where the framework sky cannot run (no float
     targets); the lab then keeps the space sky all the way down.
