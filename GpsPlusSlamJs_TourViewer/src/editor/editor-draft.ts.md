@@ -263,6 +263,14 @@ editor's own namespace, one tab at a time.
   against the meta ON DISK (`rejectedOnDisk`, every id it rejects, as the
   phone does): a pruning write that did not land - said, like any write
   that did not land - no longer hides the next edit of such an id.
+- **A file that is there and cannot be read leaves the draft alone.** Every
+  file an open reads and does not offer is removed, so an unread one must not
+  pass for a missing one. `open` reads everything before it writes or
+  removes anything (`readSpace`); when a read fails, nothing is offered, the
+  creator is told (`unreadDraft`, and `noBackup("storage")`), and this visit
+  writes no backup, which would land over what was not read. The next open
+  that reads offers the draft whole. The price: while one file stays
+  unreadable, that tour has no backup in this browser.
 - **The settings record.** One file,
   `settings`, in the editor's namespace (`SETTINGS_KEY` and its reader
   `parseSettingsRecord` are `tour-document-draft.ts`'s, shared with the
@@ -346,7 +354,7 @@ editor's own namespace, one tab at a time.
 
 - A file brought in is kept as `asset:<id>` (its bytes) beside `assets` (the list of their `TourAsset`s), in that order, before the record naming it (`saveAsset(asset, blob)`, whether both landed; a write that did not land is said as any other: `noBackup("storage")`).
 - `open` reads the list and the bytes, skipping a file the opened manifest lists (its own now). A list that does not read, or a file it names that is missing, is told (`unreadDraft`, once), and an offered record naming a file held nowhere is left out (`objectAssetsHeld`), except a long text whose voice is gone: it is offered with the opened file's narration (`withFiledNarration`), its words kept. `holdsFile(id)` is false for a file whose last write did not land in this open: a key move that carries the file counts as its write, and a close forgets it (the same bytes kept by another tour's draft are held there). The offer carries `files`; with nothing offered they go, and every `asset:` entry the list does not name is removed.
-- `open` copies each file's bytes into memory. The store hands out a snapshot of the entry (`handle.getFile()`), whose reads fail once the entry is removed; a landed save or a key move removes it while the session may still need the bytes (a preview, a save after an undo brings the file back). An entry that does not read is told as a missing one. The restored photos' pictures are copied the same way (`readDraft`, `draft-persistence.ts`): a restore writes a copied photo's record and picture into the very entry its snapshot read from.
+- `open` copies each file's bytes into memory. The store hands out a snapshot of the entry (`handle.getFile()`), whose reads fail once the entry is removed; a landed save or a key move removes it while the session may still need the bytes (a preview, a save after an undo brings the file back). An entry that is there and does not read ends the draft for this visit (see the invariant on files that cannot be read). The restored photos' pictures are copied the same way (`readDraft`, `draft-persistence.ts`): a restore writes a copied photo's record and picture into the very entry its snapshot read from.
 - A landed save drops the files its manifest lists; a discard drops the offered files this visit did not bring in again; a key move carries them, and its carried records that name a carried file, and its settings (a station's story may name one), wait for the carried files (each still queued at the move, in its own chain): a tab closed mid-move never leaves the new key a record naming a file it lacks. A record naming none, and a deletion, are written at once, so a tab closed while a large file is still being written does not keep them only in the old key.
 - Tests: `editor-draft.test.ts` ("the files a draft keeps").
 
@@ -404,6 +412,8 @@ here, at the file's pose - seen red, "the details of 2 stations"; a copy
 made here, saved in place, deleted, saved in place and undone, offered
 after a reload; a copied photo whose picture does not read told as
 unread, not as replaced - seen red, the superseded line);
+a draft with one unreadable file (settings, file list, a file brought in,
+meta, a note, a picture) left as it is and offered by the next open that reads;
 an edit claimed against the meta on disk when the pruning write was refused;
 a close right after "Delete it" holding until its meta write
 landed; a refused first meta write said, and the backup no

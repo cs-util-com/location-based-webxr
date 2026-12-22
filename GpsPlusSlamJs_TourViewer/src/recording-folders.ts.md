@@ -79,7 +79,8 @@ emptyMinAgeMs }`, by default `SAVED_RECORDING_MAX_AGE_MS` (7 days),
 - **Saved is a marker with a count, written after the hand-off.** See
   "Why this marker" below. A folder is saved when its marker reads and names
   at least as many action files as the folder holds; a marker that does not
-  read counts as unsaved (offered again, never deleted).
+  read counts as unsaved (offered again, never deleted), whether its text is
+  no marker or its bytes cannot be read.
 - **The count is taken BEFORE the zip, and counts only files with content**
   (M1b review #3). OPFS creates an action file empty at
   `getFileHandle({ create: true })` and fills it only when the write closes,

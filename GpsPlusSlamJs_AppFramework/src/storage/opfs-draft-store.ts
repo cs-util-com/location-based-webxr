@@ -14,10 +14,14 @@
  * store; sharing them means one escaping contract rather than two that can
  * drift (see `opfs-file-names.ts`).
  *
- * EVERY METHOD DEGRADES RATHER THAN THROWING. A draft is a safety net: a
- * store that throws would turn "your work is also saved" into "your tap
- * failed", which is worse than no net at all. `put` reports whether it
- * persisted so a caller can say so once; nothing else reports anything.
+ * A WRITE OR A REMOVAL NEVER THROWS. A draft is a safety net: a store that
+ * throws would turn "your work is also saved" into "your tap failed", which
+ * is worse than no net at all. `put` reports whether it persisted so a
+ * caller can say so once; a removal reports nothing.
+ *
+ * A READ THAT FAILS REJECTS. Only a file that is not there reads as
+ * undefined: a caller that took "could not read it" for "there is none"
+ * would write over work nobody has seen.
  */
 
 import { createLogger } from '../utils/logger.js';
@@ -36,9 +40,13 @@ export interface DraftFileStore {
   /** Write one file. `false` means it did not persist - the caller's work
    *  is still in memory and must carry on regardless. */
   put(key: string, data: WritableFileData): Promise<boolean>;
+  /** One file's text; undefined when there is none. Rejects when it is
+   *  there and cannot be read. */
   getText(key: string): Promise<string | undefined>;
+  /** One file's bytes, by the same rule. */
   getBlob(key: string): Promise<Blob | undefined>;
-  /** Every key this store holds, in no particular order. */
+  /** Every key this store holds, in no particular order. Rejects when the
+   *  directory cannot be listed. */
   keys(): Promise<readonly string[]>;
   /**
    * Delete ONE key, if it is there.
@@ -141,20 +149,12 @@ export function createDraftFileStore(
     async getText(key) {
       return (await readFile(directory, key))?.text();
     },
-    async getBlob(key) {
-      const file = await readFile(directory, key);
-      return file === undefined ? undefined : file;
-    },
+    getBlob: (key) => readFile(directory, key),
     async keys() {
       const out: string[] = [];
-      try {
-        for await (const name of directory.keys()) {
-          const key = keyForFileName(name);
-          if (key !== undefined) out.push(key);
-        }
-      } catch (err) {
-        // A listing that fails means "nothing to restore", not a crash.
-        log.warn('draft listing failed:', err);
+      for await (const name of directory.keys()) {
+        const key = keyForFileName(name);
+        if (key !== undefined) out.push(key);
       }
       return out;
     },
@@ -162,9 +162,7 @@ export function createDraftFileStore(
       // `removeEntry` rejects with NotFoundError for a key that is not
       // there, which is not a failure for this contract.
       await directory.removeEntry(fileNameFor(key)).catch((err: unknown) => {
-        if ((err as { name?: string } | undefined)?.name !== 'NotFoundError') {
-          log.warn('draft remove failed:', err);
-        }
+        if (!isNotFound(err)) log.warn('draft remove failed:', err);
       });
     },
     async clear(firstKey?: string) {
@@ -208,6 +206,11 @@ export function createDraftFileStore(
   };
 }
 
+/** The file is not there: for a draft the normal state, never an error. */
+function isNotFound(err: unknown): boolean {
+  return (err as { name?: string } | undefined)?.name === 'NotFoundError';
+}
+
 async function readFile(
   directory: FileSystemDirectoryHandle,
   key: string
@@ -215,9 +218,8 @@ async function readFile(
   try {
     const handle = await directory.getFileHandle(fileNameFor(key));
     return await handle.getFile();
-  } catch {
-    // NotFoundError is the common case: a draft that is not there is not an
-    // error, it is the normal state for most tours.
-    return undefined;
+  } catch (err) {
+    if (isNotFound(err)) return undefined;
+    throw err;
   }
 }

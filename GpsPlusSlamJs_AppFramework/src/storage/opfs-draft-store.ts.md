@@ -43,11 +43,19 @@ so the recorder can use it when it grows authoring of its own.
 
 ## Invariants & assumptions
 
-- **Nothing throws into the caller.** A draft is a safety net; a store that
-  throws turns "your work is also saved" into "your tap failed", which is
-  worse than no net. `put` REPORTS whether it persisted - the one signal a
-  caller needs to say "persistence is off" once - and every other method
-  degrades to `undefined` / `[]` / a no-op.
+- **No write or removal throws into the caller.** A draft is a safety net; a
+  store that throws turns "your work is also saved" into "your tap failed",
+  which is worse than no net. `put` REPORTS whether it persisted - the one
+  signal a caller needs to say "persistence is off" once; `remove` and
+  `clear` report nothing.
+- **A read that fails rejects.** `getText` and `getBlob` resolve undefined
+  only for `NotFoundError` (the file is not there, or was removed between
+  its handle and its bytes); any other failure, and a listing that fails in
+  `keys()`, rejects. A caller that took "could not read it" for "there is
+  none" would start an empty draft over the work it did not see. Every
+  caller decides what an unreadable file means for it (the Tour Viewer's
+  `draft-persistence.ts`, `creator-draft.ts`, `editor/editor-draft.ts` and
+  `recording-folders.ts`).
 - **A failed write leaves the previous content intact.** It uses
   `writeFileOrAbort` rather than a hand-rolled `createWritable`/`write`/
   `close`: `close()` is what COMMITS, so closing on a failure path swaps a
@@ -93,8 +101,9 @@ if (store !== undefined) await store.put('object:abc', JSON.stringify(pin));
 carry the module are the failure ones: a write that fails reports `false`
 and leaves the earlier value readable, and a refused `getDirectoryHandle`
 yields no store rather than an exception. Plus the round trip for text and
-bytes, the traversal case, a missing key, a listing that throws, foreign
-files, and `clear()`: that it empties EVERY entry (the fake's enumerator
+bytes, the traversal case, a missing key, a file removed while it is read,
+a file that is there and cannot be read (rejects), a listing that fails
+(rejects), foreign files, and `clear()`: that it empties EVERY entry (the fake's enumerator
 models a real directory's, where removing during iteration skips the next
 name), and that the store still works afterwards.
 
