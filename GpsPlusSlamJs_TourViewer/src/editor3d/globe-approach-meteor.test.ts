@@ -24,7 +24,6 @@
  * package (`pin-flight-meteor-entry.test.ts`); here three places times three knob settings.
  */
 import { describe, expect, it } from "vitest";
-import fc from "fast-check";
 import * as THREE from "three";
 import { GLOBE_INTRO, globeViewFitM } from "gps-plus-slam-globe/view";
 import { WGS84_ELLIPSOID } from "gps-plus-slam-globe/test-utils/view-pose";
@@ -32,16 +31,22 @@ import { WGS84_ELLIPSOID } from "gps-plus-slam-globe/test-utils/view-pose";
 import { GLOBE_SWITCH, readGlobeSwitch } from "../editor/globe-switch.js";
 import {
   APPROACH_MS,
-  createMeteorApproach,
   isFlyingPhase,
   meteorStartAltitudeM,
   type MeteorKnobs,
 } from "./globe-approach-meteor.js";
+import {
+  approachOf,
+  DEFAULTS,
+  DESKTOP,
+  DT,
+  flyFrames,
+  GROUND_M,
+  MUNICH,
+  type Approach,
+} from "../test-support/approach-flight.js";
 
-const DT = 1000 / 60;
 const DEG = Math.PI / 180;
-const MUNICH = { lat: 48.1374, lng: 11.5755 };
-const GROUND_M = 520;
 /** Marienplatz, a high-latitude goal (Tromso) and one across the date
  *  line (Taveuni, Fiji): the meteor comes from the south, so the far north
  *  and the 180th meridian are where its line could go wrong. */
@@ -50,7 +55,6 @@ const PLACES = [
   { name: "Tromso", place: { lat: 69.6492, lng: 18.9553 } },
   { name: "the date line", place: { lat: -16.8, lng: -179.98 } },
 ] as const;
-const DEFAULTS: MeteorKnobs = readGlobeSwitch("");
 /** The aspects the start is checked at: a phone in portrait and in
  *  landscape, a desktop, a square. */
 const ASPECTS = [
@@ -59,7 +63,6 @@ const ASPECTS = [
   { name: "desktop", aspect: 16 / 9 },
   { name: "square", aspect: 1 },
 ] as const;
-const DESKTOP = 16 / 9;
 const RADIUS_M = WGS84_ELLIPSOID.radius.x;
 /** The start height of `knobs` at `aspect` (km over the ellipsoid). */
 const startKmOf = (knobs: MeteorKnobs, aspect = DESKTOP) =>
@@ -75,87 +78,11 @@ const SETTINGS: readonly MeteorKnobs[] = [
   { ...DEFAULTS, meteorDeg: 30, meteorLandDeg: 45, startKm: 65_000 },
 ];
 
-/** A stand-in for the globe view: the camera in ECEF, and a frame that must
- *  never be set by the flight. */
-function standInView() {
-  const camera = new THREE.PerspectiveCamera(50, 1, 1, 1e9);
-  const frameCalls: string[] = [];
-  return {
-    camera,
-    frameCalls,
-    ecefCamera: () => ({
-      position: camera.position.clone(),
-      quaternion: camera.quaternion.clone(),
-    }),
-    placeCameraEcef(position: THREE.Vector3, quaternion: THREE.Quaternion) {
-      camera.position.copy(position);
-      camera.quaternion.copy(quaternion);
-    },
-    fitDistance: () => 20_000_000,
-    placeView() {
-      frameCalls.push("placeView");
-    },
-    setFrameTarget() {
-      frameCalls.push("setFrameTarget");
-    },
-  };
-}
-
 interface Frame {
   readonly t: number;
   readonly position: THREE.Vector3;
   readonly view: THREE.Vector3;
 }
-
-/** The approach on a stand-in view, its clock the test's. */
-function approachOf(
-  knobs: MeteorKnobs,
-  options: {
-    reducedMotion?: boolean;
-    durationMs?: number;
-    tour?: { lat: number; lng: number };
-    groundM?: number;
-    aspect?: number;
-    /** The relief's ground at the page's clock (null: not loaded). */
-    reliefGroundM?: (tMs: number) => number | null;
-  } = {},
-) {
-  const clock = { t: 0 };
-  const view = standInView();
-  let released = 0;
-  let speedResets = 0;
-  const driver = createMeteorApproach({
-    ellipsoid: WGS84_ELLIPSOID,
-    view,
-    controls: {
-      release() {
-        released++;
-      },
-    },
-    tour: options.tour ?? MUNICH,
-    groundM: options.groundM ?? GROUND_M,
-    knobs,
-    reliefGroundM: () => options.reliefGroundM?.(clock.t) ?? null,
-    reducedMotion: options.reducedMotion ?? false,
-    aspect: options.aspect ?? DESKTOP,
-    resetSpeed: () => {
-      speedResets++;
-    },
-    ...(options.durationMs === undefined
-      ? {}
-      : { durationMs: options.durationMs }),
-    now: () => clock.t,
-  });
-  return {
-    clock,
-    view,
-    driver,
-    released: () => released,
-    speedResets: () => speedResets,
-  };
-}
-
-type Approach = ReturnType<typeof approachOf>;
 
 /** Flies at 60 Hz from `fromMs` until it lands (or `maxMs`). */
 function fly(
@@ -389,38 +316,40 @@ describe("the editor's meteor approach", () => {
             }
     });
 
-    for (const reliefAtMs of [0, 3_000, 9_000, 12_000, Infinity]) {
-      it(`with the tour's ground loaded at ${reliefAtMs} ms`, () => {
+    // When the relief's ground comes in (page ms), its offset from the
+    // tour's own ground (m), and whether the landing still follows it: low
+    // over the tour a ground far below is left alone (the landing's rule).
+    for (const [reliefAtMs, offM, follows] of [
+      [0, -120, true],
+      [0, 40, true],
+      [3_000, -120, true],
+      [3_000, 40, true],
+      [9_000, -120, true],
+      [9_000, 40, true],
+      [12_000, -120, false],
+      [12_000, 40, true],
+      [Infinity, 40, false],
+    ] as const) {
+      it(`with the tour's ground ${offM} m off, loaded at ${reliefAtMs} ms`, () => {
         // Why: the ground's own height, when it comes, revises the landing
         // in flight; a revision that planned a whole new flight would add
         // its length, however short the flight was to begin with.
-        for (const reliefM of [GROUND_M - 120, GROUND_M + 40]) {
-          const { landedAt, frames } = fly(
-            approachOf(DEFAULTS, {
-              reliefGroundM: (t) => (t >= reliefAtMs ? reliefM : null),
-            }),
-          );
-          expect(landedAt).not.toBeNull();
-          expect(landedAt ?? Infinity).toBeLessThanOrEqual(LATEST_MS);
-          expect(worstSpeedRatio(frames)).toBeLessThan(SPEED_RATIO);
-        }
+        const { landedAt, frames } = fly(
+          approachOf(DEFAULTS, {
+            reliefGroundM: (t) => (t >= reliefAtMs ? GROUND_M + offM : null),
+          }),
+        );
+        expect(landedAt).not.toBeNull();
+        expect(landedAt ?? Infinity).toBeLessThanOrEqual(LATEST_MS);
+        expect(worstSpeedRatio(frames)).toBeLessThan(SPEED_RATIO);
+        // It lands over the ground it followed, to the metre.
+        const last = frames.at(-1);
+        if (!last) throw new Error("no frame");
+        const landedM = altitudeKm(last) * 1000 - DEFAULTS.landAglM;
+        const wantedM = GROUND_M + (follows ? offM : 0);
+        expect(Math.abs(landedM - wantedM)).toBeLessThan(1);
       });
     }
-
-    /** Flies `a` with a frame every `frameMs(i)` after the `i`th; the
-     *  first and the last drawn times (page ms) around the landing. */
-    const flyFrames = (a: Approach, frameMs: (i: number) => number) => {
-      a.driver.start(0);
-      let t = 0;
-      let second = 0;
-      for (let i = 0; i < 20_000; i++) {
-        a.clock.t = t;
-        if (i === 1) second = t;
-        if (!a.driver.drive(t)) return { second, landedAt: t };
-        t += frameMs(i);
-      }
-      return { second, landedAt: Infinity };
-    };
 
     for (const startKm of [null, 500]) {
       it(`at four frames a second from ${startKm ?? "the zoom-out"} km`, () => {
@@ -470,29 +399,6 @@ describe("the editor's meteor approach", () => {
         expect(landedAt).toBeLessThanOrEqual(second + LATEST_MS);
       });
     }
-
-    it("at any frame intervals up to a second", () => {
-      fc.assert(
-        fc.property(
-          fc.array(fc.double({ min: 1, max: 1_000, noNaN: true }), {
-            minLength: 1,
-            maxLength: 40,
-          }),
-          fc.constantFrom(null, 500, 65_000),
-          (intervals, startKm) => {
-            let last = 0;
-            const { second, landedAt } = flyFrames(
-              approachOf({ ...DEFAULTS, startKm }),
-              (i) => (last = intervals[i % intervals.length] ?? DT),
-            );
-            expect(landedAt).toBeLessThanOrEqual(
-              second + APPROACH_MS + last + 1e-6,
-            );
-          },
-        ),
-        { numRuns: 60 },
-      );
-    });
   });
 
   it("flies only while approaching or descending", () => {

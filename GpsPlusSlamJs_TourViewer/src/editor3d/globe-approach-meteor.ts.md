@@ -127,8 +127,7 @@ bounded turn rate, the speed from one frame to the next bounded over the
 whole flight (below 1.08), the first placement on the line, the landing
 within `APPROACH_MS` (six start heights at every place and aspect, the corners
 of the link's ranges, the relief's ground coming early, late or never, four
-frames a second, long frames at the start and at any intervals up to a
-second), the flying phases, a tour below the ellipsoid, the checks' clock, the reduced-motion
+frames a second, long frames at the start), the flying phases, a tour below the ellipsoid, the checks' clock, the reduced-motion
 cut, the takeover, retargets kept continuous (one below the bend; the
 frame before a retarget is the plain flight, held to its 10 degrees a
 second), a pick just before the landing, the bar, the start at the lab's zoom-out distance at four aspects
@@ -137,7 +136,8 @@ the intro's distance, the speed bound kept), the `startKm` override and
 the streaks' reset. `globe-approach-meteor.property.test.ts`: over
 aspects and fields of view, the derived start is never inside twice the
 fit nor nearer than the intro's distance, no nearer on a narrower view,
-an override is taken as it is, and a bad aspect reads as 16:9.
+an override is taken as it is, a bad aspect reads as 16:9, and the
+flight lands on time at any frame intervals up to a second.
 `editor3d-globe.test.ts` lands the view's flight on time with the relief,
 its settling or the stations still missing.
 `playwright-tests/editor3d-globe-approach.spec.js` covers it in the page,
