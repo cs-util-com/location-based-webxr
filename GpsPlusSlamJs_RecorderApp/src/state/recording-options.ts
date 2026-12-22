@@ -22,7 +22,7 @@
  * - `images.qualityFilter` — from `ar/image-quality` (likewise).
  * - `OccluderDebugStyle` (+ its values array) from
  *   `gps-plus-slam-app-framework/visualization/occlusion-mesh` (the consumer
- *   of the style); re-exported below for recorder callers.
+ *   of the style).
  *
  * The per-group validators below are spec tables over the framework's
  * `validateOptionFields`, which makes them exhaustive over their group type:
@@ -64,14 +64,11 @@ import {
   DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
 } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 
-// Re-exported so recorder import sites keep sourcing the style union from the
-// catalog (the framework owns the definition — see the header comment).
-// `ArCrashIsolationOptions` is deliberately NOT re-exported: no recorder site
-// imports it standalone; import it from
-// `gps-plus-slam-app-framework/ar/ar-crash-isolation` if that changes.
-export type { OccluderDebugStyle };
+// `ArCrashIsolationOptions` and `OccluderDebugStyle` are deliberately NOT
+// re-exported: no recorder site imports them standalone; import them from
+// the framework if that changes (see the header comment).
 
-// Same rationale for the two framework-owned gate constraint tables: this
+// The two framework-owned gate constraint tables are re-exported: this
 // catalog is the recorder's ONE options surface, so `ui/settings-modal.ts`
 // reads every slider range from here rather than from a mix of local tables and
 // framework deep paths. These are pass-throughs, not restatements — the bounds
@@ -249,7 +246,7 @@ export interface ImageCaptureOptions {
  * triangles — no on-device value).
  */
 const OCCLUDER_MESH_MODES = ['greedy', 'corner-fit', 'smooth'] as const;
-export type OccluderMeshMode = (typeof OCCLUDER_MESH_MODES)[number];
+type OccluderMeshMode = (typeof OCCLUDER_MESH_MODES)[number];
 
 /**
  * Configuration for the derived AR-space occupancy grid (the voxelization of

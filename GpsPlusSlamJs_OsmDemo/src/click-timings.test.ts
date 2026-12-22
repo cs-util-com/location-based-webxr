@@ -34,13 +34,12 @@ const INPUT: ClickTimingInput = {
     transportMs: 400,
     decodeMs: 100,
     parseMs: 200,
-    storeMs: 30,
-    probeMs: 20,
+    probeMs: 50,
     slotWaitMs: 10,
     joinedMs: 0,
     fetchMs: 800,
     // ONE TILE (`tilesFetched: 1`), so the busiest worker's total IS this
-    // tile's own span: 10 + 400 + 100 + 200 + 20 + 30 + 0 = 760. With the
+    // tile's own span: 10 + 400 + 100 + 200 + 50 + 0 = 760. With the
     // merge's 40 that accounts for the whole 800 ms loop, which is what makes
     // this fixture a reconciling pass.
     fetchCriticalPathMs: 760,
@@ -176,7 +175,6 @@ describe("composeClickTimings reconciles against a measured whole", () => {
       INPUT.pipeline.decodeMs +
       INPUT.pipeline.parseMs +
       INPUT.pipeline.probeMs +
-      INPUT.pipeline.storeMs +
       INPUT.pipeline.joinedMs +
       INPUT.pipeline.mergeMs +
       INPUT.pipeline.scoreMs +
@@ -211,7 +209,7 @@ describe("composeClickTimings reconciles against a measured whole", () => {
     // the wall clock, a missing stage shows up as shares that do not reach 100.
     const t = composeClickTimings(INPUT);
     // COUNTED STAGES ONLY, and the exclusion is load-bearing rather than
-    // bookkeeping: the seven per-tile stages are a SPLIT of the fetch loop, so
+    // bookkeeping: the six per-tile stages are a SPLIT of the fetch loop, so
     // adding them to the loop's own entry counts that time twice. They are sums
     // over tiles that overlap in time, which is why they cannot be part of any
     // identity against a wall clock.
@@ -232,7 +230,7 @@ describe("composeClickTimings reconciles against a measured whole", () => {
     const t = composeClickTimings(INPUT);
     const perTile = ["slot-wait", "fetch", "decode", "parse", "cache-probe"];
     const splitSum = t.stages
-      .filter((s) => perTile.includes(s.name) || s.name === "cache-store")
+      .filter((s) => perTile.includes(s.name))
       .reduce((sum, s) => sum + s.ms, 0);
     const loop = t.stages.find((s) => s.name === "fetch-loop");
 
@@ -536,8 +534,7 @@ describe("pipelineUnattributedMs — the second anchor", () => {
         transportMs: 800,
         decodeMs: 200,
         parseMs: 400,
-        probeMs: 40,
-        storeMs: 60,
+        probeMs: 100,
         joinedMs: 0,
         // But the two ran CONCURRENTLY, so the loop took one tile's worth.
         fetchCriticalPathMs: 720,

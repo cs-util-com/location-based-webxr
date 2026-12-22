@@ -21,12 +21,19 @@ overpassTiles, heightUrls, window }`. Pure.
     - RangeError: a target that is not a latitude and longitude, a zoom
       that is not an integer 0-15, no template or one without `{z}`, `{x}`,
       `{y}`, rings that are not strictly ascending positive integers.
-  - `createCityTileSource(store, { userAgent, fetchImpl?, staticTiles?, onCacheMiss? })` →
+  - `createCityTileSource(store, { userAgent, fetchImpl?, staticTiles?, onCacheMiss?, writeTurn? })` →
     `CachingSource(OverpassSource)`: the endpoint race behind the store;
     with `staticTiles: { baseUrl }` the store wraps
     `StaticTileSource(baseUrl, fallback: the race)` instead (off by default;
     see [static-tile-source.ts.md](../source/static-tile-source.ts.md)).
-    `userAgent` is each app's own. `onCacheMiss` is forwarded to the cache
+    A stored cell older than 30 days is served at once and refreshed
+    afterwards, for the next read, and
+    `trimStoredCells()` on the result, which an app calls after its first
+    picture, keeps all of them to 500 MB
+    (see [stored-cells.ts.md](../source/stored-cells.ts.md)): the same for
+    every app, so there is no option.
+    `userAgent` is each app's own. `onCacheMiss` and `writeTurn` (when a
+    fetched tile may be stored and an old one refreshed) are forwarded to the cache
     (see [caching-source.ts.md](../source/caching-source.ts.md)).
   - `loadCityData(plan, options)` → `{ progress(), landingProgress(),
 counts(), done,

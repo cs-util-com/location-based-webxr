@@ -8,6 +8,12 @@
   the licence's liability by statute instead of by an amount, so every
   install of the framework gets that licence text.
 
+### Added
+
+- **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
+  last write of the stored entries, which `osm-h3` needs to delete its oldest
+  map cells. A file that the store did not name itself is left out.
+
 ## [1.33.0] - 2026-12-21
 
 ### ⚠️ Breaking changes

@@ -12,7 +12,8 @@ last ground paint.
   - `time(step, run)` runs `run`, returns what it returns and keeps its time:
     under `"cell"` in a list, under `"paint"` as the last one.
   - `terrainLoaded(load)` keeps a `TerrainLoadTimes` as the last one.
-  - `latest()` is the `WorkerStepTimes` of `protocol.ts`, a copy.
+  - `latest(cellWrites?)` is the `WorkerStepTimes` of `protocol.ts`, a copy,
+    with the cell writes given (`{ stored, failed, ms }`, zeros by default).
 - `CELL_TIMES_KEPT` (64): the newest cell builds are kept, all are counted.
 
 ## Invariants & assumptions
@@ -24,6 +25,8 @@ last ground paint.
 - A cell build and a paint are synchronous, so their times are the worker's own.
   The terrain load's `waitMs` is not: it holds the download and whatever else
   the worker did until the heights were there. `sampleMs` after it is.
+- **The cell writes are not timed here.** The tile source counts them
+  (`CachingSource.stats`); no reply waits for them.
 - **What is left out.** A superseded load, and the second sampling when a better
   elevation source answers later. The border squares of the city, the
   region slabs and the forest tiles are other steps.
@@ -36,10 +39,12 @@ last ground paint.
 ```ts
 const times = new WorkerTimesLog(nowMs);
 const part = times.time("cell", () => buildTheCell());
-times.latest(); // { cells: { built: 1, ms: [812.3] } }
+times.latest({ stored: 1, failed: 0, ms: 240 });
+// { cells: { built: 1, ms: [812.3] }, cellWrites: { stored: 1, failed: 0, ms: 240 } }
 ```
 
 ## Tests
 
 `worker-times.property.test.ts`: after any run of steps, failed ones included, the log says what the whole history says, and no earlier answer changes. `worker-times.test.ts`: the cells in order with the last paint, an error, the
-last terrain load, the bound on the list, and that a reply is a copy.
+last terrain load, the bound on the list, the cell writes it is given, and that
+a reply is a copy.

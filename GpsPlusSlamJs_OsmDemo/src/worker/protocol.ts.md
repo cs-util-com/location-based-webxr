@@ -233,8 +233,9 @@ ringFeatures, meshBuild? }`: `heap` from `performance.memory` where the worker h
   `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last city build
   ([`build-memory.ts`](build-memory.ts.md)).
 - `UpdateResult.stepTimes?: WorkerStepTimes` (and a `cityPart` reply's) is
-  `{ terrain?, cells: { built, ms }, paintMs? }`, how long the last terrain load,
-  each cell build and the last ground paint took
+  `{ terrain?, cells: { built, ms }, paintMs?, cellWrites: { stored, failed,
+ms } }`, how long the last terrain load, each cell build, the last ground
+  paint and all writes of downloaded map cells to the store took
   ([`worker-times.ts`](worker-times.ts.md)), under the same `reportMemory`.
   `workerTimings` beside it is this one pass's, on every reply.
 - Tested in `protocol.test.ts` ("accepts a ring notice with the ring's

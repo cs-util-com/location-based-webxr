@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import type {
@@ -14,7 +14,9 @@ import {
 import { RateLimitedError } from "../source/overpass-source.js";
 import { MemoryBlobStore } from "../source/memory-blob-store.js";
 import { CachingSource } from "../source/caching-source.js";
+import { WriteHold } from "../source/deferred-writes.js";
 import {
+  FETCH_RES,
   PROGRESSIVE_RADII,
   SCORE_CHUNK_RES,
   fetchTilesForScoreWorkingSet,
@@ -276,7 +278,6 @@ function fakeSource(
         transportMs: 1,
         decodeMs: 0,
         parseMs: 0,
-        storeMs: 0,
         attempts: 1,
       };
       const result: OsmTileResult = {
@@ -793,6 +794,109 @@ describe("loadCityData", () => {
 });
 
 describe("createCityTileSource", () => {
+  it("keeps every app to the same age and size of stored cells", async () => {
+    // Why this matters: an app that forgot the limits would show a street as
+    // it was years ago and fill the phone. So the one construction all apps
+    // share carries them, and no app passes them.
+    const tile = latLngToCell(LUCERNE.lat, LUCERNE.lng, FETCH_RES);
+    const day = 24 * 60 * 60 * 1000;
+    const today = 1_000 * day;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(today);
+    onTestFinished(() => clock.mockRestore());
+    const stored = (ageDays: number) =>
+      JSON.stringify({
+        tile,
+        features: [],
+        fetchedAt: today - ageDays * day,
+        sourceId: "stored",
+        schemaVersion: OVERPASS_SCHEMA_VERSION,
+        skipped: [],
+      });
+    const asked = async (ageDays: number) => {
+      const store = new MemoryBlobStore();
+      const fetchImpl = vi.fn(() => Promise.reject(new TypeError("offline")));
+      const source = createCityTileSource(store, {
+        userAgent: "test-app (example.org)",
+        staticTiles: { baseUrl: "https://tiles.example.dev" },
+        fetchImpl: fetchImpl,
+      });
+      await store.put(source.cacheKey(tile), stored(ageDays));
+      // The stored cell is served at any age; an old one is asked for after.
+      const served = await source.fetchTile(tile);
+      expect(served.sourceId).toBe("stored");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return fetchImpl.mock.calls.length > 0;
+    };
+    expect(await asked(29)).toBe(false);
+    expect(await asked(31)).toBe(true);
+
+    const store = Object.assign(new MemoryBlobStore(), {
+      listEntries: () =>
+        Promise.resolve([
+          { key: `osm/v1/${tile}`, bytes: 300_000_000, modifiedAt: 1 },
+          {
+            key: `osm/v${OVERPASS_SCHEMA_VERSION}/${tile}`,
+            bytes: 300_000_000,
+            modifiedAt: 2,
+          },
+        ]),
+    });
+    const source = createCityTileSource(store, {
+      userAgent: "test-app (example.org)",
+    });
+    expect((await source.trimStoredCells()).removed).toEqual([
+      `osm/v1/${tile}`,
+    ]);
+  });
+
+  it("keeps the tile host for visible tiles when a background refresh gets no answer", async () => {
+    // Why this matters: the refresh of an old tile often meets the moment
+    // without a network. Taken for a dead host, it sent every visible tile of
+    // the next ten minutes to the slow race. Through the real sources, because
+    // the flag that tells the two apart passes the cache on its way.
+    const [old = "", visible = ""] = cityDataPlan(LUCERNE, {
+      heights: RELIEF,
+    }).overpassTiles;
+    expect(visible).not.toBe("");
+    const asked: string[] = [];
+    const store = new MemoryBlobStore();
+    const source = createCityTileSource(store, {
+      userAgent: "test-app (example.org)",
+      staticTiles: { baseUrl: "https://tiles.example.dev" },
+      fetchImpl: (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        asked.push(url);
+        if (url.includes(old)) {
+          return Promise.reject(new TypeError("Failed to fetch"));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ version: 0.6, elements: [] }), {
+            status: 200,
+          }),
+        );
+      },
+    });
+    await store.put(
+      source.cacheKey(old),
+      JSON.stringify({
+        tile: old,
+        features: [],
+        fetchedAt: 0,
+        sourceId: "stored",
+        schemaVersion: OVERPASS_SCHEMA_VERSION,
+        skipped: [],
+      }),
+    );
+    expect((await source.fetchTile(old)).sourceId).toBe("stored");
+    // Once the race is asked, the host's silence has been noted, or not.
+    await vi.waitFor(() => {
+      expect(asked.length).toBeGreaterThan(1);
+    });
+    expect(asked[0]).toContain("tiles.example.dev");
+    const served = await source.fetchTile(visible);
+    expect(served.sourceId).toBe("static:tiles.example.dev");
+  });
+
   it("is the cached Overpass source, identifying itself as asked", async () => {
     const store = new MemoryBlobStore();
     const agents: (string | null)[] = [];
@@ -813,6 +917,7 @@ describe("createCityTileSource", () => {
       cityDataPlan(LUCERNE, { heights: RELIEF }).overpassTiles[0] ?? "";
     await source.fetchTile(tile);
     expect(agents[0]).toBe("test-app (example.org)");
+    await source.writesSettled();
     expect((await store.keys()).length).toBeGreaterThan(0);
     // A second read is the cache's.
     const again = await source.fetchTile(tile);
@@ -868,6 +973,32 @@ describe("createCityTileSource", () => {
     await source.fetchTile(tile);
     await source.fetchTile(tile);
     expect(misses).toEqual([tile]);
+  });
+
+  // Why this test matters: only the app knows when its city is built, so its
+  // hold on the writes must reach the cache this builds.
+  it("forwards writeTurn to the cache", async () => {
+    const store = new MemoryBlobStore();
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const source = createCityTileSource(store, {
+      userAgent: "test-app (example.org)",
+      writeTurn: writes.turn,
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ version: 0.6, elements: [] }), {
+            status: 200,
+          }),
+        ),
+    });
+    const tile =
+      cityDataPlan(LUCERNE, { heights: RELIEF }).overpassTiles[0] ?? "";
+    await source.fetchTile(tile);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await store.keys()).toEqual([]);
+    release();
+    await source.writesSettled();
+    expect(await store.keys()).toEqual([source.cacheKey(tile)]);
   });
 });
 
