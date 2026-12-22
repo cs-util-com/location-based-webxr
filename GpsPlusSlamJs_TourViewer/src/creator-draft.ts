@@ -953,9 +953,9 @@ export function wireCreatorDraft(deps: {
     }
     // Synchronously: every write issued from here on lands in the new one,
     // which shares the old one's lists until the copy starts.
-    const key = draftKeyForTour(tourUrl);
+    const folderKey = draftKeyForTour(tourUrl);
     const folder = folderOf(fromUrl);
-    folders.set(key, folder);
+    folders.set(folderKey, folder);
     // Now, while the field is this tour's: by the end of the copy it may be
     // another one's.
     const sizeM = printedSizeM();
@@ -970,7 +970,7 @@ export function wireCreatorDraft(deps: {
         // is out of the lists: the copy holds those writes, so the new meta
         // must not reject them again. From here on each folder has its own.
         const moved = { ...folder };
-        folders.set(key, moved);
+        folders.set(folderKey, moved);
         let ok = true;
         for (const key of await from.keys()) {
           if (key === META_KEY) continue;
@@ -1002,7 +1002,7 @@ export function wireCreatorDraft(deps: {
         // without a meta are no draft, so that open would offer nothing of
         // them. Of the disk's list only: a "Delete it" still on its way is
         // committed by its own write, which waits behind this task.
-        const stated = await metaWrites.run(key, () =>
+        const stated = await metaWrites.run(folderKey, () =>
           putMeta(opened, moved, {
             tourUrl,
             sizeM,
@@ -1427,8 +1427,8 @@ export function wireCreatorDraft(deps: {
       if (stale()) return false;
       await codesRead.catch(() => undefined);
       if (stale()) return false;
-      const key = draftKeyForTour(tourUrl);
-      const onDiskBefore = folders.get(key)?.onDisk;
+      const folderKey = draftKeyForTour(tourUrl);
+      const onDiskBefore = folders.get(folderKey)?.onDisk;
       const stored = await readDraft(store);
       if (stale()) return false;
       // A "Delete it" whose commit landed between the record's read and
@@ -1456,7 +1456,7 @@ export function wireCreatorDraft(deps: {
       // The read's lists, unless a write of an earlier open landed on the
       // meta while it ran: that one is newer than what the read saw, and an
       // id it claimed must not be rejected (and swept) again.
-      const readMeanwhile = folders.get(key)?.onDisk !== onDiskBefore;
+      const readMeanwhile = folders.get(folderKey)?.onDisk !== onDiskBefore;
       const folder = folderOf(tourUrl);
       if (!readMeanwhile) {
         folder.onDisk = new Set(stored?.rejectedOnDisk ?? []);
