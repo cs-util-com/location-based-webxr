@@ -190,9 +190,11 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
   /** `action` dispatched as one edit: whether the tour took it. */
   const edit = (action: UnknownAction): boolean => {
     deps.before();
-    const before = deps.getState();
+    // By its revision: with an edit waiting, the page's state is worked out
+    // anew after each dispatch, also one that changed nothing.
+    const before = deps.getState().revision;
     deps.dispatch(action);
-    const took = deps.getState() !== before;
+    const took = deps.getState().revision !== before;
     if (took) deps.changed();
     return took;
   };

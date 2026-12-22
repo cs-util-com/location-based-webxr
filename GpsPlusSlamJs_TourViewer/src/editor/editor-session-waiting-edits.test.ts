@@ -56,13 +56,21 @@ function page() {
     store,
   });
   const generation = () => selectTourDraft(store.getState()).generation;
+  let changes = 0;
   return {
     session,
+    folderChanges: () => changes,
     folders: createFolderCommands({
-      getState: () => selectTourDocument(store.getState()),
+      // The tour with what waits made in it, as the page gives it.
+      getState: () => {
+        const document = selectTourDocument(store.getState());
+        return store.draftGate.steps(document).at(-1) ?? document;
+      },
       dispatch: store.dispatch,
       before: () => undefined,
-      changed: () => undefined,
+      changed: () => {
+        changes += 1;
+      },
       say: () => undefined,
       mint: () => "made",
     }),
@@ -670,6 +678,22 @@ describe("edits of the desktop that wait for the draft question together", () =>
       expect(then(p).kind, `${name}, once dropped`).not.toBe("refused");
     }
   }, 60_000);
+
+  it("a folder dropped on its own place is no change, also while an edit waits", () => {
+    // Why this test matters: what a folder command did is read from the tour
+    // with the waiting edits made, which is worked out anew after each
+    // dispatch. Told by that alone, a drop that changes nothing would mark
+    // the tour as changed.
+    const p = page();
+    p.folders.group(["free-longText"]);
+    p.ask("offered");
+    p.session.editBlockField("free-longText", "title", "New title");
+    const before = p.folderChanges();
+    expect(p.folders.reorder("made", 0)).toBe(false);
+    expect(p.folderChanges()).toBe(before);
+    expect(p.folders.rename("made", "Yard")).toBe(true);
+    expect(p.folderChanges()).toBe(before + 1);
+  });
 
   it("a value typed and typed back while it waits ends as it was", () => {
     // Why this test matters: judged against the tour without the waiting

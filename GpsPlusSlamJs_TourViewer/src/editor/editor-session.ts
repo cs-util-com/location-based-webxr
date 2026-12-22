@@ -2883,7 +2883,7 @@ export function createEditorSession(input: {
         id,
         () =>
           viewpoint ??
-          mintViewpoint(stationPoseOf(manifestNow(editBase()), id)),
+          mintViewpoint(stationPoseOf(manifestToWrite(editBase()), id)),
       );
     },
     moveViewpoint(id, geo) {

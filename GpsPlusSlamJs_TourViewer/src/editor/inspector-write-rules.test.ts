@@ -16,6 +16,7 @@ import {
 } from "../test-support/inspector-tour.js";
 import {
   documentObjects,
+  manifestToWrite,
   tourDocumentActions,
   tourDocumentReducer,
   type TourDocumentState,
@@ -159,6 +160,43 @@ describe("blockViewWrite", () => {
     const plain = blockViewWrite(state, "free-picture", "framed");
     expect(plain).toMatchObject({ kind: "item", after: { view: "framed" } });
     expect(plain.kind === "item" && "viewpoint" in plain.after).toBe(false);
+  });
+
+  it("stands the first viewpoint in front of where the picture was moved to", () => {
+    // Why: the picture moves and then gets the view, with no save between.
+    // Taken from the file's pose, its viewpoint would look at an empty spot.
+    const gate = inspectorTour().stations.find((x) => x.id === STORY_STATION);
+    if (gate === undefined) throw new Error("no gate");
+    const hang = (from: TourDocumentState, northM: number) =>
+      tourDocumentReducer(
+        from,
+        tourDocumentActions.moved({
+          object: {
+            ...objectOf("free-picture"),
+            geo: { ...gate.geo, lat: gate.geo.lat + northM / 111_200 },
+          },
+          joinStation: STORY_STATION,
+          what: "",
+        }),
+      );
+    // The gate's own picture, as a file read again has it.
+    const saved = tourDocumentReducer(
+      undefined,
+      tourDocumentActions.opened({
+        manifest: manifestToWrite(hang(state, 0))!,
+      }),
+    );
+    const moved = hang(saved, 4);
+    const at = (from: TourDocumentState): readonly number[] => {
+      const write = blockViewWrite(from, "free-picture", "thenNow");
+      if (write.kind !== "item" || write.after.kind !== "picture") {
+        throw new Error("not written");
+      }
+      return write.after.viewpoint?.position ?? [];
+    };
+    const [x = 0, , z = 0] = at(saved);
+    const [movedX = 0, , movedZ = 0] = at(moved);
+    expect(Math.hypot(movedX - x, movedZ - z)).toBeCloseTo(4, 0);
   });
 
   it("keeps a viewpoint the picture already has", () => {
