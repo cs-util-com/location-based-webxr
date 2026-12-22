@@ -3975,6 +3975,43 @@ describe(
         expect(notes.filter((n) => n.startsWith("Moved"))).toEqual([]);
       });
 
+      // Why: a change that waits for the draft question carries the item as
+      // it stood. A second one of the same item would write over the first
+      // once both are let through, or say that it saved an item that the
+      // first deleted, so the row's actions wait with it.
+      for (const [first, busy] of [
+        ["editText", "Saving…"],
+        ["move", "Moving…"],
+        ["remove", "Deleting…"],
+      ] as const) {
+        for (const answer of ["release", "drop"] as const) {
+          it(`a row whose ${first} waits is locked until the answer (${answer})`, async () => {
+            const a = await withHostedTour(
+              [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
+              memoryDraftStore(),
+            );
+            const list = a.dom.objectList;
+            /** Tapped in AR, where only the selected item has a row. */
+            const row = () => {
+              a.pick.fn = (targets) => (targets.has("h1") ? "h1" : null);
+              a.setup.selectInView(null);
+              return list.lastModel!.rows.map((r) => [r.enabled, r.busy]);
+            };
+            expect(row()).toEqual([[true, null]]);
+            a.setReticle([9, 0, 4]);
+            a.ctx.store.draftGate.hold(() => undefined);
+            list.listHandlers![first]("h1", "Later");
+            await flush();
+            expect(row()).toEqual([[false, busy]]);
+            a.ctx.store.draftGate[answer]();
+            const gone = first === "remove" && answer === "release";
+            await vi.waitFor(() => {
+              expect(row()).toEqual(gone ? [] : [[true, null]]);
+            });
+          });
+        }
+      }
+
       it("says a Move that waited and was dropped was not made, and logs and offers one that lands only then", async () => {
         const a = await withHostedTour(
           [hostedPin("h1", "Gate")],

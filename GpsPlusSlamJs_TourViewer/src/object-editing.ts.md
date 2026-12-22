@@ -131,6 +131,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   `tourAuthoring/objectMoveUndone`; "<Name> is back where it stood." or the
   not-backed-up wording. The parked pick goes as soon as the move is no
   longer the document's last step. No redo.
+- **A row whose change waits for the draft question is locked** until the
+  answer, whichever change it is: a waiting text or Move is busy like one
+  being saved, and a waiting delete keeps its row, busy with "Deleting…".
+  Each carries the item as it stood, so a second change let through after it
+  would write over it, or say that it saved an item the delete took.
 - **A move that waits for the draft question** (`held`,
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not

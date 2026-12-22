@@ -734,7 +734,16 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     deps.syncPreviews();
     deps.renderAuthorReadout();
     // The row is gone at once; the in-progress state is the note until the
-    // draft write settles.
+    // draft write settles. A delete that waits for the draft question keeps
+    // its row, locked: another change of the item would say that it saved
+    // what the delete then takes.
+    if (gone.landed !== undefined) {
+      busy.set(id, "Deleting…");
+      void gone.landed.then(() => {
+        busy.delete(id);
+        render();
+      });
+    }
     say(`Deleting ${name}…`);
     const deleted: DeletedObject = { object, hosted: found.hosted, name };
     // The strip's Undo offers it now, while the document stands where the
