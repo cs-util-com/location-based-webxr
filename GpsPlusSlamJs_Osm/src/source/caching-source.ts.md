@@ -70,7 +70,9 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     all operators are slow. So a refresh does not start while a caller that is
     not `speculative` waits for a download; it takes a new turn afterwards.
   - The running refresh is aborted when such a caller begins to wait, also when
-    it joins a background download that is already queued. Its try for this
+    it joins a background download that is already queued. The Overpass client
+    frees the refresh's place in the abort itself, so the download is raced as if
+    there had been no refresh. The refresh's try for this
     hour is spent; the tiles still waiting get theirs.
 - **`fetchedAt` is preserved through the cache**, so provenance describes when
   the data was retrieved rather than when it was last read.
