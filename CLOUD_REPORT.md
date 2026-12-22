@@ -19,3 +19,9 @@
 ## 3. Install
 
 - `pnpm install --frozen-lockfile` at the root: works, 7.0 s wall, 707 packages, no tracked file changed.
+
+## 4. Fast tests
+
+- Built first: `build:framework` (7.2 s) and `build:osm` (4.9 s), side by side, both green. The framework's own unit tests ran before any build and needed none.
+- GpsPlusSlamJs_AppFramework, `pnpm run test:unit` (with coverage): green, 161.2 s; 7627 passed, 0 failed, 37 skipped.
+- GpsPlusSlamJs_TourViewer, `pnpm run test:unit`: green, 264.9 s; 11440 passed, 0 failed, 94 skipped, 15 expected fail, 1 todo (851 files passed, 5 skipped). The short browser checks of steps 5 and 6 ran during its first seconds, so the duration may be slightly high.
