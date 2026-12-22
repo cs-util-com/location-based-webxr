@@ -87,6 +87,7 @@ function cityLook(): {
   root: THREE.Group;
   grounds: { ground: number; slope: GroundSlopeColours; water: number }[];
   landUse: (readonly number[] | undefined)[];
+  expected: number[];
 } {
   const root = new THREE.Group();
   const grounds: {
@@ -95,13 +96,15 @@ function cityLook(): {
     water: number;
   }[] = [];
   const landUse: (readonly number[] | undefined)[] = [];
+  const expected: number[] = [];
   const look = new CityLook({
     root,
+    expectGround: (ground) => expected.push(ground),
     setGroundColours: (ground, slope, water) =>
       grounds.push({ ground, slope, water }),
     setLandUseLookWeights: (weights) => landUse.push(weights),
   });
-  return { look, root, grounds, landUse };
+  return { look, root, grounds, landUse, expected };
 }
 
 function meshes(root: THREE.Object3D): THREE.Mesh[] {
@@ -300,6 +303,34 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     expect(look.mix.trimWeights.value.toArray()).toEqual(before);
     expect(look.lookWeights).toEqual(GOLDEN);
     expect(grounds).toHaveLength(1);
+  });
+});
+
+describe("CityLook - before the first city", () => {
+  // WHY: the ground must open in the colour the city's first part brings, or
+  // it jumps when that part comes. Nothing else may count as drawn: the light
+  // and the blend follow what is on screen.
+  it.each([
+    ["painted", GOLDEN],
+    [TIME_OF_DAY, GOLDEN],
+    [TIME_OF_DAY, [0.5, 0.5, 0, 0]],
+  ])("announces the ground %s will bring at %j", (scheme, weights) => {
+    const { look, grounds, expected } = cityLook();
+    look.expectScheme(scheme, weights);
+    expect(grounds).toEqual([]);
+    expect(look.drawnScheme).toBeUndefined();
+    expect(look.lookWeights).toBeUndefined();
+    look.followScheme(scheme, weights);
+    expect(expected).toEqual([grounds[0]?.ground]);
+  });
+
+  // WHY: a switch rebuilds the city, and the ground must not change before
+  // the houses it belongs with.
+  it("announces nothing once a city is drawn", () => {
+    const { look, expected } = cityLook();
+    look.followScheme("painted", GOLDEN);
+    look.expectScheme("today", GOLDEN);
+    expect(expected).toEqual([]);
   });
 });
 

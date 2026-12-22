@@ -16,11 +16,12 @@ state, which is why it is a class and not store state.
 
 ## Public API
 
-- `new CityLook({ root, setGroundColours, setLandUseLookWeights })`
+- `new CityLook({ root, setGroundColours, expectGround, setLandUseLookWeights })`
   - `root`: the city's `Object3D`; buildings, roads, plates and trees are
     drawn under it.
   - `setGroundColours(ground, slope, water)`: the ground material colour (sRGB
     `0xrrggbb`), slope colours (linear) and the water (sRGB).
+  - `expectGround(ground)`: the ground's colour until the first city (sRGB).
   - `setLandUseLookWeights(weights | undefined)`: the land-use tint's weights.
 - `mix` - the shared `LookMix` every look material of a time-of-day build reads.
 - `lookWeights` - the weights last set, undefined while a fixed scheme is drawn.
@@ -32,6 +33,10 @@ state, which is why it is a class and not store state.
   in: `"timeofday"` takes `lookWeights`; any other name (unknown names fall
   back to `AR_COLOUR_SCHEME`, as `colourSchemeOf` does) clears the weights and
   sets that scheme's ground, slope, plates and brightness trim.
+- `expectScheme(scheme, lookWeights)` - the scheme of the city still to come:
+  only the empty ground takes its colour, and `drawnScheme` and `lookWeights`
+  stay undefined. Does nothing once a scheme was followed. `RangeError` for
+  weights `mixedPageLook` refuses.
 - `setLookWeights(weights | undefined)` - with weights: the trim weights go
   to the mix (`mixedPageLook`), the material trim to 1, and the land-use
   tint, the drawn trees, the drawn plates and the ground follow. Undefined
@@ -85,6 +90,7 @@ state, which is why it is a class and not store state.
 const look = new CityLook({
   root: group,
   setGroundColours: (g, s) => view.setGroundColours(g, s),
+  expectGround: (g) => landUse.expectGround(g),
   setLandUseLookWeights: (w) => landUse.setLookWeights(w),
 });
 look.followScheme(mesh.colourScheme, weights);
@@ -100,7 +106,8 @@ attributes and no `color`, mixed plates); a following fixed build gets its
 trim back and its plain colours; moving weights recolours the drawn plates,
 ground and land use; the trees re-mix only after a step, always on reaching
 a plateau, and measure the next move from the weights a draw used; bad
-weights change nothing. Two source-text checks pin
+weights change nothing; the expected ground is the one the first part brings,
+and a drawn city is not touched by it. Two source-text checks pin
 that `BuildingView` and `main.ts` route through this module, since neither
 can run in the unit suite. The first test was seen to fail with the reset of
 the trim to 1 removed.

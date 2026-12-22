@@ -74,6 +74,8 @@ export interface SunFollowView {
   /** The scheme the drawn city was built in; undefined before the first. */
   readonly drawnScheme: string | undefined;
   setLookWeights(weights: readonly number[]): void;
+  /** The scheme of the city still to come; nothing once one is drawn. */
+  expectScheme(scheme: string, lookWeights: readonly number[]): void;
   followMeshScheme(
     scheme: string | undefined,
     lookWeights: readonly number[],
@@ -128,7 +130,7 @@ export interface SunFollow {
   moveSun(instantMs: number): void;
   /** The scene was re-anchored at `place`: the sun moves there. */
   placeMoved(place: SunPlace): void;
-  /** Starts the link's driver, if any. */
+  /** Announces the chosen scheme to the view and starts the link's driver, if any. */
   start(choice: SunDriverChoice): void;
   /** Stops the driver, drops pending steps and stops following the store. */
   dispose(): void;
@@ -235,12 +237,18 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
 
   let shownSun = selectSun(store.getState());
   let shownWeights = selectLookWeights(store.getState());
+  let chosenScheme = selectColourScheme(store.getState());
+  const announce = (): void => view.expectScheme(chosenScheme, shownWeights);
   const unsubscribe = store.subscribe(() => {
     const state = store.getState();
     const weights = selectLookWeights(state);
-    if (weights !== shownWeights) {
+    const chosen = selectColourScheme(state);
+    if (weights !== shownWeights || chosen !== chosenScheme) {
+      const moved = weights !== shownWeights;
       shownWeights = weights;
-      if (view.drawsBlend) view.setLookWeights(weights);
+      chosenScheme = chosen;
+      announce();
+      if (moved && view.drawsBlend) view.setLookWeights(weights);
     }
     const sun = selectSun(state);
     if (sun === shownSun) return;
@@ -273,6 +281,7 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
     },
     start(choice) {
       stop();
+      announce();
       // The boot set the dialog's light, which under a map look is the day's:
       // an evening link would glare until its city arrived.
       if (mapLookOf(lightScheme()) !== undefined) step();

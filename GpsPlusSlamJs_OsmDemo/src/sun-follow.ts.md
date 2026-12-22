@@ -11,7 +11,7 @@ its rules run in the unit suite against the real store.
 
 - `createSunFollow(deps): SunFollow`, with `deps`:
   - `store` (the demo store), `view` (`SunFollowView`, the `BuildingView`
-    members it drives: `drawsBlend`, `drawnScheme`, `setLookWeights`,
+    members it drives: `drawsBlend`, `drawnScheme`, `setLookWeights`, `expectScheme`,
     `followMeshScheme`, `setSunAndLight`, `atNextFrame`);
   - `dialog()` (the light dialog, read late because it is created after the
     follower: `settings`, `defaults`, `touched`, `refresh`, `showDrawn`);
@@ -40,7 +40,8 @@ its rules run in the unit suite against the real store.
   - `placeMoved(place)`: a re-anchor. Keeps the driver. Under the real clock
     the sun goes straight to `clockInstant(now(), place)`; otherwise the
     sun's local time is kept (`relocate`).
-  - `start(choice)`: stops any driver, records the kind in the store
+  - `start(choice)`: tells the view the chosen scheme and weights
+    (`expectScheme`), so the ground opens in the coming city's colour; stops any driver, records the kind in the store
     (`sunDriverChanged`) and starts it with the store's dispatch and state.
     Under a map look it steps once first: the boot set the dialog's
     light, the day's, and an evening link would glare until its city came.
@@ -59,6 +60,8 @@ its rules run in the unit suite against the real store.
   city arrives, not before, and an AR session, which always draws the `today`
   build, gets that scheme's light. Before the first city the chosen scheme
   counts. Between two other schemes the light follows the choice at once.
+- **The city still to come is announced** at the start and at every change of
+  the choice or the weights; the view ignores it once a city is drawn.
 - **One store subscription**: new weights go to the view only while it draws
   the blend (`view.drawsBlend`, which is `CityLook.lookWeights !== undefined`,
   so it cannot drift from what is drawn); a new sun steps at once, or, while
@@ -90,7 +93,7 @@ slider.oninput = () => sunFollow.moveSun(instantFromSlider());
 ## Tests
 
 `sun-follow.test.ts` (fake view, dialog and drivers, the real store, fake
-timers): the light for a fixed build and for the blend; a step at once with
+timers): the coming city announced at the start and at each change; the light for a fixed build and for the blend; a step at once with
 the readout when no driver runs; the new light announced after every step,
 to the page and to the dialog, once the view has it; the timelapse's sampled step queued into the
 next frame, without the readout; the weights reaching the view only for the

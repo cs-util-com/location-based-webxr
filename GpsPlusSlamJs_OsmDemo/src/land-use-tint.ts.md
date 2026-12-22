@@ -15,8 +15,11 @@ one instance.
   - `setWanted(on)` - the "land-use colours" layer switch (`tint`).
   - `setAppearance(plain | slope | ramp)` - the ramp hides the tint.
   - `setGroundColour(0xrrggbb)` - the scheme's ground; `RangeError` otherwise.
+  - `expectGround(0xrrggbb)` - the ground the coming city will bring, shown
+    until the first `setGroundColour`; `RangeError` otherwise.
   - `neutral()` - the ground's colour without any land use, packed sRGB: the
-    applied tint's own neutral, or the last `setGroundColour`.
+    applied tint's own neutral, or the last `setGroundColour`, before it the
+    expected ground.
   - `showing()` - whether the tint is drawn now.
   - `dispose()` - frees the tint, leaves the ground colour.
 
@@ -29,6 +32,10 @@ one instance.
   it carries the last `setGroundColour`. Off under a tint (`groundOn` 0) is
   the neutral everywhere, which is the plain ground: the old e2e luma and
   chroma gates measure today's ground with the switch off.
+- **Before the first city the ground is in that city's colour**, so neither the
+  city's square nor the globe's land (which takes `neutral()`) changes colour
+  when the city comes. With the tint switched off or under the ramp the
+  expected ground does not count: they keep the material's own grey until then.
 - Hiding is a uniform write, no rebuild; a new tint per full build reuses the
   cached program (same cache key).
 
@@ -47,7 +54,8 @@ control.setAppearance("ramp"); // hidden
   the ramp, shown under the painted ground,
   the first build with the switch off, replacement frees the old
   texture and patches once, the same tint is a no-op, the ground colour in
-  both states, bad colours, dispose, the neutral with and without a tint.
+  both states, bad colours, dispose, the neutral with and without a tint, the expected ground in every
+  appearance, with the switch off, and replaced by the city's.
 - `land-use-tint.property.test.ts` - any sequence of the four inputs keeps
   both invariants above.
 
