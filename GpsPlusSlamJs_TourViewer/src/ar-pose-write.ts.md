@@ -67,8 +67,8 @@ if (written !== null) doc.move(written.object, what, written.placement);
   code: the written geo equals the settle's of the written placement bit for
   bit; a move lands where the code says and faces as before; a turn turns
   what the creator sees by exactly that much; a lift changes the height
-  only; the refusals. Seen failing with the session's own alignment put in
-  the place of the settle's.
+  only; the refusals. It catches the session's own alignment used in the
+  place of the settle's.
 - `authoring-settle.test.ts` - a placed pin and a moved sign keep their
   heading through a code seen later or out of reach, a photo turns with the
   room.

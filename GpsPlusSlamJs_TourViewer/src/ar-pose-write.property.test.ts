@@ -16,7 +16,7 @@
  * - a lift changes the height only;
  * - an item without a placement in this visit keeps having none after a
  *   turn or a lift.
- * Seen red with the raw visit alignment put in the place of the settle's.
+ * They catch the visit's raw alignment used where the settle uses its own.
  */
 import fc from "fast-check";
 import { Matrix4, Quaternion, Vector3 } from "three";

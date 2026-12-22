@@ -273,7 +273,8 @@ export interface CreatorDocument {
    *  puts back the AR placement the move replaced, or none. */
   undo(): DocumentUndo;
   /** Whether `change` (a move in AR) is the step an {@link undo} takes back
-   *  now: it landed as a step of the open tour, and nothing changed the tour since. */
+   *  now: it landed as a step of the open tour, and nothing changed the
+   *  tour since. */
   isLastStep(change: DocumentChange): boolean;
   /** Counts every edit, undo and redo (`TourDocumentState.revision`). */
   revision(): number;

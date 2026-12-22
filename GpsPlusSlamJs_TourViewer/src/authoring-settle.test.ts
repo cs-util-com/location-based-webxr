@@ -2925,11 +2925,10 @@ describe(
       });
     });
 
-    // Why (seen in a field recording): the four pins the
-    // creator corrected beside the stored code settled through the visit's
-    // plain GPS alignment - turned 104 degrees from the code-corrected one
-    // they were moved through - once the visit walked on and saw the code
-    // again. A move made through the code must settle through the code.
+    // Why: a pin corrected beside a stored code must settle through that
+    // code, also when the visit walks on and sees the code again. Settled
+    // through the visit's plain GPS alignment, which can be turned 100
+    // degrees from the code's, it lands far from where it was put.
     it("keeps a pin moved through the code there after the visit walks on and sees the code again", async () => {
       const a = authoring();
       a.setAlignment(yawAlignment(0, [0, 400, 0]));

@@ -249,14 +249,13 @@ export function wireCreatorPlacement(deps: {
    *  "held" while it waits for the draft question (it lands later, with
    *  the arm it took, so the arm stays taken; dropped, it never lands, and
    *  the arm comes back to `visit` as for any placement that did not
-   *  happen),
-   *  else the object as the document took it and whether it started its
-   *  own station ("New station here" was armed, D8: the document consumes
-   *  the arm only when it takes the object, and the object then names
-   *  that station - what the recording logs). `noteMoment` opens its pick
-   *  when it lands (a pin's; a photo's opened at the shutter tap); the
-   *  station it started takes the same moment. Its draft write is the document's listener's; one that does
-   *  not land is said once (`warnNoBackup`), as a placement's always was. */
+   *  happen), else the object as the document took it and whether it started
+   *  its own station ("New station here" was armed: the document consumes
+   *  the arm only when it takes the object, and the object then names that
+   *  station - what the recording logs). `noteMoment` opens its pick when it
+   *  lands (a pin's; a photo's opened at the shutter tap); the station it
+   *  started takes the same moment. Its draft write is the document's
+   *  listener's; one that does not land is said once (`warnNoBackup`). */
   function placeInTour(
     object: TourObject,
     extras: Parameters<TourViewerSession["tourDocument"]["place"]>[1],
