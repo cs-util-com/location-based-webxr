@@ -398,6 +398,7 @@ export class CachingSource implements OsmDataSource {
       this.stats.stores++;
     } catch (error) {
       if (this.stats.storeFailures === 0) {
+        /* eslint-disable-next-line no-console */
         console.warn(
           `[CachingSource] tile ${tile} was not stored, so it is downloaded again next time`,
           error,
