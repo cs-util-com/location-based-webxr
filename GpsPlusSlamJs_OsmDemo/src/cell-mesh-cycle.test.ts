@@ -38,8 +38,11 @@ function request(overrides: Partial<CellMeshRequest> = {}): CellMeshRequest {
 /** No build of these tests fails; one that does must not pass in silence. */
 const unexpected = vi.fn();
 afterEach(() => {
-  expect(unexpected.mock.calls).toEqual([]);
+  const [failure] = unexpected.mock.calls;
   unexpected.mockClear();
+  if (failure !== undefined) {
+    throw new Error("a build failed", { cause: failure[0] });
+  }
 });
 
 /** A worker whose replies can be released in whatever order a test wants. */

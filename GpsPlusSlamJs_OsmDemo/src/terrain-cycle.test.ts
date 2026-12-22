@@ -34,8 +34,11 @@ const BONN: LatLng = { lat: 50.7339, lng: 7.0997 };
 /** No load of these tests fails; one that does must not pass in silence. */
 const unexpected = vi.fn();
 afterEach(() => {
-  expect(unexpected.mock.calls).toEqual([]);
+  const [failure] = unexpected.mock.calls;
   unexpected.mockClear();
+  if (failure !== undefined) {
+    throw new Error("a load failed", { cause: failure[0] });
+  }
 });
 
 /**
