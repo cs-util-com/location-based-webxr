@@ -5711,6 +5711,29 @@ describe(
       },
     );
 
+    // Why: a visit's end that throws leaves the visit's number as it was, so
+    // the next visit starts under it. Its codes must be measured all the
+    // same, or the creator walks a whole visit with nothing measured.
+    it("measures in the next visit after a visit's end that threw", async () => {
+      const a = authoring({ oneStore: true });
+      await openFinishableTour(a);
+      const broken = vi
+        .spyOn(a.ctx.tourDocument, "finishWaits")
+        .mockImplementation(() => {
+          throw new Error("broken");
+        });
+      expect(() => {
+        a.setup.endAuthorVisit();
+      }).toThrow("broken");
+      broken.mockRestore();
+      endQrPipeline(a.ctx);
+      a.beginVisit();
+      await a.mint();
+      expect(
+        a.dispatched.filter((x) => x.type === "tourAuthoring/codeMeasured"),
+      ).toHaveLength(1);
+    });
+
     it("says that nothing is backed up ONCE, however many writes cannot be made", async () => {
       // A creator mid-walk cannot act on it more often, and repeating it
       // would push the live readout off the line.
