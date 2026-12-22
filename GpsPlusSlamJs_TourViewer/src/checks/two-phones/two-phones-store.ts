@@ -24,9 +24,11 @@ import {
 } from "./check-results";
 import type { StepId } from "./check-steps";
 
-interface PageStatus {
+export interface PageStatus {
   readonly text: string;
   readonly state: "idle" | "busy" | "done" | "error";
+  /** A count ran to its end; a link lost afterwards leaves this standing. */
+  readonly countDone?: true;
 }
 
 /** What the connect step shows; what became of the link is in its round. */
