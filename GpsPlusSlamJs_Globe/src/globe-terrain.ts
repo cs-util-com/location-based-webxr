@@ -290,15 +290,45 @@ transformed += normalize( objectNormal ) * ( max( texture2D( displacementMap, vD
 /** The detail's geodetic normal, as the globe's surface hook declares it. */
 const GEO_NORMAL_VARYING = "\nvarying vec3 vGeoNormal;";
 
-/** `source` with `code` after `anchor`, which must occur exactly once. */
-function after(source: string, anchor: string, code: string): string {
+/** `source` with `code` for `anchor`, which must occur exactly once. */
+function instead(source: string, anchor: string, code: string): string {
   const parts = source.split(anchor);
   if (parts.length !== 2) {
     throw new Error(
       `globe terrain: "${anchor}" occurs ${parts.length - 1} times in the shader, expected once`,
     );
   }
-  return `${parts[0]}${anchor}${code}${parts[1]}`;
+  return `${parts[0]}${code}${parts[1]}`;
+}
+
+/** `source` with `code` after `anchor`, which must occur exactly once. */
+function after(source: string, anchor: string, code: string): string {
+  return instead(source, anchor, `${anchor}${code}`);
+}
+
+/**
+ * `fragmentShader` with the heights that the tile library's bump code reads
+ * below 0 shaded as 0. Throws, naming the library, when it finds none of
+ * those reads or cannot clamp them all.
+ */
+function seaClampedBump(fragmentShader: string): string {
+  // `textureSize( bumpMap, 0 )` asks for the size and reads no height.
+  const reads =
+    fragmentShader.match(/texture(?!Size\b)\w*\s*\(\s*bumpMap\b/g) ?? [];
+  let clamped = 0;
+  const code = fragmentShader.replace(
+    /texture2D\( bumpMap, ([^)]*) \)\.x/g,
+    (_, at: string) => {
+      clamped++;
+      return `max( texture2D( bumpMap, ${at} ).x, 0.0 )`;
+    },
+  );
+  if (clamped === 0 || clamped !== reads.length) {
+    throw new Error(
+      `globe terrain: the bump code of 3d-tiles-renderer has changed: ${clamped} of its ${reads.length} height reads match the pattern that clamps them at 0`,
+    );
+  }
+  return code;
 }
 
 /**
@@ -308,8 +338,9 @@ function after(source: string, anchor: string, code: string): string {
  * the imagery UV from the geodetic normal over `bounds`, and the relief's
  * side of the altitude band's dither (`GLOBE_FADE_SIDE` 1). With `detail`
  * (the uniforms every tile shares), the detail factor (`globe-detail.ts`)
- * multiplies the imagery right after the map is read; an anchor missing
- * from the shader then throws, naming it.
+ * multiplies the imagery right after the map is read. An anchor missing
+ * from the shader throws at compile, naming it; so does bump code of the
+ * library that this module no longer recognises.
  */
 export function litTerrainMaterial(
   template: THREE.MeshStandardMaterial,
@@ -340,18 +371,22 @@ export function litTerrainMaterial(
     terrainHook.call(own, shader, renderer);
     globeHook.call(template, shader, renderer);
     shader.uniforms.uTerrainGeoBounds = geoBounds;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform vec4 uTerrainGeoBounds;",
-      )
-      .replace("#include <uv_vertex>", `#include <uv_vertex>${GEO_UV_VERTEX}`)
-      .replace("#include <displacementmap_vertex>", SEA_CLAMPED_DISPLACEMENT);
-    // The bump chunk reads heights too: below 0 they shade as 0.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      /texture2D\( bumpMap, ([^)]*) \)\.x/g,
-      "max( texture2D( bumpMap, $1 ).x, 0.0 )",
+    shader.vertexShader = instead(
+      after(
+        after(
+          shader.vertexShader,
+          "#include <common>",
+          "\nuniform vec4 uTerrainGeoBounds;",
+        ),
+        "#include <uv_vertex>",
+        GEO_UV_VERTEX,
+      ),
+      "#include <displacementmap_vertex>",
+      SEA_CLAMPED_DISPLACEMENT,
     );
+    if (lit.bumpMap) {
+      shader.fragmentShader = seaClampedBump(shader.fragmentShader);
+    }
     if (detail) {
       Object.assign(shader.uniforms, detail);
       // The detail reads the geodetic normal the globe's surface hook

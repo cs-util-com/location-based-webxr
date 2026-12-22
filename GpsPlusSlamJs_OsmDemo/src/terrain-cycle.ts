@@ -151,13 +151,18 @@ export interface TerrainCycleOptions {
   readonly outer?: OuterRing;
   /** Called once per surviving load, with everything the UI needs. */
   readonly apply: (state: TerrainState) => void;
+  /**
+   * Told of a load or an upgrade that threw, never of a superseded one. A
+   * missing DEM is not a failure here: it arrives as a flat ground.
+   */
+  readonly onFailed: (error: unknown) => void;
 }
 
 /**
  * Builds the coalesced terrain loader.
  *
- * The returned wrapper never rejects — a DEM outage costs the relief, not the
- * 3D view — and `apply` is called exactly once per load that is not superseded.
+ * The returned wrapper never rejects (an error goes to `onFailed`, and the old
+ * ground stays), and `apply` is called exactly once per load that is not superseded.
  *
  * THE STATUS PHRASE IS BUILT IN THE WORKER (`demo-worker.ts`), beside the posts
  * it describes. Deriving it here instead would be a second place that could
@@ -168,7 +173,7 @@ export interface TerrainCycleOptions {
 export function createTerrainCycle(
   options: TerrainCycleOptions,
 ): LatestOnly<TerrainLoad> {
-  const { worker, extentM, spacingM, outer, apply } = options;
+  const { worker, extentM, spacingM, outer, apply, onFailed } = options;
 
   const payloadFor = (
     load: TerrainLoad,
@@ -225,47 +230,57 @@ export function createTerrainCycle(
    * Hence the identity check below. The worker carries the same guard on its
    * own side, because either end alone leaves the other's state stale.
    */
-  const collectUpgrade = latestOnly(async (load: TerrainLoad, signal) => {
-    // Again while the reply says that more is due: better near heights do not
-    // wait for a stalled far tile, which then comes with a later reply.
-    let more = true;
-    while (more) {
-      const upgraded = await worker.call("terrainUpgrade", payloadFor(load), {
-        signal,
-      });
-      if (signal.aborted) return;
-      if (currentLoad !== load) return;
-      apply(upgraded);
-      more = upgraded.upgradePending === true;
-    }
-  });
+  const collectUpgrade = latestOnly(
+    async (load: TerrainLoad, signal) => {
+      // Again while the reply says that more is due: better near heights do not
+      // wait for a stalled far tile, which then comes with a later reply.
+      let more = true;
+      while (more) {
+        const upgraded = await worker.call("terrainUpgrade", payloadFor(load), {
+          signal,
+        });
+        if (signal.aborted) return;
+        if (currentLoad !== load) return;
+        apply(upgraded);
+        more = upgraded.upgradePending === true;
+      }
+    },
+    (error, load) => {
+      // The worker refuses an upgrade that a newer load overtook, and the refusal
+      // is a plain error on a signal nobody aborted. The same check as above.
+      if (currentLoad === load) onFailed(error);
+    },
+  );
 
-  return latestOnly(async (load: TerrainLoad, signal) => {
-    // Recorded BEFORE the await, so an upgrade outstanding from a previous
-    // load is already stale by the time this one's reply lands.
-    currentLoad = load;
-    const state = await worker.call("terrain", payloadFor(load), { signal });
-    // NOTHING IS APPLIED FOR A SUPERSEDED LOAD — the same guard `refresh-cycle.ts`
-    // carries, and it matters more here. Usually the abort rejects the call before
-    // it resolves; but if the reply has ALREADY landed when the newer position
-    // arrives, the cancellation has nothing left to cancel and this continuation
-    // runs anyway. `apply` would then hand the UI the superseded centre's field —
-    // the 3D view's buildings on one position's relief with the status line
-    // reporting the other's, which is by name the interleaving this whole module
-    // exists to prevent.
-    //
-    // Missed when the sampling moved behind the RPC, and found in review rather
-    // than by a test: the guard's sibling had the same hole.
-    if (signal.aborted) return;
-    apply(state);
-    // THE TRIGGER FOR THE UPGRADE, and the whole race depends on this line.
-    // The preferred DEM settles after the reply above was built, and every
-    // result the protocol delivers rides a reply (its one push, `WorkerNotice`,
-    // carries live wait state only) — so if the page does not ask here,
-    // nothing ever asks, the better heights are applied where nothing can see
-    // them, and the race is a no-op that passes every other assertion.
-    //
-    // NOT AWAITED: the load is complete, and the upgrade has its own cycle.
-    if (state.upgradePending === true) void collectUpgrade(load);
-  });
+  return latestOnly(
+    async (load: TerrainLoad, signal) => {
+      // Recorded BEFORE the await, so an upgrade outstanding from a previous
+      // load is already stale by the time this one's reply lands.
+      currentLoad = load;
+      const state = await worker.call("terrain", payloadFor(load), { signal });
+      // NOTHING IS APPLIED FOR A SUPERSEDED LOAD, the same guard `refresh-cycle.ts`
+      // carries, and it matters more here. Usually the abort rejects the call before
+      // it resolves; but if the reply has ALREADY landed when the newer position
+      // arrives, the cancellation has nothing left to cancel and this continuation
+      // runs anyway. `apply` would then hand the UI the superseded centre's field:
+      // the 3D view's buildings on one position's relief with the status line
+      // reporting the other's, which is by name the interleaving this whole module
+      // exists to prevent.
+      //
+      // Missed when the sampling moved behind the RPC, and found in review rather
+      // than by a test: the guard's sibling had the same hole.
+      if (signal.aborted) return;
+      apply(state);
+      // THE TRIGGER FOR THE UPGRADE, and the whole race depends on this line.
+      // The preferred DEM settles after the reply above was built, and every
+      // result the protocol delivers rides a reply (its one push, `WorkerNotice`,
+      // carries live wait state only), so if the page does not ask here,
+      // nothing ever asks, the better heights are applied where nothing can see
+      // them, and the race is a no-op that passes every other assertion.
+      //
+      // NOT AWAITED: the load is complete, and the upgrade has its own cycle.
+      if (state.upgradePending === true) void collectUpgrade(load);
+    },
+    (error) => onFailed(error),
+  );
 }

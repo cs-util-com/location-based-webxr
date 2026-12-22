@@ -124,12 +124,47 @@ const toSnorm16 = (v: number): number =>
   Math.round(Math.min(1, Math.max(-1, v)) * 32767);
 export const fromSnorm16 = (s: number): number => Math.max(s / 32767, -1);
 
+/** Up to this many stars sort by one numeric key (index in the low bits). */
+const KEYED_SORT_MAX = 2 ** 21;
+
+/**
+ * The star indices by magnitude, ties by index: the order of a stable
+ * comparator sort. Each float32 magnitude becomes its order-preserving
+ * 32-bit pattern times 2^21 plus the index, exact in a double, so one
+ * native numeric sort of a Float64Array does it; about ten times faster than
+ * the comparator for the globe's ~89k stars, which pack in the frame the
+ * globe is built. A field with a NaN or over 2^21 stars takes the comparator.
+ */
+function brightestFirst(
+  mags: Float32Array,
+  count: number,
+): Uint32Array | number[] {
+  if (count <= KEYED_SORT_MAX && !mags.subarray(0, count).some(Number.isNaN)) {
+    const one = new Float32Array(1);
+    const bits = new Uint32Array(one.buffer);
+    const keys = new Float64Array(count);
+    for (let i = 0; i < count; i++) {
+      one[0] = (mags[i] ?? 0) + 0; // -0 ties with 0, as in the comparator
+      const b = bits[0] ?? 0;
+      const sortable = b >= 0x80000000 ? ~b >>> 0 : (b | 0x80000000) >>> 0;
+      keys[i] = sortable * KEYED_SORT_MAX + i;
+    }
+    keys.sort();
+    const order = new Uint32Array(count);
+    for (let to = 0; to < count; to++) {
+      order[to] = (keys[to] ?? 0) % KEYED_SORT_MAX;
+    }
+    return order;
+  }
+  return Array.from({ length: count }, (_, i) => i).sort(
+    (a, b) => (mags[a] ?? 0) - (mags[b] ?? 0),
+  );
+}
+
 /** A field packed for the GPU, brightest first (see `PackedStars`). */
 export function packStarField(field: StarField): PackedStars {
   const { count } = field;
-  const order = Array.from({ length: count }, (_, i) => i).sort(
-    (a, b) => (field.magnitudes[a] ?? 0) - (field.magnitudes[b] ?? 0),
-  );
+  const order = brightestFirst(field.magnitudes, count);
   const { brightestMag, maxMagLimit } = GLOBE_STARS;
   const octahedral = new Int16Array(2 * count);
   const magTint = new Uint8Array(2 * count);
@@ -191,15 +226,16 @@ export function generateStarField({
     const z = 2 * random() - 1;
     const phi = 2 * Math.PI * random();
     const r = Math.sqrt(1 - z * z);
-    directions.set([r * Math.cos(phi), r * Math.sin(phi), z], 3 * i);
+    directions[3 * i] = r * Math.cos(phi);
+    directions[3 * i + 1] = r * Math.sin(phi);
+    directions[3 * i + 2] = z;
     const u = uMin + (1 - uMin) * random();
     magnitudes[i] = Math.min(magLimit, magLimit + 2 * Math.log10(u));
     // A slight colour: t in [-0.5, 0.5], bluish below 0, reddish above.
     const t = (random() + random() + random()) / 3 - 0.5;
-    colors.set(
-      t < 0 ? [1 + 0.6 * t, 1 + 0.3 * t, 1] : [1, 1 - 0.3 * t, 1 - 0.6 * t],
-      3 * i,
-    );
+    colors[3 * i] = t < 0 ? 1 + 0.6 * t : 1;
+    colors[3 * i + 1] = t < 0 ? 1 + 0.3 * t : 1 - 0.3 * t;
+    colors[3 * i + 2] = t < 0 ? 1 : 1 - 0.6 * t;
   }
   return { count, directions, magnitudes, colors };
 }

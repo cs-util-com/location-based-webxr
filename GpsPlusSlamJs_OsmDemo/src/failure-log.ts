@@ -1,6 +1,6 @@
 /**
- * How a failed refresh or city build is written to the log: with what it was
- * built from and where in the code, never with the user's place.
+ * How a failed refresh, city build or other load is written to the log: with
+ * what it was built from and where in the code, never with the user's place.
  *
  * @see failure-log.ts.md
  */
@@ -35,6 +35,20 @@ export function reportFailedBuild(
   }
   log.error("The city build failed", { failedBuild }, withoutMessage(error));
   onBuildFailed?.(failedBuild);
+}
+
+/**
+ * Reports a load that failed with nothing else to say why: `notify` gets the
+ * line for the page, message included, and the log gets the error without it.
+ */
+export function reportFailure(
+  what: string,
+  error: unknown,
+  notify: (message: string) => void,
+): void {
+  log.error(`${what} failed`, withoutMessage(error));
+  const reason = error instanceof Error ? error.message : String(error);
+  notify(`${what} failed: ${reason}`);
 }
 
 /**

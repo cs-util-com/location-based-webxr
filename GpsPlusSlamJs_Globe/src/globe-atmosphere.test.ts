@@ -23,6 +23,7 @@ const RADII = [6378137, 6378137, 6356752.314245] as const;
 /** A renderer that counts its draws; `float` says whether it has float targets. */
 const fakeRenderer = (float: boolean) => {
   let draws = 0;
+  let compiles = 0;
   let target: unknown = null;
   const renderer = {
     extensions: { has: () => float },
@@ -37,10 +38,14 @@ const fakeRenderer = (float: boolean) => {
     render: () => {
       draws += 1;
     },
+    compile: () => {
+      compiles += 1;
+    },
   };
   return {
     renderer: renderer as unknown as THREE.WebGLRenderer,
     draws: () => draws,
+    compiles: () => compiles,
   };
 };
 
@@ -128,6 +133,56 @@ describe("createGlobeAtmosphere", () => {
     expect(draws()).toBe(4);
     expect(pass.transmittance()).not.toBeNull();
     expect(draws()).toBe(4);
+  });
+
+  // Why this test matters: near the ground both shares are zero, so the
+  // pass draws nothing and its canvas program was first linked seconds
+  // into the trip out, a single frame of about a quarter second. It must
+  // be compiled while the shares are zero, once, and again only when a
+  // new step count makes it a new program.
+  it("compiles the pass once while its shares are zero, again on new steps", () => {
+    const { renderer, draws, compiles } = fakeRenderer(true);
+    const pass = createGlobeAtmosphere(renderer, RADII);
+    const camera = new THREE.PerspectiveCamera();
+    const none = frame({ skyShare: 0, groundShare: 0 });
+    pass.render(camera, none);
+    pass.render(camera, none);
+    expect([draws(), compiles()]).toEqual([0, 1]);
+    pass.setLook({ steps: pass.look.steps + 1 });
+    pass.render(camera, none);
+    pass.render(camera, none);
+    expect([draws(), compiles()]).toEqual([0, 2]);
+    pass.setLook({ strength: 2 });
+    pass.render(camera, none);
+    expect(compiles()).toBe(2);
+  });
+
+  // Why this test matters: the two tables are drawn once, into render
+  // targets. Frames that only compiled (the demo's globe switch) took that
+  // draw, so a caller must be able to ask for it again; without this the
+  // space pass reads empty tables and the limb stays black.
+  it("draws its tables again at the next frame after a redraw request", () => {
+    const { renderer, draws } = fakeRenderer(true);
+    const pass = createGlobeAtmosphere(renderer, RADII);
+    const camera = new THREE.PerspectiveCamera();
+    pass.render(camera, frame());
+    expect(draws()).toBe(3);
+    pass.redrawTables();
+    expect(draws()).toBe(3);
+    pass.render(camera, frame());
+    expect(draws()).toBe(6);
+    pass.render(camera, frame());
+    expect(draws()).toBe(7);
+  });
+
+  it("compiles nothing when the device cannot draw the pass", () => {
+    const { renderer, compiles } = fakeRenderer(false);
+    const pass = createGlobeAtmosphere(renderer, RADII);
+    pass.render(
+      new THREE.PerspectiveCamera(),
+      frame({ skyShare: 0, groundShare: 0 }),
+    );
+    expect(compiles()).toBe(0);
   });
 
   // The radiance per unit of the tables' sun, times the scene's sun and

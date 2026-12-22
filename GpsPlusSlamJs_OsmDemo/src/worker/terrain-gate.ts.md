@@ -15,11 +15,17 @@ R3-3) without the buildings ending up on the previous position's relief.
     settled, when `signal` aborts, or when the timeout elapses. **Never
     rejects.**
   - `options`: `timeoutMs` (default `TERRAIN_WAIT_TIMEOUT_MS`, 15 s) plus
-    `setTimer` / `clearTimer`, injected so tests spend no real time. The default
-    timeout is 15 s and is deliberately NOT exported — nothing outside should
-    branch on it, and a caller that needs a different bound passes `timeoutMs`.
+    `setTimer` / `clearTimer`, injected so tests spend no real time. The default is
+    exported to be read by a test, not branched on; a caller that needs a
+    different bound passes `timeoutMs`.
 - `needsTerrainFor(held, position): boolean` — whether a build at `position`
   must wait, given the centre the worker's current field belongs to.
+- `terrainStandsFor(gate, held, wanted, signal): Promise<void>`: the join itself,
+  called by the `update` handler before it aims the prefetch and builds the
+  city. Waits only when `needsTerrainFor` says so, and **rejects with the
+  signal's abort reason when the request was superseded**, whether it waited or
+  not: `waitFor` resolves on an abort, so going on from it would build the city
+  of the place just left.
 - `sameGateCentre(held, wanted): boolean` — whether two centres name the SAME
   field, position **and datum** together. `undefined` on the left is "nothing
   held yet" and never matches. Exported so every supersession check shares one
@@ -95,9 +101,8 @@ try {
 // In the update handler, immediately before building the mesh. The build states
 // the datum it REQUIRES; the held field carries the datum it HAS.
 const wanted = { ...position, undulationM: geoidUndulationM };
-if (needsTerrainFor(terrainLoads.centre, wanted)) {
-  await gate.waitFor(wanted, signal);
-}
+// Throws when the request was superseded, so nothing below runs for it.
+await terrainStandsFor(gate, terrainLoads.centre, wanted, signal);
 ```
 
 ## Tests
@@ -123,6 +128,10 @@ review removed it. The surviving test's name and comment now carry the
 limitation, and the module header explains why it is a design boundary rather
 than a defect, plus what a caller must do about it: put the distinguishing fact
 in `keyOf`, as `undulationM` already does.
+
+`terrainStandsFor`'s tests pin that a request superseded while it waits, or with
+nothing to wait for, rejects before the build after it, and that a current one
+goes on once its terrain has landed.
 
 `needsTerrainFor`'s own tests cover the regression the join can cause: a category
 change and every widening ring must **not** wait, or the demo stalls on the full

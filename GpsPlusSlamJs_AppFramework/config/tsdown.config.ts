@@ -490,6 +490,9 @@ const entryFiles = [
   // The GLSL float-literal formatter, for shader code that interpolates
   // TypeScript constants (the globe lab's air and cloud passes).
   'src/utils/glsl-float.ts',
+  // The shader patch helpers, deep-imported by the OSM demo's cell
+  // materials; per-file for the './utils/*' wildcard.
+  'src/utils/chain-shader-patch.ts',
   // The one seeded generator, deep-imported by the globe lab and the Tour
   // Viewer instead of their private copies.
   'src/utils/mulberry32.ts',

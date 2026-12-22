@@ -48,6 +48,98 @@ const mercY = (latDeg: number) =>
   (Math.log(Math.tan(Math.PI / 4 + (latDeg * DEG) / 2)) + Math.PI) /
   (2 * Math.PI);
 
+/** The standard shader of the installed three.js, as the renderer hands it to a hook. */
+function standardShader(): THREE.WebGLProgramParametersWithUniforms {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+  return {
+    vertexShader,
+    fragmentShader,
+    uniforms: {},
+  } as THREE.WebGLProgramParametersWithUniforms;
+}
+
+/** The plugin draws height tiles on an OffscreenCanvas; Node has none. */
+function stubOffscreenCanvas(): void {
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      getContext() {
+        return null;
+      }
+    },
+  );
+}
+
+/**
+ * The material the installed tile library itself puts on a terrain tile,
+ * with its bump code in the compile hook. The library does not export the
+ * class, so its plugin builds one tile here, with only the height download
+ * and the tile's bounding volume replaced.
+ */
+async function libraryTileMaterial(): Promise<THREE.MeshLambertMaterial> {
+  stubOffscreenCanvas();
+  // The library resolves its tileset's base path against the page.
+  vi.stubGlobal("window", { location: { href: "http://127.0.0.1/" } });
+  try {
+    const terrain = createGlobeTerrain({
+      url: "/heights/{z}/{x}/{y}.png",
+      imagery: {
+        tiling: { maxLevel: 5 },
+        init: () => Promise.resolve(),
+        hasContent: () => false,
+        lockTexture: () => Promise.resolve(null),
+        getTexture: () => new THREE.Texture(),
+        releaseTexture: () => {},
+      },
+      template: new THREE.MeshStandardMaterial(),
+      heightScale: 1,
+      device: "phone" as const,
+    });
+    const plugin = terrain.plugin as unknown as {
+      loadRootTileset(): Promise<{ root: { children: object[] } }>;
+      _gridCache: { lock: () => Promise<THREE.Texture> };
+      parseToMesh(
+        buffer: null,
+        tile: object,
+        extension: string,
+        uri: string,
+        signal: AbortSignal,
+      ): Promise<THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>>;
+    };
+    const { root } = await plugin.loadRootTileset();
+    const tile = {
+      ...root.children[0],
+      engineData: {
+        boundingVolume: {
+          getSphere: (sphere: THREE.Sphere) =>
+            sphere.set(new THREE.Vector3(), 1),
+          setRegionData: () => {},
+        },
+      },
+    };
+    plugin._gridCache.lock = () =>
+      Promise.resolve(
+        new THREE.DataTexture(
+          new Float32Array(16),
+          4,
+          4,
+          THREE.RedFormat,
+          THREE.FloatType,
+        ),
+      );
+    const mesh = await plugin.parseToMesh(
+      null,
+      tile,
+      "",
+      "",
+      new AbortController().signal,
+    );
+    return mesh.material;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
 describe("mercatorToGeographicRange", () => {
   // Why: the library passes the overlay a range normalised in Web
   // Mercator; the imagery is normalised in plate carree. Longitude is
@@ -262,22 +354,21 @@ describe("litTerrainMaterial", () => {
   // library's terrain (displacement, its bump chunk) must both reach one
   // material, as the globe does for its own tiles, with the imagery's UV
   // taken from the geodetic normal.
-  it("keeps the terrain's maps and runs both compile hooks", () => {
+  it("keeps the terrain's maps and runs both compile hooks", async () => {
     const template = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     const order: string[] = [];
     template.onBeforeCompile = () => order.push("globe");
-    const own = new THREE.MeshLambertMaterial();
-    own.onBeforeCompile = () => order.push("terrain");
+    const own = await libraryTileMaterial();
+
+    const libraryHook = own.onBeforeCompile;
+    own.onBeforeCompile = function (shader, renderer) {
+      order.push("terrain");
+      libraryHook.call(this, shader, renderer);
+    };
     own.map = new THREE.Texture();
-    own.displacementMap = new THREE.DataTexture(
-      new Float32Array(1),
-      1,
-      1,
-      THREE.RedFormat,
-      THREE.FloatType,
-    );
+    expect(own.displacementMap).toBeInstanceOf(THREE.DataTexture);
     own.displacementScale = 3;
-    own.bumpMap = own.displacementMap;
+    expect(own.bumpMap).toBe(own.displacementMap);
     own.bumpScale = 3;
     const bounds = { west: 0.1, south: 0.7, east: 0.2, north: 0.8 };
     const lit = litTerrainMaterial(template, own, bounds);
@@ -287,11 +378,7 @@ describe("litTerrainMaterial", () => {
     expect(lit.displacementScale).toBe(3);
     expect(lit.bumpMap).toBe(own.bumpMap);
     expect(lit.bumpScale).toBe(3);
-    const shader = {
-      vertexShader: "#include <common>\nvoid main() {\n#include <uv_vertex>\n}",
-      fragmentShader: "void main() {}",
-      uniforms: {} as Record<string, THREE.IUniform>,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const shader = standardShader();
     lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
     expect(order).toEqual(["terrain", "globe"]);
     expect(shader.vertexShader).toContain("uTerrainGeoBounds");
@@ -319,17 +406,8 @@ describe("litTerrainMaterial", () => {
     const own = new THREE.MeshLambertMaterial();
     const detail = createGlobeDetailUniforms();
     const bounds = { west: 0.1, south: 0.7, east: 0.2, north: 0.8 };
-    const shaderOf = (fragmentShader: string) =>
-      ({
-        vertexShader:
-          "#include <common>\nvoid main() {\n#include <beginnormal_vertex>\n#include <uv_vertex>\n}",
-        fragmentShader,
-        uniforms: {} as Record<string, THREE.IUniform>,
-      }) as unknown as THREE.WebGLProgramParametersWithUniforms;
-    const a = shaderOf(
-      "#include <common>\nvoid main() {\n#include <map_fragment>\n#include <alphamap_fragment>\n}",
-    );
-    const b = shaderOf(a.fragmentShader);
+    const a = standardShader();
+    const b = standardShader();
     litTerrainMaterial(template, own, bounds, detail).onBeforeCompile(
       a,
       {} as THREE.WebGLRenderer,
@@ -346,7 +424,9 @@ describe("litTerrainMaterial", () => {
     expect(fs.indexOf(DETAIL_FRAGMENT)).toBeLessThan(
       fs.indexOf("#include <alphamap_fragment>"),
     );
-    expect(fs.indexOf(DETAIL_DECLARATIONS)).toBeLessThan(fs.indexOf("main"));
+    expect(fs.indexOf(DETAIL_DECLARATIONS)).toBeLessThan(
+      fs.indexOf("void main()"),
+    );
     for (const name of [
       "uDetail",
       "uDetailOn",
@@ -356,13 +436,38 @@ describe("litTerrainMaterial", () => {
       expect(a.uniforms[name]).toBe(detail[name]);
       expect(b.uniforms[name]).toBe(detail[name]);
     }
-    const missing = shaderOf("#include <common>\nvoid main() {}");
+    const missing = standardShader();
+    missing.fragmentShader = missing.fragmentShader.replace(
+      "#include <map_fragment>",
+      "",
+    );
     expect(() =>
       litTerrainMaterial(template, own, bounds, detail).onBeforeCompile(
         missing,
         {} as THREE.WebGLRenderer,
       ),
     ).toThrow("#include <map_fragment>");
+  });
+
+  // Why: a three.js update that renames a chunk would draw the relief with
+  // its imagery shifted by kilometres, or its sea floors 10 km deep, and
+  // nothing would say so.
+  it.each([
+    "#include <common>",
+    "#include <uv_vertex>",
+    "#include <displacementmap_vertex>",
+  ])("fails loudly when the vertex shader has no %s", (anchor) => {
+    const lit = litTerrainMaterial(
+      new THREE.MeshStandardMaterial(),
+      new THREE.MeshLambertMaterial(),
+      { west: 0.1, south: 0.7, east: 0.2, north: 0.8 },
+    );
+    const shader = standardShader();
+    expect(shader.vertexShader).toContain(anchor);
+    shader.vertexShader = shader.vertexShader.replaceAll(anchor, "");
+    expect(() =>
+      lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer),
+    ).toThrow(anchor);
   });
 
   // Why: the detail factor reads the geodetic normal `vGeoNormal`, which
@@ -460,31 +565,24 @@ describe("bathymetry clamped at the surface", () => {
   // Why: exaggerated sea floors sank 10-15 km under the water's imagery at
   // E 3. Heights below 0 are drawn and shaded as 0, so the sea keeps the
   // globe's surface and colour.
-  it("displaces and shades with heights clamped at 0", () => {
-    const template = new THREE.MeshStandardMaterial();
-    const own = new THREE.MeshLambertMaterial();
-    own.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <bumpmap_pars_fragment>",
-        "float a = texture2D( bumpMap, vBumpMapUv + dx ).x - texture2D( bumpMap, vBumpMapUv - dx ).x;",
-      );
-    };
-    const lit = litTerrainMaterial(template, own, {
-      west: 0,
-      south: 0,
-      east: 0.1,
-      north: 0.1,
-    });
-    const shader = {
-      vertexShader: [
-        "#include <common>",
-        "#include <uv_vertex>",
-        "#include <displacementmap_vertex>",
-      ].join("\n"),
-      fragmentShader: "#include <bumpmap_pars_fragment>",
-      uniforms: {} as Record<string, THREE.IUniform>,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
-    lit.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  // Run on the material and the bump code of the INSTALLED library: a
+  // made-up text would stay green when an update writes it differently.
+  const box = { west: 0, south: 0, east: 0.1, north: 0.1 };
+  const bareReads = (glsl: string) =>
+    glsl.replaceAll("max( texture2D( bumpMap,", "").split("texture2D( bumpMap,")
+      .length - 1;
+
+  it("displaces and shades with heights clamped at 0", async () => {
+    const own = await libraryTileMaterial();
+    const unpatched = standardShader();
+    own.onBeforeCompile(unpatched, {} as THREE.WebGLRenderer);
+    expect(bareReads(unpatched.fragmentShader)).toBe(4);
+    const shader = standardShader();
+    litTerrainMaterial(
+      new THREE.MeshStandardMaterial(),
+      own,
+      box,
+    ).onBeforeCompile(shader, {} as THREE.WebGLRenderer);
     expect(shader.vertexShader).not.toContain(
       "#include <displacementmap_vertex>",
     );
@@ -492,15 +590,47 @@ describe("bathymetry clamped at the surface", () => {
       "max( texture2D( displacementMap, vDisplacementMapUv ).x, 0.0 )",
     );
     // Every read of the bump map's height is clamped, none left bare.
-    const reads = shader.fragmentShader.split("texture2D( bumpMap,").length - 1;
-    const clamped =
-      shader.fragmentShader.split("max( texture2D( bumpMap,").length - 1;
-    expect(reads).toBe(2);
-    expect(clamped).toBe(reads);
-    expect(shader.fragmentShader).toContain(
-      "max( texture2D( bumpMap, vBumpMapUv + dx ).x, 0.0 )",
-    );
+    expect(bareReads(shader.fragmentShader)).toBe(0);
+    for (const at of ["+ dx", "- dx", "+ dy", "- dy"]) {
+      expect(shader.fragmentShader).toContain(
+        `max( texture2D( bumpMap, vBumpMapUv ${at} ).x, 0.0 )`,
+      );
+    }
   });
+
+  // Why: when an update of the library writes its bump code another way, the
+  // clamp would find nothing and the exaggerated sea floors would shade the
+  // water again, with every other test green.
+  it.each([
+    ["is gone", /texture2D\( bumpMap,[^)]*\)\.x/g, "0.0"],
+    ["reads another way", /texture2D\( bumpMap,/g, "texture( bumpMap,"],
+    [
+      "reads one height another way",
+      /texture2D\( bumpMap,/,
+      "texture2D(bumpMap,",
+    ],
+  ])(
+    "fails naming the library when its bump code %s",
+    async (_, pattern, instead) => {
+      const own = await libraryTileMaterial();
+
+      const libraryHook = own.onBeforeCompile;
+      own.onBeforeCompile = function (shader, renderer) {
+        libraryHook.call(this, shader, renderer);
+        const changed = shader.fragmentShader.replace(pattern, instead);
+        expect(changed).not.toBe(shader.fragmentShader);
+        shader.fragmentShader = changed;
+      };
+      const lit = litTerrainMaterial(
+        new THREE.MeshStandardMaterial(),
+        own,
+        box,
+      );
+      expect(() =>
+        lit.onBeforeCompile(standardShader(), {} as THREE.WebGLRenderer),
+      ).toThrow("3d-tiles-renderer");
+    },
+  );
 });
 
 describe("the library's terrain plugin (a guard)", () => {
@@ -531,18 +661,8 @@ describe("the library's terrain plugin (a guard)", () => {
 });
 
 describe("createGlobeTerrain", () => {
-  // The plugin draws height tiles on an OffscreenCanvas; Node has none, and
-  // these tests never draw one.
-  beforeEach(() => {
-    vi.stubGlobal(
-      "OffscreenCanvas",
-      class {
-        getContext() {
-          return null;
-        }
-      },
-    );
-  });
+  // These tests never draw a height tile.
+  beforeEach(stubOffscreenCanvas);
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -611,13 +731,7 @@ describe("createGlobeTerrain", () => {
     expect(terrain.litTiles()).toBe(1);
     // Every loaded tile reads the terrain's one detail uniforms object,
     // off until the page sets a grid.
-    const compiled = {
-      vertexShader:
-        "#include <common>\nvoid main() {\n#include <beginnormal_vertex>\n#include <uv_vertex>\n}",
-      fragmentShader:
-        "#include <common>\nvoid main() {\n#include <map_fragment>\n}",
-      uniforms: {} as Record<string, THREE.IUniform>,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    const compiled = standardShader();
     mesh.material.onBeforeCompile(compiled, {} as THREE.WebGLRenderer);
     expect(compiled.uniforms.uDetail).toBe(terrain.detail.uDetail);
     expect(terrain.detail.uDetailOn.value).toBe(0);

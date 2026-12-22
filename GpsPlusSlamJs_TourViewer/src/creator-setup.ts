@@ -85,6 +85,7 @@ import { draftObjectWrites } from "./draft-actions.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
+import { selectCreatorSelected } from "./creator-selection-slice.js";
 import { createSelectionMark } from "./selection-mark.js";
 import type { ObjectListView } from "./object-list.js";
 import type { ViewerMode } from "./mode.js";
@@ -351,6 +352,10 @@ export function wireCreatorSetup(deps: {
   previewDrawings?: CreatorPreviewDrawings;
 }): CreatorSetup {
   const { ctx, mode, arStore, arController, seams, wizard, dom } = deps;
+  /** The creator's AR selection, from the store (`creator-selection-slice.ts`):
+   *  the previews, the ring and the place buttons read it there. */
+  const selectedInAr = (): string | null =>
+    selectCreatorSelected(ctx.store.getState());
   const codeTour: Pick<ScanOpen, "onDetection" | "status" | "relation"> =
     deps.codeTour ?? {
       onDetection: () => undefined,
@@ -422,7 +427,7 @@ export function wireCreatorSetup(deps: {
     seams,
     creator,
     objects: () => editing.objects(),
-    selected: () => editing.selected(),
+    selected: () => selectedInAr(),
     // Said in the list's note, held as an action's outcome: an item
     // missing from the AR scene with no word sends the creator looking
     // for it. Called after a render settles, never during this wiring;
@@ -462,6 +467,14 @@ export function wireCreatorSetup(deps: {
     return arSessionLive(arController.getState().status);
   }
 
+  /** The settle's inputs beside the alignment: what a move and a new
+   *  pin's facing go through, so both take the code correction. */
+  const settleInputs = () => ({
+    mintedLevel: codes.inHand(),
+    measurement: codes.measurement(),
+    sighting: codes.sighting(),
+    gpsAccuracyM: authorAlignmentInfo().gpsAccuracyM,
+  });
   /** The object list and its actions (authoring plan 2026-09-28-0953
    *  §3.4, M4): edit, move and delete over the same in-memory state the
    *  placement fills, and the selection a tap in AR makes. */
@@ -479,12 +492,7 @@ export function wireCreatorSetup(deps: {
     notePlaced: (id) => {
       alignmentPicks.notePlaced(id);
     },
-    settleInputs: () => ({
-      mintedLevel: codes.inHand(),
-      measurement: codes.measurement(),
-      sighting: codes.sighting(),
-      gpsAccuracyM: authorAlignmentInfo().gpsAccuracyM,
-    }),
+    settleInputs,
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
     // Finish wrote the delete needs it).
@@ -511,7 +519,7 @@ export function wireCreatorSetup(deps: {
     dom: undoChip(dom),
     locked: () => finishRunning(ctx.tourDocument.state()),
     // Object mode: the selected object's actions take the strip's place.
-    hidden: () => editing.selected() !== null,
+    hidden: () => selectedInAr() !== null,
   });
   /** The last settle's offer, by its visit: a failed Finish that forgets
    *  that settle withdraws it (`withdrawUndo`). */
@@ -698,7 +706,7 @@ export function wireCreatorSetup(deps: {
   /** The selected object wears a ring in the scene (polish round M3, B2);
    *  idempotent, and it follows a preview redrawn by a move. */
   function renderSelectionMark(): void {
-    const selected = editing.selected();
+    const selected = selectedInAr();
     selectionMark.show(
       selected === null
         ? null
@@ -922,7 +930,7 @@ export function wireCreatorSetup(deps: {
 
   /** Placing a pin or a photo in AR (`creator-placement.ts`). */
   const placement = wireCreatorPlacement({
-    objectSelected: () => editing.selected() !== null,
+    objectSelected: () => selectedInAr() !== null,
     ctx,
     arStore,
     arController,
@@ -940,6 +948,7 @@ export function wireCreatorSetup(deps: {
     },
     stationOf: (id) => stations.placedIn(id),
     stationNameOf: (id) => stations.nameOf(id),
+    settleInputs,
     render: () => {
       renderAuthorReadout();
     },

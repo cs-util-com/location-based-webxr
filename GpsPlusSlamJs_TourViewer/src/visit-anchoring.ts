@@ -94,6 +94,24 @@ export function throughAlignment(
   return decomposed(a.multiply(poseMatrix(local)));
 }
 
+/**
+ * A GPS-world NUE pose brought into odometry-NUE through an alignment:
+ * `alignment⁻¹ · world`, the inverse of {@link throughAlignment}. What a
+ * newly placed object's AR placement keeps, so the settle through the same
+ * alignment gives back the world pose it was minted from.
+ *
+ * @returns null when the alignment is not 16 finite numbers or cannot be
+ *   inverted.
+ */
+export function intoOdometry(
+  world: NuePose,
+  alignment: ArrayLike<number>,
+): NuePose | null {
+  const a = readMatrix(alignment);
+  if (a === null || a.determinant() === 0) return null;
+  return decomposed(a.invert().multiply(poseMatrix(world)));
+}
+
 function finitePose(pose: NuePose): boolean {
   return (
     pose.position.length === 3 &&
