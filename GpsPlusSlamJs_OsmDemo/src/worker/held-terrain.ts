@@ -40,6 +40,18 @@ export interface HeldTerrain {
   meshOutdated(arrival: Omit<TerrainArrival, "terrainStamp">): boolean;
 }
 
+/** What a grid's heights mean: where each post lies, and above which zero. */
+const layoutOf = (grid: HeightfieldData): readonly (number | undefined)[] => [
+  grid.side,
+  grid.extentM,
+  grid.fine?.side,
+  grid.fine?.extentM,
+  grid.centreEnu.x,
+  grid.centreEnu.y,
+  grid.datum,
+  grid.heights.length,
+];
+
 /**
  * Whether a build reads the same height from both grids at every place.
  *
@@ -53,16 +65,8 @@ function sameHeights(
   b: HeightfieldData | undefined,
 ): boolean {
   if (a === undefined || b === undefined) return a === b;
-  const sameLayout =
-    a.side === b.side &&
-    a.extentM === b.extentM &&
-    a.fine?.side === b.fine?.side &&
-    a.fine?.extentM === b.fine?.extentM &&
-    a.centreEnu.x === b.centreEnu.x &&
-    a.centreEnu.y === b.centreEnu.y &&
-    a.datum === b.datum &&
-    a.heights.length === b.heights.length;
-  if (!sameLayout) return false;
+  const layout = layoutOf(b);
+  if (!layoutOf(a).every((value, i) => value === layout[i])) return false;
   // A plain loop: ten times as fast as `every` on the largest grid.
   for (let i = 0; i < a.heights.length; i += 1) {
     if (a.heights[i] !== b.heights[i]) return false;
