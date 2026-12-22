@@ -54,7 +54,13 @@ troubleshooting recording's record of each placement. Split out of
 - A placement that waits for the draft question (`held`,
   `draft-edit-gate.ts`) is `"held"` from `placeInTour`, with no refusal
   note: the question on screen says why, and the placement lands after
-  the answer. It keeps the "New station here" arm it took while it waits
+  the answer. Landed, it is a placement like any other: logged, said, and
+  its text cleared from the field (unless the creator typed on), all by
+  the one callback `placeInTour` runs once an object is in. The log's raw
+  inputs are read at the tap (`placementLog`), because at the landing the
+  phone is elsewhere and the visit may be over (`authoring-settle.test.ts`,
+  "a placement that waited, once it lands"). It keeps the "New station
+  here" arm it took while it waits
   and when it lands (it lands with that station). Dropped instead
   (Restore, "Not now": `DocumentChange.landed` answers false), it was
   never placed, so the arm comes back as for any placement that did not
@@ -144,9 +150,9 @@ troubleshooting recording's record of each placement. Split out of
   settled, and logged as the settle's late arrival. Its pick opens at the
   capture, not when the encode lands (D33).
 - **The troubleshooting recording's record** (`tourAuthoring/objectPlaced`):
-  dispatched from the tap's own handler, with the object as the document
-  took it (naming its own station after "New station here", D8) and the
-  raw inputs - the reticle
+  dispatched once the document took the object, with the object as the
+  document took it (naming its own station after "New station here", D8) and the
+  raw inputs as the tap (a photo: its encode's end) saw them - the reticle
   in the world group's frame for a pin, the frame's capture pose for a
   photo, the store's alignment, the group's matrix, the code last in view
   (read with `last`, never re-evaluated) and its printed size.

@@ -7541,6 +7541,106 @@ describe(
       expect(waited.station).not.toBe(nearby);
       expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
     });
+
+    // Why: a placement that waited is a placement like any other once it
+    // lands. Unlogged, a replay of the recording lacks the item, and a text
+    // left in the field is saved a second time by the next tap. The log
+    // holds what the TAP saw: at the landing the phone is elsewhere, the
+    // GPS has moved on, and the visit may be over.
+    describe("a placement that waited, once it lands", () => {
+      type Authoring = ReturnType<typeof authoring>;
+      const placedLogs = (a: Authoring) =>
+        a.dispatched.filter((x) => x.type === "tourAuthoring/objectPlaced") as {
+          payload: { atMs: number; object: TourObject };
+        }[];
+
+      /** Place "Gate" (or a photo), and log and note as they are once it
+       *  is in the tour; `waits`: it waited for the draft question while
+       *  the visit went on. */
+      async function placed(
+        what: "pin" | "photo",
+        waits: boolean,
+        visitEnds: boolean,
+      ) {
+        const a = authoring();
+        await a.mint();
+        if (waits) a.ctx.store.draftGate.hold(() => undefined);
+        const before = Date.now();
+        if (what === "pin") {
+          await a.placePin("Gate", [2, 0, -1]);
+        } else {
+          a.tapPhoto(CAMERA);
+          await flush();
+        }
+        const after = Date.now();
+        const landedAtOnce = placedLogs(a).length;
+        expect(landedAtOnce).toBe(waits ? 0 : 1);
+        if (waits) {
+          a.setReticle([9, 0, 9]);
+          a.setAlignment(yawAlignment(40, [50, 400, 50]));
+          a.ctx.lastDetectedText = null;
+          if (visitEnds) a.endVisit();
+          while (Date.now() <= after) await flush();
+          a.ctx.store.draftGate.release();
+          await flush();
+        }
+        const logs = placedLogs(a);
+        expect(logs).toHaveLength(1);
+        const { atMs, object, ...raw } = logs[0]!.payload;
+        expect(atMs).toBeGreaterThanOrEqual(before);
+        expect(atMs).toBeLessThanOrEqual(after);
+        const now = a.ctx.tourDocument.entries().at(-1)!.object;
+        // The object as the document took it: it names its station.
+        expect(object.station).toBeDefined();
+        expect(object.station).toBe(now.station);
+        return { a, raw, geo: object.geo, note: a.ctx.placementNote };
+      }
+
+      it.each([
+        ["pin", false],
+        ["pin", true],
+        ["photo", false],
+        ["photo", true],
+      ] as const)(
+        "is logged with what the tap saw, and said (%s, its visit over: %s)",
+        async (what, visitEnds) => {
+          const waited = await placed(what, true, visitEnds);
+          const direct = await placed(what, false, false);
+          expect(waited.raw).toEqual(direct.raw);
+          expect(waited.geo).toEqual(direct.geo);
+          expect(waited.note).toBe(direct.note);
+          expect(waited.note).toMatch(/placed/);
+          expect(waited.a.dom.pinLabel.value).toBe("");
+          // A photo's tap never opened the field.
+          expect(what === "photo" || waited.a.dom.pinLabel.hidden).toBe(true);
+        },
+      );
+
+      it("leaves the text of the next pin, typed meanwhile, in the field", async () => {
+        const a = authoring();
+        await a.mint();
+        a.ctx.store.draftGate.hold(() => undefined);
+        await a.placePin("Gate", [2, 0, -1]);
+        a.dom.pinButton.click();
+        a.dom.pinLabel.value = "Mill";
+        a.ctx.store.draftGate.release();
+        await flush();
+        expect(placedLogs(a)).toHaveLength(1);
+        expect(a.dom.pinLabel.value).toBe("Mill");
+        expect(a.dom.pinLabel.hidden).toBe(false);
+      });
+
+      it("keeps the text of one that was dropped, and logs nothing", async () => {
+        const a = authoring();
+        await a.mint();
+        a.ctx.store.draftGate.hold(() => undefined);
+        await a.placePin("Gate", [2, 0, -1]);
+        a.ctx.store.draftGate.drop();
+        await flush();
+        expect(placedLogs(a)).toEqual([]);
+        expect(a.dom.pinLabel.value).toBe("Gate");
+      });
+    });
   },
 );
 

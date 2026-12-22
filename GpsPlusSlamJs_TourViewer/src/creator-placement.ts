@@ -175,6 +175,13 @@ export function wireCreatorPlacement(deps: {
     counter?.update();
     descriptionCounter?.update();
   }
+
+  /** What stands in the pin's text and description, to tell whether the
+   *  creator typed on. */
+  function typedText(): string {
+    return JSON.stringify([dom.pinLabel.value, description?.value]);
+  }
+
   /** A photo is being encoded: its button stays disabled until the encode
    *  lands or fails, through every render meanwhile (one photo in flight). */
   let capturing = false;
@@ -245,14 +252,13 @@ export function wireCreatorPlacement(deps: {
     return ctx.tourDocument.objects().filter((o) => !o.hosted).length;
   }
 
-  /** Put `object` into the tour document; null (and said) when refused,
-   *  "held" while it waits for the draft question (it lands later, with
-   *  the arm it took, so the arm stays taken; dropped, it never lands, and
-   *  the arm comes back to `visit` as for any placement that did not
-   *  happen), else the object as the document took it and whether it started
-   *  its own station ("New station here" was armed: the document consumes
-   *  the arm only when it takes the object, and the object then names that
-   *  station - what the recording logs). `noteMoment` opens its pick when it
+  /** Put `object` into the tour document and run `placed` once it is in:
+   *  at once, or, for one that waits for the draft question, when it lands
+   *  (with the arm it took, so the arm stays taken). `placed` gets the
+   *  object as the document took it (naming its station, what the recording
+   *  logs) and whether it started its own ("New station here" was armed).
+   *  One refused (said here) or dropped never runs it, and the arm comes
+   *  back to `visit`. `noteMoment` opens its pick when it
    *  lands (a pin's; a photo's opened at the shutter tap); the station it
    *  started takes the same moment. Its draft write is the document's
    *  listener's; one that does not land is said once (`warnNoBackup`). */
@@ -261,7 +267,9 @@ export function wireCreatorPlacement(deps: {
     extras: Parameters<TourViewerSession["tourDocument"]["place"]>[1],
     visit: number,
     noteMoment: boolean,
-  ): { object: TourObject; ownStation: boolean } | "held" | null {
+    placed: (object: TourObject, ownStation: boolean) => void,
+  ): void {
+    const armTaken = extras.ownStation === true;
     const what =
       object.kind === "shortText"
         ? `the pin "${object.caption}"`
@@ -270,8 +278,9 @@ export function wireCreatorPlacement(deps: {
     const change =
       refusal === null ? ctx.tourDocument.place(object, extras, what) : null;
     if (change === null) {
+      giveBackNewStationArm(armTaken, visit);
       note(PLACE_REFUSED[refusal ?? "too-far"]);
-      return null;
+      return;
     }
     void change.backedUp.then((ok) => {
       if (!ok) deps.draft.warnNoBackup();
@@ -282,15 +291,21 @@ export function wireCreatorPlacement(deps: {
       void change.landed?.then((landed) => {
         if (landed) {
           notePicks(object.id, visit, noteMoment);
+          // The station rule seated it as it landed.
+          const seated = ctx.tourDocument
+            .objects()
+            .find((o) => o.object.id === object.id);
+          placed(seated?.object ?? change.object, change.ownStation);
           return;
         }
-        giveBackNewStationArm(extras.ownStation === true, visit);
+        giveBackNewStationArm(armTaken, visit);
         deps.render();
       });
-      return "held";
+      deps.render();
+      return;
     }
     notePicks(object.id, visit, noteMoment);
-    return { object: change.object, ownStation: change.ownStation };
+    placed(change.object, change.ownStation);
   }
 
   /** The moments the settle reads for `id`, placed in AR in `visit`: its
@@ -332,7 +347,7 @@ export function wireCreatorPlacement(deps: {
     }
   }
 
-  function placed(count: number): string {
+  function countPlaced(count: number): string {
     return count === 1 ? "1 object placed" : `${String(count)} objects placed`;
   }
 
@@ -364,43 +379,43 @@ export function wireCreatorPlacement(deps: {
   }
 
   /**
-   * Record a placement into the troubleshooting recording, with the raw
-   * inputs it was computed from (authoring recording plan 2026-09-28-0953,
-   * M1a). Dispatched from the tap's own handler, never from inside another
-   * dispatch, so its recorded position follows what it depends on. Without
-   * a recording the store writes nothing, and no slice reads it.
+   * The troubleshooting recording's record of a placement: the raw inputs it
+   * was computed from, read NOW (at the tap), and the dispatch that records
+   * them with the object once the document took it. The two are apart for a
+   * placement that waits for the draft question: when it lands, the phone,
+   * the alignment and the visit are no longer the tap's. Never dispatched from
+   * inside another dispatch, so its recorded position follows what it
+   * depends on. Without a recording the store writes nothing, and no slice
+   * reads it.
    */
-  function logPlacement(
-    object: TourObject,
-    raw: {
-      reticleWorld?: Vector3;
-      cameraOdomPose?: CapturedCameraFrame["cameraPose"];
-    },
-  ): void {
+  function placementLog(raw: {
+    reticleWorld?: Vector3;
+    cameraOdomPose?: CapturedCameraFrame["cameraPose"];
+  }): (object: TourObject) => void {
     const group = seams.getArWorldGroup();
     const reticleOdom =
       raw.reticleWorld === undefined || group === null
         ? null
         : group.worldToLocal(raw.reticleWorld.clone());
-    arStore.dispatch(
-      objectPlaced({
-        object,
-        arVisitIndex: ctx.arSessionGeneration,
-        atMs: Date.now(),
-        reticleOdomNue:
-          reticleOdom === null
-            ? null
-            : [reticleOdom.x, reticleOdom.y, reticleOdom.z],
-        cameraOdomPose: raw.cameraOdomPose ?? null,
-        alignmentMatrix: selectAlignmentMatrix(arStore.getState()),
-        arWorldGroupMatrix:
-          raw.reticleWorld === undefined || group === null
-            ? null
-            : group.matrixWorld.toArray(),
-        code: codeInView(),
-        codeSizeM: deps.sizeOf(ctx.lastDetectedText),
-      }),
-    );
+    const inputs = {
+      arVisitIndex: ctx.arSessionGeneration,
+      atMs: Date.now(),
+      reticleOdomNue:
+        reticleOdom === null
+          ? null
+          : ([reticleOdom.x, reticleOdom.y, reticleOdom.z] as const),
+      cameraOdomPose: raw.cameraOdomPose ?? null,
+      alignmentMatrix: selectAlignmentMatrix(arStore.getState()),
+      arWorldGroupMatrix:
+        raw.reticleWorld === undefined || group === null
+          ? null
+          : group.matrixWorld.toArray(),
+      code: codeInView(),
+      codeSizeM: deps.sizeOf(ctx.lastDetectedText),
+    };
+    return (object) => {
+      arStore.dispatch(objectPlaced({ object, ...inputs }));
+    };
   }
 
   dom.pinButton.addEventListener("click", () => {
@@ -505,31 +520,28 @@ export function wireCreatorPlacement(deps: {
             object: pin,
             change: { to: at },
           })?.placement ?? { visit, local: at, facing: "geo" as const });
-    const ownStation = takeNewStationArm();
-    const placedPin = placeInTour(
+    const log = placementLog({ reticleWorld: position });
+    const typed = typedText();
+    placeInTour(
       pin,
       {
-        ownStation,
+        ownStation: takeNewStationArm(),
         ...(placement === null ? {} : { placement }),
       },
       visit,
       true,
-    );
-    if (placedPin === "held") {
-      deps.render();
-      return;
-    }
-    if (placedPin === null) {
-      giveBackNewStationArm(ownStation, visit);
-      deps.render();
-      return;
-    }
-    logPlacement(placedPin.object, { reticleWorld: position });
-    clearLabelInput();
-    hideLabelInput();
-    deps.previews.sync();
-    note(
-      `Pin "${label}" placed${stationPart(pin.id, placedPin.ownStation)} · ${placed(newlyPlaced())}.`,
+      (object, ownStation) => {
+        log(object);
+        // The text of a next pin, typed while this one waited, stays.
+        if (typedText() === typed) {
+          clearLabelInput();
+          hideLabelInput();
+        }
+        deps.previews.sync();
+        note(
+          `Pin "${label}" placed${stationPart(pin.id, ownStation)} · ${countPlaced(newlyPlaced())}.`,
+        );
+      },
     );
   });
 
@@ -601,7 +613,8 @@ export function wireCreatorPlacement(deps: {
           note("No usable GPS alignment yet - the photo cannot be placed.");
           return;
         }
-        const placedPhoto = placeInTour(
+        const log = placementLog({ cameraOdomPose: cameraPose });
+        placeInTour(
           photo,
           {
             blob: jpeg.blob,
@@ -617,27 +630,20 @@ export function wireCreatorPlacement(deps: {
           },
           visit,
           false,
-        );
-        if (placedPhoto === "held") {
-          deps.render();
-          return;
-        }
-        if (placedPhoto === null) {
-          giveBackNewStationArm(ownStation, visit);
-          deps.render();
-          return;
-        }
-        logPlacement(placedPhoto.object, { cameraOdomPose: cameraPose });
-        // Logged as the settle's late arrival, through its record: the
-        // photo as the document took it (its own station, D8).
-        if (settled !== undefined && placedPhoto.object.kind === "picture") {
-          deps.lateArrival(visit, placedPhoto.object);
-        }
-        deps.previews.sync();
-        // The plane sits at the capture spot, facing back at it: the
-        // creator is standing on it and sees it once they step back.
-        note(
-          `Photo placed${stationPart(photo.id, placedPhoto.ownStation)}. Step back a metre to see it · ${placed(newlyPlaced())}.`,
+          (object, startedStation) => {
+            log(object);
+            // Logged as the settle's late arrival, through its record: the
+            // photo as the document took it (its own station).
+            if (settled !== undefined && object.kind === "picture") {
+              deps.lateArrival(visit, object);
+            }
+            deps.previews.sync();
+            // The plane sits at the capture spot, facing back at it: the
+            // creator is standing on it and sees it once they step back.
+            note(
+              `Photo placed${stationPart(photo.id, startedStation)}. Step back a metre to see it · ${countPlaced(newlyPlaced())}.`,
+            );
+          },
         );
       },
       (err: unknown) => {
@@ -653,6 +659,7 @@ export function wireCreatorPlacement(deps: {
   return {
     allowed: placementAllowed,
     renderButtons: renderPlacementButtons,
-    countLine: () => (newlyPlaced() > 0 ? ` · ${placed(newlyPlaced())}` : ""),
+    countLine: () =>
+      newlyPlaced() > 0 ? ` · ${countPlaced(newlyPlaced())}` : "",
   };
 }
