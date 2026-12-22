@@ -61,6 +61,8 @@ explaining one, came across as-is.
 - **`onBeforeCompile` needs `needsUpdate`.** Harmless on a fresh material,
   correct if one is ever reused; three caches by program, and a compile hook set
   after a program exists never reaches the GPU otherwise.
+- **A missing three.js chunk throws at compile**, naming it, so a renamed one
+  never draws the grid without its glow.
 
 ## Examples
 
@@ -80,6 +82,8 @@ revert on the next position change.
 ## Tests
 
 `ar-content-materials.test.ts` — metalness, `envMap` and the fog-axis link, over
-every preset. `cell-presets.test.ts` covers the preset table itself; the e2e
-that counts cell pixels is what catches a shader-patch regression, since a
-failed compile draws nothing and throws nothing.
+every preset. `cell-presets.test.ts` covers the preset table itself.
+`cell-materials.test.ts` runs the patch on three.js's own standard shader: where
+its code lands, and the error for each missing chunk. The e2e that counts cell
+pixels catches GLSL that does not compile, which draws nothing and throws
+nothing.

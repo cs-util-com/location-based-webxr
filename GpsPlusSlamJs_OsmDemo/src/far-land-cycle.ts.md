@@ -16,7 +16,7 @@ worker, and when the drawn one is taken away.
   - `setAr(on)`: in AR the land goes, a request in flight is stopped and none is
     made; leaving AR asks again. `main.ts` calls it as soon as a session runs.
   - `apply(land | undefined)` draws it or takes it away; `warn(message, error)`
-    is told of a failed call.
+    is told of a failed call or a failed drawing.
 - `savesData(navigator)`: whether the browser was told to save data
   (`navigator.connection.saveData`). `main.ts` then makes no cycle at all.
 

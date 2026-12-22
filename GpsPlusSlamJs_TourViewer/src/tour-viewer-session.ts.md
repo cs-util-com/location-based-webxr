@@ -278,6 +278,16 @@ unchanged across the split (the split's behaviour-neutrality proof).
   `TourViewerPageStore` names it and `subscribe`, which the phone's
   offer is drawn by.
 
+## The creator's AR selection
+
+- The store also mounts `creatorSelection`
+  (`creator-selection-slice.ts`): what a tap in AR selected (an item's id
+  or `station:<id>`) and whether the sheet about it is open. Not
+  persisted: which object a tap picked is no change of the tour, so a
+  troubleshooting recording's action log leaves it out.
+  `TourViewerPageStore` names it; the object list writes it through the
+  page's store, beside the document its selector checks it against.
+
 ## The setup's start answer
 
 - The store also mounts `startQuestion` (`start-question-slice.ts`): the

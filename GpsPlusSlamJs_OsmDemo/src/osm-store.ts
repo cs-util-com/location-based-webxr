@@ -144,6 +144,13 @@ export interface DemoRootState {
    * the forecast's hour for the scene. Idle without the link's switch.
    */
   readonly weather: LiveWeatherState;
+  /**
+   * How often the data step has failed (`fetchFailed`). The slice's error
+   * phase cannot say it: a notice of another flow (`nonFatalError`) sets the
+   * same phase while the load goes on. A count rather than a flag, so two
+   * failures in a row are two changes and nothing has to reset it.
+   */
+  readonly dataFailures: number;
 }
 
 /** The sun on screen. */
@@ -525,6 +532,11 @@ export function selectPaintedWeight(state: DemoRootState): number {
   );
 }
 
+/** How often the data step has failed; a notice of another flow never counts. */
+export function selectDataFailures(state: DemoRootState): number {
+  return state.dataFailures;
+}
+
 /**
  * The layer set, narrowed back to the demo's own union.
  *
@@ -693,6 +705,11 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
       ): readonly number[] | null => state,
       paintedEvening: (state: PaintedEvening = paintedEvening) => state,
       weather: liveWeatherReducer,
+      dataFailures: (
+        state: number = 0,
+        action: { readonly type: string },
+      ): number =>
+        action.type === slice.actions.fetchFailed.type ? state + 1 : state,
     },
     // RESTORED AFTER THE MIGRATION DROPPED IT. The old bare store passed this
     // as ; the factory hardcoded its own and had no
@@ -756,7 +773,21 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
     });
   }
 
-  return { store, actions: slice.actions, subscribe };
+  /**
+   * Calls `onFailed` on every data failure, and never on a notice of another
+   * flow. Returns an unsubscribe function.
+   */
+  function onDataFailed(onFailed: () => void): () => void {
+    let previous = selectDataFailures(store.getState());
+    return store.subscribe(() => {
+      const current = selectDataFailures(store.getState());
+      if (current === previous) return;
+      previous = current;
+      onFailed();
+    });
+  }
+
+  return { store, actions: slice.actions, subscribe, onDataFailed };
 }
 
 export type DemoStore = ReturnType<typeof createDemoStore>;

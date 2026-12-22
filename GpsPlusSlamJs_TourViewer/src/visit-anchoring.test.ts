@@ -26,6 +26,7 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 import {
   codeCorrection,
   correctedAlignment,
+  intoOdometry,
   odomNueFromWebXr,
   throughAlignment,
   type NuePose,
@@ -135,6 +136,22 @@ describe("odomNueFromWebXr: a raw WebXR pose in the world group's frame", () => 
     const nan = yawAlignment(0, [0, 0, 0]);
     nan[12] = Number.NaN;
     expect(throughAlignment(local, nan)).toBeNull();
+  });
+
+  it("takes a world pose back into odometry, the inverse of the alignment", () => {
+    // A pin's world facing back through a turned, moved alignment: through
+    // the alignment again it must be the same world pose.
+    const alignment = yawAlignment(70, [8, 0, -3]);
+    const world = {
+      position: [2, 1, -4] as [number, number, number],
+      rotation: yawQ(25),
+    };
+    const local = intoOdometry(world, alignment)!;
+    const back = throughAlignment(local, alignment)!;
+    expect(maxDiff(back.position, world.position)).toBeLessThan(1e-9);
+    expect(angleDeg(back.rotation, world.rotation)).toBeLessThan(1e-6);
+    expect(intoOdometry(world, [1, 0, 0])).toBeNull();
+    expect(intoOdometry(world, new Array<number>(16).fill(0))).toBeNull();
   });
 });
 

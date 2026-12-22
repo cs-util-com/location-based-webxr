@@ -18,10 +18,6 @@ needs it) rather than inserting after them, so `insertAfterAnchor` does not
 fit as is, and its replacement texts are module constants a test cannot
 inject a `$` pattern into.
 
-The OSM package's forest renderer
-(`GpsPlusSlamJs_Osm/src/three/forest-renderer.ts`, `insertAfter`) has its own
-string-replacement insert with the same exposure.
-
 ## Proposed change
 
 - Change `replaceAnchor` to `source.replace(anchor, () => replacement)`.

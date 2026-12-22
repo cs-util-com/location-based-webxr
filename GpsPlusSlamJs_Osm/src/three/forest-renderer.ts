@@ -43,6 +43,7 @@ import {
   type ForestSortedList,
   type ForestTileExtent,
 } from "./forest-geometry.js";
+import { insertAfterAnchor } from "./shader-anchor.js";
 
 /**
  * The near ring's default radius: crowns as geometry out to here. A fifth
@@ -1129,13 +1130,6 @@ export const FOREST_NEAR_PROGRAM = "forest-near-v1";
 export const FOREST_STAND_IN_PROGRAM = "forest-stand-in-v1";
 export const FOREST_STAND_IN_SHADOW_PROGRAM = "forest-stand-in-far-shadow-v1";
 
-function insertAfter(source: string, include: string, code: string): string {
-  if (!source.includes(include)) {
-    throw new Error(`forest near crowns: the shader has no ${include}`);
-  }
-  return source.replace(include, `${include}\n${code}`);
-}
-
 /**
  * The near crowns' material: a Lambert patched to read the packed tree,
  * placing the crown in the tile's object space (x divided by the tile's x
@@ -1151,36 +1145,42 @@ function nearMaterial(
     Object.assign(shader.uniforms, shared, {
       forestTile: { value: placement },
     });
-    let v = insertAfter(
+    const where = "forest near crowns: the vertex shader";
+    let v = insertAfterAnchor(
       shader.vertexShader,
       "#include <common>",
-      `${FOREST_TREE_GLSL}\nuniform vec4 forestTile;`,
+      `\n${FOREST_TREE_GLSL}\nuniform vec4 forestTile;`,
+      where,
     );
-    v = insertAfter(
+    v = insertAfterAnchor(
       v,
       "#include <color_vertex>",
-      `ForestTree forestT = forestDecode(forestTree, forestTile);
+      `\nForestTree forestT = forestDecode(forestTree, forestTile);
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
 vColor.rgb *= forestToneOf(forestT);
 #endif`,
+      where,
     );
-    v = insertAfter(
+    v = insertAfterAnchor(
       v,
       "#include <beginnormal_vertex>",
-      `objectNormal = forestYaw(forestT, normalize(vec3(objectNormal.x / forestT.width, objectNormal.y / forestCrownHeight(forestT), objectNormal.z / forestT.width)));
+      `\nobjectNormal = forestYaw(forestT, normalize(vec3(objectNormal.x / forestT.width, objectNormal.y / forestCrownHeight(forestT), objectNormal.z / forestT.width)));
 objectNormal.x *= forestTile.w;`,
+      where,
     );
-    v = insertAfter(
+    v = insertAfterAnchor(
       v,
       "#include <begin_vertex>",
-      `transformed = forestYaw(forestT, vec3(transformed.x * forestT.width, forestCrownLift(forestT) + transformed.y * forestCrownHeight(forestT), transformed.z * forestT.width));
+      `\ntransformed = forestYaw(forestT, vec3(transformed.x * forestT.width, forestCrownLift(forestT) + transformed.y * forestCrownHeight(forestT), transformed.z * forestT.width));
 transformed.x /= forestTile.w;
 transformed += forestT.local;`,
+      where,
     );
-    v = insertAfter(
+    v = insertAfterAnchor(
       v,
       "#include <project_vertex>",
-      "if (!forestNearDraws(forestT)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+      "\nif (!forestNearDraws(forestT)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+      where,
     );
     shader.vertexShader = v;
   };

@@ -90,7 +90,7 @@ import {
 } from "./ring-cells.js";
 import { readFarLand } from "./far-land.js";
 import { readHeapMemory } from "../forest-perf.js";
-import { createTerrainGate, needsTerrainFor } from "./terrain-gate.js";
+import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
 import { createTerrainLoads, type TerrainLoads } from "./terrain-loads.js";
 import { createTerrainUpgradeSink } from "./terrain-upgrade-sink.js";
 import {
@@ -721,9 +721,14 @@ async function handle<K extends WorkerCallKind>(
       // where the held field is ~99 m out. The comment above predicted this
       // class of failure and named the frame origin; the datum got there first.
       const wantedField = { ...position, undulationM: geoidUndulationM };
-      if (needsTerrainFor(terrainLoads.centre, wantedField)) {
-        await terrainGate.waitFor(wantedField, signal);
-      }
+      // THROWS FOR A SUPERSEDED REQUEST, before the prefetch is aimed and the
+      // city is built: both would be for the place the user has left.
+      await terrainStandsFor(
+        terrainGate,
+        terrainLoads.centre,
+        wantedField,
+        signal,
+      );
       const terrainWaitMs = Math.max(0, nowMs() - terrainStart);
       // THE RING, AFTER the visible work. Queued here rather than before the
       // fetch loop because the user's own tile must never wait behind a

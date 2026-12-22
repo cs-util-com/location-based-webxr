@@ -128,7 +128,11 @@ what)` dispatches them with the settle's codes as one
   before it (`heldLanding`). `landed` answers whether it landed (false:
   dropped). A dropped placement takes its photo's bytes and its AR
   placement out of the side tables, which it filled at the tap, so
-  nothing in memory names an object that never came to be.
+  nothing in memory names an object that never came to be. A dropped
+  move in AR puts back the placement it replaced (or none), since the
+  document keeps the old pose and the settle re-poses an object from its
+  placement: left in place, the new one would move the object to a spot
+  the document never took.
 - **The save status is the slice's**: `save` says whether a write runs
   for the undo (`canStep`); both pages save through the open's save
   handle (`tour-document-save.ts`), which begins and ends it, and the
@@ -208,6 +212,8 @@ else void placed.backedUp.then((ok) => ok || draft.warnNoBackup());
   one commit only, no step for nothing, the anchor of a station a move in
   it started - the last two checked to fail with the commit's guard and
   its anchoring turned off); the codes record followed, with the hand,
-  and not written at a tour's close.
+  and not written at a tour's close; a held placement or move in AR
+  dropped or landed (a dropped move puts back the placement it replaced,
+  or none).
 - The composed phone: `authoring-settle.test.ts`, `creator-setup.test.ts`,
   `creator-finish.test.ts`, `tour-document-parity.test.ts`.

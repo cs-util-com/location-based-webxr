@@ -9,7 +9,6 @@ to the outer rings that contain them.
 
 - `stitchRings(segments)` → `{ ok: true, rings } | { ok: false, unclosed }`.
 - `isClosedRing(positions)` → boolean.
-- `isPointInRing(point, ring)` → boolean (ray casting).
 - `groupRingsIntoPolygons(outerRings, innerRings)` → `Ring[][]`, each entry
   being outer-ring-first followed by its holes.
 - `signedRingArea(ring)` → shoelace area **in squared degrees**.
@@ -30,10 +29,10 @@ to the outer rings that contain them.
 - **Failure is returned, never thrown**, and carries the partial chains — that
   is what makes a broken relation debuggable rather than merely invalid.
 - **Endpoint matching is exact** (see `positionsEqual` in `osm-feature.ts`).
-- `isPointInRing` and hole assignment use `containsPoint` from
+- Hole assignment uses `containsPoint` from
   `spatial/point-in-ring.ts` with longitude as x and latitude as y.
   When there are holes, each outer ring is converted once for all probes.
-- **`isPointInRing` works in raw degrees.** Correct here because containment is
+- **Hole assignment works in raw degrees.** Correct here because containment is
   purely topological — no distance or area is computed — so the degree
   anisotropy that matters elsewhere is irrelevant. **The
   antimeridian is not handled**; a multipolygon spanning it would need splitting
@@ -125,13 +124,10 @@ const polygons = groupRingsIntoPolygons(stitched.rings, innerRings);
 
 ## Tests
 
-- `multipolygon-builder.test.ts` checks that an exterior hole probe stays
-  outside in both windings even with a subnormal edge height.
-
 - `multipolygon-builder.property.test.ts` — a ring is cut into pieces, shuffled
   and randomly reversed, then must always stitch back into exactly one closed
   ring; order-independence; disjoint rings never merge; a missing segment
-  reports failure; point-in-ring translation invariance; hole assignment by
+  reports failure; hole assignment by
   containment and by smallest-containing-ring; area sign/magnitude behaviour.
 - `multipolygon-builder.test.ts` — the cases the property generators cannot
   reach, all added with the 2026-07-31 rewrite because they are where a

@@ -184,6 +184,24 @@ export function needsTerrainFor(
 }
 
 /**
+ * The join of a city build: waits until the terrain for `wanted` stands, or
+ * not at all when `held` is that terrain already.
+ *
+ * REJECTS WHEN `signal` IS ABORTED, also without a wait: the abort releases
+ * the wait too, and what the caller does next (aim the prefetch, build the
+ * city) would be for the place the user has left.
+ */
+export async function terrainStandsFor(
+  gate: TerrainGate,
+  held: GateCentre | undefined,
+  wanted: GateCentre,
+  signal: AbortSignal,
+): Promise<void> {
+  if (needsTerrainFor(held, wanted)) await gate.waitFor(wanted, signal);
+  signal.throwIfAborted();
+}
+
+/**
  * Builds a gate.
  *
  * ONE SETTLED CENTRE IS REMEMBERED, not a set, and that is deliberate: the

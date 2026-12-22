@@ -43,6 +43,10 @@ import {
   type TourDocumentState,
 } from "./tour-document.js";
 import {
+  creatorSelectionReducer,
+  type CreatorSelectionState,
+} from "./creator-selection-slice.js";
+import {
   creatorCodesReducer,
   type CreatorCodesState,
 } from "./creator-codes-slice.js";
@@ -126,6 +130,11 @@ type QrDebugView = ReturnType<TourViewerSeams["createQrDebugView"]>;
  * (`creator-codes-slice.ts`, debug-captures plan M3a), not written into
  * the recording either.
  *
+ * `creatorSelection` is the creator's AR selection and its sheet
+ * (`creator-selection-slice.ts`): what a tap in AR picked, read by the
+ * object list, the previews, the ring and the place buttons. Not recorded
+ * either: which object a tap picked is no change of the tour.
+ *
  * `startQuestion` is the setup's start answer (`start-question-slice.ts`),
  * read by step 2 and the host tiles; not recorded either.
  *
@@ -163,6 +172,7 @@ export function createTourViewerStore<
     visitorGuide: visitorGuideReducer,
     visitorWalk: visitorWalkReducer,
     creatorCodes: creatorCodesReducer,
+    creatorSelection: creatorSelectionReducer,
     visitorPrefs: visitorPrefsReducer,
     narrationBox: narrationBoxReducer,
     startQuestion: startQuestionReducer,
@@ -211,6 +221,7 @@ export interface TourViewerPageStore extends CreatorDocumentStore {
   getState(): {
     readonly tourDocument: TourDocumentState;
     readonly creatorCodes: CreatorCodesState;
+    readonly creatorSelection: CreatorSelectionState;
     readonly tourDraft: TourDraftState;
     readonly viewerSession: ViewerSessionState;
   };

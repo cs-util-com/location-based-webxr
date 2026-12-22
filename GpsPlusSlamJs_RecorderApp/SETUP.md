@@ -6,7 +6,7 @@ This document describes how to set up the GpsPlusSlamJs Recorder App for develop
 
 - **Node.js 20+** (see `.nvmrc`)
 - **npm 10+**
-- **Chrome Android 142+** for testing on device (WebXR + File System Access)
+- **Chrome Android 132+** for testing on device (WebXR + File System Access)
 
 ## Quick Start
 
@@ -65,7 +65,7 @@ Recommended extensions are listed in `.vscode/extensions.json`. VS Code should p
 
 ### File System Access API not available
 
-- Requires Chrome Android 142+
+- Requires Chrome Android 132+
 - Feature may be behind a flag on older versions
 
 ### Playwright tests failing
