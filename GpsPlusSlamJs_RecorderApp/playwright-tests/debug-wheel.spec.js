@@ -26,7 +26,9 @@ test.describe('debug wheel', () => {
       window.testHooks.showRecordingControls();
     });
     await expect(page.locator('#btn-hud-more')).toBeHidden();
-    await expect(page.locator('[data-item="alignment-debug"]')).toHaveCount(0);
+    // The entry waits in the folded drawer, out of reach for touch, Tab and
+    // a screen reader (hud-menu-keyboard.spec.js walks the Tab order).
+    await expect(page.locator('#hud-menu-drawer')).toHaveAttribute('inert');
     await expect(page.locator('#debug-wheel-panel')).toHaveCount(0);
     const values = await page.evaluate(() =>
       window.testHooks.getDebugWheelValues()

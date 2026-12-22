@@ -195,7 +195,8 @@ body {
   display: none;
 }
 
-/* The drawer unfolds by its grid row, from nothing to its content. */
+/* The drawer unfolds by its grid row, from nothing to its content. Folded it
+   is only clipped; the JS sets it inert so Tab and a screen reader skip it. */
 .hud-drawer {
   display: grid;
   flex: 0 1 auto;

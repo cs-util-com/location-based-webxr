@@ -1,31 +1,27 @@
 /**
- * Occupancy view — the demo's single reconstructed mesh, used for BOTH the visual
- * occlusion AND the physics collider (user feedback: same framework building
- * block). Owns an `OccupancyGrid` fed by the store's `recordDepthSample` stream
- * (via the framework's `subscribeReplayOccupancy`) driving ONE `OcclusionMesh`.
+ * Occupancy view: the demo's single reconstructed mesh, used for BOTH the visual
+ * occlusion AND the physics collider. The framework's `createEnvironmentMesh`,
+ * fed by the store's `recordDepthSample` stream (via `subscribeReplayOccupancy`).
  *
  * Matches the RecorderApp's mesh UI:
  * - **mesh mode** (`MeshMode`) — Surface nets (default) / Cubes blocky / Corner-fit —
- *   is a CONSTRUCTION option of `OcclusionMesh` (no live setter), so `setMeshMode`
- *   recreates the occluder and re-meshes from the (persisted) grid.
+ *   is fixed when a mesh is built, so `setMeshMode` recreates the occluder and
+ *   re-meshes from the (persisted) grid.
  * - **debug style** (`OccluderDebugStyle`) — the visible skin — is live via
  *   `setDebugStyle`; default `depth-shaded-wireframe` (the combined shader). The
  *   depth-only occluder always writes depth, so occlusion is on in every style.
  *
- * `getMesh()` returns the CURRENT occluder's `THREE.Mesh` (a stable indirection
- * across `setMeshMode` recreation), so the physics runtime always reads the live
- * geometry for its trimesh collider.
+ * `getTriangles()` reads the CURRENT occluder (a stable indirection across
+ * `setMeshMode` recreation), so the physics runtime always builds its trimesh
+ * collider from the live geometry.
  */
 
 import type { Mesh, Object3D } from "three";
-import {
-  OccupancyGrid,
-  DEFAULT_OCCUPANCY_CELL_SIZE_M,
-  DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
-} from "gps-plus-slam-app-framework/ar/occupancy-grid";
-import {
+import { createEnvironmentMesh } from "gps-plus-slam-app-framework/ar/environment-mesh";
+import type {
+  OccluderDebugStyle,
   OcclusionMesh,
-  type OccluderDebugStyle,
+  OcclusionMeshTriangles,
 } from "gps-plus-slam-app-framework/visualization/occlusion-mesh";
 import type { MeshMode } from "gps-plus-slam-app-framework/ar/occupancy-mesher";
 import {
@@ -55,8 +51,10 @@ interface DepthStats {
 }
 
 export interface OccupancyView {
-  /** The current occluder `THREE.Mesh` (its trimesh feeds the physics collider). */
+  /** The current occluder `THREE.Mesh`. */
   getMesh(): Mesh;
+  /** Its triangles for the physics collider, or null while it is empty. */
+  getTriangles(): OcclusionMeshTriangles | null;
   /** The current occluder itself (the AR shadows give it their receiver). */
   getOcclusionMesh(): OcclusionMesh;
   /** Recreate the occluder with a new mesher mode and re-mesh from the grid. */
@@ -85,77 +83,50 @@ export function createOccupancyView(
   store: DepthSampleStore,
   options: OccupancyViewOptions = {},
 ): OccupancyView {
-  const cellSizeM = options.cellSizeM ?? DEFAULT_OCCUPANCY_CELL_SIZE_M;
-  const minObservations =
-    options.minObservations ?? DEFAULT_OCCUPANCY_MIN_OBSERVATIONS;
-  let debugStyle: OccluderDebugStyle =
-    options.debugStyle ?? "depth-shaded-wireframe";
   let meshMode: MeshMode = options.meshMode ?? "smooth";
-
-  // Confidence-guarded carving at the noise floor (2026-07-16 synthetic-scene
-  // investigation): any cell solid enough to be meshed (≥ minObservations) can
-  // no longer be erased by a single deeper reading — eliminates silhouette
-  // churn and occluded-background destruction; the collider stays stable.
-  const grid = new OccupancyGrid({
-    cellSizeM,
-    carveConfidenceThreshold: minObservations,
-  });
-
-  const buildOccluder = (mode: MeshMode): OcclusionMesh => {
-    const mesh = new OcclusionMesh(arWorldGroup, { mode });
-    mesh.setDebugStyle(debugStyle);
-    return mesh;
-  };
-  let occluder = buildOccluder(meshMode);
-
-  const remesh = (): void => {
-    occluder.update(grid.getOccupiedCells(minObservations), cellSizeM, (cell) =>
-      grid.getCellPoint(cell),
-    );
-  };
-
   // Counts what reaches the grid: the status line's depth diagnostics.
   const now = options.now ?? (() => performance.now());
   let samples = 0;
   let lastSampleAtMs: number | null = null;
-  /** The Mesh dropdown's path: a new occluder (and receiver), same grid. */
-  const rebuild = (): void => {
-    occluder.dispose();
-    occluder = buildOccluder(meshMode);
-    remesh(); // re-mesh from the persisted grid so it is not momentarily empty
-  };
 
-  const unsubscribe = subscribeReplayOccupancy({
-    store,
-    grid: {
-      addSample(sample) {
-        samples += 1;
-        lastSampleAtMs = now();
-        return grid.addSample(sample);
-      },
-      clear: () => grid.clear(),
+  const environment = createEnvironmentMesh({
+    parent: arWorldGroup,
+    cellSizeM: options.cellSizeM,
+    minConfidence: options.minObservations,
+    mesh: {
+      meshMode,
+      debugStyle: options.debugStyle ?? "depth-shaded-wireframe",
+      // No window: a ball keeps resting where the camera no longer is.
+      radiusM: 0,
     },
-    onRefresh: () => remesh(),
+    feed: (grid, sink) =>
+      subscribeReplayOccupancy({
+        store,
+        grid: {
+          addSample(sample) {
+            samples += 1;
+            lastSampleAtMs = now();
+            return grid.addSample(sample);
+          },
+          clear: () => grid.clear(),
+        },
+        onRefresh: (pose) => sink.refresh(grid, pose),
+      }),
   });
 
   return {
-    getMesh: () => occluder.getMesh(),
-    getOcclusionMesh: () => occluder,
+    getMesh: () => environment.occlusionMesh().getMesh(),
+    getOcclusionMesh: () => environment.occlusionMesh(),
+    getTriangles: () => environment.occlusionMesh().getTriangles(),
     setMeshMode(mode: MeshMode): void {
       if (mode === meshMode) return;
       meshMode = mode;
-      rebuild();
+      environment.rebuild(mode);
     },
-    rebuild,
-    setDebugStyle(style: OccluderDebugStyle): void {
-      debugStyle = style;
-      occluder.setDebugStyle(style);
-    },
-    remesh,
+    rebuild: () => environment.rebuild(),
+    setDebugStyle: (style) => environment.setDebugStyle(style),
+    remesh: () => environment.remesh(),
     depthStats: () => ({ samples, lastSampleAtMs }),
-    dispose(): void {
-      unsubscribe();
-      occluder.dispose();
-    },
+    dispose: () => environment.dispose(),
   };
 }

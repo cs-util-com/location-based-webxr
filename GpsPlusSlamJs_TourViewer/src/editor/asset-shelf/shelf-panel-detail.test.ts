@@ -179,8 +179,13 @@ function panel(over: Partial<ShelfPanelDeps> = {}) {
     placesOf: vi.fn(() => []),
     show: vi.fn(),
     toast: vi.fn(),
-    storage: null,
     phone: () => false,
+    dock: {
+      reveal: vi.fn(),
+      shown: () => true,
+      hide: vi.fn(),
+      badge: vi.fn(),
+    },
     ...over,
   };
   createShelfPanel(deps);

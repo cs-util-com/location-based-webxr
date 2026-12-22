@@ -15,17 +15,18 @@ leak-class bugs.
 
 ## Public API
 
-- `createOccluderSink(parent, options, deps) → OccluderSinkHandle` — build the trio for one
+- `createOccluderSink(parent, options, deps?) → OccluderSinkHandle`: build the trio for one
   session. The caller decides WHETHER; this factory owns HOW, from `OccluderSinkOptions`:
   `meshMode`, `debugStyle`, `radiusM` (0: unbounded), `minConfidence`, and `occlude`
   (default true; false keeps the mesh as a hidden pick target - the raycaster still hits it).
-- `OccluderSinkDeps` — `createWorker` (required: the app's
+- `OccluderSinkDeps`: an optional `createWorker` (the app's
   `createOccluderMeshWorker(() => new Worker(new URL(...)))`, because the worker file's URL
-  resolves against the app's source) and an optional `createMesh` (tests).
+  resolves against the app's source; absent, the mesh is built on the main thread inside
+  `refresh`, and a mesh that cannot be built is logged) and an optional `createMesh` (tests).
 - `OccluderMeshWorker` — `{ driver, dispose() }`, what `createWorker` returns.
-- `OccluderSinkHandle` — `{ sink, mesh(), triangleCount(), dispose() }`. `mesh()` is the depth-only
+- `OccluderSinkHandle`: `{ sink, mesh(), occlusionMesh(), triangleCount(), dispose() }`. `mesh()` is the depth-only
   mesh, for a raycast (the mesh cursor; `colorWrite: false` does not stop the
-  raycaster). `triangleCount()` is the mesh's own count (0 once disposed), for a readout.
+  raycaster). `occlusionMesh()` is its owner (triangles, shadow receiver). `triangleCount()` is the mesh's own count (0 once disposed), for a readout.
   `dispose()` releases worker + mesh and turns
   the sink callbacks into no-ops; **idempotent**, safe from any teardown path.
 - `OccluderSink` — `{ refresh(grid, pose?), clear() }`, the shape
@@ -36,7 +37,9 @@ leak-class bugs.
 - **Meshing policy (unchanged from the two originals):** flat `Int32Array`
   snapshot into the transferable pack path; camera-local window when
   `radiusM > 0` and the pose is finite, unbounded fallback otherwise (a
-  tracking-glitch pose degrades gracefully, never blanks the occluder);
+  tracking-glitch pose degrades gracefully, never blanks the occluder). The sink keeps no
+  pose of its own: [`createEnvironmentMesh`](../ar/environment-mesh.ts.md) hands it the
+  last usable one, so there the fallback is left for a mesh that has had none yet;
   `getCellPoint` read only by the surface-hugging modes; same `minConfidence`
   floor as cubes/COLMAP.
 - **Teardown safety by flag, not module variables:** the sink callbacks run asynchronously
@@ -77,8 +80,8 @@ handle?.dispose();
 handle = null;
 ```
 
-[`createMeshSurface`](../ar/mesh-surface.ts.md) casts against `handle.mesh()` and passes
-`occlude: false` by default. With `occlude: true` the same mesh writes depth.
+Apps build it through [`createEnvironmentMesh`](../ar/environment-mesh.ts.md), which adds
+the grid, the feed and their shared lifetime.
 
 ## Tests
 
@@ -88,6 +91,8 @@ handle = null;
   refresh/clear/late-response no-ops). A worker result requested before a
   `clear()` is dropped when it arrives (a tracking restart must not put the
   old mesh back, PR #609 review); one requested after is applied.
+- Without a worker the mesh is built inside the refresh, and one that cannot be built
+  leaves the last mesh standing.
 - The RecorderApp's live/replay integration stays covered by its
   `main.occupancy-cubes-wiring.test.ts`, which mocks only the app's worker client
   (`./visualization/occluder-mesh-worker-client`); the framework mesh and this factory run

@@ -32,7 +32,7 @@ import type * as TourDocument from "../../tour-document.js";
 import { createTourViewerStore } from "../../tour-viewer-session.js";
 import { editorViewActions, editorViewReducer } from "../editor-view.js";
 import type { DockHost, mountDockHost } from "./dock-host.js";
-import type { DockPanelId } from "./dock-layout.js";
+import { BOTTOM_PANEL_IDS, type DockPanelId } from "./dock-layout.js";
 import {
   createEditorShell,
   type EditorShellDeps,
@@ -141,7 +141,72 @@ function fakeView() {
   };
 }
 
-function setUp() {
+/** The docking as the shell drives it, its groups the default layout's: a
+ *  desk's list, its details with the files, the bottom panes (hidden); a
+ *  phone's one group of them all. Which panel shows, hides and folds is
+ *  worked out as `dock-host.ts` does it; nothing is laid out, and the
+ *  page's elements stay where they are. */
+function fakeDocking() {
+  interface Group {
+    readonly ids: readonly DockPanelId[];
+    active: DockPanelId;
+    visible: boolean;
+    folded: boolean;
+  }
+  const group = (ids: readonly DockPanelId[], visible = true): Group => ({
+    ids,
+    active: ids[0] ?? "view",
+    visible,
+    folded: false,
+  });
+  let groups: Group[] = [];
+  let onChange = () => undefined as void;
+  const of = (id: DockPanelId): Group => {
+    const found = groups.find((g) => g.ids.includes(id));
+    if (found === undefined) throw new Error(`No docked panel "${id}"`);
+    return found;
+  };
+  const set = (id: DockPanelId, change: Partial<Group>) => {
+    Object.assign(of(id), change);
+    onChange();
+  };
+  const host = {
+    reveal: vi.fn((id: DockPanelId) => {
+      set(id, { visible: true, folded: false, active: id });
+    }),
+    hidePane: vi.fn((id: DockPanelId) => {
+      set(id, { visible: false });
+    }),
+    conceal: vi.fn(),
+    groupShown: (id: DockPanelId) => of(id).visible && !of(id).folded,
+    activeIn: (id: DockPanelId) => of(id).active,
+    fold: vi.fn((id: DockPanelId, folded: boolean) => {
+      if (of(id).folded !== folded) set(id, { folded });
+    }),
+    folded: (id: DockPanelId) => of(id).folded,
+    badge: vi.fn(),
+    restored: () => false,
+    content: () => document.createElement("div"),
+    keyboard: vi.fn(),
+    dispose: vi.fn(),
+  } satisfies DockHost;
+  const mount: typeof mountDockHost = (deps) => {
+    onChange = deps.onChange;
+    groups =
+      window.innerWidth <= 700
+        ? [group(["list", "details", "files", ...BOTTOM_PANEL_IDS])]
+        : [
+            group(["list"]),
+            group(["details", "files"]),
+            group(BOTTOM_PANEL_IDS, false),
+          ];
+    return host;
+  };
+  return { host, load: () => Promise.resolve({ mountDockHost: mount }) };
+}
+
+/** The shell on the page's markup, its view shown and its panels docked. */
+async function setUp() {
   document.body.replaceChildren(
     ...[...PAGE.body.childNodes].map((n) => document.importNode(n, true)),
   );
@@ -180,6 +245,7 @@ function setUp() {
     editNarration: vi.fn(() => Promise.resolve("written" as const)),
   };
   const say = vi.fn();
+  const docking = fakeDocking();
   const deps: EditorShellDeps = {
     store,
     select,
@@ -209,11 +275,14 @@ function setUp() {
       },
     }),
     say,
+    dock: () => docking.load(),
+    reload: vi.fn(),
   };
   const shell = createEditorShell(deps);
   const view = fakeView();
   shell.show(view);
-  return { store, select, edits, deps, shell, view };
+  await vi.advanceTimersByTimeAsync(0);
+  return { store, select, edits, deps, shell, view, host: docking.host };
 }
 
 /** The inspector's field `name`: a line (an input) or prose (a text
@@ -278,8 +347,8 @@ describe("the tree's add", () => {
   // Why: the globe's view has no place for a station high above a ground
   // that has not loaded (the place under the camera would be kilometres
   // in the air); the "+" then says why instead of adding one there.
-  it("adds a station at the view's centre, and says why when the view has none", () => {
-    const { deps, shell } = setUp();
+  it("adds a station at the view's centre, and says why when the view has none", async () => {
+    const { deps, shell } = await setUp();
     const add = () => {
       document.getElementById("tree-add")?.click();
     };
@@ -309,8 +378,8 @@ describe("the tree's add in place", () => {
   // made, which draws the tree again from inside the action; the focus
   // must come back to the station's "+" drawn again, not fall to the
   // page, so the next add is one key away.
-  it("adds the kind chosen to the row's station, unfolded, the focus on its + after the add's own redraw", () => {
-    const { edits, select, store, shell } = setUp();
+  it("adds the kind chosen to the row's station, unfolded, the focus on its + after the add's own redraw", async () => {
+    const { edits, select, store, shell } = await setUp();
     edits.addItem.mockImplementation((id: string) => {
       select(`p${id}`);
     });
@@ -333,8 +402,8 @@ describe("the tree's add in place", () => {
 
   // Why: the menu's Escape is its own - it closes the menu and stops
   // there, the selection kept (the page's Escape drops it).
-  it("closes on Escape with the selection kept and the focus on the +", () => {
-    const { edits, select, store, shell } = setUp();
+  it("closes on Escape with the selection kept and the focus on the +", async () => {
+    const { edits, select, store, shell } = await setUp();
     select("station:a");
     plus("a")?.click();
     document.activeElement?.dispatchEvent(
@@ -349,8 +418,8 @@ describe("the tree's add in place", () => {
 
   // Why: an empty station's line offers "Add content", the same menu for
   // the same station - never a second way to add.
-  it("opens the same menu from an empty station's Add content", () => {
-    const { edits, store, shell } = setUp();
+  it("opens the same menu from an empty station's Add content", async () => {
+    const { edits, store, shell } = await setUp();
     store.dispatch(
       tourDocumentActions.opened({
         manifest: {
@@ -398,8 +467,8 @@ describe("the Ctrl+K palette", () => {
   // selection's station when the query names none - an item selected
   // counts as its station - and Chrome's own Ctrl+K (the address bar's
   // search) must not run instead.
-  it("opens on Ctrl+K and adds to the selection's station, an item's station for a selected item", () => {
-    const { edits, select, shell } = setUp();
+  it("opens on Ctrl+K and adds to the selection's station, an item's station for a selected item", async () => {
+    const { edits, select, shell } = await setUp();
     select("pb");
     const event = ctrlK();
     expect(event.defaultPrevented).toBe(true);
@@ -418,8 +487,8 @@ describe("the Ctrl+K palette", () => {
 
   // Why: its New station is the tree's "+" - the same place, the same
   // words when the view has none.
-  it("adds a new station at the view's centre", () => {
-    const { deps, shell } = setUp();
+  it("adds a new station at the view's centre", async () => {
+    const { deps, shell } = await setUp();
     ctrlK();
     typeQuery("new station");
     enter();
@@ -435,8 +504,8 @@ describe("the Ctrl+K palette", () => {
   // (the address bar's search) never runs; in a text of several lines
   // Ctrl+K is the field's (the long-text writer's Link key), and over a
   // dialog it is the dialog's; and the palette is gone with the view.
-  it("opens from a line field, leaves Ctrl+K to a text area and to a dialog, and closes with the view", () => {
-    const { deps, select, shell } = setUp();
+  it("opens from a line field, leaves Ctrl+K to a text area and to a dialog, and closes with the view", async () => {
+    const { deps, select, shell } = await setUp();
     const search = document.getElementById("tree-search");
     search?.focus();
     const inSearch = ctrlK(search ?? document.body);
@@ -466,8 +535,8 @@ describe("the Ctrl+K palette", () => {
   // Why: a touch tablet has neither the keyboard's Ctrl+K nor a mouse
   // for a row's "+": the top bar's Add is the palette's button, and at a
   // phone's width, where the bar has no room for it, the Edit menu's.
-  it("opens from the top bar's Add and from the Edit menu's", () => {
-    const { shell } = setUp();
+  it("opens from the top bar's Add and from the Edit menu's", async () => {
+    const { shell } = await setUp();
     for (const id of ["studio-add", "edit-add"]) {
       const add = document.getElementById(id);
       expect(add?.getAttribute("aria-keyshortcuts"), id).toBe("Control+K");
@@ -485,8 +554,8 @@ describe("the Ctrl+K palette", () => {
   // Why: the palette gives the focus back where it found it, and the Edit
   // menu's Add closes as the palette opens: with the item hidden the
   // focus fell to the page, so a keyboard lost its place on Escape.
-  it("gives the focus back to the Edit button, not to the item its menu hides", () => {
-    const { shell } = setUp();
+  it("gives the focus back to the Edit button, not to the item its menu hides", async () => {
+    const { shell } = await setUp();
     const item = document.getElementById("edit-add");
     item?.focus();
     item?.click();
@@ -502,8 +571,8 @@ describe("the Ctrl+K palette", () => {
 
   // Why: the palette opened over the help is the topmost layer, so
   // Escape closes it first - the help goes on the next Escape.
-  it("closes on Escape before the help it was opened over", () => {
-    const { shell } = setUp();
+  it("closes on Escape before the help it was opened over", async () => {
+    const { shell } = await setUp();
     document.getElementById("studio-help")?.click();
     const help = document.getElementById("shell-help");
     expect(help?.classList.contains("show")).toBe(true);
@@ -533,8 +602,8 @@ describe("the tree's search and its Fold every station", () => {
   // keeps its focus and its text while the list under it follows each
   // letter; Escape empties it before it drops the selection, and a
   // station's draw from the store keeps what is searched.
-  it("lists what is typed as it is typed, and Escape empties it first", () => {
-    const { select, store, shell } = setUp();
+  it("lists what is typed as it is typed, and Escape empties it first", async () => {
+    const { select, store, shell } = await setUp();
     select("station:a");
     const search = document.getElementById("tree-search") as HTMLInputElement;
     search.focus();
@@ -565,8 +634,8 @@ describe("the tree's search and its Fold every station", () => {
   // Why: a search belongs to the tour it was typed over; another tour
   // opened under it would otherwise list only what matches a word typed
   // for the last one, or nothing.
-  it("is emptied when another tour opens", () => {
-    const { store, shell } = setUp();
+  it("is emptied when another tour opens", async () => {
+    const { store, shell } = await setUp();
     const field = search("pin b");
     expect(listed()).toEqual(["b"]);
     store.dispatch(
@@ -585,8 +654,8 @@ describe("the tree's search and its Fold every station", () => {
   // Why: with a search the list hides stations, so a drop among those
   // shown would put the hidden ones in an order nobody saw; the drag is
   // refused, and saying why keeps it from looking broken.
-  it("refuses a drag while it filters, and says why", () => {
-    const { deps, shell } = setUp();
+  it("refuses a drag while it filters, and says why", async () => {
+    const { deps, shell } = await setUp();
     const grips = () => [
       ...document.querySelectorAll<HTMLElement>("#tree-body .grip"),
     ];
@@ -607,8 +676,8 @@ describe("the tree's search and its Fold every station", () => {
   // Why: a station the search unfolded (it found items of it) is open
   // without the store saying so, so its arrow must fold it all the same
   // - and a new search starts with every found station unfolded again.
-  it("folds a station it unfolded on that station's arrow", () => {
-    const { store, shell } = setUp();
+  it("folds a station it unfolded on that station's arrow", async () => {
+    const { store, shell } = await setUp();
     search("pin b");
     const card = () => document.querySelector("#tree-body .card");
     expect(card()?.classList.contains("open")).toBe(true);
@@ -632,8 +701,8 @@ describe("the tree's search and its Fold every station", () => {
   // Why: an item added while a search runs would be made and not shown
   // (its name, "New pin 2", matches no word typed): the add empties the
   // search, so the new row is in the list.
-  it("is emptied by an add, so what was added shows", () => {
-    const { edits, shell } = setUp();
+  it("is emptied by an add, so what was added shows", async () => {
+    const { edits, shell } = await setUp();
     const field = search("pin b");
     document.querySelector<HTMLElement>('#tree-body [data-add="b"]')?.click();
     document
@@ -649,8 +718,8 @@ describe("the tree's search and its Fold every station", () => {
   // item's too: what is new is selected and said, and its name matches
   // nothing typed, so a search left running would hide it. On the 2D map the tree is not
   // drawn, so the search is emptied for the next time it shows.
-  it("is emptied at the page's word, drawn if the tree shows", () => {
-    const { shell } = setUp();
+  it("is emptied at the page's word, drawn if the tree shows", async () => {
+    const { shell } = await setUp();
     const field = search("pin b");
     shell.clearSearch();
     expect(field.value).toBe("");
@@ -663,8 +732,8 @@ describe("the tree's search and its Fold every station", () => {
 
   // Why: an unfolded station lists all its items; with several unfolded
   // the list gets long, and one press folds them all back to a line each.
-  it("folds every unfolded station in one press", () => {
-    const { store, shell } = setUp();
+  it("folds every unfolded station in one press", async () => {
+    const { store, shell } = await setUp();
     for (const id of ["a", "b"]) {
       store.dispatch(editorViewActions.stationFolded({ id, open: true }));
     }
@@ -677,8 +746,8 @@ describe("the tree's search and its Fold every station", () => {
 });
 
 describe("the inspector's typed fields", () => {
-  it("are written to the selection they were typed for when the selection changes", () => {
-    const { select, edits, shell } = setUp();
+  it("are written to the selection they were typed for when the selection changes", async () => {
+    const { select, edits, shell } = await setUp();
     select("station:a");
     typeInto("description", "By the fountain");
     select("station:b");
@@ -692,8 +761,8 @@ describe("the inspector's typed fields", () => {
   // Why (B2c): a block's other text fields reach the page as block field
   // edits for the block they were typed for, never as a station's or a
   // pin text's.
-  it("write a short text's description as a block field of that block", () => {
-    const { select, edits, shell } = setUp();
+  it("write a short text's description as a block field of that block", async () => {
+    const { select, edits, shell } = await setUp();
     select("pa");
     typeInto("description", "Under the arch");
     select("station:b");
@@ -712,14 +781,14 @@ describe("the inspector's typed fields", () => {
   // sent, so the creator's typing was wiped by the refusal; it must stay
   // in the field to be shortened. A written edit still shows the tour's
   // value, as the draw gives it.
-  it("keep the typed text in the field when the page refuses the edit", () => {
+  it("keep the typed text in the field when the page refuses the edit", async () => {
     const cases = [
       { selection: "pa", name: "description", text: "x".repeat(161) },
       { selection: "pb", name: "title", text: "A pin text the page refuses" },
       { selection: "station:a", name: "title", text: "A name it refuses" },
     ] as const;
     for (const { selection, name, text } of cases) {
-      const { select, edits, shell } = setUp();
+      const { select, edits, shell } = await setUp();
       edits.block.mockReturnValue("refused");
       edits.text.mockReturnValue("refused");
       edits.station.mockReturnValue("refused");
@@ -736,8 +805,8 @@ describe("the inspector's typed fields", () => {
     }
   });
 
-  it("show the tour's value again when the page writes the edit", () => {
-    const { select, edits, shell } = setUp();
+  it("show the tour's value again when the page writes the edit", async () => {
+    const { select, edits, shell } = await setUp();
     edits.block.mockReturnValue("written");
     select("pa");
     const description = typeInto("description", "Under the arch");
@@ -749,8 +818,8 @@ describe("the inspector's typed fields", () => {
     shell.hide();
   });
 
-  it("are written when the view hides", () => {
-    const { select, edits, shell } = setUp();
+  it("are written when the view hides", async () => {
+    const { select, edits, shell } = await setUp();
     select("station:a");
     typeInto("description", "By the fountain");
     shell.hide();
@@ -760,9 +829,9 @@ describe("the inspector's typed fields", () => {
     });
   });
 
-  it("are not written by a draw of the inspector while typing, and keep the text and the focus", () => {
+  it("are not written by a draw of the inspector while typing, and keep the text and the focus", async () => {
     chromiumFocusOut();
-    const { store, select, edits, shell } = setUp();
+    const { store, select, edits, shell } = await setUp();
     select("station:a");
     typeInto("description", "By the foun");
     // Another change of the station (here its radius from elsewhere)
@@ -784,9 +853,9 @@ describe("the inspector's typed fields", () => {
     shell.hide();
   });
 
-  it("are not written by the readout's draw when the ground arrives while typing", () => {
+  it("are not written by the readout's draw when the ground arrives while typing", async () => {
     chromiumFocusOut();
-    const { select, edits, shell } = setUp();
+    const { select, edits, shell } = await setUp();
     select("station:a");
     typeInto("description", "By the foun");
     ground.m = 500;
@@ -805,8 +874,8 @@ describe("the inspector's typed fields", () => {
   // focus to the page (Tab lost the creator's place, and the next plain
   // key was the page's: T toggled the top view). The shell hands the
   // focus on to that control as drawn again, found by its name.
-  it("hand the focus on to the control it was moving to when the commit draws the inspector again", () => {
-    const { store, select, edits, shell } = setUp();
+  it("hand the focus on to the control it was moving to when the commit draws the inspector again", async () => {
+    const { store, select, edits, shell } = await setUp();
     edits.station.mockImplementation((...args: unknown[]) => {
       store.dispatch(
         tourDocumentActions.stationEdited({
@@ -836,43 +905,46 @@ describe("the inspector's typed fields", () => {
   it.each([
     ["Tab", true],
     ["a press", false],
-  ])("selects the field the focus lands on after %s only", (_how, byTab) => {
-    const { store, select, edits, shell } = setUp();
-    edits.station.mockImplementation((...args: unknown[]) => {
-      store.dispatch(
-        tourDocumentActions.stationEdited({
-          stationId: args[0] as string,
-          edit: args[1] as { description: string },
-          what: "description",
+  ])(
+    "selects the field the focus lands on after %s only",
+    async (_how, byTab) => {
+      const { store, select, edits, shell } = await setUp();
+      edits.station.mockImplementation((...args: unknown[]) => {
+        store.dispatch(
+          tourDocumentActions.stationEdited({
+            stationId: args[0] as string,
+            edit: args[1] as { description: string },
+            what: "description",
+          }),
+        );
+      });
+      select("station:a");
+      const typed = typeInto("description", "By the fountain");
+      if (byTab) {
+        typed.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+        );
+      }
+      typed.dispatchEvent(
+        new FocusEvent("focusout", {
+          bubbles: true,
+          relatedTarget: field("title"),
         }),
       );
-    });
-    select("station:a");
-    const typed = typeInto("description", "By the fountain");
-    if (byTab) {
-      typed.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+      const next = field("title") as HTMLInputElement;
+      expect(document.activeElement).toBe(next);
+      expect(next.value.length).toBeGreaterThan(0);
+      expect(next.selectionEnd! - next.selectionStart!).toBe(
+        byTab ? next.value.length : 0,
       );
-    }
-    typed.dispatchEvent(
-      new FocusEvent("focusout", {
-        bubbles: true,
-        relatedTarget: field("title"),
-      }),
-    );
-    const next = field("title") as HTMLInputElement;
-    expect(document.activeElement).toBe(next);
-    expect(next.value.length).toBeGreaterThan(0);
-    expect(next.selectionEnd! - next.selectionStart!).toBe(
-      byTab ? next.value.length : 0,
-    );
-    shell.hide();
-  });
+      shell.hide();
+    },
+  );
 });
 
 describe("the inspector's Escape and its text of several lines", () => {
-  it("puts the tour's value back on Escape, and leaving the field then writes nothing", () => {
-    const { select, edits, shell } = setUp();
+  it("puts the tour's value back on Escape, and leaving the field then writes nothing", async () => {
+    const { select, edits, shell } = await setUp();
     select("station:a");
     const input = typeInto("description", "Not this");
     input.dispatchEvent(
@@ -887,8 +959,8 @@ describe("the inspector's Escape and its text of several lines", () => {
   // Why: a description is prose, so Enter starts a new line there and
   // must not write the field (it did while the description was a one-line
   // input); leaving it writes the lines.
-  it("takes Enter in a description as a new line, and writes the lines when it is left", () => {
-    const { select, edits, shell } = setUp();
+  it("takes Enter in a description as a new line, and writes the lines when it is left", async () => {
+    const { select, edits, shell } = await setUp();
     select("station:a");
     const area = typeInto("description", "line one");
     expect(area).toBeInstanceOf(HTMLTextAreaElement);
@@ -911,8 +983,8 @@ describe("the inspector's Escape and its text of several lines", () => {
   // Why: a description of several lines from a tour written elsewhere
   // stays editable here, and an untouched one is not written back (its
   // line ends read as typed text would make every focus an edit).
-  it("writes nothing for a description of several lines that is focused and left", () => {
-    const { store, select, edits, shell } = setUp();
+  it("writes nothing for a description of several lines that is focused and left", async () => {
+    const { store, select, edits, shell } = await setUp();
     store.dispatch(
       tourDocumentActions.stationEdited({
         stationId: "a",
@@ -930,8 +1002,8 @@ describe("the inspector's Escape and its text of several lines", () => {
     expect(edits.station).not.toHaveBeenCalled();
   });
 
-  it("writes nothing for a pin text of several lines that is focused and left", () => {
-    const { select, edits, shell } = setUp();
+  it("writes nothing for a pin text of several lines that is focused and left", async () => {
+    const { select, edits, shell } = await setUp();
     select("pa");
     const input = field("title");
     input.focus();
@@ -945,8 +1017,8 @@ describe("the inspector's Escape and its text of several lines", () => {
   // starts a new line rather than committing; leaving it writes the text,
   // its lines kept, as that pin's text - the page's one pin text edit,
   // whose rules (its cap, its refusal) are the page's.
-  it("writes a pin text of several lines as typed, its lines kept, when the text area is left", () => {
-    const { select, edits, shell } = setUp();
+  it("writes a pin text of several lines as typed, its lines kept, when the text area is left", async () => {
+    const { select, edits, shell } = await setUp();
     select("pa");
     const area = typeInto("title", "The gate\nnorth side");
     expect(area).toBeInstanceOf(HTMLTextAreaElement);
@@ -963,7 +1035,7 @@ describe("the inspector's Escape and its text of several lines", () => {
 
 describe("Put items on the ground, waiting for the ground", () => {
   it("is called off by a selection change: ground that arrives later writes nothing", async () => {
-    const { select, edits, shell } = setUp();
+    const { select, edits, shell } = await setUp();
     select("station:a");
     document
       .querySelector<HTMLButtonElement>('[data-act="ground-items"]')
@@ -980,7 +1052,7 @@ describe("Put items on the ground, waiting for the ground", () => {
   });
 
   it("writes once the ground arrives when the selection stays", async () => {
-    const { select, edits, shell } = setUp();
+    const { select, edits, shell } = await setUp();
     select("station:a");
     document
       .querySelector<HTMLButtonElement>('[data-act="ground-items"]')
@@ -999,8 +1071,8 @@ describe("the readout's tick", () => {
   // Why: the tick runs five times a second while the 3D view shows; with
   // nothing selected the inspector has nothing to show, and rebuilding
   // the whole tour to find that out cost a manifest build each time.
-  it("builds no tour while nothing is selected, and does while something is", () => {
-    const { select, shell } = setUp();
+  it("builds no tour while nothing is selected, and does while something is", async () => {
+    const { select, shell } = await setUp();
     manifests.built = 0;
     vi.advanceTimersByTime(1_000);
     expect(manifests.built).toBe(0);
@@ -1015,7 +1087,7 @@ describe("the readout's tick", () => {
 /** The tour of `setUp` with a model in station b: two notes, one
  *  section, a clip that does not play by itself. */
 function withModel(
-  store: ReturnType<typeof setUp>["store"],
+  store: Awaited<ReturnType<typeof setUp>>["store"],
   view = "hotspots",
   noted = true,
 ): void {
@@ -1075,8 +1147,8 @@ function press(act: string): void {
 // a click on the model only ask the 3D view to wait (the store's pick),
 // pressed again they stop. A wrong index here would edit another note.
 describe("the inspector's model parts", () => {
-  it("write a note's title and text, a section's name and the clip's name as model edits", () => {
-    const { store, select, edits, shell } = setUp();
+  it("write a note's title and text, a section's name and the clip's name as model edits", async () => {
+    const { store, select, edits, shell } = await setUp();
     withModel(store);
     select("m");
     typeInto("note-title:1", "Bell side");
@@ -1099,7 +1171,7 @@ describe("the inspector's model parts", () => {
   // Why this test matters: a model's notes are drawn only in the
   // Hotspots view, so a creator who wrote notes and chose another view
   // would otherwise wonder where they went.
-  it("tells a model with notes in another view that its notes show only in Hotspots", () => {
+  it("tells a model with notes in another view that its notes show only in Hotspots", async () => {
     const hint = "Its notes show only in Hotspots";
     const note = (): string =>
       document.querySelector("#shell-inspector .mview .note")?.textContent ??
@@ -1110,7 +1182,7 @@ describe("the inspector's model parts", () => {
       ["hotspots", true, false],
       ["placed", false, false],
     ] as const) {
-      const { store, select, shell } = setUp();
+      const { store, select, shell } = await setUp();
       withModel(store, view, noted);
       select("m");
       expect(note().includes(hint), `${view} ${String(noted)}`).toBe(shows);
@@ -1118,8 +1190,8 @@ describe("the inspector's model parts", () => {
     }
   });
 
-  it("choose a view, flip a section, turn autoplay and delete parts as model edits", () => {
-    const { store, select, edits, shell } = setUp();
+  it("choose a view, flip a section, turn autoplay and delete parts as model edits", async () => {
+    const { store, select, edits, shell } = await setUp();
     withModel(store);
     select("m");
     press("view:cutaway");
@@ -1144,8 +1216,8 @@ describe("the inspector's model parts", () => {
     shell.hide();
   });
 
-  it("ask the 3D view for a click on the model, and stop asking when pressed again", () => {
-    const { store, select, edits, shell } = setUp();
+  it("ask the 3D view for a click on the model, and stop asking when pressed again", async () => {
+    const { store, select, edits, shell } = await setUp();
     withModel(store);
     select("m");
     press("note-add");
@@ -1174,8 +1246,8 @@ describe("the inspector's model parts", () => {
     shell.hide();
   });
 
-  it("marks the note in focus, and a press of its number takes the focus away", () => {
-    const { store, select, shell } = setUp();
+  it("marks the note in focus, and a press of its number takes the focus away", async () => {
+    const { store, select, shell } = await setUp();
     withModel(store);
     select("m");
     press("note:1");
@@ -1195,8 +1267,8 @@ describe("the inspector's model parts", () => {
 // him moves on - and the chip already pressed must write nothing (a
 // second click would otherwise be an undo step that changed nothing).
 describe("a story character's chips", () => {
-  function withCharacter() {
-    const set = setUp();
+  async function withCharacter() {
+    const set = await setUp();
     const gate = {
       ...station("c", 0.0008),
       ...stationContent([
@@ -1233,8 +1305,8 @@ describe("a story character's chips", () => {
     b.click();
   };
 
-  it("write his view and how his step moves on as his station's edit", () => {
-    const { edits, shell } = withCharacter();
+  it("write his view and how his step moves on as his station's edit", async () => {
+    const { edits, shell } = await withCharacter();
     click("character-view:w1:two-stations");
     click("character-advance:w1:lineEnd");
     expect(edits.station.mock.calls).toEqual([
@@ -1245,8 +1317,8 @@ describe("a story character's chips", () => {
     shell.hide();
   });
 
-  it("write nothing for the chip already pressed", () => {
-    const { edits, shell } = withCharacter();
+  it("write nothing for the chip already pressed", async () => {
+    const { edits, shell } = await withCharacter();
     click("character-view:w1:speak");
     click("character-advance:w1:tap");
     expect(edits.station).not.toHaveBeenCalled();
@@ -1259,8 +1331,8 @@ describe("a story character's chips", () => {
 // another's job (a + that added to the station, a name that folded a
 // selected station) puts a creator's work in the wrong place.
 describe("a story's folder in the tree", () => {
-  function withStory(steps?: readonly unknown[]) {
-    const set = setUp();
+  async function withStory(steps?: readonly unknown[]) {
+    const set = await setUp();
     const gate = {
       ...station("c", 0.0008),
       ...stationContent([
@@ -1333,8 +1405,8 @@ describe("a story's folder in the tree", () => {
   // Why: Back goes one level up, editor-wide - from a step to its story,
   // from the story to its station, from the station to the list - and the
   // crumb goes to any level above at once.
-  it("goes one level up on Back, and to any level by the crumb", () => {
-    const { store, shell } = withStory();
+  it("goes one level up on Back, and to any level by the crumb", async () => {
+    const { store, shell } = await withStory();
     const selected = () => store.getState().editorView.selected;
     store.dispatch(editorViewActions.selected({ id: "l1" }));
     inspectorAct("back").click();
@@ -1351,8 +1423,8 @@ describe("a story's folder in the tree", () => {
     shell.hide();
   });
 
-  it("folds by its arrow, and selects by its name, unfolding only its holders", () => {
-    const { store, shell } = withStory();
+  it("folds by its arrow, and selects by its name, unfolding only its holders", async () => {
+    const { store, shell } = await withStory();
     tree('[data-select="story:legend"]').click();
     expect(store.getState().editorView.selected).toBe("story:legend");
     expect(store.getState().editorView.openStories).toEqual([]);
@@ -1364,8 +1436,8 @@ describe("a story's folder in the tree", () => {
     shell.hide();
   });
 
-  it("opens its story's menu from its +, and adds into the story", () => {
-    const { edits, shell } = withStory();
+  it("opens its story's menu from its +, and adds into the story", async () => {
+    const { edits, shell } = await withStory();
     tree('[data-storyadd="legend"]').click();
     const menu = document.getElementById("tree-add-menu");
     expect(menu?.querySelector(".mhead")?.textContent).toBe(
@@ -1379,8 +1451,8 @@ describe("a story's folder in the tree", () => {
 
   // Why: a choice and a quiz are steps only a story holds; its menu's
   // Choice and Quiz must reach the story's own add, never an item's.
-  it("adds a choice and a quiz from the story's menu", () => {
-    const { edits, shell } = withStory();
+  it("adds a choice and a quiz from the story's menu", async () => {
+    const { edits, shell } = await withStory();
     for (const kind of ["choice", "quiz"] as const) {
       tree('[data-storyadd="legend"]').click();
       document
@@ -1392,8 +1464,8 @@ describe("a story's folder in the tree", () => {
     shell.hide();
   });
 
-  it("adds a story from the station's +, into that station", () => {
-    const { edits, shell } = withStory();
+  it("adds a story from the station's +, into that station", async () => {
+    const { edits, shell } = await withStory();
     tree('[data-add="c"]').click();
     document
       .querySelector<HTMLElement>('#tree-add-menu [data-kind="story"]')
@@ -1402,8 +1474,8 @@ describe("a story's folder in the tree", () => {
     shell.hide();
   });
 
-  it("offers a story's Add entry from its inspector, in the same menu", () => {
-    const { edits, select, shell } = withStory();
+  it("offers a story's Add entry from its inspector, in the same menu", async () => {
+    const { edits, select, shell } = await withStory();
     select("story:legend");
     inspectorAct("add-entry").click();
     document
@@ -1417,8 +1489,8 @@ describe("a story's folder in the tree", () => {
   // through the page's move command, once per drop (one undo step), to
   // the slot it was dropped at; a flick that starts on a grip, as a
   // finger scrolling the cards does, moves nothing.
-  it("moves a step to where its card is dropped, and not for a flick", () => {
-    const { deps, select, shell } = withStory();
+  it("moves a step to where its card is dropped, and not for a flick", async () => {
+    const { deps, select, shell } = await withStory();
     select("story:legend");
     const cards = [
       ...document.querySelectorAll<HTMLElement>("#shell-inspector .scard"),
@@ -1471,8 +1543,8 @@ describe("a story's folder in the tree", () => {
   // Why: the story's preview is the page's (the visitor's panel in a
   // dialog): the inspector's button hands it the story and the button the
   // focus goes back to.
-  it("hands a story's preview to the page", () => {
-    const { deps, select, shell } = withStory();
+  it("hands a story's preview to the page", async () => {
+    const { deps, select, shell } = await withStory();
     const previewStory = vi.fn();
     Object.assign(deps, { previewStory });
     select("story:legend");
@@ -1486,8 +1558,8 @@ describe("a story's folder in the tree", () => {
   // works. Pressed while valid it says so; pressed with a problem it goes
   // to the step the Problems tab's row goes to (the loop's first) and says
   // what is wrong, so the press is never silent and never a dead end.
-  it("says the story is valid, or goes to its problem, from the pill", () => {
-    const { deps, select, shell } = withStory();
+  it("says the story is valid, or goes to its problem, from the pill", async () => {
+    const { deps, select, shell } = await withStory();
     select("story:legend");
     expect(inspectorAct("story-check").textContent).toBe("Story valid");
     inspectorAct("story-check").click();
@@ -1495,7 +1567,7 @@ describe("a story's folder in the tree", () => {
       "The story is valid: every path of it can reach the end.",
     );
     shell.hide();
-    const loop = withStory([
+    const loop = await withStory([
       {
         id: "l1",
         kind: "longText",
@@ -1527,9 +1599,9 @@ describe("a story's folder in the tree", () => {
 
   // Why: a step can go between two others: the gap before a card opens
   // the story's menu for that place, and its add carries the place.
-  it("inserts a step before a card from the gap above it", () => {
+  it("inserts a step before a card from the gap above it", async () => {
     vi.stubGlobal("innerWidth", 1280);
-    const { edits, select, shell } = withStory();
+    const { edits, select, shell } = await withStory();
     select("story:legend");
     inspectorAct("insert:1").click();
     expect(
@@ -1550,9 +1622,9 @@ describe("a story's folder in the tree", () => {
   // Why: on a phone (700 px or less) a step's card is the way into its
   // step, as the entries' rows were: a press selects the step, unfolding
   // its folder, and Back comes up to the story again.
-  it("goes from a story's card to its step on a phone, unfolding its folder", () => {
+  it("goes from a story's card to its step on a phone, unfolding its folder", async () => {
     vi.stubGlobal("innerWidth", 390);
-    const { store, select, shell } = withStory();
+    const { store, select, shell } = await withStory();
     select("story:legend");
     inspectorAct("card:l1").click();
     expect(store.getState().editorView.selected).toBe("l1");
@@ -1567,9 +1639,9 @@ describe("a story's folder in the tree", () => {
   // and every control inside it is its step's: a typed question writes
   // that step, its Delete deletes that step. A jump chip opens the step it
   // names beside it, and a second press on a head closes its card.
-  it("opens a card in place on a desktop, its controls its step's", () => {
+  it("opens a card in place on a desktop, its controls its step's", async () => {
     vi.stubGlobal("innerWidth", 1280);
-    const { store, edits, deps, select, shell } = withStory();
+    const { store, edits, deps, select, shell } = await withStory();
     select("story:legend");
     inspectorAct("card:c1").click();
     expect(store.getState().editorView.selected).toBe("story:legend");
@@ -1606,9 +1678,9 @@ describe("a story's folder in the tree", () => {
   // Why: a loop no answer can leave is warned on its cards, and its fix
   // is one click: the loop's last choice's last answer ends the story,
   // written as the whole step (one undo step).
-  it("lets a loop's last answer end the story in one click", () => {
+  it("lets a loop's last answer end the story in one click", async () => {
     vi.stubGlobal("innerWidth", 1280);
-    const { edits, select, shell } = withStory([
+    const { edits, select, shell } = await withStory([
       {
         id: "l1",
         kind: "longText",
@@ -1647,8 +1719,8 @@ describe("a story's folder in the tree", () => {
     shell.hide();
   });
 
-  it("writes a typed title and how an entry moves on as the story's edits", () => {
-    const { edits, select, shell } = withStory();
+  it("writes a typed title and how an entry moves on as the story's edits", async () => {
+    const { edits, select, shell } = await withStory();
     select("story:legend");
     const title = document.querySelector<HTMLInputElement>(
       '#shell-inspector [data-field="story-title"]',
@@ -1673,8 +1745,8 @@ describe("a story's folder in the tree", () => {
   // twice. A refusal is said once; a changed text is sent again. A story's
   // name is such a field (a pin's text is typed in a text area, where
   // Enter starts a new line and commits nothing).
-  it("sends a refused story name once when Enter is followed by leaving the field", () => {
-    const { edits, select, shell } = withStory();
+  it("sends a refused story name once when Enter is followed by leaving the field", async () => {
+    const { edits, select, shell } = await withStory();
     edits.storyTitle.mockReturnValue("refused");
     select("story:legend");
     const title = document.querySelector<HTMLInputElement>(
@@ -1707,8 +1779,8 @@ describe("a story's folder in the tree", () => {
   // picked, an answer added, the right answer ticked and the points typed
   // must each reach it as the step they make, and points that are no
   // whole number are said and never written.
-  it("writes each control of a choice and a quiz as the whole step", () => {
-    const { edits, select, deps, shell } = withStory();
+  it("writes each control of a choice and a quiz as the whole step", async () => {
+    const { edits, select, deps, shell } = await withStory();
     const last = () => edits.storyStep.mock.calls.at(-1)?.at(0) as unknown;
     select("c1");
     const question = document.querySelector<HTMLTextAreaElement>(
@@ -1757,16 +1829,16 @@ describe("a story's folder in the tree", () => {
     shell.hide();
   });
 
-  it("writes nothing for the moves-on chip already pressed", () => {
-    const { edits, select, shell } = withStory();
+  it("writes nothing for the moves-on chip already pressed", async () => {
+    const { edits, select, shell } = await withStory();
     select("l1");
     inspectorAct("entry-advance:l1:tap").click();
     expect(edits.storyAdvance).not.toHaveBeenCalled();
     shell.hide();
   });
 
-  it("deletes a story through the page's one delete", () => {
-    const { deps, select, shell } = withStory();
+  it("deletes a story through the page's one delete", async () => {
+    const { deps, select, shell } = await withStory();
     select("story:legend");
     inspectorAct("delete").click();
     expect(deps.stations.remove).toHaveBeenCalledWith("story:legend");
@@ -1776,22 +1848,22 @@ describe("a story's folder in the tree", () => {
 
 describe("the tree during the approach", () => {
   /** The shell shown again on a view that opens on its approach. */
-  function onApproach() {
-    const set = setUp();
+  async function onApproach() {
+    const set = await setUp();
     set.shell.hide();
     set.shell.show(fakeView(), { approach: true });
     return set;
   }
-  const treeFolded = (store: ReturnType<typeof setUp>["store"]) =>
+  const treeFolded = (store: Awaited<ReturnType<typeof setUp>>["store"]) =>
     store.getState().editorView.foldedDocks.tree;
   const treeRoot = () => document.getElementById("shell-tree")!;
 
-  it("folds the tree for the flight and unfolds it, animated, at the landing", () => {
+  it("folds the tree for the flight and unfolds it, animated, at the landing", async () => {
     // Why: the flight is the view's to show, so the rail is a tab during
     // it; at the landing it opens with a short animation, and the class
     // that runs it goes when the animation ends (a later unfold of the
     // creator's must not replay it).
-    const { store, shell } = onApproach();
+    const { store, shell } = await onApproach();
     expect(treeFolded(store)).toBe(true);
     shell.approachEnded("landed");
     expect(treeFolded(store)).toBe(false);
@@ -1802,21 +1874,21 @@ describe("the tree during the approach", () => {
     expect(treeRoot().classList.contains("unfolding")).toBe(false);
   });
 
-  it("unfolds at once, without the animation, under reduced motion", () => {
+  it("unfolds at once, without the animation, under reduced motion", async () => {
     // Why: reduced motion skips the animation, never the unfold.
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("reduce"),
     }));
-    const { store, shell } = onApproach();
+    const { store, shell } = await onApproach();
     shell.approachEnded("landed");
     expect(treeFolded(store)).toBe(false);
     expect(treeRoot().classList.contains("unfolding")).toBe(false);
   });
 
-  it("lands only once, and not at all on a view opened without an approach", () => {
+  it("lands only once, and not at all on a view opened without an approach", async () => {
     // Why: a creator who folds the rail after the landing keeps it folded;
     // nothing but the approach's own landing unfolds it, and only once.
-    const { store, shell } = setUp();
+    const { store, shell } = await setUp();
     expect(treeFolded(store)).toBe(false);
     store.dispatch(
       editorViewActions.dockFolded({ dock: "tree", folded: true }),
@@ -1834,10 +1906,10 @@ describe("the tree during the approach", () => {
     expect(treeFolded(store)).toBe(true);
   });
 
-  it("leaves the tree as the creator set it during the flight", () => {
+  it("leaves the tree as the creator set it during the flight", async () => {
     // Why: a creator who opens and folds the rail mid-flight has decided;
     // the landing must not undo that.
-    const { store, shell } = onApproach();
+    const { store, shell } = await onApproach();
     document.getElementById("tree-fold")!.click();
     expect(treeFolded(store)).toBe(false);
     document.getElementById("tree-fold")!.click();
@@ -1846,12 +1918,12 @@ describe("the tree during the approach", () => {
     expect(treeFolded(store)).toBe(true);
   });
 
-  it("keeps the tree a tab when the creator takes the camera mid-flight", () => {
+  it("keeps the tree a tab when the creator takes the camera mid-flight", async () => {
     // Why: a takeover (a click, a wheel, "+") can come at any height; the
     // owner found the rail unfolding over the whole globe senseless. The
     // hold ends, so a later landing call does nothing; the creator opens
     // the rail.
-    const { store, shell } = onApproach();
+    const { store, shell } = await onApproach();
     shell.approachEnded("taken");
     expect(treeFolded(store)).toBe(true);
     expect(treeRoot().classList.contains("unfolding")).toBe(false);
@@ -1861,20 +1933,20 @@ describe("the tree during the approach", () => {
     expect(treeFolded(store)).toBe(true);
   });
 
-  it("opens the list at the landing on a phone", () => {
+  it("opens the list at the landing on a phone", async () => {
     // Why: a phone opens on the list, so a landing ends there too; no tab
     // stands for the tree on a phone.
     vi.stubGlobal("innerWidth", 600);
-    const { store, shell } = onApproach();
+    const { store, shell } = await onApproach();
     shell.approachEnded("landed");
     expect(treeFolded(store)).toBe(false);
   });
 
-  it("keeps a tree the creator had folded when the view closes mid-flight", () => {
+  it("keeps a tree the creator had folded when the view closes mid-flight", async () => {
     // Why: closing mid-flight gives back the fold the tree had at the
     // open, not an unfolded tree; a creator who had folded the rail must
     // not find it opened by a flight they left.
-    const set = setUp();
+    const set = await setUp();
     set.store.dispatch(
       editorViewActions.dockFolded({ dock: "tree", folded: true }),
     );
@@ -1885,10 +1957,10 @@ describe("the tree during the approach", () => {
     expect(treeFolded(set.store)).toBe(true);
   });
 
-  it("gives the fold back when the view closes mid-flight", () => {
+  it("gives the fold back when the view closes mid-flight", async () => {
     // Why: the fold was the approach's, not the creator's; the next open
     // (without an approach) starts with the tree as the creator left it.
-    const { store, shell } = onApproach();
+    const { store, shell } = await onApproach();
     shell.hide();
     expect(treeFolded(store)).toBe(false);
     shell.show(fakeView());
@@ -1903,8 +1975,8 @@ describe("the tree during the approach", () => {
 // the shell to write that typing first (`flush`); without it a Save while
 // typing saved the text without its last words.
 describe("a save while typing", () => {
-  it("writes the field being typed in when the page flushes", () => {
-    const { select, edits, shell } = setUp();
+  it("writes the field being typed in when the page flushes", async () => {
+    const { select, edits, shell } = await setUp();
     select("station:a");
     typeInto("description", "By the fountain");
     shell.flush();
@@ -1914,11 +1986,11 @@ describe("a save while typing", () => {
     shell.hide();
   });
 
-  it("says a field is being typed in only while its text differs from the tour's", () => {
+  it("says a field is being typed in only while its text differs from the tour's", async () => {
     // Why: the page asks before the tab closes and holds its autosave on
     // `dirty`; a field merely focused, or typed back to the tour's text,
     // must not hold a save or ask, and one being typed in must.
-    const { select, shell } = setUp();
+    const { select, shell } = await setUp();
     select("station:a");
     expect(shell.dirty()).toBe(false);
     const input = typeInto("description", "By the fountain");
@@ -1928,8 +2000,8 @@ describe("a save while typing", () => {
     shell.hide();
   });
 
-  it("writes a long text's typing that has not paused yet when the page flushes", () => {
-    const { store, select, edits, shell } = setUp();
+  it("writes a long text's typing that has not paused yet when the page flushes", async () => {
+    const { store, select, edits, shell } = await setUp();
     store.dispatch(
       tourDocumentActions.opened({
         manifest: {
@@ -1975,8 +2047,8 @@ describe("a save while typing", () => {
 // the dock hands it the selected text's view on every draw, so a text
 // set to a reading stand must not be headed "Reading sign".
 describe("the long text's preview", () => {
-  it("names the selected text's view in its head", () => {
-    const { store, select, shell } = setUp();
+  it("names the selected text's view in its head", async () => {
+    const { store, select, shell } = await setUp();
     const essay = (id: string, view: string) =>
       ({
         id,
@@ -2015,8 +2087,8 @@ describe("the long text's preview", () => {
 describe("the page keys next to a toolbar", () => {
   // Why: a toolbar moves its focus by the arrows, Home and End. Home on a
   // toolbar button reframed the whole tour behind the writer's toolbar.
-  it("leaves Home on a toolbar button to the toolbar, and frames the tour on Home elsewhere", () => {
-    const { shell, view } = setUp();
+  it("leaves Home on a toolbar button to the toolbar, and frames the tour on Home elsewhere", async () => {
+    const { shell, view } = await setUp();
     const bar = document.createElement("div");
     bar.setAttribute("role", "toolbar");
     const bold = document.createElement("button");
@@ -2043,8 +2115,8 @@ describe("the bottom panel", () => {
   // the toggle as the tour changes, a problem's row selecting its item and
   // flying to it, the view's tick feeding the numbers, and the page's key
   // handler handing it its keys.
-  it("lists the open tour's problems, selects and flies to one, and takes Ctrl+J", () => {
-    const { store, shell, view, edits, deps } = setUp();
+  it("lists the open tour's problems, selects and flies to one, and takes Ctrl+J", async () => {
+    const { store, shell, view, edits, deps, host } = await setUp();
     const far = station("c", 0.0008);
     store.dispatch(
       tourDocumentActions.opened({
@@ -2077,13 +2149,15 @@ describe("the bottom panel", () => {
       cancelable: true,
     });
     window.dispatchEvent(ctrlJ);
-    expect(document.getElementById("shell-panel")?.hidden).toBe(false);
-    document.querySelector<HTMLButtonElement>("#shell-panel .prow")?.click();
+    expect(host.reveal).toHaveBeenLastCalledWith("problems");
+    document
+      .querySelector<HTMLButtonElement>("#shell-pane-problems .prow")
+      ?.click();
     expect(store.getState().editorView.selected).toBe("far");
     expect(view.flyTo).toHaveBeenCalledWith("far");
     // The row's fix link writes its edit as one step and says so.
     document
-      .querySelector<HTMLButtonElement>("#shell-panel .prow .fix")
+      .querySelector<HTMLButtonElement>("#shell-pane-problems .prow .fix")
       ?.click();
     expect(edits.scene).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2098,7 +2172,7 @@ describe("the bottom panel", () => {
     edits.scene.mockReturnValueOnce(false);
     vi.mocked(deps.say).mockClear();
     document
-      .querySelector<HTMLButtonElement>("#shell-panel .prow .fix")
+      .querySelector<HTMLButtonElement>("#shell-pane-problems .prow .fix")
       ?.click();
     expect(edits.scene).toHaveBeenCalledTimes(2);
     expect(deps.say).not.toHaveBeenCalled();
@@ -2107,39 +2181,43 @@ describe("the bottom panel", () => {
 
   // Why: the Map loading tab reads the shown view's tiles and asks it to
   // retry; without the wiring the table stays empty and Retry does nothing.
-  it("lists the view's map tiles and asks it to retry", () => {
-    const { shell, view } = setUp();
+  it("lists the view's map tiles and asks it to retry", async () => {
+    const { shell, view } = await setUp();
     document
       .querySelector<HTMLButtonElement>('#shell-toggles [data-tab="tiles"]')
       ?.click();
     vi.advanceTimersByTime(400);
     expect(
-      document.querySelector("#shell-panel table.tiles td.k")?.textContent,
+      document.querySelector("#shell-pane-tiles table.tiles td.k")?.textContent,
     ).toBe("15/17000/11000");
     document
-      .querySelector<HTMLButtonElement>('#shell-panel [data-retry="map"]')
+      .querySelector<HTMLButtonElement>('.tools [data-retry="map"]')
       ?.click();
     expect(view.retryMap).toHaveBeenCalledTimes(1);
     shell.hide();
-    expect(document.getElementById("shell-panel")?.hidden).toBe(true);
+    expect(
+      document
+        .querySelector('#shell-toggles [data-tab="tiles"]')
+        ?.getAttribute("aria-pressed"),
+    ).toBe("false");
   });
 
-  it("feeds the view's numbers to the Performance tab on its tick", () => {
-    const { shell } = setUp();
+  it("feeds the view's numbers to the Performance tab on its tick", async () => {
+    const { shell } = await setUp();
     document
       .querySelector<HTMLButtonElement>('#shell-toggles [data-tab="perf"]')
       ?.click();
     vi.advanceTimersByTime(400);
-    expect(document.querySelector("#shell-panel .nums")?.textContent).toContain(
-      "Average16.0 ms",
-    );
+    expect(
+      document.querySelector("#shell-pane-perf .nums")?.textContent,
+    ).toContain("Average16.0 ms");
     shell.hide();
   });
 
   // Why: the bottom bar's hint moved into the help; it must still follow
   // the selection.
-  it("says in the help what the selection's click does", () => {
-    const { select, shell } = setUp();
+  it("says in the help what the selection's click does", async () => {
+    const { select, shell } = await setUp();
     const hint = () => document.getElementById("shell-help-hint")?.textContent;
     const none = hint();
     select("station:a");
@@ -2150,7 +2228,7 @@ describe("the bottom panel", () => {
 });
 
 describe("the inspector's station extras", () => {
-  const openStation = (store: ReturnType<typeof setUp>["store"]) => {
+  const openStation = (store: Awaited<ReturnType<typeof setUp>>["store"]) => {
     store.dispatch(editorViewActions.selected({ id: "station:a" }));
   };
   const openPlace = () => {
@@ -2163,8 +2241,8 @@ describe("the inspector's station extras", () => {
 
   // Why: the ring is the 3D view's, the number the inspector's: the drag
   // must reach both, and the tour only once, at the release.
-  it("follows the radius slider in the view and writes once", () => {
-    const { store, edits, shell, view } = setUp();
+  it("follows the radius slider in the view and writes once", async () => {
+    const { store, edits, shell, view } = await setUp();
     openStation(store);
     openPlace();
     const slider = document.querySelector<HTMLInputElement>(
@@ -2182,8 +2260,8 @@ describe("the inspector's station extras", () => {
 
   // Why: Escape during a drag drops the selection, and the slider with it;
   // no release ever comes, so the ring must be given back here.
-  it("gives the ring back when the selection goes during a drag", () => {
-    const { store, select, edits, shell, view } = setUp();
+  it("gives the ring back when the selection goes during a drag", async () => {
+    const { store, select, edits, shell, view } = await setUp();
     openStation(store);
     openPlace();
     const slider = document.querySelector<HTMLInputElement>(
@@ -2198,8 +2276,8 @@ describe("the inspector's station extras", () => {
   });
 
   // Why: a tap on a listed item is the tree's tap: selected and flown to.
-  it("selects and flies to an item of Contents", () => {
-    const { store, shell, view } = setUp();
+  it("selects and flies to an item of Contents", async () => {
+    const { store, shell, view } = await setUp();
     openStation(store);
     document
       .querySelector<HTMLButtonElement>('#shell-inspector [data-act="goto:pa"]')
@@ -2209,8 +2287,8 @@ describe("the inspector's station extras", () => {
     shell.hide();
   });
 
-  it("folds Contents and keeps it folded for the next station", () => {
-    const { store, shell } = setUp();
+  it("folds Contents and keeps it folded for the next station", async () => {
+    const { store, shell } = await setUp();
     openStation(store);
     const contents = () =>
       document.querySelector<HTMLButtonElement>(
@@ -2225,8 +2303,8 @@ describe("the inspector's station extras", () => {
 
   // Why: the add menu is the tree's, so the button must open that one
   // menu, for this station, and the choice must add there.
-  it("opens the type menu from Add content, adding to the station", () => {
-    const { store, edits, shell } = setUp();
+  it("opens the type menu from Add content, adding to the station", async () => {
+    const { store, edits, shell } = await setUp();
     openStation(store);
     document
       .querySelector<HTMLButtonElement>(
@@ -2245,9 +2323,6 @@ describe("the inspector's station extras", () => {
 });
 
 describe("on a phone", () => {
-  const sheetShare = () =>
-    document.body.style.getPropertyValue("--s-sheet-share");
-  const treeDock = () => document.getElementById("shell-tree") as HTMLElement;
   const act = (name: string) =>
     document.querySelector<HTMLButtonElement>(
       `#inspector-head [data-act="${name}"]`,
@@ -2260,50 +2335,37 @@ describe("on a phone", () => {
     vi.unstubAllGlobals();
   });
 
-  // Why: the prototype opens on the list; its height shapes the map.
-  it("opens with the list as a sheet", () => {
-    const { shell } = setUp();
-    expect(treeDock().classList.contains("collapsed")).toBe(false);
-    expect(sheetShare()).toBe("0.62");
-    shell.hide();
-    expect(sheetShare()).toBe("");
-  });
-
-  it("turns the sheet into the details and back to the list", () => {
-    const { store, shell } = setUp();
+  // Why: the list and the details are tabs of a phone's one group, so a
+  // tap must bring the details forward and the back arrow the list again.
+  it("turns to the details on a tap and back to the list by the arrow", async () => {
+    const { store, shell, host } = await setUp();
     store.dispatch(editorViewActions.selected({ id: "station:a" }));
-    expect(treeDock().classList.contains("collapsed")).toBe(true);
-    expect(sheetShare()).toBe("0.66");
+    expect(host.activeIn("list")).toBe("details");
     act("back")?.click();
     expect(store.getState().editorView.selected).toBeNull();
-    expect(treeDock().classList.contains("collapsed")).toBe(false);
-    expect(sheetShare()).toBe("0.62");
+    expect(host.activeIn("list")).toBe("list");
     shell.hide();
   });
 
   // Why: the Select mode is a phone's way to tick several rows; were the
   // first tick to bring up its details, the list would be gone before the
-  // second. Done hands the sheet back to the details.
-  it("keeps the list while rows are ticked in the Select mode", () => {
-    const { store, shell } = setUp();
+  // second.
+  it("keeps the list while rows are ticked in the Select mode", async () => {
+    const { store, shell, host } = await setUp();
     store.dispatch(editorViewActions.selectModeSet({ on: true }));
     store.dispatch(editorViewActions.selected({ id: "station:a" }));
-    const details = () =>
-      document.getElementById("shell-inspector") as HTMLElement;
-    expect(treeDock().classList.contains("collapsed")).toBe(false);
-    expect(details().hidden).toBe(true);
-    expect(sheetShare()).toBe("0.62");
+    store.dispatch(editorViewActions.selected({ id: "station:b" }));
+    expect(host.activeIn("list")).toBe("list");
     store.dispatch(editorViewActions.selectModeSet({ on: false }));
-    expect(treeDock().classList.contains("collapsed")).toBe(true);
-    expect(details().hidden).toBe(false);
-    expect(sheetShare()).toBe("0.66");
+    store.dispatch(editorViewActions.selected({ id: "station:a" }));
+    expect(host.activeIn("list")).toBe("details");
     shell.hide();
   });
 
   // Why: the tree is out of sight under the details, so the menu's way
   // back is the button that opened it, and the add draws that button away.
-  it("keeps the focus in sight when the details open the add menu", () => {
-    const { store, edits, select, shell } = setUp();
+  it("keeps the focus in sight when the details open the add menu", async () => {
+    const { store, edits, select, shell } = await setUp();
     store.dispatch(editorViewActions.selected({ id: "station:a" }));
     const opener = () =>
       document.querySelector<HTMLButtonElement>(
@@ -2327,49 +2389,17 @@ describe("on a phone", () => {
     shell.hide();
   });
 
-  // Why: the close button leaves the map alone, so List is the only way
-  // to the tree then.
-  it("shows the map alone after a close, and the list on List", () => {
-    const { store, shell } = setUp();
+  // Why: List is the top bar's way to the list from any tab, and out of a
+  // folded group; it drops the selection as the back arrow does.
+  it("shows the list on List, a selection dropped and a fold undone", async () => {
+    const { store, shell, host } = await setUp();
     store.dispatch(editorViewActions.selected({ id: "station:a" }));
-    act("close")?.click();
-    expect(store.getState().editorView.selected).toBeNull();
-    expect(sheetShare()).toBe("");
-    document.getElementById("studio-list")?.click();
-    expect(treeDock().classList.contains("collapsed")).toBe(false);
-    expect(sheetShare()).toBe("0.62");
-    shell.hide();
-  });
-
-  it("lets List drop a selection, as the back arrow does", () => {
-    const { store, shell } = setUp();
-    store.dispatch(editorViewActions.selected({ id: "station:a" }));
+    document.getElementById("tree-fold")?.click();
+    expect(host.groupShown("list")).toBe(false);
     document.getElementById("studio-list")?.click();
     expect(store.getState().editorView.selected).toBeNull();
-    expect(sheetShare()).toBe("0.62");
-    shell.hide();
-  });
-
-  // Why: the sheet has no fold, so details folded on a wider window would
-  // be a selection with nothing to show it.
-  it("unfolds details folded on a wider window", () => {
-    const { store, shell } = setUp();
-    store.dispatch(
-      editorViewActions.dockFolded({ dock: "inspector", folded: true }),
-    );
-    store.dispatch(editorViewActions.selected({ id: "station:a" }));
-    expect(store.getState().editorView.foldedDocks.inspector).toBe(false);
-    expect(sheetShare()).toBe("0.66");
-    shell.hide();
-  });
-
-  it("writes no share on a wider window, and takes it when it narrows", () => {
-    vi.stubGlobal("innerWidth", 844);
-    const { shell } = setUp();
-    expect(sheetShare()).toBe("");
-    vi.stubGlobal("innerWidth", 390);
-    window.dispatchEvent(new Event("resize"));
-    expect(sheetShare()).toBe("0.62");
+    expect(host.groupShown("list")).toBe(true);
+    expect(host.activeIn("list")).toBe("list");
     shell.hide();
   });
 });
@@ -2380,21 +2410,20 @@ describe("on a phone's side", () => {
   });
 
   // Why: the prototype keeps both panels at 844 px, the map between them.
-  it("keeps the list open beside the details", () => {
+  it("keeps the list open beside the details", async () => {
     vi.stubGlobal("innerWidth", 844);
-    const { store, shell } = setUp();
+    const { store, shell } = await setUp();
     store.dispatch(editorViewActions.selected({ id: "station:a" }));
     expect(store.getState().editorView.foldedDocks.tree).toBe(false);
     shell.hide();
   });
 
-  // Why: a phone hides the list behind the details by folding it, and no
-  // rule unfolds a dock; turned sideways with something selected, the list
-  // stayed a tab where the prototype has it open beside the details.
-  it("brings the list back beside the details when the phone turns", () => {
+  // Why: upright, a folded group is every panel's; turned to a width where
+  // the list has a side of its own, a creator expects it there.
+  it("unfolds the list when the phone turns", async () => {
     vi.stubGlobal("innerWidth", 390);
-    const { store, shell } = setUp();
-    store.dispatch(editorViewActions.selected({ id: "station:a" }));
+    const { store, shell } = await setUp();
+    document.getElementById("tree-fold")?.click();
     expect(store.getState().editorView.foldedDocks.tree).toBe(true);
     vi.stubGlobal("innerWidth", 844);
     window.dispatchEvent(new Event("resize"));
@@ -2411,8 +2440,8 @@ describe("the inspector's Delete, declined", () => {
   it.each([
     ["declined", false],
     ["confirmed", true],
-  ])("a %s delete: the focus stays on Delete only for a no", (_, yes) => {
-    const { deps, select, shell } = setUp();
+  ])("a %s delete: the focus stays on Delete only for a no", async (_, yes) => {
+    const { deps, select, shell } = await setUp();
     vi.mocked(deps.stations.remove).mockImplementation(() => {
       if (yes) select(null);
     });
@@ -2432,8 +2461,8 @@ describe("the inspector's Delete, declined", () => {
 
 describe("the tree's plain folders", () => {
   /** A station "w" with three pins p, q and r, unfolded. */
-  function setUpFolders() {
-    const made = setUp();
+  async function setUpFolders() {
+    const made = await setUp();
     const pin = (id: string, x: number) =>
       ({
         id,
@@ -2474,7 +2503,7 @@ describe("the tree's plain folders", () => {
     );
   };
   const bar = () => document.getElementById("tree-selbar") as HTMLElement;
-  const folderIds = (store: ReturnType<typeof setUp>["store"]) =>
+  const folderIds = (store: Awaited<ReturnType<typeof setUp>>["store"]) =>
     documentObjects(store.getState().tourDocument).flatMap((o) =>
       (o.object.folder ?? []).slice(0, 1),
     );
@@ -2482,8 +2511,8 @@ describe("the tree's plain folders", () => {
   // Why: Ctrl+click is the mouse's way to pick several rows, Ctrl+G groups
   // them, and the new folder's name is typed at once; each step must reach
   // the tour as the creator sees it in the tree.
-  it("picks with Ctrl+click, groups with Ctrl+G and names the folder", () => {
-    const { store, deps, shell } = setUpFolders();
+  it("picks with Ctrl+click, groups with Ctrl+G and names the folder", async () => {
+    const { store, deps, shell } = await setUpFolders();
     click(row("p"));
     click(row("q"), { ctrlKey: true });
     expect(store.getState().editorView.picked).toEqual(["p", "q"]);
@@ -2521,8 +2550,8 @@ describe("the tree's plain folders", () => {
   // Why: a selected folder moves its items along, so the tree marks them
   // with the folder's band; an item picked on its own is not marked, it
   // shows its own selection instead.
-  it("marks a selected folder's items as moving with it", () => {
-    const { shell, store } = setUpFolders();
+  it("marks a selected folder's items as moving with it", async () => {
+    const { shell, store } = await setUpFolders();
     click(row("p"));
     click(row("q"), { ctrlKey: true });
     window.dispatchEvent(
@@ -2551,11 +2580,11 @@ describe("the tree's plain folders", () => {
   // tree-first arrangement does: its band shows which items move with it
   // and its 3D handles move, turn and scale it. Were its details to cover
   // the list, the band could never be seen there. An item's tap still
-  // turns the sheet into its details.
-  it("keeps the list and the band on a phone when a folder is selected", () => {
+  // brings its details forward.
+  it("keeps the list and the band on a phone when a folder is selected", async () => {
     vi.stubGlobal("innerWidth", 390);
     try {
-      const { shell, store } = setUpFolders();
+      const { shell, store, host } = await setUpFolders();
       click(row("p"));
       click(row("q"), { ctrlKey: true });
       window.dispatchEvent(
@@ -2577,9 +2606,8 @@ describe("the tree's plain folders", () => {
       if (name === null) throw new Error("no folder row");
       click(name);
       expect(store.getState().editorView.selected).toBe(folder);
-      const treeDock = document.getElementById("shell-tree") as HTMLElement;
       const inspector = document.getElementById("shell-inspector");
-      expect(treeDock.classList.contains("collapsed")).toBe(false);
+      expect(host.activeIn("list")).toBe("list");
       expect(inspector?.hidden).toBe(true);
       expect(
         [
@@ -2589,7 +2617,7 @@ describe("the tree's plain folders", () => {
         ].map((k) => k.dataset["select"]),
       ).toEqual(["p", "q"]);
       store.dispatch(editorViewActions.selected({ id: "r" }));
-      expect(treeDock.classList.contains("collapsed")).toBe(true);
+      expect(host.activeIn("list")).toBe("details");
       expect(inspector?.hidden).toBe(false);
       shell.hide();
     } finally {
@@ -2600,8 +2628,8 @@ describe("the tree's plain folders", () => {
   // Why: a selected folder names itself above the view and says what its
   // gizmo does; its inspector reaches the pivot's centring and picks its
   // items in one press.
-  it("hints a selected folder, reaches its pivot's centring and selects its items", () => {
-    const { store, shell, deps } = setUpFolders();
+  it("hints a selected folder, reaches its pivot's centring and selects its items", async () => {
+    const { store, shell, deps } = await setUpFolders();
     const hint = document.getElementById("shell-scene-hint") as HTMLElement;
     expect(hint.hidden).toBe(true);
     click(row("p"));
@@ -2639,8 +2667,8 @@ describe("the tree's plain folders", () => {
 
   // Why: Shift+click picks the rows between, as a file explorer does, and
   // Ungroup takes a folder apart with its items left picked.
-  it("picks a range with Shift+click, and ungroups from the bar", () => {
-    const { store, shell } = setUpFolders();
+  it("picks a range with Shift+click, and ungroups from the bar", async () => {
+    const { store, shell } = await setUpFolders();
     click(row("p"));
     click(row("r"), { shiftKey: true });
     expect(store.getState().editorView.picked).toEqual(["p", "q", "r"]);
@@ -2666,8 +2694,8 @@ describe("the tree's plain folders", () => {
 
   // Why: a phone has no Ctrl or Shift; the Select mode's taps and a long
   // press are its way to pick several rows.
-  it("ticks rows in the Select mode and after a long press", () => {
-    const { store, shell } = setUpFolders();
+  it("ticks rows in the Select mode and after a long press", async () => {
+    const { store, shell } = await setUpFolders();
     document.getElementById("tree-select")?.click();
     expect(store.getState().editorView.selectMode).toBe(true);
     expect(
@@ -2706,8 +2734,8 @@ describe("the tree's plain folders", () => {
   // a station's row (no tick to give) ends the Select mode and selects
   // that row alone, as the chosen tree design does - never a selection
   // hidden behind a mode that still shows ticks.
-  it("ends the Select mode on a tap of a row that takes no tick, selecting it alone", () => {
-    const { store, shell } = setUpFolders();
+  it("ends the Select mode on a tap of a row that takes no tick, selecting it alone", async () => {
+    const { store, shell } = await setUpFolders();
     document.getElementById("tree-select")?.click();
     click(row("p"));
     click(row("q"));
@@ -2721,8 +2749,8 @@ describe("the tree's plain folders", () => {
 
   // Why: Ctrl+G with nothing picked is no refusal of a folder rule; the
   // line says what to do instead of a wrong reason.
-  it("says to pick items first on Ctrl+G with nothing selected", () => {
-    const { deps, store, shell } = setUpFolders();
+  it("says to pick items first on Ctrl+G with nothing selected", async () => {
+    const { deps, store, shell } = await setUpFolders();
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "g", code: "KeyG", ctrlKey: true }),
     );
@@ -2737,8 +2765,8 @@ describe("the tree's plain folders", () => {
   // write the half-typed name, and a refocus without the caret would put
   // the next keys at the end. The field must come back as typed, focused,
   // with its caret where it was, and nothing written until Enter.
-  it("keeps a half-typed folder name, its focus and its caret across a tree redraw", () => {
-    const { store, shell } = setUpFolders();
+  it("keeps a half-typed folder name, its focus and its caret across a tree redraw", async () => {
+    const { store, shell } = await setUpFolders();
     click(row("p"));
     click(row("q"), { ctrlKey: true });
     window.dispatchEvent(
@@ -2792,8 +2820,8 @@ describe("the tree's plain folders", () => {
   // Why: a phone has no Ctrl+C, X or V and its Edit menu sits behind a
   // fold, so the picks' own bar must copy and cut them, and the bottom bar
   // must paste once a target is selected - offered only when it would.
-  it("copies and cuts the picks from their bar, and pastes from the bottom bar onto a valid target", () => {
-    const { store, deps, shell } = setUpFolders();
+  it("copies and cuts the picks from their bar, and pastes from the bottom bar onto a valid target", async () => {
+    const { store, deps, shell } = await setUpFolders();
     click(row("p"));
     click(row("q"), { ctrlKey: true });
     const selbar = (what: string) =>
@@ -2835,8 +2863,8 @@ describe("the add menu's Character", () => {
   // Why: the add menu's Character runs the maker first, so the shell hands
   // the place over and adds nothing itself; the station still unfolds so
   // the character shows once he is added.
-  it("hands a Character over with its station, unfolded", () => {
-    const { edits, store } = setUp();
+  it("hands a Character over with its station, unfolded", async () => {
+    const { edits, store } = await setUp();
     plus("b")?.click();
     document
       .querySelector<HTMLElement>('#tree-add-menu [data-kind="character"]')
@@ -2855,8 +2883,8 @@ describe("a phone's keyboard over the panels", () => {
   // hosted by the list's parent would not see the details' fields, and a
   // field typed into would stay under the keyboard. The watcher is hosted
   // by the 3D view, which holds every panel wherever it sits.
-  it("brings a details field into sight while the list sits in a pane of its own", () => {
-    const { shell, view, select } = setUp();
+  it("brings a details field into sight while the list sits in a pane of its own", async () => {
+    const { shell, view, select } = await setUp();
     shell.hide();
     const pane = document.createElement("div");
     document.getElementById("view3d")?.append(pane);
@@ -2928,14 +2956,12 @@ describe("docked folds and counts", () => {
   }
 
   async function docked() {
-    const made = setUp();
+    const made = await setUp();
     const dock = sharedGroupDock();
     made.shell.hide();
     Object.assign(made.deps, { dock: dock.load });
     made.shell.show(made.view);
-    await vi.waitFor(() => {
-      expect(made.shell.docked()).toBe(true);
-    });
+    await vi.advanceTimersByTimeAsync(0);
     return { ...made, host: dock.host };
   }
 
@@ -3056,15 +3082,13 @@ describe("docked folds and counts", () => {
   // reach the store when the panels dock, not be undone by the store's
   // (unfolded) sides - else a reload would unfold every kept rail.
   it("takes a kept layout's folds into the store rather than undoing them", async () => {
-    const made = setUp();
+    const made = await setUp();
     const dock = sharedGroupDock(true);
     made.shell.hide();
     Object.assign(made.deps, { dock: dock.load });
     expect(made.store.getState().editorView.foldedDocks.tree).toBe(false);
     made.shell.show(made.view);
-    await vi.waitFor(() => {
-      expect(made.shell.docked()).toBe(true);
-    });
+    await vi.advanceTimersByTimeAsync(0);
     expect(dock.host.fold).not.toHaveBeenCalled();
     expect(made.store.getState().editorView.foldedDocks).toMatchObject({
       tree: true,
@@ -3073,8 +3097,25 @@ describe("docked folds and counts", () => {
     made.shell.hide();
   });
 
+  // Why: while the docking loads there is no panel to show; a toggle
+  // pressed or a file dropped then must not be a silent no-op.
+  it("shows the panel asked for before the panels dock, once they do", async () => {
+    const made = await setUp();
+    const dock = sharedGroupDock();
+    made.shell.hide();
+    made.shell.reveal("problems");
+    Object.assign(made.deps, { dock: dock.load });
+    made.shell.show(made.view);
+    made.shell.reveal("files");
+    expect(dock.host.reveal).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(dock.host.reveal).toHaveBeenLastCalledWith("files");
+    });
+    made.shell.hide();
+  });
+
   it("keeps a tab's count for when the panels dock", async () => {
-    const made = setUp();
+    const made = await setUp();
     const dock = sharedGroupDock();
     made.shell.hide();
     const badge = { count: 2, bad: true, label: "2 files not optimized" };
@@ -3088,13 +3129,76 @@ describe("docked folds and counts", () => {
   });
 });
 
+describe("panels that cannot be docked", () => {
+  /** The shell shown again with a docking that ends as `load` does. */
+  async function shownWith(load: NonNullable<EditorShellDeps["dock"]>) {
+    const made = await setUp();
+    made.shell.hide();
+    const reload = vi.fn();
+    const dock = vi.fn(load);
+    Object.assign(made.deps, { dock, reload });
+    made.shell.show(made.view);
+    await vi.advanceTimersByTimeAsync(0);
+    return { ...made, dock, reload };
+  }
+  const notice = () => document.querySelector<HTMLElement>(".dock-failed");
+
+  // Why: there is no other layout to show the panels in, so a docking
+  // library that does not load must be said where the panels would be, with
+  // the one thing that helps. Asked again on every resize it would fail
+  // again at once (the browser keeps a failed import's answer).
+  it("are said once, in their place, with a button that reloads the page", async () => {
+    const { shell, dock, reload } = await shownWith(() =>
+      Promise.reject(new Error("offline")),
+    );
+    expect(notice()?.textContent).toContain(
+      "The panels could not be loaded. Please reload the page.",
+    );
+    window.dispatchEvent(new Event("resize"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dock).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll(".dock-failed")).toHaveLength(1);
+    notice()?.querySelector("button")?.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+    shell.hide();
+    expect(notice()).toBeNull();
+  });
+
+  // Why: a library that loads but cannot lay the panels out leaves the
+  // creator with as little as one that never came.
+  it("are said as well when the docking throws while it lays them out", async () => {
+    const { shell } = await shownWith(() =>
+      Promise.resolve({
+        mountDockHost: () => {
+          throw new Error("no layout");
+        },
+      }),
+    );
+    expect(notice()).not.toBeNull();
+    shell.hide();
+  });
+
+  // Why: until the library is there the creator sees no notice, only the
+  // panels' empty place.
+  it("say nothing while the docking still loads", async () => {
+    const { shell } = await shownWith(() => new Promise(() => undefined));
+    expect(notice()).toBeNull();
+    expect(
+      document
+        .getElementById("view3d")
+        ?.style.getPropertyValue("--s-place-left"),
+    ).toBe("210px");
+    shell.hide();
+  });
+});
+
 describe("framing an item the page just made", () => {
   // Why: choosing an item flies the view to it; one just added from a file
   // lands where the creator may not be looking, so the page frames it the
   // same way - on the item, else on its station - and with no view shown
   // nothing happens.
-  it("flies to the item, else to its station, and does nothing hidden", () => {
-    const { store, shell, view } = setUp();
+  it("flies to the item, else to its station, and does nothing hidden", async () => {
+    const { store, shell, view } = await setUp();
     const at = station("c", 0.0008);
     store.dispatch(
       tourDocumentActions.opened({
@@ -3135,8 +3239,8 @@ describe("the Edit menu's Copy, Paste, Duplicate and Delete", () => {
   // do with the selection as it is: an item a click cannot act on is
   // disabled the menu pattern's way and its title says why, and an item
   // that can act calls the page's own command for the selection.
-  it("enables each item for what the selection allows, and its click runs the page's command", () => {
-    const { shell, store, select, deps } = setUp();
+  it("enables each item for what the selection allows, and its click runs the page's command", async () => {
+    const { shell, store, select, deps } = await setUp();
     expect(disabled("edit-copy")).toBe(true);
     expect(item("edit-copy").title).toBe(NOTHING_SELECTED);
     expect(disabled("edit-paste")).toBe(true);
@@ -3175,8 +3279,8 @@ describe("the Edit menu's Copy, Paste, Duplicate and Delete", () => {
   // Why: Cut is the menu's as Ctrl+X is the page's: offered for what
   // the selection allows, and what it cut stays visible, dimmed in the
   // tree, until a Paste moves it - whose title says it moves, not copies.
-  it("offers Cut, dims what is cut, and titles a Paste of it as a move", () => {
-    const { shell, store, select, deps } = setUp();
+  it("offers Cut, dims what is cut, and titles a Paste of it as a move", async () => {
+    const { shell, store, select, deps } = await setUp();
     expect(disabled("edit-cut")).toBe(true);
     expect(item("edit-cut").title).toBe(NOTHING_TO_CUT);
     select("pa");
@@ -3209,8 +3313,8 @@ describe("the Edit menu's Copy, Paste, Duplicate and Delete", () => {
   // Why: Ctrl+D copies a plain folder and a story whole, so the menu's
   // Duplicate must offer the same for them, not only for a station or a
   // note.
-  it("offers Duplicate for a plain folder and a story, as Ctrl+D does", () => {
-    const { shell, store, select, deps } = setUp();
+  it("offers Duplicate for a plain folder and a story, as Ctrl+D does", async () => {
+    const { shell, store, select, deps } = await setUp();
     store.dispatch(
       tourDocumentActions.opened({
         manifest: {
@@ -3265,8 +3369,8 @@ describe("the Edit menu's Copy, Paste, Duplicate and Delete", () => {
   // makes nothing (the page's `duplicating` flag), so the menu shows both
   // disabled meanwhile and says why, rather than offering a click that
   // does nothing.
-  it("disables Paste and Duplicate while a paste or a duplicate runs, saying so", () => {
-    const { shell, store, select } = setUp();
+  it("disables Paste and Duplicate while a paste or a duplicate runs, saying so", async () => {
+    const { shell, store, select } = await setUp();
     store.dispatch(editorViewActions.copied({ ids: ["pa"] }));
     select("station:b");
     expect(disabled("edit-paste")).toBe(false);
@@ -3310,8 +3414,8 @@ describe("the context menus", () => {
   // selects the row (so the menu and the inspector speak of the same
   // thing) and offers what the Edit menu offers for it, each command the
   // page's own.
-  it("opens the object menu for a right-clicked row, selected, with the Edit menu's states", () => {
-    const { shell, store, deps } = setUp();
+  it("opens the object menu for a right-clicked row, selected, with the Edit menu's states", async () => {
+    const { shell, store, deps } = await setUp();
     const event = rightClick(row("station:b"));
     expect(event.defaultPrevented).toBe(true);
     expect(open("object-menu")).toBe(true);
@@ -3331,8 +3435,8 @@ describe("the context menus", () => {
   // Duplicate and Delete act on one thing (the last row picked, not the
   // one pressed), so with a pick they are off and say why: a Delete
   // offered on A that deleted B would lose the wrong part of the tour.
-  it("keeps the pick when the row right-clicked is among it", () => {
-    const { shell, store, deps } = setUp();
+  it("keeps the pick when the row right-clicked is among it", async () => {
+    const { shell, store, deps } = await setUp();
     store.dispatch(
       editorViewActions.picked({ ids: ["station:a", "station:b"] }),
     );
@@ -3358,8 +3462,8 @@ describe("the context menus", () => {
   // Why: a finger's long press on a row is the Select mode's; the menu
   // the browser raises for it must not open the object menu over the
   // ticks.
-  it("opens nothing for a touch's contextmenu on a row", () => {
-    const { shell } = setUp();
+  it("opens nothing for a touch's contextmenu on a row", async () => {
+    const { shell } = await setUp();
     row("station:b").dispatchEvent(
       new PointerEvent("pointerdown", {
         bubbles: true,
@@ -3378,8 +3482,8 @@ describe("the context menus", () => {
   // focused item: the browser's own menu must not open over the app's,
   // and the app's stays open with the focus where it was. Escape gives
   // the focus back to the row.
-  it("opens a row's menu from the context-menu key and Shift+F10", () => {
-    const { shell, store } = setUp();
+  it("opens a row's menu from the context-menu key and Shift+F10", async () => {
+    const { shell, store } = await setUp();
     for (const init of [
       { key: "ContextMenu" },
       { key: "F10", shiftKey: true },
@@ -3412,8 +3516,8 @@ describe("the context menus", () => {
   // Why: a key-open leaves no window in which the row's own right click
   // is ignored: a mouse right click on another row straight after it
   // opens that row's menu.
-  it("opens a right-clicked row's menu straight after a key opened one", () => {
-    const { shell, store } = setUp();
+  it("opens a right-clicked row's menu straight after a key opened one", async () => {
+    const { shell, store } = await setUp();
     const target = row("station:a");
     target.focus();
     target.dispatchEvent(
@@ -3434,8 +3538,8 @@ describe("the context menus", () => {
 
   // Why: the 3D view's object menu is the same menu for the object
   // pressed there.
-  it("opens the object menu for an object pressed in the 3D view", () => {
-    const { shell, store, deps } = setUp();
+  it("opens the object menu for an object pressed in the 3D view", async () => {
+    const { shell, store, deps } = await setUp();
     shell.objectMenu({ x: 10, y: 10 }, "pa");
     expect(store.getState().editorView.selected).toBe("pa");
     expect(disabled("object-delete")).toBe(false);
@@ -3448,8 +3552,8 @@ describe("the context menus", () => {
   // selection that changes while it shows (a paste landing selects its
   // copy) must close it: a Delete still offered for the object it was
   // opened on would otherwise remove the pasted copy instead.
-  it("closes the object menu when the selection changes while it shows", () => {
-    const { shell, store, select, deps } = setUp();
+  it("closes the object menu when the selection changes while it shows", async () => {
+    const { shell, store, select, deps } = await setUp();
     rightClick(row("station:b"));
     expect(open("object-menu")).toBe(true);
     select("pa");
@@ -3474,8 +3578,8 @@ describe("the context menus", () => {
   // circle was pressed, whatever was selected; outside every circle, and
   // while a paste still runs, it says why it cannot. New station here
   // still needs the ground loaded.
-  it("offers Paste here into the station pressed, and says why not elsewhere", () => {
-    const { shell, store, select, deps } = setUp();
+  it("offers Paste here into the station pressed, and says why not elsewhere", async () => {
+    const { shell, store, select, deps } = await setUp();
     store.dispatch(editorViewActions.copied({ ids: ["pa"] }));
     select("pa");
     shell.groundMenu({ x: 5, y: 5 }, null, "station:b");

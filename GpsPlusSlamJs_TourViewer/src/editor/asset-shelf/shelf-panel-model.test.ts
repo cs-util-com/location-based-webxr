@@ -2,8 +2,7 @@
  * Why these tests matter: the shelf panel is where a creator learns what
  * a phone will download, and each line here is a promise about a file. A
  * wrong state line ("ready" for a file still queued), a summary that
- * counts a failed file as made smaller, a rail that hides a failure or a
- * badge that stays after the work ended would each tell the creator the
+ * counts a failed file as made smaller or a badge that stays after the work ended would each tell the creator the
  * tour is lighter, or busier, than it is.
  */
 import fc from "fast-check";
@@ -23,8 +22,6 @@ import {
   gainPercent,
   madeFromLines,
   pillView,
-  RAIL_RINGS,
-  railView,
   shapeKey,
   filesBadge,
   shelfBadge,
@@ -32,7 +29,6 @@ import {
   shelfSummary,
   stateLine,
   usesLabel,
-  shelfSqueezed,
 } from "./shelf-panel-model.js";
 
 const MB = 1024 * 1024;
@@ -374,63 +370,6 @@ describe("the kind chips", () => {
   });
 });
 
-describe("the folded rail", () => {
-  it("rings each file in the works, a failure full, and counts the rest", () => {
-    const rows = [
-      row({ id: "f", status: "failed", progress: 0 }),
-      ...Array.from({ length: RAIL_RINGS + 2 }, (_, i) =>
-        row({ id: `q${String(i)}`, status: "queued", progress: 0 }),
-      ),
-      row({ id: "done" }),
-    ];
-    const rail = railView(rows);
-    expect(rail.rings).toHaveLength(RAIL_RINGS);
-    expect(rail.rings[0]).toMatchObject({
-      id: "f",
-      state: "failed",
-      progress: 1,
-    });
-    expect(rail.rest).toBe(3);
-    expect(rail.allReady).toBe(false);
-    expect(rail.rings.map((r) => r.id)).not.toContain("done");
-  });
-
-  it("shows a check once nothing is in the works, and nothing on an empty shelf", () => {
-    expect(railView([row()]).allReady).toBe(true);
-    expect(railView([]).allReady).toBe(false);
-  });
-
-  it("keeps every ring's progress within 0 to 1 (property)", () => {
-    fc.assert(
-      fc.property(
-        fc.array(
-          fc.record({
-            status: fc.constantFrom<ShelfPhase>(
-              "queued",
-              "running",
-              "failed",
-              "optimized",
-            ),
-            progress: fc.double({ min: -2, max: 3, noNaN: true }),
-          }),
-        ),
-        (specs) => {
-          const rail = railView(
-            specs.map((s, i) => row({ ...s, id: String(i) })),
-          );
-          for (const ring of rail.rings) {
-            expect(ring.progress).toBeGreaterThanOrEqual(0);
-            expect(ring.progress).toBeLessThanOrEqual(1);
-          }
-          expect(rail.rings.length + rail.rest).toBe(
-            specs.filter((s) => s.status !== "optimized").length,
-          );
-        },
-      ),
-    );
-  });
-});
-
 describe("the badge and the pill", () => {
   // Why: docked, the Files tab and its rail carry the badge; a number alone
   // says nothing to a screen reader, so the badge names what it counts.
@@ -534,39 +473,6 @@ describe("cardWarning", () => {
   });
 });
 
-// Why: on a phone turned sideways the list, the details and the open shelf
-// would leave the map about 100 px, too narrow for its own controls; the
-// shelf then shows as its rail while the details are open. Above 900 px
-// the three fit, and a phone's shelf (700 px and under) is a sheet.
-describe("shelfSqueezed", () => {
-  it("squeezes the shelf to its rail only beside open details, from 701 to 900 px", () => {
-    expect(shelfSqueezed(844, true)).toBe(true);
-    expect(shelfSqueezed(701, true)).toBe(true);
-    expect(shelfSqueezed(900, true)).toBe(true);
-    expect(shelfSqueezed(901, true)).toBe(false);
-    expect(shelfSqueezed(700, true)).toBe(false);
-    expect(shelfSqueezed(844, false)).toBe(false);
-  });
-
-  it("never squeezes for a width that is not a width", () => {
-    for (const w of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
-      expect(shelfSqueezed(w, true)).toBe(false);
-    }
-  });
-
-  it("squeezes exactly in the band, for any width (property)", () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: 0, max: 4000, noNaN: true }),
-        fc.boolean(),
-        (w, open) => {
-          expect(shelfSqueezed(w, open)).toBe(open && w > 700 && w <= 900);
-        },
-      ),
-    );
-  });
-});
-
 // Why: a model being converted is not in the tour yet; its card must say
 // it is being converted (not "made smaller"), that nothing was added when
 // it failed, and a converted model must say what it was made from and
@@ -615,7 +521,6 @@ describe("an import's card", () => {
     expect(cardMore({ ...failed, retryable: true })).toBe(
       "Nothing was added. Retry converts it again.",
     );
-    expect(railView([failed]).rings[0]?.tip).toBe("bust.gltf: not converted");
   });
 
   it("names what a converted model was made from and what was left out", () => {

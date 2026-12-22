@@ -3,7 +3,7 @@
 ## Purpose
 
 The asset shelf's panel as plain data: what each file's card says, the
-summary over the list, the kind chips, the folded rail's rings and badge
+summary over the list, the kind chips, the badge
 and the phone's progress pill. Pure functions over the shelf's rows
 (`selectShelfRows` in `asset-shelf-slice.ts`); the DOM is
 `shelf-panel.ts`'s.
@@ -30,8 +30,7 @@ and the phone's progress pill. Pure functions over the shelf's rows
   reason).
 - `cardMore(row)`: the words of an opened card; an import's say that
   nothing is added until it is converted, or that nothing was.
-- An import row's processing words are "Converting to a tour model"; its failed title is "Not converted", and the rail's
-  tip says "not converted".
+- An import row's processing words are "Converting to a tour model"; its failed title is "Not converted".
 - `madeFromLines(row)`: a converted model's `Converted from "bust.gltf".`
   and the conversion's notes, null for a file not converted.
 - `gainPercent(before, after)`: whole percent smaller, null when not
@@ -44,8 +43,6 @@ and the phone's progress pill. Pure functions over the shelf's rows
   `shownFilter`): "All" and
   one chip per kind present; none under two files; a filter whose kind
   left the shelf falls back to "All".
-- `RAIL_RINGS` (7), `railView(rows)`: a ring per file queued, running or
-  failed (a failure full), the rest counted, a check once all is done.
 - `shelfBadge(rows)`: failures (bad) first, else files in the works, else
   null.
 - `filesBadge(rows)` (`FilesBadge`): `shelfBadge` plus an accessible name
@@ -60,19 +57,13 @@ and the phone's progress pill. Pure functions over the shelf's rows
 - `detailView(row)`: a made model's slider: `stops` (the measured shares, plus the default level as a stop of its own, `share` null, while it is the tour's), fewest triangles first; `at`, the stop the tour holds; `isDefault`, `adjustable`, `busy`, and `note` (why a fixed level cannot change; null while it can). Null for a row with no detail.
 - `shapeKey(rows)`: everything a full draw depends on (the swaps, a
   video's poster and length, a character's files, a model's detail too) except the progress, so the panel moves bars alone between real changes.
-- `shelfSqueezed(widthPx, detailsOpen)`: true when the details panel is
-  open and the window is wider than a phone (700 px) but at most
-  `SHELF_BESIDE_DETAILS_PX` (900 px): the shelf then shows as its rail so
-  the view between the docks keeps room. A non-finite or negative width
-  reads as not squeezed.
 
 ## Invariants & assumptions
 
 - What a phone downloads is the sum of `estimatedBytes` (the smaller
   file's size, else the original's), so a failed or untouched file counts
   whole; nothing is ever counted as saved that was not.
-- Percentages are clamped to 0..100 and ring progress to 0..1, whatever
-  the row carries.
+- Percentages are clamped to 0..100, whatever the row carries.
 - No text here comes from markup: names are returned as data for the DOM
   to set as text.
 
@@ -86,7 +77,7 @@ const summary = shelfSummary(rows); // { kind: "busy", lead: "Optimizing 2 of 5"
 ## Tests
 
 `shelf-panel-model.test.ts`: every state line, the summary's sums, the
-chips' fallback, the rail's cap and rest, the badge and pill ending with
+chips' fallback, the badge and pill ending with
 the work, a video's warning (and none for other kinds or no length),
-a character's kind line, the redraw on a new poster, length or swap, `shelfSqueezed`'s band
-edges and non-widths, and properties for the gain's and the rings' ranges and the squeeze band. The detail's words: `shelf-panel-detail.test.ts`.
+a character's kind line, the redraw on a new poster, length or swap,
+and a property for the gain's range. The detail's words: `shelf-panel-detail.test.ts`.
