@@ -19,7 +19,10 @@ import { describe, expect, it } from "vitest";
 import { mapterhornRelief } from "gps-plus-slam-globe/editor";
 
 import {
+  DEFAULT_TERRARIUM_ZOOM,
+  FETCH_SLACK,
   MemoryBlobStore,
+  TERRAIN_EXTENT_M,
   decodeTerrarium,
   type DecodedImage,
   type LatLng,
@@ -419,6 +422,90 @@ describe("createDemProvider", () => {
       expect(entry.href).toMatch(/^https:\/\//);
       expect(entry.pinned).toBeUndefined();
     }
+  });
+});
+
+// Why these tests matter: a decoded height tile is 256 KB, or 1 MB where the
+// source serves 512 px, and the worker keeps them for two sources. Kept
+// without a limit of its own that is 80 MB on a phone. Kept too short, a tile
+// of the ground somebody stands on is decoded again for every new window.
+describe("the decoded height tiles createDemProvider keeps", () => {
+  const EARTH_M = 40_075_017;
+  const TILES = 2 ** DEFAULT_TERRARIUM_ZOOM;
+  const SIDE_M = 2 * TERRAIN_EXTENT_M * FETCH_SLACK;
+
+  /** A place `x`, `y` tiles from the map's north-west corner. */
+  const at = (x: number, y: number): LatLng => ({
+    lat:
+      (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / TILES))) * 180) / Math.PI,
+    lng: (x / TILES) * 360 - 180,
+  });
+
+  /** The window's side in tiles, and its most northern row, at `lat`. */
+  const windowAt = (lat: number) => {
+    const phi = (lat * Math.PI) / 180;
+    return {
+      side: SIDE_M / ((EARTH_M / TILES) * Math.cos(phi)),
+      row: Math.floor(((1 - Math.asinh(Math.tan(phi)) / Math.PI) / 2) * TILES),
+    };
+  };
+
+  /** Points in every tile of a window whose corner is just inside a tile. */
+  function worstWindow(lat: number, firstColumn: number): LatLng[] {
+    const { side, row } = windowAt(lat);
+    const steps = [0.99];
+    for (let edge = 1.01; edge < 0.99 + side; edge += 1) steps.push(edge);
+    return steps.flatMap((y) => steps.map((x) => at(firstColumn + x, row + y)));
+  }
+
+  function countingProvider() {
+    let decodes = 0;
+    const provider = createDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: (bytes) => {
+        decodes += 1;
+        return fakeDecodePng(bytes);
+      },
+      fetchImpl: fakeNetwork().fetchImpl,
+    });
+    /** How many tiles one read decodes, over both sources. */
+    return async (positions: LatLng[]) => {
+      const before = decodes;
+      await provider.elevationAt(positions);
+      await provider.awaitUpgrades();
+      return decodes - before;
+    };
+  }
+
+  it.each([
+    [0, 9],
+    [47, 9],
+    [65, 16],
+  ])("covers the largest window at latitude %i: %i tiles", async (lat, n) => {
+    const read = countingProvider();
+    const window = worstWindow(lat, 4000);
+    expect(window).toHaveLength(n);
+    expect(await read(window)).toBe(2 * n);
+    expect(await read(window)).toBe(0);
+  });
+
+  it("covers a window and the row that a walk adds", async () => {
+    const read = countingProvider();
+    const window = worstWindow(65, 4000);
+    await read(window);
+    // One tile further east: a new column of four, the other twelve kept.
+    expect(await read(worstWindow(65, 4001))).toBe(2 * 4);
+    expect(await read(window)).toBe(0);
+  });
+
+  it("lets the tiles of places left behind go", async () => {
+    const read = countingProvider();
+    const first = worstWindow(47, 4000);
+    await read(first);
+    await read(worstWindow(47, 4100));
+    await read(worstWindow(47, 4200));
+    await read(worstWindow(47, 4300));
+    expect(await read(first)).toBe(2 * first.length);
   });
 });
 
