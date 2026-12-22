@@ -30,6 +30,7 @@
 import type { Ellipsoid } from "3d-tiles-renderer";
 import * as THREE from "three";
 
+import type { HazeSource } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
 import { createGlobeAir, type AirParams } from "./globe-air.js";
@@ -126,9 +127,14 @@ interface AirStepFrame {
    * `shareClouds(true, flat)`. Absent: the shell gets none.
    */
   readonly shareClouds?: (flat: number) => number;
+  /**
+   * The air's visibility at the place under the camera, km: the ground
+   * sky's, and so the haze's. A changed value rebuilds the sky's tables
+   * once, a stage a frame; an unchanged one costs nothing. Absent: the air
+   * keeps the visibility it has. RangeError unless positive and finite.
+   */
+  readonly visibilityKm?: number;
 }
-
-type GlobeAirSky = NonNullable<GlobeGroundSky["atmosphere"]>["sharedUniforms"];
 
 export interface GlobeViewAir {
   /** The view's `afterSky` seam: the ground sky over the space sky. */
@@ -168,9 +174,10 @@ export interface GlobeViewAir {
     groundSky: Record<string, unknown>;
     clouds: ReturnType<GlobeViewClouds["state"]> | null;
   };
-  /** The ground sky's tables and sun, live, for another scene's haze; null
+  /** The air this globe's haze is in (the ground sky's tables, sun and
+   *  visibility, live), for another scene's haze in the same frame; null
    *  where the device draws no ground sky. */
-  skyUniforms(): GlobeAirSky | null;
+  hazeSource(): HazeSource | null;
   /** Frees the drawers (and the clouds); every part then does nothing.
    *  Idempotent. */
   dispose(): void;
@@ -295,6 +302,10 @@ export function mountGlobeViewAir(
     },
     step(frame = {}) {
       if (disposed) return;
+      // Before the ground sky's step: the haze synced after it is in this air.
+      if (frame.visibilityKm !== undefined) {
+        groundSky.atmosphere?.configure({ visibilityKm: frame.visibilityKm });
+      }
       stepAir();
       view.sea?.setSky(groundSky.atmosphere?.sharedUniforms ?? null);
       stepClouds(frame.shareClouds ?? (() => 0));
@@ -330,7 +341,7 @@ export function mountGlobeViewAir(
       groundSky: air.groundSkyState(),
       clouds: clouds?.state() ?? null,
     }),
-    skyUniforms: () => groundSky.atmosphere?.sharedUniforms ?? null,
+    hazeSource: () => groundSky.atmosphere,
     dispose() {
       if (disposed) return;
       disposed = true;

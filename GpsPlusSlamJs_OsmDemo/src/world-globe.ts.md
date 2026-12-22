@@ -54,7 +54,10 @@ the globe is wanted.
   0.8 to 3 s (a PC, an integrated GPU) in the middle of the zoom-out.
 - **The air**: the demo's skies are hidden and its fog is out of reach while
   the globe draws, so there is one sky. Its materials take the globe's haze, whole
-  at every distance ([`world-haze.ts`](./world-haze.ts.md)). Both hazes take
+  at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's air
+  takes the demo's visibility each frame (the look's, or the hour's with
+  `weather=live`), and the city takes its haze from that same air, so the
+  land behind the city is never clearer than the city. Both hazes take
   the mean air density along the line of sight (`hazeAlongView`), not the
   thin air at the camera's height, so the land under the camera stays blue,
   not green, from about 10 km up. Both start that mean at the camera's true

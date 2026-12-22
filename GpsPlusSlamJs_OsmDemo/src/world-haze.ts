@@ -7,31 +7,30 @@
  */
 import {
   hazeExtinctionPerMetre,
+  type AtmosphereHaze,
   type HazeSource,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
-import type { AtmosphereRig } from "./atmosphere-rig.js";
-
-/** The tables and the sun of the globe's ground sky. */
-type GroundSkyUniforms = HazeSource["sharedUniforms"];
-
 /**
  * Gives the demo's materials the globe's haze, whole: the globe's sky at the
- * camera's height and its `strength`, in place of the demo's own sky colour,
- * pale veil and rim. `exposureRatio` is the globe's exposure over the city's,
- * so the same haze is equally bright in both. `cameraHeightM` is the
+ * camera's height, in that sky's visibility, and its `strength`, in place of
+ * the demo's own air, sky colour, pale veil and rim. All of the air comes
+ * from the one sky the globe's haze reads, so the two cannot differ.
+ * `exposureRatio` is the globe's exposure over the city's, so the same haze
+ * is equally bright in both. `cameraHeightM` is the
  * camera's true height over the ground sphere: the city's ground for the
  * frame, as the globe's haze has it (no ground at 0 or below). Returns the
  * way back.
  */
 export function takeGlobeHaze(
-  { haze, hazeVisibilityKm }: Pick<AtmosphereRig, "haze" | "hazeVisibilityKm">,
-  sky: GroundSkyUniforms,
+  haze: AtmosphereHaze,
+  globeSky: HazeSource,
   strength: number,
   exposureRatio: number,
   cameraHeightM: number,
 ): () => void {
+  const sky = globeSky.sharedUniforms;
   const u = haze.uniforms;
   const own = {
     extinction: u.atmHazeExtinction.value.clone(),
@@ -50,7 +49,9 @@ export function takeGlobeHaze(
   const altitudeKm =
     sky.atmObserverRadius.value - EARTH_ATMOSPHERE.groundRadiusKm;
   u.atmHazeExtinction.value
-    .set(...hazeExtinctionPerMetre(hazeVisibilityKm, Math.max(0, altitudeKm)))
+    .set(
+      ...hazeExtinctionPerMetre(globeSky.visibilityKm, Math.max(0, altitudeKm)),
+    )
     .multiplyScalar(strength);
   // The veil's colour is premultiplied by its strength: clear both.
   u.atmHazeVeilOn.value = 0;

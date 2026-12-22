@@ -231,7 +231,8 @@ Read-only link keys, read once at boot and never written back:
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
-  sky and fainter cloud shadows. The data comes from the Open-Meteo forecast
+  sky and fainter cloud shadows. With `world` the globe's sky and land take
+  the same visibility. The data comes from the Open-Meteo forecast
   API for the scene's place and hour (from the day before yesterday to the
   end of tomorrow, in UTC; outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
   each rounded place is asked once per page load, and nothing is asked

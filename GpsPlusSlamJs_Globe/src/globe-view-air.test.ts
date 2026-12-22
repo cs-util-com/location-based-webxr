@@ -214,18 +214,48 @@ describe("mountGlobeViewAir", () => {
     );
     air.step();
     expect(skies).toEqual([atmosphere.sharedUniforms]);
-    // Another scene in the same frame hazes with the same live tables.
-    expect(air.skyUniforms()).toBe(atmosphere.sharedUniforms);
+    // Another scene in the same frame hazes with the same live air.
+    expect(air.hazeSource()).toBe(atmosphere);
   });
 
-  it("has no sky uniforms where the device draws no ground sky", () => {
+  // Why this test matters: an app's scene in the globe's frame hazes with
+  // the weather's visibility. An air that never hears of it kept its 60 km,
+  // and the land behind a hazy city stood clear.
+  it("gives its ground sky the frame's visibility before the sky's step", () => {
+    const fakes = fakeDrawers();
+    const calls: unknown[] = [];
+    const { groundSky } = fakes.drawers;
+    const update = groundSky.update.bind(groundSky);
+    Object.assign(groundSky, {
+      atmosphere: {
+        sharedUniforms: {},
+        visibilityKm: 60,
+        configure: (change: unknown) => calls.push(change),
+      },
+      update(frame: Parameters<typeof update>[0]) {
+        calls.push("update");
+        return update(frame);
+      },
+    });
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    air.step({ visibilityKm: 9 });
+    // A page that names none keeps the air it has.
+    air.step();
+    expect(calls).toEqual([{ visibilityKm: 9 }, "update", "update"]);
+  });
+
+  it("has no haze source where the device draws no ground sky", () => {
     const fakes = fakeDrawers();
     (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = null;
     const air = mountGlobeViewAir(fakeView(2), {
       coarsePointer: false,
       drawers: () => fakes.drawers,
     });
-    expect(air.skyUniforms()).toBeNull();
+    air.step({ visibilityKm: 9 });
+    expect(air.hazeSource()).toBeNull();
   });
 
   it("tells the ground sky when the view has no local frame", () => {
