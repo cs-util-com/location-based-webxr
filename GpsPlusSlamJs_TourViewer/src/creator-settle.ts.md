@@ -56,8 +56,9 @@ the book, not only the one in hand.
     opened (`afterFinish` counts them, `reset` clears): a settle's undo
     compares it with the count at its offer to say that the next Finish
     saves the undo.
-- `offerUndo(target, visit)` (optional dep) - told right after a settle's
-  step when it changed a stored code automatically: each code of the step
+- `offerUndo(target, visit, items)` (optional dep) - told right after a
+  settle's step when it changed a stored code automatically, with the
+  visit's own items the step corrected (its undo names them): each code of the step
   (`nextStep(...).codes`) is named by the decision that changed it (an
   applied `replace` an improvement, `move` a move, else null - also a
   decision re-applied after a failed Finish) and `settleUndoTarget` names

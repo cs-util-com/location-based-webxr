@@ -5177,6 +5177,35 @@ describe(
       });
     });
 
+    // Why: the code's change and the correction of what the visit placed are
+    // one step, so the Undo takes the items back to where the tap put them,
+    // which can be metres off. The creator meant the code: a note that names
+    // only what moved with it hides that.
+    it("says that the visit's own items went back uncorrected too", async () => {
+      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+      // Placed before the visit's GPS came right.
+      a.setAlignment(yawAlignment(5, [-2, 400, 3]));
+      await a.placePin("this visit", [3, 0, -2]);
+      a.setAlignment(yawAlignment(20, [3, 400, 0]));
+      const mine = () =>
+        a.ctx.tourDocument
+          .entries()
+          .find(
+            (e) => "caption" in e.object && e.object.caption === "this visit",
+          )!.object.geo;
+      const tapped = mine();
+      a.endVisit();
+      expect(worldOf(mine()).distanceTo(worldOf(tapped))).toBeGreaterThan(1);
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      a.dom.undoButton.click();
+      await flush();
+      expect(mine()).toEqual(tapped);
+      expect(a.dom.objectList.lastModel?.note).toBe(
+        "Undone: the code's improvement - the code and everything that moved with it are back where they were. The items placed in that visit went back too: they stand where they were placed, uncorrected.",
+      );
+    });
+
     // Why: the settle keeps what it decided per code for the Finish's
     // result line, and an undo of the settle takes that with it - or after
     // the creator took the improvement back the result would still say
@@ -7374,6 +7403,7 @@ describe(
         target: "the code's move",
         visit: a.ctx.arSessionGeneration,
         settledVisit: a.ctx.arSessionGeneration,
+        settledItems: [],
         written: () => false,
         log: () => undefined,
         changed: () => undefined,

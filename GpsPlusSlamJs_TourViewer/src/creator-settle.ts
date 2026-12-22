@@ -450,9 +450,10 @@ export function wireCreatorSettle(deps: {
   sizeOf: (text: string) => number;
   /** A settle of `visit` just took a step that changed a stored code
    *  automatically: the AR strip's persistent Undo offers it, named
-   *  `target` (`creator-undo.ts`).
+   *  `target` (`creator-undo.ts`); `items`: the visit's own items the
+   *  step corrected with it.
    *  Absent: nothing offers it. */
-  offerUndo?: (target: string, visit: number) => void;
+  offerUndo?: (target: string, visit: number, items: string[]) => void;
   /** `visit`'s settle was forgotten (a Finish that wrote nothing): its
    *  offer goes - the re-settle re-applies its decisions, so there is
    *  nothing new to take back. */
@@ -1254,7 +1255,13 @@ export function wireCreatorSettle(deps: {
         return d.plan.decision.kind === "move" ? "move" : null;
       });
       const target = settleUndoTarget(changes);
-      if (target !== null) deps.offerUndo?.(target, visit);
+      if (target !== null) {
+        deps.offerUndo?.(
+          target,
+          visit,
+          plan.objects.map((o) => o.object.id),
+        );
+      }
     }
     if (movedWithCodes) deps.previews.sync();
     logSettle(

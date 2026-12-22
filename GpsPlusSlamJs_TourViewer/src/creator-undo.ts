@@ -139,6 +139,11 @@ function settleUndoneSentence(target: string, codes: number): string {
     : `Undone: ${target} - the code and everything that moved with it are back where they were.`;
 }
 
+/** Added when the step had corrected the visit's own items too: a creator
+ *  who meant the code learns that they lost their correction. */
+const ITEMS_UNCORRECTED =
+  "The items placed in that visit went back too: they stand where they were placed, uncorrected.";
+
 /** Added when a Finish already wrote the change: the zip keeps it. */
 const SAVED_AT_NEXT_FINISH = "The next Finish saves this in the zip.";
 
@@ -149,6 +154,7 @@ const SAVED_AT_NEXT_FINISH = "The next Finish saves this in the zip.";
  * is `creator-codes.ts`'s listener). Logged (`tourAuthoring/settleUndone`),
  * then `changed` brings the scene and the readout along, and `say` names
  * what was undone once its draft writes settled - what actually went back,
+ * that the visit's own items stand uncorrected again when they do,
  * and that the next Finish saves it when a Finish already wrote the
  * change. Null when the document refused (a Finish rebuilds) or had
  * nothing to take back - said in words for a refusal.
@@ -161,6 +167,8 @@ export function undoSettle(deps: {
   readonly visit: number;
   /** The visit whose settle took the step (its `settled` action's). */
   readonly settledVisit: number;
+  /** The items placed or moved in that visit, which the step corrected. */
+  readonly settledItems: readonly string[];
   /** A Finish wrote the tour since the settle: the zip has the change. */
   written(): boolean;
   log(payload: SettleUndoneLog): void;
@@ -189,11 +197,19 @@ export function undoSettle(deps: {
   });
   deps.changed();
   const written = deps.written();
+  const uncorrected = back.objects.some((o) =>
+    deps.settledItems.includes(o.id),
+  );
   return undone.backedUp.then((ok) => {
-    const said = ok
-      ? settleUndoneSentence(target, back.levelIds.length)
-      : `Undone: ${target}, but ${NOT_BACKED_UP}`;
-    deps.say(written ? `${said} ${SAVED_AT_NEXT_FINISH}` : said);
+    deps.say(
+      [
+        ok
+          ? settleUndoneSentence(target, back.levelIds.length)
+          : `Undone: ${target}, but ${NOT_BACKED_UP}`,
+        ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
+        ...(written ? [SAVED_AT_NEXT_FINISH] : []),
+      ].join(" "),
+    );
     return ok;
   });
 }

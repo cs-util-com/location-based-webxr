@@ -32,8 +32,8 @@ It says what it will take back.
   code's move"), several by their count ("the 2 codes' new positions");
   a re-minted code (null) is not counted; null - no offer - when no
   automatic change is among them.
-- `undoSettle({ tour, target, visit, settledVisit, written, log, changed,
-say })` - the run of a settle's offer: the document's undo, the
+- `undoSettle({ tour, target, visit, settledVisit, settledItems, written,
+log, changed, say })` - the run of a settle's offer: the document's undo, the
   `tourAuthoring/settleUndone` log (the visit of the tap, the visit whose
   settle took the step, and the codes, frames and objects that went
   back), `changed()` (the page brings the scene, the earlier objects'
@@ -46,6 +46,10 @@ say })` - the run of a settle's offer: the document's undo, the
     changed since), "... - the stations and objects it moved are back, but
     the code changed since and keeps its newer position.";
   - the not-backed-up wording when a draft write did not land;
+  - "The items placed in that visit went back too: they stand where they
+    were placed, uncorrected." added when one of `settledItems` went back.
+    The settle corrects the code and the visit's own items in one step, so
+    the Undo of the code's change takes that correction along;
   - "The next Finish saves this in the zip." added when `written()` - a
     Finish wrote the tour since the settle, so the saved zip still has
     the change.

@@ -996,7 +996,7 @@ export function wireCreatorSetup(deps: {
     ...(deps.summary === undefined ? {} : { summary: deps.summary }),
     alignmentInfo: () => authorAlignmentInfo(),
     sizeOf: (text) => measuring.sizeOf(text),
-    offerUndo: (target, settledVisit) => {
+    offerUndo: (target, settledVisit, settledItems) => {
       // The Finishes so far: one more by the tap means the zip has it.
       const finishesAtOffer = settle.finishesWritten();
       const offer: UndoOffer = {
@@ -1007,6 +1007,7 @@ export function wireCreatorSetup(deps: {
             target,
             visit: ctx.arSessionGeneration,
             settledVisit,
+            settledItems,
             written: () => settle.finishesWritten() > finishesAtOffer,
             log: (payload) => arStore.dispatch(settleUndone(payload)),
             changed: () => {
