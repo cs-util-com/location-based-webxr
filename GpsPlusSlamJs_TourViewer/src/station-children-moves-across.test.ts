@@ -143,7 +143,7 @@ describe("movedToStation", () => {
           : [
               story(
                 "a",
-                items.map((b) => ({ ...b, advance: TAP }) as TourStoryChild),
+                items.map((b) => ({ ...b, advance: TAP })),
               ),
             ],
       );
