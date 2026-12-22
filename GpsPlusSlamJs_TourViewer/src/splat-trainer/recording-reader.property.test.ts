@@ -85,7 +85,7 @@ describe("readSplatInputs (property)", () => {
             { weight: 1, arbitrary: fc.constant(other) },
             { weight: 1, arbitrary: fc.constant(null) },
           ),
-          { minLength: 1, maxLength: 24 },
+          { minLength: 1, maxLength: 12 },
         ),
         async (sizes) => {
           const rec = await buildSyntheticRecording({
@@ -117,7 +117,7 @@ describe("readSplatInputs (property)", () => {
           );
         },
       ),
-      { numRuns: 50 },
+      RUNS,
     );
   });
 

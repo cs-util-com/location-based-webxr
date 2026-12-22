@@ -71,6 +71,7 @@ if (root !== null) {
     mobile: (navigator as MobileHintNavigator).userAgentData?.mobile,
     userAgent: navigator.userAgent,
     maxTouchPoints: navigator.maxTouchPoints,
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
   });
   const page = mountSplatTrainerPage(root, controller, {
     win: window,

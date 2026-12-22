@@ -22,6 +22,8 @@ const UA = {
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
   linux:
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  headset:
+    "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/38.0 Chrome/140.0.0.0 VR Safari/537.36",
 } as const;
 
 const device = (over: Partial<TrainerDevice>): TrainerDevice => ({
@@ -29,6 +31,7 @@ const device = (over: Partial<TrainerDevice>): TrainerDevice => ({
   mobile: undefined,
   userAgent: UA.windows,
   maxTouchPoints: 0,
+  coarsePointer: false,
   ...over,
 });
 
@@ -40,6 +43,18 @@ describe("refusesDevice with the real trainer", () => {
       "an Android tablet",
       { userAgent: UA.androidTablet, mobile: false, maxTouchPoints: 10 },
     ],
+    // Chrome asks for desktop pages by default on large Android tablets, and
+    // on any phone when told to: the name is then a Linux computer's.
+    [
+      "an Android tablet that calls itself a Linux computer",
+      {
+        userAgent: UA.linux,
+        mobile: false,
+        maxTouchPoints: 10,
+        coarsePointer: true,
+      },
+    ],
+    ["a headset's browser", { userAgent: UA.headset, mobile: false }],
     ["an iPhone", { userAgent: UA.iPhone, maxTouchPoints: 5 }],
     ["an iPad", { userAgent: UA.iPad, maxTouchPoints: 5 }],
     [
@@ -60,7 +75,17 @@ describe("refusesDevice with the real trainer", () => {
     ["a Mac", { userAgent: UA.mac }],
     // Some browsers report one touch point without a touch screen.
     ["a Mac with one touch point", { userAgent: UA.mac, maxTouchPoints: 1 }],
+    // Its first pointer is the touchpad, a fine one.
     ["a Linux touch laptop", { userAgent: UA.linux, maxTouchPoints: 10 }],
+    // Windows in tablet mode reports a coarse pointer on a full computer.
+    [
+      "a Windows laptop used by touch",
+      { mobile: false, maxTouchPoints: 10, coarsePointer: true },
+    ],
+    [
+      "a Linux computer with a coarse pointer and no touch screen",
+      { userAgent: UA.linux, coarsePointer: true },
+    ],
   ])("lets %s in", (_name, over) => {
     expect(refusesDevice("gpu", device(over))).toBe(false);
   });

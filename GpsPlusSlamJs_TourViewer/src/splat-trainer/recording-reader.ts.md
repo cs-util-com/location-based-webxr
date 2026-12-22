@@ -145,7 +145,10 @@ frameHeight)` from the framework, unchanged: it already is the
   `census.otherSizeFrames`, apart from the skipped ones. They leave
   `captures` before anything else is made of it, so the order, the path,
   the window plan, the lens and the training lists all speak of the same
-  photos, and a run of them is only a longer step of the walk. The depth
+  photos, and a run of them is only a longer step of the walk. Photos taken
+  with the phone turned are left out too, but if the camera's projection
+  turned with the screen, the lens check below still refuses the walk,
+  because it reads every depth sample. The depth
   samples stay: each carries its own pose, and seeds only a training photo
   taken at its time.
 - **`DOMINANT_SIZE_SHARE`.** A starting value, not measured: about one in
