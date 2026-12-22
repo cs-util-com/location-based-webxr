@@ -277,18 +277,17 @@ export function createGestureStage(input: {
       groundY: () => 0,
       hovered: kind && HOVERED[kind],
     });
-    // While another value changes only that value's part is shown.
+    // The arrow goes while another value changes; the line to the ground stays,
+    // for it shows how high the item hangs and over which spot.
     const at = kind === null || kind === "lift" ? handleSpot(now, parts) : null;
-    handle.update(
-      at && {
-        at,
-        ground: { x: layout.centre.x, y: 0, z: layout.centre.z },
-        baseY: base.y,
-        metresPerPx: metresPerPxAt(now, base) ?? 0,
-        spritePerPx,
-        held: kind === "lift",
-      },
-    );
+    handle.update({
+      at,
+      ground: { x: layout.centre.x, y: 0, z: layout.centre.z },
+      baseY: base.y,
+      metresPerPx: metresPerPxAt(now, base) ?? 0,
+      spritePerPx,
+      held: kind === "lift",
+    });
   }
 
   /** Over the item: at its side a wide item near the screen's edge leaves no
