@@ -11,23 +11,19 @@ cropped splat of each stretch it trained (`placeholder: false`).
 the manifest names it in `trainer`.
 
 Both are `version: 0`: the format is provisional, GPU-trained packages
-included. Nothing reads these files yet; a reader written before the
-format is settled must treat version 0 as provisional (fields may change
-without notice) and must refuse `placeholder: true`. No version 1 exists
-or is promised; the first settled format takes the next number.
+included, and its fields may change without notice. No version 1 exists or
+is promised; the first settled format takes the next number.
+`src/splat-view/read-splat-package.ts` reads these files, and refuses the
+placeholder ones. The names, the version and the manifest's type are in
+`src/splat-view/splat-package-format.ts`, which both sides use.
 
 ## Public API
 
 - `packageFileName(recordingName)` - `<name>-splat.zip`, the name kept to
   letters, digits, `.`, `_` and `-`, at most 80 characters, `recording`
   when nothing is left.
-- Internal, not exported: `PACKAGE_MANIFEST` (`splat-package.json`),
-  `PACKAGE_FORMAT` (`splat-package`), `PACKAGE_VERSION` (0 while the
-  format is provisional, for every trainer), and `packageManifest(state, splats)` - `{
-format, version, placeholder, trainer, note?,
-walk: { photos, lengthM, photoWidth, photoHeight }, stretches: [{ number,
-fromM, toM, photos, attempts, verdict, marked, reasons, atCameraDb,
-heldOutDb, splat }] }`. Only stretches that go into the file are listed
+- Internal, not exported: `packageManifest(state, splats) ->
+PackageManifest`. Only stretches that go into the file are listed
   (`windowsInFile`); `marked` is true for anything not good.
 - `buildPackage(state, splats) -> Promise<Blob>` - packs with the
   framework's `packFilesAsZip`.

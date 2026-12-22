@@ -1,0 +1,31 @@
+# tiny-package.ts
+
+## Purpose
+
+Builds a tiny splat package from made-up splats, in a browser or in Node:
+the input of the splat view's check page and of the reader's tests. The zip
+comes from the trainer page's own writer (`buildPackage`), so what is read
+back is what that page would save.
+
+## Public API
+
+- `TinySplat` - `{ position, colour, radiusM }`: one round splat, colour 0
+  to 1 per channel, opacity 0.95.
+- `SPLAT_PROPERTIES` - the 14 float properties of a trained splat's PLY, in
+  order.
+- `plyOf(splats, properties = SPLAT_PROPERTIES) -> ArrayBuffer` - a binary
+  little-endian PLY; leaving properties out makes a file that must be
+  refused.
+- `tinyPackage(plys, trainer = "gpu") -> Promise<Blob>` - one finished,
+  good stretch per entry, 30 m each; `null` is a stretch without a splat,
+  and `"practice"` makes the placeholder file.
+
+## Invariants & assumptions
+
+- Test support only; nothing is validated. No recording, photo or place is
+  in it.
+
+## Tests
+
+Used by `src/splat-view/read-splat-package.test.ts`, which reads its
+packages back.
