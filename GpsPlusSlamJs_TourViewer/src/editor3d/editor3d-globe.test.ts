@@ -1766,8 +1766,8 @@ describe("openGlobeEditor's wiring", () => {
   // Why: the flight's clock started when the view was made, before its
   // first drawn frame (the box is laid out, the first frame compiles), so
   // a slow start ate the flight's opening and could land the camera on its
-  // first frame. It starts at the first drawn frame.
-  it("starts the approach's clock at its first drawn frame", async () => {
+  // first frame. It starts at the second drawn frame: the first compiles.
+  it("starts the approach's clock at its second drawn frame", async () => {
     let now = 0;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     await openAt(0, { approach: { durationMs: 1_000 } });
@@ -1783,7 +1783,7 @@ describe("openGlobeEditor's wiring", () => {
     let t = 5_016;
     for (; t < 5_900; t += 1000 / 60) flyingAt(t);
     expect(flyingAt(5_900)).toBe(true);
-    // It lands within its length of its first frame. Had its clock started
+    // It lands within its length of its second frame. Had its clock started
     // at mount it would have landed before 5,900.
     for (; t < 6_100 && open?.stats().flying === true; t += 1000 / 60) {
       flyingAt(t);
@@ -1811,7 +1811,8 @@ describe("openGlobeEditor's wiring", () => {
         if (now > 0 && open?.stats().flying === false) break;
       }
       expect(now).toBeGreaterThan(900);
-      expect(now).toBeLessThanOrEqual(1_000 + 1000 / 60);
+      // From its second frame, and seen on the frame after the landing.
+      expect(now).toBeLessThanOrEqual(1_000 + 2 * (1000 / 60));
     },
   );
 

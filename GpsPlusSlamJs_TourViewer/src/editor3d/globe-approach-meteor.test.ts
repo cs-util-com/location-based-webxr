@@ -7,7 +7,7 @@
  *   entering shallow and landing at the landing angle, turning gently, its
  *   speed changing by a bounded ratio from frame to frame over the whole
  *   flight (the globe lab's `METEOR_PACE`, on a faster clock);
- * - it lands within `APPROACH_MS` of its first frame, wherever it starts
+ * - it lands within `APPROACH_MS` of its second frame, wherever it starts
  *   and whatever still loads;
  * - it flies only while approaching or descending;
  * - a tour below the ellipsoid lands over the ellipsoid;
@@ -24,6 +24,7 @@
  * package (`pin-flight-meteor-entry.test.ts`); here three places times three knob settings.
  */
 import { describe, expect, it } from "vitest";
+import fc from "fast-check";
 import * as THREE from "three";
 import { GLOBE_INTRO, globeViewFitM } from "gps-plus-slam-globe/view";
 import { WGS84_ELLIPSOID } from "gps-plus-slam-globe/test-utils/view-pose";
@@ -296,7 +297,7 @@ describe("the editor's meteor approach", () => {
     a.clock.t = 5_000;
     a.driver.start(5_000);
     a.driver.drive(5_000);
-    // The clock starts at the first frame: still at the start.
+    // The clock starts after the first frame: still at the start.
     expect(a.view.camera.position.distanceTo(at)).toBeLessThan(1);
     expect(a.released()).toBeGreaterThan(0);
   });
@@ -406,19 +407,91 @@ describe("the editor's meteor approach", () => {
       });
     }
 
-    it("at a slow frame rate too", () => {
-      // Why: a loaded PC draws a few frames a second; the flight is timed by
-      // the page's clock, never by its frames.
-      const a = approachOf(DEFAULTS);
+    /** Flies `a` with a frame every `frameMs(i)` after the `i`th; the
+     *  first and the last drawn times (page ms) around the landing. */
+    const flyFrames = (a: Approach, frameMs: (i: number) => number) => {
       a.driver.start(0);
-      let landedAt = Infinity;
-      for (let t = 0; t < 60_000; t += 250) {
+      let t = 0;
+      let second = 0;
+      for (let i = 0; i < 20_000; i++) {
         a.clock.t = t;
-        if (a.driver.drive(t)) continue;
-        landedAt = t;
-        break;
+        if (i === 1) second = t;
+        if (!a.driver.drive(t)) return { second, landedAt: t };
+        t += frameMs(i);
       }
-      expect(landedAt).toBeLessThanOrEqual(APPROACH_MS + 250);
+      return { second, landedAt: Infinity };
+    };
+
+    for (const startKm of [null, 500]) {
+      it(`at four frames a second from ${startKm ?? "the zoom-out"} km`, () => {
+        // Why: a loaded PC draws a few frames a second; the flight is timed
+        // by the page's clock, never by its frames.
+        const { second, landedAt } = flyFrames(
+          approachOf({ ...DEFAULTS, startKm }),
+          () => 250,
+        );
+        expect(landedAt).toBeLessThanOrEqual(second + APPROACH_MS + 250);
+      });
+    }
+
+    for (const stallMs of [2_000, 5_000, 8_000]) {
+      it(`after a ${stallMs} ms stall on its first frame, no part skipped`, () => {
+        // Why: a first visit compiles its shaders in the first drawn frame.
+        // The clock starts at the second, so the stall neither delays the
+        // landing further nor eats the view of the whole Earth.
+        const a = approachOf(DEFAULTS);
+        const at = a.view.camera.position.clone();
+        a.driver.start(0);
+        a.driver.drive(0);
+        a.clock.t = stallMs;
+        a.driver.drive(stallMs);
+        expect(a.view.camera.position.distanceTo(at)).toBeLessThan(1);
+        const { second, landedAt } = flyFrames(approachOf(DEFAULTS), (i) =>
+          i === 0 ? stallMs : DT,
+        );
+        expect(landedAt).toBeLessThanOrEqual(second + LATEST_MS);
+      });
+    }
+
+    for (const [fromMs, stallMs] of [
+      [DT, 2_000],
+      [DT, 8_000],
+      [850, 2_000],
+    ] as const) {
+      it(`through a ${stallMs} ms stall ${Math.round(fromMs)} ms in`, () => {
+        // Why: a long frame over the end of the slow start, flown whole at
+        // the slow pace, lands the flight late by most of the frame.
+        let t = 0;
+        const { second, landedAt } = flyFrames(approachOf(DEFAULTS), () => {
+          const ms = t <= fromMs && t + DT > fromMs ? stallMs : DT;
+          t += ms;
+          return ms;
+        });
+        expect(landedAt).toBeLessThanOrEqual(second + LATEST_MS);
+      });
+    }
+
+    it("at any frame intervals up to a second", () => {
+      fc.assert(
+        fc.property(
+          fc.array(fc.double({ min: 1, max: 1_000, noNaN: true }), {
+            minLength: 1,
+            maxLength: 40,
+          }),
+          fc.constantFrom(null, 500, 65_000),
+          (intervals, startKm) => {
+            let last = 0;
+            const { second, landedAt } = flyFrames(
+              approachOf({ ...DEFAULTS, startKm }),
+              (i) => (last = intervals[i % intervals.length] ?? DT),
+            );
+            expect(landedAt).toBeLessThanOrEqual(
+              second + APPROACH_MS + last + 1e-6,
+            );
+          },
+        ),
+        { numRuns: 60 },
+      );
     });
   });
 
@@ -565,8 +638,9 @@ describe("the editor's meteor approach", () => {
   }
 
   it("flies a leg picked just before the landing at the page's own pace", () => {
-    // Why: the clock is slow by the landing. A pick there starts a new leg
-    // of up to 15 s, which on the slow clock takes 9 s longer.
+    // Why: the clock is slow by the landing. A pick there starts a whole
+    // new leg (this one about 16 s; a nearer place picked later flies far
+    // longer), which on the slow clock takes 9 s longer still.
     const atMs = 13_500;
     const a = approachOf(DEFAULTS);
     const station = { lat: MUNICH.lat + 0.05, lng: MUNICH.lng };
@@ -622,16 +696,16 @@ const PINNED_SAMPLES: { position: number[]; quaternion: number[] }[] = [
     quaternion: [0.523480004, 0.641569791, 0.434416526, 0.354456161],
   },
   {
-    position: [8784103.03, 1799203.342, 2860185.739],
-    quaternion: [0.523464014, 0.641550194, 0.434445467, 0.354479774],
+    position: [8834235.614, 1809471.745, 2839739.64],
+    quaternion: [0.523464057, 0.641550246, 0.43444539, 0.354479712],
   },
   {
-    position: [4295681.663, 879862.722, 4689964.068],
-    quaternion: [0.521106533, 0.638660898, 0.438681859, 0.3579364],
+    position: [4296237.737, 879976.62, 4689745.677],
+    quaternion: [0.521137497, 0.638698847, 0.438626605, 0.357891316],
   },
   {
-    position: [4180754.449, 856322.763, 4727579.629],
-    quaternion: [0.456630391, 0.559639838, 0.535847709, 0.437217532],
+    position: [4180756.52, 856323.187, 4727579.536],
+    quaternion: [0.456647458, 0.559660755, 0.535825863, 0.437199707],
   },
   {
     position: [4178151.155, 855789.543, 4727498.679],
@@ -640,11 +714,10 @@ const PINNED_SAMPLES: { position: number[]; quaternion: number[] }[] = [
 ];
 
 describe("the editor's meteor approach, pinned path", () => {
-  // Why: the approach's API is narrowed (the fixed dive, the intro
-  // variants and the field-of-view ease go); these pins hold the camera's
-  // position and attitude at five moments of the default flight to
-  // Marienplatz, so the narrowing is proven to leave the flight itself
-  // unchanged. The field of view stays the page's through every frame,
+  // Why: these pins hold the camera's position and attitude at five moments
+  // of the default flight to Marienplatz, so a change that should leave the
+  // flight alone shows when it does not. They hold the flight as it is: a
+  // wanted change to its clock takes them anew. The field of view stays the page's through every frame,
   // which is why no ease back to it is needed.
   it("flies the same path, at the page's field of view throughout", () => {
     const a = approachOf(DEFAULTS);

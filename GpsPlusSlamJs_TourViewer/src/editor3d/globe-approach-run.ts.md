@@ -19,7 +19,7 @@ tells it the camera's altitude.
   before the load ends.
 - `ApproachDriver` - the flight a run drives: `durationMs` (its first
   flight's whole length, 0 for a cut to its end),
-  `start(nowMs)` (the first drawn frame: its clock starts),
+  `start(nowMs)` (the first drawn frame, before its `drive`),
   `drive(nowMs)` (places the camera; false from the frame it lands on),
   `retarget(place, groundM)` (a new leg from the camera as it is),
   `takeOver(nowMs)` (the flight stops) and `bar(altitudeKm)` (the bar's

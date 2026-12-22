@@ -11,7 +11,7 @@
  *   entering `meteorDeg` below the tour's horizon and landing
  *   at `meteorLandDeg`, `landAglM` over the tour's ground. The landing and
  *   its settle are the flight's own; the editor adds none.
- * - It lands `APPROACH_MS` after its first frame at the latest and waits
+ * - It lands `APPROACH_MS` after its second frame at the latest and waits
  *   for nothing that loads: what is missing streams in after the landing.
  *   It speeds up as the lab's meteor does (`METEOR_PACE`), on a clock that
  *   runs fast high up and eases to the lab's own by the landing
@@ -45,7 +45,7 @@ import type { ApproachDriver } from "./globe-approach-run.js";
 const DEG = Math.PI / 180;
 
 /**
- * The longest the approach may last, from its first frame to its landing
+ * The longest the approach may last, from its second frame to its landing
  * (page ms): long enough to be one gentle flight from the whole Earth down
  * to the tour, short enough that a first visitor is not left watching a
  * planet.
@@ -61,8 +61,9 @@ const SLOW_START_MS = 2_000;
 
 /**
  * What the slow start and the pace's ramp add to the path's length at a
- * full pace (ms on the flight's clock), rounded up from the most measured
- * over the link's ranges, which is from the lowest start (500 km): the
+ * full pace (ms on the flight's clock). At the slowest the start flies at
+ * `PIN_FLIGHT.minRate` (0.05) and the ramp then lags by `METEOR_PACE.lagMs`,
+ * so at most (1 - 0.05) * (2,000 + 5,000) = 6,650, and a little over: the
  * flight lands just within its time, never after it.
  */
 const SPEED_UP_MS = 6_700;
@@ -80,7 +81,7 @@ const LANDING_PACE = 0.6;
 const EASE_BACK_MS = 3_000;
 
 /**
- * The flight's clock (ms) `pageMs` after the first frame, for a flight of
+ * The flight's clock (ms) `pageMs` after the second frame, for a flight of
  * `flightMs` flown in `durationMs`: it starts fast and slows evenly to
  * `LANDING_PACE`. After the landing's time (a pick on the way flies longer)
  * it eases to the page's own pace, so the new leg is not flown slowly.
@@ -217,8 +218,12 @@ export function createMeteorApproach(deps: {
   });
   const pageNow = deps.now ?? (() => performance.now());
   const groundM = groundOf(deps.groundM);
-  /** When the first frame was drawn (page ms), null before. */
+  /** When the second frame began (page ms), null before: the first one
+   *  compiles the shaders, and its stall is no part of the flight. */
   let startedAt: number | null = null;
+  let firstDrawn = false;
+  /** The clock's time while a frame is flown in two steps, else null. */
+  let heldMs: number | null = null;
   /** The whole flight's length on its own clock (ms), set once its path is
    *  known, before the first frame. */
   let flightMs = 0;
@@ -226,11 +231,12 @@ export function createMeteorApproach(deps: {
     deps.durationMs !== undefined && deps.durationMs > 0
       ? deps.durationMs
       : APPROACH_MS;
-  /** The flight's clock: 0 until the first frame. */
+  /** The flight's clock: 0 until the second frame. */
   const clock = () =>
-    startedAt === null
+    heldMs ??
+    (startedAt === null
       ? 0
-      : approachClockMs(pageNow() - startedAt, flightMs, durationMs);
+      : approachClockMs(pageNow() - startedAt, flightMs, durationMs));
   const placeCameraEcef = (p: THREE.Vector3, q: THREE.Quaternion) => {
     view.placeCameraEcef(p, q);
   };
@@ -279,6 +285,11 @@ export function createMeteorApproach(deps: {
   /** The pin flight's gate: open once the slow start is over, whatever
    *  still loads. */
   const progress = () => (clock() >= SLOW_START_MS ? 1 : 0);
+  let slowStartOver = false;
+  const step = () => {
+    landing.followGround(progress);
+    drive(clock());
+  };
 
   // Out on the meteor's line from the south, before the first frame.
   const fromLatDeg = Math.max(-89, tour.lat - FROM_SOUTH_DEG);
@@ -316,8 +327,7 @@ export function createMeteorApproach(deps: {
 
   return {
     durationMs: deps.reducedMotion ? 0 : durationMs,
-    start(nowMs) {
-      startedAt ??= nowMs;
+    start() {
       if (!deps.reducedMotion || cut) return;
       cut = true;
       // The end of the flight over the ground as known now.
@@ -328,8 +338,17 @@ export function createMeteorApproach(deps: {
     },
     drive() {
       if (cut) return false;
-      landing.followGround(progress);
-      drive(clock());
+      if (firstDrawn) startedAt ??= pageNow();
+      firstDrawn = true;
+      if (!slowStartOver && clock() >= SLOW_START_MS) {
+        // The frame over the slow start's end, in two steps: one step flies
+        // all of it at the slow pace, and a long frame would land late.
+        slowStartOver = true;
+        heldMs = SLOW_START_MS;
+        step();
+        heldMs = null;
+      }
+      step();
       return isFlyingPhase(approach.pinFlight?.phase);
     },
     retarget(place, toGroundM) {

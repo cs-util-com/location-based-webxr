@@ -287,7 +287,7 @@ frame is set once, at the tour, and after that only the view's own
 recentring moves it (`stats().globe.frameChanges` counts every move, for
 the page's check): the old approach set it from the camera's pose every
 frame; the frame is no longer moved per frame. The meteor's knobs come from the link
-(`globe-switch.ts`). It lands within 15 s of its first frame
+(`globe-switch.ts`). It lands within 15 s of its second frame
 (`APPROACH_MS`) and waits for nothing that loads; the relief's finest ground
 revises its landing when it comes. The run's
 accent line (a progress bar named "Loading tour") hangs in the view's box
@@ -339,9 +339,10 @@ The view disposes the run once the arrival is over.
   the tour has nothing positioned (no station, no code); a tour with stations keeps
   framing them. A scan far from the tour frame's centre keeps its place
   on screen (`globe-debug-layer.ts.md`, "Precision").
-- The flight's clock starts at its first drawn frame (the run's first
-  `drive` in the frame's camera step), not at mount: the box's fit and the first tiles
-  can take a while, and a flight timed from mount would skip its start.
+- The flight's clock starts at its second drawn frame (the run's second
+  `drive` in the frame's camera step), not at mount: the box's fit, the
+  first tiles and the first frame's shaders can take a while, and a flight
+  timed from mount would skip its start.
 - Takeover: a pointerdown or a wheel on the canvas (capture phase), the
   controls' `onTake`, the arrows, the zoom steps and the toolbar's camera
   verbs stop the flight where it is.
@@ -453,7 +454,7 @@ see-through), null without buildings.
   distance measured to the tour's centre where no ground answers at tour
   heights 0, 515 and 2,500 m, the zoom (button and double click) walking
   forward from eye height 3 to 10 degrees down, the approach's clock
-  starting at its first frame, no load counts (the map's coverage, the
+  starting at its second frame, no load counts (the map's coverage, the
   relief's) read during the approach, a walk that comes after the approach drawn
   from its arrival and re-read when it changes, the double click's zoom from 300 m, 8 km
   and 40 km (the ground beyond 5 km; loaded, and not), a button's step

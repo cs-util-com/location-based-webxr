@@ -76,7 +76,7 @@ interface Place {
 export interface ApproachDriver {
   /** The first flight's whole length (ms; 0: a cut to its end). */
   readonly durationMs: number;
-  /** The first drawn frame: the flight's clock starts. */
+  /** The first drawn frame, before its `drive`. */
   start(nowMs: number): void;
   /** Places the camera for `nowMs`; false from the frame it lands on. */
   drive(nowMs: number): boolean;
