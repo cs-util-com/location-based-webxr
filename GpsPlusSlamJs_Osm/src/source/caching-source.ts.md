@@ -9,13 +9,17 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 
 - `CachingSource` implementing `OsmDataSource`.
 - Options: `schemaVersion?`, `now?`, `monotonicNow?`,
-  `onCacheMiss?(tile, { speculative })`, `writeTurn?()`.
+  `onCacheMiss?(tile, { speculative })`, `writeTurn?()`, `maxAgeMs?`,
+  `maxStoredBytes?`.
 - `cacheKey(tile)` → `osm/v{schemaVersion}/{tile}`.
 - `ensureTile(tile, { signal?, maxAgeMs? })`.
 - `listCachedTiles()` → `FETCH_RES` (res-7) cell ids.
 - `evictTile(tile)`.
+- `trimStoredCells()`: deletes the oldest stored cells above
+  `maxStoredBytes`, once per source (`stored-cells.ts`).
 - `writesSettled()`: resolves when every fetched tile's write has ended.
-- `stats`: `{ hits, misses, staleRefetches, deduplicated, staleOnRateLimit, stores, storeMs, storeFailures }`.
+- `REFRESH_RETRY_MS`: one hour, see the age limit below.
+- `stats`: `{ hits, misses, staleRefetches, deduplicated, staleOnRateLimit, staleOnError, stores, storeMs, storeFailures }`.
 
 ## Invariants & assumptions
 
@@ -28,22 +32,30 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 - **The schema version is in the key AND checked in the payload.** Belt and
   braces: a store shared between package versions could return a v1 blob under a
   v2 key after a manual migration.
-- **Cache-first, stale-is-fine, but expiry is the consumer's policy.** The
-  library never expires anything on its own. `maxAgeMs` is per call, because
-  "indefinitely" is too strong for a UI — an AR overlay showing a building
-  demolished two years ago is a bug, not acceptable staleness.
+- **Cache-first, and how old a tile may get is the consumer's policy.** A bare
+  `CachingSource` never expires anything. "Indefinitely" is too strong for a
+  UI, which would show a building demolished two years ago, so there are two
+  limits, both on the age of the data (`fetchedAt`).
+  - `maxAgeMs` of the source is for an app: all its tiles, the same limit.
+    `createCityTileSource` sets it to 30 days. After a request for a tile has
+    ended, answered or failed, the tile is served as it is for
+    `REFRESH_RETRY_MS`. Without that pause every read would download again
+    while the network is dead, or while the tile host still answers with old
+    data (it refreshes a tile only after someone asked for it).
+  - `maxAgeMs` of a call (`ensureTile`) replaces it for that call and knows no
+    pause.
 - **`fetchedAt` is preserved through the cache**, so provenance describes when
   the data was retrieved rather than when it was last read.
-- **A refused slot is answered from the stale copy, not propagated** — counted
-  as `staleOnRateLimit`. This is the one failure where the cache holds the
-  better answer: nothing is wrong upstream and the data returns shortly, so
-  rethrowing would make `loadTiles` file the tile as `deferred` and the caller
-  render nothing while a usable copy sits in the store.
-  - Narrow on both axes, and each half has its own test. Any error that is not
-    a `RateLimitedError` still propagates, because a broken source must not
-    hide behind a stale render. A rate limit with an EMPTY cache still rejects,
-    because "not fetched yet" is a real answer a caller must be able to tell
-    apart from "no data here".
+- **A refetch that fails serves the old tile, whatever the reason**: no
+  network, a server error, a refused slot. Rethrowing would make `loadTiles`
+  report the tile as missing and the caller draw nothing while a usable copy
+  sits in the store. A refusal is counted as `staleOnRateLimit`, anything else
+  as `staleOnError`, and `servedBy` names the same two.
+  - With an EMPTY cache the error still propagates: "not fetched yet" is an
+    answer a caller must be able to tell from "no data here".
+  - An abort still propagates: every caller has left, and the next one tries
+    the refetch again.
+  - The old tile comes after the inner source has given up, with its retries.
 - **A corrupt entry is a miss, never a throw.** Truncated writes, quota eviction
   mid-write and lying backends all happen. The cost of being wrong is one
   refetch; the cost of throwing is a permanently poisoned tile.
@@ -86,17 +98,20 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   - A page closed before the write loses that entry and downloads it again.
   - `listCachedTiles` names what the store holds, so not a tile still waiting.
     `evictTile` drops a waiting write, or waits for one in progress.
-- **Eviction is never automatic.** Only the host app knows its storage budget
-  and which areas the user cares about, so the library exposes
-  `listCachedTiles`/`evictTile` and nothing more.
+- **Nothing is deleted unless the app asks.** `trimStoredCells` runs only when
+  called, once per source, after the waiting writes. It keeps every tile this
+  source was asked for, because the app may be showing it: an app that has one
+  source and calls this after its first picture need not say what it draws.
+  What may be deleted at all is `stored-cells.ts`'s rule.
 
 ## Tests
 
 `caching-source.test.ts` — the cache key (including the 25-request walking-user
 regression and both schema-version guards), cache-first behaviour, staleness
-policy, the later write (held, slow, failing, evicted, and a second request in
-each gap), the rate-limit fallback and its two negative cases, five corrupt-entry
-shapes plus a throwing store, eviction, decorator transparency, and
+policy (per call and per source), the later write (held, slow, failing,
+evicted, and a second request in each gap), the old tile served when a refetch
+is refused or fails, with the empty-cache and abort cases, the clean-up, five
+corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and
 `onCacheMiss` (hit silent, miss before the inner call, the speculative flag, a
 foreground joiner, a stale refetch, a caller aborted during the probe, a
 throwing listener).
@@ -137,6 +152,6 @@ Per path:
   clock starts after that, so the probe needs carrying explicitly or it belongs
   to no stage: a missing one shows up downstream as click-level residual rather
   than as a lost measurement.
-- **Stale-on-rate-limit** — its own `servedBy`, with `probeMs` carrying the real
+- **Stale-on-rate-limit and stale-on-error**: a `servedBy` each, with `probeMs` carrying the real
   cost. The zeros beside it are true (no request went out), which is only
   readable because `servedBy` says which path produced them.

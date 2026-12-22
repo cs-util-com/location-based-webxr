@@ -65,6 +65,10 @@ import {
   type CachingSourceOptions,
 } from "../source/caching-source.js";
 import type { OsmBlobStore } from "../source/osm-blob-store.js";
+import {
+  STORED_CELL_MAX_AGE_MS,
+  STORED_CELLS_MAX_BYTES,
+} from "../source/stored-cells.js";
 import type {
   OsmDataSource,
   OsmTileResult,
@@ -273,6 +277,10 @@ export function cityDataPlan(
  * convention), `fetchImpl` the network seam. `staticTiles` puts a static
  * tile host (`StaticTileSource`) in front of the race; it is off unless given,
  * and a tile the host has not stored, or any error, goes to the race at once.
+ *
+ * It also sets how long stored cells count as current and how much room they
+ * may take (`stored-cells.ts`), so every app has the same policy. The age works
+ * by itself; the room is kept once the app calls `trimStoredCells`.
  */
 export function createCityTileSource(
   store: OsmBlobStore,
@@ -299,6 +307,8 @@ export function createCityTileSource(
           ...seam,
         });
   return new CachingSource(inner, store, {
+    maxAgeMs: STORED_CELL_MAX_AGE_MS,
+    maxStoredBytes: STORED_CELLS_MAX_BYTES,
     ...(onCacheMiss === undefined ? {} : { onCacheMiss }),
     ...(writeTurn === undefined ? {} : { writeTurn }),
   });

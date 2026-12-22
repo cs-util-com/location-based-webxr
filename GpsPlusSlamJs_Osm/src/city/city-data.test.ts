@@ -16,6 +16,7 @@ import { MemoryBlobStore } from "../source/memory-blob-store.js";
 import { CachingSource } from "../source/caching-source.js";
 import { WriteHold } from "../source/deferred-writes.js";
 import {
+  FETCH_RES,
   PROGRESSIVE_RADII,
   SCORE_CHUNK_RES,
   fetchTilesForScoreWorkingSet,
@@ -793,6 +794,56 @@ describe("loadCityData", () => {
 });
 
 describe("createCityTileSource", () => {
+  it("keeps every app to the same age and size of stored cells", async () => {
+    // Why this matters: an app that forgot the limits would show a street as
+    // it was years ago and fill the phone. So the one construction all apps
+    // share carries them, and no app passes them.
+    const tile = latLngToCell(LUCERNE.lat, LUCERNE.lng, FETCH_RES);
+    const day = 24 * 60 * 60 * 1000;
+    const stored = (ageDays: number) =>
+      JSON.stringify({
+        tile,
+        features: [],
+        fetchedAt: Date.now() - ageDays * day,
+        sourceId: "stored",
+        schemaVersion: OVERPASS_SCHEMA_VERSION,
+        skipped: [],
+      });
+    const asked = async (ageDays: number) => {
+      const store = new MemoryBlobStore();
+      const fetchImpl = vi.fn(() => Promise.reject(new TypeError("offline")));
+      const source = createCityTileSource(store, {
+        userAgent: "test-app (example.org)",
+        staticTiles: { baseUrl: "https://tiles.example.dev" },
+        fetchImpl: fetchImpl,
+      });
+      await store.put(source.cacheKey(tile), stored(ageDays));
+      void source.fetchTile(tile).catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return fetchImpl.mock.calls.length > 0;
+    };
+    expect(await asked(29)).toBe(false);
+    expect(await asked(31)).toBe(true);
+
+    const store = Object.assign(new MemoryBlobStore(), {
+      listEntries: () =>
+        Promise.resolve([
+          { key: `osm/v1/${tile}`, bytes: 300_000_000, modifiedAt: 1 },
+          {
+            key: `osm/v${OVERPASS_SCHEMA_VERSION}/${tile}`,
+            bytes: 300_000_000,
+            modifiedAt: 2,
+          },
+        ]),
+    });
+    const source = createCityTileSource(store, {
+      userAgent: "test-app (example.org)",
+    });
+    expect((await source.trimStoredCells()).removed).toEqual([
+      `osm/v1/${tile}`,
+    ]);
+  });
+
   it("is the cached Overpass source, identifying itself as asked", async () => {
     const store = new MemoryBlobStore();
     const agents: (string | null)[] = [];

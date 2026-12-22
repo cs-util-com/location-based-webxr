@@ -11,7 +11,7 @@ export { OSM_ATTRIBUTION } from "./osm-data-source.js";
 
 export { InFlightRequests } from "./in-flight-requests.js";
 
-export type { OsmBlobStore } from "./osm-blob-store.js";
+export type { OsmBlobStore, StoredEntry } from "./osm-blob-store.js";
 export { MemoryBlobStore } from "./memory-blob-store.js";
 
 export type { BoundingBox } from "./overpass-query.js";
@@ -53,6 +53,11 @@ export {
 export type { CachingSourceOptions, EnsureOptions } from "./caching-source.js";
 export { CachingSource } from "./caching-source.js";
 export { WriteHold } from "./deferred-writes.js";
+export type { TrimReport } from "./stored-cells.js";
+export {
+  STORED_CELL_MAX_AGE_MS,
+  STORED_CELLS_MAX_BYTES,
+} from "./stored-cells.js";
 
 export type {
   EnsureAreaOptions,

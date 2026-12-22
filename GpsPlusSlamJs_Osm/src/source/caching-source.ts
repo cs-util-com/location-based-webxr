@@ -20,6 +20,16 @@ import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { DeferredWrites } from "./deferred-writes.js";
+import { trimStoredCells, type TrimReport } from "./stored-cells.js";
+
+/**
+ * How long a source with a `maxAgeMs` leaves an old tile alone after it asked
+ * for a newer one. The answer can be old data too (a tile host refreshes a
+ * tile only after someone asked for it), and without a network every try
+ * fails; neither may cost a download per read. An hour: a tile host is done
+ * by then, and a page seldom stays open longer.
+ */
+export const REFRESH_RETRY_MS = 60 * 60 * 1000;
 
 export interface CachingSourceOptions {
   /**
@@ -56,6 +66,14 @@ export interface CachingSourceOptions {
    * it while a build runs. Defaults to the next task.
    */
   readonly writeTurn?: () => Promise<void>;
+  /**
+   * Fetch a stored tile again when its data is older than this. Applies to
+   * every read that brings no {@link EnsureOptions.maxAgeMs} of its own, at
+   * most once per {@link REFRESH_RETRY_MS} and tile. Default: no limit.
+   */
+  readonly maxAgeMs?: number;
+  /** The room `trimStoredCells` leaves the stored tiles. Default: no limit. */
+  readonly maxStoredBytes?: number;
 }
 
 export interface EnsureOptions {
@@ -63,12 +81,10 @@ export interface EnsureOptions {
   /**
    * Force a refetch when the cached tile is older than this.
    *
-   * **The library never expires anything on its own.** OSM changes on a
-   * timescale of months for the features that matter here, so cache-first and
-   * stale-is-fine is the right default — but "indefinitely" is too strong for a
-   * UI: an AR overlay showing a building demolished two years ago is a bug, not
-   * acceptable staleness. Expiry is therefore the consumer's policy, expressed
-   * per call, and `fetchedAt` is surfaced so they can decide.
+   * For one call, and exact: every call with it asks the source as long as
+   * the tile is older. An app sets the limit for all tiles with
+   * {@link CachingSourceOptions.maxAgeMs} instead. Without either a tile never
+   * expires. A refetch that fails serves the old tile.
    */
   readonly maxAgeMs?: number;
   /**
@@ -98,6 +114,13 @@ export class CachingSource implements OsmDataSource {
   private readonly inFlight = new InFlightRequests<OsmTileResult>();
   /** Fetched tiles whose write has not ended; a reader gets them from here. */
   private readonly writes: DeferredWrites<OsmTileResult>;
+  private readonly maxAgeMs: number | undefined;
+  private readonly maxStoredBytes: number | undefined;
+  /** When each tile's last request ended, answered or failed. */
+  private readonly askedAt = new Map<string, number>();
+  /** Every tile somebody asked this source for: what the app may be showing. */
+  private readonly requested = new Set<string>();
+  private trimming: Promise<TrimReport> | undefined;
 
   readonly stats = {
     hits: 0,
@@ -106,6 +129,8 @@ export class CachingSource implements OsmDataSource {
     deduplicated: 0,
     /** Refetches a rate limit refused, answered from the stale copy instead. */
     staleOnRateLimit: 0,
+    /** Refetches that failed otherwise, answered from the stale copy too. */
+    staleOnError: 0,
     /** Tiles written to the store. */
     stores: 0,
     /**
@@ -144,6 +169,8 @@ export class CachingSource implements OsmDataSource {
       (() =>
         typeof performance === "undefined" ? Date.now() : performance.now());
     this.onCacheMiss = options.onCacheMiss;
+    this.maxAgeMs = options.maxAgeMs;
+    this.maxStoredBytes = options.maxStoredBytes;
     this.writes = new DeferredWrites({
       write: (tile, result) => this.writeTile(tile, result),
       ...(options.writeTurn === undefined ? {} : { turn: options.writeTurn }),
@@ -199,9 +226,13 @@ export class CachingSource implements OsmDataSource {
     // than dropped. On a large blob a stale probe is the second largest term on
     // that path, and an unattributed one would sit in the residual looking like
     // an unenumerated stage.
+    this.requested.add(tile);
     const read = await this.readHeldTimed(tile);
     const cached = read.result;
-    if (cached !== undefined && !this.isStale(cached, options.maxAgeMs)) {
+    if (
+      cached !== undefined &&
+      !this.isTooOld(tile, cached, options.maxAgeMs)
+    ) {
       this.stats.hits++;
       return {
         ...cached,
@@ -300,26 +331,28 @@ export class CachingSource implements OsmDataSource {
         // handed back on every later hit.
         const { timings, ...persistable } = result;
         this.writes.add(tile, persistable);
+        this.askedAt.set(tile, this.now());
         // Only when the inner source measured at all: a source without
         // timings must not acquire a partial object here.
         if (timings === undefined) return result;
         return { ...result, timings: { ...timings, probeMs } };
       })
       .catch((error: unknown) => {
-        // A refused slot is not a data problem, and it is the ONE failure where
-        // the cache holds the better answer: nothing is wrong upstream, the
-        // data will be fetchable shortly, and a stale copy beats no copy.
-        // Rethrowing here instead would make `loadTiles` file the tile as
-        // `deferred` and the caller render nothing — while a usable copy sits
-        // in the store, which is the opposite of what a cache is for.
+        // THE OLD TILE BEATS NO TILE, whatever went wrong. Rethrowing would
+        // make `loadTiles` report the tile as missing and the caller render
+        // nothing, while a usable copy sits in the store; a phone without a
+        // network would lose every area it visited too long ago. That the
+        // refetch failed is still visible, in `servedBy` and `stats`.
         //
-        // Deliberately narrow on both axes: only `RateLimitedError`, and only
-        // with something cached. Any other error still propagates (a broken
-        // source must not hide behind a stale render), and a rate limit with an
-        // empty cache still rejects, because "not fetched yet" is a real answer
-        // that the caller needs to be able to tell from "no data here".
-        if (cached !== undefined && error instanceof RateLimitedError) {
-          this.stats.staleOnRateLimit++;
+        // Two failures stay failures. With nothing cached, "not fetched yet"
+        // is a real answer that a caller must be able to tell from "no data
+        // here". And an abort is the callers' own doing, not an answer.
+        if (signal.aborted) throw error;
+        this.askedAt.set(tile, this.now());
+        if (cached !== undefined) {
+          const refused = error instanceof RateLimitedError;
+          if (refused) this.stats.staleOnRateLimit++;
+          else this.stats.staleOnError++;
           // ITS OWN `servedBy`, because this is neither a network fetch nor a
           // cache hit: the read already happened above, the fetch was refused,
           // and a breakdown filing this under either would misattribute a
@@ -336,7 +369,7 @@ export class CachingSource implements OsmDataSource {
           return {
             ...cached,
             timings: {
-              servedBy: "stale-on-rate-limit",
+              servedBy: refused ? "stale-on-rate-limit" : "stale-on-error",
               slotWaitMs: 0,
               transportMs: 0,
               decodeMs: 0,
@@ -392,23 +425,46 @@ export class CachingSource implements OsmDataSource {
   /**
    * Removes one tile from the cache.
    *
-   * Eviction is the host application's problem, not the library's — only the
-   * app knows its storage budget and which areas the user cares about. The
-   * library therefore exposes the controls and never evicts on its own.
+   * For the app: the source itself deletes only in {@link trimStoredCells},
+   * and only when the app calls it.
    */
   async evictTile(tile: string): Promise<void> {
     await this.writes.drop(tile);
     await this.store.delete(this.cacheKey(tile));
   }
 
-  private isStale(
+  /**
+   * Deletes the oldest stored map cells above `maxStoredBytes`, after the
+   * waiting writes. Every tile this source was asked for stays, because the
+   * app may be showing it. Runs once per source (later calls get the first
+   * one's report), so an app can call it after every build. Never rejects.
+   */
+  trimStoredCells(): Promise<TrimReport> {
+    this.trimming ??= this.trim();
+    return this.trimming;
+  }
+
+  private async trim(): Promise<TrimReport> {
+    const maxBytes = this.maxStoredBytes;
+    if (maxBytes === undefined) return { removed: [], freedBytes: 0 };
+    await this.writesSettled();
+    return trimStoredCells(this.store, {
+      maxBytes,
+      inUse: () => this.requested,
+    });
+  }
+
+  /** Whether a held tile must be fetched again before it is served. */
+  private isTooOld(
+    tile: string,
     result: OsmTileResult,
-    maxAgeMs: number | undefined,
+    callMaxAgeMs: number | undefined,
   ): boolean {
-    if (maxAgeMs === undefined) {
-      return false;
-    }
-    return this.now() - result.fetchedAt > maxAgeMs;
+    const age = this.now() - result.fetchedAt;
+    if (callMaxAgeMs !== undefined) return age > callMaxAgeMs;
+    if (this.maxAgeMs === undefined || age <= this.maxAgeMs) return false;
+    const askedAt = this.askedAt.get(tile);
+    return askedAt === undefined || this.now() - askedAt >= REFRESH_RETRY_MS;
   }
 
   /**

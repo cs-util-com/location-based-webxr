@@ -49,6 +49,12 @@ export interface CityWorkerLoad {
   abort(): void;
 }
 
+/** The tiles' source (the library's `CachingSource`): what this core calls. */
+export interface CityWorkerTileSource {
+  /** Deletes the oldest stored cells above the library's limit, once. */
+  trimStoredCells(): Promise<unknown>;
+}
+
 /**
  * The Osm library's city API, by the names it exports (method syntax: the
  * library's own parameter types are accepted).
@@ -72,7 +78,7 @@ export interface CityWorkerOsm {
       staticTiles?: { baseUrl: string };
       writeTurn?: () => Promise<void>;
     },
-  ): unknown;
+  ): CityWorkerTileSource;
   createCachingTileFetch(options: { store: never }): unknown;
   browserPngDecoder(): unknown;
   loadCityData(
@@ -208,7 +214,7 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
   const now = deps.now ?? (() => performance.now());
   let store: Promise<unknown> | null = null;
   /** One for all loads: it holds the tiles whose write has not ended. */
-  let tileSource: unknown;
+  let tileSource: CityWorkerTileSource | undefined;
   let current: {
     id: unknown;
     load: CityWorkerLoad | null;
@@ -281,10 +287,13 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
     const planned = await prepare(id, target, heights, deep);
     if (planned === null) return;
     const { opened, heightFetch } = planned;
-    tileSource ??= osm.createCityTileSource(opened, tileSourceOptions);
+    const source = (tileSource ??= osm.createCityTileSource(
+      opened,
+      tileSourceOptions,
+    ));
     let built = false;
     const load = osm.loadCityData(planned.plan as never, {
-      source: tileSource as never,
+      source: source as never,
       heightFetch: heightFetch as never,
       decodePng: osm.browserPngDecoder() as never,
       firstRings,
@@ -339,6 +348,7 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
           transferables([...city.buildings, ...city.roads]),
         );
         releaseWrites();
+        void source.trimStoredCells();
       },
     });
     const mine = current;

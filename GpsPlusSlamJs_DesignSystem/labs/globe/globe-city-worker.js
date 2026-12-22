@@ -149,6 +149,8 @@ async function start(id, target, heights, firstRings, releaseWrites) {
         transferables([...city.buildings, ...city.roads]),
       );
       releaseWrites();
+      // Once for the source, after the writes; it keeps what was asked for.
+      void source.trimStoredCells();
     },
   });
   current.load = load;

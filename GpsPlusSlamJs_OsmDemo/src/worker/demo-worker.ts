@@ -1062,6 +1062,9 @@ self.addEventListener("message", (event: MessageEvent) => {
         // it and a late success would be applied to a position the user left.
         if (controller.signal.aborted) return;
         postToMain({ id, ok: true, value }, transferablesOf(kind, value));
+        // Old map cells go once per visit (the source sees to that), when the
+        // first picture is out and the new cells are stored.
+        if (kind === "update") void state?.source.trimStoredCells();
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;

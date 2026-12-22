@@ -19,7 +19,8 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { latLngToCell } from "h3-js";
-import { CachingSource } from "./caching-source.js";
+import { CachingSource, REFRESH_RETRY_MS } from "./caching-source.js";
+import { WriteHold } from "./deferred-writes.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { MemoryBlobStore } from "./memory-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
@@ -349,7 +350,7 @@ describe("the tile comes first, the cache write later", () => {
   });
 });
 
-describe("staleness is the consumer’s policy, never the library’s", () => {
+describe("how old a stored tile may be is the consumer's choice", () => {
   it("serves indefinitely when no maxAgeMs is given", async () => {
     const inner = new CountingSource(0);
     const cache = new CachingSource(inner, new MemoryBlobStore(), {
@@ -433,21 +434,250 @@ describe("a rate limit must not throw away data already on the device", () => {
 
     await expect(cache.ensureTile(TILE)).rejects.toThrow(RateLimitedError);
   });
+});
 
-  it("does not swallow other failures just because a copy is cached", async () => {
-    // A rate limit means "come back shortly"; anything else means something is
-    // actually wrong, and hiding it behind a stale render would make a broken
-    // source indistinguishable from a working one.
+// Why these tests matter: with an age limit every stored tile gets old one
+// day, and a phone in the field may have no network that day. A refresh that
+// fails must cost nothing but the refresh: the old tile is still a map.
+describe("a refresh that fails serves the old tile", () => {
+  /** A stored tile from time 0, and a source that fails from now on. */
+  async function oldTileAnd(error: unknown) {
     const store = new MemoryBlobStore();
+    const seed = new CachingSource(new CountingSource(0), store);
+    await seed.fetchTile(TILE);
+    await seed.writesSettled();
     const inner = new CountingSource(0);
-    const cache = new CachingSource(inner, store, { now: () => 60_000 });
-    await cache.ensureTile(TILE);
+    const fetchTile = vi.spyOn(inner, "fetchTile").mockRejectedValue(error);
+    const cache = new CachingSource(inner, store, {
+      now: () => 60_000,
+      maxAgeMs: 1000,
+    });
+    return { cache, fetchTile };
+  }
 
-    vi.spyOn(inner, "fetchTile").mockRejectedValue(new Error("upstream down"));
+  it.each([
+    ["no network", new TypeError("Failed to fetch")],
+    ["a server error", new Error("HTTP 500")],
+    ["something that is no Error", "broken"],
+  ])("on %s", async (_label, error) => {
+    const { cache, fetchTile } = await oldTileAnd(error);
+    const served = await cache.fetchTile(TILE);
+    expect(fetchTile).toHaveBeenCalledTimes(1);
+    expect(served.fetchedAt).toBe(0);
+    expect(served.features).toHaveLength(1);
+    expect(served.timings?.servedBy).toBe("stale-on-error");
+    expect(cache.stats.staleOnError).toBe(1);
+    expect(cache.stats.staleOnRateLimit).toBe(0);
+  });
 
-    await expect(cache.ensureTile(TILE, { maxAgeMs: 1000 })).rejects.toThrow(
-      /upstream down/,
+  it("keeps the old tile in the store for the next visit", async () => {
+    const { cache } = await oldTileAnd(new TypeError("Failed to fetch"));
+    await cache.fetchTile(TILE);
+    await cache.writesSettled();
+    expect(await cache.listCachedTiles()).toEqual([TILE]);
+  });
+
+  it("still rejects when no tile is stored", async () => {
+    // "Not fetched" must stay different from "nothing is there".
+    const { cache } = await oldTileAnd(new Error("HTTP 500"));
+    await expect(cache.fetchTile(TILE_B)).rejects.toThrow("HTTP 500");
+  });
+
+  it("does not turn the caller's own abort into an answer", async () => {
+    const { cache, fetchTile } = await oldTileAnd(undefined);
+    fetchTile.mockImplementation(
+      (_tile: string, options?: FetchTileOptions) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("stopped", "AbortError"));
+          });
+        }),
     );
+    const caller = new AbortController();
+    const asked = cache.fetchTile(TILE, { signal: caller.signal });
+    await settle();
+    caller.abort();
+    await expect(asked).rejects.toThrow();
+    await settle();
+    expect(cache.stats.staleOnError).toBe(0);
+    // The refresh was called off, not tried: the next caller tries it.
+    fetchTile.mockRejectedValue(new Error("HTTP 500"));
+    await cache.fetchTile(TILE);
+    expect(fetchTile).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Why these tests matter: an app that sets one age for all its tiles must not
+// pay for it with a download per read. A tile host may answer with data that
+// is itself older than the limit (it refreshes a tile only after someone asked
+// for it), and a dead network fails every time.
+describe("one age limit for the whole source", () => {
+  const LIMIT = 1000;
+
+  it("refetches a stored tile older than the limit, not a younger one", async () => {
+    const store = new MemoryBlobStore();
+    const seed = new CachingSource(new CountingSource(0), store);
+    await seed.fetchTile(TILE);
+    await seed.writesSettled();
+
+    let now = LIMIT;
+    const inner = new CountingSource(LIMIT + 1);
+    const cache = new CachingSource(inner, store, {
+      now: () => now,
+      maxAgeMs: LIMIT,
+    });
+    await cache.fetchTile(TILE);
+    expect(inner.calls).toBe(0);
+    now = LIMIT + 1;
+    const fresh = await cache.fetchTile(TILE);
+    expect(inner.calls).toBe(1);
+    expect(fresh.fetchedAt).toBe(LIMIT + 1);
+  });
+
+  it("asks once, not at every read, when the answer is old data too", async () => {
+    let now = 60_000;
+    const inner = new CountingSource(0);
+    const cache = new CachingSource(inner, new MemoryBlobStore(), {
+      now: () => now,
+      maxAgeMs: LIMIT,
+    });
+    for (let i = 0; i < 5; i++) await cache.fetchTile(TILE);
+    expect(inner.calls).toBe(1);
+    now += REFRESH_RETRY_MS;
+    await cache.fetchTile(TILE);
+    expect(inner.calls).toBe(2);
+  });
+
+  it("asks once, not at every read, while the refresh fails", async () => {
+    const store = new MemoryBlobStore();
+    const seed = new CachingSource(new CountingSource(0), store);
+    await seed.fetchTile(TILE);
+    await seed.writesSettled();
+    let now = 60_000;
+    const inner = new CountingSource(0);
+    const fetchTile = vi
+      .spyOn(inner, "fetchTile")
+      .mockRejectedValue(new TypeError("Failed to fetch"));
+    const cache = new CachingSource(inner, store, {
+      now: () => now,
+      maxAgeMs: LIMIT,
+    });
+    for (let i = 0; i < 5; i++) await cache.fetchTile(TILE);
+    expect(fetchTile).toHaveBeenCalledTimes(1);
+    now += REFRESH_RETRY_MS;
+    await cache.fetchTile(TILE);
+    expect(fetchTile).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives way to the limit of a single call", async () => {
+    const inner = new CountingSource(0);
+    const cache = new CachingSource(inner, new MemoryBlobStore(), {
+      now: () => 60_000,
+      maxAgeMs: 10 ** 9,
+    });
+    await cache.ensureTile(TILE);
+    await cache.ensureTile(TILE, { maxAgeMs: LIMIT });
+    await cache.ensureTile(TILE, { maxAgeMs: LIMIT });
+    expect(inner.calls).toBe(3);
+  });
+});
+
+// Why these tests matter: the store also holds what other parts of the app
+// put there. What may be deleted is decided in `stored-cells.ts` and tested
+// there; here, that the source adds its own knowledge to it.
+describe("trimStoredCells", () => {
+  /** A memory store that also tells sizes: each entry `bytes` big. */
+  class SizedStore extends MemoryBlobStore {
+    listed = 0;
+    async listEntries(prefix: string) {
+      this.listed++;
+      const keys = await this.keys();
+      return keys
+        .filter((key) => key.startsWith(prefix))
+        .map((key, index) => ({ key, bytes: 10, modifiedAt: index }));
+    }
+  }
+  const keyOf = (tile: string) => `osm/v${OVERPASS_SCHEMA_VERSION}/${tile}`;
+
+  it("deletes the oldest cells above the limit", async () => {
+    const store = new SizedStore();
+    await store.put(keyOf(TILE), "oldest");
+    await store.put(keyOf(TILE_B), "newer");
+    const cache = new CachingSource(new CountingSource(), store, {
+      maxStoredBytes: 10,
+    });
+    expect(await cache.trimStoredCells()).toEqual({
+      removed: [keyOf(TILE)],
+      freedBytes: 10,
+    });
+    expect(await store.keys()).toEqual([keyOf(TILE_B)]);
+  });
+
+  it("spares every tile it was asked for: the app may show it", async () => {
+    // Served from the store, so nothing is written again: only the request
+    // itself tells that the tile is on screen.
+    const store = new SizedStore();
+    const seed = new CachingSource(new CountingSource(), store);
+    await seed.fetchTile(TILE);
+    await seed.fetchTile(TILE_B);
+    await seed.writesSettled();
+    const cache = new CachingSource(new CountingSource(), store, {
+      maxStoredBytes: 10,
+    });
+    await cache.fetchTile(TILE);
+    expect(cache.stats.hits).toBe(1);
+    expect((await cache.trimStoredCells()).removed).toEqual([keyOf(TILE_B)]);
+  });
+
+  it("does nothing without a limit", async () => {
+    const store = new SizedStore();
+    await store.put(keyOf(TILE), "x");
+    const cache = new CachingSource(new CountingSource(), store);
+    expect(await cache.trimStoredCells()).toEqual({
+      removed: [],
+      freedBytes: 0,
+    });
+    expect(store.listed).toBe(0);
+  });
+
+  it("runs once per source, so an app may ask after every build", async () => {
+    const store = new SizedStore();
+    const cache = new CachingSource(new CountingSource(), store, {
+      maxStoredBytes: 10,
+    });
+    await cache.trimStoredCells();
+    await cache.trimStoredCells();
+    expect(store.listed).toBe(1);
+  });
+
+  it("starts after the waiting writes and counts them", async () => {
+    // A trim before them would miss the very tiles this visit added.
+    const store = new SizedStore();
+    await store.put(keyOf(TILE), "oldest");
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const cache = new CachingSource(new CountingSource(), store, {
+      maxStoredBytes: 10,
+      writeTurn: writes.turn,
+    });
+    await cache.fetchTile(TILE_B);
+    const trimmed = cache.trimStoredCells();
+    await settle();
+    expect(store.listed).toBe(0);
+    release();
+    expect((await trimmed).removed).toEqual([keyOf(TILE)]);
+    expect(await store.keys()).toEqual([keyOf(TILE_B)]);
+  });
+
+  it("spares a tile that is being fetched", async () => {
+    const store = new SizedStore();
+    await store.put(keyOf(TILE), "corrupt, so it is fetched");
+    const inner = new CountingSource();
+    vi.spyOn(inner, "fetchTile").mockReturnValue(new Promise(() => undefined));
+    const cache = new CachingSource(inner, store, { maxStoredBytes: 0 });
+    void cache.fetchTile(TILE);
+    await settle();
+    expect((await cache.trimStoredCells()).removed).toEqual([]);
   });
 });
 

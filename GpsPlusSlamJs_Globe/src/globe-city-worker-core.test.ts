@@ -54,6 +54,8 @@ function fakes() {
   const plans: { target: unknown; heights: unknown }[] = [];
   const built: unknown[] = [];
   const sourceOptions: unknown[] = [];
+  /** For each clean-up of old stored cells: the loads holding writes then. */
+  const trims: number[] = [];
   /** How many loads keep the cache writes back right now. */
   let holds = 0;
   class WriteHold {
@@ -104,7 +106,12 @@ function fakes() {
       },
       createCityTileSource: (_store, options) => {
         sourceOptions.push(options);
-        return { source: true };
+        return {
+          trimStoredCells: () => {
+            trims.push(holds);
+            return Promise.resolve();
+          },
+        };
       },
       createCachingTileFetch: () => heightFetch,
       browserPngDecoder: () => ({ decode: true }),
@@ -145,6 +152,7 @@ function fakes() {
     plans,
     built,
     sourceOptions,
+    trims,
     store,
     asked,
     net,
@@ -535,6 +543,32 @@ describe("createCityWorkerCore", () => {
     expect(f.holds()).toBe(1);
     await settle();
     expect(f.holds()).toBe(0);
+  });
+
+  // Why: nothing else would ever delete an old map cell from the browser's
+  // store. The source keeps what it was asked for, and does it once, so the
+  // core only has to call it late enough: never before the first picture, and
+  // not for a load that brought none.
+  it("lets the source delete old stored cells once a city is built", async () => {
+    const f = fakes();
+    const core = createCityWorkerCore(f.deps);
+    f.store.resolve({});
+    core.handle({ kind: "load", id: 1, target: MUNICH, zoom: 12 });
+    await settle();
+    f.loads[0]?.finished.resolve({ outcome: "settled", missingTiles: [] });
+    await settle();
+    expect(f.trims).toEqual([]);
+    core.handle({ kind: "load", id: 2, target: MUNICH, zoom: 12 });
+    await settle();
+    expect(f.trims).toEqual([]);
+    (f.loads[1]?.options["onData"] as (d: unknown) => void)({
+      stage: "first",
+      features: [],
+      ground: {},
+      tiles: { loaded: 1, missing: [] },
+      groundM: 520,
+    });
+    expect(f.trims).toEqual([0]);
   });
 
   // Why: the source holds the tiles whose write has not ended. A new one per

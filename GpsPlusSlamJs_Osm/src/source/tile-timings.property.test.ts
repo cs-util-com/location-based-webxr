@@ -186,9 +186,13 @@ describe("the shape of a timings object is total", () => {
         const timings = (secondCall ? await cached.fetchTile(TILE) : first)
           .timings;
         expect(timings).toBeDefined();
-        expect(["network", "cache", "joined", "stale-on-rate-limit"]).toContain(
-          timings?.servedBy,
-        );
+        expect([
+          "network",
+          "cache",
+          "joined",
+          "stale-on-rate-limit",
+          "stale-on-error",
+        ]).toContain(timings?.servedBy);
         // A delivery that touched no network cannot have made attempts.
         // Expressed as an implication rather than an `if`, so the assertion is
         // unconditional and the linter's "no conditional expect" holds: a

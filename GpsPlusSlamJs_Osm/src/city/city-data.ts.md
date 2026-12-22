@@ -26,6 +26,11 @@ overpassTiles, heightUrls, window }`. Pure.
     with `staticTiles: { baseUrl }` the store wraps
     `StaticTileSource(baseUrl, fallback: the race)` instead (off by default;
     see [static-tile-source.ts.md](../source/static-tile-source.ts.md)).
+    A stored cell older than 30 days is fetched again, and
+    `trimStoredCells()` on the result, which an app calls after its first
+    picture, keeps all of them to 500 MB
+    (see [stored-cells.ts.md](../source/stored-cells.ts.md)): the same for
+    every app, so there is no option.
     `userAgent` is each app's own. `onCacheMiss` and `writeTurn` (when a
     fetched tile may be stored) are forwarded to the cache
     (see [caching-source.ts.md](../source/caching-source.ts.md)).

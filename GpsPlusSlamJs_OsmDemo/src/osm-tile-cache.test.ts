@@ -10,11 +10,14 @@
  * with the page is pure waste.
  */
 
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 import {
   MemoryBlobStore,
   OSM_TILES_BASE_URL,
   OVERPASS_SCHEMA_VERSION,
+  STORED_CELLS_MAX_BYTES,
   WriteHold,
 } from "osm-h3";
 import { OpfsOsmBlobStore } from "gps-plus-slam-app-framework/osm-bridge";
@@ -176,5 +179,128 @@ describe("createOsmTileSource reports a foreground download", () => {
     });
     await source.fetchTile(tile, { speculative: true });
     expect(onForegroundDownload).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A browser folder with files of a given size and age. A cell of hundreds of
+ * MB is only a number here, so nothing of that size is made.
+ */
+function folderOf(
+  files: Record<string, { size: number; lastModified: number; text?: string }>,
+  folders: readonly string[],
+) {
+  const names = new Map(Object.entries(files));
+  const handle = {
+    // The real handle's `keys()` is an async generator.
+    // eslint-disable-next-line @typescript-eslint/require-await -- see above
+    async *keys() {
+      yield* folders;
+      yield* names.keys();
+    },
+    getFileHandle(name: string) {
+      const file = names.get(name);
+      return file === undefined
+        ? Promise.reject(new Error("no such file"))
+        : Promise.resolve({
+            getFile: () =>
+              Promise.resolve({
+                ...file,
+                text: () => Promise.resolve(file.text ?? ""),
+              }),
+          });
+    },
+    removeEntry(name: string) {
+      names.delete(name);
+      return Promise.resolve();
+    },
+  };
+  return {
+    names: () => [...names.keys()].sort(),
+    directory: handle as unknown as FileSystemDirectoryHandle,
+  };
+}
+
+// Why this test matters: the browser's storage also holds what people made
+// (recordings, tours), and nobody can download that again. This runs the
+// clean-up as the worker does, through the real store on a folder full of
+// other things, and names every file that is left.
+describe("the clean-up of old map cells in the browser's store", () => {
+  const file = (key: string) => `${encodeURIComponent(key)}.blob`;
+  const cellFile = (cell: string) =>
+    file(`osm/v${OVERPASS_SCHEMA_VERSION}/${cell}`);
+  const SHOWN = "871fa199affffff";
+  const OLDEST = "871fa1998ffffff";
+  const OLD = "871fa199bffffff";
+  const NEW = "871fa1999ffffff";
+  const PART = STORED_CELLS_MAX_BYTES * 0.4;
+
+  it("deletes the oldest cells only, and no other file whatever its age", async () => {
+    const others = {
+      // Not this store's names at all.
+      "recording-2024.zip": { size: PART, lastModified: 1 },
+      "tour.json": { size: PART, lastModified: 1 },
+      // A cell somebody is writing right now.
+      [`${cellFile(OLD)}.crswap`]: { size: PART, lastModified: 1 },
+      // This store's names, but no map cell.
+      [file("rules/v1/table.csv")]: { size: PART, lastModified: 1 },
+      [file("https://tiles.example/13/1/2.webp")]: {
+        size: PART,
+        lastModified: 1,
+      },
+      [file("osm/v3/my-notes")]: { size: PART, lastModified: 1 },
+      [file(`tours/v3/${OLD}`)]: { size: PART, lastModified: 1 },
+      // The cell's key in a spelling this store never writes.
+      [`osm%2fv3%2f${OLD}.blob`]: { size: PART, lastModified: 1 },
+    };
+    const folder = folderOf(
+      {
+        ...others,
+        [cellFile(SHOWN)]: {
+          size: PART,
+          lastModified: 2,
+          text: JSON.stringify({
+            tile: SHOWN,
+            features: [],
+            fetchedAt: Date.now(),
+            sourceId: "test",
+            schemaVersion: OVERPASS_SCHEMA_VERSION,
+          }),
+        },
+        [cellFile(OLDEST)]: { size: PART, lastModified: 3 },
+        [cellFile(OLD)]: { size: PART, lastModified: 4 },
+        [cellFile(NEW)]: { size: PART, lastModified: 5 },
+      },
+      ["recordings"],
+    );
+    const fetchImpl = vi.fn(() => Promise.reject(new Error("no network")));
+    const source = createOsmTileSource(
+      new OpfsOsmBlobStore({ directory: folder.directory }),
+      { fetchImpl },
+    );
+    await source.fetchTile(SHOWN);
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    const report = await source.trimStoredCells();
+
+    // Four cells of 40 % each: two must go. The one on screen is the oldest
+    // of all and stays.
+    expect(report.freedBytes).toBe(2 * PART);
+    expect(folder.names()).toEqual(
+      [...Object.keys(others), cellFile(SHOWN), cellFile(NEW)].sort(),
+    );
+  });
+
+  // A source-text check: the worker's module cannot be loaded in a unit test.
+  it("is called by the worker, after an update was answered", () => {
+    const worker = readFileSync(
+      new URL("./worker/demo-worker.ts", import.meta.url),
+      "utf8",
+    );
+    const call = worker.indexOf(".source.trimStoredCells()");
+    expect(call).toBeGreaterThan(
+      worker.indexOf("postToMain({ id, ok: true, value }"),
+    );
+    expect(worker.lastIndexOf(".source.trimStoredCells()")).toBe(call);
   });
 });

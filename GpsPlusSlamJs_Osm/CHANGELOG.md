@@ -21,6 +21,14 @@
   is served from memory; `writesSettled()` waits for all of them. The time
   moved from `timings.storeMs` (removed) to `stats.storeMs`, beside
   `stats.stores`.
+- **A stored tile is fetched again after 30 days** (`city`, `source`):
+  `createCityTileSource` sets the limit (`STORED_CELL_MAX_AGE_MS`) through the
+  new `CachingSource` option `maxAgeMs`; without that option a tile still
+  never expires. A tile is asked for again at most once an hour.
+- **A refetch that fails for any reason serves the old tile** (`source`), not
+  only one that a rate limit refused. Such a delivery has the new `servedBy`
+  value `"stale-on-error"` and counts in `stats.staleOnError`. With nothing
+  stored the error is thrown as before.
 - **The far trees take an app's cloud shadows** (`three`): their material has
   `userData.cloudShadow`, as the AppFramework's `CloudShadow` asks. Nothing
   changes without one.
@@ -50,6 +58,13 @@
 
 ### Added
 
+- **Old map cells can be cleaned up** (`source`):
+  `CachingSource.trimStoredCells()` deletes the oldest stored cells above the
+  option `maxStoredBytes` (`createCityTileSource`: 500 MB,
+  `STORED_CELLS_MAX_BYTES`). It runs when the app calls it, once per source,
+  deletes only entries whose key is a map cell's, and never a cell the source
+  was asked for. It needs the new optional method
+  `OsmBlobStore.listEntries(prefix)`; a store without it is left alone.
 - **A coarse ring of heights around a height field** (`elevation`):
   `outerPoints(near, ring)` lists the points a ring needs and
   `withOuterHeights(near, ring, heights)` joins both into one grid with a

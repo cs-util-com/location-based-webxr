@@ -59,6 +59,11 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
     turning a cell of tens of MB into text and storing it. Until its write has
     ended the cell is served from memory. A tab closed before the write loses
     that one cache entry: the cell is downloaded again next time.
+  - **Old cells are deleted once per visit**, after the first answered `update`
+    and its cell writes: `trimStoredCells()` of the library's source keeps the
+    stored cells under 500 MB. It keeps every cell this visit asked for and
+    never touches the other two tenants. A cell older than 30 days is fetched
+    again, and served as it is when that fails.
   - **A foreground download is posted as it starts.** The source's
     `onForegroundDownload` posts the `WorkerNotice` `downloadStarted`
     (`protocol.ts.md`) whenever a fetch someone waits on goes past the cache.

@@ -42,11 +42,13 @@ export interface OsmTileTimings {
   /**
    * Which path produced this delivery.
    *
-   * Four values rather than the obvious two: a joiner and a stale-on-rate-limit
-   * answer are neither a network fetch nor a cache hit, and reporting either as
-   * one of those makes the breakdown lie about which stage owns the wait.
+   * More than the obvious two: a joiner, and an old tile served because its
+   * refetch was refused (`stale-on-rate-limit`) or failed (`stale-on-error`),
+   * are neither a network fetch nor a cache hit, and reporting one as either
+   * makes the breakdown lie about which stage owns the wait.
    */
-  readonly servedBy: "network" | "cache" | "joined" | "stale-on-rate-limit";
+  readonly servedBy:
+    "network" | "cache" | "joined" | "stale-on-rate-limit" | "stale-on-error";
   /**
    * Time queued behind `maxConcurrent` before any work began; 0 for a tile
    * from the static tile host.

@@ -57,14 +57,23 @@ const consoleWarn: OsmBlobStoreWarn = (message, details) => {
  * Declared structurally rather than imported, and that is not fastidiousness:
  * the framework is published to npm while `osm-h3` is not, so ANY
  * dependency on it — including a type-only import, which still lands in the
- * published type declarations — makes `pnpm install` 404 for every consumer.
- * The interface is four methods and stable.
+ * published type declarations, makes `pnpm install` 404 for every consumer.
+ * The interface is small and stable.
  */
 export interface OsmBlobStore {
   get(key: string): Promise<string | undefined>;
   put(key: string, value: string): Promise<void>;
   delete(key: string): Promise<void>;
   keys(): Promise<readonly string[]>;
+  listEntries?(prefix: string): Promise<readonly OsmBlobStoreEntry[]>;
+}
+
+/** One stored entry without its value (the library's `StoredEntry`). */
+export interface OsmBlobStoreEntry {
+  readonly key: string;
+  readonly bytes: number;
+  /** When it was last written, epoch ms. */
+  readonly modifiedAt: number;
 }
 
 /** The subdirectory of the app's OPFS root that OSM data lives in. */
@@ -156,15 +165,46 @@ export class OpfsOsmBlobStore implements OsmBlobStore {
   }
 
   async keys(): Promise<readonly string[]> {
-    const out: string[] = [];
+    return (await this.keyedNames()).map(({ key }) => key);
+  }
+
+  /**
+   * Size and age of the entries whose key starts with `prefix`. The library's
+   * clean-up of old map cells deletes from this list, so a file is on it only
+   * if this store writes that very name: `keyForFileName` alone would also
+   * read another spelling of a key, whose `delete` goes to a different file.
+   */
+  async listEntries(prefix: string): Promise<readonly OsmBlobStoreEntry[]> {
+    const own = (await this.keyedNames()).filter(
+      ({ key, name }) => key.startsWith(prefix) && fileNameFor(key) === name
+    );
+    const entries = await Promise.all(
+      own.map(async ({ key, name }) => {
+        try {
+          const handle = await this.directory.getFileHandle(name);
+          const { size, lastModified } = await handle.getFile();
+          return [{ key, bytes: size, modifiedAt: lastModified }];
+        } catch {
+          // A folder of that name, or a file that is gone or locked.
+          return [];
+        }
+      })
+    );
+    return entries.flat();
+  }
+
+  /** The files here whose name reads as a key; none when listing fails. */
+  private async keyedNames(): Promise<{ key: string; name: string }[]> {
+    const out: { key: string; name: string }[] = [];
     try {
       for await (const name of this.directory.keys()) {
         const key = keyForFileName(name);
-        if (key !== undefined) out.push(key);
+        if (key !== undefined) out.push({ key, name });
       }
     } catch (error) {
       this.stats.errors++;
       this.warn('Could not list OSM blobs', { error });
+      return [];
     }
     return out;
   }

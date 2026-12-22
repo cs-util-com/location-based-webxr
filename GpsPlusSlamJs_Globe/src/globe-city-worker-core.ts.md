@@ -62,6 +62,11 @@ filed follow-up.
 - A city never waits for its tiles to be stored: the tile source writes when
   the core's `WriteHold` lets it, and a load holds it until its first built
   city is posted, or until it ends, fails or is stopped without one.
+- Old map cells are deleted from the browser's store after a built city is
+  posted: the core calls the source's `trimStoredCells()`, which does it once,
+  after the writes, and keeps every cell it was asked for. How old a cell may
+  get and how much room all may take are the library's limits, so the shells
+  say nothing about them.
 - One tile source for the worker's life: it holds the tiles whose write has
   not ended, so the next load does not download them again, and what it has
   learned about the tile host (down, asked again after 10 minutes) stays.
@@ -102,7 +107,8 @@ self.onmessage = (event) => core.handle(event.data);
 
 - `globe-city-worker-core.test.ts` (recording fakes of the Osm library and
   the store): the cache writes held until the first city and let go when a load
-  ends, fails, is refused or is stopped; one tile source for all loads; a load on the relief's heights replying progress, city,
+  ends, fails, is refused or is stopped; the clean-up of old stored cells asked
+  for after a built city, not before and not without one; one tile source for all loads; a load on the relief's heights replying progress, city,
   settled and finished with each buffer transferred once; supersession and
   the dropped late replies; the store opened once; an abort of the named
   load only; a load superseded while the store opened; the deep zoom read

@@ -20,10 +20,10 @@ reversible, and the only interface everything downstream consumes.
     prefetch wiring sets it.
 - `OsmTileResult` — `{ tile, features, fetchedAt, sourceId, schemaVersion, skipped, osmBaseTimestamp?, timings? }`.
 - `OsmTileTimings` — what ONE DELIVERY of a tile cost.
-  - `servedBy` — `"network" | "cache" | "joined" | "stale-on-rate-limit"`. Four
-    values rather than two because a dedup joiner and a stale-on-rate-limit
-    answer are neither a fetch nor a hit, and filing them as one of those makes
-    a breakdown misattribute the wait.
+  - `servedBy`: `"network" | "cache" | "joined" | "stale-on-rate-limit" |
+"stale-on-error"`. A dedup joiner, and an old tile served because its
+    refetch was refused or failed, are neither a fetch nor a hit, and filing
+    them as one of those makes a breakdown misattribute the wait.
   - `slotWaitMs` — queued behind `maxConcurrent` before any work began. Its own
     field because folded into transport it reads as a slow server, and dropped
     it reads as time that never happened.

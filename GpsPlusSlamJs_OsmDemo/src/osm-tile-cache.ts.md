@@ -31,6 +31,9 @@
   - The cache key is the library's `osm/v{OVERPASS_SCHEMA_VERSION}/{tile}`
     and the directory is the framework's `OSM_STORE_DIR` (`osm`). Both are
     the libraries' own constants; this module only composes them.
+  - The age limit of a stored cell (30 days) and the room for all of them
+    (500 MB) are the library's, set by `createCityTileSource`: this module
+    adds nothing. The worker calls the source's `trimStoredCells()`.
   - The framework's `openPersistentOsmStore` answers `undefined` instead of falling back,
     because a prefetch must know when nothing it fetches would outlive the
     page; the worker's `openOsmStore` falls back to memory instead.
@@ -49,4 +52,6 @@
   to the framework's `open-osm-store.test.ts`), and the
   source writes the key OsmDemo reads while
   sending the demo's user agent; a foreground miss is reported, the cache hit
-  after it and a speculative fetch are not.
+  after it and a speculative fetch are not; the clean-up of old cells, through
+  the real store on a folder with other files in it, deletes the oldest cells
+  only, and the worker calls it after an answered `update`.
