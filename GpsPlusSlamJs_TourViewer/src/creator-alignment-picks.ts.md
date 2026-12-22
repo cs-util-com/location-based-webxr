@@ -21,6 +21,8 @@ code, this is where they will live.
     compared, so an unchanged store costs nothing). Called on every store
     change and before every noted moment.
   - `notePlaced(id)` - an object placed or moved now.
+  - `noteStation(stationId, itemId)` - a station anchored at the item just
+    placed: it settles at that moment, wherever the item goes later.
   - `setSighting(sighting)` - the visit's sighting of the code in hand
     changed: kept by `creator-codes.ts` and noted now.
   - `noteSighting(sighting)` - a stable sighting of a code NOT in hand

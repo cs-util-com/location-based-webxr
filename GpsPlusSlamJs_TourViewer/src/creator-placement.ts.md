@@ -60,6 +60,10 @@ troubleshooting recording's record of each placement. Split out of
   never placed, so the arm comes back as for any placement that did not
   happen - into the visit it was taken in only (`giveBackNewStationArm`),
   and the readout renders (`creator-setup.test.ts`, "'New station here'").
+- A pin's pick opens when the document takes it: at Save, or, for one that
+  waited for the draft question, when it lands in the visit it was placed
+  in. A station the item started takes the item's moment as its own
+  (`noteStation`), so moving the item later leaves the station's anchor.
 - A new pin's text is taken in NFC (`inputText`) before it is trimmed
   and counted (B2a review 6).
 - **The gate:** allowed only with a tour open on the page

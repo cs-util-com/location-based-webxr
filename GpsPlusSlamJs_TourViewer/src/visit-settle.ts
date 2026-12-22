@@ -70,6 +70,7 @@ import { visitHeadingSigmaDeg } from "./code-visit-combine.js";
 import { objectPoseNue } from "./content-placement.js";
 import { carryCodeSpots } from "./level-spots.js";
 import { blockPlacement } from "./placement/placement-rows.js";
+import { stationKey } from "./station-key.js";
 import {
   carryPrintedText,
   readPrintedText,
@@ -157,7 +158,9 @@ interface TimedSighting extends TimedAlignment {
 
 /** Everything the running visit's picks hold (D33). */
 export interface VisitAlignmentPicks {
-  /** By object id: when it was placed (or last moved). */
+  /** By object id: when it was placed (or last moved). A station the visit
+   *  started has its own entry under its key (`stationKey`): when its
+   *  anchor was placed, whatever its first item did since. */
   readonly objects: ReadonlyMap<string, TimedAlignment>;
   /** The code measured in this visit. */
   readonly measurement: TimedAlignment | null;
@@ -909,7 +912,8 @@ export interface VisitSettle {
    *  choice (D33). */
   readonly objects: ({ index: number; object: TourObject } & SettleChoice)[];
   /** The visit's stations (`input.stations` of this visit), each anchor
-   *  settled through the choice its first item gets, in input order. */
+   *  settled through the choice of the moment it was placed, in input
+   *  order. */
   readonly stations: SettledStation[];
   /** The code re-minted from this visit's measurement, when this visit
    *  measured it; null otherwise (or when the re-mint was refused). */
@@ -1056,11 +1060,15 @@ export function planVisitSettle(input: VisitSettleInput): VisitSettle | null {
     const settled = settledObject(object, placement, mine.alignment, zero);
     return settled === null ? [] : [{ index, object: settled, ...mine }];
   });
-  // A station through its first item's choice: the item and its anchor
-  // share one odometry pose and one alignment, so the anchor lands exactly
-  // where the item does (a later item of the station keeps its own).
+  // A station through its own moment's choice, which is its first item's at
+  // the placement: the two share one odometry pose and one alignment, so
+  // the anchor lands exactly where the item does (a later item of the
+  // station keeps its own). An item moved since has another moment, and the
+  // anchor stays. Without an entry of its own: the item's.
   const settledStations = stations.flatMap(({ id, placement, item }) => {
-    const at = settledPoint(placement.local, choiceOf(item).alignment, zero);
+    const key = stationKey(id);
+    const own = input.picks?.objects.has(key) === true ? key : item;
+    const at = settledPoint(placement.local, choiceOf(own).alignment, zero);
     return at === null ? [] : [{ id, at }];
   });
   const levels = codes.flatMap((c) =>

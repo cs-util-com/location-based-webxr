@@ -56,6 +56,10 @@ lives here.
     with it.
   - `notePlacement(id, atMs)` - an object placed or MOVED (re-opens it at the
     alignment last noted).
+  - `noteStation(stationId, itemId)` - a station anchored at an item just
+    placed: a copy of the item's entry under `stationKey(stationId)`
+    (`station-key.ts`), which the item's later moves leave alone. Nothing
+    for an item without an entry.
   - `noteMeasurement(atMs, levelId?)` - a code measured in this visit;
     with `levelId` it is also kept per code (`picks().measurements`, code
     book plan M4c-2), and `measurement` stays the latest one.

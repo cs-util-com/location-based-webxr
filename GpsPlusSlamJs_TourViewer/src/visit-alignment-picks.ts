@@ -31,6 +31,7 @@ import {
   type MatureAlignmentPick,
 } from "gps-plus-slam-app-framework/state/alignment-maturity";
 
+import { stationKey } from "./station-key.js";
 import type {
   CodeSighting,
   TimedAlignment,
@@ -68,6 +69,10 @@ export interface VisitAlignmentTracker {
   noteAlignment(now: PickedAlignmentMoment): void;
   /** An object was placed, or moved, at `atMs` (re-opens it). */
   notePlacement(id: string, atMs: number): void;
+  /** Station `stationId` was anchored at item `itemId`, just placed: its
+   *  own entry (`stationKey`), the item's as it stands now. An item without
+   *  an entry gives none. */
+  noteStation(stationId: string, itemId: string): void;
   /** A code was measured in this visit at `atMs` (re-opens its pick);
    *  `levelId` keys it per code (M4c-2), absent for a caller that knows
    *  only one code. */
@@ -154,6 +159,10 @@ export function createVisitAlignmentTracker(): VisitAlignmentTracker {
     },
     notePlacement(id, atMs) {
       objects.set(id, open(atMs));
+    },
+    noteStation(stationId, itemId) {
+      const item = objects.get(itemId);
+      if (item !== undefined) objects.set(stationKey(stationId), { ...item });
     },
     noteMeasurement(atMs, levelId) {
       measurement = open(atMs);

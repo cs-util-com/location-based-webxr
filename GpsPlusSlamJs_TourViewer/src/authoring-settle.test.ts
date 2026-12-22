@@ -1480,6 +1480,25 @@ async function finished(
   }
 }
 
+/** A walk of `metres` north from the zero, a fix a metre, the device moving
+ *  with it: the extent and the walked distance the visit's picks read. */
+function walked(metres: number) {
+  const fixes: unknown[] = [];
+  const odometry: number[][] = [];
+  for (let i = 0; i <= metres; i += 1) {
+    fixes.push({
+      id: `fix-${String(i)}`,
+      timestamp: 1_000 + i * 1000,
+      coordinates: [i, 0, 0],
+      latitude: ZERO.lat + (i / 6_371_000) * (180 / Math.PI),
+      longitude: ZERO.lon,
+      latLongAccuracy: 6,
+    });
+    odometry.push([i, 0, 0]);
+  }
+  return { fixes, odometry };
+}
+
 describe(
   "a station started in a visit settles with it",
   { timeout: SLOW_MS },
@@ -1550,6 +1569,69 @@ describe(
         expect(a.ctx.tourDocument.state().stations).toHaveLength(1);
       });
     }
+
+    // Why: an item moved to the ring takes a new moment and so another
+    // alignment at the settle. The station it started did not move: a
+    // visitor finds it, and every other item of it, by its anchor. So the
+    // anchor lands on the same numbers whether or not its first item was
+    // moved, for an item placed by the ring and for a photo.
+    describe("whatever its first item does later in the visit", () => {
+      /** The settled anchor of the station the first item started, after
+       *  alignments that differ at the placement, at the move and at the
+       *  end. */
+      async function anchorAfter(
+        placed: "pin" | "photo" | "held pin",
+        moved: boolean,
+      ) {
+        const a = authoring();
+        await openFinishableTour(a);
+        a.ctx.tourDocument.open(tourOf([]));
+        a.setWalk(walked(5));
+        a.setAlignment(yawAlignment(0, [0, 400, 0]));
+        if (placed === "photo") {
+          a.tapPhoto({ position: [1, 1.5, -2], rotation: yawQ(25) });
+          await flush();
+        } else if (placed === "held pin") {
+          a.ctx.store.draftGate.hold(() => undefined);
+          await a.placePin("first", [12, 0, -5]);
+          a.ctx.store.draftGate.release();
+          await flush();
+        } else {
+          await a.placePin("first", [12, 0, -5]);
+        }
+        const { object } = a.ctx.tourDocument.entries()[0]!;
+        a.setWalk(walked(60));
+        a.setAlignment(yawAlignment(6, [4, 400, -3]));
+        a.setZero(ZERO);
+        a.setWalk(walked(90));
+        a.setAlignment(yawAlignment(-9, [-6, 400, 7]));
+        a.setZero(ZERO);
+        if (moved) {
+          a.setReticle([15, 0, -2]);
+          a.dom.objectList.listHandlers!.move(object.id);
+          await flush();
+          expect(
+            a.dispatched.filter((x) => x.type === "tourAuthoring/objectMoved"),
+          ).toHaveLength(1);
+        }
+        a.setWalk(walked(120));
+        a.setAlignment(yawAlignment(3, [1, 401, 2]));
+        a.setZero(ZERO);
+        a.endVisit();
+        await flush();
+        const { stations } = a.ctx.tourDocument.state();
+        expect(stations).toHaveLength(1);
+        return stations[0]!.geo;
+      }
+
+      for (const placed of ["pin", "photo", "held pin"] as const) {
+        it(`its anchor settles on the same spot (${placed})`, async () => {
+          expect(await anchorAfter(placed, true)).toEqual(
+            await anchorAfter(placed, false),
+          );
+        });
+      }
+    });
 
     it("leaves a station an earlier visit started where that visit settled it", async () => {
       const a = authoring();

@@ -44,6 +44,7 @@ import {
   type CodeSighting,
   type VisitAlignmentPicks,
 } from "./visit-settle.js";
+import { stationKey } from "./station-key.js";
 
 // The geodesy is licence-gated; building a store activates it, as the
 // page does at boot.
@@ -489,6 +490,29 @@ describe("a station started in the visit settles with it", () => {
       )!.position,
     );
     expect(worldOf(first).distanceTo(throughEnd)).toBeGreaterThan(1);
+  });
+
+  // Why: the item may be moved later in the visit, which gives it a new
+  // moment and so another alignment. The station did not move with it, so
+  // its anchor must settle at the moment it was placed, or the station
+  // shifts by the difference between the two alignments.
+  it("settles the anchor at its own moment once its first item moved on", () => {
+    const own = yawAlignment(6, [4, 400, -3]);
+    const later = yawAlignment(-9, [-6, 400, 7]);
+    const anchorAlone = settle(later, {
+      objects: new Map([["first", { atMs: 1_000, alignment: own }]]),
+      measurement: null,
+      sightings: [],
+    }).plan.stations;
+    const { plan } = settle(later, {
+      objects: new Map([
+        ["first", { atMs: 9_000, alignment: later }],
+        [stationKey("started"), { atMs: 1_000, alignment: own }],
+      ]),
+      measurement: null,
+      sightings: [],
+    });
+    expect(plan.stations).toEqual(anchorAlone);
   });
 
   it("settles a visit's station though the visit placed nothing else", () => {

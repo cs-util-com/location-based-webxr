@@ -18,6 +18,7 @@ import {
   SIGHTING_SPACING_MS,
   createVisitAlignmentTracker,
 } from "./visit-alignment-picks.js";
+import { stationKey } from "./station-key.js";
 import type { CodeSighting } from "./visit-settle.js";
 
 const ZERO = { lat: 47.5, lon: 8.7 };
@@ -84,6 +85,29 @@ describe("createVisitAlignmentTracker (D33)", () => {
     t.noteAlignment(moment(3, 300));
     expect(tagOf(t.picks().objects.get("pin")?.alignment)).toBe(2);
     expect(t.picks().objects.get("pin")?.atMs).toBe(5_000);
+  });
+
+  // Why: a station is anchored where its first item was placed. When the
+  // item is moved its own entry opens again, and the station's must not.
+  it("gives a station its first item's moment, which the item's move leaves alone", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment({ ...moment(1, 5), walkedM: 3 });
+    t.notePlacement("pin", 0);
+    t.noteStation("st", "pin");
+    t.noteAlignment(moment(2, 20));
+    expect(t.picks().objects.get(stationKey("st"))).toEqual(
+      t.picks().objects.get("pin"),
+    );
+    t.noteAlignment(moment(3, 60));
+    t.notePlacement("pin", 5_000);
+    t.noteAlignment(moment(4, 300));
+    const station = t.picks().objects.get(stationKey("st"));
+    expect(tagOf(station?.alignment)).toBe(3);
+    expect(station?.atMs).toBe(0);
+    expect(station?.walkedM).toBe(3);
+    // An item without an entry gives none: the settle then reads the item.
+    t.noteStation("other", "nobody");
+    expect(t.picks().objects.has(stationKey("other"))).toBe(false);
   });
 
   it("keeps no alignment for a placement before any usable one, until one comes", () => {

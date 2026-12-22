@@ -30,6 +30,9 @@ export interface CreatorAlignmentPicks {
   sync(): void;
   /** An object placed or moved in the running visit, now. */
   notePlaced(id: string): void;
+  /** Station `stationId` was anchored at item `itemId`, just placed: it
+   *  settles at the item's moment, wherever the item goes later. */
+  noteStation(stationId: string, itemId: string): void;
   /** The visit's sighting of the code in hand changed (also kept by
    *  `creator-codes.ts`). */
   setSighting(sighting: CodeSighting): void;
@@ -126,6 +129,9 @@ export function wireCreatorAlignmentPicks(deps: {
   return {
     sync: syncAlignmentPicks,
     notePlaced,
+    noteStation: (stationId, itemId) => {
+      alignmentPicks.noteStation(stationId, itemId);
+    },
     setSighting: setVisitSighting,
     noteMeasurement: (atMs, levelId) => {
       alignmentPicks.noteMeasurement(atMs, levelId);

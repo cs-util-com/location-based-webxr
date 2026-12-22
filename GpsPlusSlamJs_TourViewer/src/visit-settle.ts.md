@@ -156,12 +156,13 @@ draft and logs `tourAuthoring/settled`.
   placed, started and measured nothing, or when `settleAlignment` is null.
 - **Stations a visit started: `input.stations` and `stations`.** Each
   `VisitStation` (`id`, `placement` - the odometry pose of the item it
-  was started for - and that `item`'s id) of THIS visit is settled through
-  the choice its item gets (its pick, its nearest code), as a point
-  (`SettledStation`: lat, lon, alt; the station's orientation is its own):
-  the anchor and its first item share one odometry pose and one
-  alignment, so the anchor lands exactly where that item does, at any
-  correction. Both shapes are module-private (`VisitSettleInput` and
+  was started for - and that `item`'s id) of THIS visit is settled as a
+  point (`SettledStation`: lat, lon, alt; the station's orientation is its
+  own) through the choice of the moment it was placed (its pick, the code
+  nearest it): its own entry of `picks.objects` under `stationKey(id)`,
+  else its item's. The two entries are the same until the item is moved,
+  so the anchor lands exactly where its unmoved item does, at any
+  correction, and a moved item leaves it where it was. Both shapes are module-private (`VisitSettleInput` and
   `VisitSettle` carry them). Another visit's stations are left out (that visit's settle
   placed them).
 - **Several codes (code book refactor plan M4b): `codes` and `levels`.**

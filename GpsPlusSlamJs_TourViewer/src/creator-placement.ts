@@ -105,7 +105,7 @@ export function wireCreatorPlacement(deps: {
   arController: Pick<ArController, "getState">;
   seams: Pick<TourViewerSeams, "getArWorldGroup" | "encodeFrameJpeg">;
   dom: CreatorPlacementDom;
-  alignmentPicks: Pick<CreatorAlignmentPicks, "notePlaced">;
+  alignmentPicks: Pick<CreatorAlignmentPicks, "notePlaced" | "noteStation">;
   draft: Pick<CreatorDraft, "warnNoBackup">;
   previews: Pick<CreatorPreviews, "sync">;
   alignmentInfo: () => MintAlignmentInfo;
@@ -253,12 +253,15 @@ export function wireCreatorPlacement(deps: {
    *  else the object as the document took it and whether it started its
    *  own station ("New station here" was armed, D8: the document consumes
    *  the arm only when it takes the object, and the object then names
-   *  that station - what the recording logs). Its draft write is the document's listener's; one that does
+   *  that station - what the recording logs). `noteMoment` opens its pick
+   *  when it lands (a pin's; a photo's opened at the shutter tap); the
+   *  station it started takes the same moment. Its draft write is the document's listener's; one that does
    *  not land is said once (`warnNoBackup`), as a placement's always was. */
   function placeInTour(
     object: TourObject,
     extras: Parameters<TourViewerSession["tourDocument"]["place"]>[1],
     visit: number,
+    noteMoment: boolean,
   ): { object: TourObject; ownStation: boolean } | "held" | null {
     const what =
       object.kind === "shortText"
@@ -278,13 +281,34 @@ export function wireCreatorPlacement(deps: {
     // yet, and the question on screen says why - no refusal note.
     if (change.held === true) {
       void change.landed?.then((landed) => {
-        if (landed) return;
+        if (landed) {
+          notePicks(object.id, visit, noteMoment);
+          return;
+        }
         giveBackNewStationArm(extras.ownStation === true, visit);
         deps.render();
       });
       return "held";
     }
+    notePicks(object.id, visit, noteMoment);
     return { object: change.object, ownStation: change.ownStation };
+  }
+
+  /** The moments the settle reads for `id`, placed in AR in `visit`: its
+   *  own, now (with `own`), and that of the station it started, if any.
+   *  Nothing once the visit ended: its picks are gone. */
+  function notePicks(id: string, visit: number, own: boolean): void {
+    if (visit !== ctx.arSessionGeneration) return;
+    const entry = ctx.tourDocument.entries().find((e) => e.object.id === id);
+    if (entry?.placement === undefined) return;
+    if (own) deps.alignmentPicks.notePlaced(id);
+    const { station } = entry.object;
+    if (
+      station !== undefined &&
+      ctx.tourDocument.stationPlacements().get(station)?.item === id
+    ) {
+      deps.alignmentPicks.noteStation(station, id);
+    }
   }
 
   /** Take "New station here" for the item being committed now (D8): the
@@ -490,6 +514,7 @@ export function wireCreatorPlacement(deps: {
         ...(placement === null ? {} : { placement }),
       },
       visit,
+      true,
     );
     if (placedPin === "held") {
       deps.render();
@@ -500,7 +525,6 @@ export function wireCreatorPlacement(deps: {
       deps.render();
       return;
     }
-    if (placement !== null) deps.alignmentPicks.notePlaced(pin.id);
     logPlacement(placedPin.object, { reticleWorld: position });
     clearLabelInput();
     hideLabelInput();
@@ -593,6 +617,7 @@ export function wireCreatorPlacement(deps: {
             ownStation,
           },
           visit,
+          false,
         );
         if (placedPhoto === "held") {
           deps.render();

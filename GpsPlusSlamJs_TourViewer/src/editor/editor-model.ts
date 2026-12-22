@@ -19,6 +19,7 @@ import { tourStationChildIds } from "gps-plus-slam-app-framework/ar/tour-story";
 import { KIND_EDIT } from "../kinds/edit-kinds.js";
 import { horizontalM } from "../move-with-code.js";
 import { codeDistanceLine, objectTitle } from "../object-describe.js";
+import { STATION_PREFIX } from "../station-key.js";
 import { stationTitle } from "../station-run.js";
 import {
   buildSummaryModel,
@@ -62,9 +63,9 @@ export interface EditorModel {
   readonly fitPoints: readonly MapPoint[];
 }
 
-/** A station's id in the editor: stations and objects have separate id
- *  spaces in the manifest. */
-export const STATION_PREFIX = "station:";
+// A station's id in the editor: stations and objects have separate id
+// spaces in the manifest.
+export { STATION_PREFIX };
 
 /** A story's id in the selection: a story has no place of its own in the
  *  page's object lists, so it is told from a block by this. */
