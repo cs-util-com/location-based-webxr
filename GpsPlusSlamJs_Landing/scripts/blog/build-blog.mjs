@@ -45,7 +45,12 @@ import { fileURLToPath } from "node:url";
 import { buildCatalog, buildSitemap } from "./catalog.mjs";
 import { bundlePageScript, loadDesignedPages } from "./designed-page.mjs";
 import { parsePost } from "./post-meta.mjs";
-import { renderDesignedContent, renderIndex, renderPost } from "./render.mjs";
+import {
+  externalImages,
+  renderDesignedContent,
+  renderIndex,
+  renderPost,
+} from "./render.mjs";
 import { resolveWikiDir } from "./wiki-source.mjs";
 
 /** @typedef {import('./post-meta.mjs').Post} Post */
@@ -85,7 +90,10 @@ function isWikiMetaPage(fileName) {
  *
  * @param {Post} post
  * @param {DesignedPage | undefined} page
- * @param {{ postDir: string, origin: string, warn: (line: string) => void }} options
+ * @param {object} options
+ * @param {string} options.postDir
+ * @param {string} options.origin
+ * @param {(line: string) => void} options.warn
  */
 async function writePost(post, page, { postDir, origin, warn }) {
   mkdirSync(postDir, { recursive: true });
@@ -103,7 +111,17 @@ async function writePost(post, page, { postDir, origin, warn }) {
         `the wiki text (required: ${page.requires.join(", ")}), so the post ` +
         `is published WITHOUT its designed page`,
     );
-  } else if (page && content !== null) {
+  } else if (page?.designed && content !== null) {
+    for (const url of externalImages(
+      post.body,
+      `${origin}/blog/${post.slug}/`,
+    )) {
+      warn(
+        `post ${JSON.stringify(post.slug)}: THE PAGE BLOCKS the image ` +
+          `${JSON.stringify(url)}: a post with its own page shows images of ` +
+          `this site only`,
+      );
+    }
     const assetsDir = join(page.dir, "assets");
     if (existsSync(assetsDir)) {
       cpSync(assetsDir, join(postDir, "assets"), { recursive: true });

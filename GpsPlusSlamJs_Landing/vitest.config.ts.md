@@ -8,8 +8,8 @@
   Vitest tries to collect them. Scoping `include` to these folders keeps the two
   runners separated: unit logic via Vitest (`pnpm run test:unit`),
   browser smoke via Playwright (`pnpm run test:e2e`).
-- **Invariants:** all unit tests live next to the code they cover; tests run in the default node environment — modules that touch
-  browser APIs take them as injected seams instead of globals (see
+- **Invariants:** all unit tests live next to the code they cover; tests run in
+  the default node environment: modules that touch browser APIs take them as injected seams instead of globals (see
   `src/theme.ts`, `src/scene/scene-controller.ts`).
 - **Setup:** `setupFiles` lists the workspace's shared fast-check time
   limit (`../scripts/test-timing/fast-check-time-limit.mjs`, see its

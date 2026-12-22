@@ -44,7 +44,8 @@ dist-site/blog/
   changes this, and a draft's page folder ships no file either.
 - **A mistake in the wiki never fails the build; one in a page folder does.** A
   post whose required figure has no marker in the text is published in the
-  plain layout with its card, and a `WARNING` names it.
+  plain layout with its card, and a `WARNING` names it. An image from another
+  site gets one too, since the policy of a designed page blocks it.
 - A page folder without a published post is logged as unused.
 - **Non-post wiki pages are excluded by name, not left to the draft gate.**
   `Home.md` and anything starting with `_` (`_Sidebar`, `_Footer`, `_Header`)

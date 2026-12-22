@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { renderDesignedContent, renderPost } from "./render.mjs";
+import {
+  externalImages,
+  renderDesignedContent,
+  renderPost,
+} from "./render.mjs";
 
 // Why these tests matter: this is the one place where trusted HTML from the
 // repository meets text that anyone may be able to edit in the wiki. They are
@@ -117,30 +121,63 @@ describe("the wiki text around the figures", () => {
     expect(html).toContain("Part");
   });
 
-  it("cannot use a slot of the page template", () => {
+  it("cannot use a slot of the page template, nor leave its place in it", () => {
+    const hostile = (name) => `{{content}}"><i id='${name}'>&`;
+    const escaped = (name) =>
+      `{{content}}&quot;&gt;&lt;i id=&#39;${name}&#39;&gt;&amp;`;
     const html = renderPost(
       {
         slug: "a-post",
-        title: '{{content}}"><b>',
+        title: hostile("title"),
         status: "published",
-        date: "2026-08-20",
-        description: "d",
-        tags: [],
+        date: hostile("date"),
+        description: hostile("description"),
+        tags: [hostile("tag"), "b"],
         body: "",
       },
       {
         origin: "https://gps.csutil.com",
         design: {
           content: "<p>{{title}}</p>",
-          template: '<h1 title="{{title}}"></h1>{{content}}',
+          template: "[{{title}}|{{description}}|{{date}}|{{tags}}|{{content}}]",
           style: "add",
         },
       },
     );
 
-    expect(html).toContain(
-      '<h1 title="{{content}}&quot;&gt;&lt;b&gt;"></h1><p>{{title}}</p>',
-    );
+    const slots = ["title", "description", "date", "tag"].map(escaped);
+    expect(html).toContain(`[${slots.join("|")} · b|<p>{{title}}</p>]`);
+  });
+});
+
+describe("externalImages", () => {
+  // The policy of a designed page blocks these without a word on the page.
+  const PAGE = "https://gps.csutil.com/blog/a-post/";
+
+  it.each([
+    ["another site", "https://img.example/a.png"],
+    ["another site without a scheme", "//img.example/a.png"],
+    ["another site behind a backslash", "/\\\\img.example/a.png"],
+    ["this site without TLS", "http://gps.csutil.com/a.png"],
+    ["an address no browser can read", "https://[/a.png"],
+  ])("finds an image from %s", (_what, url) => {
+    expect(externalImages(`Text.\n\n- a ![x](${url})`, PAGE)).toHaveLength(1);
+  });
+
+  it("finds an image given by reference", () => {
+    expect(
+      externalImages("![x][ref]\n\n[ref]: https://img.example/a.png", PAGE),
+    ).toEqual(["https://img.example/a.png"]);
+  });
+
+  it.each([
+    ["an image of this site", "![x](/a.png) ![x](./assets/a.png)"],
+    ["its full address", "![x](https://gps.csutil.com/a.png)"],
+    ["a link", "[x](https://img.example/a.png)"],
+    ["code", "`![x](https://img.example/a.png)`"],
+    ["an address that is dropped anyway", "![x](javascript:a())"],
+  ])("leaves out %s", (_what, body) => {
+    expect(externalImages(body, PAGE)).toEqual([]);
   });
 });
 
@@ -206,7 +243,24 @@ describe("the style of a designed page", () => {
       page("add"),
     )?.[1];
 
-    expect(policy).toMatch(/^default-src 'self';/);
-    expect(policy).not.toMatch(/https?:|\*|script-src|unsafe-eval/);
+    const directives = Object.fromEntries(
+      policy.split("; ").map((directive) => {
+        const [name, ...sources] = directive.split(" ");
+        return [name, sources.join(" ")];
+      }),
+    );
+    // Exact: one source less breaks pages, one more breaks the promise. Without
+    // a `script-src`, scripts fall under `default-src`: no inline ones, no eval.
+    expect(directives).toEqual({
+      "default-src": "'self'",
+      "style-src": "'self' 'unsafe-inline'",
+      "img-src": "'self' data: blob:",
+      "media-src": "'self' data: blob:",
+      "font-src": "'self' data:",
+      "connect-src": "'self' data: blob:",
+      "worker-src": "'self' blob:",
+      "object-src": "'none'",
+      "base-uri": "'none'",
+    });
   });
 });

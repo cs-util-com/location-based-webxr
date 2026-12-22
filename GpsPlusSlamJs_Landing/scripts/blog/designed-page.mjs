@@ -25,6 +25,8 @@ import { join } from "node:path";
  *   or takes its place
  * @property {boolean} hasScript there is a `main.ts`
  * @property {{ alt?: string } | undefined} card there is an `og-card.png`
+ * @property {boolean} designed the folder changes the page itself; false when
+ *   it only holds a card, whose post keeps the plain layout
  */
 
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -74,12 +76,27 @@ function readFigures(dir) {
  * @returns {{ style: 'add' | 'replace', requires: string[], cardAlt?: string }}
  */
 function readOptions(dir, figures) {
+  const file = join(dir, "page.json");
+  /** @type {unknown} */
+  let options;
+  try {
+    options = JSON.parse(readOptional(dir, "page.json") ?? "{}");
+  } catch (error) {
+    throw new Error(`blog-pages: ${file} is not valid JSON`, { cause: error });
+  }
+  if (
+    typeof options !== "object" ||
+    options === null ||
+    Array.isArray(options)
+  ) {
+    throw new Error(`blog-pages: ${file} must hold an object: { ... }`);
+  }
   const {
     style = "add",
     requires = [],
     cardAlt,
     ...unknown
-  } = JSON.parse(readOptional(dir, "page.json") ?? "{}");
+  } = /** @type {Record<string, any>} */ (options);
   const problems = Object.keys(unknown).map((key) => `unknown key "${key}"`);
   if (style !== "add" && style !== "replace") {
     problems.push('"style" must be "add" or "replace"');
@@ -95,9 +112,7 @@ function readOptions(dir, figures) {
     problems.push('"cardAlt" must be a text');
   }
   if (problems.length > 0) {
-    throw new Error(
-      `blog-pages: ${join(dir, "page.json")}: ${problems.join("; ")}`,
-    );
+    throw new Error(`blog-pages: ${file}: ${problems.join("; ")}`);
   }
   return { style, requires, cardAlt };
 }
@@ -115,7 +130,8 @@ function readTemplate(dir) {
   const unknown = slots.filter((slot) => !SLOTS.includes(slot));
   if (unknown.length > 0) {
     throw new Error(
-      `blog-pages: ${join(dir, "page.html")}: unknown slot ${unknown.join(", ")}`,
+      `blog-pages: ${join(dir, "page.html")}: unknown slot ` +
+        unknown.join(", "),
     );
   }
   if (slots.filter((slot) => slot === "content").length !== 1) {
@@ -150,6 +166,50 @@ function hasCard(dir) {
 }
 
 /**
+ * @param {string} path a file name or a reference to one
+ * @returns {string} the same text for both, whichever of them is URL-encoded
+ */
+const urlPath = (path) => new URL(`./${path}`, "https://x/").pathname;
+
+/**
+ * Fail on a reference to `assets/...` without that file. Compared as text and
+ * not on disk: a disk that ignores case would accept a name that the site's
+ * host does not find.
+ *
+ * @param {string} dir
+ * @param {string} slug
+ * @param {Record<string, string | undefined>} texts by file name
+ * @returns {boolean} whether the folder has assets
+ */
+function checkAssets(dir, slug, texts) {
+  const assetsDir = join(dir, "assets");
+  const assets = existsSync(assetsDir)
+    ? readdirSync(assetsDir, { recursive: true, encoding: "utf8" }).map(
+        (name) => urlPath(name.replaceAll("\\", "/")),
+      )
+    : [];
+  const reference = new RegExp(
+    `(?<![\\w./-])(?:\\./|/blog/${slug}/)?assets/([^"'()<>,?#]+)`,
+    "g",
+  );
+  for (const [name, text = ""] of Object.entries(texts)) {
+    for (const [whole, path = ""] of text.matchAll(reference)) {
+      // Up to a quote the name may hold spaces; in a `srcset` one ends it.
+      const names = [path, path.split(/\s/)[0] ?? ""].map((candidate) =>
+        urlPath(candidate).replace(/\/$/, ""),
+      );
+      if (!names.some((candidate) => assets.includes(candidate))) {
+        throw new Error(
+          `blog-pages: ${join(dir, name)} refers to ${whole.trim()}, which ` +
+            `is not in ${assetsDir} (upper and lower case count)`,
+        );
+      }
+    }
+  }
+  return assets.length > 0;
+}
+
+/**
  * Read every page folder.
  *
  * @param {string | undefined} pagesDir `blog-pages/`; a missing folder means
@@ -180,16 +240,31 @@ export function loadDesignedPages(pagesDir) {
         `blog-pages: ${dir} replaces the shared style but has no style.css`,
       );
     }
+    const template = readTemplate(dir);
+    const hasScript = existsSync(join(dir, "main.ts"));
+    const hasAssets = checkAssets(dir, slug, {
+      "page.html": template,
+      "style.css": css,
+      ...Object.fromEntries(
+        [...figures].map(([name, html]) => [`figures/${name}.html`, html]),
+      ),
+    });
     pages.set(slug, {
       slug,
       dir,
       figures,
       requires,
-      template: readTemplate(dir),
+      template,
       css,
       style,
-      hasScript: existsSync(join(dir, "main.ts")),
+      hasScript,
       card: hasCard(dir) ? { alt: cardAlt } : undefined,
+      designed:
+        figures.size > 0 ||
+        template !== undefined ||
+        css !== undefined ||
+        hasScript ||
+        hasAssets,
     });
   }
   return pages;
@@ -200,11 +275,14 @@ export function loadDesignedPages(pagesDir) {
  * contains `{{content}}` or a `$&` stays the text it is.
  *
  * @param {string} template checked by {@link loadDesignedPages}
- * @param {Record<string, string>} values already escaped
+ * @param {Record<string, string>} values one per slot, already escaped
  * @returns {string}
  */
 export function fillTemplate(template, values) {
-  return template.replace(SLOT_RE, (_, slot) => values[slot] ?? "");
+  return template.replace(
+    SLOT_RE,
+    (_, slot) => /** @type {string} */ (values[slot]),
+  );
 }
 
 /**
@@ -219,26 +297,48 @@ export function fillTemplate(template, values) {
  *   URLs of the entry and of the style sheets it imports
  */
 export async function bundlePageScript(page, outDir) {
-  const { build } = await import("vite");
+  const { build, createLogger } = await import("vite");
   const base = `/blog/${page.slug}/`;
+  const input = join(page.dir, "main.ts");
+  // Vite only warns about `new URL("./gone.glb", import.meta.url)` and ships
+  // an address that answers 404.
+  const customLogger = createLogger("warn");
+  const { warnOnce } = customLogger;
+  /** @type {string[]} */
+  const missing = [];
+  customLogger.warnOnce = (message, options) => {
+    if (message.includes("doesn't exist at build time")) {
+      missing.push(message.trim());
+    } else {
+      warnOnce(message, options);
+    }
+  };
   const result = await build({
     configFile: false,
     root: page.dir,
     base,
     publicDir: false,
-    logLevel: "warn",
+    customLogger,
     build: {
       outDir,
       emptyOutDir: false,
       assetsDir: "",
       // three.js alone is above Vite's default limit of 500 kB.
       chunkSizeWarningLimit: 1000,
-      rollupOptions: { input: join(page.dir, "main.ts") },
+      rollupOptions: { input },
     },
   });
-  // One input and no watch mode: a single output whose first chunk is the entry.
+  if (missing.length > 0) {
+    throw new Error(`blog-pages: ${input}: ${missing.join("; ")}`);
+  }
+  // One input and no watch mode: a single output with one entry. Lazy imports
+  // have chunks of their own; what they share with the entry is in the entry,
+  // its styles included.
   const { output } = /** @type {import('vite').Rollup.RollupOutput} */ (result);
-  const entry = output[0];
+  const entry = output.find((file) => file.type === "chunk" && file.isEntry);
+  if (entry?.type !== "chunk") {
+    throw new Error(`blog-pages: ${input} gave no entry script`);
+  }
   return {
     script: base + entry.fileName,
     stylesheets: [...(entry.viteMetadata?.importedCss ?? [])].map(

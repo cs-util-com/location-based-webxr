@@ -16,9 +16,11 @@
   required figure is not placed; the caller then renders the plain post. It
   never throws on wiki text: each dropped marker and unplaced figure is one
   `warn` line.
+- `externalImages(body, pageUrl): string[]`: the images in a post's text that
+  the policy of a designed page blocks, for the build log.
 - `renderIndex(posts: readonly Post[], { origin, cards? }): string`: the
-  `/blog/` listing with a picture for each slug in `cards`, sorted newest first; renders an explicit "No posts
-  published yet." when empty.
+  `/blog/` listing with a picture for each slug in `cards`, sorted newest
+  first; renders an explicit "No posts published yet." when empty.
 
 Escaping is module-private: every string that reaches an HTML attribute goes
 through it on the way out, so there is nothing for a caller to do.

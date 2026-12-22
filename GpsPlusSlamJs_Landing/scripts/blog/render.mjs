@@ -258,7 +258,8 @@ function page({ title, description, canonical, origin, body, card, design }) {
   <head>
     <meta charset="UTF-8" />${lines(
       design &&
-        `<meta http-equiv="Content-Security-Policy" content="${DESIGNED_PAGE_POLICY}" />`,
+        `<meta http-equiv="Content-Security-Policy" ` +
+          `content="${DESIGNED_PAGE_POLICY}" />`,
     )}
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${safeTitle}</title>
@@ -342,7 +343,9 @@ function plainText(tokens) {
  * id that the page's own markup or script uses.
  *
  * @param {Pick<Post, 'slug' | 'body'>} post
- * @param {{ figures: ReadonlyMap<string, string>, requires: readonly string[] }} page
+ * @param {object} page
+ * @param {ReadonlyMap<string, string>} page.figures
+ * @param {readonly string[]} page.requires
  * @param {(line: string) => void} warn called for each marker that was dropped
  *   and each figure that was not placed
  * @returns {string | null} null when a required figure is missing from the
@@ -431,6 +434,30 @@ export function renderDesignedContent(post, { figures, requires }, warn) {
 }
 
 /**
+ * The images in a post's text that {@link DESIGNED_PAGE_POLICY} blocks.
+ *
+ * @param {string} body
+ * @param {string} pageUrl absolute URL of the post's page
+ * @returns {string[]} their addresses as the page would hold them
+ */
+export function externalImages(body, pageUrl) {
+  /** @type {string[]} */
+  const urls = [];
+  safeMarked.walkTokens(safeMarked.lexer(body), (token) => {
+    const url = token.type === "image" ? safeUrl(token.href) : null;
+    // An address that cannot be parsed does not load either.
+    if (
+      url !== null &&
+      (!URL.canParse(url, pageUrl) ||
+        new URL(url, pageUrl).origin !== new URL(pageUrl).origin)
+    ) {
+      urls.push(url);
+    }
+  });
+  return urls;
+}
+
+/**
  * Render one article page.
  *
  * @param {Post} post must be `published` — rendering a draft is a caller bug,
@@ -503,7 +530,8 @@ export function renderIndex(posts, { origin, cards = new Set() }) {
         `        <li>\n` +
         // No alt text: the title right below says the same.
         (cards.has(post.slug)
-          ? `          <img src="/blog/${escapeHtml(post.slug)}/og-card.png" width="1200" height="630" alt="" loading="lazy" />\n`
+          ? `          <img src="/blog/${escapeHtml(post.slug)}/og-card.png" ` +
+            `width="1200" height="630" alt="" loading="lazy" />\n`
           : "") +
         `          <h2><a href="/blog/${escapeHtml(post.slug)}/">${escapeHtml(post.title)}</a></h2>\n` +
         `          <time datetime="${escapeHtml(post.date)}">${escapeHtml(post.date)}</time>\n` +

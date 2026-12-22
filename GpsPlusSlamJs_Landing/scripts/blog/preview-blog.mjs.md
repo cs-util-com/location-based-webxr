@@ -21,6 +21,8 @@ its page folder is being worked on.
 - Every wiki page with a URL appears, also one without a `blog-meta` block.
 - It watches the wiki folder, `blog-pages/` and `src/` (page scripts may import
   the landing page's modules). Changes during a build lead to one more build.
+- A rebuild writes over the last one, so a file deleted from a page folder stays
+  served until the preview is restarted.
 - The files are the ones the site build writes. The server is Vite's dev
   server, which adds its reload client to each page.
 
