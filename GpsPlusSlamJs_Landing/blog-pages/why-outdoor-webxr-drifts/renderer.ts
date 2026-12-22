@@ -18,7 +18,7 @@ const NEAR = 0.2;
 const FAR = 140;
 const SUN = unit([-0.78, -0.5, 0.86]);
 
-export interface Picture {
+interface Picture {
   view: View;
   /** The phone's outline, in CSS pixels of the stage. */
   phone: { x: number; y: number; w: number; h: number; turn: number };

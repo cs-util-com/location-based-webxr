@@ -8,7 +8,7 @@
   WebGL2; rejects with the compiler's message when a shader does not compile.
 - `Render(size, picture)`: draws one picture. `size` is in CSS pixels with the
   device ratio to draw at.
-- `Picture`: the view, the phone's outline, the smear, the jump, the sculpture
+- A picture holds the view, the phone's outline, the smear, the jump, the sculpture
   and the marks.
 
 ## Invariants & assumptions
