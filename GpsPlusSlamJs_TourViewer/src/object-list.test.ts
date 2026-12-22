@@ -1,8 +1,7 @@
 /**
  * Why these tests matter: the object list is the creator's only way to
- * edit, move or delete what a tour carries (authoring plan 2026-09-28-0953
- * §3.4, owner item 6: "create works; move, edit and delete do not"). What
- * it offers must match what the actions can do - a Move offered on a photo
+ * edit, move or delete what a tour carries. What
+ * it offers must match what the actions can do - a Move offered on a card
  * or on a desktop page would be a button that can only fail - and in AR
  * the selection must come first without any object disappearing from the
  * list. The DOM half is covered by the Playwright suite.
@@ -23,6 +22,7 @@ import {
   type ObjectListEntry,
   type ObjectListState,
 } from "./object-list.js";
+import { BLOCK_PLACEMENT } from "./placement/placement-rows.js";
 
 // The geodesy behind the distance is licence-gated; the store's
 // construction activates it (the same activation main.ts performs at boot).
@@ -79,7 +79,7 @@ function state(overrides: Partial<ObjectListState>): ObjectListState {
 describe("objectListModel on the page", () => {
   // Why: every item must be findable here, so no kind or view drops a
   // row; a free video stands in the world (no free item is a card any
-  // more), so its row says its distance, and only a pin offers Move.
+  // more), so its row says its distance, and in AR it can be moved.
   it("gives a free character and a free video a row, each with its distance", () => {
     const ann: TourObject = {
       id: "ann",
@@ -109,7 +109,7 @@ describe("objectListModel on the page", () => {
     const inAr = objectListModel(
       state({ inAr: true, selectedId: "c", entries: [entry(card)] }),
     );
-    expect(inAr.rows[0]?.canMove).toBe(false);
+    expect(inAr.rows[0]?.canMove).toBe(true);
   });
 
   it("lists every object with edit and delete, and no Move - that needs AR", () => {
@@ -236,10 +236,35 @@ describe("objectListModel in AR", () => {
     expect(model.rows.map((r) => r.kind)).toEqual(["model"]);
     expect(model.rows[0]?.title).not.toMatch(/photo/i);
     expect(model.rows[0]?.detail).not.toMatch(/photo/i);
-    expect(model.rows[0]?.canMove).toBe(false);
+    expect(model.rows[0]?.canMove).toBe(true);
   });
 
-  it("shows ONLY the selected object, with Move for a pin - nothing else over the camera", () => {
+  // Why: the creator sees every drawn item through the camera and can put
+  // it right only there, so what the world shows can be moved whatever its
+  // kind; a card stands nowhere, and a Move of it would write a pose no
+  // visitor ever sees. The placement rows say which is which.
+  it("offers Move for every kind and view the world shows, and for no other", () => {
+    for (const [kind, views] of Object.entries(BLOCK_PLACEMENT)) {
+      for (const [view, row] of Object.entries(views)) {
+        const object = { ...pin("x"), kind, view } as unknown as TourObject;
+        const model = objectListModel(
+          state({ inAr: true, selectedId: "x", entries: [entry(object)] }),
+        );
+        expect([kind, view, model.rows[0]?.canMove]).toEqual([
+          kind,
+          view,
+          row.posed,
+        ]);
+      }
+    }
+  });
+
+  it("says on the page how an item is moved, whatever its kind", () => {
+    const model = objectListModel(state({ entries: [entry(photo("p"))] }));
+    expect(model.hint).toMatch(/^To move an item, /);
+  });
+
+  it("shows ONLY the selected object, with Move - nothing else over the camera", () => {
     // Why: the DOM overlay IS the screen and cannot be scrolled; a closed
     // disclosure of every object still laid its buttons out below the
     // first screen on a small phone (ar-layout.spec.js, 360x640). The page

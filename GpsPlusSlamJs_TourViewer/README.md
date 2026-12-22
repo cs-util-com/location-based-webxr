@@ -109,7 +109,10 @@ and audio files are kept as they come
    joins the nearest station within 25 m of where it lands, else starts a
    new one there; "New station here" makes the next one start its own
    station even within that radius (for places closer together than any
-   radius can separate; a second tap cancels it). "Undo", above them,
+   radius can separate; a second tap cancels it). A tap on any item you
+   see selects it; "Move" then takes it to the ring - a photo, a sign or a
+   model as well as a pin - and it keeps facing the way it faced ("Close"
+   goes back to placing). "Undo", above them,
    takes back the last delete, or the last automatic change of a code's
    saved position together with the pins and stations it moved, and says
    which ("Undo: delete "Gate"", "Undo: the code's improvement"); it stays

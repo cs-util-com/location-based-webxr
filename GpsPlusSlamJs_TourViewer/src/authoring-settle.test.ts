@@ -78,6 +78,7 @@ import {
   deletedKey,
   CODES_KEY,
   objectKey,
+  photoKey,
   readDraft,
   visitKey,
   parseDraftBase,
@@ -3376,6 +3377,146 @@ describe(
       expect(list.lastModel?.note).toMatch(
         /^Moved "Gate", but this device could not save a backup copy/,
       );
+    });
+
+    // Why these tests matter: a picture, a sign or a model that stands
+    // wrong is seen and put right in AR, exactly as a pin is. The ring says
+    // only where it goes, so the way it faces must survive the move and the
+    // settle; and the words must name what moved, never "the pin".
+    describe("Move for every kind", () => {
+      const facing70 = <T extends TourObject>(object: T): T => ({
+        ...object,
+        geo: turnedGeo(object.geo, 70),
+      });
+      const ITEMS: readonly (readonly [string, string, TourObject])[] = [
+        ["a photo", "the photo", facing70(hostedPhoto("item"))],
+        [
+          "a model",
+          "the 3D model",
+          facing70({
+            id: "item",
+            kind: "model",
+            view: "placed",
+            asset: "statue",
+            sizeM: 2,
+            createdAtIso: "2026-09-29T10:00:00.000Z",
+            geo: hostedPhoto("item").geo,
+          }),
+        ],
+        [
+          "a sign",
+          '"This way"',
+          facing70({ ...hostedPin("item", "This way"), view: "sign" }),
+        ],
+      ];
+      const itemOf = (a: ReturnType<typeof authoring>) =>
+        a.ctx.tourDocument.objects().find((o) => o.object.id === "item")!
+          .object;
+      /** The hosted photo's picture as the tour's file answers for it. */
+      const pictureReads = (
+        a: ReturnType<typeof authoring>,
+        load: () => Promise<Blob>,
+      ) => {
+        (
+          a.ctx.session as unknown as { loadContentEntry: () => Promise<Blob> }
+        ).loadContentEntry = load;
+      };
+      const JPEG = () => Promise.resolve(new Blob(["jpeg"]));
+
+      for (const [what, name, item] of ITEMS) {
+        it(`takes ${what} to the ring with its facing, and names it`, async () => {
+          const a = await withHostedTour([item], memoryDraftStore());
+          pictureReads(a, JPEG);
+          await a.mint();
+          const before = itemOf(a);
+          a.pick.fn = () => "item";
+          a.setup.selectInView(null);
+          await flush();
+          const list = a.dom.objectList;
+          expect(list.lastModel!.rows[0]?.canMove).toBe(true);
+          // Every note the list is drawn with: a report about an item not
+          // shown (this tour carries no files) may follow the outcome.
+          const notes: string[] = [];
+          const draw = list.render.bind(list);
+          list.render = (model: ObjectListModel) => {
+            notes.push(model.note);
+            draw(model);
+          };
+          a.setReticle([4, 0, 2]);
+          list.listHandlers!.move("item");
+          const moved = itemOf(a);
+          expect(
+            worldOf(moved.geo).distanceTo(new Vector3(4, 400, 2)),
+          ).toBeLessThan(1e-2);
+          expect(moved.geo.rotation).toEqual(before.geo.rotation);
+          expect(moved.geo.headingDeg).toBe(before.geo.headingDeg);
+          await vi.waitFor(() => {
+            expect(notes).toContain(
+              `Moved ${name} to the ring - it goes into the zip when you save the tour.`,
+            );
+          });
+          const log = logged(a, "tourAuthoring/objectMoved").at(-1)!.payload;
+          expect((log["after"] as TourObject).id).toBe("item");
+          a.setAlignment(yawAlignment(15, [0, 400, 0]));
+          a.endVisit();
+          await flush();
+          expect(itemOf(a).geo.rotation).toEqual(before.geo.rotation);
+        });
+
+        it(`names ${what} when nothing could be written`, async () => {
+          const a = await withHostedTour([item]);
+          pictureReads(a, JPEG);
+          await a.mint();
+          await a.placePin("Tower", [100, 0, 0]);
+          a.pick.fn = () => "item";
+          a.setup.selectInView(null);
+          a.setReticle([102, 0, 2]);
+          a.dom.objectList.listHandlers!.move("item");
+          expect(a.dom.objectList.lastModel?.question).not.toBeNull();
+          a.pick.fn = () => null;
+          a.setup.selectInView(null);
+          expect(a.dom.objectList.lastModel?.note).toBe(
+            `${name.charAt(0).toUpperCase()}${name.slice(1)} was not moved.`,
+          );
+        });
+      }
+
+      // Why: a moved photo becomes a record of the draft, and a draft's
+      // photo record without its picture is dropped when it is read back -
+      // the move would be lost with a reload though the note said it is
+      // saved. The picture is read when the photo is selected.
+      it("backs a moved photo up with its picture", async () => {
+        const store = memoryDraftStore();
+        const a = await withHostedTour([hostedPhoto("item")], store);
+        pictureReads(a, JPEG);
+        await a.mint();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        a.dom.objectList.listHandlers!.move("item");
+        await flush();
+        expect(store.files.has(objectKey("item"))).toBe(true);
+        expect(store.files.has(photoKey("item"))).toBe(true);
+      });
+
+      it("says a moved photo is not backed up when its picture could not be read", async () => {
+        const a = await withHostedTour(
+          [hostedPhoto("item")],
+          memoryDraftStore(),
+        );
+        pictureReads(a, () => Promise.reject(new Error("not cached")));
+        await a.mint();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        a.dom.objectList.listHandlers!.move("item");
+        await flush();
+        expect(a.dom.objectList.lastModel?.note).toMatch(
+          /^Moved the photo, but this device could not save a backup copy/,
+        );
+      });
     });
 
     // Why: window.confirm does not exist in an XR session, so AR's question

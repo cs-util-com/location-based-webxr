@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Editing placed objects (authoring plan 2026-09-28-0953 §3.4, milestone
-M4): the object list's actions - Edit text, Move to the reticle, Delete -
+Editing placed objects: the object list's actions - Edit text, Move to
+the ring, Delete -
 and the selection a tap in AR makes. The model is the shared tour
 document (`tour-document.ts`) through the page's handle
 `ctx.tourDocument` (`creator-document.ts`): an edit, a move and a
@@ -56,7 +56,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   for the settle's per-moment alignment, D33), `settleInputs` (the level in hand, this visit's
   measurement and sighting, the GPS accuracy), the stored codes, the
   optional `loadPicture` (a hosted photo's picture from the open file,
-  kept at its delete so an Undo after a Finish can bring it back), `schedule`
+  kept when the photo is selected, for a Move, and at its delete, for an
+  Undo after a Finish), `schedule`
   (the app's one-shot timer seam), `syncPreviews` and
   `renderAuthorReadout`; the optional `offerUndo`
   is handed each delete at once, as an `UndoOffer` named `delete <name>`
@@ -80,21 +81,30 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - **A Move that crosses into another station's circle asks in the list**
   (`moveQuestion`, `move-question.ts`; `window.confirm` is unavailable in
   an XR session): the row shows "Asking…", and nothing is written until
-  the answer, so a reload meanwhile finds the pin at its old spot. Yes
+  the answer, so a reload meanwhile finds the item at its old spot. Yes
   changes the station in one step, No keeps it where the reticle put it,
   and the note says which (`moveNote`). A selection of another object, a
   `reset`, an edit of the tour or a new visit under the question withdraw
   the Move, unwritten and said. While it asks, the row's other actions
   (Edit, Move, Delete, and Close in AR) are off, as for any busy row, and
-  that is kept on purpose: the question names this pin, so a Delete under
-  it would leave Yes and No about a pin that is gone, and Close would be a
+  that is kept on purpose: the question names this item, so a Delete under
+  it would leave Yes and No about an item that is gone, and Close would be a
   third, silent answer. The question's own buttons answer it, and a tap
   that selects something else (or nothing) withdraws it. The visit's settle goes through
   `creator-document.ts` and never asks.
+- **Every item the world shows can be moved** (`standsInWorld`,
+  `object-list.ts`), whatever its kind, and every sentence names it: a
+  short text by its quoted text, any other by what it is ("the photo").
+- **A moved photo is backed up with its picture.** A Move makes a hosted
+  photo a record of the draft, and the draft's reader drops a captured
+  photo's record that has no picture beside it. So a selection reads the
+  picture into the document's side table. A Move made before it was read,
+  or whose picture cannot be read, is said to have no backup copy, though
+  the Finish still writes it.
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a
   stored code, so
-  a pin moved in a later visit lands where the code says. The entry keeps
+  an item moved in a later visit lands where the code says. The entry keeps
   the new odometry pose and this visit, so the preview is rigid in AR and
   the visit's own settle recomputes it with the rest at the end.
 - **A move keeps the object's facing** (`ar-pose-write.ts`): its compass
