@@ -128,6 +128,10 @@ import {
 } from "./city-shadows.js";
 import { SceneContent, type ContentFrame } from "./scene-content.js";
 import type { WorldParts } from "./world-globe.js";
+import {
+  createFirstDrawCompile,
+  type FirstDrawCompile,
+} from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
@@ -738,6 +742,8 @@ export class BuildingView {
   private readonly gpuWaitPixel = new Uint8Array(4);
   /** The task the next frame runs before it draws (`atNextFrame`). */
   private frameTask: (() => void) | undefined;
+  /** Holds the first frame, and the first with a city, for their shaders. */
+  private readonly firstDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
 
@@ -1013,6 +1019,13 @@ export class BuildingView {
       displayExponent: AO_DISPLAY_EXPONENT,
     });
     this.container.dataset["ao"] = "off";
+    this.firstDraw = createFirstDrawCompile({
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      prepare: () => this.prepareFrame(),
+      released: () => this.requestFrame(),
+    });
 
     // `MapControls` rather than `OrbitControls` (DEC-5): pan-first suits a
     // top-down city view, where dragging should slide the ground rather than
@@ -1863,6 +1876,9 @@ export class BuildingView {
     litLuma: number;
     margin: number | null;
   } {
+    // Without the grid the canvas is not the view: the frame that puts it
+    // back must not be held.
+    this.firstDraw.drawnOutside();
     return measureLightReadouts({
       grid: [this.cellMesh, this.cellOutlines],
       withMargin,
@@ -2080,6 +2096,12 @@ export class BuildingView {
     if (this.frame !== undefined) return;
     this.queuedChained = this.inFrame;
     this.frame = requestAnimationFrame((atMs) => {
+      // A held frame draws nothing and leaves its queued task to the frame
+      // the hold ends with.
+      if (this.firstDraw.holds()) {
+        this.frame = undefined;
+        return;
+      }
       try {
         // BEFORE `frame` is cleared, so a task that requests a frame (a sun
         // step does) is drawn in this one rather than chaining another.
@@ -2440,6 +2462,7 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
+    if (city.parts.length > 0) this.firstDraw.cityArrived();
     // RE-APPLIED AFTER EVERY DRAW. The added objects carry the desktop
     // material; without this a part arriving mid-session would stand in the
     // desktop look. Idempotent, and nothing when no session is running.
@@ -2523,8 +2546,9 @@ export class BuildingView {
     // rather than at the call site so the next direct-scene layer does not
     // have to remember to add a line to `drawScene`.
     this.clearUnderground();
-    this.prepareFrame();
-    this.renderer.render(this.scene, this.camera);
+    // A frame, not a draw from here: that would wait for the shader links
+    // the first frames are held for.
+    this.requestFrame();
   }
 
   /**
@@ -3274,6 +3298,7 @@ export class BuildingView {
     // Cancelled FIRST: a frame already queued would otherwise fire against a
     // disposed context, which crashes rather than leaks.
     this.cancelFrame();
+    this.firstDraw.dispose();
     this.frameTask = undefined;
     // THE BEACONS OWN THREE GEOMETRIES AND A MATERIAL, and nothing else frees
     // them: they hang off `this.content`, so the scene-level teardown below
