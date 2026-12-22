@@ -45,6 +45,9 @@
  * for nothing else), and its dynamic chunks stay within a size budget, so
  * a picture or a film that grows the start page shows up here first.
  *
+ * The splat renderer's code loads only for a splat (the reason is at its
+ * tests).
+ *
  * The globe package as a dependency.
  *
  * Why these tests matter: the 3D editor imports the globe's building blocks
@@ -550,6 +553,45 @@ describe("the 3D view's code in the app's bundle", () => {
     expect(existsSync(new URL("../public/globe-assets", import.meta.url))).toBe(
       false,
     );
+  });
+});
+
+// --- the splat renderer in the bundle -------------------------------------------
+
+/** Spark, the splat renderer. */
+const SPARK = /\/node_modules\/@sparkjsdev\/spark\//;
+
+/** The pages that draw splats: each reaches Spark by `import()` alone. */
+const SPLAT_PAGES = ["splatViewCheck"];
+
+describe("the splat renderer in the app's bundle", () => {
+  let chunks: BuiltChunk[];
+
+  beforeAll(async () => {
+    chunks = await appChunks();
+  }, 180_000);
+
+  // Why: Spark is a script of 3 MB (1 MB gzipped) with WebAssembly in it.
+  // One static import on a page's module graph would put it into that
+  // page's first load, and one `import()` on a page without splats would
+  // let it be fetched there; every other test would still pass.
+  it("is loaded by no page before an import() runs", () => {
+    const pages = chunks.flatMap((c) => (c.entry === null ? [] : [c.entry]));
+    expect(pages).toEqual(expect.arrayContaining([...PAGES, ...SPLAT_PAGES]));
+    expect(
+      pages.filter((page) =>
+        [...staticClosure(chunks, page)].some((id) => SPARK.test(id)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is reached only by the pages that draw splats", () => {
+    const pages = chunks.flatMap((c) => (c.entry === null ? [] : [c.entry]));
+    expect(
+      pages.filter((page) =>
+        fullClosure(chunks, page).some((id) => SPARK.test(id)),
+      ),
+    ).toEqual(SPLAT_PAGES);
   });
 });
 

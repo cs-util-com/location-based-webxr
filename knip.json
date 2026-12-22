@@ -231,6 +231,7 @@
         "src/characters/maker-main.ts",
         "src/splat-trainer/splat-main.ts",
         "src/checks/splat-scene/splat-scene.ts",
+        "src/checks/splat-view/splat-view-check.ts",
         "config/stylelint.config.mjs",
         "playwright-tests/**/*.{js,ts}",
         "config/eslint.config.mjs"

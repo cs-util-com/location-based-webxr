@@ -209,7 +209,9 @@ saves: a walk as Gaussian splats, cut into stretches.
 
 `src/splat-view/read-splat-package.ts` is the one module that reads it;
 `src/splat-view/splat-package-format.ts` holds the names and types it shares
-with the writer. No page for people opens a package yet.
+with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
+Spark (`@sparkjsdev/spark`), loaded only when the first one is added. No page
+for people opens a package yet; `splat-view-check.html` is a test page.
 
 ## What the transport does
 
@@ -273,6 +275,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `splat-trainer/` and `splat-view/`: making a splat from a recording, and
+  reading and drawing a saved one
 
 ### Third-party licences
 
