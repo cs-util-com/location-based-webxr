@@ -43,6 +43,8 @@ async function heard(page) {
       near: pose(0, -0.5, 180),
       behind: pose(0, 1, 0),
       turned: pose(0, -1, 270),
+      nearTurned15: pose(0, -0.5, 195),
+      nearTurned45: pose(0, -0.5, 225),
     };
     /** Twelve decibels an octave on each side of 2 kHz. */
     const band = (channel, type) => {
@@ -108,8 +110,15 @@ test("a voice is quieter and duller behind its speaker, and moves between the ea
     expect(setting.front.level - setting.behind.level).toBeGreaterThan(9);
     expect(setting.front.bright - setting.behind.bright).toBeGreaterThan(6);
     expect(setting.near.level - setting.front.level).toBeGreaterThan(5);
-    // Louder than full scale is cut off, which sounds broken.
-    expect(setting.near.peak).toBeLessThan(1);
+  }
+
+  // Louder than full scale is cut off, which sounds broken. The loudest spot
+  // is close by with one ear towards the voice: the direction filter raises
+  // that ear, and the panning adds a part of the other one.
+  for (const { near, nearTurned15, nearTurned45 } of [a, b, c]) {
+    expect(near.peak).toBeLessThan(1);
+    expect(nearTurned15.peak).toBeLessThan(1);
+    expect(nearTurned45.peak).toBeLessThan(1);
   }
 
   // The listener turns left by 90 degrees on the spot. In setting b the left

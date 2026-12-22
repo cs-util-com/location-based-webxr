@@ -12,8 +12,11 @@ import { closeness, hearingOf, type SoundSetting, type Spot } from "./hearing";
 
 /** Between two rounds of the recording. */
 const PAUSE_S = 1.5;
-/** The loudest moment of every recording is brought to this. */
-const PEAK = 0.9;
+/**
+ * The loudest moment of every recording is brought to this. For an ear turned
+ * to a close voice the graph raises it by up to 1.37 times.
+ */
+const PEAK = 0.65;
 /** A recording that never gets louder than this holds no voice. */
 const SILENCE = 0.003;
 /** A frame's step is spread over this time, or it would crackle. */

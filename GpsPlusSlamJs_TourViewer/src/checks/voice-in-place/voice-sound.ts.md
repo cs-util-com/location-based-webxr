@@ -22,7 +22,7 @@ Where the speaker stands, how the voice sounds from there while both speaker and
 - The voice is placed around ears that stay at the origin, so one direction says it all; the browser eases a new direction in by itself.
 - A frame's change is spread over 30 ms, or it would crackle.
 - `seconds()` subtracts the output's delay where the browser tells it, so that the king moves with what is heard.
-- Every recording is raised to the same peak, since it is made without automatic gain.
+- Every recording is raised to the same peak, since it is made without automatic gain. The peak is 0.65, not full scale, as the direction filter and the panning raise the near ear by up to 1.37 times (`hearing.ts.md`).
 - The decoded sound is held by the audio graph, outside a store: only this module reads it, and it ends with the recording.
 
 ## Example
