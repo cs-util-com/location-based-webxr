@@ -202,7 +202,8 @@ export interface CreatorDocument {
   /** Keep a photo's picture, read from the opened file (a deleted photo's,
    *  for an undo after a write took it out; a moved one's, for the draft).
    *  A record of this page that went to the draft without it is saved
-   *  again: false when that write did not land. */
+   *  again: true once that write landed, false when there was no record to
+   *  save or it did not land. */
   keepPicture(id: string, blob: Blob): Promise<boolean>;
   /** A tour's manifest settled (null: the tour has no `tour.json`): the
    *  document opens it; anything of another tour is gone. */
@@ -533,13 +534,14 @@ export function createCreatorDocument(
   /** The draft that follows the document, once it has one. */
   let following: TourDocumentDraft | null = null;
 
-  /** The record of `id` saved again as it stands now; true for an object
-   *  that is no record of this page, or without a draft. */
+  /** The record of `id` saved again as it stands now, and whether it was:
+   *  not for an object that is no record of this page, nor without a
+   *  draft. */
   function savedAgain(id: string): Promise<boolean> {
     const s = state();
     const entry = s.placed.find((p) => p.object.id === id);
     const draft = following;
-    if (entry === undefined || draft === null) return Promise.resolve(true);
+    if (entry === undefined || draft === null) return Promise.resolve(false);
     const kept = draftableObject(
       entry.object,
       s,

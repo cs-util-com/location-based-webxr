@@ -238,9 +238,10 @@ draft and logs `tourAuthoring/settled`.
 - **Only what has odometry is touched.** Objects of other visits and
   restored draft objects (no `placement`) are never in the result; their geo
   stands.
-- **One turning rule:** an object whose placement row turns
-  (`blockPlacement(kind, view)?.turns`, `placement/placement-rows.ts`)
-  faces where its placement says its facing comes from:
+- **One turning rule:** an object whose own turn shows
+  (`turnsWithPose(object)`, `placement/placement-rows.ts`: its row turns, or
+  it is a view lined up from a viewpoint it does not have, a plane at its
+  pose) faces where its placement says its facing comes from:
   - `"room"`: `local`'s rotation, turned by whatever alignment the settle
     picks. A photo (the camera's pose) and an item turned in AR: set
     against what the creator saw around it, so a correction of the room

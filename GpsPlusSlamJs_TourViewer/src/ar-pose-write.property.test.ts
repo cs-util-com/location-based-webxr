@@ -35,7 +35,10 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 import { writeArPose, type ArPoseChange } from "./ar-pose-write.js";
 import { objectPoseNue } from "./content-placement.js";
 import { headingOfGeo } from "./placement/geo-pose-rules.js";
-import { BLOCK_PLACEMENT } from "./placement/placement-rows.js";
+import {
+  BLOCK_PLACEMENT,
+  type ViewPlacement,
+} from "./placement/placement-rows.js";
 import {
   intoOdometry,
   throughAlignment,
@@ -65,22 +68,29 @@ interface Row {
   readonly kind: TourBlockKind;
   readonly view: string;
   readonly posed: boolean;
+  /** Turning it shows. */
   readonly turns: boolean;
+  /** The item has a viewpoint. */
+  readonly viewpoint: boolean;
 }
 
-/** Every (kind, view) of the block table. */
+/** Every (kind, view) of the block table; one lined up from its viewpoint
+ *  with a viewpoint and without, where it is a plane that turns. */
 const ROWS: readonly Row[] = (
   Object.entries(BLOCK_PLACEMENT) as [
     TourBlockKind,
-    Record<string, { readonly posed: boolean; readonly turns: boolean }>,
+    Record<string, ViewPlacement>,
   ][]
 ).flatMap(([kind, views]) =>
-  Object.entries(views).map(([view, { posed, turns }]) => ({
-    kind,
-    view,
-    posed,
-    turns,
-  })),
+  Object.entries(views).flatMap(([view, { posed, turns, linedUp }]) => {
+    const row = { kind, view, posed, turns, viewpoint: false };
+    return linedUp === true
+      ? [
+          { ...row, viewpoint: true },
+          { ...row, turns: true },
+        ]
+      : [row];
+  }),
 );
 const POSED = ROWS.filter((r) => r.posed);
 
@@ -231,6 +241,13 @@ const placedHere = before.filter(
  *  counts for some kinds only: enough runs that each case comes up often. */
 const RUNS = { numRuns: 400 };
 
+const VIEWPOINT = {
+  position: [0, 1.6, 8],
+  rotation: [0, 0, 0, 1],
+  hfovDeg: 56,
+  distanceM: 6,
+};
+
 /** The item and its placement as they stood. */
 function itemOf(b: Before): {
   object: TourObject;
@@ -249,6 +266,7 @@ function itemOf(b: Before): {
       view: b.row.view,
       createdAtIso: NOW,
       geo,
+      ...(b.row.viewpoint ? { viewpoint: VIEWPOINT } : {}),
     } as unknown as TourObject,
     placement:
       b.placed === "none"

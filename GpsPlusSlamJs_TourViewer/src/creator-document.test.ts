@@ -521,7 +521,7 @@ describe("the creator's document: the draft follows it", () => {
   // Why: a hosted photo's bytes are read from the zip while the creator
   // moves it already. Its record went to the draft without them, and the
   // draft's reader drops such a record: the move was lost with a reload.
-  it("saves a page's record again once its picture arrives, and nothing for a photo that has none", async () => {
+  it("saves a page's record again once its picture arrives, and says so; nothing for a photo that has none", async () => {
     const doc = fresh();
     const { draft, calls } = recordingDraft();
     doc.follow(draft);
@@ -537,7 +537,9 @@ describe("the creator's document: the draft follows it", () => {
     expect(calls).toEqual(["save q", "save q +picture"]);
     await expect(saved).resolves.toBe(true);
     // Not a record of this page: its picture is only kept.
-    await expect(doc.keepPicture("still", new Blob(["s"]))).resolves.toBe(true);
+    await expect(doc.keepPicture("still", new Blob(["s"]))).resolves.toBe(
+      false,
+    );
     expect(calls).toHaveLength(2);
     expect(doc.pictureOf("still")).toBeDefined();
   });

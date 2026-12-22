@@ -651,7 +651,11 @@ describe("creator-previews: a hosted item is drawn in its station's frame", () =
 
 describe("creator-previews: a hosted item moved in this visit", () => {
   const VISIT_ZERO_UP = 400;
-  type Row = { readonly posed: boolean; readonly turns: boolean };
+  type Row = {
+    readonly posed: boolean;
+    readonly turns: boolean;
+    readonly linedUp?: true;
+  };
   /** Every view the world shows. */
   const VIEWS = Object.entries(BLOCK_PLACEMENT).flatMap(([kind, views]) =>
     Object.entries(views as Record<string, Row>)
@@ -889,6 +893,7 @@ describe("creator-previews: a hosted item moved in this visit", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(...VIEWS),
+        fc.boolean(),
         fc.record({
           stationYaw: deg,
           itemYaw: deg,
@@ -897,7 +902,7 @@ describe("creator-previews: a hosted item moved in this visit", () => {
           shift: fc.tuple(m, m),
           to: fc.tuple(m, fc.double({ min: -2, max: 2, noNaN: true }), m),
         }),
-        async ({ kind, view }, c) => {
+        async ({ kind, view }, withViewpoint, c) => {
           const { before, after, to } = await moved({
             ...c,
             item: {
@@ -908,7 +913,7 @@ describe("creator-previews: a hosted item moved in this visit", () => {
               body: "B",
               image: "old",
               widthM: 1,
-              viewpoint: VIEWPOINT,
+              ...(withViewpoint ? { viewpoint: VIEWPOINT } : {}),
             },
           });
           expect(after.at.distanceTo(to)).toBeLessThan(1e-2);
@@ -917,7 +922,9 @@ describe("creator-previews: a hosted item moved in this visit", () => {
           const row = (
             BLOCK_PLACEMENT as unknown as Record<string, Record<string, Row>>
           )[kind]![view]!;
-          const turnGap = row.turns
+          // Without a viewpoint such a view is a plane at its pose.
+          const turns = row.turns || (row.linedUp === true && !withViewpoint);
+          const turnGap = turns
             ? new Quaternion().copy(after.turn).angleTo(before.turn)
             : 0;
           expect(turnGap).toBeLessThan(1e-3);

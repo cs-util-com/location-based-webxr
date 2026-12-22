@@ -284,3 +284,32 @@ export function blockPlacement(
     BLOCK_PLACEMENT[kind as TourBlockKind];
   return Object.hasOwn(rows, view) ? (rows[view] ?? null) : null;
 }
+
+/** What an item says about its own drawing: its row, and its viewpoint. */
+interface PlacedItem {
+  readonly kind: string;
+  readonly view: string;
+  readonly viewpoint?: unknown;
+}
+
+/** What shows of `item` stands where its viewpoint says, not at its pose. */
+function shownFromViewpoint(item: PlacedItem): boolean {
+  const row = blockPlacement(item.kind, item.view);
+  return row?.linedUp === true && item.viewpoint !== undefined;
+}
+
+/** Whether a new place of `item` shows: the world shows it, and at its
+ *  pose. */
+export function movesWithPose(item: PlacedItem): boolean {
+  const row = blockPlacement(item.kind, item.view);
+  return row?.posed === true && !shownFromViewpoint(item);
+}
+
+/** Whether `item`'s own turn shows: its row turns, or it is a view lined
+ *  up from a viewpoint it does not have, which is a plane at its pose. An
+ *  edit that writes a pose keeps the turn of such an item. */
+export function turnsWithPose(item: PlacedItem): boolean {
+  const row = blockPlacement(item.kind, item.view);
+  if (row === null) return false;
+  return row.turns || (row.linedUp === true && !shownFromViewpoint(item));
+}

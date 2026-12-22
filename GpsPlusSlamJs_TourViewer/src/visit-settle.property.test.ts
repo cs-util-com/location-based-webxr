@@ -29,7 +29,10 @@ import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
 
 import { mintPin } from "./content-placement.js";
 import { headingOfGeo } from "./placement/geo-pose-rules.js";
-import { BLOCK_PLACEMENT } from "./placement/placement-rows.js";
+import {
+  BLOCK_PLACEMENT,
+  type ViewPlacement,
+} from "./placement/placement-rows.js";
 import {
   intoOdometry,
   throughAlignment,
@@ -45,14 +48,32 @@ const NOW = "2026-12-21T10:00:00.000Z";
 
 type Q = [number, number, number, number];
 
-/** Every (kind, view) of the block table, with whether its row turns. */
-const ROWS: readonly (readonly [TourBlockKind, string, boolean])[] = (
+/** A kind in a view, whether turning it shows, and what else it carries. */
+type RowCase = readonly [TourBlockKind, string, boolean, object];
+
+const VIEWPOINT = {
+  position: [0, 1.6, 8],
+  rotation: [0, 0, 0, 1],
+  hfovDeg: 56,
+  distanceM: 6,
+};
+
+/** Every (kind, view) of the block table; one lined up from its viewpoint
+ *  with a viewpoint and without, where it is a plane that turns. */
+const ROWS: readonly RowCase[] = (
   Object.entries(BLOCK_PLACEMENT) as [
     TourBlockKind,
-    Record<string, { readonly turns: boolean }>,
+    Record<string, ViewPlacement>,
   ][]
 ).flatMap(([kind, views]) =>
-  Object.entries(views).map(([view, row]) => [kind, view, row.turns] as const),
+  Object.entries(views).flatMap(([view, row]): RowCase[] =>
+    row.linedUp === true
+      ? [
+          [kind, view, row.turns, { viewpoint: VIEWPOINT }],
+          [kind, view, true, {}],
+        ]
+      : [[kind, view, row.turns, {}]],
+  ),
 );
 
 function yawQ(deg: number): Q {
@@ -71,11 +92,12 @@ function alignmentOf(yawDeg: number, t: readonly number[]): number[] {
 }
 
 /** An object of `kind` in `view` standing at `geo`: the settle reads only
- *  its kind, its view and its geo. */
+ *  its kind, its view, its viewpoint and its geo. */
 function objectOf(
   kind: TourBlockKind,
   view: string,
   geo: TourObject["geo"],
+  extra: object = {},
 ): TourObject {
   return {
     id: "it",
@@ -83,6 +105,7 @@ function objectOf(
     view,
     createdAtIso: NOW,
     geo,
+    ...extra,
   } as unknown as TourObject;
 }
 
@@ -167,11 +190,12 @@ describe("the settle's one turning rule, over every kind and view", () => {
         facing,
         yaw,
         offset,
-        ([kind, view, turns], at, rotation, alignYaw, t) => {
+        ([kind, view, turns, extra], at, rotation, alignYaw, t) => {
           const alignment = alignmentOf(alignYaw, t);
           const world = { position: at, rotation } as NuePose;
           const { geo, local } = placedThrough(world, alignment);
-          const after = settled(objectOf(kind, view, geo), local, alignment);
+          const object = objectOf(kind, view, geo, extra);
+          const after = settled(object, local, alignment);
           // A turning view keeps its heading; a facing view's rotation is
           // the identity (w = +-1). One assertion carries both.
           const r = after.geo.rotation ?? [0, 0, 0, 1];
@@ -196,12 +220,13 @@ describe("the settle's one turning rule, over every kind and view", () => {
         yaw,
         yaw,
         offset,
-        ([kind, view], at, rotation, yaw1, yaw2, t) => {
+        ([kind, view, , extra], at, rotation, yaw1, yaw2, t) => {
           const a1 = alignmentOf(yaw1, t);
           const a2 = alignmentOf(yaw2, t);
           const world = { position: at, rotation } as NuePose;
           const { geo, local } = placedThrough(world, a1);
-          const after = settled(objectOf(kind, view, geo), local, a2);
+          const object = objectOf(kind, view, geo, extra);
+          const after = settled(object, local, a2);
           // A turn of +y about up moves a bearing by -y (north towards
           // west): the heading follows the alignment's yaw back.
           const expected = headingOfGeo(geo) - (yaw2 - yaw1);
@@ -258,7 +283,15 @@ describe("the settle's one turning rule, over every kind and view", () => {
         yaw,
         offset,
         fc.boolean(),
-        ([kind, view, turns], at, own, drawn, alignYaw, t, headingOnly) => {
+        (
+          [kind, view, turns, extra],
+          at,
+          own,
+          drawn,
+          alignYaw,
+          t,
+          headingOnly,
+        ) => {
           const alignment = alignmentOf(alignYaw, t);
           const { geo: full } = placedThrough(
             { position: at, rotation: own },
@@ -273,7 +306,7 @@ describe("the settle's one turning rule, over every kind and view", () => {
               }
             : full;
           const local: NuePose = { position: [3, 1, -2], rotation: drawn };
-          const object = objectOf(kind, view, geo);
+          const object = objectOf(kind, view, geo, extra);
           const after = settled(object, local, alignment, "geo").geo;
           const rigid = settled(object, local, alignment).geo;
           expect([after.lat, after.lon, after.alt]).toEqual([

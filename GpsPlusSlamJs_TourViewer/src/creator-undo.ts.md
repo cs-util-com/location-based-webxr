@@ -106,11 +106,13 @@ say })` - the run of a settle's offer: the document's undo, the
 - **Persistent, single level.** The offer outlives the note's 8 s hold and
   AR visits: a settle lands at a visit's END, so the strip offers it in
   the next visit (or at once after a Finish settled the running visit).
-  A Move is the exception (`ofVisit`): its undo puts back a pose that the
-  visit's settle still has to correct. The settle of an item that already
-  stands where it settles is no step, so the Move would stay the last one
-  and the next visit's undo would leave the item at its tap-time pose for
-  good.
+  A Move is the exception (`ofVisit`): its undo belongs to the visit's
+  settle. The settle of an item that already stands where it settles is no
+  step, so the Move could stay the last one into the next visit. For an item
+  placed in the same visit into a station that stood already (no station
+  settles with it then), an undo there would put back the pose of the first
+  tap, which no settle corrects any more. A hosted item would only return to
+  the pose its file has.
   After a tap nothing further is offered (no Redo: not required, and a
   redo of a settle does not re-take the hand, `creator-codes.ts`). A tap
   the document refused keeps the offer: the chip stays as it was, and the

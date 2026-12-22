@@ -29,9 +29,10 @@ book.
     classification below, and the measurement it asks for.
   - `inFlight()` - a measurement is running (Finish waits).
   - `endVisit()` - the visit is ending: its tries go, and nothing is
-    measured on its own in it any more. Called before the visit's settle;
-    `reset()` - a tour closed: the
-    sizes adopted for its codes go.
+    measured on its own in it any more. Called before the visit's settle.
+    `beginVisit()` lifts that: an end that threw leaves the visit's number
+    to the next visit. `reset()` - a tour closed: the sizes adopted for its
+    codes go.
   - `sizeOf(text)` - the printed size a code is solved at (M4c-3).
   - `canStartOnCodes()` - the tour stores a code that can line a visit up
     by its votes: one with a geo and a stored printed size, hosted or in

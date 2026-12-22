@@ -3477,6 +3477,12 @@ describe(
       const ITEMS: readonly (readonly [string, string, TourObject])[] = [
         ["a photo", "the photo", facing70(hostedPhoto("item"))],
         [
+          // Drawn as a plane at its pose, so its turn shows.
+          "a photo to look through that has no viewpoint yet",
+          "the photo",
+          facing70({ ...hostedPhoto("item"), view: "window" } as TourObject),
+        ],
+        [
           "a model",
           "the 3D model",
           facing70({
@@ -3699,6 +3705,31 @@ describe(
         expect(itemOf(a)).toEqual(before);
       });
 
+      // Why: a note said after the outcome is the newer word, also when it
+      // changed nothing in the tour: the creator has not read it yet.
+      it("does not say it over a newer note that changed nothing", async () => {
+        const a = await withHostedTour(
+          [hostedPhoto("item")],
+          memoryDraftStore(),
+        );
+        const reads = slowReads(a);
+        await a.mint();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        a.dom.objectList.listHandlers!.move("item");
+        await flush();
+        a.ctx.reticle = null;
+        a.dom.objectList.listHandlers!.move("item");
+        const said = a.dom.objectList.lastModel?.note;
+        expect(said).toMatch(/^Point the phone at a surface/);
+        reads.arrive();
+        await flush();
+        await flush();
+        expect(a.dom.objectList.lastModel?.note).toBe(said);
+      });
+
       it("says a moved photo is not backed up when its picture could not be read", async () => {
         const a = await withHostedTour(
           [hostedPhoto("item")],
@@ -3825,17 +3856,28 @@ describe(
         "a Finish ends it",
         "a hosted pin's visit ends",
         "a hosted pin's Move lands after the end",
+        // The pin joins the hosted pin's station, so no station settles
+        // with it and the visit's end can leave the Move the last step.
+        "the visit of a pin placed into a standing station ends",
       ])("is offered in its own visit only: %s", async (how) => {
         const hosted = how.startsWith("a hosted pin");
+        const joins = how.includes("into a standing station");
         const a = await withHostedTour(
-          hosted ? [hostedPin("h1", "Gate")] : [],
+          hosted
+            ? [hostedPin("h1", "Gate")]
+            : joins
+              ? [hostedPin("h2", "Mill")]
+              : [],
           memoryDraftStore(),
         );
         a.setWalk(walked(20));
         a.setAlignment(yawAlignment(7, [2, 400, -1]));
         a.setZero(ZERO);
         if (!hosted) await a.placePin("Gate", [2, 0, -1]);
-        const { id } = a.ctx.tourDocument.objects()[0]!.object;
+        const { id } = a.ctx.tourDocument
+          .objects()
+          .find((o) => o.object.id !== "h2")!.object;
+        expect(a.ctx.tourDocument.manifest()?.stations).toHaveLength(1);
         a.setWalk(walked(80));
         a.setAlignment(yawAlignment(31, [9, 400, -5]));
         a.setZero(ZERO);
@@ -5704,6 +5746,29 @@ describe(
         expect(measured()).toBe(1);
       },
     );
+
+    // Why: a visit's end that throws leaves the visit's number as it was, so
+    // the next visit starts under it. Its codes must be measured all the
+    // same, or the creator walks a whole visit with nothing measured.
+    it("measures in the next visit after a visit's end that threw", async () => {
+      const a = authoring({ oneStore: true });
+      await openFinishableTour(a);
+      const broken = vi
+        .spyOn(a.ctx.tourDocument, "finishWaits")
+        .mockImplementation(() => {
+          throw new Error("broken");
+        });
+      expect(() => {
+        a.setup.endAuthorVisit();
+      }).toThrow("broken");
+      broken.mockRestore();
+      endQrPipeline(a.ctx);
+      a.beginVisit();
+      await a.mint();
+      expect(
+        a.dispatched.filter((x) => x.type === "tourAuthoring/codeMeasured"),
+      ).toHaveLength(1);
+    });
 
     it("says that nothing is backed up ONCE, however many writes cannot be made", async () => {
       // A creator mid-walk cannot act on it more often, and repeating it

@@ -397,6 +397,8 @@ export function wireCreatorMeasuring(deps: {
   function beginVisit(): void {
     cancelWait?.();
     const visit = ctx.arSessionGeneration;
+    // An end that threw leaves the visit's number to this one.
+    endedVisit = null;
     cancelWait = seams.schedule(() => {
       waitOverIn = visit;
     }, SCAN_GATE_ESCAPE_MS);

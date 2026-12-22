@@ -32,10 +32,6 @@ the ring** and **Delete**. A pure model half and a DOM half.
   `detail` ("Pin · in the zip · 4 m from the code"), `selected`, `busy`,
   `canEditText` (pins only), `canMove` (every item whose drawing follows its pose, in AR only),
   `canDeselect` (the selected row in AR: Close), `enabled`.
-- `movesWithPose(object): boolean` - a new pose shows: the world shows the
-  item (its placement row is `posed`), and not where its viewpoint says (the
-  row is `linedUp` and the item has a viewpoint); `object-editing.ts` asks
-  it too.
 - `SELECT_HINT` - the AR hint while nothing is selected ("Tap an item to
   select it.": every kind is drawn and pickable in AR).
 - `createObjectListView(container, doc): ObjectListView` - the DOM view over
@@ -64,10 +60,12 @@ the ring** and **Delete**. A pure model half and a DOM half.
   (`ar-layout.spec.js`), so AR shows only what a tap selected and the page
   lists everything.
 - **Move is offered only where it can work**: in AR, for every item
-  whose drawing follows its pose (`movesWithPose`), whatever its kind. A card
-  stands nowhere, and a picture seen from its viewpoint is drawn where the
-  viewpoint says: a Move of either would say "Moved" and show nothing. The page has no ring, so its hint says
-  where moving happens instead of offering a button that can only fail.
+  whose drawing follows its pose (`movesWithPose`,
+  `placement/placement-rows.ts`), whatever its kind. A card stands nowhere,
+  and a picture seen from its viewpoint is drawn where the viewpoint says: a
+  Move of either would say "Moved" and show nothing. The page has no ring,
+  so its hint says where moving happens instead of offering a button that
+  can only fail.
 - **The selected state is ONE line of buttons in AR** (2026-10-01): the
   labels are short and the row's text is one line, so every control fits
   the first screen of a 360x640 phone with the code's re-measure offered
