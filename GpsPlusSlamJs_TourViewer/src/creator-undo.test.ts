@@ -180,13 +180,18 @@ describe("the strip's Undo", () => {
       ["another offer", ({ undo }) => undo.offer(counted("delete").offer)],
       ["a tour's close", ({ undo }) => undo.reset()],
       ["a withdrawal", ({ undo }, offer) => undo.withdraw(offer)],
+      ["its visit's end", ({ undo }) => undo.endVisit()],
     ] as readonly [
       string,
       (w: ReturnType<typeof wired>, offer: UndoOffer) => unknown,
     ][]) {
       const w = wired();
       let dropped = 0;
-      const offer = { ...counted("move").offer, dropped: () => (dropped += 1) };
+      const offer: UndoOffer = {
+        ...counted("move").offer,
+        ofVisit: true,
+        dropped: () => (dropped += 1),
+      };
       w.undo.offer(offer);
       expect([how, dropped]).toEqual([how, 0]);
       go(w, offer);
@@ -195,6 +200,15 @@ describe("the strip's Undo", () => {
       await flush();
       expect([how, dropped]).toEqual([how, 1]);
     }
+  });
+
+  // Why: a delete, or a settle that lands at the visit's very end, is taken
+  // back in the NEXT visit; the visit's end must let a move alone go.
+  it("keeps an offer that is not of the visit alone when the visit ends", () => {
+    const { undo } = wired();
+    undo.offer(counted('delete "Gate"').offer);
+    undo.endVisit();
+    expect(undo.target()).toBe('delete "Gate"');
   });
 
   it("does not tell an offer that was taken, or refused and still stands", async () => {

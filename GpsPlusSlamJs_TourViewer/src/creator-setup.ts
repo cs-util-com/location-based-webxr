@@ -1192,6 +1192,9 @@ export function wireCreatorSetup(deps: {
       // start a station the creator no longer expects (D8).
       stations.endVisit();
       ctx.tourDocument.armNewStation(false);
+      // A Move is taken back in its own visit only: after the settle above
+      // nothing settles what its undo would put back.
+      undo.endVisit();
       // An AR selection means nothing on the page.
       editing.reset();
     },

@@ -3698,6 +3698,58 @@ describe(
         );
       });
 
+      // Why: a pin placed on 20 m of GPS and moved on 80 m already stands
+      // where the visit's end settles it, so that settle can leave the Move
+      // as the document's last step. Taken back in the next visit, it would
+      // bring back the geo of the first tap, from 20 m of GPS, and no
+      // settle corrects a placement of a visit that is over.
+      it.each([
+        "the visit ends",
+        "a Finish ends it",
+        "a hosted pin's visit ends",
+        "a hosted pin's Move lands after the end",
+      ])("is offered in its own visit only: %s", async (how) => {
+        const hosted = how.startsWith("a hosted pin");
+        const a = await withHostedTour(
+          hosted ? [hostedPin("h1", "Gate")] : [],
+          memoryDraftStore(),
+        );
+        a.setWalk(walked(20));
+        a.setAlignment(yawAlignment(7, [2, 400, -1]));
+        a.setZero(ZERO);
+        if (!hosted) await a.placePin("Gate", [2, 0, -1]);
+        const { id } = a.ctx.tourDocument.objects()[0]!.object;
+        a.setWalk(walked(80));
+        a.setAlignment(yawAlignment(31, [9, 400, -5]));
+        a.setZero(ZERO);
+        const lands = how.endsWith("lands after the end");
+        if (lands) a.ctx.store.draftGate.hold(() => undefined);
+        a.setReticle([9, 0, 4]);
+        a.dom.objectList.listHandlers!.move(id);
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe(
+          lands ? "Undo" : 'Undo: move "Gate"',
+        );
+        const moved = byId(a, id).object.geo;
+        if (how === "a Finish ends it") {
+          a.dom.finishButton.click();
+          await finished(a.ctx);
+        } else {
+          a.endVisit();
+        }
+        if (lands) a.ctx.store.draftGate.release();
+        await flush();
+        // The premise: the visit's end moved nothing after the Move (a
+        // Finish reads it back from the zip, rounded).
+        const settled = byId(a, id).object.geo;
+        const driftDeg = lands ? 0 : Math.abs(settled.lat - moved.lat);
+        expect(driftDeg).toBeLessThan(1e-10);
+        a.beginVisit();
+        await flush();
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+        expect(a.dom.undoButton.disabled).toBe(true);
+      });
+
       it("is offered by name, taken back from the strip, said and logged; any later step withdraws it", async () => {
         const a = await withHostedTour(
           [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],

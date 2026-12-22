@@ -12,10 +12,11 @@ It says what it will take back.
 
 - `UNDO_IDLE` ("Undo"), `UNDO_BUSY` ("Undoing…") - the chip's words with
   nothing to take back, and while a tap's draft writes run.
-- `UndoOffer` - `{ target, run, dropped? }`: `target` is what a tap takes
+- `UndoOffer` - `{ target, run, ofVisit?, dropped? }`: `target` is what a tap takes
   back in words (`delete "Gate"`, `move "Gate"`, "the code's improvement");
+  `ofVisit` - only the visit it was taken in can take it back (a Move);
   `dropped()` is told once when the offer goes untaken (a later step,
-  another offer, a withdrawal, a tour's close), so what its undo needed can
+  another offer, a withdrawal, its visit's end, a tour's close), so what its undo needed can
   go too; `run()` takes it back
   and returns a promise that settles once its draft writes did (true: all
   landed), or null when it took nothing back (refused - `run` says why in
@@ -50,7 +51,7 @@ say })` - the run of a settle's offer: the document's undo, the
   - A refusal (a Finish rebuilds, a photo's picture is gone) is said and
     returns null.
 - `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden })` ->
-  `{ offer, target, render, withdraw, reset }`:
+  `{ offer, target, render, withdraw, endVisit, reset }`:
   - `offer(o)` - a step was just taken; the offer stands while the
     document's `generation` and `revision` stay what they were now, and
     every code the document's last step sets still holds the text it set.
@@ -61,6 +62,8 @@ say })` - the run of a settle's offer: the document's undo, the
   - `withdraw(o)` - `o` no longer stands (a failed Finish forgot the
     settle it names, `creator-setup.ts`): it goes if it is the one
     offered; a later offer stays.
+  - `endVisit()` - the visit ended: an `ofVisit` offer goes, any other
+    stays.
   - `reset()` - a tour closed.
 
 ## Decisions, and why
@@ -103,6 +106,11 @@ say })` - the run of a settle's offer: the document's undo, the
 - **Persistent, single level.** The offer outlives the note's 8 s hold and
   AR visits: a settle lands at a visit's END, so the strip offers it in
   the next visit (or at once after a Finish settled the running visit).
+  A Move is the exception (`ofVisit`): its undo puts back a pose that the
+  visit's settle still has to correct. The settle of an item that already
+  stands where it settles is no step, so the Move would stay the last one
+  and the next visit's undo would leave the item at its tap-time pose for
+  good.
   After a tap nothing further is offered (no Redo: not required, and a
   redo of a settle does not re-take the hand, `creator-codes.ts`). A tap
   the document refused keeps the offer: the chip stays as it was, and the

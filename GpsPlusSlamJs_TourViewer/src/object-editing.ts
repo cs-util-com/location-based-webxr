@@ -567,12 +567,18 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       deps.syncPreviews();
       deps.renderAuthorReadout();
       said = moveNote(was, tour.state(), id);
-      if (deps.offerUndo === undefined || !tour.isLastStep(moved)) {
+      if (
+        deps.offerUndo === undefined ||
+        !tour.isLastStep(moved) ||
+        // Landed after its visit: too late for that visit's settle.
+        visit !== ctx.arSessionGeneration
+      ) {
         parked?.forget();
         return;
       }
       deps.offerUndo({
         target: `move ${name}`,
+        ofVisit: true,
         run: () => {
           const writes = undoMove(id, name, parked);
           undone = writes !== null;

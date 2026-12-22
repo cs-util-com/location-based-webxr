@@ -35,13 +35,17 @@ export interface UndoOffer {
   /** What a tap takes back, in words: `delete "Gate"`, "the code's
    *  improvement". The chip reads "Undo: " and this. */
   readonly target: string;
+  /** Only the visit it was taken in can take it back (a Move: what its undo
+   *  puts back is still to be settled, which only that visit does); the
+   *  visit's end lets it go. Absent: it outlives the visit. */
+  readonly ofVisit?: true;
   /** Take it back: the document's undo with what follows it (the scene,
    *  the log, the note naming what was undone). Settles once the draft
    *  writes it caused did (true: all landed); null when nothing was taken
    *  back - refused, which the run says in words itself. */
   run(): Promise<boolean> | null;
   /** Told once when the offer goes and nobody took it (a later step,
-   *  another offer, a withdrawal, a tour's close): what its undo needed
+   *  another offer, a withdrawal, its visit's end, a tour's close): what its undo needed
    *  can go too. */
   dropped?(): void;
 }
@@ -213,6 +217,8 @@ export interface CreatorUndo {
   /** `offer` no longer stands (a failed Finish forgot its settle): it
    *  goes, if it is the one offered; any other offer stays. */
   withdraw(offer: UndoOffer): void;
+  /** The visit ended: an offer that is only that visit's goes. */
+  endVisit(): void;
   /** A tour closed: the offer goes. */
   reset(): void;
 }
@@ -313,6 +319,11 @@ export function wireCreatorUndo(deps: {
     render,
     withdraw(offer) {
       if (offered?.offer !== offer) return;
+      letGo();
+      render();
+    },
+    endVisit() {
+      if (offered?.offer.ofVisit !== true) return;
       letGo();
       render();
     },
