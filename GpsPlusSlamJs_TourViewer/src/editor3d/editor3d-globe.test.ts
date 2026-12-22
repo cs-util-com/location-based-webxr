@@ -1248,22 +1248,22 @@ describe("openGlobeEditor's wiring", () => {
 
   // Why: with no ground loaded the place under the camera was given at
   // the CAMERA's height, so "+" from 3 km up put a station 3 km in the
-  // air. Near the tour it is the tour's own height (the camera lands about
-  // 150 m up, often before the ground is in, and a station added then is
-  // kept at that height in the file); farther out the camera's height less
-  // eye height; above the relief's ceiling there is none (the page says
-  // why). Swept either side of the ceiling.
+  // air. Near the tour it is the height of the tour's nearest station or
+  // code (the camera lands about 150 m up, often before the ground is in,
+  // and a station added then is kept at that height in the file); farther
+  // out the camera's height less eye height; above the relief's ceiling
+  // there is none (the page says why). Swept either side of the ceiling.
   it.each([
     GLOBE_EDITOR_LOOK.eyeM,
     300,
-    GLOBE_EDITOR_LOOK.reliefCeilingM - 100,
+    GLOBE_EDITOR_LOOK.reliefCeilingM - DRAWN_M - 100,
   ])(
-    "gives the tour's height under a camera %s m up near it with no ground loaded",
+    "gives the tour's height under a camera %s m over it with no ground loaded",
     async (aboveM) => {
       for (const tourM of [0, DRAWN_M]) {
         fakes.groundM = null;
         const view = await openAt(tourM);
-        placeCamera(aboveM, -30, null);
+        placeCamera(tourM + aboveM, -30, null);
         const at = view.centre();
         if (at === null) throw new Error("no centre");
         expect(at.alt).toBeCloseTo(tourM + N, 3);
@@ -1273,6 +1273,52 @@ describe("openGlobeEditor's wiring", () => {
       }
     },
   );
+  // Why: a tour from a valley up to a summit has a mean height that is
+  // neither's: a station added at the summit was kept 600 m under it, one
+  // added in the valley 600 m over it. The nearest station's height is
+  // right to what the ground rises between the two; a code placed nearer
+  // than any station counts as well.
+  it.each([
+    ["in the valley", 200, 800],
+    ["at the summit", 3800, 2000],
+    ["at a code half way", 2100, 1200],
+  ])(
+    "gives the nearest station's or code's height %s with no ground loaded",
+    async (_where, southM, groundM) => {
+      fakes.groundM = null;
+      const south = (m: number, heightM: number) => ({
+        lat: MUNICH.lat - m / 111_200,
+        lon: MUNICH.lon,
+        alt: heightM + N,
+      });
+      fakes.manifest = {
+        stations: [
+          { id: "valley", geo: south(0, 800), foundRadiusM: 5 },
+          { id: "summit", geo: south(4000, 2000), foundRadiusM: 5 },
+        ],
+      };
+      const levels = new Map([
+        ["door", { qr: { id: "door", geo: south(2000, 1200) } }],
+      ]) as unknown as ReturnType<Editor3dDeps["levels"]>;
+      open = await openGlobeEditor(
+        { ...deps(), levels: () => levels },
+        { ...readGlobeSwitch(""), hidePx: 4, crowdPx: 16 },
+      );
+      placeCamera(150, -30, groundM, southM);
+      expect(open.centre()?.alt).toBeCloseTo(groundM + N, 3);
+    },
+  );
+  // Why: a camera flown down into a valley beside the tour is under the
+  // nearest station; a station "under the camera" must not land over it.
+  it("gives no height over a camera lower than the nearest station with no ground loaded", async () => {
+    fakes.groundM = null;
+    const view = await openAt(DRAWN_M);
+    placeCamera(DRAWN_M - 100, -30, null, 1000);
+    expect(view.centre()?.alt).toBeCloseTo(
+      DRAWN_M - 100 - GLOBE_EDITOR_LOOK.eyeM + N,
+      3,
+    );
+  });
   it.each([
     GLOBE_EDITOR_LOOK.eyeM,
     300,
@@ -1289,10 +1335,10 @@ describe("openGlobeEditor's wiring", () => {
       expect(Math.abs(at.lat - MUNICH.lat)).toBeGreaterThan(0.4);
     },
   );
-  // Why: the tour's height known here is the opened tour's. A station
-  // added elsewhere later (a new tour has none to begin with) says nothing
-  // about it: taken there, the next station would be kept at the opened
-  // tour's height, under a hill.
+  // Why: the heights known here are the opened tour's. A station added
+  // elsewhere later (a new tour has none to begin with) says nothing about
+  // them: taken there, the next station would be kept at the opened tour's
+  // height, under a hill.
   it.each([[], [{ id: "s1", geo: { ...MUNICH, alt: N }, foundRadiusM: 5 }]])(
     "gives eye height near a station added away from the opened tour with no ground loaded",
     async (...opened) => {
@@ -1766,7 +1812,8 @@ describe("openGlobeEditor's wiring", () => {
   // Why: the flight's clock started when the view was made, before its
   // first drawn frame (the box is laid out, the first frame compiles), so
   // a slow start ate the flight's opening and could land the camera on its
-  // first frame. It starts at the second drawn frame: the first compiles.
+  // first frame. It starts at the second drawn frame: the first compiles,
+  // here for 2 s, which are no part of the flight.
   it("starts the approach's clock at its second drawn frame", async () => {
     let now = 0;
     vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -1779,13 +1826,13 @@ describe("openGlobeEditor's wiring", () => {
       frameAt(t);
       return open?.stats().flying;
     };
-    expect(flyingAt(5_016)).toBe(true);
-    let t = 5_016;
-    for (; t < 5_900; t += 1000 / 60) flyingAt(t);
-    expect(flyingAt(5_900)).toBe(true);
+    let t = 7_000;
+    expect(flyingAt(t)).toBe(true);
+    for (; t < 7_900; t += 1000 / 60) flyingAt(t);
+    expect(flyingAt(7_900)).toBe(true);
     // It lands within its length of its second frame. Had its clock started
-    // at mount it would have landed before 5,900.
-    for (; t < 6_100 && open?.stats().flying === true; t += 1000 / 60) {
+    // at mount or at the first frame it would have landed before 7,900.
+    for (; t < 8_100 && open?.stats().flying === true; t += 1000 / 60) {
       flyingAt(t);
     }
     expect(open?.stats().flying).toBe(false);
