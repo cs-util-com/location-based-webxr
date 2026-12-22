@@ -527,6 +527,23 @@ describe("which handle the pointer is on", () => {
     expect(at(300, 100 + GIZMO.dotPx / 2 + 0.5)).toBeNull();
   });
 
+  // Why: a fingertip is wider than a mouse pointer; in AR a dot of 30 px is
+  // missed. The editor's own grips must not grow by it.
+  it("widens a grip to the finger's width when asked, and only then", () => {
+    const at = {
+      pointer: { x: 100, y: 122 },
+      knob: null,
+      dots: [{ x: 100, y: 100 }],
+      onDisc: false,
+      underPointer: null,
+    };
+    expect(handleAt(at)).toBeNull();
+    expect(handleAt({ ...at, leastGripPx: 48 })).toBe("dot");
+    expect(
+      handleAt({ ...at, pointer: { x: 100, y: 125 }, leastGripPx: 48 }),
+    ).toBeNull();
+  });
+
   it("takes the handle nearest the pointer when two overlap", () => {
     expect(
       handleAt({

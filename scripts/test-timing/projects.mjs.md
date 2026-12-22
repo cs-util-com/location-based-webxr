@@ -5,7 +5,7 @@
 > `ProjectConfig` per package plus one for the root chain.
 
 - Purpose: canonical definition of every instrumented test gate — stage
-  order, full-suite shell commands, and which JSON reporter (vitest /
+  order (a library's build before every stage that reads it), full-suite shell commands, and which JSON reporter (vitest /
   playwright / none) yields exact test counts per stage.
 - Public API:
   - `PROJECTS: readonly ProjectConfig[]` — `{ name, dir, chainNames, stages }`

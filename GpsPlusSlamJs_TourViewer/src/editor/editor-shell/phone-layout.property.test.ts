@@ -9,7 +9,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { steadyHeight } from "./phone-sheet.js";
+import { steadyHeight } from "./phone-layout.js";
 
 const height = fc.double({ min: 0, max: 5000, noNaN: true });
 const width = fc.integer({ min: 200, max: 3000 });

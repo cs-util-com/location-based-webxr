@@ -300,7 +300,7 @@
       </div>
       <div class="topbar-spacer"></div>
       <div class="studio grp" id="studio-help-group">
-        <!-- A phone's way to the list when no sheet shows (editor-shell.ts). -->
+        <!-- A phone's way to the list from any tab (editor-shell.ts). -->
         <button
           class="tbtn"
           id="studio-list"
@@ -374,8 +374,9 @@
       <!-- The line over the scene for the selection (editor-shell.ts): a
            folder's says its items move together. -->
       <p id="shell-scene-hint" class="scene-hint" hidden></p>
-      <!-- The studio shell's docks over the scene (editor-shell.ts): the
-           tree at the left, the selection's inspector at the right. -->
+      <!-- The studio shell's panels (editor-shell.ts), docked around the
+           scene by dock-host.ts: the tree at the left, the selection's
+           inspector at the right; out of sight until they dock. -->
       <aside class="dock" id="shell-tree" aria-label="Stations and codes">
         <div class="dhead">
           <button
@@ -446,9 +447,8 @@
         <div class="dhead" id="inspector-head"></div>
         <div class="dbody" id="inspector-body"></div>
       </aside>
-      <!-- The asset shelf: right of the inspector, folding to a rail of
-           rings; a sheet on a phone, with its pill over the scene while it
-           is closed (asset-shelf/shelf-panel.ts fills both). -->
+      <!-- The asset shelf, a tab beside the inspector, and its pill over
+           the scene on a phone (asset-shelf/shelf-panel.ts fills both). -->
       <aside class="dock" id="shell-shelf" aria-label="Assets"></aside>
       <button id="shelf-pill" type="button" hidden></button>
       <div id="map-controls">
@@ -506,10 +506,10 @@
           </button>
         </div>
       </div>
-      <!-- The bottom panel (bottom-panel.ts): Problems, History, Map
-           loading and Performance, opened by the bottom bar's toggles;
-           between the docks, or under them with its span button. -->
-      <section id="shell-panel" aria-label="Panel" hidden></section>
+      <!-- The bottom panel's panes (bottom-panel.ts: Problems, History, Map
+           loading and Performance) until they dock, out of sight; the
+           bottom bar's toggles show them. -->
+      <div id="shell-panes" hidden></div>
       <div id="shell-help" role="note" aria-label="Keyboard and mouse">
         <span>Mouse</span
         ><span

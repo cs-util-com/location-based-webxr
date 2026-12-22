@@ -117,6 +117,10 @@ entirely after confirming they were only transitively pulled in.
     local publishing run. Without the matching `project` glob, knip does not
     look inside the directory at all and reported `marked` — the build-time
     markdown renderer — as an unused devDependency.
+  - **Plus `blog-pages/*/main.ts`**, the scripts of blog posts with their own
+    page: `designed-page.mjs` hands each one to Vite by its path, which no
+    static analysis can follow. The pattern may match nothing; that is no
+    error.
 - **GpsPlusSlamJs_DesignSystem** - **`ignoreUnresolved`** for page paths,
   for the same reason as OsmDemo's entry below: a spec or lab test imports
   a module by the URL the dev server resolves from the page root, not by a

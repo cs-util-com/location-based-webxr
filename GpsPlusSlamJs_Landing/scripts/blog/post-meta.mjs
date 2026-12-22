@@ -66,7 +66,7 @@ function maskFences(source) {
  * @param {string} value
  * @returns {string} lowercase, dash-separated, safe as a single URL segment
  */
-function slugify(value) {
+export function slugify(value) {
   return value
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -123,15 +123,16 @@ function parseMetaBlock(block) {
 
 /**
  * First prose paragraph, flattened to one line — used when the author gave no
- * explicit description. Fenced code, headings and list markers make poor
- * search-result subtitles, so they are skipped rather than truncated.
+ * explicit description. Fenced code, comments (figure markers), headings and
+ * list markers make poor search-result subtitles, so they are skipped rather
+ * than truncated.
  *
  * @param {string} body markdown with the title heading already removed
  * @returns {string}
  */
 function firstParagraph(body) {
-  const withoutFences = body.replace(/```[\s\S]*?```/g, "");
-  for (const block of withoutFences.split(/\n\s*\n/)) {
+  const prose = body.replace(/```[\s\S]*?```|<!--[\s\S]*?-->/g, "");
+  for (const block of prose.split(/\n\s*\n/)) {
     const text = block.trim().replace(/\s+/g, " ");
     if (text === "" || /^[#>\-*+|]/.test(text)) {
       continue;

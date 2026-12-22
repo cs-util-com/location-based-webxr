@@ -1047,11 +1047,6 @@ longer lead to it. Every delete shares `deleted`, the toast and its Undo.
 
 ### The asset shelf's panel
 
-The shelf is squeezed to its rail while the details panel is open on a
-window up to 900 px wide (`shelfSqueezed`); a MutationObserver on
-`#shell-inspector` and the window's resize redraw the panel, and opening
-the shelf while squeezed folds the details panel (`dockFolded`).
-
 Once a tour is open, `openShelfPanel` builds the shelf's panel
 (`asset-shelf/shelf-panel.ts`) in `#shell-shelf`, with the bar's
 `#shelf-toggle` and the phone's `#shelf-pill`, on that session's shelf; it
@@ -1059,9 +1054,11 @@ is destroyed when the tour goes (`dropTour`). It reads
 `selectShelfRows(store.getState())` and redraws on the store's changes; its
 places come from `assetPlaces` over the manifest to write and the row's
 uses (`shelfRowUses`: a character's entry lists where his files are used), and a place's
-button selects it with a pan (`select(selection, true)`). A phone is
-`(width <= 700px)`, the width at which shelf-panel.css makes it a sheet;
-a change of it redraws the panel. "Add files..." opens the picker for
+button selects it with a pan (`select(selection, true)`). It is the docked
+Files panel: opening it asks the shell to `reveal` it, its toggle pressed
+again to `conceal` it, and the shell's `onFilesShown` redraws the toggle.
+On a phone, `(width <= 700px)`, its pill shows while there is work; a
+change of that width redraws the panel. "Add files..." opens the picker for
 several files of every kind (`filePicker.pickMany`) and the shelf page
 actions' `addToShelf` (`asset-shelf/shelf-page-actions.ts`) read each one onto the shelf through the session's `addFile`, used
 nowhere yet (a save leaves out what nothing uses): a busy toast
@@ -1169,7 +1166,7 @@ on a desktop.
   shelf, its toast counts the notes its card carries ("with 2 notes on
   its card"). A part dropped alone (.bin,
   .mtl, .tga, .bmp) is refused in words. "Add files..." goes through the
-  same drop, on no row. Docked, only
+  same drop, on no row. Only
   the loose files (the shelf's add, a drop on the page) show the Files
   tab; an add that makes or changes an item keeps its Details in sight
   (the shelf toggle's badge carries the processing).

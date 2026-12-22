@@ -26,7 +26,7 @@ The tree's head holds a search field (`#tree-search`, the page's, never
 redrawn: each letter typed draws the tree again for it, Escape empties it
 before the page's Escape drops the selection; emptied too when another
 tour opens and by an add in place, so the new item shows) and "Fold every station"
-(`#tree-collapse`, hidden while the dock is folded), which folds every
+(`#tree-collapse`), which folds every
 unfolded station. A station the search unfolded (it found items of it)
 folds on its arrow all the same: its fold is the search's
 (`TreeInput.searchFolded`, cleared with each new search), not the
@@ -47,43 +47,31 @@ place the selected station (or the station of the selected item) when
 the query names none, and its New station the head's "+" (a station at
 the ground under the camera). Escape closes the palette before the help it
 was opened over. Both close with the view. The tree's foot
-(`#tree-foot`, `edit.html`) says these keys in words; not on a phone,
-nor while the dock is folded.
+(`#tree-foot`, `edit.html`) says these keys in words; not on a phone.
 
-**On a phone the panels dock** (`dock-host.ts`'s phone layout): the 3D
-view and one tabbed group below it (upright) or beside it (sideways),
-holding all seven panels; the sections below on sheets describe the
-phone only while the docking loads, or when it failed to load. Docked,
-`shownSheet` is null, the details' back arrow (`showList`) shows the
-List tab, and a selection that appears shows Details, except in the
-Select mode while the List tab shows (its ticks need the list).
-
-**Undocked on a phone** (700 px wide or less, `phone-sheet.ts`) the docks are sheets
-over the foot of the page with the map above them: the list when nothing
-is selected, the details over it when something is (unless
-its inspector model has no phone details, `detailsOnPhone`: a folder tap
-keeps the list, its band and the 3D handles), each with a grip
-(drag to resize, down past the floor to dismiss). The share of the page
-is one CSS number on the body (`--s-sheet-share`), which the canvas reads
-too, so the map ends where the sheet begins and is told of its new size
-on release only. The head of the details has a back arrow that goes one
+**The panels are docked around the 3D view** (`dock-host.ts`), at every
+width; there is no other layout. While the docking loads the 3D view
+stands where it will stand docked and the panels' place beside it is
+empty; where it did not load, the place says so with a button that reloads
+the page (`dock-place.ts`). On a phone the layout is the 3D view and one
+tabbed group below it (upright) or beside it (sideways), holding all
+seven panels: a selection that appears shows Details, except in the Select
+mode while the List tab shows (its ticks need the list), and one with no
+details on a phone (`detailsOnPhone`: a folder) keeps the list, its band
+and the 3D handles. The head of the details has a back arrow that goes one
 level up, editor-wide (`act` "back": a story's step to its story, the
 story or a free item to its station, an item in a plain folder to its
 folder, the station to the list - `showList`: the selection goes, the
-list shows); the crumb over the details (`nav:<selection>`) goes to any
-level above at once. Both read `inspectorCrumb`, built only while a
-selection shows (nothing selected builds no tour). The arrow sits beside
-its close button, and `#studio-list` in the top bar brings a dismissed
-list back. An open bottom panel stays at the foot and the sheet stands
-on it, taking its share of what is left, so Problems and History still
-work; a problem tapped turns the sheet into its details. A sideways
-phone wider than 700 px keeps the two docks, and turning one with
-something selected unfolds the list the details covered. The on-screen keyboard
+list's tab shows); the crumb over the details (`nav:<selection>`) goes to
+any level above at once. Both read `inspectorCrumb`, built only while a
+selection shows (nothing selected builds no tour). `#studio-list` in a
+phone's top bar shows the list as well. Turned to a width over 700 px, a
+phone's folded list unfolds. The on-screen keyboard
 (`phone-keyboard.ts`) is `--s-keyboard-h` on the page; at every width a
 panel stands on the keyboard, so a focused field can scroll above it.
 The watcher is hosted by the 3D view, which holds every panel wherever
-it sits (docked, each in a pane of its own).
-Docked, the layout is told the keyboard's height on every change and,
+it sits, each in a pane of its own.
+The layout is told the keyboard's height on every change and,
 when it is docked while a keyboard is up, at once.
 
 The tree's editing goes through it: "+" in the tree's head adds a
@@ -138,7 +126,7 @@ same menu for that place: its adds pass `at` (`addToStory`,
 character still goes to the story's end, as the character maker adds it.
 
 A story's steps are cards in its inspector. Wider than 700 px
-(`phoneSheets`) a card's head (`card:<id>`) opens or closes it in place,
+(`phoneWidth`) a card's head (`card:<id>`) opens or closes it in place,
 the story staying selected (the open set is the shell's, passed as
 `openCards`), and a jump chip (`card-show:<id>`) opens the step it
 names and moves the focus to its head; at 700 px or less both select the
@@ -162,7 +150,7 @@ to a station, a story's name in the head takes the focus, selected.
   where the Problems tab's first row for it goes and says what it is.
 - A story's cards drill into their step (`cardsDrill` of the width and
   `steadyHeight`, so a keyboard that resizes the page never closes an open
-  card while its field is typed in; `phone-sheet.ts`)
+  card while its field is typed in; `phone-layout.ts`)
   on a phone either way round; on a desktop they open in place.
 
 - `createEditorShell(deps)` -> `EditorShell`, made once by `edit-main.ts`:
@@ -173,10 +161,8 @@ to a station, a story's name in the head takes the focus, selected.
   - `deps.codes()` - the open tour's codes (`InspectorCode[]`);
   - `deps.loadPicture(path)` - a picture's bytes from the open tour;
   - `deps.dialogOpen()` - a page dialog shows (the keys stay out of it);
-  - `deps.dock?()` - loads `dock-host.ts` (a dynamic import); absent, the
-    panels never dock. At every width, while the view shows, the panels
-    dock around it; on `hide()` they undock. Docking and undocking draw
-    the inspector and the sheets again (docked, no sheet shows). A fold is the store's (`foldedDocks`) and the docking's
+  - `deps.dock()` - loads `dock-host.ts` (a dynamic import). While the view
+    shows, the panels dock around it; on `hide()` they go home. A fold is the store's (`foldedDocks`) and the docking's
     at once: the list's and the details' folds are carried to the groups
     holding them (`dock-host.ts`'s `fold`, a rail) and back from them
     (`syncFromDock`), each side hearing only the other's changes (the bottom panel's panes
@@ -185,9 +171,8 @@ to a station, a story's name in the head takes the focus, selected.
     each other, and the approach fold keeps working. An unfold from a rail
     counts as the creator's for the approach. A fold the docking refuses (a
     floating group, a size not yet known) is written back, so the store
-    never shows a fold that did not happen. Docked, the dock rule
-    folds no side for the other (the 3D view gives way); only a phone
-    turned sideways still unfolds the list. Docked, a selection that
+    never shows a fold that did not happen. No side folds
+    to make room for another (the 3D view gives way). A selection that
     appears shows Details over Files, and the Details panel says "Select
     a station or an item, in the list or in the view." while nothing is
     selected. The docking gets the browser's storage to keep its layout
@@ -195,11 +180,12 @@ to a station, a story's name in the head takes the focus, selected.
     rather than undone by it. The tour's problem count (`bottom-panel-model.ts`'s
     `problemsBadge`, the Problems toggle's own) is the Problems tab's
     badge, so a folded rail shows it;
-  - `deps.onDocked?(docked)` - the panels docked or undocked;
   - `deps.onFilesShown?(shown)` - docked, the Files panel came into sight
     or went (the asset shelf's toggle redraws);
-  - a docking that failed to load is said once and not tried again until
-    a reload;
+  - a docking that failed to load, or to lay the panels out, is not tried
+    again until a reload: the panels' place says so with a button that
+    calls `deps.reload` (`dock-place.ts`, which also keeps that place free
+    while the docking loads); the error goes to the console;
   - `deps.stations` (`ShellStationCommands`) - the page's commands:
     `add(place, "centre" | "here")`, `reorder(order)`, `split(itemId)`,
     `duplicate(selection)`, `remove(selection)`;
@@ -225,7 +211,7 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
 - `EditorShell.objectMenu(point, id)` - the same for the object menu of
   the object `id` pressed in the 3D view.
 - `EditorShell.show(view, { approach })` - the 3D view shows: the shell
-  draws from the store, applies the dock rule's `opened`, follows the
+  draws from the store, docks the panels, follows the
   store, the window's size and the keys, and reads the camera every 200 ms
   (`READOUT_MS`). With `approach: true` (the globe view opens on its
   approach) the tree is folded to its tab for the flight.
@@ -235,9 +221,7 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   tree stays a tab for the creator to open. After a landing the tree folded for the
   flight unfolds, with the `dock-unfold` animation (the class
   `unfolding`, gone at its `animationend`) unless reduced motion asks
-  for none. It follows the dock rule as at an open with the tree unfolded
-  (a tab where the open inspector has no room; on a phone the list opens,
-  as at a start). Once
+  for none. Once
   per approach, and not at all after the creator folded or unfolded the
   tree during the flight; nothing folds the tree again afterwards (no
   zoom-out rule exists).
@@ -253,9 +237,9 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   open keeps that fold and does not restore the one from before the
   approach. Deliberately no flag for it: "stays as you left it" is the
   rule, and after a takeover the folded tree is what they left.
-- `EditorShell.docked()` - whether the panels are docked now;
-  `EditorShell.reveal(id)` - docked, shows a panel (`dock-layout.ts`'s ids),
-  its group unfolded (the store follows); undocked, nothing (the asset
+- `EditorShell.reveal(id)` - shows a panel (`dock-layout.ts`'s ids),
+  its group unfolded (the store follows); while the docking still loads,
+  the last panel asked for is shown once it is there (the asset
   shelf's toggle reveals the Files panel through it). The shell itself reveals the details when they come into sight, and on
   a NEW selection (one compared with the selection last drawn, so a
   redraw of the same one leaves the creator's tab alone) while the list is
@@ -269,7 +253,7 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   `EditorShell.conceal(id, instead?)` - docked, takes a shown panel out of
   sight (`dock-host.ts`'s `conceal`); the shelf's toggle pressed again.
   `EditorShell.filesShown()` - docked, whether the Files panel shows (its
-  group shown, it the shown tab); undocked, false.
+  group shown, it the shown tab).
 - `EditorShell.clearSearch()` - empties the tree's search, and draws the tree
   without it where it shows: the page calls it for every station it makes and
   for an item it copies (the search would hide the new one, its name matching
@@ -338,10 +322,8 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
     that takes no tick (a station, a story, a story's entry, a code) ends
     the Select mode and selects that row alone, as the chosen prototype
     does. Ctrl+G with nothing to group says `NOTHING_TO_GROUP`. In the
-    Select mode a selection lays
-    out no docks and a phone's sheet stays the list (the details dock
-    `hidden`), so the details never cover the rows being ticked; Done lays
-    them out for the selection.
+    Select mode a tick leaves the list in front, so the details never
+    cover the rows being ticked.
   - **Group and Ungroup.** Ctrl+G (or the bar's Group) groups the picked
     rows (`groupRows`) into a new folder, unfolds its station, ends the
     Select mode, selects the folder and opens its name field with the
@@ -369,14 +351,7 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
 - **The tree's click rule** (`tree-click.ts`): `treeClick` with the
   event's `timeStamp` and `detail`, then `treeClickPlan`: select, unfold
   or fold, open the codes, fly. A card's fold arrow folds without
-  selecting; a section's header folds its section. On a folded dock the
-  "Stations" header in its head only unfolds the dock, its sections as
-  they were (a tap there used to unfold the dock and close the stations
-  in one go, so the tree seemed to collapse).
-- **The dock rule** (`dock-rule.ts`, with `SHELL_DOCK_LAYOUT` of
-  `phone-sheet.ts`: side by side above 700 px, the list open on a phone): `opened` on show, `selected` when
-  the selection becomes another, `resized` on a window resize,
-  `tree-unfolded` and `inspector-unfolded` when the creator unfolds one.
+  selecting; a section's header folds its section.
 - **Layers:** only the codes and the station names are offered (the
   others have nothing drawn yet); hiding the codes deselects a selected
   code.
@@ -462,9 +437,8 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   hidden and with no tab. In the globe view the approach's line covers it
   while the tour loads (a dark track filling with the camera's fall, a
   progress bar named "Loading tour") and stays full after; the default 3D
-  view shows the same full line. Both docks hang directly from it
-  (`--s-dock-top`, no gap), square-cornered at the top, for the view's
-  whole life. It takes no pointer.
+  view shows the same full line. The docked layout hangs directly from
+  it (`--s-dock-top`, no gap). It takes no pointer.
 - **Dialogs and toasts** wear the shell's dark dress in both views
   (`editor-shell.css`, "Dialogs and toasts"): the paper tokens of
   `editor.css` are redefined on `.backdrop` and `#toasts`, and the few
@@ -479,21 +453,15 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   (`shell-tree.ts`, `shell-inspector.ts`).
 - **The stylesheet** (`editor-shell.css`, applied under
   `body[data-view="3d"]`, the menus' dress in both views): a 40 px top bar
-  and a 24 px bottom bar with the view between them; the tree 248 px
-  (`--s-tree-w`; 210 px from 1100 px down) and
-  the inspector 290 px wide (`--s-insp-w`), flush with the window's edges,
-  both running down to the bottom bar; the compass and the zoom buttons in
-  one row at the view's foot, directly left of the inspector while it
-  shows and at the right edge otherwise; the scene's credits small at the
+  and a 24 px bottom bar with the view between them; the
+  panels docked in it (`dock-layout.ts`); the compass and the zoom buttons
+  in one row at the right of the 3D view's foot; the scene's credits small at the
   bottom bar's left (their panel opens upward and wraps its lines, though
   the bar keeps its own parts on one line); the toasts 12 px above the map
   controls' row, never over it; the save status said to a screen reader
   only (`.said`), the bar's other parts after the credits: the
   selection's actions, then the panel's toggles flush at the right edge.
-  The bottom panel sits at the view's foot and pushes the view up (the
-  view's canvas ends at its top), between the open docks, its height in `--s-panel-h` on the page, which the map
-  controls and the toasts stand above; at 700 px or less it takes
-  the width, the inspector ending at its top. Every top-bar
+  Every top-bar
   control keeps its words at every width; the tour's name keeps a floor
   (`--s-name-min`, lowered step by step), and the bar folds in steps
   before the name goes under it:
@@ -501,8 +469,6 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
     and Delete), and the steps below are measured with it shown;
   - at 840 px the unsaved mark keeps its dot (its words are its title,
     and the save status a screen reader hears);
-  - from 900 px down to 701 px the docks are 226 px and 268 px wide (a
-    phone turned sideways keeps both, with the map between them);
   - at 780 px the buttons drop their icons, keeping words, and Add its
     key hint;
   - at 720 px the name's floor is lowered;
@@ -646,13 +612,12 @@ else shell.hide();
 The rules it applies are unit-tested in their own files
 (`tree-click.test.ts`, `tree-model.test.ts`,
 `tree-model.property.test.ts`, `inspector-model.test.ts`,
-`dock-rule.test.ts`), and its drawing parts under jsdom
+`dock-layout.test.ts`), and its drawing parts under jsdom
 (`shell-tree.test.ts`, `shell-inspector.test.ts`,
-`shell-pictures.test.ts`, `shell-icons.test.ts`). The phone's sheets and
-keyboard: `phone-sheet.test.ts`, `phone-keyboard.test.ts`, and
-`playwright-tests/editor3d-phone.spec.js` (positions and gaps at 390x844
-and 844x390: the tap to details, back and close, the drag and the
-dismiss, the bottom panel under a sheet). The page is covered
+`shell-pictures.test.ts`, `shell-icons.test.ts`). The phone's
+widths and keyboard: `phone-layout.test.ts`, `phone-keyboard.test.ts`, and
+`playwright-tests/editor3d-phone.spec.js`. The docked layout:
+`playwright-tests/editor3d-docking.spec.js`. The page is covered
 by `playwright-tests/editor3d-shell.spec.js`: the layout at 390x844,
 844x390, 820x1180 and 1440x900 (bars, docks, the map controls at the
 bottom right and under the inspector, every top-bar control inside the
@@ -664,9 +629,7 @@ unfolding and flying, a double click not toggling, a later click
 deselecting and folding, the folds and a layer kept across a trip to the
 map, Top view from View and by T, the zoom steps and the Performance
 tab's view and draw calls, the bottom panel's toggles and panel at a
-phone, a phone in landscape and a desktop (positions and gaps, Ctrl+J),
-and on a phone the folded tree's "Stations" header unfolding the dock
-with its stations shown.
+phone, a phone in landscape and a desktop (positions and gaps, Ctrl+J).
 
 The shell itself under jsdom, on `edit.html`'s markup and a real store
 with the page's commands as spies (`editor-shell.test.ts`): text typed

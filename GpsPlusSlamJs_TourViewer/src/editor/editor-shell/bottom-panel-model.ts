@@ -1,8 +1,7 @@
 /**
  * The bottom panel's rules, without the page: its tabs, the badges on the
- * bottom bar's toggles (only when there is something to see), its height
- * (clamped, started, dragged), what the browser keeps of it, the toggles'
- * open and close, and the History tab's rows.
+ * bottom bar's toggles (only when there is something to see), the tab the
+ * browser keeps, the toggles' open and close, and the History tab's rows.
  *
  * @see bottom-panel-model.ts.md
  */
@@ -113,92 +112,33 @@ export function perfBadge(slowFrames: number): PanelBadge | null {
   };
 }
 
-/** The panel's measures (px). */
-export const PANEL_HEIGHT = {
-  /** Its height on a first open. */
-  default: 220,
-  /** The least it keeps. */
-  min: 90,
-  /** What it leaves of the view above it, at most. */
-  topMargin: 60,
-  /** A drag that ends lower than this closes it. */
-  closeBelow: 70,
-  /** A drag that ends within this of the view's top maximises it. */
-  maxWithin: 30,
-  /** The least a start at half the view keeps. */
-  startFloor: 120,
-} as const;
-
-/** `heightPx` kept between the least height and the view (`mainPx`)
- *  less its top margin. */
-export function clampHeight(heightPx: number, mainPx: number): number {
-  const most = Math.max(PANEL_HEIGHT.min, mainPx - PANEL_HEIGHT.topMargin);
-  if (!Number.isFinite(heightPx)) return PANEL_HEIGHT.min;
-  return Math.min(most, Math.max(PANEL_HEIGHT.min, heightPx));
-}
-
-/** The height an open starts at: the one kept (or the default), at most
- *  half the view but never under 120 px, clamped. */
-export function startHeight(saved: number | null, mainPx: number): number {
-  const wanted = saved ?? PANEL_HEIGHT.default;
-  const half = Math.max(PANEL_HEIGHT.startFloor, mainPx * 0.5);
-  return clampHeight(Math.min(wanted, half), mainPx);
-}
-
-/** Where a drag of the grip that ends at `heightPx` leaves the panel. */
-export function dragged(
-  heightPx: number,
-  mainPx: number,
-):
-  | { readonly kind: "close" }
-  | { readonly kind: "max" }
-  | { readonly kind: "height"; readonly heightPx: number } {
-  if (heightPx < PANEL_HEIGHT.closeBelow) return { kind: "close" };
-  if (heightPx > mainPx - PANEL_HEIGHT.maxWithin) return { kind: "max" };
-  return { kind: "height", heightPx: clampHeight(heightPx, mainPx) };
-}
-
-/** What the browser keeps of the panel (`localStorage`), read
- *  defensively: anything else is the defaults. */
-export function readSaved(raw: string | null): {
-  readonly heightPx: number | null;
-  readonly tab: PanelTab;
-} {
+/** The tab the browser keeps of the panel (`localStorage`), read
+ *  defensively: anything else is the problems. */
+export function savedTab(raw: string | null): PanelTab {
   let parsed: unknown;
   try {
     parsed = raw === null ? null : JSON.parse(raw);
   } catch {
     parsed = null;
   }
-  const record =
-    typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  const h = record["h"];
-  const tab = record["tab"];
-  return {
-    heightPx: typeof h === "number" && Number.isFinite(h) && h > 0 ? h : null,
-    tab: isTab(tab) ? tab : "problems",
-  };
+  const tab =
+    typeof parsed === "object" && parsed !== null && "tab" in parsed
+      ? parsed.tab
+      : null;
+  return isTab(tab) ? tab : "problems";
 }
 
 export interface PanelState {
   readonly open: boolean;
   readonly tab: PanelTab;
-  /** Maximised: the panel takes the view's whole height (the 3D view
-   *  above it, pushed up, keeps none, nor its map controls). */
-  readonly max: boolean;
 }
 
 /** A toggle pressed (`tab`), or Ctrl+J (no tab): a closed panel opens on
  *  it (or its last tab), an open one switches to it, and its own tab (or
- *  Ctrl+J) closes it. A close ends a maximised panel's maximum. */
+ *  Ctrl+J) closes it. */
 export function toggled(state: PanelState, tab?: PanelTab): PanelState {
   const target = tab ?? state.tab;
-  if (state.open && target === state.tab) {
-    return { open: false, tab: target, max: false };
-  }
-  return { open: true, tab: target, max: state.open ? state.max : false };
+  return { open: !(state.open && target === state.tab), tab: target };
 }
 
 /** A row of the History tab. */

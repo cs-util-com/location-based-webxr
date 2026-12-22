@@ -31,8 +31,11 @@ import type { Object3D } from 'three';
 import type { OccupancyGrid } from '../ar/occupancy-grid';
 import type { MeshMode } from '../ar/occupancy-mesher';
 import { OcclusionMesh, type OccluderDebugStyle } from './occlusion-mesh';
-import type { OccluderMeshDriver } from './occluder-mesh-driver';
-import type { ViewerPose } from './occupancy-cubes-visualizer';
+import { createLogger } from '../utils/logger';
+import { OccluderMeshDriver } from './occluder-mesh-driver';
+import { hasUsablePosition, type ViewerPose } from './viewer-pose';
+
+const log = createLogger('OccluderSink');
 
 /** How the occluder is meshed and drawn. */
 export interface OccluderSinkOptions {
@@ -68,6 +71,8 @@ export interface OccluderSinkHandle {
   /** The occluder's mesh, for a raycast (the Tour Viewer's mesh cursor,
    *  polish round M5c). Depth-only, but the raycaster still hits it. */
   mesh(): Object3D;
+  /** The mesh's owner: its triangles, its shadow receiver. */
+  occlusionMesh(): OcclusionMesh;
   /** Triangles in the mesh as last applied (a readout's number); 0 once
    *  disposed. */
   triangleCount(): number;
@@ -79,13 +84,22 @@ export interface OccluderSinkHandle {
 }
 
 /** The constructors. The worker is the app's: it owns the worker file's URL
- *  (`createOccluderMeshWorker(() => new Worker(new URL(...)))`). */
+ *  (`createOccluderMeshWorker(() => new Worker(new URL(...)))`). Without one
+ *  the mesh is built on the main thread, inside `refresh`. */
 export interface OccluderSinkDeps {
   readonly createMesh?: (
     parent: Object3D,
     opts: { mode: MeshMode }
   ) => OcclusionMesh;
-  readonly createWorker: () => OccluderMeshWorker;
+  readonly createWorker?: (() => OccluderMeshWorker) | undefined;
+}
+
+/** Meshes inside the request; a failure is logged and costs that refresh. */
+function createMainThreadMesher(): OccluderMeshWorker {
+  const driver = new OccluderMeshDriver(null, {
+    onError: (err) => log.warn('Occluder mesh could not be built', err),
+  });
+  return { driver, dispose: () => driver.dispose() };
 }
 
 /**
@@ -96,7 +110,7 @@ export interface OccluderSinkDeps {
 export function createOccluderSink(
   parent: Object3D,
   options: OccluderSinkOptions,
-  deps: OccluderSinkDeps
+  deps: OccluderSinkDeps = {}
 ): OccluderSinkHandle {
   const mode = options.meshMode;
   const minConfidence = options.minConfidence;
@@ -115,7 +129,7 @@ export function createOccluderSink(
   // Mesh off the main thread so a large-grid re-mesh (100s of ms at hundreds
   // of metres) never stalls rendering; coalesces to the latest snapshot while
   // busy, synchronous fallback if a worker can't be created.
-  const worker = deps.createWorker();
+  const worker = (deps.createWorker ?? createMainThreadMesher)();
 
   // Teardown safety: the sink callbacks run asynchronously (throttled
   // refreshes, worker responses) and must no-op after dispose — the flag
@@ -132,7 +146,7 @@ export function createOccluderSink(
       }
       const requestedIn = epoch;
       worker.driver.request(
-        radiusM > 0 && pose && pose.cameraPos.every(Number.isFinite)
+        radiusM > 0 && hasUsablePosition(pose)
           ? g.getOccupiedCellsWithinFlat(
               [pose.cameraPos[0], pose.cameraPos[1], pose.cameraPos[2]],
               radiusM,
@@ -160,6 +174,7 @@ export function createOccluderSink(
   return {
     sink,
     mesh: () => mesh.getMesh(),
+    occlusionMesh: () => mesh,
     triangleCount: () => (disposed ? 0 : mesh.getTriangleCount()),
     dispose: (): void => {
       if (disposed) {

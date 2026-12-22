@@ -191,12 +191,11 @@ export function docOnlyDirs(docsOnly) {
  * Builds the framework's `dist` unless it is already newer than every input.
  *
  * The demo apps (Tour Viewer, AnchorStarter, ...) resolve the framework
- * through its package `exports`, i.e. through `dist`, and their own
- * `build:framework` stage sits AFTER `typecheck` and `test:unit`. The
- * framework's own gate builds nothing. So on a framework change a dependent
- * type-checked and unit-tested against whatever `dist` was on disk: a false
- * green whenever the source had removed an export the old `dist` still had.
- * CI is safe because it builds first; this makes the local order agree.
+ * through its package `exports`, i.e. through `dist`, and each builds it
+ * first in its own gate. What runs before any package gate reads it too: the
+ * repo-config tests and `check:deadcode`. The framework's own gate builds
+ * nothing. Against an old `dist` those pass on an export the source no longer
+ * has.
  *
  * Run for EVERY package selection, not only one that contains a framework
  * consumer: on a fresh dist it costs one mtime walk, and the only selections

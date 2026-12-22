@@ -63,6 +63,9 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
   design draws it over the scene), then a member's body
   (`underPointer: "selected"`: the caller counts the members as the
   selection), and another object takes no handle.
+  `leastGripPx` widens the grips of the knobs and the dots to a finger's
+  width where they are drawn smaller (default: the drawn size, the
+  editor's); used by the controls in AR (`../ar-edit/ar-parts.ts`).
 - `turnedHeadingDeg(heading, fromDeg, toDeg, snap)`: whole degrees, 15
   with `snap`; in [0, 360).
 - `draggedRadiusM(distanceM, fine, bounds)`: half metres (tenths with
