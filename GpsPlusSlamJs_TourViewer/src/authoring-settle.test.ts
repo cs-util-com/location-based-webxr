@@ -3831,17 +3831,28 @@ describe(
         "a Finish ends it",
         "a hosted pin's visit ends",
         "a hosted pin's Move lands after the end",
+        // The pin joins the hosted pin's station, so no station settles
+        // with it and the visit's end can leave the Move the last step.
+        "the visit of a pin placed into a standing station ends",
       ])("is offered in its own visit only: %s", async (how) => {
         const hosted = how.startsWith("a hosted pin");
+        const joins = how.includes("into a standing station");
         const a = await withHostedTour(
-          hosted ? [hostedPin("h1", "Gate")] : [],
+          hosted
+            ? [hostedPin("h1", "Gate")]
+            : joins
+              ? [hostedPin("h2", "Mill")]
+              : [],
           memoryDraftStore(),
         );
         a.setWalk(walked(20));
         a.setAlignment(yawAlignment(7, [2, 400, -1]));
         a.setZero(ZERO);
         if (!hosted) await a.placePin("Gate", [2, 0, -1]);
-        const { id } = a.ctx.tourDocument.objects()[0]!.object;
+        const { id } = a.ctx.tourDocument
+          .objects()
+          .find((o) => o.object.id !== "h2")!.object;
+        expect(a.ctx.tourDocument.manifest()?.stations).toHaveLength(1);
         a.setWalk(walked(80));
         a.setAlignment(yawAlignment(31, [9, 400, -5]));
         a.setZero(ZERO);

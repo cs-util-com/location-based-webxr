@@ -115,9 +115,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   document's undo puts back the pose and the AR placement the move
   replaced, and the parked pick returns with them, so the visit settles
   exactly as if the item had never been moved. That holds in the visit of
-  the Move only, so it is offered in that visit only (`ofVisit`): what the
-  undo puts back is the pose from before the visit's settle, and nothing
-  settles it once the visit is over. Logged
+  the Move only, so it is offered in that visit only (`ofVisit`): for an
+  item placed in the same visit the undo puts back a pose from before the
+  visit's settle, and nothing settles it once the visit is over. Logged
   `tourAuthoring/objectMoveUndone`; "<Name> is back where it stood." or the
   not-backed-up wording. The parked pick goes as soon as the move is no
   longer the document's last step. No redo.
