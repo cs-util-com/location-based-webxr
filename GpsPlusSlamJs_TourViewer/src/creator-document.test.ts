@@ -198,7 +198,7 @@ describe("the creator's document: identities the readers memoize on", () => {
     doc.open(tourOf([]));
     doc.place(photo("q"), {}, "a photo");
     const before = doc.entries();
-    doc.keepPicture("q", new Blob(["q"]));
+    void doc.keepPicture("q", new Blob(["q"]));
     expect(doc.entries()).not.toBe(before);
     expect(doc.entries()[0]?.blob).toBeInstanceOf(Blob);
   });
@@ -312,7 +312,7 @@ describe("the creator's document: changes through the slice's guards", () => {
       stationsAtStart: doc.state().stations,
     });
     expect(doc.undo()).toEqual({ kind: "refused", reason: "picture-gone" });
-    doc.keepPicture("f", new Blob(["f"]));
+    void doc.keepPicture("f", new Blob(["f"]));
     expect(doc.undo().kind).toBe("undone");
   });
 
@@ -518,7 +518,41 @@ describe("the creator's document: the draft follows it", () => {
     expect(calls).toEqual(["save q +picture", "undelete q", "delete a"]);
   });
 
-  // Why this test matters (plan M3b): the draft's codes record follows the
+  // Why: a hosted photo's bytes are read from the zip while the creator
+  // moves it already. Its record went to the draft without them, and the
+  // draft's reader drops such a record: the move was lost with a reload.
+  it("saves a page's record again once its picture arrives, and nothing for a photo that has none", async () => {
+    const doc = fresh();
+    const { draft, calls } = recordingDraft();
+    doc.follow(draft);
+    doc.open(tourOf([photo("q"), photo("still")]));
+    const q = doc.objects().find((o) => o.object.id === "q")!.object;
+    doc.move(
+      { ...q, geo: { ...q.geo, alt: q.geo.alt + 1 } },
+      "a move",
+      PLACEMENT,
+    );
+    expect(calls).toEqual(["save q"]);
+    const saved = doc.keepPicture("q", new Blob(["q"]));
+    expect(calls).toEqual(["save q", "save q +picture"]);
+    await expect(saved).resolves.toBe(true);
+    // Not a record of this page: its picture is only kept.
+    await expect(doc.keepPicture("still", new Blob(["s"]))).resolves.toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(doc.pictureOf("still")).toBeDefined();
+  });
+
+  it("says when the record of an arrived picture did not land", async () => {
+    const doc = fresh();
+    const { draft } = recordingDraft((call) => !call.endsWith("+picture"));
+    doc.follow(draft);
+    doc.open(tourOf([photo("q")]));
+    const q = doc.objects()[0]!.object;
+    doc.move({ ...q, geo: { ...q.geo, alt: q.geo.alt + 1 } }, "m", PLACEMENT);
+    await expect(doc.keepPicture("q", new Blob(["q"]))).resolves.toBe(false);
+  });
+
+  // Why this test matters: the draft's codes record follows the
   // codes through the same listener, with the hand from the page's code
   // state - but a tour's close empties the book, and a write then would
   // wipe the closed tour's codes from its draft.

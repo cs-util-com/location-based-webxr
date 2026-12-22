@@ -329,6 +329,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return deps.sessionLive() ? "ar" : "page";
   }
 
+  /** The hosted photos' pictures being read (`keepPicture`), by object id:
+   *  each settles true once the picture is kept, and the photo's record
+   *  saved with it. */
+  const reading = new Map<string, Promise<boolean>>();
+
   /** Mark `id` busy with `label` while `write` runs, then say the outcome;
    *  one without words (null) leaves the note as it stands. */
   async function withBusy(
@@ -521,7 +526,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const { id, before, after, visit, placement, choice, inputs } = planned;
     const { visitAlignment, zero } = planned;
     const name = nameOf(before);
-    const pictured = picturedInDraft(after);
+    let pictured = picturedInDraft(after);
     const was = tour.state();
     // The odometry pose is kept, so the visit's own settle recomputes it
     // with the rest of the visit at its end - and the preview is rigid in
@@ -588,6 +593,18 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       });
     };
     let dropped = false;
+    const movedNote = () =>
+      `${said ?? `Moved ${name} to the ring`} - ${SAVED_SUFFIX}`;
+    // A picture still being read: the whole record goes to the draft again
+    // with it, and only then the Move has its backup copy.
+    let outcomeSaid = false;
+    void reading.get(id)?.then((ok) => {
+      pictured = ok;
+      // The outcome was said without it, and is still the last word.
+      if (ok && outcomeSaid && !undone && tour.isLastStep(moved)) {
+        say(movedNote());
+      }
+    });
     if (moved.held === true) deps.syncPreviews();
     else took();
     void withBusy(
@@ -606,6 +623,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         if (dropped) return `${asSubject(name)} was not moved.`;
         // Taken back before its backup landed: the note is the undo's.
         if (undone) return null;
+        outcomeSaid = true;
         const backedUp = ok && pictured;
         // Another change came meanwhile, and the note is its: only a
         // backup that failed is still said.
@@ -614,9 +632,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
             ? null
             : `The move of ${name} could not be backed up: ${NOT_BACKED_UP}`;
         }
-        return backedUp
-          ? `${said ?? `Moved ${name} to the ring`} - ${SAVED_SUFFIX}`
-          : `Moved ${name}, but ${NOT_BACKED_UP}`;
+        return backedUp ? movedNote() : `Moved ${name}, but ${NOT_BACKED_UP}`;
       },
     );
   }
@@ -755,16 +771,20 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const load = deps.loadPicture;
     if (!isCapturedPhoto(object) || !found.hosted || load === undefined) return;
     if (tour.pictureOf(object.id) !== undefined) return;
+    if (reading.has(object.id)) return;
     const generation = tour.state().generation;
-    void load(object.imageAsset.path).then(
-      (blob) => {
-        // Not into another tour's table: the side table is the open one's.
-        if (tour.state().generation === generation) {
-          tour.keepPicture(object.id, blob);
-        }
-      },
-      () => undefined,
-    );
+    const kept = load(object.imageAsset.path)
+      // Not into another tour's table: the side table is the open one's.
+      .then((blob) =>
+        tour.state().generation === generation
+          ? tour.keepPicture(object.id, blob)
+          : false,
+      )
+      .catch(() => false)
+      .finally(() => {
+        if (reading.get(object.id) === kept) reading.delete(object.id);
+      });
+    reading.set(object.id, kept);
   }
 
   /**
@@ -871,6 +891,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       undoable = null;
       stopHold();
       busy.clear();
+      reading.clear();
       render();
       // `selectionChanged` is not told: the page renders its whole readout
       // on every change of its store, so letting the selection go above has

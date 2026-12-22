@@ -3509,6 +3509,29 @@ describe(
         ).loadContentEntry = load;
       };
       const JPEG = () => Promise.resolve(new Blob(["jpeg"]));
+      /** Reads that wait until the test settles them, all at once: the
+       *  preview reads the picture too. */
+      const slowReads = (a: ReturnType<typeof authoring>) => {
+        const waiting: {
+          readonly resolve: (blob: Blob) => void;
+          readonly reject: (why: Error) => void;
+        }[] = [];
+        pictureReads(
+          a,
+          () =>
+            new Promise((resolve, reject) => {
+              waiting.push({ resolve, reject });
+            }),
+        );
+        return {
+          arrive: () => {
+            for (const read of waiting) read.resolve(new Blob(["jpeg"]));
+          },
+          fail: () => {
+            for (const read of waiting) read.reject(new Error("offline"));
+          },
+        };
+      };
 
       for (const [what, name, item] of ITEMS) {
         it(`takes ${what} to the ring with its facing, and names it`, async () => {
@@ -3585,6 +3608,66 @@ describe(
         await flush();
         expect(store.files.has(objectKey("item"))).toBe(true);
         expect(store.files.has(photoKey("item"))).toBe(true);
+      });
+
+      // Why: a photo in a large zip takes seconds to read over a phone's
+      // connection, and the creator taps Move at once. When the picture
+      // arrives the move must reach the draft with it, and the note must
+      // not go on saying that there is no backup copy.
+      it.each(["the picture arrives", "it cannot be read after all"])(
+        "backs up a photo moved before its picture was read: %s",
+        async (how) => {
+          const store = memoryDraftStore();
+          const a = await withHostedTour([hostedPhoto("item")], store);
+          const reads = slowReads(a);
+          await a.mint();
+          a.pick.fn = () => "item";
+          a.setup.selectInView(null);
+          await flush();
+          a.setReticle([4, 0, 2]);
+          a.dom.objectList.listHandlers!.move("item");
+          await flush();
+          const note = () => a.dom.objectList.lastModel?.note ?? "";
+          expect(note()).toMatch(/^Moved the photo, but this device could not/);
+          expect(store.files.has(photoKey("item"))).toBe(false);
+          const arrives = how === "the picture arrives";
+          if (arrives) reads.arrive();
+          else reads.fail();
+          // The read, then the record's writes, then the note.
+          await flush();
+          await flush();
+          expect(store.files.has(photoKey("item"))).toBe(arrives);
+          expect(note()).toMatch(
+            arrives
+              ? /^Moved the photo to the ring - it goes into the zip/
+              : /^Moved the photo, but this device could not/,
+          );
+        },
+      );
+
+      // Why: the late word is the Move's own. Over a later change's note it
+      // would say that the photo was moved after it was put back.
+      it("does not say it over the note of what came after", async () => {
+        const a = await withHostedTour(
+          [hostedPhoto("item")],
+          memoryDraftStore(),
+        );
+        const reads = slowReads(a);
+        await a.mint();
+        a.pick.fn = () => "item";
+        a.setup.selectInView(null);
+        await flush();
+        a.setReticle([4, 0, 2]);
+        a.dom.objectList.listHandlers!.move("item");
+        await flush();
+        a.dom.undoButton.click();
+        await flush();
+        const said = a.dom.objectList.lastModel?.note;
+        expect(said).toBe("The photo is back where it stood.");
+        reads.arrive();
+        await flush();
+        await flush();
+        expect(a.dom.objectList.lastModel?.note).toBe(said);
       });
 
       it("says a moved photo is not backed up when its picture could not be read", async () => {

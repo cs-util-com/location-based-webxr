@@ -100,9 +100,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - **A moved photo is backed up with its picture.** A Move makes a hosted
   photo a record of the draft, and the draft's reader drops a captured
   photo's record that has no picture beside it. So a selection reads the
-  picture into the document's side table. A Move made before it was read,
-  or whose picture cannot be read, is said to have no backup copy, though
-  the Finish still writes it.
+  picture into the document's side table. A Move made before it was read is
+  said to have no backup copy; when the picture arrives the document saves
+  the record again with it, and the note says that the Move is kept, while
+  the Move is still the last step. A picture that cannot be read leaves it
+  without one, though the Finish still writes it.
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a
   stored code, so

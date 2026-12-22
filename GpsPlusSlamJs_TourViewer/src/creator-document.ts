@@ -48,6 +48,7 @@ import {
   type TourSaveProgress,
 } from "./tour-document.js";
 import {
+  draftableObject,
   followDocument,
   type TourDocumentDraft,
 } from "./tour-document-draft.js";
@@ -196,9 +197,11 @@ export interface CreatorDocument {
    *  AR placement (a draft's, a hosted one) has none. Gone with the tour,
    *  and for a station a write carried (as its items' placements are). */
   stationPlacements(): ReadonlyMap<string, StationPlacement>;
-  /** Keep a photo's picture (a deleted photo's, for an undo after a
-   *  write took it out). */
-  keepPicture(id: string, blob: Blob): void;
+  /** Keep a photo's picture, read from the opened file (a deleted photo's,
+   *  for an undo after a write took it out; a moved one's, for the draft).
+   *  A record of this page that went to the draft without it is saved
+   *  again: false when that write did not land. */
+  keepPicture(id: string, blob: Blob): Promise<boolean>;
   /** A tour's manifest settled (null: the tour has no `tour.json`): the
    *  document opens it; anything of another tour is gone. */
   open(manifest: TourManifest | null): void;
@@ -337,7 +340,6 @@ export function createCreatorDocument(
     DocumentChange,
     { readonly generation: number; readonly revision: number }
   >();
-  let followed = false;
 
   store.dispatch(tourDocumentActions.opened({ manifest: noTour }));
 
@@ -515,6 +517,26 @@ export function createCreatorDocument(
     sideVersion += 1;
   }
 
+  /** The draft that follows the document, once it has one. */
+  let following: TourDocumentDraft | null = null;
+
+  /** The record of `id` saved again as it stands now; true for an object
+   *  that is no record of this page, or without a draft. */
+  function savedAgain(id: string): Promise<boolean> {
+    const s = state();
+    const entry = s.placed.find((p) => p.object.id === id);
+    const draft = following;
+    if (entry === undefined || draft === null) return Promise.resolve(true);
+    const kept = draftableObject(
+      entry.object,
+      s,
+      (asset) => draft.holdsFile?.(asset) ?? true,
+    );
+    return kept === null
+      ? Promise.resolve(false)
+      : draft.saveObject(kept, pictures.get(id)).catch(() => false);
+  }
+
   /** A station id the document does not use, for a station a placement
    *  or a move may start (the slice refuses a taken one). */
   function freshStationId(s: TourDocumentState): string {
@@ -588,7 +610,10 @@ export function createCreatorDocument(
       const current = new Set(state().stations.map((s) => s.id));
       return new Map([...stationAnchors].filter(([id]) => current.has(id)));
     },
-    keepPicture: setPicture,
+    keepPicture(id, blob) {
+      setPicture(id, blob);
+      return savedAgain(id);
+    },
     open(opened) {
       // Nothing comes along: placing is locked while no tour is open
       // nor while its manifest is still loading (`creator-placement.ts`),
@@ -810,8 +835,10 @@ export function createCreatorDocument(
       store.dispatch(tourDocumentActions.finishWaitsChanged({ waits }));
     },
     follow(draft) {
-      if (followed) throw new Error("the document already has a draft");
-      followed = true;
+      if (following !== null) {
+        throw new Error("the document already has a draft");
+      }
+      following = draft;
       /** Each write the listener issues, collected for the change that
        *  caused it (`DocumentChange.backedUp`). */
       const collected =
