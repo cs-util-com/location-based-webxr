@@ -1,1479 +1,501 @@
 # GpsPlusSlamJs Recorder App (WebXR/Three.js)
 
-> **Live:** deployed at **<https://gps.csutil.com/recorder/>**. It records
-> reusable AR + GPS datasets — for 3D reconstruction (COLMAP / Gaussian
-> splatting), alignment-quality evaluation, desktop replay, and geo-anchored
-> site documentation. (Linked from the landing page as the example app to
-> evaluate tracking accuracy — one of those use cases.)
+A web app that records AR sessions together with GPS on an Android phone and replays them in 3D on a desktop. It is live at **<https://gps.csutil.com/recorder/>**.
 
-> **New to the framework?** This recorder is the **full** rung of the example
-> ladder (trivial → starter → full). Start smaller with the
-> [`GpsPlusSlamJs_MinimalExample`](../GpsPlusSlamJs_MinimalExample/)
-> (resolve-and-run) and the
-> [`GpsPlusSlamJs_AnchorStarter`](../GpsPlusSlamJs_AnchorStarter/) (a readable
-> persistent-GPS-anchor demo) before reading this app.
+AR tracking (ARCore) is precise over short distances, but it drifts and knows no latitude or longitude. GPS knows the place on Earth, but it is noisy and gives no precise orientation. The `gps-plus-slam-js` library continuously computes the transformation between the two. This app uses it live, through [`gps-plus-slam-app-framework`](../GpsPlusSlamJs_AppFramework/README.md), and writes everything the computation saw into one zip per recording.
 
-## Background on the used GpsPlusSlamJs library
+The recorder is the **full** rung of the example ladder. If you are new to the framework, start with a smaller one:
 
-**GpsPlusSlamJs** is a TypeScript library designed to fuse AR (Augmented Reality) odometry data with GPS coordinates.
+- **trivial:** [`GpsPlusSlamJs_MinimalExample`](../GpsPlusSlamJs_MinimalExample/) (resolve and run)
+- **starter:** [`GpsPlusSlamJs_AnchorStarter`](../GpsPlusSlamJs_AnchorStarter/) (a readable demo of a persistent GPS anchor)
+- **full:** this app
 
-- **The Problem:** AR systems (like ARCore/ARKit) provide precise local tracking but drift over time and have no concept of global coordinates (latitude/longitude). GPS provides global coordinates but is noisy and lacks precise orientation.
-- **The Solution:** The library aligns the local AR coordinate system with the global GPS frame in real-time. It uses a point-set registration algorithm to continuously compute the transformation matrix between the two worlds.
-- **Why this Recorder?** It captures synchronized real-world AR + GPS data — AR poses, GPS readings, device orientation, camera frames and depth, plus user-marked reference points — into a format that can be replayed deterministically. That single dataset serves several developer use cases: the resulting ZIPs are **COLMAP-conform** (the recorder emits a COLMAP `sparse/0/` model, see [`src/colmap/`](src/colmap/)), so they feed 3D reconstructions (Gaussian splatting / photogrammetry), **evaluate GPS↔AR alignment quality**, re-run sessions in desktop replay for debugging and parameter tuning without going outside for every test, and **document a site** with accurate geo-anchored photos, point clouds and reference markers. (Developing/tuning the alignment library itself is one of these use cases, not the only one.)
+## What a recording is good for
 
-## ⚠️ CRITICAL: This App Uses the GpsPlusSlamJs Library
+A recording holds AR poses, GPS readings, compass readings, camera images, depth samples and the reference points the user marked. The same zip serves several purposes:
 
-**DO NOT create a custom Redux store.** This app **MUST** use the shared GPS/AR alignment logic rather than reimplementing it.
+- **3D reconstruction:** it contains a COLMAP model (`sparse/0/`, written by [`src/colmap/`](src/colmap/)) next to the images, for Gaussian splatting or photogrammetry.
+- **Checking alignment quality:** reference points visited in several recordings show how well GPS and AR agree (see [Ground truth with reference points](#ground-truth-with-reference-points)).
+- **Desktop replay:** debug a session and tune parameters without going outside for every test. The replay is deterministic, because it dispatches the recorded actions again.
+- **Documenting a site:** geo-anchored photos, point clouds and reference markers.
 
-**It reaches that logic through `gps-plus-slam-app-framework`, not through a direct core dependency.** `package.json` lists `gps-plus-slam-app-framework` and no `gps-plus-slam-js`; there is not a single direct `gps-plus-slam-js` import in `src/`. Core symbols arrive via the framework's curated re-export surface — see `state/recorder-store.ts`. Mentions of a direct core dependency further down belong to the historical bootstrap record and no longer describe this app.
+Everything stays in files on the device: the app has no account, no login and no network sync. Heavy analysis such as parameter optimization runs on a desktop, not on the phone.
 
-### Why This Matters
+## Requirements
 
-1. **Replay Compatibility:** The library provides `replayActionsFromJson()` to replay recorded sessions. Custom action formats won't work.
-2. **Live Alignment:** The app must visualize reference points using the library's computed alignment matrix during recording.
-3. **Correct Data Structures:** The library requires specific types (`GpsPoint`, `RecordGpsEventPayload`) with computed fields like `coordinates` and `weight`.
+- **To record:** Chrome (or another Chromium-based browser) on an Android phone with ARCore, which provides WebXR `immersive-ar`. The save and folder pickers exist in Chrome for Android since version 132.
+- **To replay:** any other browser, for example on a desktop. iOS browsers have no `immersive-ar`, so an iPhone can replay but not record.
+- **To develop:** Node.js 26 or later (the `engines` field of every package) and pnpm 11. Node.js 25 and later no longer ship Corepack, so run `npm i -g corepack && corepack enable`, or install pnpm 11 directly.
 
-### Required Integration Steps
+## Getting started
 
-1. **Add Dependency** — the framework, which re-exports what this app needs:
+```bash
+cd GpsPlusSlamJs_RecorderApp
+pnpm install
+pnpm run dev    # builds the framework, then serves on port 5173, also on the local network
+```
 
-   ```bash
-   pnpm add gps-plus-slam-app-framework
-   ```
-
-2. **Use the framework's store factory** (see `state/recorder-store.ts`):
-
-   ```typescript
-   import { createSlamAppStore } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
-
-   const store = createSlamAppStore(/* app slices, persistence, options */);
-   // Persistence middleware saves actions to disk
-   // App-specific state (UI, session metadata) is combined in here
-   ```
-
-3. **Use Library Actions** — through the framework's subpaths, never from the core package directly:
-
-   ```typescript
-   import {
-     setZeroPos, // Set GPS zero reference (first GPS reading)
-     recordGpsEvent, // Record paired AR+GPS data
-     type RecordGpsEventPayload,
-   } from 'gps-plus-slam-app-framework/state';
-   import {
-     odometryTrackingRestarted, // Handle AR tracking loss
-     calcRelativeCoordsInMeters,
-     type GpsPoint,
-   } from 'gps-plus-slam-app-framework/core';
-   ```
-
-4. **Subscribe to Alignment Matrix:**
-   ```typescript
-   store.subscribe(() => {
-     const state = store.getState();
-     if (state.gpsData?.gpsEvents?.alignmentMatrix) {
-       applyAlignmentMatrix(state.gpsData.gpsEvents.alignmentMatrix);
-     }
-   });
-   ```
-
-See "Library Integration Requirements" section below for complete details.
-
-## Overview
-
-This application serves as a dedicated testbed and data recorder for the `GpsPlusSlamJs` library. It utilizes WebXR and Three.js to capture real-world AR sessions combined with GPS data.
-
-**Key Goals:**
-
-- **Data Collection:** Record high-fidelity session data for offline replay.
-- **Deterministic Testing:** Enable Redux-based replay of sessions to verify library logic.
-- **Parameter Tuning:** Allow developers to fine-tune alignment parameters against real recorded scenarios.
-
-## Non-Goals
-
-- **No on-device parameter optimization:** All heavy analysis runs on desktop.
-- **No account/login, no network sync:** Purely local files.
+Open `http://localhost:5173`. On a desktop the app starts in [Replay Mode](#replay-mode); recordings to try are in [`GpsPlusSlamJs_ExampleRecordings`](../GpsPlusSlamJs_ExampleRecordings/). For the phone see [Testing on the phone](#testing-on-the-phone).
 
 ---
 
 ## Application State Machine
 
-The app follows a strict state machine. There are two branches from the initial SETUP state: the **Recording workflow** (AR-capable device) and the **Replay workflow** (desktop / no WebXR).
-
-### States
+The app starts in SETUP. A device with WebXR AR takes the recording branch, every other device the replay branch.
 
 ```
-                              ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-                         ┌───▶│   AR_READY   │────▶│  RECORDING   │────▶│   SUMMARY    │
-                         │    └──────────────┘     └──────────────┘     └──────────────┘
-                         │    (WebXR supported)                                │
-┌──────────────┐         │                                                     ▼
-│    SETUP     │─────────┤                                              (Reload page)
-└──────────────┘         │
-                         │    (WebXR NOT supported — auto-switch)
-                         │    ┌──────────────┐     ┌──────────────┐
-                         └───▶│ REPLAY_SETUP │────▶│  REPLAYING   │
-                              └──────────────┘     └──────────────┘
-                                                     │ ▲ (pause/resume)
-                                                     └─┘
+                      +--> AR_READY --> RECORDING --> SUMMARY --+
+                      |    (WebXR AR supported)                 |
+SETUP ----------------+                                         |
+  ^                   |                                         |
+  |                   +--> REPLAY_SETUP --> REPLAYING           |
+  |                        (no WebXR AR)    (pause / resume)    |
+  |                                                             |
+  +----------------- New Recording, or browser Back ------------+
 ```
 
-#### Recording States (AR-capable device)
+- **SETUP:** the user chooses the save location and the scenario and grants the permissions.
+- **AR_READY:** the AR session runs and the camera image is visible; nothing is recorded yet.
+- **RECORDING:** GPS and AR data are written to disk.
+- **SUMMARY:** the recording has ended and its statistics are shown while the zip is packaged.
+- **REPLAY_SETUP:** the user opens a folder and chooses a recording.
+- **REPLAYING:** the recorded actions are dispatched in their original timing and drawn in 3D.
 
-| State         | Description                                                                     | Entry Condition                                           | Available Actions                                           |
-| ------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------- |
-| **SETUP**     | Initial state. User configures folder, scenario, and grants permissions.        | App launch                                                | Select folder, choose scenario, grant permissions, Enter AR |
-| **AR_READY**  | AR session active, camera feed visible. Ready to begin recording.               | User clicks "Enter AR" and XR session starts successfully | Start Recording, Toggle Map                                 |
-| **RECORDING** | Actively recording GPS+AR data to disk.                                         | User clicks "Start Recording"                             | Stop Recording, Mark Ref Point, Toggle Map                  |
-| **SUMMARY**   | Recording ended. Shows session summary and validation data. **Terminal state.** | User clicks "Stop Recording"                              | View logs, Export data, Reload page (for new recording)     |
+### Recording transitions
 
-#### Replay States (desktop / no WebXR)
+1. **SETUP to AR_READY**, by "Enter AR". The button is enabled once these conditions hold; its hint names the first one that is missing:
+   - the check for incomplete zips has finished and no such zip waits for a decision (see [Incomplete Zips](#incomplete-zips-setup-state))
+   - a save location is chosen
+   - location, camera and AR are granted (see [Permission Flow](#permission-flow))
+   - a scenario is selected or a new one has a name
 
-| State            | Description                                                                               | Entry Condition                                      | Available Actions                                          |
-| ---------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------- |
-| **REPLAY_SETUP** | Auto-entered when WebXR is not supported. User selects a folder, scenario, and session.   | `isWebXRSupported()` returns `false` during SETUP    | Open folder, select scenario, select session, Start Replay |
-| **REPLAYING**    | Timed dispatch of recorded actions into the store. Three.js visualizes the session in 3D. | User clicks "Start Replay" after selecting a session | Play, Pause, Resume, change speed, toggle camera mode      |
+   If the AR session fails to start, the reason is shown and the setup screen stays.
 
-### State Transitions
+2. **AR_READY to RECORDING**, by "Start Recording". The live store is reset for the new recording (there is one store for all recordings of a page), the GPS and orientation watches and the image and depth capture start, and `startSession` is dispatched.
+3. **RECORDING to SUMMARY**, by "Stop". The sensors and captures stop, pending writes finish, `session.json` is written, the AR session ends, `endSession` is dispatched and the summary opens. The zip is then packaged in the background.
+   - When Android ends the AR session itself (its back gesture), the recording is stopped and saved the same way. In AR_READY it leads back to setup.
+   - Browser Back during a recording asks "Stop recording and go back?" first.
+   - From Start until the zip is ready, closing the page shows the browser's warning.
+4. **SUMMARY to SETUP**, by "New Recording" or browser Back, without a reload. The folder opened for reading and the imported reference points are kept while the browser still permits access. The save location is cleared, because each recording gets its own zip file.
+   - The user cannot leave while the zip is being packaged.
+   - If packaging failed, or the zip never left the device, a dialog asks before leaving. The recording stays in the browser's storage and is offered again on the setup screen.
 
-#### Recording Transitions
+### Replay transitions
 
-1. **SETUP → AR_READY**: Triggered by "Enter AR" button
-   - Preconditions: Folder selected, scenario configured, mandatory permissions granted
-   - Actions: Hide setup modal, initialize WebXR session, show AR controls
-   - UI Change: Show "Start Recording" button (NOT Stop button)
-
-2. **AR_READY → RECORDING**: Triggered by "Start Recording" button
-   - Preconditions: AR session active
-   - Actions: Create new store, start GPS/orientation watches, start image/depth capture, dispatch `startSession`
-   - UI Change: Hide "Start Recording", show "Stop" button + pulsing indicator + ref point button
-
-3. **RECORDING → SUMMARY**: Triggered by "Stop Recording" button
-   - Actions: Stop all sensors/captures, dispatch `endSession`, cleanup subscriptions, compute summary stats
-   - UI Change: Show Session Summary overlay with stats, logs, and validation info
-
-4. **SUMMARY → (new session)**: User reloads page
-   - No in-app "restart" button - this is intentional
-   - Rationale: After stopping, the user's focus shifts to analyzing the recorded data. Starting a new recording is a distinct workflow that benefits from a clean slate (fresh permissions check, re-select scenario, etc.)
-
-#### Replay Transitions
-
-5. **SETUP → REPLAY_SETUP**: Automatic when `isWebXRSupported()` returns `false`
-   - No error shown — the setup modal content is replaced with a replay-focused UX
-   - Actions: Hide "Grant Permissions" section, hide "Enter AR" button, show scenario/session browser
-   - UI Change: "Open Previous Recordings Folder" becomes the primary entry point
-
-6. **REPLAY_SETUP → REPLAYING**: Triggered by "Start Replay" button
-   - Preconditions: Folder selected, scenario selected, session selected
-   - Actions: Load zip into memory, create store with `NullStorageBackend`, initialize replay Three.js scene (`initReplayScene()`), start cancellable async replay controller
-   - UI Change: Show replay canvas with Three.js visualization, playback controls (play/pause, speed), camera mode toggle
+5. **SETUP to REPLAY_SETUP**, automatically when `isWebXRSupported()` returns `false`. The save location, permissions, settings, notes and "Enter AR" are hidden, and "Open Recordings Folder" becomes the entry point.
+6. **REPLAY_SETUP to REPLAYING**, by "Start Replay" or by choosing a recording in the map browser. The zip is loaded into memory and played into a store that writes nothing (`NullStorageBackend`).
 
 ### UI Elements per State
 
-#### Recording Mode
+| UI element              | SETUP                             | AR_READY                          | RECORDING              | SUMMARY |
+| ----------------------- | --------------------------------- | --------------------------------- | ---------------------- | ------- |
+| Setup screen            | visible                           | hidden                            | hidden                 | hidden  |
+| AR camera view          | hidden                            | visible                           | visible                | hidden  |
+| Start Recording         | hidden                            | visible                           | hidden                 | hidden  |
+| Stop, pulsing indicator | hidden                            | hidden                            | visible                | hidden  |
+| Mark Point              | hidden                            | hidden                            | visible                | hidden  |
+| Map buttons (+, -, map) | hidden                            | visible                           | visible                | hidden  |
+| Summary panel           | hidden                            | hidden                            | hidden                 | visible |
+| Status text             | "Grant permissions to continue"\* | "AR active - Tap Start to record" | "Recording: {session}" |         |
 
-| UI Element          | SETUP              | AR_READY                          | RECORDING              | SUMMARY                 |
-| ------------------- | ------------------ | --------------------------------- | ---------------------- | ----------------------- |
-| Setup Modal         | ✅ Visible         | ❌ Hidden                         | ❌ Hidden              | ❌ Hidden               |
-| AR Canvas           | ❌ Hidden          | ✅ Visible                        | ✅ Visible             | ✅ Visible (background) |
-| Start Recording btn | ❌ Hidden          | ✅ Visible                        | ❌ Hidden              | ❌ Hidden               |
-| Stop Recording btn  | ❌ Hidden          | ❌ Hidden                         | ✅ Visible             | ❌ Hidden               |
-| Recording Indicator | ❌ Hidden          | ❌ Hidden                         | ✅ Pulsing             | ❌ Hidden               |
-| Ref Point btn       | ❌ Hidden          | ❌ Hidden                         | ✅ Visible             | ❌ Hidden               |
-| Map btn             | ❌ Hidden          | ✅ Visible                        | ✅ Visible             | ❌ Hidden               |
-| Summary Panel       | ❌ Hidden          | ❌ Hidden                         | ❌ Hidden              | ✅ Visible              |
-| Status Text         | "Select folder..." | "AR active - Tap Start to record" | "Recording: {session}" | (in summary panel)      |
+\* The setup status changes with the progress, up to the scenario name with its number of reference points. While recording it shows "Waiting for GPS signal..." until the first fix, and after 30 s without one an error advises to move outdoors.
 
-#### Replay Mode
+- The status line also shows GPS accuracy (green below 10 m, yellow below 30 m, red above), AR tracking, sync, compass heading, QR status, frame count and tracking quality. Tapping it opens the log panel.
+- `?debug=1` adds the developer panels to the HUD menu.
 
-| UI Element         | REPLAY_SETUP                            | REPLAYING                                |
-| ------------------ | --------------------------------------- | ---------------------------------------- |
-| Setup Modal        | ✅ Visible (replay variant)             | ❌ Hidden                                |
-| Replay Canvas      | ❌ Hidden                               | ✅ Visible (standard Three.js, no WebXR) |
-| Scenario Dropdown  | ✅ Visible                              | ❌ Hidden                                |
-| Session List       | ✅ Visible (after scenario selected)    | ❌ Hidden                                |
-| Speed Presets      | ❌ Hidden                               | ✅ Visible (0.1×–10× presets)            |
-| Start Replay btn   | ✅ Visible (enabled after session pick) | ❌ Hidden                                |
-| Play/Pause btn     | ❌ Hidden                               | ✅ Visible                               |
-| Camera Mode Toggle | ❌ Hidden                               | ✅ Visible ("🔄 Orbit" / "🎮 Free Fly")  |
-| Replay Progress    | ❌ Hidden                               | ✅ Visible ("Action 45/111")             |
-| Map btn            | ❌ Hidden                               | ✅ Visible                               |
-| Status Text        | "Select a recording to replay"          | "Replaying: {session} at {speed}x"       |
+| UI element                    | REPLAY_SETUP                  | REPLAYING                           |
+| ----------------------------- | ----------------------------- | ----------------------------------- |
+| Setup screen (replay variant) | visible                       | hidden                              |
+| Scenario and session list     | visible once a folder is open | hidden                              |
+| Start Replay                  | enabled once a session is set | hidden                              |
+| 3D view                       | hidden                        | visible (Three.js without WebXR)    |
+| Play / Pause / Resume         | hidden                        | visible                             |
+| Speed presets                 | hidden                        | visible (0.1x to 10x)               |
+| Progress                      | hidden                        | visible ("Action 45/111")           |
+| Camera mode                   | hidden                        | visible ("Orbit" / "Free Fly")      |
+| Map buttons, marker legend    | hidden                        | visible                             |
+| Status text                   | "Replay Mode" with a hint     | "Replaying: {file}", then its state |
 
 ### Session Summary Panel (SUMMARY State)
 
-When recording stops, display a summary overlay with:
+When a recording stops, the summary shows:
 
-1. **Session Stats:**
-   - Duration (start time → end time)
-   - GPS events recorded (count)
-   - Reference points marked (count)
-   - Images captured (count)
-   - Depth samples taken (count)
-
-2. **Error Log:**
-   - GPS errors encountered
-   - Image write failures
-   - Tracking loss events
-   - Any other warnings/errors from the session
-
-3. **Quick Validation:**
-   - First/last GPS coordinates
-   - Total distance traveled (computed from odometry positions)
-   - Alignment matrix status (valid/invalid)
-
-4. **Actions:**
-   - "View Full Logs" - Expands to scrollable detailed log view
-   - "New Recording" - Returns to a fresh setup screen without a reload (the folder permission is kept)
+1. **Session stats:** duration, GPS events, reference points, images, depth samples, failed writes (highlighted when there are any), size of the zip and number of files in it.
+2. **Quick validation:**
+   - first and last GPS coordinates
+   - distance traveled, computed from the odometry positions
+   - a map of the recorded path: raw GPS with accuracy circles, the fused path, the alignment snapshots (red) and the reference points (earlier ones green, those of this recording red)
+3. **QR codes**, when any were seen: what became of each code. Declined codes are named, because in the zip a declined code looks the same as one that was never seen.
+4. **Errors and warnings:** images or actions that were not saved, failed captures, a `session.json` that was not written, and last writes that did not finish. GPS errors and tracking losses are in the full log.
+5. **Actions:**
+   - **Share Session** opens the share sheet or saves the zip. It shows the packaging progress first, and offers a retry when packaging failed.
+   - **New Recording** returns to a fresh setup screen without a reload (the folder permission is kept).
+   - **View Full Logs** opens the scrollable log.
 
 ### Incomplete Zips (SETUP State)
 
-A recording is written to the browser's own storage (OPFS) while it runs and into the zip file picked at Start. The recorder lists each recording until a read-back of the picked zip proves it complete; Stop takes it off the list only then. Anything still listed when the setup screen opens shows on a blocking sheet, and Enter AR stays disabled until each recording has a decision (the hint says "Checking for incomplete zips…" until the list has been read). A Start tapped while the list is still unknown starts nothing: it shows "Checking for incomplete zips…" and reads the list again, then says to tap Start again once no zip waits for a decision (or asks for that decision first):
+A recording is written to the browser's own storage (OPFS) while it runs and into the zip file chosen as its save location. The recorder lists each recording until a read-back of that zip proves it complete; Stop takes it off the list only then. Sharing a zip is no such proof.
 
-- **Zip incomplete:** recordings the list knows. "Complete zip" appends only missing entries in place into the same picked file when its central directory parses cleanly and every existing entry matches in size (falling back to a full rebuild with carry-over otherwise); "Save as a new file" writes a complete zip elsewhere (including `refPoints/` and COLMAP `sparse/` derived from the browser copy's actions) and carries the old zip's `qr/` and session log files over when the old file can still be read, or says to keep both.
-- **Status unknown, maybe complete:** recording folders without a list entry, from before the recorder kept the list. Their zip may well be complete; unmatched cards show a UTC filename hint derived from the 15 minutes before Start.
-- **Match zips on the phone:** "Pick zips folder" (`showDirectoryPicker({ mode: 'read' })`) and "Pick zip files" (`showOpenFilePicker({ multiple: true })`) scan the zips read-only, matching each recording by byte-equal `actions/000001.json` and comparing every session file's path and uncompressed size against the zip's central directory (with progress while indexing recordings, reading session files, and checking zips, plus Cancel while keeping the sheet usable). Matching sorts the cards:
-  - **Zip complete:** every file of the browser copy is in the matched zip with equal size, or only the bare highest-numbered `recording/endSession` marker is missing. Such a card needs no decision and is not listed: once a scan has finished (not cancelled), each complete copy is freed by itself, one at a time, with no button and no confirm, via `releaseUnfinished` with a `matched-zip` proof (subject to the same `grown`, `no-metadata`, `locked`, and `recording` refusals as a verified write; starting any write clears the match so a card can only be freed after a fresh match). The sheet shows "Freeing complete copies, N left…" meanwhile, with Stop, which ends the free at once (a release already started finishes; the rest wait for the next finished scan), then "N recordings were complete in their zip and were freed". No copy is freed while a scan runs (a running scan only upgrades matches, so a card may still show "complete" for a zip since replaced by an older copy), and a cancelled scan frees nothing: its complete copies wait for the next finished scan. A free held off by a zip being written or a copy being deleted runs once that ends and no "Complete all" guide is open, and a pick that resolves meanwhile starts no scan and says why. Stop also cuts short the zip read of the copy in progress, which then frees nothing and waits too. Each matched zip is read again just before its browser copy is deleted, so a zip since replaced by an older copy or deleted frees nothing: the card comes back into the list with the new result and asks for the zip to be picked again. That read gives up after 20 s without progress (a stalled file), counted for each card on its own, so a large recording read slowly is still freed and one stalled copy does not keep the others; a card whose read gave up, or whose release was refused, is listed under "Zip complete, copy kept" with the reason and is tried again after the next scan. A release that fails after the copy was marked for deletion counts as freed: part of the browser copy may be gone already, and the rest is removed the next time the recorder checks for incomplete zips.
-  - **Zip misses files:** shows the matched zip's real filename and how many images or files are missing. "Complete zip" writes through the per-file path (asking `requestPermission({ mode: 'readwrite' })` first when the zip came from "Pick zip files", and never writing through a picked directory).
-  - **No zip found:** only for recordings that were actually compared; keeps the card's existing actions and UTC name hint.
-  - **Could not compare:** recordings skipped from comparison because their folder could not be opened, their first action cannot be read, or more than one recording shares byte-equal first actions.
-- **"Accept loss"** (one card, or all from the foot) deletes the browser copy after a tick in a confirm dialog; the card shows "Deleting…" until it is done.
-- **A delete that fails partway:** every release first marks the recording released in the list, then deletes its browser copy. A failure before that mark deletes nothing: the card stays with the reason and can be tried again. A failure after it may have removed part of the copy, so the card is decided (a completed zip says its zip is complete, an accepted loss stays accepted) and says that the rest is removed the next time the recorder checks for incomplete zips, which the load's repair does.
-- "Complete all" walks the open cards that still need rewriting one by one and stops at the first that is cancelled or fails, naming it.
+Anything still listed when the setup screen opens shows on a blocking sheet, and Enter AR stays disabled until each recording has a decision. The browser may clear its storage at any time, so the sheet comes first: a zip completed from the browser copy is the only way back to a recording whose final save failed.
 
-The browser may clear its storage at any time, so the sheet comes first: a zip completed from the browser copy is the only way back to a recording whose final save failed.
+While the list has not been read, the hint says "Checking for incomplete zips…". A Start tapped in that moment starts nothing: it reads the list again, then says to tap Start again once no zip waits for a decision, or asks for that decision first.
+
+**The cards:**
+
+- **Zip incomplete:** recordings the list knows.
+- **Status unknown, maybe complete:** recording folders without a list entry, from before the recorder kept the list. Their zip may well be complete. A card without a known zip name shows a file name hint in UTC, derived from the 15 minutes before Start.
+
+**Decisions for a card:**
+
+- **Complete zip** appends only the missing entries, in place, into the same file. It does so when the zip's central directory parses cleanly and every existing entry matches in size; otherwise the zip is rebuilt completely and what only the old zip holds is carried over.
+- **Save as a new file** writes a complete zip elsewhere, including `refPoints/` and the COLMAP model derived from the browser copy. It carries over the `qr/` and session log files of the old zip when that can still be read, and otherwise says to keep both zips.
+- **Accept loss** (one card, or all from the foot) deletes the browser copy after a tick in a confirm dialog.
+- **Complete all** walks through the open cards that still need a rewrite and stops at the first that is cancelled or fails, naming it.
+
+**Matching zips on the phone:** "Pick zips folder" and "Pick zip files" find the zips that belong to the cards. Zips are only read for this. A zip belongs to a recording when `actions/000001.json` is byte-equal; then the path and uncompressed size of every session file are compared with the zip's central directory. The scan shows its progress and can be cancelled. It sorts the cards:
+
+- **Zip complete:** every file of the browser copy is in the zip with equal size, or only the bare last `recording/endSession` marker is missing. Such a recording needs no decision and is not listed; its browser copy is freed by itself.
+- **Zip misses files:** shows the zip's file name and how many images or files are missing. "Complete zip" then writes into that file. It asks for write permission first when the zip came from "Pick zip files", and never writes through a picked folder.
+- **No zip found:** only for recordings that were actually compared.
+- **Could not compare:** the recording's folder could not be opened, its first action cannot be read, or several recordings share the same first action.
+
+**Rules for freeing complete copies:**
+
+- Copies are freed only after a scan that finished, one at a time, never while a scan runs or a zip is being written. A cancelled scan frees nothing, and Stop ends the freeing at once; the remaining copies wait for the next finished scan.
+- Each zip is read again just before its browser copy is deleted, because it may have been replaced by an older copy or deleted since the scan. If it no longer matches, nothing is freed and the card returns with the new result.
+- That read gives up after 20 s without progress, counted per card. A large recording that is read slowly is still freed, and one stalled copy does not hold up the others.
+- A copy that could not be freed is listed under "Zip complete, copy kept" with the reason and is tried again after the next scan.
+- Every release first marks the recording as released in the list and then deletes the browser copy. If it fails before the mark, nothing is deleted and the card stays open. If it fails after the mark, part of the copy may be gone, so the card counts as decided and the rest is removed at the next check for incomplete zips.
+
+The exact wording, notices and edge cases are in the sidecars of [`src/ui/unfinished-sheet.ts`](src/ui/unfinished-sheet.ts.md) (the sheet), [`src/recording/unfinished-sheet-actions.ts`](src/recording/unfinished-sheet-actions.ts.md) (scan, freeing, completion) and [`src/recording/complete-zip.ts`](src/recording/complete-zip.ts.md) (the zip write).
 
 ### Permission Flow
 
-Permissions are requested in the **SETUP** state before entering AR:
+All permissions are asked for in SETUP, so that no prompt interrupts the user after "Enter AR".
 
-1. **Check Phase** (on app load):
-   - Check file storage permission state (shown first - most common failure point)
-   - Check WebXR support (via `navigator.xr.isSessionSupported`)
-   - Check geolocation permission state (via Permissions API)
-   - Check camera permission state (via Permissions API)
-   - Check device orientation permission state
-   - Display status for each in the setup modal
-   - Note: WebXR depth-sensing permission cannot be checked without starting a session
+1. **On load** the app reads the state of file storage, WebXR, camera and location without prompting, shows a row for each, and follows later changes. The File Storage row is about the browser's own storage, which needs no prompt.
+2. **"Grant Permissions"** asks in this order:
+   1. **AR and depth sensing**, by starting a short probe session with `depth-sensing` and ending it at once. Whether depth sensing is permitted cannot be queried; only starting a session triggers ARCore's "3D map" prompt. The browser remembers the answer, so the real session does not prompt again.
+   2. **Camera**
+   3. **Device orientation** (only a browser with its own permission for it prompts; Android needs none)
+   4. **Location**, last, so that it does not interrupt the AR and camera prompts. Once granted, a GPS watch starts at once, so the first fix of a recording comes sooner.
+3. **"Choose Save Location"** opens the save dialog for the zip. This is the write permission for the recording.
 
-2. **Folder Selection Phase** (on "Select Folder" button):
-   - Request folder access via `showDirectoryPicker({ mode: 'readwrite' })`
-   - **Verify Write Access via Probe Test:**
-     - Create a temporary test file in the selected folder
-     - Write test content and close the file
-     - Delete the test file
-     - If any step fails, show error: "Folder is read-only. Please select a different folder."
-   - Mark file storage as "granted" only if write probe succeeds
-   - **Important:** Some Android devices grant read-only access despite requesting readwrite mode
+- AR, camera and location are mandatory. Depth sensing is optional: without it, the session starts and records no depth.
+- A denied permission shows on its row with the advice to enable it in the browser settings, and Enter AR stays disabled. The button stays available until everything is granted, so a probe that failed for another reason, such as busy hardware, can be repeated.
+- **Failed writes:** if a write fails during a recording, a message says "Save failed - check folder permissions". Failed writes are counted and shown in the summary.
 
-3. **Request Phase** (on "Grant Permissions" button):
-   - Request geolocation (triggers browser prompt)
-   - Request camera (triggers browser prompt)
-   - Request orientation (iOS only, triggers prompt)
-   - **Request WebXR + Depth via Probe Session:**
-     - Start a probe XR session with the same options as the real session:
-       - `requiredFeatures: ['local-floor']`
-       - `optionalFeatures: ['dom-overlay', 'depth-sensing']`
-       - `depthSensing: { usagePreference: ['cpu-optimized'], ... }`
-     - This triggers the ARCore "create 3D map" permission prompt
-     - End the probe session immediately after it starts
-     - Mark WebXR as "granted" if session started successfully
-     - **Important:** The permission persists in the browser - subsequent `requestSession()` calls won't re-prompt
+---
 
-4. **Enter AR Phase** (on "Enter AR" button):
-   - All mandatory permissions should already be granted (including depth via probe)
-   - Start the real XR session - no additional prompts expected
-   - If probe was successful, depth-sensing will be available
-   - If user denied during probe, proceed without depth (it's optional)
+## Recording
 
-**Write Failure Handling:**
+### Setup screen
 
-- If writes fail during recording, show toast notification: "⚠️ Save failed - check folder permissions"
-- Failed writes are tracked and displayed in the Session Summary panel
-- Files may be created with 0 bytes if file creation succeeds but writing fails
+- **Save location** (required): the save dialog suggests `{YYYY-MM-DD}_{HH-MM-SS}utc.zip`. Each recording is one new zip file.
+- **Folder with earlier recordings** (optional, only read): the app finds the scenarios in it and imports the reference points of all its zips. An import never blocks Enter AR. The section opens by itself when the chosen scenario has no saved reference points.
+- **Scenario and session** (optional): choose an existing scenario or type a new name, and add notes for this session.
+- **Settings:** what is captured, how often and what is drawn. They are stored in the browser; a setting saved earlier keeps its value when the defaults change, until "Reset to Defaults". All options, ranges and defaults are in [`src/state/recording-options.ts`](src/state/recording-options.ts.md).
 
-**Edge Cases:**
+### Scenarios and sessions
 
-- If user denies the probe session, mark WebXR as denied and disable "Enter AR"
-- If device doesn't support depth-sensing, the probe still succeeds (depth is optional)
-- If probe session fails for other reasons (e.g., hardware busy), allow retry
-- If folder write verification fails, allow user to re-select a different folder
+- A **scenario** is a named group of recordings that cover the same physical area and share its reference points, for example "Park recordings".
+- A **session** is a single recording in a scenario, named by its UTC start time, for example `recording-2025-02-28_14-30-11utc`.
+
+### What is captured
+
+- **GPS and AR pose:** every GPS fix is recorded together with the AR pose of that moment as one action, plus the reading of the absolute orientation sensor (compass) where the browser has one.
+- **Images:** downsized JPEGs from the camera image, by default one a second at half the camera's size and quality 0.7 (250 ms to 10 s in Settings). Filters for motion, blur and black images are on by default. Each capture is also an action that links the image to its time and pose, so a replay can place it.
+  - _Why one a second:_ the revisit correction (see [below](#trying-the-revisit-correction)) takes at most one capture a second, so a 2 s interval would leave every other check unused. The price is about twice as many photos as at 2 s (bigger zips, more frame tiles), also while the correction is off.
+  - _Gaussian splatting:_ the "Capture for Gaussian splatting" button sets 250 ms, a third of the camera's size and quality 0.7; "Default image capture" sets these three back. The recording and the frame tiles grow with the rate, about four times as many images at a smaller size. With the live limit of 100 tiles, the tiles then cover about 25 s of walking instead of 100 s, and a replay draws about four times as many. The revisit correction still takes only about one image a second.
+- **Depth:** 3D points from the AR depth system with their color, by default a 24 x 24 grid every 200 ms. The points are stored inside the actions, not in separate files, so a replay or an integration test can process them as in a live session.
+- **QR codes** (off by default): poses of printed codes in view, see [`src/qr/wire-qr-recording.ts`](src/qr/wire-qr-recording.ts.md).
+- **Session data:** device, start time, scenario, notes and the recording options are part of the first action, so a recording explains itself.
+
+### Reference points
+
+A reference point is a physical spot that can be found again precisely, such as the corner of a park bench or the base of a statue.
+
+- **Marking a new one:** place the phone against the landmark in a position and orientation you can repeat, tap "Mark Point" and enter a name. This needs AR tracking and a GPS fix.
+- **Marking a known one again:** near a known point the button changes to "Capture '{name}'", and one tap adds an observation to it. In the neighboring cell of a known point, a second button "+" marks a new point instead. The same point can be observed again after 10 s.
+- **Identity:** a point is identified by its cell in the H3 grid, not by its name. The name is only for display, so a typo cannot split a point in two.
+- **Storage:** each mark is stored twice: as a `refPoints/addRefPointEntry` action, so that a replay shows it, and in the scenario's `refPoints/{id}.json`, so that later recordings can load it without reading old sessions.
+
+The scenario file collects all observations across sessions (types and functions in [`src/storage/ref-point-loader.ts`](src/storage/ref-point-loader.ts.md)):
+
+```typescript
+interface RefPointDefinition {
+  id: string; // H3 cell
+  name: string; // for display
+  createdAt: number; // time of the first observation
+  observations: RefPointObservation[]; // from all sessions
+}
+
+interface RefPointObservation {
+  sessionId: string; // e.g. "recording-2025-02-28_14-30-11utc"
+  timestamp: number;
+  arPose: { position: Vector3; rotation: Quaternion };
+  gpsPoint: GpsPoint;
+  fusedGpsPoint?: GpsPoint; // the aligned place, when there was an alignment
+}
+```
+
+**The points of earlier sessions are loaded** when a scenario is chosen and again when a recording starts, and drawn as spheres in the AR view. They are the point of the app:
+
+- They show live how well the alignment matches earlier sessions: when the spheres sit on the physical spots, the alignment is good.
+- They remind the user where points were marked, so that they can be found and marked again.
+
+"Clear Reference Point Cache" in Settings deletes the stored points of every scenario; opening the folder with the recordings imports them again.
+
+#### Where a reference point is shown
+
+One rule places the sphere, the dot on the live map and the dot on the summary map ([`src/state/ref-point-display.ts`](src/state/ref-point-display.ts.md)). The place is derived from the store whenever it is read; the recording keeps the place taken at the mark unchanged.
+
+A live mark has the raw AR pose it was made at and the time that pose was read. It is **covered** when a revisit drift correction reaches past its time, that is, when the segment that holds the time has two nodes or more and one after it.
+
+- **Covered:** shown at its corrected pose, which is the current alignment times the pose as corrected by the library's revisit map for its time. So it stays on the marked spot while the alignment and the drift correction change, like the AR content.
+- **Not covered:** shown at its snapshot, the fused place taken at the mark. Before a correction covers its time, the current alignment has followed GPS along the recent drifted path and would put the old pose off by the drift since the mark.
+- **Not covered and without a snapshot** (made while there was no alignment or GPS zero): shown at its uncorrected pose under the current alignment. That matches the AR scene and is the rule that takes over once a correction covers it.
+- **"Align GPS on the drift-corrected path" off:** no correction covers a mark, so the two rules above apply.
+- **Always at the recorded place:** an imported point, a mark without a pose, a mark from before an odometry frame move (a tracking restart, a loop closure, a relocalization or an origin reset), and every point while there is no alignment.
+
+A replay shows a point where the live session did, with one exception. An origin reset is not recorded, so a mark made before an origin reset that no recorded frame move follows shows at its pose in the replay instead of its snapshot.
+
+### Map and markers
+
+- **Live map:** the map button toggles a map that floats below the user in the 3D scene and follows them, turned to the heading. It shows the recorded path and the reference points, earlier ones in green and those of this recording in red. Only the map tiles need a network; recording does not.
+- **GPS markers:** for every GPS event the scene shows a yellow sphere at the raw GPS position and a cyan sphere at the fused position (the AR position under the current alignment). Red spheres mark the best estimate at each alignment update. The spread of yellow against cyan shows at a glance how well the alignment works and which fixes are outliers. In a replay the yellow spheres are scaled to the accuracy of the fix.
+- **Other overlays:** captured images as tiles in 3D, occupied voxels from the depth samples, compass markers and performance statistics can be switched under "Show during recording".
+
+### Recording format
+
+While it runs, a recording lives in the browser's own storage (OPFS):
+
+```
+gps-plus-slam/scenarios/{scenario}/
+  refPoints/{id}.json                   reference points of the scenario, one file each
+  recording-{YYYY-MM-DD_HH-MM-SS}utc/   one folder per session
+    session.json                        start, end, scenario, GPS, frame count, browser, build
+    actions/000001.json ...             the recorded Redux actions, one file each
+    images/frame-000001.jpg ...         the camera images (frames/ in old recordings)
+```
+
+The zip in the chosen save location is updated regularly during the recording and completed after Stop. It holds the content of the session folder and:
+
+- `refPoints/`: the scenario's reference points
+- `qr/`: data of the QR codes that were seen
+- `sparse/0/`: the COLMAP model (`cameras.txt`, `images.txt`, `points3D.txt`). It needs depth samples, because the camera intrinsics come from them.
+- `diagnostics/logs.txt`: the session log
+
+Rules for the format:
+
+- **Every action that a replay needs is persisted**, one file per action, so a crash does not take what was recorded before it.
+- **An image's action is dispatched before its file is written.** A failed write therefore leaves an action that points to a missing file, which a replay skips.
+- **Old recordings stay loadable:** [`src/storage/recording-loader.ts`](src/storage/recording-loader.ts.md) migrates them when they are read.
+
+### Ground truth with reference points
+
+Several recordings of the same reference points form a data set in which the correct result is known:
+
+1. Make several recordings of one scenario, for example three.
+2. Start each one at a different physical place, so that GPS and AR align differently each time.
+3. In each one, visit the same reference points and mark them.
+
+After the alignment, each reference point must come out at the same global coordinates in all recordings. The raw GPS readings of one spot differ by several meters; the check is whether the fused result compensates for that noise. An integration test can ask exactly this, "do the recordings converge to the same coordinate for every reference point?", and so shows whether a changed parameter (such as the weight of GPS against AR drift) or a code change makes the alignment more consistent or less.
 
 ---
 
 ## Replay Mode
 
-When `isWebXRSupported()` returns `false` (desktop browsers **and iOS**, where browsers do not provide `immersive-ar` at all), the app automatically switches to a **Replay Mode** — no dead-end. The setup modal is replaced with a replay-focused UX for loading and replaying previously recorded sessions in an interactive 3D visualization. This enables desktop-based debugging, UX verification, and parameter tuning without an AR device.
+Without WebXR AR the app shows the replay screen instead of a dead end. A notice (`#unsupported-platform-notice`) explains why recording is not available there and that Chrome on Android with ARCore is needed.
 
-To avoid leaving mobile users confused about why recording is unavailable, a prominent **unsupported-platform notice** (`#unsupported-platform-notice`, revealed by `showUnsupportedPlatformNotice()`) explains the cause (the browser lacks the AR camera tracking the recorder needs - notably iOS) and the fix (open the app in **Chrome on Android** with ARCore), while making clear that replay still works on the current device. **Recording is supported only on Chromium-based browsers on Android with WebXR `immersive-ar` (ARCore).**
+**Choosing a recording:**
 
-### Design Decisions
+- "Open Recordings Folder" scans a folder for zips. A map browser then shows the recordings on a map and in a list; a tap on a map tile narrows the list to that place, and each recording plays from the list. When zips lack the stored map coverage, a button offers to write it into them, so that they are indexed faster next time. Nothing is written without that tap and Chrome's write permission.
+- The replay screen offers the same recordings by scenario and session, newest first, with a preview of the GPS path. The sessions of a zip without a scenario name appear under "Default Scenario".
+- **Ignore loop closures** replays the session without its recorded loop-closure corrections (`gpsData/revisitCorrectionReceived`); relocalizations still apply. With the stats overlay on, its revisit row says how many were ignored. The box is read at each start, also for a recording started from the map browser.
 
-| Area                | Decision                                                    | Key Detail                                                                                                      |
-| ------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Entry**           | Auto-switch when WebXR not supported                        | Setup modal replaced with replay UX; a prominent unsupported-platform notice explains why recording is off (D1) |
-| **Replay engine**   | Cancellable async replay controller                         | Async loop with `AbortController`; play/pause/resume; speed as closure variable                                 |
-| **Playback speed**  | Adjustable during playback (0.1x–10x)                       | Preset buttons (0.1x, 0.2x, 0.5x, 1x, 2x, 5x, 10x)                                                              |
-| **Scene init**      | Separate `initReplayScene()` in `src/ar/replay-scene.ts`    | Reuses `createSceneHierarchy()`; standard `WebGLRenderer` + `requestAnimationFrame` loop                        |
-| **Camera**          | `OrbitControls` + FPS toggle (`PointerLockControls` + WASD) | Camera in `scene` root (not `arWorldGroup`); orbit auto-follows latest GPS event                                |
-| **Session browser** | Scenario dropdown + session list                            | Reuses `listScenarios()`, `loadSessionMetadata()`, enumerates `*.zip` files                                     |
+**During a replay:**
 
-### Live vs. Replay Comparison
+- The speed can be changed at any time: 0.1x, 0.2x, 0.5x, 1x, 2x, 5x or 10x.
+- The camera orbits the recorded position and follows it, or flies freely: drag to look, W A S D to move, Space and Shift for up and down.
 
-| Aspect      | Live AR Mode                                 | Replay Mode                                   |
-| ----------- | -------------------------------------------- | --------------------------------------------- |
-| Render loop | `renderer.xr.setAnimationLoop()`             | `requestAnimationFrame()`                     |
-| Camera      | WebXR `XRViewerPose` (inside `arWorldGroup`) | OrbitControls / FPS (in `scene` root)         |
-| Store       | `OpfsStorageBackend`                         | `NullStorageBackend`                          |
-| Actions     | GPS sensor + AR pose callbacks               | Zip → `loadActionsFromZip()` → timed dispatch |
+**What differs from a live session:**
 
-All existing store subscribers (alignment matrix, `GpsEventVisualizer`, `RefPointVisualizer`) work unchanged — they react to dispatched actions identically in both modes. Replay also wires the revisit correction registry in `wireRecorderLayers` so recorded `gpsData/revisitCorrectionReceived` actions re-place the frame tiles and the fused GPS markers and update the alignment as in live mode (`revisitCorrection.enabled` gates only the live worker feed, not replay; replay draws no QR debug objects). One known difference: for a recording that was not the first in its AR session, live bounds re-placement to the segments of that recording (`minSegment`), while a replay starts a fresh registry without that bound, so an object placed in its first moment can move in the replay and not live. Checking **Ignore loop closures** in the replay setup drops recorded `gpsData/revisitCorrectionReceived` actions at replay start so the session replays without loop-closure drift corrections (relocalizations still apply); with the stats overlay on, its revisit row then says how many it ignored. The checkbox is read at each replay start, a tour played from the map browser included.
+| Aspect         | Live                                  | Replay                                    |
+| -------------- | ------------------------------------- | ----------------------------------------- |
+| Render loop    | `renderer.xr.setAnimationLoop()`      | `requestAnimationFrame()`                 |
+| Camera         | inside `arWorldGroup`, moved by WebXR | in the `scene` root, moved by the user    |
+| Storage        | OPFS                                  | none (`NullStorageBackend`)               |
+| Actions        | from the sensors                      | from the zip, in their recorded timing    |
+| Frame tiles    | limited (100 by default)              | not limited                               |
+| Compass, drift | by the settings                       | by the recorded actions, not the settings |
 
-### Future Enhancement
+The camera is in the `scene` root in a replay so that its controls work in a frame that does not move with the alignment.
 
-Redux DevTools export — convert zip action logs to DevTools-importable format for state inspection. DevTools time-travel doesn't trigger `store.subscribe()` (no 3D updates), but is useful for debugging state at specific action points.
+Alignment, GPS markers and reference points are drawn by the same store subscribers in both modes. Recorded revisit corrections move the frame tiles and the fused GPS markers and update the alignment as they did live; a replay draws no QR debug objects. One known difference: for a recording that was not the first in its AR session, live corrections move only what belongs to the segments of that recording, while a replay has no such bound. An object placed in its first moment can therefore move in the replay and not live.
 
----
-
-## Library Integration Requirements
-
-### Understanding the Two Coordinate Frames
-
-**Critical Concept:** AR and GPS operate in different coordinate systems. Understanding this separation is essential.
-
-#### 1. AR Local Frame (Odometry Space)
-
-- **Origin:** Arbitrary point where the AR session started
-- **Source:** WebXR's `XRViewerPose` from `frame.getViewerPose(referenceSpace)`
-- **Characteristics:** Millimeter-precise relative tracking, but drifts over time and has no concept of GPS coordinates
-
-#### 2. GPS World Frame (Global Space)
-
-- **Origin:** The first GPS position received (the "zero" reference)
-- **Source:** Computed by the GpsPlusSlamJs library
-- **Characteristics:** Globally anchored (latitude/longitude), meter-level precision, aligned with compass directions
-
-The library computes an **AlignmentMatrix** that transforms the AR local frame into the GPS world frame.
-
-### Three.js Scene Hierarchy (MANDATORY)
-
-**DO NOT apply the alignment matrix directly to the camera.** This breaks the ability to read raw AR poses.
-
-**Required scene structure:**
-
-```typescript
-// Create scene (represents GPS world space)
-const scene = new THREE.Scene();
-
-// Create AR world group (represents AR local space)
-// This group will be transformed by the library's alignment matrix
-const arWorldGroup = new THREE.Group();
-arWorldGroup.name = 'ar-world';
-scene.add(arWorldGroup);
-
-// Camera lives INSIDE arWorldGroup
-// Its local transform = raw AR pose from WebXR
-const camera = new THREE.PerspectiveCamera(...);
-arWorldGroup.add(camera);
-
-// AR-tracked content (planes, etc.) also goes in arWorldGroup
-const arContent = new THREE.Group();
-arWorldGroup.add(arContent);
-
-// GPS-anchored content (reference point spheres) goes directly in scene
-const gpsContent = new THREE.Group();
-scene.add(gpsContent);
-```
-
-**Applying the alignment matrix:**
-
-```typescript
-function applyAlignmentMatrix(matrix: mat4): void {
-  const threeMatrix = new THREE.Matrix4();
-  threeMatrix.fromArray(matrix);
-  arWorldGroup.matrix.copy(threeMatrix);
-  arWorldGroup.matrixAutoUpdate = false;
-  arWorldGroup.updateMatrixWorld(true);
-}
-```
-
-### GPS Event Triggers Recording (MANDATORY Data Flow)
-
-**DO NOT record AR poses on every frame.** This creates massive logs and unpaired data.
-
-**Correct pattern:**
-
-```
-GPS Event Arrives → Read Current AR Pose → Dispatch Single Combined Action
-```
-
-**Implementation:**
-
-```typescript
-// WebXR module: Store latest AR pose every frame
-let latestArPose: {
-  position: Vector3;
-  rotation: Quaternion;
-  timestamp: number;
-} | null = null;
-
-function onXRFrame(frame: XRFrame): void {
-  const pose = frame.getViewerPose(referenceSpace);
-  if (pose) {
-    latestArPose = {
-      // WebXR uses right-handed Y-up coordinates (same as Three.js and Unity)
-      // Vector3 format: [x, y, z]
-      position: [
-        pose.transform.position.x,
-        pose.transform.position.y,
-        pose.transform.position.z,
-      ],
-      // Quaternion format: [x, y, z, w] (same as library expects)
-      rotation: [
-        pose.transform.orientation.x,
-        pose.transform.orientation.y,
-        pose.transform.orientation.z,
-        pose.transform.orientation.w,
-      ],
-      timestamp: performance.now(),
-    };
-  }
-  // DO NOT dispatch action here - only store the pose
-}
-
-// Export function to read latest pose
-export function getCurrentArPose() {
-  return latestArPose;
-}
-
-// GPS module: When GPS arrives, get AR pose and dispatch combined action
-function onGpsPosition(position: GeolocationPosition): void {
-  const arPose = getCurrentArPose();
-  if (!arPose) return;
-
-  const state = store.getState();
-
-  // Set zero reference on first GPS
-  if (!state.gpsData?.zero) {
-    store.dispatch(
-      setZeroPos({
-        lat: position.coords.latitude,
-        lon: position.coords.longitude,
-      })
-    );
-  }
-
-  const zeroRef = store.getState().gpsData!.zero;
-
-  // Construct library-compatible GpsPoint
-  const coords = calcRelativeCoordsInMeters(
-    { lat: position.coords.latitude, lon: position.coords.longitude },
-    zeroRef
-  );
-
-  const gpsPoint: GpsPoint = {
-    id: `gps-${Date.now()}`,
-    zeroRef,
-    latitude: position.coords.latitude,
-    longitude: position.coords.longitude,
-    altitude: position.coords.altitude ?? undefined,
-    latLongAccuracy: position.coords.accuracy,
-    coordinates: [coords.x, coords.y, coords.z],
-    weight: 1 / Math.max(position.coords.accuracy, 1),
-    timestamp: position.timestamp,
-    deviceRotation: deviceOrientation
-      ? eulerToQuaternion(
-          deviceOrientation.alpha,
-          deviceOrientation.beta,
-          deviceOrientation.gamma
-        )
-      : undefined,
-  };
-
-  // Dispatch single combined action
-  store.dispatch(
-    recordGpsEvent({
-      odomPosition: arPose.position,
-      odomRotation: arPose.rotation,
-      gpsPoint,
-    })
-  );
-}
-```
-
-### Device Orientation to Quaternion Conversion
-
-**DO NOT use identity quaternion `[0,0,0,1]` placeholder.**
-
-```typescript
-import { quat } from 'gl-matrix';
-
-function eulerToQuaternion(
-  alpha: number, // Z-axis rotation (compass heading)
-  beta: number, // X-axis rotation (tilt forward/back)
-  gamma: number // Y-axis rotation (tilt left/right)
-): [number, number, number, number] {
-  // DeviceOrientation uses ZXY Tait-Bryan angles in degrees
-  const alphaRad = (alpha * Math.PI) / 180;
-  const betaRad = (beta * Math.PI) / 180;
-  const gammaRad = (gamma * Math.PI) / 180;
-
-  // Create rotation quaternions for each axis
-  const qZ = quat.setAxisAngle(quat.create(), [0, 0, 1], alphaRad);
-  const qX = quat.setAxisAngle(quat.create(), [1, 0, 0], betaRad);
-  const qY = quat.setAxisAngle(quat.create(), [0, 1, 0], gammaRad);
-
-  // Combine in ZXY order: apply Z first, then X, then Y
-  // For quaternions, this is right-to-left: qY * qX * qZ
-  const q = quat.create();
-  quat.multiply(q, qY, qX);
-  quat.multiply(q, q, qZ);
-
-  return [q[0], q[1], q[2], q[3]];
-}
-```
-
-### AR Tracking Loss Handling
-
-When AR tracking is lost and resumes, the system automatically handles alignment correction:
-
-```typescript
-// Tracking store + callbacks ride into initAR as ONE callbacks group
-// (the framework's pre-init setters were folded into initAR):
-await initAR(container, isolationOptions, sessionFeatures, {
-  tracking: {
-    store,
-    onLost: () => {
-      updateArInfo('⚠️ LOST');
-      showError('AR tracking lost. Try moving to a well-lit area...');
-    },
-    onRestarted: (payload) => {
-      store.dispatch(odometryTrackingRestarted(payload));
-      log.info('AR tracking restarted — alignment correction dispatched');
-    },
-    onRecovered: () => {
-      updateArInfo('');
-      log.info('AR tracking recovered (same coordinate frame)');
-    },
-  },
-});
-```
-
-The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) detects tracking loss via null poses and listens for `XRReferenceSpace` `reset` events to distinguish:
-
-- **Case 1 (seamless recovery):** No origin change → keep all data, clear UI warning
-- **Case 2 (relocalization):** Origin reset → dispatch `odometryTrackingRestarted` to accumulate offsets and clear stale trajectory data
+The wiring is in [`src/replay/replay-mode.ts`](src/replay/replay-mode.ts.md).
 
 ---
 
-## Requirements & Ideas
+## Integration rules
 
-### Data Capture
+These rules hold for any app on top of `gps-plus-slam-app-framework`. Each names the module that follows it here.
 
-- **Images:** Capture downsized, compressed JPG screenshots from the AR feed on a regular interval (one a second by default, 250 ms to 10 s in Settings).
-  - _Trade-off of the 1 s default:_ about twice the photos per recording of a 2 s interval (bigger zips, more frame tiles), for revisit corrections that come earlier and fit better when "Correct drift on revisits" is on (it is off by default): the revisit correction takes at most one capture a second, so a 2 s interval leaves every other check unused. The photo cost holds with the correction off too.
-  - _Gaussian splatting preset:_ the image section of Settings has a "Capture for Gaussian splatting" button that sets the interval to 250 ms, the size to a third of the camera's and the quality to 0.7, and a "Default image capture" button that sets those three back to 1 s, half size and 0.7; both are greyed out while image capture is off. Its hint gives the cost: images at about four times the rate of the default at a smaller size, and the recording and the frame tiles grow with the rate. With the live tile cap at its default of 100, the tiles cover about 25 s of walking instead of 100 s, and replay draws about four times as many tiles. With "Correct drift on revisits" on, the extra images are recorded but not posted to the revisit correction, which still takes about one capture a second.
-  - _Constraint:_ Must be efficient. If live feed capture is too performance-heavy, this feature may be dropped.
-  - _Mechanism:_ Dispatch a Redux action upon capture to record the timestamp and link it to the store state (especially the user's pose) for replay.
-- **Depth/Points:** Sample confident 3D points from the AR depth system every second.
-  - _Storage:_ Include point data directly in dispatched Redux actions.
-  - _Rationale:_ At 1 Hz with a configurable N×N grid (default 3×3 = 9 points, max 10×10 = 100 points), each sample is ~1-2 KB. Embedding data in actions enables full replay: integration tests can process depth data as if running a live session, without needing to resolve external file references.
-- **Sensors:** Include device orientation and compass data with every GPS event dispatched to the store.
-- **General:** All dispatched Redux actions are persisted to disk to ensure no data loss.
+### Two coordinate frames
 
-### Recording Format & Folder Layout
+- **AR frame:** its origin is wherever the AR session started. Relative tracking is precise to millimeters, but it drifts and has no relation to latitude and longitude.
+- **GPS world frame:** its origin is the first GPS fix (the "zero"). It is anchored on Earth and aligned with the compass directions, with a precision of meters.
 
-- **Action Logs:** One file per action (e.g., timestamped NDJSON).
-  - _TODO:_ Research Redux Toolkit best practices for persisting action streams.
-- **Manifest / Metadata:** No separate manifest file. Session metadata (device info, date, user-entered notes) is dispatched as an action at the start of each recording, persisted like all other actions.
-- **Folder Structure:**
-  - User picks a root folder via `showDirectoryPicker()`.
-  - Structure: `<RootFolder>/<ScenarioName>/`
-    - Example: `Paris Eiffeltower/`
-  - Each scenario folder contains:
-    - `refPoints/` — Reference point definitions (one JSON file per reference point)
-      - `pointA.json`, `pointB.json`, etc.
-      - Each file matches the `RefPointDefinition` schema: `{ id, name, createdAt, observations: [...] }`
-    - `<SessionTimestamp>/` — Individual recording sessions
-      - Example: `recording-2025-02-28_14-30-11utc/`
-      - `actions/` — Redux action log files (session-specific actions only)
-      - `frames/` — Captured JPG images for this session
+The library computes the **alignment matrix** that transforms the AR frame into the GPS world frame. The scene mirrors this:
 
-### Scenarios & Sessions
+```
+scene                 GPS world: reference points, raw GPS markers
+  arWorldGroup        AR frame, its matrix is the alignment
+    camera            its local transform is the raw AR pose (live)
+    AR content        frame tiles, fused GPS markers
+```
 
-- **Scenario:** A named group of recordings covering the same physical area and reference points (e.g., "Paris Eiffeltower recordings").
-  - When starting a new recording, the user chooses to create a new scenario or add to an existing one.
-- **Session:** A single recording within a scenario, named by UTC timestamp (e.g., `recording-2025-02-28_14-30-11utc`).
+### The rules
 
-### Ground Truth & Validation
+- **Create the store with the framework's `createSlamAppStore`, never with a store of your own.** The alignment algorithm runs in the library's reducers. A custom store computes no alignment, and its recordings cannot be replayed. App state is added as extra slices. See [`src/state/recorder-store.ts`](src/state/recorder-store.ts.md).
+- **Import library symbols from the framework, not from `gps-plus-slam-js`.** This app has no direct dependency on the core package. Actions come from `gps-plus-slam-app-framework/state`, math helpers and types from `gps-plus-slam-app-framework/core`.
+- **Record one combined action per GPS fix.** The WebXR loop only stores the latest pose. When a fix arrives, the handler reads that pose and dispatches a single `recordGpsEvent`. Recording a pose per frame creates huge logs, and separate actions for AR and GPS leave data that is not paired in time and a replay that is not deterministic. `createGpsPositionHandler` of the framework does this, including the zero at the first fix.
+- **Put only raw sensor values into the payload.** The reducer derives the position in meters and the weight that the alignment needs. Values computed in the app would fix today's formula in every recording.
+- **Leave a missing sensor reading out, never fill in a placeholder** such as the identity quaternion `[0, 0, 0, 1]`. The library would take it for a real orientation.
+- **Apply the alignment matrix to `arWorldGroup`, never to the camera.** On the camera it would overwrite the raw AR pose, which is what must be recorded. See `applyAlignmentMatrix()` and `getCurrentArPose()` in the framework's `ar/webxr-session`.
+- **Subscribe to the alignment and apply it.** The matrix is in the store after each fix, but nothing moves by itself: without the subscription, points of earlier sessions appear in the wrong place. The recorder moves to a new alignment smoothly; a replay applies it exactly.
+- **Add GPS-anchored objects to `scene`, AR-anchored objects to `arWorldGroup`.** A reference point inside `arWorldGroup` would move with every change of the alignment.
+- **Load the scenario's reference points when a recording starts.** Without the points of earlier sessions the user cannot see how good the alignment is. Reload them when the scenario selection changes.
+- **Handle a tracking loss by its cause.** Pass the tracking callbacks to `initAR()` (see [`src/main.ts`](src/main.ts)):
+  - _Same coordinate frame afterwards:_ `onRecovered` only clears the warning, and all data stays valid.
+  - _The reference space was reset:_ `onRestarted` delivers a payload that must be dispatched with `odometryTrackingRestarted`. It accumulates the offset and clears stale trajectory data. Without it, the poses before and after the jump would be fitted as one path.
 
-- **Reference Points:** The app must allow the user to define and mark specific physical locations as "Reference Point X" (e.g., Ref A, Ref B) during a recording session.
-  - _Stored Data:_
-    - **Scenario-level storage:** Each reference point gets its own JSON file in `/<ScenarioName>/refPoints/`
-    - File naming: `<pointId>.json` (e.g., `pointA.json`, `benchCorner.json`)
-    - Each file tracks ALL observations of that reference point across sessions
-    - Redux actions during recording: Still dispatch actions for replay, but also persist to scenario refPoints folder
-  - _Workflow:_
-    1. The user identifies a physical landmark that can be revisited precisely (e.g., a specific corner of a park bench, a statue base).
-    2. The user places the device in a specific, reproducible position and orientation against this landmark.
-    3. The user triggers a "Mark Reference Point" action in the UI and selects an ID from a suggested list or creates a new one.
-    4. **On marking:** App writes/updates `/<ScenarioName>/refPoints/<pointId>.json` with observation data from current session
-  - _Reference Point Suggestions:_
-    - The app loads reference point names from existing `*.json` files in `/<ScenarioName>/refPoints/` directory
-    - Displays list of previously used reference point names to avoid typos and ensure consistency.
-  - _**CRITICAL: Reference Point Visualization**_ (This was missing in initial implementations):
-    - **When recording starts:** The app MUST load all reference points from the scenario's `refPoints/` directory.
-    - **How to load:**
-      1. Access the `/<ScenarioName>/refPoints/` directory handle
-      2. Enumerate all `*.json` files in the directory
-      3. Read and parse each JSON file to get reference point definitions
-      4. Each file contains GPS coordinates and observation history across all sessions
-    - **How to visualize:**
-      1. Create Three.js sphere meshes for each prior reference point
-      2. Position spheres at GPS coordinates (convert lat/lon to meters from zero reference using `calcRelativeCoordsInMeters`)
-      3. **IMPORTANT:** Add spheres to `scene` (GPS world space), NOT to `arWorldGroup` (AR local space)
-      4. Use color coding: Green for prior sessions, Red for current session
-      5. Optional: Add text labels showing reference point IDs
-    - **When to update visualization:**
-      - Subscribe to store updates: `store.subscribe(() => { ... })`
-      - When alignment matrix changes, spheres automatically align (they're in GPS world space)
-      - When user marks new ref point in current session, add red sphere immediately
-    - <a id="where-a-reference-point-is-shown"></a>**Where a reference point is shown** (the sphere, the live map dot and the summary map dot, one rule for all three, `src/state/ref-point-display.ts`):
-      - A live mark is one with the raw AR pose it was marked at and the time that pose was read. Four rules place it:
-        - A covered mark (a revisit drift correction reaches past its time: the segment that holds the time has two nodes or more and one after it) is shown at its corrected pose: the current alignment times that pose, corrected by the library's revisit map for its time. So it stays on the marked spot while the alignment and the drift correction change, like the AR content.
-        - An uncovered mark is shown at its snapshot, the fused place taken at the mark: before a correction covers its time, the current alignment has followed GPS along the recent drifted path and would put the old pose off by the drift since the mark.
-        - An uncovered mark without a snapshot (made while there was no alignment or zero) is shown at its uncorrected pose under the current alignment, which matches the AR scene and is the rule that takes over once a correction covers it.
-        - With "revisit alignment" off, no correction covers a mark, so a mark is shown at its snapshot (without one, at its uncorrected pose, as above).
-      - The recording keeps the fused place taken at the mark unchanged.
-      - An imported point, a mark without a pose, a mark from before an odometry frame move (a tracking restart, a loop closure, a relocalization or an origin reset) and every point while there is no alignment stay at their recorded place.
-      - The place is derived from the store on read, so a replay shows it where the live session did, with one exception: the recorded corrections and alignment come back with the actions, but an origin reset is not recorded, so a replay counts fewer frame moves, and a mark made before an origin reset that no recorded frame move follows shows at its pose there instead of its snapshot.
-    - **Purpose of visualization:**
-      1. **Live Tracking Feedback:** Shows the user how well the current alignment matches prior sessions. If green spheres (prior ref points) appear in the expected physical locations, the alignment is good.
-      2. **Memory Aid:** Reminds the user where reference points were created in earlier runs so they can navigate back and mark them again.
-  - _Implementation Details for Reference Points:_
-    - **Dual Storage Strategy:**
-      1. **Redux actions:** Still dispatch actions during recording for replay compatibility (use `add2dImage` with `"ref-point:{id}"` pattern)
-      2. **Scenario JSON files:** Simultaneously write to `/<ScenarioName>/refPoints/<pointId>.json` for easy cross-session loading
-    - **Reference Point JSON Schema:**
+---
 
-      ```typescript
-      interface RefPointDefinition {
-        id: string; // e.g., "pointA", "benchCorner"
-        name: string; // Human-readable name
-        createdAt: number; // First observation timestamp
-        observations: RefPointObservation[]; // All observations across sessions
-      }
+## Testing on the phone
 
-      interface RefPointObservation {
-        sessionId: string; // e.g., "recording-2025-02-28_14-30-11utc"
-        timestamp: number; // When marked in this session
-        arPose: { position: Vector3; rotation: Quaternion };
-        gpsPoint: GpsPoint; // Full GPS point from library
-      }
-      ```
+These parts need a real phone: the AR session and its tracking, the save and folder pickers, GPS and compass, rendering in AR, and the whole recording flow.
 
-    - **Loading reference points:** Create a `ref-point-loader.ts` module with functions:
+1. Connect an Android phone with USB debugging on.
+2. Run `adb reverse tcp:5173 tcp:5173`, or forward port 5173 in `chrome://inspect` on the computer. The phone then reaches the dev server as `localhost`, which is a secure context; WebXR needs one.
+3. Run `pnpm run dev` and open `http://localhost:5173` in Chrome on the phone.
 
-      ```typescript
-      // Load all reference point definitions from scenario
-      async function loadAllRefPoints(
-        scenarioHandle: FileSystemDirectoryHandle
-      ): Promise<RefPointDefinition[]>;
+Without a cable, a tunnel with HTTPS such as `ngrok` works too. The plain address in the local network does not: it is no secure context.
 
-      // Load a specific reference point by ID
-      async function loadRefPoint(
-        scenarioHandle: FileSystemDirectoryHandle,
-        pointId: string
-      ): Promise<RefPointDefinition | null>;
+The dev server and the deployed site also serve test pages that nothing links to. Each has a sidecar next to it:
 
-      // Save/update a reference point (adds new observation)
-      async function saveRefPointObservation(
-        scenarioHandle: FileSystemDirectoryHandle,
-        pointId: string,
-        pointName: string,
-        observation: RefPointObservation
-      ): Promise<void>;
+- [`ar-hittest-test.html`](ar-hittest-test.html.md): bisects WebXR hit-test problems without the framework
+- [`ar-anchors-check.html`](ar-anchors-check.html.md): what a WebXR anchor does when ARCore's world jumps
+- [`alignment-timing.html`](alignment-timing.html.md): how long one GPS fix costs on this device
+- [`experimental-burst-photo-lab.html`](experimental-burst-photo-lab.html.md): burst photo experiments
 
-      // Get list of reference point IDs for autocomplete
-      async function listRefPointIds(
-        scenarioHandle: FileSystemDirectoryHandle
-      ): Promise<string[]>;
-      ```
+### Trying the revisit correction
 
-    - **Visualization module:** Create `reference-points.ts` with a `RefPointVisualizer` class:
+This experimental setting is off by default. It corrects the drift of the captured frame tiles, the fused GPS markers, the QR debug objects and the reference points when you walk back to a place seen earlier. Its worker runs only in the live AR session and only when the setting is on; a [replay](#replay-mode) uses the recorded corrections and computes no new ones.
 
-      ```typescript
-      class RefPointVisualizer {
-        private scene: THREE.Scene;
-        private priorRefMeshes: THREE.Mesh[] = [];
-        private currentRefMeshes: THREE.Mesh[] = [];
-        private zeroRef: LatLong | null = null;
+1. In Settings:
+   - keep "Capture images during recording" on
+   - set the image Interval to 1.0s and Resolution to ÷2 (half); a setting saved earlier keeps its old interval and resolution ("Reset to Defaults" restores them)
+   - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the tile check below needs them
+   - keep "Sample depth points" on: the worker scales what it recognizes with depth, and a capture without depth gives no correction
+   - set "Max live tiles" to 0 (unlimited), or tiles older than about 100 s (100 tiles at one a second) are removed before you come back to them
+   - optionally tick "Performance stats (FPS / ms / MB)": with the correction on, the panels get a line "revisit: switch G, jump J m", the number of the latest stored correction and how far it moved the camera
+   - tick "Correct drift on revisits" and save
+2. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it. A correction that arrives before that fix is not stored (the log says so).
+3. Mark a reference point on the first lap, then walk a loop that comes back to its start. When you come back:
+   - the frame tiles, the cyan GPS markers and the QR debug cube of the first lap move back onto their place, and the stats line counts the switch up
+   - with "Align GPS on the drift-corrected path" on (the default), the reference point's sphere and map dot move with them
+   - objects placed after the correction's last node stay where they are, and so does a reference point from before an odometry frame move (see [Where a reference point is shown](#where-a-reference-point-is-shown); a new revisit segment is not such a move)
+4. Stop the recording and save or share its zip from the summary. It holds every diagnostic: the session log in `diagnostics/logs.txt` (including switch, reset, skip, not-stored and stop lines) and all recorded actions.
+5. To judge the session from its zip, read its `diagnostics/note` actions:
+   - `revisit-config` at the start: whether the worker started (`started`), why not (`reason`), and the tuning it ran with (`tuning`, one JSON string).
+   - `revisit-switch`, one per correction:
+     - `outcome` (`stored`, `not-stored`, `dropped`) and `reason`
+     - `tReceived` (when the page received it) and `tSwitch` (the correction's own switch time; older recordings carry the receive time under `tSwitch`)
+     - `jumpM` and `objectsReplaced`
+     - `applyMs`: the dispatch with every store listener it runs, the re-placement among them
+     - `beforeMaxFrameMs` and `afterMaxFrameMs`: the longest frame in the second before and after it. An `afterMaxFrameMs` well above `beforeMaxFrameMs` can point to a hitch around the switch, though any slow frame in that second counts. `afterWindowMs` below 1000 means that Stop came first.
+   - `revisit-stats` every 60 s and at Stop: the stats line as numbers.
+   - `revisit-reset`, one per segment reset, when it was counted: `t`, `reason` (`odometry frame moved`, `new recording`, `pose jump`, `pose gap`) and `resets`, the running count of the AR session, on which `workerResets` in the stats ends. A reset without a running recording is counted but has no note, so the first note of a later recording can start above 1.
+   - `revisit-check`: one record per capture check of the revisit correction.
+   - `perf-sample` (every 10 s) adds `revisitSwitches` and `revisitApplyMsMax`, `clockSkewMs` and `fixClockGapMaxMs` (how far the page clock and the GPS fix times stray from the capture clock), and `batteryLevel` and `charging`.
 
-        setZeroRef(zero: LatLong): void;
-        addPriorRefPoint(refPoint: RefPointMark): void; // Green sphere
-        addCurrentRefPoint(refPoint: RefPointMark): void; // Red sphere
-        clearAll(): void;
-      }
-      ```
+---
 
-  - _Multi-Session Strategy:_
-    - The user must perform multiple recordings (e.g., 3 separate sessions).
-    - Each session should start at a different physical location to initialize the AR/GPS alignment differently.
-    - In each session, the user visits the _same_ physical reference points and marks them.
-  - _Validation Value:_
-    - This creates a ground truth dataset where the "correct" alignment is known: The reference points, after the library's alignment processing, must converge to consistent global coordinates across all sessions.
-    - Note: Raw GPS readings for the same physical location will naturally vary by several meters due to GPS noise. The validation metric tests whether the library's fused AR+GPS alignment _compensates_ for this noise and produces stable, repeatable global positions.
-    - Developers can use these recordings to run integration tests: "Do the 3 recordings converge to the same global coordinate for all reference points?"
-    - This metric is crucial for fine-tuning library parameters (e.g., GPS weight vs. AR drift) and ensuring that code changes improve (or at least do not degrade) the alignment consistency.
-  - _Automated Parameter Optimization:_
-    - Once a library of such integration tests (each with multiple recordings) exists, it enables automated exploration of the library's configuration space.
-    - Scripts can run the recordings through the library using randomized or evolutionary parameter sets (e.g., varying GPS weights, decay rates, outlier rejection thresholds).
-    - By scoring each parameter set based on how well the reference points align across sessions, the system can automatically converge towards local or global maxima in the solution space, finding the optimal configuration for diverse real-world conditions.
+## Development
 
-### User Interface
+### Commands
 
-- **View:** Full-screen AR camera feed.
-- **Map:** Interactive map icon (bottom right).
-  - _Behavior:_ Clicking that button toggles a map in the 3D Three.js space, floating below the user and following their movement.
-  - _TODO:_ Research options for rendering map tiles in Three.js 3D space (e.g., `three-geo`, custom tile mesh, or if no viable option exists).
-  - _Offline:_ Let the map library handle caching; the core recording logic does not require network.
-- **HUD:** Debug text overlay displaying current GPS accuracy and other relevant metrics.
-- **New Recording Screen:** Before recording starts, the user:
-  - Selects an existing scenario or creates a new one (with a custom name).
-  - **IMPORTANT:** Wire the scenario dropdown's `change` event to update the current scenario and trigger loading of prior reference points.
-  - Optionally enters notes/metadata (dispatched as an action).
-- **Reference Point UI:**
-  - Button to mark current location as a reference point
-  - When clicked, show a picker with:
-    - List of previously used reference point IDs in this scenario (for consistency)
-    - Option to create new reference point with custom name
-  - Display count of visible reference points: "Prior ref points: 5 | Current: 2"
-- **GPS Debug Visualization:**
-  - Display 3D markers for each GPS event recorded during the session
-  - Two types of markers shown simultaneously:
-    1. **Raw GPS markers (Yellow spheres):** Show where the device received each GPS reading, positioned at the raw GPS coordinates (converted to meters from zero reference). These represent the noisy GPS input.
-    2. **Fused/Aligned markers (Cyan spheres):** Show the AR odometry position at each GPS event, transformed by the current alignment matrix. These represent where the library thinks the device was based on fused AR+GPS data.
-  - **Purpose:** Visual comparison of raw GPS scatter vs. aligned odometry path helps developers:
-    - See how well the alignment is working in real-time
-    - Identify GPS outliers or alignment issues
-    - Understand the relationship between noisy GPS and stable AR tracking
-  - **Implementation details:**
-    - Markers are 8cm radius spheres (smaller than reference point markers)
-    - Raw GPS markers: Yellow (`0xffff00`), added to `scene` root (GPS world space)
-    - Fused markers: Cyan (`0x00ffff`), added to `scene` root but positioned using transformed odometry
-    - Subscribe to store updates: when a new GPS event is recorded, add both marker types
-    - The fused markers update position when alignment matrix changes (recalculate from stored odometry positions)
-  - **Visualization module:** Create `src/visualization/gps-event-markers.ts`:
+```bash
+pnpm test                  # the full gate: every check below in sequence, stops at the first failure
 
-    ```typescript
-    class GpsEventVisualizer {
-      private rawGpsMarkers: THREE.Mesh[] = [];
-      private fusedMarkers: THREE.Mesh[] = [];
-      private zeroRef: LatLong | null = null;
-      private odometryPositions: [number, number, number][] = [];
+pnpm run format:check      # Prettier (format rewrites the files)
+pnpm run lint              # ESLint
+pnpm run lint:css          # stylelint
+pnpm run check:all         # duplicates, cycles and module boundaries
+pnpm run typecheck         # TypeScript
+pnpm run typecheck:tests   # TypeScript for the test files
+pnpm run test:unit         # Vitest, fast, no browser; add "--silent=false" for console output
+pnpm run test:e2e          # Playwright; test:e2e:ui for interactive debugging
+pnpm run bench             # benchmarks
+```
 
-      setZeroRef(zero: LatLong): void;
-      addGpsEvent(
-        gpsPoint: GpsPoint,
-        odomPosition: [number, number, number]
-      ): void;
-      updateAlignment(alignmentMatrix: mat4): void; // Recalculate fused marker positions
-      clearAll(): void;
-      getCounts(): { raw: number; fused: number };
-    }
-    ```
+### Tests
 
-### Output & Storage
+- **Unit (Vitest):** store and slices, the schema of the recorded actions (a changed schema breaks the replay of old recordings), storage, zip export and the UI modules. Integration tests replay real recordings; those that need a local recording skip themselves when it is absent.
+- **End to end (Playwright, desktop browser):** the setup screen, settings, the way into AR, the summary, incomplete zips, the map browser and the replay. The specs are in [`playwright-tests/`](playwright-tests/).
+- **On the phone:** everything that needs AR or real sensors, see [Testing on the phone](#testing-on-the-phone).
 
-- **Platform:** Android (Chrome 142+) targeting the File System Access API.
-- **Workflow:** User selects a local folder via `showDirectoryPicker()` at startup.
-- **Structure:** See "Recording Format & Folder Layout" above.
+### Code analysis
 
-### Developer Workflow
+- **jscpd** (`check:dup`) finds copied code; the limits are in [`config/.jscpd.json`](config/.jscpd.json).
+- **dpdm** (`check:cycles`) finds circular dependencies.
+- **dependency-cruiser** (`check:boundaries`) enforces the layers: `src/storage` must not import from `src/ui`, and `src/state` not from `src/ar` or `src/ui`.
 
-- **Using Recordings:** Copy scenario folders into `TestData/` and write integration tests in a dedicated test suite that replays the actions.
-- **Replay Mode:** The app includes a built-in replay mode for desktop debugging — see the "Replay Mode" section above. When opened in a browser without WebXR, it automatically switches to a 3D replay/debug UX.
-- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles, the fused GPS markers, the QR debug objects and the reference points when you walk back to a place seen earlier. The worker runs only in the live AR session, so a replay computes no new correction; it re-places the frame tiles and the fused GPS markers from the recorded corrections, unless **Ignore loop closures** is ticked (a replay draws no QR debug objects). The reference points' place is derived from the store and is the same in a replay, apart from one origin reset case (see [Where a reference point is shown](#where-a-reference-point-is-shown)). It needs `gps-plus-slam-js` 1.31.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
-  1. Connect an Android phone with USB debugging on and run `adb reverse tcp:5173 tcp:5173`, so the phone reaches the dev server as `localhost` (a secure context, which WebXR needs).
-  2. Run `pnpm run dev` in this folder; it builds the framework and serves on port 5173.
-  3. Open `http://localhost:5173` in Chrome on the phone.
-  4. In Settings:
-     - keep "Capture images during recording" on;
-     - set Interval to 1.0s and Resolution to ÷2 (half); a setting saved earlier keeps its old interval and resolution (Reset restores the defaults);
-     - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the tile check below needs them;
-     - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
-     - set "Max live tiles" to 0 (unlimited), or tiles older than about 100 s (100 tiles at one a second) are removed before you come back to them;
-     - optionally tick "Performance stats (FPS / ms / MB)" under "Show during recording": with the correction on, the panels get a line "revisit: switch G, jump J m", the latest stored correction's number and how far it moved the camera;
-     - tick "Correct drift on revisits" and save.
-  5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).
-  6. Mark a reference point on the first lap, then walk a loop that comes back to its start. Watch what was placed on the first lap: when you come back, the frame tiles, the cyan fused GPS markers and the QR debug cube move back onto their place, and the stats line counts the switch up; with "revisit alignment" on (the default) the reference point's sphere and map dot move with them. Objects placed after the correction's last node stay where they are. A reference point marked before an odometry frame move (a tracking restart, a loop closure, a relocalization or an origin reset; a new revisit segment is not one) stays at the place recorded with it.
-  7. After stopping the recording, save or share the recording's zip from the session summary. The zip holds every diagnostic: the full session log in `diagnostics/logs.txt` (including switch, reset, skip, not-stored and stop lines) and all store actions, including the `diagnostics/note` records (`revisit-config`, `revisit-stats`, `revisit-switch`, `revisit-reset` and `revisit-check`).
-  8. To judge a session from its zip, read its `diagnostics/note` actions:
-     - `revisit-config` at the start says whether the worker started (`started`), why not (`reason`) and the tuning it ran with (`tuning`, one JSON string);
-     - one `revisit-switch` per correction: `outcome` (`stored`, `not-stored`, `dropped`) and `reason`, `tReceived` (when the page received it) and `tSwitch` (the correction's own switch time; older recordings carry the receive time under `tSwitch`), `jumpM`, `objectsReplaced`, `applyMs` (the dispatch with every store listener it runs, the re-placement among them), and `beforeMaxFrameMs` and `afterMaxFrameMs`, the longest frame in the second before and after it. An `afterMaxFrameMs` well above `beforeMaxFrameMs` can point to a hitch around the switch (any slow frame in that second counts); `afterWindowMs` below 1000 means Stop came first;
-     - `revisit-stats` every 60 s and at Stop: the stats line as numbers;
-     - one `revisit-reset` per segment reset, when it was counted: `t`, `reason` (`odometry frame moved`, `new recording`, `pose jump`, `pose gap`) and `resets`, the AR session's running count, which `workerResets` in the stats ends on (a reset with no recording running is counted but has no note, so the first note of a later recording can start above 1);
-     - each `perf-sample` (every 10 s) adds `revisitSwitches` and `revisitApplyMsMax`, `clockSkewMs` and `fixClockGapMaxMs` (how far the page clock and the GPS fix times stray from the capture clock), and `batteryLevel` and `charging`.
+### Project structure
 
-### Tech Stack
-
-- **Core:** WebXR, Three.js.
-- **UI Overlay:** Vanilla HTML with Tailwind CSS.
-
-## Project Structure
+The app is plain HTML with Tailwind CSS (built by Vite) on top of WebXR and Three.js. Most modules have a sidecar (`*.ts.md`) with their contract.
 
 ```
 GpsPlusSlamJs_RecorderApp/
-├── index.html              # Main HTML with setup modal and HUD overlay
-├── package.json            # Dependencies (MUST include gps-plus-slam-app-framework)
-├── tsconfig.json           # TypeScript configuration
-├── config/
-│   ├── vite.config.ts      # Vite dev server config
-│   ├── vitest.config.ts    # Vitest test runner config
-│   └── eslint.config.mjs   # ESLint configuration
-└── src/
-    ├── main.ts             # App entry point: builds the store, wires every handler below
-    ├── ar/                 # AR wiring ONLY — the session itself lives in the framework
-    │                       # ar-session-resources, create-ar-frame-tick, wire-ar-scene
-    ├── colmap/             # COLMAP export (conversions, serializers, zip contributor)
-    ├── qr/                 # QR recording wiring + depth resolution + debug controller
-    ├── recording/          # Session lifecycle: recording-session-handlers (start/stop),
-    │                       # system-session-end, build-session-summary, image-quality worker
-    ├── ref-points/         # ref-point-handlers — the mark/re-observe flow
-    ├── replay/             # replay-mode + replay-handlers (framework replay engine, app UI)
-    ├── state/              # recorder-store, recording-counter, recording-options, and the app-only
-    │                       # slices: ref-points, routing, scenario
-    ├── storage/            # OPFS/File-System-Access persistence: scenario + external file
-    │                       # storage, recording discovery/loader/migration, sync-manager,
-    │                       # and the ref-point importer/loader/merge/recovery cluster
-    ├── ui/                 # HUD (split across hud-*.ts), settings modal, navigation,
-    │                       # map-browser, session-summary, ref-point-picker, dialogs
-    ├── global.d.ts         # WebXR & File System Access type declarations
-    ├── utils/              # ar-session-scope, dom-helpers, sentry
-    ├── visualization/      # ref-point-visualizer, frame tiles, occluder sink/worker client
-    ├── workers/            # occlusion-mesher.worker.ts
-    └── test-utils/         # e2e-hooks, html-fixtures
+  index.html           setup screen, HUD, summary and settings
+  config/              Vite, Vitest, ESLint, stylelint, jscpd, dependency-cruiser
+  playwright-tests/    end-to-end tests
+  styles/              stylesheets
+  src/
+    main.ts            entry point: builds the store, wires the handlers, chooses record or replay
+    ar/                wiring of the AR scene; the session itself is in the framework
+    colmap/            COLMAP export
+    qr/                recording of QR codes
+    recording/         life cycle of a recording: start, stop, summary data, zip, incomplete zips
+    ref-points/        marking and re-observing reference points
+    replay/            replay mode
+    state/             the store, the app's own slices, recording options
+    storage/           OPFS, zip and folder access, finding, loading and migrating recordings,
+                       reference point files
+    ui/                HUD, setup, settings, map browser, summary, dialogs
+    visualization/     reference points, frame tiles, occupancy and occluder
+    workers/           occlusion mesher, revisit correction
+    timing/            alignment-timing.html
+    anchors-check/     ar-anchors-check.html
+    experimental-burst-lab/  experimental-burst-photo-lab.html
 ```
 
-**Key implementation files — in THIS app:**
-
-1. **`src/state/recorder-store.ts`** - Wraps the framework store; does NOT create custom actions
-2. **`src/storage/ref-point-loader.ts`** - Load/save reference points from the scenario's `refPoints/` directory
-3. **`src/visualization/ref-point-visualizer.ts`** - Visualize ref points as Three.js spheres
-4. **`src/storage/recording-discovery.ts`** - Enumerate scenarios + session zips from a picked folder (no DOM)
-5. **`src/recording/recording-session-handlers.ts`** - The recording lifecycle: start, stop, teardown, ZIP export
-6. **`src/main.ts`** - App entry: builds the store, wires every handler, WebXR detection → replay branch
-
-**Provided by `gps-plus-slam-app-framework`, NOT by this app** — import them,
-never re-implement them. Each of these lived in `src/` earlier in the project's
-history, which is why older notes and reviews still point at recorder paths:
-
-- **`ar/webxr-session`** - Scene hierarchy (`scene → arWorldGroup → camera`), `applyAlignmentMatrix()`, `getCurrentArPose()`
-- **`ar/replay-scene`** - Replay Three.js scene without WebXR, `initReplayScene()`, camera controls
-- **`state/replay-engine`** - `createListenerMiddleware`-based timed replay with play/pause/speed
-- **`state/gps-event-coordinator`** - GPS arrival handler; constructs the `GpsPoint` objects (was `recording-coordinator.ts`)
-- **`visualization/gps-event-markers`** - Visualize raw GPS and fused alignment markers
-- **`sensors/gps`** - Geolocation watch (was `src/sensors/gps.ts`)
-
----
-
-## Common Mistakes to Avoid
-
-### ❌ MISTAKE 1: Creating a Custom Redux Store
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS
-const store = configureStore({
-  reducer: {
-    recording: recordingReducer, // Custom reducer
-    gps: gpsReducer, // Custom reducer
-  },
-});
-```
-
-**Correct:**
-
-```typescript
-import { createSlamAppStore } from 'gps-plus-slam-app-framework/state/create-slam-app-store';
-
-const store = createSlamAppStore(/* app slices, persistence, options */);
-// See `state/recorder-store.ts` for the recorder's actual wiring
-```
-
-**Why:** The library's store contains the alignment algorithm. Custom stores can't replay sessions or compute alignment matrices.
-
----
-
-### ❌ MISTAKE 2: Recording AR and GPS Separately
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS - creates unpaired data
-function onXRFrame(frame: XRFrame) {
-  const pose = frame.getViewerPose(referenceSpace);
-  store.dispatch(recordArPose(pose)); // ❌ Wrong
-}
-
-function onGPS(position: GeolocationPosition) {
-  store.dispatch(recordGpsReading(position)); // ❌ Wrong
-}
-```
-
-**Correct:**
-
-```typescript
-// Store AR pose every frame, but don't dispatch
-function onXRFrame(frame: XRFrame) {
-  latestArPose = extractPose(frame); // ✅ Just store
-}
-
-// On GPS arrival, read current AR pose and dispatch combined action
-function onGPS(position: GeolocationPosition) {
-  const arPose = getCurrentArPose();
-  store.dispatch(
-    recordGpsEvent({
-      odomPosition: arPose.position,
-      odomRotation: arPose.rotation,
-      gpsPoint: constructGpsPoint(position, zeroRef),
-    })
-  ); // ✅ Single combined action
-}
-```
-
-**Why:** The library needs paired AR+GPS data at the same timestamp. Separate actions create timing issues and make replay non-deterministic.
-
----
-
-### ❌ MISTAKE 3: Wrong Scene Hierarchy
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS
-scene.add(camera); // ❌ Camera directly in scene
-applyAlignmentMatrix(camera.matrix); // ❌ Can't read raw AR pose anymore
-```
-
-**Correct:**
-
-```typescript
-// ✅ Correct hierarchy
-const arWorldGroup = new THREE.Group();
-scene.add(arWorldGroup);
-arWorldGroup.add(camera); // Camera inside AR group
-
-// Apply alignment to group, not camera
-applyAlignmentMatrix(arWorldGroup.matrix);
-
-// Can still read raw AR pose from camera.matrix (local to arWorldGroup)
-```
-
-**Why:** The alignment matrix transforms the entire AR coordinate frame. If applied to the camera directly, you lose access to the raw AR pose needed for recording.
-
----
-
-### ❌ MISTAKE 4: Missing GpsPoint Required Fields
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS - missing required computed fields
-const gpsPoint = {
-  latitude: pos.coords.latitude,
-  longitude: pos.coords.longitude,
-  accuracy: pos.coords.accuracy,
-  timestamp: pos.timestamp,
-}; // ❌ Missing: id, zeroRef, coordinates, weight
-```
-
-**Correct:**
-
-```typescript
-import { calcRelativeCoordsInMeters } from 'gps-plus-slam-app-framework/core';
-
-const coords = calcRelativeCoordsInMeters(
-  { lat: pos.coords.latitude, lon: pos.coords.longitude },
-  zeroRef
-);
-
-const gpsPoint: GpsPoint = {
-  id: `gps-${Date.now()}`, // ✅ Unique identifier
-  zeroRef, // ✅ GPS origin reference
-  latitude: pos.coords.latitude,
-  longitude: pos.coords.longitude,
-  altitude: pos.coords.altitude ?? undefined,
-  latLongAccuracy: pos.coords.accuracy,
-  coordinates: [coords.x, coords.y, coords.z], // ✅ Meters from zero
-  weight: 1 / Math.max(pos.coords.accuracy, 1), // ✅ Higher accuracy = higher weight
-  timestamp: pos.timestamp,
-  deviceRotation: eulerToQuaternion(alpha, beta, gamma), // ✅ Device orientation for tracking restart detection
-};
-```
-
-**Why:** The library's alignment algorithm requires `coordinates` (position in meters) and `weight` (for the weighted alignment). Missing these fields breaks the algorithm.
-
----
-
-### ❌ MISTAKE 5: Not Applying the Alignment Matrix
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS - alignment matrix computed but never used
-const store = createGpsSlamStore();
-// No subscription to state.gpsData.gpsEvents.alignmentMatrix
-// Reference points won't align with real world
-```
-
-**Correct:**
-
-```typescript
-store.subscribe(() => {
-  const state = store.getState();
-  if (state.gpsData?.gpsEvents?.alignmentMatrix) {
-    applyAlignmentMatrix(state.gpsData.gpsEvents.alignmentMatrix);
-  }
-});
-```
-
-**Why:** Without applying the alignment matrix, the AR world and GPS world remain misaligned. Reference points from prior sessions won't appear in the correct physical locations.
-
----
-
-### ❌ MISTAKE 6: Reference Points in Wrong Coordinate Space
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS - ref points in AR space won't stay in place
-arWorldGroup.add(refPointSphere); // ❌ Wrong parent
-```
-
-**Correct:**
-
-```typescript
-// ✅ Ref points in GPS world space
-scene.add(refPointSphere); // GPS-anchored, not AR-anchored
-```
-
-**Why:** Reference points are GPS locations that should remain fixed in the world. If added to `arWorldGroup`, they'll move when the alignment matrix changes. Where a live mark is shown is derived from the store instead (see [Where a reference point is shown](#where-a-reference-point-is-shown)).
-
----
-
-### ❌ MISTAKE 7: Not Loading Prior Reference Points
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS - only shows current session ref points
-function onMarkRefPoint(id: string) {
-  store.dispatch(markRefPoint({ id, ... }));
-  visualizeRefPoint({ id, ... });  // Only current session
-}
-// Never loads prior sessions - user can't see alignment quality
-```
-
-**Correct:**
-
-```typescript
-async function startRecording(scenarioName: string) {
-  // ✅ Load ALL ref points from scenario's refPoints/ directory
-  const refPointDefs = await loadAllRefPoints(scenarioHandle);
-  refPointDefs.forEach(def => {
-    // Show all observations from all sessions as green spheres
-    def.observations.forEach(obs => {
-      visualizer.addPriorRefPoint({
-        id: def.id,
-        ...obs
-      });
-    });
-  });  // Green spheres
-}
-
-function onMarkRefPoint(id: string) {
-  store.dispatch(markRefPoint({ id, ... }));
-  visualizer.addCurrentRefPoint({ id, ... });  // Red sphere
-}
-```
-
-**Why:** The core value of the app is showing alignment quality by displaying where prior sessions marked the same reference points. Without this, users can't verify alignment.
-
----
-
-### ❌ MISTAKE 8: Using Identity Quaternion for Device Orientation
-
-**Wrong:**
-
-```typescript
-// DO NOT DO THIS - placeholder breaks tracking restart detection
-const deviceRotation = [0, 0, 0, 1]; // ❌ Identity quaternion
-```
-
-**Correct:**
-
-```typescript
-const deviceRotation = eulerToQuaternion(
-  deviceOrientation.alpha,
-  deviceOrientation.beta,
-  deviceOrientation.gamma
-); // ✅ Proper conversion
-```
-
-**Why:** The library uses device orientation to detect when AR tracking has restarted (different orientation = different session). Identity quaternion breaks this.
-
----
-
-## Implementation Checklist
-
-> ⚠️ **HISTORICAL BOOTSTRAP RECORD — do not follow these paths today.** This
-> checklist records how the app was originally stood up, and its file paths and
-> dependency block are the pre-framework layout. Since then the framework was
-> extracted, so several files it tells you to create now live in
-> `gps-plus-slam-app-framework` (`ar/webxr-session`, `ar/replay-scene`,
-> `state/replay-engine`, `state/gps-event-coordinator` — formerly
-> `recording-coordinator.ts` — `visualization/gps-event-markers`, `sensors/gps`)
-> and two were renamed in place (`state/store.ts` → `state/recorder-store.ts`,
-> `visualization/reference-points.ts` → `visualization/ref-point-visualizer.ts`).
-> **The recorder also takes no direct `gps-plus-slam-js` dependency any more** —
-> core symbols come through the framework's curated re-export surface (see
-> `state/recorder-store.ts`), so the dependency block below no longer matches
-> `package.json`.
->
-> **For the current layout use "Project Structure" and "Key implementation
-> files" above**, which are verified against the tree. Kept because the
-> rationale in each step — why the store is wrapped, why the scene hierarchy is
-> shaped as it is — is still the reason the code looks the way it does.
-
-### Phase 1: Library Integration
-
-- [ ] **Add library dependency** to `package.json`:
-
-  ```json
-  "dependencies": {
-    "gps-plus-slam-js": "file:../GpsPlusSlamJs",
-    "@reduxjs/toolkit": "^2.9.2",
-    "gl-matrix": "3.4.4",
-    "three": "^0.170.0"
-  }
-  ```
-
-- [ ] **Import library exports** in `src/state/store.ts`:
-
-  ```typescript
-  import {
-    createGpsSlamStore,
-    setZeroPos,
-    recordGpsEvent,
-    odometryTrackingRestarted,
-    type RecordGpsEventPayload,
-    type GpsPoint,
-    type LatLong,
-    calcRelativeCoordsInMeters,
-  } from 'gps-plus-slam-js';
-  ```
-
-- [ ] **Wrap library store** (don't create custom reducers for GPS/AR data):
-
-  ```typescript
-  export const store = createGpsSlamStore();
-  // Add persistence middleware here
-  ```
-
-- [ ] **Use library types** - No custom `ArPose` or `GpsReading` interfaces
-
-### Phase 2: Scene Hierarchy
-
-- [ ] **Create proper Three.js hierarchy** in `src/ar/webxr-session.ts`:
-
-  ```typescript
-  const scene = new THREE.Scene();
-  const arWorldGroup = new THREE.Group();
-  arWorldGroup.name = 'ar-world';
-  scene.add(arWorldGroup);
-  const camera = new THREE.PerspectiveCamera(...);
-  arWorldGroup.add(camera);
-  ```
-
-- [ ] **Implement `applyAlignmentMatrix()`** function:
-
-  ```typescript
-  export function applyAlignmentMatrix(matrix: mat4): void {
-    const threeMatrix = new THREE.Matrix4().fromArray(matrix);
-    arWorldGroup.matrix.copy(threeMatrix);
-    arWorldGroup.matrixAutoUpdate = false;
-    arWorldGroup.updateMatrixWorld(true);
-  }
-  ```
-
-- [ ] **Export `getCurrentArPose()`** to read raw AR pose:
-  ```typescript
-  export function getCurrentArPose() {
-    return latestArPose;
-  }
-  ```
-
-### Phase 3: GPS-Triggered Recording
-
-- [ ] **Store AR pose every frame** (don't dispatch action):
-
-  ```typescript
-  function onXRFrame(frame: XRFrame) {
-    const pose = frame.getViewerPose(referenceSpace);
-    if (pose) latestArPose = extractPose(pose);
-  }
-  ```
-
-- [ ] **GPS handler dispatches single combined action** in `src/sensors/gps.ts`:
-
-  ```typescript
-  function onGPS(position: GeolocationPosition) {
-    const arPose = getCurrentArPose();
-    if (!arPose) return;
-
-    // Set zero ref on first GPS
-    if (!store.getState().gpsData?.zero) {
-      store.dispatch(
-        setZeroPos({
-          lat: position.coords.latitude,
-          lon: position.coords.longitude,
-        })
-      );
-    }
-
-    const zeroRef = store.getState().gpsData!.zero;
-    const gpsPoint = constructGpsPoint(position, zeroRef);
-
-    store.dispatch(
-      recordGpsEvent({
-        odomPosition: arPose.position,
-        odomRotation: arPose.rotation,
-        gpsPoint,
-      })
-    );
-  }
-  ```
-
-- [ ] **Implement `constructGpsPoint()`** with all required fields:
-
-  ```typescript
-  function constructGpsPoint(pos: GeolocationPosition, zeroRef: LatLong): GpsPoint {
-    const coords = calcRelativeCoordsInMeters(
-      { lat: pos.coords.latitude, lon: pos.coords.longitude },
-      zeroRef
-    );
-    return {
-      id: `gps-${Date.now()}`,
-      zeroRef,
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
-      altitude: pos.coords.altitude ?? undefined,
-      latLongAccuracy: pos.coords.accuracy,
-      coordinates: [coords.x, coords.y, coords.z],
-      weight: 1 / Math.max(pos.coords.accuracy, 1),
-      timestamp: pos.timestamp,
-      deviceRotation: deviceOrientation ? eulerToQuaternion(...) : undefined
-    };
-  }
-  ```
-
-- [ ] **Implement `eulerToQuaternion()`** in `src/state/recording-coordinator.ts` using gl-matrix
-
-### Phase 4: Alignment Matrix Subscription
-
-- [ ] **Subscribe to store updates** in `src/main.ts`:
-
-  ```typescript
-  let unsubscribe: (() => void) | null = null;
-
-  function handleStartRecording() {
-    // ... existing code ...
-
-    unsubscribe = store.subscribe(() => {
-      const state = store.getState();
-      if (state.gpsData?.gpsEvents?.alignmentMatrix) {
-        applyAlignmentMatrix(state.gpsData.gpsEvents.alignmentMatrix);
-      }
-    });
-  }
-
-  function handleStopRecording() {
-    if (unsubscribe) {
-      unsubscribe();
-      unsubscribe = null;
-    }
-  }
-  ```
-
-### Phase 5: Reference Point Visualization
-
-- [ ] **Create reference point loader module** `src/storage/ref-point-loader.ts`:
-  - `loadAllRefPoints(scenarioHandle)` - Load all `*.json` from `refPoints/` directory
-  - `loadRefPoint(scenarioHandle, pointId)` - Load specific reference point
-  - `saveRefPointObservation(scenarioHandle, pointId, pointName, observation)` - Save new observation to point's JSON file
-  - `listRefPointIds(scenarioHandle)` - Get list of existing reference point IDs for autocomplete
-
-- [ ] **Create visualizer module** `src/visualization/reference-points.ts`:
-  - `RefPointVisualizer` class
-  - `setZeroRef(zero)`, `addPriorRefPoint(ref)`, `addCurrentRefPoint(ref)`
-  - Create Three.js spheres, add to `scene` (not `arWorldGroup`)
-
-- [ ] **Load prior ref points on session start** in `src/main.ts`:
-
-  ```typescript
-  async function handleStartRecording() {
-    // ... after zero ref is set (wait ~2 seconds) ...
-    const refPointDefs = await loadAllRefPoints(scenarioHandle);
-    refPointDefs.forEach((def) => {
-      def.observations.forEach((obs) => {
-        refPointVisualizer.addPriorRefPoint({ id: def.id, ...obs });
-      });
-    });
-  }
-  ```
-
-- [ ] **Save reference point when marked** in `src/main.ts`:
-
-  ```typescript
-  async function handleMarkRefPoint(pointId: string) {
-    const arPose = getCurrentArPose();
-    const gpsPoint = getCurrentGpsPoint();
-
-    // Dispatch action for replay
-    store.dispatch(add2dImage({ imageFile: `ref-point:${pointId}`, ... }));
-
-    // Save to scenario's refPoints folder for cross-session persistence
-    await saveRefPointObservation(scenarioHandle, pointId, pointId, {
-      sessionId: currentSessionId,
-      timestamp: Date.now(),
-      arPose,
-      gpsPoint
-    });
-
-    // Visualize immediately
-    refPointVisualizer.addCurrentRefPoint({ id: pointId, arPose, gpsPoint });
-  }
-  ```
-
-- [ ] **Wire scenario selector** in `src/ui/hud.ts`:
-  ```typescript
-  scenarioSelect.addEventListener('change', () => {
-    const selectedScenario = scenarioSelect.value;
-    if (selectedScenario !== '**new**') {
-      callbacks.onScenarioChange(selectedScenario);
-    }
-  });
-  ```
-
-### Phase 6: Testing
-
-- [ ] **Unit tests** for all new modules (ref-point-loader, reference-points, store)
-- [ ] **Verify alignment matrix applied** - Log camera world position, verify it changes after GPS events
-- [ ] **Verify ref point loading** - Check prior ref points appear as green spheres from `refPoints/` JSON files
-- [ ] **Verify ref point saving** - Mark a ref point, check `/<ScenarioName>/refPoints/<pointId>.json` was created/updated
-- [ ] **Verify GPS event structure** - Inspect saved `actions.jsonl`, confirm `recordGpsEvent` has all fields
-
-### Phase 7: Replay Mode
-
-The implementation covers: WebXR detection → REPLAY_SETUP, session browser UI, replay scene, replay engine, store wiring, and unit tests.
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 26+ (the `engines` field of every package); pnpm 11: Node.js 25 and later no longer ship Corepack, so run `npm i -g corepack && corepack enable`, or install pnpm 11 directly
-- Android device with Chrome 142+ (for File System Access API)
-- WebXR-capable browser
-
-### Development
-
-```bash
-cd GpsPlusSlamJs_RecorderApp
-
-# Install dependencies
-npm install
-
-# Start dev server (accessible on local network for phone testing)
-npm run dev
-
-# Run tests
-npm test
-
-# Run all tests including E2E
-npm run test:all
-```
-
-## Testing Strategy
-
-The app has a layered testing approach that maximizes coverage for code that can be tested automatically, while acknowledging that WebXR and device APIs require manual testing on real hardware.
-
-### What IS Tested Automatically
-
-| Layer                 | Test Type        | What's Covered                                               |
-| --------------------- | ---------------- | ------------------------------------------------------------ |
-| **Redux Store**       | Unit (Vitest)    | Action creators, reducers, state transitions                 |
-| **Action Schema**     | Unit (Vitest)    | Recorded action structure matches expected format for replay |
-| **Utility Functions** | Unit (Vitest)    | Timestamp formatting, filename generation                    |
-| **UI Rendering**      | E2E (Playwright) | Page loads without errors, modal appears, buttons exist      |
-| **Form Logic**        | E2E (Playwright) | UI elements are present and have correct initial states      |
-
-### What Requires Manual Testing on Android
-
-- WebXR AR session initialization and tracking
-- File System Access API (`showDirectoryPicker`)
-- Geolocation and compass APIs
-- Three.js rendering in AR context
-- Actual recording workflow end-to-end
-
-### Running Tests
-
-```bash
-# Full test suite (format, lint, code analysis, typecheck, unit tests, E2E)
-npm test
-
-# Individual checks
-npm run format           # Prettier formatting check
-npm run lint             # ESLint
-npm run check:all        # Code analysis (duplicates, cycles, boundaries)
-npm run typecheck        # TypeScript compilation
-npm run typecheck:tests  # TypeScript compilation for test files
-npm run test:unit        # Unit tests only (fast, no browser)
-npm run test:e2e         # E2E smoke tests (Playwright, launches browser)
-npm run test:e2e:ui      # Interactive E2E debugging
-
-# Verbose unit tests (show all console.log/error output from tests)
-npm run test:unit -- --silent=false
-```
-
-### Code Analysis
-
-The project includes several static analysis tools matching the library's quality gates:
-
-| Tool                   | Command                    | Purpose                                       |
-| ---------------------- | -------------------------- | --------------------------------------------- |
-| **jscpd**              | `npm run check:dup`        | Detect copy-paste code (>20 tokens, >2 lines) |
-| **dpdm**               | `npm run check:cycles`     | Detect circular dependencies                  |
-| **dependency-cruiser** | `npm run check:boundaries` | Enforce module boundaries (e.g., storage↛ui)  |
-
-### Testing on Android
-
-1. Connect your Android phone via USB with USB debugging enabled.
-2. Open `chrome://inspect` in Chrome on your computer.
-3. Forward port 5173 to your phone.
-4. Navigate to `http://localhost:5173` on your phone's Chrome.
-5. Alternatively, use `ngrok` or similar to expose the dev server with HTTPS (required for WebXR in production).
+These parts come from the framework. Import them, do not write them again:
+
+- `ar/webxr-session`: AR session, scene hierarchy, `applyAlignmentMatrix()`, `getCurrentArPose()`
+- `ar/replay-scene`: the 3D scene without WebXR and its camera controls
+- `composition/replay-session` and `state/replay-engine`: timed replay with pause and speed
+- `state/gps-event-coordinator`: the handler for GPS fixes
+- `sensors/gps`: the GPS watch
+- `visualization/gps-event-markers`: raw, fused and snapshot markers
+
+## Open ideas
+
+- **Redux DevTools export:** convert the actions of a zip into a file that Redux DevTools can import, to inspect the state at a specific action. Time travel in DevTools does not trigger `store.subscribe()`, so the 3D view would not follow.
+- **Automated parameter optimization:** scripts on a desktop could run many [ground truth](#ground-truth-with-reference-points) recordings through the library with random or evolutionary parameter sets (GPS weights, decay rates, outlier thresholds) and score each set by how well the reference points agree across sessions.
 
 ## License
 
-This app is licensed under **Apache 2.0** — see [LICENSE](LICENSE).
-
-> **Note:** This app depends on `gps-plus-slam-js`, which is a **closed-source, proprietary** library distributed via [npm](https://www.npmjs.com/package/gps-plus-slam-js) under a separate license. A free community license key is included so you can start building right away — no signup or API key required. See the core library's EULA for the full terms.
-
-## Related Projects
-
-- **gps-plus-slam-js** ([npm](https://www.npmjs.com/package/gps-plus-slam-js)) — The core TypeScript library (closed-source) this recorder feeds data into.
-- **GpsPlusSlamJs_AppFramework** (`../GpsPlusSlamJs_AppFramework/`) — Reusable AR+GPS framework layer (open-source, Apache 2.0).
-- **Replay Mode** — Built into this app. When opened on a desktop browser (no WebXR), the app automatically switches to a 3D replay/debug UX. See the "Replay Mode" section above.
+This app is licensed under **Apache 2.0**, see [LICENSE](LICENSE). For the licenses of the packages below it, see the [framework's README](../GpsPlusSlamJs_AppFramework/README.md).
