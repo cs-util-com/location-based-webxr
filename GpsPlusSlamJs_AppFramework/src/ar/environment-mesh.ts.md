@@ -30,9 +30,10 @@ build on it, so a fix to the wiring reaches all of them.
   - `mesh()`, `occlusionMesh()`, `triangleCount()` - of the CURRENT mesh. `rebuild`
     replaces it, so read them each time.
   - `rebuild(meshMode?)` - a new mesh in the given or the current mode, filled from the
-    grid at once; the old mesh and worker are released. No-op once disposed.
+    grid; the old mesh and worker are released. Without a worker it is filled before the
+    call returns; with one it is empty until the worker answers. No-op once disposed.
   - `setDebugStyle(style)` - live; it survives a `rebuild`.
-  - `remesh()` - build the mesh from the grid now.
+  - `remesh()` - mesh the grid now (a worker's result follows later).
 - Errors: `RangeError` for an invalid cell size or floor (the grid's own check); what
   `feed` or its `stop` throws passes through, after the mesh and the worker are
   released. A mesh that cannot be built is logged and costs that one refresh.
@@ -46,8 +47,11 @@ build on it, so a fix to the wiring reaches all of them.
   debug cubes and starts afresh at a new recording). Options for all of that would mostly
   be unused by any one caller.
 - **The feed keeps one `sink`** across rebuilds: it forwards to the current mesh.
-- `remesh()` and `rebuild()` reuse the camera pose of the last refresh, so a windowed mesh
-  stays windowed. A `clear` forgets it.
+- **The window outlives a broken pose.** A refresh without a usable camera position (none,
+  or one that is not finite) keeps the window of the last usable one, and so do `remesh()`
+  and `rebuild()`: an occluder never reaches past `radiusM` because tracking stopped. A
+  position with a broken orientation is usable, the window has no direction. A `clear`
+  forgets the window. Until a first usable position comes, the whole grid is meshed.
 - `occlude: false` holds through a skin change and a rebuild (the mesh adds a new skin
   visible by itself).
 - The mode is fixed when a mesh is built, so changing it means a new mesh; a shadow
@@ -75,7 +79,10 @@ environment.dispose();
 
 - `environment-mesh.test.ts` (real grid, mesher and mesh; the feed driven by hand): the
   defaults, one floor for carving and meshing, the release when the feed fails to start
-  or to stop, the teardown order, rebuild (mode, skin, window, worker), the hidden mesh
+  or to stop, the teardown order, rebuild (mode, skin, window, worker), the window with
+  radii of 1, 3 and 6 m (kept on a NaN, an infinite and a missing position, moved by a
+  usable one that returns or has a NaN orientation, the whole grid before the first), the
+  hidden mesh
   staying hidden, `clear`, and the grid without a mesh.
 - `environment-mesh.property.test.ts`: after any order of samples, mode and skin changes
   the mesh is exactly the mesher's output for the current grid in the current mode.

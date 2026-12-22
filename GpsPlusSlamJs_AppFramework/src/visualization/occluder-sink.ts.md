@@ -37,7 +37,9 @@ leak-class bugs.
 - **Meshing policy (unchanged from the two originals):** flat `Int32Array`
   snapshot into the transferable pack path; camera-local window when
   `radiusM > 0` and the pose is finite, unbounded fallback otherwise (a
-  tracking-glitch pose degrades gracefully, never blanks the occluder);
+  tracking-glitch pose degrades gracefully, never blanks the occluder). The sink keeps no
+  pose of its own: [`createEnvironmentMesh`](../ar/environment-mesh.ts.md) hands it the
+  last usable one, so there the fallback is left for a mesh that has had none yet;
   `getCellPoint` read only by the surface-hugging modes; same `minConfidence`
   floor as cubes/COLMAP.
 - **Teardown safety by flag, not module variables:** the sink callbacks run asynchronously

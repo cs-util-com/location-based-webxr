@@ -19,7 +19,10 @@ import {
   type OccluderSinkHandle,
   type OccluderSinkOptions,
 } from '../visualization/occluder-sink.js';
-import type { ViewerPose } from '../visualization/occupancy-cubes-visualizer.js';
+import {
+  hasUsablePosition,
+  type ViewerPose,
+} from '../visualization/viewer-pose.js';
 import type {
   OccluderDebugStyle,
   OcclusionMesh,
@@ -75,13 +78,14 @@ export interface EnvironmentMesh extends EnvironmentGrid {
   readonly triangleCount: () => number;
   /**
    * Replace the mesh, in `meshMode` or the current mode, and fill it from the
-   * grid at once. The mode is fixed when a mesh is built, so this is how it
-   * changes. No-op once disposed.
+   * grid: before this returns without a worker, when the worker answers with
+   * one (the new mesh is empty until then). The mode is fixed when a mesh is
+   * built, so this is how it changes. No-op once disposed.
    */
   readonly rebuild: (meshMode?: MeshMode) => void;
   /** Change the visible debug skin; it survives a `rebuild`. */
   readonly setDebugStyle: (style: OccluderDebugStyle) => void;
-  /** Build the mesh from the grid now, in the last refresh's window. */
+  /** Mesh the grid now, in the window of the last usable camera position. */
   readonly remesh: () => void;
 }
 
@@ -114,13 +118,17 @@ export function createEnvironmentMesh(
     );
   let current = build();
   let disposed = false;
-  /** Where the last refresh was seen from: the window of a later `remesh`. */
+  /**
+   * The last pose with a usable position: the window of a refresh without one,
+   * and of a later `remesh`. Meshing the whole grid instead would occlude far
+   * behind the radius for as long as tracking is broken.
+   */
   let lastPose: ViewerPose | undefined;
   // Forwards to the current mesh, so a feed keeps one sink across rebuilds.
   const sink: OccluderSink = {
     refresh(source, pose) {
-      lastPose = pose;
-      current.sink.refresh(source, pose);
+      if (hasUsablePosition(pose)) lastPose = pose;
+      current.sink.refresh(source, lastPose);
     },
     clear() {
       lastPose = undefined;

@@ -33,7 +33,7 @@ import type { MeshMode } from '../ar/occupancy-mesher';
 import { OcclusionMesh, type OccluderDebugStyle } from './occlusion-mesh';
 import { createLogger } from '../utils/logger';
 import { OccluderMeshDriver } from './occluder-mesh-driver';
-import type { ViewerPose } from './occupancy-cubes-visualizer';
+import { hasUsablePosition, type ViewerPose } from './viewer-pose';
 
 const log = createLogger('OccluderSink');
 
@@ -146,7 +146,7 @@ export function createOccluderSink(
       }
       const requestedIn = epoch;
       worker.driver.request(
-        radiusM > 0 && pose && pose.cameraPos.every(Number.isFinite)
+        radiusM > 0 && hasUsablePosition(pose)
           ? g.getOccupiedCellsWithinFlat(
               [pose.cameraPos[0], pose.cameraPos[1], pose.cameraPos[2]],
               radiusM,

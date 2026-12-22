@@ -699,6 +699,8 @@ const entryFiles = [
   // resolution at runtime).
   'src/visualization/wayfinding-hud.ts',
   'src/visualization/wayfinding-placement.ts',
+  // Deep-imported by the recorder's grid wiring.
+  'src/visualization/viewer-pose.ts',
   // Advertised as a deep import by the CHANGELOG and the `./visualization/*`
   // wildcard; the repo-config guard reads the CHANGELOG's "(deep import)"
   // markers, so an advertised module without an entry fails at the gate.

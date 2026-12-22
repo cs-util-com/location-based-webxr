@@ -13,14 +13,30 @@
   `{ positions, indices }`, or null, for a physics collider.
 - **`createOccluderSink` works without a worker** (`visualization/occluder-sink`):
   `createWorker` is optional and the mesh is then built on the main thread.
-  `OccluderSinkHandle` has a new member `occlusionMesh()`; a hand-written
-  handle (a test double) must add it.
+- **`visualization/viewer-pose`** (deep import): `ViewerPose` and
+  `hasUsablePosition`, which says whether a pose can place a window around
+  the camera.
 
 ### Changed
 
+- **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
+  (`visualization/occluder-sink`): a hand-written handle (a test double) must
+  add it.
+- **The physics demo's mesh is filled through the occluder sink**, so its
+  `OcclusionMesh.getAabbs()` is always empty: that list comes only from
+  `OcclusionMesh.update`. Take the boxes from the mesher
+  (`meshOccupiedCells(...).aabbs`) and the triangles from `getTriangles()`.
 - **Requires `gps-plus-slam-js` 1.31.1 or later** (was 1.31.0): 1.31.1 limits
   the licence's liability by statute instead of by an amount, so every
   install of the framework gets that licence text.
+
+### Fixed
+
+- **A mesh with a radius keeps it while the camera has no usable position**
+  (`createMeshSurface` with `occlude: true`, the recorder's occluder): a
+  refresh without one, or with one that is not finite, meshed the whole grid,
+  which then hid content far behind the radius. It now keeps the window of
+  the last usable position.
 
 ## [1.33.0] - 2026-12-21
 
@@ -345,8 +361,9 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   minutes at 1 s, and longer walks are not measured yet.
 
 - **Alignment maturity counts how far the device moved, not only how far the
-  GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-odometryFrame?)` takes the store's odometry of the same fixes
+  GPS fixes spread.**
+  `createGpsExtentTracker().update(points, odometry?, odometryFrame?)` takes
+  the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a

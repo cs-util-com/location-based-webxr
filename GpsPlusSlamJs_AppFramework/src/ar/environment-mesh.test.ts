@@ -17,6 +17,7 @@ import {
   surfacePatch,
 } from '../test-utils/synthetic-depth-samples.js';
 import type { OccluderSink } from '../visualization/occluder-sink.js';
+import type { ViewerPose } from '../visualization/viewer-pose.js';
 import {
   createEnvironmentMesh,
   type EnvironmentMeshLook,
@@ -70,7 +71,51 @@ function setup(
   };
 }
 
+const pose = (
+  cameraPos: [number, number, number],
+  cameraRot: [number, number, number, number] = [0, 0, 0, 1]
+): ViewerPose => ({ cameraPos, cameraRot });
+
+/** The wide floor's cameras are 0.5 m up, so that the 1 m window holds some. */
+const WIDE_CELL_M = 0.3;
+const WIDE_HALF_M = 9;
+
+/** A floor that reaches far past every window, seen often enough to mesh. */
+function wideFloor(radiusM: number) {
+  const s = setup({
+    cellSizeM: WIDE_CELL_M,
+    minConfidence: 1,
+    mesh: { ...LOOK, radiusM },
+  });
+  s.env.grid.addSample(
+    makeWorldPointSample(
+      [0, 8, 0],
+      surfacePatch(() => 0, WIDE_HALF_M, WIDE_CELL_M)
+    )
+  );
+  return {
+    ...s,
+    /** The distance from `point` to the farthest vertex of the mesh. */
+    reachFrom(point: [number, number, number]): number {
+      const { positions } = s.env.occlusionMesh().getTriangles()!;
+      let reach = 0;
+      for (let i = 0; i < positions.length; i += 3) {
+        reach = Math.max(
+          reach,
+          Math.hypot(
+            positions[i]! - point[0],
+            positions[i + 1]! - point[1],
+            positions[i + 2]! - point[2]
+          )
+        );
+      }
+      return reach;
+    },
+  };
+}
+
 describe('createEnvironmentMesh', () => {
+  // An app without a worker file must still get its surface, by the refresh.
   it('feeds its grid and meshes it on the main thread without a worker', () => {
     const s = setup();
     expect(s.env.triangleCount()).toBe(0);
@@ -82,6 +127,7 @@ describe('createEnvironmentMesh', () => {
     s.env.dispose();
   });
 
+  // Apps that name no numbers must get the same surface as each other.
   it("uses the framework's cell size and confidence floor by default", () => {
     const s = setup();
     expect(s.env.grid.cellSizeM).toBe(DEFAULT_OCCUPANCY_CELL_SIZE_M);
@@ -135,6 +181,8 @@ describe('createEnvironmentMesh', () => {
     expect(worker.dispose).toHaveBeenCalledTimes(1);
   });
 
+  // A feed that still runs would refresh a mesh whose buffers are gone, and
+  // every teardown path of an app may call dispose.
   it('stops the feed before it releases the mesh, once', () => {
     const s = setup();
     s.stop.mockImplementation(() => {
@@ -149,6 +197,7 @@ describe('createEnvironmentMesh', () => {
     expect(s.parent.children).toHaveLength(0);
   });
 
+  // Otherwise one failed unsubscribe leaks the mesh and its worker for good.
   it('releases the mesh even when stopping the feed throws', () => {
     const s = setup();
     s.stop.mockImplementation(() => {
@@ -158,6 +207,8 @@ describe('createEnvironmentMesh', () => {
     expect(s.parent.children).toHaveLength(0);
   });
 
+  // Without a worker a mode change must not leave the scene without its
+  // surface until the next sample, nor keep the old mesh beside the new one.
   it('rebuild replaces the mesh in the given mode and fills it at once', () => {
     const s = setup();
     s.see();
@@ -175,6 +226,7 @@ describe('createEnvironmentMesh', () => {
     s.env.dispose();
   });
 
+  // A worker left behind by each mode change would run until the page closes.
   it('rebuild ends the old worker and starts another', () => {
     const workers: { dispose: ReturnType<typeof vi.fn> }[] = [];
     const s = setup({
@@ -206,6 +258,79 @@ describe('createEnvironmentMesh', () => {
     s.env.dispose();
   });
 
+  // While tracking is broken a sample arrives without a usable camera
+  // position. An unwindowed mesh would then occlude far behind the radius, and
+  // cost a mesh of the whole walk.
+  describe.each([1, 3, 6])('with a radius of %i m', (radiusM) => {
+    const NAN_POSITION = pose([NaN, 0.5, 0]);
+    const UNUSABLE: [string, ViewerPose | undefined][] = [
+      ['a NaN position', NAN_POSITION],
+      ['an infinite position', pose([2, 0.5, -Infinity])],
+      ['no pose', undefined],
+    ];
+
+    it.each(UNUSABLE)('keeps the last window on %s', (_name, unusable) => {
+      const s = wideFloor(radiusM);
+      s.sink.refresh(s.env.grid, pose([2, 0.5, 0]));
+      const windowed = s.env.occlusionMesh().getTriangles();
+      expect(s.reachFrom([2, 0, 0])).toBeGreaterThan(0);
+      expect(s.reachFrom([2, 0, 0])).toBeLessThanOrEqual(radiusM + WIDE_CELL_M);
+
+      s.sink.refresh(s.env.grid, unusable);
+      expect(s.reachFrom([2, 0, 0])).toBeLessThanOrEqual(radiusM + WIDE_CELL_M);
+      expect(s.env.occlusionMesh().getTriangles()).toEqual(windowed);
+      // Neither may a mesh outside a refresh fall back to the whole grid.
+      s.env.remesh();
+      expect(s.env.occlusionMesh().getTriangles()).toEqual(windowed);
+      s.env.rebuild();
+      expect(s.env.occlusionMesh().getTriangles()).toEqual(windowed);
+      s.env.dispose();
+    });
+
+    // The kept window must not stick: once tracking is back the surface has
+    // to be where the user is now.
+    it('follows the camera again once its position is usable', () => {
+      const s = wideFloor(radiusM);
+      s.sink.refresh(s.env.grid, pose([2, 0.5, 0]));
+      s.sink.refresh(s.env.grid, NAN_POSITION);
+      s.sink.refresh(s.env.grid, pose([-2, 0.5, 0]));
+      expect(s.reachFrom([-2, 0, 0])).toBeGreaterThan(0);
+      expect(s.reachFrom([-2, 0, 0])).toBeLessThanOrEqual(
+        radiusM + WIDE_CELL_M
+      );
+      s.env.dispose();
+    });
+
+    // The window is a sphere around the position: a broken orientation says
+    // nothing against it, and must not hold the window back.
+    it('follows a usable position whose orientation is NaN', () => {
+      const s = wideFloor(radiusM);
+      s.sink.refresh(s.env.grid, pose([2, 0.5, 0]));
+      s.sink.refresh(s.env.grid, pose([-2, 0.5, 0], [NaN, NaN, NaN, NaN]));
+      expect(s.reachFrom([-2, 0, 0])).toBeGreaterThan(0);
+      expect(s.reachFrom([-2, 0, 0])).toBeLessThanOrEqual(
+        radiusM + WIDE_CELL_M
+      );
+      s.env.dispose();
+    });
+
+    // With no window to keep, a surface that is too large beats none at all:
+    // a pick needs one. The first usable position then bounds it.
+    it.each(UNUSABLE)(
+      'meshes the whole grid on %s before any usable one',
+      (_name, unusable) => {
+        const s = wideFloor(radiusM);
+        s.sink.refresh(s.env.grid, unusable);
+        expect(s.reachFrom([0, 0, 0])).toBeGreaterThan(WIDE_HALF_M);
+        s.sink.refresh(s.env.grid, pose([2, 0.5, 0]));
+        expect(s.reachFrom([2, 0, 0])).toBeLessThanOrEqual(
+          radiusM + WIDE_CELL_M
+        );
+        s.env.dispose();
+      }
+    );
+  });
+
   // The old pose is in the frame a tracking restart ended: windowed by it,
   // the new room could be cut away.
   it('clear forgets the window of the last refresh', () => {
@@ -220,6 +345,8 @@ describe('createEnvironmentMesh', () => {
     s.env.dispose();
   });
 
+  // The skin and the mode are two separate choices of the user: changing one
+  // must not reset the other.
   it('keeps the picked skin through a rebuild', () => {
     const s = setup();
     s.env.setDebugStyle('wireframe');
