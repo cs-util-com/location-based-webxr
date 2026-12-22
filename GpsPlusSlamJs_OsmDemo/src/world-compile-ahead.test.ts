@@ -216,6 +216,98 @@ describe("createCompileAhead", () => {
     expect(draws).toEqual([compose, live]);
   });
 
+  // Why: the ambient occlusion draws the scene in one material of its own.
+  // three's `compile` ignores that override: it would build the scene's own
+  // programs a second time for the pass's target (which no frame uses) and
+  // leave the pass's own to link in the frame. Only what the pass draws
+  // counts, or programs are built for nothing.
+  it("compiles a pass's override material for the objects the pass draws", () => {
+    const { r, programs } = fakeRenderer();
+    const ahead = createCompileAhead(r);
+    const scene = sceneOf("wall", "hidden", "keeps its own");
+    const [wall, hidden, keeps] = scene.children as Mesh[];
+    hidden!.visible = false;
+    (keeps!.material as Material).allowOverride = false;
+    const own = scene.children.map((o) => (o as Mesh).material);
+    const seen: unknown[] = [];
+    r.compile.mockImplementation((s) => {
+      seen.push(...s.children.map((o) => (o as Mesh).material));
+      programs.set(override, { isReady: () => true } as FakeProgram);
+      return new Set([override]);
+    });
+    const override = new Material();
+    scene.overrideMaterial = override;
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(scene, camera);
+    });
+    expect(wall).toBeDefined();
+    expect(seen).toEqual([override, null, own[2]]);
+    expect(scene.children.map((o) => (o as Mesh).material)).toEqual(own);
+  });
+
+  it("gives the scene its materials back when compiling an override throws", () => {
+    const { r } = fakeRenderer();
+    const ahead = createCompileAhead(r);
+    const scene = sceneOf("wall");
+    const own = (scene.children[0] as Mesh).material;
+    scene.overrideMaterial = new Material();
+    r.compile.mockImplementation(() => {
+      throw new Error("context lost");
+    });
+    expect(() =>
+      ahead.frame(() => {
+        (r as unknown as CompileAheadRenderer).render(scene, camera);
+      }),
+    ).toThrow("context lost");
+    expect((scene.children[0] as Mesh).material).toBe(own);
+  });
+
+  // Why: one override material gets a program per kind of object (a plain
+  // mesh, an instanced one). three names only the last as the material's
+  // current one; the others would still link in the shown frame.
+  it("waits for every program an override material was given", () => {
+    const { r } = fakeRenderer();
+    const slow = { ready: false, isReady: () => slow.ready };
+    const quick = { isReady: () => true };
+    const override = new Material();
+    r.properties.get = (m) =>
+      (m === override
+        ? {
+            currentProgram: quick,
+            programs: new Map([
+              ["a", slow],
+              ["b", quick],
+            ]),
+          }
+        : {}) as never;
+    r.compile.mockImplementation(() => new Set([override]));
+    const ahead = createCompileAhead(r);
+    const scene = sceneOf("wall");
+    scene.overrideMaterial = override;
+    ahead.frame(() => {
+      (r as unknown as CompileAheadRenderer).render(scene, camera);
+    });
+    expect(ahead.done()).toBe(false);
+    slow.ready = true;
+    expect(ahead.done()).toBe(true);
+  });
+
+  // Why: the city's first frames are compiled a second time when the city
+  // arrives, with the ambient occlusion's programs long ready. Its passes
+  // draw every frame, so a draw here would be the whole pass for nothing.
+  it("draws no pass at all when it is told not to", () => {
+    const { r, draws } = fakeRenderer();
+    const pass = sceneOf("pass");
+    r.compile(pass);
+    const ahead = createCompileAhead(r, { drawsReadyPasses: false });
+    ahead.frame(() => {
+      r.target = "a target";
+      (r as unknown as CompileAheadRenderer).render(pass, camera);
+      r.target = null;
+    });
+    expect(draws).toEqual([]);
+  });
+
   // Why this test matters: the count is the measure the switch reports
   // (programs built ahead); a wrong count hides a regression.
   it("counts the programs it saw", () => {

@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 
-import {
-  createFirstDrawCompile,
-  type FirstDrawRenderer,
-} from "./first-draw-compile.js";
+import { createFirstDrawCompile } from "./first-draw-compile.js";
+import type { CompileAheadRenderer } from "./world-compile-ahead.js";
 
 /**
  * WHY THESE TESTS MATTER. three waits for a program's link the first time a
@@ -24,8 +22,12 @@ function setup(options: { timeoutMs?: number } = {}) {
   const ready = new Map<unknown, boolean>(materials.map((m) => [m, false]));
   const gone = new Set<unknown>();
   const compile = vi.fn(() => new Set<THREE.Material>(materials));
-  const renderer: FirstDrawRenderer = {
+  const render = vi.fn();
+  const renderer: CompileAheadRenderer = {
     compile,
+    render,
+    getRenderTarget: () => null,
+    debug: { checkShaderErrors: false, onShaderError: null },
     properties: {
       get: (m) =>
         gone.has(m)
@@ -34,19 +36,18 @@ function setup(options: { timeoutMs?: number } = {}) {
     },
   };
   const released = vi.fn();
-  const prepare = vi.fn();
+  const draw = vi.fn(() => renderer.render(scene, camera));
   const first = createFirstDrawCompile({
     renderer,
-    scene,
-    camera,
-    prepare,
+    draw,
     released,
     ...options,
   });
   return {
     first,
     compile,
-    prepare,
+    render,
+    draw,
     released,
     materials,
     ready,
@@ -82,23 +83,19 @@ describe("createFirstDrawCompile", () => {
     expect(compile).toHaveBeenCalledTimes(1);
   });
 
-  // Why: the haze is written into a material's shader right before a frame.
-  // Compiled without it, the programs are other ones than the frame uses:
-  // the hold then costs its time and the frame links again and waits.
-  it("prepares the scene as a frame does, before each compile", () => {
-    const { first, compile, prepare, materials, ready } = setup();
+  // Why: the haze patch, the city and the ambient occlusion all come from
+  // the frame itself. Run with its draws turned into compiles, it gives the
+  // programs a frame uses; run for real, it would wait for each of them.
+  it("runs the frame's own draw once per compile, and draws nothing", () => {
+    const { first, compile, render, draw, materials, ready } = setup();
     for (const m of materials) ready.set(m, true);
     first.holds();
     first.cityArrived();
     first.holds();
     first.holds();
-    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(draw).toHaveBeenCalledTimes(2);
     expect(compile).toHaveBeenCalledTimes(2);
-    for (const i of [0, 1]) {
-      expect(prepare.mock.invocationCallOrder[i]).toBeLessThan(
-        compile.mock.invocationCallOrder[i] ?? 0,
-      );
-    }
+    expect(render).not.toHaveBeenCalled();
   });
 
   // Why: with a warm shader cache the programs are ready at once, and a

@@ -49,9 +49,60 @@ interface Polled {
   isReady?: () => boolean;
 }
 
+/** What three keeps per material: the last program, and one per variant. */
+interface MaterialPrograms {
+  currentProgram?: Polled;
+  programs?: Map<string, Polled>;
+}
+
+/**
+ * Runs `compile` with every object of `scene` holding what a render under
+ * the scene's override material would draw it with (nothing for a hidden
+ * one), as three's `compile` reads the objects' own materials only.
+ */
+function underOverride(scene: THREE.Object3D, compile: () => void): void {
+  const override = (scene as THREE.Scene).overrideMaterial ?? null;
+  if (override === null) {
+    compile();
+    return;
+  }
+  const own = new Map<{ material: unknown }, unknown>();
+  const drawnWith = (m: THREE.Material) => (m.allowOverride ? override : m);
+  const visit = (object: THREE.Object3D, shown: boolean) => {
+    const visible = shown && object.visible;
+    const holder = object as unknown as {
+      material?: THREE.Material | THREE.Material[] | null;
+    };
+    const material = holder.material;
+    if (material !== undefined && material !== null) {
+      own.set(holder as { material: unknown }, material);
+      holder.material = !visible
+        ? null
+        : Array.isArray(material)
+          ? material.map(drawnWith)
+          : drawnWith(material);
+    }
+    for (const child of object.children) visit(child, visible);
+  };
+  try {
+    visit(scene, true);
+    compile();
+  } finally {
+    for (const [object, material] of own) object.material = material;
+  }
+}
+
 export function createCompileAhead(
   renderer: CompileAheadRenderer,
+  options: {
+    /**
+     * Whether a pass whose own programs are ready is drawn (default true).
+     * False for frames whose passes all draw again in the next real frame.
+     */
+    readonly drawsReadyPasses?: boolean;
+  } = {},
 ): CompileAhead {
+  const drawsReadyPasses = options.drawsReadyPasses ?? true;
   const all = new Set<THREE.Material>();
   /** The materials whose program was not ready when last asked. */
   const waiting = new Set<THREE.Material>();
@@ -85,9 +136,19 @@ export function createCompileAhead(
       // eslint-disable-next-line @typescript-eslint/unbound-method -- put back unbound as found, called with `.call`
       const { render, compile } = renderer;
       renderer.render = (scene, camera) => {
-        const before = programsOf(scene);
-        take(compile.call(renderer, scene, camera));
-        const now = programsOf(scene);
+        if (!drawsReadyPasses) {
+          underOverride(scene, () => {
+            take(compile.call(renderer, scene, camera));
+          });
+          return;
+        }
+        let before = new Map<unknown, Polled | undefined>();
+        let now = before;
+        underOverride(scene, () => {
+          before = programsOf(scene);
+          take(compile.call(renderer, scene, camera));
+          now = programsOf(scene);
+        });
         let drawable = now.size > 0;
         for (const [m, program] of now) {
           if (program === undefined || program !== before.get(m)) {
@@ -123,12 +184,16 @@ export function createCompileAhead(
     },
     done() {
       for (const m of waiting) {
-        // The program the material uses NOW: three replaces it when a
-        // define changes, and the old one is never ready.
+        // The programs the material has NOW (a disposed one has none), and
+        // every one of them: a material on both a plain and an instanced
+        // mesh gets two, and three names only the last as the current one.
         const state = renderer.properties.get(m) as
-          { currentProgram?: Polled } | undefined;
-        const program = state?.currentProgram;
-        if (program?.isReady === undefined || program.isReady()) {
+          MaterialPrograms | undefined;
+        const programs = [
+          state?.currentProgram,
+          ...(state?.programs?.values() ?? []),
+        ];
+        if (programs.every((p) => p?.isReady === undefined || p.isReady())) {
           waiting.delete(m);
         }
       }

@@ -1021,9 +1021,12 @@ export class BuildingView {
     this.container.dataset["ao"] = "off";
     this.firstDraw = createFirstDrawCompile({
       renderer: this.renderer,
-      scene: this.scene,
-      camera: this.camera,
-      prepare: () => this.prepareFrame(),
+      draw: () => {
+        this.prepareFrame();
+        this.renderer.render(this.scene, this.camera);
+        // Nothing while the ambient occlusion is off.
+        this.ao.render();
+      },
       released: () => this.requestFrame(),
     });
 

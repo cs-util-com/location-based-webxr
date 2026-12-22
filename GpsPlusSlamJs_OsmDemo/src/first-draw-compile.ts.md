@@ -11,7 +11,7 @@ once they are ready.
 
 ## Public API
 
-- `createFirstDrawCompile({ renderer, scene, camera, prepare, released, timeoutMs? })`
+- `createFirstDrawCompile({ renderer, draw, released, timeoutMs? })`
   - `holds()`: asked at the start of every frame. Starts the compile when one
     is due, and returns true while the frame must not draw.
   - `cityArrived()`: a city with parts was put into the scene. The first call
@@ -23,8 +23,9 @@ once they are ready.
     hold that very frame. Programs the draw did not need (hidden or culled
     objects) then link in the next frame, as they would without the hold.
   - `dispose()`: ends the hold without calling `released`.
-- `prepare` runs before each compile: what the frame does to the materials
-  before it renders (the haze patch).
+- `draw` runs once per compile, through `world-compile-ahead.ts`: every draw
+  in it becomes a compile. It is the frame's own drawing: the haze patch, the
+  scene, the ambient occlusion.
 - `released` is called once per hold, when the programs are ready, the time
   limit (15 s) has passed or `drawnOutside` was called. The view asks for a
   frame there. The compile call itself counts against the limit; when it
@@ -40,18 +41,19 @@ once they are ready.
   program per variant of a shader. A patch applied between this compile and
   the render, or another render target, gives programs that no frame uses;
   the frame then links its own and waits as before.
-- **The globe's compile-ahead (`world-compile-ahead.ts`) runs inside a
-  drawn frame**, where it swaps the renderer's `render` and `compile` for
-  one synchronous call. A held frame never gets that far, so this compile
-  always reaches the renderer's own `compile`.
+- **The globe's own compile-ahead runs inside a drawn frame**, where it
+  swaps the renderer's `render` and `compile` for one synchronous call. A
+  held frame never gets that far, so the two never nest.
+- **Nothing is drawn by a compile**, not even a pass whose programs are
+  ready: every pass of `draw` draws again in the frame after the hold.
 - **Failures are not judged here.** A program that does not link is reported
   by three when the frame uses it, as without this module.
 - A warm shader cache can have every program ready at once: then no frame is
   held.
-- Only programs of the scene's own materials are covered. The sky's lookup
-  tables and the environment bake (drawn in the view's constructor), the
-  ambient occlusion's passes and the shadow maps' depth programs still link
-  when they are first drawn.
+- The scene's own materials and the ambient occlusion's passes are covered.
+  The sky's lookup tables and the environment bake (drawn in the view's
+  constructor) and the shadow maps' depth programs still link when they are
+  first drawn.
 - Materials that a later part brings for the first time (the forests, the
   ring's other layers) are not covered either.
 

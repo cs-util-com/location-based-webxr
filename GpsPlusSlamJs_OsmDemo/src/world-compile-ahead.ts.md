@@ -16,9 +16,11 @@ passes stay compiles, and a canvas draw is drawn again every frame anyway.
 
 ## Public API
 
-- `createCompileAhead(renderer): CompileAhead`, for a renderer with `render`,
+- `createCompileAhead(renderer, { drawsReadyPasses? }): CompileAhead`, for a renderer with `render`,
   `compile`, `getRenderTarget`, `properties` and `debug`
-  (`CompileAheadRenderer`).
+  (`CompileAheadRenderer`). `drawsReadyPasses: false` draws nothing at all,
+  for frames whose passes all draw again in the next real frame
+  (`first-draw-compile.ts`).
 - `CompileAhead`:
   - `frame(draw)`: runs `draw` with the renderer's `render` and `compile`
     collecting the materials; both are put back afterwards, also after a throw.
@@ -32,6 +34,13 @@ passes stay compiles, and a canvas draw is drawn again every frame anyway.
 
 ## Invariants & assumptions
 
+- **A scene's `overrideMaterial` is compiled as a render would use it** (the
+  ambient occlusion's normal pass): three's `compile` reads only the
+  objects' own materials. For the call, each visible object holds the
+  override (or its own material where `allowOverride` is false) and a hidden
+  one none; they are put back afterwards, also after a throw.
+- **A material is ready when all its programs are**: on a plain and an
+  instanced mesh it has two, and three names only the last as current.
 - **Materials, not programs**, are tracked: a material gets a new program
   when it needs an update, and the old one would never report ready.
 - The renderer's methods are instance properties in three r185: they are
@@ -65,7 +74,9 @@ if (ahead.done()) {
   built (not one these frames built, not a canvas draw, not an empty
   scene), with the renderer given back also after a throw; done only once
   every program seen is ready; follows a material to its current program;
-  names a program that did not link; counts what it saw. A fake renderer.
+  names a program that did not link; counts what it saw; compiles an
+  override material for the objects drawn with it and waits for each of its
+  programs; draws no pass when told not to. A fake renderer.
 - Its use in the switch: `world-trial.test.ts` ("the switch to the globe and
   back").
 
