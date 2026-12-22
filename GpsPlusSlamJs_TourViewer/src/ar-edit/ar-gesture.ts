@@ -19,6 +19,7 @@ import {
   groundUnder,
   liftToReach,
   projectToScreen,
+  upOnScreen,
   type ArView,
 } from "./ar-view.js";
 import {
@@ -326,7 +327,21 @@ function dragged(
       ? liftedTo(drag, aim, scene, params)
       : gripAt(drag, aim, scene, params);
   const kept = next ?? drag;
-  return { ...drag, ...kept, ahead: minus(aim, drawnAt(kept) ?? aim) };
+  const ahead = minus(aim, drawnAt(kept) ?? aim);
+  if (drag.kind !== "lift") return { ...drag, ...kept, ahead };
+  // Only the way along the screen's "up" counts for a lift. Kept, the way to
+  // the side would turn into height once the phone rolls.
+  const up = upOnScreen(view, {
+    ...kept.grip,
+    y: groundY + kept.pose.liftM,
+  });
+  return { ...drag, ...kept, ahead: up === null ? ahead : along(up, ahead) };
+}
+
+/** The part of `v` along the unit vector `axis`. */
+function along(axis: ScreenPoint, v: ScreenPoint): ScreenPoint {
+  const length = axis.x * v.x + axis.y * v.y;
+  return { x: axis.x * length, y: axis.y * length };
 }
 
 /** Lifts the drag's item to where `aim` is drawn, from the ground up. */

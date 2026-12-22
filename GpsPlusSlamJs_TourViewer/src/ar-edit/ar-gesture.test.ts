@@ -367,6 +367,18 @@ describe("a part of the controls", () => {
     ).toBe(8);
   });
 
+  it("makes no height of the way to the side when the phone rolls under a resting finger", () => {
+    const lifted = { ...POSE, liftM: 1 };
+    const spot = { x: 0, z: -4 };
+    const a = at(spot);
+    const p = dragPart("lift", spot, { x: a.x + 150, y: a.y - 40 }, lifted);
+    const { liftM } = p.shown();
+    expect(liftM).toBeGreaterThan(1.05);
+    p.view = phoneView({ rollDeg: 10 });
+    p.move([1, a.x + 163, a.y - 40]);
+    expect(p.shown().liftM).toBeCloseTo(liftM, 6);
+  });
+
   it("keeps to its finger: a later one is ignored, on the scene and on another part", () => {
     for (const on of [EMPTY, { part: "size", grip: DOT } as const]) {
       const p = dragPart("turn", KNOB, at({ x: 0, z: -3.2 }));

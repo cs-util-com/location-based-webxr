@@ -17,7 +17,7 @@ From the world to the phone's screen and back, as plain numbers. The gestures an
 ## Invariants and assumptions
 
 - World: x east, y up, z south, in metres. Screen: CSS px, y down.
-- Works for a phone tilted any way: "up" on the screen is worked out, not assumed. The maths of the lift is that of the first AR gesture prototype (`public/prototypes/ar-move-1/gesture-math.js`), extended by the tilt to the side.
+- Works for a phone tilted any way: "up" on the screen is worked out, not assumed.
 - The matrix belongs to one frame. A caller that keeps it across frames works with an old view.
 
 ## Example

@@ -29,6 +29,7 @@ The gestures on a selected item in AR as a pure state machine: finger events in,
 
 - A `move` event carries every finger that moved in the frame. Told one by one, two fingers in parallel look like a pinch.
 - The view is read at each event: what is held is moved from where it is drawn now, so a phone that moves under a resting finger changes nothing.
+- A lift forgets the way its finger went to the side. Else that way would become height as soon as the phone rolls.
 - Changes below 0.1 mm or 0.01 degrees are no edit.
 - The knob gives whole degrees and a dot three digits, as in the 3D editor; pinch and twist are not rounded.
 
