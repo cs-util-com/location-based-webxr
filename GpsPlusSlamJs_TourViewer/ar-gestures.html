@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no"
+    />
+    <title>Move, turn, size and lift in AR</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/checks/step-page.css" />
+    <style>
+      /* By id: the build loads the shared stylesheet after this one. */
+      #intro h1 {
+        margin-top: 12vh;
+        font-size: 1.9rem;
+        line-height: 1.15;
+      }
+      #start {
+        margin-top: 28px;
+      }
+      #ar-overlay {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #ar-overlay canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+      }
+      #hint,
+      #selected,
+      #value {
+        position: absolute;
+        margin: 0;
+        color: #fff;
+        background: rgb(20 24 28 / 82%);
+        pointer-events: none;
+      }
+      #hint {
+        left: 50%;
+        bottom: calc(36px + env(safe-area-inset-bottom));
+        width: max-content;
+        max-width: calc(100% - 32px);
+        padding: 12px 20px;
+        border-radius: 24px;
+        text-align: center;
+        translate: -50% 0;
+      }
+      #hint:empty {
+        display: none;
+      }
+      #selected {
+        left: 50%;
+        bottom: calc(28px + env(safe-area-inset-bottom));
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 6px 6px 6px 22px;
+        border-radius: 32px;
+        font-weight: 600;
+        translate: -50% 0;
+      }
+      #done {
+        min-width: 96px;
+        min-height: 48px;
+        border: 0;
+        border-radius: 26px;
+        background: #e9a23b;
+        color: #1b1300;
+        font: inherit;
+        font-weight: 700;
+        pointer-events: auto;
+      }
+      #value {
+        padding: 6px 12px;
+        border-radius: 18px;
+        font-size: 1.15rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        translate: -50% -50%;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="intro">
+      <h1>Move, turn, size and lift in AR</h1>
+      <p>
+        Three things stand on the floor in front of you. Tap one, then change it
+        with your fingers.
+      </p>
+      <button id="start" type="button">Start AR</button>
+      <p id="status" role="status" aria-live="polite"></p>
+      <p class="note" id="ignored"></p>
+      <p class="note">
+        Nothing is saved: the next start begins with everything in its first
+        place.
+      </p>
+    </main>
+    <div id="ar-overlay" hidden>
+      <p id="value" hidden></p>
+      <p id="hint" role="status" aria-live="polite"></p>
+      <div id="selected" hidden>
+        <span id="name"></span>
+        <button id="done" type="button">Done</button>
+      </div>
+    </div>
+    <script type="module">
+      import { startArGestures } from "./src/checks/ar-gestures/ar-gestures.ts";
+
+      startArGestures(document, location.search);
+    </script>
+  </body>
+</html>

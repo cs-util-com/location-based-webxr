@@ -12,17 +12,18 @@ import { fileURLToPath } from "node:url";
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decodeChunks, openMic } from "../theater/mic-recorder";
+import { decodeChunks, openMic, startRecording } from "../theater/mic-recorder";
 import { TEXT, startVoiceInPlace } from "./voice-in-place";
-import { createVoiceScene } from "./voice-scene";
-import { playVoice } from "./voice-sound";
+import { SOUND_SETTINGS } from "./hearing";
+import { createVoiceScene, type VoiceScene } from "./voice-scene";
+import { playSweep, playVoice, type PlayingVoice } from "./voice-sound";
 
 vi.mock("../theater/mic-recorder");
 vi.mock("./voice-scene");
 vi.mock("./voice-sound", async (original) => ({
   ...(await original<object>()),
   playVoice: vi.fn(),
-  moveListener: vi.fn(),
+  playSweep: vi.fn(),
 }));
 
 const PAGE = readFileSync(
@@ -42,19 +43,35 @@ const shows = (text: string): Promise<void> =>
 
 /** What happened, in order. */
 let events: string[];
+/** How far into the recording the voice is. */
+let heardS: number;
+let stopRecording: () => Promise<{ startedMs: number }>;
+const scene = {
+  show: vi.fn<(speaker: Pose) => void>(),
+  hide: vi.fn(),
+  pulse: vi.fn(),
+  stop: vi.fn(),
+};
+const move = vi.fn<PlayingVoice["move"]>();
 /** The sound output runs. */
 let audible: boolean;
-let onFrame: (pose: Pose | null) => void;
+let onFrame: Parameters<VoiceScene["start"]>[1];
+const frame = (pose: Pose | null, timeMs = performance.now()): void =>
+  onFrame(timeMs, pose);
+const at = (x: number): Pose => ({ ...POSE, position: [x, 2, 3] });
 let endSession: () => void;
 const requestSession = vi.fn();
 const isSessionSupported = vi.fn();
 
-beforeEach(async () => {
+beforeEach(() => {
   document.body.innerHTML = (/<body>([\s\S]*)<script type="module">/.exec(
     PAGE,
   ) ?? ["", ""])[1]!;
   events = [];
   audible = true;
+  heardS = 0;
+  let startedMs = 0;
+  stopRecording = () => Promise.resolve({ startedMs });
   isSessionSupported.mockResolvedValue(true);
   requestSession.mockImplementation(() => {
     events.push("session");
@@ -84,9 +101,9 @@ beforeEach(async () => {
       close: () => events.push("mic closed"),
     });
   });
-  const recorder = await import("../theater/mic-recorder");
-  vi.mocked(recorder.startRecording).mockReturnValue({
-    stop: () => Promise.resolve({} as never),
+  vi.mocked(startRecording).mockImplementation(() => {
+    startedMs = performance.now();
+    return { stop: () => stopRecording() as never };
   });
   vi.mocked(decodeChunks).mockResolvedValue({
     samples: new Float32Array(1),
@@ -94,29 +111,37 @@ beforeEach(async () => {
   });
   vi.mocked(playVoice).mockImplementation(() => {
     events.push("voice plays");
-    return { loudness: () => 0, stop: () => events.push("voice stops") };
+    return {
+      move,
+      seconds: () => heardS,
+      loudness: () => 0,
+      stop: () => events.push("voice stops"),
+    };
+  });
+  vi.mocked(playSweep).mockImplementation(() => {
+    events.push(audible ? "tone" : "tone unheard");
+    return Promise.resolve();
   });
   vi.mocked(createVoiceScene).mockReturnValue({
     start: (_, listener) => {
       onFrame = listener;
       return Promise.resolve();
     },
-    show: vi.fn(),
-    hide: vi.fn(),
-    pulse: vi.fn(),
-    stop: vi.fn(),
+    ...scene,
   });
-  startVoiceInPlace(document);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
 
-async function inAr(): Promise<void> {
+const open = (search = ""): void => startVoiceInPlace(document, search);
+
+async function inAr(search = ""): Promise<void> {
+  open(search);
   byId("start").click();
   await vi.waitFor(() => expect(createVoiceScene).toHaveBeenCalled());
-  await vi.waitFor(() => onFrame(POSE));
+  await vi.waitFor(() => frame(POSE));
   await shows(TEXT.record);
   events.length = 0;
 }
@@ -131,6 +156,7 @@ async function recordOnce(): Promise<void> {
 
 describe("the voice in its place", () => {
   it("asks for the microphone before AR begins, and closes it again", async () => {
+    open();
     byId("start").click();
     await vi.waitFor(() => expect(events).toContain("session"));
     expect(events).toEqual(["mic open", "mic closed", "session"]);
@@ -148,15 +174,16 @@ describe("the voice in its place", () => {
     expect(byId("hint").textContent).toBe(TEXT.hint);
   });
 
-  it("places the voice where the button was pressed, not where it was released", async () => {
+  it("places the voice where the recording began, not where it ended", async () => {
     await inAr();
     byId("voice").click();
-    onFrame({ ...POSE, position: [9, 9, 9] });
     await shows(TEXT.done);
+    frame(at(9), performance.now() + 1000);
     byId("voice").click();
     await shows(TEXT.again);
-    const [, , place] = vi.mocked(playVoice).mock.calls[0]!;
+    const [, , , place] = vi.mocked(playVoice).mock.calls[0]!;
     expect(place.position.toArray()).toEqual(POSE.position);
+    expect(scene.show).toHaveBeenLastCalledWith(POSE);
   });
 
   it("stops the old voice before it records again", async () => {
@@ -192,6 +219,24 @@ describe("the voice in its place", () => {
     expect(events).toEqual(["mic open", "mic closed"]);
   });
 
+  it("closes a microphone that opens only after AR was left, and records nothing", async () => {
+    await inAr();
+    let micOpens = (): void => {};
+    const close = vi.fn();
+    vi.mocked(openMic).mockReturnValue(
+      new Promise((resolve) => {
+        micOpens = () =>
+          resolve({ stream: {} as MediaStream, health: vi.fn(), close });
+      }),
+    );
+    byId("voice").click();
+    expect(label()).toBe(TEXT.opening);
+    endSession();
+    micOpens();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(startRecording).not.toHaveBeenCalled();
+  });
+
   it("plays nothing when AR is left while the recording is prepared", async () => {
     await inAr();
     await recordOnce();
@@ -201,9 +246,159 @@ describe("the voice in its place", () => {
   });
 });
 
+// The king has to move with the words: a movement that comes early or late
+// makes a turn sound wrong, though each half is right by itself.
+describe("the speaker's movement", () => {
+  /** Records `seconds` with ten frames each, the phone at `x`, and plays. */
+  async function played(
+    seconds: number,
+    x: (s: number) => number,
+  ): Promise<void> {
+    await inAr();
+    byId("voice").click();
+    await shows(TEXT.done);
+    const { startedMs } = await stopRecording();
+    for (let i = 0; i <= seconds * 10; i++) {
+      frame(at(x(i / 10)), startedMs + i * 100);
+    }
+    byId("voice").click();
+    await shows(TEXT.again);
+  }
+  /** Where the king and the voice are, `s` seconds into the recording. */
+  const seenAt = (s: number, ears: Pose | null = at(7)): number => {
+    heardS = s;
+    frame(ears);
+    const { position } = scene.show.mock.lastCall![0];
+    const [voice] = move.mock.lastCall!;
+    expect(voice.position.x).toBeCloseTo(position[0], 6);
+    return position[0];
+  };
+
+  it("is shown and heard at the second at which it was made", async () => {
+    await played(4, (s) => 1 + s);
+    expect(seenAt(1.55)).toBeCloseTo(2.55, 6);
+    expect(seenAt(3)).toBeCloseTo(4, 6);
+    // The pause after the last word, then the next round.
+    expect(seenAt(60)).toBeCloseTo(5, 6);
+    expect(seenAt(0)).toBeCloseTo(1, 6);
+  });
+
+  it("goes on while the listener's phone has lost its place", async () => {
+    await played(2, (s) => 1 + s);
+    frame(at(7));
+    expect(seenAt(2, null)).toBeCloseTo(3, 6);
+    expect(move.mock.lastCall![1]).toEqual(at(7));
+  });
+
+  it("is recorded until the recording ends, and no longer", async () => {
+    await inAr();
+    byId("voice").click();
+    await shows(TEXT.done);
+    let end = (): void => {};
+    const { startedMs } = await stopRecording();
+    stopRecording = () =>
+      new Promise((resolve) => (end = () => resolve({ startedMs })));
+    byId("voice").click();
+    frame(at(4), startedMs + 2000);
+    end();
+    await shows(TEXT.again);
+    frame(at(8), startedMs + 3000);
+    expect(seenAt(60)).toBe(4);
+  });
+
+  it("is forgotten with the recording", async () => {
+    await played(1, () => 5);
+    frame(at(20));
+    await recordOnce();
+    await shows(TEXT.again);
+    expect(scene.hide).toHaveBeenCalled();
+    expect(seenAt(0)).toBe(20);
+  });
+});
+
+describe("what the address asks for", () => {
+  it.each([
+    ["", "b"],
+    ["?sound=a", "a"],
+    ["?sound=c", "c"],
+  ] as const)("plays %o with sound setting %s", async (search, name) => {
+    await inAr(search);
+    await recordOnce();
+    await shows(TEXT.again);
+    expect(vi.mocked(playVoice).mock.calls[0]![2]).toBe(SOUND_SETTINGS[name]);
+  });
+
+  // The tone answers whether the phone plays stereo, and whether it still
+  // does after a recording: so it must run at both moments, and be heard.
+  it("plays a tone before the first microphone and before each voice", async () => {
+    open("?check=tone");
+    byId("start").click();
+    await vi.waitFor(() => expect(events).toContain("session"));
+    expect(events).toEqual(["tone", "mic open", "mic closed", "session"]);
+    expect(byId("status").textContent).toBe("");
+    await vi.waitFor(() => frame(POSE));
+    for (let round = 0; round < 2; round++) {
+      events.length = 0;
+      await recordOnce();
+      await shows(TEXT.again);
+      expect(events.slice(-4)).toEqual([
+        "mic open",
+        "mic closed",
+        "tone",
+        "voice plays",
+      ]);
+      expect(byId("hint").textContent).toBe(TEXT.hint);
+    }
+  });
+
+  // A tone that waits for the output would sound together with the voice.
+  it("waits with the tone until sound comes out again", async () => {
+    let soundRuns = (): void => {};
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        resume = () => new Promise<void>((resolve) => (soundRuns = resolve));
+        suspend = () => Promise.resolve();
+        close = () => Promise.resolve();
+      },
+    );
+    await inAr("?check=tone");
+    vi.mocked(playSweep).mockClear();
+    await recordOnce();
+    await vi.waitFor(() => expect(byId("hint").textContent).toBe(TEXT.tone));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(playSweep).not.toHaveBeenCalled();
+    soundRuns();
+    await shows(TEXT.again);
+    expect(playSweep).toHaveBeenCalledOnce();
+  });
+
+  it("says what the tone is, and plays no voice when AR is left during it", async () => {
+    await inAr("?check=tone");
+    let toneOver = (): void => {};
+    vi.mocked(playSweep).mockReturnValue(
+      new Promise((resolve) => (toneOver = resolve)),
+    );
+    await recordOnce();
+    await vi.waitFor(() => expect(byId("hint").textContent).toBe(TEXT.tone));
+    endSession();
+    toneOver();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(playVoice).not.toHaveBeenCalled();
+  });
+
+  it("plays no tone unasked", async () => {
+    await inAr();
+    await recordOnce();
+    await shows(TEXT.again);
+    expect(playSweep).not.toHaveBeenCalled();
+  });
+});
+
 describe("what goes wrong", () => {
   /** What the page says after a start that fails; it can be tried again. */
   async function failedStart(): Promise<string> {
+    open();
     byId("start").click();
     expect(byId("start").disabled).toBe(true);
     await vi.waitFor(() => expect(byId("start").disabled).toBe(false));
