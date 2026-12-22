@@ -1,0 +1,976 @@
+/* The living print. Colours and shapes follow the splat trainer page: a dark,
+   quiet table with photographic prints on it, light by system setting. */
+
+/* The pencil's handwriting; a system hand stands in when it cannot load. */
+@font-face {
+  font-family: "Caveat";
+  src: url("https://unpkg.com/@fontsource/caveat@5.3.1/files/caveat-latin-600-normal.woff2")
+    format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --ink: #fff;
+  --ink-dim: #b3b6c3;
+  --table: #1c202d;
+  --table-glow: #2a3043;
+  --paper: #363c51;
+  --paper-low: #2f3548;
+  --paper-edge: #4d5570;
+  --slot: #262b3b;
+  --accent: #f2971f;
+  --accent-ink: #f2971f;
+  --good: #52c98f;
+  --weak: #e9c04a;
+  --poor: #ff7a74;
+  --pencil: #f4efe4;
+  --lift: 0 1px 0 rgb(255 255 255 / 0.09) inset, 0 18px 50px rgb(0 0 0 / 0.5),
+    0 3px 8px rgb(0 0 0 / 0.4);
+  --lift-small: 0 1px 0 rgb(255 255 255 / 0.1) inset, 0 3px 8px rgb(0 0 0 / 0.45);
+  --font-ui: "Corbel", "Noto Sans", ui-rounded, "Segoe UI", "Roboto", system-ui,
+    sans-serif;
+  --font-hand: "Caveat", "Segoe Print", "Bradley Hand", "Chalkboard SE",
+    "Comic Neue", cursive;
+  --tap: 44px;
+  --border: 14px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --ink: #1b1b20;
+    --ink-dim: #55555e;
+    --table: #dfdcd3;
+    --table-glow: #efede6;
+    --paper: #fdfcf8;
+    --paper-low: #f5f3ec;
+    --paper-edge: #d5d2c8;
+    --slot: #d3d0c6;
+    --accent-ink: #8a4b00;
+    --good: #19784a;
+    --weak: #7d5a00;
+    --poor: #b92525;
+    --pencil: #2c2c34;
+    --lift: 0 18px 44px rgb(60 50 30 / 0.28), 0 2px 6px rgb(60 50 30 / 0.22);
+    --lift-small: 0 2px 6px rgb(60 50 30 / 0.3);
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ink: #1b1b20;
+  --ink-dim: #55555e;
+  --table: #dfdcd3;
+  --table-glow: #efede6;
+  --paper: #fdfcf8;
+  --paper-low: #f5f3ec;
+  --paper-edge: #d5d2c8;
+  --slot: #d3d0c6;
+  --accent-ink: #8a4b00;
+  --good: #19784a;
+  --weak: #7d5a00;
+  --poor: #b92525;
+  --pencil: #2c2c34;
+  --lift: 0 18px 44px rgb(60 50 30 / 0.28), 0 2px 6px rgb(60 50 30 / 0.22);
+  --lift-small: 0 2px 6px rgb(60 50 30 / 0.3);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+body {
+  background: radial-gradient(120% 90% at 40% 30%, var(--table-glow), var(--table));
+  color: var(--ink);
+  font: 500 14px/1.4 var(--font-ui);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ----- the table: one print on top, the others at the edge ----- */
+.table {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+.table[data-alone="true"] .sheet {
+  display: none;
+}
+@media (orientation: landscape) {
+  .table {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
+    gap: 14px;
+  }
+  .table[data-alone="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .table {
+    padding: 22px 22px 22px 26px;
+    gap: 22px;
+  }
+  :root {
+    --border: 20px;
+  }
+}
+
+/* ----- the print ----- */
+.print {
+  position: relative;
+  min-height: 0;
+  perspective: 1800px;
+}
+.front,
+.back {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  background: linear-gradient(165deg, var(--paper), var(--paper-low));
+  box-shadow: var(--lift);
+  backface-visibility: hidden;
+  transition: transform 520ms var(--ease);
+}
+.front {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  padding: var(--border) var(--border) 0;
+}
+.table[data-alone="true"] .front {
+  padding-bottom: calc(var(--border) * 2.2);
+}
+.print[data-turned="true"] .front {
+  transform: rotateY(-180deg);
+}
+.back {
+  border: 0;
+  padding: clamp(20px, 6vw, 56px);
+  text-align: left;
+  transform: rotateY(180deg);
+  cursor: pointer;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.print[data-turned="true"] .back {
+  transform: none;
+}
+.window {
+  --px: 0;
+  --py: 0;
+  --over: 0;
+  --from: 50%;
+  position: relative;
+  grid-area: 1 / 1;
+  overflow: hidden;
+  border-radius: 2px;
+  background: linear-gradient(#a9b7c6, #cfd3d2 46%, #ded8cb 60%, #c9c3b5);
+  cursor: grab;
+  touch-action: none;
+}
+.window[data-from="above"],
+.small[data-walk="true"] canvas {
+  background: radial-gradient(#f1ece0, #d3cbb9);
+}
+.window:active {
+  cursor: grabbing;
+}
+.window[data-still="true"] {
+  cursor: default;
+}
+.live,
+.live canvas,
+.cover,
+.pencil,
+.fade,
+.mat,
+.numbers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.numbers,
+.fade,
+.mat,
+.pencil {
+  pointer-events: none;
+}
+.live canvas {
+  display: block;
+}
+.cover {
+  object-fit: cover;
+  transition: opacity 360ms ease-out;
+}
+/* A cover on the way out shows the live picture through; while it waits it
+   is the picture, so the ground behind both is the same. */
+.window[data-live="true"] .cover {
+  opacity: 0;
+}
+.window[data-live="false"] .live {
+  visibility: hidden;
+}
+.window[data-fresh="true"] .cover {
+  animation: develop 900ms ease-out;
+}
+@keyframes develop {
+  from {
+    opacity: 0;
+    filter: brightness(1.7) saturate(0.2) contrast(0.6);
+  }
+}
+/* Past the border the picture turns back into bare paper. */
+.fade {
+  opacity: var(--over);
+  background: radial-gradient(
+    ellipse 75% 95% at var(--from) 50%,
+    transparent 30%,
+    #e9e4d8 105%
+  );
+}
+/* The paper's cut edge: the place lies a little deeper than the paper. */
+.mat {
+  border-radius: 2px;
+  box-shadow:
+    inset calc(var(--px) * 7px + 3px) calc(var(--py) * -7px + 6px) 14px rgb(0 0 0 / 0.42),
+    inset 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+.pencil path,
+.pencil polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.note {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  translate: -50% 0;
+  padding: 2px 16px 4px;
+  border-radius: 4px;
+  background: rgb(28 32 45 / 0.78);
+  color: #fff;
+  font: 600 23px/1.15 var(--font-hand);
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0;
+  transition: opacity 300ms;
+  pointer-events: none;
+}
+.note[data-on="true"] {
+  opacity: 1;
+}
+.print[data-closable="true"] .note {
+  max-width: calc(100% - 128px);
+}
+.ring {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: -23px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+.ring[data-on="true"] {
+  animation: ring 700ms ease-out;
+}
+@keyframes ring {
+  from {
+    opacity: 1;
+    scale: 0.4;
+  }
+}
+
+/* ----- the paper's edge, written on with a pencil ----- */
+.edge {
+  position: relative;
+  grid-area: 2 / 1;
+  min-width: 0;
+}
+.rule {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  overflow: visible;
+}
+.rule path {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.here {
+  position: absolute;
+  top: 9px;
+  left: calc(var(--at, 0) * 100%);
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+  background: var(--pencil);
+}
+.verdict {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 14px;
+  width: calc(100% + 2 * var(--border));
+  min-height: 60px;
+  margin: 0 calc(-1 * var(--border));
+  padding: 15px calc(var(--border) + 34px) 8px calc(var(--border) + 2px);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.verdict:focus-visible {
+  outline-offset: -3px;
+}
+.verdict[disabled] {
+  cursor: default;
+}
+.verdict[disabled] .corner {
+  display: none;
+}
+.hand {
+  font: 600 27px/1.05 var(--font-hand);
+  color: var(--pencil);
+}
+[data-verdict="good"] .hand {
+  color: var(--good);
+}
+[data-verdict="weak"] .hand {
+  color: var(--weak);
+}
+[data-verdict="poor"] .hand {
+  color: var(--poor);
+}
+.which {
+  color: var(--ink-dim);
+  font-size: 13px;
+}
+.corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px 0 5px;
+  background: var(--paper-edge);
+  fill: var(--table);
+  transition: width 160ms, height 160ms;
+}
+.verdict:hover .corner {
+  width: 34px;
+  height: 34px;
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .hand {
+    font-size: 34px;
+  }
+  .which {
+    font-size: 14px;
+  }
+  .verdict {
+    min-height: 74px;
+    padding-top: 20px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .verdict {
+    min-height: 50px;
+    padding-top: 14px;
+    padding-bottom: 5px;
+    flex-wrap: nowrap;
+  }
+  .which {
+    white-space: nowrap;
+  }
+  .hand {
+    font-size: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ----- buttons ----- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--paper-edge);
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.btn--accent {
+  background: var(--accent);
+  color: #000;
+}
+.btn--quiet {
+  min-height: var(--tap);
+  background: none;
+  padding: 0 10px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Over the window, which would otherwise take their taps. */
+.home,
+.close {
+  position: relative;
+  z-index: 1;
+}
+.home {
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.45);
+  animation: arrive 240ms var(--ease);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+.close {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(28 32 45 / 0.78);
+  color: #fff;
+  cursor: pointer;
+}
+.close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* ----- a print with nothing on it: the start, a wait, a refusal ----- */
+.blank {
+  grid-area: 1 / 1;
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 2px;
+  text-align: center;
+  background: linear-gradient(170deg, var(--paper-low), var(--slot));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18), inset 0 4px 14px rgb(0 0 0 / 0.2);
+  overflow: auto;
+}
+.blank h2 {
+  max-width: 17em;
+  font: 600 36px/1.05 var(--font-hand);
+  color: var(--pencil);
+  text-wrap: balance;
+}
+.blank p {
+  max-width: 34ch;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+  text-wrap: pretty;
+}
+.blank[data-drop="true"] {
+  outline: 3px dashed var(--accent);
+  outline-offset: -14px;
+}
+.blank[data-drop="asks"] {
+  outline: 2px dashed var(--paper-edge);
+  outline-offset: -14px;
+}
+.blank svg {
+  width: 92px;
+  height: 66px;
+  fill: none;
+  stroke: var(--pencil);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.blank .cross {
+  stroke: var(--poor);
+}
+.blank .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+}
+@media (max-height: 500px) {
+  .blank {
+    gap: 6px;
+  }
+  .blank h2 {
+    font-size: 30px;
+  }
+  .blank p {
+    max-width: 56ch;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .blank svg {
+    width: 60px;
+    height: 42px;
+  }
+}
+.develops {
+  width: min(280px, 60vw);
+  height: 6px;
+  border-radius: 3px;
+  background: var(--paper-edge);
+  overflow: hidden;
+}
+.develops span {
+  display: block;
+  height: 100%;
+  width: calc(var(--part) * 100%);
+  background: var(--accent);
+  transition: width 200ms;
+}
+.develops[data-busy="true"] span {
+  width: 30%;
+  animation: busy 1.4s ease-in-out infinite alternate;
+}
+@keyframes busy {
+  to {
+    translate: 233% 0;
+  }
+}
+
+/* ----- the back of the print ----- */
+.back-page {
+  display: block;
+  max-width: 460px;
+  margin: 0 auto;
+}
+.back-title {
+  display: block;
+  margin-bottom: 14px;
+  font: 600 38px/1.1 var(--font-hand);
+  color: var(--pencil);
+}
+.back-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--paper-edge);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.back-row span:first-child {
+  color: var(--ink-dim);
+}
+.back-row span:last-child {
+  text-align: right;
+}
+.back-tip {
+  display: block;
+  margin-top: 16px;
+  color: var(--ink-dim);
+}
+
+/* ----- the contact sheet ----- */
+.sheet {
+  --thumb: 82px;
+  position: relative;
+  display: flex;
+  gap: 9px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  padding: 5px 4px 6px;
+  margin: 0 -10px;
+  padding-inline: 12px;
+}
+.sheet::-webkit-scrollbar {
+  display: none;
+}
+.small {
+  position: relative;
+  flex: none;
+  width: var(--thumb);
+  padding: 5px 5px 0;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(165deg, var(--paper), var(--paper-low));
+  box-shadow: var(--lift-small);
+  cursor: pointer;
+  text-align: center;
+  transition: translate 200ms var(--ease);
+}
+.small[data-walk="true"] {
+  margin-right: 5px;
+}
+.small[aria-disabled="true"] {
+  cursor: default;
+}
+.small[aria-current="true"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.small:focus-visible {
+  outline: 3px solid var(--ink);
+}
+.small[data-calls="true"] {
+  animation: calls 900ms ease-in-out infinite alternate;
+}
+@keyframes calls {
+  to {
+    translate: 0 -5px;
+    box-shadow: 0 0 0 3px var(--accent), var(--lift-small);
+  }
+}
+.small-frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--slot);
+}
+.small-frame canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: linear-gradient(#a9b7c6, #cfd3d2 46%, #ded8cb 60%, #c9c3b5);
+  animation: develop 900ms ease-out;
+}
+.small-frame svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--ink-dim);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.small-part {
+  position: absolute;
+  inset: auto 6px 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--paper-edge);
+  overflow: hidden;
+}
+.small-part span {
+  display: block;
+  height: 100%;
+  width: calc(var(--part) * 100%);
+  background: var(--accent);
+}
+.small-word {
+  display: block;
+  overflow: hidden;
+  padding: 1px 0 3px;
+  font: 600 19px/1.15 var(--font-hand);
+  white-space: nowrap;
+  color: var(--pencil);
+}
+.small[data-verdict="good"] .small-word {
+  color: var(--good);
+}
+.small[data-verdict="weak"] .small-word {
+  color: var(--weak);
+}
+.small[data-verdict="poor"] .small-word {
+  color: var(--poor);
+}
+@media (orientation: landscape) {
+  .sheet {
+    --thumb: 92px;
+    flex-direction: column;
+    overflow: hidden auto;
+    touch-action: pan-y;
+    margin: -10px 0;
+    padding: 12px 6px;
+  }
+  .small[data-walk="true"] {
+    margin: 0 0 4px;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .sheet {
+    --thumb: 156px;
+    gap: 14px;
+    margin: -22px -8px;
+    padding: 24px 8px;
+  }
+  .small {
+    padding: 8px 8px 0;
+  }
+  .small-word {
+    font-size: 24px;
+    padding: 3px 0 5px;
+  }
+}
+
+/* The numbers written on the picture of the whole walk */
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: -23px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(28 32 45 / 0.86);
+  color: #fff;
+  font: 600 28px/1 var(--font-hand);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.mark[data-verdict="good"] {
+  box-shadow: 0 0 0 3px #52c98f;
+}
+.mark[data-verdict="weak"] {
+  box-shadow: 0 0 0 3px #e9c04a;
+}
+.mark[data-verdict="poor"] {
+  box-shadow: 0 0 0 3px #ff5a5a;
+}
+
+/* A print on its way from one place to another */
+.flyer {
+  position: fixed;
+  z-index: 5;
+  padding: 1.4%;
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: var(--lift);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.flyer canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: linear-gradient(#a9b7c6, #cfd3d2 46%, #ded8cb 60%, #c9c3b5);
+}
+
+/* ----- the drawn stand-in of the trainer page ----- */
+.trainer {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  touch-action: pan-y;
+  padding: 22px clamp(16px, 4vw, 48px);
+  background: #232838;
+  color: #fff;
+}
+.trainer h2 {
+  font-size: 20px;
+}
+.trainer .stand-in {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.1);
+  font-size: 12px;
+  font-weight: 500;
+  color: #a3a6b4;
+}
+.trainer-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 20px;
+  max-width: 1100px;
+  margin-top: 22px;
+}
+.trainer-print {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  cursor: zoom-in;
+}
+.trainer-print .small-frame {
+  aspect-ratio: 16 / 10;
+  border: 6px solid #2c3142;
+  border-radius: 6px;
+  box-shadow: 2px 2px 2px rgb(0 0 0 / 0.46), -2px -2px 2px rgb(255 255 255 / 0.12);
+}
+.trainer-cap {
+  display: flex;
+  gap: 8px;
+  padding: 8px 2px;
+  font-size: 13px;
+  color: #a3a6b4;
+}
+.trainer-cap strong {
+  color: #fff;
+}
+.trainer-mark {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  rotate: -3deg;
+  background: #52c98f;
+  color: #000;
+  font-size: 12px;
+  font-weight: 700;
+}
+[data-verdict="weak"] .trainer-mark {
+  background: #e9c04a;
+}
+[data-verdict="poor"] .trainer-mark {
+  background: #ff5a5a;
+}
+.trainer-hint {
+  margin-top: 12px;
+  color: #a3a6b4;
+}
+
+/* ----- the prototype's own panel, not part of the design ----- */
+.proto {
+  position: fixed;
+  z-index: 9;
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+  font: 12px/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace;
+}
+.proto summary {
+  display: block;
+  width: max-content;
+  margin: 0 auto;
+  padding: 0 8px;
+  border-radius: 0 0 6px 6px;
+  background: #7a2fa0;
+  color: #fff;
+  font-size: 9px;
+  cursor: pointer;
+}
+.proto[open] summary {
+  padding: 12px 14px;
+  font-size: 12px;
+}
+.proto-body {
+  width: min(340px, 100vw);
+  max-height: min(72vh, 560px);
+  overflow: auto;
+  touch-action: pan-y;
+  padding: 12px;
+  background: #1d1026;
+  color: #fff;
+}
+.proto-body h3 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+}
+.proto-body .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.proto-body button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #a55fc9;
+  border-radius: 6px;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+.proto-body button[aria-pressed="true"] {
+  background: #7a2fa0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .front,
+  .back,
+  .cover,
+  .note,
+  .corner {
+    transition-duration: 1ms;
+  }
+  .window[data-fresh="true"] .cover,
+  .small-frame canvas,
+  .home {
+    animation: none;
+  }
+  .small[data-calls="true"] {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--accent), var(--lift-small);
+  }
+  .develops[data-busy="true"] span {
+    animation-duration: 6s;
+  }
+  .ring[data-on="true"] {
+    animation-timing-function: steps(1, end);
+  }
+}
