@@ -21,6 +21,8 @@ export const TEXT = {
   start: "Start AR",
   starting: "Starting AR…",
   floor: "Point the phone at the floor and move it slowly",
+  noFloor:
+    "No floor yet. Stand up, hold the phone at chest height and point it at the floor",
   tap: "Tap an item",
   noAr: "This device cannot show AR. Open this page in Chrome on an Android phone.",
   arFailed: "AR did not start. Press the button again.",
@@ -39,9 +41,11 @@ const NAMES: Readonly<Record<GestureItemId, string>> = {
 };
 
 /** A surface is the floor when it faces up and lies this far below the phone:
- *  no wall and no table. */
+ *  no wall, and no table under a phone held at chest height. */
 const FLOOR_NORMAL_MIN_Y = 0.85;
-const FLOOR_BELOW_PHONE_M = 0.6;
+const FLOOR_BELOW_PHONE_M = 0.9;
+/** Without a floor for so long, the person is told how to hold the phone. */
+const NO_FLOOR_AFTER_MS = 5000;
 
 const DESK_EYE_M = 1.6;
 const DESK_PITCH_RAD = (20 * Math.PI) / 180;
@@ -103,6 +107,19 @@ export function floorIn(
   return null;
 }
 
+/**
+ * The way the person looks, as a turn about the vertical (radians). A phone
+ * pointed at the floor looks ahead with its top edge, so that edge counts the
+ * more the further down the phone looks. Alone, the view would point backwards
+ * past straight down.
+ */
+export function yawOf(phone: THREE.Matrix4): number {
+  const ahead = new THREE.Vector3(0, 0, -1).transformDirection(phone);
+  const top = new THREE.Vector3(0, 1, 0).transformDirection(phone);
+  ahead.addScaledVector(top, Math.max(0, -ahead.y));
+  return Math.atan2(-ahead.x, -ahead.z);
+}
+
 /** Shows the scene in `session` until the person leaves it. */
 async function runAr(
   session: XRSession,
@@ -121,9 +138,14 @@ async function runAr(
   let hits = (await session.requestHitTestSource?.({ space: viewer })) ?? null;
   const camera = new THREE.PerspectiveCamera();
   camera.matrixAutoUpdate = false;
-  const forward = new THREE.Vector3();
   say(TEXT.floor);
-  renderer.setAnimationLoop((_, frame?: XRFrame) => {
+  let hintAt: number | null = null;
+  renderer.setAnimationLoop((now, frame?: XRFrame) => {
+    hintAt ??= now + NO_FLOOR_AFTER_MS;
+    if (hits !== null && now >= hintAt) {
+      say(TEXT.noFloor);
+      hintAt = Infinity;
+    }
     const eye = frame?.getViewerPose(space)?.views[0];
     if (!frame || !eye) return;
     readXrCamera(camera, eye);
@@ -134,10 +156,9 @@ async function runAr(
         .map((hit) => hit.getPose(space));
       const y = floorIn(poses, position.y);
       if (y !== null) {
-        forward.set(0, 0, -1).transformDirection(camera.matrixWorld);
         stage.place(
           new THREE.Vector3(position.x, y, position.z),
-          Math.atan2(-forward.x, -forward.z),
+          yawOf(camera.matrixWorld),
         );
         // Placed once; from here on the search would only cost frames.
         hits.cancel();

@@ -8,7 +8,7 @@ A page to judge on a phone how it feels to move, turn, size and lift an item in 
 
 - "Start AR", then the floor: a statue 2.5 m, a picture 6 m and a pin 10 m ahead.
 - Tap an item to select it, "Done" or a tap beside it to let go.
-- One finger on it moves it. Two fingers turn it, size it, or lift it when both slide the same way.
+- One finger moves it, from anywhere on the screen. Two fingers turn it, size it, or lift it when both slide the same way.
 - The ring's knob turns it, its white dots size it, the double arrow lifts it.
 - While a value changes, that value stands over the item.
 - Nothing is saved.

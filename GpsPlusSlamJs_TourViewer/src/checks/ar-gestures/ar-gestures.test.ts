@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TEXT, floorIn, startArGestures } from "./ar-gestures";
+import { TEXT, floorIn, startArGestures, yawOf } from "./ar-gestures";
 import { createGestureStage } from "./gesture-stage";
 import { itemSelected } from "./gesture-items";
 
@@ -179,6 +179,20 @@ describe("in AR", () => {
     expect(byId("hint").textContent).toBe(TEXT.tap);
   });
 
+  it("says what to do when no floor comes, also while AR has lost its place", async () => {
+    await inAr();
+    // Held low: the floor is seen, too close to tell it from a table.
+    onFrame!(1000, frameWith(surface(-0.7)));
+    onFrame!(5900, frameWith(surface(-0.7)));
+    expect(byId("hint").textContent).toBe(TEXT.floor);
+    onFrame!(6100, { getViewerPose: () => null });
+    expect(byId("hint").textContent).toBe(TEXT.noFloor);
+    onFrame!(6200, frameWith(surface(-1.3)));
+    expect(byId("hint").textContent).toBe(TEXT.tap);
+    onFrame!(60_000, frameWith());
+    expect(byId("hint").textContent).toBe(TEXT.tap);
+  });
+
   it("shows the selected item's name with Done, and lets go by it", async () => {
     await inAr();
     const { store } = vi.mocked(createGestureStage).mock.calls[0]![0];
@@ -207,7 +221,40 @@ describe("floorIn", () => {
   });
 
   it("takes no table and no wall", () => {
-    expect(floorIn([surface(-0.4), surface(-1.4, Math.PI / 2)], 0)).toBeNull();
+    expect(floorIn([surface(-1.4, Math.PI / 2)], 0)).toBeNull();
+    // A phone at 1.40 m over a table at 0.74 m.
+    expect(floorIn([surface(-0.66)], 0)).toBeNull();
+  });
+
+  it("takes the floor under somebody who sits", () => {
+    expect(floorIn([surface(-1)], 0)).toBe(-1);
+  });
+});
+
+describe("yawOf", () => {
+  // Degrees the items stand off the way the person looks; the phone looks
+  // `down` degrees under level and is turned `roll` degrees about its view.
+  const off = (down: number, roll = 0): number => {
+    const rad = Math.PI / 180;
+    const turned = new THREE.Euler(-down * rad, 50 * rad, roll * rad, "YXZ");
+    const yaw = yawOf(new THREE.Matrix4().makeRotationFromEuler(turned));
+    return Math.abs(yaw / rad - 50);
+  };
+
+  it("keeps ahead ahead from a level phone to 20 degrees past straight down", () => {
+    for (let down = 0; down <= 110; down += 1) {
+      expect(off(down), `${down} degrees down`).toBeLessThan(0.01);
+    }
+  });
+
+  it("stays within 10 degrees for a phone turned 10 degrees in the hand", () => {
+    for (let down = 0; down <= 90; down += 1) {
+      expect(off(down, 10), `${down} degrees down`).toBeLessThan(10.01);
+    }
+    // Most people look at the floor in front of them.
+    for (let down = 0; down <= 45; down += 1) {
+      expect(off(down, 10), `${down} degrees down`).toBeLessThan(6);
+    }
   });
 });
 
