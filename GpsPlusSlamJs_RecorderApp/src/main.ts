@@ -1104,8 +1104,8 @@ async function main(): Promise<void> {
     }
   }
 
-  // The HUD menu (dots shown only when an entry is visible, today the debug
-  // panel under `?debug=1`); always mounted so the pill keeps its height cap
+  // The HUD menu: its dots show only while the debug panel exists
+  // (`?debug=1`), but it is always mounted, so the pill keeps its height cap
   // and `--hud-pill-bottom` tracking.
   if (!hudMenu) hudMenu = mountHudMenu();
 
