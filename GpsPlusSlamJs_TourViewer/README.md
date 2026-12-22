@@ -122,7 +122,7 @@ that step.
      last automatic change of a code's saved position together with the pins and
      stations it moved, and says which ("Undo: delete "Gate"", "Undo: move the
      photo", "Undo: the code's improvement"). It stays until something else
-     changes the tour.
+     changes the tour; for a "Move" it also goes when the AR visit ends.
    - **"Done"** ends the session and writes the tour file. A creator who
      measured and then left AR finishes from the page instead, with "Finish
      and save your changes" below the step (it reads "Finish - rebuild the
