@@ -95,6 +95,33 @@ describe("draft edit gate", () => {
     expect(captionOf(store, "a")).toBe("pin a");
   });
 
+  // Why: the next edit lands after all that wait, so it has to be worked
+  // out from the document with them made. A dropped or landed one must be
+  // out of it, or an edit made later would bring it in.
+  it("steps: the document after each edit that waits, in their order", () => {
+    const store = openStore();
+    const now = () => selectTourDocument(store.getState());
+    const captions = () =>
+      store.draftGate.steps(now()).map((state) => {
+        const object = documentObjects(state).find(
+          (o) => o.object.id === "a",
+        )?.object;
+        return object?.kind === "shortText" ? object.caption : null;
+      });
+    store.draftGate.hold(() => undefined);
+    expect(store.draftGate.steps(now())).toEqual([now()]);
+    store.dispatch(editA("The gate"));
+    store.dispatch(editA("The well"));
+    expect(captions()).toEqual(["pin a", "The gate", "The well"]);
+    expect(store.draftGate.steps(now())).toBe(store.draftGate.steps(now()));
+    store.draftGate.drop();
+    expect(captions()).toEqual(["pin a"]);
+    store.dispatch(editA("The mill"));
+    expect(captions()).toEqual(["pin a", "The mill"]);
+    store.draftGate.release();
+    expect(captions()).toEqual(["The mill"]);
+  });
+
   // Why: the answer's own steps (a Restore) and steps that change no
   // work (an undo with nothing done, a save's bookkeeping) are not edits
   // waiting for it; holding them would deadlock the answer itself.

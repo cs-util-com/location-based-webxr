@@ -19,7 +19,11 @@
  */
 
 import { writeArPose, type ArPoseWrite } from "./ar-pose-write.js";
-import { finishRunning } from "./finish-status.js";
+import {
+  FINISH_RUNS_WAIT,
+  finishRunning,
+  refusedByFinish,
+} from "./finish-status.js";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import {
@@ -28,7 +32,7 @@ import {
 } from "gps-plus-slam-app-framework/state";
 import { Vector3, type Object3D } from "three";
 
-import type { CreatorObject } from "./creator-document.js";
+import type { CreatorObject, DocumentChange } from "./creator-document.js";
 import {
   creatorSelectionActions,
   selectCreatorSelected,
@@ -113,6 +117,11 @@ export interface ObjectEditing {
   selected(): string | null;
   /** The tour's objects now (the document's `documentObjects`). */
   objects(): AuthoringObject[];
+  /** Whether the draft can read back a record of the item `id`: false for
+   *  a captured photo whose picture is not kept beside it. A picture not
+   *  read yet is read first, and the photo's record saved with it. Asked
+   *  once the item was edited: before, there is no record to save. */
+  pictureKept(id: string): Promise<boolean>;
   /** A tour closed or a visit ended: the selection and outcome go. */
   reset(): void;
   /** Show `text` as the list's outcome, held as an action's is: what the
@@ -128,7 +137,7 @@ export interface ObjectEditing {
 }
 
 /** True on the page (Finish) and in AR (Done) alike (M3 review #12). */
-const SAVED_SUFFIX = "it goes into the zip when you save the tour.";
+export const SAVED_SUFFIX = "it goes into the zip when you save the tour.";
 export const NOT_BACKED_UP =
   "this device could not save a backup copy - finish before closing the page.";
 
@@ -352,11 +361,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     else say(said);
   }
 
-  /** The actions refuse while a Finish rebuilds the zip: the rebuild has
-   *  read the lists, and a change now would be in neither zip nor list. */
+  /** The actions refuse while a Finish rebuilds the zip
+   *  (`refusedByFinish`): said in the list's note. */
   function refusedDuringFinish(): boolean {
-    if (!finishRunning(ctx.tourDocument.state())) return false;
-    say("Wait until the zip is rebuilt, then try again.");
+    const reason = refusedByFinish(ctx.tourDocument.state());
+    if (reason === null) return false;
+    say(reason);
     return true;
   }
 
@@ -385,25 +395,36 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       say(`"${label}" could not be changed here.`);
       return;
     }
-    arStore.dispatch(
-      objectEdited({
-        before,
-        after,
-        arVisitIndex: ctx.arSessionGeneration,
-        atMs: Date.now(),
-        surface: surface(),
-      }),
-    );
-    deps.syncPreviews();
-    deps.renderAuthorReadout();
+    const at = {
+      arVisitIndex: ctx.arSessionGeneration,
+      atMs: Date.now(),
+      surface: surface(),
+    };
+    /** The document has the text: one that waited may never land. */
+    const took = (): void => {
+      arStore.dispatch(objectEdited({ before, after, ...at }));
+      deps.syncPreviews();
+      deps.renderAuthorReadout();
+    };
+    if (changed.landed === undefined) took();
+    let dropped = false;
     void withBusy(
       id,
       "Saving…",
-      () => changed.backedUp,
-      (ok) =>
-        ok
+      () => {
+        if (changed.landed === undefined) return changed.backedUp;
+        return changed.landed.then((landed) => {
+          dropped = !landed;
+          if (landed) took();
+          return changed.backedUp;
+        });
+      },
+      (ok) => {
+        if (dropped) return `The text of ${nameOf(before)} was not changed.`;
+        return ok
           ? `Saved "${label}" - ${SAVED_SUFFIX}`
-          : `Changed to "${label}", but ${NOT_BACKED_UP}`,
+          : `Changed to "${label}", but ${NOT_BACKED_UP}`;
+      },
     );
   }
 
@@ -649,7 +670,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     if (undone.kind === "refused") {
       say(
         undone.reason === "saving"
-          ? "Wait until the zip is rebuilt, then try again."
+          ? FINISH_RUNS_WAIT
           : `${asSubject(name)} cannot go back: a picture this needs is no longer on this device.`,
       );
       return null;
@@ -686,6 +707,16 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return !isCapturedPhoto(object) || tour.pictureOf(object.id) !== undefined;
   }
 
+  function pictureKept(id: string): Promise<boolean> {
+    const found = find(id);
+    // With the picture at hand every write of the record takes it along.
+    if (found === undefined || picturedInDraft(found.object)) {
+      return Promise.resolve(true);
+    }
+    keepPicture(found);
+    return reading.get(id) ?? Promise.resolve(false);
+  }
+
   function remove(id: string): void {
     if (refusedDuringFinish()) return;
     const found = find(id);
@@ -695,63 +726,87 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     keepPicture(found);
     const gone = tour.remove(id, `the delete of ${name}`);
     if (gone === null) return;
-    /** Where the delete left the document: its Undo is offered while the
-     *  document stays there. */
-    const { generation, revision } = tour.state();
-    // The selection as held: the document lacks the object already.
-    if (selectCreatorSelectionHeld(ctx.store.getState()) === id) {
-      setSelected(null);
-    }
-    arStore.dispatch(
-      objectDeleted({
-        object,
-        hosted: found.hosted,
-        arVisitIndex: ctx.arSessionGeneration,
-        atMs: Date.now(),
-        surface: surface(),
-      }),
-    );
-    deps.syncPreviews();
-    deps.renderAuthorReadout();
-    // The row is gone at once; the in-progress state is the note until the
-    // draft write settles.
-    say(`Deleting ${name}…`);
-    const deleted: DeletedObject = { object, hosted: found.hosted, name };
-    // The strip's Undo offers it now, while the document stands where the
-    // delete left it; the note's only beside its outcome.
-    deps.offerUndo?.({
-      target: `delete ${name}`,
-      run: () => undoDelete(deleted),
-    });
-    // The draft's writes are the document's (`tour-document-draft.ts`): a
-    // tombstone for an object the file carries, the record gone for one
-    // only this device had - as the desktop editor's.
-    void gone.backedUp.then((ok) => {
-      // The confirmation only while the delete is still the last step:
-      // the strip's Undo may have taken it back before its write landed,
-      // and its "Restoring ..." must not be overwritten by "Deleted ...".
-      // A write that did not land is still said, without an Undo.
-      const now = tour.state();
-      if (now.generation !== generation || now.revision !== revision) {
-        if (!ok)
-          say(`The delete of ${name} could not be backed up: ${NOT_BACKED_UP}`);
-        return;
+    const at = {
+      arVisitIndex: ctx.arSessionGeneration,
+      atMs: Date.now(),
+      surface: surface(),
+    };
+    /** The document has the delete: one that waited may never land. */
+    const took = (): void => {
+      // The selection as held: the document lacks the object already.
+      if (selectCreatorSelectionHeld(ctx.store.getState()) === id) {
+        setSelected(null);
       }
-      // Undo is offered with the outcome either way: a delete the draft
-      // did not record is still a delete in memory, and the next Finish.
-      say(
-        ok
-          ? `Deleted ${name} - ${found.hosted ? "it leaves the zip when you save the tour." : "it will not be in the zip."}`
-          : `Deleted ${name}, but ${NOT_BACKED_UP}`,
-        {
-          generation,
-          revision,
-          run: () => {
-            void undoDelete(deleted);
-          },
-        },
-      );
+      arStore.dispatch(objectDeleted({ object, hosted: found.hosted, ...at }));
+      deps.syncPreviews();
+      deps.renderAuthorReadout();
+      // The row is gone at once; the in-progress state is the note until
+      // the draft write settles.
+      say(`Deleting ${name}…`);
+      const deleted: DeletedObject = { object, hosted: found.hosted, name };
+      // The strip's Undo offers it now, while the document stands where the
+      // delete left it; the note's only beside its outcome.
+      if (tour.isLastStep(gone)) {
+        deps.offerUndo?.({
+          target: `delete ${name}`,
+          run: () => undoDelete(deleted),
+        });
+      }
+      void gone.backedUp.then((ok) => {
+        sayDeleted(gone, deleted, ok);
+      });
+    };
+    const { landed } = gone;
+    if (landed === undefined) {
+      took();
+      return;
+    }
+    // It waits for the draft question, and keeps its row, locked: another
+    // change of the item would say that it saved what the delete then takes.
+    busy.set(id, "Deleting…");
+    say(`Deleting ${name}…`);
+    void landed.then((taken) => {
+      busy.delete(id);
+      if (taken) took();
+      else say(`${asSubject(name)} was not deleted.`);
     });
+  }
+
+  /** How a delete ended. The draft's writes are the document's
+   *  (`tour-document-draft.ts`): a tombstone for an object the file carries,
+   *  the record gone for one only this device had - as the desktop
+   *  editor's. */
+  function sayDeleted(
+    gone: DocumentChange,
+    deleted: DeletedObject,
+    ok: boolean,
+  ): void {
+    const { name, hosted } = deleted;
+    // The confirmation only while the delete is still the last step:
+    // the strip's Undo may have taken it back before its write landed,
+    // and its "Restoring ..." must not be overwritten by "Deleted ...".
+    // A write that did not land is still said, without an Undo.
+    if (!tour.isLastStep(gone)) {
+      if (!ok) {
+        say(`The delete of ${name} could not be backed up: ${NOT_BACKED_UP}`);
+      }
+      return;
+    }
+    const { generation, revision } = tour.state();
+    // Undo is offered with the outcome either way: a delete the draft
+    // did not record is still a delete in memory, and the next Finish.
+    say(
+      ok
+        ? `Deleted ${name} - ${hosted ? "it leaves the zip when you save the tour." : "it will not be in the zip."}`
+        : `Deleted ${name}, but ${NOT_BACKED_UP}`,
+      {
+        generation,
+        revision,
+        run: () => {
+          void undoDelete(deleted);
+        },
+      },
+    );
   }
 
   /**
@@ -798,7 +853,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     if (undone.kind === "refused") {
       say(
         undone.reason === "saving"
-          ? "Wait until the zip is rebuilt, then try again."
+          ? FINISH_RUNS_WAIT
           : `${deleted.name} cannot come back: its picture is no longer on this device.`,
       );
       return null;
@@ -880,6 +935,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     select: selectObject,
     selected: selectedNow,
     objects,
+    pictureKept,
     reset: () => {
       asking = null;
       pendingReport = null;

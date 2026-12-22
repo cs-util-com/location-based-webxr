@@ -259,6 +259,7 @@ import {
   inspectorWriteCommands,
   writeTypedEdit,
   type SessionWrite,
+  sayMade,
 } from "./after-edit.js";
 import { escapeAction, holdOutside } from "./editor-modals.js";
 import { addNewCharacter, addNewItem } from "./new-pin.js";
@@ -1027,6 +1028,12 @@ interface ToastAction {
   readonly run: (button: HTMLButtonElement) => void;
 }
 
+/** Says that the edit just made was made; nothing while it waits for the
+ *  draft question (`sayMade`). */
+function toastMade(text: string): void {
+  sayMade(store.draftGate.waiting(), toast, text);
+}
+
 /**
  * A toast. `holdMs` is how long it stays; `null` keeps it until the
  * creator closes it - the save's result, an instruction they have to act
@@ -1416,6 +1423,12 @@ function deleted(
  *  toast. The autosave waits for it (`editing`). */
 function offerUndo(said: string): void {
   if (editor === null) return;
+  // An edit that waits for the draft question is no step yet: nothing was
+  // deleted, and there is nothing to undo.
+  if (store.draftGate.waiting()) {
+    tourChanged();
+    return;
+  }
   const mine = editor;
   const at = editor.revision();
   const t = toast(said, {
@@ -2041,7 +2054,7 @@ function addItemTo(stationId: string, kind: AddKind): void {
     return;
   }
   select(outcome.item.id);
-  toast(`Added ${kindWithArticle(kind)} to "${stationTitleOf(stationId)}"`);
+  toastMade(`Added ${kindWithArticle(kind)} to "${stationTitleOf(stationId)}"`);
   tourChanged();
 }
 
@@ -2091,7 +2104,7 @@ async function addCharacterTo(to: {
       return;
     }
     select(out.id);
-    toast(
+    toastMade(
       `Added ${made.name} to the story "${storyNamed(to.id)?.title ?? ""}"`,
     );
     tourChanged();
@@ -2116,7 +2129,7 @@ async function addCharacterTo(to: {
     return;
   }
   select(outcome.item.id);
-  toast(`Added ${made.name} to "${stationTitleOf(to.id)}"`);
+  toastMade(`Added ${made.name} to "${stationTitleOf(to.id)}"`);
   tourChanged();
 }
 
@@ -2133,7 +2146,7 @@ function addStoryTo(stationId: string): void {
   }
   store.dispatch(editorViewActions.storyFolded({ id: outcome.id, open: true }));
   select(`${STORY_PREFIX}${outcome.id}`);
-  toast(`Added a story to "${stationTitleOf(stationId)}"`);
+  toastMade(`Added a story to "${stationTitleOf(stationId)}"`);
   tourChanged();
 }
 
@@ -2154,7 +2167,9 @@ function addStepToStoryEntry(
     return;
   }
   select(outcome.id);
-  toast(`Added a ${kind} to the story "${storyNamed(storyId)?.title ?? ""}"`);
+  toastMade(
+    `Added a ${kind} to the story "${storyNamed(storyId)?.title ?? ""}"`,
+  );
   tourChanged();
 }
 
@@ -2175,7 +2190,7 @@ function addToStoryEntry(storyId: string, kind: AddKind, at?: number): void {
     return;
   }
   select(outcome.id);
-  toast(
+  toastMade(
     `Added ${kindWithArticle(kind)} to the story "${storyNamed(storyId)?.title ?? ""}"`,
   );
   tourChanged();
@@ -2409,7 +2424,7 @@ function sayAdded(
       ? `"${stationTitleOf(at.stationId)}"`
       : `the story "${storyNamed(at.storyId)?.title ?? ""}"`;
   const word = KIND_EDIT[kind].add.label;
-  toast(
+  toastMade(
     `Added the ${word.charAt(0).toLowerCase()}${word.slice(1)} "${title}" to ${where}`,
   );
 }
@@ -2449,7 +2464,7 @@ function useFileAt(
       toast(outcome.reason);
       return;
     }
-    toast(`The item now shows "${fileName}"`);
+    toastMade(`The item now shows "${fileName}"`);
     if (outcome.kind === "edited") tourChanged();
     return;
   }
@@ -2497,7 +2512,7 @@ async function useAsItemFile(id: string, file: File): Promise<void> {
     toast(outcome.reason);
     return;
   }
-  toast(`The item now shows "${file.name}"`);
+  toastMade(`The item now shows "${file.name}"`);
   if (!outcome.backedUp) toast(FILE_NOT_KEPT);
   if (outcome.kind === "edited") tourChanged();
   else judgeAutosave();
@@ -2638,7 +2653,7 @@ function showNewStation(stationId: string, said: (title: string) => string) {
   unlockMade(stationId);
   refresh();
   select(`${STATION_PREFIX}${stationId}`);
-  toast(said(stationTitleOf(stationId)));
+  toastMade(said(stationTitleOf(stationId)));
   tourChanged();
 }
 
@@ -2723,7 +2738,7 @@ function moveChild(id: string, to: ChildMoveTo): boolean {
       `"${itemCalled(id)}" now stands in the world in its kind's usual view.`,
     );
   }
-  if (notes.length > 0) toast(notes.join(" "));
+  if (notes.length > 0) toastMade(notes.join(" "));
   return true;
 }
 
@@ -2862,7 +2877,8 @@ const details = wireDetailsDialog({
   onApplied: (kind) => {
     if (kind === "changed") endUndo();
     refresh();
-    toast(kind === "changed" ? DETAILS_CHANGED : DETAILS_UNCHANGED);
+    if (kind === "changed") toastMade(DETAILS_CHANGED);
+    else toast(DETAILS_UNCHANGED);
     if (kind === "changed") tourChanged();
   },
   // Written with the details by Apply: one change, one toast.
@@ -5691,7 +5707,12 @@ const shell = createEditorShell({
   // The tree's Group, Ungroup, moves into and out of a folder and its
   // rename: each one step, its outcome said in a toast.
   folders: createFolderCommands({
-    getState: () => store.getState().tourDocument,
+    // The tour the next edit lands on: what waits for the draft question
+    // is made in it, so an edit that waits counts as taken.
+    getState: () => {
+      const { tourDocument } = store.getState();
+      return store.draftGate.steps(tourDocument).at(-1) ?? tourDocument;
+    },
     dispatch: (action) => store.dispatch(action),
     before: endUndo,
     changed: () => {
@@ -5701,6 +5722,7 @@ const shell = createEditorShell({
     say: (text) => {
       toast(text);
     },
+    sayMade: toastMade,
   }),
   say: (text) => {
     toast(text);

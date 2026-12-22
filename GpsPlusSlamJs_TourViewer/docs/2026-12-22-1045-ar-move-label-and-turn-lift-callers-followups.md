@@ -1,10 +1,8 @@
 # Follow-ups: the Move button's full label, and callers for a turn and a lift in AR
 
-## 1. The Move button's full label still says "reticle"
+## 1. Done: the Move button's full label says "the ring"
 
-- **What:** in AR the object list shows a compact "Move" button. Its full label, which a screen reader speaks, is "Move to the reticle" (`src/object-list.ts`). The hint, the notes and the README call the same target "the ring".
-- **Proposal:** change the label to "Move to the ring", and pin it with a test that reads the button by its accessible name.
-- **Why it is not done now:** the button works and both words mean the same target. It is a wording fix, not a fault.
+The label a screen reader speaks is "Move to the ring" (`src/object-list.ts`), as in the hint, the notes and the README. `playwright-tests/object-editing.spec.js` presses the button by that name.
 
 ## 2. Nothing in the app turns or lifts an item in AR yet
 

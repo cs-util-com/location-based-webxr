@@ -1130,3 +1130,142 @@ describe("the undo of a move in AR", () => {
     );
   });
 });
+
+describe("an edit of a station", () => {
+  // Why: a station's name, radius and texts are the station's, not an
+  // item's, so `edit` cannot carry them; without its own way in, the AR
+  // page would dispatch past this handle, and nothing would report whether
+  // the draft took the change.
+  function gate() {
+    const store = createTourViewerStore();
+    const doc = createCreatorDocument(store);
+    doc.open(tourOf([pin("a")]));
+    const [station] = doc.manifest()!.stations;
+    return { store, doc, id: station!.id };
+  }
+  const titleOf = (doc: ReturnType<typeof createCreatorDocument>) =>
+    doc.manifest()?.stations[0]?.title;
+
+  it("is one step, which one undo takes back whole", () => {
+    const { doc, id } = gate();
+    const before = doc.revision();
+    const change = doc.editStation(
+      id,
+      { title: "The gate", foundRadiusM: 40 },
+      "the change of a station",
+    );
+    expect(change).not.toBeNull();
+    expect(doc.revision()).toBe(before + 1);
+    expect(titleOf(doc)).toBe("The gate");
+    expect(doc.undo()).toMatchObject({
+      kind: "undone",
+      what: "the change of a station",
+    });
+    expect(titleOf(doc)).toBeUndefined();
+    expect(doc.manifest()?.stations[0]?.foundRadiusM).toBe(25);
+  });
+
+  it("is refused, nothing changed, for an unknown station, a name over the cap and no change", () => {
+    const { doc, id } = gate();
+    const before = doc.state();
+    expect(doc.editStation("gone", { title: "x" }, "w")).toBeNull();
+    expect(doc.editStation(id, { title: "x".repeat(81) }, "w")).toBeNull();
+    expect(doc.editStation(id, { foundRadiusM: 25 }, "w")).toBeNull();
+    expect(doc.state()).toBe(before);
+    // The control: the longest name the format takes is taken.
+    expect(doc.editStation(id, { title: "x".repeat(80) }, "w")).not.toBeNull();
+  });
+
+  it("is null when the document drops it: a radius for a station a delete emptied", () => {
+    // Why: a change handed back here would be said as saved, though the
+    // tour holds nothing of it.
+    const { doc, id } = gate();
+    doc.remove("a", "the delete");
+    const before = doc.state();
+    expect(doc.editStation(id, { foundRadiusM: 40 }, "w")).toBeNull();
+    expect(doc.state()).toBe(before);
+  });
+
+  it("goes to the draft, and says when the draft did not take it", async () => {
+    for (const lands of [true, false]) {
+      const { doc, id } = gate();
+      const { draft, calls } = recordingDraft(() => lands);
+      doc.follow(draft);
+      const change = doc.editStation(id, { title: "The gate" }, "w");
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatch(/^settings /);
+      await expect(change?.backedUp).resolves.toBe(lands);
+    }
+  });
+
+  it("waits for the draft question, lands or is dropped with it, as an item's edit", async () => {
+    for (const lands of [true, false]) {
+      const { store, doc, id } = gate();
+      store.draftGate.hold(() => undefined);
+      // A refused one is refused at once: it never waits for the answer.
+      expect(doc.editStation(id, { title: "x".repeat(81) }, "w")).toBeNull();
+      const change = doc.editStation(id, { title: "The gate" }, "w");
+      expect(change?.held).toBe(true);
+      expect(titleOf(doc)).toBeUndefined();
+      if (lands) store.draftGate.release();
+      else store.draftGate.drop();
+      await expect(change?.landed).resolves.toBe(lands);
+      expect(titleOf(doc)).toBe(lands ? "The gate" : undefined);
+    }
+  });
+});
+
+describe("whether an edit still stands", () => {
+  // Why: an edit's outcome is said when its backup ends, seconds later; by
+  // then an undo may have taken it back, and only this handle knows which
+  // step an undo took.
+  const titled = (doc: ReturnType<typeof createCreatorDocument>, t: string) => {
+    const change = doc.editStation(
+      doc.manifest()!.stations[0]!.id,
+      { title: t },
+      "a name",
+    );
+    expect(change).not.toBeNull();
+    return change!;
+  };
+  function open() {
+    const store = createTourViewerStore();
+    const doc = createCreatorDocument(store);
+    doc.open(tourOf([pin("a")]));
+    return { store, doc };
+  }
+
+  it("until its own step is undone, whatever comes after or is undone before", () => {
+    const { doc } = open();
+    const first = titled(doc, "One");
+    const second = titled(doc, "Two");
+    const item = doc.edit(withCaption(doc.objects()[0]!.object, "x"), "w")!;
+    expect([first, second, item].map((c) => doc.stands(c))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(doc.isLastStep(item)).toBe(true);
+    doc.undo();
+    doc.undo();
+    expect([first, second, item].map((c) => doc.stands(c))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // A new step at the same place of the history is not the undone one.
+    const third = titled(doc, "Three");
+    expect(doc.stands(second)).toBe(false);
+    doc.undo();
+    expect([first, third].map((c) => doc.stands(c))).toEqual([true, false]);
+  });
+
+  it("not in the next tour, nor while it waits for the draft question", () => {
+    const { store, doc } = open();
+    const change = titled(doc, "One");
+    doc.open(tourOf([pin("a")]));
+    expect(doc.stands(change)).toBe(false);
+    store.draftGate.hold(() => undefined);
+    expect(doc.stands(titled(doc, "Two"))).toBe(false);
+  });
+});

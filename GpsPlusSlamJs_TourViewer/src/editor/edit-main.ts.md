@@ -541,6 +541,10 @@ browser, offered back by the next open (`editor-draft.ts`).
   the draft came back), applies the draft and says to make them again
   (`DRAFT_EDIT_MAKE_AGAIN`); a landed Delete it applies them after the
   discard; Not now cancels them and says so (`DRAFT_EDIT_NOT_APPLIED`).
+  Nothing says that a waiting edit was made (`toastMade`, `sayMade` of
+  `after-edit.ts`): no "Added ...", "Moved ..." or "Deleted ..." toast, and
+  no Undo offer for a waiting delete, since a Restore drops it. The next
+  edit is worked out with the waiting ones made (`editor-session.ts.md`).
   An edit waiting counts as unsaved work for the leave-the-page guard
   (`draftGate.waiting()`). Leaving the tour ends the question (the document's
   `closed`). Records an edit elsewhere replaced

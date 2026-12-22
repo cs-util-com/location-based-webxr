@@ -146,6 +146,9 @@ export interface FolderCommandDeps {
   readonly changed: () => void;
   /** A passing line. */
   readonly say: (text: string) => void;
+  /** Says that an edit was made (default: `say`); the page says nothing
+   *  for one that waits for the draft question. */
+  readonly sayMade?: (text: string) => void;
   /** A new folder's id (default: `newObjectId`). */
   readonly mint?: () => string;
 }
@@ -182,13 +185,16 @@ function counted(n: number, one: string, many: string): string {
 
 export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
   const mint = deps.mint ?? (() => newObjectId());
+  const sayMade = deps.sayMade ?? deps.say;
 
   /** `action` dispatched as one edit: whether the tour took it. */
   const edit = (action: UnknownAction): boolean => {
     deps.before();
-    const before = deps.getState();
+    // By its revision: with an edit waiting, the page's state is worked out
+    // anew after each dispatch, also one that changed nothing.
+    const before = deps.getState().revision;
     deps.dispatch(action);
-    const took = deps.getState() !== before;
+    const took = deps.getState().revision !== before;
     if (took) deps.changed();
     return took;
   };
@@ -231,7 +237,7 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
       // Not reached in practice: the reducer's other refusals are a taken
       // id and a refused title, and both are made fresh here.
       if (!took) return refused("notHere");
-      deps.say(
+      sayMade(
         `Grouped ${counted(picked.length, "item", "items")} into a folder - type its name`,
       );
       return folderId;
@@ -267,7 +273,7 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
       // folder inside it would count the inner items twice.
       const freed = [...new Set(places.flatMap((p) => p.itemIds))];
       const n = freed.length;
-      deps.say(
+      sayMade(
         n === 1
           ? "Ungrouped - 1 item stays where it is"
           : `Ungrouped - ${String(n)} items stay where they are`,
@@ -286,7 +292,7 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
           }),
         );
         if (took) {
-          deps.say(`"${title}" left the folder - kept its place in the scene`);
+          sayMade(`"${title}" left the folder - kept its place in the scene`);
         }
         return took;
       }
@@ -312,7 +318,7 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
       // Past both refusals, a move the tour does not take changes no
       // folder: the item is in that folder already, which is no failure.
       if (!took) return false;
-      deps.say(`"${title}" now in "${name}" - kept its place in the scene`);
+      sayMade(`"${title}" now in "${name}" - kept its place in the scene`);
       return true;
     },
     rename(folderId, title) {
@@ -353,13 +359,17 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
           what: `the pivot of "${name}"`,
         }),
       );
-      deps.say(
-        took
-          ? `The pivot of "${name}" stands at its items' centre - nothing moved`
-          : folderPivotIsCentred(deps.getState(), place.stationId, folderId)
+      if (took) {
+        sayMade(
+          `The pivot of "${name}" stands at its items' centre - nothing moved`,
+        );
+      } else {
+        deps.say(
+          folderPivotIsCentred(deps.getState(), place.stationId, folderId)
             ? `The pivot of "${name}" already stands at its items' centre`
             : `The pivot of "${name}" cannot go to its items' centre: something it holds would stand too far from it`,
-      );
+        );
+      }
       return took;
     },
     reorder(folderId, index) {

@@ -13,6 +13,10 @@ measuring, placement and object editing) reads through them, through
 
 - `finishRunning(state): boolean` - `save.by !== null`: the Finish holds
   the page's save slot. The phone has no other holder.
+- `refusedByFinish(state): string | null` - why no edit may be written
+  now, in words (`FINISH_RUNS_WAIT`), while a Finish rebuilds the zip; null
+  otherwise. The object list, the AR strip's Undo and the AR page's edit
+  commands (`ar-edit/ar-edit-commands.ts`) refuse with this one sentence.
 - `finishProgressLine(state): string` - `save.progress` as the panel's
   line (`FINISH_LABELS.reading(bytes)`, then
   `FINISH_LABELS.rebuilding(done, total)`); `""` while there is none.
@@ -56,6 +60,7 @@ else status.textContent = finishErrorLine(state) ?? readout;
 ## Tests
 
 - `finish-status.test.ts`: each selector over states the reducers make;
+  an edit refused exactly while a Finish runs;
   the progress gate lets exactly 101 reports through for 1,000 entries.
 - `tour-document-save-status.property.test.ts`: the fields themselves
   under any mix of save actions.

@@ -13,8 +13,17 @@
 import type { Middleware, UnknownAction } from "@reduxjs/toolkit";
 import { isAnyOf } from "@reduxjs/toolkit";
 
-import { tourDocumentActions } from "./tour-document.js";
-import { tourDraftActions } from "./tour-draft-slice.js";
+import {
+  tourDocumentActions,
+  tourDocumentReducer,
+  type TourDocumentState,
+} from "./tour-document.js";
+import {
+  selectDraftUndecided,
+  selectTourDraft,
+  tourDraftActions,
+  type TourDraftState,
+} from "./tour-draft-slice.js";
 
 /** The question's words when an edit waits for it: said after the
  *  offer's own, on both pages. */
@@ -45,6 +54,33 @@ export const DRAFT_DELETING = "Deleting...";
 
 /** Said while an edit waits for a draft still being read. */
 export const DRAFT_BEING_READ = "Reading saved work for this tour...";
+
+/** Said in AR for a change that is refused, not held, while the draft is
+ *  undecided (the offer is out of sight there). */
+export const DRAFT_DECIDE_BEFORE_EDIT =
+  "Unsaved work for this tour is on this device. Leave AR and choose Restore or Delete it first, then make this change.";
+
+/** Said on the desktop for a change that would write over an earlier one
+ *  that waits: the page still shows the value as it was before it. */
+export const DRAFT_ANSWER_FIRST =
+  "An earlier change of the same thing waits for your choice about the earlier work. Choose Restore or Delete it first, then make this change.";
+
+/** Why a change that must not wait is refused now, in AR's words, or null
+ *  when it may be made: a change built from the whole item as it stands
+ *  would, let through later, write over an earlier one that waited. */
+export function refusedByDraft(store: {
+  readonly draftGate: Pick<DraftEditGate, "holding">;
+  readonly getState: () => { readonly tourDraft: TourDraftState };
+}): string | null {
+  if (!store.draftGate.holding()) return null;
+  const state = store.getState();
+  if (selectTourDraft(state).deleting) {
+    return `${DRAFT_DELETING} Try again in a moment.`;
+  }
+  return selectDraftUndecided(state)
+    ? DRAFT_DECIDE_BEFORE_EDIT
+    : `${DRAFT_BEING_READ} Try again in a moment.`;
+}
 
 /** What a held edit's dispatch returns instead of the action. */
 export interface HeldEdit {
@@ -83,6 +119,12 @@ export interface DraftEditGate {
   holding(): boolean;
   /** Whether an edit is waiting for the answer now. */
   waiting(): boolean;
+  /** `document`, then how it stands after each edit that waits, in their
+   *  order: the last one is what the next edit has to be worked out from,
+   *  since it lands after them all. The same states until either changes. */
+  steps(
+    document: TourDocumentState,
+  ): readonly [TourDocumentState, ...TourDocumentState[]];
 }
 
 /** The document's actions that do NOT wait, each for its reason; every
@@ -162,7 +204,12 @@ interface Waiting {
 
 export function createDraftEditGate(): DraftEditGate {
   let ask: (() => void) | null = null;
-  let waiting: Waiting[] = [];
+  let waiting: readonly Waiting[] = [];
+  /** `steps` of the last document asked about. */
+  let ahead: {
+    readonly of: readonly Waiting[];
+    readonly steps: readonly [TourDocumentState, ...TourDocumentState[]];
+  } | null = null;
   let dispatchOne: ((action: UnknownAction) => unknown) | null = null;
   let stateNow: (() => unknown) | null = null;
 
@@ -200,7 +247,7 @@ export function createDraftEditGate(): DraftEditGate {
         },
       );
       const first = waiting.length === 0;
-      waiting.push({ action, settle });
+      waiting = [...waiting, { action, settle }];
       report();
       if (first) ask();
       const held: HeldEdit = { kind: "held", landed };
@@ -228,5 +275,18 @@ export function createDraftEditGate(): DraftEditGate {
     drop: dropAll,
     holding: () => ask !== null,
     waiting: () => waiting.length > 0,
+    steps(document) {
+      if (ahead?.of !== waiting || ahead.steps[0] !== document) {
+        let last = document;
+        ahead = {
+          of: waiting,
+          steps: [
+            document,
+            ...waiting.map((w) => (last = tourDocumentReducer(last, w.action))),
+          ],
+        };
+      }
+      return ahead.steps;
+    },
   };
 }

@@ -41,11 +41,20 @@ is the page's own.
     again. Returns how many, so the page can say a change was lost.
   - `holding()`, `waiting()` - whether edits wait, and whether one waits
     now.
+  - `steps(document)` - `document`, then how it stands after each waiting
+    edit, folded through the document's reducer in their order. The last
+    one is what the next edit is worked out from. The same array until the
+    document or what waits changes; `[document]` while nothing waits.
 - `HeldEdit { kind: "held", landed }` and `isHeldEdit(value)` - `landed`
   resolves with `{ before }` (the root state just before the edit's own
   dispatch) once it is let through, or `null` once dropped.
 - `DRAFT_GATE_PASSES` and `waitsForTheDraft(action)` - the classification
   (below).
+- `refusedByDraft(store): string | null` - for a change that must not wait
+  (the AR page's inspector edits, `ar-edit/ar-edit-commands.ts`): why it is
+  refused now, or null while nothing is held. `DRAFT_DECIDE_BEFORE_EDIT`
+  while the draft is undecided, else that it is being read or deleted and
+  to try again in a moment.
 - The words both pages say:
   - `DRAFT_EDIT_WAITS`, `DRAFT_EDIT_WAITS_IN_AR` - the question's words
     when an edit waits, said after the offer's own (in AR the placement
@@ -55,6 +64,8 @@ is the page's own.
     restore's own line; `draftEditsMakeAgain(dropped)` picks it, or its
     plural for more than one. `DRAFT_EDIT_WAITS_IN_AR` says that Restore
     drops what was made in AR, and Delete it applies it.
+  - `DRAFT_ANSWER_FIRST` - on the desktop, for an edit refused because it
+    would write over one that waits (`editor/editor-session.ts`).
   - `DRAFT_DELETING` - "Delete it"'s label while it runs.
   - `DRAFT_BEING_READ` - an edit waits while the draft is still being
     read (the phone's note).
@@ -79,6 +90,11 @@ is the page's own.
   through the store's full dispatch (so the document's listener writes
   its draft records for it); `creator-document.ts` maps each replayed
   action back to the change that made it (`held`, `backedUp`).
+- **Edits that wait together lose none of each other:** an edit writes a
+  whole item, so one worked out from the document without the edits
+  before it would write their old values back when it lands. The desktop
+  works each out from the last of `steps`; AR refuses instead
+  (`refusedByDraft`).
 - `ask` is called once per wait, not per edit: a second edit while one
   waits joins it silently.
 - **The count is in the store, the edits are not:** the question's
@@ -125,6 +141,11 @@ gate.drop(); // nothing applied; DRAFT_EDIT_NOT_APPLIED; the next edit asks agai
   put-offs (nothing lands before the answer, the last batch lands in
   order), and the count of waiting edits reaching the store's
   `tourDraft` before the question is asked.
+  Also `steps`: the document after each waiting edit, in order, without
+  what was dropped or has landed.
+- `editor/editor-session-waiting-edits.test.ts` - the desktop's edits that
+  wait together: pairs and random runs of them land as they do with no
+  question asked, or the later one is refused when it is made.
 - `editor/draft-offer.test.ts` - the desktop's answers (Restore drops
   and says so, "Not now" drops and says so, "Delete it" replays, its
   progress and failure).
@@ -134,5 +155,7 @@ gate.drop(); // nothing applied; DRAFT_EDIT_NOT_APPLIED; the next edit asks agai
   Restore, the waiting edit dropped and said), "Delete it" letting the
   waiting edit through, and a property over random view / "Not now" /
   edit / Restore / "Delete it" / reopen sequences.
+- `ar-edit/ar-edit-commands.test.ts` - `refusedByDraft`: each inspector edit
+  refused in its words in every state of the question.
 - `creator-setup.test.ts`, `ar-entry.test.ts` - the phone: the note while
   the draft is read, and the start of AR asking first.
