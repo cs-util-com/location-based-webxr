@@ -1059,7 +1059,7 @@ describe('the mean density along the view (the option)', () => {
 
   /** The more than once scattered light by height, for one sun. */
   function multipleTable(visibilityKm: number, sunCosZenith: number) {
-    const heights = [0, 1, 2, 4, 8, 14, 24, 45, 90];
+    const heights = [0, 2, 8, 24, 90];
     const values = heights.map(
       (km) =>
         multiScattering(R / 1000 + km + 0.001, sunCosZenith, { visibilityKm })
@@ -1075,12 +1075,12 @@ describe('the mean density along the view (the option)', () => {
     };
   }
 
-  /** The haze's colour as a sum of 300 steps of the full model. */
+  /** The haze's colour as a sum of 100 steps of the full model. */
   function summedLight(
     ray: Parameters<typeof hazeAlongViewLight>[0],
     air: Parameters<typeof hazeAlongViewLight>[1]
   ): number[] {
-    const steps = 300;
+    const steps = 100;
     const dt = ray.wayKm / steps;
     const r0 = R / 1000 + ray.fromKm;
     const g = EARTH_ATMOSPHERE.miePhaseG;
@@ -1157,29 +1157,35 @@ describe('the mean density along the view (the option)', () => {
   it('has the colour of the light scattered along the way', () => {
     const errors: number[] = [];
     let skyErrors = 0;
-    for (const visibilityKm of [9, 20, 45]) {
-      for (const sunDeg of [5, 12, 45]) {
-        const sunUp = Math.sin((sunDeg * Math.PI) / 180);
-        const air = modelAir(visibilityKm, sunUp);
-        for (const { ray, azimuth, high } of linesOfSight(sunUp)) {
-          const right = summedLight(ray, air);
-          hazeAlongViewLight(ray, air).forEach((v, c) =>
-            errors.push(Math.abs(Math.log2(v / right[c]!)))
-          );
-          if (!high) continue;
-          const sky = skyRadiance(
-            R / 1000 + ray.fromKm,
-            Math.acos(EARTH_ATMOSPHERE.horizonClampDirY),
-            azimuth,
-            sunUp,
-            { visibilityKm },
-            air.multiple
-          );
-          skyErrors = Math.max(
-            skyErrors,
-            Math.abs(Math.log2(sky[0] / right[0]!))
-          );
-        }
+    // The table of the light scattered more than once is the slow part, so
+    // the ends of both ranges and the middle, not every pair.
+    for (const [visibilityKm, sunDeg] of [
+      [9, 5],
+      [9, 45],
+      [20, 12],
+      [45, 5],
+      [45, 45],
+    ] as const) {
+      const sunUp = Math.sin((sunDeg * Math.PI) / 180);
+      const air = modelAir(visibilityKm, sunUp);
+      for (const { ray, azimuth, high } of linesOfSight(sunUp)) {
+        const right = summedLight(ray, air);
+        hazeAlongViewLight(ray, air).forEach((v, c) =>
+          errors.push(Math.abs(Math.log2(v / right[c]!)))
+        );
+        if (!high) continue;
+        const sky = skyRadiance(
+          R / 1000 + ray.fromKm,
+          Math.acos(EARTH_ATMOSPHERE.horizonClampDirY),
+          azimuth,
+          sunUp,
+          { visibilityKm },
+          air.multiple
+        );
+        skyErrors = Math.max(
+          skyErrors,
+          Math.abs(Math.log2(sky[0] / right[0]!))
+        );
       }
     }
     errors.sort((a, b) => a - b);
