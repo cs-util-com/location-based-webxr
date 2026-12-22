@@ -15,16 +15,20 @@
  *
  * @see pose-edits.ts.md
  */
-import * as THREE from "three";
-
-import { deriveVerticalHeading } from "gps-plus-slam-app-framework/ar/qr/qr-geo-pose-minting";
 import {
   offsetGeo,
   type QrGeoPose,
 } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 
 import { altKeepingHeight } from "../station-geometry.js";
-import { norm360 } from "./gizmo-maths.js";
+
+// The pure pose rules live beside the placement rows, without three, so
+// the phone's AR edits follow the same ones.
+export {
+  headingOfGeo,
+  liftedGeo,
+  turnedGeo,
+} from "../placement/geo-pose-rules.js";
 
 /** A place (degrees). */
 export interface Place {
@@ -36,48 +40,8 @@ export interface Place {
  *  known yet. */
 export type GroundAt = (place: Place) => number | null;
 
-const RAD = Math.PI / 180;
-const UP = new THREE.Vector3(0, 1, 0);
-
 function must(ok: boolean, message: string): void {
   if (!ok) throw new RangeError(message);
-}
-
-/**
- * Where a pose faces (degrees clockwise from north, in [0, 360)): a
- * heading-only pose's heading; a rotation's bearing of its x axis (the
- * format's heading, `deriveVerticalHeading`'s convention); 0 for a
- * rotation whose x axis points straight up or down.
- */
-export function headingOfGeo(geo: QrGeoPose): number {
-  if (geo.rotation === undefined) return norm360(geo.headingDeg ?? 0);
-  const x = new THREE.Vector3(1, 0, 0).applyQuaternion(
-    new THREE.Quaternion(...geo.rotation),
-  );
-  // North-up-east: x north, z east.
-  if (Math.hypot(x.x, x.z) < 1e-9) return 0;
-  return norm360(Math.atan2(x.z, x.x) / RAD);
-}
-
-/** `geo` turned `deg` clockwise (seen from above) about up, in place. */
-export function turnedGeo(geo: QrGeoPose, deg: number): QrGeoPose {
-  must(Number.isFinite(deg), `a turn must be finite, got ${deg}`);
-  if (geo.rotation === undefined) {
-    return { ...geo, headingDeg: norm360((geo.headingDeg ?? 0) + deg) };
-  }
-  // The format's heading h is the rotation of -h about up.
-  const q = new THREE.Quaternion()
-    .setFromAxisAngle(UP, -deg * RAD)
-    .multiply(new THREE.Quaternion(...geo.rotation))
-    .normalize();
-  const rotation: [number, number, number, number] = [q.x, q.y, q.z, q.w];
-  const headingDeg = deriveVerticalHeading(rotation);
-  const { headingDeg: _was, ...rest } = geo;
-  return {
-    ...rest,
-    rotation,
-    ...(headingDeg === undefined ? {} : { headingDeg }),
-  };
 }
 
 /** `geo` at `place`, keeping its height above the ground: the ground
@@ -123,10 +87,4 @@ export function nudgedGeo(
   const after = groundAt(place);
   if (before === null || after === null) return { ...geo, ...place };
   return placedGeo(geo, place, before, after);
-}
-
-/** `geo` lifted `m` metres (down when negative). */
-export function liftedGeo(geo: QrGeoPose, m: number): QrGeoPose {
-  must(Number.isFinite(m), `a lift must be finite, got ${m}`);
-  return { ...geo, alt: geo.alt + m };
 }
