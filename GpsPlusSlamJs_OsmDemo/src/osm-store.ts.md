@@ -4,7 +4,7 @@
 
 ## Public API
 
-- `createDemoStore({ start, category })` → `{ store, actions, subscribe }`
+- `createDemoStore({ start, category })` → `{ store, actions, subscribe, onDataFailed }`
   - `initialGroundMode` (optional) - the ground mode the slice is seeded
     with, from the link's `?ground=` (`groundModeAtBoot` in
     `url-state.ts`); `DEFAULT_GROUND_MODE` when absent. A seed, not a change
@@ -12,6 +12,8 @@
   - `store` — the framework's `createSlamAppStore`, with this demo's slice mounted at `osmView` via `extraReducers`. It therefore also carries the library's `gpsData`, `gpsElements`, `arElements`, `recording`, `tracking` and `trackingQuality` slices, which AR mode reads and the demo never writes.
   - `actions`: the slice's action creators (`positionChanged`, `categoryChanged`, `showBelowThresholdChanged`, `cellSelected`, `fetchStarted`, `scoringStarted`, `snapshotReady`, `fetchFailed`, `nonFatalError`).
   - `subscribe(select, onChange)` — calls `onChange(current, previous)` only when `select`'s result changes by **reference**. Returns an unsubscribe function.
+  - `onDataFailed(onFailed)` - calls `onFailed` on every `fetchFailed`, and never on a notice (`nonFatalError`). Returns an unsubscribe function.
+- `selectDataFailures(state)` - how often the data step has failed (`DemoRootState.dataFailures`). The slice's `error` phase is shared with every notice of another flow, so whoever must stop only on a data failure reads this count, not the phase.
 - `selectOsmView(state)` — the slice state from the root. The one place the mount key is named.
 - `summariseSnapshot(state)` — passed to the factory as `devToolsStateSanitizer`, which COMPOSES it with the framework's own sanitizer rather than replacing it. Also exported for its test.
 - Types: `DemoRootState`, `CreateDemoStoreOptions`, `DemoStore`.
@@ -57,7 +59,7 @@ store.dispatch(actions.positionChanged({ lat: 50.94, lng: 6.95 }));
 
 ## Tests
 
-`osm-store.test.ts`: the slice is mounted where the selectors look; dispatching a real `DemoSnapshot` logs nothing for the rest of the state (**not** a guard on the snapshot itself, see the invariant above); `subscribe` fires only on change, fires with `undefined` when a failed fetch clears the snapshot, and stops after unsubscribing; `summariseSnapshot` replaces the cells with a count and tolerates an empty state; the ground mode is the default or the `initialGroundMode` given.
+`osm-store.test.ts`: the slice is mounted where the selectors look; dispatching a real `DemoSnapshot` logs nothing for the rest of the state (**not** a guard on the snapshot itself, see the invariant above); `subscribe` fires only on change, fires with `undefined` when a failed fetch clears the snapshot, and stops after unsubscribing; `onDataFailed` fires on each data failure and never on a notice; `summariseSnapshot` replaces the cells with a count and tolerates an empty state; the ground mode is the default or the `initialGroundMode` given.
 
 The framework slice's own behaviour (the `fetchFailed` / `nonFatalError` split, the JSON round-trip) is tested in `GpsPlusSlamJs_AppFramework/src/state/osm-view-slice.{test,property.test}.ts` and deliberately not re-tested here.
 

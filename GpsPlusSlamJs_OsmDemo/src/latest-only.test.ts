@@ -42,10 +42,13 @@ function deferred(): {
   return { promise, resolve, reject };
 }
 
+/** For the tests whose subject is not what a failed run reports. */
+const ignored = (): void => undefined;
+
 describe("latestOnly", () => {
   it("runs the first call immediately", async () => {
     const run = vi.fn().mockResolvedValue(undefined);
-    const refresh = latestOnly(run);
+    const refresh = latestOnly(run, ignored);
 
     await refresh("a");
 
@@ -63,7 +66,7 @@ describe("latestOnly", () => {
       .fn()
       .mockReturnValueOnce(first.promise)
       .mockResolvedValue(undefined);
-    const refresh = latestOnly(run);
+    const refresh = latestOnly(run, ignored);
 
     const a = refresh("a");
     const b = refresh("b");
@@ -83,7 +86,7 @@ describe("latestOnly", () => {
       .fn()
       .mockReturnValueOnce(first.promise)
       .mockResolvedValue(undefined);
-    const refresh = latestOnly(run);
+    const refresh = latestOnly(run, ignored);
 
     const a = refresh("a");
     const b = refresh("b");
@@ -106,7 +109,7 @@ describe("latestOnly", () => {
         await gate.promise;
       }
       seen.push(input);
-    });
+    }, ignored);
 
     const a = refresh("first");
     const b = refresh("second");
@@ -124,7 +127,7 @@ describe("latestOnly", () => {
       .fn()
       .mockRejectedValueOnce(new Error("overpass 429"))
       .mockResolvedValue(undefined);
-    const refresh = latestOnly(run);
+    const refresh = latestOnly(run, ignored);
 
     await refresh("a");
     await refresh("b");
@@ -135,7 +138,7 @@ describe("latestOnly", () => {
   it("reports whether work is in flight, so the UI can say so", async () => {
     const first = deferred();
     const run = vi.fn().mockReturnValue(first.promise);
-    const refresh = latestOnly(run);
+    const refresh = latestOnly(run, ignored);
 
     expect(refresh.busy).toBe(false);
     const a = refresh("a");
@@ -164,7 +167,7 @@ describe("latestOnly — cancelling a superseded run", () => {
     const refresh = latestOnly(async (input: string, signal) => {
       seen.push(signal);
       if (input === "a") await first.promise;
-    });
+    }, ignored);
 
     const pending = refresh("a");
     expect(seen[0]?.aborted).toBe(false);
@@ -194,7 +197,7 @@ describe("latestOnly — cancelling a superseded run", () => {
           );
         });
       }
-    });
+    }, ignored);
 
     const pending = refresh("a");
     void refresh("b");
@@ -211,7 +214,7 @@ describe("latestOnly — cancelling a superseded run", () => {
     const refresh = latestOnly(async (input: string, signal) => {
       seen.push(signal);
       if (input === "a") await held.promise;
-    });
+    }, ignored);
 
     const pending = refresh("a");
     void refresh("b");
@@ -220,6 +223,61 @@ describe("latestOnly — cancelling a superseded run", () => {
 
     expect(seen[0]).not.toBe(seen[1]);
     expect(seen[1]?.aborted).toBe(false);
+  });
+});
+
+describe("latestOnly - reporting a failed run", () => {
+  /**
+   * Why these tests matter: the wrapper never rejects and its callers `void`
+   * it, so a runner's error that is not handed on here is gone. The page then
+   * keeps the old ground or grid with no message and no console line.
+   */
+  it("hands the error and its input to onFailed, and takes the next call", async () => {
+    const error = new Error("no reply");
+    const run = vi
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue(undefined);
+    const onFailed = vi.fn();
+    const load = latestOnly(run, onFailed);
+
+    await load("a");
+    expect(onFailed.mock.calls).toEqual([[error, "a"]]);
+
+    await load("b");
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent for a superseded run, whatever it rejects with", async () => {
+    // The signal decides, not the error's name: an abort crosses the worker
+    // boundary as a plain error.
+    const failure = new Error("the replacement failed");
+    const onFailed = vi.fn();
+    const load = latestOnly(async (input: string, signal) => {
+      if (input === "b") throw failure;
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("stopped")));
+      });
+    }, onFailed);
+
+    const pending = load("a");
+    void load("b");
+    await pending;
+
+    expect(onFailed.mock.calls).toEqual([[failure, "b"]]);
+  });
+
+  it("survives an onFailed that throws, because this wrapper never rejects", async () => {
+    const run = vi.fn().mockRejectedValue(new Error("no reply"));
+    const load = latestOnly(run, () => {
+      throw new Error("the report failed too");
+    });
+
+    await expect(load("a")).resolves.toBeUndefined();
+    await load("b");
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(load.busy).toBe(false);
   });
 });
 
@@ -241,7 +299,7 @@ describe("onBusyChange", () => {
 
   it("reports true when a run starts and false when it goes idle", async () => {
     const seen: boolean[] = [];
-    const refresh = latestOnly(async () => {}, {
+    const refresh = latestOnly(async () => {}, ignored, {
       onBusyChange: (busy) => seen.push(busy),
     });
 
@@ -261,7 +319,7 @@ describe("onBusyChange", () => {
       .fn()
       .mockReturnValueOnce(first.promise)
       .mockResolvedValue(undefined);
-    const refresh = latestOnly(run, {
+    const refresh = latestOnly(run, ignored, {
       onBusyChange: (busy) => seen.push(busy),
     });
 
@@ -281,6 +339,7 @@ describe("onBusyChange", () => {
     const seen: { reported: boolean; getter: boolean }[] = [];
     const refresh: ReturnType<typeof latestOnly<string>> = latestOnly(
       async () => {},
+      ignored,
       {
         onBusyChange: (busy) =>
           seen.push({ reported: busy, getter: refresh.busy }),
@@ -303,6 +362,7 @@ describe("onBusyChange", () => {
     const seen: boolean[] = [];
     const refresh = latestOnly(
       () => Promise.reject(new Error("overpass said no")),
+      ignored,
       { onBusyChange: (busy) => seen.push(busy) },
     );
 
@@ -316,7 +376,7 @@ describe("onBusyChange", () => {
     // subscriber touching a detached DOM node must not be able to turn that
     // into an unhandled rejection, which would take the demo's only
     // interaction with it.
-    const refresh = latestOnly(async () => {}, {
+    const refresh = latestOnly(async () => {}, ignored, {
       onBusyChange: () => {
         throw new Error("listener blew up");
       },
@@ -327,7 +387,7 @@ describe("onBusyChange", () => {
   });
 
   it("is optional, so every existing caller is unaffected", async () => {
-    const refresh = latestOnly(async () => {});
+    const refresh = latestOnly(async () => {}, ignored);
 
     await expect(refresh("a")).resolves.toBeUndefined();
   });

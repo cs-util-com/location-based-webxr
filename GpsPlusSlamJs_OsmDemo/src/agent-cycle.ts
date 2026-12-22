@@ -89,29 +89,25 @@ function messageOf(error: unknown): string {
  * The returned function never rejects. Its caller is a pointer handler, so a
  * rejection would be unhandled — and the failure has already been reported
  * through `report` by the time it would have propagated.
+ *
+ * `signal` is aborted when a newer order supersedes this one (`latestOnly`). The
+ * search is synchronous inside the worker and cannot be stopped, so its answer
+ * still comes: a superseded run then draws and reports nothing, and leaves the
+ * wait on for the order that replaces it.
  */
 export function createAgentCycle(
   options: AgentCycleOptions,
-): (to: LatLng) => Promise<void> {
+): (to: LatLng, signal: AbortSignal) => Promise<void> {
   const { worker, agentAt, frameOrigin, setBusy, showRoute, report } = options;
 
-  /**
-   * Which dispatch is current. Everything a reply does is gated on it.
-   *
-   * **`latestOnly` SERIALISES; IT DOES NOT CANCEL** — the route search is
-   * synchronous inside the worker, so an `abort` reaches a signal the search
-   * never checks. The superseded run therefore runs to completion and comes
-   * back with a real answer, and without this guard it produced
-   * `setBusy(false) → showRoute(OLD) → setBusy(true) → showRoute(NEW)`: the
-   * cursor dropped out of its wait state mid-wait and the stale route was drawn
-   * for one interval. Raised in review on #274.
-   */
-  let generation = 0;
-
-  return async (requested: LatLng): Promise<void> => {
+  return async (requested: LatLng, signal: AbortSignal): Promise<void> => {
     const from = agentAt();
-    if (from === undefined) return;
-    // CLAMPED BEFORE DISPATCH (DEC-R3). A* reaches ~374-529 m of open ground
+    if (from === undefined) {
+      // A superseded order may have left the wait on for this one.
+      setBusy(false);
+      return;
+    }
+    // CLAMPED BEFORE DISPATCH. A* reaches ~374-529 m of open ground
     // inside its expansion cap while the drawn scene is 2 400 m across, so a far
     // click used to come back `undefined` and be reported as "cannot reach that
     // spot" — untrue, and the most confident thing the demo said. Walking as far
@@ -126,9 +122,6 @@ export function createAgentCycle(
     // whatever frame the scene had been re-anchored to while the search ran.
     const origin = frameOrigin();
     const roofs = options.inventedRoofs?.();
-    const mine = ++generation;
-    /** True while this dispatch is still the one the user is waiting for. */
-    const current = (): boolean => mine === generation;
 
     setBusy(true);
     let route: readonly RoutePoint[] | undefined;
@@ -140,21 +133,21 @@ export function createAgentCycle(
         ...(roofs === undefined ? {} : { inventedRoofs: roofs }),
       });
     } catch (error) {
-      // A SUPERSEDED FAILURE IS SILENT. Its replacement is already running, and
+      // A SUPERSEDED FAILURE IS SILENT. Its replacement is next, and
       // an error toast for a click the user has overridden reads as the current
       // click having failed.
-      if (current()) report(`route failed: ${messageOf(error)}`);
+      if (!signal.aborted) report(`route failed: ${messageOf(error)}`);
       return;
     } finally {
       // IN A `finally`, so the control comes back on every path — but only for
-      // the dispatch that is still current. A busy flag left stuck on a
+      // an order that is still the newest. A busy flag left stuck on a
       // rejection is a demo that looks permanently mid-request; a busy flag
       // cleared by a superseded run is a wait that visibly ends and restarts
       // while the user is still waiting for one answer.
-      if (current()) setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
 
-    if (!current()) return;
+    if (signal.aborted) return;
 
     if (route === undefined) {
       // SURFACED, NOT SWALLOWED. `undefined` merges "nowhere to go" with "the

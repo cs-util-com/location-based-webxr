@@ -31,16 +31,11 @@ after the user has moved on and reporting failures without discarding the map.
   an error** — and the difference decides which channel it uses. Reachable in
   normal use: the selection outlives one working set, so moving away leaves a
   selected cell `pipeline.scoreFor` no longer scores. It goes to `unavailable`.
-  - **It must NOT go through `nonFatalError`, and this is a fixed defect rather
-    than a preference.** `nonFatalError` sets `loading.phase = "error"`
-    (`osm-view-slice.ts`), and two subscribers act on the **phase**, not on the
-    message: `refresh-cycle.ts` returns before publishing a ring — dropping the
-    rest of a progressive widening, against its own stated assumption that "an
-    error visible here always belongs to THIS run" — and `main.ts` expands a
-    collapsed header through `revealForError()`. `main.ts` re-explains the
-    still-selected cell on **every** `snapshotReady` and one widening publishes
-    three, so a user who moved with a stale cell selected lost rings 2 and 3 and
-    saw `Failed: details panel: …` where the counts belong.
+  - **It must NOT go through `nonFatalError`.** That puts the store into its
+    error phase, which shows an error message. `main.ts` explains the
+    still-selected cell again on **every** `snapshotReady` and one refresh
+    publishes several, so a user who moved with a stale cell selected would get
+    an error for a routine state.
   - **A routine state that reaches a global channel will be acted on by whoever
     reads that channel.** The generalised form of the above, and the reason
     `unavailable` is a callback of this module rather than one more action.

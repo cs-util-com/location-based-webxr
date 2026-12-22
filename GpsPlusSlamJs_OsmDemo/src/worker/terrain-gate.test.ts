@@ -19,6 +19,7 @@ import {
   createTerrainGate,
   needsTerrainFor,
   sameGateCentre,
+  terrainStandsFor,
 } from "./terrain-gate.js";
 
 const HERE = { lat: 50.9413, lng: 6.9583 };
@@ -346,5 +347,48 @@ describe("sameGateCentre — one definition of field identity", () => {
     // `undefined` is "the worker has loaded no field", which cannot be the field
     // an upgrade describes.
     expect(sameGateCentre(undefined, { ...P, undulationM: 46.2 })).toBe(false);
+  });
+});
+
+describe("terrainStandsFor", () => {
+  /**
+   * Why these tests matter: an abort releases the wait, so without a check
+   * after it a superseded request re-aims the background downloads at the
+   * place just left and builds that place's city, all for a reply nobody
+   * reads, while the new place's request stands in the queue behind it.
+   */
+  it("stops a request that is superseded while it waits, before anything is built", async () => {
+    const { gate } = gateWithManualTimer();
+    const request = new AbortController();
+    const build = vi.fn();
+    const run = terrainStandsFor(gate, HERE, THERE, request.signal).then(build);
+
+    request.abort();
+
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it("stops a superseded request that had nothing to wait for", async () => {
+    // A category change or a wider ring at the same place never waits; the
+    // fetch and the scoring before it leave the same window to be superseded.
+    const { gate } = gateWithManualTimer();
+    await expect(
+      terrainStandsFor(gate, HERE, HERE, AbortSignal.abort()),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("lets a current request through once its terrain has landed, and not before", async () => {
+    const { gate } = gateWithManualTimer();
+    const run = terrainStandsFor(
+      gate,
+      HERE,
+      THERE,
+      new AbortController().signal,
+    );
+    expect(await settledNow(run)).toBe(false);
+
+    gate.settle(THERE);
+    await expect(run).resolves.toBeUndefined();
   });
 });

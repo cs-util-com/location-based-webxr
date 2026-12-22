@@ -137,24 +137,12 @@ describe("createExplainCycle", () => {
   });
 
   it("does NOT put a routine miss into the store's global error phase", async () => {
-    // WHY THIS TEST MATTERS — this is a regression guard, not a preference.
-    // `nonFatalError` sets `loading.phase = "error"` (osm-view-slice.ts:393),
-    // and two subscribers act on that phase rather than on the message:
-    //
-    // 1. `refresh-cycle.ts:238` returns before publishing a ring, dropping the
-    //    REST of a progressive widening. Its comment states the assumption this
-    //    broke outright: "an error visible here always belongs to THIS run".
-    // 2. `main.ts:989` expands a collapsed header via `revealForError()`.
-    //
-    // Both fire on a case the code's own comment calls normal, and the trigger
-    // is ordinary use: `main.ts` re-explains the still-selected cell on every
-    // `snapshotReady`, and a widening refresh publishes three of them. So a user
-    // who moves with a stale cell selected lost rings 2 and 3 of the widening —
-    // the map quietly stopped growing — and the status line read
-    // "Failed: details panel: …" instead of the cell counts.
-    //
-    // The phase is asserted rather than the message, because the phase is what
-    // those two subscribers read.
+    // Why this test matters: `nonFatalError` puts the store into its error
+    // phase, which shows an error message. `main.ts` explains the selected
+    // cell again on every `snapshotReady`, and one refresh publishes several,
+    // so a user who moves with a stale cell selected would get an error for a
+    // case that is routine. The phase is asserted, not the message, because
+    // the phase is what the page acts on.
     const { store, actions, explain, calls } = setup();
     store.dispatch(actions.cellSelected("cell-a"));
     const pending = explain("cell-a");
