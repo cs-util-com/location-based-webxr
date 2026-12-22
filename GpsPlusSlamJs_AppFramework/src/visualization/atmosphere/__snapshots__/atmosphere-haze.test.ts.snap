@@ -1,0 +1,301 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the haze without the mean density along the view (the default) > patches the same shader text and keeps the same uniforms as before > cache key 1`] = `"onBeforeCompile( /* shaderobject, renderer */ ) {}|atmosphere-haze"`;
+
+exports[`the haze without the mean density along the view (the default) > patches the same shader text and keeps the same uniforms as before > fragment 1`] = `
+"#include <fog_pars_fragment>
+#ifdef USE_FOG
+varying vec3 vAtmViewPosition;
+uniform float atmHazeMode;
+uniform vec3 atmHazeExtinction;
+uniform sampler2D atmHazeSkyView;
+uniform vec3 atmSunDirection;
+uniform float atmObserverRadius;
+uniform float atmRadianceToScene;
+uniform vec3 atmHazeVeil;
+uniform float atmHazeVeilOn;
+uniform vec3 atmHazeSkyBalance;
+uniform vec4 atmHazeRim;
+uniform float atmHazeRimOn;
+uniform vec4 atmHazeGround;
+uniform float atmHazeGroundRadius;
+
+#define ATM_PI 3.141592653589793
+const float ATM_GROUND_RADIUS = 6360.00000;
+const float ATM_TOP_RADIUS = 6460.00000;
+const vec3 ATM_RAYLEIGH_SCATTERING = vec3(0.00580200000, 0.0135580000, 0.0331000000);
+const float ATM_RAYLEIGH_SCALE_HEIGHT = 8.00000000;
+const float ATM_MIE_ALBEDO = 0.900000000;
+const float ATM_MIE_SCALE_HEIGHT = 1.20000000;
+const float ATM_MIE_G = 0.800000000;
+const vec3 ATM_OZONE_ABSORPTION = vec3(0.000650000000, 0.00188100000, 0.0000850000000);
+const float ATM_OZONE_CENTRE = 25.0000000;
+const float ATM_OZONE_HALF_WIDTH = 15.0000000;
+const float ATM_GROUND_ALBEDO = 0.300000000;
+const float ATM_SUN_ANGULAR_RADIUS = 0.00465400000;
+const float ATM_SUN_LIMB_DARKENING = 0.600000000;
+const float ATM_RADIANCE_SCALE = 1000.00000;
+const float ATM_HORIZON_CLAMP = 0.0200000000;
+const vec2 ATM_TRANSMITTANCE_SIZE = vec2(256.000000, 64.0000000);
+const vec2 ATM_MULTI_SCATTERING_SIZE = vec2(128.000000, 32.0000000);
+const vec2 ATM_SKY_VIEW_SIZE = vec2(192.000000, 108.000000);
+
+uniform float atmMieExtinction;
+
+float atmDistanceToTop(float r, float mu) {
+  float discriminant = r * r * (mu * mu - 1.0) + ATM_TOP_RADIUS * ATM_TOP_RADIUS;
+  return max(0.0, -r * mu + sqrt(max(0.0, discriminant)));
+}
+
+float atmHorizonMu(float r) {
+  float ratio = ATM_GROUND_RADIUS / r;
+  return -sqrt(max(0.0, 1.0 - ratio * ratio));
+}
+
+bool atmRayHitsGround(float r, float mu) {
+  return mu < atmHorizonMu(r);
+}
+
+float atmDistanceToGround(float r, float mu) {
+  float b = r * mu;
+  float c = r * r - ATM_GROUND_RADIUS * ATM_GROUND_RADIUS;
+  return max(0.0, -b - sqrt(max(0.0, b * b - c)));
+}
+
+void atmMedium(float altitude, out vec3 rayleighScattering, out float mieScattering, out vec3 extinction) {
+  float rayleighDensity = exp(-altitude / ATM_RAYLEIGH_SCALE_HEIGHT);
+  float mieExtinction = atmMieExtinction * exp(-altitude / ATM_MIE_SCALE_HEIGHT);
+  float ozone = max(0.0, 1.0 - abs(altitude - ATM_OZONE_CENTRE) / ATM_OZONE_HALF_WIDTH);
+  rayleighScattering = ATM_RAYLEIGH_SCATTERING * rayleighDensity;
+  mieScattering = mieExtinction * ATM_MIE_ALBEDO;
+  extinction = rayleighScattering + vec3(mieExtinction) + ATM_OZONE_ABSORPTION * ozone;
+}
+
+float atmRayleighPhase(float cosTheta) {
+  return (3.0 / (16.0 * ATM_PI)) * (1.0 + cosTheta * cosTheta);
+}
+
+float atmMiePhase(float cosTheta) {
+  float g2 = ATM_MIE_G * ATM_MIE_G;
+  float num = (1.0 - g2) * (1.0 + cosTheta * cosTheta);
+  float den = (2.0 + g2) * pow(1.0 + g2 - 2.0 * ATM_MIE_G * cosTheta, 1.5);
+  return (3.0 / (8.0 * ATM_PI)) * num / den;
+}
+
+float atmTexelToUnit(float x, float size) {
+  return (x - 0.5 / size) / (1.0 - 1.0 / size);
+}
+
+float atmUnitToTexel(float x, float size) {
+  return 0.5 / size + x * (1.0 - 1.0 / size);
+}
+
+const float ATM_H = 1132.25439;
+
+void atmTransmittanceUvToParams(vec2 unit, out float r, out float mu) {
+  float rho = ATM_H * unit.y;
+  r = sqrt(rho * rho + ATM_GROUND_RADIUS * ATM_GROUND_RADIUS);
+  float dMin = ATM_TOP_RADIUS - r;
+  float dMax = rho + ATM_H;
+  float d = dMin + unit.x * (dMax - dMin);
+  mu = d == 0.0 ? 1.0 : (ATM_H * ATM_H - rho * rho - d * d) / (2.0 * r * d);
+  mu = clamp(mu, -1.0, 1.0);
+}
+
+vec2 atmTransmittanceParamsToUv(float r, float mu) {
+  float rho = sqrt(max(0.0, r * r - ATM_GROUND_RADIUS * ATM_GROUND_RADIUS));
+  float d = atmDistanceToTop(r, mu);
+  float dMin = ATM_TOP_RADIUS - r;
+  float dMax = rho + ATM_H;
+  return vec2((d - dMin) / (dMax - dMin), rho / ATM_H);
+}
+
+vec3 atmSampleTransmittance(sampler2D lut, float r, float mu) {
+  if (atmRayHitsGround(r, mu)) return vec3(0.0);
+  vec2 unit = atmTransmittanceParamsToUv(r, mu);
+  vec2 uv = vec2(
+    atmUnitToTexel(unit.x, ATM_TRANSMITTANCE_SIZE.x),
+    atmUnitToTexel(unit.y, ATM_TRANSMITTANCE_SIZE.y)
+  );
+  return texture2D(lut, uv).rgb;
+}
+
+vec3 atmSampleMultiScattering(sampler2D lut, float r, float sunCosZenith) {
+  vec2 unit = vec2(
+    sunCosZenith * 0.5 + 0.5,
+    // Quadratic altitude rows, twin of multiScatteringParamsToUv.
+    sqrt(clamp((r - ATM_GROUND_RADIUS) / (ATM_TOP_RADIUS - ATM_GROUND_RADIUS), 0.0, 1.0))
+  );
+  vec2 uv = vec2(
+    atmUnitToTexel(unit.x, ATM_MULTI_SCATTERING_SIZE.x),
+    atmUnitToTexel(unit.y, ATM_MULTI_SCATTERING_SIZE.y)
+  );
+  return texture2D(lut, uv).rgb;
+}
+
+void atmHorizonAngles(float r, out float zenithHorizon, out float beta) {
+  beta = acos(sqrt(max(0.0, r * r - ATM_GROUND_RADIUS * ATM_GROUND_RADIUS)) / r);
+  zenithHorizon = ATM_PI - beta;
+}
+
+void atmSkyViewUvToParams(float r, vec2 unit, out float viewZenith, out float deltaAzimuth) {
+  float zenithHorizon;
+  float beta;
+  atmHorizonAngles(r, zenithHorizon, beta);
+  if (unit.y < 0.5) {
+    float c = 1.0 - 2.0 * unit.y;
+    viewZenith = zenithHorizon * (1.0 - c * c);
+  } else {
+    float c = 2.0 * unit.y - 1.0;
+    viewZenith = zenithHorizon + beta * c * c;
+  }
+  deltaAzimuth = ATM_PI * unit.x * unit.x;
+}
+
+vec2 atmSkyViewParamsToUv(float r, float viewZenith, float deltaAzimuth) {
+  float zenithHorizon;
+  float beta;
+  atmHorizonAngles(r, zenithHorizon, beta);
+  float v;
+  if (viewZenith < zenithHorizon) {
+    float c = max(0.0, 1.0 - viewZenith / zenithHorizon);
+    v = (1.0 - sqrt(c)) * 0.5;
+  } else {
+    float c = max(0.0, (viewZenith - zenithHorizon) / beta);
+    v = sqrt(c) * 0.5 + 0.5;
+  }
+  float u = sqrt(clamp(deltaAzimuth / ATM_PI, 0.0, 1.0));
+  return vec2(u, v);
+}
+
+// A view direction lifted to at least ATM_HORIZON_CLAMP: the sky just above
+// the horizon, used by the haze and by the visible sky below the horizon, so
+// both show the same colour at the far plane.
+vec3 atmHorizonClampedDir(vec3 dir) {
+  return normalize(vec3(dir.x, max(dir.y, ATM_HORIZON_CLAMP), dir.z));
+}
+
+// View direction (world, +y up) → sky-view LUT texture coordinate, for a sun
+// direction in the same frame. The azimuth is measured from the sun's
+// vertical plane; the sky is mirror-symmetric about it.
+vec2 atmSkyViewUv(float r, vec3 viewDir, vec3 sunDir) {
+  float viewZenith = acos(clamp(viewDir.y, -1.0, 1.0));
+  vec2 viewH = viewDir.xz;
+  vec2 sunH = sunDir.xz;
+  float deltaAzimuth = 0.0;
+  if (dot(viewH, viewH) > 1e-10 && dot(sunH, sunH) > 1e-10) {
+    deltaAzimuth = acos(clamp(dot(normalize(viewH), normalize(sunH)), -1.0, 1.0));
+  }
+  vec2 unit = atmSkyViewParamsToUv(r, viewZenith, deltaAzimuth);
+  return vec2(atmUnitToTexel(unit.x, ATM_SKY_VIEW_SIZE.x), atmUnitToTexel(unit.y, ATM_SKY_VIEW_SIZE.y));
+}
+
+#endif
+#ifdef USE_FOG
+if (atmHazeMode > 0.5) {
+  // View direction in WORLD space: view-space position times the (rotation
+  // part of the) view matrix transposed.
+  vec3 atmViewDir = normalize((vec4(vAtmViewPosition, 0.0) * viewMatrix).xyz);
+  // The in-scatter colour is the sky in this direction, clamped just above
+  // the horizon: below it the sky-view LUT holds the GROUND.
+  vec3 atmDir = atmHorizonClampedDir(atmViewDir);
+  vec3 atmHazeSky = texture2D(atmHazeSkyView, atmSkyViewUv(atmObserverRadius, atmDir, atmSunDirection)).rgb
+    * atmRadianceToScene;
+  // The app's own veil colour in place of the sky's, weighted by its
+  // strength (atmHazeVeilOn) and premultiplied by it: strength 1 is the
+  // veil alone, strength 0 (black) the sky colour unchanged.
+  // The sky balance first (SkyAtmosphere.setSkyBalance), so the haze fades
+  // toward the sky on screen; a veil replaces the balanced sky.
+  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;
+  #ifdef FOG_EXP2
+    float atmBoundary = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+  #else
+    float atmBoundary = smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+  // The world's edge (setRim): the fade completes by the rim's outer radius
+  // from its centre, measured in the world's horizontal plane. Branched
+  // first: smoothstep is undefined for edges that do not rise, and a NaN
+  // would survive a weight of 0. Inside, the strength weights it, so a rim
+  // that follows a veil's strength fades in with it.
+  if (atmHazeRimOn > 0.0) {
+    vec3 atmWorld = cameraPosition + (vec4(vAtmViewPosition, 0.0) * viewMatrix).xyz;
+    atmBoundary = max(atmBoundary, atmHazeRimOn * smoothstep(atmHazeRim.z, atmHazeRim.w,
+      length(atmWorld.xz - atmHazeRim.xy)));
+  }
+  // The ground below (setGround): the way through the air ends at it, also
+  // where a coarse mesh stands in for it a long way underneath.
+  float atmHazeWay = length(vAtmViewPosition);
+  if (atmHazeGround.w > 0.0) {
+    float atmDown = -dot(atmViewDir, atmHazeGround.xyz);
+    float atmB = (atmHazeGroundRadius + atmHazeGround.w) * atmDown;
+    float atmC = atmHazeGround.w * (2.0 * atmHazeGroundRadius + atmHazeGround.w);
+    float atmDisc = atmB * atmB - atmC;
+    if (atmDown > 0.0 && atmDisc >= 0.0) atmHazeWay = min(atmHazeWay, atmC / (atmB + sqrt(atmDisc)));
+  }
+  vec3 atmHazeKeep = exp(-atmHazeExtinction * atmHazeWay) * (1.0 - atmBoundary);
+  gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep + atmHazeSky * (1.0 - atmHazeKeep);
+}
+#endif
+#include <tonemapping_fragment>
+#ifdef USE_FOG
+if (atmHazeMode < 0.5) {
+#include <fog_fragment>
+}
+#endif"
+`;
+
+exports[`the haze without the mean density along the view (the default) > patches the same shader text and keeps the same uniforms as before > uniforms 1`] = `
+{
+  "atmHazeExtinction": [
+    0.0000677696268340217,
+    0.00007533413051171361,
+    0.00009439363681257173,
+  ],
+  "atmHazeGround": [
+    0,
+    1,
+    0,
+    0,
+  ],
+  "atmHazeGroundRadius": 6360000,
+  "atmHazeMode": 1,
+  "atmHazeRim": [
+    0,
+    0,
+    0,
+    1,
+  ],
+  "atmHazeRimOn": 0,
+  "atmHazeSkyBalance": [
+    1,
+    1,
+    1,
+  ],
+  "atmHazeSkyView": "texture ?x?",
+  "atmHazeVeil": [
+    0,
+    0,
+    0,
+  ],
+  "atmHazeVeilOn": 0,
+  "atmMieExtinction": 0.03,
+  "atmObserverRadius": 6360.2,
+  "atmRadianceToScene": 0.002,
+  "atmSunDirection": [
+    0,
+    1,
+    0,
+  ],
+}
+`;
+
+exports[`the haze without the mean density along the view (the default) > patches the same shader text and keeps the same uniforms as before > vertex 1`] = `
+"#include <fog_pars_vertex>
+#ifdef USE_FOG
+varying vec3 vAtmViewPosition;
+#endif
+#include <fog_vertex>
+#ifdef USE_FOG
+vAtmViewPosition = mvPosition.xyz;
+#endif"
+`;
