@@ -20,7 +20,11 @@ code, this is where they will live.
     when the alignment, the zero or the fix count changed (references
     compared, so an unchanged store costs nothing). Called on every store
     change and before every noted moment.
-  - `notePlaced(id)` - an object placed or moved now.
+  - `notePlaced(id)` - an object placed now.
+  - `noteMoved(id): ParkedPick` - an object moved now; the pick it had is
+    parked for an undo of the move (`visit-alignment-picks.ts` `noteMove`).
+  - `noteStation(stationId, itemId)` - a station anchored at the item just
+    placed: it settles at that moment, wherever the item goes later.
   - `setSighting(sighting)` - the visit's sighting of the code in hand
     changed: kept by `creator-codes.ts` and noted now.
   - `noteSighting(sighting)` - a stable sighting of a code NOT in hand

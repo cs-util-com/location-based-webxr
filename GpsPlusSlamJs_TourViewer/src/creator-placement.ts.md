@@ -60,6 +60,10 @@ troubleshooting recording's record of each placement. Split out of
   never placed, so the arm comes back as for any placement that did not
   happen - into the visit it was taken in only (`giveBackNewStationArm`),
   and the readout renders (`creator-setup.test.ts`, "'New station here'").
+- A pin's pick opens when the document takes it: at Save, or, for one that
+  waited for the draft question, when it lands in the visit it was placed
+  in. A station the item started takes the item's moment as its own
+  (`noteStation`), so moving the item later leaves the station's anchor.
 - A new pin's text is taken in NFC (`inputText`) before it is trimmed
   and counted (B2a review 6).
 - **The gate:** allowed only with a tour open on the page
@@ -125,12 +129,12 @@ troubleshooting recording's record of each placement. Split out of
   race each other's disposal and a photo is decoded once). A preview of an
   object placed in the RUNNING visit is rigid (decision D2, plan §3.2, M2c):
   it goes under the AR world group at its odometry pose, kept beside the
-  document as the entry's `placement` (`{ visit, local }`,
-  `creator-document.ts`; a pin's reticle through `intoOdometry` and the
-  world group's matrix, turned to face north through the alignment the
-  settle will use (`facingThroughSettle`, with `settleInputs`: the
-  code-corrected one once the visit saw a stored code), a photo's capture
-  pose through `odomNueFromWebXr`), so a
+  document as the entry's `placement` (`VisitPlacement`,
+  `visit-settle.ts`; a pin's reticle through the world group's matrix, its
+  facing a compass heading, north (`facing: "geo"`), drawn through the
+  alignment the settle would use now (`writeArPose`, `ar-pose-write.ts`,
+  with `settleInputs`); a photo's capture pose through `odomNueFromWebXr`,
+  its facing the room's), so a
   GPS re-solve moves it together with the camera instead of sliding it
   against the world (symptom A). Anything else - a restored draft object,
   an earlier visit's - has only its geo and is placed from it.

@@ -168,6 +168,63 @@ describe("the strip's Undo", () => {
     expect(undo.target()).toBeNull();
   });
 
+  // Why: a move's offer keeps the pick its undo would put back. Once the
+  // step can no longer be taken back here, nobody else would let it go.
+  it("tells an offer once that it went untaken, however it went", async () => {
+    for (const [how, go] of [
+      ["a later step", ({ at, undo }) => ((at.revision += 1), undo.render())],
+      [
+        "a later step, then the tap",
+        ({ at, dom }) => ((at.revision += 1), dom.tap()),
+      ],
+      ["another offer", ({ undo }) => undo.offer(counted("delete").offer)],
+      ["a tour's close", ({ undo }) => undo.reset()],
+      ["a withdrawal", ({ undo }, offer) => undo.withdraw(offer)],
+      ["its visit's end", ({ undo }) => undo.endVisit()],
+    ] as readonly [
+      string,
+      (w: ReturnType<typeof wired>, offer: UndoOffer) => unknown,
+    ][]) {
+      const w = wired();
+      let dropped = 0;
+      const offer: UndoOffer = {
+        ...counted("move").offer,
+        ofVisit: true,
+        dropped: () => (dropped += 1),
+      };
+      w.undo.offer(offer);
+      expect([how, dropped]).toEqual([how, 0]);
+      go(w, offer);
+      w.undo.render();
+      w.undo.reset();
+      await flush();
+      expect([how, dropped]).toEqual([how, 1]);
+    }
+  });
+
+  // Why: a delete, or a settle that lands at the visit's very end, is taken
+  // back in the NEXT visit; the visit's end must let a move alone go.
+  it("keeps an offer that is not of the visit alone when the visit ends", () => {
+    const { undo } = wired();
+    undo.offer(counted('delete "Gate"').offer);
+    undo.endVisit();
+    expect(undo.target()).toBe('delete "Gate"');
+  });
+
+  it("does not tell an offer that was taken, or refused and still stands", async () => {
+    for (const result of [Promise.resolve(true), null]) {
+      const w = wired();
+      let dropped = 0;
+      w.undo.offer({
+        ...counted("move", result).offer,
+        dropped: () => (dropped += 1),
+      });
+      w.dom.tap();
+      await flush();
+      expect(dropped).toBe(0);
+    }
+  });
+
   it("takes back exactly the last step offered, once", async () => {
     const { dom, undo } = wired();
     const first = counted('delete "Gate"');

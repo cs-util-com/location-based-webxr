@@ -648,6 +648,7 @@ function placedPin(visit: Visit): VisitSettleInput["placed"][number] {
     object: world.pin!,
     placement: {
       visit: 0,
+      facing: "room",
       local: { position: local, rotation: [0, 0, 0, 1] },
     },
   };
@@ -698,6 +699,7 @@ function pinEntry(
       object: pinTap,
       placement: {
         visit: 0,
+        facing: "room",
         local: { position: pinLocal, rotation: [0, 0, 0, 1] },
       },
     },

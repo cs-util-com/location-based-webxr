@@ -3,12 +3,12 @@
 ## Purpose
 
 The HUD's overflow menu. Three dots at the end of the status pill's first
-row unfold the pill downward into a drawer of extra actions (the items of
-`hud-menu-items.ts`, today the alignment debug panel under `?debug=1`). The
-dots show only when at least one entry is visible; without one, no dots are
-shown while the pill keeps its height cap and `--hud-pill-bottom` tracking.
-The pill is already top left, away from Stop, Mark Point and the map pill,
-so the menu adds no floating button that competes for the thumb.
+row unfold the pill downward into a drawer with one button, "Alignment debug
+panel" under a "Debug" heading, which closes the menu and toggles that panel.
+The dots show only while the panel exists (`?debug=1`); without it the pill
+still keeps its height cap and `--hud-pill-bottom` tracking. The pill is
+already top left, away from Stop, Mark Point and the map pill, so the menu
+adds no floating button that competes for the thumb.
 
 ## Public API
 
@@ -20,21 +20,24 @@ so the menu adds no floating button that competes for the thumb.
   - `VIEWPORT_GAP_PX` (16): the least gap to the viewport's bottom.
   - `MIN_PILL_HEIGHT_PX` (88): the height cap never goes under this (the
     head plus one row), so the menu stays reachable on a tiny screen.
-- `MenuView` (`closed | menu`), `MenuEvent` (`toggle | dismiss`) and
-  `nextMenuView(view, event)`, the pure open/close logic.
-- `PressPoint` and `isDeliberateTap(down, up, slop?, maxMs?)`: same pointer,
-  within the slop, within the time.
-- `HudMenuItem { id, label, icon, group?, visible(), run(ctx) }`: `icon`
-  is `sliders`, and `ctx` is `{ close }`.
-- `visibleMenuRows(items)` -> `{ normal, debug }`.
+- `HUD_MENU_KEEP_OUT_IDS`: the ids of the controls the open menu must never
+  cover (the app passes their elements as `keepOut`): Start, Stop, the
+  recording dot, Mark Point, New Reference Point and the map pill of the
+  recording row, and in replay the play/speed pill, the progress, the camera
+  toggle and the replay map pill.
+- `PressPoint` and `isDeliberateTap(down, up)`: same pointer, within the
+  slop, within the time.
 - `RectLike` and `pillHeightLimit({ pillTop, pillLeft, pillRight,
 viewportHeight, keepOut })`: the tallest the pill may get; a control
   counts as below the pill when it overlaps the pill's horizontal band.
-- `createHudOverflowMenu({ pill, head, info, status, items, isRecording,
-keepOut, onOpen? })` -> `HudOverflowMenu { view(), open(), close(),
-layout(), dispose() }`.
+- `createHudOverflowMenu({ pill, head, info, status, getDebugPanel,
+isRecording, keepOut, onOpen? })` -> `HudOverflowMenu { layout(),
+dispose() }`.
   - `pill`, `head`, `info`, `status`: the pill in `index.html` and its
     parts.
+  - `getDebugPanel()`: the panel to `toggle()`, or null without `?debug=1`.
+    Read at each layout, opening and tap, so it must not throw. A throwing
+    `toggle()` is logged.
   - `isRecording()`: picks the drawer's caption ("Recording keeps running"
     with a pulsing dot, else "More actions").
   - `keepOut()`: the controls the open pill must never cover, read at each
@@ -44,10 +47,9 @@ layout(), dispose() }`.
 
 ## Invariants and defensive measures
 
-- **Dots hidden when empty**: `.has-more` is toggled and the dots and
-  divider carry `hidden` whenever `visibleMenuRows(items)` has no visible
-  entries. Opening an empty menu is a no-op, and if the last entry becomes
-  hidden during `layout()`, an open menu closes.
+- **Dots hidden without a panel**: while `getDebugPanel()` is null, the pill
+  lacks `.has-more`, the dots and divider carry `hidden`, and opening is a
+  no-op. If the panel is gone at a `layout()`, an open menu closes.
 - **One width open or folded**: `.has-more` sets a minimum width, the
   drawer has `contain: inline-size`, and opening pins the pill's `min-width`
   to its folded width (cleared on close and dispose), never past the pill's
@@ -70,9 +72,14 @@ layout(), dispose() }`.
   rows, `.compact` folds them away, and the drawer scrolls as a last resort
   (landscape). The recording indicator is one of the keep-out controls, so
   it is never hidden.
-- **The rows are re-rendered at each open** from `visibleMenuRows`; an item
-  whose `visible()` throws is hidden rather than breaking the menu. A
-  throwing `run` is caught and logged.
+- **The button enters the page at the first opening**, not at mount: the
+  folded drawer is only clipped, so in a session without a debug panel Tab
+  would otherwise reach a button nobody can see.
+  - After a close the button stays in the folded drawer, so from the first
+    opening on Tab still reaches it although nobody can see it.
+- **The menu counts as open only once its drawer is filled**: when
+  `isRecording()` throws, it stays closed and the next tap opens it.
+- **The menu closes before the panel toggles**, so the two never stack.
 - **The open state is transient UI**, kept here and not in the store.
 - **`--hud-pill-bottom`** on the document root tracks the folded pill's
   bottom (a guarded `ResizeObserver`), so the session summary starts under
@@ -81,7 +88,7 @@ layout(), dispose() }`.
   the pill still reports its open height, and the card would jump under the
   tap that closed the menu.
 - **A disclosure, not an ARIA menu**: the dots carry `aria-expanded` and
-  `aria-controls`; the rows are plain buttons in a labelled group, so
+  `aria-controls`; the row is a plain button in a labelled group, so
   screen readers do not promise the arrow-key handling of `role="menu"`.
 - **`dispose()`** removes every node, class, inline style and listener it
   added, and `--hud-pill-bottom` from the document root.
@@ -94,7 +101,7 @@ const menu = createHudOverflowMenu({
   head,
   info,
   status,
-  items: createHudMenuItems({ getDebugPanel: () => debugWheel }),
+  getDebugPanel: () => debugWheel,
   isRecording: () => store.getState().recording.isRecording,
   keepOut: () => [stopButton, mapPill],
 });
@@ -102,17 +109,33 @@ const menu = createHudOverflowMenu({
 
 ## Tests
 
-- `hud-overflow-menu.test.ts` (jsdom): `nextMenuView`, `isDeliberateTap`,
-  `visibleMenuRows` and `pillHeightLimit` cases; dots hidden when no item
-  is visible and shown once one is; the dots' aria state, the slid press,
-  the item order and the caption, the outside tap reaching its target, the
-  status and Escape, running a tapped item, the width pinned while open
-  (under the max-width) and released on close and dispose, `onOpen` called
-  once per opening and a throwing hook only logged, no menu roles on the
-  disclosure, and dispose removing `--hud-pill-bottom`.
+- `hud-overflow-menu.test.ts` (jsdom):
+  - `isDeliberateTap` and `pillHeightLimit` cases.
+  - The panel: without one the dots are hidden, no button is in the page and
+    the pill is still capped and tracked; the dots show once there is one;
+    nothing opens when it went since the last layout; the panel is asked for
+    at the tap; a throwing one is only logged.
+  - The dots: their aria state, no menu roles on the disclosure, the press
+    limits at their edges, one click per press, the pressed look, focus
+    moving to the button only for the keyboard.
+  - The drawer: its content and caption, the button closing the menu before
+    it toggles the panel, a tap on the icon or the words, and a menu that
+    stays closed while the recording state cannot be read.
+  - Closing: the outside tap reaching its target, also one that stops its own
+    event; the status and Escape, which leave a closed menu alone.
+  - Size: the width pinned while open (under the max-width) and released on
+    close and dispose, the height cap against hidden, lateral and overlapping
+    controls, measured again at an opening and a resize; the info rows folded
+    only while the open menu does not fit; `--hud-pill-bottom` standing still
+    while open.
+  - `onOpen` called once per opening and a throwing hook only logged.
+  - Dispose removing nodes, classes, styles and page listeners, and a new
+    menu taking the place.
 - `hud-overflow-menu.property.test.ts`: the height cap keeps its gaps for
-  any viewport and controls, the tap guard is exactly its definition, and
-  one dismiss always closes.
+  any viewport and controls, and the tap guard is exactly its definition.
+- `hud-menu-keep-out.test.ts` (reads `index.html`): every keep-out id
+  exists, and every button of the recording and the replay row sits inside
+  a kept-out control.
 - `playwright-tests/hud-menu-layout.spec.js`: positions and gaps at phone,
   landscape and desktop sizes under `?debug=1`; closing the menu over the
   summary leaves the card in place for the same tap; in landscape with the

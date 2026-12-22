@@ -148,8 +148,8 @@ interface ClickStage {
    * Whether this stage adds to the total the residual is measured against.
    *
    * **False for the per-tile split of stages 1–2**, and that is the whole point
-   * of the flag. Those seven are SUMS over tiles, and since 2026-09-20 the loop
-   * fetches two at a time — so they describe where a tile's time went while
+   * of the flag. Those six are SUMS over tiles, and the loop fetches two
+   * at a time, so they describe where a tile's time went while
    * adding up to more wall clock than actually elapsed. Counting them made the
    * residual negative on every multi-tile click. The loop contributes to the
    * total exactly once, through `fetch-loop`.
@@ -272,7 +272,7 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
   // preventing. The sub-splits of stages 1–2 are the noise, and they drop.
   //
   // THE FOURTH ELEMENT IS `counted`, and only the per-tile split of stages 1–2
-  // sets it false. Those seven are sums over tiles that now overlap in time, so
+  // sets it false. Those six are sums over tiles that now overlap in time, so
   // they are the right answer to "where did a tile's time go" and the wrong
   // answer to "how long did the loop take". `fetch-loop` carries the loop's
   // critical path and is what the total uses. On a single-tile pass the two are
@@ -285,9 +285,8 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
     ["decode", p.decodeMs, false, false],
     ["parse", p.parseMs, true, false],
     ["cache-probe", p.probeMs, false, false],
-    ["cache-store", p.storeMs, false, false],
     ["dedup-join", p.joinedMs, false, false],
-    // The loop those seven describe, counted ONCE: the busiest worker's own
+    // The loop those six describe, counted ONCE: the busiest worker's own
     // total, i.e. the earliest the loop could have ended.
     ["fetch-loop", p.fetchCriticalPathMs, true, true],
     // Stages 3–5.
@@ -346,7 +345,7 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
   // and both therefore feed the rule.
   // RECONCILED AGAINST THE CRITICAL PATH, NOT THE SUM OF THE PARTS.
   //
-  // This used to add the seven per-tile totals and the merge. That was right
+  // This used to add the per-tile totals and the merge. That was right
   // while tiles were fetched one at a time and became wrong on 2026-09-20, when
   // the loop started fetching two at once: the per-tile terms are SUMS over
   // tiles that now overlap, so two ten-second downloads contribute twenty to

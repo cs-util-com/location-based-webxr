@@ -2,11 +2,9 @@
 
 ## Purpose
 
-The creator's list of the tour's objects (authoring plan
-2026-09-28-0953 §3.4, milestone M4; owner item 6: "create works; move,
-edit and delete do not"): every object the tour will carry - the hosted
-zip's and this device's - with **Edit text**, **Move to the reticle** and
-**Delete**. A pure model half and a DOM half.
+The creator's list of the tour's objects: every object the tour will
+carry - the hosted zip's and this device's - with **Edit text**, **Move to
+the ring** and **Delete**. A pure model half and a DOM half.
 
 ## Public API
 
@@ -32,7 +30,7 @@ zip's and this device's - with **Edit text**, **Move to the reticle** and
     and in AR, and keeps the list shown though the delete emptied it.
 - `ObjectRowModel` - `title` (`object-describe.ts` `objectTitle`: a pin's text, a photo's caption or "Photo"),
   `detail` ("Pin · in the zip · 4 m from the code"), `selected`, `busy`,
-  `canEditText` (pins only), `canMove` (pins only, in AR only),
+  `canEditText` (pins only), `canMove` (every item whose drawing follows its pose, in AR only),
   `canDeselect` (the selected row in AR: Close), `enabled`.
 - `SELECT_HINT` - the AR hint while nothing is selected ("Tap an item to
   select it.": every kind is drawn and pickable in AR).
@@ -61,11 +59,13 @@ zip's and this device's - with **Edit text**, **Move to the reticle** and
   buttons out below the first screen of a 360x640 phone
   (`ar-layout.spec.js`), so AR shows only what a tap selected and the page
   lists everything.
-- **Move is offered only where it can work**: a pin, in AR. A photo's pose
-  is where it was taken, and the page has no reticle; the page's hint says
-  where moving happens instead of offering a button that can only fail.
-  **The page list still has no Move** (2026-10-01): it needs the reticle,
-  which exists only in a session.
+- **Move is offered only where it can work**: in AR, for every item
+  whose drawing follows its pose (`movesWithPose`,
+  `placement/placement-rows.ts`), whatever its kind. A card stands nowhere,
+  and a picture seen from its viewpoint is drawn where the viewpoint says: a
+  Move of either would say "Moved" and show nothing. The page has no ring,
+  so its hint says where moving happens instead of offering a button that
+  can only fail.
 - **The selected state is ONE line of buttons in AR** (2026-10-01): the
   labels are short and the row's text is one line, so every control fits
   the first screen of a 360x640 phone with the code's re-measure offered

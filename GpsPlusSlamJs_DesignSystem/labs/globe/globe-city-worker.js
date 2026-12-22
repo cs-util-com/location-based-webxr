@@ -42,6 +42,7 @@ import {
   OSM_TILES_BASE_URL,
   TERRAIN_EXTENT_M,
   TERRARIUM_URL_TEMPLATE,
+  WriteHold,
   browserPngDecoder,
   buildCity,
   cityDataPlan,
@@ -57,7 +58,17 @@ import { cityHeights } from "/globe/globe-city-heights.js";
 const USER_AGENT = "gps-plus-slam-globe (github.com/cs-util-com)";
 
 let store;
+let source;
 let current = null;
+/** The tiles are stored after the first built city, never before it. */
+const cacheWrites = new WriteHold();
+
+/** Ends the load before, and its hold on the cache writes. */
+function stopCurrent() {
+  current?.load?.abort();
+  current?.releaseWrites();
+  current = null;
+}
 
 /** The buffers a reply hands over rather than copies (built per request). */
 function transferables(chunks) {
@@ -80,19 +91,22 @@ function validate(target, zoom, heightsUrl) {
   return cityHeights(zoom, heightsUrl ?? TERRARIUM_URL_TEMPLATE);
 }
 
-async function start(id, target, heights, firstRings) {
+async function start(id, target, heights, firstRings, releaseWrites) {
   store ??= (await openPersistentOsmStore()) ?? new MemoryBlobStore();
   if (current?.id !== id) return; // superseded while the store opened
+  // One source for all loads: it holds the tiles whose write has not ended.
+  // The project's tile host first, as the Tour Editor's city and OsmDemo do:
+  // a tile it has not stored yet, or an error, goes to the Overpass race at
+  // once.
+  source ??= createCityTileSource(store, {
+    userAgent: USER_AGENT,
+    staticTiles: { baseUrl: OSM_TILES_BASE_URL },
+    writeTurn: cacheWrites.turn,
+  });
   const plan = cityDataPlan(target, { heights });
   let built = false;
   const load = loadCityData(plan, {
-    // The project's tile host first, as the Tour Editor's city and OsmDemo
-    // do: a tile it has not stored yet, or an error, goes to the Overpass
-    // race at once.
-    source: createCityTileSource(store, {
-      userAgent: USER_AGENT,
-      staticTiles: { baseUrl: OSM_TILES_BASE_URL },
-    }),
+    source,
     heightFetch: createCachingTileFetch({ store }),
     decodePng: browserPngDecoder(),
     firstRings,
@@ -134,6 +148,9 @@ async function start(id, target, heights, firstRings) {
         },
         transferables([...city.buildings, ...city.roads]),
       );
+      releaseWrites();
+      // Once for the source, after the writes; it keeps what was asked for.
+      void source.trimStoredCells();
     },
   });
   current.load = load;
@@ -142,6 +159,7 @@ async function start(id, target, heights, firstRings) {
   });
   const report = await load.finished;
   if (current?.id !== id) return;
+  releaseWrites();
   if (!built && report.outcome === "settled") {
     self.postMessage({
       id,
@@ -159,24 +177,24 @@ async function start(id, target, heights, firstRings) {
 self.addEventListener("message", (event) => {
   const { kind, id, target, zoom, heightsUrl, firstRings } = event.data ?? {};
   if (kind === "abort") {
-    if (current?.id === id) {
-      current.load?.abort();
-      current = null;
-    }
+    if (current?.id === id) stopCurrent();
     return;
   }
   if (kind !== "load") return;
-  current?.load?.abort();
-  current = { id, load: null };
+  stopCurrent();
+  const releaseWrites = cacheWrites.hold();
+  current = { id, load: null, releaseWrites };
   let heights;
   try {
     heights = validate(target, zoom, heightsUrl);
   } catch (error) {
+    releaseWrites();
     self.postMessage({ id, kind: "city", ok: false, message: String(error) });
     self.postMessage({ id, kind: "finished", outcome: "invalid-target" });
     return;
   }
-  start(id, target, heights, firstRings ?? 1).catch((error) => {
+  start(id, target, heights, firstRings ?? 1, releaseWrites).catch((error) => {
+    releaseWrites();
     self.postMessage({
       id,
       kind: "city",

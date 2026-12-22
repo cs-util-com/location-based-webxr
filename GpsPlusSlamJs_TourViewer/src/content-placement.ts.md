@@ -203,6 +203,13 @@ the stated bound, swept over zero distances of 0, 100, 1000 and 5000 m.
 - Tests: `content-placement.test.ts` "draws exactly the given blocks of a
   station, in its frame".
 
+## A station's frame somewhere else (`frameAt`)
+
+`TourStationRendererDeps.frameAt`, optional: where the station's group
+stands in `scene`'s own frame, in place of its geo's. The creator's preview
+of an item moved in this visit hangs it under the AR world group, where the
+item lands on its placement (`creator-previews.ts`, which holds its tests).
+
 ## A visitor's view (`viewOf`)
 
 - `TourStationRendererDeps.viewOf(block)`, optional: the view a block is

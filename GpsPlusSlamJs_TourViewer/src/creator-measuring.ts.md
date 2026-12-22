@@ -28,8 +28,11 @@ book.
   - `outcome(text)` / `maybeMeasure(canMint, measure)` - the
     classification below, and the measurement it asks for.
   - `inFlight()` - a measurement is running (Finish waits).
-  - `endVisit()` - the visit's tries go; `reset()` - a tour closed: the
-    sizes adopted for its codes go.
+  - `endVisit()` - the visit is ending: its tries go, and nothing is
+    measured on its own in it any more. Called before the visit's settle.
+    `beginVisit()` lifts that: an end that threw leaves the visit's number
+    to the next visit. `reset()` - a tour closed: the sizes adopted for its
+    codes go.
   - `sizeOf(text)` - the printed size a code is solved at (M4c-3).
   - `canStartOnCodes()` - the tour stores a code that can line a visit up
     by its votes: one with a geo and a stored printed size, hosted or in
@@ -77,7 +80,9 @@ book.
   a GPS fix, with the code long out of view, and the last stable pose then
   would be a code event at the wrong moment (the votes test "takes no
   automatic measurement while the code is out of view"). The next detection
-  measures it:
+  measures it. Nor is a code measured while its visit ends: the session
+  still counts as live then, and each change of the teardown renders. What
+  becomes of the code in view:
   - the code in hand, or one measured earlier in this visit (M4c-2):
     `measured`;
   - a measurement in flight, or a code still being read: `measuring`;
@@ -200,7 +205,7 @@ book.
 Composed, through `wireCreatorSetup`: `fused-pose-wiring.test.ts` (the
 pipeline, the fused pose, the measurement and its identity, Finish held
 while one runs, a new print size), `authoring-settle.test.ts` (automatic
-measuring, the classification, the sightings) and `creator-setup.test.ts`
+measuring, none while the visit ends, the classification, the sightings) and `creator-setup.test.ts`
 (the size offer), `creator-code-votes.test.ts` (a stored code's votes:
 which visits vote, a draft-only code, the placement gate, the quality
 counts, the vote-only and mixed settles, the wait for a first fix with

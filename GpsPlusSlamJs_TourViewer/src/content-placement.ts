@@ -213,7 +213,7 @@ export function uprightTurn(
 }
 
 /** An object's pose in one NUE frame: the renderer's input shape. */
-interface ObjectPoseNue {
+export interface ObjectPoseNue {
   positionNue: readonly [number, number, number];
   rotationNue: readonly [number, number, number, number];
 }
@@ -334,6 +334,13 @@ export type TourStationRendererDeps = Omit<TourObjectRendererDeps, "poseOf"> & {
    * creator's view. A view no world drawing has is drawn as nothing.
    */
   readonly viewOf?: (block: TourBlock) => string;
+  /**
+   * Where the station's frame stands in `scene`'s own frame, overriding
+   * its geo's place (`objectPoseNue`, right for a GPS-world frame only).
+   * The creator's preview of an item placed or moved in this visit hangs
+   * the frame under the AR world group.
+   */
+  readonly frameAt?: ObjectPoseNue;
 };
 
 /**
@@ -365,7 +372,7 @@ export function renderTourStation(
 
 /**
  * `blocks` of `station` as `renderTourStation` draws its free blocks: a
- * group at the station's geo pose, each block at its local pose, and
+ * group at the station's geo pose (or at `deps.frameAt`), each block at its local pose, and
  * `scales` times larger by its id (none: its own size). The visitor
  * draws a story block its story reached this way (station blocks plan
  * B2b, `shown-blocks.ts`).
@@ -377,7 +384,7 @@ export async function renderStationBlocks(
   scales?: ReadonlyMap<string, number>,
 ): Promise<RenderedTourObjects> {
   const frame = new Group();
-  const at = objectPoseNue(station.geo, deps.zero);
+  const at = deps.frameAt ?? objectPoseNue(station.geo, deps.zero);
   frame.position.set(...at.positionNue);
   frame.quaternion.set(...at.rotationNue);
   const paths = new Map(deps.assets.map((a) => [a.id, a.path]));
