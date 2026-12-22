@@ -37,6 +37,7 @@ import type {
   PositionQuality,
 } from "./code-position-rule.js";
 import type { CodeSpotDecision } from "./code-spots.js";
+import type { StationEdit } from "./tour-document.js";
 import type { CorrectionRefusal, SettleBasis } from "./visit-settle.js";
 
 /** The store's alignment matrix (the library's tuple), or null. */
@@ -118,6 +119,17 @@ interface ObjectEditedLog {
   readonly before: TourObject;
   readonly after: TourObject;
   /** `arSessionGeneration` at the tap (AR visits ended before it). */
+  readonly arVisitIndex: number;
+  readonly atMs: number;
+  readonly surface: EditSurface;
+}
+
+/** A station's own fields changed, or a text of its story: `edit` holds
+ *  the fields written and nothing else. */
+interface StationEditedLog {
+  readonly stationId: string;
+  readonly edit: StationEdit;
+  /** `arSessionGeneration` at the edit (AR visits ended before it). */
   readonly arVisitIndex: number;
   readonly atMs: number;
   readonly surface: EditSurface;
@@ -296,6 +308,9 @@ export const authoringFinished = logAction<FinishedLog>()(
 );
 export const objectEdited = logAction<ObjectEditedLog>()(
   "tourAuthoring/objectEdited",
+);
+export const stationEdited = logAction<StationEditedLog>()(
+  "tourAuthoring/stationEdited",
 );
 export const objectMoved = logAction<ObjectMovedLog>()(
   "tourAuthoring/objectMoved",

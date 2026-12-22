@@ -1,0 +1,97 @@
+# ar-edit-commands.ts
+
+## Purpose
+
+The inspector's edits as the AR creator page makes them: the part of the
+desktop editor's commands (`ShellEditCommands`,
+`../editor/editor-shell/editor-shell.ts`, a type import only) that a
+creator standing in the scene uses. The inspector drawn from those
+commands can then write on the phone exactly as it does on the desktop.
+
+What an edit writes, what the undo calls it and its refusals come from
+`../editor/inspector-write-rules.ts`, which the desktop's session asks
+too. This file adds only what is the phone's: the write through the
+page's document handle (`../creator-document.ts`), the recording's log,
+and the outcome in words.
+
+No page wires it yet.
+
+## Public API
+
+- `createArEditCommands(deps): ArEditCommands`
+  - `station(stationId, edit)` - a station's own fields, or a text of its
+    story;
+  - `text(id, text)` - a pin's text;
+  - `block(id, field, value)` - a field of a free block, or of a block a
+    story shows (then its station's edit);
+  - `view(id, view)`, `pictureTag(id, shown)`;
+  - `model(id, edit)` - its view, notes, sections and clip; no first or
+    last note switches the view (`explicitView` true);
+  - `scene(edit)` - an item's size (`{ kind: "extent", ref: { kind:
+"block" } }`), true when written.
+
+  Each returns `"written"` or `"refused"` (`scene`: true or false). An
+  edit that changes nothing counts as written, as on the desktop: the
+  field takes the tour's text again.
+
+- `ArEditCommandsDeps`
+  - `ctx` - the page's `tourDocument` and `arSessionGeneration`;
+  - `log(action)` - each edit that landed, as an action for the recording;
+  - `report(report)` - the outcome in words, see below;
+  - `changed()` - the tour changed: redraw previews and panel;
+  - `pictureKept(id)` - `ObjectEditing.pictureKept`: whether the draft can
+    read back a record of the item. A rejection counts as no.
+- `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
+  1, so outcomes of edits made close together are told apart. `kind`:
+  - `saving` at once, then exactly one of `saved`, `not-backed-up` or
+    `dropped`;
+  - `unchanged` ("Nothing changed.") or `refused` (why), alone.
+
+## Invariants & assumptions
+
+- **No edit changes a pose.** In AR a pose is written by
+  `../ar-pose-write.ts` alone, through the visit's alignment and its code.
+  `scene` refuses every edit but an item's size, and `station` refuses
+  `storyPose` and a story character's `facingDeg`, which the desktop
+  writes.
+- A picture or a video switched to a view seen from a viewpoint gets its
+  first viewpoint from where the item stands then. Its viewpoint does not
+  follow a later settle of the item.
+- **Every write goes through** `tourDocument.edit` or `.editStation`: one
+  undo step, held while the draft question is undecided.
+- **Refused while a Finish rebuilds the zip** (`refusedByFinish`,
+  `../finish-status.ts`), before the rule is asked.
+- **"Saved" means the draft can give it back**: every draft write of the
+  edit landed, and a captured photo's picture is kept.
+- **An edit that waits for the draft question** says `saving` meanwhile;
+  it is logged and `changed` is called only once it landed. Dropped, it
+  says "Your change was not applied." and is not logged.
+- Logged as `tourAuthoring/objectEdited` (an item) or
+  `tourAuthoring/stationEdited` (a station), `surface: "ar"`, with the
+  visit and the time of the edit.
+- Imports nothing of `../editor3d/`, and from the editor's shell only
+  types, so a page that loads it loads no editor.
+
+## Examples
+
+```ts
+const commands = createArEditCommands({
+  ctx,
+  log: (action) => arStore.dispatch(action),
+  report: ({ text }) => say(text),
+  changed: syncPreviews,
+  pictureKept: editing.pictureKept,
+});
+commands.block("wall", "title", "The tower"); // "written"
+// report: Saving the title of "The tower"…
+// report: Saved the title of "The tower" - it goes into the zip when ...
+```
+
+## Tests
+
+- `ar-edit-commands.test.ts` - each command written, not backed up, and
+  refused during a Finish; unchanged and refused edits with their words; the pose
+  edits refused; the log; an edit held, landed and dropped; two edits
+  whose backups end in the other order.
+- `../tour-document-parity.test.ts` - against the desktop editor's
+  session: the same tour and the same refusals.
