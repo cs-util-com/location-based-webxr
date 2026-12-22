@@ -117,16 +117,17 @@ const menu = createHudOverflowMenu({
     pill is still capped and tracked; the dots show once there is one;
     nothing opens when it went since the last layout; the panel is asked for
     at the tap; a throwing one is only logged.
-  - The dots: their aria state, the drawer inert exactly while closed, no menu roles on the disclosure, the press
-    limits at their edges, one click per press, the pressed look, focus
-    moving to the button only for the keyboard.
+  - The dots: their aria state, the drawer inert exactly while closed, no
+    menu roles on the disclosure, the press limits at their edges, one click
+    per press, the pressed look, focus moving to the button only for the
+    keyboard.
   - The drawer: its content and caption, the button closing the menu before
     it toggles the panel, a tap on the icon or the words, and a menu that
     stays closed, with no width pinned, while the recording state cannot be
     read.
   - Closing: the focus going from the button back to the dots, and no other
-    focus moved; the outside tap reaching its target, also one that stops its own
-    event; the status and Escape, which leave a closed menu alone.
+    focus moved; the outside tap reaching its target, also one that stops its
+    own event; the status and Escape, which leave a closed menu alone.
   - Size: the width pinned while open (under the max-width) and released on
     close and dispose, the height cap against hidden, lateral and overlapping
     controls, measured again at an opening and a resize; the info rows folded
