@@ -154,16 +154,22 @@ describe("letting go in the middle of a gesture", () => {
   it("takes the gesture back, and the finger writes nothing when it lifts", () => {
     const before = store.getState().poses;
     down([60, 800]);
-    move([90, 700]);
-    expect(label).not.toBeNull();
+    move([90, 740]);
+    const shown = label;
+    move([90, 640]);
+    expect(label).not.toEqual(shown);
     stage.letGo();
     stage.frame(camera);
     expect(store.getState()).toEqual({ poses: before, selected: null });
     expect(label).toBeNull();
     expect(line().line.visible).toBe(false);
     move([120, 600]);
-    up([120, 600]);
-    expect(store.getState()).toEqual({ poses: before, selected: null });
+    // The same finger, still down, holds nothing that is selected next either.
+    store.dispatch(itemSelected("model"));
+    move([200, 500]);
+    expect(label).toBeNull();
+    up([200, 500]);
+    expect(store.getState()).toEqual({ poses: before, selected: "model" });
   });
 });
 
@@ -171,10 +177,11 @@ describe("dispose", () => {
   it("reads no finger any more and hides the value", () => {
     const before = store.getState();
     down([60, 800]);
-    move([90, 700]);
+    move([90, 740]);
+    move([90, 640]);
     stage.dispose();
     expect(label).toBeNull();
-    up([90, 700]);
+    up([90, 640]);
     down([60, 800]);
     up([200, 300]);
     expect(store.getState()).toBe(before);
