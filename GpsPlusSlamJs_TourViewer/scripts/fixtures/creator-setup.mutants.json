@@ -10,22 +10,23 @@
     "src/visit-settle.test.ts",
     "src/visit-settle.golden.test.ts",
     "src/creator-settle.test.ts",
-    "src/creator-codes.test.ts"
+    "src/creator-codes.test.ts",
+    "src/creator-code-votes.test.ts"
   ],
   "mutants": [
     {
       "name": "placement backup failure not noted",
-      "region": "draft",
-      "file": "src/creator-draft.ts",
-      "from": "      if (!ok) noteNoPersistence();\n    });\n  }\n\n  /**\n   * Record one AR visit",
-      "to": "    });\n  }\n\n  /**\n   * Record one AR visit"
+      "region": "placement",
+      "file": "src/creator-placement.ts",
+      "from": "      if (!ok) deps.draft.warnNoBackup();\n",
+      "to": "      void ok;\n"
     },
     {
       "name": "manifest not advanced",
       "region": "finish",
       "file": "src/creator-finish.ts",
-      "from": "        ctx.tourManifest = written;",
-      "to": ""
+      "from": "        dispatchThunk(ctx.store, saves.land(finished, snap));\n        tour.saveLanded(written);\n",
+      "to": "        tour.saveLanded(written);\n"
     },
     {
       "name": "corrected frame not inverted",
@@ -94,8 +95,8 @@
       "name": "claimed id stays rejected",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "draftRejected = draftRejected.filter((rejected) => rejected !== id);",
-      "to": "draftRejected = [...draftRejected];"
+      "from": "draftRejected = draftRejected.filter((rejected) => rejected !== id);\n    return recordMeta(tourUrl);",
+      "to": "draftRejected = [...draftRejected];\n    return recordMeta(tourUrl);"
     },
     {
       "name": "backup notice repeated every time",
@@ -249,9 +250,9 @@
     {
       "name": "sightings carried into the next visit",
       "region": "visit hooks",
-      "file": "src/creator-codes.ts",
-      "from": "      storedCodeSightings.clear();",
-      "to": ""
+      "file": "src/creator-codes-slice.ts",
+      "from": "withFields(state, { storedSightings: [], visitSighting: null });\n    },\n  },",
+      "to": "withFields(state, { visitSighting: null });\n    },\n  },"
     },
     {
       "name": "placement noted before the picks saw the alignment",
@@ -266,8 +267,8 @@
       "name": "sighting not kept",
       "region": "picks",
       "file": "src/creator-codes.ts",
-      "from": "    visitSighting = sighting;\n",
-      "to": ""
+      "from": "      store.dispatch(creatorCodesActions.sightingSeen(sighting));\n",
+      "to": "      void sighting;\n"
     },
     {
       "name": "measured code gets no pick",
@@ -287,7 +288,7 @@
       "name": "placement allowed before the alignment floor",
       "region": "placement",
       "file": "src/creator-placement.ts",
-      "from": "      alignment.sampleCount >= MIN_ALIGNMENT_SAMPLES &&\n",
+      "from": "      (alignment.sampleCount >= MIN_ALIGNMENT_SAMPLES ||\n        deps.codeVoted?.() === true) &&\n",
       "to": ""
     },
     {
@@ -301,7 +302,7 @@
       "name": "late photo not logged as a late arrival",
       "region": "placement",
       "file": "src/creator-placement.ts",
-      "from": "        if (settled !== undefined) deps.lateArrival(visit, photo);\n",
+      "from": "              deps.lateArrival(visit, object);\n",
       "to": ""
     },
     {
@@ -350,8 +351,8 @@
       "name": "other codes' re-mints dropped",
       "region": "measure several",
       "file": "src/creator-settle.ts",
-      "from": "      if (other.id !== inHandLevel?.id) deps.codes.saveLevel(other);",
-      "to": "      void other;"
+      "from": "      ...levels.filter((other) => other.id !== inHandLevel?.id),\n",
+      "to": ""
     },
     {
       "name": "other codes' sightings not noted",

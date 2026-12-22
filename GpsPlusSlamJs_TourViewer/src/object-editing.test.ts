@@ -236,7 +236,7 @@ describe("wireObjectEditing report", () => {
     }
     let handlers: ObjectListHandlers | null = null;
     const models: { note: string; undo: boolean }[] = [];
-    const holds: { fn: () => void; cancelled: boolean }[] = [];
+    const holds: { fn: () => void; over: boolean }[] = [];
     const editing = wireObjectEditing({
       ctx,
       arStore: createTourViewerStore(),
@@ -254,10 +254,10 @@ describe("wireObjectEditing report", () => {
       settleInputs: () => ({}) as never,
       codes: () => [],
       schedule: (fn) => {
-        const hold = { fn, cancelled: false };
+        const hold = { fn, over: false };
         holds.push(hold);
         return () => {
-          hold.cancelled = true;
+          hold.over = true;
         };
       },
       syncPreviews: () => undefined,
@@ -276,10 +276,11 @@ describe("wireObjectEditing report", () => {
           await ticks();
         }
       },
-      /** The one hold not cancelled; ends it. */
+      /** Ends the one hold still running. */
       fireLive: (): void => {
-        const live = holds.filter((h) => !h.cancelled);
+        const live = holds.filter((h) => !h.over);
         expect(live).toHaveLength(1);
+        live[0]!.over = true;
         live[0]!.fn();
       },
     };
@@ -402,6 +403,22 @@ describe("wireObjectEditing report", () => {
     h.fireLive();
     expect(h.note()).toBe(MISSING);
     expect(h.models.some((m) => m.note === "the older report")).toBe(false);
+  });
+
+  // Why this test matters: a report said again after each later outcome
+  // would take the creator's note for good, whatever they do next.
+  it("says a report once: a later outcome is not followed by it again", async () => {
+    const h = reportHarness();
+    h.editing.report(() => MISSING);
+    expect(h.note()).toBe(MISSING);
+    h.fireLive();
+    h.handlers().editText("gate", "Mill gate");
+    await ticks();
+    const outcome = h.note();
+    expect(outcome).not.toBe(MISSING);
+    h.fireLive();
+    await ticks();
+    expect(h.note()).toBe(outcome);
   });
 
   // Why this test matters: a report is about one visit's scene. Said after

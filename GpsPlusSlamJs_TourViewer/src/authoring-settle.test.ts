@@ -6495,6 +6495,34 @@ describe(
       }
     });
 
+    // Why: the visit log and the tour must tell the same story. The settle
+    // corrects every code measured in the visit; when only the code in hand
+    // was saved, the other one kept the pose of its first measurement, and
+    // a visitor starting at it got a tour that stands off by the correction.
+    it("saves every code measured in the visit where its settle put it, not only the one in hand", async () => {
+      const a = authoring();
+      await a.mint();
+      const first = a.codes.inHand()!;
+      await a.mint(
+        new Matrix4().makeTranslation(20, 0, 0),
+        "https://gps.csutil.com/tour/?qr=second",
+        10_000,
+      );
+      const second = a.codes.inHand()!;
+      a.setAlignment(yawAlignment(12, [8, 400, -3]));
+      a.setZero(ZERO);
+      a.endVisit();
+      await flush();
+      const settled = a.settledLogs().at(-1)!.payload.levels!;
+      for (const measured of [first, second]) {
+        const { json } = settled.find((l) => l.id === measured.id)!;
+        expect(
+          codeWorldOf(json).distanceTo(codeWorldOf(measured.json)),
+        ).toBeGreaterThan(5);
+        expect(a.codes.savedText(measured.id)).toBe(json);
+      }
+    });
+
     // Why this test matters (webxr PR #556 review; M4 milestone review
     // #7): "Use this size" for the code in hand empties the hand, and the
     // settle then took the old one-code path - every OTHER code the visit

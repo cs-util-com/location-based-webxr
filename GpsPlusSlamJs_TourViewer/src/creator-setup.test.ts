@@ -1480,6 +1480,31 @@ describe("a placement reaches the draft", () => {
     ).toContain("not saving a backup copy");
   });
 
+  it("tells the creator when only the placement's own write is refused", async () => {
+    // The test above also passes on the warning of the open's own refused
+    // write. A phone that runs full mid-walk opened the tour well, and the
+    // first word that the walk is not saved is the placement's.
+    const { store, files } = memoryStore(
+      {},
+      { failKeys: (key) => key.startsWith(objectKey("")) },
+    );
+    const { ctx, dom, setup } = wire(store, { placeable: true });
+    setup.presentDraftForTour(TOUR);
+    await settle();
+    expect(String(ctx.placementNote ?? "")).not.toContain("backup");
+
+    dom.pinLabel.value = "Gate";
+    dom.pinSave.click();
+    await settle();
+
+    expect(ctx.tourDocument.entries()).toHaveLength(1);
+    expect([...files.keys()].some((k) => k.startsWith(objectKey("")))).toBe(
+      false,
+    );
+    expect(ctx.placementNote).toContain('Pin "Gate" placed');
+    expect(ctx.placementNote).toContain("not saving a backup copy");
+  });
+
   // Why this test matters (code book plan M5d-2): the code in hand belongs
   // to the tour, and the close reaches the creator only through
   // `resetFinishStep` - this is what keeps one tour's code out of the next
