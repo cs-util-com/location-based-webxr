@@ -38,7 +38,6 @@ import {
   mediumAt,
   mieExtinctionForVisibility,
 } from './atmosphere-model.js';
-import { glslFloat } from '../../utils/glsl-float.js';
 
 function sharedUniforms(): AtmosphereUniforms {
   return {
