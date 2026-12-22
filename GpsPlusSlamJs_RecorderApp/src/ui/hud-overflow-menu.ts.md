@@ -78,8 +78,9 @@ dispose() }`.
   `inert` changes nothing on screen, so the fold animation still shows.
   - A close while the focus is in the drawer moves the focus to the dots,
     or it would fall to the page. A focus elsewhere is left alone.
-- **The menu counts as open only once its drawer is filled**: when
-  `isRecording()` throws, it stays closed and the next tap opens it.
+- **The menu counts as open only once its caption is rendered**: when
+  `isRecording()` throws, it stays closed with no width pinned, and the next
+  tap opens it.
 - **The menu closes before the panel toggles**, so the two never stack.
 - **The open state is transient UI**, kept here and not in the store.
 - **`--hud-pill-bottom`** on the document root tracks the folded pill's
@@ -121,7 +122,8 @@ const menu = createHudOverflowMenu({
     moving to the button only for the keyboard.
   - The drawer: its content and caption, the button closing the menu before
     it toggles the panel, a tap on the icon or the words, and a menu that
-    stays closed while the recording state cannot be read.
+    stays closed, with no width pinned, while the recording state cannot be
+    read.
   - Closing: the focus going from the button back to the dots, and no other
     focus moved; the outside tap reaching its target, also one that stops its own
     event; the status and Escape, which leave a closed menu alone.

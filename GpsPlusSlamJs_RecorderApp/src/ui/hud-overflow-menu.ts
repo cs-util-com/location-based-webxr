@@ -277,13 +277,14 @@ export function createHudOverflowMenu(
     if (next === open) return;
     if (next && !syncDotsVisibility()) return;
     if (next) {
+      // First, because it can throw: nothing is changed for an open menu yet.
+      renderCaption();
       // Open, the pill keeps its folded width: folding the info rows must not
       // narrow or widen it, or the X would move away from where the dots were.
       // Never past the pill's own max-width: a width taken in landscape must
       // still fit after turning the phone.
       const folded = pill.getBoundingClientRect().width;
       pill.style.minWidth = `min(${folded}px, calc(100vw - 2rem))`;
-      renderCaption();
     } else {
       pill.style.minWidth = '';
       // An inert drawer drops the focus to the page; the dots take it.

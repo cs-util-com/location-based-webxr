@@ -531,6 +531,21 @@ describe('createHudOverflowMenu', () => {
     expect(isOpen()).toBe(true);
   });
 
+  // Why this test matters: a width pinned by an opening that then failed has no
+  // close to release it, so the folded pill could no longer shrink or grow
+  // with its rows.
+  it('pins no width when the recording state cannot be read', () => {
+    menu.dispose();
+    menu = mount({
+      isRecording: () => {
+        throw new Error('boom');
+      },
+    });
+    expect(errorsOf(() => dots().click())).toEqual([new Error('boom')]);
+    expect(isOpen()).toBe(false);
+    expect(pill().style.minWidth).toBe('');
+  });
+
   // Why this test matters: the app closes the debug panel in this hook, so a
   // call at a layout or a resize would close a panel the user just opened.
   it('calls onOpen with the menu open, and at nothing but an opening', () => {
