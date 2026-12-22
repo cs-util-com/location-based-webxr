@@ -24,7 +24,8 @@ export interface FirstDrawCompile {
   cityArrived(): void;
   /**
    * The canvas is drawn outside a frame, which waits for the links in view
-   * itself: a running hold ends now, with its release.
+   * itself: a running hold ends now, with its release, and a compile that is
+   * due is not needed any more, so the next frame draws.
    */
   drawnOutside(): void;
   /** Ends the hold without a release. */
@@ -104,6 +105,7 @@ export function createFirstDrawCompile(options: {
       due = true;
     },
     drawnOutside() {
+      due = false;
       if (timer === undefined) return;
       clearTimeout(timer);
       timer = undefined;

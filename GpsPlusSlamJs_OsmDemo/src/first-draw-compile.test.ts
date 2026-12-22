@@ -188,14 +188,28 @@ describe("createFirstDrawCompile", () => {
     expect(released).toHaveBeenCalledTimes(1);
   });
 
-  // Why: the dialog can read between a city's arrival and its first frame.
-  // That frame's own compile must still come.
-  it("keeps a due compile on a draw outside a frame", () => {
+  // Why: a city can arrive in the hold that the dialog's draw ends. A compile
+  // for it in the next frame would hold the very frame that puts the grid back.
+  it("does not hold the frame after a draw outside a frame for a city that arrived before it", () => {
+    const { first, compile, released } = setup();
+    first.holds();
+    first.cityArrived();
+    first.drawnOutside();
+    expect(first.holds()).toBe(false);
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the dialog can also read between a city's arrival and its first
+  // frame, with no hold to end and so nothing to release.
+  it("uses up a due compile without a release when no hold runs", () => {
     const { first, compile, released } = setup();
     first.drawnOutside();
     expect(released).not.toHaveBeenCalled();
+    expect(first.holds()).toBe(false);
+    expect(compile).not.toHaveBeenCalled();
+    first.cityArrived();
     expect(first.holds()).toBe(true);
-    expect(compile).toHaveBeenCalledTimes(1);
   });
 
   // Why: a driver that never reports a program ready must not leave the pane

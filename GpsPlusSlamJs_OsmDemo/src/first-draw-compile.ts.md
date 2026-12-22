@@ -19,7 +19,9 @@ once they are ready.
   - `drawnOutside()`: the view draws the canvas outside a frame (the light
     dialog's measurement), which waits for the links in view itself. A
     running hold ends with its release, so that the next frame can restore
-    the view; a compile still due stays due.
+    the view. A compile that is due is dropped for the same reason: it would
+    hold that very frame. Programs the draw did not need (hidden or culled
+    objects) then link in the next frame, as they would without the hold.
   - `dispose()`: ends the hold without calling `released`.
 - `prepare` runs before each compile: what the frame does to the materials
   before it renders (the haze patch).
@@ -58,6 +60,7 @@ once they are ready.
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
   disposed material, thrown compile, draw outside a frame, dispose) and the second compile.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
-  nothing happens after dispose, for random orders of events.
+  nothing happens after dispose, and no frame is held after a draw outside a
+  frame until a new city, for random orders of events.
 - `building-view-first-draw.test.ts`: the view's frame callback, `render`,
   `measureLight` and `clearScene`.

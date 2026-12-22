@@ -101,6 +101,21 @@ describe("createFirstDrawCompile, for any order of events", () => {
     );
   });
 
+  it("holds no frame after a draw outside a frame, until a new city", () => {
+    fc.assert(
+      fc.property(steps, throws, (list, thrown) => {
+        const { run } = setup(thrown);
+        let free = false;
+        for (const s of list) {
+          const holding = run(s);
+          if (s.do === "drawn outside") free = true;
+          else if (s.do === "city") free = false;
+          if (free) expect(holding).toBe(false);
+        }
+      }),
+    );
+  });
+
   it("releases, holds and compiles nothing after dispose", () => {
     fc.assert(
       fc.property(steps, steps, throws, (before, after, thrown) => {
