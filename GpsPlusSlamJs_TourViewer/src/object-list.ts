@@ -284,7 +284,7 @@ export function createObjectListView(
     }
     if (row.canMove) {
       out.push(
-        labelled("Move", "Move to the reticle", "object-move", () => {
+        labelled("Move", "Move to the ring", "object-move", () => {
           handlers?.move(row.id);
         }),
       );
