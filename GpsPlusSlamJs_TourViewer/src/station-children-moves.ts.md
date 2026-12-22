@@ -35,7 +35,11 @@ the editor's tree (`editor-shell.ts`, `shell-tree.ts`) and inspector
   stations after the move) or `{ refused }`:
   - a free item goes among `to`'s free items (at their end), its position
     reset to `[0, 0, 0]` (`to`'s centre) and its turn kept: its offset
-    meant a place near `from`, so the editor asks for it to be placed again;
+    meant a place near `from`, so the editor asks for it to be placed again.
+    Its viewpoint or its aim point, numbers in the station's frame too, is
+    shifted by the same offset (`withPointsAtCentre`): it stays where it is
+    seen from the item, a picture before its viewpoint and an arrow at its
+    aim;
   - a story's entry leaves its story (its answers' jumps dropped, its view
     floored where a story's view cannot stand free, its `advance` dropped)
     and stands free at `to`'s centre the same way;

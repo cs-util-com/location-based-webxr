@@ -15,8 +15,12 @@ import {
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourFreeBlocks } from "gps-plus-slam-app-framework/ar/tour-station-pose";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
+import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
+import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
+import { Matrix4, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
+import { objectPoseNue } from "./content-placement.js";
 import { NARRATION_DEFAULT_RADIUS_M } from "./kinds/audio/sound-reach.js";
 import { stationContent, storyOf } from "./test-support/station-content.js";
 import { tourOf } from "./test-support/tour-of.js";
@@ -35,6 +39,9 @@ import {
   settingsRecord,
   settingsRecordText,
 } from "./tour-document-draft.js";
+
+// The geodesy is licence-gated; building a store activates it.
+createSlamAppStore({ storageBackend: new NullStorageBackend() });
 
 const WELL = { lat: 48.52, lon: 9.05, alt: 400 };
 const MILL = { lat: 48.52, lon: 9.0514, alt: 402 };
@@ -205,6 +212,131 @@ describe("a station item moved onto another station", () => {
     ).toEqual({ kind: "unchanged" });
     expect(reduce(before, toMill("nobody"))).toBe(before);
   });
+});
+
+// Why: a viewpoint and an aim point are numbers in the station's frame, and
+// a free item is written from its own record, not from the moved block. The
+// old numbers around the new station would hang a picture seen from its
+// viewpoint metres away from the item. Worked out in the world here, by two
+// stations that face different ways.
+describe("what an item keeps in its station's frame, moved onto another station", () => {
+  const turned = (deg: number) => {
+    const half = (deg * Math.PI) / 360;
+    return [0, Math.sin(half), 0, Math.cos(half)] as const;
+  };
+  const POSE = { position: [30, 0.5, -12], rotation: turned(35) };
+  const VIEWPOINT = {
+    position: [27, 1.6, -4],
+    rotation: turned(-80),
+    hfovDeg: 56,
+    distanceM: 6,
+  };
+  const picture = {
+    kind: "picture",
+    view: "window",
+    image: "pic",
+    widthM: 1.2,
+    viewpoint: VIEWPOINT,
+    pose: POSE,
+  };
+  const arrow = {
+    kind: "shortText",
+    view: "pin",
+    caption: "There",
+    pointsTo: [22, 3, -12],
+    pose: POSE,
+  };
+  const createdAtIso = "2026-11-06T00:00:00.000Z";
+  const facing = (id: string, at: typeof WELL, deg: number, kids: unknown[]) =>
+    ({
+      ...station(id, at, kids),
+      geo: { ...at, rotation: turned(deg) },
+    }) as ReturnType<typeof station>;
+  const TOUR: TourManifest = parseTourManifest(
+    JSON.parse(
+      serializeTourManifest(
+        tourOf([], {
+          assets: [
+            {
+              id: "pic",
+              path: "content/pic.jpg",
+              kind: "image",
+              width: 4,
+              height: 3,
+            },
+          ],
+          stations: [
+            facing("well", WELL, 20, [
+              storyOf(
+                "told",
+                [
+                  { ...picture, id: "picture-entry", advance: { mode: "tap" } },
+                  { ...arrow, id: "arrow-entry", advance: { mode: "tap" } },
+                ],
+                "Told",
+              ),
+              { ...picture, id: "picture-free", createdAtIso },
+              { ...arrow, id: "arrow-free", createdAtIso },
+            ]),
+            facing("mill", MILL, 130, []),
+          ],
+        }),
+      ),
+    ),
+  );
+
+  const matrix = (position: readonly number[], rotation: readonly number[]) =>
+    new Matrix4().compose(
+      new Vector3().fromArray(position),
+      new Quaternion().fromArray(rotation),
+      new Vector3(1, 1, 1),
+    );
+
+  /** The point of the item `id` of station `home` as the written tour has
+   *  it in the world, seen from the item. */
+  function seenFromItem(state: TourDocumentState, home: string, id: string) {
+    const at = stationOf(state, home);
+    const { positionNue, rotationNue } = objectPoseNue(at.geo, WELL);
+    const world = matrix(positionNue, rotationNue);
+    const block = [
+      ...tourFreeBlocks(at),
+      ...tourStories(at).flatMap((s) => s.children),
+    ].find((b) => b.id === id) as unknown as {
+      pose: { position: number[]; rotation: number[] };
+      viewpoint?: { position: number[]; rotation: number[] };
+      pointsTo?: number[];
+    };
+    const point =
+      block.viewpoint === undefined
+        ? matrix(block.pointsTo!, [0, 0, 0, 1])
+        : matrix(block.viewpoint.position, block.viewpoint.rotation);
+    const item = world
+      .clone()
+      .multiply(matrix(block.pose.position, block.pose.rotation));
+    return new Vector3().setFromMatrixPosition(
+      item.invert().multiply(world.clone().multiply(point)),
+    );
+  }
+
+  it.each(["picture-free", "picture-entry", "arrow-free", "arrow-entry"])(
+    "stays where it is seen from the item: %s",
+    (id) => {
+      const before = reduce(
+        initialTourDocumentState,
+        act.opened({ manifest: TOUR }),
+      );
+      const was = seenFromItem(before, "well", id);
+      expect(was.length()).toBeGreaterThan(8);
+      const after = reduce(before, toMill(id));
+      expect(freeIds(after, "mill")).toEqual([id]);
+      expect(seenFromItem(after, "mill", id).distanceTo(was)).toBeLessThan(
+        1e-3,
+      );
+      expect(manifestToWrite(reduce(after, act.undone()))).toEqual(
+        manifestToWrite(before),
+      );
+    },
+  );
 });
 
 // Why: a sound in the world is a narration circle, and the format refuses

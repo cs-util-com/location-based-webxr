@@ -10,6 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { TourBlock } from "gps-plus-slam-app-framework/ar/tour-blocks";
+import { TOUR_ITEM_MAX_OFFSET_M } from "gps-plus-slam-app-framework/ar/tour-items";
 import type {
   TourStationChild,
   TourStory,
@@ -107,6 +108,84 @@ describe("movedToStation", () => {
       "c",
       "a1",
     ]);
+  });
+
+  // Why: a viewpoint and an aim point are kept in the station's frame, not
+  // in the item's. Their old numbers around the new centre would hang a
+  // picture seen from its viewpoint as far off as the item once stood from
+  // its old station, and turn a text's arrow another way.
+  it.each(["free", "entry"])(
+    "keeps a viewpoint and an aim point where they are seen from the item (%s)",
+    (how) => {
+      const seen = {
+        id: "seen",
+        kind: "picture",
+        view: "window",
+        image: "x",
+        widthM: 1,
+        pose: POSE,
+        viewpoint: {
+          position: [4, 1.5, -3],
+          rotation: [0, 0, 0, 1],
+          hfovDeg: 60,
+          distanceM: 2,
+        },
+      } as unknown as TourBlock;
+      const arrow = {
+        ...pin("arrow"),
+        pointsTo: [1, 3, 9],
+      };
+      const items = [seen, arrow];
+      const from = station(
+        "s",
+        how === "free"
+          ? items
+          : [
+              story(
+                "a",
+                items.map((b) => ({ ...b, advance: TAP }) as TourStoryChild),
+              ),
+            ],
+      );
+      const to = station("t", []);
+      const moved = (id: string) => {
+        const out = movedToStation(from, to, id);
+        if ("refused" in out) throw new Error(out.refused);
+        return out.to.children[0];
+      };
+      expect(moved("seen")).toMatchObject({
+        pose: CENTRE,
+        // The lens is the author's.
+        viewpoint: {
+          position: [3, 1, -5],
+          rotation: [0, 0, 0, 1],
+          hfovDeg: 60,
+          distanceM: 2,
+        },
+      });
+      expect(moved("arrow")).toMatchObject({
+        pose: CENTRE,
+        pointsTo: [0, 2.5, 7],
+      });
+    },
+  );
+
+  // Why: the format refuses a viewpoint past its bound, so a move that
+  // wrote one would leave a tour nobody can open.
+  it("holds a viewpoint within the format's bound", () => {
+    const far = {
+      ...pin("p"),
+      pose: { ...POSE, position: [-TOUR_ITEM_MAX_OFFSET_M, 0, 0] },
+      viewpoint: {
+        position: [TOUR_ITEM_MAX_OFFSET_M, 0, 5],
+        rotation: [0, 0, 0, 1],
+      },
+    } as unknown as TourBlock;
+    const out = movedToStation(station("s", [far]), station("t", []), "p");
+    if ("refused" in out) throw new Error(out.refused);
+    expect(out.to.children[0]).toMatchObject({
+      viewpoint: { position: [TOUR_ITEM_MAX_OFFSET_M, 0, 5] },
+    });
   });
 
   it("refuses what a move within a station refuses", () => {

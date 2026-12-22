@@ -5,7 +5,7 @@
 What an item keeps in its STATION's frame beside its own pose: a picture's
 or a video's `viewpoint` and a short text's `pointsTo`. The format puts
 them there so that moving the item moves neither. This file rewrites their
-numbers in the two cases where leaving the numbers alone would put the point
+numbers in the three cases where leaving the numbers alone would put the point
 somewhere else. Pure.
 
 ## Public API
@@ -18,6 +18,12 @@ somewhere else. Pure.
   corrected from `was` to its `geo`; its points get the same rigid
   correction (shift and turn), so seen from the item they are where they
   were.
+- `withPointsAtCentre(block, was): TourBlock` - `block`, which stood at
+  `was` in its old station's frame, now stands at another station's
+  centre, its turn kept: its points are shifted by the offset it lost, so
+  seen from the item they are where they were.
+- `stationPointsOf(item)` - the points it has, as fields to put on another
+  record of the item.
 
 ## Who uses which
 
@@ -26,6 +32,10 @@ somewhere else. Pure.
   made in the visit, in the world for one from before it. Which one it is,
   the item's placement says (`VisitPlacement.pointsStay`,
   `visit-settle.ts.md`).
+- An item dragged onto another station on the desktop
+  (`station-children-moves.ts` `movedToStation`): along with the item. It
+  is stood anew at that station's centre, so the old spot, around the old
+  station, says nothing there.
 - A Move, a turn or a lift in AR rewrites neither: the point belongs to the
   place, not to the item.
 
@@ -58,6 +68,11 @@ const settled = withPointsAlong({ ...photo, geo }, photo.geo, station.geo);
 - `station-points.property.test.ts` - both rules over random stations,
   items and points, to 1 mm and 0.01 degrees; nothing touched when nothing
   moved; the bounds.
+- `station-children-moves-across.test.ts`,
+  `tour-document-child-move-across.test.ts` - both points of an item
+  dragged onto another station: their numbers, the bound, and where they
+  are in the world seen from the item, by two stations that face different
+  ways.
 - `tour-document-move.test.ts` - a viewpoint and an aim point through both
   changes of station.
 - `authoring-settle.test.ts` ("a viewpoint through the visit's settle") -

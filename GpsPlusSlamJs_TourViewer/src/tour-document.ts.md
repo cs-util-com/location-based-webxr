@@ -332,7 +332,8 @@ largeTour?, cannotSave? })`.
     same step, the item standing at that station's centre, a whole story
     keeping its entries' offsets; an automatic station it empties goes, as
     `withoutEmptied` says), one history entry. A free item that stays free
-    keeps its own record, with its new station and world place. Counted
+    keeps its own record, with its new station and world place, and its
+    viewpoint or aim point as the move left it. Counted
     by `changeCount` as the frames and records it changed: a free item
     onto another station is one change (its record), a story two (both
     frames). The rule is

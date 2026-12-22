@@ -2,7 +2,7 @@
  * What an item keeps in its STATION's frame beside its own pose: a
  * picture's or a video's viewpoint, and the point a short text points to.
  * The format puts both there on purpose, so moving the item moves neither.
- * Two changes of place have to rewrite them all the same (pure):
+ * Three changes of place have to rewrite them all the same (pure):
  *
  * - The item gets another station frame while the world stays as it is (a
  *   change of station, or a settle that corrects the station under it):
@@ -10,10 +10,13 @@
  * - The item's place is CORRECTED and the point was made from the
  *   uncorrected one: it gets the same rigid correction
  *   (`withPointsAlong`).
+ * - The item is put at another station's centre: its old offset is dropped
+ *   there, and with it theirs (`withPointsAtCentre`).
  *
  * @see station-points.ts.md
  */
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
+import type { TourBlock } from "gps-plus-slam-app-framework/ar/tour-blocks";
 import {
   composeTourFolderPose,
   decomposeTourFolderPose,
@@ -31,12 +34,28 @@ import { sameJson } from "./same-json.js";
 
 type Offset = TourLocalPose["position"];
 
+/** What an item may keep in its station's frame. */
+interface StationPoints {
+  readonly viewpoint?: TourLocalPose;
+  readonly pointsTo?: Offset;
+}
+
+/** The points `item` has, as fields to put on another record of it. */
+export function stationPointsOf(item: TourObject | TourBlock): StationPoints {
+  return {
+    ...("viewpoint" in item && item.viewpoint !== undefined
+      ? { viewpoint: item.viewpoint }
+      : {}),
+    ...("pointsTo" in item && item.pointsTo !== undefined
+      ? { pointsTo: item.pointsTo }
+      : {}),
+  };
+}
+
 /** Whether `object` keeps a point in its station's frame. */
 export function hasStationPoints(object: TourObject): boolean {
-  return (
-    ("viewpoint" in object && object.viewpoint !== undefined) ||
-    ("pointsTo" in object && object.pointsTo !== undefined)
-  );
+  const { viewpoint, pointsTo } = stationPointsOf(object);
+  return viewpoint !== undefined || pointsTo !== undefined;
 }
 
 /** `at` within `max` on each axis (a file past it is refused). */
@@ -62,13 +81,13 @@ function nearerAlong(from: Offset, target: Offset, max: number): Offset {
 
 /** `object`, standing at `item` in its station's frame, with its points
  *  through `change`. */
-function withPoints(
-  object: TourObject,
-  item: TourLocalPose,
+function withPoints<T extends TourObject | TourBlock>(
+  object: T,
+  item: Pick<TourLocalPose, "position">,
   change: (pose: TourLocalPose) => TourLocalPose,
-): TourObject {
-  if ("viewpoint" in object && object.viewpoint !== undefined) {
-    const { viewpoint } = object;
+): T {
+  const { viewpoint, pointsTo } = stationPointsOf(object);
+  if (viewpoint !== undefined) {
     const { position, rotation } = change({
       position: [...viewpoint.position],
       rotation: [...viewpoint.rotation],
@@ -82,9 +101,9 @@ function withPoints(
       },
     };
   }
-  if ("pointsTo" in object && object.pointsTo !== undefined) {
+  if (pointsTo !== undefined) {
     const { position } = change({
-      position: [...object.pointsTo],
+      position: [...pointsTo],
       rotation: IDENTITY_QUATERNION,
     });
     return {
@@ -136,4 +155,20 @@ export function withPointsAlong(
       decomposeTourFolderPose({ pose: before }, point),
     ),
   );
+}
+
+/**
+ * `block`, which stood at `was` in its station's frame and now stands at a
+ * station's centre with its turn kept, with its points where they are seen
+ * from it.
+ */
+export function withPointsAtCentre(block: TourBlock, was: Offset): TourBlock {
+  return withPoints(block, block.pose, ({ position, rotation }) => ({
+    position: [
+      position[0] - was[0],
+      position[1] - was[1],
+      position[2] - was[2],
+    ],
+    rotation,
+  }));
 }

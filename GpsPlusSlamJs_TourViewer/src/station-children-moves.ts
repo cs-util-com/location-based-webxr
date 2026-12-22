@@ -33,6 +33,7 @@ import {
 
 import { NARRATION_DEFAULT_RADIUS_M } from "./kinds/audio/sound-reach.js";
 import { VIDEO_DEFAULT_WIDTH_M } from "./kinds/video/video-rules.js";
+import { withPointsAtCentre } from "./station-points.js";
 import { withoutStoryChild, withStory } from "./tour-story-edit.js";
 
 interface Holder {
@@ -300,9 +301,13 @@ interface StationsMoved<H> {
 export type StationMove<H> =
   StationsMoved<H> | { readonly refused: ChildMoveRefusal };
 
-/** `block` standing at its station's centre, its turn kept. */
+/** `block` standing at its station's centre, its turn kept, and with it
+ *  the viewpoint or the aim point it keeps in the station's frame. */
 function centred(block: TourBlock): TourBlock {
-  return { ...block, pose: { ...block.pose, position: [0, 0, 0] } };
+  return withPointsAtCentre(
+    { ...block, pose: { ...block.pose, position: [0, 0, 0] } },
+    block.pose.position,
+  );
 }
 
 /**

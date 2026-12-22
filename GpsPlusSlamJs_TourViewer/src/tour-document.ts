@@ -163,7 +163,7 @@ import {
   withWrittenBlocks,
 } from "./tour-content.js";
 import { sameJson } from "./same-json.js";
-import { withPointsInWorld } from "./station-points.js";
+import { stationPointsOf, withPointsInWorld } from "./station-points.js";
 import { normalVoiceCredit } from "./voice-credit.js";
 import { blockFileKind, withBlockFile } from "./block-file.js";
 import {
@@ -3869,7 +3869,8 @@ function childMove(
     });
     if (at === undefined) return before;
     // A free item that stays free (onto another station) keeps its own
-    // record, its new station and place aside; one arriving from a story
+    // record, its new station and place aside (and what it keeps in the
+    // station's frame, `station-points.ts`); one arriving from a story
     // is read from its block.
     // The folders it stands in are the ones it arrives in (none: a move
     // puts an item at a station's top).
@@ -3879,6 +3880,7 @@ function childMove(
         : ({
             ...withoutField(found.object, "folder"),
             geo: at.geo,
+            ...stationPointsOf(at),
             ...(at.station === undefined ? {} : { station: at.station }),
             ...(at.folder === undefined ? {} : { folder: at.folder }),
           } as TourObject);
