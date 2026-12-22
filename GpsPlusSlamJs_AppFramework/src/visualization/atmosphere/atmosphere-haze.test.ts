@@ -1119,6 +1119,35 @@ describe('the mean density along the view (the option)', () => {
     };
   }
 
+  /**
+   * Lines of sight from low and high places, on three sides of the sun: to
+   * the ground, half of the way there, and up. `high` marks the steep ones
+   * from 23 km.
+   */
+  function* linesOfSight(sunUp: number) {
+    for (const azimuth of [0, Math.PI / 2, Math.PI]) {
+      for (const fromKm of [0.3, 3, 10, 23]) {
+        const dip = Math.acos(R / 1000 / (R / 1000 + fromKm));
+        for (const [below, part] of [
+          [0.05, 1],
+          [0.2, 1],
+          [0.2, 0.5],
+          [0.9, 1],
+          [-0.1, 1],
+        ] as const) {
+          const up = -Math.sin(dip + below);
+          const toGround = hazeGroundDistance(-up, fromKm * 1000, R) / 1000;
+          const wayKm = Number.isFinite(toGround) ? toGround * part : 20;
+          const sunCos =
+            up * sunUp +
+            Math.sqrt((1 - up * up) * (1 - sunUp * sunUp)) * Math.cos(azimuth);
+          const high = fromKm === 23 && below === 0.9;
+          yield { ray: { up, sunUp, sunCos, fromKm, wayKm }, azimuth, high };
+        }
+      }
+    }
+  }
+
   // Why this test matters: this is the colour of all far land in the world
   // view. The sky at the camera's height stood in for it, and from 10 km up
   // that sky is thin, saturated blue: the land under it turned blue like
@@ -1132,44 +1161,24 @@ describe('the mean density along the view (the option)', () => {
       for (const sunDeg of [5, 12, 45]) {
         const sunUp = Math.sin((sunDeg * Math.PI) / 180);
         const air = modelAir(visibilityKm, sunUp);
-        for (const azimuth of [0, Math.PI / 2, Math.PI]) {
-          for (const fromKm of [0.3, 3, 10, 23]) {
-            const dip = Math.acos(R / 1000 / (R / 1000 + fromKm));
-            for (const [below, part] of [
-              [0.05, 1],
-              [0.2, 1],
-              [0.2, 0.5],
-              [0.9, 1],
-              [-0.1, 1],
-            ] as const) {
-              const up = -Math.sin(dip + below);
-              const toGround = hazeGroundDistance(-up, fromKm * 1000, R) / 1000;
-              const wayKm = Number.isFinite(toGround) ? toGround * part : 20;
-              const sunCos =
-                up * sunUp +
-                Math.sqrt((1 - up * up) * (1 - sunUp * sunUp)) *
-                  Math.cos(azimuth);
-              const ray = { up, sunUp, sunCos, fromKm, wayKm };
-              const right = summedLight(ray, air);
-              hazeAlongViewLight(ray, air).forEach((v, c) =>
-                errors.push(Math.abs(Math.log2(v / right[c]!)))
-              );
-              if (fromKm === 23 && below === 0.9) {
-                const sky = skyRadiance(
-                  R / 1000 + fromKm,
-                  Math.acos(EARTH_ATMOSPHERE.horizonClampDirY),
-                  azimuth,
-                  sunUp,
-                  { visibilityKm },
-                  air.multiple
-                );
-                skyErrors = Math.max(
-                  skyErrors,
-                  Math.abs(Math.log2(sky[0] / right[0]!))
-                );
-              }
-            }
-          }
+        for (const { ray, azimuth, high } of linesOfSight(sunUp)) {
+          const right = summedLight(ray, air);
+          hazeAlongViewLight(ray, air).forEach((v, c) =>
+            errors.push(Math.abs(Math.log2(v / right[c]!)))
+          );
+          if (!high) continue;
+          const sky = skyRadiance(
+            R / 1000 + ray.fromKm,
+            Math.acos(EARTH_ATMOSPHERE.horizonClampDirY),
+            azimuth,
+            sunUp,
+            { visibilityKm },
+            air.multiple
+          );
+          skyErrors = Math.max(
+            skyErrors,
+            Math.abs(Math.log2(sky[0] / right[0]!))
+          );
         }
       }
     }

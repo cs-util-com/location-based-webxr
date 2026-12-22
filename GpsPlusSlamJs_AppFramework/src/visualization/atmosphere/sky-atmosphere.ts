@@ -293,6 +293,13 @@ function validateOptions(options: SkyAtmosphereOptions): void {
   }
 }
 
+/** The visible sky's shader: clamped at the true horizon only when asked. */
+function visibleSkyFragment(options: SkyAtmosphereOptions): string {
+  return options.trueHorizon === true
+    ? SKY_TRUE_HORIZON_FRAGMENT_GLSL
+    : SKY_FRAGMENT_GLSL;
+}
+
 /** Whether two sky balances are the same gain (null: none). */
 function sameGain(
   a: readonly number[] | null,
@@ -503,9 +510,7 @@ export class SkyAtmosphere {
         this.visibleCloudThreshold,
         this.cloudAnchored,
         this.skyVeil,
-        options.trueHorizon === true
-          ? SKY_TRUE_HORIZON_FRAGMENT_GLSL
-          : SKY_FRAGMENT_GLSL
+        visibleSkyFragment(options)
       )
     );
     this.sky.name = 'atmosphere-sky';

@@ -259,8 +259,9 @@ Read-only link keys, read once at boot and never written back:
   1.5 times as bright while the camera is 15 to 30 km from the point it looks
   at, rising from 8 km and back to normal at 60 km. That is the whole frame of
   city and globe. The haze takes the mean air density between the camera and
-  the land it looks at, so the land stays hazy blue until about 15 to 30 km
-  out, depending on the place, and only then turns green. With `world` a link's `cdist` goes to 100 km
+  the land it looks at, and the light scattered on that way: from about 10 km
+  out the land lies under a pale blue haze, the denser the lower the
+  visibility in the weather. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
