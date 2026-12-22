@@ -191,3 +191,12 @@ add after a surprise.
 - Rule: a page that lists its own requests leaves `/cdn-cgi/` out
   (`loadedFiles` in `src/checks/two-phones/offline-copy.ts`), and a page
   that must work offline is tried once on the live address.
+
+## A GL line is one device pixel wide, whatever its width says
+
+- The line under a lifted item in AR was a `THREE.Line`. In a desktop
+  browser it looked thin but fine; on a phone with three device pixels per
+  CSS pixel it would have been a third as wide.
+- Rule: draw a line a person has to see as a thin mesh, its width in CSS
+  pixels times the metres per pixel (`LINE_PX` in
+  `src/ar-edit/ar-height-handle.ts`).
