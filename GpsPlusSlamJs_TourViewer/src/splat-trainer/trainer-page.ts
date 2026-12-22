@@ -215,11 +215,16 @@ function censusLeadHtml(s: TrainerPageState): string {
     c.skippedFrames > 0
       ? ` <strong>${c.skippedFrames} ${c.skippedFrames === 1 ? "photo is" : "photos are"}</strong> missing from the file and left out.`
       : "";
+  const one = c.otherSizeFrames === 1;
+  const otherSize =
+    c.otherSizeFrames > 0
+      ? ` <strong>${c.otherSizeFrames} ${one ? "photo has" : "photos have"}</strong> another size than the rest, or none recorded, and ${one ? "is" : "are"} left out.`
+      : "";
   const stretches =
     n === 1
       ? "<strong>one stretch</strong>"
       : `<strong>${n} stretches</strong> of about ${esc(metres(c.pathM / n))} m, one after the other`;
-  return `<p class="census-lead">This walk has <strong>${c.frames} photos</strong> over <strong>${esc(metres(c.pathM))} m</strong>${every}. Depth is there.${skipped}</p>
+  return `<p class="census-lead">This walk has <strong>${c.frames} photos</strong> over <strong>${esc(metres(c.pathM))} m</strong>${every}. Depth is there.${skipped}${otherSize}</p>
 <p class="census-lead">It is made in ${stretches}. You can leave it running, or stop and continue: finished stretches are kept.</p>`;
 }
 

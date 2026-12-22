@@ -36,8 +36,9 @@ false` offers only "Save anyway, marked" and "Discard", and its caption
 
 Start (drop or choose), reading (the choose button busy and a
 determinate bar of entries read, with the percent in words, from the
-first frame after the pick), census (sentences, the built-in graphics
-warning), training (developing prints, each with its own stage, percent,
+first frame after the pick), census (sentences, photos
+missing from the file and photos of another size counted apart, the
+built-in graphics warning), training (developing prints, each with its own stage, percent,
 time left and newest look; the strip; the bar saying "Loading the
 trainer...", "Preparing the graphics card...", "Checking the result..."
 or the time left), a practice run (every print says "Practice: a drawing,
@@ -96,7 +97,8 @@ reader's `no-depth` code, any other recording that cannot be used).
 
 ## Tests
 
-`trainer-page.test.ts` (jsdom): the practice chip and start button, the
+`trainer-page.test.ts` (jsdom): the census's two counts of left-out
+photos, the practice chip and start button, the
 GPU trainer's start button without the chip, the read bar and busy
 button from the first frame to the census or the refusal, each print's
 stage, percent and time left, a failed start ended in words, the
