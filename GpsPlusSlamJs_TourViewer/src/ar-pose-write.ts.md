@@ -44,6 +44,12 @@ visit's settle rebuilds that geo from are always two views of one pose.
   (`creator-previews.ts`) is turned as the station is.
 - **A turn makes the facing the room's**: the creator set it against what
   stands around it, so a later correction turns it with the room.
+- **A Move leaves a viewpoint and an aim point where they are**
+  (`station-points.ts`), a stand-here video's footprints too: the format
+  makes them a property of the place, the desktop's move leaves them, and
+  AR has no way to set one again, so one taken along would overwrite a spot
+  somebody measured. The first placement in a visit notes whether the item
+  had one (`pointsStay`), for the settle.
 - **An item with no placement in this visit stands at its geo**, so a turn
   or a lift changes that geo (`geo-pose-rules.ts`) and it still has none:
   the settle leaves it alone.

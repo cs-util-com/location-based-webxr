@@ -108,6 +108,19 @@ draft and logs `tourAuthoring/settled`.
   settle: `"room"` (`local`'s rotation) or `"geo"` (the object's own
   compass heading). See "One turning rule". A `VisitStation`'s placement is
   its `visit` and `local` only: an anchor is a point.
+  - `pointsStay` - how the settle tells a viewpoint it moves from one it
+    leaves (`station-points.ts`; an aim point goes by the same rule). It is
+    asked once, when the visit first places the item (`ar-pose-write.ts`):
+    an item that HAS a viewpoint then has it from stored coordinates (typed
+    on the desktop, an earlier visit, made on an item that still stood at
+    its stored geo), so the visit's correction says nothing about it and it
+    stays where it is in the world. An item that has none then can get one
+    only from where it stands in this visit, so that one is corrected
+    rigidly with the item. A new photo or pin has none and never carries
+    the flag. An item with no placement in the visit is not settled, and its
+    viewpoint is not looked at. An undo cannot blur the two: it takes the
+    later change back first, and the undo of a Move puts the replaced
+    placement back.
 - `planMove(input & { object, local, facing })` - the settle of one object
   at `local` (odometry-NUE) in the running visit: its geo recomputed
   through `settleAlignment`'s choice, the code correction when this

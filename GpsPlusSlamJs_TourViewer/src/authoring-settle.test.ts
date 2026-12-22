@@ -29,6 +29,7 @@ import {
 import { memoryDraftStore } from "./test-support/memory-draft-stores.js";
 import { stationBlocks } from "./test-support/station-content.js";
 import { isAnyOf } from "@reduxjs/toolkit";
+import fc from "fast-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { objectContentKey } from "./authoring-draft.js";
 import {
@@ -54,8 +55,10 @@ import {
   packFilesAsZip,
   type DraftFileStore,
 } from "gps-plus-slam-app-framework/storage";
+import { TOUR_PICTURE_VIEWPOINT_VIEWS } from "gps-plus-slam-app-framework/ar/tour-kinds";
 import { Group, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 
+import { blockViewWrite } from "./editor/inspector-write-rules.js";
 import { worldPartOf } from "./play-kinds.js";
 import { writeSideM } from "./printed-side.js";
 import { SELECTION_MARK_NAME } from "./selection-mark.js";
@@ -1468,6 +1471,67 @@ function hostInstead(
   a.ctx.tourDocument.open(manifest);
 }
 
+type WithViewpoint = Extract<TourObject, { kind: "picture" | "video" }>;
+const VIEWPOINT = {
+  position: [3, 1.6, 8],
+  rotation: yawQ(40),
+  hfovDeg: 56,
+  distanceM: 6,
+} as const;
+const itemOf = (a: ReturnType<typeof authoring>, id: string) =>
+  a.ctx.tourDocument.objects().find((o) => o.object.id === id)!
+    .object as WithViewpoint;
+/** The inspector's view chip, as the AR page writes it. */
+function switchView(a: ReturnType<typeof authoring>, id: string, view: string) {
+  const made = blockViewWrite(a.ctx.tourDocument.state(), id, view);
+  if (made.kind !== "item") throw new Error(`no switch: ${made.kind}`);
+  a.ctx.tourDocument.edit(made.after, made.what);
+}
+/** The item's viewpoint in the world (GPS-world, north-up-east). */
+function viewpointInWorld(a: ReturnType<typeof authoring>, id: string) {
+  const { viewpoint, station } = itemOf(a, id);
+  const frame = a.ctx.tourDocument
+    .state()
+    .stations.find((s) => s.id === station)!;
+  return new Matrix4()
+    .compose(
+      worldOf(frame.geo),
+      new Quaternion(...objectPoseNue(frame.geo, ZERO).rotationNue),
+      new Vector3(1, 1, 1),
+    )
+    .multiply(
+      new Matrix4().compose(
+        new Vector3(...viewpoint!.position),
+        new Quaternion(...viewpoint!.rotation),
+        new Vector3(1, 1, 1),
+      ),
+    );
+}
+/** The viewpoint as it is seen from the item. */
+function viewpointFromItem(a: ReturnType<typeof authoring>, id: string) {
+  const { geo } = itemOf(a, id);
+  return new Matrix4()
+    .compose(
+      worldOf(geo),
+      new Quaternion(...objectPoseNue(geo, ZERO).rotationNue),
+      new Vector3(1, 1, 1),
+    )
+    .invert()
+    .multiply(viewpointInWorld(a, id));
+}
+function gap(a: Matrix4, b: Matrix4): { m: number; deg: number } {
+  const parts = [a, b].map((m) => {
+    const at = new Vector3();
+    const turn = new Quaternion();
+    m.decompose(at, turn, new Vector3());
+    return { at, turn };
+  });
+  return {
+    m: parts[0]!.at.distanceTo(parts[1]!.at),
+    deg: (parts[0]!.turn.angleTo(parts[1]!.turn) * 180) / Math.PI,
+  };
+}
+
 /** Wait for a Finish's async body to reach an end state (a real zip
  *  rebuild: polled, never a fixed count of turns). */
 async function finished(
@@ -2455,6 +2519,20 @@ describe(
     }
 
     /** A photo the hosted zip carries, by the zero. */
+    /** A stand-here video with a viewpoint somebody measured. */
+    function hostedVideo(id: string): TourObject {
+      const { geo, createdAtIso } = hostedPhoto(id);
+      return {
+        id,
+        kind: "video",
+        view: "standHere",
+        video: `${id}-file`,
+        widthM: 1.6,
+        viewpoint: VIEWPOINT,
+        createdAtIso,
+        geo,
+      } as unknown as TourObject;
+    }
     function hostedPhoto(id: string): TourObject {
       return {
         id,
@@ -3749,6 +3827,151 @@ describe(
       });
     });
 
+    // Why these tests matter: a picture seen from a viewpoint hangs where its
+    // viewpoint says, and a stand-here video is watched from it. The settle
+    // corrects an item by metres and degrees; a viewpoint made from where the
+    // item stood in this visit and left out of the correction hangs the
+    // picture at the uncorrected spot, and one measured elsewhere and taken
+    // along loses the spot somebody measured.
+    describe("a viewpoint through the visit's settle", () => {
+      const CAMERA: Pose = { position: [1, 1.4, -2], rotation: yawQ(25) };
+      const signed = (max: number) =>
+        fc.double({ min: -max, max, noNaN: true });
+      const alignment = fc
+        .tuple(signed(180), signed(30), signed(4), signed(30))
+        .map(([deg, n, u, e]) => yawAlignment(deg, [n, 400 + u, e]));
+
+      /** A photo captured in this visit and switched to `view`. */
+      async function photoSeenFrom(
+        a: ReturnType<typeof authoring>,
+        view: string,
+      ): Promise<string> {
+        a.tapPhoto(CAMERA);
+        const photo = () =>
+          a.ctx.tourDocument.entries().find((p) => p.object.kind === "picture");
+        await vi.waitFor(() => {
+          expect(photo()).toBeDefined();
+        });
+        const { id } = photo()!.object;
+        switchView(a, id, view);
+        return id;
+      }
+
+      // Sweeps the correction: 0 to 180 degrees and 0 to 40 m, over the
+      // five views a picture is seen in from a stored place, the photo in a
+      // station of its own or in one the settle anchors at another item.
+      it("keeps the viewpoint made in the visit where it was, seen from the item, at any correction", async () => {
+        await fc.assert(
+          fc.asyncProperty(
+            fc.constantFrom(...TOUR_PICTURE_VIEWPOINT_VIEWS),
+            alignment,
+            alignment,
+            fc.boolean(),
+            async (view, tap, end, pinFirst) => {
+              const a = await withHostedTour([]);
+              a.setAlignment(tap);
+              if (pinFirst) await a.placePin("Gate", [4, 0, 3]);
+              const id = await photoSeenFrom(a, view);
+              const seen = viewpointFromItem(a, id);
+              const stood = worldOf(itemOf(a, id).geo);
+              a.setAlignment(end);
+              a.endVisit();
+              expect(
+                worldOf(itemOf(a, id).geo).distanceTo(
+                  stood.applyMatrix4(
+                    new Matrix4()
+                      .fromArray(end)
+                      .multiply(new Matrix4().fromArray(tap).invert()),
+                  ),
+                ),
+              ).toBeLessThan(1e-2);
+              const off = gap(viewpointFromItem(a, id), seen);
+              expect(off.m).toBeLessThan(1e-3);
+              expect(off.deg).toBeLessThan(1e-2);
+            },
+          ),
+          { numRuns: 30 },
+        );
+      });
+
+      const joinFirst = (a: ReturnType<typeof authoring>, id: string) => {
+        const first = a.ctx.tourDocument
+          .entries()
+          .find((p) => p.object.id !== id)!.object;
+        a.ctx.tourDocument.move(
+          { ...itemOf(a, id), geo: turnedGeo(first.geo, 15) },
+          "the join",
+          a.ctx.tourDocument.objects().find((o) => o.object.id === id)!.placed
+            ?.placement,
+          first.station,
+        );
+        return first.station!;
+      };
+
+      // Why: a stand-here video is watched from a spot somebody chose at
+      // the place. A Move takes the video to the ring and leaves the spot,
+      // as the format says it does, and the visit's correction says nothing
+      // about a spot that was there before the visit.
+      it("leaves a viewpoint from before the visit where it is in the world, through a Move and the settle", async () => {
+        await fc.assert(
+          fc.asyncProperty(alignment, alignment, async (tap, end) => {
+            const a = await withHostedTour([hostedVideo("clip")]);
+            const stood = viewpointInWorld(a, "clip");
+            a.setAlignment(tap);
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move("clip");
+            await flush();
+            const moved = worldOf(itemOf(a, "clip").geo);
+            expect(gap(viewpointInWorld(a, "clip"), stood).m).toBe(0);
+            a.setAlignment(end);
+            a.endVisit();
+            await flush();
+            expect(gap(viewpointInWorld(a, "clip"), stood).m).toBe(0);
+            // The settle did correct the video.
+            fc.pre(moved.distanceTo(worldOf(itemOf(a, "clip").geo)) > 0.1);
+          }),
+          { numRuns: 10 },
+        );
+      });
+
+      // Why: the settle moves a station the visit started, and with it the
+      // numbers of everything in its frame. An item that joined it with a
+      // viewpoint from before the visit must not take that viewpoint along,
+      // whether the visit placed the item or not.
+      it.each(["placed in the visit too", "not placed in the visit"] as const)(
+        "leaves such a viewpoint where it is when the item joined a station the settle moves: an item %s",
+        async (how) => {
+          const a = await withHostedTour([
+            { ...hostedPhoto("photo"), viewpoint: VIEWPOINT } as TourObject,
+          ]);
+          a.setAlignment(yawAlignment(0, [60, 400, 0]));
+          await a.placePin("Gate", [0, 0, 0]);
+          if (how === "placed in the visit too") {
+            a.setReticle([2, 0, 1]);
+            a.dom.objectList.listHandlers!.move("photo");
+            await flush();
+          }
+          const stood = viewpointInWorld(a, "photo");
+          const home = joinFirst(a, "photo");
+          const frame = () =>
+            a.ctx.tourDocument.state().stations.find((s) => s.id === home)!;
+          const before = frame().geo;
+          // The change of station itself kept it (5 mm: two station frames
+          // 60 m apart measure a degree of longitude differently).
+          expect(gap(viewpointInWorld(a, "photo"), stood).m).toBeLessThan(5e-3);
+          a.setAlignment(yawAlignment(30, [70, 401, 5]));
+          a.endVisit();
+          await flush();
+          expect(
+            worldOf(frame().geo).distanceTo(worldOf(before)),
+          ).toBeGreaterThan(5);
+          const off = gap(viewpointInWorld(a, "photo"), stood);
+          expect(off.m).toBeLessThan(5e-3);
+          expect(off.deg).toBeLessThan(1e-2);
+        },
+      );
+    });
+
     // Why these tests matter: a move the creator did not mean is taken back
     // with one tap, and then nothing of it may be left: not the pose, not
     // where the settle re-poses the item from, not the moment it settles
@@ -4413,6 +4636,34 @@ describe(
       expect(codePosition(a)?.movedWithCode.map((m) => m.id)).toEqual([
         near.id,
       ]);
+    });
+
+    // Why this test matters: an improved code takes an earlier station
+    // along, and the visit's own photo in it is put back at its settled
+    // spot. A viewpoint made from that photo in this visit is a set of
+    // numbers in the station's frame: left as they are, they would go with
+    // the station and leave the photo.
+    it("keeps a new photo's viewpoint with the photo when the improved code moves the station they are in", async () => {
+      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+      a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+      const photo = () =>
+        a.ctx.tourDocument.objects().find((o) => o.object.kind === "picture")!
+          .object;
+      await vi.waitFor(() => {
+        expect(photo()).toBeDefined();
+      });
+      const { id, station } = photo();
+      switchView(a, id, "thenNow");
+      const seen = viewpointFromItem(a, id);
+      const frame = () =>
+        a.ctx.tourDocument.state().stations.find((s) => s.id === station)!.geo;
+      const before = frame();
+      a.endVisit();
+      expect(codePosition(a)?.applied).toBe(true);
+      expect(worldOf(frame()).distanceTo(worldOf(before))).toBeGreaterThan(0.5);
+      const off = gap(viewpointFromItem(a, id), seen);
+      expect(off.m).toBeLessThan(1e-3);
+      expect(off.deg).toBeLessThan(1e-2);
     });
 
     it("says nothing of a turn when the visit fits the code within the threshold", async () => {

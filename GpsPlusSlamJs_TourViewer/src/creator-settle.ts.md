@@ -246,6 +246,15 @@ the book, not only the one in hand.
       it. Put back by a move, which keeps its station whatever the
       distance, and never asks: a settle has no one to ask. A spot past
       the format's bound is refused, the item staying where it stood.
+    - **A viewpoint and an aim point are numbers in the station's frame**
+      (`station-points.ts`), so the settle rewrites them with the poses.
+      One made in this visit gets its item's rigid correction, also when the
+      improved code moves the station they are in; one from before the visit
+      stays where it is in the world when the settle moves a station the
+      visit started, and goes with an earlier station the improved code
+      moves, as everything in it does. The placement says which it is
+      (`pointsStay`, `visit-settle.ts.md`). The recording's settle log
+      carries each item's `geo` only.
     - **One settle is one step** (plan M3b, Q-D): every station and
       object move of the settle, the code move's included, is collected in
       the document's `settleBatch()` (each reading the document as the

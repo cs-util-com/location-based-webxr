@@ -107,6 +107,11 @@ import {
   type VisitAlignmentPicks,
 } from "./visit-settle.js";
 import { STATION_PREFIX, stationKey } from "./station-key.js";
+import {
+  hasStationPoints,
+  withPointsAlong,
+  withPointsInWorld,
+} from "./station-points.js";
 
 /** What a visit settled through (`visitSettles`). */
 interface VisitSettleRecord {
@@ -314,6 +319,29 @@ export interface CreatorSettle {
   /** How many Finishes wrote the tour since it opened: a settle's undo
    *  compares it with the count at its offer (the zip has the change). */
   finishesWritten(): number;
+}
+
+/** The frame `object`'s station has in `batch` now. */
+function stationGeoOf(
+  batch: SettleBatch,
+  object: TourObject,
+): QrGeoPose | undefined {
+  return batch.state().stations.find((s) => s.id === object.station)?.geo;
+}
+
+/** `object` put at its corrected geo in `batch`, and what it keeps in its
+ *  station's frame rigidly with it: from where the batch has it now, its
+ *  station moved already or not. */
+function moveWithPoints(batch: SettleBatch, object: TourObject): void {
+  const station = stationGeoOf(batch, object);
+  const now = hasStationPoints(object)
+    ? batch.objects().find((o) => o.object.id === object.id)
+    : undefined;
+  batch.move(
+    now === undefined || station === undefined
+      ? object
+      : withPointsAlong(object, now.object.geo, station),
+  );
 }
 
 export function wireCreatorSettle(deps: {
@@ -1060,27 +1088,41 @@ export function wireCreatorSettle(deps: {
           o.object.station !== undefined &&
           settling.has(o.object.station),
       );
-    const reposed = new Set<string>();
+    /** The frame each corrected station had before. */
+    const reposed = new Map<string, QrGeoPose>();
     for (const { id, at } of plan.stations) {
       const frame = batch.state().stations.find((s) => s.id === id);
       if (frame === undefined) continue;
       const { lat, lon, alt } = frame.geo;
       if (lat === at.lat && lon === at.lon && alt === at.alt) continue;
-      reposed.add(id);
+      reposed.set(id, frame.geo);
       batch.moveStation(id, { ...frame.geo, ...at });
     }
+    /** `object` with what it keeps in its station's frame where it was in
+     *  the world, though the settle moved that station. */
+    const pointsStaying = (object: TourObject): TourObject => {
+      const from = reposed.get(object.station ?? "");
+      const to = stationGeoOf(batch, object);
+      return from === undefined || to === undefined
+        ? object
+        : withPointsInWorld(object, from, to);
+    };
     for (const o of stay) {
       if (o.object.station === undefined || !reposed.has(o.object.station)) {
         continue;
       }
-      batch.move(o.object);
+      batch.move(pointsStaying(o.object));
     }
     for (const { index, object } of plan.objects) {
       const entry = input.placed[index];
       if (entry === undefined || entry.object === object) continue;
       // Its AR placement is kept: a later settle of this visit recomputes
       // it from there (a Finish's tap settle, then the visit's end).
-      batch.move(object);
+      if (entry.placement?.pointsStay === true) {
+        batch.move(pointsStaying(object));
+      } else {
+        moveWithPoints(batch, object);
+      }
     }
     // Every code's pose BEFORE this settle re-mints any: each earlier
     // object belongs to one code, judged against these (M5 design review
@@ -1671,7 +1713,12 @@ export function wireCreatorSettle(deps: {
       batch.moveStation(station.id, station.geo);
       claimed.add(stationKey(station.id));
     }
-    for (const o of stay) batch.move(o.object);
+    for (const o of stay) {
+      // Points measured before the visit are the station's and move with
+      // it; those made from the item stay with the item.
+      if (o.placed?.placement?.pointsStay === true) batch.move(o.object);
+      else moveWithPoints(batch, o.object);
+    }
     return movedIds;
   }
 

@@ -104,6 +104,12 @@ export interface VisitPlacement {
    *  drawn at it, its rotation included, whatever `facing` says. */
   readonly local: NuePose;
   readonly facing: FacingSource;
+  /** What the item keeps in its station's frame (a viewpoint, an aim
+   *  point) was there before this visit first placed the item: measured in
+   *  stored coordinates, so the visit's correction says nothing about it.
+   *  Absent: whatever it has was made in this visit, from where the item
+   *  stood in it, and is corrected with the item. */
+  readonly pointsStay?: true;
 }
 
 /** The code measurement a mint made in this page, with its raw input. */
