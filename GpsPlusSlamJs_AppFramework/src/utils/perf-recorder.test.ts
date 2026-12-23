@@ -270,13 +270,17 @@ describe('perf-recorder', () => {
     expect(report(true)).toContain('replayable yes');
 
     recorder.frame(116, true, false);
+    // The line names the count last, so it reads right for one frame time too.
+    expect(report(true)).toContain(
+      'replayable no (frame times kept from the governor: 1; a replay would judge them)'
+    );
     recorder.frame(216, true, false);
     const timeline = recorder.snapshot();
     expect(timeline.intervalCount).toBe(3);
     expect(timeline.unjudgedIntervals).toBe(2);
     expect(summarizeFrames(timeline).replayable).toBe(false);
     expect(report(true)).toContain(
-      'replayable no (2 frame times were kept from the governor, a replay would judge them)'
+      'replayable no (frame times kept from the governor: 2; a replay would judge them)'
     );
     expect(reportJson(report(true))).toMatchObject({
       summary: { replayable: false },

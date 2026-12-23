@@ -598,7 +598,7 @@ describe("buildPerfReport, the replay and the draw cost", () => {
         .replayable;
     expect(replayable(report(true))).toBe(false);
     expect(report(true)).toContain(
-      "replayable no (40 frame times were kept from the governor",
+      "replayable no (frame times kept from the governor: 40;",
     );
     expect(replayable(report(false))).toBe(true);
   });

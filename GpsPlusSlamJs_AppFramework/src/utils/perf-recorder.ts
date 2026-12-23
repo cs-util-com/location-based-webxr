@@ -468,7 +468,7 @@ function replayLine(input: PerfReportInput, summary: FrameSummary): string {
     return 'replayable no (a ring dropped its oldest entries)';
   }
   if (settings.governorOn && timeline.unjudgedIntervals > 0) {
-    return `replayable no (${timeline.unjudgedIntervals} frame times were kept from the governor, a replay would judge them)`;
+    return `replayable no (frame times kept from the governor: ${timeline.unjudgedIntervals}; a replay would judge them)`;
   }
   return 'replayable no (frame times are finer than 0.1 ms, so a replay is within the rounding)';
 }
