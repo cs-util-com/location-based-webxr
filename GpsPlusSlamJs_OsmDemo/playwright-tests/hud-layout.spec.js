@@ -840,6 +840,20 @@ test.describe("the command bar at 1280 x 720", () => {
       "data-busy",
       "true",
     );
+    // Why this matters: a notice of another flow does not stop the rebuild.
+    // Ending the switch on it would call an old city the new one. The first
+    // toast must be gone, or it would pass for the second.
+    await expect(page.locator("#toast-root .toast")).toHaveCount(0, {
+      timeout: 15000,
+    });
+    await page.locator(".locate-button").click();
+    await expect(page.locator("#toast-root .toast")).toHaveText(/./, {
+      timeout: 15000,
+    });
+    await expect(page.locator("#settings-open")).toHaveAttribute(
+      "data-busy",
+      "true",
+    );
     await worker.release();
     await expect(page.locator("#settings-open")).toHaveAttribute(
       "data-busy",

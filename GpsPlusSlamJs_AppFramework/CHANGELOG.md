@@ -4,6 +4,12 @@
 
 ### Added
 
+- **`AtmosphereHazeOptions.alongView`**
+  (`visualization/atmosphere/atmosphere-haze`): the haze takes the mean air
+  density along the line of sight instead of the density at the camera's
+  height, so land seen from high up keeps its haze.
+  `AtmosphereHaze.setAlongView` switches it, and throws on a haze made without
+  the option. Off by default.
 - **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.
