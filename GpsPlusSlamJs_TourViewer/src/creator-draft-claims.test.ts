@@ -2523,6 +2523,48 @@ describe("a move that breaks off, into a folder with a draft of its own", () => 
   });
 });
 
+describe("whether the page's work is backed up", () => {
+  // Why this matters: the question before the tab closes is asked only where
+  // no backup holds the work. A write on its way is not one: a photo still
+  // being written, or everything behind a write that never ends, went with
+  // the tab and nobody was asked.
+  it("is no while a write is on its way, and yes once it landed", async () => {
+    const disk = memoryDraftStores();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    expect(page.draft.persists()).toBe(true);
+    disk.holdPutsOf = /^photo:/;
+    const picture = page.draft.writeObject(photo("ph", "ph"), jpeg("JPEG"));
+    const behind = page.draft.writeObject(pin("a", "a"));
+    expect(page.draft.persists(), "just asked for").toBe(false);
+    await flush();
+    expect(page.draft.persists(), "the photo does not end").toBe(false);
+    disk.releasePuts();
+    expect(await Promise.all([picture, behind])).toEqual([true, true]);
+    await flush();
+    expect(page.draft.persists()).toBe(true);
+  });
+
+  it("is no while the draft moves to the saved file's folder", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    expect(page.draft.persists()).toBe(true);
+    disk.holdPutsOf = OBJECTS;
+    const moved = page.draft.follow(SAVED);
+    await flush();
+    expect(page.draft.persists()).toBe(false);
+    disk.releasePuts();
+    expect(await within(moved, "the move")).toBe(true);
+    await flush();
+    expect(page.draft.persists()).toBe(true);
+  });
+});
+
 describe("an edit that lands after the tour was opened again", () => {
   // Why this matters: the reopened page reads the older text and offers it.
   // Its Restore writes what it restores, so a read that did not wait for the

@@ -192,9 +192,12 @@ Split out of `creator-setup.ts` unchanged.
     whose settings write is refused: the drop is still said").
     `persists()` is true only once the open tour's draft took
     the page's earlier work (`present` queued it into that open's store,
-    or ran to its end) and no such note was said, so it is false while
-    unstored work waits in memory - no tour open, its manifest not
-    settled, its draft still opening. A read that fails before the
+    or ran to its end), no such note was said and no write or move is on
+    its way, so it is false while unstored work waits in memory - no tour
+    open, its manifest not settled, its draft still opening, a photo still
+    being written or a write that never ends with everything queued behind
+    it. The queue of every folder counts, a closed tour's too: closing the
+    tab loses that write as well. A read that fails before the
     earlier work is queued leaves it false: that work is not stored. A
     slow hosted comparison after it does not hold it back. The leave
     guard reads it, with "a tour is open", as its one fact

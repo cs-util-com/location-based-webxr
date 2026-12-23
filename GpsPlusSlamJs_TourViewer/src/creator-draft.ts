@@ -191,10 +191,13 @@ export interface CreatorDraft {
   warnNoBackup(): void;
   /** The work this page holds is backed up on this device: a tour's draft
    *  has opened and taken the work made before it (`present` ran to its
-   *  end for the open tour), and no backup write failed. False with no
-   *  tour open, before its manifest settled (no draft is presented), while
-   *  its draft is still opening, and once the creator was told no backup
-   *  is kept - in each, unstored work may be waiting in memory. */
+   *  end for the open tour), every write asked for has ended, and none
+   *  failed. False with no tour open, before its manifest settled (no draft
+   *  is presented), while its draft is still opening, while a write or a
+   *  move of a draft is on its way (a stalled one included, and one of a
+   *  tour closed since: closing the tab loses it), and once the creator was
+   *  told no backup is kept - in each, unstored work may be waiting in
+   *  memory. */
   persists(): boolean;
 }
 
@@ -333,6 +336,9 @@ export function wireCreatorDraft(deps: {
   function inFolder<T>(tourUrl: string, task: () => Promise<T>): Promise<T> {
     return folders.run(draftKeyForTour(tourUrl), task);
   }
+  /** How many moves of a draft (`follow`) copy or wait to: the queue counts
+   *  only the tasks of a folder. */
+  let moving = 0;
   /** The open tour's (`DraftOpen`); each open and each teardown makes a new
    *  one. */
   let held = newOpen();
@@ -845,9 +851,11 @@ export function wireCreatorDraft(deps: {
     // Alone in the queue: the writes of both folders issued before land
     // first, and one issued from here on waits for the copy, so the old copy
     // of a file never lands over it.
+    moving += 1;
     const copied = await folders
       .exclusive(() => copyDraft(from, to, { tourUrl, sizeM }, open))
       .catch(() => false);
+    moving -= 1;
     if (!copied && !ended()) settingsUnsaved = true;
     return copied;
   }
@@ -1566,7 +1574,11 @@ export function wireCreatorDraft(deps: {
     },
     follow,
     warnNoBackup: noteNoPersistence,
-    persists: () => caughtUp && !warnedAboutPersistence,
+    persists: () =>
+      caughtUp &&
+      !warnedAboutPersistence &&
+      moving === 0 &&
+      folders.pendingKeys() === 0,
     saveSettings: (settings) => {
       const store = draftStore;
       const tourUrl = draftTourUrl;

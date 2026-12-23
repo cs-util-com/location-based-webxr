@@ -1842,7 +1842,33 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect(setup.leaveNeedsConfirm()).toBe(true);
     expect(setup.leaveQuestion()).toMatch(/waits for your answer/);
     ctx.store.draftGate.release();
+    await settle();
     expect(setup.leaveNeedsConfirm(), "landed, in the draft").toBe(false);
+  });
+
+  // Why this test matters: a change is backed up once its file is written,
+  // not once the write was asked for. A photo's bytes take a while, and a
+  // write that never ends holds back everything behind it; closing the tab
+  // then lost the work with no question asked.
+  it("asks before leaving while a change is still being written", async () => {
+    let holding = false;
+    const { store, releaseHeldKeys } = memoryStore(
+      {},
+      { holdKeys: () => holding },
+    );
+    const { ctx, setup } = wire(store, { placeable: true });
+    tourManifestIs(ctx, "settled");
+    setup.presentDraftForTour(TOUR);
+    await settle();
+    holding = true;
+    expect(setup.renameTour("Castle walk")).toBeNull();
+    expect(setup.leaveNeedsConfirm(), "just made").toBe(true);
+    await settle();
+    expect(setup.leaveNeedsConfirm(), "still being written").toBe(true);
+    holding = false;
+    releaseHeldKeys();
+    await settle();
+    expect(setup.leaveNeedsConfirm(), "written").toBe(false);
   });
 
   it("keeps asking before leaving while the settled tour's draft is still opening", async () => {
