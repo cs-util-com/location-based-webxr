@@ -41,6 +41,10 @@ export function stretchKeyOf(
 
 export const isStretchKey = (key: string): boolean => STRETCH_KEY.test(key);
 
+/** Whether a job can be kept under this content key. With a slash in it the
+ *  file names would read back as another recording's. */
+export const isContentKey = (key: string): boolean => /^[^/]+$/.test(key);
+
 /** What every key of one recording's job starts with. */
 export const jobPrefix = (contentKey: string): string => `${contentKey}/`;
 

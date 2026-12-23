@@ -7,6 +7,7 @@
  * @see tiny-package.ts.md
  */
 
+import type { WalkedLine } from "../../splat-view/splat-package-format.js";
 import { buildPackage } from "../../splat-trainer/save-package.js";
 import {
   initialTrainerPageState,
@@ -102,11 +103,12 @@ const finishedStretch = (index: number): WindowState => ({
 /**
  * The package the trainer page would save for these PLYs, one stretch per
  * entry; null is a finished stretch without a splat. `trainer` "practice"
- * makes the placeholder file.
+ * makes the placeholder file; `line` is the walked line, none if absent.
  */
 export function tinyPackage(
   plys: readonly (ArrayBuffer | null)[],
   trainer: TrainerPageState["trainer"] = "gpu",
+  line: WalkedLine | null = null,
 ): Promise<Blob> {
   const windows = plys.map((_, i) => finishedStretch(i));
   const splats = new Map<string, Blob>();
@@ -114,7 +116,12 @@ export function tinyPackage(
     if (ply !== null) splats.set(`w${String(i)}`, new Blob([ply]));
   });
   return buildPackage(
-    { ...initialTrainerPageState(trainer), phase: "done", windows },
+    {
+      ...initialTrainerPageState(trainer),
+      phase: "done",
+      recording: { id: "r1", name: "made-up.zip", census: null, line },
+      windows,
+    },
     splats,
   );
 }

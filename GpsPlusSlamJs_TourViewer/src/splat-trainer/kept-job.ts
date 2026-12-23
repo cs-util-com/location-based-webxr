@@ -9,7 +9,12 @@
  */
 
 import type { CheckedDraftFileStore } from "gps-plus-slam-app-framework/storage";
+import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain";
 
+import {
+  isWalkedLine,
+  type WalkedLine,
+} from "../splat-view/splat-package-format.js";
 import {
   filesOf,
   type FilesRead,
@@ -30,7 +35,6 @@ import {
 } from "./kept-keys.js";
 import { type KeptNavigator, takeJob } from "./kept-lock.js";
 import {
-  isWalkedLine,
   JOB_READERS,
   type JobRecord,
   judgeRecord,
@@ -39,7 +43,6 @@ import {
   STRETCH_READERS,
   type StretchFacts,
   type StretchRecord,
-  type WalkedLine,
 } from "./kept-records.js";
 
 /** What became of a write. `storage-failed`: the disk refused it, or did
@@ -372,7 +375,7 @@ async function finishedOf(
 export interface KeptJob {
   /** Add this way of cutting the walk to the job as its training starts;
    *  the same list of stretches again only gets a new start time.
-   *  `kept-without-line`: the line holds a number that is not finite. */
+   *  `kept-without-line`: the line is not what `isWalkedLine` accepts. */
   registerPlan(plan: PlanToKeep): Promise<KeepOutcome | "kept-without-line">;
   /** Keep a finished stretch in place of an earlier attempt. */
   keep(stretchKey: string, finished: FinishedStretch): Promise<KeepOutcome>;
@@ -421,13 +424,10 @@ export async function openJob(
     await letGo();
     return { kind: refusal };
   }
-  let last: Promise<unknown> = Promise.resolve();
+  const chain = createKeyedChain();
   let closing: Promise<void> | null = null;
-  const queued = <T>(failed: T, step: () => Promise<T>): Promise<T> => {
-    const run = last.then(step).catch(() => failed);
-    last = run;
-    return run;
-  };
+  const queued = <T>(failed: T, step: () => Promise<T>): Promise<T> =>
+    chain.run(contentKey, step).catch(() => failed);
   const whileOpen = <T>(
     closed: T,
     failed: T,
@@ -466,7 +466,7 @@ export async function openJob(
         "unreadable",
         async () => (await readStretch(store, contentKey, stretchKey)).files,
       ),
-    close: () => (closing ??= last.then(letGo)),
+    close: () => (closing ??= chain.run(contentKey, letGo)),
   };
   return { kind: "open", job };
 }
