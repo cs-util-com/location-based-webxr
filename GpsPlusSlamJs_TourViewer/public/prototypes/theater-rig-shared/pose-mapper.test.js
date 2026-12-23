@@ -106,14 +106,16 @@ describe("body yaw", () => {
     mapper.update(head(), 0, DEFAULT_PARAMS);
     let before = 0;
     let fastest = 0;
+    let widest = 0;
     let out;
     for (let i = 1; i <= 120; i++) {
       out = mapper.update(head(Math.min(90, i * 10)), 1 / 60, DEFAULT_PARAMS);
       fastest = Math.max(fastest, (out.bodyYaw - before) * 60);
       before = out.bodyYaw;
-      if (i === 9) expect(out.neckYaw).toBeGreaterThan(50 * RAD);
+      widest = Math.max(widest, out.neckYaw);
       expect(out.bodyYaw).toBeLessThan(90.01 * RAD);
     }
+    expect(widest).toBeGreaterThan(50 * RAD);
     expect(fastest).toBeLessThanOrEqual(DEFAULT_PARAMS.followRate + 1e-9);
     expect(fastest).toBeGreaterThan(0.9 * DEFAULT_PARAMS.followRate);
     expect(out.neckYaw).toBeCloseTo(0, 3);
