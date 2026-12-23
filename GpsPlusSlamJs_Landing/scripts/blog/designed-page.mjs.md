@@ -24,6 +24,10 @@ in [`blog-pages/README.md`](../../blog-pages/README.md).
   root-absolute URLs. **Rejects** when the script does not compile or names a
   missing file in `new URL("./...", import.meta.url)`. It does not type-check; the package's `typecheck` stage covers `blog-pages/`.
 
+  The licences of the libraries it bundles go to `outDir`'s
+  `third-party-licenses/` (`scripts/third-party-licences.mjs` at the
+  repository root).
+
 ## Invariants & assumptions
 
 - **A folder is trusted, the wiki is not.** So a mistake here fails the build
@@ -53,5 +57,5 @@ const { script } = await bundlePageScript(page, "dist-site/blog/" + page.slug);
 
 `designed-page.test.mjs`: each refusal above, the template filling, a whole
 page built from every kind of file, other posts unchanged byte for byte, the
-fallback, nothing written for a draft, a three.js bundle, lazy imports, and that the
+fallback, nothing written for a draft, a three.js bundle with its licence, lazy imports, and that the
 repository's own page folders load and bundle.

@@ -19,5 +19,7 @@ is in the demo's main chunk.
     Apache License 2.0.
 - The npm package ships only its MIT `LICENSE` file; the Apache-2.0 notices
   above are recorded here because the demo redistributes the compiled binary.
+  The build serves both texts from `third-party-licenses/`
+  (`scripts/third-party-licences.mjs` at the repository root).
 - The package also contains zint (BSD 3-Clause), which serves the WRITER build;
   the demo imports the reader build only.

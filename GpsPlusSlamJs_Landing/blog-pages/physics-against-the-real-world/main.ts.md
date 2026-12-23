@@ -19,7 +19,8 @@ None: the blog build bundles it as the page's module script.
   nothing.
 - three.js is only in the chunk that `rooms.ts` starts, so it never delays the
   text. The bundler drops the notice of three.js; its licence is served as
-  `assets/three-LICENSE.txt`.
+  `third-party-licenses/three-LICENSE.txt`, which the page's build writes
+  (`scripts/third-party-licences.mjs` at the repository root).
 
 - A finger that scrolls past a slider never moves it: `guardSlidersIn(document)`
   runs here, once for the page.

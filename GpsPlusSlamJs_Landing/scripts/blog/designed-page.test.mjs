@@ -431,6 +431,11 @@ describe("bundlePageScript", () => {
     );
 
     expect(read(script)).not.toMatch(/from\s*["']three["']/);
+    // The build strips the notice three.js carries, and its licence asks for
+    // it in every copy; the post's folder is the only place to serve it.
+    expect(read("third-party-licenses/three-LICENSE.txt")).toContain(
+      "three.js authors",
+    );
     expect(stylesheets).toEqual([]);
   });
 
