@@ -187,8 +187,9 @@ a saturated server.
 plain data how often a kind occurs, how large its ground is, what the ground has
 to be like, how far apart places stay, and which kind every region is promised.
 The map is cut into fields of about 130 m, and a field holds at most one place.
-No server is asked: the same rules, seed and map data give the same places, in
-whatever order the map came in.
+No server is asked: the same rules, seed, rating table and map data give the same
+places, in whatever order the map came in. The table is loaded apart from the
+map, so an app whose users have to see equal places pins one version of it.
 
 ```ts
 import { cellToParent } from "h3-js";
@@ -264,8 +265,17 @@ function placeIn(field: string) {
   millionth of a millimetre of the one the rules ask for.
 - **At 180 degrees nothing is decided.** The box of a map tile cannot cross that
   line, so a strip of fields along it, some kilometres wide, stays undecided.
-- **Changed rules or map data need a new allocation.** The spots can be used
-  again when they were found with `everyKind`.
+- **Changed rules or map data need a new allocation.** Spots found with
+  `everyKind` can be handed to it again when only shares, distances, priorities
+  or promises changed. Anything else can move a spot, so stored spots are keyed
+  by all of it: the rating table and its columns, the contents of the map tiles,
+  the grid, the seed, the app's own rows and outlines (`rowFor`, `outlineFor`),
+  the ground it keeps free (`isKeptFree`), the slopes, and of each kind its
+  name, `groundSizeM`, `ratingColumn`, `minRating`, `maxSlopePercent` and
+  `bestGroundFirst`.
+- **A wrong number is an error.** `findSpots` throws a `RangeError` for a rating
+  that is no finite number, a slope below 0 and the like. "Not known yet" is
+  `undefined`.
 
 ## Forests: tiles and their renderer
 

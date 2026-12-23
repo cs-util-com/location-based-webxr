@@ -49,6 +49,13 @@ function foundIn(answer: SpotsAnswer): FieldSpots {
   return answer.found;
 }
 
+const evenOutline = [
+  { x: -8, y: -8 },
+  { x: 8, y: -8 },
+  { x: 8, y: 8 },
+  { x: -8, y: 8 },
+];
+
 describe("findSpots", () => {
   // Why this test matters: looking at the ground is the slow part, and it
   // asks for map data. A field nobody wants must cost neither.
@@ -96,6 +103,52 @@ describe("findSpots", () => {
       expect(every.spots).toMatchObject(
         foundIn(findSpots(setup, field, ground)).spots,
       );
+    }
+  });
+
+  // Why this test matters: the README says when stored spots may be used again.
+  // Said too widely, places stand where the new rules forbid them; said too
+  // narrowly, every change of a share costs a new look at all the ground.
+  it("keeps the spots for other shares, distances, priorities and promises", () => {
+    const ground = {
+      ...patchyGround(3, 0.2),
+      slopePercentOf: (cell: string) => 20 * rowOfText(cell)(),
+    };
+    const spotsWith = (
+      more: Partial<KindRule>,
+      setup: Partial<AllocationSetup> = {},
+      facts = {},
+    ) =>
+      fieldsUpTo(5).map((field) => {
+        const kinds = [{ ...kiosk, ...more }, stage];
+        const known = { ...ground, ...facts };
+        const answer = findSpots(setupOf(kinds, setup), field, known, {
+          everyKind: true,
+        });
+        return foundIn(answer).spots["kiosk"];
+      });
+    const stored = spotsWith({});
+    for (const same of [
+      { oneFieldIn: 9 },
+      { distanceToSameM: 300 },
+      { priority: 5 },
+      { atLeastOnePerKm: 0.35, atLeast: 2 },
+    ]) {
+      expect(spotsWith(same)).toEqual(stored);
+    }
+    for (const other of [
+      spotsWith({ groundSizeM: 24 }),
+      spotsWith({ ratingColumn: "music" }),
+      spotsWith({ minRating: 1.2 }),
+      spotsWith({ maxSlopePercent: 19 }),
+      spotsWith({ bestGroundFirst: true }),
+      spotsWith({}, { seed: 8 }),
+      spotsWith({}, { rowFor: (kind, field) => rowOfText(kind + field) }),
+      spotsWith({}, { outlineFor: () => evenOutline }),
+      spotsWith({}, {}, patchyGround(4, 0.2)),
+      spotsWith({}, {}, { isKeptFree: (cell: string) => cell.endsWith("5") }),
+    ]) {
+      expect(other).not.toEqual(stored);
     }
   });
 

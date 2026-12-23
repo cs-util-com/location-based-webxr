@@ -54,9 +54,13 @@ field by field.
 - **One round is enough.** `undecided` names everything that is still needed. It
   may name a few fields too many, because what is known by then could settle the
   question earlier.
+- **The same places need the same input:** the same rules, seed, rating table and
+  map data. An app whose users have to see equal places pins one version of the
+  table.
 - **Changed map data or rules need a new allocation.** Spots can be handed to it
-  again when they were found with `everyKind`, as long as the ground, the seed,
-  the size of the ground and the quality of the kind are the same.
+  again when they were found with `everyKind` and only shares, distances,
+  priorities or promises changed. What else a spot follows from is listed in
+  `wishes.ts.md`.
 - **Browsers may round the last bit of a sine or a root differently.** Ratings,
   slopes and missing metres are rounded, which leaves values that lie within
   about a millionth of a millimetre of a limit. There two devices could differ.
@@ -99,5 +103,6 @@ if (answer.state === "undecided") {
   spots, spots that carry more or are changed later, how little counts as
   missing.
 - `allocation.property.test.ts`: any order, all distances, all promises, a higher
-  share, other names, and a comparison with the whole map solved at once.
+  share, other names, and a comparison with the whole map solved at once,
+  missing metres included.
 - `split.test.ts`: this folder imports no package and names no kind of an app.

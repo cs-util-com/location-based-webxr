@@ -39,8 +39,13 @@ can be dropped afterwards.
   for the others.
 - **A wrong number is refused, not taken for "not known yet".** Nobody would
   bring a better one, and the field would stay undecided for ever.
-- The spots do not depend on shares, distances and promises. With `everyKind`
-  an app can keep them when a designer changes one of these.
+- The spots do not depend on shares, distances, priorities and promises. With
+  `everyKind` an app can keep them when a designer changes one of these.
+- They do depend on everything else, so whoever stores them keys them by all of
+  it: the rating table and its columns, the contents of the map tiles, the grid,
+  the seed, `rowFor` and `outlineFor`, `isKeptFree`, the slopes, and of each kind
+  its name, `groundSizeM`, `ratingColumn`, `minRating`, `maxSlopePercent` and
+  `bestGroundFirst`.
 - A slope is asked for only for kinds with a `maxSlopePercent`. A slope that
   is not known leaves the whole field open: it is never taken for flat.
 
@@ -55,7 +60,8 @@ if (answer.known) allocation.learn(answer.found);
 
 ## Tests
 
-`wishes.test.ts`: nothing is asked for a field nobody wants, promises look
+`wishes.test.ts`: what stored spots depend on, nothing is asked for a field
+nobody wants, promises look
 everywhere, unknown ground, plain data, replaced rows and grounds, renamed
 kinds, wrong ratings, slopes, rows and seeds, the limit of 16 with and without
 promises.
