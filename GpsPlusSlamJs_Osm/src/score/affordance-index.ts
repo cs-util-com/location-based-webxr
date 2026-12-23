@@ -123,6 +123,12 @@ const CHUNKS_PER_WORKING_SET =
 const WORKING_SETS_RETAINED = 8;
 
 /**
+ * For how many sets of tiles `settledRatings` keeps the features put together.
+ * A region lies on one to four of them, and each is a list as long as the map.
+ */
+const TILE_SETS_HELD = 4;
+
+/**
  * Default cap on retained scored chunks.
  *
  * RAISED FROM A HARD-CODED 256 AND MADE DERIVED. 256 was chosen when a working
@@ -258,6 +264,12 @@ export class AffordanceIndex {
    * that survive it.
    */
   private readonly bounds = new Map<OsmFeatureKey, Bbox | null>();
+
+  /** The features of sets of tiles, for `settledRatings`. See `featuresOf`. */
+  private readonly featuresByTiles = new Map<
+    string,
+    ReadonlyMap<OsmFeatureKey, OsmFeature>
+  >();
 
   private readonly chunks = new Map<string, ScoredChunk>();
 
@@ -399,6 +411,7 @@ export class AffordanceIndex {
     // outrank, never remove - which is what makes the incremental path sound,
     // and why the two cases are separated rather than unified.
     const isRefetch = this.tiles.has(tile.tile);
+    this.featuresByTiles.clear();
     this.tiles.set(tile.tile, tile);
 
     if (isRefetch) {
@@ -727,13 +740,17 @@ export class AffordanceIndex {
   /**
    * The ratings of these cells, but only where they are final.
    *
-   * A tile holds everything that touches it, so a cell is final once every tile
-   * that touches its surroundings is here. `ensureScored` asks for the one tile
-   * a chunk belongs to, which is enough for a picture that is drawn again when
-   * the next tile comes. A decision that has to be the same for everyone cannot
-   * be taken back.
+   * A cell is final once every tile that touches its surroundings is here.
+   * `ensureScored` asks for the one tile a chunk belongs to, which is enough for
+   * a picture that is drawn again when the next tile comes. A decision that has
+   * to be the same for everyone cannot be taken back.
    *
-   * Nothing is retained: a region is looked at once, and its ratings would push
+   * A rating follows from the features of exactly those tiles. A tile does not
+   * name an area whose line runs around its box, so another tile held as well
+   * could know more about the ground here, and only some people hold it. This is
+   * also why a chunk that is already on the screen is scored again.
+   *
+   * No chunk is retained: a region is looked at once, and its ratings would push
    * out those that are on the screen.
    */
   settledRatings(cells: Iterable<string>): SettledRatings {
@@ -741,27 +758,60 @@ export class AffordanceIndex {
     for (const cell of cells) wanted.add(cellToParent(cell, SCORE_CHUNK_RES));
 
     const missing = new Set<string>();
-    const final = new Map<string, ScoredChunk>();
-    const targets: string[] = [];
+    const groups = new Map<string, { tiles: string[]; chunks: string[] }>();
     for (const chunk of wanted) {
-      const around = tilesAround(chunk);
-      const absent = around.filter((tile) => !this.tiles.has(tile));
+      const tiles = tilesAround(chunk).sort();
+      const absent = tiles.filter((tile) => !this.tiles.has(tile));
       for (const tile of absent) missing.add(tile);
       if (absent.length > 0) continue;
-
-      // `acceptTile` drops a held chunk when the tile meets the chunk itself.
-      // One that only meets the margin leaves it, and it may be out of date.
-      const held = this.chunks.get(chunk);
-      const dropsWithEach = around.every((tile) =>
-        bboxesIntersect(tileBbox(tile), chunkBbox(chunk)),
-      );
-      if (held !== undefined && dropsWithEach) final.set(chunk, held);
-      else targets.push(chunk);
+      const key = tiles.join();
+      const group = groups.get(key) ?? { tiles, chunks: [] };
+      group.chunks.push(chunk);
+      groups.set(key, group);
     }
-    for (const [chunk, scored] of this.scoreChunks(targets)) {
-      final.set(chunk, scored);
+
+    const final = new Map<string, ScoredChunk>();
+    for (const { tiles, chunks } of groups.values()) {
+      for (const [chunk, scored] of this.scoreChunks(
+        chunks,
+        this.featuresOf(tiles),
+      )) {
+        final.set(chunk, scored);
+      }
     }
     return settledRatingsOf([...missing], final, new Set(this.categories));
+  }
+
+  /**
+   * The features of some tiles, which come sorted by id.
+   *
+   * Of an element in two states the one in the higher tile id counts, and not
+   * the newer one: which tile is newer depends on the way someone walked.
+   */
+  private featuresOf(
+    tiles: readonly string[],
+  ): ReadonlyMap<OsmFeatureKey, OsmFeature> {
+    const key = tiles.join();
+    const held = this.featuresByTiles.get(key);
+    if (held !== undefined) return held;
+
+    const features = new Map<OsmFeatureKey, OsmFeature>();
+    for (const tile of tiles) {
+      for (const feature of this.tiles.get(tile)?.features ?? []) {
+        const id = featureKey(feature);
+        // The merged copy, where it says the same, has its geometry already.
+        const merged = this.features.get(id);
+        const same =
+          merged !== undefined && sameFeatureContent(merged, feature);
+        features.set(id, same ? merged : feature);
+      }
+    }
+    const [oldest] = this.featuresByTiles.keys();
+    if (oldest !== undefined && this.featuresByTiles.size >= TILE_SETS_HELD) {
+      this.featuresByTiles.delete(oldest);
+    }
+    this.featuresByTiles.set(key, features);
+    return features;
   }
 
   /** A scored chunk, if it is currently held. */
@@ -1061,13 +1111,14 @@ export class AffordanceIndex {
    */
   private scoreChunks(
     targets: readonly string[],
+    features: ReadonlyMap<OsmFeatureKey, OsmFeature> = this.features,
   ): Map<string, Readonly<ScoredChunk>> {
     const out = new Map<string, Readonly<ScoredChunk>>();
     if (targets.length === 0) return out;
 
     const { cellToChunk, buckets, selection } = planBatch(targets);
 
-    for (const [key, feature] of this.features) {
+    for (const [key, feature] of features) {
       const rough = this.featureBounds(key, feature);
       if (rough === null) continue;
       if (!bboxesIntersect(rough, selection)) continue;
@@ -1153,10 +1204,12 @@ export class AffordanceIndex {
    * so a malformed element is examined once rather than once per chunk.
    */
   private featureBounds(key: OsmFeatureKey, feature: OsmFeature): Bbox | null {
+    // What is held by key belongs to the merged copy of an element.
+    if (this.features.get(key) !== feature) return roughBounds(feature);
     const cached = this.bounds.get(key);
     if (cached !== undefined) return cached;
 
-    const bbox = boundsOf(rawPositions(feature)) ?? null;
+    const bbox = roughBounds(feature);
     this.bounds.set(key, bbox);
     return bbox;
   }
@@ -1166,30 +1219,19 @@ export class AffordanceIndex {
     key: OsmFeatureKey,
     feature: OsmFeature,
   ): FeatureGeometry | null {
+    if (this.features.get(key) !== feature) return convertedGeometry(feature);
     const cached = this.geometry.get(key);
     if (cached !== undefined) {
       this.stats.geometryReused++;
       return cached;
     }
 
-    const converted = toGeometry(feature);
-    if (!converted.ok) {
-      // Remembered as a failure so a broken relation is not re-converted once
-      // per chunk forever. The C# reference logs and moves on; caching the
-      // negative is the same decision made once instead of every time.
-      this.geometry.set(key, null);
-      return null;
-    }
-
-    const bbox = boundsOf(positionsOf(converted.geometry));
-    if (bbox === undefined) {
-      this.geometry.set(key, null);
-      return null;
-    }
-
-    const entry: FeatureGeometry = { geometry: converted.geometry, bbox };
+    // `null` is remembered as a failure, so a broken relation is not
+    // re-converted once per chunk forever. The C# reference logs and moves on;
+    // caching the negative is the same decision made once instead of every time.
+    const entry = convertedGeometry(feature);
     this.geometry.set(key, entry);
-    this.stats.geometryBuilt++;
+    if (entry !== null) this.stats.geometryBuilt++;
     return entry;
   }
 
@@ -1231,6 +1273,17 @@ export class AffordanceIndex {
       this.stats.pinnedOverCap = this.chunks.size - this.maxChunks;
     }
   }
+}
+
+function roughBounds(feature: OsmFeature): Bbox | null {
+  return boundsOf(rawPositions(feature)) ?? null;
+}
+
+function convertedGeometry(feature: OsmFeature): FeatureGeometry | null {
+  const converted = toGeometry(feature);
+  if (!converted.ok) return null;
+  const bbox = boundsOf(positionsOf(converted.geometry));
+  return bbox === undefined ? null : { geometry: converted.geometry, bbox };
 }
 
 /**

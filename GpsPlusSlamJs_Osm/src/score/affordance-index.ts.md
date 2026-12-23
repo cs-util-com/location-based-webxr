@@ -137,8 +137,25 @@ is `undefined` and the tiles are listed.
   to. Near the rim of a tile a feature can be missing there until the next one
   comes. A picture is simply drawn again; places that were given to someone
   cannot be taken back.
-- **It retains nothing**, evicts nothing and does not notify. It uses a held
-  chunk only when each of those tiles would have dropped it on arrival.
+- **A rating follows from exactly those tiles**, never from all that are held. A
+  map server names an area only where its line or a corner lies in the box that
+  is asked for. Somebody who walked in from the shore of a lake holds a tile
+  with the lake, somebody who started in its middle does not, and both have to
+  get the same places. A chunk that is on the screen already is therefore scored
+  again, and chunks with different tiles are scored apart.
+- **Known limit: an area around all these tiles stays unseen**, for everyone. The
+  middle of a large lake rates as open ground until the query asks for the areas
+  around a box as well. `ensureScored` and `update` show the lake once a tile
+  with its shore is held, so the screen can know more than these ratings.
+- **An element in two states** (edited between two fetches) counts as the tile
+  with the higher id has it. The newer one would depend on the way somebody
+  walked. People whose tiles were fetched at different times can still differ.
+- **Fields near 180 degrees stay undecided.** A tile there has no box that could
+  be asked for (`AntimeridianCellError`), so it never comes and is listed in
+  `missingTiles` for ever.
+- **It retains no chunk**, evicts nothing and does not notify. It keeps the
+  features of the last four sets of tiles put together, as lists that point to
+  the features of the tiles, until the next tile comes.
 - **"Final" is meant for the same map data.** A refetch with an edited feature
   still changes ratings.
 - **It asks for more than it strictly needs.** The boxes of neighbour tiles

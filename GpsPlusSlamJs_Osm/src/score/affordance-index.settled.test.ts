@@ -27,8 +27,8 @@ const HERE = latLngToCell(50.1, 8.6, FETCH_RES);
 const newIndex = () => new AffordanceIndex({ table: TABLE });
 const cellsOf = (chunk: string) => cellToChildren(chunk, AFFORDANCE_RES);
 
-/** Grass over everything within about a kilometre. */
-function meadowAround(chunk: string): OsmFeature {
+/** Grass over everything within `size` times about a kilometre. */
+function meadowAround(chunk: string, size = 1): OsmFeature {
   const [lat, lng] = cellToLatLng(chunk);
   const corners = [
     [-1, -1],
@@ -37,8 +37,8 @@ function meadowAround(chunk: string): OsmFeature {
     [1, -1],
     [-1, -1],
   ].map(([dy = 0, dx = 0]) => ({
-    lat: lat + dy * 0.01,
-    lng: lng + dx * 0.015,
+    lat: lat + dy * 0.01 * size,
+    lng: lng + dx * 0.015 * size,
   }));
   return { type: "way", id: 1, geometry: corners, tags: { landuse: "grass" } };
 }
@@ -82,6 +82,14 @@ function chunkBelowARim(): { chunk: string; next: string } {
   throw new Error("no such chunk around the tile");
 }
 
+/** The ratings of all cells of some chunks, asked for together. */
+const tradeOf = (index: AffordanceIndex, ...chunks: string[]) => {
+  const cells = chunks.flatMap(cellsOf);
+  const { missingTiles, ratingOf } = index.settledRatings(cells);
+  expect(missingTiles).toEqual([]);
+  return cells.map((cell) => ratingOf(cell, "trade"));
+};
+
 describe("settledRatings", () => {
   // Why this test matters: a place that was given to someone cannot be taken
   // back when the neighbour tile brings the lake it stands in.
@@ -99,6 +107,75 @@ describe("settledRatings", () => {
     const late = index.settledRatings(cells);
     expect(late.missingTiles).toEqual([]);
     expect(late.ratingOf(cells[0] ?? "", "trade")).toBe(9);
+  });
+
+  // Why this test matters: a map server names an area only where its line or a
+  // corner lies in the box that is asked for. Someone who walked in from the
+  // shore has the lake, someone who starts in the middle has not, and both
+  // have to be given the same places.
+  it("does not see an area that only a far tile brought", () => {
+    const { chunk } = chunkBelowARim();
+    const far = gridDisk(HERE, 4).at(-1) ?? "";
+    const lake = tileOf(far, [meadowAround(chunk, 8)]);
+    const near = gridDisk(HERE, 1).map((tile) => tileOf(tile, []));
+    const indexWith = (tiles: readonly OsmTileResult[]) => {
+      const index = newIndex();
+      for (const tile of tiles) index.acceptTile(tile);
+      return index;
+    };
+    const without = tradeOf(indexWith(near), chunk);
+    expect(new Set(without)).toEqual(new Set([1]));
+    expect(tradeOf(indexWith([lake, ...near]), chunk)).toEqual(without);
+    expect(tradeOf(indexWith([...near, lake]), chunk)).toEqual(without);
+
+    // The screen shows the lake. That chunk is held and must not be used.
+    const seen = indexWith([lake, ...near]);
+    seen.ensureScored(cellsOf(chunk));
+    expect(seen.chunk(chunk)?.featureCount).toBe(1);
+    expect(tradeOf(seen, chunk)).toEqual(without);
+  });
+
+  // Why this test matters: chunks are rated together to save time. Which ones
+  // an app puts together must not decide what is on the ground.
+  it("rates a chunk from its own tiles, whatever it is asked with", () => {
+    const { chunk, next } = chunkBelowARim();
+    const inside = latLngToCell(...cellToLatLng(HERE), SCORE_CHUNK_RES);
+    const index = newIndex();
+    for (const tile of gridDisk(HERE, 1)) {
+      const brings = tile === next ? [meadowAround(chunk, 5)] : [];
+      index.acceptTile(tileOf(tile, brings));
+    }
+    const apart = [...tradeOf(index, chunk), ...tradeOf(index, inside)];
+    expect(new Set(apart)).toEqual(new Set([9, 1]));
+    expect(tradeOf(index, chunk, inside)).toEqual(apart);
+  });
+
+  // Why this test matters: an area was edited after the first of two tiles was
+  // loaded. Which tile came first is a matter of the way someone walked.
+  it("chooses between two states of one area without a look at the time", () => {
+    const { chunk, next } = chunkBelowARim();
+    const grass = meadowAround(chunk);
+    const smaller = { ...meadowAround(chunk, 0.01), tags: grass.tags };
+    const answers = [
+      [1, 2],
+      [2, 1],
+    ].flatMap(([here = 0, there = 0]) => {
+      const tiles = gridDisk(HERE, 1).map((tile) => ({
+        ...tileOf(
+          tile,
+          tile === HERE ? [grass] : tile === next ? [smaller] : [],
+        ),
+        fetchedAt: tile === HERE ? here : there,
+      }));
+      return [tiles, [...tiles].reverse()].map((order) => {
+        const index = newIndex();
+        for (const tile of order) index.acceptTile(tile);
+        return tradeOf(index, chunk);
+      });
+    });
+    const [first, ...others] = answers;
+    expect(others).toHaveLength(3);
+    for (const other of others) expect(other).toEqual(first);
   });
 
   // Why this test matters: a chunk that is on the screen already stays held

@@ -3,8 +3,9 @@
  * and without any page.
  *
  * The site lies near the rim of a map tile, so its fields need tiles that come
- * one after the other. Every tile gets exactly the features that touch it, as
- * a real tile does.
+ * one after the other. Every tile gets exactly the features whose lines or
+ * points lie in its box. An area around the whole box is not among them: the
+ * map server does not name it.
  */
 
 import { cellToBoundary, cellToParent, gridDisk, latLngToCell } from "h3-js";
@@ -27,7 +28,7 @@ import { AffordanceIndex } from "../score/affordance-index.js";
 import { OVERPASS_SCHEMA_VERSION } from "../source/overpass-query.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
 import { cellCentre } from "./cell-coverage.js";
-import { type Bbox, bboxesIntersect } from "./clip.js";
+import { type Bbox, clipToBbox } from "./clip.js";
 import { distanceMetres } from "./distance.js";
 import { FIELD_RES, createH3AllocationGrid } from "./h3-allocation-grid.js";
 import { FETCH_RES } from "./resolutions.js";
@@ -90,27 +91,55 @@ function boxOf(points: readonly Point[]): Bbox {
   };
 }
 
-function pointsOf(feature: OsmFeature): readonly Point[] {
-  if (feature.type === "node") return [feature.position];
-  if (feature.type === "way") return feature.geometry;
-  return feature.members.flatMap(({ geometry }) => geometry ?? []);
+/** Whether a line crosses a box or a point lies in it. */
+const reachesInto = (box: Bbox, positions: readonly Point[]): boolean => {
+  const [position] = positions;
+  if (position === undefined) return false;
+  const line =
+    positions.length === 1
+      ? ({ kind: "point", position } as const)
+      : ({ kind: "linestring", positions } as const);
+  return clipToBbox(line, box) !== undefined;
+};
+
+function linesOf(feature: OsmFeature): readonly (readonly Point[])[] {
+  if (feature.type === "node") return [[feature.position]];
+  if (feature.type === "way") return [feature.geometry];
+  return feature.members.flatMap(({ geometry, position }) => [
+    ...(geometry === undefined ? [] : [geometry]),
+    ...(position === undefined ? [] : [[position]]),
+  ]);
 }
 
-const FEATURES = parseOverpassJson(SITE.payload).features.map((feature) => ({
-  feature,
-  box: boxOf(pointsOf(feature)),
-}));
+const { lat, lng } = SITE.centre;
+/** Water around all the tiles here. Its shore lies in none of their boxes. */
+const LAKE: OsmFeature = {
+  type: "way",
+  id: 1,
+  geometry: [
+    { lat: lat - 0.2, lng: lng - 0.3 },
+    { lat: lat - 0.2, lng: lng + 0.3 },
+    { lat: lat + 0.2, lng: lng + 0.3 },
+    { lat: lat + 0.2, lng: lng - 0.3 },
+    { lat: lat - 0.2, lng: lng - 0.3 },
+  ],
+  tags: { natural: "water" },
+};
+const ON_THE_SHORE = latLngToCell(lat - 0.2, lng, FETCH_RES);
 
-/** What a map tile holds: every feature whose box meets the box of the tile. */
+const FEATURES = [...parseOverpassJson(SITE.payload).features, LAKE];
+
+/** What a map tile holds: every feature that reaches into its box. */
 const RESULTS = new Map(
-  TILES.map((tile) => {
+  [...TILES, ON_THE_SHORE].map((tile) => {
     const box = boxOf(cellToBoundary(tile).map(([lat, lng]) => ({ lat, lng })));
-    const features = FEATURES.filter((one) => bboxesIntersect(one.box, box));
     return [
       tile,
       {
         tile,
-        features: features.map(({ feature }) => feature),
+        features: FEATURES.filter((feature) =>
+          linesOf(feature).some((line) => reachesInto(box, line)),
+        ),
         fetchedAt: 0,
         sourceId: "stored",
         schemaVersion: OVERPASS_SCHEMA_VERSION,
@@ -222,6 +251,24 @@ describe("the allocation on stored map data", () => {
     // Backwards the last tile is the one every field here lies in.
     expect(early > 0).toBe(order === TILES);
     expect(answersOf(device, VIEW)).toEqual(expected);
+  });
+
+  // Why this test matters: someone who came from the shore of a lake has the
+  // lake, someone who started in the middle of it has not. The map server does
+  // not name it there, and the two still have to see the same places.
+  it("gives the same places to one who has a far tile as well", () => {
+    expect(RESULTS.get(ON_THE_SHORE)?.features).toEqual([LAKE]);
+    for (const tile of TILES) {
+      expect(RESULTS.get(tile)?.features).not.toContain(LAKE);
+    }
+    for (const order of [
+      [ON_THE_SHORE, ...TILES],
+      [...TILES, ON_THE_SHORE],
+    ]) {
+      const device = new Device();
+      for (const tile of order) device.accept(tile);
+      expect(answersOf(device, VIEW)).toEqual(expected);
+    }
   });
 
   // Why this test matters: the promised region of a field reaches farther than
