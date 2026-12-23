@@ -158,6 +158,9 @@ for (const vp of VIEWPORTS) {
       await page.evaluate(() => window.testHooks.stopRecordingWithoutAr());
       const card = page.locator('#session-summary-panel > div').first();
       await card.waitFor({ state: 'visible' });
+      // The card starts under the FOLDED pill, and the menu closed just now
+      // is still folding: measured too early, the pill reaches into the card.
+      await transitionsDone(page);
       const pill = await box(page, '#hud-pill');
       const cardBox = await box(page, '#session-summary-panel > div');
       expect(cardBox.y).toBeGreaterThanOrEqual(
