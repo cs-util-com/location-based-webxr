@@ -8,9 +8,11 @@
  * tried once more first. A host that gave no answer at all
  * (a network error, or silence for the whole quiet limit) is not asked for a
  * while, so it costs one such wait and not one per tile. When the race fails
- * too, the host is asked a last time. The two never run for one tile at the
- * same time. A stored file that is not a complete
- * Overpass answer goes to the race too, and is reported to the host once.
+ * too, the host is asked a last time, unless this tile asked it a moment ago,
+ * its stored file was bad, or another tile's last ask has just got no answer.
+ * The two never run for one tile at the same time. A stored file that is not a
+ * complete Overpass answer goes to the race too, and is reported to the host
+ * once.
  *
  * @see static-tile-source.ts.md
  */
