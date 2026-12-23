@@ -121,7 +121,7 @@ describe("a written edit", () => {
       const h = harness();
       const before = h.tour.revision();
       const out = WRITES[name](h.commands);
-      expect(out).toBe(name === "scene" ? true : "written");
+      expect(out).toBe("written");
       expect(h.tour.revision()).toBe(before + 1);
       expect(h.reports.map((r) => r.kind)).toEqual(["saving"]);
       await settled();
@@ -163,9 +163,7 @@ describe("a written edit", () => {
     // Why: a story's block is no item of its own, so a replay could not find
     // it by an item's action.
     const h = harness();
-    expect(h.commands.block("story-shortText", "caption", "Good day")).toBe(
-      "written",
-    );
+    expect(h.commands.block("story-shortText", "caption", "Good day")).toBe("written");
     expect(h.logged.map((a) => a.type)).toEqual([
       "tourAuthoring/stationEdited",
     ]);
@@ -254,9 +252,7 @@ describe("an edit that writes nothing", () => {
     const before = h.tour.state();
     expect(h.commands.block("free-longText", "title", "")).toBe("refused");
     expect(h.commands.text("gone", "x")).toBe("refused");
-    expect(h.commands.station(STORY_STATION, { foundRadiusM: 1 })).toBe(
-      "refused",
-    );
+    expect(h.commands.station(STORY_STATION, { foundRadiusM: 1 })).toBe("refused");
     expect(h.reports.map((r) => [r.kind, r.text])).toEqual([
       ["refused", "A title cannot be empty."],
       ["refused", NOT_IN_TOUR],
@@ -274,7 +270,7 @@ describe("an edit that writes nothing", () => {
       h.tour.finishClaimed();
       const before = h.tour.state();
       const out = WRITES[name](h.commands);
-      expect(out).toBe(name === "scene" ? false : "refused");
+      expect(out).toBe("refused");
       expect(h.reports.map((r) => [r.kind, r.text])).toEqual([
         ["refused", FINISH_RUNS_WAIT],
       ]);
@@ -282,9 +278,7 @@ describe("an edit that writes nothing", () => {
       expect(h.logged).toEqual([]);
       // The control: the Finish over, the same edit is taken.
       h.tour.finishReleased();
-      expect(WRITES[name](h.commands)).toBe(
-        name === "scene" ? true : "written",
-      );
+      expect(WRITES[name](h.commands)).toBe("written");
     });
   }
 });
@@ -307,7 +301,7 @@ describe("an edit that would change where something stands", () => {
       { kind: "extent", ref: { kind: "viewpoint", id: "x" }, value: 2 },
       { kind: "extent", ref: { kind: "storyEntry", id: "x" }, value: 2 },
     ] as Parameters<ArEditCommands["scene"]>[0][]) {
-      expect(h.commands.scene(edit)).toBe(false);
+      expect(h.commands.scene(edit)).toBe("refused");
       expect(h.reports.at(-1)).toMatchObject({
         kind: "refused",
         text: "Only an item's size is set here.",
@@ -387,9 +381,7 @@ describe("an edit while the draft question is open", () => {
         h.store.draftGate.hold(() => undefined);
         ask(h);
         const before = h.tour.state();
-        expect(WRITES[name](h.commands)).toBe(
-          name === "scene" ? false : "refused",
-        );
+        expect(WRITES[name](h.commands)).toBe("refused");
         await settled();
         expect(h.reports.map((r) => [r.kind, r.text])).toEqual([
           ["refused", text],
@@ -399,9 +391,7 @@ describe("an edit while the draft question is open", () => {
         expect(h.tour.state()).toBe(before);
         expect(h.logged).toEqual([]);
         expect(h.changes()).toBe(0);
-        expect(WRITES[name](h.commands)).toBe(
-          name === "scene" ? true : "written",
-        );
+        expect(WRITES[name](h.commands)).toBe("written");
       });
     }
   }

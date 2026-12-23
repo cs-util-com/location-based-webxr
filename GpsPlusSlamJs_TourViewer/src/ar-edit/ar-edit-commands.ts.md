@@ -28,9 +28,10 @@ No page wires it yet.
   - `model(id, edit)` - its view, notes, sections and clip; no first or
     last note switches the view (`explicitView` true);
   - `scene(edit)` - an item's size (`{ kind: "extent", ref: { kind:
-"block" } }`), true when written.
+"block" } }`).
 
-  Each returns `"written"` or `"refused"` (`scene`: true or false). An
+  Each returns `"written"` or `"refused"`, never `"waits"`: while the
+  draft question stands an edit is refused here. An
   edit that changes nothing counts as written, as on the desktop: the
   field takes the tour's text again.
 
