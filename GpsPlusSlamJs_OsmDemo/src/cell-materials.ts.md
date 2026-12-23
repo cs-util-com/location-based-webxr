@@ -42,7 +42,7 @@ explaining one, came across as-is.
   once, holds them over every publish and frees them with itself. A fresh one
   per publish would link the grid's shader programs again each time (three.js
   deletes a program with its last material). A module constant would be freed
-  by the first view that goes and silently draw nothing in the next.
+  by the first view that goes, and the next one would link its programs again.
 - **`metalness: 0`, and AR depends on it.** The AR scene has no environment map
   by design, and a metallic material has no diffuse term — it would compile,
   draw, and be black. `ar-content-materials.test.ts` pins this for every preset,
