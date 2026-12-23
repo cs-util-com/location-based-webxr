@@ -68,7 +68,8 @@ copy judged>`. The host checks the stored bytes itself before deleting
   tiles loaded side by side wait at the same time. The re-read of a bad file
   gets none. If it fails too, the tile goes to `fallback`; after a body that
   failed twice nothing is remembered.
-- **No answer** (a network error, or no headers in both tries):
+- **No answer** (a network error at once, or no headers in the first try and
+  no answer in the second):
   the tile goes to `fallback`, and the host is not asked anything for
   `noAnswerMemoryMs`. A network error that comes at once gets no second try:
   going on costs no wait. This is the one memory left: without it a silent host
@@ -86,8 +87,11 @@ copy judged>`. The host checks the stored bytes itself before deleting
   - The memory is measured on `monotonicNow`, so a corrected wall clock
     neither extends nor ends it, and it may start at any number. That clock may stand still while the device
     sleeps, which leaves the rest of the memory for after the sleep.
-  - The same holds for a second try that failed at once after a body broke off:
-    that is the phone's missing network, not the host.
+  - The same holds for a second try that failed at once: that is the phone's
+    missing network, not the host. After a body that stopped, nothing is
+    remembered; after a silent first try, that silence alone decides, with the
+    answer count of its own request, so an answer to another tile meanwhile
+    keeps the host open. A second try that was silent too replaces it.
   - A host that never answers costs two quiet limits (40 s) per memory. The
     memory is per `StaticTileSource`, so a consumer that builds one per load
     pays it once per load.
@@ -195,7 +199,8 @@ const source = new CachingSource(
   base URL check, and the property test.
 - `static-tile-source.weak-line.test.ts`: whole courses of a weak line in fake
   time, with the requests to the host and to the public servers counted: a slow
-  download, a dead connection and its second try, a dead host met by tiles one
+  download, a dead connection and its second try, a silence that an answer
+  overtook (or did not) before a second try that failed at once, a dead host met by tiles one
   after another, side by side and late, the last ask with its pause, its aborts and the
   fallback's error.
 - `static-tile-source.routes.test.ts`: every request URL (read, re-read,

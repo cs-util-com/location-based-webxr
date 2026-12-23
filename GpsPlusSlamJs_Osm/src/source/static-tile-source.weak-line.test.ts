@@ -40,6 +40,8 @@ const PAYLOAD = JSON.stringify({
 interface Course {
   /** When the headers come; never when absent. */
   readonly headersAfterMs?: number;
+  /** The request fails at once, as it does without a network. */
+  readonly failsAtOnce?: boolean;
   /** 200 when absent. */
   readonly status?: number;
   /** The waits before each piece of the body. */
@@ -49,6 +51,7 @@ interface Course {
 }
 
 const DEAD: Course = {};
+const NO_NETWORK: Course = { failsAtOnce: true };
 const QUICK: Course = { headersAfterMs: 200, pieces: [100], then: "end" };
 
 const wait = (ms: number) =>
@@ -65,6 +68,7 @@ function hostOf(courses: readonly Course[]) {
     course: Course,
     signal: AbortSignal,
   ): Promise<Response> => {
+    if (course.failsAtOnce === true) throw new TypeError("Failed to fetch");
     if (course.headersAfterMs === undefined) await new Promise(() => undefined);
     await wait(course.headersAfterMs ?? 0);
     const pieces = course.pieces ?? [];
@@ -270,6 +274,32 @@ describe("a tile over a weak line", () => {
     await play(Promise.all([source.fetchTile(TILE), late()]));
     expect(host.asked).toEqual([0, 20 * S, 25 * S]);
     expect(race.asked).toEqual([40 * S, 45 * S]);
+  });
+
+  // Why these tests matter: a second try that fails at once is the phone's
+  // missing network and says nothing about the host, so the silence of the
+  // first try decides. If the host answered another tile during that silence,
+  // closing it would send every tile of the next 10 min to the slower public
+  // servers; if it answered nobody, the next tile would wait for it in vain.
+  it("stays open when an answer overtook the silence and the second try failed at once", async () => {
+    const missing: Course = { headersAfterMs: 100, status: 404 };
+    const { source, host, race } = page([DEAD, missing, NO_NETWORK, QUICK]);
+    const first = source.fetchTile(TILES[0]!);
+    const second = wait(5 * S).then(() => source.fetchTile(TILES[1]!));
+    const third = wait(21 * S).then(() => source.fetchTile(TILES[2]!));
+    const { value } = await play(Promise.all([third, first, second]));
+    expect(host.asked).toEqual([0, 5 * S, 20 * S, 21 * S]);
+    expect(value[0].sourceId).toBe(HOST);
+    expect(race.asked).toEqual([5 * S + 100, 20 * S]);
+  });
+
+  it("is left alone when nothing overtook the silence and the second try failed at once", async () => {
+    const { source, host, race } = page([DEAD, NO_NETWORK, QUICK]);
+    const first = source.fetchTile(TILES[0]!);
+    const next = wait(21 * S).then(() => source.fetchTile(TILES[1]!));
+    await play(Promise.all([first, next]));
+    expect(host.asked).toEqual([0, 20 * S]);
+    expect(race.asked).toEqual([20 * S, 21 * S]);
   });
 });
 

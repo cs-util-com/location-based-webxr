@@ -175,7 +175,7 @@ function callerStopped(signal: AbortSignal | undefined): boolean {
 }
 
 /** A request that ran into the silence of a whole quiet limit, unanswered. */
-function metSilence(error: unknown): boolean {
+function metSilence(error: unknown): error is NoAnswer {
   return error instanceof NoAnswer && error.timedOut;
 }
 
@@ -320,17 +320,20 @@ export class StaticTileSource implements OsmDataSource {
     { signal, speculative }: FetchTileOptions,
     spent: Spent,
   ): Promise<OsmTileResult | undefined> {
-    let silent = false;
+    // The last silence met, kept as the error itself: it carries the answer
+    // count of its own request, and a second try sent after another tile's
+    // answer would vouch for a silence that answer overtook.
+    let silence: NoAnswer | undefined;
     while (!this.leftAlone()) {
       try {
         return await this.read(tile, signal, spent);
       } catch (error) {
         if (callerStopped(signal)) throw error;
-        silent ||= metSilence(error);
+        if (metSilence(error)) silence = error;
         const tries = spent.attempts;
         if (connectionDied(error) && tries < TRIES_BEFORE_RACE) continue;
-        const counts = silent || (tries === 1 && speculative !== true);
-        if (counts) this.noteSilence(error);
+        if (silence !== undefined) this.noteSilence(silence);
+        else if (tries === 1 && speculative !== true) this.noteSilence(error);
         return undefined;
       }
     }
@@ -347,7 +350,8 @@ export class StaticTileSource implements OsmDataSource {
    * answer overtook that silence. Says whether it did.
    *
    * `askHost` calls it after the silence of a whole quiet limit, whoever
-   * asked: the next visible tile would wait as long for the same silence. A
+   * asked: the next visible tile would wait as long for the same silence. It
+   * passes that silence, not a later failure of the second try. A
    * request that failed at once counts only as a visible tile's first one. A
    * background request often meets a moment without a network, and so does the
    * second try after a dropped body; closing the host for that would send the
