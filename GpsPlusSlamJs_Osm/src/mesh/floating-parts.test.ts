@@ -419,6 +419,17 @@ describe("a gap the map means", () => {
       expect(bases(between(tags, { building: "yes" }))["way/4"]).toBe(0);
     });
 
+    it("rests on a mapped roof it reaches over, from half its base on", () => {
+      // Why this test matters: it shows where the wall across the street stops.
+      // Over a roof at 18 m or more the deck, which starts at 36 m, takes that
+      // roof for its support and leaves the street open below it.
+      const over = (height: string) =>
+        bases(between({ building: "yes", height }, undefined, 5))["way/4"];
+      expect(over("30")).toBe(30);
+      expect(over("18")).toBe(18);
+      expect(over("17")).toBe(0);
+    });
+
     it("does not let guessed neighbours hold the top of a tower", () => {
       // In a closed row nearly every tower touches houses without a height.
       // The block is far thicker than a skyway, or has a house on one side.

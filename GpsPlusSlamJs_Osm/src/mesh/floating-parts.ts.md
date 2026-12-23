@@ -134,7 +134,9 @@ how far down each has to reach, so a tower is never its top alone in the air.
 - **`SUPPORT_SHARE` and `SKYWAY_THICKNESS_M` rest on made-up buildings** and on
   the size of a storey and of a skyway. The sweep below does not settle them.
 - **A skyway ends as a wall** when a neighbour's height is mapped and ends more
-  than a storey below it, or when it reaches into a building without a height
+  than a storey below it, unless the deck reaches over that neighbour's roof and
+  the roof is at `SUPPORT_SHARE` of its base or more: then it comes down to that
+  roof only and rests on it, thicker than mapped. It also ends as a wall when it reaches into a building without a height
   by more than about 1.1 m. That is not `CONTACT_PLAN_M`: every shared sample
   has to lie within 0.5 m of an edge of either plan, and the one nearest the
   middle of an overlap `w` is 7.5/16 of `w` from the nearer edge, so it turns
