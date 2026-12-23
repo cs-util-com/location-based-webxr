@@ -32,8 +32,9 @@
   somebody waits for, and changes nothing when it fails; `StaticTileSource`
   does not close its host for a `speculative` request that fails at once, only
   for one that times out. An answer whose map data is older than the stored
-  tile's is not kept. A tile dated further ahead than the limit counts as old
-  too. New counters: `stats.refreshes` and `stats.refreshFailures`.
+  tile's is not kept, and a call that waited for it gets the stored tile. A
+  tile dated further ahead than the limit counts as old too. New counters:
+  `stats.refreshes` and `stats.refreshFailures`.
 - **An aborted request frees its place at once** (`source`): the Overpass client
   gives the place back in the abort itself, so a download that a user waits for
   is raced as if no refresh had been running.

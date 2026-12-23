@@ -20,6 +20,7 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { latLngToCell } from "h3-js";
 import { CachingSource, REFRESH_RETRY_MS } from "./caching-source.js";
+import type { CachingSourceOptions } from "./caching-source.js";
 import { WRITE_HOLD_MAX_MS, WriteHold } from "./deferred-writes.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { MemoryBlobStore } from "./memory-blob-store.js";
@@ -1033,6 +1034,186 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     await cache.ensureTile(TILE, { maxAgeMs: LIMIT });
     await cache.ensureTile(TILE, { maxAgeMs: LIMIT });
     expect(inner.calls).toBe(3);
+  });
+});
+
+// Why these tests matter: servers lag behind each other. Whoever asks for a
+// tile again, a call with its own limit or the refresh in the background, may
+// meet a server with older map data than the store holds. A building that was
+// on the map would be gone again, for this caller and for every later read.
+// The background refresh alone is tested in the block above.
+describe("a call with its own age limit never goes back to older map data", () => {
+  const LIMIT = { maxAgeMs: 1000 };
+  const NOW = Date.parse("2026-12-01T00:00:00Z");
+  const OLDER = "2026-10-01T00:00:00Z";
+  const NEWER = "2026-10-01T00:00:01Z";
+
+  /** A tile as `sourceId` would answer it; `osmBase` is its map data time. */
+  const tileOf = (
+    sourceId: string,
+    fetchedAt: number,
+    osmBase: string | undefined,
+  ): OsmTileResult => ({
+    tile: TILE,
+    features: [],
+    fetchedAt,
+    sourceId,
+    schemaVersion: OVERPASS_SCHEMA_VERSION,
+    skipped: [],
+    ...(osmBase === undefined ? {} : { osmBaseTimestamp: osmBase }),
+  });
+
+  /**
+   * A source over a store that holds `stored`, and a server that gives
+   * `answer`, when the test says so if `held`.
+   */
+  async function setup(
+    stored: OsmTileResult | undefined,
+    answer: string | undefined,
+    options: CachingSourceOptions = {},
+  ) {
+    const store = new MemoryBlobStore();
+    const inner = new CountingSource(NOW);
+    const gate: { wait: Promise<void> } = { wait: Promise.resolve() };
+    const fetchTile = vi
+      .spyOn(inner, "fetchTile")
+      .mockImplementation(async () => {
+        await gate.wait;
+        return {
+          ...tileOf("server", NOW, answer),
+          timings: {
+            servedBy: "network",
+            slotWaitMs: 0,
+            transportMs: 7,
+            decodeMs: 0,
+            parseMs: 0,
+            attempts: 1,
+          },
+        };
+      });
+    const cache = new CachingSource(inner, store, {
+      now: () => NOW,
+      ...options,
+    });
+    if (stored !== undefined)
+      await store.put(cache.cacheKey(TILE), JSON.stringify(stored));
+    /** Which copy the store holds once everything has been written. */
+    const kept = async () => {
+      await cache.writesSettled();
+      const raw = await store.get(cache.cacheKey(TILE));
+      return raw === undefined
+        ? undefined
+        : (JSON.parse(raw) as OsmTileResult).sourceId;
+    };
+    return { cache, fetchTile, gate, kept };
+  }
+
+  it.each([
+    ["nothing stored", undefined, OLDER, 1, "server"],
+    [
+      "a stored copy that is young enough",
+      tileOf("stored", NOW, OLDER),
+      NEWER,
+      0,
+      "stored",
+    ],
+    ["newer data", tileOf("stored", 0, OLDER), NEWER, 1, "server"],
+    // The server confirms the data, so its age counts from now again.
+    ["the same data", tileOf("stored", 0, OLDER), OLDER, 1, "server"],
+    ["older data", tileOf("stored", 0, NEWER), OLDER, 1, "stored"],
+    // Without both times nothing can be compared.
+    [
+      "an answer without a time",
+      tileOf("stored", 0, NEWER),
+      undefined,
+      1,
+      "server",
+    ],
+    [
+      "a stored copy without a time",
+      tileOf("stored", 0, undefined),
+      OLDER,
+      1,
+      "server",
+    ],
+    // Believed, it would keep every later answer out for good.
+    [
+      "a stored time that is still ahead",
+      tileOf("stored", 0, "2099-01-01T00:00:00Z"),
+      OLDER,
+      1,
+      "server",
+    ],
+  ])(
+    "serves and keeps the right copy for %s",
+    async (_what, stored, answer, requests, wanted) => {
+      const { cache, fetchTile, kept } = await setup(stored, answer);
+      const served = await cache.ensureTile(TILE, LIMIT);
+      expect(fetchTile).toHaveBeenCalledTimes(requests);
+      expect(served.sourceId).toBe(wanted);
+      // The caller, the next read and the store agree.
+      expect((await cache.fetchTile(TILE)).sourceId).toBe(wanted);
+      expect(await kept()).toBe(wanted);
+    },
+  );
+
+  it("still says what the caller's wait was spent on", async () => {
+    // The caller waited for a download, whichever copy it gets. Reported as a
+    // cache hit, that wait would belong to nothing.
+    const { cache } = await setup(tileOf("stored", 0, NEWER), OLDER);
+    const { timings } = await cache.ensureTile(TILE, LIMIT);
+    expect(timings?.servedBy).toBe("network");
+    expect(timings?.transportMs).toBe(7);
+    expect(timings?.probeMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("serves the newer copy to every caller of a shared download, a refresh too", async () => {
+    const { cache, fetchTile, gate, kept } = await setup(
+      tileOf("stored", 0, NEWER),
+      OLDER,
+      LIMIT,
+    );
+    let answer = (): void => undefined;
+    gate.wait = new Promise((resolve) => (answer = resolve));
+    await cache.fetchTile(TILE);
+    await vi.waitFor(() => {
+      expect(cache.stats.refreshes).toBe(1);
+    });
+    const callers = [
+      cache.ensureTile(TILE, LIMIT),
+      cache.ensureTile(TILE, LIMIT),
+    ];
+    await settle();
+    answer();
+    const served = await Promise.all(callers);
+    expect(served.map(({ sourceId }) => sourceId)).toEqual([
+      "stored",
+      "stored",
+    ]);
+    expect(served.map(({ timings }) => timings?.servedBy)).toEqual([
+      "joined",
+      "joined",
+    ]);
+    expect(fetchTile).toHaveBeenCalledTimes(1);
+    expect(await kept()).toBe("stored");
+  });
+
+  it("spends the hour's try of a refresh that still waits", async () => {
+    // The server has just said what it has. Asked again right away, it would
+    // say the same, at the price of a second download.
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const { cache, fetchTile } = await setup(
+      tileOf("stored", 0, NEWER),
+      OLDER,
+      { ...LIMIT, writeTurn: writes.turn },
+    );
+    await cache.fetchTile(TILE);
+    await cache.ensureTile(TILE, LIMIT);
+    release();
+    for (let i = 0; i < 5; i++) await settle();
+    expect(cache.stats.refreshes).toBe(0);
+    expect(fetchTile).toHaveBeenCalledTimes(1);
   });
 });
 

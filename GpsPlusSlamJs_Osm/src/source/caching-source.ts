@@ -100,7 +100,7 @@ export interface EnsureOptions {
   readonly speculative?: boolean;
 }
 
-/** The map data time of the stored copy that a refresh would replace. */
+/** The map data time of the stored copy that a download would replace. */
 type HeldCopy = Pick<OsmTileResult, "osmBaseTimestamp">;
 
 /**
@@ -331,6 +331,7 @@ export class CachingSource implements OsmDataSource {
             probeMs,
             dedupSignal,
             options.speculative === true,
+            cached,
           ),
         options.signal,
       );
@@ -340,6 +341,12 @@ export class CachingSource implements OsmDataSource {
       // And an abort is the caller's own doing, not an answer.
       if (cached === undefined || options.signal?.aborted === true) throw error;
       return this.serveOld(cached, error, probeMs);
+    }
+    // The copy every later read gets. The timings stay those of the download:
+    // it is what this caller waited for.
+    if (cached !== undefined && this.hasOlderData(result, cached)) {
+      const { timings } = result;
+      result = timings === undefined ? cached : { ...cached, timings };
     }
     if (!joined) return result;
     return {
@@ -364,14 +371,15 @@ export class CachingSource implements OsmDataSource {
 
   /**
    * The de-duplicated body: fetch, and queue the write. An answer with older
-   * map data than `held` is returned but not kept.
+   * map data than `held` is returned but not kept: which copy a caller gets
+   * depends on what that caller holds, so `download` decides it.
    */
   private async fetchAndStore(
     tile: string,
     probeMs: number,
     signal: AbortSignal,
     speculative: boolean,
-    held?: HeldCopy,
+    held: HeldCopy | undefined,
   ): Promise<OsmTileResult> {
     let result: OsmTileResult;
     try {
@@ -392,10 +400,11 @@ export class CachingSource implements OsmDataSource {
     // handed back on every later hit.
     const { timings, ...persistable } = result;
     if (!this.hasOlderData(result, held)) this.writes.add(tile, persistable);
-    // A refresh still waiting was planned for the copy this one replaces, and
-    // would compare its answer with the wrong data time. Not awaited, as in
+    // A refresh still waiting has its answer now: it would compare with a copy
+    // that is replaced, or ask for the same older data again. For a refresh
+    // that is itself running this changes nothing. Not awaited, as in
     // `evictTile`.
-    if (held === undefined) void this.refreshes.drop(tile);
+    void this.refreshes.drop(tile);
     // Only when the inner source measured at all: a source without
     // timings must not acquire a partial object here.
     if (timings === undefined) return result;
@@ -456,7 +465,10 @@ export class CachingSource implements OsmDataSource {
    * other. Not when one of the two times is missing, nor when `held` claims a
    * time still ahead, which would keep every later answer out.
    */
-  private hasOlderData(answer: OsmTileResult, held?: HeldCopy): boolean {
+  private hasOlderData(
+    answer: OsmTileResult,
+    held: HeldCopy | undefined,
+  ): boolean {
     const answerMs = osmBaseMs(answer.osmBaseTimestamp);
     const heldMs = osmBaseMs(held?.osmBaseTimestamp);
     if (answerMs === undefined || heldMs === undefined) return false;
