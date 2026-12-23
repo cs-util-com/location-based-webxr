@@ -90,12 +90,12 @@ async function slopesAt(
 }
 
 function sidesAround(position: LatLng): LatLng[] {
-  const { toLatLng } = enuFrameAt(position);
+  const frame = enuFrameAt(position);
   return [
-    toLatLng({ x: SIDE_M, y: 0 }),
-    toLatLng({ x: -SIDE_M, y: 0 }),
-    toLatLng({ x: 0, y: SIDE_M }),
-    toLatLng({ x: 0, y: -SIDE_M }),
+    frame.toLatLng({ x: SIDE_M, y: 0 }),
+    frame.toLatLng({ x: -SIDE_M, y: 0 }),
+    frame.toLatLng({ x: 0, y: SIDE_M }),
+    frame.toLatLng({ x: 0, y: -SIDE_M }),
   ];
 }
 

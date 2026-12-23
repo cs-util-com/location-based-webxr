@@ -17,7 +17,7 @@ function land(
   const urls: string[] = [];
   const source = createSlopeSource({
     fetchImpl: (input) => {
-      const url = String(input);
+      const url = input as string;
       urls.push(url);
       const [x = 0, y = 0] = tileOf(url);
       return Promise.resolve(
