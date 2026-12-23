@@ -387,6 +387,13 @@ describe("the picture of a walk", () => {
       .mocked(stage!.draw)
       .mock.calls.map(([{ position }]) => position.map((x) => +x.toFixed(3)));
 
+  /** Waits until the cover is closed ("1") or open ("0"). */
+  const cover = (q: (sel: string) => HTMLElement, closed: "0" | "1") =>
+    vi.waitFor(() => expect(q("#veil").style.opacity).toBe(closed), {
+      timeout: 4000,
+      interval: 5,
+    });
+
   // Why: between two pieces nobody knows how the walk went. The person is
   // there at once behind the cover; a camera that glides there instead rushes
   // past places they left, or through a wall.
@@ -413,12 +420,7 @@ describe("the picture of a walk", () => {
     const before = places(stages[0]).length;
     press("End");
     // The cover closes for the leap and opens again.
-    for (const closed of ["1", "0"]) {
-      await vi.waitFor(() => expect(q("#veil").style.opacity).toBe(closed), {
-        timeout: 2000,
-        interval: 5,
-      });
-    }
+    for (const closed of ["1", "0"] as const) await cover(q, closed);
     const seen = new Set(places(stages[0]).slice(before).map(String));
     expect([...seen]).toEqual([String(left), String([40, 1.5, -60])]);
   });
@@ -444,15 +446,9 @@ describe("the picture of a walk", () => {
         q("#line").dispatchEvent(
           new KeyboardEvent("keydown", { key: "End", bubbles: true }),
         );
-        await vi.waitFor(() => expect(q("#veil").style.opacity).toBe("1"), {
-          timeout: 2000,
-          interval: 5,
-        });
+        await cover(q, "1");
       }
-      await vi.waitFor(() => expect(q("#veil").style.opacity).toBe("0"), {
-        timeout: 4000,
-        interval: 5,
-      });
+      await cover(q, "0");
       const seen = places(stages[0]).map(String);
       expect(seen.at(-1)).toBe(String(to));
       // Nothing between the places the person was put at.
