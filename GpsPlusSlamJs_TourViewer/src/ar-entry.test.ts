@@ -1857,17 +1857,35 @@ describe("the walk's surfaces in AR", () => {
     expect(h.arController.disable).not.toHaveBeenCalled();
   });
 
-  it("a creator is told on their own line that the content cannot be drawn", async () => {
+  // Why this test matters: the creator's line may hold the one warning that
+  // this device saves no backup. It is said once, so a message put in its
+  // place loses it for good, and the page is closed without a download. The
+  // new message goes with its session: a later one may draw everything.
+  it("a creator is told that the content cannot be drawn beside the standing note, for this session only", async () => {
     const h = harness({ enableOk: true, mode: "creator" });
-    await h.enter();
-    const shown: (string | null)[] = [];
+    const shown: { notDrawn: boolean; note: string | null }[] = [];
     h.hooks.renderAuthorReadout = () => {
-      shown.push(h.ctx.placementNote);
+      shown.push({
+        notDrawn: h.ctx.contentNotDrawn,
+        note: h.ctx.placementNote,
+      });
     };
+    const backup = "This device is not saving a backup copy";
+    h.ctx.placementNote = backup;
+    await h.enter();
+    expect(shown.at(-1)).toEqual({ notDrawn: false, note: backup });
+
+    const before = shown.length;
     h.enabledConfig()!.callbacks?.onRenderError?.(new Error("no chunk"));
-    expect(shown).toHaveLength(1);
-    expect(shown[0]).toContain("cannot be drawn");
+    expect(shown.slice(before)).toEqual([{ notDrawn: true, note: backup }]);
     expect(h.toasts).toEqual([]);
+
+    h.enabledConfig()!.callbacks?.onSessionEnd?.({ requestedByApp: false });
+    expect(shown.at(-1)).toEqual({ notDrawn: false, note: backup });
+
+    await h.enter();
+    expect(h.arController.enable).toHaveBeenCalledTimes(2);
+    expect(shown.at(-1)).toEqual({ notDrawn: false, note: backup });
   });
 
   it("the toast goes with the session, so the next entry may say its news again", async () => {

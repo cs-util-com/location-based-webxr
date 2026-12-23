@@ -58,6 +58,7 @@ import type { ViewerMode } from "./mode.js";
 import { describeOpenError } from "./open-errors.js";
 import type { QrPerfReport } from "./qr-perf-report.js";
 import { debugReadoutLines, visitorFusedHint } from "./qr-debug-readout.js";
+import { CONTENT_NOT_DRAWN } from "./qr-viewer-mode.js";
 import type { TourViewerSeams } from "./seams.js";
 import { contentStatus } from "./station-content.js";
 import {
@@ -150,10 +151,6 @@ export interface ArEntryDom {
 /** The scan card's two titles (the first kept). */
 const SCAN_CARD_TITLE = "Scan the code again so the tour can start";
 const SCAN_CARD_FOUND_TITLE = "Code found - placing the tour…";
-
-/** Said in AR when a frame could not be drawn. */
-const CONTENT_NOT_DRAWN =
-  "The tour's content cannot be drawn right now. If it stays away, leave AR and start it again.";
 
 /** Properties, not methods: they are handed to the hooks object unbound. */
 export interface ArEntry {
@@ -662,7 +659,7 @@ export function wireArEntry(deps: {
    *  outside the AR overlay. */
   function onRenderError(): void {
     if (authorMode) {
-      ctx.placementNote = CONTENT_NOT_DRAWN;
+      ctx.contentNotDrawn = true;
       hooks.renderAuthorReadout();
       return;
     }
@@ -689,6 +686,7 @@ export function wireArEntry(deps: {
     ctx.lastDetectedText = null;
     ctx.printSizeCheck?.reset();
     ctx.authorErrorText = null;
+    ctx.contentNotDrawn = false;
     // The measured level SURVIVES the session end on purpose: finishing
     // ends the session itself (the download is a page-side tap). A new
     // measurement replaces it (mintGeneration).
