@@ -87,7 +87,7 @@ export interface QrDemoSeams {
   /**
    * Start delivering captured frames (pixels + capture pose) to `onFrame` at the given detection cadence
    * (`intervalMs`); returns a stop function. The frame source is the SINGLE
-   * cadence owner (Option A): the controller it feeds runs `minIntervalMs: 0`.
+   * cadence owner: the controller it feeds runs `minIntervalMs: 0`.
    */
   startFrameSource(
     onFrame: (frame: CapturedCameraFrame) => void,
@@ -115,7 +115,7 @@ let latestDepthSample: DepthSample | null = null;
 let qrFrameConsumer: ((frame: CapturedCameraFrame) => void) | null = null;
 
 /**
- * Depth capture tuning for the QR demo (WS-A 2a). A DENSER grid than the SLAM
+ * Depth capture tuning for the QR demo. A DENSER grid than the SLAM
  * default (16) so a small QR has several depth nodes across its face, sampled
  * FASTER than the 1 Hz default so the size correlates with the ~8 Hz detection
  * cadence. `rgb: false` skips the per-point colour blit (the demo only needs
@@ -205,7 +205,7 @@ export const realSeams: QrDemoSeams = {
     const sample = latestDepthSample;
     if (!sample?.projectionMatrix) return null;
     // The shared framework factory builds the unprojector + bilinear grid lookup
-    // (WS-A: depth varies smoothly across a small QR face, not nearest-node) —
+    // (depth varies smoothly across a small QR face, not nearest-node) —
     // the SAME piece the Recorder's as-of resolver uses, so the two apps can't
     // diverge. The demo adds the PnP-only extras (camera pose + projection).
     const base = createQrSizeDepthContext(sample);
@@ -221,9 +221,9 @@ export const realSeams: QrDemoSeams = {
   ): () => void {
     // The framework camera-frame callback (wired in initAR) forwards frames to
     // whatever consumer is active. Point it at this controller and start the
-    // throttled capture — the source is the single cadence owner (Option A).
+    // throttled capture — the source is the single cadence owner.
     qrFrameConsumer = onFrame;
-    // WS-C: allow a device tester to sweep the RGB capture resolution via
+    // Allow a device tester to sweep the RGB capture resolution via
     // `?capture=<px>` (no rebuild). Absent → the framework default (1024, raised
     // from 512 by the 2026-06-17 on-device sweep).
     const captureSize =

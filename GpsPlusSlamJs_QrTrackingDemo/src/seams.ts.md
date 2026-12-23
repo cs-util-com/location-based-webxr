@@ -43,7 +43,7 @@ Recorder's live camera wiring).
   epoch-ms time of its capture - to the active consumer;
   `startFrameSource(onFrame: (frame: CapturedCameraFrame) => void, { intervalMs, onCaptureTiming, wantsFrame })` sets
   that consumer and calls `startCameraFrameCapture({ intervalMs, onCaptureTiming, wantsFrame })` — the source
-  is the single cadence owner (Option A; the controller runs `minIntervalMs: 0`).
+  is the single cadence owner (the controller runs `minIntervalMs: 0`).
   `onCaptureTiming` is the opt-in `?qrperf` stage-timing hook (`qrperf/`); e2e
   fakes may ignore it.
   The old `OffscreenCanvas` JPEG decode (`decodeToRgba`) is gone.

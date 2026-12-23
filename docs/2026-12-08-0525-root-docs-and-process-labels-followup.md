@@ -42,9 +42,10 @@
     sweep at zero.
 - Label shapes `tests/repo-config/process-labels.test.js` does not know yet:
   - A numbered round followed by a stream letter, a step or milestone code
-    alone in brackets, and a letter with a number before a colon at the start
-    of a comment or list item. Such a label passes the guard even in a cleaned
-    folder.
+    alone in brackets, a letter with a number before a colon at the start of a
+    comment or list item, a numbered note in brackets (`Note <n>`), a
+    workstream letter (`WS-<letter>`), and a decision code (`<letter>-D<n>`).
+    Such a label passes the guard even in a cleaned folder.
   - Reword the ones that remain, then add each shape to the guard with a test
     for the ordinary text it must leave alone (key names, game rounds,
-    library releases).
+    library releases, an annotation titled "Note 1").

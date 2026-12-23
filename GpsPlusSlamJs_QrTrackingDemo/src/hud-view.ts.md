@@ -1,7 +1,7 @@
 # hud-view.ts
 
 **Purpose:** Pure formatting of the measured-size HUD readout the developer uses
-to confirm a freshly printed QR against a tape measure (Note 4). No DOM.
+to confirm a freshly printed QR against a tape measure. No DOM.
 
 ## Public API
 
