@@ -231,19 +231,27 @@ describe('a render error in a live AR session', () => {
     expect(renderer.render.mock.calls.length).toBeLessThan(12);
   });
 
-  // Why this test matters: a pause that doubled without end would reach
-  // minutes, and the picture would stay away that long after the cause of a
-  // long failure is gone.
-  it('draws again soon after a long failure, however long it was', async () => {
+  // Why this test matters: the longest gap between two attempts is how long
+  // the picture can stay away after the cause of a long failure is gone. A
+  // pause that doubled without end would reach minutes. The gap itself is
+  // measured: whether an attempt falls inside a fixed window after the failure
+  // is chance, and holds for much longer pauses too.
+  it('never waits longer than 15 s for the next attempt', async () => {
     const run = await start();
+    let frame = 0;
+    registerFrameUpdate(() => {
+      frame += 1;
+    });
+    const attempts: number[] = [];
     renderer.render.mockImplementation(() => {
+      attempts.push(frame);
       throw new Error('broken shader');
     });
     run(600);
-    renderer.render.mockClear();
-    renderer.render.mockImplementation(() => undefined);
-    run(16);
-    expect(renderer.render).toHaveBeenCalled();
+    const gaps = attempts.slice(1).map((at, i) => at - attempts[i]!);
+    const longestS = (Math.max(...gaps) * FRAME_MS) / 1000;
+    // An attempt waits for the first frame after its pause: one frame of play.
+    expect(Math.abs(longestS - 15)).toBeLessThan(0.03);
   });
 
   // Why this test matters: an error that passes (a part removed, a texture

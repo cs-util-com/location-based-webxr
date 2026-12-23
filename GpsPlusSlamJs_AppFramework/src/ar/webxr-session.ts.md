@@ -263,7 +263,7 @@ Full integration testing requires an Android device with WebXR support.
 - a render that throws keeps the loop, the pose and the per-frame callbacks alive (the frames are run by three.js's rule: the next one is requested only after the callback returned)
 - `onRenderError` is called once with the error, also when it throws itself
 - in every paused frame the scene's matrices and then the camera are updated, and a throw of that update neither ends the loop nor fills the log
-- the attempts get rarer, but after ten minutes of failures the next one is still at most 15 s away
+- the attempts get rarer, and over ten minutes of failures the longest wait between two is 15 s, measured to the frame (neither longer nor shorter)
 - after a success every frame is drawn again, and the next failure waits 250 ms again
 
 **Camera frame capture:**
