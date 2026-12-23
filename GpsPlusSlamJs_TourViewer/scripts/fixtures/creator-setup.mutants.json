@@ -3,6 +3,8 @@
     "src/authoring-settle.test.ts",
     "src/creator-finish.test.ts",
     "src/creator-setup.test.ts",
+    "src/creator-draft-claims.test.ts",
+    "src/creator-draft-follow.test.ts",
     "src/fused-pose-wiring.test.ts",
     "src/ar-entry.test.ts",
     "src/creator-previews.test.ts",
@@ -94,8 +96,8 @@
       "name": "claimed id stays rejected",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "          (r) => r !== id && folder.onDisk.has(r),",
-      "to": "          (r) => folder.onDisk.has(r),"
+      "from": "rejectedIdsOf(meta.rejected).filter((r) => r !== id)",
+      "to": "rejectedIdsOf(meta.rejected)"
     },
     {
       "name": "backup notice repeated every time",
@@ -115,7 +117,42 @@
       "name": "discard does not record the rejection",
       "region": "draft",
       "file": "src/creator-draft.ts",
-      "from": "    folder.rejected = rejectedIds;\n",
+      "from": "(rejected) => [...new Set([...rejected, ...rejects])],",
+      "to": "(rejected) => rejected,"
+    },
+    {
+      "name": "sweep takes what was claimed since",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "        if (!(await metaRejectedIds(store)).includes(id)) continue;\n",
+      "to": ""
+    },
+    {
+      "name": "missing meta states the size of the tour open when the write runs",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "if (before === undefined) return writeDraftMeta(store, fresh);",
+      "to": "if (before === undefined) return writeDraftMeta(store, { ...fresh, sizeM: printedSizeM() });"
+    },
+    {
+      "name": "unread settings record written over",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "        open.unread.has(SETTINGS_REJECTED) &&\n",
+      "to": "        false &&\n"
+    },
+    {
+      "name": "draft with an unread file counts as spent",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "        if (unread) return false;\n",
+      "to": ""
+    },
+    {
+      "name": "move does not wait for the open's own work",
+      "region": "draft",
+      "file": "src/creator-draft.ts",
+      "from": "    await presenting;\n",
       "to": ""
     },
     {

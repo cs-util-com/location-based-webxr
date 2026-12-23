@@ -163,7 +163,7 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   rendered nothing since the button was shown makes it take back nothing. The Undo is the document's
   `undone`: the object comes back at its old place in the tour, into the
   scene, the draft (the listener: the record first, the tombstone after,
-  both in the id's queue - an Undo cut short leaves the object deleted
+  both in the draft folder's queue - an Undo cut short leaves the object deleted
   rather than half restored) and the log
   (`tourAuthoring/objectDeleteUndone`). **In AR the note shows no Undo of
   its own**: the strip's persistent Undo

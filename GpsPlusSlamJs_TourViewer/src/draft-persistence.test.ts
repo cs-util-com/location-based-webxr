@@ -586,7 +586,7 @@ describe("a deletion is its own file (a tombstone, authoring plan 2026-09-28-095
 
   // The meta's rejected list outranks every file of an id, tombstones
   // included, so WHICH of the two was written last decides - and that
-  // order is the writer's job (`creator-draft.ts` `writeClaimed`). A test
+  // order is the writer's job (`creator-draft.ts` `writeEntry`). A test
   // that wrote the rejection first and the tombstone
   // after, and expected the tombstone ignored, pinned the defect: a
   // deletion made after a rejection was lost at the next open. These two
