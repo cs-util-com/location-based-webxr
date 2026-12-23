@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
-import { paceAt, poseAt, SMOOTHING_M, walkPath } from "./walk-path.js";
+import { paceAt, poseAt, walkPath } from "./walk-path.js";
 
 type Point = WalkedLine[number][number];
 
@@ -123,9 +123,20 @@ describe("the pace of the walk", () => {
     expect(pace).toBeLessThan(1);
     expect(pace * 0.4).toBeLessThan(0.4);
   });
+});
 
-  it("smooths over about a metre", () => {
-    expect(SMOOTHING_M).toBeGreaterThanOrEqual(0.5);
-    expect(SMOOTHING_M).toBeLessThanOrEqual(1.5);
+// Why: averaged over much less, each sway of the hand gets through; over much
+// more, a corner is cut so far that the way leads through the wall beside it.
+// Both are read off the way itself: how near it passes to a sharp corner.
+it("smooths over about a metre", () => {
+  // 10 m along -z, then 10 m along -x.
+  const corner = Array.from({ length: 201 }, (_, i) => {
+    const atM = i / 10;
+    const [left, ahead] = [Math.max(0, atM - 10), Math.min(10, atM)];
+    return point(atM, [-left, 1.5, -ahead]);
   });
+  const [x, , z] = poseAt(pathOf([corner]), 10).position;
+  const cut = Math.hypot(x, z + 10);
+  expect(cut).toBeGreaterThan(0.25);
+  expect(cut).toBeLessThan(0.75);
 });

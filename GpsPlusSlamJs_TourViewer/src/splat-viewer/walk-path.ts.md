@@ -16,7 +16,7 @@ of the walk, which way it looks and how fast the walk goes there.
 - `paceAt(path, atM)` - m/s, 1.2 on a straight line, slower where the view
   turns, never below 0.35.
 - `turnBetween(from, to)` - the turn between two angles, the short way round.
-- `Span`, `WalkPath`, `PathPose`; `SMOOTHING_M`.
+- `Span`, `WalkPath`, `PathPose`.
 
 ## Invariants & assumptions
 
@@ -56,6 +56,7 @@ if (path !== null) {
 ## Tests
 
 `walk-path.test.ts`: each direction, places between points, a gap, sway, a
-phone held down, one photo, lines that lead nowhere, the pace.
+phone held down, one photo, lines that lead nowhere, how far a corner is cut
+(red below about 0.5 and above about 1.3 for `SMOOTHING_M`), the pace.
 `walk-path.property.test.ts`: for any line a finite pose inside the box of its
 piece, and no leap between two near places.

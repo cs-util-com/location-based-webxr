@@ -36,7 +36,7 @@ export interface PathPose {
 
 /** How much of the walk one view is an average of: the standard deviation
  *  of the weights, metres. */
-export const SMOOTHING_M = 0.8;
+const SMOOTHING_M = 0.8;
 /** Weights beyond this many standard deviations count for nothing. */
 const REACH = 2.5;
 /** Places averaged on each side. */
