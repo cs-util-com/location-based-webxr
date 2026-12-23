@@ -48,6 +48,10 @@ Never from `package.json`. A package counts when
   Tailwind and Leaflet;
 - a file of the output was copied from it (a WASM binary).
 
+A package inlined into the `dist` of a workspace library (the AppFramework,
+`osm-h3`) would be invisible here, so both `config/tsdown.config.ts` set
+`onlyBundle: []`, which fails the library's build and names the package.
+
 Vite's own `build.license` (8.2) was not enough: it does not run in worker
 builds, does not see a package reached only through a style sheet or as a
 file, leaves NOTICE files out, and passes over a package without a licence
@@ -89,5 +93,7 @@ export default defineConfig({ plugins: [thirdPartyLicences()] });
   small apps.
 - `tests/repo-config/third-party-licences-everywhere.test.js`: no Vite config
   goes without the plugin, and the site build requires the files of every app.
+- `tests/repo-config/built-libraries-inline-no-package.test.js`: every library
+  consumed through `dist` refuses to inline a package.
 - `GpsPlusSlamJs_TourViewer/src/app-bundle.test.ts`: the largest app's real
   chunks against the files served.
