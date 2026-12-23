@@ -246,7 +246,9 @@ export interface GlobeViewCloudsOptions {
   /**
    * 0..1 on the deck's cover, asked each step: the slab, the shell and the
    * shell's ground shadow take it alike, so no shadow is left of a cloud
-   * that is not drawn. The high layer keeps its own cover. Absent: 1.
+   * that is not drawn. The high layer keeps its own cover, and the flat
+   * layer with its soft map shadow ignores the share: they draw from about
+   * 700 km up, or at any height without a frame target. Absent: 1.
    * `step` throws a RangeError for a share that is not a number in 0..1.
    */
   readonly coverShare?: () => number;

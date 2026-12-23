@@ -25,7 +25,10 @@
     scales the deck's cover, for an app whose camera looks down through the
     clouds at a place: the slab, the shell and the shell's ground shadow
     read it alike, so they stay one cloud and no shadow is left of a cloud
-    that is not drawn. The high layer keeps its cover; without it 1. A
+    that is not drawn. The high layer keeps its cover, and the flat layer
+    with its soft map shadow (`surfaceShadow`) ignores the share: they draw
+    from about 700 km up, or at any height without a frame target, so a
+    share below 1 there thins only the volumes. Without the option 1. A
     share that is not a number in 0..1 is a RangeError from `step`, before
     anything of that frame is written.
     `GlobeViewCloudsOptions.extra` (a function, asked
