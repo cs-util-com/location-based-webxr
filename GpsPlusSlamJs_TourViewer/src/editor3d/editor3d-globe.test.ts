@@ -1246,6 +1246,81 @@ describe("openGlobeEditor's wiring", () => {
     },
   );
 
+  // Why: with no ground loaded a step was lifted to the tour's mean height,
+  // which in a tour from a valley up to a summit is neither's: at the summit
+  // it could end 600 m under the station there, in the valley it flew 600 m
+  // up. The nearest station or code of the tour stands in, as edited: the
+  // summit is added after the open in half of the cases. Swept over the
+  // three places, the button and the double click.
+  it.each(
+    (
+      [
+        ["in the valley", 200, 800],
+        ["at a code half way", 2100, 1200],
+        ["at the summit", 3800, 2000],
+      ] as const
+    ).flatMap(([where, southM, heightM]) =>
+      (["button", "click"] as const).flatMap((how) =>
+        [false, true].map((added) => ({ where, southM, heightM, how, added })),
+      ),
+    ),
+  )(
+    "keeps a step at eye height $where with no ground loaded ($how, summit added later: $added)",
+    async ({ southM, heightM, how, added }) => {
+      fakes.groundM = null;
+      const south = (m: number, h: number) => ({
+        lat: MUNICH.lat - m / 111_200,
+        lon: MUNICH.lon,
+        alt: h + N,
+      });
+      const valley = { id: "valley", geo: south(0, 800), foundRadiusM: 5 };
+      const summit = { id: "summit", geo: south(4000, 2000), foundRadiusM: 5 };
+      fakes.manifest = { stations: added ? [valley] : [valley, summit] };
+      const levels = new Map([
+        ["door", { qr: { id: "door", geo: south(2000, 1200) } }],
+      ]) as unknown as ReturnType<Editor3dDeps["levels"]>;
+      let listener: () => void = () => undefined;
+      let doc: object = {};
+      const store = {
+        getState: () => ({
+          tourDocument: doc,
+          editorView: { selected: null, modelFocus: null, modelPick: null },
+        }),
+        subscribe: (l: () => void) => {
+          listener = l;
+          return () => undefined;
+        },
+        dispatch: () => undefined,
+      } as unknown as Editor3dDeps["store"];
+      open = await openGlobeEditor(
+        { ...deps(), store, levels: () => levels },
+        { ...readGlobeSwitch(""), hidePx: 4, crowdPx: 16 },
+      );
+      fakes.manifest = { stations: [valley, summit] };
+      doc = {};
+      listener();
+      placeCamera(GLOBE_EDITOR_LOOK.eyeM, -45, heightM, southM);
+      if (how === "button") open.zoom(1);
+      else fakes.inputScene?.zoomTowards?.({ x: 0.5, y: 0.5 });
+      // The point nearest to the step's end: a button's step is measured to
+      // the tour's centre, so from the far summit it leaves the summit.
+      const endM = (MUNICH.lat - cameraPlace().lat) * 111_200;
+      const [, nearestM] = [
+        [0, 800],
+        [2000, 1200],
+        [4000, 2000],
+      ].reduce((a, b) =>
+        Math.abs((b[0] ?? 0) - endM) < Math.abs((a[0] ?? 0) - endM) ? b : a,
+      );
+      const camera = fakes.view?.camera;
+      if (camera === undefined) throw new Error("no camera");
+      expect(heightOfWorld(camera.position)).toBeCloseTo(
+        (nearestM ?? Number.NaN) + GLOBE_EDITOR_LOOK.eyeM,
+        1,
+      );
+    },
+  );
+
   // Why: with no ground loaded the place under the camera was given at
   // the CAMERA's height, so "+" from 3 km up put a station 3 km in the
   // air. Near the tour it is the height of the tour's nearest station or

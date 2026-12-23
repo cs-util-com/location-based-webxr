@@ -106,12 +106,12 @@ editor and sets the clock they run on, so the whole flight lands within
   - it is worked out again when the flight is planned anew (another pick, the
     relief's ground).
   - Swept over picks from 13.5 s to the landing and 20 m to 2 km, the longest
-    remaining flight fell from 60.9 s to 10.6 s straight ahead (at 2 km, its
-    own cruise) and to 16.0 s over all bearings. With the 0.65 s at 0.45 to
-    0.9, the 2 s at 1 to 3, the pace's gain at half to one and a half times
-    and the turn at 6 to 10 degrees a second it stays between 8.7 and 10.8 s
-    ahead and 15.3 and 16.9 s over all bearings; under 0.65 s it also
-    hurries the legs at the flight's own cruise.
+    remaining flight is 10.6 s straight ahead (at 2 km, its own cruise) and
+    16.0 s over all bearings; the flight's own plan alone takes 60.9 s. With
+    the 0.65 s at 0.45 to 0.9, the 2 s at 1 to 3, the pace's gain at half to
+    one and a half times and the turn at 6 to 10 degrees a second it stays
+    between 8.7 and 10.8 s ahead and 15.3 and 16.9 s over all bearings;
+    under 0.65 s it also hurries the legs at the flight's own cruise.
 - **Takeover** stops the flight for good: `drive` returns false and places
   nothing (the approach's "user" phase is never driven).
 - **The bar** reads the height over the ground on a log scale, from the

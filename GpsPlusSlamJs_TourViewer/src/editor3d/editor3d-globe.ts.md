@@ -205,17 +205,20 @@ surfaceShadow }`, or null where the ground sky cannot draw).
   end's up, so its horizontal part is kept whole and a zoom from eye
   height looking a few degrees down still walks forward (scaling the
   whole step would freeze it there). With no ground loaded at either end
-  the tour's own drawn height (`centreHeightM`) stands in, so a double
+  the drawn height of the tour's station or placed code nearest to the
+  step's end stands in (`standInOf`, as `centre()` takes it), so a double
   click (which then aims at the ellipsoid) does not take the camera under
-  a tour on a hill; only within `STAND_IN_REACH_M` (5 km) of the tour's
+  a tour on a hill, nor under a summit's station in a tour that starts in
+  the valley; only within `STAND_IN_REACH_M` (5 km) of the tour's
   extent (`tourReach`), since far away the tour's height says nothing
-  about the ground, and there no ground means no lift. The reach follows
+  about the ground, and there no ground means no lift. Reach and heights follow
   the tour as edited (set again from `tourNow` and the placed codes on
   each tour change), so a station added far from the opening tour counts. Tested with a fake
   ground rising north, swept over grades from -30 % to 40 % (on level or
   rising ground the camera ends exactly `eyeM` over the end's ground),
-  with ground under the start only, 50 km from a tour with none, and
-  over a station added 50 km away after the open.
+  with ground under the start only, 50 km from a tour with none,
+  over a station added 50 km away after the open, and in the valley, half
+  way and at the summit of a tour with none.
 - `stats().globe.scanCentre` is the place (`lat`, `lng`, `heightM`) of
   the drawn debug captures' bounds' centre (null with none drawn): the
   point the view aims at when it flies to a scan beside a tour with

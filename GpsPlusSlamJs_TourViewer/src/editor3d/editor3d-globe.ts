@@ -389,34 +389,26 @@ export async function openGlobeEditor(
    *  the geoid's N. */
   const centreHeightM =
     centre.altM - undulationAt({ lat: centre.lat, lon: centre.lng });
-  /** Whether a place is near the tour as it is now (its stations and
-   *  placed codes): where the tour's drawn height stands in for ground not
-   *  loaded. Follows the edits (set again on each tour change). */
-  const reachOf = (stations: ReturnType<typeof manifestToWrite>) =>
-    tourReach(
-      stations?.stations ?? [],
-      [...deps.levels().values()].flatMap((l) =>
-        l.qr.geo === undefined ? [] : [l.qr.geo],
-      ),
-      STAND_IN_REACH_M,
-    );
-  /** The same for the tour as it was opened: only there do its points'
-   *  heights (`openedHeightM`) say how high the ground is. */
-  const nearOpenedTour = reachOf(manifest);
-  const openedCodes = codeGeosOf(levels);
-  /** The drawn height (m over the ellipsoid) of the opened tour's station
-   *  or code nearest to a place near that tour; null elsewhere. Not the
-   *  tour's mean: from a valley up to a summit that is neither's. */
-  const openedHeightM = (place: { lat: number; lon: number }) => {
-    if (!nearOpenedTour(place)) return null;
-    const point = nearestTourPoint(
-      place,
-      manifest?.stations ?? [],
-      openedCodes,
-    );
-    return point === null ? null : point.alt - undulationAt(point);
+  /** What stands in for ground not loaded: the drawn height (m over the
+   *  ellipsoid) of a tour's station or placed code nearest to a place near
+   *  that tour; null elsewhere. Not the tour's mean: from a valley up to a
+   *  summit that is neither's. */
+  const standInOf = (tour: ReturnType<typeof manifestToWrite>) => {
+    const stations = tour?.stations ?? [];
+    const codes = codeGeosOf(deps.levels());
+    const near = tourReach(stations, codes, STAND_IN_REACH_M);
+    return (place: { lat: number; lon: number }): number | null => {
+      const point = near(place)
+        ? nearestTourPoint(place, stations, codes)
+        : null;
+      return point === null ? null : point.alt - undulationAt(point);
+    };
   };
-  let nearTour = nearOpenedTour;
+  /** For the tour as it was opened: the heights a new station is given. */
+  const openedHeightM = standInOf(manifest);
+  /** For the tour as it is now, set again on each tour change: the heights
+   *  the camera keeps over. */
+  let tourHeightM = openedHeightM;
 
   // Everything made from here on is undone, last first, by `dispose` - and
   // by a failure before the view is handed out.
@@ -805,7 +797,7 @@ export async function openGlobeEditor(
       if (next === documentNow) return;
       documentNow = next;
       tourNow = manifestToWrite(next);
-      nearTour = reachOf(tourNow);
+      tourHeightM = standInOf(tourNow);
       if (editorCity === null) {
         const at = tourCentre(
           tourNow?.stations ?? [],
@@ -1127,10 +1119,10 @@ export async function openGlobeEditor(
      * `eyeM` over the higher of the loaded grounds under its start and
      * under its end (a slope rising ahead counts); its level part is kept
      * whole, so from eye height a step walks forward. Unchanged where it
-     * ends higher than that. With no ground loaded at either the tour's own
-     * drawn height stands in (a double click there aims at the ellipsoid),
-     * within `STAND_IN_REACH_M` of the tour's extent; farther out the move
-     * is not lifted.
+     * ends higher than that. With no ground loaded at either the drawn
+     * height of the tour's station or code nearest to the end stands in (a
+     * double click there aims at the ellipsoid), within `STAND_IN_REACH_M`
+     * of the tour's extent; farther out the move is not lifted.
      */
     const keepOverGround = (move: THREE.Vector3): THREE.Vector3 => {
       const pose = poseNow();
@@ -1141,10 +1133,7 @@ export async function openGlobeEditor(
         higherOf(
           ground.groundAt(pose.lat * DEG, pose.lng * DEG),
           ground.groundAt(endPlace.lat, endPlace.lon),
-        ) ??
-        (nearTour({ lat: endPlace.lat / DEG, lon: endPlace.lon / DEG })
-          ? centreHeightM
-          : null);
+        ) ?? tourHeightM({ lat: endPlace.lat / DEG, lon: endPlace.lon / DEG });
       if (floorM === null) return move;
       const liftM = floorM + GLOBE_EDITOR_LOOK.eyeM - endPlace.height;
       if (liftM <= 0) return move;
