@@ -70,9 +70,12 @@ const FIELD_MARGIN_M = 6;
 
 export function flatFieldOf(grid: AllocationGrid, field: string): FlatField {
   const frame = flatFrameAt(grid.middleOf(field));
-  const sides = sidesOf(grid.borderOf(field).map(frame.toEnu));
+  const sides = sidesOf(
+    grid.borderOf(field).map((corner) => frame.toEnu(corner)),
+  );
   const { cells, outline, middle } = grid.cellsOf(field);
-  const cell = cellShapeOf(outline.map(flatFrameAt(middle).toEnu));
+  const around = flatFrameAt(middle);
+  const cell = cellShapeOf(outline.map((corner) => around.toEnu(corner)));
   return {
     frame,
     sides,
