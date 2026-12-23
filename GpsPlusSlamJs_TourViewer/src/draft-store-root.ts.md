@@ -10,7 +10,7 @@ wrapper so the phone's creator draft (`creator-draft.ts`, wired in
 
 ## Public API
 
-- `openDraftStore(nav, key): Promise<DraftFileStore | undefined>` - the
+- `openDraftStore(nav, key): Promise<CheckedDraftFileStore | undefined>` - the
   framework's `openDraftNamespace(root, key)` over
   `nav.storage.getDirectory()`; `undefined` where there is no persistence.
   The store's first `put` that persisted on the page asks

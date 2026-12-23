@@ -14,16 +14,34 @@ pnpm run region:upload --tiles <folder>
 pnpm run region:upload --tiles <folder> --limit 5 --go
 ```
 
-- `--limit <n>` - at most `n` puts; required with `--go`.
+- A dry run sends one `HEAD` per tile through the live Worker, and those count
+  against its daily requests: see the README before one of a large region.
+- `--limit <n>` - at most `n` puts; required with `--go`. A dry run ends there
+  too.
 - `--parallel <n>` - objects at a time, 8 by default.
+- `--every-build-had-the-right-database` - the person's word for a folder that
+  is refused without it (below).
 - Warns when tiles are older than the Worker's refresh age (30 days).
 - The last line is the count of each outcome (`UploadCounts`). Exit code 0,
-  1 when a tile failed, 2 on a usage error.
+  1 when a tile failed, 2 on a usage error or a refused folder.
+- `uploadRefusal(doubts)` - the refusal's text, or undefined.
 - `uploadTiles(entries, read, target, run, say?)` - the loop;
   `bucketTarget(bucket)` and `publicTarget(fetch)` - what it runs against.
 
 ## Invariants & assumptions
 
+- **A folder in doubt is refused, in a dry run too, before any request:** when
+  any build of it got a cell without elements, kept or not. A database
+  that does not hold the whole region shows itself that way, and it also cuts
+  tiles that look whole. A region with open sea has such cells rightly
+  and goes through with the flag.
+- **A folder built before empty cells were recorded is refused the same way,**
+  because nobody can tell from it; the flag lets it through. Its tiles stay
+  valid and need no new build.
+- A wrong database that covers every cell it was asked for at least in part
+  leaves no such sign and is not noticed here. That includes a trial with
+  `--cells` and a build that was stopped: a later build into the same folder
+  keeps the cells they built.
 - A stored object is replaced only when its `osmBase` is older than the
   tile's. One that names no data time is left alone.
 - Each put is conditional on what the look saw (nothing there, or that very
@@ -41,5 +59,5 @@ pnpm run region:upload --tiles <folder> --limit 5 --go
 
 ## Tests
 
-`upload-region.test.ts`; the put conditions also run against wrangler's own
-local bucket.
+`upload-region.test.ts`: the refusal also runs through the command itself, and
+the put conditions against wrangler's own local bucket.

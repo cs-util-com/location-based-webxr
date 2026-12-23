@@ -1452,6 +1452,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       if (pending !== null) commitField(pending, was);
       panels.flush();
     }
+    // The panels' place follows a fold made while they still load.
+    if (
+      dockLoading &&
+      dockHost === null &&
+      placedFor !== state().editorView.foldedDocks
+    ) {
+      keepPlace();
+    }
     draw();
   };
 
@@ -2807,8 +2815,11 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       deps.reload();
     },
   });
+  /** The folds the place was last kept free for. */
+  let placedFor: EditorViewState["foldedDocks"] | null = null;
   const keepPlace = () => {
-    const { tree: list, inspector: details } = state().editorView.foldedDocks;
+    placedFor = state().editorView.foldedDocks;
+    const { tree: list, inspector: details } = placedFor;
     dockWait.wait({ list, details });
   };
   const dockEmpty = document.createElement("p");
@@ -2905,6 +2916,35 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (askedFor !== null) host.reveal(askedFor);
     askedFor = null;
   };
+  /** Takes the docked layout down, whole or half set up: the panels are
+   *  home again, nothing drives the docking any more. */
+  const undock = () => {
+    if (dockHost === null) return;
+    const host = dockHost;
+    dockHost = null;
+    stopDockFolds?.();
+    stopDockFolds = null;
+    panel.dock(null);
+    dockEmpty.remove();
+    host.dispose();
+    syncFilesShown();
+  };
+  /** No panels before a reload: what stands of them goes, the bar's
+   *  switches for them are off and the notice says why. */
+  const failDock = (error: unknown) => {
+    dockFailed = true;
+    console.error("The panels could not be docked:", error);
+    try {
+      undock();
+    } catch (left) {
+      console.error("The docked layout was not fully removed:", left);
+    }
+    panel.fail();
+    const assets = byId<HTMLButtonElement>("shelf-toggle");
+    assets.disabled = true;
+    assets.title = "Assets: the panels could not be loaded";
+    if (view !== null) dockWait.fail();
+  };
   const syncDock = () => {
     // A window with no width yet (a tab opened behind) docks on its resize.
     if (view !== null && docksAt(window.innerWidth)) {
@@ -2919,11 +2959,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
           // The view may have closed meanwhile.
           mountDock(mount);
         })
-        .catch((error: unknown) => {
-          dockFailed = true;
-          console.error("The panels could not be docked:", error);
-          if (view !== null) dockWait.fail();
-        })
+        .catch(failDock)
         .finally(() => {
           dockLoading = false;
         });
@@ -2931,14 +2967,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
     dockWait.clear();
     askedFor = null;
-    if (dockHost === null) return;
-    stopDockFolds?.();
-    stopDockFolds = null;
-    panel.dock(null);
-    dockEmpty.remove();
-    dockHost.dispose();
-    dockHost = null;
-    syncFilesShown();
+    undock();
   };
 
   return {

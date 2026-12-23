@@ -10,6 +10,7 @@ import { parseArgs } from "node:util";
 import { parsePoly, regionCells } from "./region-cells";
 import {
   readManifest,
+  saveNotKept,
   saveTile,
   trimCutLine,
   type ManifestEntry,
@@ -48,7 +49,8 @@ export interface BuildResult {
  * Builds `cells` into `folder`, `parallel` at a time, each asked up to three
  * times. A failed cell is reported and the others go on. A tile without
  * elements fails too, unless `allowEmpty`: it is what a database of another
- * region, or an empty one, answers for every cell.
+ * region, or an empty one, answers for every cell. The folder records it
+ * either way, for the upload.
  */
 export async function buildCells(
   cells: readonly string[],
@@ -82,6 +84,7 @@ export async function buildCells(
         if (tile.empty) {
           empty++;
           if (options.allowEmpty !== true) {
+            saveNotKept(folder, cell);
             reason = "no elements";
             break;
           }
@@ -181,7 +184,9 @@ async function main(): Promise<number> {
   );
   if (empty > 0 && !values["allow-empty"]) {
     console.error(
-      "Tiles without elements were not kept. Does the server hold this region? If they are right, start again with --allow-empty.",
+      "Tiles without elements were not kept. Does the server hold this region?\n" +
+        "If not, use a new folder after a wrong database: cells it covers in part were kept, and a build with the right one skips them.\n" +
+        "If the cells are truly empty (open sea), start again with --allow-empty.",
     );
   }
   report([...readManifest(values.out).values()]);

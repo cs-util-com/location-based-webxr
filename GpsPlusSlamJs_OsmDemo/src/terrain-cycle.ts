@@ -152,17 +152,22 @@ export interface TerrainCycleOptions {
   /** Called once per surviving load, with everything the UI needs. */
   readonly apply: (state: TerrainState) => void;
   /**
-   * Told of a load or an upgrade that threw, never of a superseded one. A
-   * missing DEM is not a failure here: it arrives as a flat ground.
+   * Told of a load that threw, never of a superseded one. A missing DEM is
+   * not a failure here: it arrives as a flat ground.
    */
   readonly onFailed: (error: unknown) => void;
+  /**
+   * Told of an upgrade that threw, never of a superseded one. The ground of
+   * the load stays: only its better heights are missing.
+   */
+  readonly onUpgradeFailed: (error: unknown) => void;
 }
 
 /**
  * Builds the coalesced terrain loader.
  *
- * The returned wrapper never rejects (an error goes to `onFailed`, and the old
- * ground stays), and `apply` is called exactly once per load that is not superseded.
+ * The returned wrapper never rejects (an error goes to `onFailed` or
+ * `onUpgradeFailed`, and the old ground stays), and `apply` is called exactly once per load that is not superseded.
  *
  * THE STATUS PHRASE IS BUILT IN THE WORKER (`demo-worker.ts`), beside the posts
  * it describes. Deriving it here instead would be a second place that could
@@ -173,7 +178,8 @@ export interface TerrainCycleOptions {
 export function createTerrainCycle(
   options: TerrainCycleOptions,
 ): LatestOnly<TerrainLoad> {
-  const { worker, extentM, spacingM, outer, apply, onFailed } = options;
+  const { worker, extentM, spacingM, outer, apply, onFailed, onUpgradeFailed } =
+    options;
 
   const payloadFor = (
     load: TerrainLoad,
@@ -215,13 +221,10 @@ export function createTerrainCycle(
    * position's terrain and making every readout keyed on `busy` claim the view
    * is still loading when it has been complete for half a minute.
    *
-   * **THAT SEPARATION IS ALSO WHY SUPERSESSION HAS TO BE CHECKED BY HAND.** An
-   * earlier version of this comment claimed `latestOnly` gave the right
-   * cancellation for free — "walking to a new position supersedes the upgrade
-   * wait for the old one". It does not, and the milestone review caught it:
-   * this is a DIFFERENT `latestOnly` with its own controller, so a new LOAD
+   * **THAT SEPARATION IS ALSO WHY SUPERSESSION HAS TO BE CHECKED BY HAND.**
+   * This is a DIFFERENT `latestOnly` with its own controller, so a new LOAD
    * cannot abort it. It is superseded only by another `collectUpgrade`, which
-   * only happens if the new load ALSO reports an upgrade pending — and on
+   * only happens if the new load ALSO reports an upgrade pending, and on
    * cached tiles the preferred source wins outright and it does not. The
    * outstanding call for the old window then survives and calls `apply` with
    * the old window's field, moving the ground back under a view that had
@@ -248,7 +251,7 @@ export function createTerrainCycle(
     (error, load) => {
       // The worker refuses an upgrade that a newer load overtook, and the refusal
       // is a plain error on a signal nobody aborted. The same check as above.
-      if (currentLoad === load) onFailed(error);
+      if (currentLoad === load) onUpgradeFailed(error);
     },
   );
 
@@ -266,9 +269,6 @@ export function createTerrainCycle(
       // the 3D view's buildings on one position's relief with the status line
       // reporting the other's, which is by name the interleaving this whole module
       // exists to prevent.
-      //
-      // Missed when the sampling moved behind the RPC, and found in review rather
-      // than by a test: the guard's sibling had the same hole.
       if (signal.aborted) return;
       apply(state);
       // THE TRIGGER FOR THE UPGRADE, and the whole race depends on this line.

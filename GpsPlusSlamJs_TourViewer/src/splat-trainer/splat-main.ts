@@ -19,10 +19,17 @@ import { browserLookTools, lookKeeper } from "./kept-look.js";
 import { readRecordingPhotos, readSplatInputs } from "./recording-reader.js";
 import type { GpuLike } from "./trainer-adapter.js";
 import { trainerChoiceFrom } from "./trainer-choice.js";
+import { refusesDevice } from "./trainer-device.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
 import { windowPlanner } from "./window-plan.js";
+
+/** `userAgentData` is missing from TypeScript's DOM types and from the
+ *  browsers that do not offer it. */
+type MobileHintNavigator = Navigator & {
+  readonly userAgentData?: { readonly mobile?: boolean };
+};
 
 const root = document.getElementById("splat-root");
 if (root !== null) {
@@ -59,7 +66,13 @@ if (root !== null) {
     download: (blob, name) => downloadBlob(blob, name, ZIP_FILE_TYPE),
     keepLook: lookKeeper(browserLookTools),
   });
-  const isPhone = window.matchMedia("(max-width: 700px)").matches;
+  const isPhone = refusesDevice(choice.trainer, {
+    narrow: window.matchMedia("(max-width: 700px)").matches,
+    mobile: (navigator as MobileHintNavigator).userAgentData?.mobile,
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints,
+    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+  });
   const page = mountSplatTrainerPage(root, controller, {
     win: window,
     isPhone,

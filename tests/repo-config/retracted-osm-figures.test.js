@@ -103,6 +103,16 @@ const RETRACTED = [
 ];
 
 /**
+ * Every figure above in one pattern, for the whole-file check: one pass over a
+ * file instead of one per figure. Case-insensitive because most entries are, so
+ * it can only admit a file too many, never miss one; the per-line loop decides.
+ */
+const ANY_RETRACTED = new RegExp(
+  RETRACTED.map(({ pattern }) => `(?:${pattern.source})`).join('|'),
+  'i',
+);
+
+/**
  * Language that marks a figure as history rather than as a current claim.
  *
  * Two families, and both are needed:
@@ -194,17 +204,13 @@ function unmarkedClaims(files) {
     } catch {
       continue; // a tracked path that is not readable is another test's problem
     }
-    // Whole-file pre-filter. Worth having but NOT what fixed the timeout —
-    // that was the budget (see the `it` below). Measured: the per-line loop
-    // costs 600 ms across the tree and 191 ms with this skip, against 2076 ms
-    // of file I/O it cannot touch, so it buys ~400 ms of a ~2.8 s scan. Only
-    // 14 of 1889 files reach the per-line loop at all. Skipping here is
-    // exact, not approximate:
-    // every pattern is unanchored and non-global, and each line is a
-    // substring of `content`, so a pattern matching some line necessarily
-    // matches `content`. The converse may over-admit a file (a match
-    // spanning a newline), which only costs a scan that then finds nothing.
-    if (!RETRACTED.some(({ pattern }) => pattern.test(content))) continue;
+    // Whole-file pre-filter: only about 14 of 7,400 files reach the per-line
+    // loop. Skipping here is exact, not approximate: every pattern is
+    // unanchored and non-global, and each line is a substring of `content`,
+    // so a pattern matching some line necessarily matches `content`. The
+    // converse may over-admit a file (a match spanning a newline), which only
+    // costs a scan that then finds nothing.
+    if (!ANY_RETRACTED.test(content)) continue;
     const lines = content.split('\n');
     for (const [index, line] of lines.entries()) {
       for (const { pattern, label, context } of RETRACTED) {
@@ -233,13 +239,10 @@ describe('retracted res-7 payload figures are never stated as current', () => {
   });
 
   // Explicit timeout, because vitest's 5 s default is a UNIT-test budget and
-  // this is a whole-repo I/O scan. Measured on this tree: `git ls-files` 168 ms,
-  // then 2076 ms to read 15.4 MB across 1889 tracked files — 2.1 s of
-  // irreducible synchronous I/O before a single pattern runs. That left so
-  // little headroom that the test passed standalone (~3.0 s) and FAILED inside
-  // `pnpm run test:changed` (6.1 s) purely on CPU contention, i.e. the commit
-  // gate went red on machine load rather than on a defect. The scan itself is
-  // not what to shrink here; the budget was simply the wrong one.
+  // this is a whole-repo I/O scan: about 70 MB in 7,400 files. Matching is the
+  // small part (some 60 ms); the rest is reading, 0.2 s from a warm file cache
+  // and over 1 s from a cold one, more when every processor is busy. The read
+  // is shared through `tracked-tree.js` with every guard in the same worker.
   it('quotes no retracted figure without a retraction marker beside it', () => {
     expect(unmarkedClaims(files)).toEqual([]);
   }, 30_000);
@@ -297,6 +300,12 @@ describe('retracted res-7 payload figures are never stated as current', () => {
       expect(
         entry.pattern.test(entry.witness),
         `${entry.label} matched nothing — is it dead?`,
+      ).toBe(true);
+      // The whole-file check stands in front of every entry: a figure it does
+      // not know would never reach the per-line loop.
+      expect(
+        ANY_RETRACTED.test(entry.witness),
+        `${entry.label} is missed by the whole-file check`,
       ).toBe(true);
       if (entry.context !== undefined) {
         expect(

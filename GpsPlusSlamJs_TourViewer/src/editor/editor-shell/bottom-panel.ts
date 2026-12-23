@@ -202,6 +202,9 @@ export interface BottomPanel {
   /** The panes are docked panels now, shown and hidden through `dock`
    *  (the one asked for before, at once); null: they are home again. */
   dock(dock: PanelDock | null): void;
+  /** The panes will never dock (the docking did not load or broke): the
+   *  toggles are off, their counts kept, and the keys open nothing. */
+  fail(): void;
   /** Docked: the panes in sight now (several, once dragged apart into
    *  other groups), as the docking's own controls left them. */
   docked(state: { readonly shown: readonly PanelTab[] }): void;
@@ -222,6 +225,7 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
     })(),
   };
   let dock: PanelDock | null = null;
+  let failed = false;
   /** Docked: the panes in sight, in the tabs' order. */
   let docksShown: readonly PanelTab[] = [];
   let groups: readonly ProblemGroup[] = [];
@@ -342,6 +346,11 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
       }
       const pressed = live(tab.id);
       button.setAttribute("aria-pressed", String(pressed));
+      button.disabled = failed;
+      if (failed) {
+        button.title = `${tab.label}: the panels could not be loaded`;
+        continue;
+      }
       const key = TAB_KEY[tab.id];
       button.title = `${tab.label}${found === null ? "" : `: ${found.title}`} - click to ${pressed ? "close" : "open"}${key === undefined ? "" : ` (${key})`}`;
     }
@@ -1028,12 +1037,12 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
       const ctrl = event.ctrlKey || event.metaKey;
       if (ctrl && !event.altKey && !event.shiftKey && event.code === "KeyJ") {
         event.preventDefault();
-        setState(toggled(ui));
+        if (!failed) setState(toggled(ui));
         return true;
       }
       if (ctrl && event.shiftKey && !event.altKey && event.code === "KeyM") {
         event.preventDefault();
-        setState(toggled(ui, "problems"));
+        if (!failed) setState(toggled(ui, "problems"));
         return true;
       }
       if (
@@ -1066,6 +1075,11 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
       draw();
       if (dock !== null && ui.open) dock.show(ui.tab);
       else dock?.hide(ui.tab);
+    },
+    fail() {
+      failed = true;
+      ui = { ...ui, open: false };
+      draw();
     },
     docked(state) {
       if (dock === null) return;
