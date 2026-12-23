@@ -92,6 +92,12 @@ Promise<string | null>`: `null` when every current program linked;
   `isReady()` is true from the start, so a check at once would settle before
   the driver had any time.
 - The canvas listener is removed in every path.
+- **Limit: `compileAndCheckPrograms` waits with the `compileAsync` it is
+  given.** A caller that passes a plain `WebGLRenderer` (the map demo's
+  shadow switch) gets three's own wait: a context lost and restored during
+  its compile still throws in a timer and fails only at `timeoutMs`. A caller
+  that must survive a loss passes `compileWatchingContext` as `compileAsync`,
+  as the globe's live clouds do.
 - A scene with no drawable material, or a material without a program, has
   nothing that failed.
 
