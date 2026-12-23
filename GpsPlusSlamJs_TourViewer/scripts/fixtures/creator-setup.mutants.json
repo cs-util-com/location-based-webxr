@@ -292,7 +292,7 @@
       "to": ""
     },
     {
-      "name": "late photo minted through the store alignment",
+      "name": "late photo not minted through its settled visit's alignment",
       "region": "placement",
       "file": "src/creator-placement.ts",
       "from": "          settled !== undefined\n",
