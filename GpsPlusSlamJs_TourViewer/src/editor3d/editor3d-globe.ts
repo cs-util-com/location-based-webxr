@@ -1366,9 +1366,12 @@ export async function openGlobeEditor(
         radiusM,
       );
       // Mid-approach a flight to a station (a pick in the list) sends the
-      // approach there instead of jumping.
+      // approach there instead of jumping. Where the flight cannot take it
+      // (low over the tour, a station on higher ground) the approach ends
+      // here and the view is placed as after it.
       if (approach?.retarget({ lat: place.lat, lng: place.lng }, place.heightM))
         return;
+      approach?.takeOver(performance.now());
       controls.release();
       view.placeView(goal);
       dust.reset();

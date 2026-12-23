@@ -22,7 +22,7 @@
  *   is no longer moved per frame.
  * - Reduced motion: a cut to the flight's end view, no flight.
  * - `retarget`: a new leg from the camera as it is, continuous in position,
- *   direction and speed.
+ *   direction and speed; refused low over the tour for higher ground.
  * - `durationMs` (the page's checks only) sets another length.
  *
  * @see globe-approach-meteor.ts.md
@@ -263,6 +263,8 @@ export function createMeteorApproach(deps: {
    *  pace), and the flight that was planned for. */
   let legWanted = 1;
   let legFlight: unknown = null;
+  /** Where the flight goes: the tour, or the last place it took. */
+  let goal = tour;
   /** Whether a place was picked on the way: the plain flight has its time. */
   let picked = false;
   /** The last frame's time (page ms) and view. */
@@ -424,8 +426,18 @@ export function createMeteorApproach(deps: {
       return isFlyingPhase(approach.pinFlight?.phase);
     },
     retarget(place, toGroundM) {
+      const before = approach.pinFlight?.flight ?? null;
       landing.retarget(place, groundOf(toGroundM));
+      const now = approach.pinFlight?.flight ?? null;
+      // A leg taken is a flight planned anew; else the landing goes on
+      // following the ground of the place it still flies to.
+      if (now === null || now === before) {
+        landing.locate(goal);
+        return false;
+      }
+      goal = place;
       picked = true;
+      return true;
     },
     takeOver() {
       cut = true;

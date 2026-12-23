@@ -627,6 +627,45 @@ describe("the editor's meteor approach", () => {
     }
   }, 60_000);
 
+  it("says whether it took a pick, and flies on as it was when it did not", () => {
+    // Why: a leg onto ground the camera stands close over cannot start
+    // there, so low over the tour the flight ignores a pick on higher
+    // ground: 10 m from 14.0 s, 2 m from 14.3 s. Unsaid, the pick was lost.
+    // The same places on level ground, or picked earlier, are taken.
+    const station = placeAt(400, 0);
+    const plain = fly(approachOf(DEFAULTS)).frames.at(-1)?.position;
+    for (const [atMs, higherM, taken] of [
+      [3_000, 10, true],
+      [13_500, 10, true],
+      [14_000, 0, true],
+      [14_000, 10, false],
+      [14_300, 0, true],
+      [14_300, 2, false],
+      [14_600, 0, true],
+      [14_600, 2, false],
+    ] as const) {
+      const a = approachOf(DEFAULTS);
+      let said: unknown = null;
+      const at = new Map([
+        [
+          atMs,
+          () => {
+            said = a.driver.retarget(station, GROUND_M + higherM);
+          },
+        ],
+      ]);
+      const { frames } = fly(a, { at });
+      const what = `${higherM} m higher at ${atMs} ms`;
+      expect(said, what).toBe(taken);
+      const end = frames.at(-1)?.position ?? new THREE.Vector3();
+      const to = taken ? pointOf(station, GROUND_M + higherM) : pointOf(MUNICH);
+      expect(end.distanceTo(to), what).toBeLessThan(reachOf(DEFAULTS) * 1.05);
+      if (!taken) {
+        expect(end.distanceTo(plain ?? new THREE.Vector3()), what).toBe(0);
+      }
+    }
+  });
+
   it("turns to a place at the side no faster for the shorter leg", () => {
     // Why: a faster clock turns the view faster too. Picked almost at rest,
     // these legs turned gently when they took a minute (under 7 degrees a

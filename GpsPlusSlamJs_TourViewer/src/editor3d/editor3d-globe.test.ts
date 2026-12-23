@@ -1863,6 +1863,43 @@ describe("openGlobeEditor's wiring", () => {
     },
   );
 
+  // Why: low over the tour the flight cannot take a station on higher
+  // ground, and flies on. The view counted the pick as taken and did
+  // nothing, so the camera landed at the tour as if nothing was picked. It
+  // places the view at the station instead, and the flight is over. On
+  // level ground the flight takes the pick and flies on to it.
+  it.each([
+    [14_000, 10, false],
+    [14_300, 2, false],
+    [14_300, 0, true],
+    [9_000, 10, true],
+  ])(
+    "goes to a station picked at %s ms on ground %s m higher (flown to: %s)",
+    async (atMs, higherM, flown) => {
+      let now = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      const ended = vi.fn();
+      const view = await openAt(DRAWN_M, { approach: { ended } });
+      for (; now < atMs; now += 1000 / 60) frameAt(now);
+      // 400 m north of the tour.
+      const station = new THREE.Vector3(0, DRAWN_M + higherM, -400);
+      fakes.itemPoint = station;
+      expect(view.flyTo("item")).toBe(true);
+      expect(view.stats().flying).toBe(flown);
+      const awayM = () => {
+        const at = view.pointOf("item");
+        const camera = fakes.view?.camera;
+        if (at === null || camera === undefined) throw new Error("no place");
+        return camera.position.distanceTo(new THREE.Vector3(...at));
+      };
+      if (!flown) expect(awayM()).toBeLessThan(50);
+      for (const end = now + 12_000; now < end; now += 1000 / 60) frameAt(now);
+      // The landing's distance for a flight, the aimed view's for a cut.
+      expect(awayM()).toBeLessThan(flown ? 210 : 50);
+      expect(ended.mock.calls).toEqual([[flown ? "landed" : "taken"]]);
+    },
+  );
+
   // Why: the page unfolds its rail when the approach's bar goes after a
   // landing (not after a takeover); the view tells it once, after the
   // bar's hold, never during the flight, and says how it ended.

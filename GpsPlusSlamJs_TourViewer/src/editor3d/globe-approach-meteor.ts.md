@@ -49,7 +49,8 @@ editor and sets the clock they run on, so the whole flight lands within
   - `now` (optional) - the page clock, default `performance.now`.
 - The returned driver: `durationMs` (0 under reduced motion, else the
   asked length or `APPROACH_MS`), `start`, `drive` (true only while the
-  flight approaches or descends), `retarget`, `takeOver`, `bar` (see
+  flight approaches or descends), `retarget` (whether it took the place),
+  `takeOver`, `bar` (see
   `globe-approach-run.ts.md`).
 - `isFlyingPhase(phase)` - true for `approaching` and `descending` only.
 
@@ -85,7 +86,11 @@ editor and sets the clock they run on, so the whole flight lands within
   direction and speed stay continuous. A retarget during the flight lands
   at the meteor's landing (its angle and `landAglM`), whatever the
   selection's size; once landed, the same action frames the selection by
-  its radius. The meteor's landing is one rule.
+  its radius. The meteor's landing is one rule. The flight takes no leg onto
+  ground its camera stands close over (`PIN_FLIGHT.raisePerHeight`, and the
+  landing's height at least): with the defaults ground 10 m higher from about
+  14.0 s, 2 m higher from about 14.3 s. `retarget` then returns false and the
+  flight goes on to where it went.
 - **A leg takes its time by its length.** Under about a kilometre the flight
   plans a leg to brake from the camera's speed, and just before the landing
   the camera is almost at rest: 400 m took 42 s more picked at 14.3 s, and
@@ -153,7 +158,8 @@ a tour below the ellipsoid, the checks' clock, the reduced-motion cut, the
 takeover, retargets kept continuous (one below the bend; the frame before
 a retarget is the plain flight, held to its 10 degrees a second), a pick
 just before the landing (its time over pick times, distances and bearings,
-its turn, its speed through another pick), the bar, the start at the lab's zoom-out distance
+its turn, its speed through another pick), a pick not taken on higher
+ground, the bar, the start at the lab's zoom-out distance
 at four aspects (phone portrait and landscape, desktop, square: at least
 the fit and the intro's distance, the speed bound kept), the `startKm`
 override and the streaks' reset. `globe-approach-meteor.property.test.ts`: over

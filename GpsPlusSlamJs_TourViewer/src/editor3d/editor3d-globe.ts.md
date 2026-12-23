@@ -349,7 +349,9 @@ The view disposes the run once the arrival is over.
   controls' `onTake`, the arrows, the zoom steps and the toolbar's camera
   verbs stop the flight where it is.
 - A flight to a station (a pick in the list) while flying retargets the
-  flight (`retarget`) instead of jumping.
+  flight (`retarget`) instead of jumping. In the last second the flight
+  cannot take a station on higher ground: the approach then ends as taken
+  and the view is placed at the station, as after the approach.
 - **The start**: where the globe lab's intro zooms out to
   (`meteorStartAltitudeM`, the whole Earth in view), at the aspect the
   first frame will have: the box's once laid out, else the window's (the
@@ -456,7 +458,8 @@ see-through), null without buildings.
   distance measured to the tour's centre where no ground answers at tour
   heights 0, 515 and 2,500 m, the zoom (button and double click) walking
   forward from eye height 3 to 10 degrees down, the approach's clock
-  starting at its second frame, no load counts (the map's coverage, the
+  starting at its second frame, a station picked in the approach's last
+  second (flown to, or placed at on higher ground), no load counts (the map's coverage, the
   relief's) read during the approach, a walk that comes after the approach drawn
   from its arrival and re-read when it changes, the double click's zoom from 300 m, 8 km
   and 40 km (the ground beyond 5 km; loaded, and not), a button's step
