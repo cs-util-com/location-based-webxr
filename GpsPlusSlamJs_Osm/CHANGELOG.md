@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- **Heights that arrive after the first answer's limit are used**
+  (`elevation`): `TerrainField.replacePosts` fills posts of the current window
+  that hold nothing. It refused them, so a place where no source had answered
+  in time stayed without heights although they came later.
 - **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
   dropped as "no rule" and now reads as 0.7. In the bundled table this gives
   `landuse=quarry` its factor 0.7, so scores on quarries go down.

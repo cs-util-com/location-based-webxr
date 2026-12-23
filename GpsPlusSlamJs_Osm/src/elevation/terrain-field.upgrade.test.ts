@@ -343,3 +343,90 @@ describe("an upgrade that arrives after the user moved", () => {
     ).toBe(false);
   });
 });
+
+describe("replacePosts - heights later than the first answer's limit", () => {
+  /** Answers nothing, and keeps what it was asked for: the late batch. */
+  function lateProvider(first: () => number | undefined) {
+    const asked: (readonly { lat: number; lng: number }[])[] = [];
+    const provider: ElevationProvider = {
+      ...flatProvider(undefined),
+      elevationAt: (positions) => {
+        asked.push(positions);
+        const height = first();
+        return Promise.resolve(positions.map(() => height));
+      },
+    };
+    return { provider, asked };
+  }
+
+  it("fills a window that holds nothing yet", async () => {
+    // Why this test matters: when no source answers in time the lattice stays
+    // empty. The better source's late answer is then the only one there will
+    // be, and refusing it left the city on flat ground for good.
+    const { provider, asked } = lateProvider(() => undefined);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(field.sampleGrid(GRID).hasData).toBe(false);
+
+    const batch = asked[0] ?? [];
+    const took = field.replacePosts(
+      batch,
+      batch.map(() => 200),
+    );
+
+    expect(took).toBe(true);
+    expect(heightsOf(field).every((h) => h === 200)).toBe(true);
+    // Held like any other: the same place asks for nothing again.
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("fills a new edge and leaves the held interior on its own source", async () => {
+    // Why this test matters: on a walk only the new edge can be late. Without
+    // its heights the edge takes the mean of the rest, so they are used as an
+    // answer in time would be, and the interior is not half replaced.
+    let height: number | undefined = 100;
+    const { provider, asked } = lateProvider(() => height);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    const held = field.postCount;
+    height = undefined;
+    await field.ensureAround(
+      { lat: CENTRE.lat + 0.0004, lng: CENTRE.lng },
+      RADIUS_M,
+    );
+    const edge = asked[1] ?? [];
+    expect(edge.length).toBeGreaterThan(0);
+
+    expect(
+      field.replacePosts(
+        edge,
+        edge.map(() => 200),
+      ),
+    ).toBe(true);
+
+    expect(field.postCount).toBe(held + edge.length);
+    expect(heightsOf(field).every((h) => h === 100)).toBe(true);
+  });
+
+  it("stores nothing for a window that was left", async () => {
+    // Why this test matters: the store is bounded by what is near the user. A
+    // late answer for a place far behind must not grow it, nor count as a
+    // change, which rebuilds the whole city.
+    const { provider, asked } = lateProvider(() => undefined);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    await field.ensureAround(
+      { lat: CENTRE.lat + 1, lng: CENTRE.lng },
+      RADIUS_M,
+    );
+    const left = asked[0] ?? [];
+    expect(
+      field.replacePosts(
+        left,
+        left.map(() => 200),
+      ),
+    ).toBe(false);
+    expect(field.postCount).toBe(0);
+  });
+});

@@ -147,6 +147,11 @@ did not before.
     step in the ground, produced by the rule written to prevent one. A batch
     applies only when every post in the current window would then come from the
     upgraded source: in this batch, or upgraded earlier.
+  - **A post of the window that holds nothing is filled at once.** When no source
+    answers in time, nothing is stored, so the late answer has no height to
+    replace. It is stored as the first answer it would have been, also beside
+    posts of the other source, as an answer in time is. Positions outside the
+    current window are not stored.
   - Returns whether anything was written. `false` means refused — no usable
     heights, or the window would have been mixed. The caller must not treat a
     refusal as a change; see `worker/terrain-upgrade-sink.ts.md`.

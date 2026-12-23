@@ -142,6 +142,9 @@ export interface TerrainField {
    * current window standing on two sources at once. AWS SRTM and national LiDAR
    * differ by metres, so a half-replaced window is a visible step in otherwise
    * flat ground.
+   *
+   * A post of the window that holds NOTHING is filled at once: there is no
+   * height to replace, only an answer that came after the first one's limit.
    */
   replacePosts(
     positions: readonly LatLng[],
@@ -686,11 +689,39 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       if (posts.has(postKey)) pendingUpgrade.set(postKey, height);
     }
 
-    if (!windowUpgraded(lastWindow)) return false;
-
-    if (applyUpgrade() === 0) return false;
+    // After the loop above, which must see these posts as not held.
+    let written = fillGaps(lastWindow, incoming);
+    if (windowUpgraded(lastWindow)) written += applyUpgrade();
+    if (written === 0) return false;
     anyData = true;
     return true;
+  }
+
+  /**
+   * Stores `incoming` where the window holds nothing; the count stored.
+   *
+   * A batch that no source answered in time leaves its posts out of the
+   * lattice, so its late answer has no height to replace. It is taken as the
+   * first answer it would have been, also beside posts of the other source:
+   * in time it would have been stored there too, and a gap reads as the mean
+   * of the window.
+   */
+  function fillGaps(
+    window: { origin: { x: number; y: number }; reach: number },
+    incoming: ReadonlyMap<string, number>,
+  ): number {
+    const { origin, reach } = window;
+    let filled = 0;
+    for (const [postKey, height] of incoming) {
+      if (posts.has(postKey)) continue;
+      const [x = 0, y = 0] = postKey.split("/").map(Number);
+      if (Math.abs(x - origin.x) > reach) continue;
+      if (Math.abs(y - origin.y) > reach) continue;
+      posts.set(postKey, height);
+      upgraded.add(postKey);
+      filled += 1;
+    }
+    return filled;
   }
 
   /**
