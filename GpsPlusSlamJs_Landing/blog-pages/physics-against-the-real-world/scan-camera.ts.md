@@ -7,6 +7,8 @@
 - `frameScan(view, w, h)`: points the camera for a stage of that size.
 - `visibleCubes(view, grid)`: the cubes that can be seen from there, the 100 %
   of the counter.
+- `knownShare(visible, grid)`: how much of these cubes is known, in percent; 0
+  when there are none.
 - `readAround(view, grid, random, reading, area)`: random readings around a
   point; returns the cubes that have just become known.
 
@@ -30,4 +32,5 @@ readAround(
 
 ## Tests
 
-`scan-camera.test.ts`: sideways strokes reach every piece of furniture.
+`scan-camera.test.ts`: sideways strokes reach every piece of furniture, and the
+share is right after the phone was turned.

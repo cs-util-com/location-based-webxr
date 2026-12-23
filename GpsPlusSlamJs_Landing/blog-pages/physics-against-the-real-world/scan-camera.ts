@@ -5,6 +5,9 @@ import type { Grid } from "./physics";
 import type { RoomView } from "./stage";
 import type { Reading } from "./sweep";
 
+/** Two readings make a cube: one alone could be nonsense. */
+const ENOUGH = 2;
+
 /** Points the camera for a stage of `w` by `h` pixels. */
 export function frameScan(view: RoomView, w: number, h: number): void {
   const aspect = w / h;
@@ -50,10 +53,18 @@ export function readAround(
   for (let k = 0; k < rays; k++) {
     const ray = view.ray(u + (random() - 0.5) * w, v + (random() - 0.5) * h);
     const i = grid.addReading(eye, ray);
-    // Two readings make a cube: one alone could be nonsense.
-    if (i >= 0 && grid.hits[i] === 2) {
+    if (i >= 0 && grid.hits[i] === ENOUGH) {
       found.push(i);
     }
   }
   return found;
+}
+
+/** How much of `visible` is scanned, in whole percent. */
+export function knownShare(visible: ReadonlySet<number>, grid: Grid): number {
+  let known = 0;
+  for (const i of visible) {
+    known += grid.hits[i]! >= ENOUGH ? 1 : 0;
+  }
+  return visible.size && Math.round((100 * known) / visible.size);
 }

@@ -15,6 +15,8 @@
 - The demonstration ends with the reader's first touch or key.
 - With less motion a throw shows its end at once, and "Start dark again" takes
   the balls away, because nobody would see them fall.
+- The percentage is that of the cubes in the picture. It is counted again when
+  the stage gets another shape.
 - At most 14 balls; a sleeping one goes first.
 
 ## Example

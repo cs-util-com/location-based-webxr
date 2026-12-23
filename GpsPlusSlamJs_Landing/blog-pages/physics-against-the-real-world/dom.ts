@@ -32,6 +32,38 @@ export function onTap(canvas: HTMLCanvasElement, act: () => void): void {
   });
 }
 
+/**
+ * A drag with the first finger or the main mouse button; `move` gets the way in
+ * pixels sideways since its start.
+ */
+export function onDrag(
+  canvas: HTMLCanvasElement,
+  start: () => void,
+  move: (dx: number) => void,
+): void {
+  let grab: { id: number; x: number } | null = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || grab) {
+      return;
+    }
+    canvas.setPointerCapture(e.pointerId);
+    grab = { id: e.pointerId, x: e.clientX };
+    start();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (grab?.id === e.pointerId) {
+      move(e.clientX - grab.x);
+    }
+  });
+  const end = (e: PointerEvent): void => {
+    if (grab?.id === e.pointerId) {
+      grab = null;
+    }
+  };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+}
+
 /** Puts every word of a heading into a span of its own and returns the spans. */
 export function splitWords(heading: HTMLElement): HTMLElement[] {
   const words = heading.textContent.split(/\s+/).filter(Boolean);

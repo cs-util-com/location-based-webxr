@@ -15,6 +15,9 @@ screen, and only when something changed.
 
 - One animation frame loop serves all scenes. It stops when none moves and wakes
   with `touch()`, a new size or scrolling.
+- `still` is read once: a change of the setting takes effect with the next
+  loading. To follow it at once, every scene would need a way of its own from
+  the middle of its motion to its end state.
 - `dt` is at most 0.05 s, so a hidden tab does not make a scene jump.
 - The canvas gets the class `drawn` with its first picture; until then the still
   behind it shows.

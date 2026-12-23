@@ -7,7 +7,7 @@ import { Figure, still } from "./figure";
 import type { PageBalls } from "./page-balls";
 import { aim, bump, newBall, roomGrid, STEP, stepBall } from "./physics";
 import { castRay, seeded, solidAt, type Vec3 } from "./room";
-import { frameScan, readAround, visibleCubes } from "./scan-camera";
+import { frameScan, knownShare, readAround, visibleCubes } from "./scan-camera";
 import { bounceWords, throughWords } from "./scan-words";
 import { RoomView, type ShownBall } from "./stage";
 import { ease, finderSize, type Reading, readingsBetween } from "./sweep";
@@ -24,6 +24,8 @@ const KEYS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowUp: [0, -0.045],
   ArrowDown: [0, 0.045],
 };
+/** percent of the visible cubes that count as all of them */
+const COMPLETE = 97;
 /** seconds the sweep of the demonstration takes */
 const SWEEP = 1.9;
 
@@ -45,8 +47,6 @@ export class Scan extends Figure {
   /** cubes that are on show but not solid yet */
   private fresh: { i: number; t: number }[] = [];
   private visibleCubes = new Set<number>();
-  /** how many of those are scanned */
-  private known = 0;
   private complete = false;
   /** where the finder is, as a share of the picture */
   private at: Point = [0.5, 0.6];
@@ -79,7 +79,9 @@ export class Scan extends Figure {
     this.finderH = h;
     this.finder.style.width = `${w}px`;
     this.finder.style.height = `${h}px`;
+    // Another shape of the stage shows other cubes: count again.
     this.visibleCubes = visibleCubes(this.view, this.grid);
+    this.complete = this.count() >= COMPLETE;
   }
 
   private listen(): void {
@@ -188,14 +190,19 @@ export class Scan extends Figure {
     for (const i of readAround(view, grid, random, reading, area)) {
       this.found(i);
     }
-    const share = Math.round((100 * this.known) / this.visibleCubes.size);
-    this.seen.textContent = `${Math.min(100, share)} %`;
-    if (share >= 97 && !this.complete) {
+    if (this.count() >= COMPLETE && !this.complete) {
       this.complete = true;
       this.tell(
         "Everything you can see from here is scanned. <b>Now try behind the armchair.</b>",
       );
     }
+  }
+
+  /** Shows how much of the visible room is scanned and returns it. */
+  private count(): number {
+    const share = knownShare(this.visibleCubes, this.grid);
+    this.seen.textContent = `${share} %`;
+    return share;
   }
 
   private found(i: number): void {
@@ -207,18 +214,14 @@ export class Scan extends Figure {
       this.view.addCube(this.grid, i, wait);
       this.fresh.push({ i, t: SETTLE + wait * 0.3 });
     }
-    if (this.visibleCubes.has(i)) {
-      this.known++;
-    }
   }
 
   private dark(): void {
     this.grid.clear();
     this.view.clearCubes();
     this.fresh = [];
-    this.known = 0;
     this.complete = false;
-    this.seen.textContent = "0 %";
+    this.count();
     if (still) {
       // Without motion they cannot be seen falling: they are gone at once.
       this.view.balls.forEach(() => this.onLost());

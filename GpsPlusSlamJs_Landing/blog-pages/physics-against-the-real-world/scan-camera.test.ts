@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { roomGrid } from "./physics";
 import { isWall, seeded, solidAt, type Vec3 } from "./room";
-import { frameScan, readAround, visibleCubes } from "./scan-camera";
+import { frameScan, knownShare, readAround, visibleCubes } from "./scan-camera";
 import { RoomView } from "./stage";
 import { finderSize, readingsBetween } from "./sweep";
 
@@ -75,5 +75,33 @@ describe("sideways strokes over the dark room", () => {
     // The rest are slivers, of which only a pixel or two can be seen from here.
     const missed = [...shares].filter(([, share]) => share < 0.75);
     expect(missed).toEqual([]);
+  });
+});
+
+// Why this test matters: turning the phone shows other cubes than before. A
+// count that was taken with the old picture would then claim that far more, or
+// far less, of the room is scanned than the reader can see.
+describe("the scanned share", () => {
+  it("is that of the cubes in the picture, also after the phone was turned", () => {
+    const view = new RoomView({ capacity: 1 });
+    const grid = roomGrid(0.16);
+    const random = seeded(11);
+    const share = (visible: ReadonlySet<number>): number => {
+      const seen = [...visible].filter((i) => grid.hits[i]! >= 2);
+      return Math.round((100 * seen.length) / visible.size);
+    };
+    frameScan(view, 362, 481);
+    const upright = visibleCubes(view, grid);
+    expect(knownShare(upright, grid)).toBe(0);
+    const left = { u: 0.25, v: 0.5, rays: 20000 };
+    readAround(view, grid, random, left, { w: 0.5, h: 1 });
+    expect(knownShare(upright, grid)).toBe(share(upright));
+
+    frameScan(view, 816, 330);
+    const onItsSide = visibleCubes(view, grid);
+    // The two pictures differ, or the test could not tell them apart.
+    expect(share(onItsSide)).not.toBe(share(upright));
+    expect(knownShare(onItsSide, grid)).toBe(share(onItsSide));
+    expect(knownShare(new Set(), grid)).toBe(0);
   });
 });

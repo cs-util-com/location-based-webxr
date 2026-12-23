@@ -15,7 +15,7 @@ import {
 } from "three";
 
 import { darkRoom } from "./dark-room";
-import { context2d, part } from "./dom";
+import { context2d, onDrag, part } from "./dom";
 import { Figure, still } from "./figure";
 import { AXES, castRay, type Vec3 } from "./room";
 import { RoomView } from "./stage";
@@ -103,19 +103,15 @@ export class Walk extends Figure {
       this.go(this.slider.valueAsNumber / 1000, false);
     });
     // The picture itself can be dragged sideways too.
-    let grab: { x: number; u: number } | null = null;
-    this.canvas.addEventListener("pointerdown", (e) => {
-      this.auto = null;
-      grab = { x: e.clientX, u: this.u };
-    });
-    addEventListener("pointermove", (e) => {
-      if (grab) {
-        this.go(grab.u + (e.clientX - grab.x) / (this.w * 0.9));
-      }
-    });
-    for (const name of ["pointerup", "pointercancel"]) {
-      addEventListener(name, () => (grab = null));
-    }
+    let from = 0;
+    onDrag(
+      this.canvas,
+      () => {
+        this.auto = null;
+        from = this.u;
+      },
+      (dx) => this.go(from + dx / (this.w * 0.9)),
+    );
   }
 
   /** The recording is ready: from now on the walk can be shown. */

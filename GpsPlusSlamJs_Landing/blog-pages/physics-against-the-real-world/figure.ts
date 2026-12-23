@@ -7,7 +7,10 @@ const figures: Figure[] = [];
 let running = false;
 let last = 0;
 
-/** The reader asked for less motion: every scene shows its end state. */
+/**
+ * The reader asked for less motion: every scene shows its end state. Read once,
+ * see the sidecar.
+ */
 export const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export abstract class Figure {
