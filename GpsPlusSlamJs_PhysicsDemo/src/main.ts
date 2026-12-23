@@ -6,15 +6,16 @@
  * framework's `startReplaySession`, so the physics can be developed without a
  * phone. Both reconstruct the room's mesh and let balls bounce off it.
  *
- * Logic lives in the tested modules (`mode-detection`, `replay-launch`,
- * `replay-page`, `replay-playback`); this file is the DOM glue, covered by the
- * Playwright smoke test.
+ * Logic lives in the tested modules (`mode-detection`, `ar-start`,
+ * `replay-launch`, `replay-page`, `replay-playback`); this file is the DOM
+ * glue, covered by the Playwright smoke test.
  */
 
 import { detectArSupport, applyModeEntry } from "./mode-detection";
 import { loadAndStartReplay, type ReplayLaunchSink } from "./replay-launch";
 import { initRapier } from "./physics-world";
 import { startArMode } from "./ar-mode";
+import { startArWithFeedback } from "./ar-start";
 import { shadowsEnabledFromSearch } from "./ar-shadows-wiring";
 import {
   createVisibilityCounter,
@@ -93,38 +94,35 @@ function main(): void {
     applyModeEntry(supported, { startArButton, fileRow });
     if (!supported) return;
     startArButton.addEventListener("click", () => {
-      startArButton.disabled = true;
-      capabilityMessage.hidden = false;
-      capabilityMessage.textContent = "Starting AR…";
       // The start timings on the status line: a slow start is visible there.
       const tappedAtMs = performance.now();
-      void initRapier().then(() =>
-        startArMode({
-          start: { tappedAtMs, physicsReadyAtMs: performance.now() },
-          container: app,
-          statsEl,
-          diagnosticsEl,
-          rebuild,
-          pageHidden: () => pageVisibility.hidden(),
-          meshStyleSelect,
-          meshShaderSelect,
-          shadows,
-          shadowToggle,
-          panel: requireEl("mesh-controls"),
-          onFrame: () => perfStats.update(),
-          onError: (message) => {
-            startArButton.disabled = false;
-            capabilityMessage.hidden = false;
-            capabilityMessage.textContent = `⚠ ${message}`;
-          },
-          onStarted: () => {
-            modeScreen.hidden = true;
-            replayPanel.hidden = false;
-            replayControls.hidden = true; // play/pause/speed are replay-only
-            replayStatus.textContent =
-              "AR running — tap a surface to drop a ball.";
-          },
-        }),
+      void startArWithFeedback(
+        { startArButton, capabilityMessage },
+        async (showError) => {
+          await initRapier();
+          await startArMode({
+            start: { tappedAtMs, physicsReadyAtMs: performance.now() },
+            container: app,
+            statsEl,
+            diagnosticsEl,
+            rebuild,
+            pageHidden: () => pageVisibility.hidden(),
+            meshStyleSelect,
+            meshShaderSelect,
+            shadows,
+            shadowToggle,
+            panel: requireEl("mesh-controls"),
+            onFrame: () => perfStats.update(),
+            onError: showError,
+            onStarted: () => {
+              modeScreen.hidden = true;
+              replayPanel.hidden = false;
+              replayControls.hidden = true; // play/pause/speed are replay-only
+              replayStatus.textContent =
+                "AR running — tap a surface to drop a ball.";
+            },
+          });
+        },
       );
     });
   });
