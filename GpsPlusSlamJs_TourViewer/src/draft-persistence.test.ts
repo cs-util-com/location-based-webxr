@@ -27,6 +27,7 @@ import {
   CODES_REJECTED,
   deletedKey,
   discardOlderFormatDraft,
+  draftEntryOf,
   metaRejectedIds,
   readDraftCodes,
   readSettingsText,
@@ -42,6 +43,7 @@ import {
   parseDraftObject,
   photoKey,
   readDraft,
+  removeDraftEntry,
   removeDraftObject,
   addDraftBaseKey,
   parseDraftBase,
@@ -975,6 +977,86 @@ describe("addDraftBaseKey (M6 E2p, third review #2)", () => {
     };
     expect(await addDraftBaseKey(store, "a", "seen", "v1")).toBe(false);
     expect(inner.files.has("base:a")).toBe(false);
+  });
+
+  it("removes a base it cannot read, instead of failing the edit it belongs to", async () => {
+    const store = memoryDraftStore();
+    await addDraftBaseKey(store, "a", "seen", "v0");
+    const failing = readsFail(store, "base:a");
+    expect(await addDraftBaseKey(failing, "a", "seen", "v1")).toBe(false);
+    expect(store.files.has("base:a")).toBe(false);
+  });
+});
+
+/** `store` with every read of `key` failing, as the browser's does for a
+ *  file that is there and cannot be read. */
+function readsFail(store: DraftFileStore, key: string): DraftFileStore {
+  const refuse = (): Promise<never> =>
+    Promise.reject(new DOMException("the read failed", "NotReadableError"));
+  return {
+    ...store,
+    getText: (k) => (k === key ? refuse() : store.getText(k)),
+    getBlob: (k) => (k === key ? refuse() : store.getBlob(k)),
+  };
+}
+
+describe("a draft file that cannot be read", () => {
+  // Why: the file may hold the creator's work. Read as missing, the draft
+  // looks spent and the open removes it, file and all; so each one costs
+  // only itself and is counted, and the caller keeps the draft.
+  async function fullDraft() {
+    const store = memoryDraftStore();
+    await writeDraftMeta(store, META);
+    await writeDraftObject(store, pin("a"));
+    await writeDraftObject(store, photo("b"), new Blob([new Uint8Array([9])]));
+    await writeDraftCodes(store, { level: null, levels: [] });
+    return store;
+  }
+
+  it.each([
+    [objectKey("a"), ["b"]],
+    [photoKey("b"), ["a"]],
+    [CODES_KEY, ["a", "b"]],
+  ])("costs only itself and is counted: %s", async (key, left) => {
+    const read = await readDraft(readsFail(await fullDraft(), key));
+    expect(read?.unread).toBe(1);
+    expect(read?.draft.objects.map((o) => o.id)).toEqual(left);
+  });
+
+  it("counts nothing for a missing file or one that does not parse", async () => {
+    const store = await fullDraft();
+    await store.remove(photoKey("b"));
+    await store.put(objectKey("a"), "{ not json");
+    expect((await readDraft(store))?.unread).toBe(0);
+  });
+});
+
+describe("draftEntryOf and removeDraftEntry", () => {
+  // Why: a rejection names an entry, and the sweep deletes that entry's
+  // files. A key mapped to the wrong entry (or to none) leaves a file that
+  // comes back once its rejection is dropped, or deletes another's.
+  it("removes exactly the files a rejection of that entry covers", async () => {
+    const keys = [
+      ...[objectKey, photoKey, deletedKey, visitKey].map((k) => k("a:b")),
+      "base:a:b",
+      objectKey("other"),
+      SETTINGS_KEY,
+      CODES_KEY,
+    ];
+    for (const entry of ["a:b", "other", SETTINGS_REJECTED, CODES_REJECTED]) {
+      const store = memoryDraftStore();
+      for (const key of [...keys, META_KEY]) await store.put(key, "x");
+      await removeDraftEntry(store, entry);
+      expect([...store.files.keys()]).toEqual([
+        ...keys.filter((key) => draftEntryOf(key) !== entry),
+        META_KEY,
+      ]);
+      expect(store.files.size).toBeLessThan(keys.length + 1);
+    }
+  });
+
+  it("has no entry for the meta, which no rejection covers", () => {
+    expect(draftEntryOf(META_KEY)).toBeUndefined();
   });
 });
 
