@@ -312,6 +312,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `theater-document.ts` and `theater/`: a scene that a person acts out with
+  the phone, take by take. No page shows it yet; `checks/voice-in-place/`
+  uses its recorded head movement.
 - `splat-trainer/` and `splat-view/`: making a splat from a recording, and
   reading and drawing a saved one
 

@@ -1,0 +1,745 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  keptTakes,
+  NEW_SCENE,
+  theaterDocumentActions,
+  type TheaterScene,
+} from "../theater-document";
+import {
+  stepTheater,
+  theaterReducer,
+  theaterStepped,
+  type FlowEvent,
+  type FlowState,
+  type TheaterState,
+} from "./theater-session-slice";
+
+// ---- a person at work ----
+
+const START = theaterReducer(undefined, { type: "start" });
+
+/** Does `events` one after the other; each of them has to be possible. */
+function run(s: TheaterState, ...events: FlowEvent[]): TheaterState {
+  return events.reduce((now, event) => {
+    const { state, refusal } = stepTheater(now, event);
+    expect(refusal, `${event.type} in ${now.session.state}`).toBeNull();
+    return state;
+  }, s);
+}
+
+const ENTER = [{ type: "mic opened" }, { type: "enter ar" }] as const;
+const PLACED = [...ENTER, { type: "place" }] as const;
+const choose = (actorId: string, headS = 0): FlowEvent => ({
+  type: "choose",
+  actorId,
+  headS,
+});
+const record = (takeId: string, headS = 0): FlowEvent[] => [
+  { type: "record", headS },
+  { type: "countdown end", takeId },
+];
+const act = (takeId: string, lengthS = 4, headS = 0): FlowEvent[] => [
+  ...record(takeId, headS),
+  { type: "stop", lengthS },
+];
+const keep = (takeId: string): FlowEvent[] => [
+  { type: "keep" },
+  { type: "done", takeId },
+];
+const RETAKE: FlowEvent = { type: "retake" };
+const INTERRUPT: FlowEvent = { type: "interrupt", lengthS: 8 };
+const AR_ENDED: FlowEvent = { type: "ar ended", lengthS: 5 };
+const KING = [...PLACED, choose("king")];
+const REVIEW = [...KING, ...act("a")];
+const KEPT = [...REVIEW, ...keep("a")];
+const TAKES: FlowEvent[] = [...KEPT, { type: "open" }];
+const PICKED: FlowEvent[] = [...TAKES, { type: "select", takeId: "a" }];
+const UNDONE: FlowEvent[] = [...TAKES, { type: "undo" }];
+const RECOVERING = [...REVIEW, RETAKE, ...record("b"), INTERRUPT];
+const EXPORTING: FlowEvent[] = [...TAKES, { type: "export" }];
+const AGAIN: readonly FlowEvent[] = [
+  AR_ENDED,
+  { type: "enter ar" },
+  { type: "place" },
+];
+
+const statusesOf = (s: TheaterState): Record<string, string> =>
+  Object.fromEntries(
+    s.document.scene.takes.map((take) => [take.takeId, take.status]),
+  );
+
+// ---- every step ----
+
+/** An event as it comes in the state `s`, with what fits there. */
+function eventOf(name: string, s: TheaterState): FlowEvent {
+  const takeId = s.document.draft?.takeId ?? null;
+  const events: Record<FlowEvent["type"] | "let go", FlowEvent> = {
+    "enter ar": { type: "enter ar" },
+    "ar ended": AR_ENDED,
+    "mic opened": { type: "mic opened" },
+    "mic closed": { type: "mic closed" },
+    place: { type: "place" },
+    choose: choose("jester"),
+    record: { type: "record", headS: 0 },
+    "countdown end": { type: "countdown end", takeId: "new" },
+    stop: { type: "stop", lengthS: 4 },
+    timeout: { type: "timeout", lengthS: 60 },
+    interrupt: INTERRUPT,
+    recover: { type: "recover" },
+    discard: { type: "discard" },
+    keep: { type: "keep" },
+    next: { type: "next" },
+    open: { type: "open" },
+    select: { type: "select", takeId: "a" },
+    delete: { type: "delete" },
+    retake: RETAKE,
+    undo: { type: "undo" },
+    redo: { type: "redo" },
+    export: { type: "export" },
+    back: { type: "back" },
+    "let go": { type: "back", pick: true },
+    done: { type: "done", takeId },
+    failed: { type: "failed", takeId },
+  };
+  return events[name as keyof typeof events];
+}
+
+const ALL_EVENTS = [
+  ...["enter ar", "place", "choose", "record", "countdown end", "stop"],
+  ...["timeout", "interrupt", "recover", "discard", "keep", "next", "open"],
+  ...["select", "delete", "retake", "undo", "redo", "export", "back"],
+  ...["let go", "done", "failed", "ar ended"],
+];
+
+type Row = readonly [
+  from: FlowState,
+  event: string,
+  to: FlowState,
+  before: readonly FlowEvent[],
+];
+
+/** The steps of the page on which the flow was judged. */
+const JUDGED: readonly Row[] = [
+  ["placing", "place", "choosing", ENTER],
+  ["choosing", "back", "placing", PLACED],
+  ["choosing", "choose", "ready", PLACED],
+  ["choosing", "back", "ready", [...KEPT, { type: "next" }]],
+  ["choosing", "undo", "takes", [...KEPT, { type: "next" }]],
+  ["choosing", "select", "takes", [...KEPT, { type: "next" }]],
+  ["ready", "record", "countdown", KING],
+  ["ready", "open", "takes", KING],
+  [
+    "ready",
+    "undo",
+    "reviewing",
+    [...REVIEW, RETAKE, { type: "open" }, choose("squirrel")],
+  ],
+  ["retake", "record", "countdown", [...REVIEW, RETAKE]],
+  ["retake", "open", "takes", [...REVIEW, RETAKE]],
+  ["retake", "undo", "reviewing", [...REVIEW, RETAKE]],
+  ["countdown", "countdown end", "recording", [...KING, record("a")[0]!]],
+  ["countdown", "back", "ready", [...KING, record("a")[0]!]],
+  ["countdown", "interrupt", "ready", [...KING, record("a")[0]!]],
+  ["countdown", "back", "retake", [...REVIEW, RETAKE, record("b")[0]!]],
+  ["countdown", "interrupt", "retake", [...REVIEW, RETAKE, record("b")[0]!]],
+  ["recording", "stop", "reviewing", [...KING, ...record("a")]],
+  ["recording", "timeout", "reviewing", [...KING, ...record("a")]],
+  ["recording", "interrupt", "recovering", [...KING, ...record("a")]],
+  ["recovering", "recover", "reviewing", RECOVERING],
+  ["recovering", "discard", "retake", RECOVERING],
+  ["recovering", "undo", "reviewing", RECOVERING],
+  ["reviewing", "retake", "retake", REVIEW],
+  ["reviewing", "undo", "reviewing", [...RECOVERING, { type: "recover" }]],
+  ["reviewing", "keep", "saving", REVIEW],
+  ["saving", "failed", "reviewing", [...REVIEW, { type: "keep" }]],
+  ["saving", "done", "kept", [...REVIEW, { type: "keep" }]],
+  ["kept", "next", "choosing", KEPT],
+  ["kept", "open", "takes", KEPT],
+  ["takes", "select", "takes", TAKES],
+  ["takes", "let go", "takes", PICKED],
+  ["takes", "back", "ready", TAKES],
+  ["takes", "back", "retake", [...PICKED, RETAKE, { type: "open" }]],
+  ["takes", "retake", "retake", PICKED],
+  ["takes", "delete", "takes", PICKED],
+  ["takes", "choose", "ready", TAKES],
+  ["takes", "undo", "takes", TAKES],
+  ["takes", "redo", "takes", UNDONE],
+  ["takes", "export", "exporting", TAKES],
+  ["exporting", "done", "exported", EXPORTING],
+  ["exporting", "failed", "takes", EXPORTING],
+  ["exported", "back", "takes", [...EXPORTING, { type: "done", takeId: null }]],
+];
+
+/** What a phone adds: AR that begins and ends, with takes already there. */
+const ADDED: readonly Row[] = [
+  ["not-in-ar", "enter ar", "placing", []],
+  ["placing", "place", "recovering", [...REVIEW, AR_ENDED, AGAIN[1]!]],
+  ["placing", "place", "takes", [...KEPT, AR_ENDED, AGAIN[1]!]],
+  ["choosing", "redo", "takes", [...UNDONE, ...AGAIN]],
+  // From every state in AR.
+  ...JUDGED.map(
+    ([from, , , before]) => [from, "ar ended", "not-in-ar", before] as Row,
+  ),
+];
+
+const TABLE = [...JUDGED, ...ADDED];
+const arrow = ([from, event, to]: Row): string => `${from} --${event}--> ${to}`;
+
+describe("the steps", () => {
+  it.each(TABLE.map((row) => [arrow(row), row] as const))(
+    "%s",
+    // Why this test matters: a step that leads elsewhere leaves a person in a
+    // state whose buttons do not fit what they just did.
+    (_name, [from, event, to, before]) => {
+      const s = run(START, ...before);
+      expect(s.session.state).toBe(from);
+      expect(run(s, eventOf(event, s)).session.state).toBe(to);
+    },
+  );
+
+  it("refuses every other event, whatever was done before", () => {
+    // Why this test matters: events come late or twice (a second tap, a save
+    // that ends after the page moved on), and one that slips through drops or
+    // keeps a take nobody decided about.
+    const possible = new Set(
+      TABLE.map(([from, event]) => `${from} --${event}`),
+    );
+    const refused: string[] = [];
+    for (const [from, , , before] of TABLE) {
+      const s = run(START, ...before);
+      for (const event of ALL_EVENTS) {
+        if (possible.has(`${from} --${event}`)) continue;
+        const { state, refusal } = stepTheater(s, eventOf(event, s));
+        expect(state, `${event} in ${from}`).toBe(s);
+        expect(refusal, `${event} in ${from}`).toMatch(/\w/);
+        refused.push(`${from} --${event}`);
+      }
+    }
+    // Every state with every event: possible or refused, none forgotten.
+    expect(new Set([...refused, ...possible]).size).toBe(
+      14 * ALL_EVENTS.length,
+    );
+  });
+
+  it("says why, and names the state, when an event has no place there", () => {
+    // Why this test matters: the reason is all that a log from a phone shows.
+    const { refusal } = stepTheater(run(START, ...KING), { type: "keep" });
+    expect(refusal).toBe('not possible in "ready"');
+  });
+});
+
+// ---- the page itself ----
+
+interface Page {
+  state(): string;
+  press(...labels: string[]): Promise<void>;
+  set(name: string, value: number): void;
+  finger(kind: "down" | "up"): void;
+  interrupt(): void;
+  document: Document;
+}
+interface Pages {
+  pass(seconds: number): Promise<void>;
+  openPage(html: URL, load: () => unknown, search: string): Promise<Page>;
+  closePage(): void;
+  roomWithoutPicture(actual: () => Promise<object>): Promise<object>;
+  castWithoutPicture(): object;
+}
+const PROTOTYPES = new URL("../../public/prototypes/", import.meta.url);
+let loaded: Promise<Pages> | undefined;
+/** Loaded once: opening a page resets the modules, and a second copy would
+ *  turn a clock of its own. */
+const pages = (): Promise<Pages> =>
+  (loaded ??= import(
+    /* @vite-ignore */ new URL(
+      "theater-flow-shared/page.test-helper.js",
+      PROTOTYPES,
+    ).href
+  ) as Promise<Pages>);
+
+vi.mock(
+  "../../public/prototypes/theater-flow-shared/fake-room.js",
+  async (actual) =>
+    (await pages()).roomWithoutPicture(actual as () => Promise<object>),
+);
+vi.mock("../../public/prototypes/theater-flow-shared/cast.js", async () =>
+  (await pages()).castWithoutPicture(),
+);
+
+describe("the page on which the flow was judged", () => {
+  afterEach(async () => (await pages()).closePage());
+
+  /** The distinct steps the page made on the way through `script`. */
+  async function stepsOf(
+    search: string,
+    script: (page: Page, pass: Pages["pass"]) => Promise<void>,
+  ): Promise<string[]> {
+    const { openPage, pass, closePage } = await pages();
+    const at = (path: string): URL =>
+      new URL(`theater-flow-b-timeline/${path}`, PROTOTYPES);
+    const page = await openPage(
+      at("index.html"),
+      () => import(/* @vite-ignore */ at("main.js").href),
+      search,
+    );
+    await script(page, pass);
+    const { __theaterFlow } = window as unknown as {
+      __theaterFlow: {
+        transitions(): { from: string; event: string; to: string }[];
+      };
+    };
+    const steps = __theaterFlow.transitions();
+    closePage();
+    return steps.map(({ from, event, to }) => {
+      // The page calls two things "back" that the machine has to tell apart.
+      const isLetGo = event === "back" && from === "takes" && to === "takes";
+      return `${from} --${isLetGo ? "let go" : event}--> ${to}`;
+    });
+  }
+
+  it("takes the same steps, and no others", async () => {
+    // Why this test matters: people tried and approved that page. A step only
+    // one of the two knows is a change nobody has looked at.
+    const cancel = (page: Page): void =>
+      page.document.querySelector<HTMLElement>(".zone")!.click();
+    const taps = await stepsOf("?fail=save", async (page, pass) => {
+      const rec = async (seconds: number) => {
+        await page.press("Record");
+        await pass(3 + seconds);
+      };
+      const hold = async () => {
+        page.finger("down");
+        await pass(0.8);
+        page.finger("up");
+        await pass(0.5);
+      };
+      const cutOff = async () => {
+        page.interrupt();
+        await pass(0.5);
+      };
+      const countAndLeave = async () => {
+        await page.press("Record");
+        cancel(page);
+        await pass(0.5);
+        await page.press("Record");
+        await cutOff();
+      };
+      await page.press("Put the stage", "Move the stage", "Put the stage");
+      await page.press("King", "Open the takes", "Close the takes");
+      await countAndLeave();
+      await rec(4);
+      await hold();
+      await page.press("Keep");
+      await pass(1.5); // the storage is full, once
+      await page.press("Retake", "Open the takes", "Close the takes");
+      await countAndLeave();
+      await page.press("Bring back", "Retake");
+      await rec(4);
+      await cutOff();
+      await page.press("Bring back", "Bring back", "Retake");
+      await rec(4);
+      await cutOff();
+      await page.press("Watch it", "Retake");
+      await rec(4);
+      await cutOff();
+      await page.press("Discard");
+      page.set("longestS", 10);
+      await rec(11);
+      await page.press("Keep");
+      await pass(1.5);
+      await page.press("Next character", "Close the takes", "Record");
+      await pass(5);
+      await hold();
+      await page.press("Retake", "Open the takes", "Add the Jester");
+      await page.press("Bring back", "Keep");
+      await pass(1.5);
+      await page.press("Next character", "Undo", "Redo", "Undo");
+      await page.press("Play the King", "Record");
+      await pass(5);
+      await hold();
+      await page.press("Keep");
+      await pass(1.5);
+      await page.press("Next character", "King, 0:", "King, 0:");
+      await page.press("King, 0:", "Retake", "Open the takes");
+      await page.press("King, 0:", "Delete");
+    });
+    const files = await stepsOf("?fail=export", async (page, pass) => {
+      await page.press("Put the stage", "King", "Record");
+      await pass(5);
+      page.finger("down");
+      await pass(0.8);
+      page.finger("up");
+      await pass(0.5);
+      await page.press("Keep");
+      await pass(1.5);
+      await page.press("Open the takes", "Export");
+      await pass(1.5); // the file could not be written, once
+      await page.press("Export");
+      await pass(1.5);
+      await page.press("Done");
+    });
+    expect([...new Set([...taps, ...files])].sort()).toEqual(
+      JUDGED.map(arrow).sort(),
+    );
+  }, 60_000);
+});
+
+// ---- what must hold for a take ----
+
+describe("a take that is made again and cut off", () => {
+  it("costs neither the take before it nor what it had so far", () => {
+    // Why this test matters: a call in the middle of a retake must not cost
+    // the take before it, nor what the retake had so far.
+    const cut = run(START, ...RECOVERING);
+    expect(cut.document.draft).toMatchObject({ takeId: "b", lengthS: 8 });
+    const first = run(cut, { type: "undo" });
+    expect(first.session.state).toBe("reviewing");
+    expect(first.document.draft).toMatchObject({ takeId: "a", lengthS: 4 });
+    const second = run(first, { type: "undo" });
+    expect(second.document.draft?.takeId).toBe("b");
+    const kept = run(
+      second,
+      RETAKE,
+      { type: "undo" },
+      { type: "undo" },
+      ...keep("a"),
+    );
+    expect(statusesOf(kept)).toEqual({ a: "kept", b: "deleted" });
+    // Decided for good: not offered again.
+    const next = run(kept, { type: "next" }, choose("king"));
+    expect(next.session.state).toBe("ready");
+    expect(stepTheater(next, { type: "undo" }).refusal).toBe(
+      "no take was dropped",
+    );
+  });
+});
+
+describe("a new take", () => {
+  it("replaces the take it was made again for only when it is kept", () => {
+    // Why this test matters: the old take is the only good one until the new
+    // one has been seen, and it may start elsewhere, so that the two never
+    // overlap.
+    const reviewing = run(START, ...PICKED, RETAKE, ...act("b", 2, 30));
+    expect(statusesOf(reviewing)).toEqual({ a: "kept" });
+    const kept = run(reviewing, ...keep("b"));
+    expect(statusesOf(kept)).toEqual({ a: "replaced", b: "kept" });
+    // The next character answers this take, from where it starts.
+    expect(kept.session).toMatchObject({ againId: null, headS: 30 });
+    const undone = run(kept, { type: "open" }, { type: "undo" });
+    expect(statusesOf(undone)).toEqual({ a: "kept", b: "deleted" });
+  });
+
+  it("replaces nothing of a character who was only looked at before", () => {
+    // Why this test matters: Retake, then another name: the old take would
+    // vanish with the other character's take.
+    const s = run(
+      START,
+      ...PICKED,
+      RETAKE,
+      { type: "open" },
+      choose("jester"),
+      ...act("b"),
+      ...keep("b"),
+    );
+    expect(statusesOf(s)).toEqual({ a: "kept", b: "kept" });
+  });
+
+  it("still replaces the old take when it was itself cut off and made again", () => {
+    // Why this test matters: the character would stand in the scene twice, at
+    // two times, though only one take was wanted.
+    const s = run(
+      START,
+      ...PICKED,
+      RETAKE,
+      ...record("b", 30),
+      INTERRUPT,
+      ...AGAIN,
+      { type: "discard" },
+      ...act("c", 2, 30),
+      ...keep("c"),
+    );
+    expect(statusesOf(s)).toEqual({ a: "replaced", b: "deleted", c: "kept" });
+  });
+
+  it("starts where the play head was at the tap, and that is where it lies", () => {
+    // Why this test matters: the partner's voice is timed by it.
+    const s = run(START, ...PLACED, choose("king", 2), ...act("a", 4, 7.5));
+    expect(s.document.draft).toMatchObject({ startS: 7.5, lengthS: 4 });
+    expect(s.session.headS).toBe(7.5);
+  });
+
+  it("begins after the character's own take, not over it", () => {
+    // Why this test matters: one who is chosen again would otherwise replace
+    // their own take by going on with the scene.
+    const s = run(START, ...KEPT, { type: "next" }, choose("king", 1));
+    expect(s.session.headS).toBe(4);
+    const jester = run(START, ...KEPT, { type: "next" }, choose("jester", 1));
+    expect(jester.session.headS).toBe(1);
+  });
+
+  it.each([0, 0.29, -3, Number.NaN, Infinity])(
+    "is there even when it ran for %s s",
+    (lengthS) => {
+      // Why this test matters: a take that ends as it begins, or a clock that
+      // is broken, must not leave the flow stuck in a recording.
+      const s = run(START, ...KING, ...record("a"));
+      const { state } = stepTheater(s, { type: "stop", lengthS });
+      expect(state.session.state).toBe("reviewing");
+      expect(state.document.draft?.lengthS).toBe(0.3);
+    },
+  );
+});
+
+describe("a recording", () => {
+  const counting = () => run(START, ...KING, { type: "record", headS: 0 });
+  const end: FlowEvent = { type: "countdown end", takeId: "a" };
+
+  it("does not begin without an open microphone", () => {
+    // Why this test matters: a take without a voice looks fine until it is
+    // played, when the acting is over.
+    const s = run(counting(), { type: "mic closed" });
+    expect(stepTheater(s, end)).toEqual({
+      state: s,
+      refusal: "the microphone is not open",
+    });
+    expect(run(s, { type: "mic opened" }, end).session.state).toBe("recording");
+  });
+
+  it("does not begin without a placed stage", () => {
+    // Why this test matters: all takes stand on the stage; without it the
+    // movement has no place.
+    const { document, session } = counting();
+    const s = { document, session: { ...session, stagePlaced: false } };
+    expect(stepTheater(s, end)).toEqual({
+      state: s,
+      refusal: "the stage is not placed",
+    });
+  });
+
+  it("does not begin with an id that is taken or names no folder", () => {
+    // Why this test matters: found out after the take, there would be no place
+    // to put it.
+    const s = run(START, ...KEPT, { type: "next" }, choose("jester"), {
+      type: "record",
+      headS: 0,
+    });
+    for (const takeId of ["a", "", "../b"]) {
+      const { state, refusal } = stepTheater(s, {
+        type: "countdown end",
+        takeId,
+      });
+      expect(state).toBe(s);
+      expect(refusal).toMatch(/id/);
+    }
+  });
+
+  it("does not begin from nowhere", () => {
+    // Why this test matters: a start that is no number spoils the whole scene
+    // file, and a start before the scene's cannot be played.
+    const s = run(START, ...KING);
+    const { refusal } = stepTheater(s, { type: "record", headS: Number.NaN });
+    expect(refusal).toBe("the play head is nowhere");
+    expect(run(s, { type: "record", headS: -1 }).session.headS).toBe(0);
+  });
+});
+
+describe("AR that ends", () => {
+  it("makes a take of what was recorded, and offers it when AR is back", () => {
+    // Why this test matters: a phone ends AR on its own, in the middle of the
+    // acting too.
+    const gone = run(START, ...KING, ...record("a", 2), AR_ENDED);
+    expect(gone.session).toMatchObject({
+      state: "not-in-ar",
+      stagePlaced: false,
+      takeId: null,
+    });
+    const back = run(gone, { type: "enter ar" }, { type: "place" });
+    expect(back.session).toMatchObject({
+      state: "recovering",
+      actorId: "king",
+      headS: 2,
+    });
+    expect(back.document.draft).toMatchObject({ takeId: "a", lengthS: 5 });
+  });
+
+  it("keeps nothing by itself while a take is saved", () => {
+    // Why this test matters: the answer of that save arrives in a state in
+    // which nobody can see what it does. The take is offered again instead.
+    const gone = run(START, ...REVIEW, { type: "keep" }, AR_ENDED);
+    const late = stepTheater(gone, { type: "done", takeId: "a" });
+    expect(late.state).toBe(gone);
+    const back = run(gone, { type: "enter ar" }, { type: "place" });
+    expect(back.session.state).toBe("recovering");
+    expect(statusesOf(back)).toEqual({});
+  });
+
+  it("costs no take, whatever was going on", () => {
+    // Why this test matters: it can come in every state, and nobody who
+    // changes one of them thinks of it.
+    for (const [from, , , before] of TABLE) {
+      if (from === "not-in-ar") continue;
+      const s = run(START, ...before);
+      const after = run(s, AR_ENDED).document;
+      expect(after.scene, from).toBe(s.document.scene);
+      if (from !== "recording") {
+        expect(after.draft, from).toBe(s.document.draft);
+      }
+    }
+  });
+});
+
+describe("a late answer", () => {
+  it("keeps only the take it is about", () => {
+    // Why this test matters: a kept take's files are on the disk. An answer
+    // about another take, or about an export, says nothing of them.
+    const saving = run(START, ...REVIEW, { type: "keep" });
+    for (const takeId of ["b", null]) {
+      for (const type of ["done", "failed"] as const) {
+        expect(stepTheater(saving, { type, takeId }).state).toBe(saving);
+      }
+    }
+    const exporting = run(START, ...EXPORTING);
+    expect(stepTheater(exporting, { type: "done", takeId: "a" }).state).toBe(
+      exporting,
+    );
+  });
+});
+
+describe("the picked take", () => {
+  it("is let go before the takes are closed", () => {
+    // Why this test matters: a tap beside it that also closed the list would
+    // take away what the person is looking at.
+    const s = run(START, ...PICKED);
+    expect(s.session.pickedId).toBe("a");
+    const free = run(s, { type: "back", pick: true });
+    expect(free.session).toMatchObject({ state: "takes", pickedId: null });
+    expect(stepTheater(free, { type: "back", pick: true }).refusal).toBe(
+      "no take is picked",
+    );
+  });
+
+  it("is forgotten when it is no longer looked at", () => {
+    // Why this test matters: Delete would otherwise take out a take that was
+    // picked some time ago.
+    const s = run(START, ...PICKED, choose("jester"), { type: "open" });
+    expect(s.session.pickedId).toBeNull();
+    expect(stepTheater(s, { type: "delete" }).refusal).toBe(
+      "no take is picked",
+    );
+    expect(stepTheater(s, RETAKE).refusal).toBe("no take is picked");
+  });
+
+  it("cannot be one that is not in the scene", () => {
+    // Why this test matters: a finger can come down on a block that an undo
+    // has just taken away.
+    const s = run(START, ...UNDONE);
+    expect(stepTheater(s, { type: "select", takeId: "a" }).state).toBe(s);
+  });
+
+  it("is not made again any more once it is deleted", () => {
+    // Why this test matters: the next take would claim to replace it.
+    const s = run(START, ...PICKED, RETAKE, { type: "open" });
+    const gone = run(s, { type: "select", takeId: "a" }, { type: "delete" });
+    expect(gone.session.againId).toBeNull();
+    expect(run(gone, { type: "back" }).session.state).toBe("ready");
+  });
+});
+
+describe("steps with nothing to do", () => {
+  it.each<[string, readonly FlowEvent[], FlowEvent]>([
+    ["export", [...KING, { type: "open" }], { type: "export" }],
+    ["undo", [...KING, { type: "open" }], { type: "undo" }],
+    ["redo", TAKES, { type: "redo" }],
+    ["bring back", KING, { type: "undo" }],
+    ["close", [...KEPT, ...AGAIN], { type: "back" }],
+    ["choose", PLACED, choose("nobody")],
+  ])("are refused: %s", (_name, before, event) => {
+    // Why this test matters: each would lead to an empty file or to a state
+    // without a character.
+    const s = run(START, ...before);
+    const { state, refusal } = stepTheater(s, event);
+    expect(state).toBe(s);
+    expect(refusal).toMatch(/\w/);
+  });
+
+  it("closes nothing when the takes are all gone and nobody is chosen", () => {
+    // Why this test matters: with no take there is nothing the stage could
+    // move away from, so it may be placed anew.
+    const s = run(START, ...UNDONE, ...AGAIN);
+    expect(run(s, { type: "back" }).session).toMatchObject({
+      state: "placing",
+      stagePlaced: false,
+    });
+  });
+});
+
+describe("theaterReducer", () => {
+  const { sceneOpened, takeRecorded, takesPurged, takeKept, undone } =
+    theaterDocumentActions;
+  const scene: TheaterScene = {
+    ...NEW_SCENE,
+    takes: [
+      {
+        takeId: "old",
+        actorId: "king",
+        startS: 0,
+        lengthS: 3,
+        againId: null,
+        status: "kept",
+      },
+    ],
+  };
+  const found = takeRecorded({
+    takeId: "cut-off",
+    actorId: "jester",
+    startS: 1,
+    lengthS: 6,
+    againId: null,
+  });
+
+  it("takes a step as an action", () => {
+    // Why this test matters: the page changes nothing but through the store.
+    const s = theaterReducer(START, theaterStepped({ type: "enter ar" }));
+    expect(s.session.state).toBe("placing");
+    expect(theaterReducer(s, theaterStepped({ type: "keep" }))).toBe(s);
+  });
+
+  it("opens a scene and offers the take that was cut off", () => {
+    // Why this test matters: it is how a take survives a closed tab.
+    let s = theaterReducer(START, sceneOpened(scene));
+    s = theaterReducer(s, found);
+    const placed = run(s, ...PLACED);
+    expect(placed.session).toMatchObject({
+      state: "recovering",
+      actorId: "jester",
+      headS: 1,
+    });
+    const kept = run(placed, { type: "recover" }, ...keep("cut-off"));
+    expect(keptTakes(kept.document.scene).map((t) => t.takeId)).toEqual([
+      "old",
+      "cut-off",
+    ]);
+  });
+
+  it("lets nobody change the scene behind the flow's back", () => {
+    // Why this test matters: a scene that changes under a take that is being
+    // recorded or saved leaves the flow with a take that is not there.
+    const s = run(START, ...KEPT);
+    for (const action of [sceneOpened(scene), found, undone()]) {
+      expect(theaterReducer(s, action)).toBe(s);
+    }
+    const saving = run(START, ...REVIEW, { type: "keep" });
+    expect(theaterReducer(saving, takeKept({ takeId: "a" }))).toBe(saving);
+  });
+
+  it("purges at any time", () => {
+    // Why this test matters: the files are gone by then, so the entry must
+    // not stay behind.
+    const s = run(START, ...UNDONE);
+    const purged = theaterReducer(s, takesPurged({ takeIds: ["a"] }));
+    expect(statusesOf(purged)).toEqual({});
+    expect(theaterReducer(purged, takesPurged({ takeIds: ["a"] }))).toBe(
+      purged,
+    );
+  });
+});
