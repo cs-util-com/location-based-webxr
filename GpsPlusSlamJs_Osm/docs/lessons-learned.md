@@ -15,3 +15,13 @@ Test first draws with a mix of drawable and pending tiles. A missing fetch
 cell can leave a gap indefinitely, and the layer can reach `ready` even
 when no tile was drawn. Use a clock that advances between draws to tell
 the first tile apart from the last.
+
+## Answers that have to be the same everywhere
+
+- A cell rating is a product, and its last bit depends on the order in which
+  the features came. Remove the last bits before rounding or comparing it.
+- Do not let a test grid put points exactly on a limit. The way through
+  latitude and longitude changes the last bit, so the point falls on either
+  side, and every random choice after it differs.
+- To compare loading orders, check that some answers came before the last tile.
+  When the last tile is one that everything needs, no early answer is tested.
