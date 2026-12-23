@@ -199,7 +199,9 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
   in the compose shader, the compose pass freed only after a compile still
   running at dispose has ended, a context lost and restored during the
   compile (swept over the loss at 0, 10 and 25 ms and the restore 0 and
-  15 ms later) with no throw and the map in after, and the pass freed when
+  15 ms later) with no throw and the map in after, a compile that starts in
+  a lost context before its event (which then comes, or never does) with no
+  warning and the map in after the restore, and the pass freed when
   disposed while the context is lost (on a fake renderer with three
   0.185.1's compile, programs that report ready while the context is lost
   and a properties table a restore replaces), the
