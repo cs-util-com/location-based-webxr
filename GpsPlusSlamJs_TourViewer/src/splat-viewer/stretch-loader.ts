@@ -66,6 +66,10 @@ export interface StretchLoaderDeps {
 export function followWalk(deps: StretchLoaderDeps): () => void {
   const { store, file, layer, onNote, now } = deps;
   const { limitMs = LOAD_LIMIT_MS } = deps;
+  const off = new AbortController();
+  /** What the work gives, or "late"; no longer waited for once stopped. */
+  const inTime = <T>(work: Promise<T>): Promise<T | "late"> =>
+    within(work, limitMs, undefined, off.signal);
   let stopped = false;
   let loading = false;
   /** Why the last stretch that cannot be shown cannot. */
@@ -93,7 +97,7 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
   const load = async (number: number): Promise<void> => {
     onNote({ kind: "started", number });
     const startedAt = now();
-    const stretch = await within(deps.readStretch(number), limitMs);
+    const stretch = await inTime(deps.readStretch(number));
     if (stopped) return;
     if (stretch === "late") return late(number);
     if (stretch.kind === "refused") {
@@ -104,7 +108,7 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
     }
     const readAt = now();
     const bytes = stretch.bytes.byteLength;
-    const added = await within(layer.add(number, stretch), limitMs);
+    const added = await inTime(layer.add(number, stretch));
     if (stopped) return;
     if (added === "late") return late(number);
     if (added.kind === "loaded") {
@@ -162,6 +166,7 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
   step();
   return () => {
     stopped = true;
+    off.abort();
     unsubscribe();
   };
 }

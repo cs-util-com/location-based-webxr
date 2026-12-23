@@ -6,9 +6,10 @@ A limit for work that may never end and says nothing then.
 
 ## Public API
 
-- `within(work, limitMs, isHidden?) -> Promise<T | "late">` - what `work`
+- `within(work, limitMs, isHidden?, signal?) -> Promise<T | "late">` - what `work`
   gives, or `"late"`. Rejects as `work` does. `isHidden` is the document's own
-  visibility if absent.
+  visibility if absent. `signal` ends the waiting at once with `"late"`, so that
+  a page that is gone counts no time.
 
 ## Invariants & assumptions
 

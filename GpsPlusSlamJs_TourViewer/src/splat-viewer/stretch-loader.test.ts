@@ -252,3 +252,16 @@ it("says and does nothing more once it is stopped", async () => {
   expect(walk.held.size).toBe(0);
   expect(walk.notes).toEqual([{ kind: "started", number: 1 }]);
 });
+
+// Why: a page that goes on to the next file every time a load hangs would count
+// the time for each of them.
+it("counts no time any more once it is stopped", async () => {
+  const walk = follow({}, { add: () => new Promise(() => {}) });
+  await walk.settled();
+  expect(vi.getTimerCount()).toBe(1);
+  walk.stop();
+  await walk.settled();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(walk.store.getState().trouble).toBeNull();
+  expect(walk.notes).toEqual([{ kind: "started", number: 1 }]);
+});
