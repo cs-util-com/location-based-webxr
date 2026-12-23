@@ -1,10 +1,10 @@
 /**
  * Frame-tile visualizer — renders captured camera frames as textured
  * 3D planes anchored at their capture pose. Each entry surfaced by
- * `selectFrameTilesInWebXR` becomes one object at the
- * capture pose with a picture below it: a `THREE.Mesh` (one
- * `PlaneGeometry` for all tiles, per-tile `MeshBasicMaterial` with the
- * frame's image as its texture) scaled to the image's shape.
+ * `selectFrameTilesInWebXR` becomes one object at the capture pose with a
+ * picture below it: a `THREE.Mesh` (one `PlaneGeometry` for all tiles,
+ * per-tile `MeshBasicMaterial` with the frame's image as its texture)
+ * scaled to the image's shape.
  *
  * Gives the operator a visible 3D breadcrumb of what the camera
  * already captured along the recording path so they can spot bad
@@ -76,10 +76,11 @@ export interface FrameTileVisualizerOptions {
   /**
    * Called once per added tile, right after it joined the scene with its
    * raw capture pose and unit scale (the picture below it carries the
-   * image's shape, so a hook may keep and rewrite the whole transform), with the frame's capture time (`undefined` for a
-   * frame recorded without one). The AR-space correction hooks in here: a
-   * tile drawn after a relocalization from a pose captured before it must
-   * still receive that relocalization.
+   * image's shape, so a hook may keep and rewrite the whole transform), with
+   * the frame's capture time (`undefined` for a frame recorded without one).
+   * The AR-space correction hooks in here: a tile drawn after a
+   * relocalization from a pose captured before it must still receive that
+   * relocalization.
    */
   readonly onPlaced?: (
     tile: THREE.Object3D,

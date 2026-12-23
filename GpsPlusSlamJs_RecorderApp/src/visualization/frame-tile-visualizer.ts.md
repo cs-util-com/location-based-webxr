@@ -64,8 +64,8 @@ class FrameTileVisualizer {
     the content corrections go on moving it and it comes back in the right
     place. That object holds nothing on the graphics card.
 - **One geometry per visualizer**, reused by its tiles and freed by
-  `dispose()`. Per-tile size comes from the picture mesh's scale. A geometry shared by the
-  module would stay on the graphics card after a replay is left.
+  `dispose()`. Per-tile size comes from the picture mesh's scale. A geometry
+  shared by the module would stay on the graphics card after a replay is left.
 - **Default plane size `DEFAULT_SIZE = 0.1` m.**
   A larger tile spawning at the current pose can look like the camera is
   "zooming in"; 10 cm keeps the floating tiles unobtrusive. **Plane size only:
