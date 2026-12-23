@@ -115,6 +115,27 @@ describe("QuietLimit", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("an answer that waits behind a busy thread at the very end of the limit is not a silence", async () => {
+    // Why this test matters: a build step that starts just before the limit runs
+    // out holds up the last tick and the answer alike, and the tick is due
+    // first. Ending there throws away an answer that has already come. The
+    // clock is set by hand: on the real one a short stall of the machine
+    // decides whether the last tick or an earlier one was late.
+    let heldUpMs = 0;
+    vi.spyOn(performance, "now").mockImplementation(
+      () => Date.now() + heldUpMs,
+    );
+    const limit = new QuietLimit(20_000);
+    await vi.advanceTimersByTimeAsync(19_999);
+    heldUpMs = 200;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(limit.signal.aborted).toBe(false);
+    limit.heard();
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(limit.signal.aborted).toBe(false);
+    limit.stop();
+  });
+
   it("reads the text exactly as the response's own text() does", async () => {
     // Why this test matters: a piece can end in the middle of a letter, and
     // half of the world's street names have letters of two and more bytes.
@@ -147,29 +168,4 @@ it("a thread that was busy for longer than the limit does not take the wait for 
   await expect(text).resolves.toBe("came");
   expect(limit.signal.aborted).toBe(false);
   limit.stop();
-});
-
-it("an answer that waits behind a busy thread at the very end of the limit is not a silence", async () => {
-  // Why this test matters: a build step that starts just before the limit runs
-  // out holds up the last tick and the answer alike, and the tick is due
-  // first: Node runs due timers before messages.
-  const limit = new QuietLimit(600);
-  const { port1, port2 } = new MessageChannel();
-  const answered = new Promise<void>((resolve) => {
-    port1.onmessage = () => {
-      limit.heard();
-      resolve();
-    };
-  });
-  const busy = () => {
-    port2.postMessage("the answer, before the limit ran out");
-    const until = performance.now() + 200;
-    while (performance.now() < until);
-  };
-  // Not busy inside a timer: Node puts the next timer off after such a one.
-  setTimeout(() => setImmediate(busy), 580);
-  await answered;
-  expect(limit.signal.aborted).toBe(false);
-  limit.stop();
-  port1.close();
 });
