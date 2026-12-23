@@ -14,8 +14,9 @@ injectable so a node test can see which bytes a photo is decoded from.
   - `seams`: `getScene`, `getArWorldGroup`, `createLabel`, `getViewerCamera`
     (what `tick` frames from), `loadGlbModel` (the door's model reader),
     `enableClipping` (a cutaway model).
-  - `objects()` - the tour's objects now (`object-editing.ts`'s
-    `objects`: the manifest's, this device's replacing them by id).
+  - `objects()` - the objects to draw (`object-editing.ts`'s
+    `shownObjects`: the tour's now, but an item whose move waits for an
+    answer at its new place).
   - `selected()` - the selected item's id (`object-editing.ts`), handed to
     each part's frame (a character shows his bubble while selected).
   - `viewHeightPx()` - the view's height in CSS px for the camera's lens;
@@ -75,6 +76,10 @@ injectable so a node test can see which bytes a photo is decoded from.
     attached to its frame when it lands. A code no longer listed loses its
     frame, after its objects moved out; frames are removed through the
     node they were added to.
+  - `drawnThrough(geo)` - the alignment an item standing at `geo` is drawn
+    through now: that of the code whose frame it hangs in; null in the plain
+    frame, which is the visit's own. What a finger's edit of the item starts
+    from (`ar-edit/ar-item.ts`), so that nothing jumps when it is taken.
   - `tick(nowMs)` - one frame of every drawn world part that takes one,
     through `tickEachWorldPart` (`world-part.ts`, the visitor's own frame
     builder): the viewer camera, its lens over `viewHeightPx()`, the

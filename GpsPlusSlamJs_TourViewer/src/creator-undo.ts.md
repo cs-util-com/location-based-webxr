@@ -4,7 +4,8 @@
 
 The persistent Undo of the creator's AR action strip: one chip, `#setup-undo`, that takes back the
 tour document's last step when that step is one the page offered - a
-delete, a Move to the ring, or a settle that changed a stored code
+delete, a Move to the ring, a finger's edit in the scene (move, turn,
+height, size), or a settle that changed a stored code
 automatically, together with the stations and objects it moved (one step).
 It says what it will take back.
 
@@ -13,9 +14,11 @@ It says what it will take back.
 - `UNDO_IDLE` ("Undo"), `UNDO_BUSY` ("Undoing…") - the chip's words with
   nothing to take back, and while a tap's draft writes run.
 - `UndoOffer` - `{ target, run, ofVisit?, dropped? }`: `target` is what a tap takes
-  back in words (`delete "Gate"`, `move "Gate"`, "the code's improvement");
-  `ofVisit` - only the visit it was taken in can take it back (a Move, a
-  delete of an item placed or moved in that visit);
+  back in words (`delete "Gate"`, `move "Gate"`, `turn "Gate"`,
+  `change the height of "Gate"`, `change the size of "Gate"`, "the code's
+  improvement");
+  `ofVisit` - only the visit it was taken in can take it back (a Move, a turn, a
+  change of height, a delete of an item placed or moved in that visit);
   `dropped()` is told once when the offer goes untaken (a later step,
   another offer, a withdrawal, its visit's end, a tour's close), so what its undo needed can
   go too; `run()` takes it back
@@ -73,8 +76,8 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
 
 ## Decisions, and why
 
-- **What it undoes: a delete, a Move to the ring, or a settle's automatic
-  code change - not every step.** The phone's other steps stay out on
+- **What it undoes: a delete, a Move to the ring, a finger's edit in the
+  scene, or a settle's automatic code change - not every step.** The phone's other steps stay out on
   purpose: a placement, an edit and a draft restore have their own
   controls (Delete, Edit, "Delete it").
   A move in AR keeps the visit's odometry placement and its moment beside
@@ -131,6 +134,10 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
   the document refused keeps the offer: the chip stays as it was, and the
   note says why.
 
+- **One gesture, one step.** A finger's turn and change of height keep the
+  same three things as a Move and are put back with them. A size touches
+  none of them, so its offer is no `ofVisit`
+  (`ar-edit/ar-edit-commands.ts`).
 - **Hidden in object mode.** While a selected object's actions replace
   the strip the chip is hidden, like
   the strip's other chips: object mode gives the bottom of the screen to

@@ -144,6 +144,10 @@ export interface CreatorPreviews {
    *  visit sighted, each object through the code nearest it (M5b); none:
    *  from geo at the scene root. */
   placeEarlier(frames: readonly EarlierCodeFrame[]): void;
+  /** The alignment an item standing at `geo` is drawn through now: that of
+   *  the code whose frame it hangs in; null in the plain frame, which is
+   *  the visit's own. */
+  drawnThrough(geo: LatLong): readonly number[] | null;
   /** Keep a finished photo's bytes for its preview. */
   keepFinishedPhoto(id: string, blob: Blob): void;
   /** One frame of every drawn item that takes one (an icon that keeps its
@@ -231,29 +235,33 @@ export function wireCreatorPreviews(deps: {
    * objects are drawn plainly). `holder` is what the frame was added to:
    * it is removed through it (the e2e fakes' nodes set no `parent`).
    */
-  const anchors = new Map<
-    string,
-    {
-      geo: EarlierCodeFrame["geo"];
-      frame: { readonly group: Group; readonly holder: Object3D } | null;
-    }
-  >();
+  interface Anchor {
+    geo: EarlierCodeFrame["geo"];
+    alignment: EarlierCodeFrame["alignment"];
+    frame: { readonly group: Group; readonly holder: Object3D } | null;
+  }
+  const anchors = new Map<string, Anchor>();
 
-  /** The node an object that is not rigid in AR is drawn in: the frame of
-   *  the code nearest it horizontally (plain for a code measured here), or
-   *  the plain frame with none. No reach limit: with one code every object
-   *  stays in its frame, as before. */
-  function frameFor(geo: EarlierCodeFrame["geo"]): Object3D | null {
-    let best: Group | null = null;
+  /** The code nearest `geo` horizontally; null with none. No reach
+   *  limit: with one code every object stays in its frame, as before. */
+  function anchorFor(geo: EarlierCodeFrame["geo"]): Anchor | null {
+    let best: Anchor | null = null;
     let bestM = Number.POSITIVE_INFINITY;
     for (const anchor of anchors.values()) {
       const m = horizontalM(anchor.geo, geo);
       if (m < bestM) {
-        best = anchor.frame?.group ?? null;
+        best = anchor;
         bestM = m;
       }
     }
-    return best ?? earlierFrame;
+    return best;
+  }
+
+  /** The node an object that is not rigid in AR is drawn in: the frame of
+   *  the code nearest it (plain for a code measured here), or the plain
+   *  frame with none. */
+  function frameFor(geo: EarlierCodeFrame["geo"]): Object3D | null {
+    return anchorFor(geo)?.frame?.group ?? earlierFrame;
   }
 
   /** An entry placed in THIS visit is rigid in AR and in no code's frame. */
@@ -632,8 +640,13 @@ export function wireCreatorPreviews(deps: {
       anchors.delete(levelId);
     }
     for (const f of listed) {
-      const anchor = anchors.get(f.levelId) ?? { geo: f.geo, frame: null };
+      const anchor = anchors.get(f.levelId) ?? {
+        geo: f.geo,
+        alignment: null,
+        frame: null,
+      };
       anchor.geo = f.geo;
+      anchor.alignment = f.alignment;
       if (f.alignment === null) {
         stale.push(anchor.frame);
         anchor.frame = null;
@@ -693,6 +706,7 @@ export function wireCreatorPreviews(deps: {
     inVisit: () => earlierFrame !== null,
     notShownNow: () => [...missing.values()],
     placeEarlier,
+    drawnThrough: (geo) => anchorFor(geo)?.alignment ?? null,
     keepFinishedPhoto: (id, blob) => {
       finishedPhotoBlobs.set(id, blob);
     },

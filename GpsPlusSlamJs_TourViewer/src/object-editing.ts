@@ -43,6 +43,7 @@ import {
   selectCreatorSelectionHeld,
 } from "./creator-selection-slice.js";
 import type { UndoOffer } from "./creator-undo.js";
+import { refusedByDraft } from "./draft-edit-gate.js";
 import { kindNoun } from "./kinds/edit-kinds.js";
 import { moveNote, moveQuestion, type MoveQuestion } from "./move-question.js";
 import { objectListModel, type ObjectListView } from "./object-list.js";
@@ -116,6 +117,17 @@ export interface ObjectEditingDeps {
   readonly offerUndo?: (offer: UndoOffer) => void;
 }
 
+/** The pose edits a finger makes. */
+export type GesturePoseKind = Exclude<PoseEditKind, "ring">;
+
+/**
+ * - `written`: the tour has it; the list's note and the strip's Undo follow;
+ * - `asking`: a move into another station's circle, unwritten until the
+ *   list's question is answered; the item is shown at its new place;
+ * - `refused`: nothing was written, and the note says why.
+ */
+export type PoseEditOutcome = "written" | "asking" | "refused";
+
 export interface ObjectEditing {
   /** Redraw the list if what it shows changed (cheap otherwise). */
   render(): void;
@@ -126,13 +138,30 @@ export interface ObjectEditing {
   selected(): string | null;
   /** The tour's objects now (the document's `documentObjects`). */
   objects(): AuthoringObject[];
+  /** The same as the AR scene shows them: while a finger's move waits for
+   *  the answer to its question, its item stands at the new place. */
+  shownObjects(): AuthoringObject[];
+  /** Whether a finger's edit of the item is refused now, said in the note:
+   *  a Finish runs, the draft question is open, a move waits for its
+   *  answer, the item is gone, or (for a pose) the AR setup does not run. */
+  refusesGesture(id: string, kind: GesturePoseKind | "size"): boolean;
+  /** Write a finger's edit of an item's pose, the way "Move to the ring"
+   *  is written. The caller knows that the item can do it (`ar-item.ts`). */
+  editPose(
+    id: string,
+    change: ArPoseChange,
+    kind: GesturePoseKind,
+  ): PoseEditOutcome;
   /** Whether the draft can read back a record of the item `id`: false for
    *  a captured photo whose picture is not kept beside it. A picture not
    *  read yet is read first, and the photo's record saved with it. Asked
    *  once the item was edited: before, there is no record to save. */
   pictureKept(id: string): Promise<boolean>;
-  /** A tour closed or a visit ended: the selection and outcome go. */
+  /** A tour closed: the selection and outcome go. */
   reset(): void;
+  /** A visit ended: the same, but a move still waiting for its answer is
+   *  said to be not made. */
+  endVisit(): void;
   /** Show `text` as the list's outcome, held as an action's is: what the
    *  strip's Undo of a settle undid (`creator-undo.ts`). */
   announce(text: string): void;
@@ -219,7 +248,7 @@ interface DeletedObject {
 
 /** What the outcomes call an item: a short text's own text, quoted, else
  *  what it is ("the photo", "the long text"). */
-function nameOf(object: TourObject): string {
+export function nameOf(object: TourObject): string {
   return object.kind === "shortText"
     ? `"${object.caption}"`
     : `the ${kindNoun(object.kind)}`;
@@ -490,14 +519,82 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return { position: [p.x, p.y, p.z], rotation: [0, 0, 0, 1] };
   }
 
+  function shownObjects(): AuthoringObject[] {
+    const all = objects();
+    if (
+      asking === null ||
+      asking.move.kind === "ring" ||
+      !standsAt(asking) ||
+      asking.move.visit !== ctx.arSessionGeneration
+    ) {
+      return all;
+    }
+    const { id, after, placed } = asking.move;
+    return all.map((entry) =>
+      entry.object.id === id && placed !== null
+        ? {
+            ...entry,
+            object: after,
+            placed: {
+              ...entry.placed,
+              object: after,
+              placement: placed.placement,
+            },
+          }
+        : entry,
+    );
+  }
+
+  /** A finger's edit is refused, not held, while the draft question is
+   *  open: it was made against what is drawn now, and the question is out
+   *  of sight in AR. Said in the note. */
+  function refusedWhileDraftWaits(): boolean {
+    const reason = refusedByDraft(ctx.store);
+    if (reason === null) return false;
+    say(reason);
+    return true;
+  }
+
+  function refusesGesture(id: string, kind: GesturePoseKind | "size"): boolean {
+    if (refusedDuringFinish() || refusedWhileDraftWaits()) return true;
+    if (asking !== null) {
+      say(`Answer the question about ${nameOf(asking.move.before)} first.`);
+      return true;
+    }
+    if (find(id) === undefined) {
+      say("That item is no longer in this tour.");
+      return true;
+    }
+    if (kind !== "size") return !setupRuns(kind);
+    // A size goes through no alignment; but no finger sizes what AR no
+    // longer shows.
+    if (deps.sessionLive()) return false;
+    sayNeedsSetup("Changing the size");
+    return true;
+  }
+
+  function editPose(
+    id: string,
+    change: ArPoseChange,
+    kind: GesturePoseKind,
+  ): PoseEditOutcome {
+    if (refusesGesture(id, kind)) return "refused";
+    const found = find(id);
+    return found === undefined ? "refused" : editPoseOf(found, change, kind);
+  }
+
   /** Whether an item's pose can be edited now: the AR setup runs and gives
    *  a placement; said in `kind`'s words when it cannot. */
   function setupRuns(kind: PoseEditKind): boolean {
     if (deps.sessionLive() && deps.placementAllowed()) return true;
-    say(
-      `${POSE_EDIT_WORDS[kind].doing} needs the AR setup running with the code measured and GPS aligned.`,
-    );
+    sayNeedsSetup(POSE_EDIT_WORDS[kind].doing);
     return false;
+  }
+
+  function sayNeedsSetup(doing: string): void {
+    say(
+      `${doing} needs the AR setup running with the code measured and GPS aligned.`,
+    );
   }
 
   /** The list's "Move to the ring". */
@@ -527,25 +624,27 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     found: AuthoringObject,
     change: ArPoseChange,
     kind: PoseEditKind,
-  ): void {
+  ): PoseEditOutcome {
     const planned = plannedEdit(found, change, kind);
     if (planned === null) {
-      const { notDone } = POSE_EDIT_WORDS[kind];
-      say(`No usable GPS alignment yet - ${notDone(nameOf(found.object))}.`);
-      return;
+      const kept = POSE_EDIT_WORDS[kind].notDone(nameOf(found.object));
+      say(`No usable GPS alignment yet - ${kept}.`);
+      return "refused";
     }
     const question =
       "to" in change
         ? moveQuestion(tour.state(), planned.id, planned.after.geo)
         : null;
     if (question === null) {
-      writeEdit(planned);
-      return;
+      return writeEdit(planned) ? "written" : "refused";
     }
     const { generation, revision } = tour.state();
     asking = { move: planned, question, generation, revision };
     busy.set(planned.id, "Asking…");
     say("");
+    // The finger put it there: it stays there while the creator reads.
+    if (kind !== "ring") deps.syncPreviews();
+    return "asking";
   }
 
   /** The edit through what the settle would go through now; null when
@@ -592,6 +691,12 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return was;
   }
 
+  /** A finger's move was withdrawn, unwritten: its item is shown at its
+   *  stored place again. */
+  function showStored(was: AskedMove): void {
+    if (was.move.kind !== "ring") deps.syncPreviews();
+  }
+
   /** `planned` was not made, as a clause: "the photo was not moved". */
   function notDone(planned: PlannedEdit): string {
     return POSE_EDIT_WORDS[planned.kind].notDone(nameOf(planned.before));
@@ -602,23 +707,28 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   function answer(yes: boolean): void {
     const was = endAsking();
     if (was === null) return;
-    const now = tour.state();
+    if (was.move.kind !== "ring" && refusedWhileDraftWaits()) {
+      showStored(was);
+      return;
+    }
     if (
       refusedDuringFinish() ||
-      now.generation !== was.generation ||
-      now.revision !== was.revision ||
+      !standsAt(was) ||
       ctx.arSessionGeneration !== was.move.visit
     ) {
       say(`The tour changed meanwhile - ${notDone(was.move)}.`);
+      showStored(was);
       return;
     }
-    writeEdit(was.move, yes ? was.question.stationId : undefined);
+    if (!writeEdit(was.move, yes ? was.question.stationId : undefined)) {
+      showStored(was);
+    }
   }
 
   /** Log an edit the document has: with a placement, and with it the raw
    *  inputs its geo was computed from; else what changed of its geo. */
   function logEdit(planned: PlannedEdit, atMs: number): void {
-    const { before, after, visit, placed } = planned;
+    const { kind, before, after, visit, placed } = planned;
     if (placed === null) {
       arStore.dispatch(
         objectEdited({
@@ -636,6 +746,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       objectMoved({
         before,
         after,
+        ...(kind === "turn" || kind === "lift" ? { edit: kind } : {}),
         arVisitIndex: visit,
         atMs,
         reticleOdomNue: placement.local.position,
@@ -650,7 +761,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     );
   }
 
-  function writeEdit(planned: PlannedEdit, joinStation?: string): void {
+  /** Whether the document took it; said in words when it did not. */
+  function writeEdit(planned: PlannedEdit, joinStation?: string): boolean {
     const { id, before, after, visit, placed, kind } = planned;
     const words = POSE_EDIT_WORDS[kind];
     const name = nameOf(before);
@@ -667,7 +779,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     if (taken === null) {
       // Beyond what its station can carry (the format's bound, kilometres).
       say(`That spot is too far from its station - ${notDone(planned)}.`);
-      return;
+      return false;
     }
     const atMs = Date.now();
     let said: string | null = null;
@@ -684,7 +796,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       logEdit(planned, atMs);
       deps.syncPreviews();
       deps.renderAuthorReadout();
-      said = moveNote(was, tour.state(), id);
+      // A turn or a lift is no move, though the visit's alignment of now
+      // can give the item other coordinates than it had.
+      if (kind === "ring" || kind === "move") {
+        said = moveNote(was, tour.state(), id);
+      }
       if (
         deps.offerUndo === undefined ||
         !tour.isLastStep(taken) ||
@@ -739,7 +855,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         }
         took();
         const last = tour.isLastStep(taken);
-        deps.settleLate?.(visit, id);
+        if (placed !== null) deps.settleLate?.(visit, id);
         if (last) settledAt = tour.state();
       },
       (ok) => {
@@ -755,6 +871,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         return backedUp ? doneNote() : unsaved;
       },
     );
+    return true;
   }
 
   /** The strip's Undo of a pose edit: the document's undo, which puts back
@@ -998,6 +1115,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const unwritten = id === selectedNow() ? null : endAsking();
     if (unwritten !== null) {
       say(`${asSubject(notDone(unwritten.move))}.`);
+      showStored(unwritten);
     }
     setSelected(id);
     const found = id === null ? undefined : find(id);
@@ -1028,6 +1146,21 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     },
   });
 
+  function reset(): void {
+    asking = null;
+    pendingReport = null;
+    setSelected(null);
+    note = "";
+    undoable = null;
+    stopHold();
+    busy.clear();
+    reading.clear();
+    render();
+    // `selectionChanged` is not told: the page renders its whole readout
+    // on every change of its store, so letting the selection go above has
+    // brought the place buttons and the ring along.
+  }
+
   return {
     render,
     announce: (text) => {
@@ -1040,20 +1173,17 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     select: selectObject,
     selected: selectedNow,
     objects,
+    shownObjects,
+    refusesGesture,
+    editPose,
     pictureKept,
-    reset: () => {
-      asking = null;
-      pendingReport = null;
-      setSelected(null);
-      note = "";
-      undoable = null;
-      stopHold();
-      busy.clear();
-      reading.clear();
-      render();
-      // `selectionChanged` is not told: the page renders its whole readout
-      // on every change of its store, so letting the selection go above has
-      // brought the place buttons and the ring along.
+    reset,
+    endVisit: () => {
+      const unanswered = asking;
+      reset();
+      if (unanswered !== null) {
+        say(`${asSubject(notDone(unanswered.move))}.`);
+      }
     },
   };
 }

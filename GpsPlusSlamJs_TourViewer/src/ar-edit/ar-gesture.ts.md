@@ -13,6 +13,7 @@ The gestures on a selected item in AR as a pure state machine: finger events in,
   - `tap`: a tap and the item it is on (null: empty ground).
 - `NO_GESTURE`: the state to begin with.
 - `editedPose(pose, edit)`: the pose with an edit applied, for the store.
+- `changesPose(pose, edit)`: whether an edit changes the pose by more than rounding, the rule the machine itself writes by.
 - `DEFAULT_GESTURE_PARAMS`: every threshold by name. How they were chosen: `two-finger-lock.ts.md`.
 
 ## Rules
@@ -30,7 +31,7 @@ The gestures on a selected item in AR as a pure state machine: finger events in,
 - A `move` event carries every finger that moved in the frame. Told one by one, two fingers in parallel look like a pinch.
 - The view is read at each event: what is held is moved from where it is drawn now, so a phone that moves under a resting finger changes nothing.
 - A lift forgets the way its finger went to the side. Else that way would become height as soon as the phone rolls.
-- Changes below 0.1 mm or 0.01 degrees are no edit.
+- Changes below 0.1 mm or 0.01 degrees are no edit. A turn all the way round is none either.
 - The knob gives whole degrees and a dot three digits, as in the 3D editor; pinch and twist are not rounded.
 
 ## Example

@@ -14,6 +14,15 @@
  * that had the symptom. Only the device (QR controller, reticle, camera)
  * is stood in.
  */
+import { createArEditCommands } from "./ar-edit/ar-edit-commands.js";
+import { createArGestureWriter } from "./ar-edit/ar-gesture-write.js";
+import {
+  editedPose,
+  type ArEdit,
+  type ArItemPose,
+} from "./ar-edit/ar-gesture.js";
+import { overGround } from "./ar-edit/ar-item.js";
+import { angleDiffDeg } from "./editor3d/gizmo-maths.js";
 import { headingOfGeo, turnedGeo } from "./placement/geo-pose-rules.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
 import {
@@ -4680,6 +4689,576 @@ describe(
       });
     });
 
+    // Why these tests matter: a finger writes with one touch, over a camera
+    // picture, what the desktop asks a mouse for. What the finger let go of
+    // must be what is drawn, what is stored and what the visit's end makes
+    // of it; one tap on Undo must leave nothing of it; and a refused edit
+    // must say so and leave the item where it was, or the creator walks off
+    // believing in a pose that nobody keeps.
+    describe("a finger's edit of an item", () => {
+      const GROUND_Y = -0.4;
+      type Authoring = Awaited<ReturnType<typeof withHostedTour>>;
+      const entryOf = (a: Authoring, id: string) =>
+        a.ctx.tourDocument.objects().find((o) => o.object.id === id)!;
+      const note = (a: Authoring) => a.dom.objectList.lastModel?.note;
+      const poseOf = (a: Authoring, id: string) =>
+        overGround(a.setup.gestures.item(id)!, GROUND_Y);
+
+      /** The page's own wiring of the writer, as short as it gets. */
+      function writerOf(a: Authoring) {
+        const { gestures } = a.setup;
+        const reports: string[] = [];
+        const commands = createArEditCommands({
+          ctx: a.ctx,
+          log: (action) => {
+            a.dispatched.push(action);
+          },
+          report: (r) => {
+            reports.push(r.text);
+          },
+          changed: gestures.changed,
+          pictureKept: gestures.pictureKept,
+          offerUndo: gestures.offerUndo,
+        });
+        const write = createArGestureWriter({ host: gestures, commands });
+        return {
+          reports,
+          write: (id: string, edit: ArEdit) => write(id, edit, GROUND_Y),
+        };
+      }
+
+      /** One edit of each kind, by an amount that shows. */
+      const EDITS = {
+        move: (p: ArItemPose): ArEdit => ({
+          kind: "move",
+          x: p.x + 3,
+          z: p.z - 5,
+        }),
+        turn: (p: ArItemPose): ArEdit => ({
+          kind: "turn",
+          headingDeg: (p.headingDeg + 200) % 360,
+        }),
+        lift: (p: ArItemPose): ArEdit => ({
+          kind: "lift",
+          liftM: p.liftM + 0.7,
+        }),
+        size: (p: ArItemPose): ArEdit => ({ kind: "size", sizeM: p.sizeM * 2 }),
+      } as const;
+      const KINDS = ["move", "turn", "lift", "size"] as const;
+      const NAMED = {
+        move: "move the photo",
+        turn: "turn the photo",
+        lift: "change the height of the photo",
+        size: "change the size of the photo",
+      } as const;
+
+      const align = (a: Authoring, metres: number, deg: number) => {
+        a.setWalk(walked(metres));
+        a.setAlignment(yawAlignment(deg, [deg / 3, 400, -deg / 5]));
+        a.setZero(ZERO);
+      };
+
+      /** A photo of the opened file, or one placed in this visit's
+       *  odometry, in a visit under way; with a stored code or without. */
+      async function withPhoto(
+        how: { placed?: boolean; code?: boolean } = {},
+        store?: DraftFileStore,
+        photo: TourObject = hostedPhoto("photo"),
+      ) {
+        const a = await withHostedTour(
+          [{ ...photo, geo: turnedGeo(photo.geo, 70) }],
+          store,
+        );
+        (
+          a.ctx.session as unknown as { loadContentEntry: () => Promise<Blob> }
+        ).loadContentEntry = () => Promise.resolve(new Blob(["jpeg"]));
+        if (how.code === true) {
+          align(a, 60, 5);
+          await a.mint();
+          a.endVisit();
+          await flush();
+          a.beginVisit();
+          await flush();
+          align(a, 60, 40);
+          a.seeTheCode();
+          await flush();
+        } else align(a, 40, 5);
+        if (how.placed === true) {
+          a.setReticle([1, 0.2, 2]);
+          a.dom.objectList.listHandlers!.move("photo");
+          await flush();
+        }
+        a.setup.selectInView(null);
+        return a;
+      }
+      // Why: the item must not jump when a finger takes it. Read off a
+      // pin's node, which node can draw (a photo's needs a decoder).
+      it.each([
+        { placed: false, code: false },
+        { placed: true, code: false },
+        { placed: false, code: true },
+        { placed: true, code: true },
+      ])(
+        "gives the finger the item where the scene draws it (placed in this visit: $placed, a stored code: $code)",
+        async (how) => {
+          const a = await withPhoto(how, undefined, hostedPin("photo", "Gate"));
+          a.scene.updateMatrixWorld(true);
+          const node = [...a.labels].reverse().find((o) => o.name === "Gate")!;
+          const drawn = new Matrix4()
+            .copy(a.world.matrixWorld)
+            .invert()
+            .multiply(node.matrixWorld);
+          const at = new Vector3();
+          const turn = new Quaternion();
+          drawn.decompose(at, turn, new Vector3());
+          const item = a.setup.gestures.item("photo")!;
+          expect(
+            Math.hypot(
+              item.foot.x - at.z,
+              item.foot.y - at.y,
+              item.foot.z + at.x,
+            ),
+          ).toBeLessThan(1e-3);
+          const { geo } = entryOf(a, "photo").object;
+          const headingDeg = headingOfGeo({
+            ...geo,
+            rotation: [turn.x, turn.y, turn.z, turn.w],
+          });
+          expect(
+            Math.abs(angleDiffDeg(item.headingDeg, headingDeg)),
+          ).toBeLessThan(1e-2);
+        },
+      );
+
+      const CASES = [
+        { placed: false, code: false },
+        { placed: true, code: false },
+        { placed: false, code: true },
+        { placed: true, code: true },
+      ].flatMap((how) => KINDS.map((kind) => ({ ...how, kind })));
+
+      it.each(CASES)(
+        "$kind (placed in this visit: $placed, a stored code: $code): what is written is what the finger let go of, and the visit settles that",
+        async ({ kind, ...how }) => {
+          const a = await withPhoto(how);
+          const { write } = writerOf(a);
+          const shown = poseOf(a, "photo");
+          const edit = EDITS[kind](shown);
+          expect(write("photo", edit)).toBe("written");
+          await flush();
+          const wanted = editedPose(shown, edit);
+          const now = poseOf(a, "photo");
+          expect(Math.hypot(now.x - wanted.x, now.z - wanted.z)).toBeLessThan(
+            1e-3,
+          );
+          expect(now.liftM).toBeCloseTo(wanted.liftM, 3);
+          expect(now.sizeM).toBe(wanted.sizeM);
+          expect(
+            Math.abs(angleDiffDeg(now.headingDeg, wanted.headingDeg)),
+          ).toBeLessThan(1e-2);
+          // The end of the visit, through another alignment: a photo with a
+          // placement stands where that alignment puts the pose the finger
+          // left; one without keeps the geo that was written.
+          const { geo } = entryOf(a, "photo").object;
+          const { placed } = entryOf(a, "photo");
+          align(a, 90, 25);
+          const local = placed?.placement?.local;
+          a.endVisit();
+          await flush();
+          const settled = entryOf(a, "photo").object.geo;
+          const { basis, usedAlignment } =
+            a
+              .settledLogs()
+              .at(-1)
+              ?.payload.objects.find((o) => o.id === "photo") ?? {};
+          const there =
+            local === undefined
+              ? worldOf(geo)
+              : new Vector3(...local.position).applyMatrix4(
+                  new Matrix4().fromArray(usedAlignment!),
+                );
+          expect(worldOf(settled).distanceTo(there)).toBeLessThan(5e-3);
+          const settledThrough = how.code
+            ? "code-corrected"
+            : "visit-alignment";
+          expect({ basis, kept: local === undefined ? settled : null }).toEqual(
+            local === undefined
+              ? { basis: undefined, kept: geo }
+              : { basis: settledThrough, kept: null },
+          );
+        },
+      );
+
+      it.each(CASES)(
+        "$kind (placed in this visit: $placed, a stored code: $code), then one Undo: the visit ends as if no finger had been",
+        async ({ kind, ...how }) => {
+          const ended = async (touched: boolean) => {
+            const a = await withPhoto(how);
+            const before = entryOf(a, "photo");
+            align(a, 55, 12);
+            const untouched = a.dom.undoLabel.textContent;
+            if (touched) {
+              const { write } = writerOf(a);
+              write("photo", EDITS[kind](poseOf(a, "photo")));
+              await flush();
+            }
+            expect(a.dom.undoLabel.textContent).toBe(
+              touched ? `Undo: ${NAMED[kind]}` : untouched,
+            );
+            align(a, 70, 33);
+            if (touched) a.dom.undoButton.click();
+            await flush();
+            expect(entryOf(a, "photo").object).toEqual(before.object);
+            expect(entryOf(a, "photo").placed?.placement).toEqual(
+              before.placed?.placement,
+            );
+            align(a, 90, -13);
+            a.endVisit();
+            await flush();
+            const { stations } = a.ctx.tourDocument.state();
+            return {
+              geo: entryOf(a, "photo").object,
+              stations: stations.map((s) => s.geo),
+            };
+          };
+          expect(await ended(true)).toEqual(await ended(false));
+        },
+      );
+
+      // Why: the pose the finger left was read through the alignment of
+      // that moment. Settled through the one of the item's placing, it would
+      // stand off by all the drift between the two.
+      it.each(["move", "turn", "lift"] as const)(
+        "a %s of an item of this visit settles at its own moment, not at that of its placing",
+        async (kind) => {
+          const through = async (touched: boolean) => {
+            const a = await withPhoto({ placed: true });
+            align(a, 60, 40);
+            if (touched) {
+              writerOf(a).write("photo", EDITS[kind](poseOf(a, "photo")));
+              await flush();
+            }
+            align(a, 90, -13);
+            a.endVisit();
+            await flush();
+            return a
+              .settledLogs()
+              .at(-1)!
+              .payload.objects.find((o) => o.id === "photo")!.usedAlignment;
+          };
+          expect(await through(true)).toEqual(
+            yawAlignment(40, [40 / 3, 400, -8]),
+          );
+          expect(await through(false)).toEqual(
+            yawAlignment(5, [5 / 3, 400, -1]),
+          );
+        },
+      );
+
+      // Why: after its visit no settle corrects what this Undo puts back. A
+      // size went through no alignment, so its Undo may stay.
+      it.each([
+        ["move", "Undo"],
+        ["turn", "Undo"],
+        ["lift", "Undo"],
+        ["size", "Undo: change the size of the photo"],
+      ] as const)(
+        "the Undo of a %s in the next visit: %s",
+        async (kind, label) => {
+          const a = await withPhoto({ placed: true });
+          align(a, 60, 40);
+          writerOf(a).write("photo", EDITS[kind](poseOf(a, "photo")));
+          await flush();
+          const { revision } = a.ctx.tourDocument.state();
+          a.endVisit();
+          await flush();
+          // The premise: the visit's end was no later step, which would have
+          // withdrawn the offer by itself.
+          expect(a.ctx.tourDocument.state().revision).toBe(revision);
+          a.beginVisit();
+          await flush();
+          expect(a.dom.undoLabel.textContent).toBe(label);
+        },
+      );
+
+      it("one Undo after two edits takes back the last one alone", async () => {
+        const a = await withPhoto();
+        const { write } = writerOf(a);
+        write("photo", EDITS.move(poseOf(a, "photo")));
+        await flush();
+        const moved = entryOf(a, "photo");
+        write("photo", EDITS.turn(poseOf(a, "photo")));
+        await flush();
+        expect(entryOf(a, "photo").object).not.toEqual(moved.object);
+        a.dom.undoButton.click();
+        await flush();
+        expect(entryOf(a, "photo").object).toEqual(moved.object);
+        expect(entryOf(a, "photo").placed?.placement).toEqual(
+          moved.placed?.placement,
+        );
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+      });
+
+      // Why: what the creator reads is all they have to go by.
+      it.each([
+        [
+          "move",
+          "Moved the photo - it goes into the zip when you save the tour.",
+          "The photo is back where it stood.",
+        ],
+        [
+          "turn",
+          "Turned the photo - it goes into the zip when you save the tour.",
+          "The photo faces as it did before.",
+        ],
+        [
+          "lift",
+          "Changed the height of the photo - it goes into the zip when you save the tour.",
+          "The photo is back at its old height.",
+        ],
+      ] as const)(
+        "%s: says what was done and what was taken back",
+        async (kind, done, back) => {
+          const a = await withPhoto({ placed: true }, memoryDraftStore());
+          a.pick.fn = () => "photo";
+          a.setup.selectInView(null);
+          await flush();
+          writerOf(a).write("photo", EDITS[kind](poseOf(a, "photo")));
+          await vi.waitFor(() => {
+            expect(note(a)).toBe(done);
+          });
+          a.dom.undoButton.click();
+          await vi.waitFor(() => {
+            expect(note(a)).toBe(back);
+          });
+        },
+      );
+
+      it("a size: the same, in the words of the edit commands", async () => {
+        const a = await withPhoto({}, memoryDraftStore());
+        const { write, reports } = writerOf(a);
+        write("photo", EDITS.size(poseOf(a, "photo")));
+        await vi.waitFor(() => {
+          expect(reports.at(-1)).toMatch(/^Saved the width of /);
+        });
+        a.dom.undoButton.click();
+        await vi.waitFor(() => {
+          expect(reports.at(-1)).toBe(
+            "The size of the photo is back as it was.",
+          );
+        });
+        expect(entryOf(a, "photo").object).toMatchObject({ widthM: 1 });
+      });
+
+      // Why: a replay rebuilds a written pose from these, and has to tell a
+      // turn from a move that went nowhere.
+      it("logs an item of this visit with its raw inputs and the kind of edit, one at its geo as an edit", async () => {
+        const placed = await withPhoto({ placed: true });
+        const moves = () => logged(placed, "tourAuthoring/objectMoved");
+        const first = moves().length;
+        for (const kind of ["turn", "lift", "move"] as const) {
+          writerOf(placed).write("photo", EDITS[kind](poseOf(placed, "photo")));
+        }
+        expect(
+          moves()
+            .slice(first)
+            .map((m) => m.payload["edit"]),
+        ).toEqual(["turn", "lift", undefined]);
+        const hosted = await withPhoto();
+        writerOf(hosted).write("photo", EDITS.turn(poseOf(hosted, "photo")));
+        expect(logged(hosted, "tourAuthoring/objectMoved")).toEqual([]);
+        expect(logged(hosted, "tourAuthoring/objectEdited")).toHaveLength(1);
+      });
+
+      it("that changes nothing: no step, no log, no words, no Undo", async () => {
+        const a = await withPhoto({ placed: true });
+        await flush();
+        a.fireTimers();
+        const { write } = writerOf(a);
+        const pose = poseOf(a, "photo");
+        const label = a.dom.undoLabel.textContent;
+        const revision = a.ctx.tourDocument.revision();
+        const [said, steps] = [note(a), a.dispatched.length];
+        expect(write("photo", { kind: "move", x: pose.x, z: pose.z })).toBe(
+          "unchanged",
+        );
+        expect(write("photo", { kind: "lift", liftM: pose.liftM })).toBe(
+          "unchanged",
+        );
+        expect(a.ctx.tourDocument.revision()).toBe(revision);
+        expect(a.dispatched).toHaveLength(steps);
+        expect(note(a)).toBe(said);
+        expect(a.dom.undoLabel.textContent).toBe(label);
+      });
+
+      describe("refused in words, the item where it stood:", () => {
+        const REFUSALS = {
+          "the draft question is open": {
+            now: (a: Authoring) => {
+              a.ctx.store.draftGate.hold(() => undefined);
+            },
+            says: /Try again in a moment|Leave AR and choose Restore/,
+          },
+          "a Finish runs": {
+            now: (a: Authoring) => {
+              a.ctx.tourDocument.finishClaimed();
+            },
+            says: /Wait until the zip is rebuilt/,
+          },
+          "AR ended under the finger": {
+            now: (a: Authoring) => {
+              a.device.live = false;
+            },
+            says: /needs the AR setup running/,
+          },
+        } as const;
+        const cases = Object.keys(REFUSALS).flatMap((why) =>
+          KINDS.map((kind) => ({
+            why: why as keyof typeof REFUSALS,
+            kind,
+          })),
+        );
+        it.each(cases)("$kind while $why", async ({ why, kind }) => {
+          const a = await withPhoto({ placed: true });
+          const { write } = writerOf(a);
+          const pose = poseOf(a, "photo");
+          const before = entryOf(a, "photo");
+          const steps = a.dispatched.length;
+          REFUSALS[why].now(a);
+          const wrote = write("photo", EDITS[kind](pose));
+          expect(wrote).toBe("refused");
+          expect(note(a)).toMatch(REFUSALS[why].says);
+          expect(entryOf(a, "photo").object).toEqual(before.object);
+          expect(entryOf(a, "photo").placed?.placement).toEqual(
+            before.placed?.placement,
+          );
+          expect(a.dispatched).toHaveLength(steps);
+          a.device.live = true;
+          expect(poseOf(a, "photo")).toEqual(pose);
+        });
+
+        it.each(KINDS)(
+          "%s of an item deleted under the finger",
+          async (kind) => {
+            const a = await withPhoto();
+            const { write } = writerOf(a);
+            const edit = EDITS[kind](poseOf(a, "photo"));
+            a.ctx.tourDocument.remove("photo", "the delete");
+            const revision = a.ctx.tourDocument.revision();
+            expect(write("photo", edit)).toBe("refused");
+            expect(note(a)).toBe("That item is no longer in this tour.");
+            expect(a.ctx.tourDocument.revision()).toBe(revision);
+          },
+        );
+      });
+
+      describe("a move into another station's circle", () => {
+        /** The pin of the opened file, moved next to a pin 100 m away that
+         *  has a station of its own. */
+        async function asked() {
+          const a = await withHostedTour(
+            [hostedPin("h1", "Gate")],
+            memoryDraftStore(),
+          );
+          await a.placePin("Tower", [100, 0, 0]);
+          a.pick.fn = () => "h1";
+          a.setup.selectInView(null);
+          await flush();
+          const stood = poseOf(a, "h1");
+          const revision = a.ctx.tourDocument.revision();
+          const { write } = writerOf(a);
+          expect(write("h1", { kind: "move", x: 2, z: -102 })).toBe("asking");
+          await flush();
+          return { a, write, stood, revision, list: a.dom.objectList };
+        }
+        const drawn = (a: Authoring) => a.inWorldGroup("Gate");
+
+        it("asks once the finger is up, writes nothing, and shows the item at its new place", async () => {
+          const { a, write, revision, list } = await asked();
+          expect(list.lastModel?.question?.text).toContain("Change");
+          expect(a.ctx.tourDocument.revision()).toBe(revision);
+          expect(poseOf(a, "h1")).toMatchObject({ x: 2, z: -102 });
+          expect(drawn(a).x).toBeCloseTo(102, 3);
+          expect(drawn(a).z).toBeCloseTo(2, 3);
+          // The next gesture waits for the answer: it would be written from
+          // a place the tour does not have.
+          expect(write("h1", EDITS.turn(poseOf(a, "h1")))).toBe("refused");
+          expect(note(a)).toBe('Answer the question about "Gate" first.');
+          expect(list.lastModel?.question).not.toBeNull();
+        });
+
+        it.each([true, false])(
+          "stands at its new place after the answer (yes: %s), one step, one Undo",
+          async (yes) => {
+            const { a, revision, stood, list } = await asked();
+            const home = entryOf(a, "h1").object.station;
+            list.listHandlers!.answer(yes);
+            await flush();
+            expect(poseOf(a, "h1")).toMatchObject({ x: 2, z: -102 });
+            expect(drawn(a).x).toBeCloseTo(102, 3);
+            expect(entryOf(a, "h1").object.station === home).toBe(!yes);
+            expect(a.ctx.tourDocument.revision()).toBe(revision + 1);
+            a.dom.undoButton.click();
+            await flush();
+            expect(poseOf(a, "h1")).toEqual(stood);
+            expect(entryOf(a, "h1").object.station).toBe(home);
+          },
+        );
+
+        it.each([
+          "another selection",
+          "a tour that changed",
+          "an open draft question",
+        ])(
+          "is withdrawn by %s: said, and the item is drawn where it stood",
+          async (by) => {
+            const { a, stood, list } = await asked();
+            let beforeAnswer: ArItemPose | null = null;
+            if (by === "another selection") {
+              a.pick.fn = () => null;
+              a.setup.selectInView(null);
+            } else {
+              if (by === "a tour that changed") {
+                const other = a.ctx.tourDocument
+                  .objects()
+                  .find((o) => o.object.id !== "h1")!.object;
+                a.ctx.tourDocument.edit(
+                  { ...other, caption: "Renamed" } as typeof other,
+                  "a text",
+                );
+              } else a.ctx.store.draftGate.hold(() => undefined);
+              beforeAnswer = poseOf(a, "h1");
+              list.listHandlers!.answer(true);
+            }
+            await flush();
+            // A changed tour withdraws the move at once, answered or not.
+            expect(by === "a tour that changed" ? beforeAnswer : stood).toEqual(
+              stood,
+            );
+            expect(note(a)).toMatch(
+              by === "an open draft question"
+                ? /Try again in a moment|Leave AR and choose Restore/
+                : /was not moved/,
+            );
+            expect(poseOf(a, "h1")).toEqual(stood);
+            expect(drawn(a).x).toBeCloseTo(-stood.z, 3);
+          },
+        );
+
+        // Why: a creator who lowers the phone at the question believes the
+        // item stands where they saw it last.
+        it("is withdrawn by the end of the visit, and says so", async () => {
+          const { a, list } = await asked();
+          const { geo } = entryOf(a, "h1").object;
+          a.endVisit();
+          await flush();
+          expect(entryOf(a, "h1").object.geo).toEqual(geo);
+          expect(list.lastModel?.question).toBeNull();
+          expect(note(a)).toBe('"Gate" was not moved.');
+        });
+      });
+    });
+
     it(`keeps an outcome through a tap that only selects, for ${String(OUTCOME_HOLD_MS)} ms`, async () => {
       const a = await withHostedTour(
         [hostedPin("h1", "Gate"), hostedPin("h2", "Mill")],
@@ -4858,6 +5437,34 @@ describe(
       await flush();
       return { a, before, pins };
     }
+
+    // Why: each earlier item hangs in the frame of the code nearest it, and
+    // the settle would choose the code seen last. Where the phone drifted
+    // between the two codes these differ, and a pose taken from the
+    // settle's choice makes the item jump by that drift under the finger.
+    it("gives a finger each earlier item where it is drawn, though the code seen last is another one", async () => {
+      const { a } = await twoStoredCodesSeenAgain();
+      const drifted = new Matrix4().makeTranslation(21, 0, 0.5);
+      a.seeTheCode(drifted, "https://gps.csutil.com/tour/?qr=second", 60_000);
+      await flush();
+      const spots = ["near A", "near B"].map((label) => {
+        const { id } = a.ctx.tourDocument
+          .entries()
+          .find(
+            (p) => p.object.kind === "shortText" && p.object.caption === label,
+          )!.object;
+        const { foot } = a.setup.gestures.item(id)!;
+        const drawn = a.inWorldGroup(label);
+        expect(
+          Math.hypot(foot.x - drawn.z, foot.y - drawn.y, foot.z + drawn.x),
+        ).toBeLessThan(1e-3);
+        return foot;
+      });
+      // The premise: the two codes put their items apart by the drift.
+      const [nearA, nearB] = spots;
+      const apart = Math.hypot(nearA!.x - nearB!.x, nearA!.z - nearB!.z);
+      expect(Math.abs(apart - 21)).toBeGreaterThan(0.2);
+    });
 
     // Why this test matters (code book plan M5c): the position of a stored
     // code was decided for the code IN HAND only, so a creator who walked

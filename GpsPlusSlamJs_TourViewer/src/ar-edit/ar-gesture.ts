@@ -6,6 +6,7 @@
  * @see ar-gesture.ts.md
  */
 import {
+  angleDiffDeg,
   compassDeg,
   draggedSizeM,
   norm360,
@@ -209,7 +210,7 @@ function editOf(
         ? null
         : { kind, x: to.x, z: to.z };
     case "turn":
-      return Math.abs(to.headingDeg - from.headingDeg) < LEAST_DEG
+      return Math.abs(angleDiffDeg(from.headingDeg, to.headingDeg)) < LEAST_DEG
         ? null
         : { kind, headingDeg: to.headingDeg };
     case "size":
@@ -229,6 +230,11 @@ function editOf(
 export function editedPose(pose: ArItemPose, edit: ArEdit): ArItemPose {
   const { kind: _, ...values } = edit;
   return { ...pose, ...values };
+}
+
+/** Whether `edit` changes `pose` by more than rounding. */
+export function changesPose(pose: ArItemPose, edit: ArEdit): boolean {
+  return editOf(edit.kind, pose, editedPose(pose, edit)) !== null;
 }
 
 // ----------------------------------------------- what follows the finger

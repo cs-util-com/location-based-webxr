@@ -157,6 +157,11 @@ were here. What stays is the Finish's side:
     polish round M3: the selected object wears a ring in the scene,
     `selection-mark.ts`, re-applied on every readout render, and the place
     buttons step aside while it is selected),
+    `gestures` (`CreatorGestures`: what the fingers' edits in AR read and
+    write. `item(id)`, `refuses` and `editPose` are the host of
+    `ar-edit/ar-gesture-write.ts`; `changed`, `pictureKept` and
+    `offerUndo` are what `ar-edit/ar-edit-commands.ts` takes. `item` is
+    null outside a session and for an item with nothing to hold),
     and `measuredCodeIds()` (code book plan M4d: every code the book holds,
     for the print panel's reprint warning).
   - `CreatorSetup.renderAuthorReadout()` - the measuring readout

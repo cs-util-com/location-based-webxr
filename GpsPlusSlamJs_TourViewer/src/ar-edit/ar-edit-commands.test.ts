@@ -11,6 +11,7 @@
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { describe, expect, it } from "vitest";
 
+import type { UndoOffer } from "../creator-undo.js";
 import {
   DRAFT_BEING_READ,
   DRAFT_DECIDE_BEFORE_EDIT,
@@ -53,9 +54,11 @@ function draftOf(lands: () => Promise<boolean>): TourDocumentDraft {
 function harness({
   lands = () => Promise.resolve(true),
   pictureKept = () => Promise.resolve(true),
+  offers = [],
 }: {
   lands?: () => Promise<boolean>;
   pictureKept?: (id: string) => Promise<boolean>;
+  offers?: UndoOffer[];
 } = {}) {
   const store = createTourViewerStore();
   const ctx = createTourViewerSession(store);
@@ -77,6 +80,9 @@ function harness({
       changes += 1;
     },
     pictureKept,
+    offerUndo: (offer) => {
+      offers.push(offer);
+    },
   });
   return {
     store,
@@ -181,6 +187,76 @@ describe("a written edit", () => {
       at: { position: [0, 0, 0], normal: [0, 1, 0] },
     });
     expect(h.object("free-model").view).toBe("placed");
+  });
+});
+
+describe("the Undo of a size", () => {
+  // Why: a size is set by a finger in the scene, where nothing shows the old
+  // value. The strip can take back the tour's last step only, so an offer
+  // for an edit that is none of its own would take back something else.
+  it("is offered for a size, and for no other edit", () => {
+    for (const name of NAMES) {
+      const offers: UndoOffer[] = [];
+      WRITES[name](harness({ offers }).commands);
+      expect(offers.map((o) => o.target)).toEqual(
+        name === "scene" ? ["change the size of the 3D model"] : [],
+      );
+    }
+  });
+
+  it("is not offered for a size that is the item's already", () => {
+    const offers: UndoOffer[] = [];
+    const h = harness({ offers });
+    WRITES.scene(h.commands);
+    WRITES.scene(h.commands);
+    expect(offers).toHaveLength(1);
+  });
+
+  for (const lands of [true, false]) {
+    it(`puts the size back, logs the way back and says so (its backup ${lands ? "landed" : "failed"})`, async () => {
+      const offers: UndoOffer[] = [];
+      let ok = true;
+      const h = harness({ offers, lands: () => Promise.resolve(ok) });
+      // An edit before it, so that the size goes back to a record of the
+      // draft, not to the tour's file.
+      h.commands.model("free-model", { kind: "view", view: "toy" });
+      const before = h.object("free-model");
+      WRITES.scene(h.commands);
+      await settled();
+      const sized = h.object("free-model");
+      ok = lands;
+      await expect(offers[0]!.run()).resolves.toBe(lands);
+      expect(h.object("free-model")).toEqual(before);
+      expect(h.logged.at(-1)).toMatchObject({
+        type: "tourAuthoring/objectEdited",
+        payload: { before: sized, after: before },
+      });
+      expect(h.changes()).toBe(3);
+      expect(h.reports.slice(-2).map((r) => [r.kind, r.text])).toEqual([
+        ["saving", "Putting back the size of the 3D model…"],
+        lands
+          ? ["saved", "The size of the 3D model is back as it was."]
+          : [
+              "not-backed-up",
+              `The size of the 3D model is back as it was, but ${NOT_BACKED_UP}`,
+            ],
+      ]);
+    });
+  }
+
+  it("is refused in words while a Finish rebuilds the zip", async () => {
+    const offers: UndoOffer[] = [];
+    const h = harness({ offers });
+    WRITES.scene(h.commands);
+    await settled();
+    h.tour.finishClaimed();
+    const sized = h.object("free-model");
+    expect(offers[0]!.run()).toBeNull();
+    expect(h.reports.at(-1)).toMatchObject({
+      kind: "refused",
+      text: FINISH_RUNS_WAIT,
+    });
+    expect(h.object("free-model")).toEqual(sized);
   });
 });
 
