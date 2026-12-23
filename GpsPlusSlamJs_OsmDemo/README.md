@@ -419,8 +419,10 @@ does.
 
 When the map servers refuse the cell the target lies in, the page asks for it
 again by itself: 30 s after the refusal, then after 1, 2, 4 and every further 5
-minutes, one request at a time, because the fallback servers are run by
-volunteers. Each wait is up to a fifth longer at random, so that many phones
+minutes, one request at a time, beside at most one neighbour's download,
+because the fallback servers are run by volunteers. Without the data saver both
+can be open at once: they then use both of the page's download slots, and
+another cell the user needs waits until one is free. Each wait is up to a fifth longer at random, so that many phones
 refused at one moment do not return at one moment. It stops when the cell
 arrives (the city is then drawn), on a move to another cell and with the page.
 With the data saver on, a neighbour the scoring needs near a border is asked

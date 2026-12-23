@@ -47,6 +47,11 @@ without it until the user moves. Works with and without the neighbour ring.
   while a request runs, however long it takes. One try is one call of the tile
   source, not raced (`speculative: true`); the source may still go on to its
   other servers within that call, with its own pauses.
+- **One at a time holds for this retry, not for the page.** Without the data
+  saver the prefetch queue (`ring-prefetch.ts`) downloads the neighbours, also
+  one at a time, so a try runs beside at most one neighbour's download. The two
+  then fill both slots of the tile source, and another cell the user needs
+  waits until one of them is free.
 - **The waits are shared and start again at 30 s** when a missing cell reached
   the index (the servers answer again) and when the user's own cell changes.
 - **A smaller circle forgets nothing.** A refresh scores in widening circles and
