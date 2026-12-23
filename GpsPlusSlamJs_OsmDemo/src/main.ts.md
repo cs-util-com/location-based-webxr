@@ -333,7 +333,8 @@ None. Entry point only, loaded by `index.html`.
     when a refresh got no data, which ends the wait and keeps the choice. A
     notice of another flow (a refused location, the terrain, the grid) ends
     none: the rebuild goes on, and the switch waits for it.
-  - **Error notices** go to the toast, filtered by
+  - **Error notices** go to the toast through `showError`, also those of the
+    forests and the light dialog, filtered by
     [`error-notices.ts`](error-notices.ts.md): a view or a grid that fails at
     every pass of a run is told once, and once the worker died its message is
     the only one. A failed terrain upgrade says that the finer ground is

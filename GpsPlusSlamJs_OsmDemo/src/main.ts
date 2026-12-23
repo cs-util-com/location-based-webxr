@@ -592,6 +592,14 @@ async function main(): Promise<void> {
     notices.workerDied(text);
     store.dispatch(actions.fetchFailed(text));
   };
+  /**
+   * The page's 2D error channel: every error goes to the toast through here,
+   * so none hides why the worker died. The toast is created further down,
+   * before any click.
+   */
+  const showError = (message: string): void => {
+    toast.show(notices.toShow(message));
+  };
 
   const mapView = new MapView({
     container: el("map"),
@@ -915,8 +923,7 @@ async function main(): Promise<void> {
       return `${describeLightCopy(settings, drawn)} | sun ${date} ${clock} solar time | ${sunPinnedHref(window.location.href, date, clock)}`;
     },
     writeClipboard: (text) => navigator.clipboard.writeText(text),
-    // The page's 2D error channel; created further down, before any click.
-    showError: (message) => toast.show(message),
+    showError,
     ambientOcclusion: {
       initial: selectAmbientOcclusion(store.getState()),
       onChange: (on) => store.dispatch(ambientOcclusionChanged(on)),
@@ -1524,7 +1531,7 @@ async function main(): Promise<void> {
     choose: (on) => store.dispatch(forestsChanged(on)),
     setEnabled: (on) => forestLayer.setEnabled(on),
     onError: (error) =>
-      toast.show(
+      showError(
         `forests: ${error instanceof Error ? error.message : String(error)}`,
       ),
   });
@@ -3849,9 +3856,7 @@ async function main(): Promise<void> {
       // ERRORS GO TO THE TOAST ALONE. The status line is inside a panel that
       // is mostly closed, so `writeStatus` does not render the error phase.
       // The cost: a toast goes by itself, so an error can be missed.
-      if (loading.phase === "error") {
-        toast.show(notices.toShow(loading.message));
-      }
+      if (loading.phase === "error") showError(loading.message);
     },
   );
   // A DATA FAILURE ends a switch in progress; its echo will not come. A switch

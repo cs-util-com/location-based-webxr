@@ -17,7 +17,8 @@ message the user needs.
   starts and when the user changes what is drawn.
 - `workerDied(message)`: from here on this message is the only one. The first
   call wins.
-- `toShow(message)`: the message itself, or the dead worker's.
+- `toShow(message)`: the message itself, or the dead worker's. `main.ts` asks
+  it in its one error channel, `showError`.
 
 ## Invariants & assumptions
 
@@ -37,7 +38,7 @@ message the user needs.
 ```ts
 const notices = createErrorNotices();
 renderSafely(access, "3D view", draw, notices.isNew);
-if (loading.phase === "error") toast.show(notices.toShow(loading.message));
+const showError = (message: string) => toast.show(notices.toShow(message));
 ```
 
 ## Tests
@@ -45,5 +46,8 @@ if (loading.phase === "error") toast.show(notices.toShow(loading.message));
 `error-notices.test.ts`: once per run and again in the next, another message in
 the same run, and the dead worker's message in place of any later one, also
 of one with another cause, after a new run and after a second death.
+
+`playwright-tests/boot-and-shell.spec.js` ("a worker that dies later stays the
+one error notice"): the page's forests fail after the worker's death.
 
 No test data required.
