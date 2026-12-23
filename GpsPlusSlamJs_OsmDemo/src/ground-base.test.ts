@@ -108,9 +108,8 @@ describe("the ground at street level", () => {
 });
 
 describe("the patch on three's own shader", () => {
-  // Why this matters: the patch replaces chunk names without a check, so a
-  // three.js update that renames one would leave the ground in the city's own
-  // colours beside the globe. Here that update fails.
+  // Why this matters: the code after the anchors must come out as written; a
+  // piece put in elsewhere would not compile or would tint the wrong value.
   it.each(["standard", "basic"] as const)(
     "puts its code after all four chunks of the %s shader",
     (lib) => {
@@ -131,6 +130,36 @@ describe("the patch on three's own shader", () => {
       expect(rest.split("#include")[0]).toContain("if ( baseOn > 0.0 ) {");
     },
   );
+
+  // Why this matters: a three.js update that renames a chunk would otherwise
+  // leave the ground in the city's own colours beside the globe, with no
+  // error. Each of the three materials the patch goes on must say which
+  // chunk is gone.
+  it.each(
+    (["lit", "ramp", "bare"] as const).flatMap((on) =>
+      (
+        [
+          ["vertexShader", "#include <common>"],
+          ["vertexShader", "#include <begin_vertex>"],
+          ["fragmentShader", "#include <common>"],
+          ["fragmentShader", "#include <color_fragment>"],
+        ] as const
+      ).map(([side, anchor]) => [on, side, anchor] as const),
+    ),
+  )("fails naming the chunk: %s, %s without %s", (on, side, anchor) => {
+    const { lit, ramp, base } = setup();
+    const wall = new THREE.MeshBasicMaterial();
+    base.paintBare(wall);
+    const material = { lit, ramp, bare: wall }[on];
+    const { vertexShader, fragmentShader } =
+      THREE.ShaderLib[on === "lit" ? "standard" : "basic"];
+    const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;
+    expect(shader[side]).toContain(anchor);
+    shader[side] = shader[side].replaceAll(anchor, "");
+    expect(() =>
+      material.onBeforeCompile(shader, {} as THREE.WebGLRenderer),
+    ).toThrow(`has no "${anchor}" to patch after`);
+  });
 });
 
 describe("the wall at the ground's edge", () => {
