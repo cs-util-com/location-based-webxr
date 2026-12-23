@@ -13,12 +13,12 @@
 most 28 characters), material: { type, params } | make(THREE) + cacheKey +
 color, features: string[], costNotes: string, arSafe: "unmeasured" |
 verdict, notes? }`. `params.color` (or `color` for a custom shader) must
-  not be near-white: the owner asked for coloured spheres.
+  not be near-white, so each sphere reads as a colour.
 - Invariants & assumptions:
   - A custom shader (`make`) must carry its own `cacheKey`, unique across
     the catalog; three shares one program between materials whose
     `onBeforeCompile` source is equal.
-  - `arSafe` stays "unmeasured" until the cost harness (M2) has a reading
+  - `arSafe` stays "unmeasured" until a cost measurement has a reading
     from the named reference phone.
 - Tests: `catalog.test.mjs` (the shipped catalog is valid; each rule, with
   a failing example).

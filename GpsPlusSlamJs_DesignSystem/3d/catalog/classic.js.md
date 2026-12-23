@@ -6,5 +6,5 @@
   `material.type` and `params`.
 - Invariants & assumptions: every entry passes `validateCatalog` (unique
   kebab-case ids, a coloured base colour, labels of at most 28 characters);
-  `arSafe` stays "unmeasured" until the cost harness (M2) has a reading.
+  `arSafe` stays "unmeasured" until a cost measurement has a reading.
 - Tests: `catalog.test.mjs` validates the whole catalog.

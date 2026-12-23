@@ -1,6 +1,6 @@
 # indicator-assets.ts
 
-- **Purpose:** exposes the URLs of the demo's two self-made indicator sprite SVGs (`assets/wayfinding-arrow.svg`, `assets/wayfinding-diamond.svg`) for the image-indicator toggle. Since the owner taste round of 2026-09-04 they are the design system's marker language: the catalog's world-annotation diamond, and a bare white chevron for the arrow.
+- **Purpose:** exposes the URLs of the demo's two self-made indicator sprite SVGs (`assets/wayfinding-arrow.svg`, `assets/wayfinding-diamond.svg`) for the image-indicator toggle. They are the design system's marker language: the catalog's world-annotation diamond, and a bare white chevron for the arrow.
 - **Public API:**
   - `ARROW_SPRITE_URL: string` — bundle-resolved URL of the upward-pointing chevron sprite.
   - `CIRCLE_SPRITE_URL: string` — bundle-resolved URL of the diamond sprite (the framework option is still called `circleSprite`; it is the on-screen "target ahead" indicator, whatever its shape).

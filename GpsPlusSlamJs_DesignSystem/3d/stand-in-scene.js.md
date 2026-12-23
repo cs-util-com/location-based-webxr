@@ -1,11 +1,10 @@
 # stand-in-scene.js — the world the sky is judged against
 
-- Purpose: build the look-dev page's content (owner decision DEC-SKY-7):
-  a city block of extruded buildings (concrete plus a few glass towers),
-  three rings of ridges at 2.5 / 5 / 9 km, a lake, and three AR-diamond
-  markers on poles, over a 12 km ground disc. (The two rows of white and
-  gold material spheres that stood here are the page's catalog row
-  `catalog/ramp.js`.)
+- Purpose: build the look-dev page's content: a city block of extruded
+  buildings (concrete plus a few glass towers), three rings of ridges at
+  2.5 / 5 / 9 km, a lake, and three AR-diamond markers on poles, over a
+  12 km ground disc, so the sky is judged against near, far, matte and
+  mirroring things at once.
 - Public API:
   - `buildStandInScene(scene)` → `{ ground, streets, city, dense, ridges,
 lake, basin, markers, families }`, each already added to `scene`.

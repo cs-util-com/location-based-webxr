@@ -30,14 +30,14 @@
     below n (binary search).
 - Invariants & assumptions:
   - The pool is physically based only: an unlit, classic or toon city would
-    change the question (the cost of MIXING roughness and metalness), and
-    the owner asked about matte against shiny.
+    change the question, which is what MIXING matte with shiny (roughness
+    and metalness) costs.
   - Every swept count mixes matte (roughness >= 0.8) with shiny (<= 0.2)
     and holds exactly half metal (the pool is 18 metal of 24; a city is
     mostly paint and plaster).
-  - The material stream is seed + 0.5, which is no lot's base stream: the
-    first cut used seed + 5, another lot's seed, so a lot's material
-    equalled a neighbour's height draw.
+  - The material stream is seed + 0.5, which is no lot's base stream. A
+    whole-number offset such as seed + 5 is another lot's seed, so a lot's
+    material would equal a neighbour's height draw.
   - For any split and any n, the groups' `countBelow(ranks, n)` add up to
     min(n, lots): the nearest n lots, whatever the number of meshes. That
     is what makes the material count change the DRAWS and nothing else.

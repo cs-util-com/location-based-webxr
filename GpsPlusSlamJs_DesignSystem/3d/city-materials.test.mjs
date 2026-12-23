@@ -2,7 +2,7 @@
  * The dense city's varied materials,
  * under Node's own runner.
  *
- * Why this test matters: the switch answers the owner's question "does a
+ * Why this test matters: the switch answers the question "does a
  * mix of matte and shiny cost more?", so the pool must hold only physically
  * based entries (an unlit or toon building would change the question), and
  * every count the cost sweep uses must really mix matte with shiny and

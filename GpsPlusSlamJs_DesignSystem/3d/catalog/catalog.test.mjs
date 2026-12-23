@@ -40,7 +40,7 @@ describe("the catalog as shipped", () => {
     assert.deepEqual(validateCatalog(CATALOG), []);
   });
 
-  it("has the M1 categories and at least the old swatches' 12 spheres", () => {
+  it("has the three base categories and at least 12 spheres", () => {
     const categories = new Set(CATALOG.map((e) => e.category));
     for (const c of ["standard", "classic", "toon"]) {
       assert.ok(categories.has(c), `missing category ${c}`);

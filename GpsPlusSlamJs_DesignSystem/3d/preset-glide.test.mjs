@@ -1,8 +1,8 @@
 /**
  * The look presets' glide, under Node's own runner.
  *
- * Why this test matters: the owner asked that the presets stop jumping and
- * glide over about 5 s, so one can step through the modes. What makes a
+ * Why this test matters: the presets glide over about 5 s instead of jumping,
+ * so one can step through the modes. What makes a
  * glide right is invisible in a screenshot of its ends: the easing (a
  * half-way sample cannot tell eased from linear, so t = 0.25 is asserted
  * below linear), the retarget from where the scene IS rather than where the
@@ -145,7 +145,7 @@ describe("lerpLook", () => {
 });
 
 describe("createPresetGlide", () => {
-  it("takes the owner's 5 s by default", () => {
+  it("takes 5 s by default", () => {
     assert.equal(GLIDE_MS, 5000);
   });
 

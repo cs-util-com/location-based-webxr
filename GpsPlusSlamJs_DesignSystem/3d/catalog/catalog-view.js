@@ -20,9 +20,7 @@ import { LABEL_RULE, labelOpacities } from "./label-rule.js";
 /**
  * Where the grid floats: the stand-in scene's float height (105 m), north
  * of the pond (+z), clear of the pond and of the shadow probes' points.
- * Rows of `perRow` spheres, `pitchM` apart, in catalog order. (The old
- * white and gold swatch rows floated at z 170 and 192 until round 3 folded
- * them in as a row, DEC-FB3-1.)
+ * Rows of `perRow` spheres, `pitchM` apart, in catalog order.
  */
 export const CATALOG_LAYOUT = {
   origin: [-66, 105, 225],

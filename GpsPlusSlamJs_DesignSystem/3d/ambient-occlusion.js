@@ -22,8 +22,10 @@
  */
 
 /**
- * The AO at the scene's metre scale (view-space metres, not pixels).
- * Chosen by a sweep over radius and fade.
+ * The AO at the scene's metre scale: `radius` and `thickness` are view-space
+ * metres, not pixels (`screenSpaceRadius` false), so a crease between two
+ * buildings keeps its shading when the camera moves closer. The values come
+ * from a sweep over radius and fade.
  */
 export const AO_PARAMS = Object.freeze({
   radius: 5,
@@ -98,8 +100,7 @@ export function hiddenFromAoNormals(object) {
 }
 
 /**
- * The seed of the AO's denoise noise (it fixes a flaky far-city AO
- * reading). three's `GTAOPass` builds that noise with
+ * The seed of the AO's denoise noise. three's `GTAOPass` builds that noise with
  * `new SimplexNoise()`, whose permutation table comes from Math.random, so
  * the AO's look changed with every page load (the far-city smoke read
  * 0.365-0.571 levels across loads). Any integer gives the same kind of

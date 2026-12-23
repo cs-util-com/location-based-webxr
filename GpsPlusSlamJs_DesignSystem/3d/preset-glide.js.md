@@ -7,7 +7,8 @@
   three, no DOM, no clock of its own), so `node --test` runs it and a test
   pins the time.
 - Public API:
-  - `GLIDE_MS` - 5000, the owner's number.
+  - `GLIDE_MS` - 5000: long enough to watch the look change, short enough to
+    step through every preset in one sitting.
   - `presetLook(preset)` - a framework `LookPreset` as the page's state
     keys `{ elevation, azimuth, visibility, exposureEv, clouds }`.
   - `shortestArcDeg(fromDeg, toDeg)` - the signed short-way turn in

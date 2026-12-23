@@ -34,9 +34,8 @@ export const MATERIAL_TYPES = [
 /** Labels are read at a glance, from metres away. */
 export const LABEL_MAX = 28;
 /**
- * A sphere's base colour must read as a colour, not as the old grey
- * swatches (coloured spheres were asked for): relative luminance at or
- * below this.
+ * A sphere's base colour must read as a colour, not as white: relative
+ * luminance at or below this.
  */
 export const MAX_LUMINANCE = 0.85;
 

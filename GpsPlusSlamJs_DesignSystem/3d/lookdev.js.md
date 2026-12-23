@@ -39,13 +39,12 @@ rebuildEvery, holdsShadows, shadows }`), `setGlideRebuildEvery(k)` and
 catalogReceives }`: whether every mesh of each part casts, the catalog
     false while it is off, and whether the catalog's spheres receive;
     every stand-in object casts, since spheres that cast nothing look
-    wrong; the old white and gold swatches are a catalog row since round
-    3), `shadowProbe().family` (the lee of the
-    Lambert box, a caster standing on the ground), `setWater(id)` (the pond's wave set, W6: `"C0"` for the original six
-    waves or a candidate id from `water-candidates.js`, `"P50"` the default
-    since the owner rated it best; a new WaterSurface
-    per set, hazed, keeping the wave clock) and `waterCandidates()` (the ids,
-    today's first); the water polish (framework
+    wrong), `shadowProbe().family` (the lee of the
+    Lambert box, a caster standing on the ground), `setWater(id)` (the
+    pond's wave set: `"C0"` for the original six waves or a candidate id
+    from `water-candidates.js`, `"P50"` the default, picked by eye; a new
+    WaterSurface per set, hazed, keeping the wave clock) and
+    `waterCandidates()` (the ids, today's first); the water polish (framework
     [water-polish.ts](../../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/water-polish.ts.md)),
     ONE SWITCH AND HASH KEY PER TRICK on top of the wave set:
     `setWaterPolish({ lostVariance?, sunSize?, fresnelDamp?, antiTiling?,
@@ -80,14 +79,14 @@ roughness }`: `materials` are the catalog ids of a varied city's meshes,
     dielectric and half metal, worn by lot seed; a change
     rebuilds the fill, hazed and flagged like a new pitch; `RangeError`
     outside 1..pool size) and `setCityFinish("mixed" | "shiny" | "matte")`
-    (the owner's A/B: every city material at roughness 0 or 1, or each at
-    its own; a uniform, so the same meshes, draws and programs);
+    (an A/B of matte against shiny: every city material at roughness 0 or 1,
+    or each at its own; a uniform, so the same meshes, draws and programs);
     `timeFrames(n, { shadowMaps?, warmup? })` (the cost handle: a warm-up frame
     unless `warmup: false`, which times the frame right after a change,
     then n frames each ended by a 1-pixel read, `shadowMaps` re-rendering
     both sun maps in each; `{ medianMs, draws, programs }`, relative on
     SwiftShader);
-    `setShadows(bool)` (sun shadows, the AR shadow prototype's S1: the
+    `setShadows(bool)` (sun shadows: the
     framework's `createSunShadow` drives the sun light over a 440 m square (R 220 m),
     buildings cast and receive, the ground receives, a 2° floor; while the
     dense city shows, a coarse ring map shadows it out to 2450 m and the
@@ -109,8 +108,8 @@ roughness }`: `materials` are the catalog ids of a varied city's meshes,
     when off; each with its `label` anchor), `sphereMeshes()`
     (`{ catalog, outside }`: the sphere meshes in and outside the catalog's
     group) and `setLabelRule({ k?, fadeNearM?, fadeFarM? })` (the label
-    rule the next frame reads; `RangeError` for a bad rule; the round-3 K
-    sweep's handle, default `LABEL_RULE`, 50-140 m, K 16);
+    rule the next frame reads; `RangeError` for a bad rule; the handle for
+    sweeping K, default `LABEL_RULE`, 50-140 m, K 16);
   - `setBloom(bool)` — the bloom pass alone (desktop tier only; throws on
     the phone tier): with it off, the desktop pipeline must draw exactly
     the phone picture;
@@ -130,8 +129,8 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
   - `setSunThroughClouds({ disc?, aureole?, silver? })`: the sun through
     clouds (framework
     [cloud-sun.ts](../../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-sun.ts.md)),
-    ONE SWITCH AND HASH KEY PER EFFECT (the owner's requirement): the disc
-    dims behind a cloud (k = 4, `sunDisc`), the aureole (`sunAureole`),
+    ONE SWITCH AND HASH KEY PER EFFECT, so each can be judged alone: the
+    disc dims behind a cloud (k = 4, `sunDisc`), the aureole (`sunAureole`),
     the silver lining (`sunSilver`); all on by default here, off in the
     framework. `setSunLightDim(bool)` (`sunLightDim`, off by default: with
     the cloud shadows on it dims the ground twice) scales the sun light by
@@ -144,7 +143,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     in front of the sun (`{ tau, drawn, noise }`, [sun-clouds.js](sun-clouds.js.md));
     `stats().sunThroughClouds` the framework's values in effect. The view
     `atsun` looks straight at the sun from the street;
-  - `setCloudShadows(bool)`: cloud shadows on the ground (DEC-FB3-7; framework
+  - `setCloudShadows(bool)`: cloud shadows on the ground (framework
     [cloud-shadow.ts](../../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-shadow.ts.md)):
     every lit material is patched once, BEFORE the haze (the catalog, the
     rebuilt dense city and a new water material too), and synced with the
@@ -163,7 +162,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
   - `setGodRays(bool)`: god rays
     ([god-rays.js](god-rays.js.md)), radial screen-space light shafts from
     the sky around the sun, ONE SWITCH AND HASH KEY (`godRays`), off by
-    default until the owner has looked, and pinned off in the smoke boot.
+    default and pinned off in the smoke boot.
     Drawn on both tiers: on the phone tier the page renders through a
     composer while they are on (the desktop pipeline without the bloom:
     the multisampled HDR scene target, the firefly clamp, the rays, the
@@ -209,20 +208,18 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     screenshot or phone link reproduces a view; a hash change on an open
     page re-applies it (the page's own writes use `replaceState`, which
     fires no `hashchange`). A key the hash does NOT name keeps its CURRENT
-    value (the default on load, the page's state on a hash change): the
-    on/off keys once read absent as off, which would have made an "on"
-    default do nothing for any link without them. One exception keeps old
-    links' look: a hash that names `city` but not `varied` (every link
-    written before round 3) means `varied=0`. A `materials` count the
+    value (the default on load, the page's state on a hash change): reading
+    an absent on/off key as off would make an "on" default do nothing for
+    any link without it. One exception keeps old links' look: a hash that
+    names `city` but not `varied` (a link older than the `varied` key) means
+    `varied=0`. A `materials` count the
     panel does not list is added to its select.
     The smoke boot (`smoke-boot.mjs`) pins the plain scene for every test
     that does not name a key; the opening-state test checks the defaults.
   - No baseline any more: the page carried OsmDemo's old Preetham sky as an
     A/B switch until OsmDemo adopted this same sky model. Its
     GRADING differs: OsmDemo is a data view, Khronos Neutral at exposure
-    0.5 / 0.6 with −2.75 EV on natural light (measured against DEC-R4-5's
-    margin and the lit city's brightness;
-    it was ACES at 0.5 with −2 EV before). The page reproduces it with tone
+    0.5 / 0.6 with −2.75 EV on natural light. The page reproduces it with tone
     `neutral` and the exposure slider at −3 EV (exactly 2^−3.01).
   - The atmosphere view uses a 30 km far plane (the ridges reach 9 km) and a
     `THREE.Fog` in the sky's horizon colour: it enables three's fog chunks,
@@ -263,7 +260,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     page's `performance.now()`, which the water rejected).
   - The lake is the framework's `WaterSurface`, set before the haze is
     applied (the haze chains after the water's patch).
-  - TIERS (DEC-SKY-9): `phone` (default) caps the pixel ratio at 1.5 and
+  - TIERS: `phone` (default) caps the pixel ratio at 1.5 and
     draws straight to the canvas; `desktop` allows 2 and renders through a
     composer: HALF-FLOAT targets (as three's own; full float was pure cost
     and can sample black without `OES_texture_float_linear`), 4× MSAA on the
@@ -279,20 +276,21 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     a switch back to phone. The phone tier builds a composer too while the
     god rays are on (the same pipeline without the bloom and the AO, which
     stays desktop-only); a tier switch or the rays switch rebuilds the
-    composer when the kind it needs changes (`composerKind`). The composer is sized at once on a tier switch
-    (a new one's targets are 1×1 until sized). The tier is in the URL hash
-    (`tier=`).
+    composer when the kind it needs changes (`composerKind`). The composer
+    is sized at once on a tier switch (a new one's targets are 1×1 until
+    sized). The tier is in the URL hash (`tier=`).
   - The tiers agree exactly away from edges; AT edges they cannot: the
     composer resolves MSAA in HDR before tone mapping, the canvas after.
   - The GPU timer is re-created after a context restore.
   - Sun ELEVATION and AZIMUTH sliders instead of a single
     time-of-day slider: a superset (every sun position is reachable,
-    twilight included, with no date or place needed). OsmDemo now shows the REAL sun for its place and
-    date (`sun-clock.ts`).
+    twilight included, with no date or place needed). OsmDemo shows the REAL
+    sun for its place and date (`sun-clock.ts`).
 - Examples: `pnpm run serve` → `/3d/#preset=blueHour&tone=aces`.
 - Tests: `lookdev.smoke.spec.mjs` (removed; in git history), `preset-glide.smoke.spec.mjs` (removed; in git history) (the
-  preset glide, and its on-demand cost and stepping sweep), `lookdev-tidy.smoke.spec.mjs` (removed; in git history) (the
-  round-3 labels, ramp row, varied city and its logged cost) and
+  preset glide, and its on-demand cost and stepping sweep),
+  `lookdev-tidy.smoke.spec.mjs` (removed; in git history) (the
+  labels, ramp row, varied city and its logged cost) and
   `ambient-occlusion.smoke.spec.mjs` (removed; in git history) (the AO switch and its checks),
   `water-polish.smoke.spec.mjs` (removed; in git history) (the water polish: each trick against
   P50 at the same pixels, all off byte-identical, on-demand cost and

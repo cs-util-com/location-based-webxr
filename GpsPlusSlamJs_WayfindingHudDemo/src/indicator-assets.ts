@@ -1,8 +1,8 @@
 /**
  * Self-made indicator sprite assets for the image-indicator toggle.
  *
- * Two SVG files that ARE the design system's marker language (owner taste
- * round 2026-09-04): the world-annotation diamond (`.diamond` in the catalog,
+ * Two SVG files that ARE the design system's marker language: the
+ * world-annotation diamond (`.diamond` in the catalog,
  * verbatim geometry: a 44 × 44 rect, rx 4, rotated 45°, ink stroke at the
  * system's 2 px, an accent centre dot, the halo drop shadow) and a bare white
  * chevron for the edge arrow ("just a roof, no shaft", same stroke and halo).
