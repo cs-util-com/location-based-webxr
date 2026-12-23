@@ -34,7 +34,9 @@ interface FakeIdbConnection {
  * - `error-prevented`: request `error` with its default prevented, then
  *   `complete`: the transaction commits without the failed request;
  * - `closed`: the browser closes the connection by force (site data cleared):
- *   request `error`, and neither `abort` nor `complete` ever follows.
+ *   request `error`, and neither `abort` nor `complete` ever follows;
+ * - `closed-committing`: the same, when the request had succeeded and the
+ *   commit was under way: `abort` with the transaction's `error` set.
  */
 type TxEnd =
   | 'complete'
@@ -43,7 +45,8 @@ type TxEnd =
   | 'aborted-pending'
   | 'aborted-done'
   | 'error-prevented'
-  | 'closed';
+  | 'closed'
+  | 'closed-committing';
 
 /** The error a full storage has. */
 const quotaError = () => new DOMException('quota', 'QuotaExceededError');
@@ -98,13 +101,14 @@ interface FakeTx {
  * per-open connections that can receive `close` or `versionchange` by
  * connection index (defaulting to the newest). `failOpens` opens fail
  * first; `blocked` makes every open blocked; `txEnd` is how every
- * transaction ends, and `onEvent` hears its events as they are fired.
+ * transaction ends, or tells it for each one by its index, and `onEvent`
+ * hears its events as they are fired.
  */
 function fakeIdb(
   options: {
     failOpens?: number;
     blocked?: boolean;
-    txEnd?: TxEnd;
+    txEnd?: TxEnd | ((index: number) => TxEnd);
     onEvent?: (event: string) => void;
   } = {}
 ): {
@@ -121,9 +125,18 @@ function fakeIdb(
   const connections: FakeIdbConnection[] = [];
   const later = (fn: () => void) => setTimeout(fn, 0);
   const heard = (event: string) => options.onEvent?.(event);
-  /** Fires the events of `options.txEnd`, each in a task of its own. */
-  const endTx = (tx: FakeTx, request: FakeRequest, write: () => void): void => {
-    const end = options.txEnd ?? 'complete';
+  /** How the transaction with this index ends. */
+  const endOf = (index: number): TxEnd =>
+    typeof options.txEnd === 'function'
+      ? options.txEnd(index)
+      : (options.txEnd ?? 'complete');
+  /** Fires the events of `end`, each in a task of its own. */
+  const endTx = (
+    end: TxEnd,
+    tx: FakeTx,
+    request: FakeRequest,
+    write: () => void
+  ): void => {
     const failRequest = (error: DOMException): void => {
       heard('request error');
       request.settle(error);
@@ -157,6 +170,9 @@ function fakeIdb(
       case 'commit-fails':
         request.settle(null);
         return abort(quotaError());
+      case 'closed-committing':
+        request.settle(null);
+        return abort(new DOMException('Internal error.', 'UnknownError'));
       case 'aborted-done':
         request.settle(null);
         return abort(null);
@@ -183,6 +199,7 @@ function fakeIdb(
             'InvalidStateError'
           );
         }
+        const end = endOf(log.modes.length);
         log.modes.push(mode);
         let request = new FakeRequest(undefined);
         // A write reaches the data only when its transaction commits it.
@@ -203,7 +220,7 @@ function fakeIdb(
             getAllKeys: () => issue([...data.keys()]),
           }),
         };
-        later(() => endTx(tx, request, () => write()));
+        later(() => endTx(end, tx, request, () => write()));
         return tx;
       },
     };
@@ -389,6 +406,47 @@ describe('indexedDbKeyValueStore', () => {
       }
     }
   );
+
+  // Why this test matters: site data can be cleared while several calls run.
+  // A call left pending would hold up whoever waits for it until the page is
+  // loaded again: a photo would be neither stored nor reported as not stored.
+  // In Chromium the first call may be at its commit while the others still
+  // wait for their request, and the two hear of the closing in different ways.
+  it('rejects every pending call when the connection is closed by force', async () => {
+    vi.useFakeTimers();
+    let closed = true;
+    const { factory, log, fireClose } = fakeIdb({
+      txEnd: (index) => {
+        if (!closed) return 'complete';
+        return index === 0 ? 'closed-committing' : 'closed';
+      },
+    });
+    const store = indexedDbKeyValueStore(factory, 'photos-db', 'photos')!;
+    const calls = [
+      store.put('p1', 1),
+      store.get('p1'),
+      store.delete('p1'),
+      store.keys(),
+    ];
+    const outcomes: string[] = calls.map(() => 'pending');
+    calls.forEach((call, i) => {
+      void call.then(
+        () => (outcomes[i] = 'resolved'),
+        (err: unknown) => (outcomes[i] = `rejected ${(err as Error).name}`)
+      );
+    });
+    // Not awaited: a call that never settles must fail the comparison.
+    await vi.runAllTimersAsync();
+    expect(outcomes).toEqual(calls.map(() => 'rejected UnknownError'));
+
+    // The next call is not caught in the dead connection.
+    fireClose();
+    closed = false;
+    const next = store.put('p2', 2);
+    await vi.runAllTimersAsync();
+    await next;
+    expect(log.opens).toHaveLength(2);
+  });
 
   // Why this test matters: the browser can close an open IndexedDB connection
   // on its own (for example when site data is cleared), and a connection left
