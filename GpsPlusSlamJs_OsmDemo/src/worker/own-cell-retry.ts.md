@@ -101,4 +101,5 @@ ownCell.updatesDone(); // the last one ended
   and pauses: at most one request open, none during an update or for a cell
   the place does not need, each at least 30 s after whatever asked last.
 - `playwright-tests/data-and-caching.spec.js` ("the data saver"): the wiring in
-  the worker and the page for the user's own cell.
+  the worker and the page, for the user's own cell and for a neighbour the
+  scoring needs near a border.

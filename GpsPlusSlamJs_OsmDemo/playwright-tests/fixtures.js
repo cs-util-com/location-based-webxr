@@ -372,7 +372,8 @@ const isBasemap = (url) =>
  * the first neighbour stays in flight.
  *
  * `refuseOtherTiles` answers every query for another tile than the first one
- * asked with a 400: the page boots on its own tile and no neighbour arrives.
+ * asked with a 400 until `acceptOverpass()`: the page boots on its own tile
+ * and no neighbour arrives.
  *
  * `refuseOverpass` answers every query with a 400 until `acceptOverpass()`.
  */
@@ -416,9 +417,10 @@ export async function stubNetwork(page, options = {}) {
       releaseOverpass();
       overpassHeld = undefined;
     },
-    /** Ends `refuseOverpass`: every later query is answered. */
+    /** Ends `refuseOverpass` and `refuseOtherTiles`: all later queries are answered. */
     acceptOverpass: () => {
       overpassRefused = false;
+      otherTilesRefused = false;
     },
   };
   const payload = JSON.stringify(parkPayload());
@@ -431,6 +433,7 @@ export async function stubNetwork(page, options = {}) {
   let overpassHeld;
   let releaseOverpass = () => undefined;
   let overpassRefused = options.refuseOverpass === true;
+  let otherTilesRefused = options.refuseOtherTiles === true;
   if (options.holdOtherTiles === true) counts.holdOverpass();
   /** The first query's body: two operators race it, with the same one. */
   let firstQuery;
@@ -471,8 +474,7 @@ export async function stubNetwork(page, options = {}) {
     const exempt = options.holdOtherTiles === true && ownTile;
     if (overpassHeld !== undefined && !exempt) await overpassHeld;
 
-    const refused =
-      overpassRefused || (options.refuseOtherTiles === true && !ownTile);
+    const refused = overpassRefused || (otherTilesRefused && !ownTile);
     const status = refused ? 400 : (options.overpassStatus ?? 200);
     if (status !== 200) {
       // 400 rather than 503 on purpose: a non-retryable status escapes the
