@@ -59,7 +59,8 @@ import {
   boundsOf,
   bboxesIntersect,
   clipToBbox,
-  padBbox,
+  metresToDegrees,
+  padBboxByAxis,
   positionsOf,
 } from "../spatial/clip.js";
 import type { Bbox } from "../spatial/clip.js";
@@ -98,6 +99,16 @@ import type { CellScore } from "./affordance-scorer.js";
  * real bound and pinning it in a test is the prerequisite for touching it.
  */
 const CHUNK_MARGIN_DEG = 0.0005;
+
+/**
+ * The least the margin may be in metres.
+ *
+ * A degree of longitude gets shorter towards the poles. The children of a chunk
+ * reach up to 3.9 m out of its box (measured from 0 to 89.9 degrees), and above
+ * 86 degrees the margin alone is less than that. Below 79 degrees this changes
+ * nothing.
+ */
+const LEAST_MARGIN_M = 10;
 
 /**
  * How many chunks one working set is, at the widest radius anything scores.
@@ -232,6 +243,15 @@ export type ChangeListener = (changedChunks: readonly string[]) => void;
 interface FeatureGeometry {
   readonly geometry: OsmGeometry;
   readonly bbox: Bbox;
+}
+
+/** What `scoreChunks` scores from. */
+interface Scoring {
+  readonly features: ReadonlyMap<OsmFeatureKey, OsmFeature>;
+  /** The box that features are clipped to. It holds every cell of the chunks. */
+  readonly boxFor: (chunks: readonly string[]) => Bbox;
+  /** What is scored of a feature that reaches a chunk. */
+  readonly scoredAs: (feature: OsmFeature) => OsmFeature;
 }
 
 export class AffordanceIndex {
@@ -628,7 +648,10 @@ export class AffordanceIndex {
     // ONE pass over the features for the whole batch — see `scoreChunks`.
     // `scored` keeps the nearest-first order of `ordered`, so a consumer still
     // learns which chunks were computed in the order they matter.
-    for (const [target, result] of this.scoreChunks(scored)) {
+    for (const [target, result] of this.scoreChunks(
+      scored,
+      this.forTheScreen(),
+    )) {
       this.retainChunk(target, result);
     }
 
@@ -678,7 +701,10 @@ export class AffordanceIndex {
       targets.push(chunk);
     }
 
-    for (const [target, result] of this.scoreChunks(targets)) {
+    for (const [target, result] of this.scoreChunks(
+      targets,
+      this.forTheScreen(),
+    )) {
       // THROUGH `retainChunk`, which is what keeps `scoresByCell` in step. The
       // previous version set the chunk here and bumped the version by hand, and
       // the comment warned that forgetting the bump made every cell scored here
@@ -774,12 +800,17 @@ export class AffordanceIndex {
     const final = new Map<string, ScoredChunk>();
     for (const { tiles, chunks } of groups.values()) {
       const near = this.inFixedOrder(this.featuresOf(tiles), chunks);
-      for (const [chunk, scored] of this.scoreChunks(
-        chunks,
-        near,
-        withSortedTags,
-      )) {
-        final.set(chunk, scored);
+      // One by one, each against its own box. An area can be clipped away whole
+      // in a small box and stay in a larger one, so in the box around all of
+      // them a rating would hang on what else was asked for.
+      for (const chunk of chunks) {
+        for (const [, scored] of this.scoreChunks([chunk], {
+          features: near,
+          boxFor: () => ownBoxOf(chunk),
+          scoredAs: withSortedTags,
+        })) {
+          final.set(chunk, scored);
+        }
       }
     }
     return settledRatingsOf([...missing], final, new Set(this.categories));
@@ -1096,11 +1127,13 @@ export class AffordanceIndex {
    * each chunk gets its own `byCell`/`kept`, and a coverage cell is attributed
    * via `cellToChunk`, which is a partition — `childCells` of distinct res-11
    * chunks are disjoint, so no cell can land in two buckets. Clipping to the
-   * union rather than to one chunk cannot change a cell's coverage either:
+   * union rather than to one chunk changes a cell's coverage in one case only:
    * clipping is an intersection, so for any cell inside the clip rectangle the
-   * covered area is identical, and the union rectangle contains every
-   * per-chunk one. `affordance-index.test.ts` pins this by scoring the same
-   * chunks in differently-composed batches and comparing.
+   * covered area is identical, but `clipRings` drops an area whose holes fill
+   * it whole, and holes that meet along a line can do that in one rectangle and
+   * not in a larger one. The screen accepts that; `settledRatings` clips each
+   * chunk to its own box. `affordance-index.test.ts` pins the rest by scoring
+   * the same chunks in differently-composed batches and comparing.
    *
    * The TWO-STAGE FUNNEL is unchanged: a cheap bbox test over EVERY feature,
    * then the expensive work only for survivors. The bbox comes from the raw
@@ -1133,14 +1166,13 @@ export class AffordanceIndex {
    */
   private scoreChunks(
     targets: readonly string[],
-    features: ReadonlyMap<OsmFeatureKey, OsmFeature> = this.features,
-    /** What is scored of a feature that reaches a chunk, instead of itself. */
-    scoredAs: (feature: OsmFeature) => OsmFeature = (feature) => feature,
+    { features, boxFor, scoredAs }: Scoring,
   ): Map<string, Readonly<ScoredChunk>> {
     const out = new Map<string, Readonly<ScoredChunk>>();
     if (targets.length === 0) return out;
 
-    const { cellToChunk, buckets, selection } = planBatch(targets);
+    const selection = boxFor(targets);
+    const { cellToChunk, buckets } = planBatch(targets);
 
     for (const [key, feature] of features) {
       const rough = this.featureBounds(key, feature);
@@ -1171,6 +1203,15 @@ export class AffordanceIndex {
       out.set(target, this.publish(target, bucket.byCell, bucket.kept));
     }
     return out;
+  }
+
+  /** All features that are held, against the box around a whole batch. */
+  private forTheScreen(): Scoring {
+    return {
+      features: this.features,
+      boxFor: selectionBoxFor,
+      scoredAs: (feature) => feature,
+    };
   }
 
   /** Scores one chunk's collected coverage and freezes the result. */
@@ -1368,15 +1409,11 @@ interface ChunkBucket {
  *
  * `cellToChunk` is a PARTITION — `childCells` of distinct res-11 chunks are
  * disjoint — which is what lets a single coverage pass be bucketed per chunk
- * without any cell being double-counted. `selection` is the union of the
- * per-chunk padded boxes, so clipping against it can only ever be looser than
- * clipping per chunk, and clipping looser cannot change the covered area of a
- * cell that lies inside both.
+ * without any cell being double-counted.
  */
 function planBatch(targets: readonly string[]): {
   cellToChunk: Map<string, string>;
   buckets: Map<string, ChunkBucket>;
-  selection: Bbox;
 } {
   const cellToChunk = new Map<string, string>();
   const buckets = new Map<string, ChunkBucket>();
@@ -1386,7 +1423,7 @@ function planBatch(targets: readonly string[]): {
     buckets.set(target, { byCell: new Map(), kept: new Map() });
   }
 
-  return { cellToChunk, buckets, selection: selectionBoxFor(targets) };
+  return { cellToChunk, buckets };
 }
 
 /**
@@ -1414,7 +1451,7 @@ function planBatch(targets: readonly string[]): {
 export function selectionBoxFor(chunks: readonly string[]): Bbox {
   let bounds: Bbox | undefined;
   for (const chunk of chunks) {
-    const padded = padBbox(chunkBbox(chunk), CHUNK_MARGIN_DEG);
+    const padded = surroundingsOf(chunkBbox(chunk));
     bounds =
       bounds === undefined
         ? padded
@@ -1537,14 +1574,58 @@ function chunkBbox(chunk: string): Bbox {
   return cellBbox(chunk);
 }
 
-/** The tiles that touch a chunk or the margin its features are taken from. */
+/** The box of a chunk with the margin that its features are taken from. */
+function surroundingsOf(box: Bbox): Bbox {
+  const least = leastMarginAt(box);
+  return padBboxByAxis(box, {
+    lat: CHUNK_MARGIN_DEG,
+    lng: Math.max(CHUNK_MARGIN_DEG, least.lng),
+  });
+}
+
+/**
+ * A box around a chunk that holds all its cells. It follows from the chunk
+ * alone, and it is small: covering costs by the area of the box.
+ */
+function ownBoxOf(chunk: string): Bbox {
+  const box = chunkBbox(chunk);
+  return padBboxByAxis(box, leastMarginAt(box));
+}
+
+const leastMarginAt = ({ south, north }: Bbox) =>
+  metresToDegrees(Math.max(Math.abs(south), Math.abs(north)), LEAST_MARGIN_M);
+
+/**
+ * The tiles that touch a chunk or the margin its features are taken from. The
+ * tile it belongs to is always among them, so no chunk is settled from nothing.
+ */
 function tilesAround(chunk: string): string[] {
-  const surroundings = padBbox(chunkBbox(chunk), CHUNK_MARGIN_DEG);
+  const own = toFetchTile(chunk);
+  const surroundings = surroundingsOf(shortWayRound(chunkBbox(chunk)));
   // The box of a tile two rings away ends before the tile in the middle.
-  return gridDisk(toFetchTile(chunk), 1).filter((tile) =>
-    bboxesIntersect(tileBbox(tile), surroundings),
+  return gridDisk(own, 1).filter(
+    (tile) =>
+      tile === own ||
+      touchAroundTheWorld(shortWayRound(tileBbox(tile)), surroundings),
   );
 }
+
+/** Whether two boxes touch, also when they count longitude a turn apart. */
+const touchAroundTheWorld = (a: Bbox, b: Bbox): boolean =>
+  [-360, 0, 360].some((turn) =>
+    bboxesIntersect(a, { ...b, west: b.west + turn, east: b.east + turn }),
+  );
+
+/**
+ * The box of a cell on 180 degrees goes from its eastern side the long way
+ * round to its western one, and the ground of the cell is what it leaves out.
+ * This gives the box of that ground. No tile or chunk is half as wide as the
+ * world, except at a pole.
+ */
+const shortWayRound = (box: Bbox): Bbox =>
+  box.east - box.west > 180
+    ? { ...box, west: box.east, east: box.west + 360 }
+    : box;
 
 function settledRatingsOf(
   missingTiles: readonly string[],

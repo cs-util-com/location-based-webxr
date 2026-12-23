@@ -149,6 +149,13 @@ is `undefined` and the tiles are listed.
   of a rule would then be ground for one person and none for another. The order in
   a tile, and which of two copies with the same tags is held, therefore do not
   matter. The ratings on the screen keep the order in which the data came.
+- **What else is asked for does not matter.** Each chunk is clipped to a box of
+  its own: its outline and 10 m. In the box around a whole request an area
+  between two clearings could count in one request and not in the next. The cells
+  of a chunk reach up to 3.9 m out of its outline (measured from 0 to 89.9
+  degrees). The margin is in metres, because 0.0005 degrees of longitude are
+  less than those 3.9 m above 86 degrees. It takes about a quarter longer than
+  one box for all: 206 instead of 166 ms for 7 fields on one computer.
 - **Known limit: an area around all these tiles stays unseen**, for everyone. The
   middle of a large lake rates as open ground until the query asks for the areas
   around a box as well. `ensureScored` and `update` show the lake once a tile
@@ -158,7 +165,11 @@ is `undefined` and the tiles are listed.
   walked. People whose tiles were fetched at different times can still differ.
 - **Fields near 180 degrees stay undecided.** A tile there has no box that could
   be asked for (`AntimeridianCellError`), so it never comes and is listed in
-  `missingTiles` for ever.
+  `missingTiles` for ever. Such a tile counts as the ground it covers, not as the
+  box from its lowest to its highest longitude, which is all the rest of the
+  world. Only chunks that touch it stay open.
+- **The tile a chunk belongs to is always needed**, so no chunk is ever settled
+  from no tile at all.
 - **It retains no chunk**, evicts nothing and does not notify. It keeps the
   features of the last four sets of tiles put together, as lists that point to
   the features of the tiles, until the next tile comes.
@@ -250,10 +261,10 @@ is `undefined` and the tiles are listed.
   - **Soundness rests on two things**, both pinned by tests: each chunk gets
     its OWN `byCell`/`kept`, and coverage is attributed through a `cellToChunk`
     partition (`childCells` of distinct res-11 chunks are disjoint, so no cell
-    reaches two buckets). Clipping to the union instead of to one chunk cannot
-    change a cell's coverage either — clipping is an intersection, so for any
-    cell inside the rectangle the covered area is identical, and the union
-    contains every per-chunk rectangle.
+    reaches two buckets). Clipping to the union instead of to one chunk changes
+    a cell's coverage in one case only: an area whose holes fill it whole in one
+    rectangle is dropped there and kept in a larger one. The screen accepts
+    that, `settledRatings` clips each chunk to its own box.
   - **A chunk's result must not depend on the batch it was scored in**, or
     scores would depend on the route the user walked. `affordance-index.test.ts`
     scores the same chunks in deliberately different groupings and compares.

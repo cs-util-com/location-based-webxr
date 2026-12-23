@@ -2,13 +2,14 @@ import {
   cellToBoundary,
   cellToChildren,
   cellToLatLng,
+  cellToParent,
   gridDisk,
   latLngToCell,
 } from "h3-js";
 import { describe, expect, it, vi } from "vitest";
 
 import { hundredthsOf } from "../allocate/spot.js";
-import type { OsmFeature } from "../model/osm-feature.js";
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { parseRuleTable } from "../rules/rule-table.js";
 import type { OsmTileResult } from "../source/osm-data-source.js";
 import { OVERPASS_SCHEMA_VERSION } from "../source/overpass-query.js";
@@ -233,6 +234,23 @@ describe("settledRatings", () => {
   });
 });
 
+/** A box around a point, so many metres to each side. */
+const ringAround = (
+  { lat, lng }: LatLng,
+  latM: number,
+  lngM: number,
+): LatLng[] => {
+  const dLat = latM / 111_320;
+  const dLng = lngM / 111_320 / Math.cos((lat * Math.PI) / 180);
+  return [
+    { lat: lat - dLat, lng: lng - dLng },
+    { lat: lat - dLat, lng: lng + dLng },
+    { lat: lat + dLat, lng: lng + dLng },
+    { lat: lat + dLat, lng: lng - dLng },
+    { lat: lat - dLat, lng: lng - dLng },
+  ];
+};
+
 describe("settledRatings, to the last bit", () => {
   // 1.5 * 1.5 * 0.44222222 is 0.994999995, and in another order one bit less.
   // The first counts as 100 hundredths and the second as 99.
@@ -306,5 +324,160 @@ describe("settledRatings, to the last bit", () => {
       ...copies.map((other) => ratingFrom([[other], [copy]])),
     ]);
     for (const rating of ratings) expect(rating).toEqual(ratings[0]);
+  });
+});
+
+describe("settledRatings, whatever else is asked for", () => {
+  // Why this test matters: two clearings that share a side fill an area whole
+  // around one chunk and not around a larger piece of map. The seam between
+  // them was ground or not, by which other cells were asked for.
+  it.each([-54.8, 0.3, 50.1, 69.6])(
+    "rates a chunk between two clearings alike alone and with others, at %d degrees",
+    (lat) => {
+      const tile = latLngToCell(lat, 8.6, FETCH_RES);
+      const [middleLat, middleLng] = cellToLatLng(tile);
+      const chunk = latLngToCell(middleLat, middleLng, SCORE_CHUNK_RES);
+      const [y, x] = cellToLatLng(chunk);
+      const middle = { lat: y, lng: x };
+      const box = ringAround(middle, 150, 150);
+      const [west, east] = [-1, 1].map((side) =>
+        box.map((corner) => ({
+          lat: corner.lat,
+          lng: Math.sign(corner.lng - x) === side ? corner.lng : x,
+        })),
+      ) as [LatLng[], LatLng[]];
+      const meadow: OsmFeature = {
+        type: "relation",
+        id: 1,
+        members: [
+          {
+            type: "way",
+            ref: 1,
+            role: "outer",
+            geometry: ringAround(middle, 900, 900),
+          },
+          { type: "way", ref: 2, role: "inner", geometry: west },
+          { type: "way", ref: 3, role: "inner", geometry: east },
+        ],
+        tags: { type: "multipolygon", landuse: "grass" },
+      };
+      const index = newIndex();
+      for (const near of gridDisk(tile, 1)) {
+        index.acceptTile(tileOf(near, [meadow]));
+      }
+      const alone = tradeOf(index, chunk);
+      const seen = new Set<number | undefined>();
+      for (const rings of [1, 3, 6, 10]) {
+        const others = gridDisk(chunk, rings).filter((one) => one !== chunk);
+        const together = tradeOf(index, chunk, ...others);
+        expect(together.slice(0, alone.length)).toEqual(alone);
+        for (const rating of together) seen.add(rating);
+      }
+      // Otherwise the area was missing everywhere.
+      expect(seen).toContain(9);
+    },
+  );
+
+  // Why this test matters: a small cell can lie outside of the chunk it belongs
+  // to, by up to 3.9 m. Near a pole a fixed margin in degrees of longitude is
+  // less than that, so what stands there was seen only when the next chunk was
+  // asked for too. Everywhere else this holds the margin above those metres.
+  it.each([0.3, 30, 50.1, 69.6, 80, 86, 88, 89.9])(
+    "sees what stands at the farthest corners of a chunk, at %d degrees",
+    (lat) => {
+      const nowhere = { chunk: "", cell: "", lat: 0, lng: 0, out: -Infinity };
+      let farthest = [nowhere, nowhere, nowhere, nowhere];
+      const start = latLngToCell(lat, 20, SCORE_CHUNK_RES);
+      for (const chunk of gridDisk(start, 12)) {
+        const { west, east, south, north } = boxOf(chunk);
+        for (const cell of cellsOf(chunk)) {
+          const [midLat, midLng] = cellToLatLng(cell);
+          for (const [y, x] of cellToBoundary(cell)) {
+            // Just inside of the cell, not on its corner.
+            const at = {
+              lat: y + (midLat - y) * 0.02,
+              lng: x + (midLng - x) * 0.02,
+            };
+            farthest = farthest.map((most, side) => {
+              const out = [west - x, x - east, south - y, y - north][side] ?? 0;
+              return out > most.out ? { chunk, cell, ...at, out } : most;
+            });
+          }
+        }
+      }
+      for (const { chunk, cell, lat: y, lng: x } of farthest) {
+        expect(latLngToCell(y, x, AFFORDANCE_RES)).toBe(cell);
+        const tree: OsmFeature = {
+          type: "node",
+          id: 1,
+          position: { lat: y, lng: x },
+          tags: { landuse: "grass" },
+        };
+        const index = newIndex();
+        for (const near of gridDisk(cellToParent(chunk, FETCH_RES), 1)) {
+          index.acceptTile(tileOf(near, [tree]));
+        }
+        const { missingTiles, ratingOf } = index.settledRatings([cell]);
+        expect(missingTiles).toEqual([]);
+        expect(ratingOf(cell, "trade")).toBe(9);
+      }
+    },
+  );
+});
+
+describe("settledRatings, at 180 degrees", () => {
+  const crosses = (cell: string) => {
+    const { west, east } = boxOf(cell);
+    return east - west > 180;
+  };
+
+  // Why this test matters: a map tile across the line can never be loaded. The
+  // ground in it is then not known, and "not known" must not read as open
+  // ground: places would stand in the sea and in houses.
+  it.each([-54.8, -16.8, 0.3, 52, 65, 71.2, 80])(
+    "settles nothing in a tile across the line, on both sides, at %d degrees",
+    (lat) => {
+      const seen = { east: 0, west: 0 };
+      for (const away of [0.0001, 0.001, 0.003, 0.006, 0.01, 0.015, 0.02]) {
+        for (const lng of [180 - away, away - 180]) {
+          const chunk = latLngToCell(lat, lng, SCORE_CHUNK_RES);
+          const tile = cellToParent(chunk, FETCH_RES);
+          if (!crosses(tile) || crosses(chunk)) continue;
+          seen[lng > 0 ? "west" : "east"]++;
+          const index = newIndex();
+          for (const near of gridDisk(tile, 1)) {
+            if (!crosses(near)) index.acceptTile(tileOf(near, []));
+          }
+          const { missingTiles, ratingOf } = index.settledRatings(
+            cellsOf(chunk),
+          );
+          expect(missingTiles).toContain(tile);
+          expect(ratingOf(cellsOf(chunk)[0] ?? "", "trade")).toBeUndefined();
+        }
+      }
+      // Otherwise only one side of the line was looked at.
+      expect(Math.min(seen.east, seen.west)).toBeGreaterThan(0);
+    },
+  );
+
+  // Why this test matters: only the strip that needs such a tile may stay
+  // open. All of Fiji would be without places otherwise.
+  it.each([
+    [-16.8, 1],
+    [-16.8, -1],
+    [65, 1],
+    [65, -1],
+  ])("settles the ground next to that strip, at %d, side %d", (lat, side) => {
+    let lng = side * 179.99;
+    while (crosses(latLngToCell(lat, lng, FETCH_RES))) lng -= side * 0.005;
+    const tile = latLngToCell(lat, lng, FETCH_RES);
+    // Otherwise this is no ground next to the strip.
+    expect(gridDisk(tile, 1).some(crosses)).toBe(true);
+    const chunk = latLngToCell(...cellToLatLng(tile), SCORE_CHUNK_RES);
+    const index = newIndex();
+    for (const near of gridDisk(tile, 1)) {
+      if (!crosses(near)) index.acceptTile(tileOf(near, []));
+    }
+    expect(new Set(tradeOf(index, chunk))).toEqual(new Set([1]));
   });
 });
