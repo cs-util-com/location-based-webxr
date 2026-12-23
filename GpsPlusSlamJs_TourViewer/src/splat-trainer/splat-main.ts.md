@@ -24,7 +24,9 @@ graphics card.
   with the phone's address it refuses none.
 - Saving writes through the framework's `writeFileOrAbort`, or downloads
   with `downloadBlob` where there is no save dialog.
-- On `pagehide` the page and the store are disposed (the job is aborted),
+- While the real trainer trains, on every device, the screen wake lock is
+  held (`duringTraining` with `guardRun`); the practice trainer takes none.
+- On `pagehide` the lock is let go and the page and the store are disposed (the job is aborted),
   unless the page goes into the back/forward cache (`event.persisted`): it
   comes back alive from there and must keep running.
 - The paper colour for practice pictures is read from the page root, where

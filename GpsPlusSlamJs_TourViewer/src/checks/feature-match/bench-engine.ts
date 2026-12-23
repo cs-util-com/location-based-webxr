@@ -50,7 +50,7 @@ import {
 import type { FeatureMatchStore } from "./feature-match-store";
 import { ortWasmThreads } from "./method-aliked";
 import type { DinoVariant } from "./method-dino";
-import { guardRun, HIDDEN_DURING_RUNS } from "./run-guard";
+import { guardRun, HIDDEN_DURING_RUNS } from "../../run-guard";
 import {
   SPEED_LONG_EDGES,
   SPEED_SIFT_CAPS,

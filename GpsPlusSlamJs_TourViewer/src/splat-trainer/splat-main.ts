@@ -14,6 +14,8 @@ import {
 } from "gps-plus-slam-app-framework/storage";
 import { writeFileOrAbort } from "gps-plus-slam-app-framework/storage/write-file-or-abort";
 
+import { guardRun } from "../run-guard.js";
+import { duringTraining } from "./during-training.js";
 import { createPracticeTrainer, practicePictures } from "./fake-trainer.js";
 import { createGpuTrainer } from "./gpu-trainer.js";
 import { browserLookTools, lookKeeper } from "./kept-look.js";
@@ -84,10 +86,23 @@ if (root !== null) {
     decode: (blob) => createImageBitmap(blob),
   });
   if (!isPhone) void controller.probe();
+  // A computer that goes to sleep stops the training as a dark phone does.
+  const stopGuarding =
+    choice.trainer === "practice"
+      ? () => {}
+      : duringTraining(controller.store, () => {
+          const guard = guardRun({
+            doc: document,
+            wakeLock: "wakeLock" in navigator ? navigator.wakeLock : undefined,
+            log: () => {},
+          });
+          return () => guard.end();
+        });
   // A page kept in the back/forward cache comes back alive (pageshow
   // with persisted): only a page that is really going away is torn down.
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
+    stopGuarding();
     page.dispose();
     controller.dispose();
   });

@@ -13,7 +13,7 @@ The store decides (`nextMeasureKey`, `queueStarted` in `feature-match-slice.ts`)
   - `readPhoto(id)`: a photo's PNG (`fm.readPhoto` of the store);
   - `client`: the `measure` and `close` of `measure-client.ts` (`close` ends the worker, so the next pair gets a fresh one and a fresh device);
   - `putMatches(key, json, action)`: puts the matches JSON into the results side table and dispatches `action` in the same step;
-  - `guard()`: holds the screen awake and watches the page while a pair measures (`guardRun` of `run-guard.ts`); its `wasHidden()` and `end()` are used;
+  - `guard()`: holds the screen awake and watches the page while a pair measures (`guardRun` of `src/run-guard.ts`); its `wasHidden()` and `end()` are used;
   - `log(line)`.
 - `stop()`: no pair starts afterwards; one in the worker still answers into the store.
 

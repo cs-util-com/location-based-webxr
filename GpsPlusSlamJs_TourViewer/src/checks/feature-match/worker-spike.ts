@@ -23,7 +23,7 @@ import {
   type MeasureWorker,
 } from "./measure-client";
 import type { MeasureJob } from "./measure-protocol";
-import { guardRun } from "./run-guard";
+import { guardRun } from "../../run-guard";
 import {
   cameraVerdict,
   GAP_CAP_MS,
