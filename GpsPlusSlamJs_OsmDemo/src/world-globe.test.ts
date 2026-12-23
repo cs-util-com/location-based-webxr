@@ -25,6 +25,8 @@ const HEIGHT_M = 900;
 const air = vi.hoisted(() => ({ visibilityKm: 60 }));
 /** The device class the relief was last made for. */
 const relief = vi.hoisted(() => ({ device: "" }));
+/** The renderer the globe's view was lent. */
+const lent = vi.hoisted((): { renderer: unknown } => ({ renderer: null }));
 /** What the globe has freed, in order; the air's clean-up may throw. */
 const freed = vi.hoisted(() => ({
   log: [] as string[],
@@ -55,9 +57,12 @@ vi.mock("gps-plus-slam-globe/view", async () => {
     }),
     createGlobeView: ({
       seams,
+      borrowedRenderer,
     }: {
       seams: Record<string, (now: number) => void>;
+      borrowedRenderer?: unknown;
     }) => {
+      lent.renderer = borrowedRenderer;
       const camera = new three.PerspectiveCamera();
       return {
         camera,
@@ -264,6 +269,18 @@ describe("createWorldGlobe", () => {
     });
     worldOf(parts).dispose();
     expect(relief.device).toBe("phone");
+  });
+
+  // Why this test matters: the renderer goes on drawing the city, also after
+  // AR has freed the globe, so the view must know that it is only lent.
+  it("lends its renderer to the globe's view and leaves its dispose alone", () => {
+    const { parts } = demo(60, () => undefined);
+    const own = vi.fn();
+    parts.renderer.dispose = own;
+    worldOf(parts).dispose();
+    expect(lent.renderer).toBe(parts.renderer);
+    expect(parts.renderer.dispose).toBe(own);
+    expect(own).not.toHaveBeenCalled();
   });
 
   // Why this test matters: the globe's textures and tiles are hundreds of

@@ -27,8 +27,11 @@
     the clouds hold still, the drift offset 0 and `cloudDriftRate` 0);
     `seams`; `grade` (a name of
     `GLOBE_GRADES`, `globe-grade.ts`; fixed for the view's life); `quality` (a name of `GLOBE_QUALITIES`,
-    `globe-quality.ts`; fixed for the view's life, `high` when not named); for tests `createRenderer` and
-    `monoNow`.
+    `globe-quality.ts`; fixed for the view's life, `high` when not named); `borrowedRenderer` (the page's own
+    renderer, lent: used as it is, so `stencil` and `reversedDepth` do not reach
+    its buffers, and never disposed; its tone mapping, `autoClear` and clear
+    colour are the view's until the page sets them again); for tests
+    `createRenderer` and `monoNow`.
   - The view: `renderer`, `scene`, `camera`, `sky`, `globe`, `radius`, `quality`;
     `ecefCamera()` and `placeCameraEcef(position, quaternion)` (the one way a
     pose is read and written, through the frame); `frameTarget()`,
@@ -38,7 +41,7 @@
     `state()` (`frameAt`, `frameRecentres`, `siderealAngleRad`,
     `cloudDriftRate`, `cloudLonOffsetRad`: the clouds' longitude offset as
     last drawn, rad in [0, 2 pi), what a motion check reads); `dispose()` (the surface out of the scene and
-    freed, the sky pass, the renderer; the page stops its loop first;
+    freed, the sky pass, the renderer unless it is borrowed; the page stops its loop first;
     a second call does nothing and `frame()` afterwards throws an Error;
     the WebGL context is not released, since three's `renderer.dispose()`
     keeps it, so a caller that reuses the canvas keeps that context).
@@ -103,7 +106,7 @@
   ```
 
 - Tests: `globe-view.test.ts` (Node, a fake renderer and canvas, the real
-  surface with a stub map loader): `dispose`, the live clouds holding the clouds still, the frame's order with the seams, the
+  surface with a stub map loader): `dispose`, a borrowed renderer that draws on after it, the live clouds holding the clouds still, the frame's order with the seams, the
   paused frame, the fit, the clear colour and the sky switch, the sun and
   the sidereal angle at the frame's instant (already set when `driveCamera`
   runs, with a fake sun that moves with the time), the drift,

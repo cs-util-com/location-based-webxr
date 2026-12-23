@@ -37,8 +37,8 @@ the globe is wanted or a link will want it for certain.
   its own frame and gets a camera of its own with the globe camera's pose and
   projection, so nothing of it is moved or built again.
 - The demo's renderer comes back as it was after each frame and after
-  `dispose()`; the view's own `renderer.dispose()` is held off for the view's
-  clean-up, as the renderer is the demo's.
+  `dispose()`; the globe's view borrows it (`borrowedRenderer`) and never
+  disposes it.
 - **The hole** ([`world-hole.ts`](./world-hole.ts.md)) is one uniform shared
   by every globe tile's material, so a change compiles no shader. It closes when the near
   ground is hidden, missing or beyond 100 km.
@@ -116,7 +116,7 @@ globe.dispose();
 - `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
   that air's haze.
-- There too: the relief is a phone's on a phone held sideways; a clean-up step
+- There too: the globe's view borrows the demo's renderer; the relief is a phone's on a phone held sideways; a clean-up step
   that throws is warned about and everything else is freed.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
   whole Earth") draws it in a browser, to the whole Earth and back. When
