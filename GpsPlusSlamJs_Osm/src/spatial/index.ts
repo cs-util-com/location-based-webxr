@@ -53,6 +53,9 @@ export {
 } from "./h3-feature-index.js";
 
 export { distanceMetres } from "./distance.js";
+export { segmentDistance, pointToSegment } from "./segment-distance.js";
+
+export { FIELD_RES, createH3AllocationGrid } from "./h3-allocation-grid.js";
 
 export type { PlanarPoint } from "./point-in-ring.js";
 export { containsPoint } from "./point-in-ring.js";

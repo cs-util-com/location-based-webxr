@@ -16,6 +16,8 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 - `globeIsSure(link)`: whether the link shows the globe for certain (`on`, a
   run, or a camera beyond the switch), so that it comes before the city; never
   with the data saver on.
+- `cityComesFirst(distanceM)`: up to 1500 m, where the city is the whole view:
+  a page that opens there shows the city before the globe.
 - `WorldLevel` (0 the globe's own picture, 1 with the land, 2 with the city),
   `firstLevel(distanceM)`, `nextLevel(level, now)` and `globeReady(level, now)`
   with `WorldLoaded`: the steps the world is built up in and when each may be
@@ -76,7 +78,7 @@ handedOver(3000, 55, 50); // 52.5, the field of view half way
 ## Tests
 
 - `world-hand-over.test.ts`: both switch distances, which links are sure of the
-  globe, the levels' order and when each may be shown (not while the ground
+  globe, from where the city comes before it, the levels' order and when each may be shown (not while the ground
   sky's tables are drawn again), the blend without a jump,
   the clip range's precision and reach, the hole, the aim, the run and its
   inverse, the closed wall, no shadow of the globe at the height where the

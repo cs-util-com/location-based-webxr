@@ -11,7 +11,7 @@ once they are ready.
 
 ## Public API
 
-- `createFirstDrawCompile({ renderer, scene, camera, prepare, released, timeoutMs? })`
+- `createFirstDrawCompile({ renderer, scene, camera, prepare, compileMore?, released, timeoutMs? })`
   - `holds()`: asked at the start of every frame. Starts the compile when one
     is due, and returns true while the frame must not draw.
   - `cityArrived()`: a city with parts was put into the scene. The first call
@@ -25,6 +25,10 @@ once they are ready.
   - `dispose()`: ends the hold without calling `released`.
 - `prepare` runs before each compile: what the frame does to the materials
   before it renders (the haze patch).
+- `compileMore` compiles what the frame draws besides the scene and returns the
+  materials, which the hold then waits for too: the ambient occlusion's
+  full-screen passes, over a second of links on a laptop. Asked at each
+  compile, as the ambient occlusion can be switched on in between.
 - `released` is called once per hold, when the programs are ready, the time
   limit (15 s) has passed or `drawnOutside` was called. The view asks for a
   frame there. The compile call itself counts against the limit; when it
@@ -48,17 +52,22 @@ once they are ready.
   by three when the frame uses it, as without this module.
 - A warm shader cache can have every program ready at once: then no frame is
   held.
-- Only programs of the scene's own materials are covered. The sky's lookup
-  tables and the environment bake (drawn in the view's constructor), the
-  ambient occlusion's passes and the shadow maps' depth programs still link
-  when they are first drawn.
+- Only the scene's own materials and what `compileMore` compiles are covered.
+  The sky's lookup tables and the environment bake (drawn in the view's
+  constructor), the ambient occlusion's normal and depth pass and the shadow
+  maps' depth programs still link when they are first drawn.
 - Materials that a later part brings for the first time (the forests, the
   ring's other layers) are not covered either.
+- **A linked program is not free at its first draw.** The driver may finish it
+  there, and three's log query waits for that. With the ambient occlusion in the
+  hold, the first frame on a laptop took about half a second instead of more
+  than a second.
 
 ## Tests
 
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
-  disposed material, thrown compile, draw outside a frame, dispose) and the second compile.
+  disposed material, thrown compile, draw outside a frame, dispose), the second compile and the
+  wait for what `compileMore` compiles.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
   nothing happens after dispose, and no frame is held after a draw outside a
   frame until a new city, for random orders of events.
