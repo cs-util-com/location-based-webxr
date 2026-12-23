@@ -309,6 +309,17 @@ export function phaseOf(s: ViewerState): Phase {
 export const lookAt = (s: ViewerState, stretch: PackageStretch): Look =>
   lookOf(stretch, canShow(s, stretch));
 
+/** The metres the line at the bottom spans. Its marks, its dot and a tap on it
+ *  all go by this one scale. */
+export function scaleOf({ stretches }: ViewerState): {
+  readonly fromM: number;
+  readonly lengthM: number;
+} {
+  const fromM = stretches[0]?.fromM ?? 0;
+  const toM = Math.max(fromM, ...stretches.map((x) => x.toM));
+  return { fromM, lengthM: Math.max(0.1, toM - fromM) };
+}
+
 /** A part of the walk as the line at the bottom shows it. */
 export interface StripPart extends Span {
   readonly look: Look;

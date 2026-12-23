@@ -29,6 +29,8 @@ button that copies the log.
   do: the stretch's name, its card and the line of words. After a long swipe the
   camera takes seconds to get there. The main button goes by where the person
   wants to be, which is what its action starts from.
+- **The marks of the stretches, the dot and a tap go by one scale** (`scaleOf`):
+  a mark starts where its stretch starts, however many there are.
 - One main button at a time, and none while something moves.
 - A stretch's verdict never rests on colour alone: the line is whole, dashed or
   dotted, and the word stands beside it. A stretch that is not loaded is pale.

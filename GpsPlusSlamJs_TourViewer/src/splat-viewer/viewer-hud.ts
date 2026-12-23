@@ -15,6 +15,7 @@ import {
   type MainAction,
   mainActionOf,
   phaseOf,
+  scaleOf,
   stripOf,
   type ViewerState,
 } from "./viewer-slice.js";
@@ -214,13 +215,17 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     const key = JSON.stringify(parts);
     if (key === strip) return;
     strip = key;
+    const { fromM, lengthM } = scaleOf(s);
+    const share = (metres: number): string =>
+      `${String((metres / lengthM) * 100)}%`;
     el("stretches").replaceChildren(
       ...parts.map((part) => {
         const node = doc.createElement("div");
         node.className = "stretch";
         node.dataset.look = part.look;
         node.dataset.state = part.status;
-        node.style.flex = `${String(Math.max(0.1, part.toM - part.fromM))} 1 0`;
+        node.style.setProperty("--from", share(part.fromM - fromM));
+        node.style.setProperty("--long", share(part.toM - part.fromM));
         return node;
       }),
     );
@@ -346,12 +351,8 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     },
     /** Where the camera is, on the line and in metres. */
     place: (s: ViewerState, atM: number) => {
-      const [from, to] = [
-        s.stretches[0]?.fromM ?? 0,
-        s.stretches.at(-1)?.toM ?? 0,
-      ];
-      const length = Math.max(0.1, to - from);
-      const share = Math.min(1, Math.max(0, (atM - from) / length));
+      const { fromM, lengthM: length } = scaleOf(s);
+      const share = Math.min(1, Math.max(0, (atM - fromM) / length));
       const line = el("line");
       const all = String(Math.round(length));
       line.setAttribute("aria-valuemax", all);

@@ -367,16 +367,23 @@ button {
   inset: 0 9px;
   display: flex;
   align-items: center;
-  gap: 5px;
 }
 /* The line itself falls apart as the stretch does: whole, dashed, dotted.
-   So the verdict does not rest on colour alone. */
+   So the verdict does not rest on colour alone. Each mark starts where its
+   stretch does (--from, --long: shares of the line), so that a tap finds it;
+   the gap before the next one is taken from its end. */
 .stretch {
-  position: relative;
+  --gap: min(5px, 0.4 * var(--long));
+
+  position: absolute;
+  left: var(--from);
+  width: max(2px, var(--long) - var(--gap));
   height: 6px;
-  min-width: 6px;
   border-radius: 3px;
   background: var(--look);
+}
+.stretch:last-child {
+  --gap: 0px;
 }
 .stretch[data-look="weak"] {
   background: repeating-linear-gradient(

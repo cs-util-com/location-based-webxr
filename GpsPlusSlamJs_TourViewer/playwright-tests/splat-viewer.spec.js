@@ -16,42 +16,47 @@ import { expect, test } from "@playwright/test";
  * Hands the page a made-up walk: 20 m along -z, then a corner to the left and
  * 40 m along -x, in two stretches of 30 m. Red stands ahead of the start and
  * green to its right; blue stands ahead of the last leg and magenta to its
- * right. `share` below 1 cuts the file off.
+ * right. `share` below 1 cuts the file off. With more than two `stretches` the
+ * last leg goes on.
  * @param {import("@playwright/test").Page} page
  */
-async function openWalk(page, share = 1) {
-  await page.evaluate(async (part) => {
-    const helper = "/src/checks/splat-view/tiny-package.ts";
-    const { plyOf, tinyPackage } = await import(/* @vite-ignore */ helper);
-    /** @param {number[]} at @param {number[]} colour */
-    const marker = (at, colour) => ({ position: at, colour, radiusM: 0.4 });
-    const splats = [
-      marker([0, 1.5, -14], [1, 0, 0]),
-      marker([4, 1.5, -14], [0, 1, 0]),
-      marker([-50, 1.5, -20], [0, 0, 1]),
-      marker([-50, 1.5, -24], [1, 0, 1]),
-    ];
-    const line = [
-      Array.from({ length: 61 }, (_, atM) =>
-        atM <= 20
-          ? { atM, position: [0, 1.5, -atM], look: [0, 0, -1] }
-          : { atM, position: [20 - atM, 1.5, -20], look: [-1, 0, 0] },
-      ),
-    ];
-    const ply = plyOf(splats);
-    const whole = await tinyPackage([ply, ply], "gpu", line);
-    const file = new File(
-      [whole.slice(0, whole.size * part)],
-      "made-up-splat.zip",
-    );
-    const input = /** @type {HTMLInputElement} */ (
-      document.querySelector("#file")
-    );
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    input.files = dt.files;
-    input.dispatchEvent(new Event("change"));
-  }, share);
+async function openWalk(page, share = 1, stretches = 2) {
+  await page.evaluate(
+    async ({ part, count }) => {
+      const helper = "/src/checks/splat-view/tiny-package.ts";
+      const { plyOf, tinyPackage } = await import(/* @vite-ignore */ helper);
+      /** @param {number[]} at @param {number[]} colour */
+      const marker = (at, colour) => ({ position: at, colour, radiusM: 0.4 });
+      const splats = [
+        marker([0, 1.5, -14], [1, 0, 0]),
+        marker([4, 1.5, -14], [0, 1, 0]),
+        marker([-50, 1.5, -20], [0, 0, 1]),
+        marker([-50, 1.5, -24], [1, 0, 1]),
+      ];
+      const line = [
+        Array.from({ length: count * 30 + 1 }, (_, atM) =>
+          atM <= 20
+            ? { atM, position: [0, 1.5, -atM], look: [0, 0, -1] }
+            : { atM, position: [20 - atM, 1.5, -20], look: [-1, 0, 0] },
+        ),
+      ];
+      const ply = plyOf(splats);
+      const plys = Array.from({ length: count }, () => ply);
+      const whole = await tinyPackage(plys, "gpu", line);
+      const file = new File(
+        [whole.slice(0, whole.size * part)],
+        "made-up-splat.zip",
+      );
+      const input = /** @type {HTMLInputElement} */ (
+        document.querySelector("#file")
+      );
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change"));
+    },
+    { part: share, count: stretches },
+  );
 }
 
 /**
@@ -260,6 +265,58 @@ test("a phone can open the saved file when the page that made it is gone", async
     ).toBeVisible();
     await openWalk(page);
     await phase(page, "view");
+  } finally {
+    await context.close();
+  }
+});
+
+/**
+ * Why: a long walk has more stretches than a phone's line has room for. Where
+ * the marks stand on another scale than the taps, a tap on one opens another
+ * stretch, and the last ones lie outside the screen. Only a browser lays the
+ * line out.
+ */
+test("on a phone each of 60 stretches is where a tap finds it", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 412, height: 915 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/splat/view/");
+    await openWalk(page, 1, 60);
+    await phase(page, "view");
+    await still(page);
+    const track = await page.locator("#stretches").boundingBox();
+    const marks = await page.locator("#stretches .stretch").evaluateAll((all) =>
+      all.map((mark) => {
+        const { left, right, top, height } = mark.getBoundingClientRect();
+        return { left, right, middle: top + height / 2 };
+      }),
+    );
+    if (track === null) throw new Error("the line is not there");
+    expect(marks).toHaveLength(60);
+    for (const [i, mark] of marks.entries()) {
+      // A sixtieth of the line each, and seen.
+      const from = track.x + (track.width * i) / 60;
+      expect(mark.left).toBeGreaterThan(from - 1);
+      expect(mark.right).toBeLessThan(from + track.width / 60 + 1);
+      expect(mark.right - mark.left).toBeGreaterThan(2);
+    }
+    for (const number of [60, 31, 2]) {
+      const { left, right, middle } = marks[number - 1];
+      await page.touchscreen.tap((left + right) / 2, middle);
+      await expect(page.locator("#here")).toHaveText(
+        `Stretch ${number} of 60: sharp`,
+      );
+      await still(page);
+    }
   } finally {
     await context.close();
   }

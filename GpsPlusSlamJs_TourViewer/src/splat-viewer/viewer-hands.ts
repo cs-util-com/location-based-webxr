@@ -10,6 +10,7 @@ import {
   goesByItself,
   phaseOf,
   runsOf,
+  scaleOf,
   SIDE_STEP_M,
   viewerActions as A,
   type ViewerState,
@@ -249,11 +250,10 @@ export function attachHands(deps: HandsDeps): Hands {
   /* ----- the line ----- */
 
   const metreAt = (x: number): number => {
-    const { stretches } = store.getState();
-    const [from, to] = [stretches[0]?.fromM ?? 0, stretches.at(-1)?.toM ?? 0];
+    const { fromM, lengthM } = scaleOf(store.getState());
     const box = track.getBoundingClientRect();
     const share = (x - box.left) / Math.max(1, box.width);
-    return from + Math.min(1, Math.max(0, share)) * (to - from);
+    return fromM + Math.min(1, Math.max(0, share)) * lengthM;
   };
   const goTo = (atM: number): void => {
     dispatch(A.wentTo({ atM, leaps: calm() }));

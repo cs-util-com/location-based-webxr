@@ -16,7 +16,8 @@ aside, and the leap under way.
   stretch stood in), `runsOf` (where one can stand), `reachOf` (how far one can
   walk now), `beyond` (what lies past the end of the piece, and how much
   of it was refused here), `isAtEnd`,
-  `mainActionOf`, `stripOf` (the walk in parts, holes included),
+  `mainActionOf`, `stripOf` (the walk in parts, holes included), `scaleOf` (the
+  metres the line at the bottom spans, for its marks, its dot and taps),
   `shownStretches`, `lookAt`, `goesByItself` (walks, or will after the leap),
   `heldAt` (the stretches to hold now), `isComing` (whether the next one that
   is not loaded will be while the person stays).

@@ -15,7 +15,7 @@ import type { PathPose } from "./walk-path.js";
 const ABOVE_PITCH = -0.9;
 
 /** How far away it looks for a place, in lengths of the walk for a picture as
- *  wide as high. A walk needs about 2 of them; the rest is for a very flat or a
+ *  wide as high. A straight walk needs about 1.3 at most; the rest is for a very flat or a
  *  very narrow window. */
 const LENGTHS_AWAY = 20;
 
