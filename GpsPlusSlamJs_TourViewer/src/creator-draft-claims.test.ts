@@ -26,8 +26,13 @@ import { draftKeyForTour } from "./authoring-draft.js";
 import { wireCreatorDraft } from "./creator-draft.js";
 import { draftObjectWrites } from "./draft-actions.js";
 import {
+  CODES_KEY,
+  draftEntryOf,
   META_KEY,
+  metaRejectedIds,
   objectKey,
+  SETTINGS_KEY,
+  SETTINGS_REJECTED,
   writeDraftDeletion,
   writeDraftObject,
   removeDraftObject,
@@ -1255,13 +1260,19 @@ describe("an edit of the closed page that lands while the reopened one works", (
  *  file's own object, the settings and the codes. */
 const THINGS = ["a", "b", "ph", "hosted", "title", "code"] as const;
 type Thing = (typeof THINGS)[number];
+/** Those of which there is one version at a time; the codes are a set. */
+const SINGLES = ["a", "b", "ph", "hosted", "title"] as const;
+type Single = (typeof SINGLES)[number];
 
-/** Which files of a folder a hold or a fault takes: writes, removals. */
+/** Which files of a folder a hold or a fault takes: writes, removals. Only a
+ *  read of the listing can fail. */
 const FILES = {
   everything: [/./, /./],
   "the meta": [/^meta$/, null],
   "the objects": [OBJECTS, OBJECTS],
   "all but the meta": [NOT_META, NOT_META],
+  "the codes": [/^codes$/, /^codes$/],
+  "the listing": [/^the listing$/, null],
 } as const;
 type What = keyof typeof FILES;
 
@@ -1273,7 +1284,13 @@ type Step =
   | { do: "move" }
   | { do: "hold"; what: What }
   | { do: "release"; lands: boolean }
-  | { do: "fail"; op: "reads" | "writes"; what: What; times: number }
+  | {
+      do: "fail";
+      op: "reads" | "writes";
+      what: What;
+      times: number;
+      after: number;
+    }
   | { do: "mend" }
   | { do: "wait" };
 
@@ -1307,6 +1324,7 @@ const steps = {
     op: fc.constantFrom("reads" as const, "writes" as const),
     what: anyFiles,
     times: fc.constantFrom(1, 1, Infinity),
+    after: fc.constantFrom(0, 0, 0, 1, 2),
   }),
 };
 const anyStep: fc.Arbitrary<Step> = fc.oneof(
@@ -1322,6 +1340,33 @@ const anyStep: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.constant<Step>({ do: "wait" }) },
 );
 
+/** An open whose reads fail, and what the creator does with it: steps that
+ *  rarely follow each other by chance. */
+const badOpen: fc.Arbitrary<Step[]> = fc
+  .tuple(steps.fail, steps.open, steps.answer, steps.edit)
+  .map(([fail, open, answer, edit]) => [
+    { ...fail, op: "reads" },
+    open,
+    { do: "wait" },
+    answer,
+    edit,
+    { do: "release", lands: true },
+  ]);
+/** A move that fails, and an edit after it. */
+const badMove: fc.Arbitrary<Step[]> = fc
+  .tuple(steps.fail, steps.edit)
+  .map(([fail, edit]) => [fail, { do: "move" }, { do: "wait" }, edit]);
+const anySteps: fc.Arbitrary<Step[]> = fc
+  .array(
+    fc.oneof(
+      { weight: 30, arbitrary: anyStep.map((step) => [step]) },
+      { weight: 2, arbitrary: badOpen },
+      { weight: 1, arbitrary: badMove },
+    ),
+    { minLength: 6, maxLength: 20 },
+  )
+  .map((parts) => parts.flat());
+
 interface Fault {
   of: RegExp;
   times: number;
@@ -1330,7 +1375,7 @@ interface Fault {
 
 /** `disk` failing the next `times` reads or writes of the files `of`, once
  *  `after` of them went well. */
-function failing(disk: MemoryDraftStores) {
+function failing(disk: Pick<MemoryDraftStores, "open">) {
   const none: Fault = { of: /./, times: 0 };
   const faults = { reads: { ...none }, writes: { ...none } };
   const opened: { used: boolean }[] = [];
@@ -1380,6 +1425,116 @@ function failing(disk: MemoryDraftStores) {
   };
 }
 
+/**
+ * `disk`, watching for a change of a file the page had not seen: one that
+ * takes the place of a record it neither read since the tour was opened nor
+ * wrote. The creator was never offered what goes, and no later open can show
+ * it. A move brings the other folder's version of a record, so a file that is
+ * the same there may take the place of one; and what stands there too is not
+ * gone (a move that broke off leaves such copies).
+ *
+ * In a folder a move leads to, only the two whole records are watched. "Delete
+ * it" takes them wherever it is tapped, so they are not watched after it.
+ *
+ * An object that landed while its folder had no meta is no version of a draft:
+ * no open offers it, and the page told its edit as failed.
+ */
+function watching(disk: MemoryDraftStores) {
+  const WHOLE = [SETTINGS_KEY, CODES_KEY];
+  const RECORD = /^(object|deleted):/;
+  /** What each open knows of each file: its text when last read or written. */
+  const known = new Map<string, unknown>();
+  const unseen: string[] = [];
+  /** The folders of an open whose "Delete it" landed. */
+  const deleted = new Set<string>();
+  /** The texts of the objects that landed in a folder without a meta. */
+  const loose = new Map<string, unknown>();
+  let open = { nr: 0, folder: "" };
+  return {
+    /** What went without having been seen. */
+    unseen,
+    /** The page opens `url`: it knows nothing yet. */
+    opens: (url: string) => {
+      open = { nr: open.nr + 1, folder: draftKeyForTour(url) };
+    },
+    open: async (folder: string) => {
+      const { nr } = open;
+      const own = open.folder === folder;
+      const store = await disk.open(folder);
+      const textOf = (key: string) => disk.spaces.get(folder)?.get(key);
+      const at = (key: string) => `${folder} ${key}`;
+      const name = (key: string) => `${nr} ${at(key)}`;
+      const know = (key: string) => known.set(name(key), textOf(key));
+      const isUnseen = (key: string): boolean => {
+        const watched =
+          (WHOLE.includes(key) && !deleted.has(name(""))) ||
+          (own && RECORD.test(key) && loose.get(at(key)) !== textOf(key));
+        const text = textOf(key);
+        return watched && text !== undefined && known.get(name(key)) !== text;
+      };
+      /** Whether another folder has the same entry with the text `text` tells
+       *  for one of its files: the version that goes is not the last one, or
+       *  a move brought the one that takes its place. */
+      const isElsewhere = (
+        key: string,
+        text: (file: string) => unknown,
+      ): boolean =>
+        [...disk.spaces].some(
+          ([other, files]) =>
+            other !== folder &&
+            [...files].some(
+              ([k, there]) =>
+                draftEntryOf(k) === draftEntryOf(key) && text(k) === there,
+            ),
+        );
+      return {
+        ...store,
+        getText: async (key: string) => {
+          const text = await store.getText(key);
+          know(key);
+          return text;
+        },
+        keys: async () => {
+          const keys = await store.keys();
+          // A deletion says all it has to say by being there.
+          for (const key of keys) if (key.startsWith("deleted:")) know(key);
+          return keys;
+        },
+        put: async (key: string, data: string | Blob) => {
+          const brought = (k: string) => (k === key ? data : textOf(k));
+          if (
+            isUnseen(key) &&
+            !isElsewhere(key, brought) &&
+            !isElsewhere(key, textOf)
+          ) {
+            unseen.push(`${folder}: ${key} was replaced unseen`);
+          }
+          const rejects = async (): Promise<boolean> =>
+            key === META_KEY &&
+            (await metaRejectedIds(store)).includes(SETTINGS_REJECTED);
+          const before = await rejects();
+          const landed = await store.put(key, data);
+          if (landed) known.set(name(key), data);
+          if (landed && textOf(META_KEY) === undefined)
+            loose.set(at(key), data);
+          if (!before && (await rejects())) deleted.add(name(""));
+          return landed;
+        },
+        remove: async (key: string) => {
+          const id = draftEntryOf(key);
+          if (isUnseen(key) && !isElsewhere(key, textOf)) {
+            const rejected = await metaRejectedIds(store);
+            if (id === undefined || !rejected.includes(id)) {
+              unseen.push(`${folder}: ${key} was removed unseen`);
+            }
+          }
+          await store.remove(key);
+        },
+      };
+    },
+  };
+}
+
 /** What happened to the drafts, in the order the page was asked for it, and
  *  what the page said about it: true (done), false (not done), or null
  *  (nothing said: still running, or the tour closed before the answer). */
@@ -1393,33 +1548,42 @@ type Event =
 /** What the next open may show of a thing. Undefined: nothing but the file's
  *  own. More than one only where nobody was told how it ended. */
 type May = ReadonlySet<string | undefined>;
+interface Codes {
+  /** Every code that may be there. */
+  may: ReadonlySet<string>;
+  /** The codes that must be: all of one of these. More than one only where
+   *  nobody was told how it ended. */
+  must: readonly ReadonlySet<string>[];
+}
 interface Folder {
-  things: Record<Thing, May>;
-  /** Every code that may be there, the last one written among them. */
-  codes: ReadonlySet<string>;
+  things: Record<Single, May>;
+  codes: Codes;
 }
 
 const ABSENT: May = new Set([undefined]);
+const NO_CODE: ReadonlySet<string> = new Set();
 const REMOVED = "(removed)";
 
-function eachThing(may: (thing: Thing) => May): Record<Thing, May> {
-  return Object.fromEntries(THINGS.map((t) => [t, may(t)])) as Record<
-    Thing,
+function eachSingle(may: (thing: Single) => May): Record<Single, May> {
+  return Object.fromEntries(SINGLES.map((t) => [t, may(t)])) as Record<
+    Single,
     May
   >;
 }
-const EMPTY: Folder = { things: eachThing(() => ABSENT), codes: new Set() };
-const LEFT: Folder = {
-  things: {
-    a: new Set(["a old"]),
-    b: new Set(["b old"]),
-    ph: new Set(["ph old"]),
-    hosted: new Set(["hosted old"]),
-    title: new Set(["Old title"]),
-    code: new Set(["old"]),
-  },
-  codes: new Set(["old"]),
+const EMPTY: Folder = {
+  things: eachSingle(() => ABSENT),
+  codes: { may: NO_CODE, must: [NO_CODE] },
 };
+const draftOf = (whose: string): Folder => ({
+  things: {
+    a: new Set([`a ${whose}`]),
+    b: new Set([`b ${whose}`]),
+    ph: new Set([`ph ${whose}`]),
+    hosted: new Set([`hosted ${whose}`]),
+    title: new Set([titleOf(whose)]),
+  },
+  codes: { may: new Set([whose]), must: [new Set([whose])] },
+});
 
 /** `over` where it has the thing, else what `under` has. */
 function laidOver(over: May, under: May): May {
@@ -1427,70 +1591,123 @@ function laidOver(over: May, under: May): May {
   return new Set([...[...over].filter((v) => v !== undefined), ...under]);
 }
 
+/** Each of `sets` once. */
+function unlike(
+  sets: readonly ReadonlySet<string>[],
+): readonly ReadonlySet<string>[] {
+  return [
+    ...new Map(sets.map((s) => [[...s].sort().join(), s] as const)).values(),
+  ];
+}
+
+/** `before` once the page's codes `pages` were written; `said` as told. */
+function codesWritten(
+  before: Codes,
+  pages: ReadonlySet<string>,
+  said: boolean | null,
+): Codes {
+  return {
+    may: new Set([...before.may, ...pages]),
+    must:
+      said === true
+        ? unlike(before.must.map((all) => new Set([...all, ...pages])))
+        : before.must,
+  };
+}
+
+/** `before` once the draft was deleted by a page that holds `pages`: its
+ *  own stay. While they are written the draft's codes may be offered again,
+ *  beside them. */
+function codesDeleted(
+  before: Codes,
+  pages: ReadonlySet<string>,
+  said: boolean | null,
+): Codes {
+  const left = before.must.map(
+    (all) => new Set([...all].filter((id) => pages.has(id))),
+  );
+  return said === true
+    ? { may: pages.size > 0 ? before.may : NO_CODE, must: unlike(left) }
+    : { may: before.may, must: unlike([...before.must, ...left]) };
+}
+
+/** What a move of `from` beside `to` leaves: the moved record where there is
+ *  one, whole, else the other. */
+function codesMoved(from: Codes, to: Codes, said: boolean | null): Codes {
+  const surely = from.must.every((all) => all.size > 0);
+  const moved = from.must.filter((all) => all.size > 0);
+  // Codes that only may be there, moved alone.
+  const maybe = surely ? [] : [...from.may].map((id) => new Set([id]));
+  const stays = said === true && surely ? [] : to.must;
+  return {
+    may: said === true && surely ? from.may : new Set([...from.may, ...to.may]),
+    must: unlike([...moved, ...maybe, ...stays]),
+  };
+}
+
 /** What each folder may hold after `events`, by the rules a creator is told:
  *  what was said to be saved is there, what was said to be deleted is not,
  *  and what was said to have failed changed nothing but itself. */
-function mayHold(events: readonly Event[]): Map<string, Folder> {
-  const folders = new Map([[TOUR, LEFT]]);
+function mayHold(
+  start: ReadonlyMap<string, Folder>,
+  events: readonly Event[],
+): Map<string, Folder> {
+  const folders = new Map(start);
   const at = (url: string): Folder => folders.get(url) ?? EMPTY;
   /** What the open tour's offer was made from, once its draft moved. */
   let offered: Folder | null = null;
   let read = EMPTY;
+  /** The codes measured since the tour was opened: each write has them all. */
+  let pages = new Set<string>();
   for (const e of events) {
     if (e.kind === "opened") {
       read = at(e.url);
       offered = null;
+      pages = new Set();
     } else if (e.kind === "edit") {
-      const before = at(e.url);
-      const now: May = new Set([e.text]);
+      const { things, codes } = at(e.url);
+      if (e.thing === "code") {
+        pages = new Set([...pages, e.text]);
+        folders.set(e.url, {
+          things,
+          codes: codesWritten(codes, pages, e.said),
+        });
+        continue;
+      }
+      const before = e.said === true ? [] : [...things[e.thing]];
       folders.set(e.url, {
-        things: {
-          ...before.things,
-          [e.thing]:
-            e.said === true
-              ? now
-              : new Set([...before.things[e.thing], e.text]),
-        },
-        codes:
-          e.thing === "code"
-            ? new Set([...before.codes, e.text])
-            : before.codes,
+        things: { ...things, [e.thing]: new Set([...before, e.text]) },
+        codes,
       });
     } else if (e.kind === "deleted") {
       if (e.said === false) continue;
       const before = at(e.url);
       const from = offered;
-      const things = eachThing((t) => {
+      const things = eachSingle((t) => {
         const had = before.things[t];
         const maybe: May = new Set([...had, undefined]);
         if (e.said === null) return maybe;
         // A move brought the draft beside one nobody was offered: only what
-        // was offered is deleted (the two whole records may go with it).
+        // was offered is deleted (the two whole records go with it).
         if (from === null || !from.things[t].has(undefined)) return ABSENT;
-        const record = t === "title" || t === "code";
-        return record || from.things[t].size > 1 ? maybe : had;
+        return t === "title" || from.things[t].size > 1 ? maybe : had;
       });
-      const codesGone = !things.code.has(undefined) || things.code.size > 1;
       folders.set(e.url, {
         things,
-        codes: codesGone ? before.codes : new Set(),
+        codes: codesDeleted(before.codes, pages, e.said),
       });
     } else {
       const from = at(e.from);
       const to = at(e.to);
       offered ??= read;
-      const landed = eachThing((t) => laidOver(from.things[t], to.things[t]));
+      // One that broke off leaves each thing as the one or the other had it.
+      const landed = eachSingle((t) => laidOver(from.things[t], to.things[t]));
       folders.set(e.to, {
         things:
           e.said === true
             ? landed
-            : eachThing(
-                (t) => new Set([...landed[t], ...to.things[t], undefined]),
-              ),
-        codes:
-          e.said === true && !from.things.code.has(undefined)
-            ? from.codes
-            : new Set([...from.codes, ...to.codes]),
+            : eachSingle((t) => new Set([...landed[t], ...to.things[t]])),
+        codes: codesMoved(from.codes, to.codes, e.said),
       });
     }
   }
@@ -1499,13 +1716,16 @@ function mayHold(events: readonly Event[]): Map<string, Folder> {
 
 /** The titles that may be refused although nothing failed: the draft moved
  *  beside settings nobody was offered, which one new title would replace. */
-function settingsKeptBack(events: readonly Event[]): Set<Event> {
+function settingsKeptBack(
+  start: ReadonlyMap<string, Folder>,
+  events: readonly Event[],
+): Set<Event> {
   const kept = new Set<Event>();
   let beside = false;
   events.forEach((e, i) => {
     if (e.kind === "opened") beside = false;
     if (e.kind === "moved") {
-      const before = mayHold(events.slice(0, i));
+      const before = mayHold(start, events.slice(0, i));
       const title = (url: string): May =>
         (before.get(url) ?? EMPTY).things.title;
       beside =
@@ -1518,11 +1738,15 @@ function settingsKeptBack(events: readonly Event[]): Set<Event> {
 }
 
 /** One page on a disk that may hold back or fail, and the log of what the
- *  creator did there and was told. */
-async function newRun() {
-  const disk = await diskWithDraft();
+ *  creator did there and was told. With `two`, the file a Finish saves has a
+ *  draft of its own already. */
+async function newRun(two: boolean) {
+  const disk = await (two ? diskWithTwoDrafts() : diskWithDraft());
   disk.snapshotBlobs = true;
-  const broken = failing(disk);
+  const start = new Map([[TOUR, draftOf("old")]]);
+  if (two) start.set(SAVED, draftOf("saved"));
+  const watched = watching(disk);
+  const broken = failing(watched);
   const page = newPage(broken);
   const events: Event[] = [];
   const running: Promise<unknown>[] = [];
@@ -1538,6 +1762,8 @@ async function newRun() {
     result: boolean | null;
     ended: Promise<unknown>;
   } | null = null;
+  /** Whether it is unknown which folder the page writes to. */
+  let unclear = false;
 
   const waits = () => page.ctx.store.draftGate.holding();
 
@@ -1557,11 +1783,15 @@ async function newRun() {
     const target = move === null ? undefined : broken.opened[move.opened];
     if (move === null || target === undefined) return;
     // The page writes into the saved file's folder from here on, unless it
-    // gave the move up before it touched that folder: it could not read what
-    // to bring along.
+    // gave the move up before: it could not read what to bring along. A move
+    // that broke off later says that the settings are not saved, but so does
+    // any settings write that failed: nobody can tell which it was.
     const now = move;
     move = null;
-    if (now.result === false && !target.used) return;
+    if (now.result === false && !target.used) {
+      if (!page.draft.settingsUnsaved()) return;
+      unclear = true;
+    }
     const moved: Event = {
       kind: "moved",
       from: open,
@@ -1590,7 +1820,12 @@ async function newRun() {
   function edit(thing: Thing, removes: boolean): void {
     count += 1;
     const text = thing === "hosted" && removes ? REMOVED : `${thing}-${count}`;
-    if (!page.takesEdits()) {
+    // A code is no edit of the document: it is measured with the question
+    // open. Before the draft is read, the open writes it.
+    const measured =
+      thing === "code" &&
+      page.ctx.store.getState().tourDraft.status !== "reading";
+    if (!page.takesEdits() && !measured) {
       // The creator can still type: it waits for the answer.
       if (thing !== "hosted" || removes || !waits()) return;
       page.ctx.tourDocument.edit(pin("hosted", text), "the text");
@@ -1639,6 +1874,7 @@ async function newRun() {
     if (step.do === "open") {
       leave();
       open = step.url;
+      watched.opens(step.url);
       events.push({ kind: "opened", url: step.url });
       page.open(step.url);
       await goOn();
@@ -1668,7 +1904,11 @@ async function newRun() {
       [disk.holdPutsOf, disk.holdRemovesOf] = FILES[step.what];
     } else if (step.do === "fail") {
       calm = false;
-      broken.faults[step.op] = { of: FILES[step.what][0], times: step.times };
+      broken.faults[step.op] = {
+        of: FILES[step.what][0],
+        times: step.times,
+        after: step.after,
+      };
     } else if (step.do === "mend") {
       broken.mend();
     } else {
@@ -1685,31 +1925,31 @@ async function newRun() {
     const wrong: string[] = [];
     const left = await nextOpen(disk, url);
     const { objects, deleted, title, codes } = left;
-    const got: Record<Thing, readonly (string | undefined)[]> = {
-      a: [objects["a"]],
-      b: [objects["b"]],
-      ph: [objects["ph"]],
-      hosted: [
-        deleted.includes("hosted")
-          ? REMOVED
-          : objects["hosted"] === "hosted"
-            ? undefined
-            : objects["hosted"],
-      ],
-      title: [title],
-      code: codes.length === 0 ? [undefined] : codes,
+    const got: Record<Single, string | undefined> = {
+      a: objects["a"],
+      b: objects["b"],
+      ph: objects["ph"],
+      hosted: deleted.includes("hosted")
+        ? REMOVED
+        : objects["hosted"] === "hosted"
+          ? undefined
+          : objects["hosted"],
+      title,
     };
-    for (const thing of THINGS) {
-      // Any codes will do where there may be none.
-      const fits =
-        got[thing].some((v) => may.things[thing].has(v)) ||
-        (thing === "code" && may.things.code.has(undefined));
-      if (fits) continue;
+    for (const thing of SINGLES) {
+      const allowed = may.things[thing];
+      if (allowed.has(got[thing])) continue;
       wrong.push(
-        `${url}: ${thing} is ${got[thing].join()}, not ${[...may.things[thing]].join(" or ")}`,
+        `${url}: ${thing} is ${got[thing]}, not ${[...allowed].join(" or ")}`,
       );
     }
-    for (const id of codes.filter((c) => !may.codes.has(c))) {
+    const whole = may.codes.must.map((all) => [...all]);
+    if (!whole.some((all) => all.every((id) => codes.includes(id)))) {
+      wrong.push(
+        `${url}: the codes are ${codes.join("+")}, not ${whole.map((all) => all.join("+")).join(" or ")}`,
+      );
+    }
+    for (const id of codes.filter((c) => !may.codes.may.has(c))) {
       wrong.push(`${url}: the deleted code ${id} is back`);
     }
     const caption = objects["ph"];
@@ -1746,9 +1986,10 @@ async function newRun() {
         page.close();
         await flush();
       }
-      const wrong: string[] = [];
+      const wrong = [...watched.unseen];
+      if (unclear) return wrong;
       if (calm && !torn) {
-        const kept = settingsKeptBack(events);
+        const kept = settingsKeptBack(start, events);
         for (const e of events) {
           if (e.kind === "opened" || (kept.has(e) && e.said === false)) {
             continue;
@@ -1758,7 +1999,7 @@ async function newRun() {
           if (e.kind === "edit") e.said = true;
         }
       }
-      const may = mayHold(events);
+      const may = mayHold(start, events);
       for (const [url, draft] of may)
         wrong.push(...(await wrongWith(url, draft)));
       return wrong;
@@ -3011,30 +3252,41 @@ describe("a move into a folder that has a draft of its own", () => {
 describe("any order of opening, answering, editing, moving and failing", () => {
   // Why this matters: the orders above are the ones somebody thought of. What
   // the creator was told is saved must be offered, what was told deleted must
-  // not be, what was told failed must have changed nothing else, and no order
-  // may leave a write waiting for ever.
+  // not be, what was told failed must have changed nothing else, no record
+  // nobody was offered may be replaced, and no order may leave a write
+  // waiting for ever.
+  //
+  // The seeds are not any four: with each of these defects put back, they
+  // fail - codes that did not read at first taken for offered (27, 29), the
+  // saved file's version removed before the moved one is read (all four),
+  // its settings and codes not marked as unread before the copy (5, 8).
+  const SEEDS = [5, 8, 27, 29];
+
   it("leaves what the creator was told", async () => {
     const seen = new Map<string, number>();
-    await fc.assert(
-      fc.asyncProperty(
-        fc.boolean(),
-        fc.boolean(),
-        fc.array(anyStep, { minLength: 6, maxLength: 24 }),
-        async (deletes, torn, tail) => {
-          const run = await newRun();
-          await run.take({ do: "open", url: TOUR });
-          if (deletes) await run.take({ do: "answer", with: "delete" });
-          for (const step of tail) await run.take(step);
-          expect(await run.end(torn)).toEqual([]);
-          for (const what of run.seen()) {
-            seen.set(what, (seen.get(what) ?? 0) + 1);
-          }
-        },
-      ),
-      // A failure is told as found: shrinking takes minutes. Raise the runs
-      // and change the seed after a change of the draft's queue.
-      { seed: 5, numRuns: 30, endOnFailure: true },
-    );
+    for (const seed of SEEDS) {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.boolean(),
+          fc.boolean(),
+          anySteps,
+          fc.boolean(),
+          async (deletes, torn, tail, two) => {
+            const run = await newRun(two);
+            await run.take({ do: "open", url: TOUR });
+            if (deletes) await run.take({ do: "answer", with: "delete" });
+            for (const step of tail) await run.take(step);
+            expect(await run.end(torn)).toEqual([]);
+            for (const what of run.seen()) {
+              seen.set(what, (seen.get(what) ?? 0) + 1);
+            }
+          },
+        ),
+        // A failure is told as found: shrinking takes minutes. After a change
+        // of the draft's queue, run other seeds too, a few hundred runs each.
+        { seed, numRuns: 40, endOnFailure: true },
+      );
+    }
     // Not a property that holds because nothing happened.
     for (const what of [
       "edit true",

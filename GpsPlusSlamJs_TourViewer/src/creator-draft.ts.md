@@ -577,10 +577,15 @@ notice), plus the draft e2e specs.
   - Its last test is a property over any order of opening, closing,
     answering, editing (written by hand and by the document's listener, as
     Restore does), moving and reopening the saved file, with reads and
-    writes that fail once or for good. It compares what the next open finds
-    with what the creator was told: work said to be saved is there, deleted
-    work stays deleted.
-  - Raise its runs and change its seed after a change of the queue; the
+    writes that fail once or for good, and with and without a draft in the
+    saved file's folder. It compares what the next open finds with what the
+    creator was told: work said to be saved is there, every code of it;
+    deleted work stays deleted; a move said to have failed leaves each entry
+    as the one or the other folder had it.
+  - It also watches the disk: no record goes that the open neither read nor
+    wrote.
+  - Its four seeds are named in the test with the defects each finds. After
+    a change of the queue run other seeds too, a few hundred runs each; the
     committed count is kept small for speed.
 - Composed, two Finishes and the reopen of the saved file:
   `tour-document-parity.test.ts`.
