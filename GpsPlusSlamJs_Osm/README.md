@@ -12,6 +12,9 @@ answers to "can you walk here / play here / safely spawn a virtual object here".
 - **Three.js is opt-in.** The `osm-h3/three` entry point turns a built city into
   three.js objects, because two apps draw the same city (OsmDemo and the globe
   lab). three.js is an optional peer, loaded only by that entry.
+- **Places are opt-in, too.** The `osm-h3/allocate` entry point decides from
+  plain rules which place stands where, the same on every device
+  ([Places](#places-the-same-for-everyone)).
 - **Two duties come with it.** Your application MUST visibly credit
   OpenStreetMap ([Attribution](#attribution-you-must-display-this)), and by
   default it queries donated public servers
@@ -177,6 +180,74 @@ answer at large scale and not needed at small scale: public instances handle a
 full res-7 tile in ~18 s. If you write your own query, select by a union of
 exact-key statements; a **key-regex** form is pathologically slow and looks like
 a saturated server.
+
+## Places: the same for everyone
+
+`osm-h3/allocate` spreads places of several kinds over the map. An app says as
+plain data how often a kind occurs, how large its ground is, what the ground has
+to be like, how far apart places stay, and which kind every region is promised.
+The map is cut into fields of about 130 m, and a field holds at most one place.
+No server is asked: the same rules, seed and map data give the same places, in
+whatever order the map came in.
+
+```ts
+import { cellToParent } from "h3-js";
+import { createH3AllocationGrid } from "osm-h3";
+import { checkRules, createAllocation, findSpots } from "osm-h3/allocate";
+
+const checked = checkRules({
+  kinds: [
+    {
+      kind: "kiosk",
+      priority: 1,
+      groundSizeM: 12,
+      oneFieldIn: 3,
+      distanceToSameM: 150,
+      ratingColumn: "walkable",
+    },
+  ],
+});
+if (!checked.ok) throw new Error(checked.mistakes[0]?.message);
+
+const setup = {
+  rules: checked.rules,
+  seed: 7,
+  grid: createH3AllocationGrid(),
+};
+const allocation = createAllocation(setup);
+const nothingKnown = { ratingOf: () => undefined };
+
+// `index` is an `AffordanceIndex` that holds the map tiles so far.
+function placeIn(field: string) {
+  const answer = allocation.decide(field);
+  if (answer.state !== "undecided") return answer;
+  // Neighbours share small cells, so rating them together saves work.
+  const groups = Map.groupBy(answer.fields, (near) => cellToParent(near, 9));
+  for (const fields of groups.values()) {
+    const cells = fields.flatMap((near) => {
+      const first = findSpots(setup, near, nothingKnown);
+      return first.known ? [] : first.unratedCells;
+    });
+    const ratings = index.settledRatings(cells);
+    for (const near of fields) {
+      const spots = findSpots(setup, near, ratings);
+      if (spots.known) allocation.learn(spots.found);
+    }
+    // `ratings.missingTiles` names the map tiles to fetch.
+  }
+  return allocation.decide(field);
+}
+```
+
+- **"Undecided" is an answer.** It means that a map tile is missing which could
+  still change the place. Once a field is decided, no tile that comes later
+  changes it. Use `settledRatings`, not the ratings on the screen: those may
+  still change.
+- **A promise reaches far.** A region that is promised a place looks at all its
+  fields, and at those within the largest distance around it. Choose a small
+  region and short distances where that costs too much.
+- **Changed rules or map data need a new allocation.** The spots can be used
+  again when they were found with `everyKind`.
 
 ## Forests: tiles and their renderer
 

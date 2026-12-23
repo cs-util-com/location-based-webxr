@@ -45,12 +45,14 @@ flowchart TB
     regions["regions/<br/>components → outlined regions"]
     nav["nav/<br/>columns, obstacles, A*"]
     places["places/<br/>geo-events, sites"]
+    allocate["allocate/<br/>rules → places, own entry ./allocate"]
     mesh["mesh/<br/>buildings, barriers, POI glyphs"]
     elev["elevation/<br/>terrain"]
     src --> model --> spatial --> score --> regions
     spatial --> nav
     score --> nav
     score --> places
+    score -.->|"ratings, handed in by the app"| allocate
     model --> mesh
   end
 
@@ -78,6 +80,11 @@ nothing else. Persistence, workers and rendering are _injected_ or done by the
 consumer. That is what lets the whole data layer run in a unit test, in a worker,
 or on a server, and it is why `OsmDataSource` and the blob store are interfaces
 rather than implementations.
+
+`allocate/` goes one step further and imports no package at all, not even
+`h3-js`. It sees the map through an interface (`allocate/grid.ts`);
+`spatial/h3-allocation-grid.ts` is the H3 answer to it, with fields at level 10
+and regions at levels 9, 8 and 7.
 
 ---
 

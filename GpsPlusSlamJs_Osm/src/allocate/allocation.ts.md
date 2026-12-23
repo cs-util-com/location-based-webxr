@@ -86,3 +86,4 @@ if (answer.state === "undecided") {
   cannot be kept, equal draws, who blocks whom.
 - `allocation.property.test.ts`: any order, all distances, all promises, a higher
   share, other names, and a comparison with the whole map solved at once.
+- `split.test.ts`: this folder imports no package and names no kind of an app.
