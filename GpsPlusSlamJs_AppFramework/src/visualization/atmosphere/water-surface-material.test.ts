@@ -275,6 +275,37 @@ describe('WaterSurface with a custom slope (slopeGlsl)', () => {
   });
 });
 
+// WHY: a chunk a three update renames must stop the compile by name; a patch
+// that skipped it would draw flat, still water with no error. The polish adds
+// two anchors of its own, so it is on here.
+describe('WaterSurface on a three.js without one of its anchors', () => {
+  it.each([
+    ['vertexShader', '#include <common>'],
+    ['vertexShader', '#include <project_vertex>'],
+    ['fragmentShader', '#include <common>'],
+    ['fragmentShader', '#include <roughnessmap_fragment>'],
+    ['fragmentShader', '#include <normal_fragment_maps>'],
+    ['fragmentShader', '#include <lights_physical_fragment>'],
+    ['fragmentShader', '#include <lights_physical_pars_fragment>'],
+  ] as const)('fails naming the chunk: %s without %s', (side, anchor) => {
+    const polish = Object.fromEntries(
+      WATER_POLISH_SWITCHES.map((name) => [name, true])
+    );
+    const { material } = new WaterSurface({ polish });
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
+    const shader = {
+      uniforms: {},
+      vertexShader,
+      fragmentShader,
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    expect(shader[side]).toContain(anchor);
+    shader[side] = shader[side].replaceAll(anchor, '');
+    expect(() =>
+      material.onBeforeCompile(shader, {} as THREE.WebGLRenderer)
+    ).toThrow(`has no "${anchor}" to patch after`);
+  });
+});
+
 // WHY: the water polish must leave P50 water EXACTLY as it was while every
 // one of its switches is off, so a judgement "P50 alone" is a judgement of
 // today's water. The patch only replaces anchors, so its whole contribution
