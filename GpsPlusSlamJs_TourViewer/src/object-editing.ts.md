@@ -125,6 +125,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   a newer note stands. When another change followed the Move, the note that
   it "could not be backed up" goes instead. A picture that cannot be read leaves it
   without one, though the Finish still writes it.
+- **One flow writes every pose edit in AR** (`editPoseOf`, `writeEdit`,
+  `undoEdit`): the list's "Move to the ring" is one caller, whose target
+  is the ring. The sentences are the kind's (`pose-edit-words.ts`).
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a
   stored code, so
