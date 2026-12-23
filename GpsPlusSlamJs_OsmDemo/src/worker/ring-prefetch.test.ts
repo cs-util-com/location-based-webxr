@@ -16,9 +16,9 @@
 import { describe, expect, it } from "vitest";
 
 import { FAR, HERE, ringPrefetchHarness } from "./ring-prefetch-fixture.js";
-import { RING_RETRY_PAUSES_MS } from "./ring-prefetch.js";
+import { RETRY_PAUSES_MS } from "../retry-pauses.js";
 
-const [FIRST, SECOND, THIRD] = RING_RETRY_PAUSES_MS as [number, number, number];
+const [FIRST, SECOND, THIRD] = RETRY_PAUSES_MS as [number, number, number];
 
 describe("a neighbour cell dropped by a move and wanted again before it settled", () => {
   it("is fetched again without a word to the page", async () => {
@@ -79,7 +79,7 @@ describe("a neighbour cell whose fetch failed", () => {
     }
     expect(FIRST).toBeLessThan(SECOND);
     expect(SECOND).toBeLessThan(THIRD);
-    expect(RING_RETRY_PAUSES_MS).toHaveLength(3);
+    expect(RETRY_PAUSES_MS).toHaveLength(3);
     expect(h.waiting()).toBe(0);
     await h.pass(10 * THIRD);
     expect(h.requested.filter((tile) => tile === failed)).toHaveLength(4);

@@ -338,7 +338,9 @@ None. Entry point only, loaded by `index.html`.
     [`error-notices.ts`](error-notices.ts.md): a view or a grid that fails at
     every pass of a run is told once, and once the worker died its message is
     the only one. A failed terrain upgrade says that the finer ground is
-    missing, because the ground on screen stays.
+    missing, because the ground on screen stays. Ground heights that did not
+    come after the last further try are told once
+    (`HEIGHTS_MISSING_NOTICE`).
   - **AR always builds its own scheme**: the refresh cycle's
     `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select

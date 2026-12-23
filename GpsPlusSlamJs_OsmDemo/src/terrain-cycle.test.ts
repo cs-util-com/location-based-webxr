@@ -103,6 +103,7 @@ function cycleFor(provider: ElevationProvider): {
   const load = createTerrainCycle({
     onFailed: unexpected,
     onUpgradeFailed: unexpected,
+    onHeightsMissing: unexpected,
     // The sampling moved into the worker, so the cycle is now a coalescing
     // wrapper around an RPC call. This fake worker runs the REAL sampler and the
     // real status phrase in-process, so the coalescing behaviour these tests
@@ -307,6 +308,7 @@ describe("createTerrainCycle — a superseded load applies nothing", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker: {
         call: async (_kind, payload) => {
           const field = await buildHeightfieldData(immediate, {
@@ -389,6 +391,7 @@ describe("createTerrainCycle — the frame is SENT, not re-derived", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 50,
       spacingM: 50,
@@ -421,6 +424,7 @@ describe("createTerrainCycle — the frame is SENT, not re-derived", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 50,
       spacingM: 50,
@@ -497,6 +501,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -526,6 +531,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker: {
         call: async () => {
           await Promise.resolve();
@@ -559,6 +565,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker: {
         call: (kind, payload, options) => {
           asked.push(payload.outer);
@@ -587,6 +594,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -635,6 +643,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -683,6 +692,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const load = createTerrainCycle({
       onFailed: unexpected,
       onUpgradeFailed: unexpected,
+      onHeightsMissing: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -719,6 +729,7 @@ describe("createTerrainCycle - a load that fails", () => {
       apply: (state) => notes.push(state.note),
       onFailed,
       onUpgradeFailed,
+      onHeightsMissing: unexpected,
     });
     return { load, onFailed, onUpgradeFailed, notes };
   }

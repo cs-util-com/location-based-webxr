@@ -33,6 +33,7 @@ import { type LatLng, type OuterRing, type RacingProviderStats } from "osm-h3";
 
 import type { HeightfieldData } from "osm-h3";
 import { latestOnly, type LatestOnly } from "./latest-only.js";
+import { RETRY_PAUSES_MS } from "./retry-pauses.js";
 import type { TerrainResult } from "./worker/protocol.js";
 
 /** Everything one finished load produces, applied as a unit. */
@@ -88,6 +89,11 @@ export interface TerrainState {
    * live wait state only; a result the page must apply rides a reply.
    */
   readonly upgradePending?: boolean | undefined;
+  /**
+   * Which heights did not come at all (`TerrainResult.heightsMissing`): the
+   * cue to ask again.
+   */
+  readonly heightsMissing?: "near" | "far" | undefined;
   /** Posts holding an invented height. Carried, not yet displayed. */
   readonly meanFilledPosts?: number | undefined;
   /**
@@ -153,7 +159,7 @@ export interface TerrainCycleOptions {
   readonly apply: (state: TerrainState) => void;
   /**
    * Told of a load that threw, never of a superseded one. A missing DEM is
-   * not a failure here: it arrives as a flat ground.
+   * not a failure here: it arrives as a flat ground, and is asked for again.
    */
   readonly onFailed: (error: unknown) => void;
   /**
@@ -161,13 +167,28 @@ export interface TerrainCycleOptions {
    * the load stays: only its better heights are missing.
    */
   readonly onUpgradeFailed: (error: unknown) => void;
+  /**
+   * Told once per place when no try is left and the ground under the user
+   * still has no heights. Not told when only the ground farther out lacks
+   * them: a tile over open sea may not exist, and the city stands right.
+   */
+  readonly onHeightsMissing: () => void;
 }
+
+/** How far a state's ground has heights, metres. */
+const reachOf = ({ field }: TerrainState): number => field?.extentM ?? 0;
 
 /**
  * Builds the coalesced terrain loader.
  *
  * The returned wrapper never rejects (an error goes to `onFailed` or
- * `onUpgradeFailed`, and the old ground stays), and `apply` is called exactly once per load that is not superseded.
+ * `onUpgradeFailed`, and the old ground stays), and `apply` is called exactly
+ * once per load that is not superseded, and once per later answer of it.
+ *
+ * MISSING HEIGHTS ARE ASKED FOR AGAIN after each of `RETRY_PAUSES_MS`, as a
+ * load of the same place, and each new place starts anew. `apply` hears of a
+ * further try only when it brought ground: each call redraws the city. Pass a
+ * new object per load, as the same one counts as a further try.
  *
  * THE STATUS PHRASE IS BUILT IN THE WORKER (`demo-worker.ts`), beside the posts
  * it describes. Deriving it here instead would be a second place that could
@@ -178,8 +199,16 @@ export interface TerrainCycleOptions {
 export function createTerrainCycle(
   options: TerrainCycleOptions,
 ): LatestOnly<TerrainLoad> {
-  const { worker, extentM, spacingM, outer, apply, onFailed, onUpgradeFailed } =
-    options;
+  const {
+    worker,
+    extentM,
+    spacingM,
+    outer,
+    apply,
+    onFailed,
+    onUpgradeFailed,
+    onHeightsMissing,
+  } = options;
 
   const payloadFor = (
     load: TerrainLoad,
@@ -207,10 +236,34 @@ export function createTerrainCycle(
   /**
    * The load this cycle is currently working on, or last finished.
    *
-   * Compared by IDENTITY, and it exists solely so an outstanding upgrade can
-   * tell that it has been overtaken. See `collectUpgrade`.
+   * Compared by IDENTITY: an outstanding upgrade can tell that it has been
+   * overtaken (see `collectUpgrade`), and a further try from a new place.
    */
   let currentLoad: TerrainLoad | undefined;
+  /** Further tries started for `currentLoad`. */
+  let tries = 0;
+  let nextTry: ReturnType<typeof setTimeout> | undefined;
+  /** How far the applied ground reaches. */
+  let shownReachM = 0;
+
+  const show = (state: TerrainState): void => {
+    shownReachM = reachOf(state);
+    apply(state);
+  };
+
+  /** `load` has all it will get: asks again for what is missing. */
+  const finished = (load: TerrainLoad, state: TerrainState): void => {
+    if (state.heightsMissing === undefined) return;
+    const pauseMs = RETRY_PAUSES_MS[tries];
+    if (pauseMs === undefined) {
+      if (state.heightsMissing === "near") onHeightsMissing();
+      return;
+    }
+    nextTry = setTimeout(() => {
+      tries += 1;
+      void loadTerrain(load);
+    }, pauseMs);
+  };
 
   /**
    * Collecting the DEM race's slower, better answer — on its OWN cycle.
@@ -244,8 +297,10 @@ export function createTerrainCycle(
         });
         if (signal.aborted) return;
         if (currentLoad !== load) return;
-        apply(upgraded);
+        // A further try that brought nothing leaves the view as it is.
+        if (tries === 0 || upgraded.field !== undefined) show(upgraded);
         more = upgraded.upgradePending === true;
+        if (!more) finished(load, upgraded);
       }
     },
     (error, load) => {
@@ -255,8 +310,10 @@ export function createTerrainCycle(
     },
   );
 
-  return latestOnly(
+  const loadTerrain = latestOnly(
     async (load: TerrainLoad, signal) => {
+      clearTimeout(nextTry);
+      if (currentLoad !== load) tries = 0;
       // Recorded BEFORE the await, so an upgrade outstanding from a previous
       // load is already stale by the time this one's reply lands.
       currentLoad = load;
@@ -270,7 +327,8 @@ export function createTerrainCycle(
       // reporting the other's, which is by name the interleaving this whole module
       // exists to prevent.
       if (signal.aborted) return;
-      apply(state);
+      // A further try's first reply often holds only what is drawn already.
+      if (tries === 0 || reachOf(state) > shownReachM) show(state);
       // THE TRIGGER FOR THE UPGRADE, and the whole race depends on this line.
       // The preferred DEM settles after the reply above was built, and every
       // result the protocol delivers rides a reply (its one push, `WorkerNotice`,
@@ -280,7 +338,9 @@ export function createTerrainCycle(
       //
       // NOT AWAITED: the load is complete, and the upgrade has its own cycle.
       if (state.upgradePending === true) void collectUpgrade(load);
+      else finished(load, state);
     },
     (error) => onFailed(error),
   );
+  return loadTerrain;
 }

@@ -451,6 +451,16 @@ export interface TerrainResult {
    */
   readonly upgradePending?: boolean;
   /**
+   * Which heights did not come at all, once nothing is due any more: `near`,
+   * the ground under the user, which is then flat; `far`, only the ground
+   * beyond the near square. Absent when all are there, when some are still
+   * due (`upgradePending`), or when the far ones came and do not fit.
+   *
+   * The page's cue to ask again: no other field tells a failed tile from
+   * heights that would be the same on every try.
+   */
+  readonly heightsMissing?: "near" | "far" | undefined;
+  /**
    * Posts in this field holding an INVENTED height — the mean of whatever
    * answered in their batch — rather than a measured one.
    *

@@ -195,6 +195,9 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
     held.hold(field.hasData ? field : undefined);
     frameOrigin = request.frameOrigin ?? request.centre;
     centre = keyOf(request);
+    // Read after the load, so it counts what this load left open.
+    const upgradePending =
+      demProvider.upgradesPending > 0 || outer?.settled === false;
     return {
       field: held.grid,
       note: describeTerrain(field),
@@ -204,9 +207,8 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
         centre: request.centre,
         updatesInFlight: options.updatesInFlight(),
       }),
-      // Read after the load, so it counts what this load left open.
-      upgradePending:
-        demProvider.upgradesPending > 0 || outer?.settled === false,
+      upgradePending,
+      heightsMissing: upgradePending ? undefined : missingFrom(field, outer),
       meanFilledPosts: terrainField.meanFilledCount,
       // Copied: the provider goes on counting.
       demStats: { ...demProvider.stats },
@@ -279,6 +281,15 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
       return hold(request, field);
     },
   };
+}
+
+/** Which heights a finished load lacks (`TerrainResult.heightsMissing`). */
+function missingFrom(
+  field: HeightfieldData,
+  outer: OuterRead | undefined,
+): TerrainResult["heightsMissing"] {
+  if (!field.hasData) return "near";
+  return outer !== undefined && outer.heights === undefined ? "far" : undefined;
 }
 
 /** The place as the gate and the mesh name it: the user's own, unmoved. */

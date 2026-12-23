@@ -38,6 +38,14 @@
  * @see terrain-note.ts.md
  */
 
+/**
+ * What the page says once it has stopped asking for the ground's heights by
+ * itself. The next place asks again, so that is what it may promise.
+ */
+export const HEIGHTS_MISSING_NOTICE =
+  "The ground heights are missing, so the ground is flat. " +
+  "The page tries again when you move to another place.";
+
 /** The fields of a heightfield this phrase reads. */
 export interface TerrainRelief {
   readonly hasData: boolean;

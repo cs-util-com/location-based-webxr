@@ -48,6 +48,8 @@ const after = (ms: number): Promise<void> =>
 interface Course {
   /** When the near heights are there. */
   readonly nearMs?: number;
+  /** No near height arrives at all. */
+  readonly nearMissing?: boolean;
   /** When the near source's better answer arrives; absent: none is due. */
   readonly upgradeMs?: number;
   /** Whether the store refuses that better answer. */
@@ -105,7 +107,7 @@ function start(course: Course) {
         extentM,
         centreEnu: centre,
         datum: nearHeight,
-        hasData: true,
+        hasData: course.nearMissing !== true,
         missing: 0,
         total: side * side,
         reliefM: 0,
@@ -330,6 +332,23 @@ describe("createTerrainLoads", () => {
       expect(value.meshOutdated).toBe(false);
       expect(held.gridStamp).toBe(stamp);
     }
+  });
+
+  // Why this test matters: the page asks again for heights that are missing,
+  // and only the worker can tell a failed tile from one that does not fit. An
+  // answer that does not fit is the same on every try.
+  it("says which heights are missing, and not of ones that do not fit", async () => {
+    const missingWith = async (course: Course) => {
+      const { loads, live } = start(course);
+      const { value } = await timed(loads.load(requestAt(0, 0), live));
+      return value.heightsMissing;
+    };
+    expect(await missingWith({})).toBeUndefined();
+    expect(await missingWith({ outerHeight: 200 })).toBeUndefined();
+    expect(await missingWith({ outerHeight: undefined })).toBe("far");
+    expect(await missingWith({ nearMissing: true })).toBe("near");
+    // Still on its way is not missing.
+    expect(await missingWith({ outerMs: 5000 })).toBeUndefined();
   });
 
   // Why this test matters: the old place's hills around the new place would

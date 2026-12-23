@@ -20,9 +20,9 @@ import {
   ringPrefetchHarness,
   type RingPrefetchHarness,
 } from "./ring-prefetch-fixture.js";
-import { RING_RETRY_PAUSES_MS } from "./ring-prefetch.js";
+import { RETRY_PAUSES_MS } from "../retry-pauses.js";
 
-const LONGEST_PAUSE_MS = Math.max(...RING_RETRY_PAUSES_MS);
+const LONGEST_PAUSE_MS = Math.max(...RETRY_PAUSES_MS);
 
 type Step =
   | { readonly kind: "follow"; readonly far: boolean }
@@ -56,7 +56,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 4,
     arbitrary: fc.record({
       kind: fc.constant("pass" as const),
-      ms: fc.constantFrom(0, ...RING_RETRY_PAUSES_MS),
+      ms: fc.constantFrom(0, ...RETRY_PAUSES_MS),
     }),
   },
 );
@@ -161,7 +161,7 @@ describe("the neighbour ring's background fetches, in any order of events", () =
         return asked.some(
           (tile) =>
             asked.filter((other) => other === tile).length >
-            1 + RING_RETRY_PAUSES_MS.length,
+            1 + RETRY_PAUSES_MS.length,
         );
       };
     });
@@ -226,7 +226,7 @@ describe("the neighbour ring's background fetches, in any order of events", () =
         }
         const status = h.ring.status();
         const usedUp = [...refusals.values()].filter(
-          (count) => count > RING_RETRY_PAUSES_MS.length,
+          (count) => count > RETRY_PAUSES_MS.length,
         ).length;
         expect(status.settled).toBe(true);
         expect(status.failed).toBeLessThanOrEqual(usedUp);
