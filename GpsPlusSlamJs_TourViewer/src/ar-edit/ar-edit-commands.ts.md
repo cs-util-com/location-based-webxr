@@ -56,8 +56,9 @@ No page wires it yet.
   `storyPose` and a story character's `facingDeg`, which the desktop
   writes.
 - A picture or a video switched to a view seen from a viewpoint gets its
-  first viewpoint from where the item stands then. Its viewpoint does not
-  follow a later settle of the item.
+  first viewpoint from where the item stands then. The settle of the visit
+  the item was placed in corrects that viewpoint with the item
+  (`../station-points.ts.md`).
 - **Every write goes through** `tourDocument.edit` or `.editStation`: one
   undo step.
 - **Refused while a Finish rebuilds the zip** (`refusedByFinish`,

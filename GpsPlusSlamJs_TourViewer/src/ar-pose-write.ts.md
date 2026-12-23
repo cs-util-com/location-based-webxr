@@ -55,8 +55,9 @@ visit's settle rebuilds that geo from are always two views of one pose.
   An item that had one before keeps the first Move's answer, and its new
   viewpoint is left uncorrected. One made between two Moves is corrected
   from the later Move's moment, not from its own. Nothing reaches this
-  today: no AR page makes a viewpoint or an aim point. An edit that does
-  has to decide it anew.
+  today: the AR inspector edits can make a first viewpoint
+  (`ar-edit/ar-edit-commands.ts`), but no page has them yet. One that
+  gets them has to decide it anew.
 - **An item with no placement in this visit stands at its geo**, so a turn
   or a lift changes that geo (`geo-pose-rules.ts`) and it still has none:
   the settle leaves it alone.
