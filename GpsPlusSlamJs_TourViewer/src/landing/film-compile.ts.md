@@ -8,6 +8,18 @@ every case, also when the compile itself throws. It replaces
 three.js's `compileAsync` wait, whose timer outlives a released renderer,
 reads a freed program there (an uncaught TypeError) and never settles.
 
+It is not the framework's `compileWatchingContext`
+(`visualization/program-compile-check`), whose contract is another one:
+
+- there a lost context and a program that is gone are failures, which its
+  callers report or revert on. Here compiling ahead is only a head start: a
+  missing program, a failing check and a freed scene all count as done, and
+  the first draw or the loss path takes over;
+- this wait ends when the scene says it is freed and after its own limit
+  (about 5 s), and it covers two compiles (one per camera). The shared wait
+  has none of the three, and each would be a second mechanism there for this
+  one caller.
+
 ## Public API
 
 - `whenReady({ ready, stopped, later?, stepMs?, maxTries? }): Promise<void>`

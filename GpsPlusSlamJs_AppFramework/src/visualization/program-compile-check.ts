@@ -157,6 +157,80 @@ function timeout(ms: number): { done: Promise<true>; clear(): void } {
   return { done, clear: () => clearTimeout(handle) };
 }
 
+/** The part of a `WebGLRenderer` the wait reads (a fake in unit tests). */
+export interface WatchedRenderer {
+  readonly properties: CheckedRenderer['properties'];
+  readonly extensions: { has(name: string): boolean };
+  /** The canvas, which fires `webglcontextlost`. */
+  readonly domElement: EventTarget;
+  getContext(): { isContextLost(): boolean };
+  compile(scene: THREE.Object3D, camera: THREE.Camera): Set<THREE.Material>;
+}
+
+/** Between two checks of the programs, ms (as three polls). */
+const POLL_STEP_MS = 10;
+
+const nextStep = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, POLL_STEP_MS);
+  });
+
+/**
+ * three's `compileAsync` (0.185.1) with the context watched: compiles
+ * `scene` before it returns, then asks each material's program every 10 ms
+ * whether it is ready. Rejects once the context was lost, before the call
+ * or since, or when a program is gone (its material was disposed).
+ *
+ * three's own poll has no guard. A context lost AND restored between two
+ * checks replaces the properties table, so the poll throws in a timer,
+ * outside any catch, and never settles. While the context stays lost, it
+ * resolves as if the compile had worked: a lost context must answer every
+ * completion query with true (KHR_parallel_shader_compile).
+ */
+export async function compileWatchingContext(
+  renderer: WatchedRenderer,
+  scene: THREE.Object3D,
+  camera: THREE.Camera
+): Promise<void> {
+  // The event is a task of its own, so a check can run between the loss and
+  // it: the context is asked too. The event alone tells of a loss that a
+  // restore has already undone.
+  let lostSince = false;
+  const onLost = () => {
+    lostSince = true;
+  };
+  const assertContext = () => {
+    if (lostSince || renderer.getContext().isContextLost()) {
+      throw new Error('the WebGL context was lost');
+    }
+  };
+  assertContext();
+  const canvas = renderer.domElement;
+  canvas.addEventListener('webglcontextlost', onLost);
+  try {
+    const waiting = new Set(renderer.compile(scene, camera));
+    // Without the extension a program reports ready from the start: one
+    // step first gives the driver time to compile (as three does).
+    if (!renderer.extensions.has('KHR_parallel_shader_compile')) {
+      await nextStep();
+    }
+    for (;;) {
+      assertContext();
+      for (const material of waiting) {
+        const { currentProgram } = renderer.properties.get(material) as {
+          currentProgram?: { isReady(): boolean };
+        };
+        if (!currentProgram) throw new Error('a program is gone');
+        if (currentProgram.isReady()) waiting.delete(material);
+      }
+      if (waiting.size === 0) return;
+      await nextStep();
+    }
+  } finally {
+    canvas.removeEventListener('webglcontextlost', onLost);
+  }
+}
+
 /**
  * Compiles `scene` as `camera` sees it and resolves `null` when every
  * program its materials now use linked, otherwise a message naming the

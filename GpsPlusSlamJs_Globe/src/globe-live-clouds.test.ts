@@ -895,11 +895,9 @@ describe("createLiveClouds", () => {
 function gpuRenderer({
   runnable = true,
   maxTextureSize = 16384,
-  canvas,
 }: {
   runnable?: boolean;
   maxTextureSize?: number;
-  canvas?: EventTarget;
 } = {}) {
   const scenes: THREE.Scene[] = [];
   const compiles: { target: unknown; checked: boolean; scene: THREE.Scene }[] =
@@ -925,7 +923,9 @@ function gpuRenderer({
     isReady: () => true,
   };
   const r = {
-    domElement: canvas,
+    domElement: new EventTarget(),
+    getContext: () => ({ isContextLost: () => false }),
+    extensions: { has: () => true },
     capabilities: { maxTextureSize },
     xr: { enabled: true },
     debug: {
@@ -972,18 +972,18 @@ function gpuRenderer({
 /**
  * `gpuRenderer` with three 0.185.1's compile path as it is: `compile`
  * gives each material a program in a properties table and returns the
- * materials; `compileAsync` is three's own poll, copied (every 10 ms it
- * reads `properties.get(material).currentProgram.isReady()`, unguarded).
+ * materials. A program reports ready once `ready` is set, and always while
+ * the context is lost (KHR_parallel_shader_compile demands it).
  * `lose()` fires `webglcontextlost`; `restore()` replaces the table, as
  * three's `initGLContext` does, and fires `webglcontextrestored`. A
  * material's entry goes when it is disposed, and asking for a missing one
- * gives an empty entry, as in three. `ready` says whether the programs
- * have finished compiling.
+ * gives an empty entry, as in three.
  */
 function threeLikeRenderer() {
-  const canvas = new EventTarget();
-  const gpu = gpuRenderer({ canvas });
+  const gpu = gpuRenderer();
+  const canvas = gpu.raw.domElement;
   const control = { ready: false };
+  let contextLost = false;
   let table = new Map<unknown, { currentProgram?: unknown }>();
   const properties = {
     get(m: unknown) {
@@ -1010,39 +1010,25 @@ function threeLikeRenderer() {
         name: "compose",
         diagnostics: { runnable: true, programLog: "" },
         getUniforms: () => ({}),
-        isReady: () => control.ready,
+        isReady: () => contextLost || control.ready,
       };
       m.addEventListener("dispose", () => table.delete(m));
     });
     return materials;
   });
-  const compileAsync = vi.fn((scene: THREE.Object3D) => {
-    const materials = compile(scene);
-    return new Promise<THREE.Object3D>((resolve) => {
-      function checkMaterialsReady() {
-        materials.forEach((material) => {
-          const program = properties.get(material).currentProgram as {
-            isReady(): boolean;
-          };
-          if (program.isReady()) materials.delete(material);
-        });
-        if (materials.size === 0) {
-          resolve(scene);
-          return;
-        }
-        setTimeout(checkMaterialsReady, 10);
-      }
-      checkMaterialsReady();
-    });
-  });
-  Object.assign(gpu.raw, { properties, compile, compileAsync });
+  const getContext = () => ({ isContextLost: () => contextLost });
+  Object.assign(gpu.raw, { properties, compile, getContext });
   return {
     ...gpu,
     control,
     /** The entries three holds (a freed material has none). */
     entries: () => table.size,
-    lose: () => canvas.dispatchEvent(new Event("webglcontextlost")),
+    lose: () => {
+      contextLost = true;
+      canvas.dispatchEvent(new Event("webglcontextlost"));
+    },
     restore: () => {
+      contextLost = false;
       table = new Map();
       canvas.dispatchEvent(new Event("webglcontextrestored"));
     },
@@ -1314,11 +1300,10 @@ describe("the GPU builder", () => {
     }
   });
 
-  // Why: three's poll never settles while the context stays lost (a lost
-  // context reports no program as ready), and the compose pass is freed
-  // only after its compile settles; a globe disposed then (leaving the
-  // world view, starting AR) must still free the pass's geometry and
-  // material, not hold them for the page's life.
+  // Why: the compose pass is freed only after its compile settles; a globe
+  // disposed while the context is lost (leaving the world view, starting
+  // AR) must still free the pass's geometry and material, not hold them
+  // for the page's life.
   it("frees the compose pass when disposed while the context is lost", async () => {
     vi.useFakeTimers();
     try {

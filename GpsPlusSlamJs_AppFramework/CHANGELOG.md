@@ -29,6 +29,11 @@
 - **`subscribeReplayOccupancy` returns a function with `reset()`**
   (`state/replay-occupancy-subscriber`): it drops the pending refresh and the
   remembered pose. `createEnvironmentMesh` calls it on `clear()`.
+- **`compileWatchingContext(renderer, scene, camera)`**
+  (`visualization/program-compile-check`): three's `compileAsync` for a page
+  whose WebGL context may be lost. It rejects when the context is lost, where
+  three's own wait throws in a timer after a loss and a restore, and resolves
+  as if the compile had worked while the context stays lost.
 - **`utils/finite-triple`** (deep import): `isFiniteTriple(v)`, whether the
   first three components of an array are finite numbers. A missing or a too
   short array is not.
