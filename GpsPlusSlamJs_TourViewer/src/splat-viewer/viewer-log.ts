@@ -81,8 +81,7 @@ export interface ViewerLog {
   stretch(note: LoadNote): void;
   frame(at: number, goesOn: boolean): void;
   hidden(hidden: boolean): void;
-  /** `field`: the part of a damaged file at fault. */
-  trouble(kind: TroubleKind, field?: string): void;
+  trouble(kind: TroubleKind): void;
   line(text: string): void;
 }
 
@@ -146,10 +145,8 @@ export function createViewerLog(log: RunLog): ViewerLog {
       row.pause();
       log.line(hidden ? "page hidden" : "page visible again");
     },
-    trouble(kind, field) {
-      log.line(
-        `stopped: ${TROUBLE_WORDS[kind] ?? kind}${field === undefined ? "" : ` (${field})`}`,
-      );
+    trouble(kind) {
+      log.line(`stopped: ${TROUBLE_WORDS[kind] ?? kind}`);
     },
     line: (text) => void log.line(text),
   };

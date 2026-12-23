@@ -29,8 +29,8 @@ or a walk the trainer page hands over, and ties the parts together.
 - After a lost graphics context everything is made anew at the same place.
 - While a walk is in view its frames show the store, in step with the camera;
   else each change does.
-- The log is offered from the first file on, or when the last visit left one,
-  and holds both.
+- The log is offered from the first file on, or when an earlier visit or
+  another tab left one, and holds all of them, the newest first.
 
 ## Example
 

@@ -17,7 +17,7 @@ is offered at the next visit, however the run ended.
     opens with the facts, and one that arrives during a run is also added
     there.
   - `begin()` - a new run: the log holds the facts only, the time starts at
-    0:00, and the stored log of the run before is overwritten.
+    0:00, and this page's stored log is overwritten. Those of other pages stay.
   - `line(text) -> LogLine` - a line; `set(text)` replaces its text in its
     place, keeping the time it began at, and does nothing once the line has
     left the log.
@@ -25,6 +25,9 @@ is offered at the next visit, however the run ended.
   - `text()` - the log as it is now.
   - `previous` - the stored log of the last run, as it was when this log was
     made; null when none is stored.
+  - `kept` - all the stored logs at that time, the last one written first: of
+    earlier visits and of other tabs. The viewer copies them all, the trainer
+    page `previous`.
 - `RUN_LOG_KEY`, `RUN_LOG_LINES` (200), `LogStorage`.
 
 ## Invariants & assumptions
@@ -37,13 +40,15 @@ is offered at the next visit, however the run ended.
   does not replace the log the person came back for.
 - **The log is a diagnostic buffer, not app state**: nothing on the page
   depends on its content.
-- What is read back is not trusted: anything that is not
-  `{ lines: string[] }` with a line in it is no log.
+- What is read back is not trusted: anything in `{ logs: [...] }` that is not
+  `{ id: string, lines: string[] }` with a line in it is no log.
 - A storage that is missing, throws or is full costs the copy, never the
   run: the log goes on in memory and says so once.
-- **Two tabs of the page share one stored log**: the last one to write wins,
-  and a run in one tab overwrites the log of the other. A trial uses one
-  tab.
+- **Each open page has a stored log of its own**, under one key of the storage:
+  a page reads the others anew before it writes, and replaces only its own.
+  Five are kept, the last ones written: "Look at it" opens a tab for each
+  stretch. Two tabs that write in the same instant can lose the change of one
+  of them until its next line.
 - The log does not look at what it is given. That no name of a file or a
   place gets in is `run-recorder.ts`'s part.
 
@@ -64,4 +69,4 @@ steps.set("200 steps");
 `run-log.test.ts`: the times and the facts, a line replaced in place, the
 200 lines with the facts kept, the stored log offered however its run ended
 and left alone until a new run begins, whether a run has begun, stored values
-that are no log, and a storage that is missing or refuses.
+that are no log, several open tabs, the five that are kept, and a storage that is missing or refuses.

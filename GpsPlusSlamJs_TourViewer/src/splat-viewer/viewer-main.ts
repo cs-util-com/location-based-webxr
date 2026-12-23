@@ -8,6 +8,7 @@
 import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 
 import { deviceFacts } from "../checks/device-facts.js";
+import { pageStorage } from "../page-storage.js";
 import { browserLine, windowLine } from "../splat-trainer/device-lines.js";
 import { createRunLog } from "../splat-trainer/run-log.js";
 import { VIEWER_LOG_KEY } from "./viewer-log.js";
@@ -18,15 +19,6 @@ import { createStage, hasWebGl2 } from "./viewer-stage.js";
 /** The most real pixels per CSS pixel: a phone's own 3 would be nine times
  *  the work of 1, and a splat has no fine edge that would show it. */
 const PIXEL_RATIO = { phone: 1.5, computer: 2 } as const;
-
-/** `localStorage`, or null where reading it throws (storage forbidden). */
-function pageStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 const root = document.getElementById("viewer-root");
 if (root !== null) {

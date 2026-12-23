@@ -16,6 +16,7 @@ import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device
 import { writeFileOrAbort } from "gps-plus-slam-app-framework/storage/write-file-or-abort";
 
 import { guardRun } from "../run-guard.js";
+import { pageStorage } from "../page-storage.js";
 import { deviceFacts } from "../checks/device-facts.js";
 import {
   type AdapterFacts,
@@ -64,15 +65,6 @@ type LoggedNavigator = Navigator & {
   readonly gpu?: { requestAdapter(o: object): Promise<AdapterFacts | null> };
   readonly getBattery?: () => Promise<BatteryFacts>;
 };
-
-/** `localStorage`, or null where reading it throws (storage forbidden). */
-function pageStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** Puts what the browser says of itself and the graphics card in the log. */
 function logDevice(log: RunLog): void {

@@ -108,9 +108,8 @@ export function mountSplatViewer(
   /* ----- the log ----- */
 
   async function copyLog(button: HTMLButtonElement): Promise<void> {
-    const { previous } = env.log;
     const now = env.log.hasRun() ? [env.log.text()] : [];
-    const before = previous === null ? [] : [`The visit before:\n${previous}`];
+    const before = env.log.kept.map((l) => `Another visit or tab:\n${l}`);
     const clipboard = win.navigator.clipboard as Clipboard | undefined;
     await copyWithFeedback(
       button,

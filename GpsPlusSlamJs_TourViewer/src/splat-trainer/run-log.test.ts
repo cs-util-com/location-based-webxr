@@ -91,9 +91,9 @@ describe("createRunLog", () => {
     expect(lines[0]).toBe("0:00 line 5");
     expect(lines.at(-1)).toBe("0:00 line 204");
     const stored = JSON.parse(storage?.getItem(RUN_LOG_KEY) ?? "{}") as {
-      lines: string[];
+      logs: { lines: string[] }[];
     };
-    expect(stored.lines).toEqual(lines);
+    expect(stored.logs.map((l) => l.lines)).toEqual([lines]);
   });
 
   it("offers the log of a run that was cut off, with its last change", () => {
@@ -122,6 +122,40 @@ describe("createRunLog", () => {
     expect(open().previous).toBe("0:00 another run");
   });
 
+  // Why: each "Look at it" opens a tab of its own. The log of the one that died
+  // is the one that is wanted, whatever the others still write.
+  it("keeps the logs of several open tabs, the last one written first", () => {
+    const { log, open } = setup();
+    const other = open();
+    log.begin();
+    log.line("the tab that dies");
+    other.begin();
+    other.line("the tab that goes on");
+    expect(open().kept).toEqual([
+      "0:00 the tab that goes on",
+      "0:00 the tab that dies",
+    ]);
+    // A tab replaces its own log only.
+    other.begin();
+    other.line("its next run");
+    expect(open().kept).toEqual([
+      "0:00 its next run",
+      "0:00 the tab that dies",
+    ]);
+    expect(open().previous).toBe("0:00 its next run");
+  });
+
+  // Why: the storage is small, and the page's other data lives there too.
+  it("keeps five logs at most", () => {
+    const { open } = setup();
+    for (let i = 0; i < 7; i++) {
+      const tab = open();
+      tab.begin();
+      tab.line(`tab ${String(i)}`);
+    }
+    expect(open().kept).toEqual([6, 5, 4, 3, 2].map((i) => `0:00 tab ${i}`));
+  });
+
   // Why: the page offers "Copy log" from the first run on, also while the
   // next recording is being chosen.
   it("says whether a run has begun", () => {
@@ -147,9 +181,12 @@ describe("createRunLog", () => {
     "null",
     "[]",
     "{}",
-    '{"lines":"x"}',
-    '{"lines":[]}',
-    '{"lines":[1,null]}',
+    '{"logs":"x"}',
+    '{"logs":[null,1,{}]}',
+    '{"logs":[{"id":"a","lines":"x"}]}',
+    '{"logs":[{"id":"a","lines":[]}]}',
+    '{"logs":[{"id":"a","lines":[1,null]}]}',
+    '{"logs":[{"lines":["no id"]}]}',
   ])("ignores a stored value that is no log: %s", (raw) => {
     const storage = fakeStorage();
     storage.setItem(RUN_LOG_KEY, raw);
