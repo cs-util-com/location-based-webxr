@@ -524,7 +524,8 @@ export class CachingSource implements OsmDataSource {
    * The store is read once more, because another tab may have stored newer map
    * data since this one looked. The text is made first, to keep the time
    * between that read and the write short: nothing locks the entry. That read
-   * does not decode the stored tile, unless it is about to be kept.
+   * does not decode the stored tile, unless it is about to be kept or does not
+   * end in its time.
    */
   private async writeTile(tile: string, result: OsmTileResult): Promise<void> {
     const start = this.monotonicNow();
@@ -555,11 +556,15 @@ export class CachingSource implements OsmDataSource {
    * text is overwritten then, whether or not it is a tile. "Newer" would keep
    * the text, which only a tile that can be read deserves, so that is decoded,
    * and so is a text that does not end in its time.
+   *
+   * Without a readable time in `answer` nothing can be newer, and the store is
+   * not read.
    */
   private async storeHasNewerData(
     tile: string,
     answer: OsmTileResult,
   ): Promise<boolean> {
+    if (osmBaseMs(answer.osmBaseTimestamp) === undefined) return false;
     let raw: string | undefined;
     try {
       raw = await this.store.get(this.cacheKey(tile));

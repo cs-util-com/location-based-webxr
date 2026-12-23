@@ -1578,6 +1578,29 @@ describe("the look at the stored copy before a write", () => {
     expect(decodes()).toBe(2);
   });
 
+  // Without a readable time in the answer no stored copy can count as newer, so
+  // many MB would be read, and perhaps decoded, for a result that is known.
+  it.each([
+    ["no time", {}],
+    ["an unreadable time", { osmBaseTimestamp: "soon" }],
+  ])("does not read the store for an answer with %s", async (_what, time) => {
+    const store = new MemoryBlobStore();
+    await store.put(KEY, storedText(NEWER));
+    const inner = new CountingSource(NOW);
+    const respond = inner.fetchTile.bind(inner);
+    vi.spyOn(inner, "fetchTile").mockImplementation(async (tile) => ({
+      ...(await respond(tile)),
+      ...time,
+    }));
+    const cache = new CachingSource(inner, store, { now: () => NOW });
+    const reads = vi.spyOn(store, "get");
+    await cache.ensureTile(TILE, { maxAgeMs: 1000 });
+    await cache.writesSettled();
+    expect(cache.stats.stores).toBe(1);
+    // The one that looks for the tile.
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
   // A map object may carry any tag, this word too, and then the text holds the
   // same letters twice. Only the tile's own time counts.
   const TAGGED = (time: string) => `{"name":"x","osmBaseTimestamp":"${time}"}`;

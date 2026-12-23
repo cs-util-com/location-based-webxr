@@ -94,6 +94,8 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
       Otherwise the text is decoded: when it would be kept, since a broken entry
       that was kept would shut out every later answer, and when it does not end
       in a time (a tile without one). See "What a decode costs".
+    - An answer without a readable time replaces whatever is stored, so the
+      second read is left out.
     - Lost in it is one newer copy of public map data, nothing of the user's. The
       older copy stays until a refresh replaces it: at the latest once it is
       older than `maxAgeMs`, and in a source without that limit until a caller
@@ -223,7 +225,8 @@ download, a refresh that still waits), the later write (held,
 slow, failing, evicted, and a second request in each gap), the clean-up, two tabs
 over one store (the clean-up, and a download that ends after the other tab
 stored), the look at the stored copy before a write (how often a tile is
-decoded, a tag with the time's name, a cut-off text, the time in another place),
+decoded, no read for an answer without a time, a tag with the time's name, a
+cut-off text, the time in another place),
 five
 corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and
 `onCacheMiss` (hit silent, miss before the inner call, the speculative flag, a
