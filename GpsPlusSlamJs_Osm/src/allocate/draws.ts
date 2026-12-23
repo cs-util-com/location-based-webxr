@@ -4,6 +4,8 @@
  * @see draws.ts.md
  */
 
+import { mulberry32 } from "../utils/mulberry32.js";
+
 /** The next number of a row, from 0 up to but not including 1. */
 export type Draw = () => number;
 
@@ -21,19 +23,5 @@ export function rowOfText(text: string): Draw {
   }
   // Texts that differ only at their end have states close to each other. One
   // step in between parts them.
-  state = mixed(state);
-  return () => {
-    const value = mixed(state) / 2 ** 32;
-    state = (state + STEP) >>> 0;
-    return value;
-  };
-}
-
-const STEP = 0x6d2b79f5;
-
-function mixed(state: number): number {
-  const next = (state + STEP) >>> 0;
-  let t = Math.imul(next ^ (next >>> 15), next | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return (t ^ (t >>> 14)) >>> 0;
+  return mulberry32(mulberry32(state)() * 2 ** 32);
 }
