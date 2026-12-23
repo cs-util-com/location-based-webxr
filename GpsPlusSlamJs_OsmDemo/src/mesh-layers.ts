@@ -366,18 +366,26 @@ function resourcesFor(
 }
 
 /**
- * The region slabs' material in one colour, made once per colour and kept.
+ * The region slabs' materials, one per colour, the one not used for longest
+ * first.
  *
  * KEPT, because every scoring pass draws the slabs anew: three.js drops a
  * shader program with the last material that uses it, and slabs that freed
- * their own made the next frame wait for the same link again. The colours are
- * the steps of one ramp, so the map stays small.
+ * their own made the next frame wait for the same link again. The score
+ * colours are blended, so new ones keep coming and only the last
+ * `SLAB_MATERIALS` stay. Freeing one that is still drawn is harmless: the
+ * others hold the program, and three.js sets the material up again.
  */
+const SLAB_MATERIALS = 256;
 const slabMaterials = new Map<number, THREE.MeshStandardMaterial>();
 
 function slabMaterial(colour: number): THREE.MeshStandardMaterial {
   const cached = slabMaterials.get(colour);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    slabMaterials.delete(colour);
+    slabMaterials.set(colour, cached);
+    return cached;
+  }
   const made = new THREE.MeshStandardMaterial({
     // THE SAME COLOUR THE MAP DRAWS, through the same function. A
     // region that reads as "good" in 2D and "poor" in 3D is the exact
@@ -419,6 +427,11 @@ function slabMaterial(colour: number): THREE.MeshStandardMaterial {
     side: THREE.FrontSide,
   });
   slabMaterials.set(colour, made);
+  if (slabMaterials.size > SLAB_MATERIALS) {
+    const [oldest, material] = slabMaterials.entries().next().value!;
+    slabMaterials.delete(oldest);
+    material.dispose();
+  }
   return made;
 }
 
@@ -534,7 +547,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
             geometryFrom(slab.mesh),
             slabMaterial(context.colourForScore(slab.medianScore)),
           );
-          // The geometry is the slab's own, so `sharedResources` would leak it.
+          // Not `sharedResources`: the geometry is the slab's own and is freed.
           object.userData["sharedMaterial"] = true;
           object.position.y = groundLift("areas");
           // THE ID A CLICK RESOLVES TO (DEC-R7b-3a). `building-view.ts` adds

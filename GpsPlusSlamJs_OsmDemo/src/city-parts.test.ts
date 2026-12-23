@@ -426,6 +426,39 @@ describe("CityParts", () => {
     expect(materialGone).not.toHaveBeenCalled();
   });
 
+  // WHY: the score colours are blended, so nearly every pass brings new ones.
+  // Kept without a limit, the materials of a long walk would only ever grow.
+  it("frees the slab materials that were not used for longest", () => {
+    const root = new THREE.Group();
+    const parts = new CityParts(root);
+    const draw = (score: number) => {
+      const slabs = {
+        ...HERE,
+        regions: [{ id: "r1", medianScore: score, mesh: chunk(0)[0]!.mesh }],
+      };
+      parts.draw(placedCity({ ...EMPTY_CITY, slabs }, HERE), {
+        ...OPTIONS,
+        context: { colourForScore: (s: number) => s },
+      });
+      const { material } = root.children[0] as THREE.Mesh;
+      return material as THREE.MeshStandardMaterial;
+    };
+    const gone: number[] = [];
+    const watch = (score: number) =>
+      draw(score).addEventListener("dispose", () => gone.push(score));
+    watch(0x010000);
+    watch(0x020000);
+    for (let i = 1; i <= 600; i++) {
+      watch(0x030000 + i);
+      // Drawn again and again, so it is never the one not used for longest.
+      draw(0x020000);
+    }
+    expect(gone[0]).toBe(0x010000);
+    expect(gone).not.toContain(0x020000);
+    expect(gone).not.toContain(0x030000 + 600);
+    expect(gone.length).toBeGreaterThan(100);
+  });
+
   it("removes a layer that is switched off and draws it when it is back", () => {
     const placed = placedCity(cityOf(fullPart("a")), HERE);
     const root = new THREE.Group();

@@ -30,7 +30,7 @@ objects, and the objects of the others keep their buffers.
     part's shift, a marker together with the hosts it can stand on. Built anew
     when any part, shift or host layer changed.
   - `pass` (region slabs): drawn anew every time, because their colour scale
-    changes with the view. Their materials are kept, one per colour
+    changes with the view. Their materials are kept, one per recent colour
     (`sharedMaterial`): a slab that freed its own took the shader program with
     it, and the next frame waited for the same link again.
 - While a scheme change is under way the trees are two sets: the library packs
