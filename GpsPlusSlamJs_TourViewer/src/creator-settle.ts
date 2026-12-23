@@ -1116,8 +1116,14 @@ export function wireCreatorSettle(deps: {
       if (d.applied && d.plan.decision.kind === "move") {
         movedInVisit.set(d.plan.levelId, visit);
       }
-      if (d.applied) appliedCodes.set(d.code.id, { visit, plan: d.plan });
-      if (!d.reapplied) {
+    }
+    /** The decisions count from here: the document has what they changed.
+     *  Not before it, or a settle that failed on the way would have the
+     *  next one re-apply them without what goes with them. */
+    const decided = (): void => {
+      for (const d of decisions) {
+        if (d.applied) appliedCodes.set(d.code.id, { visit, plan: d.plan });
+        if (d.reapplied) continue;
         codePositionOutcomes.push({
           decision: d.plan.decision,
           applied: d.applied,
@@ -1126,7 +1132,7 @@ export function wireCreatorSettle(deps: {
           ...turnOf(d.code.id),
         });
       }
-    }
+    };
     logVisit(
       visit,
       state,
@@ -1137,7 +1143,10 @@ export function wireCreatorSettle(deps: {
       device,
       picks,
     );
-    if (choice === null || zero === null) return;
+    if (choice === null || zero === null) {
+      decided();
+      return;
+    }
     const record: VisitSettleRecord = {
       basis: choice.basis,
       alignment: choice.alignment,
@@ -1167,6 +1176,7 @@ export function wireCreatorSettle(deps: {
       }[],
     }));
     if (plan === null) {
+      decided();
       // Nothing to recompute, but a decision about a code is still the
       // recording's to keep.
       if (logged.length > 0 || spots.logged.length > 0) {
@@ -1280,6 +1290,7 @@ export function wireCreatorSettle(deps: {
       settledLevels,
       "the settle of this visit",
     );
+    decided();
     noteUnlanded(taken);
     if (taken !== null) {
       // The step's codes, each named by the automatic decision that

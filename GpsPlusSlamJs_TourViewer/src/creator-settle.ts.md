@@ -299,8 +299,11 @@ the book, not only the one in hand.
       before its items' records land in it - the items keep their local
       poses across a crash.
     - A settle redone after a failed Finish re-applies the decision it
-      already made (`appliedCode`): the objects are not moved twice and the
-      visit log keeps the saved pose.
+      already made (`appliedCodes`): the objects are not moved twice and the
+      visit log keeps the saved pose. A decision counts only once the
+      document took the settle's step: a settle that threw before it moved
+      nothing, so the next one decides anew and takes along what goes with
+      the code.
     - **Per code (M5c).** Each decision folds into its own code's entry
       of the code list (`visitCodeList`'s `otherRemints`), is re-applied
       by a settle redone after a failed Finish (`appliedCodes`, by

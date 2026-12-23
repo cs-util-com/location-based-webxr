@@ -139,8 +139,8 @@
       "name": "result screen outcome not recorded",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "      if (!d.reapplied) {\n        codePositionOutcomes.push({",
-      "to": "      if (false) {\n        codePositionOutcomes.push({"
+      "from": "        if (d.reapplied) continue;\n",
+      "to": "        if (d !== null) continue;\n"
     },
     {
       "name": "applied decision not kept for a re-settle",

@@ -1550,6 +1550,21 @@ function gap(a: Matrix4, b: Matrix4): { m: number; deg: number } {
   };
 }
 
+/** Tap Finish with a settle that throws once it has a record. */
+async function failFinishSettle(
+  a: ReturnType<typeof authoring>,
+): Promise<void> {
+  const broken = vi
+    .spyOn(a.ctx.tourDocument, "settleBatch")
+    .mockImplementation(() => {
+      throw new Error("broken");
+    });
+  a.dom.finishButton.click();
+  await flush();
+  expect(broken).toHaveBeenCalledOnce();
+  broken.mockRestore();
+}
+
 /** Wait for a Finish's async body to reach an end state (a real zip
  *  rebuild: polled, never a fixed count of turns). */
 async function finished(
@@ -4992,6 +5007,82 @@ describe(
       ]);
     });
 
+    // Why: a Finish's settle that fails writes nothing, and the visit's end
+    // settles anew. A code counted as improved by the failed one was moved
+    // then without what stands beside it: the tour's own pins there stayed
+    // metres off, unsaid.
+    it("takes the hosted pin beside an improved code along when the Finish's settle failed first", async () => {
+      const visit = async (fails: boolean) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+        });
+        const near = a.ctx.tourDocument
+          .entries()
+          .find(
+            (p) => p.object.kind === "shortText" && p.object.caption === "near",
+          )!.object;
+        hostInstead(a, tourOf([near]));
+        await openFinishableTour(a);
+        if (fails) await failFinishSettle(a);
+        a.endVisit();
+        const code = codeWorldOf(a.codes.inHand()!.json);
+        expect(code.distanceTo(codeWorldOf(stored.json))).toBeGreaterThan(1);
+        const pin = worldOf(itemOf(a, near.id).geo);
+        return {
+          code,
+          pin,
+          movedM: pin.distanceTo(worldOf(near.geo)),
+          logged: codePosition(a)?.movedWithCode.map((m) => m.id),
+          hosted: near.id,
+        };
+      };
+      const plain = await visit(false);
+      expect(plain.movedM).toBeGreaterThan(1);
+      const failed = await visit(true);
+      expect(failed.code.distanceTo(plain.code)).toBeLessThan(1e-3);
+      expect(failed.pin.distanceTo(plain.pin)).toBeLessThan(1e-3);
+      expect(failed.logged).toEqual([failed.hosted]);
+    });
+
+    // Why: the result screen speaks of what was done. A settle that failed
+    // improved nothing, and a creator who reads that it did checks nothing.
+    it.each([false, true])(
+      "says that the code was improved only when its settle went through (failed: %s)",
+      async (fails) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+        });
+        await openFinishableTour(a);
+        const broken = fails
+          ? vi
+              .spyOn(a.ctx.tourDocument, "settleBatch")
+              .mockImplementation(() => {
+                throw new Error("broken");
+              })
+          : null;
+        let threw = false;
+        try {
+          a.endVisit();
+        } catch {
+          threw = true;
+        }
+        expect(threw).toBe(fails);
+        broken?.mockRestore();
+        expect(a.codes.inHand()!.json === stored.json).toBe(fails);
+        a.device.live = false;
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+        expect(/improved/.test(a.dom.finishStatus.textContent ?? "")).toBe(
+          !fails,
+        );
+      },
+    );
+
     // Why this test matters: an improved code takes an earlier station
     // along, and the visit's own photo in it is put back at its settled
     // spot. A viewpoint made from that photo in this visit is a set of
@@ -7571,6 +7662,27 @@ describe(
         (a.settledLogs().at(-1)!.payload as { codePositions?: unknown })
           .codePositions,
       ).toEqual([expect.objectContaining({ decision: { kind: "move" } })]);
+    });
+
+    // Why: the spot a move left is what a later visit can take the move back
+    // to. The Finish's failed settle wrote none, so the one at the visit's
+    // end has to.
+    it("keeps the spot an automatic move left when the Finish's settle failed first", async () => {
+      const { a, original } = await storedCode();
+      await openFinishableTour(a);
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [30, 400, 0]));
+      a.seeTheCode();
+      await flush();
+      walkThrough(a, 30);
+      await failFinishSettle(a);
+      expect(spotsOf(a).current).toEqual(original);
+      a.endVisit();
+      await flush();
+      expect(
+        northOf(spotsOf(a).current.geo) - northOf(original.geo),
+      ).toBeCloseTo(30, 0);
+      expect(spotsOf(a).previous).toEqual(original);
     });
 
     // Why (M6 milestone review #4): the confirmation's clock and write are
