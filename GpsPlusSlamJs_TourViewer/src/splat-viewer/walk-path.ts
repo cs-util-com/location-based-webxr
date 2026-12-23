@@ -97,7 +97,9 @@ function recordedAt(points: Piece, atM: number) {
   }
   const [a, b] = [points[low], points[high]];
   if (a === undefined || b === undefined) throw new RangeError("no points");
-  const t = b.atM > a.atM ? clamp((atM - a.atM) / (b.atM - a.atM), 0, 1) : 0;
+  // Both at one metre: the later photo, where a person who turned on the spot
+  // looked last.
+  const t = b.atM > a.atM ? clamp((atM - a.atM) / (b.atM - a.atM), 0, 1) : 1;
   return {
     position: mix(a.position, b.position, t),
     look: mix(a.look, b.look, t),

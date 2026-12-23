@@ -91,6 +91,22 @@ describe("the camera's way along the walked line", () => {
     expect(pose.pitch).toBeGreaterThan(-Math.PI / 2);
   });
 
+  // Why: somebody who ends the walk turning on the spot takes several photos
+  // at its last metre. The view must end where they looked last.
+  it("ends with the look of the last photo at the last metre", () => {
+    const turned = [
+      ...straight(5),
+      point(5, [0, 1.5, -5], [-1, 0, 0]),
+      point(5, [0, 1.5, -5], [0, 0, 1]),
+      point(5, [0, 1.5, -5], [1, 0, 0]),
+    ];
+    expect(poseAt(pathOf([turned]), 5).yaw).toBeCloseTo(-Math.PI / 2, 6);
+    expect(poseAt(pathOf([turned]), 99).yaw).toBeCloseTo(-Math.PI / 2, 6);
+    // Nobody walked at all: the same.
+    const stood = [point(0, [0, 1.5, 0]), point(0, [0, 1.5, 0], [1, 0, 0])];
+    expect(poseAt(pathOf([stood]), 0).yaw).toBeCloseTo(-Math.PI / 2, 6);
+  });
+
   it("knows one place of a piece with a single photo", () => {
     const path = pathOf([[point(3, [1, 2, 3], [1, 0, 0])]]);
     expect(poseAt(path, 3).position).toEqual([1, 2, 3]);

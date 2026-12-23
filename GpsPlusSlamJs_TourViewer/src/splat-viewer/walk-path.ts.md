@@ -37,6 +37,8 @@ of the walk, which way it looks and how fast the walk goes there.
     which can lead through a wall. No real walk was tried.
 - The window shrinks towards both ends of a piece, so the ends stay where they
   were recorded.
+- **Where several photos share a metre the last one counts**, also at the end of
+  a piece: a person who turned on the spot there looks where they looked last.
 - A look that is nearly straight up or down has no direction of the compass:
   the one before it is kept.
 - Nothing is computed ahead: a pose costs 21 look-ups, and a file that claims
@@ -56,7 +58,7 @@ if (path !== null) {
 ## Tests
 
 `walk-path.test.ts`: each direction, places between points, a gap, sway, a
-phone held down, one photo, lines that lead nowhere, how far a corner is cut
+phone held down, one photo, a turn on the spot at the end, lines that lead nowhere, how far a corner is cut
 (red below about 0.5 and above about 1.3 for `SMOOTHING_M`), the pace.
 `walk-path.property.test.ts`: for any line a finite pose inside the box of its
 piece, and no leap between two near places.
