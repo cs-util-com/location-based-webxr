@@ -75,7 +75,7 @@ copy judged>`. The host checks the stored bytes itself before deleting
     the next visible tile would wait as long to learn the same. Both obey the
     memory, and an answer to either clears it.
   - The memory is measured on `monotonicNow`, so a corrected wall clock
-    neither extends nor ends it. That clock may stand still while the device
+    neither extends nor ends it, and it may start at any number. That clock may stand still while the device
     sleeps, which leaves the rest of the memory for after the sleep.
   - A host that never answers costs one time limit (45 s) per memory. The
     memory is per `StaticTileSource`, so a consumer that builds one per load

@@ -85,7 +85,8 @@ export class OpenTopoDataProvider implements ElevationProvider {
   ) => Promise<void>;
 
   /**
-   * The earliest time (`now`) the next request may be sent — a reservation, not a log.
+   * The earliest time (`now`) the next request may be sent: a
+   * reservation, not a log.
    *
    * A "last request at" timestamp cannot express a slot that has been CLAIMED
    * but not yet used, which is the state every waiting concurrent caller is in.

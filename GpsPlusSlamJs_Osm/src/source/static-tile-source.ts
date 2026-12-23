@@ -175,7 +175,7 @@ export class StaticTileSource implements OsmDataSource {
    * limit), so a host that does not answer costs one request limit per
    * such while, not one per tile.
    */
-  private unreachableUntil = 0;
+  private unreachableUntil = Number.NEGATIVE_INFINITY;
   /**
    * How many HTTP answers the host has given. A request that got none marks
    * the host unreachable only if this has not grown since it was sent: one
@@ -278,7 +278,7 @@ export class StaticTileSource implements OsmDataSource {
       });
       // An HTTP answer, whatever its status: the host is there, even if a
       // request running beside this one got none and marked it unreachable.
-      this.unreachableUntil = 0;
+      this.unreachableUntil = Number.NEGATIVE_INFINITY;
       this.answers++;
       return response;
     } catch (error) {

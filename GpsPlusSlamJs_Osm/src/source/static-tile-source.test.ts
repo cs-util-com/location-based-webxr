@@ -205,6 +205,19 @@ describe("what a read took, when the wall clock is corrected meanwhile", () => {
 });
 
 describe("StaticTileSource", () => {
+  it("asks the host first whatever the clock reads", async () => {
+    // Why this test matters: a monotonic clock may start anywhere. Taking 0 for
+    // "never silent" would leave a host alone that nobody has asked yet.
+    const { source, fallback, advance } = setup({
+      [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+    });
+    advance(-5_000);
+    expect((await source.fetchTile(TILE)).sourceId).toBe(
+      "static:tiles.example.dev",
+    );
+    expect(fallback.calls).toEqual([]);
+  });
+
   it("serves a stored tile from the host, parsed exactly like an Overpass answer", async () => {
     const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
