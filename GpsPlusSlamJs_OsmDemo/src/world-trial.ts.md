@@ -77,8 +77,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   cases do not wait for `start()`, as the page would else stay empty for the
   whole first load: level 0 counts from its beginning (a base picture may have
   failed for good), and level 1 from the moment its land is in (a program may
-  never report ready). With the camera at rest the first picture so comes within about 26 s of the
-  globe is made.
+  never report ready). With the camera at rest the first picture therefore
+  comes within about 26 s after the globe was made.
 - **With the browser's data saver on nothing is asked for early**: `on` waits
   for `start()`, `zoom` for the way out.
 - **After AR nobody waits for the globe any more.** Asked for again while the
