@@ -385,6 +385,8 @@ function arItem(item: ItemInspector): ArInspectorModel {
         ? null
         : {
             blockId: longText.blockId,
+            // Not drawn: a text typed for another open tour is not this one's.
+            ...(longText.tour === undefined ? {} : { tour: longText.tour }),
             view: longText.view,
             title: longText.title,
             body: longText.body,

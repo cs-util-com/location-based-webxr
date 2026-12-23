@@ -52,6 +52,8 @@ None of them throws.
   it may be switched between all its views, and keeps it as it is. The
   narration's flag only words the line under a long text's views; it opens
   no view.
+- A long text's `tour` (which open of a tour it is of) is passed on as the
+  page set it, so its writer keeps apart what was typed for two open tours.
 - A video's clip and poster are null, so its panel draws no preview and
   reads no file.
 - Imports only types, so it loads nothing.

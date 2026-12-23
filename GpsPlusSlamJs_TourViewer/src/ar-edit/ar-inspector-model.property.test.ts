@@ -648,6 +648,20 @@ describe("what the inspector draws in AR", () => {
     expect(dock.root.textContent).not.toMatch(/Narration section|below/);
   });
 
+  it("a long text: which open of the tour it is of is passed on as set", () => {
+    // Why: another version of a tour has a text of the same id. Without
+    // this the writer would show what was typed for the one in the other.
+    const desktop = modelOf(tourWith(itemOf("longText", "lectern", {})), ITEM);
+    if (desktop?.kind !== "item" || desktop.longText === null) {
+      throw new Error("no text");
+    }
+    const { longText } = desktop;
+    expect(arInspectorModel(desktop)).not.toHaveProperty("longText.tour");
+    expect(
+      arInspectorModel({ ...desktop, longText: { ...longText, tour: 7 } }),
+    ).toHaveProperty("longText.tour", 7);
+  });
+
   it("a picture with a viewpoint: to another view and back, the viewpoint kept", () => {
     // Why: AR draws no viewpoint, so one lost by a chip would be lost
     // unseen, and AR could not put it back.

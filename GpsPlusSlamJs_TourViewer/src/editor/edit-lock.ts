@@ -8,6 +8,7 @@
  *
  * @see edit-lock.ts.md
  */
+import { LOOK_ONLY_ATTR } from "./look-only.js";
 
 /** A command that changes nothing in the tour: it runs either way. */
 export const PASSES = "passes";
@@ -44,10 +45,6 @@ export function askFirst<T extends object>(
   }
   return guarded as T;
 }
-
-/** On an element of the page whose fields and drops change no tour: the
- *  start card, the search, the player's position. Everything else asks. */
-export const LOOK_ONLY_ATTR = "data-look-only";
 
 /** What a creator drags to change the tour: a tree row's and a card's
  *  grip. */

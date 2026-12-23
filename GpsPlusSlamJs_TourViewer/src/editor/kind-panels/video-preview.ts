@@ -11,7 +11,7 @@
  */
 import { clockText } from "../../read-along.js";
 import { formatBytes } from "../asset-shelf/shelf-panel-model.js";
-import { LOOK_ONLY_ATTR } from "../edit-lock.js";
+import { LOOK_ONLY_ATTR } from "../look-only.js";
 import { FAR_PAST_THE_END_S } from "../video-poster.js";
 
 export interface VideoPreviewDeps {

@@ -2,8 +2,8 @@
  * The kinds' panels as AR draws them: the desktop's own
  * (`editor/kind-panels/kind-panels.ts`), made without the inputs AR has
  * not - no click awaited in a 3D view, no viewpoint, no narration, no
- * poster, no preview over a view and no wider dock. A panel draws nothing
- * for an input it is not given. Which model they draw is
+ * poster, no preview over a view, no wider dock and no desktop lock. A
+ * panel draws nothing for an input it is not given. Which model they draw is
  * `ar-inspector-model.ts`'s.
  *
  * @see ar-panels.ts.md
