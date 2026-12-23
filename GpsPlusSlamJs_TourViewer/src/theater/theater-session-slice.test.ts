@@ -576,14 +576,17 @@ describe("AR that ends", () => {
   it("costs no take, whatever was going on", () => {
     // Why this test matters: it can come in every state, and nobody who
     // changes one of them thinks of it.
-    for (const [from, , , before] of TABLE) {
-      if (from === "not-in-ar") continue;
+    const inAr = TABLE.filter(([from]) => from !== "not-in-ar");
+    for (const [from, , , before] of inAr) {
       const s = run(START, ...before);
-      const after = run(s, AR_ENDED).document;
-      expect(after.scene, from).toBe(s.document.scene);
-      if (from !== "recording") {
-        expect(after.draft, from).toBe(s.document.draft);
-      }
+      const { scene } = run(s, AR_ENDED).document;
+      expect(scene, from).toBe(s.document.scene);
+    }
+    // A recording makes one; the test above is about it.
+    for (const [from, , , before] of inAr.filter(([f]) => f !== "recording")) {
+      const s = run(START, ...before);
+      const { draft } = run(s, AR_ENDED).document;
+      expect(draft, from).toBe(s.document.draft);
     }
   });
 });
