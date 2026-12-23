@@ -35,6 +35,9 @@
   tile's is not kept, and a call that waited for it gets the stored tile. A
   tile dated further ahead than the limit counts as old too. New counters:
   `stats.refreshes` and `stats.refreshFailures`.
+- **A tile that another tab stored during a download stays when its map data is
+  newer** (`source`): `CachingSource` reads the stored tile again right before
+  each write. `stats.storeMs` includes that read.
 - **An aborted request frees its place at once** (`source`): the Overpass client
   gives the place back in the abort itself, so a download that a user waits for
   is raced as if no refresh had been running.

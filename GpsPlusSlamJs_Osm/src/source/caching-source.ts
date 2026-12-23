@@ -159,8 +159,8 @@ export class CachingSource implements OsmDataSource {
     /** Tiles written to the store. */
     stores: 0,
     /**
-     * What those writes, failed ones too, took in all, ms: turning each tile
-     * into a string and storing it. No caller waits for it, so it is counted
+     * What those writes, failed and skipped ones too, took in all, ms: turning
+     * each tile into a string, reading the stored one again, and storing it. No caller waits for it, so it is counted
      * here and not in a delivery's `timings`.
      */
     storeMs: 0,
@@ -517,12 +517,20 @@ export class CachingSource implements OsmDataSource {
    * cause, and the tile is already on screen. Counted and warned about once,
    * because the only other symptom is that every later visit downloads the
    * tile again, which reads as a slow network.
+   *
+   * The store is read once more, because another tab may have stored newer map
+   * data since this one looked. The text is made first, to keep the time
+   * between that read and the write short: nothing locks the entry.
    */
   private async writeTile(tile: string, result: OsmTileResult): Promise<void> {
     const start = this.monotonicNow();
     try {
-      await this.store.put(this.cacheKey(tile), JSON.stringify(result));
-      this.stats.stores++;
+      const text = JSON.stringify(result);
+      const { result: stored } = await this.readCachedTimed(tile);
+      if (!this.hasOlderData(result, stored)) {
+        await this.store.put(this.cacheKey(tile), text);
+        this.stats.stores++;
+      }
     } catch (error) {
       if (this.stats.storeFailures === 0) {
         /* eslint-disable-next-line no-console */

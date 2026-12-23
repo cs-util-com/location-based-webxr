@@ -24,6 +24,7 @@ import type { CachingSourceOptions } from "./caching-source.js";
 import { WRITE_HOLD_MAX_MS, WriteHold } from "./deferred-writes.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { MemoryBlobStore } from "./memory-blob-store.js";
+import type { OsmBlobStore } from "./osm-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import type {
   FetchTileOptions,
@@ -1392,6 +1393,90 @@ describe("two tabs over one store", () => {
     expect(network.calls).toBe(2);
     expect((await storing.fetchTile(TILE)).features).toHaveLength(1);
     expect(network.calls).toBe(3);
+  });
+
+  // Why these tests matter: a tab knows only the copy it read, and a download
+  // takes a while. What another tab stored meanwhile is newer than both, and
+  // written over it would be gone for every tab, until the next refresh.
+  describe("a tab that ends its download after the other one stored", () => {
+    const MONTHS = ["2026-08", "2026-09", "2026-10"].map(
+      (month) => `${month}-01T00:00:00Z`,
+    );
+    const LIMIT = { maxAgeMs: 1000 };
+
+    /** A tab whose server answers with map data of the time `osmBase`. */
+    function tab(store: OsmBlobStore, osmBase: string | undefined) {
+      const network = new CountingSource(0);
+      const respond = network.fetchTile.bind(network);
+      let answer = (): void => undefined;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      vi.spyOn(network, "fetchTile").mockImplementation(async (tile) => {
+        const result = await respond(tile);
+        await answered;
+        return {
+          ...result,
+          ...(osmBase === undefined ? {} : { osmBaseTimestamp: osmBase }),
+        };
+      });
+      const cache = new CachingSource(network, store, {
+        now: () => Date.parse("2026-12-01T00:00:00Z"),
+      });
+      return { cache, answer, network };
+    }
+
+    /** The other tab stores its copy, downloaded and written in one go. */
+    async function store(shared: OsmBlobStore, osmBase: string | undefined) {
+      const other = tab(shared, osmBase);
+      other.answer();
+      await other.cache.ensureTile(TILE, LIMIT);
+      await other.cache.writesSettled();
+    }
+
+    const storedTime = async (shared: OsmBlobStore, key: string) =>
+      (JSON.parse((await shared.get(key)) ?? "{}") as Partial<OsmTileResult>)
+        .osmBaseTimestamp;
+
+    it.each([
+      ["had read an old copy", MONTHS[0]],
+      ["had found nothing", undefined],
+    ])("keeps the newer copy when it %s", async (_what, first) => {
+      const shared = new MemoryBlobStore();
+      if (first !== undefined) await store(shared, first);
+      const { cache, answer, network } = tab(shared, MONTHS[1]);
+      const asked = cache.ensureTile(TILE, LIMIT);
+      await vi.waitFor(() => {
+        expect(network.calls).toBe(1);
+      });
+      await store(shared, MONTHS[2]);
+      answer();
+      // Newer than what this tab held, and nobody waits for a second look.
+      expect((await asked).osmBaseTimestamp).toBe(MONTHS[1]);
+      await cache.writesSettled();
+      expect(await storedTime(shared, cache.cacheKey(TILE))).toBe(MONTHS[2]);
+      expect(cache.stats.stores).toBe(0);
+      expect(cache.stats.storeFailures).toBe(0);
+      // Its own next read has the newer copy too.
+      expect((await cache.fetchTile(TILE)).osmBaseTimestamp).toBe(MONTHS[2]);
+      expect(network.calls).toBe(1);
+    });
+
+    it.each([
+      ["older data", MONTHS[0]],
+      ["data without a time", undefined],
+    ])("replaces what the other tab stored for %s", async (_what, theirs) => {
+      const shared = new MemoryBlobStore();
+      const { cache, answer, network } = tab(shared, MONTHS[1]);
+      const asked = cache.ensureTile(TILE, LIMIT);
+      await vi.waitFor(() => {
+        expect(network.calls).toBe(1);
+      });
+      await store(shared, theirs);
+      answer();
+      await asked;
+      await cache.writesSettled();
+      expect(await storedTime(shared, cache.cacheKey(TILE))).toBe(MONTHS[1]);
+      expect(cache.stats.stores).toBe(1);
+    });
   });
 
   it("without a network the deleted tile is missing until there is one again", async () => {

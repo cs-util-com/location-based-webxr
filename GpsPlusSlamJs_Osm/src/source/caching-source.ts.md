@@ -78,10 +78,20 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     downloads again each time until a server has caught up.
   - Any answer calls off a refresh of the tile that still waits: it was planned
     for a copy that is replaced now, or would ask for the same older data again.
-  - The comparison is with the copy this source read, not with the store at the
-    moment of the write. So a second tab over the same store can have stored
-    newer data in between, and the refresh replaces it; the next refresh
-    brings it back.
+  - **Two tabs over one store.** The stored tile is compared twice: the copy this
+    source read, when the answer arrives, and the store's own copy, read again
+    right before the write. So what another tab stored during the download stays.
+    The caller still gets its answer, which is newer than what it held; the next
+    read after the write returns the store's.
+    - This narrows the gap between two tabs and does not close it, because
+      `OsmBlobStore` has no transaction. The gap is the time from that second
+      read to the end of `put`: decoding the stored tile (about 120 ms for
+      18 MB on a fast machine, several times that on a phone) and writing the
+      new one. With nothing stored it is the write alone.
+    - Lost in it is one newer copy of public map data, nothing of the user's. The
+      older copy stays until a refresh replaces it: at the latest once it is
+      older than `maxAgeMs`, and in a source without that limit until a caller
+      brings its own.
 - **A visible download does not wait behind a refresh.** Four things see to it:
   - The refresh passes `speculative: true`. For the Overpass client that means
     one request per tile and not a race of two, so the second place and the
@@ -173,7 +183,9 @@ network, the hold, new data for the next read, older map data not kept, one try 
 failure, one at a time, giving way to a visible download), the newer map data on
 every other way past the cache (each case of the rule, the timings, a shared
 download, a refresh that still waits), the later write (held,
-slow, failing, evicted, and a second request in each gap), the clean-up, five
+slow, failing, evicted, and a second request in each gap), the clean-up, two tabs
+over one store (the clean-up, and a download that ends after the other tab
+stored), five
 corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and
 `onCacheMiss` (hit silent, miss before the inner call, the speculative flag, a
 foreground joiner, a stale refetch, a caller aborted during the probe, a
