@@ -1025,6 +1025,7 @@ export class BuildingView {
       scene: this.scene,
       camera: this.camera,
       prepare: () => this.prepareFrame(),
+      compileMore: () => this.ao.compile(),
       released: () => this.requestFrame(),
     });
 

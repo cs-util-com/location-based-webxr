@@ -25,6 +25,7 @@
     "./elevation/*": "./dist/elevation/*.js",
     "./mesh": "./dist/mesh/index.js",
     "./mesh/*": "./dist/mesh/*.js",
+    "./allocate": "./dist/allocate/index.js",
     "./three": "./dist/three/index.js"
   },
   "types": "./dist/index.d.ts",
