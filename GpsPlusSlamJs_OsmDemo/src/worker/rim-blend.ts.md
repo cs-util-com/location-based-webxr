@@ -80,11 +80,15 @@ const field = withRim(withOuterPart(near, OUTER_RING, outer), rim, RIM_BAND_M);
 ## Tests
 
 `rim-blend.test.ts`: the points are the joined grid's border posts; a flat
-globe at 100 m is read as 100 m less d^2/2R at every post, and a failed read
-gives nothing; with bands
+globe at 100 m is read as 100 m less d^2/2R at every post, asked for at the
+posts' own places, and a failed read or one missing or non-finite height gives
+nothing; with bands
 of 200, 300 and 500 m the rim meets the globe within 0.5 m on all four sides
 and every post 500 m inside keeps its height; no post overshoots the offsets it
-faces; neighbouring posts move no more apart than a smooth fade allows; without
+faces; neighbouring posts move no more apart than a smooth fade allows; with
+the same step on all sides the drawn ring bends nowhere more than the
+smoothstep; mid-side the fade is the smoothstep's values, and two sides share a
+corner by their fades over the squared distances; without
 heights, or with heights for another grid, the field itself comes back; shape
 and datum stay. `rim-blend.property.test.ts` holds the same promises over any
 grid of 3 to 40 posts a side, any heights (steps up to 400 m, of either sign on
@@ -97,3 +101,19 @@ smoothstep and the two sides' shares allow. Below 6 posts a band a straight
 fade bends no more than the smoothstep, so the bound tells nothing there;
 opposite bands that meet are left out. `terrain-loads.test.ts` covers the wiring beside the
 globe.
+
+A mutation pass over this file leaves only mutants that cannot change a result:
+
+- **The skip of posts outside the band** (`if (false) continue`, and
+  `linesInBand` with `<=`, with `true` or with `line + from`): it saves work;
+  such a post's move is 0 anyway.
+- **`move !== 0` always true:** adding 0 writes the same height.
+- **`distanceM > bandM`:** at exactly the band the fade is 0, so the side has no
+  weight and takes nothing.
+- **`weights === 0` never true:** a post that is not skipped has a side within
+  the band, so its weights are above 0.
+- **`row <= field.side`:** the extra row lies past the end of the typed array,
+  which ignores the write.
+- **`height === undefined` never true:** `Number.isFinite(undefined)` is false
+  too; the check narrows the type.
+- **`.catch` giving a string:** not a finite number, so still `undefined`.
