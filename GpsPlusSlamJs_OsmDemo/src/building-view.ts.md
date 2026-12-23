@@ -190,12 +190,15 @@ map scored.
   renders on demand, so a clear without a repaint would leave the last frame in the drawing buffer with
   nothing to ever overwrite it — the pane would keep showing buildings that are
   no longer anywhere in the app's state.
-- **`resize()` repaints too, for the same reason (finding R2-3).** `setSize`
-  reallocates the drawing buffer, which CLEARS it, so on an on-demand renderer a
-  resize leaves the pane blank until something else schedules a frame. The next
-  thing that did was the user dragging the camera — which is how the bug was
-  reported: the picture returns the moment you touch it. **Any new caller that
-  changes the canvas size must schedule a frame**; the callers are the container
+- **`resize()` repaints too, and sets the new size only in the frame that
+  draws it.** `setSize` reallocates the drawing buffer, which CLEARS it, so a
+  size set at once leaves the pane blank until the next drawn frame: a second
+  or more while frames are held for a compile. `resize()` therefore only notes
+  that a size is due and requests a frame; the frame (or `measureLight`) takes
+  it just before drawing, and until then the style sheet stretches the last
+  picture. Without the request the picture would stay stretched until the user
+  drags the camera. **Code that changes the canvas size must go through
+  `resize()`**; the callers are the container
   `ResizeObserver` and the mobile sheet drag, and the sheet
   drag is the harsh one because it calls `resize()` on every pointer move
   (coalescing in `requestFrame` is what keeps that to one frame per animation

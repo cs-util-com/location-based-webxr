@@ -1048,7 +1048,7 @@ export class BuildingView {
     // surface renders unlit.
     this.aimSun();
 
-    this.resize();
+    this.fitSize();
     // Held rather than constructed inline, so `dispose()` can actually
     // disconnect it. An observer that outlives disposal calls `setSize()` and
     // `updateProjectionMatrix()` on a renderer whose GL context is gone.
@@ -1882,6 +1882,7 @@ export class BuildingView {
     // Without the grid the canvas is not the view: the frame that puts it
     // back must not be held.
     this.firstDraw.drawnOutside();
+    this.fitDueSize();
     return measureLightReadouts({
       grid: [this.cellMesh, this.cellOutlines],
       withMargin,
@@ -2105,6 +2106,7 @@ export class BuildingView {
         this.frame = undefined;
         return;
       }
+      this.fitDueSize();
       try {
         // BEFORE `frame` is cleared, so a task that requests a frame (a sun
         // step does) is drawn in this one rather than chaining another.
@@ -2422,25 +2424,41 @@ export class BuildingView {
   }
 
   /**
-   * Matches the renderer and camera to the container, and REPAINTS.
+   * The container has a new size: the next frame matches the renderer and
+   * the camera to it, and one is requested.
    *
-   * The repaint is not optional and is the whole of finding R2-3. `setSize`
-   * reallocates the drawing buffer, which clears it — so on a view that renders
-   * on demand (see `requestFrame`) a resize leaves the pane **blank** until
-   * something else happens to schedule a frame. The next thing that does is the
-   * user dragging the camera, which is exactly how the bug was reported: the
-   * picture comes back the moment you touch it.
+   * NOT AT ONCE, because `setSize` reallocates the drawing buffer, which
+   * clears it: the pane would be blank until that frame, and while frames
+   * are held for a compile that is a second or more. Until then the style
+   * sheet stretches the last picture. The request is not optional either: a
+   * view that renders on demand would otherwise keep the stretched picture
+   * until the user drags the camera.
    *
    * `requestFrame` coalesces, so the sheet-drag path calling this many times per
    * second still costs one frame per animation frame rather than one per event.
    */
   resize(): void {
+    this.sizeDue = true;
+    this.requestFrame();
+  }
+
+  /** Set by `resize`, taken by the next draw. */
+  private sizeDue = false;
+
+  /** Before a draw: takes the container's size if it changed. */
+  private fitDueSize(): void {
+    if (!this.sizeDue) return;
+    this.sizeDue = false;
+    this.fitSize();
+  }
+
+  /** Matches the renderer and the camera to the container; clears the canvas. */
+  private fitSize(): void {
     const { clientWidth, clientHeight } = this.container;
     if (clientWidth === 0 || clientHeight === 0) return;
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
-    this.requestFrame();
   }
 
   /**

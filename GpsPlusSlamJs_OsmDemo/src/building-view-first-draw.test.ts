@@ -57,8 +57,41 @@ describe("BuildingView's frames while the first draw compiles", () => {
     expect(drawFrame).toHaveBeenCalledExactlyOnceWith(32);
   });
 
+  // Why: a new size clears the canvas. Set while the frames are held it
+  // left the pane blank until the hold ended, a second or more; the old
+  // picture, stretched by the style sheet, has to stay up until then.
+  it("keeps the picture through a resize until the next frame is drawn", () => {
+    let held = true;
+    const { view, callbacks, drawFrame, requestFrame } = minimalView(
+      () => held,
+    );
+    const setSize = vi.fn();
+    const camera = { aspect: 1, updateProjectionMatrix: vi.fn() };
+    Object.assign(view, {
+      container: { clientWidth: 300, clientHeight: 200 },
+      renderer: { setSize },
+      camera,
+    });
+    BuildingView.prototype.resize.call(view);
+    callbacks.shift()?.(16);
+    expect(setSize).not.toHaveBeenCalled();
+    held = false;
+    drawFrame.mockImplementation(() => {
+      expect(setSize).toHaveBeenCalledExactlyOnceWith(300, 200, false);
+      expect(camera.aspect).toBe(1.5);
+    });
+    requestFrame();
+    callbacks.shift()?.(32);
+    expect(drawFrame).toHaveBeenCalledTimes(1);
+    // Only once: a frame without a resize must not clear the canvas.
+    requestFrame();
+    callbacks.shift()?.(48);
+    expect(setSize).toHaveBeenCalledTimes(1);
+  });
+
   // Why: a measurement leaves the canvas without the heat grid and asks for
   // a frame to put it back. A hold still running would keep the grid away.
+  // It also reads the canvas, so a size still due has to be set first.
   it("ends the hold before the light is measured on the canvas", () => {
     const order: string[] = [];
     const grid = { visible: true, traverse: vi.fn() };
@@ -66,10 +99,14 @@ describe("BuildingView's frames while the first draw compiles", () => {
       Object.create(BuildingView.prototype) as object,
       {
         cellMesh: grid,
+        sizeDue: true,
+        container: { clientWidth: 300, clientHeight: 200 },
+        camera: { updateProjectionMatrix: vi.fn() },
         firstDraw: { drawnOutside: () => order.push("hold ended") },
         prepareFrame: vi.fn(),
         ao: { render: vi.fn(), reapply: vi.fn() },
         renderer: {
+          setSize: () => order.push("size set"),
           render: () => order.push("drawn"),
           getContext: () => ({
             drawingBufferWidth: 1,
@@ -81,7 +118,12 @@ describe("BuildingView's frames while the first draw compiles", () => {
       },
     );
     BuildingView.prototype.measureLight.call(view, { withMargin: false });
-    expect(order).toEqual(["hold ended", "drawn", "frame asked for"]);
+    expect(order).toEqual([
+      "hold ended",
+      "size set",
+      "drawn",
+      "frame asked for",
+    ]);
   });
 
   // Why: a clear that draws by itself waits for the links the hold is there
