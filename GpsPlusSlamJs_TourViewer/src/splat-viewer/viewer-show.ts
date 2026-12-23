@@ -185,18 +185,22 @@ export function startShow(deps: ShowDeps): Show {
     dispatch(A.walkedBy(speed * dt));
   }
 
-  /** Closes the cover for a leap, and opens it when the picture is there. */
+  /** Closes the cover for a leap, and opens it when the picture is there.
+   *  Behind it the camera does not glide. */
   function moveCover(dt: number): void {
     const s = state();
     const closing = !s.seen || s.leap !== null;
     const step = dt / (deps.calm() ? COVER_CALM_S : COVER_S);
     covered = Math.min(1, Math.max(0, covered + (closing ? step : -step)));
-    if (covered === 1 && s.leap?.there === false) {
+    if (covered < 1) return;
+    if (s.leap?.there === false) {
       dispatch(A.leapCovered());
-      camera = wantedOf(state());
       settledFrames = 0;
       unseenMs = 0;
     }
+    // Behind the cover the person can be put elsewhere again, where the
+    // stretch they were to stand in is refused.
+    camera = wantedOf(state());
   }
 
   function fade(): void {

@@ -518,6 +518,21 @@ it("ends a walk by itself when the last stretch on the line is refused", () => {
   expect(store.getState()).toMatchObject({ pieces: null, walking: false });
 });
 
+// Why: a walk by itself that ended up elsewhere, because the stretch it leapt
+// to is damaged, goes on from there; else it stops without a word.
+it("goes on walking after a leap whose goal is refused behind the cover", () => {
+  const store = viewerStore({ keep: 1, loaded: [1] });
+  store.dispatch(A.walkStarted());
+  store.dispatch(A.walkedBy(40));
+  store.dispatch(A.leapCovered());
+  store.dispatch(V.stretchLoading({ file: FILE, number: 2 }));
+  store.dispatch(V.stretchRefused({ file: FILE, number: 2, sentence: "No." }));
+  const { atM, leap } = store.getState();
+  expect(leap).toMatchObject({ toM: atM, thenWalk: true });
+  store.dispatch(A.leapEnded());
+  expect(store.getState().walking).toBe(true);
+});
+
 describe("a picture that was lost", () => {
   it("is made again where the person was", () => {
     const store = viewerStore({ loaded: [1, 2] });

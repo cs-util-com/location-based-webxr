@@ -127,6 +127,8 @@ function setup({
 }
 
 const PLY = plyOf([{ position: [0, 0, 0], colour: [1, 0, 0], radiusM: 1 }]);
+/** Cut short: refused when it is read. */
+const BAD = PLY.slice(0, -4);
 const LINE: WalkedLine = [
   Array.from({ length: 61 }, (_, i) => ({
     atM: i,
@@ -346,6 +348,44 @@ describe("the picture of a walk", () => {
     const seen = new Set(places(stages[0]).slice(before).map(String));
     expect([...seen]).toEqual([String(left), String([40, 1.5, -60])]);
   });
+
+  // Why: a stretch that is damaged is only found out when it is read, behind the
+  // cover. The person then stands elsewhere, and a camera that glides there is
+  // still under way when the cover opens.
+  it.each([
+    ["the goal of a leap", [0, 1.5, 0], [PLY, PLY, BAD], [0, 1.5, -59.8]],
+    ["the first one", null, [BAD, PLY, PLY], [0, 1.5, -30]],
+  ] as const)(
+    "is at once where the person is put when a stretch is refused: %s",
+    async (_what, from, plys, to) => {
+      const line = Array.from({ length: 91 }, (_, atM) => ({
+        atM,
+        position: [0, 1.5, -atM] as const,
+        look: [0, 0, -1] as const,
+      }));
+      const { q, choose, phase, stages } = setup();
+      choose(await tinyPackage(plys, "gpu", [line]));
+      await phase("view");
+      if (from !== null) {
+        q("#line").dispatchEvent(
+          new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+        );
+        await vi.waitFor(() => expect(q("#veil").style.opacity).toBe("1"), {
+          timeout: 2000,
+          interval: 5,
+        });
+      }
+      await vi.waitFor(() => expect(q("#veil").style.opacity).toBe("0"), {
+        timeout: 4000,
+        interval: 5,
+      });
+      const seen = places(stages[0]).map(String);
+      expect(seen.at(-1)).toBe(String(to));
+      // Nothing between the places the person was put at.
+      const put = [from ?? [0, 1.5, 0], [0, 1.5, -90], to].map(String);
+      expect(seen.filter((x) => !put.includes(x))).toEqual([]);
+    },
+  );
 
   // Why: once the last stretch the line passes turns out to be damaged,
   // nobody stands on the line any more. A camera that stays on it looks from
