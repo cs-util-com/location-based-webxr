@@ -25,8 +25,8 @@ the inspector's "Wider" width and whether the preview shows.
 
 - The preview exists only while a long text is selected; it opens shown
   (or as it was last left) and is removed with the selection.
-- No preview exists on a phone (`phoneSheets`, 700 px wide or less): the
-  sheet is the window's width, so it has no room, and its styles hid it
+- No preview exists on a phone (`phoneWidth`, 700 px wide or less): the
+  3D view above the panels has no room for one, and its styles hid it
   while it was still laid out and its pictures read on each change. A
   phone turned wide gets it back on the next draw, and one turned back
   loses it; "Preview" only flips the remembered open state there.

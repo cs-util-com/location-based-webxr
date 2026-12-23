@@ -274,6 +274,11 @@ sound sliders 3.0); by the second run's 27.2, 30.0, 18.0, 16.3 and
 22.8. Each lane keeps a test tagged for the per-PR tier (lane 5:
 `editor3d-globe-buildings`).
 
+**The ring is shared since the gesture page.** `editor3d-gizmo.ts` and
+`gizmo-maths.ts` lie in the editor's folder and are drawn by
+`ar-gestures.html` as well, so a change to them runs every spec
+(`SHARED_IN_EDITOR_FOLDERS`).
+
 ## Examples
 
 ```js

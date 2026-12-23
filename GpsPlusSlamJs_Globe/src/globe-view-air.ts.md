@@ -21,7 +21,7 @@
     (`createGlobeHaze`'s `alongView`); the editor's globe leaves it off.
     - `afterSky()`: call from the view's `afterSky` seam. The ground sky
       over the space sky, before the Earth (nothing above the edge).
-    - `step({ shareClouds? })`: once a frame after the camera is placed
+    - `step({ shareClouds?, visibilityKm? })`: once a frame after the camera is placed
       (the editor calls it from its `update` seam). The hand-over at the
       camera's height (`framed` while the view has a frame target), then
       the clouds' step (they read the observer's height and ask
@@ -29,7 +29,15 @@
       is asked at a flat share of 1, and the air sets the shell's height
       to the clouds' `cloudShellKm` (3 km) itself, since the shell is made
       at height 0, under the terrain, and only the heavy clouds set it), then the globe's sun at the eased
-      exposure and the shell's thickness.
+      exposure and the shell's thickness. `visibilityKm` is the visibility
+      of the air under the hand-over's edge, for an app that knows the
+      place's: the ground sky takes it before its step, and the haze follows
+      the sky. The same value again does nothing; a new one rebuilds the
+      sky's tables once. Left out, the sky keeps the last
+      one given (60 km before the first). RangeError unless positive and
+      finite, also without a ground sky. The space
+      pass and the light on the cloud shell keep 60 km: they stand for the
+      whole Earth, and the space pass is gone under the edge.
     - `afterScene()`: call from the view's `afterScene` seam. The space
       pass over the Earth and the sky, after the clouds' drawing.
     - `haze(tiles)`: the clouds' shadow patch first, then hazes every model
@@ -45,8 +53,9 @@
     - `state()`: `{ weight, observerKm, groundSky, clouds }` (`clouds`:
       the clouds' `state()`, or null) (the ground sky's
       `state()`: `supported`, `lastStage`, `rebuilds`, its exposure).
-    - `skyUniforms()`: the ground sky's tables and sun, for a scene drawn
-      into the same frame that needs the same haze; null only while no
+    - `hazeSource()`: the ground sky's tables, sun and visibility, all that
+      the globe's haze reads, for a scene drawn into the same frame that
+      needs the same haze; null only while no
       ground sky is mounted. At weight 0 the sky is not drawn and its
       values are still returned: ask `state().weight` for that.
     - `redrawTables()`: asks the space pass and the ground sky (and no
@@ -112,7 +121,8 @@
   nothing after; nothing before the first step; the redraw request reaching
   both of its skies; the clouds stepped,
   drawn and patched in the lab's order, their switch and state; the
-  flat share of 1 without clouds). The drawing itself is
+  flat share of 1 without clouds; the frame's visibility given to the ground
+  sky before its step, and the haze source, null without a ground sky). The drawing itself is
   checked in a browser by the Tour Viewer's `editor3d-globe.spec.js` (the
   sky's colour at noon and at midnight) and the lab's own smokes.
 

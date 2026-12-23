@@ -540,6 +540,19 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 
 - `find()` never throws: an id the tour no
   longer carries - a card outliving its object - is refused in words.
+- **Edits that wait for the draft question** (`../draft-edit-gate.ts`): an
+  edit is worked out from the document with the waiting ones made
+  (`mine`, `editBase`), so together they land as they do with no question
+  asked. What the page shows, saves and counts stays the document without
+  them (`own`).
+  - Where the page hands in a whole value it read from the tour it shows
+    (a pose or a spot, a viewpoint, a choice or quiz, the tour details, a
+    model's clip, a place in a list), the edit is refused with
+    `DRAFT_ANSWER_FIRST` when a waiting edit already changes that value,
+    or the station frame it is read in. So is an edit of something a
+    waiting delete takes away.
+  - After "Not now" nothing waits, so the next edit is worked out from the
+    document as it is, and none is refused for a dropped one.
 - A restore is one step to undo, the deletions it applied with it.
 - **An undo is an edit** (W2): a step is a snapshot of the edits' effect
   (the objects as they stand, the setting, the details), and going back
@@ -640,6 +653,13 @@ the undo and the next save are as before; `copyFileName`'s cases; a
 copy asked for during a save waiting for it.
 
 `station-lock.property.test.ts` drives a real session with random command sequences (moves, radius, rename, delete, copy, reorder, item moves and poses, grounding, adds, and the lock itself; up to 30 at full length) and checks that no command changes a station's pose while it is locked, plus the refusal's words and the open edits.
+
+`editor-session-waiting-edits.test.ts`: a title then a body of one text in
+each state of the question; every pair of edits that share an item, a
+place or an order, and random runs of any, against the same edits with no
+question asked; a list place or a folder pose read before a waiting edit
+changed it; an edit after a dropped one, and after a waiting delete; a
+value typed and typed back.
 
 ## Narration
 

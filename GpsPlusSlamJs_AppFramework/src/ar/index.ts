@@ -154,6 +154,14 @@ export {
 } from './hit-test-reticle-driver.js';
 
 export {
+  createEnvironmentMesh,
+  type EnvironmentGrid,
+  type EnvironmentMesh,
+  type EnvironmentMeshLook,
+  type EnvironmentMeshOptions,
+} from './environment-mesh.js';
+
+export {
   createMeshSurface,
   MESH_DEPTH,
   type MeshSurface,

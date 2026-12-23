@@ -10,7 +10,8 @@ panel, hides a group or folds one to its rail.
 
 It is loaded by a dynamic `import()` with the 3D view (`editor-shell.ts`'s
 `deps.dock`, given by `edit-main.ts`), so the library and its stylesheet
-are not part of the page's first load.
+are not part of the page's first load. Until then, and where it did not
+load, `dock-place.ts` holds the panels' place.
 
 ## Public API
 
@@ -192,7 +193,7 @@ are not part of the page's first load.
   layout to 140 px wide / 90 px high (not a group folded meanwhile), since a plain size is overruled by
   the relayout a constraint change starts. The bottom group starts hidden
   and gets its first height when first shown.
-- The canvas, the model's notes, the map controls and the debug panel
+- The canvas, the model's notes, the selection's line, the map controls and the debug panel
   (`#debug-panel`, which `edit-main.ts` puts in the view box only while
   the 3D view shows and takes back to the page over the map) move into
   the 3D view's panel; a mutation observer moves those the view adds later (a
@@ -263,8 +264,7 @@ dock.dispose();
   layout e2e (`playwright-tests/editor3d-docking.spec.js`) at four window
   sizes; its data is `dock-layout.ts`'s, unit and property tested.
 - The same spec covers a tab's Delete and Backspace (nothing closed, nothing
-  deleted), the focus kept over a fold and over a turn between docked and
-  undocked, the panels rearranged by their tabs (Files below Details,
+  deleted), the focus kept over a fold and over a phone's turn, the panels rearranged by their tabs (Files below Details,
   Problems into the Details group, a tab on the 3D view refused) at three
   sizes, each side folded to its rail and back with the 3D view taking
   the room at two, a drag and a fold by touch, and the canvas held during a splitter drag, and a panel
@@ -273,4 +273,4 @@ dock.dispose();
   spec covers a file added while Files is hidden.
 - The same spec holds the debug panel inside the 3D view's pane with the
   bottom group open at 1280 x 800 and on a phone held sideways (844 x
-  390), back in the page over the map, and over the canvas undocked.
+  390), back in the page over the map.

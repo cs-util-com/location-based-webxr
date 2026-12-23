@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   inspectorWriteCommands,
+  sayMade,
   writeTypedEdit,
   type InspectorWriteCommands,
   type SessionWrite,
@@ -238,5 +239,18 @@ describe("inspectorWriteCommands: each command's session method", () => {
     const commands = inspectorWriteCommands(() => "refused");
     expect(commands.text("p1", "x")).toBe("refused");
     expect(commands.groundItems([])).toBeUndefined();
+  });
+});
+
+describe("sayMade: an edit said as made", () => {
+  // Why: an edit that waits for the draft question is not in the tour, and
+  // a Restore drops it: "Deleted ..." beside the question would be untrue.
+  it("says it at once, and nothing for an edit that waits", () => {
+    const said: string[] = [];
+    const say = (text: string) => void said.push(text);
+    expect(sayMade(true, say, "Deleted the wall")).toBe(false);
+    expect(said).toEqual([]);
+    expect(sayMade(false, say, "Deleted the wall")).toBe(true);
+    expect(said).toEqual(["Deleted the wall"]);
   });
 });

@@ -14,17 +14,17 @@ and eases toward each frame's point (`surface-smoothing.ts`).
   demo use it); the troubleshooting recording's 16 x 16 at 1 Hz is too sparse for a mesh.
 - `createMeshSurface({ parent, store, getCamera, occlude?, createWorker?, createSink?, subscribe?,
 now? }) → MeshSurface` - composes the framework's pieces:
-  - `OccupancyGrid` at the framework's defaults (`DEFAULT_OCCUPANCY_CELL_SIZE_M`), with
-    carving guarded at `DEFAULT_OCCUPANCY_MIN_OBSERVATIONS` like every other app's grid;
-  - `createOccluderSink`: `smooth` mesh (vertices on the measured points), confidence
-    floor `DEFAULT_OCCUPANCY_MIN_OBSERVATIONS`, a 6 m window around the camera,
+  - [`createEnvironmentMesh`](environment-mesh.ts.md) at the framework's cell size and
+    confidence floor: grid, mesh and feed with one lifetime;
+  - its mesh: `smooth` (vertices on the measured points), a 6 m window around the camera,
     `occlude: false` by default (hidden). With `occlude: true` the pick mesh writes
     depth without colour, hiding virtual objects behind it. Content that sits on the
     surface (the reticle's ring, a pin) then needs its own lift or depth bias, or the
     mesh hides part of it where it tilts against the triangles; the occlusion reaches
-    only the 6 m window and follows the scene at most once a second.
-  - `createOccluderMeshWorker(createWorker)`; without `createWorker` a throwing factory, so
-    the driver meshes on the main thread;
+    only the 6 m window (the last usable one while the camera has no usable position) and
+    follows the scene at most once a second.
+  - `createOccluderMeshWorker(createWorker)`; without `createWorker` the mesh is built on
+    the main thread;
   - `subscribeReplayOccupancy` on the store's `recording.latestDepthSample`, re-meshing at
     most once a second, a sample that fails to fold logged as a warning.
   - `pick()` - the ring's point under the screen centre, or null (no mesh there): the
@@ -121,6 +121,8 @@ surface.dispose();
   - raw off-centre taps, misses, invalid coordinates, uninterrupted easing and frame timing,
     and depth-only rendering with occlusion enabled;
   - the frame-time readout; dispose once; `MESH_DEPTH`;
+  - the window (6 m), the two observations a cell needs and the 1 s re-mesh; the worker
+    posted to and ended with the surface;
   - composed for real (grid, sink, synchronous mesher, subscriber): a floor fed twice
     through the store is picked within 3 cm of its height, facing up, and every mesh is
     hidden; after `reset()` nothing is picked, and a lower floor fed

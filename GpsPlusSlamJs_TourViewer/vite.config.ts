@@ -97,6 +97,9 @@ export default defineConfig({
         voiceInPlace: fileURLToPath(
           new URL("voice-in-place.html", import.meta.url),
         ),
+        // Move, turn, size and lift an item in AR with the fingers
+        // (`ar-gestures.html.md`), linked from nothing.
+        arGestures: fileURLToPath(new URL("ar-gestures.html", import.meta.url)),
         // The picture and sound optimizers at the chosen settings and one
         // step either side (`asset-optimizer-check.html.md`), linked from
         // the prototype gallery only.

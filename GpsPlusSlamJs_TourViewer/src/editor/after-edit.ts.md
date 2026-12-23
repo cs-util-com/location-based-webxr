@@ -27,6 +27,9 @@ against.
     - an outcome carrying a `reason`: `say(reason)`, `"refused"`;
     - kind `"unchanged"`: nothing more, `"written"`;
     - any other kind: `changed()`, `"written"`.
+- `sayMade(waits, say, text): boolean` - says that an edit was made, or
+  nothing when it waits for the draft question (`waits`): the offer says
+  that, and an edit a Restore drops was never made. Whether it was said.
 - `InspectorWriteCommands` - the eleven `ShellEditCommands` that are one
   typed write each: `station`, `text`, `block`, `view`, `pictureTag`,
   `pictureViewpoint`, `model`, `groundItems`, `storyTitle`,
@@ -61,4 +64,5 @@ const outcome = writeTypedEdit(
 
 - `after-edit.test.ts` - the order of the steps per outcome, a property
   over any kind and reason, and each command's session method and
-  arguments, and that the command list is exactly these eleven.
+  arguments, and that the command list is exactly these eleven; `sayMade`
+  for an edit that landed and one that waits.

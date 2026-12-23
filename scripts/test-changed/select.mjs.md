@@ -50,10 +50,8 @@ The command SPLIT, kept pure so the dependent browser-skip rule is testable. Emi
 1. `FRAMEWORK_BUILD_IF_STALE`, whenever any package gate or root check
    runs: the framework's `dist` is built unless it is already newer than
    every input (`scripts/build-workspace-package-if-stale.mjs`). The demo
-   apps resolve the framework through `dist` and their own
-   `build:framework` stage comes after `typecheck` and `test:unit`, so
-   without it a dependent checked itself against a stale `dist` on a
-   framework change. Not narrowed to selections containing a framework
+   apps build it first in their own gates, but the repo-config tests and
+   `check:deadcode` read `dist` before any package gate runs. Not narrowed to selections containing a framework
    consumer: a fresh dist costs one mtime walk, and the selections it could
    skip are rare. FIRST, before the repo-config tests, because one of them
    (`framework-dts-portability.test.js`) reads `dist` when present;

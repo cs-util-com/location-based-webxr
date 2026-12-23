@@ -12,11 +12,7 @@ import {
   type Intersection,
   type Object3D,
 } from 'three';
-import {
-  DEFAULT_OCCUPANCY_CELL_SIZE_M,
-  DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
-  OccupancyGrid,
-} from './occupancy-grid.js';
+import { createEnvironmentMesh } from './environment-mesh.js';
 import {
   DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE,
   DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS,
@@ -27,10 +23,7 @@ import {
   type DepthSampleStore,
 } from '../state/replay-occupancy-subscriber.js';
 import { raycastPointer, type Ndc } from '../visualization/pointer-picking.js';
-import {
-  createOccluderSink,
-  type OccluderSinkHandle,
-} from '../visualization/occluder-sink.js';
+import type { OccluderSinkHandle } from '../visualization/occluder-sink.js';
 import { createOccluderMeshWorker } from '../visualization/occluder-mesh-worker-client.js';
 import type { SurfacePoint } from './hit-test-reticle-driver.js';
 import {
@@ -109,35 +102,6 @@ export interface MeshSurface {
   dispose(): void;
 }
 
-/** The framework's occluder, set up as the cursor's surface: smooth (the
- *  vertices on the measured points - corner-fit kept the cube's thickness
- *  and sat half a cell above the surface). Hidden unless occlusion is requested. */
-function createCursorSink(
-  parent: Object3D,
-  createWorker: (() => Worker) | undefined,
-  occlude: boolean
-): OccluderSinkHandle {
-  return createOccluderSink(
-    parent,
-    {
-      meshMode: 'smooth',
-      debugStyle: 'off',
-      radiusM: MESH_RADIUS_M,
-      minConfidence: DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
-      occlude,
-    },
-    {
-      createWorker: () =>
-        createOccluderMeshWorker(
-          createWorker ??
-            (() => {
-              throw new Error('no mesh worker: meshing on the main thread');
-            })
-        ),
-    }
-  );
-}
-
 export function createMeshSurface(deps: {
   /** The world group the mesh hangs under (it rides the alignment). */
   parent: Object3D;
@@ -145,7 +109,7 @@ export function createMeshSurface(deps: {
   store: DepthSampleStore;
   getCamera: () => Camera | null;
   /** The app's mesh worker (`new Worker(new URL(...))`); absent: the
-   *  mesher runs on the main thread (the driver's fallback). */
+   *  mesher runs on the main thread (slower, never broken). */
   createWorker?: () => Worker;
   /** Write depth with the pick mesh. Hidden by default. */
   occlude?: boolean;
@@ -154,27 +118,34 @@ export function createMeshSurface(deps: {
   subscribe?: typeof subscribeReplayOccupancy;
   now?: () => number;
 }): MeshSurface {
+  const { createWorker } = deps;
   const now = deps.now ?? (() => performance.now());
-  // The framework's defaults, with carving guarded at the same floor the
-  // mesh needs. Unguarded carving leaves floating fragments for the
-  // ring to snap to.
-  const grid = new OccupancyGrid({
-    cellSizeM: DEFAULT_OCCUPANCY_CELL_SIZE_M,
-    carveConfidenceThreshold: DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
-  });
-  const handle =
-    deps.createSink?.(deps.parent) ??
-    createCursorSink(deps.parent, deps.createWorker, deps.occlude === true);
-  const unsubscribe = (deps.subscribe ?? subscribeReplayOccupancy)({
-    store: deps.store,
-    grid,
-    onRefresh: (pose) => {
-      handle.sink.refresh(grid, pose);
+  // The framework's cell size and confidence floor. Smooth puts the vertices
+  // on the measured points: corner-fit kept the cube's thickness and sat half
+  // a cell above the surface.
+  const environment = createEnvironmentMesh({
+    parent: deps.parent,
+    mesh: {
+      meshMode: 'smooth',
+      debugStyle: 'off',
+      radiusM: MESH_RADIUS_M,
+      occlude: deps.occlude === true,
     },
-    refreshIntervalMs: REFRESH_INTERVAL_MS,
-    onError: (err) => {
-      log.warn('Mesh cursor: a depth sample could not be meshed', err);
-    },
+    createWorker:
+      createWorker && (() => createOccluderMeshWorker(createWorker)),
+    createSink: deps.createSink,
+    feed: (grid, sink) =>
+      (deps.subscribe ?? subscribeReplayOccupancy)({
+        store: deps.store,
+        grid,
+        onRefresh: (pose) => {
+          sink.refresh(grid, pose);
+        },
+        refreshIntervalMs: REFRESH_INTERVAL_MS,
+        onError: (err) => {
+          log.warn('Mesh cursor: a depth sample could not be meshed', err);
+        },
+      }),
   });
   let disposed = false;
   let lastPickAt: number | null = null;
@@ -253,7 +224,7 @@ export function createMeshSurface(deps: {
           : raycastPointer(
               camera,
               ndc ?? SCREEN_CENTRE,
-              [handle.mesh()],
+              [environment.mesh()],
               raycaster
             );
       if (at === null) return surfacePointFromHit(hit);
@@ -264,20 +235,17 @@ export function createMeshSurface(deps: {
     stats() {
       return {
         frame: frames.summary(),
-        triangles: handle.triangleCount(),
+        triangles: environment.triangleCount(),
       };
     },
     reset() {
       if (disposed) return;
-      grid.clear();
-      handle.sink.clear();
+      environment.clear();
       forget();
     },
     dispose() {
-      if (disposed) return;
       disposed = true;
-      unsubscribe();
-      handle.dispose();
+      environment.dispose();
     },
   };
 }

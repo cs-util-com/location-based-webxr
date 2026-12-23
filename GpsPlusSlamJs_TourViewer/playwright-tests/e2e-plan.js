@@ -34,6 +34,7 @@ export const PROJECTS = /** @type {const} */ (["dom", "webgl"]);
  */
 export const SPECS = {
   "anchor-test-tour.spec.js": { project: "dom", area: "viewer", lane: 1 },
+  "ar-gestures.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "ar-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "ar-mode.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "blocks-tour.spec.js": { project: "webgl", area: "both", lane: 4 },
@@ -282,6 +283,15 @@ const SHARED_IN_VIEWER_FOLDERS = new Set([
 ]);
 
 /**
+ * The 3D view's ring, which the gesture page draws in AR as well
+ * (`src/checks/ar-gestures/gesture-stage.ts`).
+ */
+const SHARED_IN_EDITOR_FOLDERS = new Set([
+  `${PKG}src/editor3d/editor3d-gizmo.ts`,
+  `${PKG}src/editor3d/gizmo-maths.ts`,
+]);
+
+/**
  * Spec helpers that only one area's specs (or `both` specs) import.
  * @type {Readonly<Record<string, "editor">>}
  */
@@ -317,6 +327,7 @@ export function pathArea(rawPath) {
   if (/(^|\/)docs\/test-timings\.md$/.test(path)) return "none";
   if (isPackageDocMarkdown(path)) return "none";
   if (path.startsWith(KIT)) return kitArea(path.slice(KIT.length));
+  if (SHARED_IN_EDITOR_FOLDERS.has(path)) return null;
   if (path.startsWith(PKG)) return packageArea(path);
   return null;
 }

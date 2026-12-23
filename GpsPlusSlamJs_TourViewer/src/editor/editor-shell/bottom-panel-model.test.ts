@@ -1,8 +1,7 @@
 /**
  * Why these tests matter: the bottom panel's toggles carry a badge only
  * when there is something to see (a badge that is always up says nothing),
- * the panel's height must stay usable however it is dragged or whatever a
- * browser kept from an earlier visit, and the History tab's rows must say
+ * the panel opens whatever a browser kept from an earlier visit, and the History tab's rows must say
  * which step the tour stands on and how many undo or redo steps a click
  * takes - a wrong count there silently undoes work the creator wanted.
  */
@@ -10,17 +9,13 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
-  PANEL_HEIGHT,
-  clampHeight,
   countdown,
-  dragged,
   minutesAgo,
   historyBadge,
   historyRows,
   perfBadge,
   problemsBadge,
-  readSaved,
-  startHeight,
+  savedTab,
   tilesBadge,
   toggled,
   withNewFrames,
@@ -80,88 +75,46 @@ describe("the badges", () => {
   });
 });
 
-describe("the panel's height", () => {
-  it("is clamped between its least and the view less a margin", () => {
-    expect(clampHeight(10, 800)).toBe(PANEL_HEIGHT.min);
-    expect(clampHeight(500, 800)).toBe(500);
-    expect(clampHeight(900, 800)).toBe(800 - PANEL_HEIGHT.topMargin);
-  });
-
-  it("starts at what was kept, at most half the view (but 120 px)", () => {
-    expect(startHeight(null, 800)).toBe(PANEL_HEIGHT.default);
-    expect(startHeight(300, 800)).toBe(300);
-    expect(startHeight(600, 800)).toBe(400);
-    expect(startHeight(600, 200)).toBe(PANEL_HEIGHT.startFloor);
-  });
-
-  it("closes when dragged low, maximises when dragged near the top", () => {
-    expect(dragged(60, 800)).toEqual({ kind: "close" });
-    expect(dragged(780, 800)).toEqual({ kind: "max" });
-    expect(dragged(300, 800)).toEqual({ kind: "height", heightPx: 300 });
-  });
-
-  // Why: whatever the drag or the view, a height it keeps is a usable one.
-  it("keeps any dragged height inside the clamp (property)", () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: -1e4, max: 1e4, noNaN: true }),
-        fc.double({ min: 0, max: 4000, noNaN: true }),
-        (h, main) => {
-          const out = dragged(h, main);
-          const kept = out.kind === "height" ? out.heightPx : null;
-          expect(kept === null || kept === clampHeight(kept, main)).toBe(true);
-          const start = startHeight(h, main);
-          expect(start).toBeGreaterThanOrEqual(PANEL_HEIGHT.min);
-        },
-      ),
-    );
-  });
-});
-
 describe("what the browser kept", () => {
-  it("reads a height and a tab, and nothing else", () => {
-    expect(readSaved(JSON.stringify({ h: 300, tab: "history" }))).toEqual({
-      heightPx: 300,
-      tab: "history",
-    });
+  it("reads a tab, whatever else is kept with it, and nothing else", () => {
+    expect(savedTab(JSON.stringify({ h: 300, tab: "history" }))).toBe(
+      "history",
+    );
     for (const bad of [
       null,
       "",
       "{",
       "[]",
-      JSON.stringify({ h: "x", tab: "nope" }),
-      JSON.stringify({ h: Infinity }),
+      "null",
+      JSON.stringify({ tab: "nope" }),
     ]) {
-      expect(readSaved(bad)).toEqual({ heightPx: null, tab: "problems" });
+      expect(savedTab(bad)).toBe("problems");
     }
   });
 });
 
 describe("toggled", () => {
-  const closed: PanelState = { open: false, tab: "problems", max: false };
+  const closed: PanelState = { open: false, tab: "problems" };
 
   it("opens on a tab, switches tabs, and closes on its own tab", () => {
     const opened = toggled(closed, "history");
-    expect(opened).toEqual({ open: true, tab: "history", max: false });
+    expect(opened).toEqual({ open: true, tab: "history" });
     expect(toggled(opened, "perf")).toEqual({
       open: true,
       tab: "perf",
-      max: false,
     });
     expect(toggled(opened, "history")).toEqual({
       open: false,
       tab: "history",
-      max: false,
     });
   });
 
   it("opens or closes on the last tab without one (Ctrl+J)", () => {
     const opened = toggled({ ...closed, tab: "tiles" });
-    expect(opened).toEqual({ open: true, tab: "tiles", max: false });
-    expect(toggled({ ...opened, max: true })).toEqual({
+    expect(opened).toEqual({ open: true, tab: "tiles" });
+    expect(toggled(opened)).toEqual({
       open: false,
       tab: "tiles",
-      max: false,
     });
   });
 });

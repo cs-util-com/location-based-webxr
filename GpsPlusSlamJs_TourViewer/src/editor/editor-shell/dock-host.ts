@@ -67,11 +67,12 @@ import {
 } from "./dock-save.js";
 
 /** The parts of the view box that move with the 3D view into its panel:
- *  the canvas, the model's notes over it, the map controls, the debug
- *  panel. */
+ *  the canvas, the model's notes and the selection's line over it, the map
+ *  controls, the debug panel. */
 const VIEW_PARTS = [
   ".view3d-canvas",
   ".model-notes",
+  ".scene-hint",
   "#map-controls",
   "#debug-panel",
 ];

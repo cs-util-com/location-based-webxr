@@ -248,6 +248,51 @@ describe('wireOccupancyGridSubscribers', () => {
     dispose();
   });
 
+  it.each([
+    ['NaN', [NaN, 1, 0]],
+    ['infinite', [0, 1, Infinity]],
+  ] as [string, DepthSample['cameraPos']][])(
+    're-windows a settled grid once the camera position is usable again (%s)',
+    (_name, broken) => {
+      // Why: a render without a usable position cannot be compared with, so
+      // "not moved" would leave the windows where they were (or unbounded)
+      // for as long as the grid stays settled, however far the user walks.
+      const grid = makeRevisionGridSpy(0);
+      const visualizer = makeVisualizerSpy();
+      const occluder = makeOccluderSpy();
+      const dispose = wireOccupancyGridSubscribers({
+        store,
+        grid,
+        visualizer,
+        occluder,
+        refreshIntervalMs: 1000,
+        refreshOnCameraMoveM: 2.4,
+      });
+
+      grid.setRevision(1);
+      store.dispatch(recordDepthSample(makeSample(1, broken)));
+      expect(occluder.refresh).toHaveBeenCalledTimes(1);
+
+      // Still broken: there is nowhere to move the window to, so meshing the
+      // same cells again at every interval would be waste.
+      vi.advanceTimersByTime(2000);
+      store.dispatch(recordDepthSample(makeSample(2, broken)));
+      expect(occluder.refresh).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(2000);
+      store.dispatch(recordDepthSample(makeSample(3, [5, 0, 0])));
+      expect(visualizer.refresh).toHaveBeenCalledTimes(2);
+      expect(occluder.refresh).toHaveBeenCalledTimes(2);
+
+      // The usable position is the one to compare with from here on.
+      vi.advanceTimersByTime(2000);
+      store.dispatch(recordDepthSample(makeSample(4, [5.5, 0, 0])));
+      expect(occluder.refresh).toHaveBeenCalledTimes(2);
+
+      dispose();
+    }
+  );
+
   it('without refreshOnCameraMoveM the legacy guard skips on unchanged revision regardless of movement', () => {
     // Why: unbounded consumers (radius 0 / older callers) produce identical
     // output wherever the camera is — ε-refreshes would be pure waste, so

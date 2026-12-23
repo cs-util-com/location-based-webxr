@@ -10,42 +10,14 @@
   --lw-ok: #8fcf9b;
 }
 
-/* The inspector, wider while it holds a writer, wider again on "Wider".
- * A phone's sheet is the window's width already (editor-shell.css);
- * docked, the details' group takes these widths (dock-layout.ts's
- * writerWidthPx), the dock filling it. */
-@media (width > 700px) {
-  #shell-inspector.lw {
-    width: 360px;
-    transition: width 0.18s;
-  }
-  #shell-inspector.lw.lw-wide {
-    width: min(540px, 52vw);
-  }
-}
-@media (700px < width <= 1100px) {
-  #shell-inspector.lw {
-    width: 340px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #shell-inspector.lw {
-    transition: none;
-  }
-}
 #shell-inspector .ib[aria-pressed="true"] {
   background: var(--s-accent-bg);
   color: var(--s-accent-text);
 }
-/* While it holds a writer the inspector takes its full allowed height
- * (its max-height, editor-shell.css) and the writer fills it: the item's
+/* The writer fills the details' panel, which is wider while it holds one
+ * and wider again on "Wider" (dock-layout.ts's writerWidthPx): the item's
  * actions and Position sit under it, as in the prototype. Its own text
  * scrolls. */
-@media (width > 700px) {
-  #shell-inspector.lw:not(.collapsed) {
-    height: 100%; /* capped by its max-height */
-  }
-}
 #shell-inspector.lw .dbody {
   display: flex;
   flex: 1 1 auto;
@@ -927,8 +899,8 @@ button.lw-iss:hover {
   color: #fff;
 }
 
-/* A phone: the sheet is the window's width, so nothing can be wider, and
- * there is no room over the map beside it for the preview. */
+/* A phone: the panel is the window's width, so nothing can be wider, and
+ * there is no room over the 3D view for the preview. */
 @media (width <= 700px) {
   #shell-inspector [data-act="lt-wide"],
   #shell-inspector [data-act="lt-preview"],

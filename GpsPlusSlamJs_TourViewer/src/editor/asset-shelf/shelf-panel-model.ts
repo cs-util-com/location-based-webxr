@@ -1,8 +1,8 @@
 /**
  * The asset shelf's panel, as data (pure): per file its card (the kind
  * line, the state line, the words of an opened card), the summary over
- * the list, the kind chips, the folded rail's rings and badge, and the
- * phone's progress pill - all from the shelf's rows (`selectShelfRows`).
+ * the list, the kind chips, the badge and the phone's progress pill - all
+ * from the shelf's rows (`selectShelfRows`).
  * The DOM is `shelf-panel.ts`'s.
  *
  * @see shelf-panel-model.ts.md
@@ -361,53 +361,7 @@ export function filteredRows(
   return shown === "all" ? rows : rows.filter((r) => r.kind === shown);
 }
 
-/** At most this many rings on the folded rail; the rest a count. */
-export const RAIL_RINGS = 7;
-
-interface RailRing {
-  readonly id: string;
-  readonly kind: TourAssetKind;
-  readonly state: CardState;
-  /** 0 to 1; a failed file's ring is full. */
-  readonly progress: number;
-  readonly tip: string;
-}
-
-export interface RailView {
-  readonly rings: readonly RailRing[];
-  /** Files in the works beyond the rings shown. */
-  readonly rest: number;
-  /** Nothing in the works, files on the shelf: a check. */
-  readonly allReady: boolean;
-}
-
-/** The folded shelf's rail: a ring per file still in the works (queued,
- *  running or failed), the first `RAIL_RINGS`. */
-export function railView(rows: readonly ShelfRow[]): RailView {
-  const open = rows.filter(
-    (r) =>
-      r.status === "queued" || r.status === "running" || r.status === "failed",
-  );
-  const shown = open.slice(0, RAIL_RINGS);
-  return {
-    rings: shown.map((r) => {
-      const state = cardState(r.status);
-      const progress =
-        state === "failed" ? 1 : Math.min(1, Math.max(0, r.progress || 0));
-      const tip =
-        state === "failed"
-          ? `${r.name}: ${r.import === undefined ? "not optimized" : "not converted"}`
-          : state === "queued"
-            ? `${r.name}: queued`
-            : `${r.name}: ${String(percent(progress))} %`;
-      return { id: r.id, kind: r.kind, state, progress, tip };
-    }),
-    rest: open.length - shown.length,
-    allReady: shown.length === 0 && rows.length > 0,
-  };
-}
-
-/** The toggle's and the rail's badge: the failed count (marked bad), else
+/** The toggle's badge: the failed count (marked bad), else
  *  the files in the works; null when there is neither. */
 export function shelfBadge(
   rows: readonly ShelfRow[],
@@ -437,7 +391,7 @@ export function filesBadge(rows: readonly ShelfRow[]): FilesBadge | null {
   };
 }
 
-/** The phone's pill over the map while the shelf's sheet is closed:
+/** The phone's pill over the 3D view:
  *  "Optimizing 2 files" while any work, else "1 not optimized"; null when
  *  there is nothing to say. */
 export function pillView(rows: readonly ShelfRow[]): {
@@ -605,26 +559,4 @@ export function shapeKey(rows: readonly ShelfRow[]): string {
       ].join("\u0001"),
     )
     .join("\u0002");
-}
-
-/** Up to this window width (px) the open shelf has no room beside the
- *  open details: the list (226 px), the details (268 px) and the shelf
- *  (246 px) leave a phone turned sideways (844 px) about 100 px of map,
- *  too narrow for the map's own controls. */
-const SHELF_BESIDE_DETAILS_PX = 900;
-
-/** Narrower than this (px) the shelf is a sheet of its own (a phone), as
- *  `shelf-panel.css` and the shell's sheets draw it. */
-const SHELF_SHEET_PX = 700;
-
-/** True where the shelf shows as its rail because the details are open
- *  on a window over a phone's width and up to `SHELF_BESIDE_DETAILS_PX`.
- *  A width that is not finite and non-negative never squeezes. */
-export function shelfSqueezed(widthPx: number, detailsOpen: boolean): boolean {
-  if (!Number.isFinite(widthPx) || widthPx < 0) return false;
-  return (
-    detailsOpen &&
-    widthPx > SHELF_SHEET_PX &&
-    widthPx <= SHELF_BESIDE_DETAILS_PX
-  );
 }

@@ -39,6 +39,14 @@ export interface GizmoPictures {
   readonly point: THREE.Texture;
 }
 
+/** How far over the ground the ring, the disc, the dots and the knob lie. */
+export interface GizmoLifts {
+  readonly ringM: number;
+  readonly discM: number;
+  readonly dotM: number;
+  readonly knobM: number;
+}
+
 /** What the gizmo is drawn from in a frame. */
 export interface GizmoFrame {
   readonly layout: GizmoLayout;
@@ -58,10 +66,12 @@ const AMBER_HEX = 0xe9a23b;
 const DEG = Math.PI / 180;
 /** How far over the ground the parts lie (m): the ring and the disc just
  *  over it, the dots and the knob a little higher. */
-const RING_LIFT_M = 0.15;
-const DISC_LIFT_M = 0.16;
-const DOT_LIFT_M = 0.3;
-const KNOB_LIFT_M = 0.35;
+const VIEW_LIFTS: GizmoLifts = Object.freeze({
+  ringM: 0.15,
+  discM: 0.16,
+  dotM: 0.3,
+  knobM: 0.35,
+});
 
 function picture(
   size: number,
@@ -202,9 +212,14 @@ export function drawGizmoPictures(): GizmoPictures {
 /**
  * The gizmo, its parts added to `parent` and hidden until `update` is
  * handed a frame. `parts` are the drawn objects (the scene's hit test reads
- * the disc; the page's checks read the rest).
+ * the disc; the page's checks read the rest). `lifts` for a view from eye
+ * height, where the 3D view's own ones make the knob float over its ring.
  */
-export function createGizmo(parent: THREE.Object3D, pictures: GizmoPictures) {
+export function createGizmo(
+  parent: THREE.Object3D,
+  pictures: GizmoPictures,
+  lifts: GizmoLifts = VIEW_LIFTS,
+) {
   const lineMaterial = new THREE.MeshBasicMaterial({
     color: AMBER_HEX,
     transparent: true,
@@ -299,27 +314,27 @@ export function createGizmo(parent: THREE.Object3D, pictures: GizmoPictures) {
         hovered === handle ? GIZMO.hoverScale : 1;
       if (layout.ringM !== null) {
         ring.visible = true;
-        ring.position.set(x, y + RING_LIFT_M, z);
+        ring.position.set(x, y + lifts.ringM, z);
         ring.scale.set(layout.ringM, 1, layout.ringM);
       }
       layout.dots.forEach((spot, i) => {
         const dot = dots[i];
         if (dot === undefined) return;
         dot.visible = true;
-        dot.position.set(spot.x, frame.groundY(spot) + DOT_LIFT_M, spot.z);
+        dot.position.set(spot.x, frame.groundY(spot) + lifts.dotM, spot.z);
         dot.scale.setScalar(GIZMO.dotPx * spritePerPx * big("dot"));
       });
       // A locked station: its radius dots alone.
       if (!layout.posable) return;
       disc.visible = true;
-      disc.position.set(x, y + DISC_LIFT_M, z);
+      disc.position.set(x, y + lifts.discM, z);
       disc.scale.set(layout.moveM, 1, layout.moveM);
       moveMaterial.opacity = hovered === "move" ? 1 : 0.85;
       if (layout.bendKnob !== null) {
         bend.visible = true;
         bend.position.set(
           layout.bendKnob.x,
-          frame.groundY(layout.bendKnob) + KNOB_LIFT_M,
+          frame.groundY(layout.bendKnob) + lifts.knobM,
           layout.bendKnob.z,
         );
         bend.scale.setScalar(GIZMO.knobPx * spritePerPx * big("bend"));
@@ -330,7 +345,7 @@ export function createGizmo(parent: THREE.Object3D, pictures: GizmoPictures) {
         point.position.set(to.x, to.y, to.z);
         point.scale.setScalar(GIZMO.knobPx * spritePerPx * big("point"));
         const ends = pointLine.geometry.getAttribute("position");
-        ends.setXYZ(0, x, y + KNOB_LIFT_M, z);
+        ends.setXYZ(0, x, y + lifts.knobM, z);
         ends.setXYZ(1, to.x, to.y, to.z);
         ends.needsUpdate = true;
         pointLine.computeLineDistances();
@@ -341,7 +356,7 @@ export function createGizmo(parent: THREE.Object3D, pictures: GizmoPictures) {
       knob.visible = true;
       knob.position.set(
         layout.knob.x,
-        frame.groundY(layout.knob) + KNOB_LIFT_M,
+        frame.groundY(layout.knob) + lifts.knobM,
         layout.knob.z,
       );
       knob.scale.setScalar(GIZMO.knobPx * spritePerPx * big("turn"));
@@ -349,7 +364,7 @@ export function createGizmo(parent: THREE.Object3D, pictures: GizmoPictures) {
       bar.visible = true;
       bar.position.set(
         x + Math.sin(h) * layout.bar.fromM,
-        y + DISC_LIFT_M,
+        y + lifts.discM,
         z - Math.cos(h) * layout.bar.fromM,
       );
       bar.rotation.set(0, -h, 0);

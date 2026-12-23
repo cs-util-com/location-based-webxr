@@ -171,10 +171,7 @@ import {
   createShelfPanel,
   type ShelfPanel,
 } from "./asset-shelf/shelf-panel.js";
-import {
-  shelfSqueezed,
-  shelvedWords,
-} from "./asset-shelf/shelf-panel-model.js";
+import { shelvedWords } from "./asset-shelf/shelf-panel-model.js";
 import {
   TOUR_HOSTS,
   hostOfLink,
@@ -262,6 +259,7 @@ import {
   inspectorWriteCommands,
   writeTypedEdit,
   type SessionWrite,
+  sayMade,
 } from "./after-edit.js";
 import { escapeAction, holdOutside } from "./editor-modals.js";
 import { addNewCharacter, addNewItem } from "./new-pin.js";
@@ -575,7 +573,6 @@ const toasts = element("toasts");
  *  nothing. */
 const shellTree = element("shell-tree");
 const shellShelf = element("shell-shelf");
-const shellInspector = element("shell-inspector");
 /** The File menu's Save (`edit.html`; the menu: `menu-button.ts`). */
 const saveButton = element<HTMLButtonElement>("file-save");
 /** "Save a copy…": the tour as it stands into a file of its own. */
@@ -1031,6 +1028,12 @@ interface ToastAction {
   readonly run: (button: HTMLButtonElement) => void;
 }
 
+/** Says that the edit just made was made; nothing while it waits for the
+ *  draft question (`sayMade`). */
+function toastMade(text: string): void {
+  sayMade(store.draftGate.waiting(), toast, text);
+}
+
 /**
  * A toast. `holdMs` is how long it stays; `null` keeps it until the
  * creator closes it - the save's result, an instruction they have to act
@@ -1420,6 +1423,12 @@ function deleted(
  *  toast. The autosave waits for it (`editing`). */
 function offerUndo(said: string): void {
   if (editor === null) return;
+  // An edit that waits for the draft question is no step yet: nothing was
+  // deleted, and there is nothing to undo.
+  if (store.draftGate.waiting()) {
+    tourChanged();
+    return;
+  }
   const mine = editor;
   const at = editor.revision();
   const t = toast(said, {
@@ -2045,7 +2054,7 @@ function addItemTo(stationId: string, kind: AddKind): void {
     return;
   }
   select(outcome.item.id);
-  toast(`Added ${kindWithArticle(kind)} to "${stationTitleOf(stationId)}"`);
+  toastMade(`Added ${kindWithArticle(kind)} to "${stationTitleOf(stationId)}"`);
   tourChanged();
 }
 
@@ -2095,7 +2104,7 @@ async function addCharacterTo(to: {
       return;
     }
     select(out.id);
-    toast(
+    toastMade(
       `Added ${made.name} to the story "${storyNamed(to.id)?.title ?? ""}"`,
     );
     tourChanged();
@@ -2120,7 +2129,7 @@ async function addCharacterTo(to: {
     return;
   }
   select(outcome.item.id);
-  toast(`Added ${made.name} to "${stationTitleOf(to.id)}"`);
+  toastMade(`Added ${made.name} to "${stationTitleOf(to.id)}"`);
   tourChanged();
 }
 
@@ -2137,7 +2146,7 @@ function addStoryTo(stationId: string): void {
   }
   store.dispatch(editorViewActions.storyFolded({ id: outcome.id, open: true }));
   select(`${STORY_PREFIX}${outcome.id}`);
-  toast(`Added a story to "${stationTitleOf(stationId)}"`);
+  toastMade(`Added a story to "${stationTitleOf(stationId)}"`);
   tourChanged();
 }
 
@@ -2158,7 +2167,9 @@ function addStepToStoryEntry(
     return;
   }
   select(outcome.id);
-  toast(`Added a ${kind} to the story "${storyNamed(storyId)?.title ?? ""}"`);
+  toastMade(
+    `Added a ${kind} to the story "${storyNamed(storyId)?.title ?? ""}"`,
+  );
   tourChanged();
 }
 
@@ -2179,7 +2190,7 @@ function addToStoryEntry(storyId: string, kind: AddKind, at?: number): void {
     return;
   }
   select(outcome.id);
-  toast(
+  toastMade(
     `Added ${kindWithArticle(kind)} to the story "${storyNamed(storyId)?.title ?? ""}"`,
   );
   tourChanged();
@@ -2199,48 +2210,9 @@ const storyPreview = createStoryPreview({
 /** The asset shelf's panel of the open tour (`asset-shelf/shelf-panel.ts`). */
 let shelfPanel: ShelfPanel | null = null;
 
-/** The editor's panels docked around the 3D view (`editor-shell/`): the
- *  shelf is its Files panel then. */
-let panelsDocked = false;
-
-/** Docked, the Files tab shown: the shelf opened (its toggle), or files
- *  put on it loose (its add, a drop on the page), so their processing is
- *  in sight. An add that makes or changes an item keeps its Details in
- *  sight instead: its next step is there, and the toggle's badge carries
- *  the processing. */
-function showShelfDocked(): void {
-  if (panelsDocked) shell.reveal("files");
-}
-
-/** Docked, Files out of sight: the shelf's pressed toggle pressed again.
- *  Details takes its place where they share a group, else the group's
- *  next panel; Files alone, its group hides. */
-function hideShelfDocked(): void {
-  if (panelsDocked) shell.conceal("files", "details");
-}
-
-/** A phone's layout: the shelf is a sheet (shelf-panel.css's width). */
+/** A phone's width: the shelf's pill shows. */
 const phoneLayout = window.matchMedia("(width <= 700px)");
 phoneLayout.addEventListener("change", () => {
-  shelfPanel?.refresh();
-});
-
-/** The details (the inspector dock) open: shown and not folded. */
-function detailsOpen(): boolean {
-  return (
-    !shellInspector.hidden && !shellInspector.classList.contains("collapsed")
-  );
-}
-
-// The shelf's squeeze follows the details and the window's width: a
-// redraw whenever either changes (the shell draws the details).
-new MutationObserver(() => {
-  shelfPanel?.refresh();
-}).observe(shellInspector, {
-  attributes: true,
-  attributeFilter: ["hidden", "class"],
-});
-window.addEventListener("resize", () => {
   shelfPanel?.refresh();
 });
 
@@ -2352,21 +2324,21 @@ function openShelfPanel(open: EditorSession): void {
       },
     },
     toast: shelfToast,
-    storage: browserStorage(),
     phone: () => phoneLayout.matches,
-    // Sideways on a phone the open shelf leaves the view no room beside
-    // the details: its rail then, and opening it folds the details.
-    squeezed: () => shelfSqueezed(window.innerWidth, detailsOpen()),
-    makeRoom: () => {
-      store.dispatch(
-        editorViewActions.dockFolded({ dock: "inspector", folded: true }),
-      );
-    },
+    // The shelf is the docked Files panel. It shows when it is opened (its
+    // toggle) or files are put on it loose (its add, a drop on the page),
+    // so their processing is in sight; an add that makes or changes an item
+    // keeps its Details in sight instead, the toggle's badge carrying the
+    // processing. Out of sight, Details takes its place where they share a
+    // group.
     dock: {
-      active: () => panelsDocked,
-      reveal: showShelfDocked,
+      reveal: () => {
+        shell.reveal("files");
+      },
       shown: () => shell.filesShown(),
-      hide: hideShelfDocked,
+      hide: () => {
+        shell.conceal("files", "details");
+      },
       badge: (badge) => {
         shell.badge("files", badge);
       },
@@ -2452,7 +2424,7 @@ function sayAdded(
       ? `"${stationTitleOf(at.stationId)}"`
       : `the story "${storyNamed(at.storyId)?.title ?? ""}"`;
   const word = KIND_EDIT[kind].add.label;
-  toast(
+  toastMade(
     `Added the ${word.charAt(0).toLowerCase()}${word.slice(1)} "${title}" to ${where}`,
   );
 }
@@ -2492,7 +2464,7 @@ function useFileAt(
       toast(outcome.reason);
       return;
     }
-    toast(`The item now shows "${fileName}"`);
+    toastMade(`The item now shows "${fileName}"`);
     if (outcome.kind === "edited") tourChanged();
     return;
   }
@@ -2540,7 +2512,7 @@ async function useAsItemFile(id: string, file: File): Promise<void> {
     toast(outcome.reason);
     return;
   }
-  toast(`The item now shows "${file.name}"`);
+  toastMade(`The item now shows "${file.name}"`);
   if (!outcome.backedUp) toast(FILE_NOT_KEPT);
   if (outcome.kind === "edited") tourChanged();
   else judgeAutosave();
@@ -2681,7 +2653,7 @@ function showNewStation(stationId: string, said: (title: string) => string) {
   unlockMade(stationId);
   refresh();
   select(`${STATION_PREFIX}${stationId}`);
-  toast(said(stationTitleOf(stationId)));
+  toastMade(said(stationTitleOf(stationId)));
   tourChanged();
 }
 
@@ -2766,7 +2738,7 @@ function moveChild(id: string, to: ChildMoveTo): boolean {
       `"${itemCalled(id)}" now stands in the world in its kind's usual view.`,
     );
   }
-  if (notes.length > 0) toast(notes.join(" "));
+  if (notes.length > 0) toastMade(notes.join(" "));
   return true;
 }
 
@@ -2905,7 +2877,8 @@ const details = wireDetailsDialog({
   onApplied: (kind) => {
     if (kind === "changed") endUndo();
     refresh();
-    toast(kind === "changed" ? DETAILS_CHANGED : DETAILS_UNCHANGED);
+    if (kind === "changed") toastMade(DETAILS_CHANGED);
+    else toast(DETAILS_UNCHANGED);
     if (kind === "changed") tourChanged();
   },
   // Written with the details by Apply: one change, one toast.
@@ -3037,9 +3010,27 @@ function unsavedWork(): boolean {
   );
 }
 
-/** Set once the page asked before leaving itself (a reload of the
- *  cannot-open page): the browser's prompt would ask a second time. */
+/** Set once the page asked before leaving itself (`reloadPage`): the
+ *  browser's prompt would ask a second time. */
 let leavingOnPurpose = false;
+
+/** The page loaded again, for code that did not load (the 3D view's, the
+ *  docked panels'): the browser keeps a failed import's answer for the
+ *  page's life, so only a reload fetches it again. After the same guard as
+ *  leaving, which then holds back the browser's own second prompt. */
+function reloadPage(): void {
+  if (
+    unsavedWork() &&
+    !confirmPausingFrames(
+      "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
+    )
+  ) {
+    return;
+  }
+  leavingOnPurpose = true;
+  window.location.reload();
+}
+
 window.addEventListener("beforeunload", (event) => {
   if (!leavingOnPurpose && unsavedWork()) event.preventDefault();
 });
@@ -5656,10 +5647,7 @@ const shell = createEditorShell({
   store,
   // The docking library comes with the 3D view, never with the page.
   dock: () => import("./editor-shell/dock-host.js"),
-  onDocked: (docked) => {
-    panelsDocked = docked;
-    shelfPanel?.refresh();
-  },
+  reload: reloadPage,
   onFilesShown: () => {
     shelfPanel?.refresh();
   },
@@ -5719,7 +5707,12 @@ const shell = createEditorShell({
   // The tree's Group, Ungroup, moves into and out of a folder and its
   // rename: each one step, its outcome said in a toast.
   folders: createFolderCommands({
-    getState: () => store.getState().tourDocument,
+    // The tour the next edit lands on: what waits for the draft question
+    // is made in it, so an edit that waits counts as taken.
+    getState: () => {
+      const { tourDocument } = store.getState();
+      return store.draftGate.steps(tourDocument).at(-1) ?? tourDocument;
+    },
     dispatch: (action) => store.dispatch(action),
     before: endUndo,
     changed: () => {
@@ -5729,6 +5722,7 @@ const shell = createEditorShell({
     say: (text) => {
       toast(text);
     },
+    sayMade: toastMade,
   }),
   say: (text) => {
     toast(text);
@@ -5901,21 +5895,7 @@ wireView3dFailedPage({
     retry: () => {
       view3d.open();
     },
-    // The browser keeps a failed import's answer for the page's life:
-    // only a reload fetches the 3D view's code again. After the same guard
-    // as leaving, which then holds back the browser's own second prompt.
-    reload: () => {
-      if (
-        unsavedWork() &&
-        !confirmPausingFrames(
-          "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
-        )
-      ) {
-        return;
-      }
-      leavingOnPurpose = true;
-      window.location.reload();
-    },
+    reload: reloadPage,
     open: openAnotherTour,
     save: () => {
       void runSave(askSaveFile());

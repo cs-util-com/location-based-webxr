@@ -171,39 +171,33 @@ export function hazeMeanOzone(fromKm: number, toKm: number): number {
   return (ozoneArea(toKm) - ozoneArea(fromKm)) / rise;
 }
 
-/** The mean extinction (per km) along a straight way between two heights. */
-function meanExtinction(fromKm: number, toKm: number, mie: number): Rgb {
+/**
+ * The mean extinction (per km) along a straight way from `fromKm` (the
+ * camera) to `toKm` (the point seen), per channel. The height is taken as
+ * running evenly along the way. Over the round earth it does not quite: a
+ * long way near the horizon sags into thicker air, so its haze comes out too
+ * thin. The share of haze is then off by at most 2 % of the whole for ways up
+ * to 100 km. Within a fifth of the horizon's angle below the horizon it is
+ * off by up to 5 % from 10 km up, 9 % from 20 km and 16 % from 45 km (red,
+ * 60 km of visibility, ways of 200 to 700 km). The GLSL twin is
+ * `atmHazeMeanExtinction`.
+ */
+export function hazeMeanExtinction(
+  fromKm: number,
+  toKm: number,
+  mieExtinctionPerKm: number
+): Rgb {
   const a = EARTH_ATMOSPHERE;
   const rayleigh = hazeMeanDensity(fromKm, toKm, a.rayleighScaleHeightKm);
-  const mieMean = mie * hazeMeanDensity(fromKm, toKm, a.mieScaleHeightKm);
+  const mie =
+    mieExtinctionPerKm * hazeMeanDensity(fromKm, toKm, a.mieScaleHeightKm);
   const ozone = hazeMeanOzone(fromKm, toKm);
   return [0, 1, 2].map(
     (c) =>
       a.rayleighScatteringPerKm[c]! * rayleigh +
-      mieMean +
+      mie +
       a.ozoneAbsorptionPerKm[c]! * ozone
   ) as unknown as Rgb;
-}
-
-/**
- * The mean extinction along a straight way from `fromKm` (the camera) to
- * `toKm` (the point seen), over the extinction at `baseKm`, per channel: the
- * factor that turns the base extinction, built at `baseKm`, into the mean air
- * along the view. `baseKm` is the sky's observer, rounded in steps, and
- * `fromKm` the true height; the base must cancel, or the haze jumps with each
- * step. Exactly 1 for a level way at the base height. The height is taken as
- * running evenly along the way, which holds for a straight ray over a few
- * hundred km. The GLSL twin is `atmHazeAlongRatio`.
- */
-export function hazeAlongViewRatio(
-  fromKm: number,
-  toKm: number,
-  mieExtinctionPerKm: number,
-  baseKm: number = fromKm
-): Rgb {
-  const mean = meanExtinction(fromKm, toKm, mieExtinctionPerKm);
-  const base = meanExtinction(baseKm, baseKm, mieExtinctionPerKm);
-  return [mean[0] / base[0], mean[1] / base[1], mean[2] / base[2]];
 }
 
 /**
@@ -320,12 +314,13 @@ if (atmHazeMode > 0.5) {
 const KEEP_AT_CAMERA = /* glsl */ `  vec3 atmHazeKeep = exp(-atmHazeExtinction * atmHazeWay) * (1.0 - atmBoundary);`;
 
 /**
- * The option's declarations: its switch and the closed forms of the mean
+ * The option's declarations: its switch, its scale and the closed forms of the mean
  * medium between two heights (the TypeScript twins `hazeMeanDensity`,
- * `hazeMeanOzone`, `hazeAlongViewRatio`).
+ * `hazeMeanOzone`, `hazeMeanExtinction`).
  */
 const ALONG_VIEW_PARS = /* glsl */ `
 uniform float atmHazeAlongView;
+uniform float atmHazeAlongScale;
 const float ATM_HAZE_LEVEL_KM = ${glslFloat(HAZE_LEVEL_KM)};
 float atmHazeMeanExp(float a, float b, float scale) {
   if (abs(b - a) < ATM_HAZE_LEVEL_KM) return exp(-a / scale);
@@ -344,22 +339,13 @@ vec3 atmHazeMeanExtinction(float a, float b) {
     + vec3(atmMieExtinction * atmHazeMeanExp(a, b, ATM_MIE_SCALE_HEIGHT))
     + ATM_OZONE_ABSORPTION * atmHazeMeanOzone(a, b);
 }
-vec3 atmHazeExtinctionAt(float a) {
-  return ATM_RAYLEIGH_SCATTERING * exp(-a / ATM_RAYLEIGH_SCALE_HEIGHT)
-    + vec3(atmMieExtinction * exp(-a / ATM_MIE_SCALE_HEIGHT))
-    + ATM_OZONE_ABSORPTION * max(0.0, 1.0 - abs(a - ATM_OZONE_CENTRE) / ATM_OZONE_HALF_WIDTH);
-}
-// Over the medium atmHazeExtinction was built at: the sky's rounded observer.
-vec3 atmHazeAlongRatio(float a, float b) {
-  return atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(max(0.0, atmObserverRadius - ATM_GROUND_RADIUS));
-}`;
+`;
 
 /**
  * With the option the extinction is the mean along the way: from the
  * camera's height (the ground's, when one is set) to the height of the point
- * the way ends at, over the round
- * ground (atmHazeGround's up and atmHazeGroundRadius, also when no ground
- * cuts the way).
+ * the way ends at. The heights count over the round ground (atmHazeGround's
+ * up and atmHazeGroundRadius), also when no ground cuts the way.
  */
 const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
   if (atmHazeAlongView > 0.5) {
@@ -367,7 +353,7 @@ const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
     float atmR0 = atmHazeGroundRadius + atmH0 * 1000.0;
     float atmGain = atmHazeWay * (2.0 * atmR0 * dot(atmViewDir, atmHazeGround.xyz) + atmHazeWay);
     float atmRise = atmGain / (atmR0 + sqrt(max(0.0, atmR0 * atmR0 + atmGain)));
-    atmHazeSigma *= atmHazeAlongRatio(atmH0, max(0.0, atmH0 + atmRise / 1000.0));
+    atmHazeSigma = atmHazeAlongScale / 1000.0 * atmHazeMeanExtinction(atmH0, max(0.0, atmH0 + atmRise / 1000.0));
   }
   vec3 atmHazeKeep = exp(-atmHazeSigma * atmHazeWay) * (1.0 - atmBoundary);`;
 
@@ -422,10 +408,13 @@ export interface HazeUniforms {
   atmHazeRimOn: THREE.IUniform<number>;
   /** The ground below: its up at the camera (world), and the height (m). */
   atmHazeGround: THREE.IUniform<THREE.Vector4>;
+  /** The ground's radius, metres; the Earth's until `setGround`, for the
+   *  mean along the view needs a round ground also where none is set. */
   atmHazeGroundRadius: THREE.IUniform<number>;
   // Only with the `alongView` option, through the index signature (an
   // optional member does not fit it): `atmHazeAlongView`, 1 for the mean
-  // along the view, 0 for the density at the camera's height.
+  // along the view, 0 for the density at the camera's height, and
+  // `atmHazeAlongScale`, the multiplier on that mean (the density scale).
 }
 
 /** A round ground under the camera (`AtmosphereHaze.setGround`). */
@@ -557,7 +546,10 @@ export class AtmosphereHaze {
       atmHazeGround: { value: new THREE.Vector4(0, 1, 0, 0) },
       atmHazeGroundRadius: { value: EARTH_ATMOSPHERE.groundRadiusKm * 1000 },
     };
-    if (this.alongView) this.uniforms.atmHazeAlongView = { value: 1 };
+    if (this.alongView) {
+      this.uniforms.atmHazeAlongView = { value: 1 };
+      this.uniforms.atmHazeAlongScale = { value: this.densityScale };
+    }
     this.updateExtinction();
   }
 
@@ -787,6 +779,8 @@ export class AtmosphereHaze {
     this.uniforms.atmHazeExtinction.value
       .set(e[0], e[1], e[2])
       .multiplyScalar(this.densityScale);
+    const along = this.uniforms.atmHazeAlongScale;
+    if (along !== undefined) along.value = this.densityScale;
   }
 
   /**

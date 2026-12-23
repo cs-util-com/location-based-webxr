@@ -70,7 +70,11 @@ import { scanEntryNames } from "../tour-read-set.js";
 import type { DraftObjectWrites } from "../draft-actions.js";
 import type { TourSession } from "../tour-session.js";
 import { DETAIL_FIELDS, type DetailsForm } from "../tour-details-form.js";
-import { type HeldEdit, isHeldEdit } from "../draft-edit-gate.js";
+import {
+  DRAFT_ANSWER_FIRST,
+  type HeldEdit,
+  isHeldEdit,
+} from "../draft-edit-gate.js";
 import {
   canStep,
   changeCount,
@@ -1489,11 +1493,112 @@ export function createEditorSession(input: {
     return selectTourDocument(store.getState());
   }
 
-  /** The document as this session opened it; null once another open
-   *  replaced it. */
+  /** The document this session's next edit lands on: as it stands, with
+   *  the edits that wait for the draft question made (`draft-edit-gate.ts`),
+   *  so an edit worked out from it writes none of them back. Null once
+   *  another open replaced this one. What the page shows is `own`. */
   function mine(): TourDocumentState | null {
     const state = doc();
-    return state.generation === generation ? state : null;
+    return state.generation === generation
+      ? (store.draftGate.steps(state).at(-1) ?? state)
+      : null;
+  }
+
+  /** `mine`, or the tour as it stood when another open replaced it. */
+  function editBase(): TourDocumentState {
+    return mine() ?? own();
+  }
+
+  /** The refusal of an edit that writes the whole value `read` reads, when
+   *  an edit that waits already changes it: the page shows the value as it
+   *  was, so this one would write that back over the waiting one. */
+  function waitsFirst(
+    read: (state: TourDocumentState) => unknown,
+  ): EditorRefusal | null {
+    const state = mine();
+    const shown = own();
+    if (state === null || state === shown) return null;
+    return sameJson(read(shown) ?? null, read(state) ?? null)
+      ? null
+      : { kind: "refused", reason: DRAFT_ANSWER_FIRST };
+  }
+
+  /** Where the station that holds the child or folder found by `holds`
+   *  stands, for `waitsFirst`: a spot given on the map is worked out in
+   *  that station's frame. */
+  function frameOf(
+    state: TourDocumentState,
+    holds: (station: TourStation) => boolean,
+  ): unknown {
+    return manifestToWrite(state)?.stations.find(holds)?.geo;
+  }
+
+  /** The station child `id` as `state` has it: an entry of a story, a
+   *  story, or a free item with where it stands. */
+  function childIn(state: TourDocumentState, id: string): unknown {
+    const manifest = manifestToWrite(state);
+    const place = manifest === null ? null : tourChildPlace(manifest, id);
+    return place?.story?.children[place.index];
+  }
+
+  /** Every station's children, by id and in order: what an index names. */
+  function childOrder(state: TourDocumentState): unknown {
+    return manifestToWrite(state)?.stations.map((s) => [
+      s.id,
+      tourStories(s).map((t) => [t.id, t.children.map((c) => c.id)]),
+    ]);
+  }
+
+  /** Where the free item `id` stands. */
+  function geoIn(state: TourDocumentState, id: string): unknown {
+    return (
+      documentObjects(state).find((o) => o.object.id === id)?.object.geo ?? null
+    );
+  }
+
+  /** `waitsFirst` for the item, story entry or station `id` being in the
+   *  tour at all: the page shows it until its delete lands. */
+  function deleteWaits(id: string): EditorRefusal | null {
+    return waitsFirst((state) => {
+      const manifest = manifestToWrite(state);
+      return (
+        manifest !== null &&
+        (tourChildPlace(manifest, id) !== null ||
+          manifest.stations.some((s) => s.id === id))
+      );
+    });
+  }
+
+  /** `waitsFirst` for the choice or quiz `id`, which an edit writes
+   *  whole. */
+  function stepWaits(id: string): EditorRefusal | null {
+    return waitsFirst((state) => childIn(state, id));
+  }
+
+  /** `waitsFirst` for where the story entry `id` stands. */
+  function entryPoseWaits(id: string): EditorRefusal | null {
+    return waitsFirst((state) => {
+      const child = childIn(state, id) as { pose?: unknown } | undefined;
+      return [
+        child?.pose ?? null,
+        frameOf(state, (s) => tourStationChildIds(s).includes(id)) ?? null,
+      ];
+    });
+  }
+
+  /** Whether an edit that waits takes a note (a section) out of the model
+   *  `id`: `edit` names one by its place in the list the page shows, which
+   *  is another one's place by then. */
+  function renumbered(id: string, edit: ModelEdit): boolean {
+    if (!("index" in edit)) return false;
+    const list = edit.kind.startsWith("note") ? "annotations" : "sections";
+    const counts = store.draftGate.steps(doc()).map((state) => {
+      const object = documentObjects(state).find(
+        (o) => o.object.id === id,
+      )?.object;
+      return object?.kind === "model" ? (object[list]?.length ?? 0) : 0;
+    });
+    return counts.some((n, i) => n < (counts[i - 1] ?? 0));
   }
 
   /** The document as this session reads it: the store's while this open
@@ -1515,8 +1620,8 @@ export function createEditorSession(input: {
     },
   });
   function own(): TourDocumentState {
-    const state = mine();
-    if (state !== null) last = state;
+    const state = doc();
+    if (state.generation === generation) last = state;
     return last;
   }
 
@@ -1550,6 +1655,18 @@ export function createEditorSession(input: {
     }
     const viewpoint = next(object.viewpoint);
     if (viewpoint === null) return { kind: "refused", reason: NO_VIEWPOINT };
+    const waits = waitsFirst((state) => {
+      const shown = documentObjects(state).find(
+        (o) => o.object.id === id,
+      )?.object;
+      return [
+        shown?.kind === "picture" || shown?.kind === "video"
+          ? (shown.viewpoint ?? null)
+          : null,
+        frameOf(state, (s) => posedEntryOf(s, id) !== null) ?? null,
+      ];
+    });
+    if (waits !== null) return waits;
     if (!keptViewpoint(viewpoint)) {
       return { kind: "refused", reason: NOT_A_VIEWPOINT };
     }
@@ -1626,8 +1743,8 @@ export function createEditorSession(input: {
   /** One step of the history (undo or redo); refused while a save runs,
    *  and when a photo it brings back has no picture. */
   function step(which: "undo" | "redo"): UndoOutcome {
-    const state = mine();
-    if (state === null) return notInTour;
+    if (mine() === null) return notInTour;
+    const state = own();
     if (!canStep(state)) return { kind: "refused", reason: SAVE_RUNNING };
     const next = nextStep(state, which);
     if (next === undefined) return { kind: "nothing" };
@@ -1643,11 +1760,14 @@ export function createEditorSession(input: {
   }
 
   /** Write what the inspector's rules made of one edit
-   *  (`inspector-write-rules.ts`), as one step. */
+   *  (`inspector-write-rules.ts`) of the item or station `id`, as one
+   *  step. */
   function writeInspector(
+    id: string,
     write: InspectorWrite,
   ): { kind: "edited" | "unchanged" } | EditorRefusal {
-    if (write.kind === "refused" || write.kind === "unchanged") return write;
+    if (write.kind === "refused") return deleteWaits(id) ?? write;
+    if (write.kind === "unchanged") return write;
     const { what } = write;
     if (write.kind === "item") {
       return took(() =>
@@ -1681,12 +1801,12 @@ export function createEditorSession(input: {
   }
 
   /** `edit` dispatched, and whether the document took it (a reducer that
-   *  refuses returns the state it had) or it waits for the draft question
-   *  (`draft-edit-gate.ts`): it lands once the question is answered. */
+   *  refuses returns the state it had) or will, once the draft question it
+   *  waits for is answered (`draft-edit-gate.ts`). */
   function took(edit: () => unknown): boolean {
-    const was = doc().revision;
-    const out = edit();
-    return isHeldEdit(out) || doc().revision !== was;
+    const was = editBase().revision;
+    edit();
+    return editBase().revision !== was;
   }
 
   /** A held edit's outcome (`EditorHeld`): once it lands, `made()` - what
@@ -2589,6 +2709,9 @@ export function createEditorSession(input: {
     setDetails(next, needsNoGps) {
       const state = mine();
       if (state === null) return notInTour;
+      // The dialog writes every detail, each as it showed it.
+      const waits = waitsFirst((of) => [effectiveDetails(of), of.needsNoGps]);
+      if (waits !== null) return waits;
       const change = detailsChange(state, next);
       if (change.kind === "refused") return change;
       const setting =
@@ -2624,7 +2747,7 @@ export function createEditorSession(input: {
       // The name and the cap first, its picture standing in as held: a
       // declaration the document refuses brings no file in.
       const early = characterDeclareRefusal(
-        own().characters,
+        editBase().characters,
         { id, name, image: id },
         new Set([id]),
       );
@@ -2640,7 +2763,7 @@ export function createEditorSession(input: {
       );
       if (sheet.kind === "refused") return sheet;
       const twice = characterDeclareRefusal(
-        own().characters,
+        editBase().characters,
         { id, name, image: sheet.asset.id, frames: sheet.asset.id },
         new Set([sheet.asset.id]),
       );
@@ -2655,7 +2778,7 @@ export function createEditorSession(input: {
         image: picture.asset.id,
         frames: sheet.asset.id,
       };
-      const reason = characterRefusal(own(), character);
+      const reason = characterRefusal(editBase(), character);
       if (reason !== null) return { kind: "refused", reason };
       store.dispatch(
         tourDocumentActions.characterDeclared({
@@ -2671,9 +2794,9 @@ export function createEditorSession(input: {
     },
     removeCharacter(id) {
       if (mine() === null) return notInTour;
-      const reason = characterRemoveRefusal(own(), id);
+      const reason = characterRemoveRefusal(editBase(), id);
       if (reason !== null) return { kind: "refused", reason };
-      const character = own().characters.find((c) => c.id === id);
+      const character = editBase().characters.find((c) => c.id === id);
       if (character === undefined) return notApplied;
       return takeCharacterOut(character, `removing ${character.name}`)
         ? { kind: "removed" }
@@ -2681,7 +2804,7 @@ export function createEditorSession(input: {
     },
     restoreCharacter(character) {
       if (mine() === null) return notInTour;
-      const reason = characterRefusal(own(), character);
+      const reason = characterRefusal(editBase(), character);
       if (reason !== null) return { kind: "refused", reason };
       store.dispatch(
         tourDocumentActions.characterDeclared({
@@ -2698,7 +2821,7 @@ export function createEditorSession(input: {
       if (story === undefined) {
         return { kind: "refused", reason: NO_SUCH_STORY };
       }
-      const character = own().characters.find((c) => c.id === characterId);
+      const character = editBase().characters.find((c) => c.id === characterId);
       if (character === undefined) {
         return { kind: "refused", reason: NO_SUCH_CHARACTER };
       }
@@ -2750,19 +2873,23 @@ export function createEditorSession(input: {
     noGpsCheck() {
       return checkNoGps({ stations: now().stations, levels });
     },
-    editText: (id, text) => writeInspector(pinTextWrite(mine(), id, text)),
+    editText: (id, text) => writeInspector(id, pinTextWrite(mine(), id, text)),
     editBlockField: (id, field, value) =>
-      writeInspector(blockFieldWrite(mine(), id, field, value)),
+      writeInspector(id, blockFieldWrite(mine(), id, field, value)),
     editBlockView: (id, view) =>
-      writeInspector(blockViewWrite(mine(), id, view)),
+      writeInspector(id, blockViewWrite(mine(), id, view)),
     editPictureViewpoint(id, viewpoint) {
       return writeViewpoint(
         id,
-        () => viewpoint ?? mintViewpoint(stationPoseOf(now(), id)),
+        () =>
+          viewpoint ??
+          mintViewpoint(stationPoseOf(manifestToWrite(editBase()), id)),
       );
     },
     moveViewpoint(id, geo) {
-      const station = now().stations.find((s) => posedEntryOf(s, id) !== null);
+      const station = manifestNow(editBase())?.stations.find(
+        (s) => posedEntryOf(s, id) !== null,
+      );
       return writeViewpoint(id, (vp) =>
         vp === undefined || station === undefined
           ? null
@@ -2782,6 +2909,8 @@ export function createEditorSession(input: {
         return { kind: "refused", reason: NO_SUCH_STORY };
       }
       if (!onMap(geo)) return { kind: "refused", reason: NOT_ON_MAP };
+      const waits = entryPoseWaits(id);
+      if (waits !== null) return waits;
       const at = localPoseOf(geo, place.station.geo);
       const edit: StationEdit = {
         storyPose: {
@@ -2807,7 +2936,7 @@ export function createEditorSession(input: {
         : notApplied;
     },
     editPictureTag: (id, shown) =>
-      writeInspector(pictureTagWrite(mine(), id, shown)),
+      writeInspector(id, pictureTagWrite(mine(), id, shown)),
     place(object) {
       const state = mine();
       if (state === null) return notInTour;
@@ -2838,6 +2967,8 @@ export function createEditorSession(input: {
         return { kind: "refused", reason: STATION_LOCKED };
       }
       if (!onMap(geo)) return { kind: "refused", reason: NOT_ON_MAP };
+      const waits = waitsFirst((s) => frameOf(s, (f) => f.id === stationId));
+      if (waits !== null) return waits;
       store.dispatch(
         tourDocumentActions.stationMoved({
           stationId,
@@ -2848,7 +2979,11 @@ export function createEditorSession(input: {
       return { kind: "moved" };
     },
     editStation: (stationId, edit) =>
-      writeInspector(stationWrite(mine(), stationId, edit)),
+      (edit.storyStep === undefined ? null : stepWaits(edit.storyStep.id)) ??
+      (edit.storyPose === undefined
+        ? null
+        : entryPoseWaits(edit.storyPose.block)) ??
+      writeInspector(stationId, stationWrite(mine(), stationId, edit)),
     addStation(at) {
       if (mine() === null) return notInTour;
       const stationId = newObjectId();
@@ -3074,6 +3209,8 @@ export function createEditorSession(input: {
       if (place?.story === undefined) {
         return { kind: "refused", reason: NO_SUCH_STORY };
       }
+      const waits = stepWaits(next.id);
+      if (waits !== null) return waits;
       const edit: StationEdit = { storyStep: next };
       const change = stationEditChange(state, place.station.id, edit);
       if (change.kind === "refused") {
@@ -3096,6 +3233,8 @@ export function createEditorSession(input: {
       const state = mine();
       const manifest = state === null ? null : manifestNow(state);
       if (state === null || manifest === null) return notInTour;
+      const waits = "index" in to ? waitsFirst(childOrder) : null;
+      if (waits !== null) return waits;
       const change = childMoveChange(state, id, to);
       if (change.kind === "unchanged") return change;
       // The items as the next write carries them: a free item placed here
@@ -3129,6 +3268,10 @@ export function createEditorSession(input: {
       if (state === null || manifest === null) return notInTour;
       const [only] = moves;
       if (only === undefined) return { kind: "unchanged" };
+      const waits = moves.some((m) => "index" in m.to)
+        ? waitsFirst(childOrder)
+        : null;
+      if (waits !== null) return waits;
       const items = manifestToWrite(state) ?? manifest;
       let answers = 0;
       let floored = false;
@@ -3177,7 +3320,11 @@ export function createEditorSession(input: {
     reorderStations(order) {
       const state = mine();
       if (state === null) return notInTour;
-      const ids = (manifestNow(state)?.stations ?? []).map((s) => s.id);
+      const stationIds = (of: TourDocumentState): string[] =>
+        (manifestNow(of)?.stations ?? []).map((s) => s.id);
+      const waits = waitsFirst(stationIds);
+      if (waits !== null) return waits;
+      const ids = stationIds(state);
       if (
         order.length === ids.length &&
         order.every((id, i) => id === ids[i])
@@ -3194,9 +3341,7 @@ export function createEditorSession(input: {
       const made = { kind: "reordered" as const };
       if (isHeldEdit(out)) {
         return heldUntilLanded(out, [], () => {
-          const stationOrder = (manifestNow(own())?.stations ?? []).map(
-            (s) => s.id,
-          );
+          const stationOrder = stationIds(own());
           return stationOrder.length === order.length &&
             stationOrder.every((id, i) => id === order[i])
             ? made
@@ -3208,7 +3353,7 @@ export function createEditorSession(input: {
         : { kind: "refused", reason: NOT_AN_ORDER };
     },
     async duplicateStation(stationId) {
-      const frame = manifestNow(doc())?.stations.find(
+      const frame = manifestNow(mine() ?? doc())?.stations.find(
         (s) => s.id === stationId,
       );
       if (frame === undefined)
@@ -3235,7 +3380,7 @@ export function createEditorSession(input: {
     },
     pasteStations(plan) {
       const frames = plan.stations.map((id) =>
-        manifestNow(doc())?.stations.find((s) => s.id === id),
+        manifestNow(mine() ?? doc())?.stations.find((s) => s.id === id),
       );
       const [only] = frames;
       return copyStations(
@@ -3337,6 +3482,8 @@ export function createEditorSession(input: {
       const state = mine();
       if (state === null) return notInTour;
       if (items.some(({ id }) => find(id) === undefined)) return notInTour;
+      const waits = waitsFirst((of) => items.map(({ id }) => geoIn(of, id)));
+      if (waits !== null) return waits;
       if (items.every(({ id, alt }) => find(id)?.object.geo.alt === alt)) {
         return { kind: "unchanged" };
       }
@@ -3355,12 +3502,26 @@ export function createEditorSession(input: {
         : { kind: "refused", reason: HEIGHT_REFUSED };
     },
     editModel(id, edit) {
+      const waits = renumbered(id, edit)
+        ? ({ kind: "refused", reason: DRAFT_ANSWER_FIRST } as const)
+        : edit.kind === "animation"
+          ? waitsFirst((state) => {
+              const object = documentObjects(state).find(
+                (o) => o.object.id === id,
+              )?.object;
+              return object?.kind === "model" ? object.animation : null;
+            })
+          : null;
+      if (waits !== null) return waits;
       const write = modelWrite(mine(), id, edit, defaultViews.explicitView(id));
       defaultViews.edited(id, edit, write);
-      return writeInspector(write);
+      return writeInspector(id, write);
     },
     async narration(id) {
-      const found = find(id);
+      const found =
+        mine() === null
+          ? undefined
+          : documentObjects(own()).find((o) => o.object.id === id);
       if (found === undefined) return notInTour;
       const object = found.object;
       if (object.kind !== "longText") {
@@ -3429,7 +3590,7 @@ export function createEditorSession(input: {
         ((change.kind === "removeVoice" || change.kind === "removeTiming") &&
           found.object.narration?.timing !== undefined);
       let previous: string | null = null;
-      if (touchesTiming && !Object.hasOwn(own().timings, entry)) {
+      if (touchesTiming && !Object.hasOwn(editBase().timings, entry)) {
         try {
           previous = await writtenTiming(entry);
         } catch {
@@ -3518,7 +3679,8 @@ export function createEditorSession(input: {
     },
     setExtent(id, value) {
       const write = extentWrite(mine(), id, value);
-      if (write.kind !== "item") return write;
+      if (write.kind === "refused") return deleteWaits(id) ?? write;
+      if (write.kind === "unchanged") return write;
       const { field, what } = write;
       return took(() =>
         store.dispatch(
@@ -3535,6 +3697,13 @@ export function createEditorSession(input: {
       if (found === null) return noSuchFolder;
       if (!onMap(geo)) return { kind: "refused", reason: NOT_ON_MAP };
       const { station, chain, folder } = found;
+      const waits = waitsFirst((of) => {
+        const at = folderOf(of, folderId);
+        return at === null
+          ? null
+          : [at.station.geo, at.chain.map((f) => f.pose)];
+      });
+      if (waits !== null) return waits;
       const pose = decomposeTourFolderPath(
         chain.slice(0, -1),
         localPoseOf(geo, station.geo),
@@ -3639,7 +3808,7 @@ export function createEditorSession(input: {
       }
       for (const id of pictured) files.delete(id);
       if (mine() === null) return notInTour;
-      return folderOf(own(), folderId) === null
+      return folderOf(editBase(), folderId) === null
         ? noSuchFolder
         : { kind: "refused", reason: FOLDER_TOO_FAR };
     },
@@ -3791,7 +3960,7 @@ export function createEditorSession(input: {
     },
     pose(id, geo, options = {}) {
       const found = find(id);
-      if (found === undefined) return notInTour;
+      if (found === undefined) return deleteWaits(id) ?? notInTour;
       if (
         ![geo.lat, geo.lon, geo.alt].every(Number.isFinite) ||
         Math.abs(geo.lat) > 90 ||
@@ -3801,7 +3970,9 @@ export function createEditorSession(input: {
       }
       const { newStation, joinStation } = options;
       const object = { ...found.object, geo };
-      if (newStation !== true && !fitsAnswer(own(), object, joinStation)) {
+      const waits = waitsFirst((state) => geoIn(state, id));
+      if (waits !== null) return waits;
+      if (newStation !== true && !fitsAnswer(editBase(), object, joinStation)) {
         return { kind: "refused", reason: TOO_FAR_FROM_STATION };
       }
       store.dispatch(
@@ -3841,7 +4012,7 @@ export function createEditorSession(input: {
     },
     remove(id) {
       const found = find(id);
-      if (found === undefined) return notInTour;
+      if (found === undefined) return deleteWaits(id) ?? notInTour;
       keepPicture(found);
       store.dispatch(
         tourDocumentActions.deleted({
@@ -3870,7 +4041,7 @@ export function createEditorSession(input: {
       if (state === null) return { changed: 0, deleted: 0 };
       // Every edit waited for this answer (`draft-edit-gate.ts`): the
       // document holds no work of this open's, so the whole draft comes
-      // back, and the edits that waited land on it afterwards.
+      // back. The edits that waited were dropped before (`draft-offer.ts`).
       const settings = work.settings;
       // An object its station cannot carry (the station is gone, or an
       // older draft) is seated by the rule as the restore puts it back

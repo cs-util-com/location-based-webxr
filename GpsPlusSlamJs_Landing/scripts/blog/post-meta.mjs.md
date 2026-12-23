@@ -53,8 +53,9 @@ slug: why-outdoor-webxr-drifts
 - `title` is the first `#` heading **outside a code fence**, else the
   humanised page name; that heading is stripped from `body` so it cannot
   render twice.
-- `description` falls back to the first prose paragraph (fenced code, headings
-  and list markers skipped), capped at 200 characters.
+- `description` falls back to the first prose paragraph (fenced code, comments,
+  headings and list markers skipped), capped at 200 characters.
+- `slugify(value: string): string`, also used for section ids, gives the same.
 - `slug` is lowercase `[a-z0-9-]+`, from `slug:` if given, else the page name.
 
 ## Examples

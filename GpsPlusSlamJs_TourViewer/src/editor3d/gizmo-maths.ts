@@ -411,9 +411,13 @@ export function handleAt(input: {
   /** A group's gizmo: the disc first, then its members' bodies (default
    *  false). */
   readonly bodyGrips?: boolean;
+  /** A finger's grip on the knobs and the dots: at least this wide (px),
+   *  where the drawn size is smaller (default 0: the drawn size). */
+  readonly leastGripPx?: number;
 }): GizmoHandle | null {
   const { pointer } = input;
   const posable = input.posable !== false;
+  const leastGripPx = input.leastGripPx ?? 0;
   let best: { handle: GizmoHandle; d: number } | null = null;
   const consider = (
     at: ScreenPoint | null,
@@ -422,7 +426,8 @@ export function handleAt(input: {
   ) => {
     if (at === null) return;
     const d = Math.hypot(at.x - pointer.x, at.y - pointer.y);
-    if (d <= sizePx / 2 && (best === null || d < best.d)) best = { handle, d };
+    const reach = Math.max(sizePx, leastGripPx) / 2;
+    if (d <= reach && (best === null || d < best.d)) best = { handle, d };
   };
   if (posable) {
     consider(input.knob, GIZMO.knobPx, "turn");

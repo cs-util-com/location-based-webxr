@@ -195,14 +195,18 @@ export function createHudOverflowMenu(
   inner.append(body);
   drawer.append(inner);
 
-  info.after(drawer);
-
   const heading = element('div', 'hud-menu-group-label');
   heading.textContent = 'Debug';
   const row = element('button', 'hud-menu-item');
   row.type = 'button';
   row.dataset['item'] = 'alignment-debug';
   row.innerHTML = `${SLIDERS_ICON}<span class="hud-menu-label">Alignment debug panel</span>`;
+  menu.append(heading, row);
+
+  // Folded, the drawer is only clipped: `inert` takes it out of the Tab order
+  // and from a screen reader while closed, and lets the fold still be seen.
+  drawer.toggleAttribute('inert', true);
+  info.after(drawer);
 
   // --- Rendering -----------------------------------------------------------
   /** Shows the dots only while there is a panel to toggle; returns whether. */
@@ -273,20 +277,21 @@ export function createHudOverflowMenu(
     if (next === open) return;
     if (next && !syncDotsVisibility()) return;
     if (next) {
+      // First, because it can throw: nothing is changed for an open menu yet.
+      renderCaption();
       // Open, the pill keeps its folded width: folding the info rows must not
       // narrow or widen it, or the X would move away from where the dots were.
       // Never past the pill's own max-width: a width taken in landscape must
       // still fit after turning the phone.
       const folded = pill.getBoundingClientRect().width;
       pill.style.minWidth = `min(${folded}px, calc(100vw - 2rem))`;
-      renderCaption();
-      // Not before the first opening: the folded drawer is only clipped, so
-      // without a debug panel Tab would reach a button nobody can see.
-      menu.replaceChildren(heading, row);
     } else {
       pill.style.minWidth = '';
+      // An inert drawer drops the focus to the page; the dots take it.
+      if (drawer.contains(document.activeElement)) dots.focus();
     }
     open = next;
+    drawer.toggleAttribute('inert', !next);
     pill.classList.toggle('is-open', next);
     pill.classList.toggle('is-menu', next);
     dots.setAttribute('aria-expanded', String(next));

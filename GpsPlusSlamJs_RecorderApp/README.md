@@ -476,7 +476,7 @@ GpsPlusSlamJs_RecorderApp/
     storage/           OPFS, zip and folder access, finding, loading and migrating recordings,
                        reference point files
     ui/                HUD, setup, settings, map browser, summary, dialogs
-    visualization/     reference points, frame tiles, occupancy and occluder
+    visualization/     reference points, frame tiles, occupancy stack, worker client of the occluder
     workers/           occlusion mesher, revisit correction
     timing/            alignment-timing.html
     anchors-check/     ar-anchors-check.html

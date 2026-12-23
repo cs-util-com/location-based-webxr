@@ -4,20 +4,15 @@
  * progress tick would drop the keyboard focus many times a second; a
  * delete of a file still in use would empty fields the creator never saw;
  * "Use the original" without an in-progress state invites a second press
- * and without an outcome leaves the creator guessing; a fold that is not
- * kept, or a phone that folds a sheet, breaks the layout the panel was
- * chosen for.
+ * and without an outcome leaves the creator guessing; a toggle that does
+ * not follow the Files panel's tab lies about what is in sight.
  *
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ShelfRow } from "./asset-shelf-slice.js";
-import {
-  createShelfPanel,
-  SHELF_FOLD_KEY,
-  type ShelfPanelDeps,
-} from "./shelf-panel.js";
+import { createShelfPanel, type ShelfPanelDeps } from "./shelf-panel.js";
 
 const MB = 1024 * 1024;
 
@@ -44,7 +39,8 @@ function row(over: Partial<ShelfRow> = {}): ShelfRow {
 let rows: ShelfRow[];
 let listeners: Set<() => void>;
 let phone: boolean;
-let stored: Map<string, string>;
+/** Whether the docked Files panel shows. */
+let filesShown: boolean;
 
 function setRows(next: ShelfRow[]): void {
   rows = next;
@@ -55,8 +51,7 @@ beforeEach(() => {
   rows = [];
   listeners = new Set();
   phone = false;
-  stored = new Map();
-  document.body.className = "";
+  filesShown = false;
   document.body.innerHTML =
     '<aside id="shelf" class="dock"></aside><button id="tog" class="tog"></button><button id="pill" hidden></button>';
 });
@@ -87,13 +82,17 @@ function panel(over: Partial<ShelfPanelDeps> = {}) {
     ]),
     show: vi.fn(),
     toast: vi.fn(),
-    storage: {
-      getItem: (k: string) => stored.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        stored.set(k, v);
-      },
-    },
     phone: () => phone,
+    dock: {
+      reveal: vi.fn(() => {
+        filesShown = true;
+      }),
+      shown: () => filesShown,
+      hide: vi.fn(() => {
+        filesShown = false;
+      }),
+      badge: vi.fn(),
+    },
     ...over,
   };
   const made = createShelfPanel(deps);
@@ -527,224 +526,78 @@ describe("acting on a file", () => {
   });
 });
 
-describe("folding and the phone", () => {
-  // Why: docked, the shelf is a tab beside the details, so the toggle is
-  // pressed only while that tab shows; pressing it shows the tab, and the
-  // page redraws the toggle when the creator picks the other tab.
-  it("docked, its toggle is pressed only while the Files panel shows", () => {
-    let shown = false;
-    const revealDocked = vi.fn(() => {
-      shown = true;
-    });
-    const { panel: made } = panel({
-      dock: {
-        active: () => true,
-        shown: () => shown,
-        reveal: revealDocked,
-        hide: vi.fn(),
-        badge: vi.fn(),
-      },
-    });
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("false");
-    $<HTMLButtonElement>("#tog")?.click();
-    expect(revealDocked).toHaveBeenCalledTimes(1);
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("true");
-    shown = false;
-    made.refresh();
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("false");
-  });
+describe("the Files panel", () => {
+  const toggle = () => $<HTMLButtonElement>("#tog") as HTMLButtonElement;
+  const pressed = () => toggle().getAttribute("aria-pressed");
 
-  // Why: a pressed toggle that does nothing when pressed again is a switch
-  // that cannot be switched off; docked, pressing it then shows the other
-  // tab (the details) and it reads unpressed.
-  it("docked, its pressed toggle pressed again hides the Files panel and un-presses", () => {
-    let shown = true;
-    const hideDocked = vi.fn(() => {
-      shown = false;
-    });
-    const revealDocked = vi.fn();
-    panel({
-      dock: {
-        active: () => true,
-        shown: () => shown,
-        reveal: revealDocked,
-        hide: hideDocked,
-        badge: vi.fn(),
-      },
-    });
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("true");
-    $<HTMLButtonElement>("#tog")?.click();
-    expect(hideDocked).toHaveBeenCalledTimes(1);
-    expect(revealDocked).not.toHaveBeenCalled();
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("false");
-  });
+  // Why: the shelf is a tab beside the details, on a phone too, so the
+  // toggle is pressed only while that tab shows; pressing it shows the tab,
+  // the page redraws the toggle when the creator picks another tab, and a
+  // pressed toggle that did nothing would be a switch that cannot be
+  // switched off.
+  it.each([false, true])(
+    "is shown and hidden by the toggle, pressed only while it shows (phone: %s)",
+    (onPhone) => {
+      phone = onPhone;
+      const { deps, panel: made } = panel();
+      expect(pressed()).toBe("false");
+      toggle().click();
+      expect(deps.dock.reveal).toHaveBeenCalledTimes(1);
+      expect(pressed()).toBe("true");
+      toggle().click();
+      expect(deps.dock.hide).toHaveBeenCalledTimes(1);
+      expect(deps.dock.reveal).toHaveBeenCalledTimes(1);
+      expect(pressed()).toBe("false");
+      filesShown = true;
+      made.refresh();
+      expect(pressed()).toBe("true");
+    },
+  );
 
-  // Why: a phone docks its panels too, so there the toggle must switch the
-  // Files tab like at a desk; toggling the old sheet instead pressed a
-  // button that showed nothing.
-  it("docked on a phone, its toggle shows and hides the Files panel, never a sheet", () => {
-    phone = true;
-    let shown = false;
-    const revealDocked = vi.fn(() => {
-      shown = true;
-    });
-    const hideDocked = vi.fn(() => {
-      shown = false;
-    });
-    panel({
-      dock: {
-        active: () => true,
-        shown: () => shown,
-        reveal: revealDocked,
-        hide: hideDocked,
-        badge: vi.fn(),
-      },
-    });
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("false");
-    $<HTMLButtonElement>("#tog")?.click();
-    expect(revealDocked).toHaveBeenCalledTimes(1);
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("true");
-    expect(document.body.classList.contains("shelf-sheet")).toBe(false);
-    $<HTMLButtonElement>("#tog")?.click();
-    expect(hideDocked).toHaveBeenCalledTimes(1);
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("false");
-  });
-
-  // Why: the pill is a way to the shelf; docked on a phone the shelf is the
-  // Files tab, so the pill shows that tab rather than a sheet nobody sees.
-  it("docked on a phone, its pill shows the Files panel", () => {
-    phone = true;
-    const revealDocked = vi.fn();
-    panel({
-      dock: {
-        active: () => true,
-        shown: () => false,
-        reveal: revealDocked,
-        hide: vi.fn(),
-        badge: vi.fn(),
-      },
-    });
-    $<HTMLButtonElement>("#pill")?.click();
-    expect(revealDocked).toHaveBeenCalledTimes(1);
-    expect(document.body.classList.contains("shelf-sheet")).toBe(false);
-  });
-
-  // Why: docked, the shelf has no rail of its own, so the Files tab carries
-  // its news; the badge goes to the page on every draw, with its name.
-  it("docked, hands the Files tab its badge", () => {
+  // Why: the page brings a file just added into sight: its card opened, on
+  // the panel's tab.
+  it("comes into sight with a file's card opened when the page reveals it", () => {
     rows = [row({ status: "failed", retryable: true })];
-    const badge = vi.fn();
-    const { panel: made } = panel({
-      dock: {
-        active: () => true,
-        shown: () => false,
-        reveal: vi.fn(),
-        hide: vi.fn(),
-        badge,
-      },
-    });
-    expect(badge).toHaveBeenLastCalledWith({
+    const { deps, panel: made } = panel();
+    made.reveal("a");
+    expect(deps.dock.reveal).toHaveBeenCalledTimes(1);
+    expect(card("a")?.classList.contains("open")).toBe(true);
+    expect($("#tog .as-badge.error")?.textContent).toBe("1");
+  });
+
+  // Why: a phone's tab may be out of sight in its scrolled strip; the pill
+  // keeps the work in sight over the view, leads to the files, and goes
+  // with the work. A desk has the tab's badge.
+  it("has a pill on a phone while there is work, which shows the files", () => {
+    phone = true;
+    rows = [row({ status: "running", progress: 0.4 })];
+    const { deps, panel: made } = panel();
+    const pill = $<HTMLButtonElement>("#pill") as HTMLButtonElement;
+    expect(pill.hidden).toBe(false);
+    expect(pill.textContent).toBe("Optimizing 1 file");
+    pill.click();
+    expect(deps.dock.reveal).toHaveBeenCalledTimes(1);
+    phone = false;
+    made.refresh();
+    expect(pill.hidden).toBe(true);
+    phone = true;
+    setRows([row()]);
+    expect(pill.hidden).toBe(true);
+  });
+
+  // Why: the Files tab carries the shelf's news wherever its group is
+  // folded; the badge goes to the page on every draw, with its name.
+  it("hands the Files tab its badge", () => {
+    rows = [row({ status: "failed", retryable: true })];
+    const { deps, panel: made } = panel();
+    expect(deps.dock.badge).toHaveBeenLastCalledWith({
       count: 1,
       bad: true,
       label: "1 file not optimized",
     });
     rows = [];
     made.refresh();
-    expect(badge).toHaveBeenLastCalledWith(null);
-  });
-
-  // Why: docked, opening the shelf only asks the page to show the Files
-  // panel; a docked page that gave no way to show it would make the toggle
-  // a silent no-op, so the docked calls come as one object or not at all.
-  it("takes the docked calls only together", () => {
-    const partial: Partial<ShelfPanelDeps> = {
-      // @ts-expect-error - docked without its reveal, shown, hide and badge.
-      dock: { active: () => true },
-    };
-    // @ts-expect-error - the docked calls are not single deps.
-    const loose: Partial<ShelfPanelDeps> = { docked: () => true };
-    expect([partial, loose]).toHaveLength(2);
-  });
-
-  it("folds to the rail and keeps the fold for the next visit", () => {
-    rows = [row({ status: "running", progress: 0.5 })];
-    panel();
-    $<HTMLButtonElement>('.as-head [data-act="fold"]')?.click();
-    expect($("#shelf")?.classList.contains("folded")).toBe(true);
-    expect(document.body.classList.contains("shelf-folded")).toBe(true);
-    expect(stored.get(SHELF_FOLD_KEY)).toBe("1");
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("false");
-    expect(document.querySelectorAll(".as-rail .as-ring")).toHaveLength(1);
-    expect($("#tog .as-badge")?.textContent).toBe("1");
-    document.body.replaceChildren();
-    document.body.innerHTML =
-      '<aside id="shelf"></aside><button id="tog"></button><button id="pill"></button>';
-    panel();
-    expect($("#shelf")?.classList.contains("folded")).toBe(true);
-  });
-
-  it("opens from a ring on the rail with the file's card", () => {
-    stored.set(SHELF_FOLD_KEY, "1");
-    rows = [row({ status: "failed", retryable: true })];
-    panel();
-    $<HTMLButtonElement>('.as-rail [data-rid="a"]')?.click();
-    expect($("#shelf")?.classList.contains("folded")).toBe(false);
-    expect(card("a")?.classList.contains("open")).toBe(true);
-    expect($("#tog .as-badge.error")?.textContent).toBe("1");
-  });
-
-  // Why: beside open details on a phone turned sideways the open shelf
-  // leaves the map no room, so it shows as its rail; opening it there asks
-  // for the room (the details fold) rather than doing nothing.
-  it("shows as its rail while squeezed, and asks for the room when opened", () => {
-    let squeezed = true;
-    const makeRoom = vi.fn(() => {
-      squeezed = false;
-    });
-    const { panel: made } = panel({ squeezed: () => squeezed, makeRoom });
-    expect($("#shelf")?.classList.contains("folded")).toBe(true);
-    expect(document.body.classList.contains("shelf-folded")).toBe(true);
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("false");
-    // The squeeze is not the creator's fold: nothing is kept.
-    expect(stored.get(SHELF_FOLD_KEY)).toBeUndefined();
-    $<HTMLButtonElement>("#tog")?.click();
-    expect(makeRoom).toHaveBeenCalledTimes(1);
-    expect($("#shelf")?.classList.contains("folded")).toBe(false);
-    expect($("#tog")?.getAttribute("aria-pressed")).toBe("true");
-    // Squeezed again (the details opened): a redraw shows the rail.
-    squeezed = true;
-    made.refresh();
-    expect($("#shelf")?.classList.contains("folded")).toBe(true);
-    $<HTMLButtonElement>('.as-rail [data-act="unfold"]')?.click();
-    expect(makeRoom).toHaveBeenCalledTimes(2);
-  });
-
-  it("toggles from the bottom bar", () => {
-    panel();
-    $<HTMLButtonElement>("#tog")?.click();
-    expect(document.body.classList.contains("shelf-folded")).toBe(true);
-    $<HTMLButtonElement>("#tog")?.click();
-    expect(document.body.classList.contains("shelf-folded")).toBe(false);
-  });
-
-  // Why: a phone's shelf is a sheet; a fold there would leave a rail over
-  // the map. The pill keeps the progress in sight while the sheet is shut.
-  it("is a sheet on a phone, never folded, the pill showing the work", () => {
-    phone = true;
-    stored.set(SHELF_FOLD_KEY, "1");
-    rows = [row({ status: "running", progress: 0.4 })];
-    panel();
-    expect(document.body.classList.contains("shelf-folded")).toBe(false);
-    const pill = $<HTMLButtonElement>("#pill") as HTMLButtonElement;
-    expect(pill.hidden).toBe(false);
-    expect(pill.textContent).toBe("Optimizing 1 file");
-    pill.click();
-    expect(document.body.classList.contains("shelf-sheet")).toBe(true);
-    expect(pill.hidden).toBe(true);
-    $<HTMLButtonElement>('.as-head [data-act="close"]')?.click();
-    expect(document.body.classList.contains("shelf-sheet")).toBe(false);
-    setRows([row()]);
-    expect(pill.hidden).toBe(true);
+    expect(deps.dock.badge).toHaveBeenLastCalledWith(null);
   });
 
   it("stops drawing once destroyed", () => {

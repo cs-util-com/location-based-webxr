@@ -231,7 +231,8 @@ Read-only link keys, read once at boot and never written back:
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
-  sky and fainter cloud shadows. The data comes from the Open-Meteo forecast
+  sky and fainter cloud shadows. With `world` the globe's sky and land take
+  the same visibility. The data comes from the Open-Meteo forecast
   API for the scene's place and hour (from the day before yesterday to the
   end of tomorrow, in UTC; outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
   each rounded place is asked once per page load, and nothing is asked
@@ -256,8 +257,8 @@ Read-only link keys, read once at boot and never written back:
   1.5 times as bright while the camera is 15 to 30 km from the point it looks
   at, rising from 8 km and back to normal at 60 km. That is the whole frame of
   city and globe. The haze takes the mean air density between the camera and
-  the land it looks at, so the land stays hazy blue until about 30 to 45 km
-  out and only then turns green. With `world` a link's `cdist` goes to 100 km
+  the land it looks at, so the land stays hazy blue until about 15 to 30 km
+  out, depending on the place, and only then turns green. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it

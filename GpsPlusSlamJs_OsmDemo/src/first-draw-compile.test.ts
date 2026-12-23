@@ -1,0 +1,251 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+
+import {
+  createFirstDrawCompile,
+  type FirstDrawRenderer,
+} from "./first-draw-compile.js";
+
+/**
+ * WHY THESE TESTS MATTER. three waits for a program's link the first time a
+ * frame uses it, on the main thread: at the map's start that was over a
+ * second in one frame, twice. The view therefore compiles before those two
+ * frames and draws nothing until the programs are ready. What can go wrong
+ * is a hold that never ends (the pane stays blank), so most cases here are
+ * about the hold's end.
+ */
+function setup(options: { timeoutMs?: number } = {}) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const materials = [
+    new THREE.MeshStandardMaterial(),
+    new THREE.MeshStandardMaterial(),
+  ];
+  const ready = new Map<unknown, boolean>(materials.map((m) => [m, false]));
+  const gone = new Set<unknown>();
+  const compile = vi.fn(() => new Set<THREE.Material>(materials));
+  const renderer: FirstDrawRenderer = {
+    compile,
+    properties: {
+      get: (m) =>
+        gone.has(m)
+          ? {}
+          : { currentProgram: { isReady: () => ready.get(m) === true } },
+    },
+  };
+  const released = vi.fn();
+  const prepare = vi.fn();
+  const first = createFirstDrawCompile({
+    renderer,
+    scene,
+    camera,
+    prepare,
+    released,
+    ...options,
+  });
+  return {
+    first,
+    compile,
+    prepare,
+    released,
+    materials,
+    ready,
+    gone,
+    scene,
+    camera,
+  };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("createFirstDrawCompile", () => {
+  // Why: this is the gain itself, and a second release or compile would
+  // cost what the hold saves.
+  it("holds the first frame until every program is ready, then releases once", () => {
+    const { first, compile, released, materials, ready, scene, camera } =
+      setup();
+    expect(first.holds()).toBe(true);
+    expect(compile).toHaveBeenCalledExactlyOnceWith(scene, camera);
+    ready.set(materials[0], true);
+    vi.advanceTimersByTime(100);
+    expect(first.holds()).toBe(true);
+    expect(released).not.toHaveBeenCalled();
+    ready.set(materials[1], true);
+    vi.advanceTimersByTime(100);
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(first.holds()).toBe(false);
+    // Asking while held must not compile the scene again each frame.
+    expect(compile).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the haze is written into a material's shader right before a frame.
+  // Compiled without it, the programs are other ones than the frame uses:
+  // the hold then costs its time and the frame links again and waits.
+  it("prepares the scene as a frame does, before each compile", () => {
+    const { first, compile, prepare, materials, ready } = setup();
+    for (const m of materials) ready.set(m, true);
+    first.holds();
+    first.cityArrived();
+    first.holds();
+    first.holds();
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(compile).toHaveBeenCalledTimes(2);
+    for (const i of [0, 1]) {
+      expect(prepare.mock.invocationCallOrder[i]).toBeLessThan(
+        compile.mock.invocationCallOrder[i] ?? 0,
+      );
+    }
+  });
+
+  // Why: with a warm shader cache the programs are ready at once, and a
+  // hold would only cost a frame.
+  it("does not hold when everything is ready at once", () => {
+    const { first, released, materials, ready } = setup();
+    for (const m of materials) ready.set(m, true);
+    expect(first.holds()).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(released).not.toHaveBeenCalled();
+  });
+
+  // Why: a hold per city would stop the picture at every ring update.
+  it("holds again for the first city, and for no later one", () => {
+    const { first, compile, materials, ready } = setup();
+    for (const m of materials) ready.set(m, true);
+    first.holds();
+    first.cityArrived();
+    expect(first.holds()).toBe(false);
+    expect(compile).toHaveBeenCalledTimes(2);
+    first.cityArrived();
+    first.holds();
+    expect(compile).toHaveBeenCalledTimes(2);
+  });
+
+  // Why: a stored city can arrive while the first compile still runs. Its
+  // materials are not in that compile, so its own must follow.
+  it("compiles for a city that arrives during the first hold", () => {
+    const { first, compile, released, materials, ready } = setup();
+    first.holds();
+    first.cityArrived();
+    for (const m of materials) ready.set(m, true);
+    vi.advanceTimersByTime(100);
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(first.holds()).toBe(false);
+    expect(compile).toHaveBeenCalledTimes(2);
+  });
+
+  // Why: three's own `compileAsync` reads a disposed material's program as
+  // undefined, throws in its timer and never resolves. The ring replaces
+  // city parts while the first ones still compile.
+  it("does not wait for a material disposed while it compiled", () => {
+    const { first, released, materials, ready, gone } = setup();
+    first.holds();
+    gone.add(materials[0]);
+    ready.set(materials[1], true);
+    vi.advanceTimersByTime(100);
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the compile call itself can block. Its time belongs to the limit,
+  // or a slow phone waits longer than the limit says.
+  it("counts the compile call against the time limit", () => {
+    const { first, compile, released, materials } = setup({ timeoutMs: 500 });
+    compile.mockImplementation(() => {
+      vi.advanceTimersByTime(400);
+      return new Set<THREE.Material>(materials);
+    });
+    expect(first.holds()).toBe(true);
+    vi.advanceTimersByTime(150);
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: past the limit a hold has nothing left to give; even one poll more
+  // would cost a frame on the device that is slowest already.
+  it("does not hold when the compile call alone passed the time limit", () => {
+    const { first, compile, released, materials } = setup({ timeoutMs: 500 });
+    compile.mockImplementation(() => {
+      vi.advanceTimersByTime(600);
+      return new Set<THREE.Material>(materials);
+    });
+    expect(first.holds()).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(released).not.toHaveBeenCalled();
+  });
+
+  // Why: the light dialog draws the canvas without the heat grid to read it.
+  // The frame that puts the grid back must not wait for the hold.
+  it("ends the hold at once, with its one release, on a draw outside a frame", () => {
+    const { first, released } = setup();
+    first.holds();
+    first.drawnOutside();
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(first.holds()).toBe(false);
+    first.drawnOutside();
+    vi.advanceTimersByTime(60_000);
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: a city can arrive in the hold that the dialog's draw ends. A compile
+  // for it in the next frame would hold the very frame that puts the grid back.
+  it("does not hold the frame after a draw outside a frame for a city that arrived before it", () => {
+    const { first, compile, released } = setup();
+    first.holds();
+    first.cityArrived();
+    first.drawnOutside();
+    expect(first.holds()).toBe(false);
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(released).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the dialog can also read between a city's arrival and its first
+  // frame, with no hold to end and so nothing to release.
+  it("uses up a due compile without a release when no hold runs", () => {
+    const { first, compile, released } = setup();
+    first.drawnOutside();
+    expect(released).not.toHaveBeenCalled();
+    expect(first.holds()).toBe(false);
+    expect(compile).not.toHaveBeenCalled();
+    first.cityArrived();
+    expect(first.holds()).toBe(true);
+  });
+
+  // Why: a driver that never reports a program ready must not leave the pane
+  // blank.
+  it("gives the frames back after the time limit", () => {
+    const { first, released } = setup({ timeoutMs: 500 });
+    first.holds();
+    vi.advanceTimersByTime(400);
+    expect(released).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(first.holds()).toBe(false);
+  });
+
+  // Why: compiling ahead only saves time. When it throws, the frame must
+  // still draw (three then compiles as it draws), and the reason must be
+  // readable.
+  it("draws without a hold when the compile throws, and says so", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { first, compile, released } = setup();
+    compile.mockImplementation(() => {
+      throw new Error("no context");
+    });
+    expect(first.holds()).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(released).not.toHaveBeenCalled();
+  });
+
+  // Why: a frame requested after disposal draws into a freed context.
+  it("releases nothing after dispose", () => {
+    const { first, released, materials, ready } = setup();
+    first.holds();
+    first.dispose();
+    for (const m of materials) ready.set(m, true);
+    vi.advanceTimersByTime(60_000);
+    expect(released).not.toHaveBeenCalled();
+  });
+});

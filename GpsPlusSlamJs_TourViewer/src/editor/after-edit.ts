@@ -58,6 +58,21 @@ export function writeTypedEdit(
   return "written";
 }
 
+/**
+ * Says that an edit was made ("Deleted ...", "Added ..."), unless it waits
+ * for the draft question (`waits`): the offer says that then, and an edit a
+ * Restore drops was never made. Whether it was said.
+ */
+export function sayMade(
+  waits: boolean,
+  say: (text: string) => void,
+  text: string,
+): boolean {
+  if (waits) return false;
+  say(text);
+  return true;
+}
+
 /** The inspector's commands that are one typed write each. */
 export type InspectorWriteCommands = Required<
   Pick<

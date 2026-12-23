@@ -54,7 +54,8 @@ open any more, and is refused with `NOT_IN_TOUR`, as an unknown item is.
   its view's placement row; also gives the `field` and the `value`.
 - `stationWrite(state, stationId, edit)` - a `StationEdit`; a station the
   tour lacks is refused with `NO_SUCH_STATION`.
-- `stationPoseOf(manifest, id)` - an item's pose in its station's frame,
+- `stationPoseOf(manifest, id)` - of `manifestToWrite`, so that a moved item
+  is read where it stands now: an item's pose in its station's frame,
   its folders composed in; the anchor's for an item no station holds.
 - `objectName(object)`, `stationName(frame)` - how the undo's words name
   them.
