@@ -29,11 +29,11 @@ The whole figure is one picture on a grid of 24 by 40 cells. `rig.js` moves the 
 
 - **Best:** head turns alone up to 0 to 20 degrees, body turns at most 3 rad/s, body's part 33 %, head lag 0.1 s: the starting values, with a small dead zone allowed.
 - **The verdict would flip at:**
-  - a dead zone of about 45 degrees or more: at 60, seen from 135 degrees round, a look back shows the front of a body that faces away. A rig with a separate head is better there;
-  - a body turn of about 1 rad/s or less, for the same reason, while the body trails the head. At 0.5 the look-around already shows a body that lags; the limit itself is an estimate;
+  - a dead zone somewhere between 20 and 60 degrees (both tried; the limit is not found): at 60, seen from 135 degrees round, a look back shows the front of a body that faces away. A rig with a separate head is better there;
+  - a body turn of about 1 rad/s or less, for the same reason, while the body trails the head. At 0.5 the look-around already shows a body that lags; the limit of 1 is an estimate;
   - a body's part near 100 %: the 20 degree lean tips him over like a board. At 0 % the head alone bends, which still reads;
   - the head lag hardly matters: 0 and 0.4 s look nearly the same in stills of the walk.
-- **Fixed numbers in `rig.js` that the verdict rests on too:** the face's slide (0.34; at 0.4 the eye on the far side crowded the outline, near 0 only the lean would show the look) and the head's shortening in a nod (0.42; at 0.55 the crown looked crushed). Each was tried at those two values only.
+- **Fixed numbers in `rig.js` that the verdict rests on too:** the face's slide (0.34; at 0.4 the eye on the far side crowded the outline, near 0, not tried, only the lean would show the look) and the head's shortening in a nod (0.42; at 0.55 the crown looked crushed). Each was tried at those two values only.
 
 ## What the screenshots showed
 
