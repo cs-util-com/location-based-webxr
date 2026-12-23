@@ -30,8 +30,9 @@ One front picture in, no new pictures: the figure is cut at its neck and played 
 - **Head and body can flip at different times.** From the side, the face then sits on the body's back.
 - **The neck shows its seams close up:** a small nick beside the collar, and scraps of outline when the head leads.
 - **The back is only as good as the outline's colours.** A long beard becomes hair, a pattern or a backpack is lost, and hair drawn only inside the outline is missing.
+- **A hand raised as high as the top of the head spoils the cut.** `findNeck` takes the head's place from the top 12 % of the figure, and a hand up there pulls it to the side. In made-up silhouettes the neck was then not found, and the figure was cut at a third of its height, beside its real neck. No pose on the king's sheet does this.
 - Everything above the cut goes with the head, a raised hand or a tail beside it too.
-- Only the king was seen on the stage. Small, off-centre, neckless and hand-raised figures are covered by made-up silhouettes in the unit test, not by real pictures. Only the idle pose is shown.
+- Only the king was seen on the stage. Small, off-centre, neckless figures and a hand beside the head are covered by made-up silhouettes in the unit test, not by real pictures. Only the idle pose is shown.
 
 ## Slider values
 

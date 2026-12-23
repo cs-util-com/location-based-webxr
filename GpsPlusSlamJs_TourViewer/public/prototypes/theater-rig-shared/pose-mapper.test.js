@@ -2,7 +2,12 @@
 import { Euler, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_PARAMS, TURN_HALF_LIFE_S, createPoseMapper } from "./pose-mapper.js";
+import {
+  DEFAULT_PARAMS,
+  TURN_HALF_LIFE_S,
+  createPoseMapper,
+  deadZoneInEffect,
+} from "./pose-mapper.js";
 import { stagePoseAt } from "./tracks.js";
 
 const RAD = Math.PI / 180;
@@ -34,6 +39,8 @@ describe("body yaw", () => {
   });
 
   it("leaves the dead zone to the neck", () => {
+    // Why this test matters: a glance to the side is the head's alone, and
+    // the body then turns only by what is left over, the same both ways.
     const params = { deadZoneDeg: 40 };
     expect(hold(head(30), 5, params).bodyYaw).toBe(0);
     expect(hold(head(60), 5, params).bodyYaw).toBeCloseTo(20 * RAD, 3);
@@ -45,6 +52,16 @@ describe("body yaw", () => {
     // too small to read, so its whole body has to turn sooner.
     const small = hold(head(60), 5, { deadZoneDeg: 40 }, 0.3);
     expect(small.bodyYaw).toBeCloseTo((60 - 40 * (0.3 / 1.7)) * RAD, 3);
+  });
+
+  it("tells the zone in effect, the one the body obeys", () => {
+    // Why this test matters: the slider shows this number; at squirrel size
+    // the set 40 degrees are 7, and a verdict read off the slider would be wrong.
+    expect(deadZoneInEffect(40, 1.7)).toBe(40);
+    expect(deadZoneInEffect(40, 2.5)).toBe(40);
+    expect(deadZoneInEffect(40, 0.3)).toBeCloseTo(7.06, 2);
+    const small = hold(head(60), 5, { deadZoneDeg: 40 }, 0.3);
+    expect(small.neckYaw / RAD).toBeCloseTo(deadZoneInEffect(40, 0.3), 1);
   });
 
   it("goes the short way round past half a turn", () => {
@@ -121,6 +138,24 @@ describe("body yaw", () => {
     expect(out.neckYaw).toBeCloseTo(0, 3);
   });
 
+  it("holds the cap on a turn to the right too", () => {
+    // Why this test matters: right is the negative way round, with a limit of
+    // its own; without it the body would snap round on one side only.
+    const mapper = createPoseMapper({ size: 1.7, headY: HEAD_Y });
+    mapper.update(head(), 0, DEFAULT_PARAMS);
+    let before = 0;
+    let fastest = 0;
+    let out;
+    for (let i = 1; i <= 120; i++) {
+      out = mapper.update(head(Math.max(-90, i * -10)), 1 / 60, DEFAULT_PARAMS);
+      fastest = Math.max(fastest, (before - out.bodyYaw) * 60);
+      before = out.bodyYaw;
+    }
+    expect(fastest).toBeLessThanOrEqual(DEFAULT_PARAMS.followRate + 1e-9);
+    expect(fastest).toBeGreaterThan(0.9 * DEFAULT_PARAMS.followRate);
+    expect(out.bodyYaw).toBeCloseTo(-90 * RAD, 3);
+  });
+
   it("does not depend on the frame rate", () => {
     // Why this test matters: a phone drops frames; a figure that moves
     // differently at 20 fps cannot be compared.
@@ -133,6 +168,8 @@ describe("body yaw", () => {
 
 describe("pitch and roll", () => {
   it("gives the body its share and the head the whole", () => {
+    // Why this test matters: the head must show the recorded nod itself; a
+    // rig that added the body's part on top would nod too far.
     const out = hold(head(0, 12, -18), 0.1, { bodyShare: 0.5 });
     expect(out.headPitch).toBeCloseTo(12 * RAD);
     expect(out.headRoll).toBeCloseTo(-18 * RAD);
@@ -143,6 +180,8 @@ describe("pitch and roll", () => {
 
 describe("the vertical bob", () => {
   it("has the head half way after the half-life", () => {
+    // Why this test matters: the slider is in seconds, and a head that comes
+    // sooner or later than it says makes its value worthless for the app.
     const y = HEAD_Y + 0.02;
     const out = hold(head(0, 0, 0, y), 0.1, { bobHalfLife: 0.1 });
     expect(out.bob).toBeCloseTo(0.02);
@@ -150,6 +189,7 @@ describe("the vertical bob", () => {
   });
 
   it("has no lag at a half-life of 0", () => {
+    // Why this test matters: the slider's end divides by zero in the spring.
     expect(hold(head(0, 0, 0, HEAD_Y + 0.02), 0.1, { bobHalfLife: 0 }).headLag).toBe(0);
   });
 

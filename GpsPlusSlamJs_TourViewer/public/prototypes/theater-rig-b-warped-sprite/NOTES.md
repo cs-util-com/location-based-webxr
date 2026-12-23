@@ -43,4 +43,3 @@ Seen at 412x915, 915x412 and 1440x900, and as close-ups of the nods, walk and lo
 - **Nods:** the clearest track. From the side the crown dips forward, from the front the face sinks and the head gets shorter, from behind the crown sinks.
 - **Walk:** the step shows as a small stretch and squash. It is slight in stills, at the squirrel's size most of all.
 - **Squirrel size:** the face, the back and a nod stay readable on the phone. In landscape the figure is small and the look from behind is hard to tell.
-- **Fixed on the way:** the crown's points tore apart, since each row was warped by its own outline (rows near each other now share one); cuffs and ink lines ran across the back as stripes (a stripe of a few rows is now left out).

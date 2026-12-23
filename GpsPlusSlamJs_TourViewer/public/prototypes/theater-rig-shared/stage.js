@@ -4,7 +4,7 @@
 import * as THREE from "three";
 
 import { paintKingSheet } from "./king-sheet.js";
-import { DEFAULT_PARAMS } from "./pose-mapper.js";
+import { DEFAULT_PARAMS, deadZoneInEffect } from "./pose-mapper.js";
 import { stagePoseAt, startTilt } from "./tracks.js";
 
 const TRACKS = [
@@ -27,8 +27,13 @@ const SHOT = {
   person: { eyeDeg: 6, middle: 0.49, half: 0.68 },
   squirrel: { eyeDeg: 22, middle: 0.6, half: 0.92 },
 };
+/** The zone in effect first: a small figure's is smaller than the one set. */
+function zoneLabel(set, size) {
+  const real = Math.round(deadZoneInEffect(set, size));
+  return real === set ? `${set}°` : `${real}° (person: ${set}°)`;
+}
 const SLIDERS = [
-  ["deadZoneDeg", "Head turns alone up to", 0, 90, 1, (v) => `${v}°`],
+  ["deadZoneDeg", "Head turns alone up to", 0, 90, 1, zoneLabel],
   ["followRate", "Body turns at most", 0.5, 12, 0.1, (v) => `${v.toFixed(1)} rad/s`],
   ["bodyShare", "Body's part of nod and lean", 0, 1, 0.01, (v) => `${Math.round(v * 100)} %`],
   ["bobHalfLife", "Head lags the step by", 0, 0.4, 0.01, (v) => `${v.toFixed(2)} s`],
@@ -47,14 +52,13 @@ const radios = (name, entries, chosen) =>
 
 function markup({ title, back, rigs, note }, state) {
   return `
-    <header><h1>${title}</h1>${back ? `<a href="${back.href}">${back.label}</a>` : ""}</header>
+    <header><h1>${title}</h1>${note ? `<p class="note">${note}</p>` : ""}${back ? `<a href="${back.href}">${back.label}</a>` : ""}</header>
     <main>
       <canvas aria-label="The figure. Drag to walk around it."></canvas>
       <div class="captions">${rigs.map(() => "<p></p>").join("")}</div>
       <p class="status" role="status"></p>
     </main>
     <section class="drawer" id="drawer" aria-label="Adjust" hidden>
-      ${note ? `<p>${note}</p>` : ""}
     ${SLIDERS.map(([key, label, min, max, step]) => `<label>${label}<output></output><input type="range" name="${key}" min="${min}" max="${max}" step="${step}"></label>`).join("")}
     <label class="check"><input type="checkbox" name="arrow"> Show on the ground where the head looks</label>
     <button type="button" class="reset">Starting values</button>
@@ -134,7 +138,7 @@ function buildScene() {
 /**
  * Builds the page's stage and starts it.
  * @param {{ title: string, back?: { href: string, label: string },
- *   note?: string, a line above the sliders,
+ *   note?: string, a line beside the title,
  *   rigs: { label: string, short?: string,
  *     load: () => Promise<{ createRig: Function }> }[] }} options
  * The address may set the start: `?track=nods&view=side&size=squirrel&rig=1`.
@@ -160,7 +164,6 @@ export async function mountStage(options) {
   };
   const params = { ...DEFAULT_PARAMS, viewer: new THREE.Vector3() };
 
-  document.body.classList.toggle("many", rigs.length > 1);
   document.body.innerHTML = markup(options, state);
   const $ = (s) => document.querySelector(s);
   const main = $("main");
@@ -245,19 +248,25 @@ export async function mountStage(options) {
     tiles.offset.y = (pose.travel / TILE_M) % 1;
   }
 
-  /** Which rigs are on screen, and the size of each one's part of it. */
+  /** Which rigs are on screen, and the size of each one's part of it. Whether
+   *  they stand side by side hangs on the window, not on the stage's height:
+   *  the choice hides a row of buttons and so changes that height. */
   function layout() {
     const w = main.clientWidth;
     const h = main.clientHeight;
-    const aside = rigs.length > 1 && w >= 500 && w > h * 1.2;
+    const aside = rigs.length > 1 && w >= 360 && innerWidth > innerHeight;
     const shown = aside ? live.map((_, i) => i) : [state.rig];
     return { w, h, aside, shown, each: w / shown.length };
   }
 
+  const drawn = { w: 0, h: 0 };
   function render() {
     const { w, h, aside, shown, each } = layout();
     document.body.classList.toggle("aside", aside);
-    renderer.setSize(w, h, false);
+    if (w !== drawn.w || h !== drawn.h) {
+      renderer.setSize(w, h, false);
+      Object.assign(drawn, { w, h });
+    }
     captions.forEach((c, i) => (c.hidden = !shown.includes(i)));
     shown.forEach((index, column) => {
       live.forEach((r, i) => r && (r.object3d.visible = i === index));
@@ -326,6 +335,7 @@ export async function mountStage(options) {
       rebuild();
       state.time = time;
       state.elevation = SHOT[state.size].eyeDeg * RAD;
+      setParams({});
     }
   });
   const sliders = [...document.querySelectorAll("input[type=range]")];
@@ -334,7 +344,7 @@ export async function mountStage(options) {
     for (const input of sliders) {
       const format = SLIDERS.find(([key]) => key === input.name)[5];
       input.value = params[input.name];
-      input.parentElement.querySelector("output").textContent = format(params[input.name]);
+      input.parentElement.querySelector("output").textContent = format(params[input.name], SIZE_M[state.size]);
     }
   };
   for (const input of sliders) {

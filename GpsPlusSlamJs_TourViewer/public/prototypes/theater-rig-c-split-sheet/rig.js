@@ -43,8 +43,10 @@ function runsOf({ width, data }, y) {
 /**
  * Where a figure's silhouette is cut into head and body: the row that is
  * narrow against the widest row above AND below it, between 12 % and 50 % of
- * the figure's height. Only the run under the head counts, so a hand raised
- * beside it changes nothing.
+ * the figure's height. Only the run in the head's column counts, so a hand
+ * beside the head changes nothing while it stays below the top 12 %. A hand
+ * that reaches higher pulls the column towards itself, and the cut is then
+ * wrong or not found.
  * @param {{ width: number, height: number, data: ArrayLike<number> }} image RGBA
  * @returns {{ row: number, left: number, right: number, found: boolean }} px;
  *   without a neck `found` is false and the cut is at a third of the figure

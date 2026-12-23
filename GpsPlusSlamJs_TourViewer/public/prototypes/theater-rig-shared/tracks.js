@@ -132,11 +132,16 @@ export function tiltQuaternion(alpha, beta, gamma, screenAngle) {
     .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -screenAngle * RAD));
 }
 
+/** As far as a head pitches: at a quarter turn the angles of a quaternion are
+ *  no longer unique, and beyond it they read as a head turned round. */
+const MAX_PITCH = 85 * RAD;
+
 /** The head's turn since `neutral`, each angle for itself. */
 export function tiltToHead(tilt, neutral) {
   const a = new Euler().setFromQuaternion(tilt, "YXZ");
   const b = new Euler().setFromQuaternion(neutral, "YXZ");
-  return new Quaternion().setFromEuler(new Euler(a.x - b.x, a.y - b.y, a.z - b.z, "YXZ"));
+  const pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, a.x - b.x));
+  return new Quaternion().setFromEuler(new Euler(pitch, a.y - b.y, a.z - b.z, "YXZ"));
 }
 
 /**
@@ -148,19 +153,20 @@ export function startTilt({ target = window, timeoutMs = 1500 } = {}) {
   return new Promise((resolve, reject) => {
     let neutral = null;
     let latest = null;
-    let angle = null;
     const stop = () => target.removeEventListener("deviceorientation", onTilt);
     const timer = setTimeout(() => {
       stop();
-      reject(new Error("This device reports no tilt. Open the page on a phone."));
+      reject(
+        new Error(
+          "This device reports no tilt. Open the page on a phone, and in Chrome allow motion sensors in the site settings.",
+        ),
+      );
     }, timeoutMs);
     function onTilt(e) {
       if (e.alpha === null || e.beta === null || e.gamma === null) return;
-      const now = screen.orientation?.angle ?? 0;
-      latest = tiltQuaternion(e.alpha, e.beta, e.gamma, now);
-      // Turning the screen is a new way of holding the phone: rest again.
-      if (now !== angle) neutral = latest;
-      angle = now;
+      latest = tiltQuaternion(e.alpha, e.beta, e.gamma, screen.orientation?.angle ?? 0);
+      // Only the first reading is rest: `latest` allows for a turned screen.
+      neutral ??= latest;
       clearTimeout(timer);
       resolve({
         quaternion: () => tiltToHead(latest, neutral),

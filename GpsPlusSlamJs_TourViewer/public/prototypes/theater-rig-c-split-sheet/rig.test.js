@@ -56,6 +56,14 @@ describe("findNeck", () => {
     expect([neck.found, neck.left, neck.right]).toEqual([true, 44, 56]);
   });
 
+  // Why this test matters: the runs of a row come from left to right, so a
+  // hand on the left is the first one, and the head's must still be chosen.
+  it("is not misled by a raised hand on the left either", () => {
+    const hand = (y) => (y >= 40 && y < 70 ? [[0, 10]] : []);
+    const neck = findNeck(picture(100, 200, (y) => [...hand(y), ...person(50)(y)]));
+    expect([neck.found, neck.left, neck.right]).toEqual([true, 44, 56]);
+  });
+
   // Why this test matters: a figure without a neck still needs a head that
   // moves, and a page can only say so when it is told.
   it("falls back to a third of the figure, and says so, without a neck", () => {

@@ -31,6 +31,12 @@ const HALF_LIFE_X = 1.67835;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** The dead zone a figure `size` metres high really has, degrees: below a
+ *  person's height it shrinks with the figure. */
+export function deadZoneInEffect(deadZoneDeg, size) {
+  return deadZoneDeg * Math.min(1, size / PERSON_M);
+}
+
 /** One exact step of a critically damped spring; `s` is `{ x, v }`. */
 function stepSpring(s, target, rate, dt) {
   const d = s.x - target;
@@ -86,7 +92,7 @@ export function createPoseMapper({ size, headY }) {
       }
       headYaw += wrap(euler.y - headYaw);
 
-      const zone = params.deadZoneDeg * (Math.PI / 180) * Math.min(1, size / PERSON_M);
+      const zone = deadZoneInEffect(params.deadZoneDeg, size) * (Math.PI / 180);
       const from = bodyTarget;
       bodyTarget = clamp(bodyTarget, headYaw - zone, headYaw + zone);
       if (dt > 0) followTurn(body, from, bodyTarget, params.followRate, dt);

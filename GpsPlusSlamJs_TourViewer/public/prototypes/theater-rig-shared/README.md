@@ -4,7 +4,7 @@ What the three `theater-rig-*` variants and `theater-rig-compare/` have in commo
 
 ## Files
 
-- `stage.js`, `stage.css` - the stage and its controls: `mountStage({ title, back?, note?, rigs })`; `note` is a line above the sliders.
+- `stage.js`, `stage.css` - the stage and its controls: `mountStage({ title, back?, note?, rigs })`; `note` is a short line beside the title.
 - `tracks.js` - the five head motions, a port of `src/theater/synthetic-head-motion.ts` held to it by `tracks.test.js`, and the phone's own tilt.
 - `pose-mapper.js` - the meaning of the four sliders, so that the variants differ in how they draw a pose and not in how they read it.
 - `king-sheet.js` - the four-pose sheet, `dieCut`, and the king's colours and painters for a variant that draws more of him.
@@ -38,7 +38,7 @@ What the three `theater-rig-*` variants and `theater-rig-compare/` have in commo
 - `bob` - stretch (+) or squash (-) of the figure; `lift` - the feet's height above the ground. Together they are the head's rise. A rise over 3 % of the height is a hop and lifts.
 - `headLag` - what to add to the head's height, at most 4 % of the figure's height.
 
-The dead zone shrinks in proportion to the figure below 1.7 m. The body's turn starts and stops softly (half-life 0.08 s), which may leave it up to about 4 degrees past the dead zone at the start of a turn at 3 rad/s. The head's way to the side is not in the mapping: the body's roll about its feet already carries the head there.
+The dead zone shrinks in proportion to the figure below 1.7 m; `deadZoneInEffect(deg, size)` gives the real one, and the slider shows it. The body's turn starts and stops softly (half-life 0.08 s), which may leave it up to about 4 degrees past the dead zone at the start of a turn at 3 rad/s. The head's way to the side is not in the mapping: the body's roll about its feet already carries the head there.
 
 ## Where the head ends on the sheet
 

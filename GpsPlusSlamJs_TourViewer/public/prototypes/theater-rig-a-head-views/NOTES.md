@@ -38,5 +38,4 @@ A rigid head on a rigid body. Each is a set of flat cut-outs standing around one
 Checked as stills, not as a played motion and not on a phone: 412x915, 915x412 and 1440x900, each from the front, side and behind, both sizes, on nods, walk and look; lean and hop at a phone's width only.
 
 - The way he looks can be told in every still. At squirrel size on a phone held sideways the head is about 45 px high; the nose still shows in profile, the ear from behind only just.
-- Fixed on the way: a white cut edge ran across the neck (the neck now belongs to the body and reaches up behind the head); a nod from the front read as a neck growing longer (the slide is smaller and the face has its own up and down pictures); from behind, the head rose when he looked up (it now sinks, and a bow shows the nape).
 - Walking is the weakest motion: a bob and a slight sway, with feet that do not step.
