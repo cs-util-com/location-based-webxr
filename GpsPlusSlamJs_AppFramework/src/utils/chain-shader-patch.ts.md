@@ -5,8 +5,9 @@
 Chains a shader patch onto a material's earlier compile hook and program
 cache key, and inserts patch code after a three.js chunk anchor. The cloud
 shadow, the atmosphere haze and the painted ground use it, so the subtle
-part of chaining (keeping what the earlier key said) is written once. The OSM
-demo's cell materials use `insertAfterAnchor` alone. The OSM package, which does not
+part of chaining (keeping what the earlier key said) is written once. The
+water surface, the OSM demo's cell materials and ground base, and the tour
+viewer's framed print use `insertAfterAnchor` alone. The OSM package, which does not
 depend on this one, holds a deliberate copy of it (`three/shader-anchor.ts`);
 a change to one belongs in both, and
 `tests/repo-config/shader-anchor-copies.test.js` compares them.
@@ -39,6 +40,10 @@ a change to one belongs in both, and
   the inserted GLSL stay literal.
 - A missing anchor throws at compile, so a three.js update that renames a
   chunk fails loudly instead of drawing unpatched.
+- A throw inside `onBeforeCompile` aborts the whole `renderer.render` call
+  (checked on three.js 0.185.1), in every frame again, so what is missing is
+  not only the patched material but everything drawn after it, up to the whole
+  frame.
 - `patch` decides itself whether to skip (the cloud shadow and the haze
   return early when their marker is already in the source).
 
