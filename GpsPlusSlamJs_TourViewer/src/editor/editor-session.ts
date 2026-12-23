@@ -2888,7 +2888,7 @@ export function createEditorSession(input: {
       );
     },
     moveViewpoint(id, geo) {
-      const station = manifestNow(editBase())?.stations.find(
+      const station = manifestToWrite(editBase())?.stations.find(
         (s) => posedEntryOf(s, id) !== null,
       );
       return writeViewpoint(id, (vp) =>
