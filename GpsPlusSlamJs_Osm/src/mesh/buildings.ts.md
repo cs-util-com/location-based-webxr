@@ -43,7 +43,8 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     rule depends on survives too. Two implementations would drift, and the drift
     shows as an agent walking through a building that is plainly on screen.
   - **Skips volumes that are passable underneath, for TWO independent reasons.**
-    - **`min_height > 0`** — the S3DB form for an arch or a gateway. Sealing the
+    - **`min_height > 0`**, unless the part is drawn down to the ground
+      because it would float — the S3DB form for an arch or a gateway. Sealing the
       ground under one closes the route through it, and walking under a gate is
       the case the navigation design names.
     - **`building=roof`** — a canopy is a roof on posts (DEC-R11-14). It needs
@@ -175,6 +176,14 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     Cologne station) are drawn across the whole range; the jump at 0.9 is one
     building (the Tower Hotel). 0.9 kept as decided; 0.8 would spare the Tower
     Hotel, and the remainder polygon makes the choice matter much less.
+- **A part never floats** ([`floating-parts.ts`](floating-parts.ts.md)).
+  Coverage is measured in plan, so parts that all start high hide the outline
+  that was the shaft. A part above gate height (15 m) that no chain of touching
+  volumes holds is extruded from the roof below it, or from the ground, and
+  its `heights.minHeightM` is that base. Tags for a roof, a bridge or the like
+  keep the gap. `solidBuildingFootprints` asks the same function, so a part
+  drawn down to the street also blocks it. No building in the captured cities
+  changes.
 - **A tall structure its parts fill is not drawn either** (bug 3). The
   Südturm area holds its spire's parts up to 155 m; F34's prism hid them. Since
   review finding 9 the parts whose point lies inside must cover it by the same
@@ -338,6 +347,8 @@ const batch = mergeMeshes(volumes.map((v) => v.mesh));
   parts only in nested outlines, a part-less nested outline, the kiosk pin and
   a property over split and input order), two outers drawn, and the city
   window per building.
+- `floating-parts.test.ts` - no tower drawn as its top alone, and every gap
+  that is meant kept.
 - `s3db-drawn-top.test.ts` — every volume drawn up to its reported top over
   the 13 fixtures; a known failure until the skeleton roof, count pinned.
 - `buildings.test.ts` — the outline-with-parts suppression, an outline with no

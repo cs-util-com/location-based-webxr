@@ -1,0 +1,310 @@
+/**
+ * Which raised `building:part`s stand on nothing, and how far down each one
+ * has to reach.
+ *
+ * WHY IT EXISTS. An outline is hidden by how much of it its parts cover IN
+ * PLAN (`part-coverage.ts`), whatever height they start at. Parts that all
+ * start at 150 m hide the outline that was the shaft, and the tower is drawn
+ * as its top alone, floating over the roofs. A lower part that is missing, was
+ * refused as geometry, or is too short because its height is only a guess
+ * leaves the same picture.
+ *
+ * THE RULE IS CONTACT, NOT AN AREA OR A GAP SIZE. A raised volume is held when
+ * a chain of touching volumes leads from it to the ground. That keeps every
+ * gap a building really has: a bridge between two towers, an arch on its legs,
+ * a cornice, a pod on a thin shaft. Only what touches nothing that stands is
+ * brought down, and never where the tags say the air is meant or where it
+ * starts low enough to be a gate, an arcade or a house on stilts.
+ *
+ * @see floating-parts.ts.md
+ */
+
+import type { OsmTags } from "../model/osm-feature.js";
+import { containsPoint } from "../spatial/point-in-ring.js";
+import type { PlanarPoint } from "../spatial/point-in-ring.js";
+
+/** A volume as the rule sees it: plan in METRES, heights over the base. */
+export interface StandingVolume {
+  /** The outer ring of every polygon. Holes are ignored (see the sidecar). */
+  readonly outers: readonly (readonly PlanarPoint[])[];
+  readonly baseM: number;
+  readonly topM: number;
+  /**
+   * True when it stands wherever it starts: an outline or a tall structure,
+   * whose own `min_height` is the map's word for the whole building, and a
+   * part with a gap the map means.
+   */
+  readonly anchored: boolean;
+}
+
+/** Two volumes this far apart in height still touch: one storey, metres. */
+const CONTACT_HEIGHT_M = 3;
+/** Two volumes this far apart in plan still touch, metres. */
+const CONTACT_PLAN_M = 0.5;
+/**
+ * A volume starting no higher than this may have air under it, metres. The
+ * sweep behind the three values is in the sidecar.
+ */
+const GATE_M = 15;
+
+/** `building` and `building:part` values of a volume with air under it. */
+const RAISED_KINDS: ReadonlySet<string> = new Set([
+  "roof",
+  "canopy",
+  "carport",
+  "bridge",
+  "arch",
+  "balcony",
+]);
+
+/** True when the tags say that the air under the volume is meant. */
+export function gapIsMeant(tags: OsmTags): boolean {
+  const bridge = tags["bridge"];
+  return (
+    RAISED_KINDS.has(tags["building:part"] ?? "") ||
+    RAISED_KINDS.has(tags["building"] ?? "") ||
+    (bridge !== undefined && bridge !== "no") ||
+    tags["man_made"] === "bridge"
+  );
+}
+
+/**
+ * The new base of every volume that has to be brought down, by its index in
+ * `volumes`: the lowest top found under it, or 0. A volume that is not in the
+ * map keeps its own base. Never throws; independent of the input's order.
+ */
+export function basesOfFloating(
+  volumes: readonly StandingVolume[],
+): Map<number, number> {
+  const lowered = new Map<number, number>();
+  // A city without a high part pays nothing more.
+  if (volumes.every(stands)) return lowered;
+
+  const plans = volumes.map(planOf);
+  const near = touchingBoxes(volumes, plans);
+  const held = heldVolumes(volumes, plans, near);
+  for (const [i, v] of volumes.entries()) {
+    if (stands(v) || held.has(i)) continue;
+    const below = (near.get(i) ?? []).filter(
+      (j) => (volumes[j] as StandingVolume).baseM < v.baseM,
+    );
+    const roofs = roofsUnder(i, below, volumes, plans);
+    // A part on another part of the same floating block stays on it, also
+    // where it is the wider of the two.
+    if (roofs.highest < v.baseM - CONTACT_HEIGHT_M) {
+      lowered.set(i, roofs.lowest);
+    }
+  }
+  return lowered;
+}
+
+/** Whether a volume needs nothing below it. */
+function stands(v: StandingVolume): boolean {
+  return v.anchored || v.baseM <= GATE_M;
+}
+
+/** The volumes a chain of touching ones leads to from one that stands. */
+function heldVolumes(
+  volumes: readonly StandingVolume[],
+  plans: readonly Plan[],
+  near: ReadonlyMap<number, readonly number[]>,
+): Set<number> {
+  const queue = [...near.keys()].filter((i) =>
+    stands(volumes[i] as StandingVolume),
+  );
+  const held = new Set(queue);
+  for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
+    for (const j of near.get(i) ?? []) {
+      if (held.has(j) || !touch(i, j, volumes, plans)) continue;
+      held.add(j);
+      queue.push(j);
+    }
+  }
+  return held;
+}
+
+interface Bounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+interface Plan {
+  readonly outers: readonly (readonly PlanarPoint[])[];
+  readonly bounds: Bounds;
+}
+
+function planOf({ outers }: StandingVolume): Plan {
+  const bounds = {
+    minX: Infinity,
+    maxX: -Infinity,
+    minY: Infinity,
+    maxY: -Infinity,
+  };
+  for (const ring of outers) {
+    for (const p of ring) {
+      bounds.minX = Math.min(bounds.minX, p.x);
+      bounds.maxX = Math.max(bounds.maxX, p.x);
+      bounds.minY = Math.min(bounds.minY, p.y);
+      bounds.maxY = Math.max(bounds.maxY, p.y);
+    }
+  }
+  return { outers, bounds };
+}
+
+/**
+ * Every pair whose boxes come within `CONTACT_PLAN_M`, both ways, leaving out the pairs
+ * in which both volumes stand by themselves. A sweep along x, so the city's
+ * other end is never compared.
+ */
+function touchingBoxes(
+  volumes: readonly StandingVolume[],
+  plans: readonly Plan[],
+): Map<number, number[]> {
+  const near = new Map<number, number[]>();
+  const link = (from: number, to: number): void => {
+    const list = near.get(from);
+    if (list === undefined) near.set(from, [to]);
+    else list.push(to);
+  };
+  const order = plans
+    .map((plan, i) => ({ i, b: plan.bounds }))
+    .sort((a, b) => a.b.minX - b.b.minX);
+  let open: typeof order = [];
+  for (const next of order) {
+    open = open.filter(({ b }) => b.maxX + CONTACT_PLAN_M >= next.b.minX);
+    const nextStands = stands(volumes[next.i] as StandingVolume);
+    for (const { i, b } of open) {
+      if (nextStands && stands(volumes[i] as StandingVolume)) continue;
+      if (
+        b.minY > next.b.maxY + CONTACT_PLAN_M ||
+        next.b.minY > b.maxY + CONTACT_PLAN_M
+      ) {
+        continue;
+      }
+      link(i, next.i);
+      link(next.i, i);
+    }
+    open.push(next);
+  }
+  return near;
+}
+
+/** Whether two volumes meet: in height, and side by side or one on another. */
+function touch(
+  i: number,
+  j: number,
+  volumes: readonly StandingVolume[],
+  plans: readonly Plan[],
+): boolean {
+  const a = volumes[i] as StandingVolume;
+  const b = volumes[j] as StandingVolume;
+  if (a.baseM > b.topM + CONTACT_HEIGHT_M) return false;
+  if (b.baseM > a.topM + CONTACT_HEIGHT_M) return false;
+  const p = plans[i] as Plan;
+  const q = plans[j] as Plan;
+  return cornerNear(p, q) || cornerNear(q, p) || overlap(p, q);
+}
+
+/** Whether a corner of `a` lies in `b` or within `CONTACT_PLAN_M` of its edge. */
+function cornerNear(a: Plan, b: Plan): boolean {
+  return a.outers.some((ring) =>
+    ring.some(
+      (p) =>
+        inBounds(b.bounds, p, CONTACT_PLAN_M) &&
+        (inPlan(b, p) ||
+          b.outers.some((edge) => nearEdge(edge, p, CONTACT_PLAN_M))),
+    ),
+  );
+}
+
+/** Samples per axis where two plans are compared or one is looked under. */
+const SAMPLES_PER_AXIS = 16;
+
+/** Two plans crossing without a corner in each other: a cross of two slabs. */
+function overlap(a: Plan, b: Plan): boolean {
+  const shared = {
+    minX: Math.max(a.bounds.minX, b.bounds.minX),
+    maxX: Math.min(a.bounds.maxX, b.bounds.maxX),
+    minY: Math.max(a.bounds.minY, b.bounds.minY),
+    maxY: Math.min(a.bounds.maxY, b.bounds.maxY),
+  };
+  if (shared.minX >= shared.maxX || shared.minY >= shared.maxY) return false;
+  return samplesOf(shared).some((p) => inPlan(a, p) && inPlan(b, p));
+}
+
+/**
+ * What is seen from the underside of volume `i`: over its samples, the least
+ * and the greatest of the highest tops below. A sample that sees the ground
+ * counts 0, so nothing is left hanging over a low part at its foot.
+ */
+function roofsUnder(
+  i: number,
+  below: readonly number[],
+  volumes: readonly StandingVolume[],
+  plans: readonly Plan[],
+): { readonly lowest: number; readonly highest: number } {
+  const plan = plans[i] as Plan;
+  const tops = samplesOf(plan.bounds)
+    .filter((p) => inPlan(plan, p))
+    .map((p) =>
+      below
+        .filter((j) => inPlan(plans[j] as Plan, p))
+        .reduce(
+          (top, j) => Math.max(top, (volumes[j] as StandingVolume).topM),
+          0,
+        ),
+    );
+  // A plan too thin for its own grid saw nothing: the ground.
+  if (tops.length === 0) return { lowest: 0, highest: 0 };
+  return { lowest: Math.min(...tops), highest: Math.max(...tops) };
+}
+
+function samplesOf(b: Bounds): PlanarPoint[] {
+  const points: PlanarPoint[] = [];
+  for (let i = 0; i < SAMPLES_PER_AXIS; i += 1) {
+    for (let j = 0; j < SAMPLES_PER_AXIS; j += 1) {
+      points.push({
+        x: b.minX + ((i + 0.5) / SAMPLES_PER_AXIS) * (b.maxX - b.minX),
+        y: b.minY + ((j + 0.5) / SAMPLES_PER_AXIS) * (b.maxY - b.minY),
+      });
+    }
+  }
+  return points;
+}
+
+function inPlan(plan: Plan, p: PlanarPoint): boolean {
+  return (
+    inBounds(plan.bounds, p, 0) &&
+    plan.outers.some((ring) => containsPoint(ring, p))
+  );
+}
+
+/** Whether `p` is in the box grown by `margin`. */
+function inBounds(b: Bounds, p: PlanarPoint, margin: number): boolean {
+  return (
+    p.x >= b.minX - margin &&
+    p.x <= b.maxX + margin &&
+    p.y >= b.minY - margin &&
+    p.y <= b.maxY + margin
+  );
+}
+
+/** Whether `p` is within `reach` of an edge of the ring. */
+function nearEdge(
+  ring: readonly PlanarPoint[],
+  p: PlanarPoint,
+  reach: number,
+): boolean {
+  return ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length] as PlanarPoint;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length2 = dx * dx + dy * dy;
+    const along =
+      length2 === 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2;
+    const t = Math.min(1, Math.max(0, along));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)) <= reach;
+  });
+}

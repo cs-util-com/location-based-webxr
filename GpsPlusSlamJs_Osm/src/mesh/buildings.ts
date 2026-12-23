@@ -38,7 +38,7 @@ import { featureKey } from "../model/osm-feature.js";
 import { toGeometry } from "../model/osm-geometry.js";
 import type { OsmGeometry } from "../model/osm-geometry.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
-import { ringToEnu } from "./enu.js";
+import { ENU_METRES_PER_DEG_LAT, ringToEnu } from "./enu.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { containsPoint } from "../spatial/point-in-ring.js";
 import { buildHostGrid } from "./host-grid.js";
@@ -59,6 +59,8 @@ import {
   partCoverage,
 } from "./part-coverage.js";
 import type { PlanarPolygon } from "./part-coverage.js";
+import { basesOfFloating, gapIsMeant } from "./floating-parts.js";
+import type { StandingVolume } from "./floating-parts.js";
 import {
   inventedRoofMesh,
   inventedTotalM,
@@ -318,6 +320,16 @@ export function buildBuildings(
     parts,
     options.partCoverageToHideOutline,
   );
+  const tall = tallStructures(
+    features,
+    parts,
+    (feature) => toEnuPolygons(feature, options.frame),
+    options.partCoverageToHideOutline,
+  );
+  const bases = loweredBases(
+    { outlines, parts, claimed, partsByOutline, tall },
+    (p) => p,
+  );
 
   options.onTownRoofs?.(
     townRoofsReadFlat(
@@ -362,7 +374,9 @@ export function buildBuildings(
     );
     for (const part of list) {
       volumes.push(
-        volumeFor(part.feature, part.polygons, outlineKey, options, group),
+        volumeFor(part.feature, part.polygons, outlineKey, options, group, {
+          baseM: bases.get(part),
+        }),
       );
     }
   }
@@ -390,6 +404,7 @@ export function buildBuildings(
         undefined,
         options,
         groundUnder([part], options),
+        { baseM: bases.get(part) },
       ),
     );
   }
@@ -404,9 +419,83 @@ export function buildBuildings(
   // carries BOTH `building=tower` and `man_made=tower` — is extruded exactly
   // once. Without that the two selectors would each produce a 157 m prism in the
   // same place, which is invisible until it z-fights.
-  volumes.push(...tallStructureVolumes(features, options, parts));
+  for (const { feature, polygons, heightM } of tall) {
+    volumes.push(
+      volumeFor(
+        feature,
+        polygons,
+        undefined,
+        options,
+        groundUnder([{ feature, polygons }], options),
+        { heightM },
+      ),
+    );
+  }
 
   return volumes;
+}
+
+/**
+ * The new base of every part that would float (`floating-parts.ts`), by part.
+ *
+ * ONE ANSWER FOR BOTH FRAMES: the extruder and `solidBuildingFootprints` ask
+ * it, so a part drawn down to the street also blocks it. `toMetres` maps the
+ * caller's frame to metres. Heights are the TAGS' (`resolveHeights`), also
+ * for a neighbour drawn with an invented roof, which only the drawing knows.
+ *
+ * An outline's own `min_height`, and its tags for a roof or a bridge, speak
+ * for the parts inside it.
+ */
+function loweredBases<F extends PlanarFootprint>(
+  city: {
+    readonly outlines: readonly F[];
+    readonly parts: readonly F[];
+    readonly claimed: ReadonlySet<OsmFeatureKey>;
+    readonly partsByOutline: ReadonlyMap<OsmFeatureKey, readonly F[]>;
+    readonly tall: readonly TallStructure<F["polygons"]>[];
+  },
+  toMetres: (p: PlanarPoint) => PlanarPoint,
+): Map<F, number> {
+  const { outlines, parts, claimed, partsByOutline, tall } = city;
+  const outlineOf = new Map<F, F>();
+  for (const outline of outlines) {
+    for (const part of partsByOutline.get(featureKey(outline.feature)) ?? []) {
+      outlineOf.set(part, outline);
+    }
+  }
+  const standing = (
+    { feature, polygons }: PlanarFootprint,
+    anchored: boolean,
+    heightM?: number,
+  ): StandingVolume => {
+    const heights = resolveHeights(feature.tags);
+    return {
+      outers: polygons.map((rings) => (rings[0] ?? []).map(toMetres)),
+      baseM: heights.minHeightM,
+      topM: heightM ?? heights.totalHeightM,
+      anchored,
+    };
+  };
+  const partMayHang = (part: F): boolean => {
+    if (gapIsMeant(part.feature.tags)) return true;
+    const outline = outlineOf.get(part)?.feature.tags;
+    if (outline === undefined) return false;
+    return (
+      gapIsMeant(outline) ||
+      (resolveHeights(outline).minHeightM > 0 &&
+        resolveHeights(part.feature.tags).minHeightM <=
+          resolveHeights(outline).minHeightM)
+    );
+  };
+  // PARTS FIRST, so an index into the answer is an index into `parts`.
+  const lowered = basesOfFloating([
+    ...parts.map((part) => standing(part, partMayHang(part))),
+    ...outlines
+      .filter((outline) => !claimed.has(featureKey(outline.feature)))
+      .map((outline) => standing(outline, true)),
+    ...tall.map((t) => standing(t, true, t.heightM)),
+  ]);
+  return new Map([...lowered].map(([i, base]) => [parts[i] as F, base]));
 }
 
 /**
@@ -477,10 +566,22 @@ export interface SolidFootprint {
  * gateway is the exact move the demo needs at a castle.
  */
 export function solidBuildingFootprints(
-  features: Iterable<OsmFeature>,
+  input: Iterable<OsmFeature>,
 ): SolidFootprint[] {
+  // Read twice below, and an iterator gives its features only once.
+  const features = [...input];
   const { outlines, parts } = collectPlanarFootprints(features);
   const { claimed, partsByOutline } = assignPartsToOutlines(outlines, parts);
+  const bases = loweredBases<PlanarFootprint>(
+    {
+      outlines,
+      parts,
+      claimed,
+      partsByOutline,
+      tall: tallStructures(features, parts, toPlanarPolygons),
+    },
+    metresFromLatLng(parts),
+  );
   const solid: SolidFootprint[] = [];
 
   /**
@@ -506,22 +607,23 @@ export function solidBuildingFootprints(
    * a few floating slabs. The corpus test caught it at Cologne and Berlin;
    * nothing in a hand-built fixture would have.
    */
-  const obstructsTheGround = (feature: OsmFeature): boolean =>
-    resolveHeights(feature.tags).minHeightM <= 0 &&
-    feature.tags["building"] !== "roof";
+  const obstructsTheGround = (footprint: PlanarFootprint): boolean =>
+    (bases.get(footprint) ??
+      resolveHeights(footprint.feature.tags).minHeightM) <= 0 &&
+    footprint.feature.tags["building"] !== "roof";
 
   for (const outline of outlines) {
     // An outline its parts FILL is not solid itself — the parts replace it,
     // which is what keeps a courtyard between them open. A half-filled one is
     // solid, because it is drawn.
     if (claimed.has(featureKey(outline.feature))) continue;
-    if (!obstructsTheGround(outline.feature)) continue;
+    if (!obstructsTheGround(outline)) continue;
     // One entry per polygon: a building in two wings blocks both.
     solid.push(...solidsOf(outline));
   }
   for (const [outlineKey, list] of partsByOutline) {
     for (const part of list) {
-      if (!obstructsTheGround(part.feature)) continue;
+      if (!obstructsTheGround(part)) continue;
       solid.push(...solidsOf(part, outlineKey));
     }
   }
@@ -532,7 +634,7 @@ export function solidBuildingFootprints(
   );
   for (const part of parts) {
     if (placed.has(part.feature)) continue;
-    if (!obstructsTheGround(part.feature)) continue;
+    if (!obstructsTheGround(part)) continue;
     solid.push(...solidsOf(part));
   }
 
@@ -549,6 +651,18 @@ function solidsOf(
       ? { feature: footprint.feature, rings }
       : { feature: footprint.feature, parentFeature, rings },
   );
+}
+
+/**
+ * Lat/lng (`x = lng, y = lat`) to metres at the first part's latitude: exact
+ * enough for a contact of centimetres between neighbours.
+ */
+function metresFromLatLng(
+  parts: readonly PlanarFootprint[],
+): (p: PlanarPoint) => PlanarPoint {
+  const lat = parts[0]?.polygons[0]?.[0]?.[0]?.y ?? 0;
+  const perLng = ENU_METRES_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180);
+  return (p) => ({ x: p.x * perLng, y: p.y * ENU_METRES_PER_DEG_LAT });
 }
 
 /** Splits the buildable features into outlines and parts, in lat/lng. */
@@ -584,7 +698,7 @@ function toPlanarPolygons(feature: OsmFeature): PlanarPolygon[] | undefined {
 }
 
 /**
- * Volumes for tall structures that are not tagged as buildings.
+ * The tall structures not tagged as buildings that are drawn, in any frame.
  *
  * ITS OWN FUNCTION rather than a fourth loop inside `buildBuildings`, which the
  * complexity gate insisted on and which is right independently: this selects on
@@ -604,15 +718,16 @@ function toPlanarPolygons(feature: OsmFeature): PlanarPolygon[] | undefined {
  * The parts are NOT reassigned to the tower, so their ground and parent stay
  * what the outline pass gave them.
  */
-function tallStructureVolumes(
+function tallStructures<P extends readonly PlanarPolygon[]>(
   features: Iterable<OsmFeature>,
-  options: BuildBuildingsOptions,
-  parts: readonly Footprint[],
-): BuildingVolume[] {
+  parts: readonly { readonly polygons: P }[],
+  toPolygons: (feature: OsmFeature) => P | undefined,
+  hideAtCoverage: number = PART_COVERAGE_TO_HIDE_OUTLINE,
+): TallStructure<P>[] {
   const partPoints = parts.map((part) =>
     representativePoint(part.polygons[0]?.[0] ?? []),
   );
-  const volumes: BuildingVolume[] = [];
+  const tall: TallStructure<P>[] = [];
   for (const feature of features) {
     if (!isTallStructure(feature)) continue;
     // NO FALLBACK HEIGHT, deliberately — see `tall-structures.ts`. A tower with
@@ -620,39 +735,33 @@ function tallStructureVolumes(
     // landmark-sized lie in a view whose whole job is being checked by eye.
     const heightM = tallStructureHeightM(feature);
     if (heightM === undefined) continue;
-    const polygons = toEnuPolygons(feature, options.frame);
+    const polygons = toPolygons(feature);
     if (polygons === undefined) continue;
     const inside = partsInside(polygons, parts, partPoints);
-    if (
-      inside.length > 0 &&
-      partCoverage(polygons, inside) >=
-        (options.partCoverageToHideOutline ?? PART_COVERAGE_TO_HIDE_OUTLINE)
-    ) {
+    if (inside.length > 0 && partCoverage(polygons, inside) >= hideAtCoverage) {
       continue;
     }
-    volumes.push(
-      volumeFor(
-        feature,
-        polygons,
-        undefined,
-        options,
-        groundUnder([{ feature, polygons }], options),
-        heightM,
-      ),
-    );
+    tall.push({ feature, polygons, heightM });
   }
-  return volumes;
+  return tall;
+}
+
+/** A tall structure that is drawn, with its tagged height. */
+interface TallStructure<P extends readonly PlanarPolygon[]> {
+  readonly feature: OsmFeature;
+  readonly polygons: P;
+  readonly heightM: number;
 }
 
 /**
  * The polygons of the `parts` whose point (`points[i]` for `parts[i]`) lies
  * inside any outer ring of `polygons`.
  */
-function partsInside(
-  polygons: readonly EnuPoint[][][],
-  parts: readonly Footprint[],
+function partsInside<P extends readonly PlanarPolygon[]>(
+  polygons: P,
+  parts: readonly { readonly polygons: P }[],
   points: readonly PlanarPoint[],
-): EnuPoint[][][][] {
+): P[] {
   const outers = polygons.map((polygon) => {
     const outer = polygon[0] ?? [];
     return { outer, bounds: ringBounds(outer) };
@@ -1070,7 +1179,10 @@ function volumeFor(
    */
   ground: { lowest: number; rise: number },
   /**
-   * An externally-resolved total height, metres.
+   * `baseM`: where the walls start when not at the tagged `min_height`, for a
+   * part that would float (`loweredBases`).
+   *
+   * `heightM`: an externally-resolved total height, metres.
    *
    * Only the tall-structure path passes one. A `man_made=tower` has no
    * `building` tag, so `resolveHeights` would treat it as an untagged building
@@ -1079,9 +1191,15 @@ function volumeFor(
    * keeps the S3DB resolution untouched for everything that really is a
    * building.
    */
-  overrideHeightM?: number,
+  override: {
+    readonly heightM?: number;
+    readonly baseM?: number | undefined;
+  } = {},
 ): BuildingVolume {
-  const resolved = resolveHeights(feature.tags);
+  const { heightM: overrideHeightM, baseM } = override;
+  const tagged = resolveHeights(feature.tags);
+  const resolved =
+    baseM === undefined ? tagged : { ...tagged, minHeightM: baseM };
   const heights =
     overrideHeightM === undefined
       ? resolved
