@@ -7,8 +7,8 @@
  * phone. Both reconstruct the room's mesh and let balls bounce off it.
  *
  * Logic lives in the tested modules (`mode-detection`, `replay-launch`,
- * `replay-playback`); this file is the DOM glue, covered by the Playwright
- * smoke test.
+ * `replay-page`, `replay-playback`); this file is the DOM glue, covered by the
+ * Playwright smoke test.
  */
 
 import { detectArSupport, applyModeEntry } from "./mode-detection";
@@ -23,6 +23,7 @@ import {
 import { createPerfStatsOverlay } from "gps-plus-slam-app-framework/visualization/perf-stats-overlay";
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { startReplayPhysics } from "./replay-physics";
+import { createReplayPage } from "./replay-page";
 import { createReplayPlayback } from "./replay-playback";
 
 function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -128,16 +129,14 @@ function main(): void {
     });
   });
 
-  // Back on the mode screen with a message, ready for another recording. The
-  // input is emptied because choosing the same file again fires no `change`.
-  const showLoadError = (message: string): void => {
-    replayPanel.hidden = true;
-    modeScreen.hidden = false;
-    fileInput.disabled = false;
-    fileInput.value = "";
-    capabilityMessage.hidden = false;
-    capabilityMessage.textContent = `⚠ ${message}`;
-  };
+  const page = createReplayPage({
+    modeScreen,
+    replayPanel,
+    fileInput,
+    capabilityMessage,
+    playPauseButton,
+    replayStatus,
+  });
 
   const playback = createReplayPlayback({
     loadEngine: initRapier,
@@ -153,33 +152,18 @@ function main(): void {
         shadowProbe,
       }),
     speed: () => Number(speedInput.value) || 1,
-    onPhase(phase, controller) {
-      const loading = phase === "loading";
-      playPauseButton.disabled = loading;
-      playPauseButton.textContent = loading
-        ? "Loading…"
-        : phase === "playing"
-          ? "Pause"
-          : "Play";
-      replayStatus.textContent = loading
-        ? "Loading the physics engine…"
-        : `Replaying ${controller.getActionCount()} recorded actions: the mesh reconstructs as the walk plays back.`;
-    },
-    onStartFailed: showLoadError,
+    onPhase: (phase, controller) =>
+      page.showPhase(phase, controller.getActionCount()),
+    onStartFailed: (message) => page.showLoadError(message),
   });
 
   const sink: ReplayLaunchSink = {
-    onLoading() {
-      fileInput.disabled = true;
-      capabilityMessage.hidden = false;
-      capabilityMessage.textContent = "Loading recording…";
-    },
+    onLoading: () => page.showLoadingRecording(),
     onReady(controller) {
-      modeScreen.hidden = true;
-      replayPanel.hidden = false;
+      page.showReplay();
       void playback.start(controller);
     },
-    onError: showLoadError,
+    onError: (message) => page.showLoadError(message),
   };
 
   fileInput.addEventListener("change", () => {

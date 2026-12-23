@@ -6,8 +6,8 @@ The physics demo's entry point and DOM glue. Detects WebXR support, and on the
 desktop wires the "load a recording → replay it" flow: the file input drives
 `loadAndStartReplay` (which starts a framework `startReplaySession` scene inside
 `#app`), then play/pause + speed controls drive the returned controller. Logic
-lives in the tested `mode-detection` / `replay-launch` / `replay-playback`
-modules; this file is glue.
+lives in the tested `mode-detection` / `replay-launch` / `replay-page` /
+`replay-playback` modules; this file is glue.
 
 ## Behaviour
 
@@ -19,7 +19,8 @@ modules; this file is glue.
   page load because a permission prompt can hide the page before the
   session exists; the replay gets `#diagnostics` too) for a genuine live-AR physics session (the play/pause/speed row is
   hidden in AR — it is replay-only). The desktop-replay path is always available.
-- Selecting a recording moves the UI through the async-feedback states:
+- Selecting a recording moves the UI through the async-feedback states
+  (`replay-page.ts`):
   `#capability-message` → "Loading recording…" (input disabled) → on success the
   mode screen hides and `#replay-panel` appears with a status + play/pause + speed.
   Until the physics is wired the status reads "Loading the physics engine…" and
