@@ -33,7 +33,12 @@ import {
   type InspectorWrite,
 } from "../editor/inspector-write-rules.js";
 import { FINISH_RUNS_WAIT, refusedByFinish } from "../finish-status.js";
-import { nameOf, NOT_BACKED_UP, SAVED_SUFFIX } from "../object-editing.js";
+import {
+  nameOf,
+  NOT_BACKED_UP,
+  SAVED_AT_NEXT_FINISH,
+  SAVED_SUFFIX,
+} from "../object-editing.js";
 import { objectEdited, stationEdited } from "../tour-authoring-actions.js";
 import type { StationEdit } from "../tour-document.js";
 import type { TourViewerSession } from "../tour-viewer-session.js";
@@ -133,7 +138,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       if (undoable && tour.isLastStep(taken)) {
         deps.offerUndo?.({
           target: `change the size of ${nameOf(after)}`,
-          run: () => undoSize(after),
+          run: (written) => undoSize(after, written),
         });
       }
       return "written";
@@ -152,8 +157,11 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
   }
 
   /** The strip's Undo of a size: the document's undo, logged as the edit
-   *  back to what stood before. */
-  function undoSize(sized: TourObject): Promise<boolean> | null {
+   *  back to what stood before. `written`: the saved zip has the size. */
+  function undoSize(
+    sized: TourObject,
+    written: boolean,
+  ): Promise<boolean> | null {
     writes += 1;
     const write = writes;
     const refuse = (text: string): null => {
@@ -195,6 +203,7 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       .catch(() => false)
       .then((ok) => {
         const done = `The size of ${name} is back as it was`;
+        const next = written ? ` ${SAVED_AT_NEXT_FINISH}` : "";
         const now = tour.state();
         // After another change the last word is that change's, but for a
         // backup that failed.
@@ -204,11 +213,11 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
         ) {
           report(
             ok
-              ? { write, kind: "saved", text: `${done}.` }
+              ? { write, kind: "saved", text: `${done}.${next}` }
               : {
                   write,
                   kind: "not-backed-up",
-                  text: `${done}, but ${NOT_BACKED_UP}`,
+                  text: `${done}, but ${NOT_BACKED_UP}${next}`,
                 },
           );
         }

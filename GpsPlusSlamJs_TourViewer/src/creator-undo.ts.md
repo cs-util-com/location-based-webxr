@@ -21,7 +21,7 @@ It says what it will take back.
   change of height, a delete of an item placed or moved in that visit);
   `dropped()` is told once when the offer goes untaken (a later step,
   another offer, a withdrawal, its visit's end, a tour's close), so what its undo needed can
-  go too; `run()` takes it back
+  go too; `run(written)` takes it back
   and returns a promise that settles once its draft writes did (true: all
   landed), or null when it took nothing back (refused - `run` says why in
   words itself).
@@ -53,17 +53,21 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
     were placed, uncorrected." added when one of `settledItems` went back.
     The settle corrects the code and the visit's own items in one step, so
     the Undo of the code's change takes that correction along;
-  - "The next Finish saves this in the zip." added when `written()` - a
+  - "The next Finish saves this in the zip." added when `written` - a
     Finish wrote the tour since the settle, so the saved zip still has
     the change.
   - A refusal (a Finish rebuilds, a photo's picture is gone) is said and
     returns null.
-- `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden })` ->
+- `wireCreatorUndo({ tour, dom: { button, label }, locked, hidden,
+finishesWritten })` ->
   `{ offer, target, render, withdraw, endVisit, reset }`:
   - `offer(o)` - a step was just taken; the offer stands while the
     document's `generation` and `revision` stay what they were now, and
     every code the document's last step sets still holds the text it set.
-    Replaces any earlier offer.
+    Replaces any earlier offer. A tap tells its `run` whether a Finish
+    wrote the tour since (`finishesWritten` counts them): the saved zip then
+    still has the step, and the outcome says that the next Finish saves the
+    undo.
   - `target()` - what a tap would take back now, or null.
   - `render()` - the chip's label, `disabled` and `hidden` (the readout's
     render calls it).
@@ -201,8 +205,12 @@ const undo = wireCreatorUndo({
   dom: { button: element("setup-undo"), label: element("setup-undo-label") },
   locked: () => finishRunning(ctx.tourDocument.state()),
   hidden: () => editing.selected() !== null,
+  finishesWritten: () => settle.finishesWritten(),
 });
-undo.offer({ target: 'delete "Gate"', run: () => undoDelete(deleted) });
+undo.offer({
+  target: 'delete "Gate"',
+  run: (written) => undoDelete(deleted, written),
+});
 ```
 
 ## Tests

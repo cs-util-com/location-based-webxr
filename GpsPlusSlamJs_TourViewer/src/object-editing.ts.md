@@ -249,7 +249,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   `undoDelete` under the same revision rule, so they cannot take back two
   different things. Refused in words while a Finish
   writes (`canStep`) and for a photo whose picture this device no longer
-  holds. "Restoring ..." then "Restored ..." or the not-backed-up wording.
+  holds. "Restoring ..." then "Restored ..." or the not-backed-up wording,
+  with "The next Finish saves this in the zip." when a Finish wrote the
+  delete meanwhile.
   A delete's own outcome ("Deleted ...") is said only while the delete
   is still the document's last step: the strip's Undo may take it back
   before its draft write lands, and its note must not be overwritten.

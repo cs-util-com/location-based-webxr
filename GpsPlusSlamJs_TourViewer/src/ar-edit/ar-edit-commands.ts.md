@@ -45,7 +45,8 @@ No page wires it yet.
     strip's Undo (`../creator-undo.ts`) can take it back, as
     `change the size of <name>`. Its `run` reports "Putting back the size
     of …", then "The size of … is back as it was." or that it has no backup
-    copy; refused (a Finish runs, a picture is gone) it says why and gives
+    copy, and "The next Finish saves this in the zip." when a Finish wrote
+    the size before it was taken back; refused (a Finish runs, a picture is gone) it says why and gives
     null.
 - `ArEditReport` - `{ write, kind, text }`; `write` counts the edits from
   1, so outcomes of edits made close together are told apart. `kind`:
@@ -113,6 +114,6 @@ commands.block("wall", "title", "The tower"); // "written"
   edits refused; the log; two edits
   whose backups end in the other order; an edit undone, or its item gone,
   before its backup ended; the Undo of a size: offered for a size alone,
-  its words with and without a backup, its log, refused during a Finish.
+  its words with and without a backup and after a Finish, its log, refused during a Finish.
 - `../tour-document-parity.test.ts` - against the desktop editor's
   session: the same tour and the same refusals.

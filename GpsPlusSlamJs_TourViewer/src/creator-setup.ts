@@ -541,6 +541,7 @@ export function wireCreatorSetup(deps: {
     locked: () => finishRunning(ctx.tourDocument.state()),
     // Object mode: the selected object's actions take the strip's place.
     hidden: () => selectedInAr() !== null,
+    finishesWritten: () => settle.finishesWritten(),
   });
   /** The last settle's offer, by its visit: a failed Finish that forgets
    *  that settle withdraws it (`withdrawUndo`). */
@@ -1021,18 +1022,16 @@ export function wireCreatorSetup(deps: {
     alignmentInfo: () => authorAlignmentInfo(),
     sizeOf: (text) => measuring.sizeOf(text),
     offerUndo: (target, settledVisit, settledItems) => {
-      // The Finishes so far: one more by the tap means the zip has it.
-      const finishesAtOffer = settle.finishesWritten();
       const offer: UndoOffer = {
         target,
-        run: () =>
+        run: (written) =>
           undoSettle({
             tour: ctx.tourDocument,
             target,
             visit: ctx.arSessionGeneration,
             settledVisit,
             settledItems,
-            written: () => settle.finishesWritten() > finishesAtOffer,
+            written,
             log: (payload) => arStore.dispatch(settleUndone(payload)),
             changed: () => {
               // What that settle decided per code goes with it: the

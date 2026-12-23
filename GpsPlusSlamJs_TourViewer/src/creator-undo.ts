@@ -16,7 +16,7 @@
 
 import type { CreatorDocument } from "./creator-document.js";
 import { FINISH_RUNS_WAIT } from "./finish-status.js";
-import { NOT_BACKED_UP } from "./object-editing.js";
+import { NOT_BACKED_UP, SAVED_AT_NEXT_FINISH } from "./object-editing.js";
 import type { SettleUndoneLog } from "./tour-authoring-actions.js";
 import {
   codeSavedText,
@@ -44,8 +44,10 @@ export interface UndoOffer {
   /** Take it back: the document's undo with what follows it (the scene,
    *  the log, the note naming what was undone). Settles once the draft
    *  writes it caused did (true: all landed); null when nothing was taken
-   *  back - refused, which the run says in words itself. */
-  run(): Promise<boolean> | null;
+   *  back - refused, which the run says in words itself. `written`: a
+   *  Finish wrote the tour since the offer, so the saved zip has the step
+   *  (`SAVED_AT_NEXT_FINISH`). */
+  run(written: boolean): Promise<boolean> | null;
   /** Told once when the offer goes and nobody took it (a later step,
    *  another offer, a withdrawal, its visit's end, a tour's close): what its undo needed
    *  can go too. */
@@ -144,9 +146,6 @@ function settleUndoneSentence(target: string, codes: number): string {
 const ITEMS_UNCORRECTED =
   "The items placed in that visit went back too: they stand where they were placed, uncorrected.";
 
-/** Added when a Finish already wrote the change: the zip keeps it. */
-const SAVED_AT_NEXT_FINISH = "The next Finish saves this in the zip.";
-
 /**
  * The strip's tap on a settle's step: the document's undo,
  * which takes back the codes' texts with the stations and objects the
@@ -170,7 +169,7 @@ export function undoSettle(deps: {
   /** The items placed or moved in that visit, which the step corrected. */
   readonly settledItems: readonly string[];
   /** A Finish wrote the tour since the settle: the zip has the change. */
-  written(): boolean;
+  readonly written: boolean;
   log(payload: SettleUndoneLog): void;
   changed(): void;
   say(text: string): void;
@@ -196,7 +195,6 @@ export function undoSettle(deps: {
     ...back,
   });
   deps.changed();
-  const written = deps.written();
   const uncorrected = back.objects.some((o) =>
     deps.settledItems.includes(o.id),
   );
@@ -207,7 +205,7 @@ export function undoSettle(deps: {
           ? settleUndoneSentence(target, back.levelIds.length)
           : `Undone: ${target}, but ${NOT_BACKED_UP}`,
         ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
-        ...(written ? [SAVED_AT_NEXT_FINISH] : []),
+        ...(deps.written ? [SAVED_AT_NEXT_FINISH] : []),
       ].join(" "),
     );
     return ok;
@@ -250,12 +248,16 @@ export function wireCreatorUndo(deps: {
   locked(): boolean;
   /** Object mode: the chip steps aside with the strip's other chips. */
   hidden(): boolean;
+  /** Finishes that wrote the tour since it opened. */
+  finishesWritten(): number;
 }): CreatorUndo {
   const { tour, dom } = deps;
   let offered: {
     readonly generation: number;
     readonly revision: number;
     readonly offer: UndoOffer;
+    /** The Finishes so far: one more by the tap means the zip has it. */
+    readonly finishes: number;
   } | null = null;
   /** A tap's draft writes are running. */
   let busy = false;
@@ -305,11 +307,11 @@ export function wireCreatorUndo(deps: {
     const standing = offered;
     const offer = current();
     offered = null;
-    if (offer === null) {
+    if (standing === null || offer === null) {
       render();
       return;
     }
-    const writes = offer.run();
+    const writes = offer.run(deps.finishesWritten() > standing.finishes);
     if (writes === null) {
       // Refused (said in the note): the chip stays as it was.
       offered = standing;
@@ -330,7 +332,8 @@ export function wireCreatorUndo(deps: {
     offer(offer) {
       letGo();
       const { generation, revision } = tour.state();
-      offered = { generation, revision, offer };
+      const finishes = deps.finishesWritten();
+      offered = { generation, revision, offer, finishes };
       render();
     },
     target: () => current()?.target ?? null,

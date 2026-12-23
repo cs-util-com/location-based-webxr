@@ -181,6 +181,9 @@ export interface ObjectEditing {
 
 /** True on the page (Finish) and in AR (Done) alike (M3 review #12). */
 export const SAVED_SUFFIX = "it goes into the zip when you save the tour.";
+/** Added to an undo's outcome when a Finish wrote the step it took back:
+ *  the saved zip still has it. */
+export const SAVED_AT_NEXT_FINISH = "The next Finish saves this in the zip.";
 export const NOT_BACKED_UP =
   "this device could not save a backup copy - finish before closing the page.";
 
@@ -989,7 +992,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         deps.offerUndo?.({
           target: `delete ${name}`,
           ...(unsettled ? { ofVisit: true } : {}),
-          run: () => undoDelete(deleted),
+          run: (written) => undoDelete(deleted, written),
         });
       }
       void whenWritten(gone.backedUp, (ok) => {
@@ -1046,7 +1049,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
             generation,
             revision,
             run: () => {
-              void undoDelete(deleted);
+              // This offer stands for seconds; the strip counts Finishes.
+              void undoDelete(deleted, false);
             },
           }
         : null,
@@ -1090,7 +1094,10 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
    * then the tombstone goes (`tour-document-draft.ts`), so an Undo cut
    * short leaves the object deleted rather than half restored.
    */
-  function undoDelete(deleted: DeletedObject): Promise<boolean> | null {
+  function undoDelete(
+    deleted: DeletedObject,
+    written: boolean,
+  ): Promise<boolean> | null {
     if (refusedDuringFinish()) return null;
     const undone = tour.undo();
     if (undone.kind === "nothing") return null;
@@ -1115,10 +1122,11 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     deps.renderAuthorReadout();
     say(`Restoring ${deleted.name}…`);
     return whenWritten(undone.backedUp, (ok) => {
+      const next = written ? ` ${SAVED_AT_NEXT_FINISH}` : "";
       say(
         ok
-          ? `Restored ${deleted.name}.`
-          : `Restored ${deleted.name}, but ${NOT_BACKED_UP}`,
+          ? `Restored ${deleted.name}.${next}`
+          : `Restored ${deleted.name}, but ${NOT_BACKED_UP}${next}`,
       );
     });
   }

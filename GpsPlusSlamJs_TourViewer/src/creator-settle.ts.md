@@ -56,8 +56,8 @@ the book, not only the one in hand.
     outcomes (the result line), move boundaries and applied decisions go,
     so the Finish's result does not report a change the creator took back.
   - `finishesWritten()` - how many Finishes wrote the tour since it
-    opened (`afterFinish` counts them, `reset` clears): a settle's undo
-    compares it with the count at its offer to say that the next Finish
+    opened (`afterFinish` counts them, `reset` clears): the strip's Undo
+    compares it with the count at the offer to say that the next Finish
     saves the undo.
 - `offerUndo(target, visit, items)` (optional dep) - told right after a
   settle's step when it changed a stored code automatically, with the

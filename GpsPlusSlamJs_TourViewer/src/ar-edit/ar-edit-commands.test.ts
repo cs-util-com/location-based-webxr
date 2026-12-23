@@ -225,7 +225,7 @@ describe("the Undo of a size", () => {
       await settled();
       const sized = h.object("free-model");
       ok = lands;
-      await expect(offers[0]!.run()).resolves.toBe(lands);
+      await expect(offers[0]!.run(false)).resolves.toBe(lands);
       expect(h.object("free-model")).toEqual(before);
       expect(h.logged.at(-1)).toMatchObject({
         type: "tourAuthoring/objectEdited",
@@ -244,6 +244,24 @@ describe("the Undo of a size", () => {
     });
   }
 
+  // Why: the zip saved meanwhile has the size that was taken back. A creator
+  // who reads only "back as it was" would hand that zip out.
+  for (const lands of [true, false]) {
+    it(`says that the next Finish has to save it, once one wrote the size (its backup ${lands ? "landed" : "failed"})`, async () => {
+      const offers: UndoOffer[] = [];
+      let ok = true;
+      const h = harness({ offers, lands: () => Promise.resolve(ok) });
+      h.commands.model("free-model", { kind: "view", view: "toy" });
+      WRITES.scene(h.commands);
+      await settled();
+      ok = lands;
+      await offers[0]!.run(true);
+      expect(h.reports.at(-1)!.text).toBe(
+        `The size of the 3D model is back as it was${lands ? "." : `, but ${NOT_BACKED_UP}`} The next Finish saves this in the zip.`,
+      );
+    });
+  }
+
   it("is refused in words while a Finish rebuilds the zip", async () => {
     const offers: UndoOffer[] = [];
     const h = harness({ offers });
@@ -251,7 +269,7 @@ describe("the Undo of a size", () => {
     await settled();
     h.tour.finishClaimed();
     const sized = h.object("free-model");
-    expect(offers[0]!.run()).toBeNull();
+    expect(offers[0]!.run(false)).toBeNull();
     expect(h.reports.at(-1)).toMatchObject({
       kind: "refused",
       text: FINISH_RUNS_WAIT,

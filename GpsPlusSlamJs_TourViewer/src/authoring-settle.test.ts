@@ -4760,11 +4760,9 @@ describe(
       const poseOf = (a: Authoring, id: string) =>
         overGround(itemIn(a, id), GROUND_Y);
 
-      /** The page's own wiring of the writer, as short as it gets. */
-      function writerOf(a: Authoring) {
-        const { gestures } = a.setup;
-        const reports: string[] = [];
-        const commands = createArEditCommands({
+      /** The page's own wiring of the edit commands. */
+      const commandsOf = (a: Authoring, reports: string[]) =>
+        createArEditCommands({
           ctx: a.ctx,
           log: (action) => {
             a.dispatched.push(action);
@@ -4772,10 +4770,16 @@ describe(
           report: (r) => {
             reports.push(r.text);
           },
-          changed: gestures.changed,
-          pictureKept: gestures.pictureKept,
-          offerUndo: gestures.offerUndo,
+          changed: a.setup.gestures.changed,
+          pictureKept: a.setup.gestures.pictureKept,
+          offerUndo: a.setup.gestures.offerUndo,
         });
+
+      /** The page's own wiring of the writer, as short as it gets. */
+      function writerOf(a: Authoring) {
+        const { gestures } = a.setup;
+        const reports: string[] = [];
+        const commands = commandsOf(a, reports);
         const write = createArGestureWriter({ host: gestures, commands });
         return {
           reports,
@@ -5232,6 +5236,58 @@ describe(
         expect(entryOf(a, "photo").object).toMatchObject({ widthM: 1 });
       });
 
+      // Why: a delete and a size outlive the visit, so a Finish can write
+      // them before they are taken back. The zip saved then still has the
+      // change, and a creator who reads only that it is undone would hand
+      // that zip out.
+      it.each([
+        ["a delete", false],
+        ["a delete", true],
+        ["a size", false],
+        ["a size", true],
+      ] as const)(
+        "the undo of %s says that the next Finish has to save it, if one wrote that (%s)",
+        async (which, finish) => {
+          const store = memoryDraftStore();
+          const a = await (which === "a delete"
+            ? withHostedTour([hostedPin("photo", "Gate")], store)
+            : withPhoto({}, store));
+          await a.mint();
+          a.endVisit();
+          await flush();
+          const reports: string[] = [];
+          if (which === "a delete") {
+            a.dom.objectList.listHandlers!.remove("photo");
+          } else {
+            commandsOf(a, reports).scene({
+              kind: "extent",
+              ref: { kind: "block", id: "photo" },
+              value: 2,
+            });
+          }
+          await flush();
+          if (finish) {
+            a.dom.finishButton.click();
+            await finished(a.ctx);
+          }
+          expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+          a.beginVisit();
+          a.setup.renderAuthorReadout();
+          expect(a.dom.undoButton.disabled).toBe(false);
+          a.dom.undoButton.click();
+          await flush();
+          const back =
+            which === "a delete"
+              ? 'Restored "Gate".'
+              : "The size of the photo is back as it was.";
+          await vi.waitFor(() => {
+            expect(which === "a delete" ? note(a) : reports.at(-1)).toBe(
+              finish ? `${back} The next Finish saves this in the zip.` : back,
+            );
+          });
+        },
+      );
+
       // Why: a replay rebuilds a written pose from these, and has to tell a
       // turn from a move that went nowhere.
       // (A turn made against the room carries them since it settles; a lift
@@ -5422,15 +5478,18 @@ describe(
           },
         );
 
+        // A changed tour and another selection withdraw the move at once,
+        // answered or not. The draft question does so at the answer.
         it.each([
-          "another selection",
-          "a tour that changed",
-          "an open draft question",
+          ["another selection", true],
+          ["a tour that changed", true],
+          ["an open draft question", false],
         ])(
           "is withdrawn by %s: said, and the item is drawn where it stood",
-          async (by) => {
+          async (by, atOnce) => {
             const { a, stood, list } = await asked();
-            let beforeAnswer: ArItemPose | null = null;
+            const moved = poseOf(a, "h1");
+            expect(moved).not.toEqual(stood);
             if (by === "another selection") {
               a.pick.fn = () => null;
               a.setup.selectInView(null);
@@ -5444,14 +5503,10 @@ describe(
                   "a text",
                 );
               } else a.ctx.store.draftGate.hold(() => undefined);
-              beforeAnswer = poseOf(a, "h1");
-              list.listHandlers!.answer(true);
             }
+            expect(poseOf(a, "h1")).toEqual(atOnce ? stood : moved);
+            list.listHandlers!.answer(true);
             await flush();
-            // A changed tour withdraws the move at once, answered or not.
-            expect(by === "a tour that changed" ? beforeAnswer : stood).toEqual(
-              stood,
-            );
             expect(note(a)).toMatch(
               by === "an open draft question"
                 ? /Try again in a moment|Leave AR and choose Restore/
@@ -8807,7 +8862,7 @@ describe(
         visit: a.ctx.arSessionGeneration,
         settledVisit: a.ctx.arSessionGeneration,
         settledItems: [],
-        written: () => false,
+        written: false,
         log: () => undefined,
         changed: () => undefined,
         say: (text) => said.push(text),
