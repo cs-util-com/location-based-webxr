@@ -24,7 +24,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { latLngToCell } from "h3-js";
 
+import { CachingSource } from "./caching-source.js";
+import { MemoryBlobStore } from "./memory-blob-store.js";
+import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import { OverpassSource } from "./overpass-source.js";
+import { OverpassSlotBudget } from "./slot-budget.js";
 import { FETCH_RES } from "../spatial/resolutions.js";
 
 const TILE = latLngToCell(50.9231, 6.9445, FETCH_RES);
@@ -301,5 +305,98 @@ describe("a speculative fetch is exempt from racing", () => {
 
     expect(peak).toBe(2);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a stopped request gives its places back at once", () => {
+  const OTHER = latLngToCell(48.137, 11.575, FETCH_RES);
+
+  /** A network that never answers, but rejects a stopped request. */
+  const silentNetwork = () =>
+    vi.fn().mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+  it("races the visible tile that stops the refresh of an old one", async () => {
+    // Why this test matters: the cache stops a running refresh and asks for
+    // the visible tile in the same step. While the stopped request still held
+    // its place, the visible tile found none for a second operator, and one
+    // operator alone serves far fewer tiles inside the deadline.
+    const fetchImpl = silentNetwork();
+    const store = new MemoryBlobStore();
+    const cache = new CachingSource(makeSource(fetchImpl), store, {
+      now: () => 1_000_000,
+      maxAgeMs: 1000,
+    });
+    await store.put(
+      cache.cacheKey(TILE),
+      JSON.stringify({
+        tile: TILE,
+        features: [],
+        fetchedAt: 0,
+        sourceId: "stored",
+        schemaVersion: OVERPASS_SCHEMA_VERSION,
+        skipped: [],
+      }),
+    );
+    await cache.fetchTile(TILE);
+    await vi.waitFor(() => {
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    void cache.fetchTile(OTHER);
+    await vi.waitFor(() => {
+      expect(fetchImpl.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    const [refresh, ...visible] = fetchImpl.mock.calls as [
+      string,
+      RequestInit,
+    ][];
+    expect(refresh?.[1].signal?.aborted).toBe(true);
+    expect(new Set(visible.map(([url]) => url)).size).toBe(2);
+  });
+
+  it("races the tile asked for in the same step in which a raced one was stopped", async () => {
+    // Why this test matters: a raced tile holds two places and two slots of
+    // the shared budget. A user who moves on stops it and asks for the next
+    // one at once; any of the four kept back would cost that one its race.
+    const fetchImpl = silentNetwork();
+    const source = makeSource(fetchImpl);
+    const caller = new AbortController();
+    const left = source.fetchTile(TILE, { signal: caller.signal });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    caller.abort();
+    void source.fetchTile(OTHER);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    await expect(left).rejects.toThrow();
+  });
+
+  it("gives each place back once, however the stopped request ends", async () => {
+    // Why this test matters: a place given back twice would let more requests
+    // run at once than the operators allow, for the rest of the session.
+    const fetchImpl = silentNetwork();
+    const budget = new OverpassSlotBudget({ slots: 4, now: () => 1_000_000 });
+    const source = makeSource(fetchImpl, { budget, maxConcurrent: 2 });
+    const caller = new AbortController();
+    const left = source.fetchTile(TILE, { signal: caller.signal });
+    expect(budget.available).toBe(2);
+    caller.abort();
+    expect(budget.available).toBe(4);
+    void source.fetchTile(OTHER);
+    await expect(left).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The new tile still holds its two; a third tile must queue.
+    expect(budget.available).toBe(2);
+    void source.fetchTile(latLngToCell(53.55, 9.99, FETCH_RES));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 });
