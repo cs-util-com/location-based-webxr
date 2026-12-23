@@ -13,11 +13,12 @@ import { expect, test } from "@playwright/test";
  * how a trained splat looks.
  */
 
-/** @typedef {{ count: number, x: number, y: number }} Blob */
+/** @typedef {{ count: number, x: number, y: number, wide: number, tall: number }} Blob */
 
 /**
  * How many pixels of the picture are clearly red and clearly blue, and the
- * middle of each colour's pixels, from the top left, 0 to 1.
+ * middle of each colour's pixels, from the top left, 0 to 1, and how many
+ * pixels wide and tall the box round them is.
  * @param {import("@playwright/test").Page} page
  * @returns {Promise<{ red: Blob, blue: Blob }>}
  */
@@ -36,16 +37,26 @@ function colours(page) {
       let count = 0;
       let x = 0;
       let y = 0;
+      const xs = { from: Infinity, to: -Infinity };
+      const ys = { from: Infinity, to: -Infinity };
       for (let i = 0; i < data.length / 4; i++) {
         if (!is(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])) continue;
+        const column = i % copy.width;
+        const row = Math.floor(i / copy.width);
         count++;
-        x += (i % copy.width) + 0.5;
-        y += Math.floor(i / copy.width) + 0.5;
+        x += column + 0.5;
+        y += row + 0.5;
+        xs.from = Math.min(xs.from, column);
+        xs.to = Math.max(xs.to, column);
+        ys.from = Math.min(ys.from, row);
+        ys.to = Math.max(ys.to, row);
       }
       return {
         count,
         x: x / count / copy.width,
         y: y / count / copy.height,
+        wide: count === 0 ? 0 : xs.to - xs.from + 1,
+        tall: count === 0 ? 0 : ys.to - ys.from + 1,
       };
     };
     return {
@@ -55,13 +66,20 @@ function colours(page) {
   });
 }
 
-/** @param {import("@playwright/test").Page} page */
-async function openTiny(page) {
-  await page.locator("#tiny").click();
+/**
+ * Opens one of the page's own files, until both its stretches are drawn.
+ * @param {import("@playwright/test").Page} page
+ * @param {"#tiny" | "#thin"} button
+ */
+async function openMadeUp(page, button) {
+  await page.locator(button).click();
   await expect(page.locator("#view")).toHaveAttribute("data-drawn", " 1 2", {
     timeout: 60_000,
   });
 }
+
+/** @param {import("@playwright/test").Page} page */
+const openTiny = (page) => openMadeUp(page, "#tiny");
 
 /** Where the camera (3 m back, 50 degrees high, 4:3) sees a point, from the
  *  picture's top left, 0 to 1.
@@ -144,6 +162,50 @@ test("a hidden stretch leaves the picture and comes back", async ({ page }) => {
     .toBe(0);
   await box.check();
   await expect.poll(redCount, { timeout: 30_000 }).toBeGreaterThan(200);
+});
+
+/**
+ * Why: every other splat here is round, and a round splat looks the same
+ * however it is turned, so a wrong order of the quaternion's numbers or
+ * swapped scales would pass unnoticed. A turn of 90 degrees about z is
+ * stored as w, x, y, z = 0.71, 0, 0, 0.71. Read as x, y, z, w, the same four
+ * numbers are a turn about x, the long splat's own axis: it would stay
+ * lying. The unturned splat catches the scales: with x and y swapped it
+ * would stand, with x and z swapped it would be a dot. What a quarter turn
+ * cannot show is its direction: turned the other way it looks the same.
+ */
+test("a long thin splat lies as its scale and turn say", async ({ page }) => {
+  await page.goto("/splat-view-check.html");
+  await openMadeUp(page, "#thin");
+  const { red: lying, blue: turned } = await colours(page);
+  expect(lying.wide).toBeGreaterThan(3 * lying.tall);
+  expect(turned.tall).toBeGreaterThan(3 * turned.wide);
+});
+
+/**
+ * Why: Spark compiles its WebAssembly while its script loads, and where the
+ * page's policy refuses that, a load never ends and nothing says so. Only a
+ * browser enforces a policy, so only here is it seen to be reported.
+ */
+test("a policy without WebAssembly is reported, not waited on", async ({
+  page,
+}) => {
+  await page.route("**/splat-view-check.html", async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const without = html.replace("script-src 'self' 'wasm-unsafe-eval'", () => {
+      return "script-src 'self'";
+    });
+    expect(without).not.toBe(html);
+    await route.fulfill({ response, body: without });
+  });
+  await page.goto("/splat-view-check.html");
+  await page.locator("#tiny").click();
+  const state = page.locator("#state");
+  await expect(state).toContainText("Stretch 1 could not be drawn: ", {
+    timeout: 30_000,
+  });
+  await expect(state).toContainText("Stretch 2 could not be drawn: ");
 });
 
 test("a refused file leaves the page usable", async ({ page }) => {

@@ -14,12 +14,16 @@ import {
   type WindowState,
 } from "../../splat-trainer/trainer-page-slice.js";
 
-/** One made-up round splat. */
+/** One made-up splat, round unless it has a `scale`. */
 export interface TinySplat {
   readonly position: readonly [number, number, number];
   /** 0 to 1 per channel. */
   readonly colour: readonly [number, number, number];
   readonly radiusM: number;
+  /** Times `radiusM` along the splat's own x, y and z; 1 each if absent. */
+  readonly scale?: readonly [number, number, number];
+  /** The splat's turn as a unit quaternion w, x, y, z; none if absent. */
+  readonly turn?: readonly [number, number, number, number];
 }
 
 /** The PLY's float properties, in the order a trained splat has them. */
@@ -53,12 +57,12 @@ export function plyOf(
   );
   out.set(head);
   const view = new DataView(out.buffer, head.length);
-  splats.forEach(({ position, colour, radiusM }, i) => {
+  splats.forEach(({ position, colour, radiusM, scale = [1, 1, 1] }, i) => {
     const row = [
       ...position,
       ...colour.map((c) => (c - 0.5) / SH0),
       OPACITY_LOGIT,
-      ...[radiusM, radiusM, radiusM].map(Math.log),
+      ...scale.map((times) => Math.log(radiusM * times)),
       ...[1, 0, 0, 0],
     ];
     properties.forEach((name, k) => {

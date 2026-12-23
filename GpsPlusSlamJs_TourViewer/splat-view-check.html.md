@@ -9,6 +9,7 @@ the site).
 ## What it does
 
 - "Open a tiny made-up file" builds a package in the page and draws it;
+  "Open two long thin splats" does so with one lying and one upright splat;
   "Open a file" takes a saved one. Nothing is sent anywhere.
 - A checkbox per stretch shows or hides it; the text below says what became
   of the file and of each stretch, and the layer's numbers.

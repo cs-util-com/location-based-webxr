@@ -58,6 +58,24 @@ const tinyFile = (): Promise<Blob> =>
     plyOf(cluster([-1.2, -0.5, -1], [0, 0, 1])),
   ]);
 
+/** Two stretches of one long thin splat each: a red one along x, left of the
+ *  middle, and right of it a blue one of the same size, turned upright by
+ *  90 degrees about z. */
+function thinFile(): Promise<Blob> {
+  const thin = { radiusM: 0.03, scale: [12, 1, 1] } as const;
+  return tinyPackage([
+    plyOf([{ ...thin, position: [-0.8, 0, 0], colour: [1, 0, 0] }]),
+    plyOf([
+      {
+        ...thin,
+        position: [0.8, 0, 0],
+        colour: [0, 0, 1],
+        turn: [Math.SQRT1_2, 0, 0, Math.SQRT1_2],
+      },
+    ]),
+  ]);
+}
+
 const canvas = el<HTMLCanvasElement>("view");
 const renderer = new WebGLRenderer({ canvas, preserveDrawingBuffer: true });
 renderer.setSize(canvas.width, canvas.height, false);
@@ -161,6 +179,7 @@ function follow(): void {
 
 store.subscribe(follow);
 el("tiny").addEventListener("click", () => void open(tinyFile()));
+el("thin").addEventListener("click", () => void open(thinFile()));
 el<HTMLInputElement>("file").addEventListener("change", (event) => {
   const picked = (event.target as HTMLInputElement).files?.[0];
   if (picked !== undefined) void open(picked);

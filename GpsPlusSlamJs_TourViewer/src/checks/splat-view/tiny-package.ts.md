@@ -9,8 +9,10 @@ back is what that page would save.
 
 ## Public API
 
-- `TinySplat` - `{ position, colour, radiusM }`: one round splat, colour 0
-  to 1 per channel, opacity 0.95.
+- `TinySplat` - `{ position, colour, radiusM, scale?, turn? }`: one splat,
+  colour 0 to 1 per channel, opacity 0.95. It is round, unless `scale`
+  multiplies `radiusM` along its own x, y and z; `turn` is a unit
+  quaternion in the PLY's order, w, x, y, z.
 - `SPLAT_PROPERTIES` - the 14 float properties of a trained splat's PLY, in
   order.
 - `plyOf(splats, properties = SPLAT_PROPERTIES) -> ArrayBuffer` - a binary
