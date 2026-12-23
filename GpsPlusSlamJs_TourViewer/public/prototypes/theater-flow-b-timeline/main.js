@@ -13,6 +13,7 @@ import {
 } from "../theater-flow-shared/fake-takes.js";
 import { BENCH, EYES, mountRoom } from "../theater-flow-shared/fake-room.js";
 import { createFlowLog } from "../theater-flow-shared/flow-log.js";
+import { onHold, SETTLE_MS } from "../theater-flow-shared/thumb.js";
 import { createHistory, freeFrom, replacedBy } from "./scene.js";
 import { clock, createStrip } from "./strip.js";
 
@@ -38,12 +39,13 @@ let stage = start.stage;
 /** The character to play, and the take it replaces when it is played again. */
 let character = start.interrupted?.take.character ?? null;
 let againId = null;
-/** The take just made, not kept yet; and the last one dropped, to bring back. */
+/** The take just made, not kept yet; and those dropped since the last one was
+ *  kept, to bring back. */
 let draft = start.interrupted && {
   take: start.interrupted.take,
   againId: null,
 };
-let spare = null;
+let spares = [];
 let pickedId = null;
 /** The take being recorded: `{ character, startS, place }`. */
 let live = null;
@@ -52,6 +54,7 @@ let press = null;
 /** Why the last step failed or a take was cut off, shown until the next step. */
 let reason = start.interrupted?.reason ?? "";
 let fileName = "";
+let changedAt = 0;
 
 const setting = (name) => Number(settings.querySelector(`[name="${name}"]`).value);
 const nameOf = (key) => CHARACTERS[key].name;
@@ -65,30 +68,20 @@ const inTheWay = (lengthS) =>
 
 // ---- where the person stands ----
 
-/** Walks the phone to (x, z), looking at the stage. A real person walks there
- *  themselves. `watch` stands 1.6 m from what it looks at, so it is given a
- *  point that far ahead; `lookM` is that point's height, from 1.5 m up. */
-function standAt({ x, z, yaw = Math.atan2(x - stage.x, z - stage.z) }, eye, lookM) {
-  const ahead = {
-    x: x - 1.6 * Math.sin(yaw),
-    y: lookM - 0.53,
-    z: z - 1.6 * Math.cos(yaw),
-  };
-  room.watch({ ...ahead, yaw: yaw + Math.PI, reachM: 0, sizeM: 1, atM: 1.6 });
-  room.setEye(eye);
-}
+/** The last dropped take of the character. */
+const spareOf = () => spares.findLast((s) => s.take.character === character)?.take;
 
-/** Onto the character's mark, or to where the take to replace was acted. */
-function toTheMark() {
+/** Onto the character's mark, or to where `again` was acted. */
+function toTheMark(again = spareOf()) {
   const marks = {
     // The king walks a circle; the jester stands outside it and faces it.
     king: { x: stage.x - 0.19, z: stage.z + 0.75, yaw: -2.2 },
     jester: { x: stage.x - 1.3, z: stage.z - 0.7, yaw: -2.2 },
-    squirrel: BENCH,
+    squirrel: { ...BENCH, yaw: Math.atan2(BENCH.x - stage.x, BENCH.z - stage.z) },
   };
-  const again = (spare?.take.character === character && spare.take) || scene.takes.find((o) => o.id === againId);
   const small = CHARACTERS[character].sizeM < 1;
-  standAt(again?.place ?? marks[character], small ? EYES.low : EYES.stand, small ? 1.75 : 1.35);
+  room.standAt(again?.place ?? marks[character], small ? 0.14 : -0.11);
+  room.setEye(small ? EYES.low : EYES.stand);
 }
 
 /** Back to where the whole stage can be seen, standing. */
@@ -100,14 +93,18 @@ const stepBack = () => room.watch({ x: stage.x, y: 0, z: stage.z, yaw: Math.PI, 
 function go(to, event, detail) {
   if (to !== "takes") pickedId = null;
   flow.go(to, event, detail);
+  changedAt = performance.now();
   render();
 }
 
-/** Forgets the last failure, then does the step. */
-const step = (run) => () => {
-  reason = "";
-  run();
-};
+/** What a tap does: forgets the last failure, then does the step. */
+const step =
+  (run) =>
+  (...args) => {
+    if (performance.now() - changedAt <= SETTLE_MS) return;
+    reason = "";
+    run(...args);
+  };
 
 function place() {
   const point = room.groundAhead();
@@ -131,7 +128,7 @@ function choose(next) {
 
 /** Closed strip, character set: `retake` while a take is being made again. */
 function rest(event) {
-  go(againId || spare?.take.character === character ? "retake" : "ready", event);
+  go(againId || spareOf() ? "retake" : "ready", event);
 }
 
 function record() {
@@ -154,11 +151,13 @@ function endTake(event, endS = player.time) {
     ...live,
     lengthS: Math.max(0.3, endS - live.startS),
   });
-  live = press = spare = null;
+  live = press = null;
   draft = { take, againId };
   player.pause();
-  if (event === "interrupt") go("recovering", event);
-  else review(event);
+  if (event !== "interrupt") return review(event);
+  // The phone was the figure's head, so it would stand in the camera.
+  room.watch(takeFrame(take));
+  go("recovering", event);
 }
 
 function review(event) {
@@ -182,6 +181,7 @@ async function keep() {
   }
   scene.keep(take, draft.againId, `keep ${nameOf(take.character)}`);
   draft = againId = null;
+  spares = [];
   // The next character answers this one, so the scene goes back to its start.
   player.seek(take.startS);
   stepBack();
@@ -189,17 +189,21 @@ async function keep() {
 }
 
 function drop(event) {
-  spare = draft;
+  const { take } = draft;
+  spares.push(draft);
   draft = null;
   player.pause();
-  player.seek(spare.take.startS);
-  toTheMark();
+  player.seek(take.startS);
+  toTheMark(take);
   go("retake", event, nameOf(character));
 }
 
+/** Shows the take dropped last. One that waits for its decision goes to the
+ *  far end of the row, so that asking again comes back to it. */
 function bringBack() {
-  draft = spare;
-  spare = null;
+  const back = spares.pop();
+  if (draft) spares.unshift(draft);
+  draft = back;
   review("undo");
 }
 
@@ -207,11 +211,9 @@ function retakePicked() {
   const take = picked();
   character = take.character;
   againId = take.id;
-  // A dropped take of another try must not be mistaken for this one.
-  spare = null;
   player.pause();
   player.seek(take.startS);
-  toTheMark();
+  toTheMark(take);
   go("retake", "retake", nameOf(character));
 }
 
@@ -254,6 +256,12 @@ const undoButtons = () => [
   },
 ];
 
+/** Offers the last dropped take, if there is one. */
+const spareButton = () => {
+  const last = spares.at(-1);
+  return last && { label: draft ? "Bring back the dropped take" : `Bring back the ${nameOf(last.take.character)}'s take`, run: bringBack };
+};
+
 function readyView() {
   const from = `From ${clock(player.time)}`;
   const replaced = inTheWay(0.1);
@@ -270,10 +278,7 @@ function readyView() {
     text: `${from}${plays}.${old}`,
     acts: [
       main(`Record the ${nameOf(character)}`, record, { look: "main record" }),
-      spare && {
-        label: `Bring back the ${nameOf(spare.take.character)}'s take`,
-        run: bringBack,
-      },
+      spareButton(),
     ],
   };
 }
@@ -296,7 +301,7 @@ const VIEWS = {
     const old = gone ? ` It replaces ${gone === 1 ? "the old one" : `${gone} old ones`}.` : "";
     return {
       text: `The ${nameOf(character)}'s take, ${clock(draft.take.lengthS)}. Not kept yet.${old}`,
-      acts: [main("Keep", keep), { label: "Retake", run: () => drop("retake") }],
+      acts: [main("Keep", keep), { label: "Retake", run: () => drop("retake") }, spareButton()],
     };
   },
   saving: () => ({
@@ -325,7 +330,7 @@ const VIEWS = {
   },
   recovering: () => ({
     text: `${reason} The ${nameOf(character)}'s take is safe up to there: ${clock(draft.take.lengthS)}.`,
-    acts: [main("Watch it", () => review("recover")), { label: "Discard", run: () => drop("discard") }],
+    acts: [main("Watch it", () => review("recover")), { label: "Discard", run: () => drop("discard") }, spareButton()],
   }),
   exporting: () => ({
     text: "",
@@ -415,12 +420,11 @@ const strip = createStrip($(".strip"), {
     // Only the words: a new strip would slip from under the dragging finger.
     renderDock();
   },
-  select(id) {
-    reason = "";
+  select: step((id) => {
     pickedId = pickedId === id ? null : id;
     go("takes", pickedId ? "select" : "back");
-  },
-  pick: (next) => step(() => choose(next))(),
+  }),
+  pick: step(choose),
   toggle: step(() => (OPEN.includes(flow.state) ? rest("back") : go("takes", "open"))),
   playPause() {
     if (player.playing) {
@@ -460,18 +464,13 @@ const pressUp = () => {
   if (press) zone.lastChild.textContent = "Keep holding to end";
   press = null;
 };
-zone.addEventListener("pointerdown", (e) => {
-  zone.setPointerCapture(e.pointerId);
-  pressDown();
-});
-zone.addEventListener("pointerup", pressUp);
-zone.addEventListener("pointercancel", pressUp);
+onHold(zone, pressDown, pressUp);
 zone.addEventListener("keydown", (e) => (e.key === " " || e.key === "Enter") && pressDown());
 zone.addEventListener("keyup", pressUp);
-zone.addEventListener("contextmenu", (e) => e.preventDefault());
-zone.addEventListener("click", () => {
-  if (flow.state === "countdown") rest("back");
-});
+zone.addEventListener(
+  "click",
+  step(() => flow.state === "countdown" && rest("back")),
+);
 
 // A call, a locked screen or another app: the take so far waits for a decision.
 document.addEventListener("visibilitychange", () => {

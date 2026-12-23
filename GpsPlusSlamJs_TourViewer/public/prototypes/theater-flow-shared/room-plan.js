@@ -62,9 +62,8 @@ function covers(s, sizeM, phone, frame, own) {
  * far enough for its width and height, off the furniture and not behind it,
  * and where no other figure passes in front. When no side has all of that,
  * the one that lacks least.
- * @param {{ x, y, z, yaw, reachM, sizeM, riseM?, spots?, atM? }} frame what
- *   `takeFrame` gives; without `spots`, the circle of `reachM` counts. With
- *   `atM`, the spot exactly that far in front is taken as it is
+ * @param {{ x, y, z, yaw, reachM, sizeM, riseM?, spots? }} frame what
+ *   `takeFrame` gives; without `spots`, the circle of `reachM` counts
  * @param {number} aspect the screen's width by its height
  * @param {{ spots: { x, z }[], sizeM: number }[]} others the other figures
  * @returns {{ x, z, yaw, pitch, eye }} the phone's place and look
@@ -74,7 +73,7 @@ export function reviewSpot(frame, aspect, others = []) {
   const tanUp = Math.tan((lensFor(aspect) / 2) * RAD);
   const halfTall = ((sizeM + riseM) / 2) * AIR;
   // At its nearest the figure is `reachM` closer than the middle of its way.
-  const distanceM = frame.atM ?? Math.max(1.6 * sizeM, (reachM + 0.35 * sizeM) / (tanUp * aspect), halfTall / tanUp + reachM);
+  const distanceM = Math.max(1.6 * sizeM, (reachM + 0.35 * sizeM) / (tanUp * aspect), halfTall / tanUp + reachM);
   const eye = sizeM < 1 ? y + 1.2 * sizeM : STAND_M;
   const own =
     frame.spots ??
@@ -84,7 +83,7 @@ export function reviewSpot(frame, aspect, others = []) {
   const moments = Math.max(1, rivals.reduce((sum, o) => sum + o.spots.length, 0));
 
   let best = null;
-  for (let turn = 0; turn <= (frame.atM ? 0 : 24); turn++) {
+  for (let turn = 0; turn <= 24; turn++) {
     // 0, 15, -15, 30, ... degrees from the front.
     const degrees = 15 * Math.ceil(turn / 2) * (turn % 2 ? 1 : -1);
     const way = frame.yaw + degrees * RAD;
