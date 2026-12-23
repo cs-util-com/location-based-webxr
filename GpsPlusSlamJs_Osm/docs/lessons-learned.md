@@ -27,3 +27,7 @@ the first tile apart from the last.
   side, and every random choice after it differs.
 - To compare loading orders, check that some answers came before the last tile.
   When the last tile is one that everything needs, no early answer is tested.
+- Clip to a box that follows from the thing itself, not from the request it came
+  with. An area whose holes fill it whole in a small box is dropped there and
+  kept in a larger one.
+- The box of a cell on 180 degrees is the whole world except the cell.
