@@ -313,8 +313,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   (`createAddDebugButton`). File's "Add debug data…" (`#file-debug-add`)
   is the same entry (the panel stands in the view box, `edit.html`, where
   the docking takes it into the view's pane with the map controls, at its
-  foot on the left and never wider than the pane; hidden on a phone,
-  whose docks are sheets over the canvas's foot): both run the one
+  foot on the left and never wider than the pane; hidden in a window at
+  most 700 px wide, where the view is too narrow for it): both run the one
   `chooseScan` (else `#debug-add-input`) and `createAddDebugButton` drives
   both. The panel in the 3D view is an interim place, until the 3D view's
   bottom panel takes it.

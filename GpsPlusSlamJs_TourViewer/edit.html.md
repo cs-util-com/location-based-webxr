@@ -42,7 +42,8 @@ AR.
     (`src/editor/asset-shelf/shelf-panel.ts`);
   - the view's controls `#map-controls` (`#compass` with
     `#compass-needle`, `#zoom-in`, `#zoom-out`);
-  - the bottom panel `#shell-panel` (`bottom-panel.ts`), the help
+  - the bottom panel's panes until they dock `#shell-panes`
+    (`bottom-panel.ts`), the help
     `#shell-help` (with `#shell-help-hint`), the reorder line `#shell-said`
     and the ground menu `#scene-menu` (`#scene-new-station`, "New station
     here"; `scene-menu.ts`);
