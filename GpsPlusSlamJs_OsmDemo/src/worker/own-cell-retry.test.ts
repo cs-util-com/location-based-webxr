@@ -18,15 +18,14 @@ const S = 1000;
 
 /** The retry with a server, an index and updates the test plays. */
 function harness() {
-  const asked: { cell: string; at: number; signal: AbortSignal }[] = [];
+  const asked: { cell: string; signal: AbortSignal }[] = [];
   const open: { resolve: () => void; reject: (e: unknown) => void }[] = [];
   const index = new Set<string>();
-  const start = Date.now();
   let updates = 0;
   const arrived = vi.fn();
   const retry = createOwnCellRetry({
     fetchTile: (cell, signal) => {
-      asked.push({ cell, at: Date.now() - start, signal });
+      asked.push({ cell, signal });
       return new Promise<void>((resolve, reject) => {
         open.push({ resolve, reject });
         signal.addEventListener("abort", () => reject(new Error("aborted")));

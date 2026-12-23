@@ -40,20 +40,26 @@ it("keeps one request open at most, each 30 s or more after all else that asked 
       /** Collected: a throw in the fake server would pass for a refusal. */
       const broken: string[] = [];
       const open = new Map<string, (ok: boolean) => void>();
-      /** When a request or an update that asked for the cell last ended. */
-      const askedUntil = new Map<string, number>();
+      /** Runs for the first wait after whatever asked for the cell last. */
+      const resting = new Map<string, ReturnType<typeof setTimeout>>();
+      const rest = (cell: string) => {
+        clearTimeout(resting.get(cell));
+        resting.set(
+          cell,
+          setTimeout(() => resting.delete(cell), FIRST_WAIT_MS),
+        );
+      };
       const retry = createOwnCellRetry({
         fetchTile: (cell, signal) => {
           asks += 1;
           if (open.size > 0) broken.push("a second request");
           if (updates > 0) broken.push("a request during an update");
           if (cell !== current) broken.push("a cell the user left");
-          const since = Date.now() - (askedUntil.get(cell) ?? -Infinity);
-          if (since < FIRST_WAIT_MS) broken.push(`after ${since} ms`);
+          if (resting.has(cell)) broken.push("a request too early");
           return new Promise<void>((resolve, reject) => {
             const settle = (ok: boolean) => {
               open.delete(cell);
-              askedUntil.set(cell, Date.now());
+              rest(cell);
               if (ok) resolve();
               else reject(new Error("refused"));
             };
@@ -72,7 +78,7 @@ it("keeps one request open at most, each 30 s or more after all else that asked 
           retry.follow(s.cell);
         } else if (s.do === "end" && updates > 0) {
           updates -= 1;
-          if (current !== undefined) askedUntil.set(current, Date.now());
+          if (current !== undefined) rest(current);
           if (updates === 0) retry.updatesDone();
         } else if (s.do === "answer" || s.do === "refuse") {
           for (const settle of [...open.values()]) settle(s.do === "answer");
