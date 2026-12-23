@@ -29,6 +29,7 @@ import {
   deletedKey,
   discardOlderFormatDraft,
   draftEntryOf,
+  draftRecordOf,
   metaRejectedIds,
   readDraftCodes,
   readSettingsText,
@@ -1200,6 +1201,18 @@ describe("draftEntryOf and removeDraftEntry", () => {
 
   it("has no entry for the meta, which no rejection covers", () => {
     expect(draftEntryOf(META_KEY)).toBeUndefined();
+    expect(draftRecordOf(META_KEY)).toBeUndefined();
+  });
+
+  // Why this matters: a move replaces the other draft's version of every
+  // entry named here. Bytes or a base left without a record are no version.
+  it("names an entry by its records only", () => {
+    const records = ["object:x", "deleted:x", "visit:x"];
+    expect(records.map(draftRecordOf)).toEqual(["x", "x", "x"]);
+    expect(["photo:x", "base:x"].map(draftRecordOf)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 });
 

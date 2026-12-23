@@ -2435,6 +2435,25 @@ describe("codes that did not read when the tour was opened", () => {
       codes: ["new", "newer", "old"],
     });
   });
+
+  // Why this matters: a code can be measured while the question waits, and
+  // its write can still be queued when Restore is tapped. The codes file is
+  // written whole, so that write must name the draft's codes too: the tab may
+  // close before the next one.
+  it("stay beside a code whose write is still queued at the Restore", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    disk.holdPutsOf = /^meta$/;
+    void page.draft.saveMeta();
+    const saved = page.saveCode("new");
+    await flush();
+    page.dom.draftRestore.click();
+    disk.releasePuts();
+    expect(await within(saved, "the code")).toBe(true);
+    expect((await nextOpen(disk)).codes).toEqual(["new", "old"]);
+  });
 });
 
 describe("a move that breaks off, into a folder with a draft of its own", () => {
@@ -2465,6 +2484,24 @@ describe("a move that breaks off, into a folder with a draft of its own", () => 
     disk.failPutsOf = NOT_META;
     expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
     await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual(SAVED_WORK);
+  });
+
+  // Why this matters: a new picture's bytes land before its record. When the
+  // record then fails, the page says so and the bytes alone are left; they are
+  // no version that could take the place of the other draft's.
+  it("leaves the other draft its photo when only bytes came along", async () => {
+    const disk = await diskWithTwoDrafts();
+    const page = newPage(disk);
+    page.open(OTHER);
+    await flush();
+    disk.failPutsOf = OBJECTS;
+    expect(
+      await page.draft.writeObject(photo("ph", "new"), jpeg("JPEG new")),
+    ).toBe(false);
+    disk.failPutsOf = null;
+    expect([...filesOf(disk, OTHER).keys()]).toContain("photo:ph");
+    await within(page.draft.follow(SAVED), "the move");
     expect(await firstOpen(disk, SAVED)).toEqual(SAVED_WORK);
   });
 

@@ -83,6 +83,9 @@ are the framework's.
   record's one, or `removeDraftObject`'s. The two are each other's inverse
   (tested), so what a rejection covers and what its sweep deletes cannot
   drift apart.
+- `draftRecordOf(key)` - `draftEntryOf` for a file that is a version of its
+  entry by itself; undefined for a photo's bytes and a base, which say
+  nothing without a record. A move takes its entries from it.
 - `copyDraftEntry(from, to, id, listed) -> Promise<boolean>` - make entry
   `id` of the folder `to` the one `from` holds in its files `listed` (a
   draft that moves into a folder with a draft of its own); whether it landed.

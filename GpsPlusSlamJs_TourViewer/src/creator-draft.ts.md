@@ -95,6 +95,8 @@ Split out of `creator-setup.ts` unchanged.
     - The new folder may hold a draft of its own (the saved file was opened
       before). An entry both have becomes the moved one once the moved one is
       there (`copyDraftEntry`), whatever the new folder's meta said about it.
+      An entry is what a record names (`draftRecordOf`): a photo's bytes that
+      a failed write left alone replace nothing.
       What stays in the new folder is the rest of that draft, its rejections,
       and every entry whose moved version could not be read or written. The
       whole records there (settings, codes) were never read by this open, so
@@ -384,7 +386,8 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   (`readDraft`'s): codes it failed to read are in neither, stay in
   `DraftOpen.unread`, and the next write reads and keeps them. Restore takes
   out only the codes the offer named, so ones a write found later stay the
-  draft's. Each write names the `DraftOpen` it belongs
+  draft's, and it does so in the folder's queue: a write of the codes issued
+  before it still names the draft's. Each write names the `DraftOpen` it belongs
   to, so one still queued when the tour closes carries its own tour's codes.
 - **Restore puts the whole draft back** (`restoreWork`): every edit
   waited for the answer, so the document holds nothing of this open's

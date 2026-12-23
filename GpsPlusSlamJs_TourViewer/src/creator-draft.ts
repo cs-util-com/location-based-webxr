@@ -39,7 +39,7 @@ import {
   photoKey,
   copyDraftEntry,
   deletedKey,
-  draftEntryOf,
+  draftRecordOf,
   metaRejectedIds,
   NO_CODES,
   readDraft,
@@ -953,7 +953,7 @@ export function wireCreatorDraft(deps: {
     const gone = new Set(rejectedIdsOf(old?.rejected));
     const rejectedThere = await metaRejectedIds(to);
     const files = await from.keys();
-    const ids = new Set(files.flatMap((key) => draftEntryOf(key) ?? []));
+    const ids = new Set(files.flatMap((key) => draftRecordOf(key) ?? []));
     const moved = new Set<string>();
     let ok = true;
     for (const id of ids) {
@@ -1098,7 +1098,16 @@ export function wireCreatorDraft(deps: {
     // Decided: the codes offered become this page's below
     // (`restoreLevels`). One the offer did not name - its read had failed,
     // and a later write found it - is still the draft's alone.
-    held.codes = withoutCodes(held.codes, waiting.levels);
+    // In the queue: a write of the codes issued before names the draft's
+    // only through this field.
+    const open = held;
+    const tourUrl = draftTourUrl;
+    if (tourUrl !== null) {
+      void inFolder(tourUrl, () => {
+        open.codes = withoutCodes(open.codes, waiting.levels);
+        return Promise.resolve();
+      });
+    }
     // An edit that waited was built from the document before the draft
     // came back: replayed after it, it would write its old values over the
     // draft's. Dropped before anything is put back, and the note says so.

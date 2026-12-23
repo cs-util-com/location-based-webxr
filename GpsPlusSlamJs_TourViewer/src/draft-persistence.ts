@@ -124,6 +124,15 @@ export function draftEntryOf(key: string): string | undefined {
   return prefix === undefined ? undefined : key.slice(prefix.length);
 }
 
+/** `draftEntryOf`, for a file that is a version of its entry by itself: a
+ *  photo's bytes without their record (a write that failed half way) and a
+ *  base are none. */
+export function draftRecordOf(key: string): string | undefined {
+  return key.startsWith(PHOTO_PREFIX) || key.startsWith(BASE_PREFIX)
+    ? undefined
+    : draftEntryOf(key);
+}
+
 /** An object's base (M6 E2p): its known versions (`DraftBase`) as JSON.
  *  Its own file, so a draft from before E2p reads unchanged. */
 function baseKey(id: string): string {
