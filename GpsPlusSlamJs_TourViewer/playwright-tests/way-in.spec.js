@@ -36,8 +36,8 @@ async function moduleHasRun(page) {
   return page.evaluate(() => document.body.dataset["debug"] !== undefined);
 }
 
-/** The editor's own paper (`src/editor/editor.css`). */
-const EDITOR_PAPER = "rgb(242, 241, 237)";
+/** The editor's own dark ground (`src/editor/editor.css`). */
+const EDITOR_GROUND = "rgb(35, 36, 39)";
 
 /**
  * Open `path` with the module script `script` held back, and wait until
@@ -152,10 +152,12 @@ test.describe("the first paint, before the page's module has run", () => {
       "**/src/editor/edit-main.ts*",
       "/editor.css",
     );
-    const paper = await page.evaluate(
+    // Dark, as the 3D view that opens over it: a light page until then
+    // reads as a flash of another one.
+    const ground = await page.evaluate(
       () => getComputedStyle(document.body).backgroundColor,
     );
-    expect(paper).toBe(EDITOR_PAPER);
+    expect(ground).toBe(EDITOR_GROUND);
     await release();
   });
 });

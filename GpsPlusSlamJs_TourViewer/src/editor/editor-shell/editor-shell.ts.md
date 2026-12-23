@@ -445,7 +445,8 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   it (`--s-dock-top`, no gap). It takes no pointer.
 - **Dialogs and toasts** wear the shell's dark dress in both views
   (`editor-shell.css`, "Dialogs and toasts"): the paper tokens of
-  `editor.css` are redefined on `.backdrop` and `#toasts`, and the few
+  `editor.css` are redefined on `.backdrop`, `#toasts` and, until the 3D
+  view shows, `#topbar`, and the few
   hardcoded white fields (buttons, the drop zone, inputs, the cover
   choices, the done dialog's host list) get the dark field colour.
 - **An editable name says so at rest**: the inspector head's `.ttlin`
