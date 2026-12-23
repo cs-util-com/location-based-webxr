@@ -19,7 +19,8 @@
   one that was nearly there. It now gives up after 20 s in which nothing
   arrived, however long the whole takes. **Breaking:** the option
   `requestTimeoutMs` is now `quietLimitMs`, with that meaning. A tile whose
-  connection went dead is asked for once more before the public servers are.
+  connection went dead is asked for once more before the public servers are,
+  and once more after they failed too.
 - **A corrected wall clock no longer bends durations and waits**
   (`source`, `elevation`): the `timings` of a tile from the tile host, the
   penalties of `OverpassSlotBudget` and the pause between two OpenTopoData

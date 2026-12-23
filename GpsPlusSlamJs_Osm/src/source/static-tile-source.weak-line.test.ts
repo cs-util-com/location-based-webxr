@@ -15,8 +15,9 @@ import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 // fake time and counts the requests to both sides.
 
 const TILE = latLngToCell(50.9384, 6.9598, 7);
+const TILE2 = latLngToCell(50.95, 7.0, 7);
 /** Three tiles of one load. */
-const TILES = [TILE, latLngToCell(50.95, 7.0, 7), latLngToCell(50.92, 6.9, 7)];
+const TILES = [TILE, TILE2, latLngToCell(50.92, 6.9, 7)];
 const HOST = "static:tiles.example.dev";
 const PUBLIC = "overpass:test";
 const S = 1_000;
@@ -39,6 +40,8 @@ const PAYLOAD = JSON.stringify({
 interface Course {
   /** When the headers come; never when absent. */
   readonly headersAfterMs?: number;
+  /** 200 when absent. */
+  readonly status?: number;
   /** The waits before each piece of the body. */
   readonly pieces?: readonly number[];
   /** After the last piece: the body ends, breaks off, or goes silent. */
@@ -87,7 +90,7 @@ function hostOf(courses: readonly Course[]) {
         void play();
       },
     });
-    return new Response(body, { status: 200 });
+    return new Response(body, { status: course.status ?? 200 });
   };
   const fetchImpl = ((_input: RequestInfo | URL, init?: RequestInit) => {
     const course = courses[asked.length] ?? DEAD;
@@ -114,10 +117,11 @@ function publicServers(outcome: "serve" | Error) {
     sourceId: "overpass",
     fetchTile: async (
       tile: string,
-      _options?: FetchTileOptions,
+      options?: FetchTileOptions,
     ): Promise<OsmTileResult> => {
       asked.push(Date.now());
       await wait(30 * S);
+      options?.signal?.throwIfAborted();
       if (outcome !== "serve") throw outcome;
       return {
         tile,
@@ -132,7 +136,11 @@ function publicServers(outcome: "serve" | Error) {
   return { source, asked };
 }
 
-function page(courses: readonly Course[], outcome: "serve" | Error = "serve") {
+function page(
+  courses: readonly Course[],
+  outcome: "serve" | Error = "serve",
+  extra: { readonly noAnswerMemoryMs?: number } = {},
+) {
   const host = hostOf(courses);
   const race = publicServers(outcome);
   const source = new StaticTileSource({
@@ -140,6 +148,7 @@ function page(courses: readonly Course[], outcome: "serve" | Error = "serve") {
     fallback: race.source,
     fetchImpl: host.fetchImpl,
     monotonicNow: () => Date.now(),
+    ...extra,
   });
   return { source, host, race };
 }
@@ -254,10 +263,93 @@ describe("a tile over a weak line", () => {
     const { source, host, race } = page([]);
     const late = async () => {
       await wait(25 * S);
-      return source.fetchTile(TILES[1] ?? "");
+      return source.fetchTile(TILE2);
     };
     await play(Promise.all([source.fetchTile(TILE), late()]));
     expect(host.asked).toEqual([0, 20 * S, 25 * S]);
     expect(race.asked).toEqual([40 * S, 45 * S]);
   });
+});
+
+// Why these tests matter: the public servers fail most often under load, and
+// by then the line or the host may long be back. The page used to end without
+// a city although the host would have answered at once.
+describe("when the public servers fail too", () => {
+  const failed = new Error("all public servers failed");
+
+  it("asks the host a last time, although it was silent before", async () => {
+    const { source, host, race } = page([DEAD, DEAD, QUICK], failed);
+    const { value, atMs } = await play(source.fetchTile(TILE));
+    expect(value.sourceId).toBe(HOST);
+    expect(host.asked).toEqual([0, 20 * S, 70 * S]);
+    expect(race.asked).toEqual([40 * S]);
+    expect(atMs).toBe(70 * S + 300);
+  });
+
+  it("ends with the public servers' own error when the host is still silent", async () => {
+    // Why this test matters: callers tell a rate limit from other failures by
+    // the error's class and wait accordingly.
+    const { source, host, race } = page([], failed);
+    const { value } = await play(
+      source.fetchTile(TILE).catch((error: unknown) => error),
+    );
+    expect(value).toBe(failed);
+    expect(host.asked).toEqual([0, 20 * S, 70 * S]);
+    expect(race.asked).toHaveLength(1);
+  });
+
+  it("a dead host costs one last ask a minute, not one per tile", async () => {
+    // Why this test matters: without the pause every tile of a load would add
+    // 20 s of waiting for a host that is gone.
+    const { source, host, race } = page([], failed);
+    const load = async () => {
+      for (const tile of TILES) {
+        await source.fetchTile(tile).catch(() => undefined);
+      }
+    };
+    await play(load());
+    // The first last ask ends at 90 s; the tile that fails at 120 s makes
+    // none, the one at 150 s does.
+    expect(race.asked).toEqual([40, 90, 120].map((s) => s * S));
+    expect(host.asked).toEqual([0, 20, 70, 150].map((s) => s * S));
+  });
+
+  // Why this test matters: a host that answered one tile is back for all, also
+  // when that answer came while another tile's last ask was still silent.
+  it.each<[string, number]>([
+    ["ends that pause", 90 * S],
+    ["during a silent last ask lets none begin", 75 * S],
+  ])("an answer of the host %s", async (_name, nextAtMs) => {
+    const missing: Course = { headersAfterMs: 100, status: 404 };
+    const { source, host } = page([DEAD, DEAD, DEAD, missing, QUICK], failed, {
+      noAnswerMemoryMs: 0,
+    });
+    const next = wait(nextAtMs).then(() => source.fetchTile(TILE2));
+    const first = source.fetchTile(TILE).catch(() => undefined);
+    const { value } = await play(Promise.all([next, first]));
+    expect(value[0].sourceId).toBe(HOST);
+    expect(host.asked).toHaveLength(5);
+  });
+
+  it.each<[string, number, number]>([
+    ["while the public servers are asked", 50 * S, 2],
+    ["during the last ask", 75 * S, 3],
+  ])(
+    "stays an abort when the caller stops it %s",
+    async (_name, stopAtMs, asked) => {
+      // Why this test matters: a last ask for a tile nobody wants any more would
+      // take the line from the tile that replaced it.
+      const { source, host } = page([], failed);
+      const caller = new AbortController();
+      const load = source.fetchTile(TILE, { signal: caller.signal });
+      const stop = wait(stopAtMs).then(() => {
+        caller.abort();
+      });
+      const { value } = await play(
+        Promise.all([load.catch((error: unknown) => error), stop]),
+      );
+      expect(value[0]).toMatchObject({ name: "AbortError" });
+      expect(host.asked).toHaveLength(asked);
+    },
+  );
 });

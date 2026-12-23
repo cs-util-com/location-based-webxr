@@ -95,8 +95,23 @@ copy judged>`. The host checks the stored bytes itself before deleting
     most: the memory starts when the second try of the first tile asked for
     after its last answer runs out.
 
+- **The `fallback` failed too**: the host is asked **a last time**, one
+  request, also within `noAnswerMemoryMs`. The race took half a minute or more
+  and fails most often under load; the line or the host is often back by then,
+  and a missing tile may have been stored. If the host still has nothing, the
+  caller gets the fallback's own error (a `RateLimitedError` stays one).
+  - A last ask that met only silence stops the last asks of all tiles for one
+    minute, or until the host answers anything. Without that pause every tile
+    of a load would wait another 20 s for a host that is gone.
+  - A tile whose stored file was bad gets none: it would be the same download
+    again.
+  - Callers retry failed tiles after 10 to 120 s (`city/city-data.ts`, a page's
+    prefetch), so within the no-answer memory: the last ask is what lets such
+    a retry reach the host.
+
 **Timings.** `transportMs` runs from the first request for the tile to its
-last byte, a lost try and a re-read included; `attempts` is 2 after a lost try;
+last byte, a lost try and a re-read included; `attempts` is 2 after a lost try. After a last ask it is 1 and `transportMs`
+includes the failed race;
 `slotWaitMs` is 0. All durations are measured on `monotonicNow`; the wall clock
 (`now`) is only the `fetchedAt` of an answer without a data time.
 
@@ -104,6 +119,8 @@ last byte, a lost try and a re-read included; `attempts` is 2 after a lost try;
 
 - **Never both at once**: the fallback starts only after the last request to
   the host for that tile has settled (the report of a bad file aside).
+- **The public servers are never asked more often than without the second try
+  and the last ask**: both ask only the host.
 - **The fallback runs at most once per tile**, and a tile is delivered by
   exactly one of the two (property test over random host answers).
 - **An abort is rethrown**, never turned into a fallback, and says nothing
@@ -173,7 +190,8 @@ const source = new CachingSource(
 - `static-tile-source.weak-line.test.ts`: whole courses of a weak line in fake
   time, with the requests to the host and to the public servers counted: a slow
   download, a dead connection and its second try, a dead host met by tiles one
-  after another, side by side and late.
+  after another, side by side and late, the last ask with its pause, its aborts and the
+  fallback's error.
 - `static-tile-source.routes.test.ts`: every request URL (read, re-read,
   report) built from the paths of `osm-tiles-routes.ts`.
 - `GpsPlusSlamJs_OsmTiles/src/client-contract.test.ts`: this source against

@@ -715,6 +715,23 @@ describe("StaticTileSource", () => {
     ]);
   });
 
+  it("makes no last ask for a bad tile when the race fails too", async () => {
+    // Why this test matters: the same bad file would be downloaded a third
+    // time for nothing. The host replaces it in its own time.
+    const bad = (): Response => new Response("<html>", { status: 200 });
+    const { source, fallback, calls } = setup({
+      [`GET ${TILE_URL}`]: [bad(), bad(), bad()],
+    });
+    const failed = new Error("all public servers failed");
+    vi.spyOn(fallback, "fetchTile").mockRejectedValue(failed);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    await expect(source.fetchTile(TILE)).rejects.toBe(failed);
+    expect(calls).toHaveLength(2);
+  });
+
   it("serves a stored answer whose remark is empty or whitespace", async () => {
     // Why this test matters: an empty remark is no mark of a cut answer;
     // refusing it would race and report a good tile.

@@ -7,8 +7,9 @@
  * at once. It does the same on any error, but a connection that went dead is
  * tried once more first. A host that gave no answer at all
  * (a network error, or silence for the whole quiet limit) is not asked for a
- * while, so it costs one such wait and not one per tile. The two never run
- * for one tile at the same time. A stored file that is not a complete
+ * while, so it costs one such wait and not one per tile. When the race fails
+ * too, the host is asked a last time. The two never run for one tile at the
+ * same time. A stored file that is not a complete
  * Overpass answer goes to the race too, and is reported to the host once.
  *
  * @see static-tile-source.ts.md
@@ -71,6 +72,15 @@ const DEFAULT_QUIET_LIMIT_MS = 20_000;
  * when the connection went dead under the first request.
  */
 const TRIES_BEFORE_RACE = 2;
+
+/**
+ * How long no tile makes its last ask after one met only silence. The last ask
+ * goes to a host that is left alone, so without this every tile of a load
+ * would wait for a dead host once the race fails too. It is much shorter than
+ * the no-answer memory: a tile that got nothing anywhere needs the host more
+ * than one the race can still serve.
+ */
+const LAST_ASK_PAUSE_MS = 60_000;
 
 const DEFAULT_NO_ANSWER_MEMORY_MS = 10 * 60_000;
 
@@ -212,6 +222,8 @@ export class StaticTileSource implements OsmDataSource {
    * not one per tile.
    */
   private unreachableUntil = Number.NEGATIVE_INFINITY;
+  /** Until when no tile makes its last ask; see `LAST_ASK_PAUSE_MS`. */
+  private noLastAskUntil = Number.NEGATIVE_INFINITY;
   /**
    * How many HTTP answers the host has given. A request that got none marks
    * the host unreachable only if this has not grown since it was sent: one
@@ -249,9 +261,44 @@ export class StaticTileSource implements OsmDataSource {
     tile: string,
     options?: FetchTileOptions,
   ): Promise<OsmTileResult> {
-    if (options?.signal?.aborted === true) throw abortError();
-    const stored = await this.askHost(tile, options ?? {});
-    return stored ?? this.fallback.fetchTile(tile, options);
+    const signal = options?.signal;
+    if (signal?.aborted === true) throw abortError();
+    const startedAt = this.monotonicNow();
+    const stored = await this.askHost(tile, options ?? {}, startedAt);
+    if (stored !== undefined) return stored;
+    try {
+      return await this.fallback.fetchTile(tile, options);
+    } catch (error) {
+      if (callerStopped(error, signal)) throw error;
+      const late = await this.askOnceMore(tile, signal, startedAt);
+      if (late !== undefined) return late;
+      throw error;
+    }
+  }
+
+  /**
+   * The last ask, after the race failed too: one request, also to a host that
+   * is left alone. The race took its time, and the line or the host may be
+   * back; a silence of minutes ago is no reason to end without the tile. Not
+   * for a tile whose stored file was bad: that is a full download of a file
+   * the host replaces in its own time.
+   */
+  private async askOnceMore(
+    tile: string,
+    signal: AbortSignal | undefined,
+    startedAt: number,
+  ): Promise<OsmTileResult | undefined> {
+    if (this.monotonicNow() < this.noLastAskUntil) return undefined;
+    if (this.warned.has(tile)) return undefined;
+    try {
+      return await this.read(tile, signal, { startedAt, sent: 1 });
+    } catch (error) {
+      if (callerStopped(error, signal)) throw error;
+      if (metSilence(error) && this.noteSilence(error)) {
+        this.noLastAskUntil = this.monotonicNow() + LAST_ASK_PAUSE_MS;
+      }
+      return undefined;
+    }
   }
 
   /**
@@ -263,8 +310,8 @@ export class StaticTileSource implements OsmDataSource {
   private async askHost(
     tile: string,
     { signal, speculative }: FetchTileOptions,
+    startedAt: number,
   ): Promise<OsmTileResult | undefined> {
-    const startedAt = this.monotonicNow();
     let silent = false;
     for (let sent = 1; !this.leftAlone(); sent++) {
       try {
@@ -288,7 +335,7 @@ export class StaticTileSource implements OsmDataSource {
 
   /**
    * Leaves the host alone for a while when it did not answer, and no later
-   * answer overtook that silence.
+   * answer overtook that silence. Says whether it did.
    *
    * `askHost` calls it after the silence of a whole quiet limit, whoever
    * asked: the next visible tile would wait as long for the same silence. A
@@ -297,10 +344,11 @@ export class StaticTileSource implements OsmDataSource {
    * second try after a dropped body; closing the host for that would send the
    * visible tiles after it to the slower race.
    */
-  private noteSilence(error: unknown): void {
-    if (!(error instanceof NoAnswer)) return;
-    if (error.answersAtSend !== this.answers) return;
+  private noteSilence(error: unknown): boolean {
+    if (!(error instanceof NoAnswer)) return false;
+    if (error.answersAtSend !== this.answers) return false;
     this.unreachableUntil = this.monotonicNow() + this.noAnswerMemoryMs;
+    return true;
   }
 
   private tileUrl(tile: string): string {
@@ -348,6 +396,7 @@ export class StaticTileSource implements OsmDataSource {
       // An HTTP answer, whatever its status: the host is there, even if a
       // request running beside this one got none and marked it unreachable.
       this.unreachableUntil = Number.NEGATIVE_INFINITY;
+      this.noLastAskUntil = Number.NEGATIVE_INFINITY;
       this.answers++;
       return response;
     } catch (error) {
