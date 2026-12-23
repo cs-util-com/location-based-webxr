@@ -130,6 +130,7 @@ import { SceneContent, type ContentFrame } from "./scene-content.js";
 import type { WorldParts } from "./world-globe.js";
 import {
   compileOnly,
+  compileUntilReady,
   createFirstDrawCompile,
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
@@ -3193,8 +3194,14 @@ export class BuildingView {
     this.cancelFrame();
     try {
       this.setCityShadows(tier);
+      const { renderer } = this;
       const failure = await compileAndCheckPrograms(
-        this.renderer,
+        {
+          debug: renderer.debug,
+          properties: renderer.properties,
+          compileAsync: (scene, camera) =>
+            compileUntilReady(renderer, scene, camera),
+        },
         this.scene,
         this.camera,
       );

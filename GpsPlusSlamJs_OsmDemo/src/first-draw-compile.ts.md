@@ -30,6 +30,10 @@ once they are ready.
 - `compileOnly(renderer, draw)`: runs `draw` with every draw in it turned
   into a compile, waits for nothing and returns what `draw` returns. The view
   uses it for every change of the sky before its first draw.
+- `compileUntilReady(renderer, scene, camera)`: three's `compileAsync`, except
+  that a material disposed meanwhile counts as ready. Rejects when the compile
+  throws or takes longer than 15 s. The switch of the building shadows waits
+  with it.
 - `released` is called once per hold, when the programs are ready, the time
   limit (15 s) has passed or `drawnOutside` was called. The view asks for a
   frame there. The compile call itself counts against the limit; when it
@@ -67,5 +71,7 @@ once they are ready.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
   nothing happens after dispose, and no frame is held after a draw outside a
   frame until a new city, for random orders of events.
+- `building-view-city-shadows.test.ts`: `compileUntilReady`, with a part
+  replaced during the compile.
 - `building-view-first-draw.test.ts`: the view's frame callback, `render`,
   `measureLight` and `clearScene`.

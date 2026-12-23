@@ -350,7 +350,9 @@ map scored.
   switch. Moves to `tier` (`setCityShadows`) and compiles every program for
   it with the framework's `compileAndCheckPrograms` while frames are HELD
   (`requestFrame` schedules nothing; the view keeps its last frame), so the
-  recompile never lands in a frame. A frame already scheduled when the hold
+  recompile never lands in a frame. It waits with `compileUntilReady`, not
+  three's `compileAsync`: a city part replaced meanwhile disposes its
+  material, and three's wait would then never end. A frame already scheduled when the hold
   starts is cancelled (`cancelFrame`, as `suspend` does); a queued
   `atNextFrame` task stays queued and runs in the frame the hold ends with.
   Resolves `null` once compiled, or the failure's message after going back

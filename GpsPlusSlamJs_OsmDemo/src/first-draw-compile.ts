@@ -5,6 +5,8 @@
  *
  * @see first-draw-compile.ts.md
  */
+import type * as THREE from "three";
+
 import {
   createCompileAhead,
   type CompileAheadRenderer,
@@ -51,6 +53,26 @@ export function compileOnly<T>(
     result = draw();
   });
   return result as T;
+}
+
+/**
+ * three's `compileAsync` for a scene whose materials may be disposed while
+ * it compiles: three's own reads such a material's program in a timer, throws
+ * there and never settles. Rejects when the compile throws or passes the
+ * hold's limit.
+ */
+export async function compileUntilReady(
+  renderer: CompileAheadRenderer,
+  scene: THREE.Object3D,
+  camera: THREE.Camera,
+): Promise<void> {
+  const ahead = createCompileAhead(renderer);
+  ahead.frame(() => renderer.compile(scene, camera));
+  const endsAt = performance.now() + HOLD_LIMIT_MS;
+  while (!ahead.done()) {
+    if (performance.now() >= endsAt) throw new Error("not ready in time");
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
 }
 
 export function createFirstDrawCompile(options: {
