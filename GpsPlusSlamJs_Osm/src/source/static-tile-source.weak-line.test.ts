@@ -42,6 +42,8 @@ interface Course {
   readonly headersAfterMs?: number;
   /** The request fails at once, as it does without a network. */
   readonly failsAtOnce?: boolean;
+  /** The connection is refused after this wait, before any headers. */
+  readonly refusedAfterMs?: number;
   /** 200 when absent. */
   readonly status?: number;
   /** The waits before each piece of the body. */
@@ -84,6 +86,10 @@ function hostOf(courses: readonly Course[]) {
     signal: AbortSignal,
   ): Promise<Response> => {
     if (course.failsAtOnce === true) throw new TypeError("Failed to fetch");
+    if (course.refusedAfterMs !== undefined) {
+      await wait(course.refusedAfterMs, signal);
+      throw new TypeError("Failed to fetch");
+    }
     if (course.headersAfterMs === undefined) await new Promise(() => undefined);
     await wait(course.headersAfterMs ?? 0, signal);
     const pieces = course.pieces ?? [];
@@ -454,4 +460,79 @@ describe("when the public servers fail too", () => {
       expect(host.asked).toHaveLength(asked);
     },
   );
+
+  // Why these tests matter: a page loads several tiles side by side, so they
+  // also run out of servers side by side. One request is enough to learn that
+  // the host is still dead, and one answer is enough to ask for the others.
+  describe("for several tiles at once", () => {
+    const SIX_DEAD = TILES.flatMap(() => [DEAD, DEAD]);
+    const settledAt = async (load: Promise<OsmTileResult>) => {
+      const outcome = await load.catch((error: unknown) => error);
+      return { outcome, atMs: Date.now() };
+    };
+
+    it("asks a dead host once, and ends all of them with that one silence", async () => {
+      const { source, host } = page([], failed);
+      const { value } = await play(
+        Promise.all(TILES.map((tile) => settledAt(source.fetchTile(tile)))),
+      );
+      expect(host.asked.slice(6)).toEqual([70 * S]);
+      expect(value).toEqual(
+        TILES.map(() => ({ outcome: failed, atMs: 90 * S })),
+      );
+    });
+
+    it("asks once when that connection is refused", async () => {
+      // No answer either: the others would be refused as well, one after another.
+      const { source, host } = page(
+        [...SIX_DEAD, { refusedAfterMs: 3 * S }, QUICK, QUICK],
+        failed,
+      );
+      const { value } = await play(
+        Promise.all(TILES.map((tile) => settledAt(source.fetchTile(tile)))),
+      );
+      expect(host.asked).toHaveLength(7);
+      expect(value.map((v) => v.outcome)).toEqual(TILES.map(() => failed));
+    });
+
+    it("brings every tile when the host is back, without waiting for a whole tile", async () => {
+      // A tile that gave up because another one was asking would be missing
+      // although the host has it.
+      const slow: Course = { headersAfterMs: S, pieces: [15 * S], then: "end" };
+      const { source, host } = page([...SIX_DEAD, slow, slow, slow], failed);
+      const { value } = await play(
+        Promise.all(TILES.map((tile) => source.fetchTile(tile))),
+      );
+      expect(value.map((v) => v.sourceId)).toEqual(TILES.map(() => HOST));
+      expect(host.asked.slice(6)).toEqual([70 * S, 71 * S, 72 * S]);
+    });
+
+    it("hands the ask on when its caller stops, and lets a waiting caller stop at once", async () => {
+      // A stopped request says nothing about the host, so the tile that waited
+      // for it must not end with it.
+      const { source, host } = page([...SIX_DEAD, DEAD, QUICK], failed);
+      const callers = [new AbortController(), new AbortController()];
+      const stops = [75 * S, 72 * S].map(async (ms, i) => {
+        await wait(ms);
+        callers[i]!.abort();
+      });
+      const loads = TILES.map((tile, i) =>
+        settledAt(source.fetchTile(tile, { signal: callers[i]?.signal })),
+      );
+      const { value } = await play(Promise.all([...loads, ...stops]));
+      expect(value[0]).toMatchObject({
+        outcome: { name: "AbortError" },
+        atMs: 75 * S,
+      });
+      expect(value[1]).toMatchObject({
+        outcome: { name: "AbortError" },
+        atMs: 72 * S,
+      });
+      expect(value[2]).toMatchObject({
+        outcome: { sourceId: HOST },
+        atMs: 75 * S + 300,
+      });
+      expect(host.asked.slice(6)).toEqual([70 * S, 75 * S]);
+    });
+  });
 });

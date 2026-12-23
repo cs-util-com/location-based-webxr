@@ -140,6 +140,35 @@ interface Spent {
   attempts: number;
 }
 
+/**
+ * A last ask that waits for the host's headers. `unanswered` settles as soon as
+ * the host answers anything (`false`), or when the ask ends: `true` when it got
+ * no answer, `false` when its caller stopped it, which says nothing.
+ */
+interface LastAsk {
+  readonly unanswered: Promise<boolean>;
+  readonly end: (unanswered: boolean) => void;
+}
+
+/** `promise`, or an `AbortError` the moment the caller stops. */
+function unlessStopped<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  if (signal === undefined) return promise;
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      reject(abortError());
+    };
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    void promise.then((value) => {
+      signal.removeEventListener("abort", stop);
+      resolve(value);
+    });
+  });
+}
+
 /** Releases a body nobody reads; a rejected cancel() changes nothing. */
 async function discardBody(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
@@ -232,6 +261,8 @@ export class StaticTileSource implements OsmDataSource {
   private unreachableUntil = Number.NEGATIVE_INFINITY;
   /** Until when no tile makes its last ask; see `LAST_ASK_PAUSE_MS`. */
   private noLastAskUntil = Number.NEGATIVE_INFINITY;
+  /** The one last ask the host has not answered yet. */
+  private lastAsk: LastAsk | undefined;
   /**
    * How many HTTP answers the host has given. A request that got none marks
    * the host unreachable only if this has not grown since it was sent: one
@@ -294,23 +325,52 @@ export class StaticTileSource implements OsmDataSource {
    * back; a silence of minutes ago is no reason to end without the tile. Not
    * for a tile whose stored file was bad: that is a full download of a file
    * the host replaces in its own time.
+   *
+   * One at a time until the host answers: tiles loaded side by side fail side
+   * by side, and one request tells all of them that the host is still dead.
+   * The others wait for it rather than give up, or a host that is back would
+   * bring only one of them.
    */
   private async askOnceMore(
     tile: string,
     signal: AbortSignal | undefined,
     spent: Spent,
   ): Promise<OsmTileResult | undefined> {
-    if (this.monotonicNow() < this.noLastAskUntil) return undefined;
     if (this.warned.has(tile)) return undefined;
+    while (this.lastAsk !== undefined) {
+      if (await unlessStopped(this.lastAsk.unanswered, signal)) {
+        return undefined;
+      }
+    }
+    if (this.monotonicNow() < this.noLastAskUntil) return undefined;
+    const ask = this.beginLastAsk();
     try {
       return await this.read(tile, signal, spent);
     } catch (error) {
       if (callerStopped(signal)) throw error;
+      ask.end(error instanceof NoAnswer);
       if (metSilence(error) && this.noteSilence(error)) {
         this.noLastAskUntil = this.monotonicNow() + LAST_ASK_PAUSE_MS;
       }
       return undefined;
+    } finally {
+      ask.end(false);
     }
+  }
+
+  private beginLastAsk(): LastAsk {
+    let settle: (unanswered: boolean) => void = () => undefined;
+    const ask: LastAsk = {
+      unanswered: new Promise((resolve) => {
+        settle = resolve;
+      }),
+      end: (unanswered) => {
+        if (this.lastAsk === ask) this.lastAsk = undefined;
+        settle(unanswered);
+      },
+    };
+    this.lastAsk = ask;
+    return ask;
   }
 
   /**
@@ -426,6 +486,7 @@ export class StaticTileSource implements OsmDataSource {
       this.unreachableUntil = Number.NEGATIVE_INFINITY;
       this.noLastAskUntil = Number.NEGATIVE_INFINITY;
       this.answers++;
+      this.lastAsk?.end(false);
       return response;
     } catch (error) {
       if (callerStopped(signal)) throw error;

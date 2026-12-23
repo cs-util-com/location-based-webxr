@@ -105,6 +105,10 @@ copy judged>`. The host checks the stored bytes itself before deleting
   and fails most often under load; the line or the host is often back by then,
   and a missing tile may have been stored. If the host still has nothing, the
   caller gets the fallback's own error (a `RateLimitedError` stays one).
+  - Until the host answers, only one last ask runs at a time. Tiles loaded side
+    by side fail side by side: the others wait for that one. No answer to it
+    ends them all with their fallback's error; an answer lets the next one ask,
+    and so does a caller that stopped it.
   - A last ask that met only silence stops the last asks of all tiles for one
     minute, or until the host answers anything. Without that pause every tile
     of a load would wait another 20 s for a host that is gone.
@@ -212,8 +216,8 @@ const source = new CachingSource(
   download, a dead connection and its second try, a silence that an answer
   overtook (or did not) before a second try that failed at once, a silent second
   try after a body that stopped, a dead host met by tiles one
-  after another, side by side and late, the last ask with its pause, its aborts and the
-  fallback's error.
+  after another, side by side and late, the last ask with its pause, its aborts, the
+  fallback's error, and several tiles that reach it at once.
 - `static-tile-source.routes.test.ts`: every request URL (read, re-read,
   report) built from the paths of `osm-tiles-routes.ts`.
 - `GpsPlusSlamJs_OsmTiles/src/client-contract.test.ts`: this source against
