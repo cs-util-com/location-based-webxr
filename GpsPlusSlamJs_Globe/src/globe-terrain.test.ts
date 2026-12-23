@@ -36,6 +36,10 @@ import {
   DETAIL_FRAGMENT,
   createGlobeDetailUniforms,
 } from "./globe-detail.js";
+import {
+  libraryTileMaterial,
+  stubOffscreenCanvas,
+} from "./test-utils/library-tile-material.js";
 import { reliefCacheBudget } from "./globe-relief-cache.js";
 import {
   createGlobeSurfaceUniforms,
@@ -56,88 +60,6 @@ function standardShader(): THREE.WebGLProgramParametersWithUniforms {
     fragmentShader,
     uniforms: {},
   } as THREE.WebGLProgramParametersWithUniforms;
-}
-
-/** The plugin draws height tiles on an OffscreenCanvas; Node has none. */
-function stubOffscreenCanvas(): void {
-  vi.stubGlobal(
-    "OffscreenCanvas",
-    class {
-      getContext() {
-        return null;
-      }
-    },
-  );
-}
-
-/**
- * The material the installed tile library itself puts on a terrain tile,
- * with its bump code in the compile hook. The library does not export the
- * class, so its plugin builds one tile here, with only the height download
- * and the tile's bounding volume replaced.
- */
-async function libraryTileMaterial(): Promise<THREE.MeshLambertMaterial> {
-  stubOffscreenCanvas();
-  // The library resolves its tileset's base path against the page.
-  vi.stubGlobal("window", { location: { href: "http://127.0.0.1/" } });
-  try {
-    const terrain = createGlobeTerrain({
-      url: "/heights/{z}/{x}/{y}.png",
-      imagery: {
-        tiling: { maxLevel: 5 },
-        init: () => Promise.resolve(),
-        hasContent: () => false,
-        lockTexture: () => Promise.resolve(null),
-        getTexture: () => new THREE.Texture(),
-        releaseTexture: () => {},
-      },
-      template: new THREE.MeshStandardMaterial(),
-      heightScale: 1,
-      device: "phone" as const,
-    });
-    const plugin = terrain.plugin as unknown as {
-      loadRootTileset(): Promise<{ root: { children: object[] } }>;
-      _gridCache: { lock: () => Promise<THREE.Texture> };
-      parseToMesh(
-        buffer: null,
-        tile: object,
-        extension: string,
-        uri: string,
-        signal: AbortSignal,
-      ): Promise<THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>>;
-    };
-    const { root } = await plugin.loadRootTileset();
-    const tile = {
-      ...root.children[0],
-      engineData: {
-        boundingVolume: {
-          getSphere: (sphere: THREE.Sphere) =>
-            sphere.set(new THREE.Vector3(), 1),
-          setRegionData: () => {},
-        },
-      },
-    };
-    plugin._gridCache.lock = () =>
-      Promise.resolve(
-        new THREE.DataTexture(
-          new Float32Array(16),
-          4,
-          4,
-          THREE.RedFormat,
-          THREE.FloatType,
-        ),
-      );
-    const mesh = await plugin.parseToMesh(
-      null,
-      tile,
-      "",
-      "",
-      new AbortController().signal,
-    );
-    return mesh.material;
-  } finally {
-    vi.unstubAllGlobals();
-  }
 }
 
 describe("mercatorToGeographicRange", () => {
