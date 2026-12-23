@@ -150,13 +150,16 @@ interface Spent {
 }
 
 /**
- * A last ask that waits for the host's headers. `unanswered` settles as soon as
- * the host answers anything (`false`), or when the ask ends: `true` when it got
- * no answer, `false` when its caller stopped it, which says nothing.
+ * What the wait for a last ask came to: the host answered something (to it or
+ * to any other request), it gave no answer, or the ask's caller stopped it,
+ * which says nothing about the host.
  */
+type LastAskEnd = "answered" | "unanswered" | "stopped";
+
+/** A last ask that waits for the host's headers; `end` counts once. */
 interface LastAsk {
-  readonly unanswered: Promise<boolean>;
-  readonly end: (unanswered: boolean) => void;
+  readonly ended: Promise<LastAskEnd>;
+  readonly end: (how: LastAskEnd) => void;
 }
 
 /** `promise`, or an `AbortError` the moment the caller stops. */
@@ -363,7 +366,9 @@ export class StaticTileSource implements OsmDataSource {
    * One at a time until the host answers: tiles loaded side by side fail side
    * by side, and one request tells all of them that the host is still dead.
    * The others wait for it rather than give up, or a host that is back would
-   * bring only one of them.
+   * bring only one of them. Its answer releases them all at once: queued again
+   * they would wait for each other's headers, and end with a later silence
+   * although the host has just answered.
    */
   private async askOnceMore(
     tile: string,
@@ -371,18 +376,19 @@ export class StaticTileSource implements OsmDataSource {
     spent: Spent,
   ): Promise<OsmTileResult | undefined> {
     if (this.warned.has(tile)) return undefined;
-    while (this.lastAsk !== undefined) {
-      if (await unlessStopped(this.lastAsk.unanswered, signal)) {
-        return undefined;
-      }
+    let released = false;
+    while (!released && this.lastAsk !== undefined) {
+      const how = await unlessStopped(this.lastAsk.ended, signal);
+      if (how === "unanswered") return undefined;
+      released = how === "answered";
     }
     if (this.monotonicNow() < this.noLastAskUntil) return undefined;
-    const ask = this.beginLastAsk();
+    const ask = released ? undefined : this.beginLastAsk();
     try {
       return await this.read(tile, signal, spent);
     } catch (error) {
       if (callerStopped(signal)) throw error;
-      ask.end(error instanceof NoAnswer);
+      if (error instanceof NoAnswer) ask?.end("unanswered");
       if (metSilence(error) && this.noteSilence(error)) {
         this.noLastAskUntil =
           this.monotonicNow() +
@@ -390,19 +396,20 @@ export class StaticTileSource implements OsmDataSource {
       }
       return undefined;
     } finally {
-      ask.end(false);
+      // Without effect after an answer or a silence: only a stop is left.
+      ask?.end("stopped");
     }
   }
 
   private beginLastAsk(): LastAsk {
-    let settle: (unanswered: boolean) => void = () => undefined;
+    let settle: (how: LastAskEnd) => void = () => undefined;
     const ask: LastAsk = {
-      unanswered: new Promise((resolve) => {
+      ended: new Promise((resolve) => {
         settle = resolve;
       }),
-      end: (unanswered) => {
+      end: (how) => {
         if (this.lastAsk === ask) this.lastAsk = undefined;
-        settle(unanswered);
+        settle(how);
       },
     };
     this.lastAsk = ask;
@@ -522,7 +529,7 @@ export class StaticTileSource implements OsmDataSource {
       this.unreachableUntil = Number.NEGATIVE_INFINITY;
       this.noLastAskUntil = Number.NEGATIVE_INFINITY;
       this.answers++;
-      this.lastAsk?.end(false);
+      this.lastAsk?.end("answered");
       return response;
     } catch (error) {
       if (callerStopped(signal)) throw error;

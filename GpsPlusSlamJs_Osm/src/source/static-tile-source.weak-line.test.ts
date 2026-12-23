@@ -505,6 +505,7 @@ describe("when the public servers fail too", () => {
   // the host is still dead, and one answer is enough to ask for the others.
   describe("for several tiles at once", () => {
     const SIX_DEAD = TILES.flatMap(() => [DEAD, DEAD]);
+    const hostTile = expect.objectContaining({ sourceId: HOST }) as unknown;
     const settledAt = async (load: Promise<OsmTileResult>) => {
       const outcome = await load.catch((error: unknown) => error);
       return { outcome, atMs: Date.now() };
@@ -543,7 +544,53 @@ describe("when the public servers fail too", () => {
         Promise.all(TILES.map((tile) => source.fetchTile(tile))),
       );
       expect(value.map((v) => v.sourceId)).toEqual(TILES.map(() => HOST));
-      expect(host.asked.slice(6)).toEqual([70 * S, 71 * S, 72 * S]);
+      expect(host.asked.slice(6)).toEqual([70 * S, 71 * S, 71 * S]);
+    });
+
+    const FOUR = [...TILES, latLngToCell(50.9, 7.1, 7)];
+    const EIGHT_DEAD = FOUR.flatMap(() => [DEAD, DEAD]);
+    const LATE: Course = {
+      headersAfterMs: 15 * S,
+      pieces: [100],
+      then: "end",
+    };
+
+    it("asks for all the waiting tiles at the first answer, not for one after another", async () => {
+      // Why this test matters: the first answer says all there is to learn about
+      // the host. In a queue behind it each tile would wait for the headers of
+      // every tile before it, on exactly the lines where headers come late.
+      const { source, host } = page(
+        [...EIGHT_DEAD, LATE, LATE, LATE, LATE],
+        failed,
+      );
+      const { value } = await play(
+        Promise.all(FOUR.map((tile) => settledAt(source.fetchTile(tile)))),
+      );
+      expect(host.asked.slice(8)).toEqual([70, 85, 85, 85].map((s) => s * S));
+      expect(value.map((v) => v.atMs)).toEqual(
+        [85, 100, 100, 100].map((s) => s * S + 100),
+      );
+      expect(value).toEqual(
+        FOUR.map(() => expect.objectContaining({ outcome: hostTile })),
+      );
+    });
+
+    it("a silence after that answer costs its own tile only", async () => {
+      // Why this test matters: the host answered a moment ago, so one request
+      // that then gets lost is no reason to end the others without asking.
+      const { source } = page(
+        [...EIGHT_DEAD, LATE, DEAD, QUICK, QUICK],
+        failed,
+      );
+      const { value } = await play(
+        Promise.all(FOUR.map((tile) => settledAt(source.fetchTile(tile)))),
+      );
+      expect(value.map((v) => v.outcome)).toEqual([
+        hostTile,
+        failed,
+        hostTile,
+        hostTile,
+      ]);
     });
 
     it("hands the ask on when its caller stops, and lets a waiting caller stop at once", async () => {

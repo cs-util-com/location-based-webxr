@@ -22,8 +22,10 @@
   connection went dead is asked for once more before the public servers are,
   and once more after they failed too. In Chromium the old limit ended the load
   without asking anyone when it ran out during the body; that is gone as well.
-  Tiles that fail side by side share one such last request until the host
-  answers, and a tile makes none within 10 s of its own request to the host.
+  Of tiles that fail side by side one makes that last request and the others
+  wait for it: no answer ends them all, an answer lets all of them ask at once.
+  A tile that asked the host itself makes none when the public servers fail
+  within 10 s.
   A stopped load always ends in an `AbortError`, whatever reason the caller
   gave.
 - **A corrected wall clock no longer bends durations and waits**

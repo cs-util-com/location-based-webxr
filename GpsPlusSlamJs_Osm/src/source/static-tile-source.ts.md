@@ -114,8 +114,10 @@ copy judged>`. The host checks the stored bytes itself before deleting
     30 s would drop the last ask after an ordinary failed race.
   - Until the host answers, only one last ask runs at a time. Tiles loaded side
     by side fail side by side: the others wait for that one. No answer to it
-    ends them all with their fallback's error; an answer lets the next one ask,
-    and so does a caller that stopped it.
+    ends them all with their fallback's error. The first answer of the host, to
+    it or to any other request, lets all of them ask at once, and a silence
+    after that costs only its own tile. When a caller stopped it, which says
+    nothing about the host, the next one asks and the others wait for that.
   - A last ask that met only silence stops the last asks of all tiles for one
     minute (for `noAnswerMemoryMs` when that is shorter), or until the host
     answers anything. Without that pause every tile
