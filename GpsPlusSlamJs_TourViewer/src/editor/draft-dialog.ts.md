@@ -28,11 +28,11 @@ passes the answers on; what they do is `draft-offer.ts`'s.
   is off, its label is `DRAFT_DELETING` and the focus is on the box. When it
   fails, the reason stands in the dialog (`role="alert"`), the answers are on
   again and the button has the focus.
-- After a Restore that broke off (`reloadOnly`) the answers and the text
-  explaining them are hidden, the reason stands in the dialog and the one
+- After a Restore that broke off (`reloadOnly`) the question, the answers and
+  the text explaining them are hidden, the reason stands in the dialog and the one
   button is "Reload the page", with the focus. Pressed it is off and reads
   "Reloading...", since the page may first wait for a save that runs. The
-  box's `aria-describedby` leaves the hidden text out: a hidden description
+  box's `aria-describedby` names the reason instead: a hidden description
   is read out all the same.
 - A native `<dialog>` lies over it. The characters panel therefore asks
   before it opens, not at its first edit.

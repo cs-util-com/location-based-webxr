@@ -140,16 +140,18 @@ describe("the draft dialog", () => {
 
     // Why: an answer given now would work on a tour that holds a part of
     // the earlier work. The one way on is the reload, so it is the one
-    // button there is, and what the answers do is not read out either.
+    // button there is, and neither the question nor what the answers do is
+    // shown or read out any more.
     it("offers the reload alone, with the reason", () => {
       show(VIEW);
       expect(byId("draft-reload").hidden).toBe(true);
       show(BROKEN);
       expect(byId("draft-error").hidden).toBe(false);
       expect(byId("draft-error").textContent).toBe(BROKEN.failed);
+      expect(byId("draft-text").hidden).toBe(true);
       expect(byId("draft-explain").hidden).toBe(true);
       expect(byId("draft-box").getAttribute("aria-describedby")).toBe(
-        "draft-text",
+        "draft-error",
       );
       for (const id of ANSWERS) expect(byId(id).hidden, id).toBe(true);
       expect(byId("draft-reload").hidden).toBe(false);

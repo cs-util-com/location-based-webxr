@@ -82,10 +82,11 @@ export function wireDraftDialog(dom: DraftDialogDom): DraftDialog {
         button.hidden = view.reloadOnly;
       }
       // Named apart: a description is read out also where it is hidden.
+      dom.text.hidden = view.reloadOnly;
       dom.explain.hidden = view.reloadOnly;
       dom.box.setAttribute(
         "aria-describedby",
-        view.reloadOnly ? dom.text.id : `${dom.text.id} ${dom.explain.id}`,
+        view.reloadOnly ? dom.error.id : `${dom.text.id} ${dom.explain.id}`,
       );
       const reloadShown = !dom.reload.hidden;
       dom.reload.hidden = !view.reloadOnly;

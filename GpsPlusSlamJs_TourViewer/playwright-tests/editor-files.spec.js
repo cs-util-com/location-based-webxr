@@ -327,8 +327,10 @@ test("no edit is taken before the earlier work is decided, and Delete it says it
   await expect(
     offer.locator("button", { hasText: "Deleting..." }),
   ).toBeVisible();
-  await expect(offer.locator("button")).toHaveCount(3);
-  for (const button of await offer.locator("button").all()) {
+  // The three answers; the reload is hidden until a Restore breaks off.
+  const answers = offer.locator("button:visible");
+  await expect(answers).toHaveCount(3);
+  for (const button of await answers.all()) {
     await expect(button).toBeDisabled();
   }
   // @ts-expect-error - set above.
