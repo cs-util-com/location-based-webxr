@@ -107,75 +107,47 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
 /**
  * Bound on ONE Mapterhorn tile request, ms — an anti-hang guard, nothing more.
  *
- * RAISED FROM 3 s WHEN THE RACE LANDED, because the deadline's JOB changed
- * rather than because the old number was wrong.
+ * NOBODY WAITS FOR IT, so it may be long. AWS publishes in ~1 s and Mapterhorn
+ * is applied whenever it arrives; what is left to prevent is a request that
+ * never settles holding an upgrade slot open for the life of the page.
  *
- * Under `fallbackProvider` this was the only thing that made the fallback
- * reachable at all: the fallback is consulted only for positions the primary
- * returned `undefined` for, so a merely SLOW primary left no gap and the
- * composition waited for it however long it took. 3 s cut that short and
- * fixed the reported 15 s stall.
+ * AND IT MUST BE LONG: an answer cut off here is lost. Mapterhorn tiles were
+ * measured at 3.0-21.7 s on one connection, so a limit of a few seconds would
+ * mean that the LiDAR-derived heights are never served there.
  *
- * It also made the primary unwinnable. Measured 2026-08-19 from one machine,
- * every Mapterhorn tile took 3.0-21.7 s — so a 3 s cut-off meant the
- * LiDAR-derived heights were never served, and the stall was traded for a
- * permanent loss of the better data.
+ * THE SAME LIMIT AS A MAP CELL'S REQUEST, one rule for both: a network that is
+ * slow for one kind of tile is slow for the other, on the next try too. It is
+ * twice the measured worst case of a tile.
  *
- * Under the race nothing waits for this. AWS publishes in ~1 s and Mapterhorn
- * is applied whenever it arrives, so the only thing left to prevent is a
- * request that never settles holding an upgrade slot open for the life of the
- * page.
- *
- * THE SAME LIMIT AS A MAP CELL'S REQUEST, one rule for both: an answer cut off
- * here is lost, and a network that is slow for one kind of tile is slow for
- * the other, on the next try too. It is twice the measured worst case of a
- * tile (21.7 s).
- *
- * **It is NOT what keeps the terrain gate from firing** — see
- * {@link PUBLISH_DEADLINE_MS}, which is. An earlier version of this file said
- * the fast source's deadline alone did that, which was false: a fast source
- * answering "no coverage" leaves the batch waiting on THIS deadline.
+ * **It is NOT what keeps the terrain gate from firing** — that is
+ * {@link PUBLISH_DEADLINE_MS}. Nor is it the fast source's limit: when that
+ * source answers "no coverage", the batch waits on THIS deadline.
  */
 export const PRIMARY_DEM_TIMEOUT_MS = DEFAULT_REQUEST_TIMEOUT_MS;
 
 /**
  * The same bound for the fast source, ms — NOT optional.
  *
- * "Larger" until 2026-08-19, and it is not any more: the preferred source's
- * bound went from 3 s to 45 s, so this 8 s is now the SMALLER of
- * the two. The asymmetry survived, inverted — see {@link PRIMARY_DEM_TIMEOUT_MS}
- * — because the roles inverted with it: this one bounds a request the user is
- * waiting on, that one bounds a request nobody is.
+ * A source that is fast today can hang tomorrow: AWS has no documented rate
+ * limit, and a deadline that keeps one source from stalling the composition
+ * has to cover every source in it.
  *
- * The plan said "primary-only", and shipping it that way would have left the
- * identical hang open one provider to the right: AWS has no documented rate
- * limit and measured fast, but "measured fast today" is what was said about the
- * primary too, and a fallback that never answers hangs the batch exactly as a
- * primary that never answers did. A deadline whose whole point is that no
- * single source can stall the composition has to cover every source in it.
- *
- * SHORTER than the primary's, and the reason is the roles, not the numbers: a
+ * SHORTER than {@link PRIMARY_DEM_TIMEOUT_MS}, and the reason is the roles: a
  * user is waiting on this request, so its deadline is a promise about how long
  * the screen can stay empty; nobody is waiting on the primary's, so that one is
  * only a last resort against a hang. It is comfortably inside the 15 s gate.
- *
- * (This paragraph said "Longer than the primary's" until 2026-08-20 — a
- * pre-race sentence that survived the edit which inverted the two bounds, and
- * so contradicted the correction eighteen lines above it. Found in review of
- * PR #330.)
  */
 export const FALLBACK_DEM_TIMEOUT_MS = 8_000;
 
 /**
  * Hard bound on how long the composed provider may take to PUBLISH, ms.
  *
- * THE ONE THAT KEEPS THE TERRAIN GATE FROM FIRING, and it did not exist in
- * the first version of the race. The per-source deadlines do not bound the
- * composition: `racingProvider` waits for a usable answer from EITHER arm and
+ * THE ONE THAT KEEPS THE TERRAIN GATE FROM FIRING. The per-source deadlines
+ * do not bound the composition: `racingProvider` waits for a usable answer from EITHER arm and
  * gives up only when BOTH are spent, so a fast source that answers "no
  * coverage" at 8 s leaves the batch waiting on the preferred arm until ITS
- * 45 s deadline. Against a 15 s gate that re-creates the reported bug — the
- * gate fires, the mesh is built flat, and there is no elevation.
+ * 45 s deadline. The 15 s gate would fire before that, the mesh be built flat,
+ * and there would be no elevation.
  *
  * 12 s: above the fallback's own 8 s so a slow-but-answering AWS is not cut
  * off, and below `TERRAIN_WAIT_TIMEOUT_MS` with enough margin for the OPFS

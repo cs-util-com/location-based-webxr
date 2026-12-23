@@ -68,13 +68,9 @@ export interface RacingProviderOptions {
    * not enough. `firstUsable` waits for a usable answer from EITHER arm and
    * gives up only when BOTH are spent — so a fast source that answers "no
    * coverage" at its 8 s deadline does not end the batch, it leaves the caller
-   * waiting on the preferred arm for up to ITS deadline, which the race raised
-   * to 30 s. The consumer's terrain gate is 15 s. That combination re-creates
-   * the exact defect this work exists to remove: the gate fires, the mesh is
-   * built flat, and the user sees no elevation.
-   *
-   * The first version of this file shipped without it and asserted the
-   * opposite in four places, including `lessons-learned.md`.
+   * waiting on the preferred arm for up to ITS deadline. That one is long, as
+   * nobody waits for it: 45 s in the OSM demo, whose terrain gate is 15 s. The
+   * gate would fire, the mesh be built flat, and the user see no elevation.
    *
    * On expiry the batch publishes whatever the fast arm managed (or nothing)
    * and **still registers the upgrade**, so the preferred source's late answer

@@ -660,9 +660,10 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
   }
 
   /**
-   * All of the current window, or none of it.
+   * Fills the window's posts without a measured height at once, and replaces
+   * measured ones only for the whole window or not at all.
    *
-   * THE RULE IS ABOUT THE WINDOW, NOT THE BATCH, and that distinction is the
+   * THE SECOND RULE IS ABOUT THE WINDOW, NOT THE BATCH, and that distinction is the
    * whole correctness argument. `ensureAround` only ever asks the provider for
    * the posts it is MISSING, so on a second load near the first the batch is
    * just the new rim. Replacing per batch would leave the interior on one
