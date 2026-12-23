@@ -2010,7 +2010,7 @@ export function createEditorSession(input: {
   /** The read-along text at `entry` as it stands here: the one set here,
    *  else the written file's. */
   function timingNow(entry: string): Promise<string | null> {
-    const state = own();
+    const state = editBase();
     return Object.hasOwn(state.timings, entry)
       ? Promise.resolve(state.timings[entry] ?? null)
       : writtenTiming(entry);
@@ -3519,10 +3519,7 @@ export function createEditorSession(input: {
       return writeInspector(id, write);
     },
     async narration(id) {
-      const found =
-        mine() === null
-          ? undefined
-          : documentObjects(own()).find((o) => o.object.id === id);
+      const found = find(id);
       if (found === undefined) return notInTour;
       const object = found.object;
       if (object.kind !== "longText") {

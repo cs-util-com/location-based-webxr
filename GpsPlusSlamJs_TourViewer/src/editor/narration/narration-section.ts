@@ -30,6 +30,7 @@ import {
   VOICE_CREDIT_MAX,
   voiceCreditCut,
 } from "../../voice-credit.js";
+import { sayMade } from "../after-edit.js";
 import type { NarrationChange, NarrationFacts } from "../editor-session.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import {
@@ -695,6 +696,12 @@ export function createNarrationSection(
   const shown = (at: NarrationSectionInput): boolean =>
     input?.blockId === at.blockId;
 
+  /** `text` said of a change that the page took: nothing while it waits
+   *  for the draft question, which may still drop it. */
+  const sayTaken = (taken: TypedEditOutcome, text: string): void => {
+    sayMade(taken === "waits", (line) => deps.say(line), text);
+  };
+
   /** `work` as the section's one running action: drawn as running, and
    *  drawn again from what the tour holds once it ends. */
   async function running(
@@ -743,7 +750,7 @@ export function createNarrationSection(
         fileName: file.name,
         ...(ms === undefined ? {} : { durationMs: ms }),
       });
-      if (done !== "written") return;
+      if (done === "refused") return;
       added = true;
       // A length not read (in time, on a slow phone, or at all) is told:
       // the tour then shows no length for the voice.
@@ -751,7 +758,8 @@ export function createNarrationSection(
         ms === undefined
           ? " Its length could not be read, so the tour shows no length for it."
           : "";
-      deps.say(
+      sayTaken(
+        done,
         `Voice ${file.name} (${sizeWords(file.size)}) added. Save to keep it in the tour.${length}${clears ? ` ${voiceReplacedClears(replaced.voiceCredit !== "", replaced.synthetic)}` : ""}`,
       );
     });
@@ -771,9 +779,12 @@ export function createNarrationSection(
     if (at === null) return;
     await running("remove", async () => {
       const done = await deps.edit(at.blockId, { kind: "removeVoice" });
-      if (done !== "written") return;
+      if (done === "refused") return;
       if (shown(at)) last = null;
-      deps.say("Voice removed, with its timing. Ctrl+Z brings both back.");
+      sayTaken(
+        done,
+        "Voice removed, with its timing. Ctrl+Z brings both back.",
+      );
     });
   }
 
@@ -782,9 +793,10 @@ export function createNarrationSection(
     if (at === null) return;
     await running("untime", async () => {
       const done = await deps.edit(at.blockId, { kind: "removeTiming" });
-      if (done !== "written") return;
+      if (done === "refused") return;
       if (shown(at)) last = null;
-      deps.say(
+      sayTaken(
+        done,
         "Timing removed: the voice plays without the words lighting up. Ctrl+Z brings it back.",
       );
     });
@@ -801,8 +813,9 @@ export function createNarrationSection(
         kind: "synthetic",
         synthetic: on,
       });
-      if (done !== "written") return;
-      deps.say(
+      if (done === "refused") return;
+      sayTaken(
+        done,
         on
           ? "Marked as a synthetic voice: visitors are told so. Ctrl+Z undoes it."
           : "Marked as a person's voice. Ctrl+Z undoes it.",
@@ -821,8 +834,9 @@ export function createNarrationSection(
     if (value === facts.words) return;
     await running("words", async () => {
       const done = await deps.edit(at.blockId, { kind: "words", value });
-      if (done !== "written") return;
-      deps.say(
+      if (done === "refused") return;
+      sayTaken(
+        done,
         value === "sign"
           ? "The words show on the sign while it can be read, and in the box when it cannot. Ctrl+Z undoes it."
           : "The words show in the box at the bottom. Ctrl+Z undoes it.",
@@ -843,13 +857,14 @@ export function createNarrationSection(
     if (next !== facts.voiceCredit) {
       await running("credit", async () => {
         const done = await deps.edit(at.blockId, { kind: "voiceCredit", text });
-        if (done !== "written") return;
+        if (done === "refused") return;
         // The field takes more than the cap (`maxLength` counts UTF-16
         // units), so a longer credit is cut here; the toast says so.
         const cut = voiceCreditCut(text)
           ? ` Cut to ${String(VOICE_CREDIT_MAX)} letters.`
           : "";
-        deps.say(
+        sayTaken(
+          done,
           next === ""
             ? "Credit removed. Ctrl+Z brings it back."
             : `Spoken by: ${next}.${cut} Ctrl+Z undoes it.`,
@@ -900,13 +915,14 @@ export function createNarrationSection(
       }
       const text = JSON.stringify(done.timing);
       const written = await deps.edit(at.blockId, { kind: "timing", text });
-      if (written !== "written") return;
+      if (written === "refused") return;
       timingNames.set(timingKey(text), file.name);
       if (shown(at)) {
         importError = null;
         last = { result: importResult(file.name, done), timingText: text };
       }
-      deps.say(
+      sayTaken(
+        written,
         done.mismatches.length > 0
           ? `${file.name}: ${String(done.mismatches.length)} ${plural(done.mismatches.length, "part")} of the file do not match your text. They are listed under Narration.`
           : `${file.name}: it lines up with your text.`,
@@ -928,7 +944,7 @@ export function createNarrationSection(
       }
       const text = JSON.stringify(done.timing);
       const written = await deps.edit(at.blockId, { kind: "timing", text });
-      if (written !== "written") return;
+      if (written === "refused") return;
       const name =
         facts?.timingText == null
           ? undefined
@@ -936,7 +952,8 @@ export function createNarrationSection(
       if (name !== undefined) timingNames.set(timingKey(text), name);
       if (shown(at)) last = { result: lineUpResult(done), timingText: text };
       const missing = done.unvoiced.length;
-      deps.say(
+      sayTaken(
+        written,
         missing > 0
           ? `Lined up again: ${String(done.sentences - missing)} of ${String(done.sentences)} sentences have their voice. ${String(missing)} could not be matched; see Narration.`
           : "Lined up again: every sentence has its voice.",

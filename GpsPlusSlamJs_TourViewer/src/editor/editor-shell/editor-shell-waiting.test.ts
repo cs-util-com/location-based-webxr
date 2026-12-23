@@ -132,7 +132,7 @@ function setUp() {
     stations: {
       add: none,
       reorder: none,
-      moveChild: none,
+      moveChild: () => false,
       split: none,
       duplicate: none,
       remove: none,
@@ -243,7 +243,7 @@ function setUp() {
       store.draftGate.drop();
       store.dispatch(tourDraftActions.restored({ generation: generation() }));
       session.restore({
-        objects: [{ ...was, ...change } as typeof was],
+        objects: [{ ...was, ...change }],
         deleted: [],
       });
       store.draftGate.release();
@@ -661,5 +661,31 @@ describe("a pick refused while another edit of its step waits", () => {
     expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
     expect(right("b")?.checked).toBe(false);
     expect(right("a")?.checked).toBe(true);
+  });
+});
+
+describe("an item turned with the bar's button", () => {
+  it("is said as turned once it is, and not while the turn waits", () => {
+    // Why this test matters: the inspector shows the turn at once. Read from
+    // there, "Turned ..." was said of one that the answer may still drop.
+    const turned = (page: ReturnType<typeof setUp>) => {
+      page.select(MODEL);
+      document
+        .querySelector<HTMLElement>('#shell-acts [data-bar="align"]')
+        ?.click();
+      return page.said;
+    };
+    const page = setUp();
+    page.deleteIt();
+    page.select(MODEL);
+    page.session.pose(MODEL, turnedGeo(page.objectOf(MODEL)!.geo, 30));
+    page.store.draftGate.hold(() => undefined);
+    expect(turned(page)).toEqual([]);
+    expect(page.store.draftGate.waiting()).toBe(true);
+    page.notNow();
+    page.store.draftGate.release();
+    expect(turned(page)).toEqual([
+      "Turned The arch to face the way its station faces",
+    ]);
   });
 });

@@ -656,14 +656,15 @@ copy asked for during a save waiting for it.
 
 `editor-session-waiting-edits.test.ts`: a title then a body of one text in
 each state of the question; every pair of edits that share an item, a
-place or an order, and random runs of any, against the same edits with no
+place or an order, and random runs of any
+(`editor-session-waiting-edits.property.test.ts`), against the same edits with no
 question asked; a list place or a folder pose read before a waiting edit
 changed it; an edit after a dropped one, and after a waiting delete; a
 value typed and typed back.
 
 ## Narration
 
-- `narration(itemId)`: the long text's `NarrationFacts` (voice, its audio asset id `audioId`, length, the read-along text from the newest bytes or the page's state, the `synthetic` mark and the `voiceCredit`, `""` for none, `words` (`"sign"` or null for the screen) and the text's `view`), or a refusal.
+- `narration(itemId)`: the long text's `NarrationFacts` (voice, its audio asset id `audioId`, length, the read-along text from the newest bytes or the page's state, the `synthetic` mark and the `voiceCredit`, `""` for none, `words` (`"sign"` or null for the screen) and the text's `view`), with the edits made that wait for the draft question, or a refusal.
 - `editNarration(itemId, change)`: one `NarrationChange` as one undo step (`narrationEdited`), answering `edited`, `unchanged` or `refused` with a reason; `edited` carries `notBackedUp: true` when the draft could not keep the voice's file.
   - `voice`: a sound file, brought in with `addFile(file, name, ["audio"])`; the same recording again is `unchanged`.
   - `removeVoice`: takes the timing off too.

@@ -371,6 +371,9 @@ export interface EditorShellDeps {
   readonly folders: FolderCommands;
   /** A passing line (the page's toast). */
   readonly say: (text: string) => void;
+  /** The same for an edit that was made: nothing while it waits for the
+   *  draft question, which may still drop it (`after-edit.ts`). */
+  readonly sayMade: (text: string) => void;
   /** Loads the docked layout (a dynamic import, so the docking library
    *  comes with the 3D view). */
   readonly dock: () => Promise<{
@@ -841,7 +844,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         return;
       }
       // Refused: the page has said why; announcing the mend would be false.
-      if (outcome !== "refused") deps.say(fix.done);
+      if (outcome !== "refused") deps.sayMade(fix.done);
     },
     map: {
       tiles: (limit) => view?.mapTiles(limit) ?? [],
@@ -1732,14 +1735,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       return;
     }
     view?.turn(selected, -off);
-    // Said only once the tour carries it (a refusal is the page's to say).
+    // Said only once it is made (a refusal is the page's to say).
     const after = inspectorModel(state().editorView);
     if (
       after?.kind === "item" &&
       after.headingDeg !== null &&
       Math.abs(signedDeg(after.headingDeg)) < ALIGNED_DEG
     ) {
-      deps.say(`Turned ${model.title} to face the way its station faces`);
+      deps.sayMade(`Turned ${model.title} to face the way its station faces`);
     }
   };
 

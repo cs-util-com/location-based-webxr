@@ -196,6 +196,8 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
     one step), `addItem(stationId, kind)` (a short text or a long text,
     from the tree's add in place and the palette);
   - `deps.say(text)` - a passing line (the page's toast);
+    `deps.sayMade(text)` - the same for an edit that was made (a problem
+    mended, an item turned): nothing while it waits for the draft question;
   - `deps.folders` (`FolderCommands`, `../folder-commands.ts`) - Group,
     Ungroup (every picked folder together), the drag into or out of a
     plain folder and its rename, each one undo step that says its outcome

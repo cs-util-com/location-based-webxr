@@ -1974,7 +1974,7 @@ async function writeNarrationEdit(
   if (outcome.notBackedUp === true) toast(FILE_NOT_KEPT);
   if (outcome.kind === "unchanged") judgeAutosave();
   else tourChanged();
-  return "written";
+  return takenOutcome();
 }
 
 /** The inspector's "Use current frame": the picture made the video's
@@ -2002,7 +2002,7 @@ async function writeVideoPoster(
   if (!outcome.backedUp) toast(FILE_NOT_KEPT);
   if (outcome.kind === "edited") tourChanged();
   else judgeAutosave();
-  return "written";
+  return takenOutcome();
 }
 
 /** An edit made: the autosave's cap judged again (an edit may drop the
@@ -5730,6 +5730,7 @@ const shell = createEditorShell({
   say: (text) => {
     toast(text);
   },
+  sayMade: toastMade,
 });
 /** The link's knobs of the 3D view on the whole globe. */
 const globeSwitch = readGlobeSwitch(location.search);

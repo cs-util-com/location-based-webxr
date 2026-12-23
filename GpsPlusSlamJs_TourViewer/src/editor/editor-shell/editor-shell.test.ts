@@ -229,8 +229,12 @@ async function setUp() {
     block: vi.fn(),
     view: vi.fn(),
     model: vi.fn((): "written" => "written"),
-    scene: vi.fn(() => true),
-    groundItems: vi.fn(),
+    scene: vi.fn((): TypedEditOutcome => "written"),
+    groundItems: vi.fn(
+      (
+        _items: Parameters<EditorShellDeps["edits"]["groundItems"]>[0],
+      ): TypedEditOutcome => "written",
+    ),
     addItem: vi.fn(),
     addStory: vi.fn(),
     addToStory: vi.fn(),
@@ -275,6 +279,7 @@ async function setUp() {
       },
     }),
     say,
+    sayMade: vi.fn(),
     dock: () => docking.load(),
     reload: vi.fn(),
   };
@@ -2165,17 +2170,19 @@ describe("the bottom panel", () => {
         ref: { kind: "block", id: "far" },
       }),
     );
-    expect(deps.say).toHaveBeenCalledWith(
+    // As an edit made: the page says nothing while it waits for the draft
+    // question, which may still drop it.
+    expect(deps.sayMade).toHaveBeenCalledWith(
       expect.stringMatching(/^Moved ".+" inside its station's circle$/),
     );
     // A refused edit (the page's toast says why) is not announced as done.
-    edits.scene.mockReturnValueOnce(false);
-    vi.mocked(deps.say).mockClear();
+    edits.scene.mockReturnValueOnce("refused");
+    vi.mocked(deps.sayMade).mockClear();
     document
       .querySelector<HTMLButtonElement>("#shell-pane-problems .prow .fix")
       ?.click();
     expect(edits.scene).toHaveBeenCalledTimes(2);
-    expect(deps.say).not.toHaveBeenCalled();
+    expect(deps.sayMade).not.toHaveBeenCalled();
     shell.hide();
   });
 

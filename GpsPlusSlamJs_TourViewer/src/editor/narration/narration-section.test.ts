@@ -58,6 +58,8 @@ let edits: NarrationChange[];
 let gate: { release: (outcome: TypedEditOutcome) => void } | null;
 let holdNext: boolean;
 let refuseNext: boolean;
+/** An edit waits for the draft question: taken, and in what is read. */
+let waits: boolean;
 let section: NarrationSection;
 
 function make(over: Partial<NarrationSectionDeps> = {}): NarrationSection {
@@ -104,7 +106,10 @@ function make(over: Partial<NarrationSectionDeps> = {}): NarrationSection {
         refuseNext = false;
         return Promise.resolve("refused");
       }
-      if (!holdNext) return Promise.resolve(apply("written"));
+      if (!holdNext) {
+        const taken = apply("written");
+        return Promise.resolve(waits ? "waits" : taken);
+      }
       holdNext = false;
       return new Promise((resolve) => {
         gate = {
@@ -158,10 +163,49 @@ beforeEach(async () => {
   gate = null;
   holdNext = false;
   refuseNext = false;
+  waits = false;
   section = make();
   document.body.replaceChildren(section.node);
   section.update({ blockId: "essay", body: BODY, key: "1" });
   await flush();
+});
+
+describe("a change that waits for the draft question", () => {
+  // Why: the line under the page says that the edit waits. "Added" and
+  // "Ctrl+Z brings both back" are untrue then: Restore and "Not now" drop
+  // it, and there is no step to undo. The section itself goes on from the
+  // change, as every other field of the inspector does.
+  it("says none of its changes as made, and shows them", async () => {
+    waits = true;
+    await section.takeFiles([file("x", "voice.mp3")]);
+    await flush();
+    expect(btn("voice-pick")?.textContent).toBe("Replace");
+    expect(section.node.textContent).toContain("voice.mp3");
+    await section.takeFiles([file(VTT, "voice.vtt")]);
+    await flush();
+    expect(section.node.textContent).toContain("voice.vtt");
+    const box = q('[data-ln="synthetic"]');
+    box?.click();
+    await flush();
+    const credit =
+      section.node.querySelector<HTMLInputElement>('[data-ln="credit"]');
+    credit!.value = "Anna";
+    credit!.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    btn("timing-remove")?.click();
+    await flush();
+    btn("voice-remove")?.click();
+    await flush();
+    expect(edits.map((e) => e.kind)).toEqual([
+      "voice",
+      "timing",
+      "synthetic",
+      "voiceCredit",
+      "removeTiming",
+      "removeVoice",
+    ]);
+    expect(said).toEqual([]);
+  });
 });
 
 describe("the voice", () => {
