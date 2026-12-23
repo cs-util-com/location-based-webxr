@@ -96,13 +96,13 @@ describe("buildingObjects", () => {
     expect(material.userData["neutralSurface"]).toBe(true);
     expect(m.userData["solid"]).toBe(true);
     // The globe's building light keys on this layer name, not on the picking
-    // marker above (#905 review): without it the globe's buildings would
-    // drop back to the linear colours' dark look with no test failing there.
+    // marker above: without it the globe's buildings would drop back to the
+    // linear colours' dark look with no test failing there.
     expect(m.userData["cityLayer"]).toBe("buildings");
   });
 
   // WHY: a hoisted, shared building material is either disposed on the first
-  // refresh or leaks the chunk's own geometry (OsmDemo's PR #239 lesson).
+  // refresh or leaks the chunk's own geometry.
   it("gives each chunk its own material", () => {
     const two = buildingObjects([city.buildings[0]!, city.buildings[0]!]);
     expect(two[0]!.material).not.toBe(two[1]!.material);
@@ -144,11 +144,11 @@ describe("treeObjects", () => {
   });
 
   it("draws the crown-only forms on a white, vertex-coloured, flat material", () => {
-    // WHY THIS MATTERS. The forms are the O1 look the owner chose: a broad
-    // and a neutral hull of 20 triangles, a needle cone of 10, each darker
-    // at the foot (0.86) than at the top (1.04), on a white material so the
-    // instance colour is not tinted. An untagged tree is the neutral form,
-    // not today's fir cone (DEC-R4-10).
+    // WHY THIS MATTERS. The forms are the chosen O1 look: a broad and a
+    // neutral hull of 20 triangles, a needle cone of 10, each darker at the
+    // foot (0.86) than at the top (1.04), on a white material so the instance
+    // colour is not tinted. An untagged tree is the neutral form, not today's
+    // fir cone.
     const untagged: OsmFeature = {
       type: "node",
       id: 13,
@@ -273,8 +273,8 @@ describe("roadObjects", () => {
 });
 
 describe("tree forms", () => {
-  // Off by default: the crown-only look the owner chose stays what every
-  // consumer draws unless it asks for the trunk form.
+  // Off by default: the crown-only look stays what every consumer draws
+  // unless it asks for the trunk form.
   it("draws the crown-only form unless the trunk form is asked for", () => {
     const crownOnly = cityObjects(city);
     expect(crownOnly.some((o) => o.userData["treeForm"] === "trunk")).toBe(

@@ -1,12 +1,12 @@
 /**
- * Why these tests matter: G0 (2026-10-17, Q3) found three rules, not frame
- * time, keeping the globe's camera from eye height: the flight's 100 m
- * clearance, the controls' 10 m / 5 m limits, and a near plane of 0.3 x
- * the height that clips nearby items (at 40 m it is 12 m: items within
- * 12 m vanished in the spike's shot). These tests pin the first-person
- * mode's own rules: an eye-height clearance, controls allowed down to it
- * and restored afterwards, and a near plane that follows the nearest item
- * as well as the ground, never below its floor and never logarithmic.
+ * Why these tests matter: measurements found three rules, not frame time,
+ * keeping the globe's camera from eye height: the flight's 100 m clearance,
+ * the controls' 10 m / 5 m limits, and a near plane of 0.3 x the height that
+ * clips nearby items (at 40 m it is 12 m: items within 12 m vanished in the
+ * spike's shot). These tests pin the first-person mode's own rules: an
+ * eye-height clearance, controls allowed down to it and restored afterwards,
+ * and a near plane that follows the nearest item as well as the ground, never
+ * below its floor and never logarithmic.
  */
 import * as THREE from "three";
 import { WGS84_ELLIPSOID } from "3d-tiles-renderer";
@@ -28,12 +28,11 @@ describe("GLOBE_EYE", () => {
     expect(GLOBE_FLIGHT.clearanceM).toBe(100);
   });
 
-  // Why: G0 measured logarithmic depth losing decal pixels at 2 and 4 km;
-  // standard and reversed drew them all. Standard is the default:
-  // reversed depth gains precision only with a float depth buffer, the
-  // default canvas has a 24-bit fixed-point one, and the lab's
-  // scene-depth readers (the cloud volume, the space pass) assume
-  // standard depth.
+  // Why: logarithmic depth was measured losing decal pixels at 2 and 4 km;
+  // standard and reversed drew them all. Standard is the default: reversed
+  // depth gains precision only with a float depth buffer, the default canvas
+  // has a 24-bit fixed-point one, and the lab's scene-depth readers (the
+  // cloud volume, the space pass) assume standard depth.
   it("asks for standard depth by default and never logarithmic", () => {
     expect(GLOBE_EYE.depth).toEqual({
       reversedDepthBuffer: false,

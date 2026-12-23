@@ -2,8 +2,9 @@
  * Height resolution against messy tagging.
  *
  * The S3DB resolution as a whole is exercised through `buildings.test.ts` and
- * the fixture corpus. This file exists for the one case round 6 found broken,
- * and keeps it isolated so the fix cannot quietly be lost inside a larger suite.
+ * the fixture corpus. This file exists for the one case that was found broken,
+ * and keeps it isolated so the fix cannot quietly be lost inside a larger
+ * suite.
  */
 
 import fc from "fast-check";
@@ -161,7 +162,7 @@ describe("roof:direction and roof:orientation", () => {
   });
 });
 
-describe("roof:shape values that name Object.prototype members (review finding 5)", () => {
+describe("roof:shape values that name Object.prototype members", () => {
   // WHY THIS TEST MATTERS. The alias table was a plain object, so
   // `roof:shape=toString` resolved to an inherited function and `__proto__` to
   // an object, and either reached the roof builder as a "shape". A free-text

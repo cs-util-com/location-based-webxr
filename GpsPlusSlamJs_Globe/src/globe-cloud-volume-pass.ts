@@ -23,7 +23,7 @@
  *   alpha 0), then over the frame after the Earth: straight colour, three's
  *   tone mapping and colour space, its alpha blended.
  *
- * Only in the target's local frame (F2a), below the ceiling, with the relief.
+ * Only in the target's local frame, below the ceiling, with the relief.
  *
  * @see globe-cloud-volume-pass.ts.md
  */
@@ -258,7 +258,7 @@ export interface GlobeCloudVolume {
    * shadow (call before the haze's patch: the haze is applied last).
    */
   patchShadow(tiles: ShadowTiles): void;
-  /** The volume's shadow on (C3, `cloudShadowFrom=1`) or off. */
+  /** The volume's shadow on (`cloudShadowFrom=1`) or off. */
   setShadow(on: boolean): void;
   /**
    * Which noise the clouds read (the lab's `cloudNoise`): `tile`, `hex`
@@ -315,7 +315,7 @@ export function createGlobeCloudVolume(
   /**
    * The frame target the noise was last anchored at, and the shift carried
    * across every recentre since, so a ground point keeps its noise when the
-   * frame moves (the owner's "clouds jump when I zoom out and back in").
+   * frame moves (without it the clouds jump on zooming out and back in).
    */
   let anchor: { lat: number; lng: number; shift: [number, number] } | null =
     null;
@@ -359,9 +359,9 @@ export function createGlobeCloudVolume(
   const lifted = new THREE.PerspectiveCamera();
   const size = new THREE.Vector2();
   const clearColour = new THREE.Color();
-  // The volume's shadow on the relief (C3): the framework's cloud shadow
-  // with the same coverage chunk and uniforms, the disc and the lift, so it
-  // falls from exactly the clouds the volume draws. Off until asked for.
+  // The volume's shadow on the relief: the framework's cloud shadow with the
+  // same coverage chunk and uniforms, the disc and the lift, so it falls from
+  // exactly the clouds the volume draws. Off until asked for.
   const coverage = {
     glsl: CLOUD_VOLUME_COVERAGE_GLSL,
     uniforms: {

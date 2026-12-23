@@ -1,8 +1,7 @@
 /**
- * The sky's level for the fill light (DEC-GL5-11), the one implementation
- * the terrain lab's relief and the globe's surface both read.
- * The terrain lab's `node --test` files load it through the design
- * system's route loader.
+ * The sky's level for the fill light, the one implementation the terrain
+ * lab's relief and the globe's surface both read. The terrain lab's `node
+ * --test` files load it through the design system's route loader.
  *
  * @see sky-level.ts.md
  */
@@ -12,13 +11,13 @@ import { smoothstep } from "./globe-ease.js";
 const DEG = Math.PI / 180;
 
 /**
- * The sky fill's parameters (DEC-GL5-11). The fill is the light the sky
- * gives a face the sun does not reach. While the sun is up the sky level is
- * `max(sin h, floor)`; below the horizon the floor fades (smoothly) to 0
- * over `twilightDeg` (civil twilight). `floor` is in the units of open flat
- * ground under a zenith sun; 0.5 is the terrain lab's measured choice (at
- * an 11 degree sun on the Alps it lifts the darkest tenth of `globe-albedo`
- * above 10 of 255 and keeps the relief at least as contrasty as at noon).
+ * The sky fill's parameters. The fill is the light the sky gives a face the
+ * sun does not reach. While the sun is up the sky level is `max(sin h,
+ * floor)`; below the horizon the floor fades (smoothly) to 0 over
+ * `twilightDeg` (civil twilight). `floor` is in the units of open flat ground
+ * under a zenith sun; 0.5 is the terrain lab's measured choice (at an 11
+ * degree sun on the Alps it lifts the darkest tenth of `globe-albedo` above
+ * 10 of 255 and keeps the relief at least as contrasty as at noon).
  */
 export const SKY_FILL = Object.freeze({ floor: 0.5, twilightDeg: 6 });
 

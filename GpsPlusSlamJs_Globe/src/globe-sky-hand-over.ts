@@ -5,14 +5,14 @@
  * map-look altitude blend, so the lab and its tests read the same values.
  *
  * - `shellThicknessAt`: the space halo's thickness on the way down, 6x far
- *   out and 1x below the ramp (DEC-GL5-13), eased in log altitude.
+ *   out and 1x below the ramp, eased in log altitude.
  * - `groundSkyWeight`: the cross-fade below the edge, 0 above it, 1 a
  *   width below it: the framework's `altitudeBlend` with this edge and
  *   width, checked against the ground sky's 100 km top first.
  * - `quantisedObserverKm`: the ground sky's observer in log steps, under
  *   the atmosphere's top, so it is rebuilt per step and not per frame.
  * - `easedExposure`: the exposure from the space view's to the ground
- *   sky's, eased in its logarithm by the weight (DEC-GL5-16).
+ *   sky's, eased in its logarithm by the weight.
  * - `sunStepped`: whether the sun moved by a step since the last rebuild.
  *
  * @see globe-sky-hand-over.ts.md
@@ -29,8 +29,8 @@ export const GLOBE_SKY_HAND_OVER = {
   /** The ground sky's edge: no ground sky at or above it, km. */
   edgeKm: 80,
   /**
-   * The cross-fade's width below the edge, km: 40 by the owner's choice
-   * (2026-10-05; at 20 the exposure moved 2.15 levels per 0.1 of the weight).
+   * The cross-fade's width below the edge, km: 40 chosen by eye (at 20 the
+   * exposure moved 2.15 levels per 0.1 of the weight).
    */
   widthKm: 40,
   /**

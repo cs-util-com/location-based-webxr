@@ -100,7 +100,7 @@ describe("createGlobeSurfaceUniforms", () => {
     const u = createGlobeSurfaceUniforms(t);
     expect(u.uNight.value).toBe(t.night);
     expect(u.uClouds.value).toBe(t.clouds);
-    // The water is the tiles' alpha now, not a map (DEC-GL4-6).
+    // The water is the tiles' alpha now, not a map.
     expect("uWater" in u).toBe(false);
     // The clouds through the B-spline by default.
     expect(u.uCloudCubic.value).toBe(1);
@@ -162,15 +162,15 @@ describe("patchGlobeSurfaceShader", () => {
     expect(at("#include <roughnessmap_fragment>")).toBeLessThan(
       at("uWaterRoughness, globeWater"),
     );
-    // A tile without its imagery yet shows the first look (DEC-FR2-6), the
-    // pyramid's level 0 by longitude, once it is ready; its water too.
+    // A tile without its imagery yet shows the first look, the pyramid's
+    // level 0 by longitude, once it is ready; its water too.
     expect(fs).toContain("#ifndef USE_MAP");
     expect(fs).toContain("uDayReady");
     expect(at("#ifndef USE_MAP")).toBeGreaterThan(at("float globeU ="));
     expect(at("#ifndef USE_MAP")).toBeLessThan(
       at("globeCloud * uCloudOpacity"),
     );
-    // The glint's cloud mask fades with the flat layer (DEC-FR2-5).
+    // The glint's cloud mask fades with the flat layer.
     expect(fs).toContain("globeWater * ( 1.0 - globeCloud * uCloudFlat )");
     expect(at("#include <emissivemap_fragment>")).toBeLessThan(
       at("totalEmissiveRadiance += globeNight"),
@@ -189,9 +189,9 @@ describe("patchGlobeSurfaceShader", () => {
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
     expect(fs).toContain("fract( globeU + 0.5 )");
-    // The night map and the first look's two halves directly, the
-    // clouds and the clouds again for the shadow on the ground through
-    // the B-spline's taps, and the sun tint's read, every one with the seam fix's gradients.
+    // The night map and the first look's two halves directly, the clouds and
+    // the clouds again for the shadow on the ground through the B-spline's
+    // taps, and the sun tint's read, every one with the seam fix's gradients.
     expect(count(fs, "textureGrad(")).toBe(
       4 + count(GLOBE_CLOUD_FILTER_GLSL, "textureGrad("),
     );
@@ -275,15 +275,15 @@ describe("patchGlobeSurfaceShader", () => {
   // Why: the relief takes the sky's fill at a low sun (the share of the
   // light that is not direct, times the sky level). The globe's own tiles
   // take it only as far as the relief has the pixels (the band's share),
-  // so the approved globe look above the band is unchanged and globe and
-  // relief agree where they meet. The relief's tiles (GLOBE_FADE_SIDE 1)
-  // take it in full. The light is the sun's radiance by role
-  // (uSunRadiance, kept by the surface), not the first directional light.
+  // so the globe look above the band is unchanged and globe and relief agree
+  // where they meet. The relief's tiles (GLOBE_FADE_SIDE 1) take it in full.
+  // The light is the sun's radiance by role (uSunRadiance, kept by the
+  // surface), not the first directional light.
   it("fills from the shared sky level by the relief's share, in the sun's units, after the lights", () => {
     const uniforms = createGlobeSurfaceUniforms(textures());
     expect(uniforms.uSkyFloor.value).toBe(SKY_FILL.floor);
     expect(uniforms.uSkyShare.value).toBe(GLOBE_SURFACE_TUNING.skyShare);
-    // 1 - the relief's direct share (the terrain lab's 0.8, DEC-GL5-5).
+    // 1 - the relief's direct share (the terrain lab's 0.8).
     expect(GLOBE_SURFACE_TUNING.skyShare).toBeCloseTo(0.2, 12);
     expect(uniforms.uSunRadiance.value.toArray()).toEqual([0, 0, 0]);
     const shader = standardShader();

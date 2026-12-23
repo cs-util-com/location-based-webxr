@@ -3,11 +3,11 @@
  *
  * Why this file matters: the descent from space to the ground swaps the
  * space pass's sky for the framework's ground sky. Every number the swap
- * rests on is here: the halo's thickness on the way down (DEC-GL5-13), the
- * cross-fade's weight below the edge, the observer's height in the steps
- * the ground sky is rebuilt at, and the exposure eased in its logarithm
- * (DEC-GL5-16). A kink or a jump in any of them is a visible pop in the
- * frame, so continuity and monotony are checked as properties.
+ * rests on is here: the halo's thickness on the way down, the cross-fade's
+ * weight below the edge, the observer's height in the steps the ground sky is
+ * rebuilt at, and the exposure eased in its logarithm. A kink or a jump in
+ * any of them is a visible pop in the frame, so continuity and monotony are
+ * checked as properties.
  */
 import fc from "fast-check";
 import { altitudeBlend } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
@@ -26,8 +26,8 @@ import {
 const altitudes = fc.double({ min: 0, max: 50_000, noNaN: true });
 
 describe("shellThicknessAt", () => {
-  // DEC-GL5-13: 6x far out, 1x on the descent, so the halo's thick shell
-  // never meets a ground sky that refuses 100 km and above.
+  // 6x far out, 1x on the descent, so the halo's thick shell never meets a
+  // ground sky that refuses 100 km and above.
   it("is the far thickness above the ramp and 1 below it", () => {
     expect(shellThicknessAt(5_000, 6)).toBe(6);
     expect(shellThicknessAt(GLOBE_SKY_HAND_OVER.shellFromKm, 6)).toBe(6);
@@ -206,8 +206,8 @@ describe("quantisedObserverKm", () => {
 });
 
 describe("easedExposure", () => {
-  // DEC-GL5-16: from the space view's fixed exposure to the ground sky's
-  // automatic one, eased in the logarithm by the cross-fade's weight.
+  // From the space view's fixed exposure to the ground sky's automatic one,
+  // eased in the logarithm by the cross-fade's weight.
   it("is the space exposure at 0, the ground one at 1, the geometric mean at 0.5", () => {
     expect(easedExposure(5, 0.2, 0)).toBe(5);
     expect(easedExposure(5, 0.2, 1)).toBeCloseTo(0.2, 12);

@@ -62,7 +62,7 @@
     null (the sky): the fallback where no sampled ground answers (the
     controls' pick, the editor's double-click zoom). Tested from 300 m,
     8 km and 40 km through a moved frame.
-- What G2 (the editor's picking) uses:
+- What the editor's picking uses:
   - a ray from `THREE.Raycaster.setFromCamera(ndc, camera)` (its `.ray`),
     passed to
     `groundHit(terrain, raycaster.ray, { maxDistanceM: groundReachM(heightOverGroundM) })`;

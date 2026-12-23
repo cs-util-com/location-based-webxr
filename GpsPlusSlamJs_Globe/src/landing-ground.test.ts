@@ -52,20 +52,20 @@ afterEach(() => {
 });
 
 describe("LANDING_GROUND", () => {
-  // R13: the landing, the relief and the city read one height source at one
-  // zoom, so the landing's ground is the relief's own number.
+  // The landing, the relief and the city read one height source at one zoom,
+  // so the landing's ground is the relief's own number.
   it("reads the relief's own zoom", () => {
     expect(LANDING_GROUND.zoom).toBe(GLOBE_TERRAIN.maxZoom);
   });
 
-  // WHY (r816's browser run): at 5 s both synthetic landings read the
-  // fallback on a loaded machine, and nothing corrected them: they landed
-  // on the clearance, a ground found only near the end being a raise the
-  // flight may no longer take. Measured elsewhere: real Terrarium requests
-  // up to 3.4 s, AWS z13 up to 7.9 s (R4c). A late ground costs nothing (a
-  // replan while a link's flight is still thousands of km up), so each try
-  // waits twice the slowest measured, and a failed or slow try is tried
-  // again; all of it within a link's minute of flight.
+  // WHY: at 5 s both synthetic landings read the fallback on a loaded
+  // machine, and nothing corrected them: they landed on the clearance, a
+  // ground found only near the end being a raise the flight may no longer
+  // take. Measured elsewhere: real Terrarium requests up to 3.4 s, AWS z13 up
+  // to 7.9 s. A late ground costs nothing (a replan while a link's flight is
+  // still thousands of km up), so each try waits twice the slowest measured,
+  // and a failed or slow try is tried again; all of it within a link's minute
+  // of flight.
   it("waits twice the slowest measured read, and retries within a link's flight", () => {
     expect(LANDING_GROUND.timeoutMs).toBeGreaterThanOrEqual(2 * 7_900);
     expect(LANDING_GROUND.attempts).toBeGreaterThanOrEqual(2);

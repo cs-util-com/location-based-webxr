@@ -1,13 +1,13 @@
 /**
- * Roads that go THROUGH a building, and where they open it (DEC-R12-3).
+ * Roads that go THROUGH a building, and where they open it.
  *
- * WHY THIS EXISTS. The eighth testing session asked for an archway where a way
- * crosses a building. The code already had a rule for that — S3DB
- * `min_height > 0`, plus `building=roof` for canopies — and neither fires for
- * the case actually reported: a road through a gate tower with no height
- * tagging. `tunnel=building_passage` is what mappers write for it, and it turns
- * out to be everywhere: 118 such ways in the Tokyo extract, 18 at Westminster,
- * 16 at Cologne, and at least one at every site in the corpus.
+ * WHY THIS EXISTS. A way that crosses a building needs an archway. The code
+ * already had a rule for that — S3DB `min_height > 0`, plus `building=roof` for
+ * canopies — and neither fires for the commonest case: a road through a gate
+ * tower with no height tagging. `tunnel=building_passage` is what mappers write
+ * for it, and it turns out to be everywhere: 118 such ways in the Tokyo
+ * extract, 18 at Westminster, 16 at Cologne, and at least one at every site in
+ * the corpus.
  *
  * **THIS IS A PROPERTY OF THE ROAD, NOT OF THE BUILDING**, which is why it lives
  * in its own module and why the obstacle index consults a second feature set for
@@ -15,15 +15,14 @@
  * building alone; this one is not.
  *
  * **A CORRIDOR, NOT THE WHOLE VOLUME, and that is a measurement rather than a
- * preference.** DEC-R12-3 was written as "the same passable-underneath treatment
- * `min_height > 0` and `building=roof` already get", which excludes the entire
- * volume from the obstacle index. Measured over the eight-site corpus, that
- * reading makes **30-35 % of the built AREA** at Cologne, Tokyo and Tower Bridge
- * walk-through, and 22 % of the BUILDINGS at Tower Bridge — an agent strolling
- * through a whole city block because one arcade was mapped. That is the same
- * failure DEC-R12-1 refused for barriers ("an invented opening lets an agent walk
- * through a wall that is really there"), so the decision's other phrase — passable
- * **along it** — is the one implemented.
+ * preference.** "The same passable-underneath treatment `min_height > 0` and
+ * `building=roof` already get" would exclude the entire volume from the obstacle
+ * index. Measured over the eight-site corpus, that reading makes **30-35 % of the
+ * built AREA** at Cologne, Tokyo and Tower Bridge walk-through, and 22 % of the
+ * BUILDINGS at Tower Bridge — an agent strolling through a whole city block
+ * because one arcade was mapped. That is the same failure `barrier-gates.ts`
+ * refuses for barriers ("an invented opening lets an agent walk through a wall
+ * that is really there"), so a passage is passable **along it** only.
  *
  * WHY A LINE RATHER THAN A HOLE IN THE RING. The obstacle index tests a step
  * against a closed RING (`segmentCrossesRing` joins the last vertex to the first
@@ -60,9 +59,9 @@ import { segmentsIntersect } from "../spatial/segment-crossing.js";
  * along: `tunnel=yes` and `tunnel=culvert` are sub-surface, and
  * `building_passage` is an arcade or gateway at ground level.
  *
- * **`covered=yes` is deliberately absent** (DEC-R12-3). It is used for roads
- * under canopies and arcades where the building beside them is genuinely solid,
- * so honouring it would invent passages.
+ * **`covered=yes` is deliberately absent**. It is used for roads under canopies
+ * and arcades where the building beside them is genuinely solid, so honouring
+ * it would invent passages.
  */
 const PASSAGE_TUNNEL = "building_passage";
 
@@ -129,12 +128,12 @@ function isBuildingPassage(feature: OsmFeature): boolean {
  *
  * **A passage that merely ENDS inside the footprint counts.** OSM ways are
  * routinely split at a building outline, which leaves the tagged segment wholly
- * inside and crossing the ring zero times. Raised in review as a hypothesis and
- * then MEASURED: no passage in the corpus has both endpoints inside a solid
- * footprint, but Tokyo has one with a vertex inside a building whose ring it
- * never crosses — so the containment test finds a seventh building there that
- * the crossing test alone missed. One real case out of eight sites, and its
- * failure mode is silent: the building simply stays solid.
+ * inside and crossing the ring zero times. MEASURED: no passage in the corpus
+ * has both endpoints inside a solid footprint, but Tokyo has one with a vertex
+ * inside a building whose ring it never crosses — so the containment test finds
+ * a seventh building there that the crossing test alone missed. One real case
+ * out of eight sites, and its failure mode is silent: the building simply stays
+ * solid.
  */
 export function passageLines(
   features: Iterable<OsmFeature>,
@@ -187,16 +186,16 @@ function touchesFootprint(
  * which is the correct answer. Taking "inside any ring" instead counted a
  * passage that merely ends in a courtyard as running through the building,
  * which would have opened a route through its outer wall into the yard: an
- * invented opening, and the failure DEC-R12-1 spends a page refusing. Measured:
- * it moved Tokyo's count from 6 to 7 buildings, which is how it was noticed.
+ * invented opening, and the failure `barrier-gates.ts` refuses for barriers.
+ * Measured: it moved Tokyo's count from 6 to 7 buildings, which is how it was
+ * noticed.
  *
- * **EXPORTED SO THERE IS ONE RULE, NOT TWO** (r504 review). `obstacles.ts` had
- * its own copy written as `rings.some(...)` — the very "inside any ring" this
- * docstring rejects — and it made a courtyard inside a PIERCED building
- * unwalkable. The divergence was invisible because the test guarding it placed
- * its courtyard inside the passage corridor, so the passage rule answered
- * first. Two implementations of one predicate is what allowed that; there is
- * now one.
+ * **EXPORTED SO THERE IS ONE RULE, NOT TWO**. `obstacles.ts` had its own copy
+ * written as `rings.some(...)` — the very "inside any ring" this docstring
+ * rejects — and it made a courtyard inside a PIERCED building unwalkable. The
+ * divergence was invisible because the test guarding it placed its courtyard
+ * inside the passage corridor, so the passage rule answered first. Two
+ * implementations of one predicate is what allowed that; there is now one.
  */
 export function insideRingsByParity(
   point: PlanarPoint,

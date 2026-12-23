@@ -30,10 +30,10 @@ altitudeM, waitedMs })`: the continuous flight's landed line,
     drawn ground under it (the readout's number); "Arrived, 150 m above sea
     level." from the altitude without a relief (`aboveGroundM` null) or
     once `landedWaitMs` has passed without a relief height (`undefined`);
-    null while it still waits (r816's city flight: the relief had no share
-    of the frame at the landing, and the line stayed a bare "Arrived.").
-    The lab keeps asking after the sea-level line, and writes the height
-    above the ground once the relief has one.
+    null while it still waits (seen on a city flight: the relief had no share
+    of the frame at the landing, and the line stayed a bare "Arrived."). The
+    lab keeps asking after the sea-level line, and writes the height above the
+    ground once the relief has one.
   - `readoutThrottle(write)` -> `{ offer(text, nowMs) }`: calls `write`
     only for a text that differs from the last one written, and at most
     once per interval. A change inside the interval is dropped; the next

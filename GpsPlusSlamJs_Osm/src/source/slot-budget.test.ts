@@ -360,7 +360,7 @@ describe("acquisitions are counted even while unlimited", () => {
   });
 });
 
-describe("a penalty is attributed to the operator that issued it (F2c, DEC-U2)", () => {
+describe("a penalty is attributed to the operator that issued it", () => {
   /**
    * WHY THESE TESTS MATTER. Until 2026-08-19 a single 429 from one operator set
    * one global `blockedUntilMs`, so the client stopped dispatching to ALL
@@ -368,7 +368,7 @@ describe("a penalty is attributed to the operator that issued it (F2c, DEC-U2)",
    * premise the retry loop was fixed for one level up: a 429 from FOSSGIS says
    * nothing about VK's quota. On a cold start with an empty cache it is 35 s of
    * nothing on screen, and it is one of the two mechanisms that could have
-   * produced the owner's reported "another thirty seconds".
+   * produced the reported extra thirty seconds.
    *
    * The pool has three operators, so these use plain names rather than URLs —
    * attribution is the caller's job (`operatorForUrl`), and the budget only has

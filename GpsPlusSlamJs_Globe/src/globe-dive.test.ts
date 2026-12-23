@@ -29,7 +29,7 @@ const duration = fc.integer({ min: 1, max: 120_000 });
 describe("GLOBE_DIVE", () => {
   // The dive lands in the globe's own city: 2 km above the ellipsoid,
   // about 1.5 km over Bern and Zurich.
-  it("holds the owner's numbers: about 15 s, landing 2 km up", () => {
+  it("holds its numbers: about 15 s, landing 2 km up", () => {
     expect(GLOBE_DIVE.durationMs).toBe(15_000);
     expect(GLOBE_DIVE.landAltitudeM).toBe(2_000);
     expect(GLOBE_DIVE.turnShare).toBeGreaterThan(0);

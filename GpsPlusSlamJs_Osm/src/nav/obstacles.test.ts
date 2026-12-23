@@ -183,12 +183,12 @@ describe("buildObstacleIndex", () => {
   });
 
   it("indexes EVERY part of a multipolygon barrier, not just the first", () => {
-    // RAISED IN REVIEW ON #260. The multipolygon branch took `polygons[0][0]`,
-    // where the inner index correctly ignores holes but the OUTER one silently
-    // discarded `polygons[1..]` — which are disjoint PARTS of the same barrier,
-    // not holes. One part indexed, the other invisible: exactly the "a barrier
-    // the index simply did not see" failure the branch was added to remove,
-    // moved one level in.
+    // The multipolygon branch once took `polygons[0][0]`, where the inner index
+    // correctly ignores holes but the OUTER one silently discarded
+    // `polygons[1..]` — which are disjoint PARTS of the same barrier, not
+    // holes. One part indexed, the other invisible: exactly the "a barrier the
+    // index simply did not see" failure the branch was added to remove, moved
+    // one level in.
     //
     // Two stitched outer rings, far enough apart to land in different cells.
     const far = { lat: HOME.lat + 0.004, lng: HOME.lng };
@@ -220,12 +220,12 @@ describe("buildObstacleIndex", () => {
   });
 
   it("indexes a ONE-part multipolygon relation, which is the commoner shape", () => {
-    // RAISED IN REVIEW ON #263, and it is the gap the test above left behind.
-    // `relationToGeometry` only returns `kind: "multipolygon"` for TWO OR MORE
-    // disjoint outers; a relation whose outers stitch into a single ring comes
-    // back as `kind: "polygon"` (`osm-geometry.ts`). So an ordinary
-    // `type=multipolygon` + `barrier=wall` relation — the common case — lands on
-    // the `polygon` branch, which #263 also rewrote and which nothing reached.
+    // THE GAP the test above left behind. `relationToGeometry` only returns
+    // `kind: "multipolygon"` for TWO OR MORE disjoint outers; a relation whose
+    // outers stitch into a single ring comes back as `kind: "polygon"`
+    // (`osm-geometry.ts`). So an ordinary `type=multipolygon` + `barrier=wall`
+    // relation — the common case — lands on the `polygon` branch, which nothing
+    // else reaches.
     //
     // Nor does anything else reach it: osmtogeojson blacklists `barrier=wall`
     // in `POLYGON_FEATURES`, so even a CLOSED `barrier=wall` way is classified
@@ -722,7 +722,7 @@ describe("crossesObstacle — what finally makes a wall block", () => {
   });
 });
 
-describe("a road tagged as a building passage opens the building it pierces (DEC-R12-3)", () => {
+describe("a road tagged as a building passage opens the building it pierces", () => {
   // WHY THIS BLOCK MATTERS. The session asked for an archway where a way crosses
   // a building. The one rule that existed — S3DB `min_height > 0` — does not
   // fire for the reported case, a road through a gate tower with no height
@@ -782,16 +782,16 @@ describe("a road tagged as a building passage opens the building it pierces (DEC
   }
 
   it("admits a step inside a COURTYARD of a pierced building", () => {
-    // WHY THIS TEST MATTERS: it is a BUG REPRODUCTION, and it spent one round
-    // claiming to be the opposite.
+    // WHY THIS TEST MATTERS: it is a BUG REPRODUCTION, and it once claimed to
+    // be the opposite.
     //
-    // An earlier review argued `blockedDespitePassages` had a live defect: it
-    // decided "is this step inside the obstacle" with
-    // `rings.some(ring => contains(a) && contains(b))` — inside ANY ring —
-    // where `building-passages.ts`'s `insideFootprint` uses ring PARITY and
-    // documents why (*"it moved Tokyo's count from 6 to 7 buildings"*). Under
-    // `some`, a step in a courtyard is "inside the outer ring", so a pierced
-    // building refuses it and **the courtyard is unwalkable**.
+    // `blockedDespitePassages` had a live defect: it decided "is this step
+    // inside the obstacle" with `rings.some(ring => contains(a) &&
+    // contains(b))` — inside ANY ring — where `building-passages.ts`'s
+    // `insideFootprint` uses ring PARITY and documents why (*"it moved
+    // Tokyo's count from 6 to 7 buildings"*). Under `some`, a step in a
+    // courtyard is "inside the outer ring", so a pierced building refuses it
+    // and **the courtyard is unwalkable**.
     //
     // This test was written to check that argument and concluded "THAT DOES NOT
     // REPRODUCE". **It was wrong, and the reason is the fixture, not the
@@ -940,13 +940,13 @@ describe("a road tagged as a building passage opens the building it pierces (DEC
   });
 
   it("does NOT free the interior — a step between two rooms away from the passage still blocks", () => {
-    // THE DEFECT THIS RULE ALMOST SHIPPED WITH, found in review. Blocking was a
-    // pure BOUNDARY property: `segmentCrossesRing` is false for a segment lying
-    // wholly inside a ring, and `obstacleLevelsAt` never removes the ground
-    // level from a cell inside a footprint. That combination was harmless only
-    // because a closed footprint was UNREACHABLE — you could never get in, so
-    // interior freedom was unobservable. An opening makes it reachable, and
-    // every subsequent interior step crosses no ring at all.
+    // THE DEFECT THIS RULE ALMOST SHIPPED WITH. Blocking was a pure BOUNDARY
+    // property: `segmentCrossesRing` is false for a segment lying wholly inside
+    // a ring, and `obstacleLevelsAt` never removes the ground level from a cell
+    // inside a footprint. That combination was harmless only because a closed
+    // footprint was UNREACHABLE — you could never get in, so interior freedom
+    // was unobservable. An opening makes it reachable, and every subsequent
+    // interior step crosses no ring at all.
     //
     // The consequence is exactly the picture the 22 %/34 % measurement was used
     // to rule out, scoped smaller: a route cutting a diagonal between two mouths
@@ -1006,7 +1006,7 @@ describe("a road tagged as a building passage opens the building it pierces (DEC
   });
 });
 
-describe("water blocks the bank, not the whole river (DEC-A4)", () => {
+describe("water blocks the bank, not the whole river", () => {
   /**
    * WHY THIS BLOCK MATTERS. The reported case is an NPC walking across the
    * Thames: `route-penalty.ts` caps bad ground at three times its metres and
@@ -1106,10 +1106,10 @@ describe("water blocks the bank, not the whole river (DEC-A4)", () => {
     expect(index.cells.size).toBe(0);
   });
 
-  describe("a bridge deck opens the banks it crosses (DEC-R1)", () => {
+  describe("a bridge deck opens the banks it crosses", () => {
     /**
-     * Why these tests matter (PR #313 review): `isBridgeCrossing` shipped with
-     * NO production consumer, so every bridge over water was unroutable — and
+     * Why these tests matter: `isBridgeCrossing` shipped with NO production
+     * consumer, so every bridge over water was unroutable — and
      * `london-tower-bridge` is in the shipped site picker. The predicate, its
      * corpus pinning and the warning in `obstacles.ts` all existed; only the
      * wiring was missing, which made the file read as if the feature were live.
@@ -1155,7 +1155,7 @@ describe("water blocks the bank, not the whole river (DEC-A4)", () => {
       expect(crossesObstacle(index, land, water)).toBe(true);
     });
 
-    it("does not open the bank along a BELOW-SURFACE way (PR #315 review)", () => {
+    it("does not open the bank along a BELOW-SURFACE way", () => {
       // The end-to-end consequence of the `layer <= 1` slip: `isBridgeCrossing`
       // admitted negative layers, so a way tagged as a bridge but sitting UNDER
       // the surface opened a passage corridor through the bank and let an agent

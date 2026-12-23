@@ -1,20 +1,18 @@
 /**
  * The terrain cache: one growing lattice of height posts, sampled once each.
  *
- * WHY THIS EXISTS (DEC-R2-21, replacing the fixed square of DEC-15/W8). The
- * previous design sampled a square centred on the user and re-sampled **all of
- * it** on every position change — at the rendered extent that is ~55 000 posts
- * discarded and recomputed per step. Tolerable for clicking around a map, wrong
- * for the actual use case, which is walking. Here a post is fetched once and
- * reused for as long as it stays near the user, so movement costs only the new
- * edge.
+ * WHY THIS EXISTS (replacing a fixed square). The previous design sampled a
+ * square centred on the user and re-sampled **all of it** on every position
+ * change — at the rendered extent that is ~55 000 posts discarded and
+ * recomputed per step. Tolerable for clicking around a map, wrong for the
+ * actual use case, which is walking. Here a post is fetched once and reused for
+ * as long as it stays near the user, so movement costs only the new edge.
  *
- * WHY A LATTICE RATHER THAN TILES. DEC-R2-21 asked for "tiled, cached,
- * ring-loaded" and named tile seams as the risk that design introduced. A single
- * global lattice with a sparse post map has the same three properties and **makes
- * the seam unrepresentable**: there is one grid, so there is no boundary between
- * two grids for a discontinuity to live on. Fewer moving parts, and one whole
- * failure mode removed rather than tested for.
+ * WHY A LATTICE RATHER THAN TILES. A tiled, cached, ring-loaded design brings
+ * tile seams as a risk. A single global lattice with a sparse post map has the
+ * same three properties and **makes the seam unrepresentable**: there is one
+ * grid, so there is no boundary between two grids for a discontinuity to live on.
+ * Fewer moving parts, and one whole failure mode removed rather than tested for.
  *
  * WHY THE LATTICE IS WEB MERCATOR PIXELS AT THE TERRARIUM ZOOM. Two reasons, and
  * both matter:
@@ -97,8 +95,8 @@ interface SampleGridOptions {
    * `calcRelativeCoordsInMeters` with `originAltitude = 0`, so scene `y = 0` is
    * the WGS84 ellipsoid. `heightAt` returns `surfaceHeight − datum`, so the
    * datum that yields an ellipsoidal height from an orthometric DEM is
-   * **`−N`** — the geoid undulation, negated. There is no origin term; draft 3
-   * of the plan had one and was wrong by ~98 m at Cologne.
+   * **`−N`** — the geoid undulation, negated. There is no origin term; adding
+   * one is wrong by ~98 m at Cologne.
    *
    * Takes the undulation rather than a `GeoidModel` so this module needs no
    * dependency on the geoid package: `N` varies about 1 m per 100 km, so one
@@ -166,8 +164,8 @@ export interface TerrainField {
    * Surfaced because nothing else distinguishes the two, in the data or in any
    * readout, which is how the hazard sat unnoticed. It is carried across the
    * worker boundary on `TerrainResult.meanFilledPosts`; **no UI shows it yet**,
-   * and that is a filed decision rather than an omission — the twelfth testing
-   * session asked for less diagnostic text, not more.
+   * and that is a filed decision rather than an omission — the page should
+   * carry less diagnostic text, not more.
    */
   readonly meanFilledCount: number;
 }
@@ -175,9 +173,9 @@ export interface TerrainField {
 /**
  * Whether a post counts as "around the user" for `nearReliefM`.
  *
- * AROUND THE WINDOW'S CENTRE (DEC-R11-10), which is where the user is. Measured
- * around the frame origin instead, the status line's "relief around you" would
- * describe somewhere they walked away from — and the number's whole job is to
+ * AROUND THE WINDOW'S CENTRE, which is where the user is. Measured around the
+ * frame origin instead, the status line's "relief around you" would describe
+ * somewhere they walked away from — and the number's whole job is to
  * distinguish "this place is hilly" from "somewhere in view is".
  */
 function isNearField(enu: EnuPoint, centreEnu: EnuPoint): boolean {
@@ -577,10 +575,10 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       // and does not depend on the window at all — see `absoluteDatum`. That
       // independence is the whole point: a datum computed from the window moves
       // when the window does.
-      // THE SIGN IS `absoluteDatumFor`'S TO OWN, not this line's (r511 review).
-      // It was written inline here as a bare `-` while the tested function that
-      // exists for exactly this sat with no production caller at all — so the
-      // one decision the function was created to hold was being made somewhere
+      // THE SIGN IS `absoluteDatumFor`'S TO OWN, not this line's. It was
+      // written inline here as a bare `-` while the tested function that exists
+      // for exactly this sat with no production caller at all — so the one
+      // decision the function was created to hold was being made somewhere
       // else, untested, in a single character.
       datum:
         gridOptions.absoluteDatum === undefined
@@ -593,9 +591,9 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       // element and throws above ~100 000, which this grid comfortably exceeds at
       // the 2.8 km extent.
       reliefM: peakToTrough(values),
-      // DEC-R2-22: the near field reported separately, because over 2.8 km the
-      // whole-field number can be tens of metres while the ground under the user
-      // is flat. Empty only if the extent is smaller than the near field.
+      // The near field reported separately, because over 2.8 km the whole-field
+      // number can be tens of metres while the ground under the user is flat.
+      // Empty only if the extent is smaller than the near field.
       nearReliefM:
         near.length === 0 ? peakToTrough(values) : peakToTrough(near),
     };
@@ -632,7 +630,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
         // repair and every uncovered post stayed at sea level — a ~53 m pit at
         // Cologne after the datum subtraction, shaped exactly like whatever
         // outage produced it, published as real terrain with the buildings sunk
-        // into it. Raised in review on PR #231.
+        // into it.
         heights[row * side + col] = height ?? Number.NaN;
       }
     }

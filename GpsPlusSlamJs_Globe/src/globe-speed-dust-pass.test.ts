@@ -291,9 +291,8 @@ describe("createSpeedDustPass", () => {
     expect(focus?.[1]).toBeCloseTo(0.5, 6);
   });
 
-  // Why: the owner's pick of four A/B looks (DEC-R3-17) is the one look
-  // both the lab and the editor draw; it must sit inside the pass's own
-  // limits.
+  // Why: the look picked from four is the one both the lab and the editor
+  // draw; it must sit inside the pass's own limits.
   it("keeps the shared look inside the pass's limits", () => {
     expect(SPEED_DUST_LOOK.count).toBeLessThanOrEqual(SPEED_DUST_MAX_COUNT);
     expect(SPEED_DUST_LOOK.over).toBeGreaterThanOrEqual(0);

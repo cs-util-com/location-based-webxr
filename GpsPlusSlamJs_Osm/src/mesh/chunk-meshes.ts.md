@@ -25,13 +25,13 @@ coloured.
   batched and nothing else; a grouping bug that dropped geometry at a boundary
   would read as sparse OSM data rather than as a defect. Asserted directly.
 - **It exists because one mesh cannot be culled in parts.** three frustum-culls
-  per `Object3D`, so a merged 2.8 km city was all-or-nothing — which is what
-  R4-16 saw as geometry kilometres away still being drawn.
-- **A metric grid, not literal H3 cells** — a deviation from the plan, stated.
-  The purpose is culling, not indexing: a chunk only needs to be a compact group
-  with a bounding box, and keying on real cells would mean a projection back to
-  lat/lng per building for an alignment nothing downstream reads. The size comes
-  from the H3 ladder so the grain still matches the guidance.
+  per `Object3D`, so a merged 2.8 km city was all-or-nothing — which showed as
+  geometry kilometres away still being drawn.
+- **A metric grid, not literal H3 cells**. The purpose is culling, not
+  indexing: a chunk only needs to be a compact group with a bounding box, and
+  keying on real cells would mean a projection back to lat/lng per building for
+  an alignment nothing downstream reads. The size comes from the H3 ladder so
+  the grain still matches the guidance.
 - **`Math.floor`, not `Math.trunc`.** Truncation folds −10 and +10 into the same
   cell, doubling the four chunks around the origin — which is exactly where the
   user is.
@@ -49,18 +49,17 @@ coloured.
   where per-feature colour meets per-chunk batching.
 - **No `colourOf` means no colour buffer** — bytes and a shader define bought for
   nothing.
-- **`roofOf` paints a feature's roof** (bug 8):
-  every vertex in one of the item's `vertexRanges` takes the roof colour,
-  every other vertex the wall colour, whatever it faces. The ranges are the
-  roof SURFACE `extrudeBuilding` reports (`buildRoof`'s `surfaceVertices`), so
-  the floor of a floating part and the gable ends, both outside them, stay
-  wall-coloured, while an onion's lower, downward-facing half is roof. Until
-  2026-11-07 the rule was "normal y above `1e-3`", which drew that half grey;
-  until M2 a vertical-face test inside the ranges kept gables wall-coloured,
-  an epsilon that a nearly vertical slope could fall on either side of. Ranges are clamped to the
-  item's own vertices, so a bad range cannot paint a neighbour. It relies on
-  flat-shaded faces with their own vertices; it is read only with `colourOf`,
-  and `undefined` for an item leaves it one colour.
+- **`roofOf` paints a feature's roof**: every vertex in one of the item's
+  `vertexRanges` takes the roof colour, every other vertex the wall colour,
+  whatever it faces. The ranges are the roof SURFACE `extrudeBuilding` reports
+  (`buildRoof`'s `surfaceVertices`), so the floor of a floating part and the
+  gable ends, both outside them, stay wall-coloured, while an onion's lower,
+  downward-facing half is roof. A rule of "normal y above `1e-3`" drew that half
+  grey; a vertical-face test inside the ranges kept gables wall-coloured, an
+  epsilon that a nearly vertical slope could fall on either side of. Ranges are
+  clamped to the item's own vertices, so a bad range cannot paint a neighbour.
+  It relies on flat-shaded faces with their own vertices; it is read only with
+  `colourOf`, and `undefined` for an item leaves it one colour.
 
 - **`chunkMeshes` writes raw sRGB (byte / 255); `linearChunkColours` is the
   one conversion**. Building

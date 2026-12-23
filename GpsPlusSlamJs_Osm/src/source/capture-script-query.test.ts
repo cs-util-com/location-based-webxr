@@ -5,13 +5,12 @@
  * most expensive mistake this package has made.
  *
  * The capture script is a plain `.mjs` file that cannot import the TypeScript
- * source, so its key list is a duplicate. Iteration 2.5 was supposed to remove
- * that duplication and did not: the constant was copied into
- * `src/source/overpass-query.ts` while the script kept its own, and — worse —
- * the script went on building the key REGEX form long after production moved to
- * a union of exact-key statements. The regex 504s on any real fetch tile, so a
- * re-capture would have failed and looked exactly like the server problem the
- * project had already spent a day chasing.
+ * source, so its key list is a duplicate. Such a duplicate drifts: the constant
+ * was copied into `src/source/overpass-query.ts` while the script kept its own,
+ * and — worse — the script went on building the key REGEX form long after
+ * production moved to a union of exact-key statements. The regex 504s on any
+ * real fetch tile, so a re-capture would have failed and looked exactly like
+ * the server problem the project had already spent a day chasing.
  *
  * Two things therefore have to stay true, and neither is visible in a diff of
  * one file:
@@ -106,7 +105,7 @@ describe("scripts/capture-fixtures.mjs", () => {
   });
 
   /**
-   * WHY THIS SECOND PIN EXISTS (W2). The site extracts drop every relation the
+   * WHY THIS SECOND PIN EXISTS. The site extracts drop every relation the
    * package cannot turn into geometry, because `out geom` beside a major
    * station prints every international train route in full — measured on the
    * res-9 cathedral tile at 23.91 MB of 24.64 MB, i.e. 97 % of the payload.

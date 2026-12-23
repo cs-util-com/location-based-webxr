@@ -6,17 +6,16 @@ thickness in metres.
 ## Why this exists
 
 The navigation design's motivating complaint is an agent walking **up the
-Tower's curtain wall**. DEC-R7b-14 records that the obstacle set is wider than
-`BuildingVolume` — barriers count — and that the walls must be **drawn**, on the
-grounds that an NPC pathing around geometry the viewer cannot see demonstrates
-nothing.
+Tower's curtain wall**. The obstacle set is wider than `BuildingVolume` —
+barriers count — and the walls must be **drawn**, because an NPC pathing around
+geometry the viewer cannot see demonstrates nothing.
 
 Buildings alone would produce a demo that looks like it works everywhere except
-the exact place the original session complained about.
+the curtain wall itself.
 
-## The numbers are decisions (DEC-R11-2)
+## The numbers are decisions
 
-OSM does not say how tall an untagged wall is. The owner settled it:
+OSM does not say how tall an untagged wall is. So it is set here:
 
 - `DEFAULT_BARRIER_HEIGHT_M = 2` — an untagged solid barrier.
 - `DEFAULT_CITY_WALL_HEIGHT_M = 6` — **taller on purpose.** The design's example
@@ -24,7 +23,7 @@ OSM does not say how tall an untagged wall is. The owner settled it:
   exists for. A tagged `height` still wins.
 - `DEFAULT_BARRIER_THICKNESS_M = 0.5` — from `width` when tagged. It exists
   mostly so the drawn geometry has extent; a zero-width quad is invisible
-  edge-on, and an invisible obstacle is what DEC-R7b-14 rules out.
+  edge-on, and an invisible obstacle is not acceptable.
 
 **Rejected:** obstruct only where a height is explicitly tagged. No invented
 numbers, which is honest — but most walls are untagged, so the curtain wall
@@ -36,15 +35,14 @@ One table, `BARRIER_SIZES` (a `Map`, so `barrier=constructor` falls through
 to the defaults), read by `resolveBarrier` and so by the drawing AND the
 navigation index:
 
-- hedge 2 m, 0.8 m thick; wall 2 m, 0.4 m (2 m is DEC-R11-2);
+- hedge 2 m, 0.8 m thick; wall 2 m, 0.4 m;
 - city wall 6 m, 1.2 m;
-- retaining wall 1 m, 0.4 m (session): **this lowers DEC-R11-2's 2 m for
-  retaining walls in navigation too**; at 1 m it is still an obstacle above
-  `STEP_THRESHOLD_M` (0.5 m);
-- fence 1.2 m (the owner's), 0.12 m.
+- retaining wall 1 m, 0.4 m, **in navigation too**; at 1 m it is still an
+  obstacle above `STEP_THRESHOLD_M` (0.5 m);
+- fence 1.2 m, 0.12 m.
 
-Every thickness and the retaining wall's height are the O1 lab's guesses,
-marked (session). A tag set of no known kind keeps the 2 m / 0.5 m constants.
+Every thickness and the retaining wall's height are the O1 lab's guesses. A
+tag set of no known kind keeps the 2 m / 0.5 m constants.
 
 ## Public API
 
@@ -57,10 +55,10 @@ marked (session). A tag set of no known kind keeps the 2 m / 0.5 m constants.
 - `barrierCentrelines(feature, gates) => readonly (readonly LatLng[])[]` — every
   lat/lng line the barrier runs along, **with mapped gates opened**. Empty when
   the geometry is unusable; a line of fewer than two nodes is dropped.
-  - `gates` is **required**, not optional, and that is deliberate (DEC-R12-1). A
-    gap cut in the drawn band but not in the index is an agent detouring through
-    a visible opening; a gap cut in the index but not in the band is an agent
-    walking through a visible wall. An optional argument would let one of the two
+  - `gates` is **required**, not optional, and that is deliberate. A gap cut in
+    the drawn band but not in the index is an agent detouring through a visible
+    opening; a gap cut in the index but not in the band is an agent walking
+    through a visible wall. An optional argument would let one of the two
     consumers quietly omit it — the exact drift this function exists to prevent.
     A caller with no feature list passes `NO_GATES` and says so.
   - The cutting rule and its measured reach live in
@@ -114,8 +112,8 @@ lines and [`nav/obstacles.ts`](../nav/obstacles.ts.md) indexes them — and they
 must agree exactly. A wall drawn where nothing is indexed is an agent walking
 through visible geometry; a wall indexed where nothing is drawn is a detour
 around thin air. Both are bugs a reader would diagnose in the wrong file, so the
-"which rings of which geometry kinds" decision (settled over #259, #260 and
-#263) lives in one place rather than being copied into each.
+"which rings of which geometry kinds" decision lives in one place rather than
+being copied into each.
 
 ## Tests
 

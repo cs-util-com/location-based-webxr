@@ -23,11 +23,11 @@ export const GLOBE_READOUT = {
   groundBelowM: 100_000,
   /**
    * How long the landed line waits for the relief's height under the
-   * camera before it says the altitude above sea level instead, ms (r816's
-   * city flight: the height never came, and the line said a bare
-   * "Arrived." forever). The relief's tile under a landed camera arrives
-   * within a few frames when it comes at all; 8 s is several frames even
-   * on SwiftShader's frame a second.
+   * camera before it says the altitude above sea level instead, ms (seen on a
+   * city flight: the height never came, and the line said a bare "Arrived."
+   * forever). The relief's tile under a landed camera arrives within a few
+   * frames when it comes at all; 8 s is several frames even on SwiftShader's
+   * frame a second.
    */
   landedWaitMs: 8_000,
 } as const;
@@ -51,8 +51,8 @@ export function formatDistance(metres: number): string {
 /**
  * The readout's line: "Altitude 1,234 km"; below `groundBelowM`, where the
  * ground under the camera is known (`groundM`, m above the ellipsoid),
- * " · 150 m above ground" after it (DEC-R4-1); and while a target is being
- * flown to, " · 1,300 km to the target".
+ * " · 150 m above ground" after it; and while a target is being flown to, " ·
+ * 1,300 km to the target".
  */
 export function globeReadoutText({
   altitudeM,

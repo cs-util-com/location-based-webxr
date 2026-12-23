@@ -3,7 +3,7 @@
 ## Purpose
 
 Geometry for the eleven kinds whose winning symbol came from source A, the
-largest of the five galleries in the stage-0c port (DEC-S15).
+largest of the five galleries in the stage-0c port.
 
 ## Public API
 
@@ -19,14 +19,14 @@ error.
 
 - **A symbol is NOT a marker.** These are geometry at the source's own size and
   datum, with the source's own colours. `symbolModel` in `poi-models.ts` fits
-  each into the shared 0.9 × 1.1 m envelope and stands it on the shared column
-  (DEC-S21), so nothing here knows about 0.9 m, 2.5 m or the column.
+  each into the shared 0.9 × 1.1 m envelope and stands it on the shared column,
+  so nothing here knows about 0.9 m, 2.5 m or the column.
 - **A's palette is copied verbatim, not mapped onto the house constants.** The
   invariant worth holding is that **no port invents a colour**, not that every
   port stays inside a subset chosen for a different source — the lesson from the
   last port, where asserting our subset flagged ten legitimate prototype
   colours. A also states its own rule (mineral structure, at most one saturated
-  accent per symbol), and that is the rule the owner was judging.
+  accent per symbol), and that is the rule the gallery was judged on.
 
 ### A's conventions, and every one of them is a way to get a port wrong
 
@@ -52,17 +52,17 @@ source file rather than by kind:
 
 ### Two deliberate departures
 
-- **`leisure=garden` is A1 and A2 COMBINED** (DEC-S10), at the owner's request:
-  a rake and trowel standing in a flower bed. They occupy different volumes, so
-  it is a composition rather than a pile, and it degrades in the right order —
-  at 300 m the flowers go first and the rake's vertical stroke survives.
+- **`leisure=garden` is A1 and A2 COMBINED**: a rake and trowel standing in a
+  flower bed. They occupy different volumes, so it is a composition rather than
+  a pile, and it degrades in the right order — at 300 m the flowers go first
+  and the rake's vertical stroke survives.
   - **It is the heaviest marker in the registry (~910 triangles)** precisely
     because it is two symbols in one. Named in `poi-models.test.ts` rather than
     hidden under a loose bound, and it is the first place to look if the marker
     layer needs triangles back.
-- **`amenity=doctors` was not in the owner's pick list.** Chosen because all
-  five galleries independently made their variant 1 a stethoscope, so taking A's
-  adds no sixth vocabulary. Its two tubes are where `sweptTube`'s polyline
+- **`amenity=doctors` was chosen without a comparison**, because all five
+  galleries independently made their variant 1 a stethoscope, so taking A's adds
+  no sixth vocabulary. Its two tubes are where `sweptTube`'s polyline
   approximation is most visible; the four-point drop is the one to inspect if it
   reads as kinked.
 

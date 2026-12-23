@@ -70,10 +70,10 @@ Turns a `SkeletonRoof` (`roof-skeleton.ts`) into triangles: heights from
   float32 rounds UP by more than 1e-6 (possible from |eave| >= 32 m, and eaves
   are frame-relative, so relief puts real roofs there) made every eave vertex
   read as raised, every eave edge open, and the roof a prism: 24 to 48 % of an
-  L-shape in the 32 to 512 m bands, and both prisms of the corpus (M2 review
-  finding 1, 2026-11-08). Fixed, the L draws as a skeleton in every band from
-  -512 to 512 m at rises 0.5, 5 and 30 m, and 5,400 random stars at eaves in
-  [-500, 500] m and rises 0.3 to 40 m land on the same rung as at eave 0.
+  L-shape in the 32 to 512 m bands, and both prisms of the corpus. Fixed, the
+  L draws as a skeleton in every band from -512 to 512 m at rises 0.5, 5 and
+  30 m, and 5,400 random stars at eaves in [-500, 500] m and rises 0.3 to 40 m
+  land on the same rung as at eave 0.
 - **Sweep of the weld and edge distances** (weld / edge; 4,000 random stars
   of 13 to 40 corners, plus the 508 ridged roofs of the test corpus;
   2026-11-08). "First" counts roofs whose first nudge failed, "both" those
@@ -82,8 +82,8 @@ Turns a `SkeletonRoof` (`roof-skeleton.ts`) into triangles: heights from
   - 2 / 1.5 mm: 0, 6, 0; prisms 2;
   - 3 / 2 mm (kept): 0, 6, 0; prisms 2;
   - 4 / 3 mm: 0, 8, 0; prisms 2;
-  - 6 / 4 mm (the plan's value): hipped first 3 (both 2), gabled first 10
-    (both 2); prisms 3;
+  - 6 / 4 mm (today's values): hipped first 3 (both 2), gabled first 10 (both
+    2); prisms 3;
   - 12 / 8 mm (2,000 stars): hipped first 4 (both 3), gabled first 5
     (both 3).
   - The verdict holds from 1 to 4 mm and turns above it: a weld that wide
@@ -96,14 +96,14 @@ Turns a `SkeletonRoof` (`roof-skeleton.ts`) into triangles: heights from
     552 to 555 star roofs of 600 at every value. Not swept: the 0.5 mm nudge
     itself, which sets how wide an apex cluster grows; a larger nudge is the
     value most likely to reverse this verdict.
-- **Cost cuts with no change in output** (M2 review finding 2, 2026-11-08;
-  the same hash over 10,512 roofs before and after, see `roof.ts.md`): the
-  closure check keys an edge by two vertex ids, one string per vertex rather
-  than two per edge end; an exact-match lookup (wall tops) reads only its own
-  grid cell, where an equal corner must lie; the weld scan is plain loops
-  instead of a callback; and a triangle filters the registered corners by its
-  box once rather than once per edge. A sort-based vertex id was tried for the
-  closure check and made no measurable difference, so the strings stay.
+- **Cost cuts with no change in output** (the same hash over 10,512 roofs
+  before and after, see `roof.ts.md`): the closure check keys an edge by two
+  vertex ids, one string per vertex rather than two per edge end; an
+  exact-match lookup (wall tops) reads only its own grid cell, where an equal
+  corner must lie; the weld scan is plain loops instead of a callback; and a
+  triangle filters the registered corners by its box once rather than once per
+  edge. A sort-based vertex id was tried for the closure check and made no
+  measurable difference, so the strings stay.
 - With a caller-given offset ring (an invented roof's soffit), the eave corners
   are the offset ring's: the roof is closed against that ring, and the soffit
   between it and the walls is the caller's to draw.

@@ -13,9 +13,9 @@ import type { OsmFeature } from "../model/osm-feature.js";
  * `mesh-orientation.test.ts` prove the shapes that are generated are closed,
  * outward-facing and the right height. They cannot see a tag that is never read:
  * a roof that slopes the wrong way round is still a perfectly good roof. The
- * church the owner looked at (Heiliggeistkirche, Heidelberg) has its whole
- * mansard modelled by mappers as skillion parts with `roof:direction`, and a
- * spire made of `onion` and `pyramidal` parts, so these are the tags it lives on.
+ * Heiliggeistkirche in Heidelberg has its whole mansard modelled by mappers as
+ * skillion parts with `roof:direction`, and a spire made of `onion` and
+ * `pyramidal` parts, so these are the tags it lives on.
  *
  * STATUS: the tests marked BUG below failed on main on 2026-11-07 and
  * went green with their fixes; the label stays so the history of each
@@ -389,7 +389,7 @@ describe("dome", () => {
     // That reasoning was about shallow roofs. On the Dresden Frauenkirche and
     // the Berlin Cathedral the dome IS the landmark and a pyramid reads as
     // wrong from any distance. Half way up a real dome is at 87 % of its radius,
-    // a pyramid at 50 %. The owner decides; this test is the measurement.
+    // a pyramid at 50 %. It is a matter of taste; this test is the measurement.
     const volume = build(
       regular(
         { height: "30", "roof:height": "10", "roof:shape": "dome" },
@@ -531,11 +531,10 @@ describe("the cross-section of a ridged roof", () => {
 describe("a ridged roof that would overhang its walls", () => {
   // FIXED. Why these tests matter: the bounding-rectangle roof spans the empty
   // quarter of an L-shaped house. Past RIDGE_OVERHANG_LIMIT_M of overhang the
-  // roof is the straight skeleton of the real outline (M2 of the skeleton-roof
-  // plan; until then a hip over the outline). A flat lid would be the cheap way
-  // past "stays over its own walls" above, and these tests keep that way
-  // closed. The house is a 30 x 10 bar with a 10 x 5 wing, the common shape of
-  // an L in the corpus.
+  // roof is the straight skeleton of the real outline (a hip over the outline
+  // would jut out). A flat lid would be the cheap way past "stays over its own
+  // walls" above, and these tests keep that way closed. The house is a 30 x 10
+  // bar with a 10 x 5 wing, the common shape of an L in the corpus.
   const lHouse = (): BuildingVolume =>
     build(
       wayFrom({ height: "10", "roof:height": "3", "roof:shape": "gabled" }, [
@@ -554,8 +553,8 @@ describe("a ridged roof that would overhang its walls", () => {
   });
 
   it("says it is exact: the skeleton found a gable at both wing ends", () => {
-    // BASELINE MOVED BY PLAN (M2): the hip over the outline was an
-    // approximation of a gabled tag; the skeleton is the tagged shape.
+    // BASELINE MOVED BY PLAN: the hip over the outline was an approximation
+    // of a gabled tag; the skeleton is the tagged shape.
     expect(lHouse().roofIsApproximate).toBe(false);
   });
 
@@ -580,10 +579,10 @@ describe("a ridged roof that would overhang its walls", () => {
   });
 
   it("FIXED: the square L that fell back to a flat lid rises to its tagged height", () => {
-    // BASELINE MOVED BY PLAN (M2). The square L of the test further up has a
-    // square box, so the old hip ridge shrank to the inner corner and the roof
-    // went flat at the eave (7 m), 3 m short of its tag. The skeleton has no
-    // such corner case: two ridges meeting in a valley, up to 10 m.
+    // BASELINE MOVED BY PLAN. The square L of the test further up has a square
+    // box, so the old hip ridge shrank to the inner corner and the roof went
+    // flat at the eave (7 m), 3 m short of its tag. The skeleton has no such
+    // corner case: two ridges meeting in a valley, up to 10 m.
     const volume = build(
       wayFrom({ height: "10", "roof:height": "3", "roof:shape": "gabled" }, [
         [-10, -10],

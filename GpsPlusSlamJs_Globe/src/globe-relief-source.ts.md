@@ -55,8 +55,8 @@ tileDimension, ancestorFallback, device, cache }`, spread into
     Copernicus GLO-30's. Mapterhorn's list names about 150 further
     sources (the national models of the regions it covers at z13 and
     finer), each with its own licence text. Which of them a view draws
-    depends on where it is; showing the lines of the regions in view is
-    parked for G2 (the credits line has the link to the full list).
+    depends on where it is; showing the lines of the regions in view is not
+    built (the credits line has the link to the full list).
   - Spacing is a property of the tree level alone: level 15 is about
     25.5 m at Munich (the library's default depth for z14), level 17
     about 6.4 m (the spikes' "L+3"); at 46.5 N level 17 is 6.58 m.

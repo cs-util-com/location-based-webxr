@@ -25,9 +25,9 @@ export default defineConfig({
     // politeness rule that is only a comment is not a rule. Its tests cannot
     // live in `src` — a `.test.ts` importing a `.mjs` would need `allowJs`, and
     // the script cannot be TypeScript because it must run under plain `node`
-    // (the same constraint F23 records for `capture-fixtures.mjs`). So the tests
-    // are `.test.mjs` next to the thing they test, and this line is what runs
-    // them. The same pattern now also covers the other benchmark scripts, the
+    // (the same constraint as for `capture-fixtures.mjs`). So the tests are
+    // `.test.mjs` next to the thing they test, and this line is what runs them.
+    // The same pattern now also covers the other benchmark scripts, the
     // rule-table snapshot generator and the check over the built package.
     include: ["src/**/*.test.ts", "src/**/*.spec.ts", "scripts/**/*.test.mjs"],
     silent: true,

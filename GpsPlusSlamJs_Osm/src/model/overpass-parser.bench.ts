@@ -6,12 +6,12 @@ import { loadSite } from "../test-utils/load-fixtures.js";
  * Benchmark for the Overpass parser — the package's outermost trust boundary,
  * and the first thing a click pays for.
  *
- * Why this bench matters (2026-08-30 perf loop, OSM iteration 12). The parser
- * sat on a "measured AT FIXTURE SCALE only" list with an explicit
- * prediction beside it: *"predicted to dominate a real click once measured at
- * tile scale"*. Nothing had ever measured it there. A fixture is 421–2 259
- * elements; the parse of one is a couple of milliseconds and looks free, which
- * is exactly the shape that hides a cost the user actually waits for.
+ * Why this bench matters (2026-08-30). The parser sat on a "measured AT
+ * FIXTURE SCALE only" list with an explicit prediction beside it: *"predicted
+ * to dominate a real click once measured at tile scale"*. Nothing had ever
+ * measured it there. A fixture is 421–2 259 elements; the parse of one is a
+ * couple of milliseconds and looks free, which is exactly the shape that hides
+ * a cost the user actually waits for.
  *
  * **THE COST IS LINEAR, SO THE ONLY QUESTION IS THE CONSTANT** — and the
  * constant is what fixture-scale runs cannot tell you, because at 2 259

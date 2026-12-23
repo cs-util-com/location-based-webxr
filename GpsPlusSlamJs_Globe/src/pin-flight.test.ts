@@ -3,14 +3,14 @@
  * must start at the press, never land on a guess, never arrive before
  * its data, and still never stop in between. The decisions, each a test
  * here:
- * - DEC-CF-4b: without a target the flight starts at once but holds above
- *   about 2,000 km, over where it already looks (no sideways guess); a fix
- *   flies on to it; a failure ends at the hold;
- * - DEC-CF-3b: "the speed of the fly-down should start so slow that there
- *   is guaranteed enough time for the data to load before the camera
- *   arrives": the camera does not go below the commit altitude (about
- *   100 km) before the data is ready, and only slows above it;
- * - DEC-CF-5: after 60 s it goes on regardless;
+ * - Without a target the flight starts at once but holds above about 2,000
+ *   km, over where it already looks (no sideways guess); a fix flies on to
+ *   it; a failure ends at the hold;
+ * - "the speed of the fly-down should start so slow that there is guaranteed
+ *   enough time for the data to load before the camera arrives": the camera
+ *   does not go below the commit altitude (about 100 km) before the data is
+ *   ready, and only slows above it;
+ * - After 60 s it goes on regardless;
  * - a touch cancels the flight in every moving phase.
  * Simulated at 60 Hz, measured on the camera.
  */
@@ -143,9 +143,9 @@ describe("PIN_FLIGHT", () => {
 });
 
 describe("the pin's flight", () => {
-  // WHY (DEC-CF-4b): without a fix the flight starts at the press but
-  // never descends into the relief over a guess, nor moves sideways to one
-  // (the fallback guess is New York).
+  // WHY: without a fix the flight starts at the press but never descends into
+  // the relief over a guess, nor moves sideways to one (the fallback guess is
+  // New York).
   it("holds above 2,000 km over where it looks while the position is unknown", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -184,8 +184,8 @@ describe("the pin's flight", () => {
     expect(samples[600]?.h ?? Infinity).toBeLessThan(0.9 * 10_100 * KM);
   });
 
-  // WHY (DEC-CF-3b): the data is guaranteed time to load: the camera does
-  // not go below the commit altitude until it is ready.
+  // WHY: the data is guaranteed time to load: the camera does not go below
+  // the commit altitude until it is ready.
   it("never goes below the commit altitude before the data is ready", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -204,7 +204,7 @@ describe("the pin's flight", () => {
     );
   });
 
-  // WHY (DEC-CF-5): a dead network never traps the camera.
+  // WHY: a dead network never traps the camera.
   it("goes on regardless after 60 s and lands", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -223,11 +223,11 @@ describe("the pin's flight", () => {
     expect(samples.at(-1)?.h).toBeCloseTo(2 * KM, 3);
   });
 
-  // WHY: the whole point (the owner's "never stops in between"): data
-  // arriving mid-flight, the fix after the press, the speed measured from
-  // the press to the settle. The fix during the hold is the design's own
-  // replan (DEC-CF-4b), from a hold over New York to Bern, Tokyo, Sydney
-  // (near-antipodal) and New York itself (far places included).
+  // WHY: the whole point is a flight that never stops in between: data
+  // arriving mid-flight, the fix after the press, the speed measured from the
+  // press to the settle. The fix during the hold is the design's own replan,
+  // from a hold over New York to Bern, Tokyo, Sydney (near-antipodal) and New
+  // York itself (far places included).
   it("flies one continuous flight when the fix and the data come during it", () => {
     const cases = [
       { fixAt: 0, readyAt: 2_000, place: BERN, name: "Bern" },
@@ -272,9 +272,8 @@ describe("the pin's flight", () => {
       expect((toTarget * R) / KM, tag).toBeLessThan(3);
       const vs = speeds(samples);
       // From a second after the flight to the target began (the fix; the
-      // hold before it is slow by design, DEC-CF-4b's accepted "slow-in at
-      // 2,000 km while waiting", and has its own test) to the final settle
-      // (3 x the landing).
+      // hold before it is slow by design, waiting at 2,000 km, and has its
+      // own test) to the final settle (3 x the landing).
       let end = vs.length;
       while (end > 0 && (vs[end - 1]?.h ?? 0) <= 3 * 2 * KM) end -= 1;
       const w = vs.slice(0, end).filter((s) => s.t >= fixAt + 1_000);
@@ -291,9 +290,9 @@ describe("the pin's flight", () => {
     }
   });
 
-  // WHY (DEC-CF-3b): the pace acts only high up, where waiting is
-  // invisible: cold data slows the high stretch, and nothing changes the
-  // speed below the commit altitude.
+  // WHY: the pace acts only high up, where waiting is invisible: cold data
+  // slows the high stretch, and nothing changes the speed below the commit
+  // altitude.
   it("slows with cold data only above the commit altitude", () => {
     const time = (progress: number) => {
       const pin = pressPin(
@@ -378,7 +377,7 @@ describe("the pin's flight", () => {
     expect(() => pinLanding(pin, 100, 0)).toThrow(RangeError);
   });
 
-  // WHY (DEC-CF-4b): a denied or failed position ends at the hold.
+  // WHY: a denied or failed position ends at the hold.
   it("ends at the hold when the position fails", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -505,9 +504,8 @@ describe("the pin's flight while it waits for data", () => {
     }
   });
 
-  // WHY (DEC-CF-3b): data that reports no progress until it is all in (one
-  // step) cannot be predicted; the camera still never goes below the gate
-  // before it.
+  // WHY: data that reports no progress until it is all in (one step) cannot
+  // be predicted; the camera still never goes below the gate before it.
   it("never goes below the gate for data that gives no warning", () => {
     const { pin, samples } = fixAndData(40_000, "step");
     expect(pin.phase).toBe("landed");
@@ -890,8 +888,8 @@ describe("the pin's pace never slows while it approaches", () => {
 // WHY: a link (a target known at the press, started on the meteor's line)
 // flies the asked-for meteor; a press over its own place has no room for
 // the line's 3,000-odd km of sweep, so it fits the flattest line that its
-// arc allows and never backs off beyond R1's own dive; a landing raise
-// keeps the beta it chose.
+// arc allows and never backs off beyond the vertical law's own dive; a
+// landing raise keeps the beta it chose.
 describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
   const bernDir = bernPose.direction.clone().normalize();
   const angleFromBern = (s: { dir: { x: number; y: number; z: number } }) =>
@@ -937,11 +935,12 @@ describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
     );
   };
 
-  it("fits a steeper line over its own place, backing off no more than R1's own dive", () => {
+  it("fits a steeper line over its own place, backing off no more than the vertical law's own dive", () => {
     const { pin, samples } = overOwnPlace();
     expect(pin.flight?.path.meteorDeg ?? 0).toBeGreaterThan(45);
-    // Straight overhead, even R1 steps back its own dive track (about 16 km
-    // at a 2 km landing) to dive in at 45; never the meteor's thousands of km.
+    // Straight overhead, even the vertical law steps back its own dive track
+    // (about 16 km at a 2 km landing) to dive in at 45; never the meteor's
+    // thousands of km.
     const after = samples.filter((s) => s.t > 2_100);
     let backward = 0;
     for (let i = 1; i < after.length; i++) {
@@ -953,8 +952,8 @@ describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
     expect(backward * R).toBeLessThan(25 * KM);
   });
 
-  // WHY: every pacing test ran on R1's path; a meteor link's path is
-  // thousands of km longer. It must still start at its pace and never
+  // WHY: every pacing test ran on the vertical law's path; a meteor link's
+  // path is thousands of km longer. It must still start at its pace and never
   // stop and go high up.
   it("paces a meteor link without stop and go", () => {
     const sweepDeg =
@@ -995,7 +994,7 @@ describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
 // the pole: on WGS84 the ground's radius differs, and a check found a start
 // placed by the start's own radius 0.2-0.5 degrees off its line, hidden on
 // one side by the old 0.5-degree bound and steepening beta on the other).
-describe("a meteor link looks along one straight line (F1b)", () => {
+describe("a meteor link looks along one straight line", () => {
   const forward = (q: THREE.Quaternion) =>
     new THREE.Vector3(0, 0, -1).applyQuaternion(q);
   for (const [side, dLat] of [
@@ -1118,12 +1117,12 @@ describe("a meteor link from right over a pole", () => {
   }
 });
 
-// WHY (DEC-R3-12, the owner 2026-10-09): a press fits the flattest line its
-// fix allows, steeper than asked when the fix is close (R1 over its own
-// place), and eases to the asked angle near the ground, so every landing
-// looks the same as a link's. Swept over the fix's distance (its own place,
-// 300 km, 1,500 km) and two asked angles.
-describe("a press lands at the asked angle, whatever line it fits (DEC-R3-12)", () => {
+// WHY: a press fits the flattest line its fix allows, steeper than asked when
+// the fix is close (the vertical law over its own place), and eases to the
+// asked angle near the ground, so every landing looks the same as a link's.
+// Swept over the fix's distance (its own place, 300 km, 1,500 km) and two
+// asked angles.
+describe("a press lands at the asked angle, whatever line it fits", () => {
   for (const asked of [30, 45]) {
     for (const awayDeg of [0, 2.7, 13.5]) {
       it(`asked ${asked}, the fix ${awayDeg} degrees from where it looked`, () => {
@@ -1161,13 +1160,12 @@ describe("a press lands at the asked angle, whatever line it fits (DEC-R3-12)", 
   }
 });
 
-// WHY (the owner on r810, 2026-10-09: "we are a meteor, not a spaceship:
-// no abrupt acceleration once the map data is in"): when the data arrives
-// the clock's rate goes from its stretched pace to full pace. With one lag
-// stage it starts at its steepest; two critically damped stages start with
-// no acceleration at all (an S-curve), and a longer lag spreads it. The
-// knobs (`paceLagMs`, `paceStages`) are the lab's A/B; the default (800 ms,
-// one stage) is unchanged until the owner picks.
+// WHY (a meteor, not a spaceship: no abrupt acceleration once the map data is
+// in): when the data arrives the clock's rate goes from its stretched pace to
+// full pace. With one lag stage it starts at its steepest; two critically
+// damped stages start with no acceleration at all (an S-curve), and a longer
+// lag spreads it. The knobs (`paceLagMs`, `paceStages`) are the lab's A/B;
+// the default (800 ms, one stage) is the plain lag.
 describe("the pace's lag after the data arrives (paceLagMs, paceStages)", () => {
   const sweepDeg = (meteorDiveArcRad(65_000 * KM, 2 * KM, 30) * 180) / Math.PI;
   const linkPin = (paceLagMs?: number, paceStages?: 1 | 2) =>
@@ -1189,7 +1187,7 @@ describe("the pace's lag after the data arrives (paceLagMs, paceStages)", () => 
     );
   // The rate every frame. No data comes: the camera eases to a stop at the
   // gate, and the safety cap opens it at 60 s, from a standstill to full
-  // pace: the speed-up the owner saw (the data's arrival does the same).
+  // pace: the visible speed-up (the data's arrival does the same).
   const RELEASE = PIN_FLIGHT.safetyCapMs;
   const rates = (pin: PinFlight, hz: number) => {
     const dt = 1000 / hz;

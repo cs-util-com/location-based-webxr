@@ -19,7 +19,7 @@ import type { EnuFrame, EnuPoint } from "./enu.js";
 import { MeshBuilder, type MeshData } from "./mesh-data.js";
 import { isRoad, roadMarkingLiftM, roadRank, roadWidthM } from "./roads.js";
 
-/** The stripe geometry, metres (the O3 lab's values, the owner's choice). */
+/** The stripe geometry, metres (the O3 lab's values). */
 export const ZEBRA_PARAMS = Object.freeze({
   /** One stripe plus one gap, along the walking direction. */
   pitchM: 1,

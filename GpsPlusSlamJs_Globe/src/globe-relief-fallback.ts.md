@@ -12,8 +12,8 @@
   tile size (the library refills each height grid's border from its
   neighbours assuming they have the same size). One pyramid, so no step
   where the source changes; the first version asked AWS Terrarium for the
-  same tile, which put a 5-12 m step at every coverage border (G0) and
-  had no answer over the ocean, where AWS's z12 is 0 m anyway.
+  same tile, which put a 5-12 m step at every coverage border and had no
+  answer over the ocean, where AWS's z12 is 0 m anyway.
 - What a failed tile draws without this (3d-tiles-renderer 0.5.3, read
   2026-10-18): the plugin's `parseToMesh` rethrows any error but an
   abort, so the tile is marked FAILED (`stats.failed`, a console error,

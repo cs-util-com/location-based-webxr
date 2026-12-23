@@ -1,5 +1,5 @@
 /**
- * Weighted-search property tests (DEC-R13-1).
+ * Weighted-search property tests.
  *
  * Why these tests matter:
  * `search.test.ts` proves optimality on grids somebody designed. These generate
@@ -7,8 +7,8 @@
  * is entitled to assume:
  *
  * - **the path is real** — connected, legal at every step, and ending at the
- *   goal. Stage 1 replaces the search the ninth session praised for going round
- *   barriers, and `canEnter` is the only way that behaviour reaches the search;
+ *   goal. It must still go round barriers, and `canEnter` is the only way that
+ *   behaviour reaches the search;
  * - **the path is the CHEAPEST** — checked against an oracle that shares no code
  *   with A\*. Returning *a* route is easy; a priority slip, an early goal test,
  *   or settling a state that could still improve all leave a search that still

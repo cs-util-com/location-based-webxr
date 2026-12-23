@@ -2,11 +2,11 @@
  * Geometry-clipping tests.
  *
  * Why these tests matter:
- * This module exists because of a real hang, not a review comment. Indexing the
- * `beach` fixture — one element containing the entire North Sea — attempted a
- * res-13 cover on the order of 10^10 cells and never finished. Clipping to the
- * area of interest first is what makes coverage cost proportional to the working
- * set instead of to the feature.
+ * This module exists because of a real hang. Indexing the `beach` fixture — one
+ * element containing the entire North Sea — attempted a res-13 cover on the
+ * order of 10^10 cells and never finished. Clipping to the area of interest
+ * first is what makes coverage cost proportional to the working set instead of
+ * to the feature.
  *
  * So the assertions below are less about geometric elegance than about two
  * operational guarantees: **nothing inside the box is ever lost**, and
@@ -478,7 +478,7 @@ describe("a way that leaves the box and comes back", () => {
   });
 });
 
-describe("metresToDegrees (PR #236 — one definition, not two)", () => {
+describe("metresToDegrees (one definition, not two)", () => {
   /**
    * Why these tests matter: this arithmetic existed twice — once in
    * `cellPaddingDegrees` and once in the demo worker's plate-clip box, each with
@@ -517,7 +517,7 @@ describe("metresToDegrees (PR #236 — one definition, not two)", () => {
     expect(atPole.lng).toBeGreaterThan(1e12);
   });
 
-  it("never returns a NEGATIVE longitude margin, however far past the pole it is asked (PR #237)", () => {
+  it("never returns a NEGATIVE longitude margin, however far past the pole it is asked", () => {
     // WHY THIS TEST MATTERS. Callers pass the POLEWARD EDGE of a box, not its
     // centre — the docstring above asks them to — and that edge is computed as
     // `|centre| + halfWidth`, which sails past 90 for a box near the pole.

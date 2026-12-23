@@ -19,8 +19,8 @@ weighted draw over _operators_ rather than a fixed walk over _entries_.
    full share — measured at 4.2× the fastest host on identical work.
 2. **Strict preference order** (2026-07-28 → 2026-08-19). Fastest host always
    first. The cost was named at the time and accepted: _"the cost is herding:
-   every client now tries `endpoints[0]` first."_ The twelfth testing session is
-   that cost arriving — a 429 on entry 0, reproducibly.
+   every client now tries `endpoints[0]` first."_ That cost arrived — a 429 on
+   entry 0, reproducibly.
 3. **Weighted draw** (this). The measured-best operator is most likely but not
    certain, so the preference survives and the herd spreads.
 

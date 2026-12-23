@@ -53,11 +53,11 @@ export const MAPTERHORN_ATTRIBUTION =
 /**
  * Default zoom.
  *
- * z=13, NOT the z=14 the plan first wrote. A Web Mercator tile shrinks with
- * latitude: at 50.8° N a z=14 tile spans ~1.55 km, so covering one 2.81 km res-7
- * fetch tile takes a 3 × 3 block — nine requests per area, which is precisely
- * the cost the res-8 → res-7 move was made to avoid. z=13 spans ~3.1 km there,
- * so a res-7 hexagon fits in a 2 × 2 block at worst and often 1–2 tiles.
+ * z=13, NOT z=14. A Web Mercator tile shrinks with latitude: at 50.8° N a z=14
+ * tile spans ~1.55 km, so covering one 2.81 km res-7 fetch tile takes a 3 × 3
+ * block — nine requests per area, which is precisely the cost the res-8 → res-7
+ * move was made to avoid. z=13 spans ~3.1 km there, so a res-7 hexagon fits in
+ * a 2 × 2 block at worst and often 1–2 tiles.
  *
  * The accuracy given up is nominal: ~12 m/pixel against ~6 m/pixel, while the
  * underlying data is largely SRTM/NED at ~30 m posting. Sampling finer than the

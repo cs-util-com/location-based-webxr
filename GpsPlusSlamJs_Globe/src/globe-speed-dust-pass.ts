@@ -78,10 +78,9 @@ void main() {
 export const SPEED_DUST_MAX_COUNT = 4000;
 
 /**
- * The look the lab and the editor draw when the dust is on: the owner's
- * pick of four A/B looks (DEC-R3-17, 2026-10-09, look C) - 2,500 streaks,
- * a 60 ms exposure, gain 2 - at 1.5 px wide, a quarter of it over the
- * Earth (`over`; the rest behind it).
+ * The look the lab and the editor draw when the dust is on: picked by eye
+ * from four looks - 2,500 streaks, a 60 ms exposure, gain 2 - at 1.5 px wide,
+ * a quarter of it over the Earth (`over`; the rest behind it).
  */
 export const SPEED_DUST_LOOK = Object.freeze({
   count: 2500,
@@ -91,7 +90,7 @@ export const SPEED_DUST_LOOK = Object.freeze({
   over: 0.25,
 });
 
-/** The streaks' tints (`dustColor`, D1b): bluish white, white, warm. */
+/** The streaks' tints (`dustColor`): bluish white, white, warm. */
 export const SPEED_DUST_COLORS: readonly (readonly [number, number, number])[] =
   Object.freeze([
     [0.85, 0.9, 1.0],
@@ -99,7 +98,7 @@ export const SPEED_DUST_COLORS: readonly (readonly [number, number, number])[] =
     [1.0, 0.85, 0.65],
   ]);
 
-/** The look's knobs, each the default when absent (the lab's panel, D1b). */
+/** The look's knobs, each the default when absent (the lab's panel). */
 interface SpeedDustKnobs {
   readonly count?: number;
   /** On the opacity (default `SPEED_DUST_LOOK.gain`, as is a value that
@@ -287,7 +286,7 @@ const outside = (v: number, lo: number, hi: number): boolean =>
  * `state()` for the checks; `sample(n)` the first n visible streaks
  * projected. The field holds `maxCount` seeds; the `count` knob draws a
  * prefix of them (a prefix of a uniform field is uniform), so the count is
- * a live knob (D1b).
+ * a live knob.
  */
 export function createSpeedDustPass(
   maxCount = SPEED_DUST_MAX_COUNT,

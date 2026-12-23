@@ -13,13 +13,13 @@ import type { OsmFeature } from "../model/osm-feature.js";
  * Benchmark for the POI host join — the one QUADRATIC term left in the mesh
  * build, and therefore the one whose verdict depends entirely on scale.
  *
- * Why this bench matters (2026-08-22 perf loop, OSM iteration 11). `poi-hosts-
- * cost.test.ts` already pins the growth SHAPE with counters, and deliberately
- * treats its wall clock as a smoke alarm rather than a budget — so nothing here
- * measured the cost itself. A 2026-08-21 measurement timed the call
- * across scales by hand and found ~7 ns per pair; a stage-by-stage timing of the
- * whole `buildMesh` on 2026-08-22 then put it at **205 ms of a 1 185 ms build
- * (17.3 %)**, second only to `buildBuildings`.
+ * Why this bench matters (2026-08-22). `poi-hosts- cost.test.ts` already pins
+ * the growth SHAPE with counters, and deliberately treats its wall clock as a
+ * smoke alarm rather than a budget — so nothing here measured the cost itself.
+ * A 2026-08-21 measurement timed the call across scales by hand and found ~7 ns
+ * per pair; a stage-by-stage timing of the whole `buildMesh` on 2026-08-22 then
+ * put it at **205 ms of a 1 185 ms build (17.3 %)**, second only to
+ * `buildBuildings`.
  *
  * **THE CONSTANT IS TINY AND THE EXPONENT IS TWO, WHICH IS WHY THIS NEEDS A
  * BENCH AT MORE THAN ONE SCALE.** That measurement killed a

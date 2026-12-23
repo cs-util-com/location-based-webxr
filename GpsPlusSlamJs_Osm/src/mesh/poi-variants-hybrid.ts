@@ -1,19 +1,18 @@
 /**
- * The `H` variants — models the owner asked to be COMBINED from two sources.
+ * The `H` variants — models COMBINED from two sources.
  *
  * Every other source letter names a downloaded prototype. This one does not:
  * it is the small set of models where the verdict was not "this file's version"
  * but "this file's version, with one part from another".
  *
- * **One entry so far.** On `leisure=park`: _"Bei dem Park ist die Variante D am
- * besten. Am besten die Variante D mit dem, mit der Bank von Variante P."_ —
- * D's grass, path and trees, with P's bench instead of D's.
+ * **One entry so far.** `leisure=park` is D's grass, path and trees, with P's
+ * bench instead of D's.
  *
  * WHY IT IS A VARIANT RATHER THAN AN EDIT TO `D`. The gallery's job is to
  * compare, and it can only do that if each row is honestly what it claims: if D's
  * park quietly gained P's bench, the D row would no longer be D and the next
  * verdict would be cast on a model nobody had judged. The hybrid stands as its
- * own row, and D's stays exactly as the owner saw it.
+ * own row, and D's stays exactly as it was compared.
  *
  * @see poi-variants-hybrid.ts.md
  */
