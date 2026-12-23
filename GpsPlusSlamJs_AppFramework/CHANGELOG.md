@@ -19,7 +19,13 @@
   `createWorker` is optional and the mesh is then built on the main thread.
 - **`visualization/viewer-pose`** (deep import): `ViewerPose` and
   `hasUsablePosition`, which says whether a pose can place a window around
-  the camera.
+  the camera, and `latestUsablePose`, which keeps the last one that can.
+- **`subscribeReplayOccupancy` returns a function with `reset()`**
+  (`state/replay-occupancy-subscriber`): it drops the pending refresh and the
+  remembered pose. `createEnvironmentMesh` calls it on `clear()`.
+- **`utils/finite-triple`** (deep import): `isFiniteTriple(v)`, whether the
+  first three components of an array are finite numbers. A missing or a too
+  short array is not.
 - **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
   last write of the stored entries, which `osm-h3` needs to delete its oldest
   map cells. A file that the store did not name itself is left out.
@@ -44,6 +50,12 @@
 
 ### Fixed
 
+- **A broken camera position no longer opens the mesh window** at the start and
+  after a `clear`: a depth feed kept the pose of every sample, so one without a
+  finite position replaced a usable one that came while the refresh throttle was
+  closed, and the whole grid was meshed. After a `reset()` of
+  `createMeshSurface`, a refresh still waiting with a pose of the old frame is
+  dropped.
 - **A mesh with a radius keeps it while the camera has no usable position**
   (`createMeshSurface` with `occlude: true`, the recorder's occluder): a
   refresh without one, or with one that is not finite, meshed the whole grid,
