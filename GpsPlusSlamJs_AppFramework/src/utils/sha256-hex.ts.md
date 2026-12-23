@@ -3,11 +3,9 @@
 **Purpose:** lowercase hex, and the SHA-256 of bytes as lowercase hex via
 WebCrypto - one copy. Its callers: the printed code's identity
 (`qr-payload/qr-code-id.ts`, which keeps the first 12 hex digits), a
-tour's file hashes and a signing key's fingerprint (tour kit plan K1), and
+tour's file hashes and a signing key's fingerprint, and
 the Tour Viewer's file-opened tour key (`tour-file-key.ts`, deep-imported
-as `gps-plus-slam-app-framework/utils/sha256-hex`). Until the K1 milestone
-review (R14) the printed-code identity and the file key each ran their own
-`crypto.subtle.digest`; both call this now.
+as `gps-plus-slam-app-framework/utils/sha256-hex`).
 
 ## Public API
 
@@ -20,10 +18,9 @@ review (R14) the printed-code identity and the file key each ran their own
 ## Invariants & assumptions
 
 - WebCrypto has no streaming digest, so the whole input is in memory: the
-  callers hash one archive entry at a time, bounded by the K0 per-entry
-  cap (256 MiB; the largest real entry is 7.9 MB). A K4 video above that
-  would need a streaming hash (revisited with K4, as the K0 sweep note
-  already says for the entry cap).
+  callers hash one archive entry at a time, bounded by the per-entry
+  cap (256 MiB; the largest real entry is 7.9 MB). A video above that
+  would need a streaming hash.
 
 ## Examples
 

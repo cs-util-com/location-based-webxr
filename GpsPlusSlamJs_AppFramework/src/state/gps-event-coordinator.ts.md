@@ -82,7 +82,7 @@ Creates a GPS callback function that dispatches combined events.
     a log line. Not called for a watch the app started itself.
 - **Output:** Callback function for `startGpsWatch()`
 
-#### Compass cold start by default (D30)
+#### Compass cold start by default
 
 The core's cold-start yaw override (on by default) acts only on fixes
 carrying `rawAbsoluteOrientation`. So with `'auto'` the handler calls

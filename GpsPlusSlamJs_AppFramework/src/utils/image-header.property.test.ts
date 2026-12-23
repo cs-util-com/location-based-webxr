@@ -1,5 +1,5 @@
 /**
- * Why these properties matter (tour kit K4 review R2): the pixel cap is
+ * Why these properties matter: the pixel cap is
  * only as good as the header reader - it must read back every size a tour
  * could carry, and must never throw on, or read a size out of, bytes that
  * do not start like an image (a crafted entry is exactly that).

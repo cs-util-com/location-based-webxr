@@ -261,13 +261,13 @@ export interface ConvergenceResult {
  * matrices). With 0 or 1 snapshot we return score 0 — convergence is
  * undefined until at least one consecutive pair exists.
  *
- * Finding 6 (2026-05-23 field test): the per-pair `max` aggregation was
- * replaced with a **sum** across the window. `max` is a burst detector
+ * The per-pair deltas are aggregated as a **sum** across the window, not
+ * their `max`. `max` is a burst detector
  * — dominated by one bad pair, blind to slow drift; `sum` answers
  * "how much alignment motion accumulated over the window?" and exposes
  * slow creeping drift in user-readable units (°, m). The HUD now shows
  * the raw sums (`ΣΔrot:`, `ΣΔpos:`) alongside the EMA-smoothed `Conv:`
- * sub-score (Finding 4) so the user can debug an unstable reading.
+ * sub-score so the user can debug an unstable reading.
  */
 export function computeConvergence(
   snapshots: readonly AlignmentSnapshot[],

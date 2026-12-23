@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { interpolatingMedian, lowerMedian, weightedMedian } from './median.js';
 
 // Why this suite matters: these helpers replaced six private copies with two
-// silently different semantics (quality-review A-2). The exact odd/even/empty
+// silently different semantics. The exact odd/even/empty
 // behaviours below are what the six former call sites relied on — a drift
 // here would shift QR sizing, tracking-quality scoring, anchor averaging and
 // pose aggregation at once.
@@ -106,8 +106,8 @@ describe('lowerMedian', () => {
   });
 });
 
-// Added for the session mint (plan M-C1): the owner chose recency-weighted
-// combining, so a weighted median is needed. The core library has one, private
+// Added for the session mint (`qr-anchor-mint`): later sightings weigh more
+// there, so a weighted median is needed. The core library has one, private
 // inside the alignment solver, and the open-source packages may not reach it
 // (IP protection), so the CONVENTION is pinned here with golden
 // values instead, and a cross-check against the core's belongs in the
@@ -124,8 +124,8 @@ describe('weightedMedian', () => {
 
   it('moves the answer toward the heavier samples', () => {
     // Why this test matters: this IS the feature. Later sightings weigh more,
-    // so an answer that ignored weights would silently discard the owner's
-    // decision while every other test still passed.
+    // so an answer that ignored weights would silently discard that
+    // rule while every other test still passed.
     const values = [0, 10];
     expect(weightedMedian(values, [1, 1])).toBe(0); // lower-median tie rule
     expect(weightedMedian(values, [1, 9])).toBe(10);

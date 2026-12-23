@@ -157,7 +157,7 @@ describe('computeUserHeadingDeg', () => {
     ).toBeNull();
   });
 
-  // Why this test matters (PR #132 review): pins the actual VERTICAL_GUARD
+  // Why this test matters: pins the actual VERTICAL_GUARD
   // geometry. `horiz/len < 0.08` where `horiz/len = sin(angleFromVertical)`, so
   // the guard rejects only a TINY cone — within asin(0.08) ≈ 4.6° of straight
   // up/down — NOT the "~85° of vertical" the prose used to claim. A direction

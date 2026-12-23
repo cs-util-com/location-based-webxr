@@ -34,7 +34,7 @@ The one `clamp01` in this package: clamps a number into `[0, 1]`.
     its Box–Muller draw is `Math.max(rng(), 1e-12)`, an explicit guard against
     the `log(0)` that would make it infinite. An earlier version of this file
     said the case was merely improbable "in practice" — a hedge weaker than
-    what the code actually guarantees, which a review corrected.
+    what the code actually guarantees.
   - So the unified contract buys **defence in depth**, not a fixed defect. That
     is worth having — a total guard is one the next caller need not analyse —
     but it is a smaller claim than the first draft made.

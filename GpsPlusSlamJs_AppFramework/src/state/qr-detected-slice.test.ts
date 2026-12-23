@@ -89,15 +89,15 @@ describe('qrDetectedReducer', () => {
   });
 
   // Why this test matters: it pins the deliberate "return new state" design of
-  // recordQrDetection/recordQrSizeEstimate against a recurring "critical" review
-  // claim (PR #103) that returning `{ ...state, markers: { ...state.markers } }`
+  // recordQrDetection/recordQrSizeEstimate against a plausible but wrong
+  // claim: that returning `{ ...state, markers: { ...state.markers } }`
   // from an Immer/RTK reducer leaks REVOKED draft proxies — so a later read of
   // `marker.size` / `marker.detections` would throw
   // "Cannot perform 'get' on a proxy that has been revoked". That is false:
   // Immer finalizes the entire RETURNED tree, unwrapping every embedded draft,
   // so the pattern is safe. The slice returns new state on purpose because the
   // readonly Pose tuples reject Immer's WritableDraft (see the reducer jsdoc and
-  // the Pose-tuple test above) — the review's suggested "fix" (mutate the draft)
+  // the Pose-tuple test above) — the obvious "fix" (mutate the draft)
   // would REINTRODUCE that crash, so this test guards against that regression too.
   it('does not leak revoked Immer draft proxies across chained dispatches', () => {
     let s = init();
@@ -382,10 +382,10 @@ describe('medianQrPosition', () => {
   });
 });
 
-describe('selectSolvedQrPose (derive-on-read, D-A)', () => {
+describe('selectSolvedQrPose (derive-on-read)', () => {
   // The end-to-end "re-derives the known pose" guarantee is proven in
   // qr-derived-pose.test.ts; here we pin the slice's mapping + guard: unknown
-  // markers, the D-A-2 transition (solved-only entries carry no raw fields and
+  // markers, mixed histories (solved-only entries carry no raw fields and
   // must be skipped), and a graceful null when depth is unavailable.
   const deps = {
     resolveDepthAt: () => null, // no depth resolvable
@@ -434,7 +434,7 @@ describe('selectSolvedQrPose (derive-on-read, D-A)', () => {
   });
 });
 
-describe('the frame epoch (M3b b2)', () => {
+describe('the frame epoch', () => {
   // Why this test matters: after an odometry restart or a loop closure, older
   // detections live in another coordinate frame, and the fused window must not
   // combine them with newer ones. The slice stamps every detection with the
@@ -513,7 +513,7 @@ describe('the frame epoch (M3b b2)', () => {
     expect(s.frameEpoch).toBe(1);
   });
 
-  // Why this test matters (b2/b3 review #4): live, one recorder restart
+  // Why this test matters: live, one recorder restart
   // bumps the epoch TWICE (the recorded gpsData action and the session's
   // tracking/clearLastRestartedPayload); a replay only has the recorded
   // actions and bumps once. The epoch NUMBERS then differ, but the
@@ -544,7 +544,7 @@ describe('the frame epoch (M3b b2)', () => {
     expect(groups(a)).toEqual([2, 2, 2, 2]);
   });
 
-  // Why this test matters (review #7, #8): the TourViewer's ONLY restart
+  // Why this test matters: the TourViewer's ONLY restart
   // signal is the tracking slice's own action, reaching qrDetected through
   // the shared store. Dispatched through a store holding BOTH slices, with
   // the real action creator (a renamed reducer would break a string match
@@ -567,7 +567,7 @@ describe('the frame epoch (M3b b2)', () => {
   });
 });
 
-describe('selectQrFusedEntries (M3b b3)', () => {
+describe('selectQrFusedEntries', () => {
   const corners = [
     { x: 100, y: 100 },
     { x: 200, y: 100 },
@@ -645,8 +645,8 @@ describe('selectQrFusedEntries (M3b b3)', () => {
     expect('orderSource' in mapped[1]!).toBe(false);
   });
 
-  // Milestone review of b4b #7: the recorder stores each detection's order
-  // source (b4b-2); the raw-observation reader a replay consumer uses must
+  // Why this test matters: the recorder stores each detection's order
+  // source; the raw-observation reader a replay consumer uses must
   // not drop it.
   it('keeps the corner-order source in the raw observations', () => {
     const s2 = qrDetectedReducer(
@@ -710,7 +710,7 @@ describe('selectQrFusedEntries (M3b b3)', () => {
     );
   });
 
-  // Why this test matters (b2/b3 review #2): after a restart the old
+  // Why this test matters: after a restart the old
   // detections live in another frame. A reader on a hot path must stop
   // getting them at once, not when the code is next seen - so only the
   // CURRENT epoch's entries are returned, and the array changes with it.
@@ -734,7 +734,7 @@ describe('selectQrFusedEntries (M3b b3)', () => {
     ).toEqual([2]);
   });
 
-  // Why this test matters (review #5): a size estimate does not change the
+  // Why this test matters: a size estimate does not change the
   // detections, so it must not hand out a new array - that made the demo
   // solve twice per lock.
   it('keeps the detections array through a size estimate', () => {

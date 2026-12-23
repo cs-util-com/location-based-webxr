@@ -14,7 +14,7 @@ of the alignment a code is composed through (`../ar/qr/qr-mint-alignment-tracker
 40 m, the shared `alignment-maturity.ts`) and as the uncertain-heading marker
 of a minted level (`../ar/qr/qr-mint-level.ts`). The GPS anchor's
 `'mature-alignment'` start-up and the Tour Viewer's authoring settle read it
-for the same floor (D33).
+for the same floor.
 
 Why the odometry bound: the GPS extent alone counts a jump of the first fix
 as walked metres. A first fix 45 m off the true spot reads as 45 m of

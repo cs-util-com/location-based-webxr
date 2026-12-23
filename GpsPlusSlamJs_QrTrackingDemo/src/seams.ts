@@ -63,7 +63,7 @@ interface FrameSourceOptions {
 export interface QrDemoSeams {
   checkSupport(): Promise<DemoCapabilitySupport>;
   /**
-   * `hooks.onFrameChanged` fires after an odometry restart (M3b b5): the
+   * `hooks.onFrameChanged` fires after an odometry restart: the
    * demo turns it into a QR frame change so the fused window never combines
    * two coordinate frames.
    */

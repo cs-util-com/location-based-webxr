@@ -53,7 +53,7 @@ alignment matrix. Feeds the live/replay map overlay's view-direction line.
   the line only when it also has a user-position dot to anchor it to.
 - **Lives in the app-framework, NOT the library's `orientation-heading.ts`** —
   that module is the _magnetic_ (AbsoluteOrientationSensor → ENU) path needing
-  WMM declination correction; Finding 2's source is the alignment matrix → true
+  WMM declination correction; the source here is the alignment matrix → true
   geographic north, which rejects the magnetic sensor. Uses gl-matrix (already a
   framework dependency) rather than expanding the library's public surface.
 

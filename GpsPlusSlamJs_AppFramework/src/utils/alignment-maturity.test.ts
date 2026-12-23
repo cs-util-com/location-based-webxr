@@ -28,11 +28,11 @@ function moment(
   };
 }
 
-describe('alignment maturity (D28 revised, D33): the first mature alignment at or after an event', () => {
-  // Why this test matters: the reason for the 40 m floor (the owner's D34,
-  // lowered from 80 m) lives in the constant's doc, and three callers (the QR mint, the GPS anchor's
-  // mature-alignment start-up, the Tour Viewer's authoring settle) read
-  // this ONE value; a silent edit would move every minted code and settled
+describe('alignment maturity: the first mature alignment at or after an event', () => {
+  // Why this test matters: the reason for the 40 m floor (lowered from 80 m)
+  // lives in the constant's doc, and three callers (the QR mint, the GPS
+  // anchor's mature-alignment start-up, the Tour Viewer's authoring settle)
+  // read this ONE value; a silent edit would move every minted code and settled
   // note.
   it('names 40 m as the maturity floor', () => {
     expect(MATURE_GPS_EXTENT_M).toBe(40);

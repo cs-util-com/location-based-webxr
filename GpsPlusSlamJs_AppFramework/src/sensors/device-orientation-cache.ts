@@ -2,8 +2,8 @@
  * Module-level cache of the latest `RawDeviceOrientation` reading from the
  * DeviceOrientationEvent watch.
  *
- * Moved here from `state/gps-event-coordinator.ts` (2026-07-10,
- * quality-review G-8): the cache is a sensor concern — `ar/webxr-session`
+ * Moved here from `state/gps-event-coordinator.ts` (2026-07-10):
+ * the cache is a sensor concern — `ar/webxr-session`
  * used to consume it through a state-module import, an ar→state dependency
  * inversion. Note that `sensors/absolute-orientation.ts` keeps its own
  * separate cache for the AbsoluteOrientationSensor stream; these are

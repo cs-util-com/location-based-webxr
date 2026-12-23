@@ -102,7 +102,7 @@ describe('medianQrPosition robustness', () => {
   });
 });
 
-describe('qrDetected frame-epoch invariant (M3b b2)', () => {
+describe('qrDetected frame-epoch invariant', () => {
   // Why this test matters: the fused QR window trusts that two detections
   // share a coordinate frame exactly when their `frameEpoch` is equal. For
   // any interleaving of detections and frame changes, each entry's epoch

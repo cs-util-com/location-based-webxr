@@ -1,5 +1,5 @@
 /**
- * Shared median helpers (2026-07-10 quality-review A-2).
+ * Shared median helpers.
  *
  * Six private copies with two silently different semantics used to live in
  * `ar/qr/qr-size-from-depth.ts`, `state/tracking-quality.ts`,
@@ -98,8 +98,8 @@ export function weightedMedian(
   pairs.sort((a, b) => a.value - b.value);
 
   const half = total / 2;
-  // TIE SLACK, and it is load-bearing rather than cosmetic (PR #391 review,
-  // found by `median.property.test.ts` on its first run).
+  // TIE SLACK, and it is load-bearing rather than cosmetic
+  // (`median.property.test.ts` fails without it).
   //
   // `total` sums every weight; `cumulative` sums a prefix. The two accumulate
   // rounding differently, so an EXACT half-weight tie — precisely the case the

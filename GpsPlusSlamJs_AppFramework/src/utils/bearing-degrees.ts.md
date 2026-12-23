@@ -62,7 +62,7 @@ is why the expression grep is worth repeating.
 
 The library has this function, corrected and property-tested, but exports only
 its sibling `bearingDeltaDeg` publicly. Using it would mean growing the
-library's public API while the API-narrowing pass (DEC-N7) is parked, and
+library's public API while a pass to narrow that API is parked, and
 would couple a framework release to a library release. The local copy is
 the reversible default, not a verdict.
 

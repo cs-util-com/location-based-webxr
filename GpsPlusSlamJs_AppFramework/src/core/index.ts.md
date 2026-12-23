@@ -63,9 +63,9 @@ import {
 
 ## Tests
 
-Re-exports are exercised transitively by the apps' own tests after Phase 2 of
-the migration. A direct identity test lives in `index.test.ts` (colocated) to
-guard against accidentally dropping a symbol from the curated list.
+Re-exports are exercised transitively by the apps' own tests. A direct identity
+test lives in `index.test.ts` (colocated) to guard against accidentally dropping
+a symbol from the curated list.
 
 ## Related docs
 

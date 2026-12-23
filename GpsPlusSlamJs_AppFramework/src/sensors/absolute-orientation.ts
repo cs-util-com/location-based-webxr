@@ -137,7 +137,7 @@ export async function startAbsoluteOrientationWatch(
   // `onStatus` is caller-supplied; an unguarded throw from it would reject
   // this promise (or surface as an uncaught error from the sensor event
   // listeners), breaking the documented "Never throws" contract. Isolate it —
-  // a broken consumer status handler must not take the watch down (PR #124).
+  // a broken consumer status handler must not take the watch down.
   const reportStatus = (status: AbsoluteOrientationStatus): void => {
     try {
       onStatus(status);
@@ -169,7 +169,7 @@ export async function startAbsoluteOrientationWatch(
     // Bail before installing anything if this start has been superseded.
     if (myGeneration !== watchGeneration) return;
 
-    // Decision Q1: record the RAW device frame + screen angle.
+    // Record the RAW device frame + screen angle.
     const created = new Ctor({
       frequency: SENSOR_FREQUENCY_HZ,
       referenceFrame: 'device',

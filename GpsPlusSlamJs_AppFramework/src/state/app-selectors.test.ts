@@ -250,13 +250,13 @@ describe('app-level selectors', () => {
       expect(tile.rotation[3]).toBeCloseTo(webxrRotation[3]);
       expect(tile.screenRotation).toBe(90);
       expect(tile.capturedAt).toBe(1_700_000_000_000);
-      // Pose-invariant pixel dimensions pass through unchanged (D1 frame-tile
-      // aspect-ratio fix): the visualizer needs them to size tiles correctly.
+      // Pose-invariant pixel dimensions pass through unchanged: the visualizer
+      // needs them to size tiles correctly.
       expect(tile.width).toBe(1080);
       expect(tile.height).toBe(1920);
     });
 
-    it('projects exactly the known ArImageCapture fields (field-drop audit F4)', () => {
+    it('projects exactly the known ArImageCapture fields', () => {
       // Why: selectFrameTilesInWebXR is the single gateway from persisted frame
       // records to the AR-space frame-tile visualizer. A compile-time guard in
       // app-selectors.ts forces a conscious decision when ArImageCapture gains a

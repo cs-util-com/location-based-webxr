@@ -94,7 +94,7 @@ function makeEndSessionAction() {
 /**
  * depthSample action — uses performance.now() (relative), NOT epoch ms.
  * extractActionTimestamp MUST return null for this type to avoid mixing
- * clock domains (Risk R4).
+ * clock domains.
  */
 function makeDepthSampleAction(relativeTimestamp: number) {
   // Built by the slice's own action creator, so the test follows a rename
@@ -198,7 +198,7 @@ describe('extractActionTimestamp', () => {
   });
 
   it('returns null for depthSample (uses performance.now, not epoch)', () => {
-    // Why: Risk R4 — depthSample uses performance.now() which is relative
+    // Why: depthSample uses performance.now() which is relative
     // to page load, NOT epoch ms. Mixing these produces garbage delays.
     expect(extractActionTimestamp(makeDepthSampleAction(12345.67))).toBeNull();
   });
@@ -208,8 +208,7 @@ describe('extractActionTimestamp', () => {
     // `nowEpochMs()`, and `ar-entry-wiring.test.ts` pins it as "AN ABSOLUTE
     // TIMELINE, not the XR frame clock"). Without this case a sparse note
     // between two paced actions returned null on both sides of the pairwise
-    // delay, so the whole real gap around it was silently skipped on replay —
-    // found by claude[bot] review on PR #351.
+    // delay, so the whole real gap around it was silently skipped on replay.
     const ts = 1708300007000;
     expect(
       extractActionTimestamp({
@@ -724,7 +723,7 @@ describe('ReplayEngine', () => {
   // --- Speed change mid-playback ---
 
   it('speed change takes effect on next delay', async () => {
-    // Why: Mid-playback speed adjustment is a key UX feature (Issue 3)
+    // Why: Mid-playback speed adjustment is a key UX feature.
     // Speed change via setSpeed() updates the closure variable. It takes
     // effect when the NEXT delay is computed (after the current timer fires
     // and the next action is dispatched).
@@ -935,10 +934,10 @@ describe('ReplayEngine', () => {
     expect(engine.getCurrentActionIndex()).toBe(3);
   });
 
-  // --- Error handling (Risk R7) ---
+  // --- Error handling ---
 
   it('catches dispatch errors and continues replay', async () => {
-    // Why (R7): A malformed action should not crash the entire replay loop.
+    // Why: A malformed action should not crash the entire replay loop.
     // The engine must catch per-action errors and continue with the next action.
     const store = createStore();
     const dispatchSpy = vi.spyOn(store, 'dispatch');
@@ -967,7 +966,7 @@ describe('ReplayEngine', () => {
   });
 
   it('calls onError callback when dispatch throws', async () => {
-    // Why (R7): UI needs to show toast messages for failed actions.
+    // Why: UI needs to show toast messages for failed actions.
     const store = createStore();
     const dispatchSpy = vi.spyOn(store, 'dispatch');
     const errorCallback = vi.fn();
@@ -993,7 +992,7 @@ describe('ReplayEngine', () => {
   });
 
   it('auto-pauses after 10 consecutive dispatch errors', async () => {
-    // Why (R7): Too many consecutive errors likely indicates a corrupt recording.
+    // Why: Too many consecutive errors likely indicates a corrupt recording.
     // Auto-pausing prevents the engine from churning through garbage silently.
     const store = createStore();
     const dispatchSpy = vi.spyOn(store, 'dispatch');
@@ -1021,7 +1020,7 @@ describe('ReplayEngine', () => {
   });
 
   it('resets consecutive error count on successful dispatch', async () => {
-    // Why (R7): If a successful dispatch happens, the consecutive error
+    // Why: If a successful dispatch happens, the consecutive error
     // counter resets so the 10-error auto-pause threshold starts over.
     const store = createStore();
     const dispatchSpy = vi.spyOn(store, 'dispatch');
@@ -1095,7 +1094,7 @@ describe('abortableDelay listener cleanup', () => {
     removeEventListenerSpy.mockRestore();
   });
 
-  // --- Issue 2: play() must cancel existing playback before starting new ---
+  // --- play() must cancel existing playback before starting new ---
 
   it('cancels existing playback when play() is called again', async () => {
     // Why: Without cancelling, calling play() twice creates two concurrent
@@ -1141,7 +1140,7 @@ describe('abortableDelay listener cleanup', () => {
 });
 
 // ===========================================================================
-// Issue 3: setSpeed() validation
+// setSpeed() validation
 // ===========================================================================
 
 describe('ReplayEngine.setSpeed() validation', () => {

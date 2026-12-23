@@ -4,10 +4,9 @@
  * Why this file matters: the rank rule is a CONTRACT. Before this file the
  * framework (sun check), OsmDemo (frame times) and QrTrackingDemo (pipeline
  * timings) each carried a private copy, two of which crashed or returned
- * `undefined` for an edge `p`, and all of which turned `ceil(0.07 * 100)`
- * into rank 8. The frame-time recorder (globe zoom performance plan,
- * PERF-0) reports p50 / p95 / p99 and a pass/fail target from it, so one
- * rank off is a different verdict.
+ * `undefined` for an edge `p`, and all of which turned `ceil(0.07 * 100)` into
+ * rank 8. The frame-time recorder (`frame-run-report.ts`) reports p50 / p95 /
+ * p99 and a pass/fail target from it, so one rank off is a different verdict.
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';

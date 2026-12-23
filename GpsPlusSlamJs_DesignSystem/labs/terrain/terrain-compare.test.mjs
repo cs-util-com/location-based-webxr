@@ -206,9 +206,9 @@ describe("the contrast grid's pixel scale", () => {
     }
   });
 
-  // The review's own numbers for the 800 x 500 frame at 300 km: 1 km is
+  // The known pixel sizes for the 800 x 500 frame at 300 km: 1 km is
   // about 1.15 px across and 0.74 px along (the page's comment said 3 px).
-  it("matches the review's numbers at 300 km in a 500 px high frame", () => {
+  it("matches the known pixel sizes at 300 km in a 500 px high frame", () => {
     const got = groundPixelsPerM(flyInPoseAtAltitude(300_000), 500, 50);
     close(got.across * 1000, 1.15, 0.01, "across");
     close(got.along * 1000, 0.74, 0.01, "along");

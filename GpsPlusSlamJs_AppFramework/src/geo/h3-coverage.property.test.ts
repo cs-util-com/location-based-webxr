@@ -8,7 +8,8 @@
  * in the unit tests — catching ordering/dedup/validity regressions and pole/
  * antimeridian edge cases.
  *
- * @see ./h3-coverage.test.ts for the worked examples and the D1 regression guard
+ * @see ./h3-coverage.test.ts for the worked examples and the
+ *   guard against clustering by string truncation
  */
 
 import { describe, it, expect } from 'vitest';

@@ -168,7 +168,7 @@ describe('matrixDelta', () => {
     expect(Number.isFinite(r2.rotationDeltaDeg)).toBe(true);
     expect(Number.isFinite(r2.translationDeltaM)).toBe(true);
     // Assert the EXACT zero fallback (not just finiteness) so a regression to a
-    // non-zero finite value is caught — mirrors the r1 assertion. (PR #127 review.)
+    // non-zero finite value is caught — mirrors the r1 assertion.
     expect(r2).toEqual({ rotationDeltaDeg: 0, translationDeltaM: 0 });
   });
 
@@ -319,7 +319,7 @@ describe('computeConvergence', () => {
     expect(corrupt.score).toBe(0);
   });
 
-  // Why this matters (PR #127 review): a finite but WRONG-LENGTH matrix (e.g. a
+  // Why this matters: a finite but WRONG-LENGTH matrix (e.g. a
   // truncated/corrupt snapshot — `AlignmentSnapshot.matrix` is typed `number[]`,
   // not a fixed 16-tuple) passed `isFiniteMatrix` (which only checked finiteness)
   // and then hit `matrixDelta`'s own length guard, which returns ZERO deltas =
@@ -759,8 +759,8 @@ describe('EMA-smoothed convergence', () => {
   });
 
   it('blends prior smoothed value with the new raw value via alpha', () => {
-    // Prior smoothed = 0.0, default alpha = 0.25 (re-tuned with E-1 — the EMA
-    // advances per observation now), raw convergence = 1.0 →
+    // Prior smoothed = 0.0, default alpha = 0.25 (the EMA advances
+    // per observation, not per frame), raw convergence = 1.0 →
     // smoothed = 0.0 + 0.25 * (1.0 - 0.0) = 0.25.
     const root = buildRootState({
       alignmentMatrix: IDENTITY,
@@ -816,8 +816,8 @@ describe('EMA-smoothed convergence', () => {
         convergenceEmaAlpha: alpha,
       });
       smoothedSeries.push(report.subScores.convergence);
-      // raw is exposed via diagnostics in F6, but for now read it from a
-      // fresh computeConvergence call so we don't depend on F6.
+      // raw is exposed via diagnostics only as sums, so read the score
+      // from a fresh computeConvergence call.
       const raw = computeConvergence(snapshotsForRotationDeg(angle)).score;
       rawSeries.push(raw);
       prevSmoothed = report.subScores.convergence;
@@ -1146,7 +1146,7 @@ describe('createTrackingQualityListenerMiddleware', () => {
   });
 
   // Why this test matters: the phase transition IS the report input pose
-  // actions carry (E-1) — losing tracking must still reach the report as
+  // actions carry — losing tracking must still reach the report as
   // 'ar-lost' immediately, not wait for the next GPS event.
   it('still updates the report on a phase transition (poseLost)', () => {
     const store = makeListenerStore(snapshotGpsAfter(null, [], []));

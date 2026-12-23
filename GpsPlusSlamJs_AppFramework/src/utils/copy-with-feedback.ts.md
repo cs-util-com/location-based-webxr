@@ -3,9 +3,8 @@
 ## Purpose
 
 The one "copy to the clipboard from a button, and say how it went"
-sequence (Tour Viewer follow-up F7; the shared-helper rule and its
-async-UI rule): busy and disabled before the write, the real outcome after,
-the button usable again in every case.
+sequence (the shared-helper rule and the async-UI rule): busy and disabled
+before the write, the real outcome after, the button usable again in every case.
 
 ## Public API
 
@@ -14,7 +13,7 @@ the button usable again in every case.
   page has none); `labels` is `{ busy, done, failed, onDone?, onFailed? }`.
   Resolves `true` when copied, `false` otherwise, and NEVER rejects: a
   hook that throws is logged as a warning (`[Copy]`) and the copy's outcome
-  stands, because the call sites discard the promise (PR #600 review, F17).
+  stands, because the call sites discard the promise.
 - `CopyButton` - `{ disabled, textContent }`, structural so unit tests pass
   a plain object.
 - `CopyFeedback` - the labels and the two hooks.
@@ -24,7 +23,7 @@ the button usable again in every case.
 - **The write runs inside the promise chain** (a microtask after the
   call): a write that throws before it returns a promise - no clipboard on
   an http page, some in-app browsers - ends in `failed`, never stuck at
-  `busy` (Tour Viewer M4 review #1 found exactly that).
+  `busy`.
 - The busy label is set synchronously, before the write starts.
 - The hooks run after their label: `onDone` (e.g. clear older advice),
   `onFailed(error)` (e.g. put advice on the page's error line, or set the
@@ -59,5 +58,5 @@ labels.
 
 The Tour Viewer's visitor "Copy link" (`ar-entry.ts`) and the creator's
 Drive address copy (`creator-handoff.ts`). The copies in the AnchorStarter,
-the OsmDemo, the QrTrackingDemo and the RecorderApp's timing page are filed
-to move onto it (follow-up F15).
+the OsmDemo, the QrTrackingDemo and the RecorderApp's timing page still
+have to move onto it.

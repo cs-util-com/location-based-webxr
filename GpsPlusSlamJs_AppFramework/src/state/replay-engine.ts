@@ -8,7 +8,7 @@
  * - Cancellable async loop with AbortController for pause/resume
  * - Speed factor as a mutable variable, changeable mid-playback
  * - extractActionTimestamp explicitly returns null for depthSample
- *   (uses performance.now, not epoch ms — Risk R4)
+ *   (uses performance.now, not epoch ms)
  * - Max delay clamp prevents hanging on stale recordings
  */
 
@@ -38,7 +38,7 @@ export type ProgressCallback = (current: number, total: number) => void;
 export type CompleteCallback = () => void;
 export type ErrorCallback = (actionIndex: number, error: Error) => void;
 
-/** Max consecutive dispatch errors before auto-pause (Risk R7) */
+/** Max consecutive dispatch errors before auto-pause */
 const MAX_CONSECUTIVE_ERRORS = 10;
 
 /** Minimal action shape for replay — just needs type and optional payload */
@@ -104,7 +104,7 @@ function gpsEventTimestamp(payload: Record<string, unknown>): number | null {
  * the GPS/image/session timeline by recorded ORDER instead). Their payload
  * `timestamp` IS epoch ms (`performance.timeOrigin + frameTs`, see
  * `ar/depth-sampler.ts`); the QR size as-of join reads those payload timestamps
- * directly, independently of this pacing function. (Risk R4)
+ * directly, independently of this pacing function.
  *
  * @param action - A Redux action with type and optional payload
  * @returns Epoch milliseconds, or null if unavailable/unreliable
@@ -163,7 +163,7 @@ export function extractActionTimestamp(action: ReplayAction): number | null {
     case recordDepthSample.type:
       // EXPLICITLY null — a high-frequency stream replayed in recorded ORDER, not
       // paced by delay. Its payload `timestamp` is epoch ms but is not consumed
-      // here (Risk R4).
+      // here.
       return null;
 
     case 'qrDetected/recordQrDetection':
@@ -281,7 +281,7 @@ export class ReplayEngine {
   /**
    * Register an error callback: (actionIndex, error).
    * Called when a dispatch throws. Replay continues past the error.
-   * After MAX_CONSECUTIVE_ERRORS consecutive failures, engine auto-pauses (R7).
+   * After MAX_CONSECUTIVE_ERRORS consecutive failures, engine auto-pauses.
    */
   onError(callback: ErrorCallback): void {
     this.errorCallbacks.push(callback);
@@ -310,7 +310,7 @@ export class ReplayEngine {
     store: RecorderStore,
     speedFactor: number
   ): Promise<void> {
-    // Cancel any existing playback before starting a new one (Issue 2)
+    // Cancel any existing playback before starting a new one
     this.abortController?.abort();
 
     this.actions = actions;
@@ -391,7 +391,7 @@ export class ReplayEngine {
 
       const action = actions[this.currentIndex]!;
 
-      // Dispatch the action with error handling (Risk R7).
+      // Dispatch the action with error handling.
       // A malformed action must not crash the replay loop.
       try {
         // Cast needed: RecorderStore.dispatch has narrow overload types,
@@ -403,7 +403,7 @@ export class ReplayEngine {
         const error = err instanceof Error ? err : new Error(String(err));
         this.notifyError(this.currentIndex + 1, error);
 
-        // Auto-pause after too many consecutive errors (R7)
+        // Auto-pause after too many consecutive errors
         if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
           this.state = 'paused';
           this.abortController?.abort();

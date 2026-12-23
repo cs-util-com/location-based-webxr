@@ -10,9 +10,8 @@ value exactly as it was.
 
 Motivated by field feedback (2026-07-27): the recorder settings panel scrolls
 vertically and its full-width sliders sit under the swiping finger, so ordinary
-scrolling silently rewrote recording settings. Generalised after the owner's
-report of 2026-09-30 (every demo page's control panel had the same trap): each
-page now installs it ONCE, for the whole document.
+scrolling silently rewrote recording settings. Every demo page's control panel
+had the same trap, so each page now installs it ONCE, for the whole document.
 
 Used by every page with a slider: the RecorderApp, the OsmDemo, the PhysicsDemo
 and the WayfindingHudDemo (each in its `main.ts`), and the design system's
@@ -151,14 +150,14 @@ degrees, and 90 ms taps wandering 0-8 px.
 - **10 px / 45 degrees** (the rule until 2026-09-30) held every family except
   one case: a swipe leaning 40 degrees off vertical that starts with a sideways
   twitch. 12 px at 45 degrees, or 37.5 degrees at 10 px or more, clears it.
-- **Shipped: 12 px / 45 degrees** (owner decision 2026-09-30). Holds every
+- **Shipped: 12 px / 45 degrees.** Holds every
   family, and so do its neighbours 14-16 px at 45 degrees and 12-16 px at
   37.5 degrees; the sweep test pins it.
 
 ## Tap-window sweep (2026-09-30, same file)
 
 `tapMaxMs` over 150, 200, 250, 300, 400, 500, 600 and 800 ms, and with no
-window at all, at the shipped 12 px / 45 degrees (review 2026-09-30, A2).
+window at all, at the shipped 12 px / 45 degrees.
 Families: scrolls that start with a still dwell of 0-800 ms, leaning 0-40
 degrees off vertical, ended by `pointercancel` or by a lift; still presses the
 browser cancelled; presses of 60-1000 ms the browser never cancelled,
@@ -177,7 +176,7 @@ cancelled (below `intentPx`, so the direction rule cannot see it).
   the value, a longer hold does not" was decided on 2026-07-28. The sweep
   removes its stated reason ("a hold is how a scroll
   begins": a hold that turns into a scroll is caught without the window), so
-  the question is back with the owner.
+  the question is open.
 
 ## Examples
 

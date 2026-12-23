@@ -203,7 +203,7 @@ for (const altKm of [150, 50]) {
           )
           .join("; "),
     );
-    // Review 2026-10-01 m6: at 50 km the view needs level 5 (2.4 km a
+    // At 50 km the view needs level 5 (2.4 km a
     // pixel against 4.9 at level 4), so its tiles are requested; logged at
     // 150 km too.
     console.log(

@@ -25,14 +25,14 @@ export const SMOKE_PINS = {
   sunAureole: "0",
   sunSilver: "0",
   cloudShadows: "0",
-  // Off by default today; pinned so the owner flipping it on changes no
-  // smoke (stream G).
+  // Off by default today; pinned so switching the default on changes no
+  // smoke.
   godRays: "0",
   // Hex-tiled clouds: off by default
   // until the owner's phone run, pinned so that default can change without
   // moving any smoke.
   cloudHex: "0",
-  // The water polish's switches that open on (stream W): pinned off so the
+  // The water polish's switches that open on: pinned off so the
   // pond is P50 alone in every smoke but the water polish's own, which
   // names each key.
   waterRough: "0",

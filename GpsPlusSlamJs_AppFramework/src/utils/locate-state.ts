@@ -37,7 +37,7 @@ type LocateFailure = Extract<LocateState, 'denied' | 'timeout' | 'unavailable'>;
  * the in-progress state `CLAUDE.md`'s async-feedback rule requires for anything
  * that takes more than a few hundred ms. A GPS fix routinely takes seconds.
  *
- * The OSM demo's button is a square icon (a map pin, DEC-R2-3), so these
+ * The OSM demo's button is a square icon (a map pin), so these
  * strings live in its `title` and `aria-label`, not in its text.
  */
 export function labelFor(state: LocateState): string {

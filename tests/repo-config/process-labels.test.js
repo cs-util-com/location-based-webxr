@@ -18,10 +18,15 @@
 //
 //  - a numbered review finding: "review #3", "re-review #2", "review 6";
 //  - a pull request by number: "PR", a space, "#" and the number;
-//  - a bot finding: "bot finding A", "finding 6", "Finding B";
+//  - a finding: "bot finding A", "finding 6", "Finding #5", "Finding B",
+//    "findings H1";
 //  - the word "milestone";
 //  - a step tag before "review": "M4a review", "E2b-1 review", "E2c plan
-//    review", "M4b fix re-review".
+//    review", "M4b fix re-review";
+//  - an item of a quality review: that name, and its bare code ("D-4");
+//  - a numbered item, note decision or risk of a plan: "H6 item 2",
+//    "Note 5 decision", "Risk R5";
+//  - a test title that opens with a label and a dash: "H1 - ...".
 //
 // Shapes that are not labels and are left alone: a library release ("three.js
 // r184"), a game round ("round 2"), the word review in its own sense ("the
@@ -32,7 +37,9 @@
 // matter of wording: CI reads every committed file before a merge.
 // (`no-decision-codes.test.js` reads untracked files too, because a
 // decision code is a private name that must never leave the machine.) A
-// label in another shape ("(QR-first M1b-2)", "W2") is missed, and a later
+// label in another shape ("(QR-first M1b-2)", "W2", a bare "H1", "Note 5", a
+// title that opens with "H1:", an item code of two digits) is missed, because
+// a key name, a tour's own notes and a product code read the same; a later
 // batch clears it by hand. The other way round, prose that counts ("a test
 // finding 3 px") or says "milestone" in its ordinary sense is flagged and
 // reworded: a missed label in a cleaned folder stays for good, a flagged
@@ -45,9 +52,27 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 
 /** The cleaned folders, repo-relative, each ending in `/`. */
 export const CLEANED = [
+  'GpsPlusSlamJs_AnchorStarter/',
   'GpsPlusSlamJs_AppFramework/src/ar/',
-  'GpsPlusSlamJs_AppFramework/src/utils/qr-payload/',
+  'GpsPlusSlamJs_AppFramework/src/composition/',
+  'GpsPlusSlamJs_AppFramework/src/core/',
+  'GpsPlusSlamJs_AppFramework/src/geo/',
+  'GpsPlusSlamJs_AppFramework/src/licensing/',
+  'GpsPlusSlamJs_AppFramework/src/osm-bridge/',
+  'GpsPlusSlamJs_AppFramework/src/sensors/',
+  'GpsPlusSlamJs_AppFramework/src/state/',
+  'GpsPlusSlamJs_AppFramework/src/types/',
+  'GpsPlusSlamJs_AppFramework/src/utils/',
+  'GpsPlusSlamJs_DesignSystem/',
+  'GpsPlusSlamJs_EditorKit/',
+  'GpsPlusSlamJs_Landing/',
+  'GpsPlusSlamJs_MinimalExample/',
+  'GpsPlusSlamJs_PhysicsDemo/',
+  'GpsPlusSlamJs_QrTrackingDemo/',
+  'GpsPlusSlamJs_SiteWorker/',
   'GpsPlusSlamJs_TourViewer/src/editor/',
+  'GpsPlusSlamJs_WayfindingHudDemo/',
+  'scripts/',
 ];
 
 const LABEL = new RegExp(
@@ -55,7 +80,8 @@ const LABEL = new RegExp(
     String.raw`\b(?:re-)?review #?\d`,
     String.raw`\bPR #\d`,
     String.raw`\bbot finding`,
-    String.raw`\bfinding \d`,
+    String.raw`\bfindings? #?\d`,
+    String.raw`\bquality-review\b`,
     String.raw`\bmilestone\b`,
     String.raw`\b[A-Z]\d+[a-z]?(?:-\d+)? (?:fix |plan |milestone )?(?:re-)?review\b`,
   ].join('|'),
@@ -64,7 +90,20 @@ const LABEL = new RegExp(
 // A finding named by a letter: upper case only, as "finding a <word>" is
 // ordinary English and the flag above would make the class match it. After
 // "bot" the label is already found as a bot finding.
-const LETTERED = /(?<![Bb]ot )\b[Ff]inding [A-Z]\b/g;
+const LETTERED = /(?<![Bb]ot )\b[Ff]indings? [A-Z]\d*\b/g;
+// Item codes of a plan or an audit, upper case only. The bare code is one
+// letter from A to G and one digit with no hyphen, letter or digit beside it:
+// "N-1" is a count, and an id or a longer code holds the same characters.
+const ITEM = new RegExp(
+  [
+    String.raw`(?<![\w-])[A-G]-\d(?![\w-])`,
+    String.raw`\b[A-Z]\d+ item \d`,
+    String.raw`\b[Nn]ote \d+ decision\b`,
+    String.raw`\b[Rr]isk [A-Z]\d+\b`,
+    String.raw`\b(?:describe|it|test)\(['"\x60][A-Z]\d+ [\u2014\u2013-]`,
+  ].join('|'),
+  'g'
+);
 
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json)$/i;
 
@@ -75,7 +114,7 @@ const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json)$/i;
  * @returns {string[]}
  */
 export function findProcessLabels(line) {
-  return [...line.matchAll(LABEL), ...line.matchAll(LETTERED)]
+  return [...line.matchAll(LABEL), ...line.matchAll(LETTERED), ...line.matchAll(ITEM)]
     .sort((a, b) => a.index - b.index)
     .map((match) => match[0]);
 }
@@ -166,6 +205,51 @@ describe('process labels', () => {
       expect(findProcessLabels('confirms Finding 4 fix.')).toEqual(['Finding 4']);
       expect(findProcessLabels('(review finding 6, design) and (finding 2)')).toEqual(['finding 6', 'finding 2']);
       expect(findProcessLabels('(Bot finding B)')).toEqual(['Bot finding']);
+    });
+
+    // An audit numbered its items by area ("D-4"), and later comments cite
+    // the bare item without the audit's name, so both halves count alone.
+    it('finds a quality review by name, and its item codes with or without it', () => {
+      expect(findProcessLabels('Moved to a module of its own (quality-review D-4).')).toEqual([
+        'quality-review',
+        'D-4',
+      ]);
+      expect(findProcessLabels('re-tuned with D-1 (the average advances per fix)')).toEqual(['D-1']);
+      expect(findProcessLabels('the exact cost F-3 removed.')).toEqual(['F-3']);
+    });
+
+    // The same finding label with a hash, in the plural, or with a letter
+    // and a number: each stood in a cleaned folder the older shapes passed.
+    it('finds a finding written with a hash, in the plural or by a letter and a number', () => {
+      expect(findProcessLabels('migration guards (Finding #5)')).toEqual(['Finding #5']);
+      expect(findProcessLabels('solar dates (findings 1 and 4)')).toEqual(['findings 1']);
+      expect(findProcessLabels('asserts findings H1/H2')).toEqual(['findings H1']);
+      expect(findProcessLabels('decouples the store (Finding H3).')).toEqual(['Finding H3']);
+    });
+
+    // An item, note or risk of a plan is numbered in the plan alone.
+    it('finds a plan item, a numbered note decision and a numbered risk', () => {
+      expect(findProcessLabels('kept for the caller (H6 item 2)')).toEqual(['H6 item 2']);
+      expect(findProcessLabels('one marker per code (Note 5 decision)')).toEqual(['Note 5 decision']);
+      expect(findProcessLabels('camera target follows (Risk R5 fix).')).toEqual(['Risk R5']);
+    });
+
+    // A title that opens with a label prints it in every test report.
+    it('finds a test title that opens with a label', () => {
+      expect(findProcessLabels("  describe('H1 \u2014 badge state', () => {")).toEqual(["describe('H1 \u2014"]);
+      expect(findProcessLabels("  it('H4 - stays low indoors', () => {")).toEqual(["it('H4 -"]);
+    });
+
+    // The new shapes sit close to ordinary code and prose: a key name or a
+    // paper size opens a title, a span counts to N-1, an id or a date holds
+    // a letter and a digit around a hyphen, and a tour has notes and risks.
+    it('leaves key names, paper sizes, counts, ids and numbered notes alone', () => {
+      expect(findProcessLabels("it('F2 renames the row', () => {")).toEqual([]);
+      expect(findProcessLabels("it('A4 and Letter are the real sheets', () => {")).toEqual([]);
+      expect(findProcessLabels('the sum across the last N-1 pairs')).toEqual([]);
+      expect(findProcessLabels("id: '3f0c2a1e-9b7d-4A-7c-A-1-b', sku 'BA-7', 'C-3d', 'A-10'")).toEqual([]);
+      expect(findProcessLabels("addText('Note 1'); note 1 decides nothing")).toEqual([]);
+      expect(findProcessLabels('the findings are listed; a risk R grows with speed')).toEqual([]);
     });
   });
 

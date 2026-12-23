@@ -15,8 +15,7 @@ export {
 } from './recording-slice.js';
 
 // --- diagnostics-action (log-only notes an app makes about itself; recorded
-//     into the action stream, consumed by no reducer — owner decision
-//     2026-08-23). ---
+//     into the action stream, consumed by no reducer). ---
 export { type DiagnosticNote, recordDiagnostic } from './diagnostics-action.js';
 
 // --- tracking-slice (AR tracking state machine; ports the AR-tracking
@@ -40,9 +39,8 @@ export {
   selectLastSensorOrientation,
 } from './tracking-slice.js';
 
-// --- qr-detected-slice (opt-in framework slice; Note 3 of the QR-tracking
-//     follow-up plan). Apps wire it via `extraReducers: { qrDetected:
-//     qrDetectedReducer }`; not a built-in of `createSlamAppStore`. ---
+// --- qr-detected-slice (opt-in framework slice). Apps wire it via
+//     `extraReducers: { qrDetected: qrDetectedReducer }`; not a built-in of `createSlamAppStore`. ---
 export {
   DEFAULT_QR_MAX_HISTORY,
   type QrSizeStatus,
@@ -136,8 +134,7 @@ export {
   // combo. Without these three the library work is unreachable from any app:
   // consumers import every compass setter from THIS package (that is the whole
   // point of the block), so a new action in `gps-plus-slam-js` is invisible
-  // until it is listed here. A cold review caught the omission — the plan had
-  // accounted for the npm publish and missed this second hop entirely.
+  // until it is listed here: publishing the library is only the first hop.
   setCompassWebXRConsistencyEnabled,
   setCompassTrustGateMode,
   setCompassPairSelectionEnabled,
@@ -146,7 +143,7 @@ export {
   // pointless if no consumer can select them, and the same "second hop" applies.
   getCompassDiagnostics,
   // ADDED 2026-09-02 with core 1.23.0 for the recorder's in-recording field
-  // wheel (rotation-first search plan D6-D8): a whole preset in public names,
+  // wheel (rotation-first search): a whole preset in public names,
   // the hard pair-selection mode and its trust prerequisite, the robust
   // solver's heading penalty, and the mode lists consumers derive their
   // dropdowns from instead of mirroring the unions (a mirrored union is how a

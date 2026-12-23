@@ -38,7 +38,7 @@ function makeSlider(): HTMLInputElement {
 }
 
 // The same gesture contract holds whether a page guards one slider or the
-// whole document (owner report 2026-09-30: every demo page needs the fix, so
+// whole document (every demo page needs the fix, so
 // the page-wide install is the one pages use).
 const INSTALLS: ReadonlyArray<
   [string, (slider: HTMLInputElement) => () => void]
@@ -110,7 +110,7 @@ describe.each(INSTALLS)('slider-scroll-guard on %s', (_name, install) => {
 
   it('commits a short tap on release', () => {
     // Why this test matters: a quick poke at a spot on the track is a
-    // deliberate "set it here" (owner decision 2026-07-28) — it is committed
+    // deliberate "set it here" — it is committed
     // once the release proves the finger neither travelled nor lingered, i.e.
     // that it was never the beginning of a scroll.
     simulateNativeSliderGesture(slider, [{ x: 70, y: 300 }], {
@@ -122,8 +122,8 @@ describe.each(INSTALLS)('slider-scroll-guard on %s', (_name, install) => {
   });
 
   it('delivers a touch tap as exactly one input and one change', () => {
-    // Why this test matters (review 2026-09-30, A3; measured in headless
-    // Chromium the same day as `input:s change:s change:t`): Chromium fires
+    // Why this test matters (measured in headless
+    // Chromium as `input:s change:s change:t`): Chromium fires
     // its own `change` on touchend, AFTER the guard committed the tap with
     // its own pair, so an app that saves or logs on `change` saw one tap as
     // two edits. Without the guard Chromium delivers one of each.
@@ -464,7 +464,7 @@ describe('guardSlidersIn(document)', () => {
   });
 
   it('keeps the tuning of the first install: a later install on the same root only adds a reference', () => {
-    // Why this test matters (review 2026-09-30): installs on one root are
+    // Why this test matters: installs on one root are
     // shared, so a second caller passing a different `tuning` gets the first
     // caller's rule, silently. This pins that documented behaviour, so a
     // change to it is a decision rather than an accident.
@@ -487,7 +487,7 @@ describe('guardSlidersIn(document)', () => {
   });
 
   it('is exported from the utils barrel beside its deprecated alias', async () => {
-    // Why this test matters (review 2026-09-30): the barrel carried only the
+    // Why this test matters: the barrel carried only the
     // deprecated per-slider alias, so a consumer of `/utils` could not reach
     // the page-wide install the migration note tells it to use.
     const barrel = await import('./index.js');

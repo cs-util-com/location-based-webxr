@@ -92,7 +92,7 @@ export function apparentSolarTimeHours(ms: number, lngDeg: number): number {
   // FROM THE SAME `apparentEpoch` AS `solarDateAt`, so the clock and the
   // date cannot disagree at a boundary: a separate minutes formula differed
   // by ~1 ns there, reading a date's first instant as 23:59:59.999 of the
-  // day before (a property test's counterexample, M2 gate).
+  // day before (a property test's counterexample).
   const epoch = apparentEpoch(ms, lngDeg);
   const dayStart = Math.floor(Math.floor(epoch) / DAY_MS) * DAY_MS;
   const hours = (epoch - dayStart) / 3_600_000;
@@ -119,7 +119,7 @@ function airOf(conditions: RefractionConditions): {
     );
   }
   // −273, not absolute zero (−273.15): Meeus 16.4 divides by (273 + T), so
-  // the formula's own zero is the bound (M2 review finding 8).
+  // the formula's own zero is the bound.
   if (!(Number.isFinite(temperature) && temperature > -273)) {
     throw new RangeError(
       `temperature must be above −273 °C, got ${temperature} °C`
@@ -211,8 +211,7 @@ export function solarPosition(
 /**
  * 00:00 UTC of a calendar date, in ms. Built with setUTCFullYear, so years
  * 0-99 stay real years (Date.UTC maps them to 1900-1999), and checked by a
- * round trip, so 31 Feb or month 13 is rejected instead of rolling over
- * (M1 review, finding 4).
+ * round trip, so 31 Feb or month 13 is rejected instead of rolling over.
  */
 function utcStartOf(date: SolarDate): number {
   const { year, month, day } = date;
@@ -240,7 +239,7 @@ const apparentEpoch = (ms: number, lngDeg: number) =>
 /**
  * The solar date an instant falls in at a longitude: the calendar date of
  * the local apparent solar clock, so the date changes exactly where
- * apparent solar time wraps through 00:00 (M1 review, finding 1).
+ * apparent solar time wraps through 00:00.
  */
 export function solarDateAt(ms: number, lngDeg: number): SolarDate {
   requireFinite('instant', ms);
@@ -303,7 +302,7 @@ const sameDate = (a: SolarDate, b: SolarDate) =>
  * The first millisecond of a solar date: apparent solar midnight, where
  * `solarDateAt` changes to this date. Consecutive dates TILE: one date ends
  * exactly where the next starts (the first version used noon − 12 h, which
- * left seams of up to 30 s; M1 review, finding 1).
+ * left seams of up to 30 s).
  */
 export function solarMidnight(date: SolarDate, lngDeg: number): number {
   let ms = Math.ceil(apparentInstant(date, lngDeg, 0));
@@ -334,8 +333,8 @@ const elevationDegAt = (ms: number, lat: number, lng: number) =>
  *
  * Bisection assumes the elevation is monotone on each limb. It is NEARLY
  * so: the declination drifts during the day, and the measured excursions
- * are ≤ 2e-4° below 80° of latitude and ~2e-3° near the pole (M1 review,
- * finding 2). An elevation inside such an excursion can return `null`;
+ * are ≤ 2e-4° below 80° of latitude and ~2e-3° near the pole. An
+ * elevation inside such an excursion can return `null`;
  * irrelevant for the thresholds the demos use (−6°, 3.5°) below ~85°.
  */
 export function timeAtElevation(

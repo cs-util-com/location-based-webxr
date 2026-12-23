@@ -42,7 +42,7 @@ calibration. The globe lab's recorder is the first caller.
   2 s window gives 120 or more.
 - The interval of a frame is only known at the NEXT frame's start, so the
   caller ends frame i at frame i+1's callback with the events recorded
-  since frame i's start (the binding is PERF-1's).
+  since frame i's start (the page binds the two).
 
 ## Examples
 

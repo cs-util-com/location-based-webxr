@@ -30,8 +30,8 @@ somewhere it can still be read after the session is over.
 
 ## Invariants & assumptions
 
-- **No reducer, deliberately.** The owner's requirement was that it be _"not
-  really consumed by the store"_. `createPersistenceMiddleware` writes each
+- **No reducer, deliberately.** The store must not consume it:
+  it is a record, not state. `createPersistenceMiddleware` writes each
   action **after** `next(action)` has run, and every slice is a plain RTK
   `createSlice` that ignores an unmatched type — so a reducer-less action is
   persisted exactly like any other and changes nothing. A reducer added later
@@ -52,8 +52,8 @@ somewhere it can still be read after the session is over.
 - ⚠️ **It is INERT in the OSM demo today.** That app builds its store with a
   `NullStorageBackend` by explicit design — _"this demo records nothing, and a
   real backend here would start writing GPS actions to OPFS behind the user's
-  back"_ — so its diagnostics are dropped. It ships anyway, at the owner's
-  instruction, so that nothing else has to be built the day that demo records.
+  back"_ — so its diagnostics are dropped. It ships anyway, so that nothing else
+  has to be built the day that demo records.
 
 ## Example
 

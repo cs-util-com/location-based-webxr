@@ -5,7 +5,7 @@
  * GpsCoord and RefPointMarker were duplicated across fused-path.ts and summary-map.ts,
  * and { lat: number; lng: number } was inlined in ~7 additional sites. These tests
  * verify the canonical shared definitions exist, are structurally correct, and satisfy
- * the Leaflet-convention (lng, not lon) contract. See code-review Finding #3.
+ * the Leaflet-convention (lng, not lon) contract.
  *
  * @vitest-environment node
  */

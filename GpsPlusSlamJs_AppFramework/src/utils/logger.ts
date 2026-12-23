@@ -166,7 +166,7 @@ function serializeArg(arg: unknown): string {
 }
 
 /**
- * Serialize a log call's arguments once (quality-review C-5 — the buffer,
+ * Serialize a log call's arguments once (the buffer,
  * breadcrumb, and Sentry-message paths each used to re-serialize the same
  * args, i.e. 2–3× per log call). All downstream consumers take the string.
  */

@@ -23,7 +23,7 @@ azimuthRad }`: GEOMETRIC elevation by default; with `refraction: true` (or
   −273 °C (the formula divides by 273 + T, so its own zero is the bound,
   not absolute zero).
 - `apparentSolarTimeHours(ms, lngDeg)` → local APPARENT solar time, hours in
-  [0, 24): 12:00 at solar noon (the clock readout, DEC-SUN-8).
+  [0, 24): 12:00 at solar noon (the clock readout).
 - `solarNoon(date, lngDeg)` / `solarMidnight(date, lngDeg)` → the instants
   of the sun on the meridian, and of the apparent solar midnight that starts
   that solar date (its first millisecond: consecutive dates TILE).
@@ -49,7 +49,7 @@ azimuthRad }`: GEOMETRIC elevation by default; with `refraction: true` (or
 - **Accuracy, measured** against astronomy-engine (VSOP87 with nutation and
   ΔT) over 67 760 samples (1900-2100, latitudes −66°...80°, every longitude
   and hour): worst angular separation **0.0183°**; the tests bound it at
-  0.05° (re-measured by the M1 review over 120 000 samples at ±89.9°:
+  0.05° (re-measured over 120 000 samples at ±89.9°:
   ≤ 0.0214° from 1600 to 2200; only dates before ~1000 CE exceed it, from
   ΔT). The sun's disc is 0.53° wide. Event times differ from
   astronomy-engine's own altitude search by ≤ 12 s within ±66° of latitude;

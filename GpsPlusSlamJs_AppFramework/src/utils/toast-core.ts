@@ -5,7 +5,7 @@
  * three outside this file agreed on nothing: one announced politely, one had no
  * ARIA at all, one wrote its text synchronously, one deferred it, two attached
  * and detached the element while two toggled a class. The mechanism below
- * carries corrections that cost three review rounds between them and are
+ * carries corrections that took several attempts and are
  * invisible in the finished code — which is exactly the kind of thing a second
  * hand-written copy reproduces the bugs of rather than the fixes.
  *

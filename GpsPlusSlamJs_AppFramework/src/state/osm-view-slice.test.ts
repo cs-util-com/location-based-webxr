@@ -5,7 +5,7 @@
  * The slice's whole job is to let a map, a 3D scene, a legend and a details
  * panel agree without any of them talking to each other, so every assertion
  * here is about a transition several views observe at once. The load-bearing
- * one is the failure split (DEC-16): a DATA failure must clear the snapshot,
+ * one is the failure split: a DATA failure must clear the snapshot,
  * because leaving it up is the stale-map defect that prompted this work, while
  * a VIEW that throws while drawing a valid snapshot must NOT clear it — the
  * other view is showing the right thing and discarding it destroys good state.
@@ -202,7 +202,7 @@ describe('createOsmViewSlice — the refresh cycle', () => {
   });
 });
 
-describe('createOsmViewSlice — the failure split (DEC-16)', () => {
+describe('createOsmViewSlice — the failure split', () => {
   it('a DATA failure clears the snapshot, so no view can keep drawing the old place', () => {
     // The reported defect: `Failed: …` in the status line while the map still
     // showed the previous category's cells, asserting a state nothing produced.
@@ -259,7 +259,7 @@ describe('createOsmViewSlice — the failure split (DEC-16)', () => {
   });
 });
 
-describe('createOsmViewSlice — the geo-event (DEC-G2)', () => {
+describe('createOsmViewSlice — the geo-event', () => {
   it('exposes exactly the action creators OsmViewActions declares', () => {
     // WHY THIS TEST MATTERS, and why it looks like it asserts nothing. The
     // slice's return type is written by hand (`OsmViewActions`) because the
@@ -359,12 +359,12 @@ describe('createOsmViewSlice — the geo-event (DEC-G2)', () => {
   });
 });
 
-describe('createOsmViewSlice — a DECLARED place change (DEC-R12-8)', () => {
-  // WHY THIS BLOCK MATTERS. The eighth testing session watched the OSM demo
-  // jump New York -> London and keep drawing New York's buildings for the 20-30 s
-  // the next Overpass fetch took, under a status line already naming London.
-  // Nothing was stale in the sense the existing guards check — the snapshot was
-  // the last true picture of a place the user had DECLARED they were leaving.
+describe('createOsmViewSlice — a DECLARED place change', () => {
+  // WHY THIS BLOCK MATTERS. The OSM demo once jumped New York -> London and
+  // kept drawing New York's buildings for the 20-30 s the next Overpass fetch
+  // took, under a status line already naming London. Nothing was stale in the
+  // sense the existing guards check — the snapshot was the last true picture of
+  // a place the user had DECLARED they were leaving.
   //
   // The whole point of a SECOND action is that `positionChanged` must not learn
   // about this. Walking is the common case and blanking the scene on every step
@@ -396,7 +396,7 @@ describe('createOsmViewSlice — a DECLARED place change (DEC-R12-8)', () => {
     expect(state.snapshot).toBe(SNAPSHOT);
   });
 
-  it('clears the geo-event too (DEC-R12-10), because a bearing computed in another city is wrong rather than stale', () => {
+  it('clears the geo-event too, because a bearing computed in another city is wrong rather than stale', () => {
     // The exception to the asymmetry `positionChanged` documents. "640 m NE" is
     // an instruction to walk there, which survives a step and does not survive a
     // teleport across an ocean.
@@ -584,7 +584,7 @@ describe('createOsmViewSlice — the layer set', () => {
   });
 });
 
-describe('groundMode (W11)', () => {
+describe('groundMode', () => {
   /**
    * Why these tests matter:
    * The ground mode is exclusive while `layers` is a set of independent
@@ -642,8 +642,8 @@ describe('groundMode (W11)', () => {
 });
 
 /**
- * WHY THESE TESTS MATTER (DEC-R7b-3a). Round 8 made affordance REGIONS
- * clickable in both the 2D map and the 3D scene, which needed a third selection
+ * WHY THESE TESTS MATTER. Affordance REGIONS are
+ * clickable in both the 2D map and the 3D scene, which needs a third selection
  * kind. There is still one details panel, so the "one panel, one selection" rule
  * that already bound `selectedCell` and `selectedFeature` has to bind all three
  * — and a third member is where a pairwise rule quietly stops holding, because
@@ -725,7 +725,7 @@ describe('a failed fetch clears every selection', () => {
     // against — the panel would be holding a name for something that cannot be
     // looked up.
     //
-    // Found by review on PR #250: `fetchFailed` cleared the other two
+    // `fetchFailed` once cleared the other two
     // selections and not this one, because the field was added to the reducers
     // that SET a selection and not to the one that discards everything.
     const slice = makeSlice();

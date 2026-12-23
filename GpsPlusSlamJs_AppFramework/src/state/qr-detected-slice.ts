@@ -17,7 +17,7 @@
  * The ring buffer is bounded by {@link QrDetectedState.maxHistory} so a naive
  * consumer cannot leak; `pruneQrDetections` is the explicit custom-cleanup path.
  *
- * Detection-agnostic on purpose (Note 1): the same shape (world pose + label +
+ * Detection-agnostic on purpose: the same shape (world pose + label +
  * confidence + timestamp) generalizes to future object detection (YOLO etc.),
  * so the fields are deliberately not QR-specific beyond the payload key.
  *
@@ -75,7 +75,7 @@ export type {
 export const DEFAULT_QR_MAX_HISTORY = 32;
 
 /**
- * One detection observation. Detection-agnostic by design (Note 1): `text` is
+ * One detection observation. Detection-agnostic by design: `text` is
  * the label/payload, `reprojectionErrorPx` the confidence proxy, the two poses
  * the 3D placement. `timestamp` is the producer's injected clock — see the field
  * note: the RAW recorder path stamps EPOCH ms so the derive-on-read depth as-of
@@ -86,7 +86,7 @@ export interface QrDetectionEntry {
   text: string;
   /**
    * Detection time in the producer's injected clock. For the RAW recorder path
-   * this MUST be **EPOCH ms** (since QR perf plan M4: the frame's capture time,
+   * this MUST be **EPOCH ms** (the frame's capture time,
    * `performance.timeOrigin + xrTime`), because the depth stream it joins
    * against is epoch (`DepthSample.timestamp = performance.timeOrigin + frameTs`,
    * `ar/depth-sampler.ts`) and the size as-of join pairs this with the depth
@@ -96,7 +96,7 @@ export interface QrDetectionEntry {
    */
   timestamp: number;
 
-  // --- RAW detector output (decision D-A, recorder live-QR plan) -----------
+  // --- RAW detector output -------------------------------------------------
   // The authoritative, algorithm-agnostic shape: size + solved pose are DERIVED
   // from these on read (see `selectSolvedQrPose` → `ar/qr/qr-derived-pose.ts`). A
   // RAW producer (the Recorder) records ONLY these — the recording stays
@@ -114,13 +114,13 @@ export interface QrDetectionEntry {
   imageHeight?: number;
   /**
    * Intrinsics of the detector buffer, when the producer had them (the
-   * tracking controller's events do, M3b b3). A raw entry derives them from
+   * tracking controller's events do). A raw entry derives them from
    * `projectionMatrix` + the image size instead.
    */
   intrinsics?: CameraIntrinsics;
 
   // --- SOLVED pose (legacy geo/demo producer) ------------------------------
-  // OPTIONAL now (D-A): a RAW producer omits these and derives the pose on read.
+  // OPTIONAL: a RAW producer omits these and derives the pose on read.
   // The geo workflow + the QR-tracking demo still populate them, and the
   // `medianQrPosition` / pose-stability selectors consume them; an entry that
   // carries neither a solved pose NOR raw fields is degenerate.
@@ -132,7 +132,7 @@ export interface QrDetectionEntry {
   reprojectionErrorPx?: number;
 
   /**
-   * The tracking-frame epoch the detection arrived in (M3b b2). STAMPED BY
+   * The tracking-frame epoch the detection arrived in. STAMPED BY
    * THE REDUCER from {@link QrDetectedState.frameEpoch}; a value in the
    * payload is ignored, so a replay always reproduces the live partition.
    */
@@ -250,7 +250,7 @@ const qrDetectedSlice = createSlice({
     },
 
     /**
-     * Set a marker's size estimate (the Note 3 size lifecycle). Creates the
+     * Set a marker's size estimate. Creates the
      * marker with an empty history if it has no detections yet (a size can be
      * authored before any detection).
      */
@@ -426,9 +426,9 @@ export function selectResolvedQrSizeM(
 
 /**
  * Robust per-axis median of the world positions across a marker's detection
- * window — the "running estimate" the bounded buffer enables (Note 3). Outliers
+ * window — the "running estimate" the bounded buffer enables. Outliers
  * in fewer than half the samples cannot move the result outside the inlier
- * range. Skips RAW-only entries that carry no solved pose (D-A); returns `null`
+ * range. Skips RAW-only entries that carry no solved pose; returns `null`
  * for an empty window (or one with no solved poses at all).
  */
 export function medianQrPosition(
@@ -490,13 +490,13 @@ export function selectStableQrPose(
   return stability.status === 'stable' ? stability.pose : null;
 }
 
-// --- Derive-on-read (decision D-A) -------------------------------------
+// --- Derive-on-read -------------------------------------
 
 /**
  * Narrow a stored entry to a {@link RawQrObservation} — i.e. one that carries
- * the full raw detector output. During the D-A-2 transition some entries may
- * still be solved-pose-only (no raw fields); those are skipped by the derive
- * selector. After WS-3 every entry is raw and this guard always holds.
+ * the full raw detector output. An entry of the geo workflow or the QR demo may
+ * be solved-pose-only (no raw fields); those are skipped by the derive
+ * selector.
  */
 function toRawObservation(entry: QrDetectionEntry): RawQrObservation | null {
   if (
@@ -522,7 +522,7 @@ function toRawObservation(entry: QrDetectionEntry): RawQrObservation | null {
 
 /**
  * Derive the best-effort solved WORLD pose for a marker from its RAW observation
- * history (decision D-A): accumulate size over the history against the injected
+ * history: accumulate size over the history against the injected
  * `resolveDepthAt` as-of join, then PnP-solve the latest observation. Returns
  * `null` when the marker is unknown, has no raw observations, cannot be sized
  * yet, or PnP rejects the latest quad — the re-test-friendly replacement for the
@@ -562,7 +562,7 @@ export function selectQrRawObservations(
  * Derive the best-effort {@link DerivedQrPlacement} (solved pose AND the metric
  * size that solved it) for a marker from its RAW observation history. The debug
  * viz needs the size to draw the cube, so this returns both in one history pass
- * (decision D-A; see {@link deriveQrPlacement}). `null` under the same
+ * (see {@link deriveQrPlacement}). `null` under the same
  * conditions as {@link selectSolvedQrPose}. Runs identically live and on replay.
  */
 export function selectDerivedQrPlacement(
@@ -610,10 +610,10 @@ function toFusedEntry(e: QrDetectionEntry): QrFusedEntry | null {
 }
 
 /**
- * A marker's detections of the CURRENT frame epoch as fused-window entries
- * (QR near-frontal pose plan M3b b3), oldest first. Older epochs live in
+ * A marker's detections of the CURRENT frame epoch as fused-window entries,
+ * oldest first. Older epochs live in
  * another coordinate frame, so after a restart this is empty until the code
- * is seen again (b2/b3 review #2). Entries without corners, a camera pose
+ * is seen again. Entries without corners, a camera pose
  * or intrinsics (from the entry, or derived from its projection matrix) are
  * left out. Cached per detections ARRAY and epoch, so the same array comes
  * back until a new detection arrives or the frame changes - the fused

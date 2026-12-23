@@ -20,7 +20,7 @@
 - Invariants & assumptions:
   - The inverse x → u is a bisection (≤ 52 halvings, stopping once the
     parameter interval is under 1e-12 — never on the x residual, which is
-    ~30 % off where the curve is flat in x; PR #425 CodeRabbit review);
+    ~30 % off where the curve is flat in x);
     monotone because the control x are in [0, 1]. Pinned value:
     `EASE_OUT(0.5) = 0.839245` (u = 0.746017), from the plan's spike.
   - Deep import only (`gps-plus-slam-app-framework/utils/cubic-bezier-easing`),

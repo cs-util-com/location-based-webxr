@@ -40,7 +40,7 @@ describe('cubicBezierEasing', () => {
   });
 
   it('converges on u, not on the x residual: a curve flat in x near the start stays exact', () => {
-    // Why (PR #425 CodeRabbit review): with both control x at 0 the curve
+    // Why: with both control x at 0 the curve
     // is x(u) = u³, so at x = 1e-13 an x residual under 1e-12 is met by any
     // u below ~1e-4 while the true u is 4.6e-5 — and y ≈ 3u there, so the
     // easing came back ~30 % high. Stopping on the parameter interval

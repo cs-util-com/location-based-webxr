@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The project's two median semantics as named helpers (2026-07-10 quality-review A-2 — consolidates six private copies that had two silently different behaviours under near-identical names).
+The project's two median semantics as named helpers (one place for what used to be six private copies with two silently different behaviours under near-identical names).
 
 ## Public API
 
@@ -32,7 +32,7 @@ lowerMedian([1, 2, 3, 4]); // 2
 
 `median.property.test.ts` — `weightedMedian`'s four invariants, added because
 two consumers now turn its output into real-world coordinates and examples
-cannot reach these (PR #391 review): membership (the result is an observed
+cannot reach these: membership (the result is an observed
 value, never a fabricated average); **flat weights agree with `lowerMedian`**,
 which is the one `combinePlacements` subtracts to report how far the weighting
 moved an anchor; order-independence, since the caller's sightings arrive in a
@@ -51,7 +51,7 @@ run and is what surfaced the tie-slack defect above.
   that disagree here disagree by a whole sample — so it is pinned with golden
   values.
   - ⚠️ **The tie convention needed a SLACK term to actually hold, and the
-    original code silently inverted it** (PR #391 review, found by
+    original code silently inverted it** (found by
     `median.property.test.ts` on its first run). `total` sums every weight
     while `cumulative` sums a prefix, so the two accumulate rounding
     differently and an exact tie can miss by a fraction of an ULP — handing
@@ -94,6 +94,4 @@ run and is what surfaced the tie-slack defect above.
   not silently move the answer. Non-finite VALUES are dropped too.
 - **Falls back to the unweighted `lowerMedian` when no weight survives**, so a
   caller with usable samples is never handed NaN because its weights were bad.
-- Added for the session anchor mint, where the owner chose recency weighting
-  (plan DEC-3 / M-C1; DEC-3's per-sighting alignment was superseded on
-  2026-10-02, the weighting kept).
+- Added for the session anchor mint, which weighs later sightings more.

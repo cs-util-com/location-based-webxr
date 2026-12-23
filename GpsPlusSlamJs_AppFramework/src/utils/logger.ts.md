@@ -166,7 +166,7 @@ Unit tests in [logger.test.ts](logger.test.ts) cover:
   - `captureMessage` NOT called for debug/info logs
   - Non-Error arguments don't trigger `captureException`
   - `log.debug/info/warn` with Error objects don't trigger `captureException`
-- **Fingerprint template normalization** (`toFingerprintTemplate`, derived from a review of real call sites):
+- **Fingerprint template normalization** (`toFingerprintTemplate`, derived from the real call sites):
   - Signed / decimal / exponent numbers all normalize to `{n}`
   - ISO 8601 timestamps group via the number rule (stable, if lossy, template)
   - A double-quoted path with an embedded number fully collapses to `"{str}"` (number rule runs before the quote rule)

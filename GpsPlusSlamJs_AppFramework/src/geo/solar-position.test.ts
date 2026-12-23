@@ -184,8 +184,8 @@ describe('solar day events', () => {
     ).toBeNull();
   });
 
-  // White nights (60-64° N in June): a sunset but NO civil dusk; the plan
-  // review named this case (Helsinki's minimum is −6.39°, Trondheim's
+  // White nights (60-64° N in June): a sunset but NO civil dusk
+  // (Helsinki's minimum is −6.39°, Trondheim's
   // −3.13° on 21 Jun).
   it('knows Trondheim has a sunset but no civil dusk at midsummer', () => {
     const trondheim = { lat: 63.43, lng: 10.4 };
@@ -266,7 +266,7 @@ describe('validation', () => {
   });
 });
 
-describe('solar dates (M1 review, findings 1 and 4)', () => {
+describe('solar dates: consecutive days tile, and calendar dates are checked', () => {
   // THE SOLAR DATE OF AN INSTANT, which the sun clock needs to know "today"
   // at the anchor: it changes exactly where apparent solar time wraps, at
   // the solarMidnight that starts each date, so consecutive days TILE (the
@@ -326,7 +326,7 @@ describe('solar dates (M1 review, findings 1 and 4)', () => {
   });
 });
 
-describe('high-latitude winter (plan review, finding 3)', () => {
+describe('high-latitude winter: twilight without a sunrise', () => {
   // 67° N on 21 Dec: the sun never rises (geometric centre, highest ~−0.4°)
   // but civil dawn and dusk exist; the sun clock must still find a day.
   it('has civil twilight but no geometric sunrise at 67° N in December', () => {
@@ -337,7 +337,7 @@ describe('high-latitude winter (plan review, finding 3)', () => {
   });
 });
 
-describe('instantAtApparentSolarTime (M2: the ?time= pin and the clock)', () => {
+describe('instantAtApparentSolarTime (the ?time= pin and the clock)', () => {
   // The inverse of apparentSolarTimeHours on a solar date: the instant the
   // local apparent solar clock reads `hours`. Round trip, anywhere.
   it('inverts apparentSolarTimeHours within a millisecond', () => {
@@ -406,7 +406,7 @@ describe('instantAtApparentSolarTime (M2: the ?time= pin and the clock)', () => 
 });
 
 describe('atmospheric refraction (the APPARENT sun, for an AR overlay)', () => {
-  // The owner's use case: a virtual sun icon over the REAL sun in an AR
+  // The use case: a virtual sun icon over the REAL sun in an AR
   // view. The air lifts the sun near the horizon by up to ~0.57°, more than
   // its own diameter, so the geometric position (right for the sky model)
   // would draw the icon visibly below the real disc at sunset.
@@ -488,7 +488,7 @@ describe('atmospheric refraction (the APPARENT sun, for an AR overlay)', () => {
     expect(() => atmosphericRefractionDeg(10, { temperatureC: -300 })).toThrow(
       RangeError
     );
-    // M2 review finding 8: the formula divides by (273 + T), so between
+    // Why: the formula divides by (273 + T), so between
     // -273.15 and -273 °C it returned a NEGATIVE or unbounded refraction
     // while a check at absolute zero (-273.15) let the value through. The
     // bound is the formula's own zero.

@@ -12,7 +12,7 @@ Four sub-scores, each in `[0, 1]`, gate a single overall `confidence` value
 
 - **convergence** - how stable consecutive alignment matrices are.
   Aggregated by **sum** (not max) across the last `matrixHistorySize - 1`
-  pairs in the ring buffer (Finding 6, 2026-05-23). The raw sums are
+  pairs in the ring buffer. The raw sums are
   exposed on `diagnostics.recentSumRotationDeltaDeg` /
   `recentSumTranslationDeltaM` and surfaced in the recorder HUD as
   `ΣΔrot:` / `ΣΔpos:`.
@@ -91,7 +91,7 @@ receive — copies are taken before sorting or sliding-window operations.
   `reportUpdated` (and re-render the HUD) at frame rate. The gate compares
   against the last _dispatched_ report, so slow real drift still triggers an
   update once it crosses a tolerance — it cannot accumulate indefinitely.
-- **Pose-action phase gate (quality-review E-1, 2026-07-10):** on
+- **Pose-action phase gate:** on
   `tracking/poseReceived`/`poseLost` the listener skips the whole O(history)
   recompute (incl. `computeCoverage`'s walk + sort) when the tracking phase
   is unchanged since the last pose-action recompute AND a report already
@@ -103,14 +103,13 @@ receive — copies are taken before sorting or sliding-window operations.
 - Hysteresis: the `ok → degraded` transition is held off for
   `degradedHoldoff` (default 3) consecutive sub-threshold observations.
   `degraded → ok` is immediate. `ar-lost` bypasses holdoff entirely.
-  (Before E-1 the counter actually advanced per FRAME, collapsing the
-  holdoff to ~50 ms; the pose-action phase gate restored the documented
-  per-observation cadence.)
+  (Without the pose-action phase gate the counter would advance per FRAME,
+  collapsing the holdoff to ~50 ms.)
 - EMA-smoothed convergence: the convergence sub-score
   reported by `computeTrackingQualityReport` is blended with the previously
   persisted `smoothedConvergence` using `α = convergenceEmaAlpha`
-  (default `0.25` — re-tuned from `0.3` with E-1, since the EMA now advances
-  per observation instead of per frame; the F4 indoor-corpus range < 0.2
+  (default `0.25` — tuned for an EMA that advances per observation, not per
+  frame; the indoor-corpus range < 0.2
   acceptance still holds). On the first observation (`smoothedConvergence === null`)
   the filter is seeded with the raw value. The listener middleware
   dispatches `smoothedConvergenceUpdated` after every aggregator pass so
@@ -181,13 +180,14 @@ store.subscribe(() => {
 - Field-recording integration:
   [tracking-quality.field-recordings.test.ts](tracking-quality.field-recordings.test.ts)
   replays two real recorded sessions (outdoor walking, indoor stationary)
-  through a production-shaped store and asserts findings F1/F4/F6. It skips
+  through a production-shaped store and asserts the badge state, the
+  convergence calibration and the indoor stationary case. It skips
   gracefully when the gitignored recordings are absent. **Its threshold
   assertions are derived from `DEFAULT_TRACKING_QUALITY_OPTIONS`, never
   hardcoded** (`TRANSLATION_FAIL_M`, `ROTATION_FAIL_DEG` = warn × 4) — a
   hardcoded literal there went stale once when the upstream alignment improved
   and the fixture's measured value moved.
-- Corpus sweep (Phase A (c)): exercised in the downstream analysis
+- Corpus sweep: exercised in the downstream analysis
   harness - 5 tests replaying the full recording corpus (corpus sweep,
   compass perturbation, anti-validation).
 

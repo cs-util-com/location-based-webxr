@@ -42,7 +42,7 @@
   with a clear licence was found, owner decision on round-2 Q2), turned
   with Greenwich sidereal time, with a faint Milky Way band; the credits
   line says "Stars: procedural, not a star catalogue."
-- The control plate (M4): the design system's look-dev plate
+- The control plate: the design system's look-dev plate
   (`../../3d/lookdev.css`, `../../3d/panel.js`: collapses, remembered,
   folded on a phone), moved to the right. Every control writes its hash
   key and follows the hash back, so the hash is the one state and a link
@@ -166,7 +166,7 @@
   - Only a change of `at`, `spinMs` or `turnMs` restarts the intro;
     everything else applies live, so dragging a slider never replays the
     turn. `appliedHash` says when the page has applied a hash.
-- The light (M3): `solarPosition(time, 0, 0)` from `/fw/geo/solar-position.js`
+- The light: `solarPosition(time, 0, 0)` from `/fw/geo/solar-position.js`
   through `sunDirectionEcef` into `globe.setSun`, every frame, for the
   clock's instant; the same instant sets the clouds' drift
   (`cloudLonOffsetRad(time, cloudDrift)` into `uCloudLonOffset`);
@@ -800,13 +800,13 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   `cloudShellTopKm` (700) down to the slab's ceiling as one ray-marched
   shell, faded in over `cloudShellBandKm` (300) above its top and mixed
   with the slab below its ceiling (the slab then drawn whole, its share the
-  mix's weight inside its disc, the shell weighted per pixel by that disc:
-  R4d review, finding 1; one composite); its law's stations
+  mix's weight inside its disc, the shell weighted per pixel by that disc;
+  one composite); its law's stations
   (`cloudShellStationsFor`) at `cloudShellTopKm` and `cloudShellMidKm`
   (200) take `cloudShellCell` (4), `cloudShellThick` (4) and
   `cloudShellNoise` (0.35, the column's rise per unit of noise) and their
   square roots, the bottom one the slab's at the slab's ceiling or 30 km
-  (findings 9 and 11: the knobs never make the law throw);
+  (the knobs never make the law throw);
   `cloudShellFields` (3) the noise's morphs from 1,050 km down to the slab's
   set (`cloudShellNoiseCascade`);
   `cloudHigh` (0; 1 a persistent high layer),
@@ -895,8 +895,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   landed line says what the readout says, the camera's height above the
   drawn ground UNDER it, once the frame's clearance has acted
   (`afterFrame`): "Arrived, 158 m above the ground." (over a slope the
-  clearance may hold it at 100 m behind the place; the R4b milestone
-  review, finding 2). It says "Arrived." while it waits for the relief's
+  clearance may hold it at 100 m behind the place).
+  It says "Arrived." while it waits for the relief's
   height under the camera, at most `GLOBE_READOUT.landedWaitMs` (8 s);
   then "Arrived, 568 m above sea level." meanwhile, replaced by the height
   above the ground once the relief has one, until anything else writes
@@ -980,7 +980,7 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   `skyStepPct` (5 %) steps; it works only in the target's local frame.
   The state's `groundSky` carries its weight, exposure, quantised
   observer, rebuild counts and the observer's height it is fed from.
-- The clip planes over the relief (F2a, M4): `reliefPlanes()` gives
+- The clip planes over the relief: `reliefPlanes()` gives
   `clipPlanes` the distance to the nearest drawn ground (`reliefClearanceM`
   over the relief's sampler at the camera's ground point and on a ring of
   eight points as far out as the camera stands above it), and the highest
@@ -1138,12 +1138,12 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   - with no `#at` and no granted permission: `waiting`, then `fallback`
     at once (before `spinMs`), arriving at Central Park; the replay button
     runs it again;
-  - (M3, equinox noon) the day side lit at the subsolar point (dark at
+  - (equinox noon) the day side lit at the subsolar point (dark at
     midnight), night lights over Tokyo (none with `nightGain=0`), and the
     glint at the specular point with the clouds off (gone with
     `waterRoughness=1`): each check also run with its term off, where it
     must fail; floors reported across ±50 %;
-  - (M3) no night lights on the day side (Tokyo at noon local, the same
+  - no night lights on the day side (Tokyo at noon local, the same
     with `nightGain=0`), and the sun over 91.86°E at 06:00 UTC (the whole
     solarPosition chain, not mirrored);
   - no seam at 180° (the view 1 px west of 180°, at 179.894°, so a pixel
@@ -1151,7 +1151,7 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
     against the largest ordinary jump: 0.67x with the fix, 4.02x without);
   - a global map answering 404: the error box says so, the loading label
     ends, the globe still draws, no page error.
-  - (M4) every control on the plate once: it writes its key, the page
+  - every control on the plate once: it writes its key, the page
     applies it (the uniforms, the light, the tiles' error target and cache,
     a closer camera for a wider field of view), only the two timing
     controls restart the intro, ten changes add no history entries, the
@@ -1166,8 +1166,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
 - `globe-sky.smoke.spec.mjs`: level 4 of the imagery
   requested and loaded without a tile error at a 0.25 px error target
   (whether a level-4 tile is drawn is not asserted: at 0.25 px the cache
-  refuses hundreds of tiles, and the lab has no closer camera until
-  stream E; at the default 1 px on the fitted view level 4 is not needed:
+  refuses hundreds of tiles, and no view here is
+  closer; at the default 1 px on the fitted view level 4 is not needed:
   logged); the sun's celestial direction at the equinox and the solstice
   turned by the rendered star rotation (`celestialToWorld`) landing on the
   drawn sun; the clock
@@ -1184,8 +1184,8 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   at the March equinox, 6h at the June solstice) and the credits naming
   the stars procedural; at 600x the clouds drifting at the 1x rate per
   real second, the hour label following a running clock with its speed,
-  and a speed change from the plate carrying on from the current instant
-  (stream F review, findings 1, 6, 12); the device line. The M0-M4 checks in
+  and a speed change from the plate carrying on from the current instant;
+  the device line. The checks in
   `globe.smoke.spec.mjs` pin `cloudDrift=0`, `stars=0` and `milkyWay=0`,
   so their clouds and their black sky stay as measured. Both specs share
   `globe-smoke-helpers.mjs` (the settle wait, the hash wait, luminance and

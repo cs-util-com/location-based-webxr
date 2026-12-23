@@ -67,7 +67,7 @@ describe('createKeyedChain', () => {
   });
 
   it('runs an exclusive task after everything queued before it, and before anything queued after', async () => {
-    // Why (debug-captures plan, Q-I): the phone's draft follows a new key
+    // Why: the phone's draft follows a new key
     // by copying its namespace. The copy is complete only once every write
     // already queued for the old one has landed, and a write issued while
     // it runs must land AFTER it - or the old copy of a file overwrites

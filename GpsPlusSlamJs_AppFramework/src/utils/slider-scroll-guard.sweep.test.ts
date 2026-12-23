@@ -1,6 +1,6 @@
 /**
- * Threshold sweep for slider-scroll-guard.ts (owner rule 2026-09-13: a
- * verdict from one parameter value is provisional).
+ * Threshold sweep for slider-scroll-guard.ts (a verdict from
+ * one parameter value is provisional).
  *
  * Why this test matters: the guard's rule has two numbers, the travel before
  * a gesture's direction is trusted (`intentPx`, shipped 12 since 2026-09-30, 10 before) and the steepest
@@ -168,8 +168,8 @@ describe('slider-scroll-guard threshold sweep', () => {
     const shipped = run(SLIDER_GUARD_TUNING);
     // Measured 2026-09-30: at the former 10 px, a swipe leaning 40 degrees
     // off vertical that STARTS with a sideways twitch edited the value (the
-    // twitch tipped the first 10 px past the diagonal). The owner chose 12 px
-    // (2026-09-30), which holds it; this pins that.
+    // twitch tipped the first 10 px past the diagonal). The shipped 12 px
+    // holds it; this pins that.
     expect(shipped.scrollEdits).toEqual([]);
     expect(shipped.dragsLost).toEqual([]);
     expect(shipped.tapsLost).toEqual([]);
@@ -178,8 +178,8 @@ describe('slider-scroll-guard threshold sweep', () => {
 
 /*
  * The tap window (`tapMaxMs`, shipped 300) swept over 150-800 ms and with no
- * window at all (review 2026-09-30, A2). The window exists because "a hold
- * is how a scroll begins" (owner decision 2026-07-28); this measures whether
+ * window at all. The window exists because "a hold
+ * is how a scroll begins"; this measures whether
  * it is what stops any scroll from editing, or whether the direction rule
  * and the browser's pointercancel already do. Families, all with Chromium's
  * touch events:

@@ -1,7 +1,7 @@
 /**
  * `weightedMedian` — the invariants examples cannot cover.
  *
- * Why this file matters (PR #391 review): `weightedMedian` is new to this
+ * Why this file matters: `weightedMedian` is new to this
  * package and already has two consumers that turn its output into real-world
  * coordinates — `qr-anchor-mint.combinePlacements` (the x/y/z of a minted
  * anchor) and `elevation-offset-estimator.tickAggregate`. `median.test.ts`

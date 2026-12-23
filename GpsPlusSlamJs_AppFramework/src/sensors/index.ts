@@ -13,7 +13,7 @@ export {
   requestOrientationPermission as requestDeviceOrientationPermission,
 } from './gps.js';
 
-// --- absolute-orientation (AbsoluteOrientationSensor capture, Phase 1) ---
+// --- absolute-orientation (AbsoluteOrientationSensor capture) ---
 export {
   type AbsoluteOrientationReading,
   type AbsoluteOrientationStatus,

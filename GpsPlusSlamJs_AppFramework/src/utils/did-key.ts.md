@@ -1,8 +1,7 @@
 # did-key.ts
 
 **Purpose:** `did:key` identifiers for Ed25519 public keys - how a tour's
-author and the authors of linked series are named (tour kit plan K1,
-K-D2). Pure.
+author and the authors of linked series are named. Pure.
 
 ## Public API
 
@@ -35,7 +34,7 @@ Sources:
 
 ## Invariants & assumptions
 
-- **A fixed length, checked first (K1 milestone review R2).** Every
+- **A fixed length, checked first.** Every
   Ed25519 did:key has exactly 47 base58 characters after `did:key:z` (the
   34 bytes start `0xed 0x01`, so the number lies between
   `0xed01 * 2^256` and `0xed02 * 2^256 - 1`, both 47 digits). Any other

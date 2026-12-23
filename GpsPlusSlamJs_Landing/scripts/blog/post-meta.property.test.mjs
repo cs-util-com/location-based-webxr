@@ -15,7 +15,7 @@ import { parsePost } from "./post-meta.mjs";
 // a random string never contains a valid `blog-meta` block, so the published
 // branch was reached ZERO times in 20 000 runs and every property was a green
 // assertion about the empty set. One property was rewritten when that was
-// found; the other three were not, and a cold review measured them still
+// found; the other three were not, and measured still
 // vacuous. The lesson generalises: a property over gated input asserts nothing
 // until you have confirmed it reaches the branch it guards.
 

@@ -19,7 +19,7 @@ Moved from the Tour Viewer's desktop editor together with the other save modules
     queued so far under any key has settled (failures included), and
     before any task queued after the call starts; its outcome is the
     task's, and a failure stalls nothing. The phone draft copies its
-    namespace to a new key inside it (debug-captures plan, Q-I), so a write
+    namespace to a new key inside it, so a write
     issued during the copy lands after it.
 
 ## Invariants & assumptions

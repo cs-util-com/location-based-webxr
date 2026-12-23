@@ -17,8 +17,8 @@ Loads all actions from a recording zip, creates a store with `NullStorageBackend
 - `options.onAction?(action, state)` - called after EACH dispatched action
   with the state it produced, for a caller that needs the state at a moment
   of the recording, not only at its end (the Tour Viewer places a recorded
-  photo through the first settled alignment after it was taken, scan-pass
-  plan S-D11). It runs once per action, so it must stay cheap.
+  photo through the first settled alignment after it was taken).
+  It runs once per action, so it must stay cheap.
 - `options.shouldContinue?()` — asked BEFORE each chunk; returning `false`
   stops the replay and returns the state built so far, so an aborting caller
   pays at most the chunk already in flight. The returned state is PARTIAL by
@@ -33,7 +33,7 @@ Loads all actions from a recording zip, creates a store with `NullStorageBackend
     chunk instead of replaying the rest of a walk nobody will read.
     `debug-captures.test.ts` ("a replay the caller stopped") pins the
     pass-through.
-  - **The option was once added a round BEFORE its first caller was
+  - **The option was once added BEFORE its first caller was
     wired**, and nothing caught the gap: the option is optional so types
     were satisfied, and the framework tests use it so knip saw no dead
     export. A caller's own test of the pass-through is what closes it.
@@ -80,4 +80,4 @@ const state = await replayRecording(zipData);
   - `migrateActions` callback invocation
   - Migrated actions dispatch (filtering, transformation)
   - Default behavior without options (backward compatibility)
-  - `onAction` receives every action with the state it produced (scan-pass S1)
+  - `onAction` receives every action with the state it produced

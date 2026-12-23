@@ -57,10 +57,9 @@ construction**, with no `queueMicrotask` / re-entrancy guard to hand-maintain.
     value; the action stream, or any later explicit dispatch, wins.
   - This still satisfies the 2026-06-27 re-apply requirement, because a recreated
     `gpsData` has the flag back at `undefined`.
-  - Caught in review on the 1.16.0 bump (2026-07-26), when the store factory
-    briefly used `=== enabled` so that an explicit `false` opt-out could be
-    dispatched. Pinned by "does NOT overwrite a value the action stream already
-    decided" in `create-slam-app-store.test.ts`.
+  - The store factory once used `=== enabled` so that an explicit `false`
+    opt-out could be dispatched. Pinned by "does NOT overwrite a value the
+    action stream already decided" in `create-slam-app-store.test.ts`.
 - **Predicate is edge-triggered on the `gpsData` reference, gated by "some flag
   unset".** It fires when `gpsData` is non-null **and** its object reference is
   new since the last apply (`s.gpsData !== lastApplied`) **and** at least one

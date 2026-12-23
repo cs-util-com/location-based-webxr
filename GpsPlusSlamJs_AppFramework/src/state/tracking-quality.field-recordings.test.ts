@@ -1,5 +1,5 @@
 /**
- * Integration test — reproduces field-test findings from recorded sessions.
+ * Integration test — reproduces two recorded sessions.
  *
  * This test loads two real field-test recordings, replays them through a
  * production-shaped `createSlamAppStore`, and asserts that what was seen in
@@ -237,13 +237,13 @@ describe.runIf(fixturesAvailable)('tracking-quality field recordings', () => {
     });
   });
 
-  describe('F1 — badge state after enough observations (phase gate)', () => {
+  describe('badge state after enough observations (phase gate)', () => {
     it('outdoor: with synthesised poseReceived, mid-session state is NOT ar-lost', () => {
       // Why: confirms the phase gate flips when poses arrive.
       // Failing baseline (live field bug) was state stuck at 'ar-lost'.
       // With synthetic poses replay should reach 'warming-up', 'degraded',
       // or 'ok' — anything but 'ar-lost'. If still 'ar-lost', the bug is
-      // in the aggregator itself (root cause B/C in Finding 1).
+      // in the aggregator itself.
       const mid = outdoorResult.snapshots.find((s) => s.atGpsObs >= 60);
       expect(mid).toBeDefined();
       expect(mid!.report.state).not.toBe('ar-lost');
@@ -259,7 +259,7 @@ describe.runIf(fixturesAvailable)('tracking-quality field recordings', () => {
     });
   });
 
-  describe('F6 — sum-based convergence calibration (2026-05-23 re-tune)', () => {
+  describe('sum-based convergence calibration (2026-05-23 re-tune)', () => {
     it('outdoor: smoothed convergence ≥ 0.8 from gpsObs=60 onward', () => {
       // Why: the acceptance bar for this calibration.
       // Calibrated against this exact recording on 2026-05-23 — see
@@ -325,9 +325,9 @@ describe.runIf(fixturesAvailable)('tracking-quality field recordings', () => {
     });
   });
 
-  describe('F4 — indoor stationary pathology', () => {
+  describe('indoor stationary pathology', () => {
     it('final snapshot: high residualConsensus despite low coverage', () => {
-      // Why: confirms Finding 4 (part 1). Stationary user → odometry
+      // Why: a high residual score alone proves nothing. Stationary user → odometry
       // deltas ≈ 0 → median residual is near-zero by coincidence → sub-score
       // ≈ 1.0. Coverage stays low because walked distance ≈ 0. This is the
       // "Resid: 96% / Coverage: 0%" pairing the user flagged as misleading.
@@ -336,8 +336,8 @@ describe.runIf(fixturesAvailable)('tracking-quality field recordings', () => {
       expect(final.subScores.residualConsensus).toBeGreaterThan(0.8);
     });
 
-    it('convergence sub-score is stable across the indoor session (EMA smoothing, Finding 4)', () => {
-      // Why: confirms Finding 4 fix. Before EMA smoothing the convergence
+    it('convergence sub-score is stable across the indoor session (EMA smoothing)', () => {
+      // Why: the HUD must not flash. Before EMA smoothing the convergence
       // sub-score jumped because the alignment matrix can briefly coincide
       // across two snapshots (tiny deltas) before diverging again, flashing
       // the HUD. EMA blending (α=0.3) damps these single-frame spikes; the
