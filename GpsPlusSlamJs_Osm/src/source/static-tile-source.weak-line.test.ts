@@ -591,4 +591,27 @@ describe("when the public servers fail too", () => {
     expect((await play(load())).value.sourceId).toBe(HOST);
     expect(host.asked).toEqual([0, 20, 70, 96, 126].map((s) => s * S));
   });
+
+  // Why this test matters: callers tell "stopped" from "failed" by the name
+  // AbortError. A stop with a reason of its own, or a server whose failure
+  // comes in the same moment, would else be shown as an error and retried.
+  it.each<[string, number]>([
+    ["the host is asked", 10 * S],
+    ["the public servers are asked", 50 * S],
+    ["the last ask runs", 75 * S],
+  ])(
+    "a stop while %s is an AbortError whatever failed with it",
+    async (_name, stopAtMs) => {
+      const { source } = page([], failed);
+      const caller = new AbortController();
+      const load = source.fetchTile(TILE, { signal: caller.signal });
+      const stop = wait(stopAtMs).then(() => {
+        caller.abort(new Error("the page went away"));
+      });
+      const { value } = await play(
+        Promise.all([load.catch((error: unknown) => error), stop]),
+      );
+      expect(value[0]).toMatchObject({ name: "AbortError" });
+    },
+  );
 });

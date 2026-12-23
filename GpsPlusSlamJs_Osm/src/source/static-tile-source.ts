@@ -213,6 +213,10 @@ function callerStopped(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
 }
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
 /** A request that ran into the silence of a whole quiet limit, unanswered. */
 function metSilence(error: unknown): error is NoAnswer {
   return error instanceof NoAnswer && error.timedOut;
@@ -311,6 +315,22 @@ export class StaticTileSource implements OsmDataSource {
   ): Promise<OsmTileResult> {
     const signal = options?.signal;
     if (signal?.aborted === true) throw abortError();
+    try {
+      return await this.load(tile, options);
+    } catch (error) {
+      // Whatever failed in the moment of the stop, or whatever reason the
+      // caller gave it: callers know a stop by its name alone.
+      if (callerStopped(signal) && !isAbortError(error)) throw abortError();
+      throw error;
+    }
+  }
+
+  /** The tile from the host or the race; `fetchTile` names a stop. */
+  private async load(
+    tile: string,
+    options: FetchTileOptions | undefined,
+  ): Promise<OsmTileResult> {
+    const signal = options?.signal;
     const spent: Spent = {
       startedAt: this.monotonicNow(),
       attempts: 0,
