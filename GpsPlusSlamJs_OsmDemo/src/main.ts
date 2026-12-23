@@ -2750,6 +2750,12 @@ async function main(): Promise<void> {
       sceneAnchor: anchors.origin,
       enuFrameAt,
       onError: (message) => store.dispatch(actions.nonFatalError(message)),
+      // The AR toast, not the store's error line: that one is outside the AR
+      // overlay. The framework logs the error itself.
+      onRenderError: () =>
+        arToast.show(
+          "The city cannot be drawn right now. If it stays away, leave AR and start it again.",
+        ),
       // THE ENGAGEMENT STAMP (owner decision, 2026-08-23) — an instrument for a
       // question no gate can answer: how long the elevation estimator takes to
       // engage while a user STANDS STILL. DEC-L2's 12 s fly-in was argued partly
