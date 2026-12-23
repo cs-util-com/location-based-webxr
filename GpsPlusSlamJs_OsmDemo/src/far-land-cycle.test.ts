@@ -6,8 +6,6 @@
  * is stitched to one ground, so beside any other it is a torn landscape.
  */
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { HeightfieldData } from "osm-h3";
 
@@ -70,17 +68,6 @@ function cycle(answer: () => Promise<FarLandMesh | undefined>) {
 }
 
 describe("createFarLandCycle", () => {
-  // WHY: waiting for the ring and the forests too, the land came up to a
-  // minute after the first houses, which stood on a plate until then.
-  it("is told in main.ts at the city's first part, not after the whole load", () => {
-    const main = readFileSync(
-      fileURLToPath(new URL("./main.ts", import.meta.url)),
-      "utf8",
-    );
-    const firstPart = /if \(!centreDrawnNoted\) \{[^}]*\}/.exec(main)?.[0];
-    expect(firstPart).toContain("farLand?.cityStands()");
-  });
-
   // WHY: the city is what the user came for; the land must not take its
   // place in the queue for the network.
   it("asks only once the city stands", async () => {

@@ -135,6 +135,24 @@ test.describe("one world to the whole Earth (a trial)", () => {
   });
 });
 
+test.describe("the land around the city (`farland=on`)", () => {
+  test("comes with the first houses, while the neighbours still load", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The neighbour cells take up to a minute more
+    // than the first houses, which stand on a plate until the land comes. The
+    // neighbours' answers are held, so land that waited for them never comes.
+    const counts = await stubNetwork(page, { holdOtherTiles: true });
+    await page.goto(`${AT_FIXTURE}&farland=on`);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-far-land", /^\d+$/, {
+      timeout: 60_000,
+    });
+    await expect(scene).toHaveAttribute("data-ring", "loading");
+    counts.releaseOverpass();
+  });
+});
+
 test.describe("the scene frame during a DEM outage", () => {
   test("keeps the ground under the user even when the terrain fails to load", async ({
     page,
