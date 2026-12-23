@@ -57,8 +57,8 @@ Rendered in Chromium with `OfflineAudioContext`, one value changed at a time, wi
     - the worst sound there can be, the sum over the graph's answer to one click: 3.3, 3.4, 3.4
   - So the tops above 0.9 are bent, and no sound passes 0.98. Every sound above that stayed below 0.9 is unchanged; low noise in `c` goes from 0.930 to 0.928.
   - The directions stay. Front against behind, and what the far ear loses at 90 degrees, before and after the bend
-    - low noise, white noise and the "a": the same to 0.01 dB in every setting. In `b` the far ear loses 10.4, 17.3 and 9.4 dB.
-    - the "a" with cut tops at 0.5 m in `b`: behind 14.71 and 14.66, far ear 10.05 and 9.99.
+    - at 1 m and at 0.5 m, low noise, white noise and the "a": the same to 0.01 dB in every setting. In `b` the far ear loses 10.42, 17.31 and 9.44 dB at both distances. Face to face white noise reaches only 0.81; it goes over 0.9 once the listener turns.
+    - at 0.5 m, the "a" with cut tops, which the bend does reach, in `b`: behind 14.71 and 14.66, far ear 10.05 and 9.99.
   - What else was measured
     - A lower peak for every recording bends nothing, but white noise needs 0.44 (3.4 dB quieter for every voice), the cut "a" 0.41, noise cut to its sign 0.32, and only 0.18 is safe for any sound.
     - The browser's compressor as a limiter (ratio 20, attack 0, release 50 ms) keeps no promise: noise cut to its sign reaches 1.03 with the threshold at -1.5 dB and 1.09 at -0.9 dB. At -3 dB all stay below 0.9, but it then turns ordinary low noise down as well, delays the sound by 6 ms, and lowers both ears together: at -1.5 dB the far ear of the cut "a" at 0.5 m loses 7.7 dB instead of 10.

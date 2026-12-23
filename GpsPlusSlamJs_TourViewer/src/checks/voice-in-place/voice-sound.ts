@@ -22,7 +22,7 @@ const PEAK = 0.65;
 const SOFT_CUT = {
   /** Up to here nothing changes. */
   from: 0.9,
-  /** Never reached: a little below full scale. */
+  /** Never passed: a little below full scale. */
   to: 0.98,
   /** Beyond the 3.5 to which the graph can raise the worst sound. */
   reach: 4,
