@@ -87,6 +87,7 @@ import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
 import { arItemOf } from "./ar-edit/ar-item.js";
 import type { ArGestureWriteHost } from "./ar-edit/ar-gesture-write.js";
+import type { SurfaceAt } from "./ar-edit/ar-ground.js";
 import { selectCreatorSelected } from "./creator-selection-slice.js";
 import { createSelectionMark } from "./selection-mark.js";
 import type { ObjectListView } from "./object-list.js";
@@ -253,6 +254,9 @@ export interface CreatorSetupDom {
 /** The creator's page as the gestures' writer and the AR edit commands take
  *  it: handed to both as it is. */
 export interface CreatorGestures extends ArGestureWriteHost {
+  /** The scanned mesh under a screen point, in the gestures' coordinates:
+   *  what `ar-edit/ar-ground.ts` asks. Null where there is none. */
+  readonly surfaceAt: SurfaceAt;
   /** The tour changed: the previews and the panel follow. */
   readonly changed: () => void;
   /** `ObjectEditing.pictureKept`. */
@@ -1297,6 +1301,17 @@ export function wireCreatorSetup(deps: {
           placement: entry.placed?.placement,
           drawnThrough: previews.drawnThrough(entry.object.geo),
         });
+      },
+      surfaceAt: (ndc) => {
+        const hit = ctx.surfacePick?.(ndc) ?? null;
+        const group = seams.getArWorldGroup();
+        if (hit === null || group === null) return null;
+        // The group turns about up only, so what faces up in one frame does
+        // in the other.
+        const [north, up, east] = group
+          .worldToLocal(hit.position.clone())
+          .toArray();
+        return { x: east, y: up, z: -north, up: hit.normal.y };
       },
       refuses: (id, kind) => editing.refusesGesture(id, kind),
       editPose: (id, change, kind) => editing.editPose(id, change, kind),

@@ -4925,6 +4925,34 @@ describe(
         },
       );
 
+      // Why: the ring lies on what the mesh shows under the item. A mesh
+      // point taken for the gestures' own frame would lie off by the whole
+      // alignment, and by a turn.
+      it("asks the mesh in the gestures' own frame, and gets nothing without one", async () => {
+        const a = await withPhoto({ placed: true });
+        expect(a.setup.gestures.surfaceAt({ x: 0, y: 0 })).toBeNull();
+        const { foot } = a.setup.gestures.item("photo")!;
+        a.scene.updateMatrixWorld(true);
+        const asked: unknown[] = [];
+        a.ctx.surfacePick = (ndc) => {
+          asked.push(ndc);
+          return {
+            position: a.world.localToWorld(
+              new Vector3(-foot.z, foot.y - 1.2, foot.x),
+            ),
+            normal: new Vector3(0, 1, 0),
+          };
+        };
+        const hit = a.setup.gestures.surfaceAt({ x: 0.25, y: -0.5 })!;
+        expect(asked).toEqual([{ x: 0.25, y: -0.5 }]);
+        expect(hit.x).toBeCloseTo(foot.x, 6);
+        expect(hit.y).toBeCloseTo(foot.y - 1.2, 6);
+        expect(hit.z).toBeCloseTo(foot.z, 6);
+        expect(hit.up).toBeCloseTo(1, 9);
+        a.ctx.surfacePick = () => null;
+        expect(a.setup.gestures.surfaceAt({ x: 0, y: 0 })).toBeNull();
+      });
+
       // Why: the pose the finger left was read through the alignment of
       // that moment. Settled through the one of the item's placing, it would
       // stand off by all the drift between the two.

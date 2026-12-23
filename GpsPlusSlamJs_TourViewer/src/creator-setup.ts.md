@@ -161,7 +161,9 @@ were here. What stays is the Finish's side:
     write. `item(id)`, `refuses` and `editPose` are the host of
     `ar-edit/ar-gesture-write.ts`; `changed`, `pictureKept` and
     `offerUndo` are what `ar-edit/ar-edit-commands.ts` takes. `item` is
-    null outside a session and for an item with nothing to hold),
+    null outside a session and for an item with nothing to hold;
+    `surfaceAt(ndc)` is the scanned mesh under a screen point in the
+    gestures' coordinates, for `ar-edit/ar-ground.ts`),
     and `measuredCodeIds()` (code book plan M4d: every code the book holds,
     for the print panel's reprint warning).
   - `CreatorSetup.renderAuthorReadout()` - the measuring readout

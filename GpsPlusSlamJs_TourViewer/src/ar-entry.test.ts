@@ -1376,6 +1376,30 @@ describe("the creator's mesh cursor (polish round M5; main.ts's default unless ?
     expect(pick?.()).toEqual({ position: "the mesh point" });
   });
 
+  // Why: a finger's gesture needs the ground under the item it holds, not
+  // the ring's point at the screen's centre. A pick left behind by an ended
+  // session would ask a mesh that is gone.
+  it("hands the page the mesh under any point of the screen, for the session only", async () => {
+    const h = harness({ mode: "creator", enableOk: true, meshCursor: true });
+    expect(h.ctx.surfacePick).toBeNull();
+    await h.enter();
+    const at = { x: 0.2, y: -0.4 };
+    expect(h.ctx.surfacePick!(at)).toEqual({ position: "the mesh point" });
+    expect(h.meshSurface.pick).toHaveBeenCalledWith(at);
+    h.enabledConfig()!.callbacks?.onSessionEnd?.({ requestedByApp: false });
+    await settle();
+    expect(h.ctx.surfacePick).toBeNull();
+  });
+
+  it.each([
+    ["with the mesh off", { mode: "creator" as const, enableOk: true }],
+    ["for a visitor", { enableOk: true, meshCursor: true }],
+  ])("hands the page no such pick %s", async (_when, options) => {
+    const h = harness(options);
+    await h.enter();
+    expect(h.ctx.surfacePick).toBeNull();
+  });
+
   it("keeps the recording's density on a recorded entry", async () => {
     const h = harness({
       mode: "creator",
@@ -1467,6 +1491,7 @@ describe("the creator's mesh cursor (polish round M5; main.ts's default unless ?
     expect(
       (h.seams.startHitTestReticle.mock.calls[0] as unknown[])[2],
     ).toBeUndefined();
+    expect(h.ctx.surfacePick).toBeNull();
   });
 
   it("puts the frame time and the triangles in the ?debug=1 block", async () => {

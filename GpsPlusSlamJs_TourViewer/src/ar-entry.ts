@@ -687,6 +687,7 @@ export function wireArEntry(deps: {
     // measurement replaces it (mintGeneration).
     ctx.reticle?.dispose();
     ctx.reticle = null;
+    ctx.surfacePick = null;
     ctx.visitorSelect?.dispose();
     ctx.visitorSelect = null;
     ctx.latestFrame = null;
@@ -1052,6 +1053,7 @@ export function wireArEntry(deps: {
         meshSurface =
           deps.meshCursor === true ? startMeshSurfaceSafely(worldGroup) : null;
         const surface = meshSurface;
+        ctx.surfacePick = surface === null ? null : (at) => surface.pick(at);
         ctx.reticle = seams.startHitTestReticle(
           worldGroup,
           (tap) => {

@@ -12,6 +12,7 @@ import type {
   createQrTrackingController,
   QrTrackingStatus,
 } from "gps-plus-slam-app-framework/ar/qr/qr-tracking-controller";
+import type { MeshSurface } from "gps-plus-slam-app-framework/ar/mesh-surface";
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import type { QrVoteBudget } from "gps-plus-slam-app-framework/ar/qr/qr-vote-budget";
 import type { createFusedQrPoseSource } from "gps-plus-slam-app-framework/ar/qr/qr-fused-pose-source";
@@ -432,6 +433,10 @@ export interface TourViewerSession {
   saves: TourSaves | null;
   /** The creator's hit-test reticle for the running session. */
   reticle: HitTestReticleHandle | null;
+  /** The scanned mesh of the surroundings under a screen point (x and y from
+   *  -1 to 1, y up), in the scene's world: a creator's session with a mesh;
+   *  null without one. It reaches 6 m. */
+  surfacePick: MeshSurface["pick"] | null;
   /** The visitor's tap listener for the running session (B2b). */
   visitorSelect: { dispose(): void } | null;
   /** The most recent camera frame - what "Capture a photo" encodes, with
@@ -660,6 +665,7 @@ export function createTourViewerSession(
     saves: null,
     arSessionGeneration: 0,
     reticle: null,
+    surfacePick: null,
     visitorSelect: null,
     latestFrame: null,
     placedPreviews: new Map(),
