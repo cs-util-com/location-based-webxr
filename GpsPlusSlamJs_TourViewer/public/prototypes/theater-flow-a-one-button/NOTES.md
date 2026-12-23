@@ -12,6 +12,7 @@ One large button stands at the thumb and always means the next step: place, reco
   - Why not a hold released (record while pressed): the thumb would be tied up for the whole take, and one slip would end it.
   - The area is drawn with a dashed line during the countdown and is invisible in the take. A ring fills under the thumb while it holds.
   - The take is cut where the press began, so the wait is not in it.
+  - On a keyboard, Space, or Enter on the focused stop area, is held as long.
   - A finger that slides more than 40 px looks around and ends nothing. A slower drag still counts as a hold: below about 80 px a second at 0.5 s.
 - **A timeout** at 60 s ends a forgotten take; it is reviewed like any other. The last 10 s show the end time.
 - **A page put in the background** ends the take too and leads to `recovering`. In a countdown it goes back to `ready`.

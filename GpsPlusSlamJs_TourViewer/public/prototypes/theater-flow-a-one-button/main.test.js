@@ -115,3 +115,24 @@ it("ends a take with a finger that rests, not with one that slides", async () =>
     expect(turned, `hold ${holdS} s`).toBeCloseTo(0.5);
   }
 });
+
+it("ends a take with Enter held on the stop button, like Space anywhere", async () => {
+  // Why this test matters: the button says "Hold to stop" and can have the
+  // focus; without Enter a person on a keyboard is stuck in the take. A short
+  // press must not end it, as a short tap does not.
+  const page = await open();
+  await page.press("Place the stage", "King", "Record");
+  await pass(3);
+  const again = async () => {
+    await page.press("Retake", "Record");
+    await pass(3);
+  };
+  for (const [key, on] of [["Enter", "#stop"], [" ", "#stop"], [" ", "body"]]) {
+    for (const { brief, held, holdS } of await pages.checkKey(page, key, on, [0.1, 0.5, 1.5], again)) {
+      expect([brief, held], `"${key}" on ${on}, hold ${holdS} s`).toEqual(["recording", "reviewing"]);
+    }
+  }
+  page.key("down", "Enter", "body");
+  await pass(2);
+  expect(page.state()).toBe("recording");
+});

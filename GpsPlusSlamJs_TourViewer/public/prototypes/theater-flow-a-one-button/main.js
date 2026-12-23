@@ -380,11 +380,12 @@ function beginHold(x, y) {
 }
 onHold($("#stop"), beginHold, endHold, room.look);
 addEventListener("keydown", (e) => {
-  if (e.key !== " " || flow.state !== "recording") return;
+  // Space anywhere, or Enter on the button itself: held as long as a finger.
+  if ((e.key !== " " && !(e.key === "Enter" && e.target === $("#stop"))) || flow.state !== "recording") return;
   e.preventDefault();
   if (!e.repeat) beginHold(innerWidth / 2, innerHeight * 0.8);
 });
-addEventListener("keyup", (e) => void (e.key === " " && endHold()));
+addEventListener("keyup", (e) => void ([" ", "Enter"].includes(e.key) && endHold()));
 
 // A call or another app in front: a take keeps what it has, a countdown stops.
 document.addEventListener("visibilitychange", () => {
