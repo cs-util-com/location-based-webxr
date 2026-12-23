@@ -103,9 +103,10 @@ Three numbers now, each bounding something different:
 
 **Why the third exists.** The per-source deadlines do not bound the
 composition. `racingProvider` waits for a usable answer from EITHER arm and
-gives up only when BOTH are spent — so a fast source that answers "no coverage" at 8 s leaves the batch waiting on the
-preferred arm until its 45 s. The 15 s gate would fire before that, the mesh be
-built flat, and there would be no elevation.
+gives up only when BOTH are spent, so a fast source that answers "no coverage"
+at 8 s leaves the batch waiting on the preferred arm until its 45 s. The 15 s
+gate would fire before that, the mesh be built flat, and there would be no
+elevation.
 
 Expiring the publish deadline publishes an absence and **keeps the upgrade**, so
 a merely-slow preferred source is not discarded, only deferred.

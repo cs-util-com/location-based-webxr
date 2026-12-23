@@ -105,7 +105,7 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
 ];
 
 /**
- * Bound on ONE Mapterhorn tile request, ms — an anti-hang guard, nothing more.
+ * Bound on ONE Mapterhorn tile request, ms: an anti-hang guard, nothing more.
  *
  * NOBODY WAITS FOR IT, so it may be long. AWS publishes in ~1 s and Mapterhorn
  * is applied whenever it arrives; what is left to prevent is a request that
@@ -119,14 +119,14 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
  * slow for one kind of tile is slow for the other, on the next try too. It is
  * twice the measured worst case of a tile.
  *
- * **It is NOT what keeps the terrain gate from firing** — that is
+ * **It is NOT what keeps the terrain gate from firing**: that is
  * {@link PUBLISH_DEADLINE_MS}. Nor is it the fast source's limit: when that
  * source answers "no coverage", the batch waits on THIS deadline.
  */
 export const PRIMARY_DEM_TIMEOUT_MS = DEFAULT_REQUEST_TIMEOUT_MS;
 
 /**
- * The same bound for the fast source, ms — NOT optional.
+ * The same bound for the fast source, ms. NOT optional.
  *
  * A source that is fast today can hang tomorrow: AWS has no documented rate
  * limit, and a deadline that keeps one source from stalling the composition
@@ -143,11 +143,11 @@ export const FALLBACK_DEM_TIMEOUT_MS = 8_000;
  * Hard bound on how long the composed provider may take to PUBLISH, ms.
  *
  * THE ONE THAT KEEPS THE TERRAIN GATE FROM FIRING. The per-source deadlines
- * do not bound the composition: `racingProvider` waits for a usable answer from EITHER arm and
- * gives up only when BOTH are spent, so a fast source that answers "no
- * coverage" at 8 s leaves the batch waiting on the preferred arm until ITS
- * 45 s deadline. The 15 s gate would fire before that, the mesh be built flat,
- * and there would be no elevation.
+ * do not bound the composition: `racingProvider` waits for a usable answer
+ * from EITHER arm and gives up only when BOTH are spent, so a fast source that
+ * answers "no coverage" at 8 s leaves the batch waiting on the preferred arm
+ * until ITS 45 s deadline. The 15 s gate would fire before that, the mesh be
+ * built flat, and there would be no elevation.
  *
  * 12 s: above the fallback's own 8 s so a slow-but-answering AWS is not cut
  * off, and below `TERRAIN_WAIT_TIMEOUT_MS` with enough margin for the OPFS

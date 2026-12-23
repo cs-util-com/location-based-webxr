@@ -163,7 +163,7 @@ export interface TerrainField {
   heldPositions(): readonly LatLng[];
   /**
    * Posts of the current window (the last `ensureAround`'s) holding an INVENTED
-   * height — the mean of whatever answered in their batch — rather than a
+   * height (the mean of whatever answered in their batch) rather than a
    * measured one. Posts that hold nothing are not in it; `sampleGrid` counts
    * those in `missing`.
    *
@@ -663,8 +663,8 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
    * Fills the window's posts without a measured height at once, and replaces
    * measured ones only for the whole window or not at all.
    *
-   * THE SECOND RULE IS ABOUT THE WINDOW, NOT THE BATCH, and that distinction is the
-   * whole correctness argument. `ensureAround` only ever asks the provider for
+   * THE SECOND RULE IS ABOUT THE WINDOW, NOT THE BATCH, and that distinction is
+   * the whole correctness argument. `ensureAround` only ever asks the provider for
    * the posts it is MISSING, so on a second load near the first the batch is
    * just the new rim. Replacing per batch would leave the interior on one
    * source and the rim on another — a visible step in the ground, produced by

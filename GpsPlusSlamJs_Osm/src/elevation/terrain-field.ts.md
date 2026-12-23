@@ -125,7 +125,7 @@ The lattice is still write-once for MEASURED posts — standing still costs
 nothing, which is the whole point of the cache — but it now tracks two things it
 did not before.
 
-- **`meanFilledCount`** — posts of the current window holding the mean of
+- **`meanFilledCount`**: posts of the current window holding the mean of
   whatever answered in their batch rather than a measured height.
   - Of the WINDOW, so it says whether the ground in use has a gap; a gap at a
     place that was left does not count. The window is the square
