@@ -710,9 +710,13 @@ test.describe("the data saver", () => {
     await expect
       .poll(() => counts.overpassQuery, REPAINT)
       .toBeGreaterThan(asked);
-    // Gone only when the neighbour itself came and the page took it in.
+    // The word goes as soon as a refresh starts, so this only waits for the
+    // old state to end.
     await expect(status).not.toContainText("unavailable", { timeout: 60000 });
     await waitForRefresh(page);
+    // Still gone once that refresh has ended: the neighbour came and the
+    // widest passes had it.
+    await expect(status).not.toContainText("unavailable");
     await prefetchQuiet(counts);
     expect(counts.tilesQueried.size).toBe(2);
   });

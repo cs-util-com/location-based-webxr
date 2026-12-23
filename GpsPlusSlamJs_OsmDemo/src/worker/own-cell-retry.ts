@@ -10,9 +10,9 @@
  * SLOWLY, ON PURPOSE. The fallback servers are run by volunteers and a cell is
  * tens of megabytes: 30 s after the last refusal, then twice as long each time
  * up to 5 minutes, one request at a time, beside at most one neighbour's
- * download (`ring-prefetch.ts`, not with the data saver on). It does not give
- * up as the neighbours' tries do, because without these cells the city itself
- * is missing or ends at the user's feet.
+ * download (`ring-prefetch.ts`, not when the neighbours are skipped). It
+ * does not give up as the neighbours' tries do, because without these cells
+ * the city itself is missing or ends at the user's feet.
  *
  * IN THE WORKER, so a try is one background request and not a refresh of the
  * page, which would score and draw an empty place again each time. The page

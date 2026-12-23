@@ -70,8 +70,9 @@ without it until the user moves. Works with and without the neighbour ring.
 - **What it does not bound.** An update asks for a missing cell once per
   scoring pass, several times in a row. That follows something the user did,
   or the arrival of another missing cell.
-- **Limit: a neighbour is reported with the data saver on only.** Without it the
-  prefetch asks for the neighbours, a refused one included, and a second asker
+- **Limit: a neighbour is reported only when the neighbours are skipped** (the
+  data saver on and no `ring` in the link). Otherwise the prefetch asks for the
+  neighbours, a refused one included, and a second asker
   would double the requests. Such a cell is then in the cache (and drawn with
   the ring), but the scores near the border take it in only at the next update.
 
@@ -86,7 +87,7 @@ const ownCell = createOwnCellRetry({
 });
 // An update starts; `chunk` is the scoring cell under the user.
 ownCell.follow(userFirst(fetchTilesForScoreWorkingSet(chunk), position));
-ownCell.missed(snapshot.missingTiles); // with the data saver on
+ownCell.missed(snapshot.missingTiles); // when the neighbours are skipped
 ownCell.updatesDone(); // the last one ended
 ```
 

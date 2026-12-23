@@ -426,8 +426,8 @@ can be open at once: they then use both of the page's download slots, and
 another cell the user needs waits until one is free. Each wait is up to a fifth longer at random, so that many phones
 refused at one moment do not return at one moment. It stops when the cell
 arrives (the city is then drawn), on a move to another cell and with the page.
-With the data saver on, a neighbour the scoring needs near a border is asked
-for again in the same way; without it that is left to the background download of
+With the data saver on (and no `ring` in the link), a neighbour the scoring
+needs near a border is asked for again in the same way; otherwise that is left to the background download of
 the neighbours, and the scores near the border take the neighbour in at the next
 tap or change of the category. A tap or a change of the category asks at
 once, as always.
