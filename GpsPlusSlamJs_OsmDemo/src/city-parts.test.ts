@@ -384,6 +384,48 @@ describe("CityParts", () => {
     expect(shellGone).not.toHaveBeenCalled();
   });
 
+  // WHY: every scoring pass draws the slabs anew, and three.js drops a shader
+  // program with the last material that uses it. Slabs that brought and freed
+  // their own material made the page wait for the same link about ten times
+  // while a city loaded. The geometry is the slab's own and must still go.
+  it("draws the slabs of every pass on materials it keeps", () => {
+    const slabsAt = (medianScore: number) => ({
+      ...HERE,
+      regions: [{ id: "r1", medianScore, mesh: chunk(0)[0]!.mesh }],
+    });
+    const root = new THREE.Group();
+    const parts = new CityParts(root);
+    const options = {
+      ...OPTIONS,
+      context: { colourForScore: (score: number) => score },
+    };
+    const draw = (score: number) => {
+      parts.draw(
+        placedCity({ ...EMPTY_CITY, slabs: slabsAt(score) }, HERE),
+        options,
+      );
+      return root.children[0] as THREE.Mesh<
+        THREE.BufferGeometry,
+        THREE.MeshStandardMaterial
+      >;
+    };
+    const first = draw(0x112233);
+    const geometryGone = vi.fn();
+    const materialGone = vi.fn();
+    first.geometry.addEventListener("dispose", geometryGone);
+    first.material.addEventListener("dispose", materialGone);
+
+    const other = draw(0x445566);
+    expect(root.children).toEqual([other]);
+    expect(other.material.color.getHex()).toBe(0x445566);
+    expect(geometryGone).toHaveBeenCalledTimes(1);
+    // One material per colour, so a slab of the same colour gets it again.
+    expect(draw(0x112233).material).toBe(first.material);
+    expect(first.material.color.getHex()).toBe(0x112233);
+    parts.clear();
+    expect(materialGone).not.toHaveBeenCalled();
+  });
+
   it("removes a layer that is switched off and draws it when it is back", () => {
     const placed = placedCity(cityOf(fullPart("a")), HERE);
     const root = new THREE.Group();

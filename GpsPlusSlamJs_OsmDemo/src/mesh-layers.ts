@@ -366,6 +366,63 @@ function resourcesFor(
 }
 
 /**
+ * The region slabs' material in one colour, made once per colour and kept.
+ *
+ * KEPT, because every scoring pass draws the slabs anew: three.js drops a
+ * shader program with the last material that uses it, and slabs that freed
+ * their own made the next frame wait for the same link again. The colours are
+ * the steps of one ramp, so the map stays small.
+ */
+const slabMaterials = new Map<number, THREE.MeshStandardMaterial>();
+
+function slabMaterial(colour: number): THREE.MeshStandardMaterial {
+  const cached = slabMaterials.get(colour);
+  if (cached !== undefined) return cached;
+  const made = new THREE.MeshStandardMaterial({
+    // THE SAME COLOUR THE MAP DRAWS, through the same function. A
+    // region that reads as "good" in 2D and "poor" in 3D is the exact
+    // cross-view disagreement the store was introduced to prevent.
+    color: colour,
+    // EMISSIVE FROM THE SAME SCORE COLOUR, at the same weight the cell
+    // grid uses. A slab and the cells inside it are the same claim at
+    // two grains, so a slab lit and a grid self-lit would have made
+    // them disagree about their own value under the same sun.
+    //
+    // Cheap here where it needed a shader patch on the grid: a slab is
+    // ONE colour, so `emissive`, which is a uniform, can just carry
+    // it, while the grid's colour is per-vertex and never reaches
+    // `emissive` through `vertexColors`.
+    emissive: colour,
+    emissiveIntensity: 0.5,
+    // 0.8 -> 0.25, matching the grid. A region was the one
+    // score-coloured surface with no specular at all, which read as a
+    // duller cousin of the cells rather than as a coarser claim.
+    roughness: 0.25,
+    flatShading: true,
+    transparent: true,
+    // Translucent so the ground and the buildings inside a region stay
+    // readable through it: a region is a claim ABOUT the ground, not
+    // a replacement for it. Deliberately NOT raised to the grid's 0.8:
+    // a slab covers far more ground than a cell does, and the
+    // trade, hiding the surface beneath, is only bearable because
+    // the grid's coverage is a ~326 m disc.
+    opacity: 0.55,
+    // PAIRED WITH `transparent`: three's default is `depthWrite: true`, so this translucent
+    // surface was writing depth and occluding transparent geometry
+    // drawn after it, which is what "the alpha breaks from some
+    // angles" was. The cell grid gets this right in `building-view.ts`
+    // and the slab simply never did.
+    depthWrite: false,
+    // `FrontSide` now the walls are gone: there is no
+    // self-blending geometry left to sort against, and a two-sided
+    // translucent surface blends against its own far face.
+    side: THREE.FrontSide,
+  });
+  slabMaterials.set(colour, made);
+  return made;
+}
+
+/**
  * Triangles across a layer's chunks (W20).
  *
  * The status line reports what was DRAWN, and after chunking that is a sum
@@ -475,48 +532,10 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
         .map((slab) => {
           const object = new THREE.Mesh(
             geometryFrom(slab.mesh),
-            new THREE.MeshStandardMaterial({
-              // THE SAME COLOUR THE MAP DRAWS, through the same function. A
-              // region that reads as "good" in 2D and "poor" in 3D is the exact
-              // cross-view disagreement the store was introduced to prevent.
-              color: context.colourForScore(slab.medianScore),
-              // EMISSIVE FROM THE SAME SCORE COLOUR, at the same weight the cell
-              // grid uses. A slab and the cells inside it are the same claim at
-              // two grains, so a slab lit and a grid self-lit would have made
-              // them disagree about their own value under the same sun.
-              //
-              // Cheap here where it needed a shader patch on the grid: a slab is
-              // ONE colour, so `emissive` — which is a uniform — can just carry
-              // it, while the grid's colour is per-vertex and never reaches
-              // `emissive` through `vertexColors`.
-              emissive: context.colourForScore(slab.medianScore),
-              emissiveIntensity: 0.5,
-              // 0.8 -> 0.25, matching the grid (DEC-S1). A region was the one
-              // score-coloured surface with no specular at all, which read as a
-              // duller cousin of the cells rather than as a coarser claim.
-              roughness: 0.25,
-              flatShading: true,
-              transparent: true,
-              // Translucent so the ground and the buildings inside a region stay
-              // readable through it — a region is a claim ABOUT the ground, not
-              // a replacement for it. Deliberately NOT raised to the grid's 0.8:
-              // a slab covers far more ground than a cell does, and DEC-S1's
-              // trade — hiding the surface beneath — is only bearable because
-              // the grid's coverage is a ~326 m disc.
-              opacity: 0.55,
-              // PAIRED WITH `transparent`, which it was not (DEC-R7b-7).
-              // three's default is `depthWrite: true`, so this translucent
-              // surface was writing depth and occluding transparent geometry
-              // drawn after it — which is what "the alpha breaks from some
-              // angles" was. The cell grid gets this right in `building-view.ts`
-              // and the slab simply never did.
-              depthWrite: false,
-              // `FrontSide` now the walls are gone (DEC-R7b-7a): there is no
-              // self-blending geometry left to sort against, and a two-sided
-              // translucent surface blends against its own far face.
-              side: THREE.FrontSide,
-            }),
+            slabMaterial(context.colourForScore(slab.medianScore)),
           );
+          // The geometry is the slab's own, so `sharedResources` would leak it.
+          object.userData["sharedMaterial"] = true;
           object.position.y = groundLift("areas");
           // THE ID A CLICK RESOLVES TO (DEC-R7b-3a). `building-view.ts` adds
           // every object carrying this key to the raycast set, so the marker and
