@@ -19,20 +19,20 @@ magnitudes, colors }` (Float32Arrays; directions are unit vectors in the
     uniformly on the sphere (z uniform, longitude uniform); a slight colour
     per star, each channel in [0.6, 1], bluish or reddish around white.
     RangeError for a non-integer seed or a limit outside 0.5-9.
-  - `packStarField(field)` -> `{ count, octahedral, magTint, magnitudes }`
-    (DEC-GL4-2): the field packed for the GPU, 6 bytes a star instead of
-    28, sorted brightest first. `octahedral`: the direction folded onto
-    the octahedron as two signed normalised 16-bit values (worst error
-    under 0.01°, property-tested); `magTint`: the magnitude as a byte over
-    [brightestMag, maxMagLimit] (a step of 0.041 mag) and the colour's tint
-    t (red minus blue is 0.6 t) as a byte over [-0.5, 0.5], each clamped
-    to its range (a Uint8Array would wrap 256 to 0); `magnitudes`:
-    the decoded magnitudes, ascending, for counting what a limit draws.
-    The order is a stable sort by magnitude (ties, 0 and -0, by index),
-    done as one native sort of numeric keys (the float's order-preserving
-    bits times 2^21 plus the index) instead of a comparator: the globe packs
-    its ~89k stars in the frame it is built. NaN magnitudes or over 2^21
-    stars take the comparator. Tested against the comparator's order.
+  - `packStarField(field)` -> `{ count, octahedral, magTint, magnitudes }`:
+    the field packed for the GPU, 6 bytes a star instead of 28, sorted
+    brightest first. `octahedral`: the direction folded onto the octahedron as
+    two signed normalised 16-bit values (worst error under 0.01°,
+    property-tested); `magTint`: the magnitude as a byte over [brightestMag,
+    maxMagLimit] (a step of 0.041 mag) and the colour's tint t (red minus blue
+    is 0.6 t) as a byte over [-0.5, 0.5], each clamped to its range (a
+    Uint8Array would wrap 256 to 0); `magnitudes`: the decoded magnitudes,
+    ascending, for counting what a limit draws. The order is a stable sort by
+    magnitude (ties, 0 and -0, by index), done as one native sort of numeric
+    keys (the float's order-preserving bits times 2^21 plus the index) instead
+    of a comparator: the globe packs its ~89k stars in the frame it is built.
+    NaN magnitudes or over 2^21 stars take the comparator. Tested against the
+    comparator's order.
   - `octahedralEncode(x, y, z)` / `octahedralDecode(u, v)`, `fromSnorm16`,
     `unpackMagnitude(byte)`: the packing's halves, the same as the star
     shader's decode.
@@ -49,8 +49,7 @@ magnitudes, colors }` (Float32Arrays; directions are unit vectors in the
 - Counts and sizes (float32 at 28 bytes a star; packed at 6):
   - to 5.5: 1,581 stars;
   - to 6.5: 5,000 stars;
-  - to 7.5: 15,811 stars, 443 KB float32, 95 KB packed (the default limit
-    since DEC-GL4-1);
+  - to 7.5: 15,811 stars, 443 KB float32, 95 KB packed (the default limit);
   - to 8.5: 50,000 stars, 1.40 MB float32, 0.30 MB packed;
   - to 9: 88,914 stars, 2.49 MB float32, 0.53 MB packed (what the sky
     pass generates, once, on the CPU at load; the limit is a uniform and
@@ -60,7 +59,7 @@ magnitudes, colors }` (Float32Arrays; directions are unit vectors in the
     Sky2000); this law grows a little faster below 6.5 and a little
     slower above it.
   - The real sky has about 9,100 stars to 6.5 (the Bright Star Catalogue);
-    5,000 is the owner's "a few thousand".
+    5,000 keeps to a few thousand.
 - Invariants & assumptions: deterministic per seed (a pinned link shows the
   same sky); the generator is the framework's `mulberry32`
   (`gps-plus-slam-app-framework/utils/mulberry32`), deep-imported; the

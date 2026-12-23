@@ -27,6 +27,12 @@ mirror — `selectFrameTilesInWebXR` is now the sole source.
   3. decode via the injected `decodeTexture(blob)` (caller wires
      `createImageBitmap` in production),
   4. call `visualizer.addTile(frame, texture)`.
+- With `nearestFirst` (a capped replay) steps 1 to 3 run for the frames the
+  visualizer asks for instead (`placeFrame` for each new frame, then
+  `nextToLoad` and `showTile` until nothing is missing): one picture at a time,
+  chosen anew after each, so a jump decodes only what it will show. A frame
+  without a usable picture is skipped for the rest of the recording and takes
+  no place under the cap.
 - Texture-leak guard: `decodeTexture` is async, so the subscriber may
   be disposed (or a new recording start) while a decode is in flight. If
   `disposed` is true, or the recording counter moved, after the decode resolves, the wirer disposes the
@@ -34,7 +40,8 @@ mirror — `selectFrameTilesInWebXR` is now the sole source.
   visualizer — otherwise that texture's GPU resources would leak, since
   only the visualizer disposes the textures it actually receives.
 - De-duplicate by `imageFile` within a single recording via an
-  internal `Set<string>`.
+  internal `Set<string>`. With `nearestFirst` a repeated frame only makes its
+  place the current position again.
 - Start each recording empty: the wirer follows the recording counter
   (`followRecordings` in `state/recording-counter.ts`); when the one store
   is reset for a new recording it clears the visualizer and the

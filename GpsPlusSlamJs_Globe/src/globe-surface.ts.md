@@ -88,11 +88,11 @@ setCloudShellShare(share, flat?), dispose() }`.
       and the sun's target at the group's origin.
     - `setSun(direction)` sets `surfaceUniforms.uSunEcef` from one ECEF
       direction (any length) and points the light along it as turned by
-      `tiles.group`'s placement in `group` (identity in the lab; phase 5
-      re-centres the tiles, and the light must follow them), and keeps
-      `uSunRadiance` (the light's colour x intensity, the sky fill's
-      light). `update` re-syncs both each frame. RangeError
-      for a zero or non-finite vector.
+      `tiles.group`'s placement in `group` (identity in the lab; an app may
+      re-centre the tiles, and the light must follow them), and keeps
+      `uSunRadiance` (the light's colour x intensity, the sky fill's light).
+      `update` re-syncs both each frame. RangeError for a zero or non-finite
+      vector.
     - `state()` is `{ models, tileErrors, cachedBytes, pendingTiles,
 loadedTiles, refusedTiles, mapsLoaded, mapErrors, mapsTotal }`
       (`load-error` events; the cache's bytes; tiles queued, downloading
@@ -111,7 +111,7 @@ loadedTiles, refusedTiles, mapsLoaded, mapErrors, mapsTotal }`
       frame into the WORLD at a Greenwich sidereal angle, turned exactly as
       the sun's light is (the group's world rotation x the tile group's
       placement x `celestialToEcefQuaternion(θ)`), so the stars cannot
-      wheel against the sun once phase 5 places the tiles.
+      wheel against the sun once an app places the tiles.
     - `loader` (`GlobeSurfaceLoader`, `loadTexture(source, onLoad,
 onError)`, from `globe-map-loader.ts`) fetches the two global maps (night lights, clouds: the preview and the full map's pieces; the water mask is the tiles' alpha): decoded off the main thread where the browser can (`globeMapLoader()`) by default, a stub in Node tests. A grey map (`GlobeSource.grey`, the clouds) goes to the GPU as one channel (`RedFormat`).
   - `useLitMaterial(model, template, owned)` - gives each mesh of a loaded
@@ -139,10 +139,9 @@ onError)`, from `globe-map-loader.ts`) fetches the two global maps (night lights
     share one implementation without the relief pulling this
     module into its bundle.
 - Invariants & assumptions:
-  - A tile that fails to load leaves its parent drawn over that area
-    (owner decision DEC-PRG-14), through the recorded pnpm patch
-    `patches/3d-tiles-renderer@0.5.3.patch`; the library alone would leave
-    a hole.
+  - A tile that fails to load leaves its parent drawn over that area, through
+    the recorded pnpm patch `patches/3d-tiles-renderer@0.5.3.patch`; the
+    library alone would leave a hole.
   - The texture belongs to the overlay, which releases it itself; the
     renderer holds and frees the tile's original material. So only the lit
     clones are freed here, on the renderer's `dispose-model` event.

@@ -113,9 +113,9 @@ export function pitchAtDeg(
  * `exaggerationStep` so it changes in steps. Never falls as the camera
  * descends - unless a `ground` value (1 to `near`) is given: then a third
  * band eases it from `near` at `groundBandTopM` to `ground` at
- * `groundBandBottomM` and below, so a city can stand on true heights
- * (K1). RangeError for a negative or non-finite altitude, a near value
- * below 1, or a ground value outside 1 to `near`.
+ * `groundBandBottomM` and below, so a city can stand on true heights.
+ * RangeError for a negative or non-finite altitude, a near value below 1, or
+ * a ground value outside 1 to `near`.
  */
 export function exaggerationAt(
   altM: number,

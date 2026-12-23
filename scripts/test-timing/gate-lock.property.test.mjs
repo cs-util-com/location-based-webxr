@@ -74,8 +74,8 @@ describe('gate lock invariants', () => {
     //
     // But "proceed" must not mean "take ownership": when a lock exists, the
     // overriding run has to leave it alone, or opting in for yourself disarms
-    // the guard for whoever runs next. That is the PR #330 finding, pinned here
-    // for every input rather than only the one case the example test covers.
+    // the guard for whoever runs next. That is pinned here for
+    // every input rather than only the one case the example test covers.
     fc.assert(
       fc.property(
         fc.option(arbRecord, { nil: null }),

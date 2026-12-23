@@ -98,7 +98,7 @@ describe("the invented heights", () => {
   });
 
   it("are stable and depend on the key, not on an index", () => {
-    // Why: the owner compares a reload with a reload.
+    // Why: a viewer compares a reload with a reload.
     const once = inventedEaveHeightM({ building: "yes" }, 120, "way/1");
     expect(inventedEaveHeightM({ building: "yes" }, 120, "way/1")).toBe(once);
     const seen = new Set<number>();

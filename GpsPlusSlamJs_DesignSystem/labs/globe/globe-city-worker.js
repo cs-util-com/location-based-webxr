@@ -12,7 +12,7 @@
  * place, on the library's `cityDataPlan` with the relief's own heights (the
  * relief's source `heightsUrl` at the relief's zoom, R13; AWS Terrarium when
  * the message names none; the Globe's `globe-city-heights.ts`, G1 1d), so the warm-up and the build are ONE load and read
- * the same tiles and heights by construction (validation finding F6). A new
+ * the same tiles and heights by construction. A new
  * load, or `{ kind: "abort", id }`, stops the one before. Replies, each
  * carrying its `id`:
  *

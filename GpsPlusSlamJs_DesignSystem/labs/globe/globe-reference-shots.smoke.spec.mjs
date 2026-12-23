@@ -67,7 +67,7 @@ const REFERENCE_HASH =
 const PINNED = "&cloudDrift=0";
 
 /**
- * The second set's knobs (r980 review, verdict 1): the spherical volume,
+ * The second set's knobs: the spherical volume,
  * its high layer and its ground shadow at half strength.
  */
 const SHELL_KNOBS = "&cloudShellVolume=1&cloudHigh=1&cloudShellShadow=0.5";
@@ -261,7 +261,7 @@ const viewFacts = (page) =>
         : null,
       osmRequests: s.osm?.requests ?? null,
       cameraNear: s.eye?.near ?? null,
-      // The clouds' states (r980 review, verdict 2): the flat layer's
+      // The clouds' states: the flat layer's
       // share and the two volumes' switches, shares, laws and decks. A
       // held view with the drift pinned is deterministic, so this covers
       // the cloud state the intro trace cannot. `drawn` (a frame count,

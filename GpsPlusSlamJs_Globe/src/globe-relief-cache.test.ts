@@ -26,8 +26,8 @@ import {
 } from "./globe-relief-cache.js";
 
 describe("reliefCacheBudget", () => {
-  // Why: the globe lab's phone budget must not move with this change; the
-  // owner's phone judges the globe's pace, and 64/48 MB is what it ran.
+  // Why: the globe's pace was judged on a phone with 64/48 MB, so the phone
+  // budget must not move unnoticed.
   it("keeps the phone's 256 px budget at 64 MB with a 48 MB floor", () => {
     expect(reliefCacheBudget(256, "phone")).toEqual({
       maxBytes: 64 * 2 ** 20,

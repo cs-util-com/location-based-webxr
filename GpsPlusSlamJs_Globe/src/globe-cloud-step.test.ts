@@ -214,7 +214,7 @@ describe("createGlobeCloudStep: plan", () => {
       cloudShellShadowStrengths({ strength: 0.6, shellIn: shares.shellIn }),
     );
     expect(step.shadow).toBe(plan.shadow);
-    // The flat layer's share: with the shell's top and its own band (C5).
+    // The flat layer's share: with the shell's top and its own band.
     expect(plan.flat).toBe(
       flatCloudShare(300_000, {
         ceilingKm: 40,

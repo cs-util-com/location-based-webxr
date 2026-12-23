@@ -11,10 +11,9 @@ import type { EnuPoint } from "./enu.js";
 /**
  * Benchmark for ground-plate building, and for the triangulator underneath it.
  *
- * Why this bench matters (2026-07-31 perf loop, OSM iteration 4). Profiling the
- * mesh path — an area this round had never ranked — found a cost about **25×
- * larger than the entire `buildFeatureIndex` path** the round had spent itself
- * on. Medians, devbox-win11:
+ * Why this bench matters (2026-07-31). Profiling the mesh path — an area never
+ * ranked before — found a cost about **25× larger than the entire
+ * `buildFeatureIndex` path**. Medians, one Windows 11 machine:
  *
  * - `buildAreaPlates` — 0.54 / 0.24 / **2881** ms for park / street-corner /
  *   building-block.

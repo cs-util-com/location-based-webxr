@@ -28,8 +28,8 @@ neighbours, steps, threshold?, batches? })` — the best position in one tile,
   one pick per tile that had a valid position, NEAREST TO THE USER FIRST.
   - `tilesSearched` is how many tiles were LOOKED AT, which is not
     `picks.length`: a tile that is all water is searched and yields nothing.
-    Under DEC-R9-15 two devices can search different numbers, so the UI needs
-    this to say "you have less loaded" rather than looking broken.
+    Two devices can search different numbers, so the UI needs this to say "you
+    have less loaded" rather than looking broken.
 - `QUARTER_HOUR_MS`.
 
 Everything takes its inputs injected — no H3, no affordance index, no knowledge
@@ -48,7 +48,7 @@ what let it be written before the wide-heat work exists.
   where its own neighbourhood reaches unscored ground may simply have run out of
   map. An unfetched cell scores as the _identity_ — a plausible low number — so
   treating "no data" as "cold" places every event on the rim of whatever was
-  loaded, with nothing reporting it (DEC-R6-14f).
+  loaded, with nothing reporting it.
 - **Unscored neighbours are skipped during the climb, not fatal.** The first
   version abandoned on any unscored neighbour, which sounds cautious and is
   useless: the scored field is finite, so any climb near its boundary gave up
@@ -80,17 +80,17 @@ what let it be written before the wide-heat work exists.
 
 ## Deliberate divergences from the C#
 
-- **Determinism is within TypeScript only** (DEC-R6-14e). The C# seeds
-  `new Random((int)(globalSeed + nr + unixMinutes))` — .NET's subtractive
+- **Determinism is within TypeScript only**. The C# seeds `new
+Random((int)(globalSeed + nr + unixMinutes))` — .NET's subtractive
   generator, not reproducible in JS without porting a runtime's internals, and
   changed by .NET between versions. Positions will **not** match the C#.
-- **The `heat > 9` quality gate IS ported, translated** (round 9, DEC-R9-3). An
-  earlier note here said it was not, on the grounds that "the C# heat map summed
-  counts where this one multiplies rule factors". **That is wrong**:
-  `HeatMapTile.Heat` is documented _"Starts at 1 as the neutral multiplication
-  identity element"_ and accumulates with `Heat *= elemHeat` — the same product
-  over the same rule table. So `> 9` is not a tuned number: it is 9 cells x an
-  identity of 1, i.e. "strictly above an entirely baseline neighbourhood".
+- **The `heat > 9` quality gate IS ported, translated**. An earlier note here
+  said it was not, on the grounds that "the C# heat map summed counts where this
+  one multiplies rule factors". **That is wrong**: `HeatMapTile.Heat` is
+  documented _"Starts at 1 as the neutral multiplication identity element"_ and
+  accumulates with `Heat *= elemHeat` — the same product over the same rule
+  table. So `> 9` is not a tuned number: it is 9 cells x an identity of 1, i.e.
+  "strictly above an entirely baseline neighbourhood".
 
   The rule is now `heat > neighbours(cell).length * threshold`, derived rather
   than hard-coded — correct at H3's twelve pentagons too, where a cell has five
@@ -126,13 +126,12 @@ and below the identity — so the quality of the spawn choice depends on the hea
 map having broad gradients, which is worth checking on real data before relying
 on it.
 
-**And it can report one plateau twice** (owner report 2026-09-04). Candidates
-are seeded in a tile's bounding box, which overlaps its neighbours; two tiles'
-climbs can enter one plateau from two sides and each stops on the cell it
-entered from — adjacent cells, the same neighbourhood heat, two markers "a few
-metres apart". `sameSpot` (below) merges those; a plateau wider than the
-caller's separation can still be reported from both ends, because the climb
-still cannot cross it.
+**And it can report one plateau twice**. Candidates are seeded in a tile's
+bounding box, which overlaps its neighbours; two tiles' climbs can enter one
+plateau from two sides and each stops on the cell it entered from — adjacent
+cells, the same neighbourhood heat, two markers "a few metres apart".
+`sameSpot` (below) merges those; a plateau wider than the caller's separation
+can still be reported from both ends, because the climb still cannot cross it.
 
 ## One pick per spot — `sameSpot`
 
@@ -157,10 +156,10 @@ docstring says so.
 
 `newGeoEventFor` takes the tile list rather than deriving it, and that is a
 deliberate divergence. The C# always uses the centre tile plus its three nearest
-neighbours; under DEC-R9-4 fetch-on-demand that could mean four Overpass fetches
-and minutes of waiting. The worker starts with the CENTRE tile alone — whose data
-is already loaded, because the user is standing in it — and can widen later
-without touching this function.
+neighbours; with fetch-on-demand that could mean four Overpass fetches and
+minutes of waiting. The worker starts with the CENTRE tile alone — whose data is
+already loaded, because the user is standing in it — and can widen later without
+touching this function.
 
 A tile with no valid position is SKIPPED. The C# throws for the centre tile and
 logs a warning for a neighbour; a tile that is all water genuinely has no event,
@@ -219,13 +218,12 @@ neighbourhood ("0,0" and "3,0"): adjacent cells share most of their
 neighbourhood sums, so a heat difference between them is not a difference
 in what the climb compares.
 
-`geo-event.property.test.ts` — the two statements the owner made, as
-properties: the SET of pick cells is the same for every user position (only
-the order changes), and with a predicate no result holds two picks it
-relates, every dropped pick loses to a kept one by the rule, and the kept
-list is still nearest-first.
+`geo-event.property.test.ts` — two statements as properties: the SET of pick
+cells is the same for every user position (only the order changes), and with a
+predicate no result holds two picks it relates, every dropped pick loses to a
+kept one by the rule, and the kept list is still nearest-first.
 
-## `rankedPeaks` — the exhaustive alternative to climbing (DEC-A5)
+## `rankedPeaks` — the exhaustive alternative to climbing
 
 `climbToLocalMaximum` **samples**: it drops candidates at random and walks each a
 little way uphill, so it finds a peak only when a candidate lands on one.

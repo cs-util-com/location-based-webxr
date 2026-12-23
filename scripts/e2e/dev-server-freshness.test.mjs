@@ -1,5 +1,5 @@
 // WHY THESE TESTS MATTER. Each one pins a step where this guard has already
-// been shown — by a cold review of its own plan — to be able to fail SILENTLY,
+// been shown to be able to fail SILENTLY,
 // i.e. to pass every run while checking nothing. A guard that cannot fail is
 // indistinguishable from no guard, and that is the exact shape of the bug it was
 // written to catch.
@@ -46,7 +46,7 @@ describe('extractFsSpecifiers', () => {
   });
 
   it('ignores /@fs/ text that is not inside a quoted specifier', () => {
-    // The false-positive path the cold review flagged: sourcemap comments and
+    // A false-positive path: sourcemap comments and
     // prose mentioning a path must not be able to block a run.
     const text = `// see /@fs/C:/nowhere/ghost.js for details\n//# sourceMappingURL=/@fs/C:/nowhere/x.js.map\n`;
     expect(extractFsSpecifiers(text)).toEqual([]);
@@ -138,7 +138,7 @@ describe('entryFilesOf', () => {
   }
 
   it('resolves the STRING shorthand, which is what this workspace actually uses', () => {
-    // The cold review's finding 1: both linked libraries write
+    // Both linked libraries write
     // `"exports": { ".": "./dist/index.js" }` with no conditions and no `main`.
     // A conditions-only reader resolves nothing and the guard becomes a no-op
     // that passes on the very state it exists to catch.

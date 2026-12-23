@@ -4,7 +4,7 @@
 
 Geometry for the six kinds whose winner came from one of the three small
 sources: four from B (`school`, `post_office`, `bank`, `sports_centre`), one
-from D (`bar`) and one from E (`post_box`). Completes stage 0c's 27.
+from D (`bar`) and one from E (`post_box`). Completes the 27.
 
 ## Public API
 
@@ -41,16 +41,14 @@ from D (`bar`) and one from E (`post_box`). Completes stage 0c's 27.
   0.86 wide, 0.23 tall, 0.18 deep, pointing up. Stated because deriving the
   orientation from three chained transforms is easy to get mirrored and
   impossible to notice afterwards.
-- **`amenity=bar` is D1 alone**, though the owner picked D1 and D3 (DEC-S11).
-  They are the same idea twice — a violet martini bowl and a magenta tumbler —
-  and combining them puts two 0.7 m glass shapes side by side, a blob at orbit
+- **`amenity=bar` is D1 alone**, though both D1 and D3 were liked. They are
+  the same idea twice — a violet martini bowl and a magenta tumbler — and
+  combining them puts two 0.7 m glass shapes side by side, a blob at orbit
   distance. It would also destroy what D3 was drawn for: D's own note calls it
   _"a rectangular profile distinct from the pub mug"_, a profile that exists
   only while it is alone. Overrulable in one line.
-- **`amenity=post_box` is E1, the German yellow box — NOT the British pillar box
-  the owner asked for in the voice note.** E2 is that. The pick stands as
-  written; this is the one winner that contradicts an explicit spoken request,
-  so it is the one to check first when the set is reviewed.
+- **`amenity=post_box` is E1, the German yellow box — NOT the British pillar
+  box**, which is E2.
 
 ## Examples
 
@@ -66,4 +64,4 @@ batch is the one that emptied the building-scale list**: with `bank` and
 `sports_centre` ported, no kind in the registry is 8 m any more, so
 `poi-models.contract.test.ts` now asserts that list is `[]` — kept as a guard in
 the other direction, and `poi-building-overlap.ts` became inert. See its test
-file for the two containment cases that are owed to stage 1.
+file for the two containment cases that `poi-hosts.ts` covers.

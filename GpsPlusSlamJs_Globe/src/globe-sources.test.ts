@@ -224,12 +224,11 @@ describe("the committed imagery", () => {
     }
   });
 
-  // Why (DEC-R3-13/14): the sharp map the owner chose is NASA's own
-  // 8,192 x 4,096, at WebP quality 75, cut into four pieces so each stays
-  // under the repo's 2 MiB file ceiling (measured about 1 MB each). A
-  // piece of the wrong size would leave a hole or an overlap in the
-  // joined texture; and the old 4,096 map must be gone, not shipped
-  // beside it (it would count against the budget for nothing).
+  // Why: the sharp map is NASA's own 8,192 x 4,096, at WebP quality 75, cut
+  // into four pieces so each stays under the repo's 2 MiB file ceiling
+  // (measured about 1 MB each). A piece of the wrong size would leave a hole
+  // or an overlap in the joined texture; and the old 4,096 map must be gone,
+  // not shipped beside it (it would count against the budget for nothing).
   it("has the clouds' full map as four 4096 x 2048 WebP pieces, each under the ceiling, and no 4096 map", () => {
     const pieces = globeMapPieces(globeSource("clouds"));
     expect(pieces).toHaveLength(4);
@@ -469,7 +468,7 @@ function filesUnder(dir: string): { path: string; bytes: number }[] {
 const ASSETS_BUDGET_BYTES = 13_000_000;
 
 describe("the committed assets' total size", () => {
-  it("includes the level-5 pyramid (DEC-GL4-3) and stays within 13 MB (DEC-R3-13)", () => {
+  it("includes the level-5 pyramid and stays within 13 MB", () => {
     expect(globeSource("blue-marble").levels).toBe(6);
     const files = filesUnder(ASSETS);
     const total = files.reduce((sum, f) => sum + f.bytes, 0);

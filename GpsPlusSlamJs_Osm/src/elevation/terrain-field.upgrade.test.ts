@@ -251,7 +251,7 @@ describe("mean-filled posts are temporary, not permanent", () => {
   });
 });
 
-describe("an upgrade that arrives after the user moved (PR #328 review)", () => {
+describe("an upgrade that arrives after the user moved", () => {
   /**
    * WHY THIS BLOCK EXISTS. The all-or-nothing rule refuses a batch that would
    * leave the window standing on two DEMs — correctly. But `ensureAround` only

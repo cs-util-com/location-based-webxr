@@ -37,17 +37,17 @@
       rolled onto `to.up` in step with `t`. A north-up camera would spin
       half a turn at once when the arc crosses a pole; this one spreads that
       half turn over the whole turn (so the up turns about three times faster
-      than the view moves on a 60° arc over a pole: continuous, and for the
-      owner to judge on the phone).
-  - `reliefClearanceM(altitudeM, samples)` (F2a, M4) - the distance from a
-    camera at `altitudeM` to the nearest drawn-ground sample `{ distanceM,
+      than the view moves on a 60° arc over a pole: continuous; whether it
+      reads well is judged by eye).
+  - `reliefClearanceM(altitudeM, samples)` - the distance from a camera at
+    `altitudeM` to the nearest drawn-ground sample `{ distanceM,
 groundM }` (null heights skipped): the hypotenuse of the horizontal
     distance and the height difference, so a ridge beside the camera counts
     at least its horizontal distance however high it stands; Infinity
     without a sample; RangeError for a non-finite altitude or a bad sample.
     The first rule (the height above the HIGHEST ground nearby) went
-    negative under a ridge and floored the near plane at 1 m (F2a's browser
-    run, 2026-10-05).
+    negative under a ridge and floored the near plane at 1 m (seen in the
+    browser).
   - `smoothstep(t)` - the Hermite ease, clamped (the package's one
     deliberate copy (shared-helper rule: a one-liner once per package)).
   - `clipPlanes(ellipsoid, position, { clearanceM?, peakM? })` and `GLOBE_CLIP` -

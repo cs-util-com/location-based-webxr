@@ -27,7 +27,7 @@ assumptions" below.
 - `isPartialOverpassAnswer(payload)` - `partialOverpassRemark(payload)`
   is defined.
 - `stats` — `{ requests, retries, deduplicated }`, for the demo app's
-  "how many queries did this session make?" measurement the plan asks for.
+  "how many queries did this session make?" measurement.
 
 ## Invariants & assumptions
 
@@ -77,10 +77,10 @@ assumptions" below.
     the query outright (504 after 8.3 s, the same signature as the key-regex
     form) while its own backends served it. It stays in the pool: one failure is
     not grounds for removal.
-- **One in-flight request per tile.** The plan calls this "the most likely
-  source of a quota-burning bug": the movement trigger and an explicit prefetch
-  can ask for the same tile in the same tick. The in-flight entry is cleared in
-  a `finally`, so a _failed_ tile is retryable rather than permanently poisoned
+- **One in-flight request per tile.** This is the most likely source of a
+  quota-burning bug: the movement trigger and an explicit prefetch can ask for
+  the same tile in the same tick. The in-flight entry is cleared in a
+  `finally`, so a _failed_ tile is retryable rather than permanently poisoned
   by a cached rejection.
 - **Concurrent requests for one tile make one query — without sharing signals.**
   De-dup goes through [`InFlightRequests`](./in-flight-requests.ts.md), so the
@@ -169,10 +169,10 @@ assumptions" below.
 ## Known operational reality
 
 Public instances measured 2026-07-28 returned 75–130 s response times with
-frequent 504s, and the plan's unfiltered query never completed at any tile size
-tried. See `../testdata/README.md`. This class's retry, rotation and pool are
-therefore load-bearing rather than defensive polish — and a self-hosted instance
-is effectively required for production use.
+frequent 504s, and an unfiltered query never completed at any tile size tried.
+See `../testdata/README.md`. This class's retry, rotation and pool are therefore
+load-bearing rather than defensive polish — and a self-hosted instance is
+effectively required for production use.
 
 ## Tests
 
@@ -242,10 +242,9 @@ Three consequences of the draw itself worth knowing:
 
 Rotation and backoff used to be independent — the loop moved to the next
 endpoint on every attempt AND slept the full delay between them. That combination
-is what the twelfth testing session measured as "a 429, and then another thirty
-seconds": the client waited for **FOSSGIS's** quota to recover, honouring
-`Retry-After` up to the 30 s clamp, and then asked `maps.mail.ru`, whose quota
-was never involved.
+is what showed as "a 429, and then another thirty seconds": the client waited
+for **FOSSGIS's** quota to recover, honouring `Retry-After` up to the 30 s
+clamp, and then asked `maps.mail.ru`, whose quota was never involved.
 
 The rule now: **sleep only when the next attempt would return to a refused
 operator.** Backoff is pressure relief on a quota, so it applies where a quota
@@ -273,8 +272,8 @@ intervals abut without overlapping, and the boundaries are the whole point:
   `response.text()`, so it deliberately spans every attempt and every backoff
   sleep. `attempts` is reported beside it for that reason.
 - **`decodeMs` / `parseMs`** — `JSON.parse` and `parseOverpassJson`, split
-  because the plan predicts one of them dominates a warm click and a single
-  number covering both would rank them together and name neither.
+  because one of them may dominate a warm click and a single number covering
+  both would rank them together and name neither.
 - **`joinedMs`** — a dedup joiner's own wall wait. It shares the features and
   paid none of the fetch, so every other duration is 0 for it.
 
@@ -289,7 +288,7 @@ expected — that is what `monotonicNow` is for — but a negative duration make
 the reconciliation sum close by CANCELLING, so the one gate that would catch a
 clock problem goes quiet exactly when it should shout.
 
-## Rate-limit attribution (F2c, 2026-08-19)
+## Rate-limit attribution
 
 A 429 penalises **only the operator that issued it**. Three facts make this
 non-obvious in the code:
@@ -309,12 +308,12 @@ non-obvious in the code:
   and an empty order would make the tile issue zero requests and report "no
   data" instead of a rate limit.
 
-**What this does NOT establish.** DEC-U2 chose to fix this without first
-reproducing which mechanism caused the owner's reported 30 s stall — the retry
-sleep (fixed in round one) or this global block. Both are now fixed; which one
-they hit is unknown and is not claimed either way.
+**What this does NOT establish.** This was fixed without first reproducing
+which mechanism caused the reported 30 s stall — the retry sleep or this
+global block. Both are now fixed; which one it was is unknown and is not
+claimed either way.
 
-## `syncBudget` was removed (DEC-V3, 2026-08-19)
+## `syncBudget` was removed
 
 It fetched `/api/status` from the pool's first entry and fed the result to the
 slot budget. **It had no production caller in either repo** — only tests — and
@@ -331,9 +330,9 @@ value than removing the code.
 
 **What survives, and why:**
 
-- `OverpassSlotBudget.sync` — DEC-V3 said to remove it too "if nothing else
-  needs it", and something does: it is the only way `isUnlimited` is ever set,
-  so deleting it would take the whole unlimited-instance path with it.
+- `OverpassSlotBudget.sync` — it stays because it is the only way
+  `isUnlimited` is ever set, so deleting it would take the whole
+  unlimited-instance path with it.
 - `overpass-status.ts` — a declared package entry point in
   `config/tsdown.config.ts`, i.e. deliberate public API for a consumer that
   wants to read a status page itself. It simply has no in-repo consumer now.

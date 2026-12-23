@@ -33,8 +33,8 @@ because a res-13 cell is ~8 m across and a wall ~0.5 m thick.
 `crossesObstacle` in [`obstacles.ts`](./obstacles.ts.md) is the intended
 implementation.
 
-- Defaults to admitting every step — design rung 5.3, where agents wander freely
-  and walk up the Tower walls, which is that rung's whole point.
+- Defaults to admitting every step — the flat case, where agents wander freely
+  and walk up the Tower walls, which is that case's whole point.
 - Checked **after** the height rules, so the cheap arithmetic rejects most
   candidate pairs before any geometry is walked.
 - **Never consulted for a move within one cell.** Stepping between two levels of

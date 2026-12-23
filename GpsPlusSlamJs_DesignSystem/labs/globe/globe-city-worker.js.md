@@ -50,12 +50,12 @@ message }` when no city was delivered (heights still missing, no tile).
   the first ring delivered first, a 20 s deadline per height tile, retries
   after 10, 30 and 60 s); `buildCity` within the terrain window (R12) with
   the roads, on each delivery, with the delivery's `window` (the loaded
-  tiles' box) as its build window, the cosmetic woods off until objects
-  M2b, no street furniture and no invented roofs (as the Globe package's
+  tiles' box) as its build window, the cosmetic woods off,
+  no street furniture and no invented roofs (as the Globe package's
   worker core, whose sidecar has the warm-delivery measurement).
 - Invariants & assumptions:
   - The warm-up and the build are one load, so they read the same tiles and
-    the same heights by construction (validation finding F6).
+    the same heights by construction.
   - Nothing is built while any height is missing, mean-filled posts
     included (the library's guard; the previous worker counted only
     `missing`, which reads 0 over a failed tile whose neighbours answered).

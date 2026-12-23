@@ -1,11 +1,10 @@
 /**
  * Barrier volume properties — the drawn wall and the indexed wall agree.
  *
- * Why these tests matter:
- * DEC-R11-11 draws barriers with the buildings and gives them no toggle and no
- * distinct colour, and its own reasoning is explicit that **the inspectability
- * this gives up has to come from tests instead** — you cannot isolate the
- * barrier layer on screen to check it, because there is no barrier layer.
+ * Why these tests matter: Barriers are drawn with the buildings and have no
+ * toggle, so **the inspectability this gives up has to come from tests
+ * instead** — you cannot isolate the barrier layer on screen to check it,
+ * because there is no barrier layer.
  *
  * The drift these guard against is the expensive kind. `buildBarriers` and
  * `buildObstacleIndex` read the same tags through the same `resolveBarrier` and

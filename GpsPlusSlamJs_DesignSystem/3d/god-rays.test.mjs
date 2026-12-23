@@ -1,6 +1,6 @@
 /**
  * The look-dev page's god rays: radial screen-space light shafts from the
- * visible sky around the sun (round-3 look-dev programme, stream G).
+ * visible sky around the sun.
  *
  * Why this test matters: the pass is judged by eye, so its geometry has to
  * be right before anyone looks. A sun projected with the wrong sign, a fade
@@ -396,7 +396,7 @@ describe("createGodRays", () => {
     assert.equal(rays.active, false);
   });
 
-  // Review 2026-09-29 A1: the mask reads the depth of renderTarget2, where
+  // The mask reads the depth of renderTarget2, where
   // the RenderPass draws only while the composer's enabled passes swap an
   // EVEN number of times a frame (three keeps its read/write buffers from
   // one frame to the next). A third swapping pass would make every other

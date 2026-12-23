@@ -5,9 +5,9 @@
  * of the arc travelled, the altitude and the view's pitch by path length
  * out.
  *
- * THE OWNER asked (2026-10-07, on r793): "the camera must always look in the
- * direction of flight; that direction should END at 45 degrees", and "turn
- * first, then a curve: straight towards the Earth's centre, then bending".
+ * THE AIM. The camera always looks in its direction of flight, and that
+ * direction ends at 45 degrees; it turns first, then flies a curve: straight
+ * towards the Earth's centre, then bending.
  *
  * THE LAW. The flight-path angle (how far below its horizontal the camera
  * moves) is a law of altitude, `travelLawDeg`: 90 (straight down) from the
@@ -26,17 +26,17 @@
  * over a window from the start reshaped the rest at every replan. A start
  * nearer the target than the dive's own track backs off by the same term.
  *
- * THE VIEW. R1: above the bend the camera looks straight down at the Earth
- * (the turn the owner asked for first); below it the view's pitch is the
- * camera's ACTUAL direction of travel, residual included, but never
- * shallower than the law (the dive's own angle: in the dive the two agree),
- * never nearer the horizon than `horizonMarginDeg`. A meteor (beta under
- * 90, F1b): the same rule at every altitude, with no horizon floor, so it
- * looks along its line (DEC-R3-10).
+ * THE VIEW. The vertical law (beta 90): above the bend the camera looks
+ * straight down at the Earth (the turn comes first); below it the view's
+ * pitch is the camera's ACTUAL direction of travel, residual included, but
+ * never shallower than the law (the dive's own angle: in the dive the two
+ * agree), never nearer the horizon than `horizonMarginDeg`. A meteor (beta
+ * under 90): the same rule at every altitude, with no horizon floor, so it
+ * looks along its line.
  *
- * THE MEASURE. Path length is the CF1 criterion's, ds^2 = (d ln h)^2 +
- * (ground / h)^2 with the ground on the mean radius, so `flight-path`'s clock
- * and the replans' speed match keep working.
+ * THE MEASURE. Path length is the no-stall criterion's of `flight-path`, ds^2
+ * = (d ln h)^2 + (ground / h)^2 with the ground on the mean radius, so its
+ * clock and the replans' speed match keep working.
  *
  * @see flight-travel.ts.md
  */
@@ -48,7 +48,7 @@ export const FLIGHT_TRAVEL = Object.freeze({
   bendM: 100_000,
   /** The bend is at least this many landings up (a high landing bends higher). */
   bendLandings: 25,
-  /** The flight-path angle at the landing, degrees (the owner's 45). */
+  /** The flight-path angle at the landing, degrees. */
   landingAngleDeg: 45,
   /**
    * The residual (high up, the turn) dies out as (log altitude left to its
@@ -121,14 +121,14 @@ function requireAngle(name: string, deg: number): void {
  * degrees below the horizontal. `meteorDeg` (beta; "like a meteor", "a
  * continuous direction"): under 90, the straight line meeting the landing at
  * beta. `landDeg` is the angle it lands at: by default beta itself for a line
- * (the line all the way down, no bend) and `landingAngleDeg` for R1 (beta 90,
- * the default: 90 from the bend up). A landing angle other than beta (a press
- * that fitted a steeper line than asked, and lands at the asked angle) keeps
- * the line above the bend and below it adds the landing angle's difference from
- * beta, fading in toward the landing (a smoothstep in the altitude's
- * logarithm): continuous at the bend and in beta. RangeError for an altitude or
- * landing that is not a positive number, or a beta or landing angle outside
- * (0, 90].
+ * (the line all the way down, no bend) and `landingAngleDeg` for the vertical
+ * law (beta 90, the default: 90 from the bend up). A landing angle other than
+ * beta (a press that fitted a steeper line than asked, and lands at the asked
+ * angle) keeps the line above the bend and below it adds the landing angle's
+ * difference from beta, fading in toward the landing (a smoothstep in the
+ * altitude's logarithm): continuous at the bend and in beta. RangeError for an
+ * altitude or landing that is not a positive number, or a beta or landing angle
+ * outside (0, 90].
  */
 export function travelLawDeg(
   altitudeM: number,
@@ -151,7 +151,7 @@ export function travelLawDeg(
   // at the landing, and continuous in beta: at beta equal to the landing
   // angle it is the line itself (the line and the eased line used to
   // differ there by a jump, which flew a bend where a straight line was
-  // asked). R1 (the line 90) is its old ease to 45.
+  // asked). The vertical law (the line 90) keeps its ease to 45.
   const x = Math.log(altitudeM / landingM) / Math.log(bend / landingM);
   return line(altitudeM) + (landDeg - meteorDeg) * (1 - smoothstep(x));
 }
@@ -161,9 +161,9 @@ export function travelLawDeg(
  * to the landing: the integral of cot(gamma) h / (R + h) over ln h (Simpson,
  * 256 steps: within 50 m of a fine reference, tested; 2,048 steps made the
  * fit cost about 32 ms on the frame a fix arrived). `landDeg` is the law's
- * landing angle (its default: beta for a line, 45 for R1). The meteor's
- * line sweeps acos(p / r) - beta (about 41.4 degrees from 65,000 km at
- * beta 45); R1 (beta 90) about 16 km.
+ * landing angle (its default: beta for a line, 45 for the vertical law). The
+ * meteor's line sweeps acos(p / r) - beta (about 41.4 degrees from 65,000 km
+ * at beta 45); the vertical law (beta 90) about 16 km.
  */
 export function meteorDiveArcRad(
   h0: number,
@@ -193,9 +193,9 @@ export function meteorDiveArcRad(
  * than `arcRad` from `h0`, every candidate landing at `landDeg` (default
  * the asked beta; a page that enters shallow and lands steep
  * asks its own; bisection: the sweep falls strictly with beta, up to 90). A
- * press over its own place has almost no arc: it gets 90 (R1, easing to the
- * asked angle), and never backs off. An arc of the asked beta's sweep or
- * more gets that beta.
+ * press over its own place has almost no arc: it gets 90 (the vertical law,
+ * easing to the asked angle), and never backs off. An arc of the asked beta's
+ * sweep or more gets that beta.
  */
 export function fitMeteorDeg(
   h0: number,
@@ -205,7 +205,7 @@ export function fitMeteorDeg(
   landDeg = meteorDeg,
 ): number {
   // Every candidate lands at the same angle, so the family is
-  // whole up to R1 and its sweep falls strictly with beta.
+  // whole up to the vertical law and its sweep falls strictly with beta.
   const sweep = (deg: number) => meteorDiveArcRad(h0, landingM, deg, landDeg);
   if (sweep(meteorDeg) <= arcRad) return meteorDeg;
   if (!(sweep(90) < arcRad)) return 90;
@@ -342,7 +342,7 @@ function inverseByLength(
 /**
  * The view's pitch held between the horizon floor and straight down. A
  * meteor (beta under 90) has no floor: it looks along its line at every
- * altitude, so the camera never turns (F1b, DEC-R3-10).
+ * altitude, so the camera never turns.
  */
 function clampPitch(deg: number, h: number, meteorDeg = 90): number {
   if (meteorDeg < 90) return Math.min(90, deg);
@@ -360,7 +360,7 @@ function clampPitch(deg: number, h: number, meteorDeg = 90): number {
  * at its end: held at the landing's from the start, a replan in a flight's
  * last fraction of a millisecond moved the camera by up to 1e-9 of its
  * altitude at once (the replan property's seed 100066). Its length is the
- * CF1 measure's, so a pan over no ground still has one.
+ * path measure's, so a pan over no ground still has one.
  */
 function levelPan(
   arcRad: number,
@@ -407,7 +407,7 @@ export function planTravel(
   options: {
     readonly landingM: number;
     readonly meteorDeg?: number;
-    /** The angle it lands at (DEC-R3-12; the law's default if absent). */
+    /** The angle it lands at (the law's default if absent). */
     readonly meteorLandDeg?: number | undefined;
   },
 ): TravelCurve {
@@ -418,7 +418,7 @@ export function planTravel(
     throw new RangeError(`the arc must be finite, got ${arcRad}`);
   }
   const dw = Math.log(h1) - Math.log(h0);
-  // The meteor's beta (F1): 90 is R1, straight down above the bend.
+  // The meteor's beta: 90 is the vertical law, straight down above the bend.
   const meteorDeg = options.meteorDeg ?? 90;
   const landDeg = options.meteorLandDeg;
   if (Math.abs(dw) < 1e-9) {
@@ -495,7 +495,7 @@ export function planTravel(
   const left = (sigma: number) => gAt(sigma) + residual * q(sigma);
   const leftSlope = (sigma: number) =>
     diveSlope(sigma) + residual * qSlope(sigma);
-  // d(path length) / d(sigma) in the CF1 measure.
+  // d(path length) / d(sigma) in the path measure.
   const speed = (sigma: number) =>
     Math.hypot(dw, (R * leftSlope(sigma)) / hAt(sigma));
   const lengths = integralTable(knots, speed, false);
@@ -530,8 +530,8 @@ export function planTravel(
         );
       }
       const h = hAt(sigma);
-      // R1 turns first above the bend, looking straight down; a meteor
-      // looks along its travel at every altitude (F1).
+      // The vertical law turns first above the bend, looking straight down; a
+      // meteor looks along its travel at every altitude.
       if (h >= bend && meteorDeg >= 90) return 90;
       const law = travelLawDeg(h, options.landingM, meteorDeg, landDeg);
       // A climb travels up; it looks by the law instead (its landing angle

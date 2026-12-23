@@ -138,8 +138,8 @@ export function scoreCells(
  *
  * The C# reference makes the same mistake (`for element { for ruleName }`, per
  * tile) and is no better here. The difference is that this code runs inside an
- * AR frame budget, and the plan's own measurement already puts a dense chunk at
- * ~87 % of its 10 ms budget on a desktop.
+ * AR frame budget, and a measurement already puts a dense chunk at ~87 % of its
+ * 10 ms budget on a desktop.
  *
  * Pinned by "looks up each (feature, category) exactly once, however many cells
  * it spans" — a lookup COUNT, not a wall clock, because this repo has already

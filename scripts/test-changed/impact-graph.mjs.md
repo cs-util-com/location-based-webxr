@@ -41,7 +41,7 @@
     as an import, the Recorder's and the globe's alias of the framework to its
     `src` made each config import the framework index, so a change to the Osm
     index ran both whole suites (12 packages, 521 test files, against 11 and
-    318 since; r1139);
+    318 without that edge);
   - readers: a module that reads through `fs` or `fetch` and names a changed
     file's basename; across packages it must also name that file's package
     directory;
@@ -64,8 +64,8 @@
     today). A tsconfig that another extends and none
     `references` is a base, not a program: only its extenders count, so the
     Recorder's base reaches no framework test, because its app and vitest
-    programs exclude them (before r1139 a framework test file or sidecar
-    reached the Recorder). The arrays are read with a pattern, since
+    programs exclude them (counted as a program, it let a framework test file or sidecar
+    reach the Recorder). The arrays are read with a pattern, since
     tsconfigs are JSONC. A declaration file's imports are edges, and a
     specifier resolves to a `.d.ts` too.
 - Fallbacks (`FULL_SUITE_RULES`; each runs the package's whole suite and its
@@ -90,7 +90,7 @@
     (the design system's `terrain-fixtures.test.mjs` reads
     `fixtures/PROVENANCE.md`), but a changed markdown file alone adds no
     package, and a deleted one is no fallback. The 2026-11-05 claim that no
-    unit test reads markdown was wrong (r1125 review).
+    unit test reads markdown was wrong.
   - A template import whose prefix is not relative draws no edge; the tests
     holding one read only their own package's files, which that package's
     related run covers.
@@ -104,8 +104,8 @@
   - Its limit: it injects faults that only a RUNNING test can see. A miss
     that only `tsc`, the build or lint would see (a type-level coupling, a
     build config, a lint rule across files) is invisible to it by
-    construction, which is how the r1125 review found the `.d.ts`, tsconfig
-    and build-config gaps the replay had passed. Those are pinned by the
+    construction, which is why the replay had passed the `.d.ts`, tsconfig
+    and build-config gaps. Those are pinned by the
     type-level and fallback cases of `impact-graph.test.mjs` and the
     real-workspace case of `graph-dependents.test.mjs` instead.
 - Example: in the fixture of `impact-graph.test.mjs`, a change to

@@ -20,7 +20,7 @@ import {
 } from "./oblique-camera.js";
 
 export const GLOBE_DIVE = {
-  /** The whole dive, turn and descent (the owner's "about 15 s"). */
+  /** The whole dive, turn and descent (about 15 s). */
   durationMs: 15_000,
   /**
    * Where the dive lands, above the ellipsoid: 2 km, about 1.5 km over Bern

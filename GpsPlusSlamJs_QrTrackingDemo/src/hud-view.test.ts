@@ -70,7 +70,7 @@ describe("toHudView", () => {
   });
 });
 
-describe("toHudView pose line (M3b b5)", () => {
+describe("toHudView pose line", () => {
   // Why this test matters: on the phone the owner sees the axis settle, but
   // not WHY - whether the joint rotation over several views is shown, or
   // the fallback to averaging, and how well the views agree. This line says

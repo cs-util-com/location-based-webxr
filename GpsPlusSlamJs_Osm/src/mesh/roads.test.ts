@@ -1,12 +1,12 @@
 /**
- * Road ribbons (W13) — the hardest builder in the round.
+ * Road ribbons — the hardest builder in the round.
  *
- * WHY THE JUNCTION TESTS ARE THE POINT. DEC-R2-13 chose segment quads plus a
- * disc at every vertex instead of mitred joins, and the whole claim of that
- * design is that **it cannot leave a gap, at any angle, with no special cases**.
- * A test counting triangles would pass on geometry full of holes; the property
- * that matters is COVERAGE, so these tests ask "is this point inside the
- * surface" and let the triangle count be whatever it is.
+ * WHY THE JUNCTION TESTS ARE THE POINT. The first design was segment quads plus
+ * a disc at every vertex instead of mitred joins, and the whole claim of that
+ * design is that **it cannot leave a gap, at any angle, with no special
+ * cases**. A test counting triangles would pass on geometry full of holes; the
+ * property that matters is COVERAGE, so these tests ask "is this point inside
+ * the surface" and let the triangle count be whatever it is.
  *
  * WHY THE WIDTH TESTS MATTER SEPARATELY. Width was the round's last open
  * `[confirm]` — proposed with no oracle. `streets-gl` supplied one
@@ -158,7 +158,7 @@ describe("roadWidthM — the lanes-derived model", () => {
     expect(roadWidthM({ highway: "track" })).toBeCloseTo(4, 6);
   });
 
-  it("gives service roads ONE default lane (F9), unlike streets-gl", () => {
+  it("gives service roads ONE default lane, unlike streets-gl", () => {
     // The one place we deliberately differ, and the reason is the data: `service`
     // is driveways and parking aisles, which are numerous in a residential
     // working set and are not two lanes wide.
@@ -210,7 +210,7 @@ describe("isRoad", () => {
     expect(isRoad(way({ building: "yes" }, line))).toBe(false);
   });
 
-  it("rejects a TUNNEL, which would otherwise cross ground it runs beneath (F10)", () => {
+  it("rejects a TUNNEL, which would otherwise cross ground it runs beneath", () => {
     expect(isRoad(way({ highway: "primary", tunnel: "yes" }, line))).toBe(
       false,
     );
@@ -250,9 +250,9 @@ describe("buildRoads — geometry", () => {
 
   it("leaves NO GAP at a right-angle corner", () => {
     // Two quads meeting at 90 degrees leave a wedge of bare ground on the
-    // outside of the turn. Until M4a a disc on the shared vertex filled it;
-    // since M4a the mitre joint does (the strip's two sides meet on the
-    // bisector), and this test pins the outcome whichever closes it.
+    // outside of the turn. A disc on the shared vertex could fill it; the
+    // mitre joint does (the strip's two sides meet on the bisector), and this
+    // test pins the outcome whichever closes it.
     //
     // Sampled just OUTSIDE the corner vertex on the diagonal — the deepest part
     // of the wedge.
@@ -320,7 +320,7 @@ describe("buildRoads — geometry", () => {
   it("samples the ground per vertex", () => {
     // Per-vertex like the plates, not once per feature like a building: a road
     // is a long surface, and one sample would cut into the hill at one end and
-    // float at the other — the artefact DEC-R2-19 removed.
+    // float at the other — the artefact `buildings.ts` removed.
     const road = buildRoads(
       [way({ highway: "residential" }, [at(0, 0), at(200, 0)])],
       {
@@ -376,15 +376,15 @@ describe("buildRoads — geometry", () => {
   });
 });
 
-// Why this test matters: DEC-R2 splits the two questions the `walkable` score
-// was being asked to answer at once. `walkable` rates GROUND QUALITY — under
-// "can a person walk on this surface", `surface=grass` 9 beating
+// Why this test matters: This predicate splits the two questions the `walkable`
+// score was being asked to answer at once. `walkable` rates GROUND QUALITY —
+// under "can a person walk on this surface", `surface=grass` 9 beating
 // `highway=footway` 3 is correct — while routing needs PATH-NESS, which is a
 // property of the way, not of the surface. This predicate is that second
 // question, and it lives beside `PATH_WIDTH_M` so the allowlist has exactly one
 // home; a second copy of it in the demo is the "two implementations of one
 // predicate" mistake this package has already had to fix once.
-describe("isPedestrianPath (DEC-R2)", () => {
+describe("isPedestrianPath", () => {
   const way = (tags: Record<string, string>): OsmFeature => ({
     type: "way",
     id: 1,
@@ -418,8 +418,8 @@ describe("isPedestrianPath (DEC-R2)", () => {
   });
 
   it("refuses what `isRoad` refuses, for the same reasons", () => {
-    // Underground and covered ways are not surface paths (F10), and a highway
-    // AREA is a plate rather than a ribbon. Sharing the exclusions keeps the two
+    // Underground and covered ways are not surface paths, and a highway AREA is
+    // a plate rather than a ribbon. Sharing the exclusions keeps the two
     // predicates from disagreeing about the same feature.
     expect(isPedestrianPath(way({ highway: "footway", tunnel: "yes" }))).toBe(
       false,
@@ -445,11 +445,11 @@ describe("isPedestrianPath (DEC-R2)", () => {
 });
 
 // Why this test matters: this predicate decides where a river bank may be
-// opened (DEC-R1), so a wrong `true` puts an agent on water and a wrong `false`
-// leaves a shipped picker location unroutable. The cases are not hypothetical —
-// every one is a real way in `testdata/sites/london-tower-bridge.json`, and two
+// opened, so a wrong `true` puts an agent on water and a wrong `false` leaves a
+// shipped picker location unroutable. The cases are not hypothetical — every
+// one is a real way in `testdata/sites/london-tower-bridge.json`, and two
 // earlier drafts of the rule were refuted against exactly this data.
-describe("isBridgeCrossing (DEC-R1)", () => {
+describe("isBridgeCrossing", () => {
   const way = (tags: Record<string, string>): OsmFeature => ({
     type: "way",
     id: 1,
@@ -501,7 +501,7 @@ describe("isBridgeCrossing (DEC-R1)", () => {
     expect(isBridgeCrossing(way({ bridge: "yes" }))).toBe(false);
   });
 
-  it("refuses a BELOW-SURFACE way, however it is tagged (PR #315 review)", () => {
+  it("refuses a BELOW-SURFACE way, however it is tagged", () => {
     // Why this test matters: `level <= 1` also admits NEGATIVE layers, and
     // `isBridgeCrossing` is now wired into `addWater` via `bridgeDeckLines` --
     // so a `layer=-1` way opened a PASSAGE CORRIDOR through a river bank and an
@@ -562,7 +562,7 @@ describe("isBridgeCrossing (DEC-R1)", () => {
   });
 });
 
-describe("highway values that name Object.prototype members (M1 review finding 2)", () => {
+describe("highway values that name Object.prototype members", () => {
   // WHY THIS TEST MATTERS. The width tables were plain objects, so
   // `PATH_WIDTH_M["constructor"]` found the inherited function: the road's
   // width came back as a function (NaN in the buffer, so the road vanished)
@@ -630,13 +630,13 @@ function allHeights(mesh: MeshData): number[] {
 /**
  * The mitre strip. WHY THESE TESTS MATTER: a disc at every
  * vertex cost eight triangles per vertex, and dropping the disc
- * at near-straight points left the sawtooth the owner rejected on the O3
- * lab. The strip has to keep DEC-R2-13's promise (no gap at any angle)
- * without either: the counts pin "two triangles a segment, one per bevel,
- * eight per disc, discs only at ends and fallbacks", and the
- * coverage checks pin that no notch opens on either side.
+ * at near-straight points left the sawtooth the O3 lab shows. The strip has
+ * to keep the disc's promise (no gap at any angle) without either: the counts
+ * pin "two triangles a segment, one per bevel, eight per disc, discs only at
+ * ends and fallbacks", and the coverage checks pin that no notch opens on
+ * either side.
  */
-describe("buildRoads - the mitre strip (M4a)", () => {
+describe("buildRoads - the mitre strip", () => {
   /** Two triangles a segment plus two end discs: a way with no joins to close. */
   const plain = (points: number): number => 2 * (points - 1) + 2 * 8;
 
@@ -699,12 +699,12 @@ describe("buildRoads - the mitre strip (M4a)", () => {
       { frame: FRAME },
     );
     expect(triangles(road)).toBe(plain(4));
-    // The rounded end caps of DEC-R2-13 stay.
+    // The rounded end caps stay.
     expect(coversPoint(road[0]?.mesh as MeshData, -2.9, 0)).toBe(true);
     expect(coversPoint(road[0]?.mesh as MeshData, 32.9, 0)).toBe(true);
   });
 
-  it("leaves no notch on either side of a near-straight curve (the owner's O3 defect)", () => {
+  it("leaves no notch on either side of a near-straight curve (the O3 lab's defect)", () => {
     // A 6 m road along an arc turning 4 degrees at every vertex: the case the
     // dropped discs left a sawtooth on. Both sides are sampled at 97 % of the
     // half width on the bisector at every vertex, the deepest point of a
@@ -810,7 +810,7 @@ describe("buildRoads - the mitre strip (M4a)", () => {
     expect(coversPoint(road[0]?.mesh as MeshData, 20.9, 0)).toBe(true);
   });
 
-  it("runs a way through a junction like any other point: no break, no disc (M4a review MINOR 3)", () => {
+  it("runs a way through a junction like any other point: no break, no disc", () => {
     // WHY: without a kerb the junction disc drew nothing the strip did not,
     // cost eight triangles a junction, and made every ribbon depend on the
     // whole feature list. The way that ENDS at the junction brings its own
@@ -837,7 +837,7 @@ describe("buildRoads - the mitre strip (M4a)", () => {
   });
 
   it("builds every way from its own geometry alone, so roads can be built over a delta", () => {
-    // WHY: the M4a junction set made `buildRoads` a whole-call pass, the one
+    // WHY: a junction set once made `buildRoads` a whole-call pass, the one
     // reason roads left the decomposable builders. Each way alone must give
     // exactly the ribbon it gives among the others.
     const a = way(
@@ -923,13 +923,13 @@ describe("buildRoads - the mitre strip (M4a)", () => {
 });
 
 /**
- * Class order (M4a): a carriageway covers the footway that crosses it, and a
- * way's discs sit at its own strip's height. WHY: the ribbons of one chunk are one
+ * Class order: a carriageway covers the footway that crosses it, and a way's
+ * discs sit at its own strip's height. WHY: the ribbons of one chunk are one
  * mesh at one ground height, so two overlapping ribbons z-fight or show
- * whichever the depth test happens to keep. The lift is geometric, inside
- * one rung of OsmDemo's 4 cm ground ladder (the M4a spike's choice).
+ * whichever the depth test happens to keep. The lift is geometric, inside one
+ * rung of OsmDemo's 4 cm ground ladder.
  */
-describe("buildRoads - class order (M4a)", () => {
+describe("buildRoads - class order", () => {
   it("ranks paths lowest, then service and track, then local streets, then the rest", () => {
     expect(roadRank({ highway: "footway" })).toBe(0);
     expect(roadRank({ highway: "footway", footway: "sidewalk" })).toBe(0);
@@ -947,10 +947,10 @@ describe("buildRoads - class order (M4a)", () => {
   });
 
   it("draws `highway=platform` as the path the class order says it is", () => {
-    // WHY THIS TEST MATTERS (#909 review). `platform` reached the class order
-    // at rank 0 but none of the other path tables, so a bus platform drew
-    // with the unknown-class width (6 m), was no pedestrian path, and took
-    // `surface` first for its colour: three tables, three answers.
+    // WHY THIS TEST MATTERS. `platform` reached the class order at rank 0 but
+    // none of the other path tables, so a bus platform drew with the
+    // unknown-class width (6 m), was no pedestrian path, and took `surface`
+    // first for its colour: three tables, three answers.
     const tags = { highway: "platform" };
     expect(roadRank(tags)).toBe(0);
     expect(roadWidthM(tags)).toBe(roadWidthM({ highway: "pedestrian" }));
@@ -1064,13 +1064,12 @@ describe("buildRoads - class order (M4a)", () => {
   });
 
   it("puts a way's discs at its own strip's height, never under it", () => {
-    // WHY (owner decision 2026-11-09, city objects plan section 27): a disc
-    // half a step under its strip left a higher class's END disc 0.1 step
-    // (0.5 mm) over a lower class's strip, which fought on the GPU at 226 m
-    // (12.6 % of the overlap). At the strip's own height the disc is
+    // WHY: a disc half a step under its strip left a higher class's END disc
+    // 0.1 step (0.5 mm) over a lower class's strip, which fought on the GPU
+    // at 226 m (12.6 % of the overlap). At the strip's own height the disc is
     // coplanar only with its own strip, whose colour it shares, and every gap
-    // to another class is the strips' 0.6 step. The end disc's centre and
-    // the strip's corner beside it, where the disc's rim has a vertex too.
+    // to another class is the strips' 0.6 step. The end disc's centre and the
+    // strip's corner beside it, where the disc's rim has a vertex too.
     const road = buildRoads(
       [way({ highway: "residential" }, [at(0, 0), at(30, 0)])],
       { frame: FRAME },
@@ -1087,7 +1086,7 @@ describe("buildRoads - class order (M4a)", () => {
   });
 
   it("keeps every lift inside 2 cm, under half of OsmDemo's 4 cm ground rung", () => {
-    // M4b's zebras need the room above (2.5 cm), and the areas rung of
+    // the zebras need the room above (2.5 cm), and the areas rung of
     // OsmDemo's ladder (`layer-order.ts`) starts 4 cm above the roads'.
     const ribbons = buildRoads(
       [

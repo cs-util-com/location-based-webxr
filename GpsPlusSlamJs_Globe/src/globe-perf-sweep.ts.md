@@ -6,8 +6,7 @@
   - `PerfFactors`, `PerfCell` (with `hooks`: the recorder's event hooks
     on, or off for frame intervals only; and `drive`: `place` sets the
     camera on the path, `controls` feeds the controls' wheel input on the
-    same law, H5), `PerfSweep`, `PERF_DEFAULT_CELL`.
-    The defaults:
+    same law), `PerfSweep`, `PERF_DEFAULT_CELL`. The defaults:
     - 0.5 decades a second;
     - `adjustHeight` 1;
     - relief cache 64 MiB;

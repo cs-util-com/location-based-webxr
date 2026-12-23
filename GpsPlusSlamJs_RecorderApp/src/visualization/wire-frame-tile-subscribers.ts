@@ -7,6 +7,10 @@
  * frames, decodes the blob into a `THREE.Texture` via the injected
  * `decodeTexture`, and hands it to `visualizer.addTile`.
  *
+ * With `nearestFirst` (replay) it only places each new frame and then loads
+ * the pictures the visualizer asks for, one at a time, so a tile that was
+ * dropped comes back when the recording returns to it.
+ *
  * The data source is the framework's memoized `selectFrameTilesInWebXR`
  * selector over `state.gpsData.odometryPath.points`.
  *
@@ -45,6 +49,9 @@ export type FrameTile = ArImageCapture;
 interface FrameTileVisualizerLike {
   addTile(frame: FrameTile, texture: THREE.Texture): void;
   clear(): void;
+  placeFrame(frame: FrameTile): void;
+  nextToLoad(skip: ReadonlySet<string>): FrameTile | null;
+  showTile(imageFile: string, texture: THREE.Texture): void;
 }
 
 export interface WireFrameTileSubscribersOptions {
@@ -52,6 +59,11 @@ export interface WireFrameTileSubscribersOptions {
   readonly visualizer: FrameTileVisualizerLike;
   readonly blobSource: (imageFile: string) => Promise<Blob | null>;
   readonly decodeTexture: (blob: Blob) => Promise<THREE.Texture | null>;
+  /**
+   * Keep the pictures nearest the newest frame instead of the newest ones.
+   * Needs a `blobSource` that can read every frame again. Default false.
+   */
+  readonly nearestFirst?: boolean;
   /** Defaults to {@link DEFAULT_MIN_FRAME_BYTES}. */
   readonly minFrameBytes?: number;
   readonly onError?: (err: unknown, imageFile: string) => void;
@@ -69,6 +81,7 @@ export function wireFrameTileSubscribers(
     visualizer,
     blobSource,
     decodeTexture,
+    nearestFirst = false,
     minFrameBytes = DEFAULT_MIN_FRAME_BYTES,
     onError,
   } = options;
@@ -87,35 +100,71 @@ export function wireFrameTileSubscribers(
       store.getState()
     );
 
+    /** The frame's picture, or null when it has none or came too late. */
+    const loadTexture = async (
+      frame: FrameTile
+    ): Promise<THREE.Texture | null> => {
+      try {
+        const blob = await blobSource(frame.imageFile);
+        // `stale()` means a new recording started (the store was reset)
+        // while the fetch was in flight; skip before paying for a
+        // decode we'd only discard.
+        if (disposed || stale() || !blob || blob.size < minFrameBytes) {
+          return null;
+        }
+        const texture = await decodeTexture(blob);
+        // If the subscriber was disposed, or a new recording started
+        // (which already triggered `visualizer.clear()`), while
+        // decodeTexture was awaiting, the texture never reaches the
+        // visualizer (which owns disposal of the textures it holds),
+        // so dispose it here to avoid leaking GPU memory and adding a
+        // stale tile to the new recording's scene.
+        if (texture && (disposed || stale())) {
+          texture.dispose();
+          return null;
+        }
+        return texture;
+      } catch (err) {
+        onError?.(err, frame.imageFile);
+        return null;
+      }
+    };
+
+    /** Frames without a usable picture; they must not take up the cap. */
+    const unusable = new Set<string>();
+    let loading = false;
+    // One picture at a time, chosen anew after each: when the replay runs
+    // ahead of the decoder, what it has passed by is never decoded.
+    const loadNearest = async (): Promise<void> => {
+      if (loading) return;
+      loading = true;
+      try {
+        while (!disposed && !stale()) {
+          const frame = visualizer.nextToLoad(unusable);
+          if (!frame) return;
+          const texture = await loadTexture(frame);
+          if (texture) visualizer.showTile(frame.imageFile, texture);
+          else unusable.add(frame.imageFile);
+        }
+      } finally {
+        loading = false;
+      }
+    };
+
     const handleFrame = (frame: FrameTile): void => {
       if (disposed) return;
+      if (nearestFirst) {
+        visualizer.placeFrame(frame);
+        loadNearest().catch((err: unknown) => onError?.(err, frame.imageFile));
+        return;
+      }
       if (processed.has(frame.imageFile)) return;
       processed.add(frame.imageFile);
-
-      void (async () => {
-        try {
-          const blob = await blobSource(frame.imageFile);
-          // `stale()` means a new recording started (the store was reset)
-          // while the fetch was in flight; skip before paying for a
-          // decode we'd only discard.
-          if (disposed || stale() || !blob || blob.size < minFrameBytes) return;
-          const texture = await decodeTexture(blob);
-          if (!texture) return;
-          // If the subscriber was disposed, or a new recording started
-          // (which already triggered `visualizer.clear()`), while
-          // decodeTexture was awaiting, the texture never reaches the
-          // visualizer (which owns disposal of the textures it holds),
-          // so dispose it here to avoid leaking GPU memory and adding a
-          // stale tile to the new recording's scene.
-          if (disposed || stale()) {
-            texture.dispose();
-            return;
-          }
-          visualizer.addTile(frame, texture);
-        } catch (err) {
-          onError?.(err, frame.imageFile);
-        }
-      })();
+      loadTexture(frame)
+        .then((texture) => {
+          if (texture) visualizer.addTile(frame, texture);
+        })
+        .catch((err: unknown) => onError?.(err, frame.imageFile));
     };
 
     // Seed with any frames already present at attach time.

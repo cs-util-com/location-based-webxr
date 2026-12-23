@@ -1,0 +1,59 @@
+<a class="skip" href="#headline">Skip to the text</a>
+<div class="story">
+  <h1 id="headline" data-scene="lost">{{title}}</h1>
+  <div class="lead">
+    {{intro}}
+    <p class="note">
+      The scene is a simplified illustration with made-up movement: not the
+      library's solver and not measured data.
+    </p>
+  </div>
+  <div class="stage" id="stage" data-now="lost">
+    <img
+      class="still"
+      src="assets/still.webp"
+      width="780"
+      height="800"
+      alt="A black wall with a white QR code beside a path. A phone stands in front of the wall and sees the code. Next to the path three orange blocks stand on their white bases."
+    />
+    <canvas
+      id="scene"
+      role="img"
+      aria-label="A wall, a phone in front of it and three white bases beside a path. The phone draws an orange block for each base. Before the first steps, without a code on the wall, each block has several possible places; with the code at its measured place each block stands on its base."
+    ></canvas>
+    <p class="voice" aria-hidden="true">
+      <span class="v-lost">Where am I?</span>
+      <span class="v-here">Here.</span>
+      <span class="v-look">I see it.</span>
+      <span class="v-walk">Still here.</span>
+      <span class="v-move">Here?</span>
+    </p>
+    <button class="grip" id="grip" type="button">
+      <svg class="i-move" viewBox="0 0 11 11" aria-hidden="true">
+        <path
+          d="M5 0h1v1h1v1h1v1H6v2h2V3h1v1h1v1h1v1h-1v1H9v1H8V6H6v2h2v1H7v1H6v1H5v-1H4V9H3V8h2V6H3v2H2V7H1V6H0V5h1V4h1V3h1v2h2V3H3V2h1V1h1z"
+        />
+      </svg>
+      <svg class="i-side" viewBox="0 0 11 11" aria-hidden="true">
+        <path
+          d="M3 2v2h5V2h1v1h1v1h1v3h-1v1H9v1H8V7H3v2H2V8H1V7H0V4h1V3h1V2z"
+        />
+      </svg>
+    </button>
+    <p class="do" aria-hidden="true">
+      <span class="v-lost">Drag the code onto the wall</span>
+      <span class="v-here">Pull it off again</span>
+      <span class="v-look">Drag the phone around</span>
+      <span class="v-walk">Walk the phone away</span>
+      <span class="v-move">Move the wall and see</span>
+    </p>
+    <a
+      class="open"
+      href="https://gps.csutil.com/tour/"
+      aria-label="Open the tour maker"
+      tabindex="-1"
+    ></a>
+    <p class="vh" role="status" id="say"></p>
+  </div>
+  <article>{{content}}</article>
+</div>

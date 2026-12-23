@@ -85,9 +85,17 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     read after the write returns the store's.
     - This narrows the gap between two tabs and does not close it, because
       `OsmBlobStore` has no transaction. The gap is the time from that second
-      read to the end of `put`: decoding the stored tile (about 120 ms for
-      18 MB on a fast machine, several times that on a phone) and writing the
-      new one. With nothing stored it is the write alone.
+      read to the end of `put`: reading the stored text and writing the new
+      one, plus one decode in the rare cases of the next point. With nothing
+      stored it is the write alone.
+    - **The second read does not decode the stored tile**; it takes the time
+      from the end of the text (`stored-tile-text.ts`). That alone decides when
+      it says "not newer", because the text is overwritten then in any case.
+      Otherwise the text is decoded: when it would be kept, since a broken entry
+      that was kept would shut out every later answer, and when it does not end
+      in a time (a tile without one). See "What a decode costs".
+    - An answer without a readable time replaces whatever is stored, so the
+      second read is left out.
     - Lost in it is one newer copy of public map data, nothing of the user's. The
       older copy stays until a refresh replaces it: at the latest once it is
       older than `maxAgeMs`, and in a source without that limit until a caller
@@ -173,6 +181,37 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   source and calls this after its first picture need not say what it draws.
   What may be deleted at all is `stored-cells.ts`'s rule.
 
+## What a decode costs
+
+Why the second read avoids it. Median of 41 runs of `JSON.parse` on the stored
+text, Node 26 on a 2.1 GHz Xeon, and the same number for a phone that is 4 or 8
+times slower. The limit for work that blocks the thread is about 10 ms. The
+first row is the package's largest fixture, a small part of a real cell; the
+others repeat the elements of all fixtures with new ids.
+
+| Stored text      | Here   | 4x slower | 8x slower |
+| ---------------- | ------ | --------- | --------- |
+| 1.28 MB, fixture | 7 ms   | 27 ms     | 54 ms     |
+| 0.26 MB          | 1.4 ms | 6 ms      | 11 ms     |
+| 1.0 MB           | 5 ms   | 19 ms     | 39 ms     |
+| 3.8 MB           | 19 ms  | 76 ms     | 151 ms    |
+| 8.0 MB           | 63 ms  | 251 ms    | 501 ms    |
+| 18 MB            | 130 ms | 518 ms    | 1036 ms   |
+
+- `isTileResult` takes under 0.01 ms at every size: it looks at five members and
+  not at the features. The look at the end of the text takes about as little.
+- Both slowdowns lead to the same conclusion from about 0.5 MB on: worth
+  avoiding. Below that the factor decides (0.26 MB is under the limit at 4 and
+  over it at 8). A device as fast as this machine would pass the limit only
+  above about 2 MB. Dense city cells are near 20 MB.
+- The factors are assumed, not measured on a phone.
+- A sibling key with the time was the other way. It can disagree with its tile
+  when a write is cut off between the two, tiles stored earlier have none, and
+  the clean-up and `evictTile` would have to delete it too. The end of the text
+  is written with the tile, so it cannot disagree.
+- What stays is reading the text from the store, and the one decode that every
+  read of a stored tile makes.
+
 ## Tests
 
 `caching-source.test.ts` — the cache key (including the 25-request walking-user
@@ -185,7 +224,10 @@ every other way past the cache (each case of the rule, the timings, a shared
 download, a refresh that still waits), the later write (held,
 slow, failing, evicted, and a second request in each gap), the clean-up, two tabs
 over one store (the clean-up, and a download that ends after the other tab
-stored), five
+stored), the look at the stored copy before a write (how often a tile is
+decoded, no read for an answer without a time, a tag with the time's name, a
+cut-off text, the time in another place),
+five
 corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and
 `onCacheMiss` (hit silent, miss before the inner call, the speculative flag, a
 foreground joiner, a stale refetch, a caller aborted during the probe, a

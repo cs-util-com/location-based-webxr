@@ -19,8 +19,8 @@ const beta = fc.double({ min: 15, max: 89.5, noNaN: true });
 const landing = fc.double({ min: 0.5 * KM, max: 20 * KM, noNaN: true });
 
 describe("the meteor law's properties", () => {
-  // A steeper line easing to a lower landing angle (DEC-R3-12) has a bend;
-  // it must be continuous there, and land at the landing angle.
+  // A steeper line easing to a lower landing angle has a bend; it must be
+  // continuous there, and land at the landing angle.
   it("eases continuously at the bend, landing at the landing angle", () => {
     fc.assert(
       fc.property(
@@ -69,10 +69,10 @@ describe("the meteor law's properties", () => {
     );
   });
 
-  // Within the line family (beta under 90): R1 (beta 90) keeps its ease to
-  // 45 below the bend since F1b, so it sweeps more than a near-vertical
-  // line and is not the family's limit; the fit sends the arcs R1 fits to
-  // R1 before it bisects among the lines.
+  // Within the line family (beta under 90): the vertical law (beta 90) keeps
+  // its ease to 45 below the bend, so it sweeps more than a near-vertical
+  // line and is not the family's limit; the fit sends the arcs the vertical
+  // law fits to it before it bisects among the lines.
   it("sweeps less as beta rises among the lines, from any start", () => {
     fc.assert(
       fc.property(
@@ -91,11 +91,11 @@ describe("the meteor law's properties", () => {
     );
   });
 
-  // DEC-R3-12: every candidate of a fit lands at the asked angle, so with
-  // that landing angle fixed the family is whole again: the sweep falls
-  // strictly with beta up to and including 90 (R1, easing to the asked
-  // angle), which the fit's bisection needs.
-  it("sweeps less as beta rises up to R1, at a fixed landing angle", () => {
+  // Every candidate of a fit lands at the asked angle, so with that landing
+  // angle fixed the family is whole again: the sweep falls strictly with beta
+  // up to and including 90 (the vertical law, easing to the asked angle),
+  // which the fit's bisection needs.
+  it("sweeps less as beta rises up to the vertical law, at a fixed landing angle", () => {
     fc.assert(
       fc.property(
         beta,
@@ -125,7 +125,8 @@ describe("the meteor law's properties", () => {
           expect(fitted).toBeGreaterThanOrEqual(b);
           expect(fitted).toBeLessThanOrEqual(90);
           // Fitted below 90, its sweep (landing at the asked angle) fits the
-          // arc (at 90, R1, it may not: R1 backs off its own dive).
+          // arc (at 90, the vertical law, it may not: that one backs off its
+          // own dive).
           const sweep = meteorDiveArcRad(h0, 2 * KM, fitted, b);
           expect(fitted >= 90 || sweep <= arc * (1 + 1e-6)).toBe(true);
         },

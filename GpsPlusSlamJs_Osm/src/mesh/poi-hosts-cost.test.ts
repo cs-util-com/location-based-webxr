@@ -25,8 +25,8 @@ import { containsPoint } from "../spatial/point-in-ring.js";
  * (`demo-pipeline.ts` `loaded`, `affordance-index.ts` `tiles` — neither has a
  * `delete`), so the pass is QUADRATIC in session length. A revision sweep across
  * twelve commits measured the mesh build jumping **5 109 → 47 977 ms in one
- * commit** (`f83224c7`, 2026-08-06) when this function was wired in, and the
- * owner met it as a 17 s wait per click.
+ * commit** (`f83224c7`, 2026-08-06) when this function was wired in, which on
+ * screen was a 17 s wait per click.
  *
  * **WHY NOTHING CAUGHT IT, which is what shapes this file.** Nine guards were
  * audited and every one was blind by construction: every wall-clock assertion in
@@ -52,7 +52,7 @@ import { containsPoint } from "../spatial/point-in-ring.js";
  * @see poi-hosts.ts.md
  */
 
-/** The site the owner was testing on, and the densest London capture we hold. */
+/** The site where it showed, and the densest London capture we hold. */
 const SITE = "london-westminster";
 
 /**

@@ -15,16 +15,16 @@
  */
 
 export const LANDING_GROUND = Object.freeze({
-  /** The Terrarium zoom read: `GLOBE_TERRAIN.maxZoom`'s (R13; tested equal). */
+  /** The Terrarium zoom read: `GLOBE_TERRAIN.maxZoom`'s (tested equal). */
   zoom: 12,
   /**
    * How long one try of the read may take, ms: twice the slowest read
-   * measured (real Terrarium requests up to 3.4 s, AWS z13 up to 7.9 s,
-   * R4c). A late ground costs nothing visible (it arrives as a replan
-   * while a link's flight is still thousands of km up), a missing one
-   * lands the flight on the clearance (a raise found near the end is
-   * refused, `PIN_FLIGHT.raisePerHeight`): at 5 s, with no retry, both
-   * synthetic landings of r816's browser run fell back on a loaded machine.
+   * measured (real Terrarium requests up to 3.4 s, AWS z13 up to 7.9 s). A
+   * late ground costs nothing visible (it arrives as a replan while a link's
+   * flight is still thousands of km up), a missing one lands the flight on
+   * the clearance (a raise found near the end is refused,
+   * `PIN_FLIGHT.raisePerHeight`): at 5 s, with no retry, both synthetic
+   * landings of a browser run fell back on a loaded machine.
    */
   timeoutMs: 16_000,
   /**

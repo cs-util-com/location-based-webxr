@@ -433,9 +433,8 @@ function lowestCorner(ring: PreparedRing): number {
  * Keyed on the corner's INDEX counted from `lowestCorner`, and on the ring's
  * size, not on coordinates: the ENU origin is each app's own, and absolute
  * keys gave the same building other nudges, and so other gables, in apps
- * with other origins (M2 review finding 4); keys relative to a corner still
- * moved when a north-south origin move rescaled x by millimetres (delta
- * review MINOR 1).
+ * with other origins; keys relative to a corner still moved when a
+ * north-south origin move rescaled x by millimetres.
  */
 function nudgedRing(
   ring: PreparedRing,
