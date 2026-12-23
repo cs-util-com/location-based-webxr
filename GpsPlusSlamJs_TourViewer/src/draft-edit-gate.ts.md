@@ -151,8 +151,9 @@ gate.drop(); // nothing applied; DRAFT_EDIT_NOT_APPLIED; the next edit asks agai
   Also `steps`: the document after each waiting edit, in order, without
   what was dropped or has landed; and `withWaiting` showing one tour
   through a whole release.
-- `editor/editor-session-waiting-edits.test.ts` - the desktop's edits that
-  wait together: pairs and random runs of them land as they do with no
+- `editor/editor-session-waiting-edits.test.ts` and its
+  `.property.test.ts` - the desktop's edits that wait together: pairs and
+  random runs of them land as they do with no
   question asked, or the later one is refused when it is made.
 - `editor/draft-offer.test.ts` - the desktop's answers (Restore drops
   and says so, "Not now" drops and says so, "Delete it" replays, its
