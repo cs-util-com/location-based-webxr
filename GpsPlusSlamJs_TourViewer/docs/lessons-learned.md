@@ -200,3 +200,15 @@ add after a surprise.
 - Rule: draw a line a person has to see as a thin mesh, its width in CSS
   pixels times the metres per pixel (`LINE_PX` in
   `src/ar-edit/ar-height-handle.ts`).
+
+## An offline rendering with the direction filter can hang the page
+
+- Chromium loads the data of its HRTF panner in the background. An
+  `OfflineAudioContext` that starts to render before the data is there
+  sometimes never ends (9 of 24 fresh browsers on a busy PC), and neither a
+  second rendering nor a reload got the page out of it.
+- Rule: a spec that renders with an HRTF panner first waits until a live
+  graph at the same sample rate plays something different to each ear, and
+  keeps that graph until the renderings are done (`directionsLoaded` in
+  `playwright-tests/voice-in-place.spec.js`). The browser keeps the data per
+  sample rate, and only while something uses it.
