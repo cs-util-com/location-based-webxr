@@ -5,6 +5,7 @@ import { createCast } from "../theater-flow-shared/cast.js";
 import { EYES, mountRoom } from "../theater-flow-shared/fake-room.js";
 import { CHARACTERS, createPlayer, createTake, exportScene, saveTake, startingScene, takeFrame } from "../theater-flow-shared/fake-takes.js";
 import { createFlowLog } from "../theater-flow-shared/flow-log.js";
+import { onHold, SETTLE_MS } from "../theater-flow-shared/thumb.js";
 import { createBoard, SECTIONS } from "./board.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -48,10 +49,6 @@ const entries = () => board.list(now.section, now.role);
 const pickedEntry = () => entries().find((e) => e.number === now.picked);
 const used = () => board.best(now.section, now.role);
 const next = () => board.nextNumber(now.section, now.role);
-
-/** A take as the board holds it: it ends with a closed mouth, since a figure
- *  stands in its last pose until its scene ends. */
-const closed = (take) => ({ ...take, levels: take.levels.with(-1, 0) });
 
 /** The scene's other takes stand where they begin. */
 function standBy() {
@@ -219,7 +216,7 @@ function render() {
 
 function endTake(to, event, reason) {
   const lengthS = Math.max(0.5, player.time);
-  now.pending = { take: closed(createTake({ character: now.role, lengthS, place: now.place })), reason };
+  now.pending = { take: createTake({ character: now.role, lengthS, place: now.place }), reason };
   navigator.vibrate?.([40, 60, 40]);
   go(to, event, `${nameOf(now.role)}, ${lengthS.toFixed(1)} s`);
   watchTake(now.pending.take);
@@ -313,19 +310,14 @@ const DO = {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-do]");
   // The second tap of a double tap must not answer the next question.
-  if (!button || performance.now() - now.enteredAt < 350) return;
+  if (!button || performance.now() - now.enteredAt < SETTLE_MS) return;
   void DO[button.dataset.do](button.dataset.value);
 });
 
 // ---- the end of a take: a short, deliberate hold ----
 const hold = () => (now.heldSince ??= performance.now());
 const release = () => (now.heldSince = null);
-cut.addEventListener("pointerdown", (event) => {
-  cut.setPointerCapture(event.pointerId);
-  hold();
-});
-for (const type of ["pointerup", "pointercancel"]) cut.addEventListener(type, release);
-cut.addEventListener("contextmenu", (event) => event.preventDefault());
+onHold(cut, hold, release);
 addEventListener("keydown", (event) => {
   if (flow.state === "recording" && event.key === " " && !event.repeat) hold();
 });
@@ -389,9 +381,9 @@ room.onFrame((dt) => {
 
 if (start.interrupted) {
   const { take, reason } = start.interrupted;
-  for (const kept of start.takes) board.add(now.section, kept.character, closed(kept));
+  for (const kept of start.takes) board.add(now.section, kept.character, kept);
   now.role = take.character;
-  now.pending = { take: closed(take), reason };
+  now.pending = { take, reason };
   watchTake(now.pending.take);
 }
 render();
