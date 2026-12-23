@@ -148,6 +148,7 @@ describe("loadDesignedPages", () => {
       { "p/page.html": "{{content}}{{content}}" },
       /exactly once/,
     ],
+    // Why this matters: a reader would meet the same first sentences twice.
     [
       "a template that doubles the start of the text",
       { "p/page.html": "{{intro}}{{content}}{{intro}}" },
@@ -257,6 +258,8 @@ describe("a post with a page folder", () => {
     expect(warnings).toEqual([]);
   });
 
+  // Why this matters: the start of the text must land in the slot of the
+  // template exactly once, never also at the top of {{content}}.
   it("puts the start of the text where the template has {{intro}}", async () => {
     const { read } = await build(
       { "Post.md": wikiPage("Intro.\n\n## Part") },

@@ -34,3 +34,4 @@ await mover.move({ x: 1 }, 300, out);
 ## Tests
 
 `motion.test.ts`: the easings, exact ends, taking over, dropping, no motion.
+`motion.property.test.ts`: rest at the last targets after any chain of moves.

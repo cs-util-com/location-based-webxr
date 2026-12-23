@@ -27,3 +27,5 @@ const steps = prepareText(find("text"));
 ## Tests
 
 `text.test.ts`: cutting, choosing the scene, a figure for every scene.
+`text.property.test.ts`: no text lost or doubled for any markers, never without
+a scene.

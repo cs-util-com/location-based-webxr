@@ -32,3 +32,5 @@ lens.at(3, 4, 1.5); // pixels of a point 1.5 m above the ground
 ## Tests
 
 `geometry.test.ts`: the way back from a pixel, lengths, ends of lines, chance.
+`geometry.property.test.ts`: the projection and its way back for any lens, walks
+along any line.
