@@ -244,6 +244,12 @@ export interface GlobeViewCloudsOptions {
   /** 0..1 on both shadows, asked each step. Absent: 1. */
   readonly shadowShare?: () => number;
   /**
+   * 0..1 on the deck's cover, asked each step: the slab, the shell and the
+   * shell's ground shadow take it alike, so no shadow is left of a cloud
+   * that is not drawn. The high layer keeps its own cover. Absent: 1.
+   */
+  readonly coverShare?: () => number;
+  /**
    * What else stands on the ground (an app's city root), asked each
    * frame: drawn into the clouds' depth with the relief, so a cloud's
    * rays end at a building rather than passing through it. Absent: none.
@@ -284,14 +290,16 @@ export function createGlobeViewClouds(
       cloudVolume: on ? appKnobs.cloudVolume : 0,
     });
   let knobs = chooseKnobs();
-  /** This step's knobs: the shadows by the app's share now. */
-  const shadedKnobs = (): GlobeViewCloudKnobs => {
-    const share = options.shadowShare?.() ?? 1;
-    if (share === 1) return knobs;
+  /** This step's knobs: the shadows and the cover by the app's shares now. */
+  const stepKnobs = (): GlobeViewCloudKnobs => {
+    const shadowShare = options.shadowShare?.() ?? 1;
+    const coverShare = options.coverShare?.() ?? 1;
+    if (shadowShare === 1 && coverShare === 1) return knobs;
     return {
       ...knobs,
-      cloudShellShadow: share * knobs.cloudShellShadow,
-      cloudShadow: share * knobs.cloudShadow,
+      cloudShellShadow: shadowShare * knobs.cloudShellShadow,
+      cloudShadow: shadowShare * knobs.cloudShadow,
+      cloudVolumeCover: coverShare * knobs.cloudVolumeCover,
     };
   };
   const extraOf = options.extra ?? (() => NO_EXTRA);
@@ -308,26 +316,23 @@ export function createGlobeViewClouds(
     step({ observerKm, shareClouds }) {
       if (disposed) return;
       const { globe, camera } = view;
-      const shaded = shadedKnobs();
-      globe.cloudShell.setHeightM(shaded.cloudShellKm * 1000);
+      const now = stepKnobs();
+      globe.cloudShell.setHeightM(now.cloudShellKm * 1000);
       const cameraAltM = globe.tiles.ellipsoid.getPositionElevation(
         view.ecefCamera().position,
       );
       const target = view.frameTarget();
-      const plan = clouds.plan(shaded, { cameraAltM, framed: target !== null });
+      const plan = clouds.plan(now, { cameraAltM, framed: target !== null });
       const shellShare = shareClouds(plan.flat);
       globe.surfaceUniforms.uCloudShadow.value =
-        shaded.cloudShadow *
-        shellShare *
-        plan.flatShadow *
-        plan.shadow.mapFactor;
+        now.cloudShadow * shellShare * plan.flatShadow * plan.shadow.mapFactor;
       last = {
         flat: plan.flat,
         shellOn: plan.shellOn,
         shellShadow: plan.shadow.shell,
         surfaceShadow: globe.surfaceUniforms.uCloudShadow.value,
       };
-      clouds.updateVolumes(shaded, {
+      clouds.updateVolumes(now, {
         observerKm,
         cameraAltM,
         target,

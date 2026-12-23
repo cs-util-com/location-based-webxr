@@ -63,7 +63,11 @@ function fakeView(altitudeM: number, framed = true) {
 /** Recording fakes of the three parts. */
 function fakeParts() {
   const log: string[] = [];
-  const slabFrames: { radiusKm: number; altitudeKm: number }[] = [];
+  const slabFrames: {
+    radiusKm: number;
+    altitudeKm: number;
+    cover: number;
+  }[] = [];
   const shellFrames: { altitudeKm: number; shadow: number; cover: number }[] =
     [];
   const shellRenders: { sunIntensity: number }[] = [];
@@ -86,7 +90,7 @@ function fakeParts() {
       setShadow() {},
       setNoise() {},
       setFineGain() {},
-      update(frame: { radiusKm: number; altitudeKm: number }) {
+      update(frame: { radiusKm: number; altitudeKm: number; cover: number }) {
         slabFrames.push(frame);
         return { share: 1, radiusM: 80_000 };
       },
@@ -322,6 +326,47 @@ describe("createGlobeViewClouds", () => {
     expect(quarter.shellShadow).toBeCloseTo(whole.shellShadow / 4, 9);
     expect(quarter.surfaceShadow).toBeCloseTo(whole.surfaceShadow / 4, 9);
     expect(none.shellShadow + none.surfaceShadow).toBe(0);
+  });
+
+  // Why: an app thins the clouds while its camera looks down through them.
+  // The slab, the shell that is mixed with it, and the shell's own ground
+  // shadow read one cover: a share that reached only one of them would draw
+  // doubled clouds, or the shadow of a cloud nobody sees.
+  it.each([4_000, 20_000, 500_000])(
+    "thins the slab and the shell alike by the app's share at %d m",
+    (altitudeM) => {
+      let share = 1;
+      const fakes = fakeParts();
+      const clouds = createGlobeViewClouds(fakeView(altitudeM), fakes.parts, {
+        coverShare: () => share,
+      });
+      const step = () => {
+        clouds.step({ observerKm: altitudeM / 1000, shareClouds: () => 1 });
+        return [
+          fakes.slabFrames.at(-1)?.cover,
+          fakes.shellFrames.at(-1)?.cover,
+        ];
+      };
+      expect(step()).toEqual([1, 1]);
+      share = 0.2;
+      expect(step()).toEqual([0.2, 0.2]);
+      share = 1;
+      expect(step()).toEqual([1, 1]);
+    },
+  );
+
+  // Why: the two shares are asked apart: thinner clouds keep the shadow's
+  // strength under those that are left, and a weaker shadow keeps the clouds.
+  it("keeps the cover's share and the shadow's apart", () => {
+    const fakes = fakeParts();
+    createGlobeViewClouds(fakeView(5_000), fakes.parts, {
+      coverShare: () => 0.2,
+      shadowShare: () => 0.5,
+    }).step({ observerKm: 5, shareClouds: () => 1 });
+    expect(fakes.shellFrames.at(-1)).toMatchObject({
+      cover: 0.2,
+      shadow: 0.5 * GLOBE_VIEW_CLOUDS.cloudShellShadow,
+    });
   });
 
   // Why: with the world in ECEF there is no frame for the shell's law;
