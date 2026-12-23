@@ -56,15 +56,15 @@ describe("the checked-in snapshot is always usable", () => {
   const table = snapshotRuleTable();
 
   it("parses, and carries the real sheet's shape", () => {
-    // 467 SCORING rules, not the 721 quoted throughout this project's docs.
-    // The sheet has 721 rows with ids, of which 254 carry a Key, a Value and a
+    // 468 SCORING rules, not the 721 quoted throughout this project's docs.
+    // The sheet has 721 rows with ids, of which 253 carry a Key, a Value and a
     // Description (not shipped in the snapshot) but NO scores — documentation,
     // not rules. Pinned because the
     // discrepancy otherwise looks like a parser bug.
-    expect(Object.keys(table.rules).length).toBe(467);
+    expect(Object.keys(table.rules).length).toBe(468);
     expect(
       table.skipped.filter((s2) => s2.reason.includes("documented")).length,
-    ).toBe(254);
+    ).toBe(253);
     expect(table.categories).toEqual(
       expect.arrayContaining([
         "battleArea",

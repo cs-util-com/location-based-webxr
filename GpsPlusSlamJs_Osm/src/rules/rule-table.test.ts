@@ -137,6 +137,36 @@ describe("absent is NOT zero — the most destructive available misreading", () 
   });
 });
 
+describe("a decimal comma is a decimal point", () => {
+  // Why these tests matter: a spreadsheet with a German number format exports
+  // 0.7 as "0,7". Dropping that cell reads as "no rule", so the tag silently
+  // stops lowering a score instead of failing anywhere.
+  const cell = (text: string): number | undefined =>
+    parseRuleTable(`id,Key,Value,walkable,battleArea\nx,a,b,"${text}",5`, META)
+      .rules["x"]?.["walkable"];
+
+  it.each<[string, number]>([
+    ["0,7", 0.7],
+    ["0.7", 0.7],
+    ["-1,5", -1.5],
+    [" 12,25 ", 12.25],
+    // Deliberate: the table holds small multipliers, so a comma is never a
+    // thousands separator, not even before three digits.
+    ["1,000", 1],
+  ])("reads %j as %s", (text, expected) => {
+    expect(cell(text)).toBe(expected);
+  });
+
+  // Anything but one comma between digits stays "no rule": guessing a factor
+  // from a list or a typo would be worse than scoring nothing.
+  it.each(["", " ", "n/a", ",", "0,", ",7", "1,2,3", "1.000,5", "0, 7"])(
+    "still reads %j as no rule",
+    (text) => {
+      expect(cell(text)).toBeUndefined();
+    },
+  );
+});
+
 describe("thresholds", () => {
   it("defaults to the multiplicative identity when undeclared", () => {
     // The only defensible default: "at least one rule said something positive
