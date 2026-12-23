@@ -11,8 +11,9 @@ of three's fog chunks.
 
 - `AtmosphereHaze`: `new AtmosphereHaze({ visibilityKm, observerAltitudeKm?, densityScale?, alongView? })`
   - `alongView` (off by default): compile in the mean air density along the
-    line of sight in place of the density at the camera's height (see
-    "The mean density along the view" below). Without it the shader text,
+    line of sight, and the light scattered along it, in place of the density
+    and the sky's colour at the camera's height (see "The mean density along
+    the view" and "The light along the view" below). Without it the shader text,
     the uniforms and the program key are exactly those of a haze without
     the option (a snapshot pins them).
   - `setAlongView(on)`: with the option, switches it per frame through the
@@ -38,20 +39,23 @@ of three's fog chunks.
       keeps what it does: it may fog itself, and a missing chunk throws
       `HazeAnchorError` at its first compile.
   - `sync({ sharedUniforms, visibilityKm })` — copy the current atmosphere's
-    state (sun, scale, sky-view LUT, visibility) in, and derive the
+    state (sun, scale, sky-view LUT, visibility; with `alongView` also the
+    transmittance and the multi-scattering LUT) in, and derive the
     observer altitude from its `atmObserverRadius` (validated). Call after
     the atmosphere changes or is replaced.
   - `setMode('atmosphere' | 'fog')` — `'fog'` = three's stock fog with a
     neutral 1×1 texture bound (AR, or no atmosphere yet).
   - `mode` — the requested mode (so an AR session can restore it).
   - `setDensityScale(k)` — multiplier on the physical extinction (≥ 0).
-  - `setVeil(rgb | null, strength = 1)`, `veil` and `veilStrength`: a fixed
+  - `setVeil(rgb | null, strength = 1, riseDeg = 0)`, `veil` and `veilStrength`: a fixed
     scene-linear colour the haze fades toward in place of the sky-view LUT
     colour (an app's look control); `null` (the default) is the sky's
     colour, and zeroes the colour uniform. Each channel must be finite and
     ≥ 0, the strength in [0, 1] (`RangeError`). The colour is
     premultiplied by the strength, as `SkyAtmosphere.setHorizonVeil`'s:
     the haze keeps `1 - strength` of the balanced sky and adds the colour.
+    With a rise the veil falls off above the horizon with the weight of
+    `horizon-veil.ts`, as the visible sky's does; 0 keeps it at every height.
     Survives `sync`.
   - `setSkyBalance(rgb | null)` and `skyBalance`: the gain the visible sky
     takes (`SkyAtmosphere.setSkyBalance`), applied to the sky colour the
@@ -89,8 +93,11 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   level way),
   `hazeAlongViewStartKm(groundHeightM, observerAltitudeKm)` (`atmH0`, the
   height the mean starts at) and
-  `hazeRiseM(up, distanceM, heightM, radiusM)` (the height a ray gains over
-  a round ground, as the fragment computes it).
+  `hazeRiseM(up, distanceM, heightM, radiusM)` (`atmHazeRise`: the height a
+  ray gains over a round ground; any one unit for all four) and
+  `hazeAlongViewLight(ray, air)` (`atmHazeLight`: the colour of the haze
+  along the way, in 4 pieces; `HazeLightRay` holds the
+  line of sight, `HazeLightAir` the air and the two tables as functions).
 
 ## Invariants & assumptions
 
@@ -101,7 +108,7 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   linear-fog ramp from `fog.near` to `fog.far`. `scene.fog` must be a
   `THREE.Fog` (or `FogExp2`): it enables the chunks and still carries
   near/far, so the fade completes at the far plane.
-- The in-scatter colour is the sky-view LUT in the view direction, clamped just
+- The in-scatter colour (without `alongView`) is the sky-view LUT in the view direction, clamped just
   above the horizon (below it the LUT holds the ground) by
   `atmHorizonClampedDir`, the SAME clamp the visible sky uses, so a hazed ridge
   meets the sky above it without a seam. The clamp height
@@ -125,12 +132,15 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
 
 - THE VEIL IS A MIX, OFF BY DEFAULT. The shader computes the sky colour as
   always, then
-  `atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1 - atmHazeVeilOn) + atmHazeVeil`
+  `atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1 - atmHazeVeilOn * w) + atmHazeVeil * w`,
+  `w` 1 without a rise, else the horizon veil's weight in the view direction
   (the sky balance `atmHazeSkyBalance` is (1, 1, 1) by default; the veil's
   colour is premultiplied by its strength, so code that writes the uniforms
   itself clears both); with `atmHazeVeilOn` 0 and a black veil the sky colour passes unchanged, so an app that
   never calls `setVeil` renders exactly what it did. The veil is constant
-  across view directions (the sky's colour varies with the sun's azimuth),
+  across azimuths (the sky's colour varies with the sun's); above the horizon
+  it follows the sky's own fall-off when the app names a rise, so a fully
+  hazed tower is the sky behind it and not a white shape before a darker sky,
   and it is scene-linear: an app that states it as a screen colour inverts
   its own tone mapping first. Fog mode ignores it.
 - THE RIM IS OFF BY DEFAULT and only ever raises the boundary fade
@@ -177,8 +187,36 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   100 km. Within a fifth of the horizon's angle below the horizon it is off
   by up to 5 points from 10 km up, 9 from 20 km and 16 from 45 km (red, 60 km of
   visibility, ways of 200 to 700 km, where green already stands above 85).
-- The TypeScript twins are tested against a plain sum of `mediumAt`, and the
-  shader's own text is run against them.
+- THE LIGHT ALONG THE VIEW COMES WITH THE SAME OPTION. The sky-view LUT holds
+  the sky seen from the camera's height. From km up that sky is thin blue air
+  while the way to the ground ends in the dense low air, so the share of haze
+  was right and its colour was not: at 25 km of way, 20 km of visibility and
+  20 degrees down its blue was 3.6 times its red where a full sum has 1.8, and
+  the land turned as blue as water. With `alongView` the colour is the light
+  the air on the way scatters toward the camera over the share it hides:
+  - four pieces, the borders at `1 - (1 - k/4)^1.5` of the way (finer toward
+    the far end, which lies in the thick air), each with the mean density
+    between its two heights and the light at its middle: the sun through the
+    air above (transmittance LUT) times the phases, and the light scattered
+    more than once (multi-scattering LUT). Eight table reads per pixel.
+  - the colour does not go dark where there is no haze (a density scale of 0, a
+    way of no length): the far fade and the rim still turn the ground into it.
+    It then is the colour of a density scale of 0.001, and each piece hides at
+    least a millionth. The share of haze itself is not touched.
+  - the sky balance and the veil lie over it as over the sky's colour.
+  - it does not follow the shadow of the clouds or of the hills, as the sky
+    does not.
+  - error against a 300-step sum, largest channel, in stops (visibility 9, 20
+    and 45 km, heights 0.3 to 23 km, three azimuths, whole, half and a tenth
+    of the way): looking down, sun 5 to 60 degrees, 0.05 for 95 of 100 rays,
+    0.44 at worst; sun -1 to 2 degrees, 0.14 and 1.03 (ways above 100 km in 9 km
+    of visibility). Looking up 0.22 for 95 of 100, 1.5 at worst (a way of
+    30 km, 23 degrees up, where nothing stands).
+  - the sky behind the land must be read at the true horizon then
+    (`SkyAtmosphereOptions.trueHorizon`), or the two meet with a step.
+- The TypeScript twins are tested against a plain sum of `mediumAt` (the light
+  against a fine sum with the light in it), and the shader's own text is run
+  against them.
 
 ## Examples
 
@@ -215,7 +253,10 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   (and its refusal without the option) and the density scale; the shader's
   own text, run as JavaScript, against the twins for ways down, level and up,
   with and without a ground, and on the switched-off and the plain haze; its
-  own program key, and no air at the camera worked out per pixel.
+  own program key, and no air at the camera worked out per pixel; the light
+  along the way against a fine sum, its colour kept without a way or without
+  air (the shader's text too), finite from far above the air, and
+  its two tables bound with the option and not in fog mode.
 - Pixels: the look-dev smoke asserts the haze changes the distant ridges
   several times more than the near city; that every changed ridge pixel
   moved TOWARD the sky just above it (direction, not only magnitude); and

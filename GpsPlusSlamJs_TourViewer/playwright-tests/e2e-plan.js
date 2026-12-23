@@ -186,6 +186,7 @@ export const SPECS = {
   "visitor-walk-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-walk-radar.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-walk.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "voice-in-place.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "way-in.spec.js": { project: "dom", area: "both", lane: 1 },
 };
 

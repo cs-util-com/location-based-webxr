@@ -64,7 +64,7 @@ export interface BootOrbit {
  * runs it; the failure itself is the boot's own handler's to report, so it
  * is not rethrown here.
  */
-export function afterFirstLoad(
+function afterFirstLoad(
   { boot, forests, progress }: FirstLoad,
   run: () => void,
 ): BootOrbit {

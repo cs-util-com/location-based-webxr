@@ -199,9 +199,10 @@ interface GlobeViewAirOptions {
   /** Tests: the drawers (default: the real ones, made for the view). */
   readonly drawers?: (view: AirView, options: DrawerOptions) => AirDrawers;
   /**
-   * The haze takes the mean air density along the line of sight, not the
-   * density at the camera's height (`createGlobeHaze`'s `alongView`); off
-   * by default.
+   * The haze takes the mean air density and the light along the line of
+   * sight, not the density and the sky at the camera's height
+   * (`createGlobeHaze`'s `alongView`), and the ground sky meets it at the
+   * true horizon (`createGlobeGroundSky`'s `trueHorizon`); off by default.
    */
   readonly hazeAlongView?: boolean;
   /** The heavy clouds, made over the drawers (`globeViewClouds(view)`);
@@ -218,7 +219,11 @@ interface DrawerOptions {
 function createDrawers(view: AirView, options: DrawerOptions): AirDrawers {
   const { x, y, z } = view.globe.tiles.ellipsoid.radius;
   const spacePass = createGlobeAtmosphere(view.renderer, [x, y, z]);
-  const groundSky = createGlobeGroundSky(view.renderer);
+  // The haze along the view shows the low air's own light, so the sky at the
+  // horizon must be that air's too, or the far land meets it with a step.
+  const groundSky = createGlobeGroundSky(view.renderer, {
+    trueHorizon: options.hazeAlongView,
+  });
   const haze = createGlobeHaze(view.scene, {
     visibilityKm:
       groundSky.atmosphere?.visibilityKm ?? GLOBE_ATMOSPHERE.visibilityKm,

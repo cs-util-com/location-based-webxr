@@ -14,6 +14,7 @@ uniform float atmObserverRadius;
 uniform float atmRadianceToScene;
 uniform vec3 atmHazeVeil;
 uniform float atmHazeVeilOn;
+uniform float atmHazeVeilRise;
 uniform vec3 atmHazeSkyBalance;
 uniform vec4 atmHazeRim;
 uniform float atmHazeRimOn;
@@ -190,6 +191,12 @@ vec2 atmSkyViewUv(float r, vec3 viewDir, vec3 sunDir) {
   return vec2(atmUnitToTexel(unit.x, ATM_SKY_VIEW_SIZE.x), atmUnitToTexel(unit.y, ATM_SKY_VIEW_SIZE.y));
 }
 
+
+float atmHorizonVeilWeight(float dirY, float rise) {
+  if (rise <= 0.0) return 0.0;
+  return exp(-max(dirY, 0.0) / rise);
+}
+
 #endif
 #ifdef USE_FOG
 if (atmHazeMode > 0.5) {
@@ -206,7 +213,10 @@ if (atmHazeMode > 0.5) {
   // veil alone, strength 0 (black) the sky colour unchanged.
   // The sky balance first (SkyAtmosphere.setSkyBalance), so the haze fades
   // toward the sky on screen; a veil replaces the balanced sky.
-  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;
+  // With a rise the veil falls off above the horizon exactly as the visible
+  // sky's does, so what is fully hazed there is the sky behind it.
+  float atmVeilWeight = atmHazeVeilRise > 0.0 ? atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise) : 1.0;
+  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;
   #ifdef FOG_EXP2
     float atmBoundary = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   #else
@@ -278,6 +288,7 @@ exports[`the haze without the mean density along the view (the default) > patche
     0,
   ],
   "atmHazeVeilOn": 0,
+  "atmHazeVeilRise": 0,
   "atmMieExtinction": 0.03,
   "atmObserverRadius": 6360.2,
   "atmRadianceToScene": 0.002,

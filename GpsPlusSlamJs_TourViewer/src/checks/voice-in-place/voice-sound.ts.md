@@ -2,28 +2,39 @@
 
 ## Purpose
 
-Where the voice stands, how it sounds from there, and the ears that hear it.
+Where the speaker stands, how the voice sounds from there while both speaker and listener move, and the tone that tells whether a phone plays stereo.
 
 ## Public API
 
 - `placeOf(pose) -> { position, facing }` - `facing` is level and one metre long.
-- `listenerOf(pose) -> { position, forward, up }`, `moveListener(context, pose)` - call every frame.
-- `playVoice(context, sound, place) -> { loudness(), stop() } | null` - `null` when the recording is silent.
+- `spotOf(voice, ears) -> { distanceM, offVoiceDeg, turnedDeg, towards }` - `towards` is the way to the voice in the ears' own directions.
+- `playVoice(context, sound, setting, voice, ears) -> PlayingVoice | null` - `null` when the recording is silent. It loops with a pause of 1.5 s.
+  - `move(voice, ears)` - every frame.
+  - `seconds()` - how far into the recording the sound now heard is; past its end during the pause.
+  - `loudness()`, `stop()`.
+- `playSweep(context) -> Promise` - one tone of 1.5 s from the left ear to the right, wherever the head turns; resolves 0.3 s after it, by the page's clock, also when the sound output never runs.
 
 ## Invariants & assumptions
 
 - A speaker holds the phone in front of the face, so the voice faces where the camera looks. For a phone held flat the direction its top points to takes over.
-- `VOICE` holds the cone and the distance falloff. They are first guesses, to be judged by ear on a phone. The cone changes loudness only, not tone.
-- Every recording is raised to the same peak, since it is made without automatic gain.
+- The order is: recording, low-pass, loudness, the browser's direction filter (HRTF), left and right. Distance and angles come from `hearing.ts` alone; the browser's own cone and distance falloff are off.
+- The browser's direction filter alone is made for headphones. The low-pass, the loudness and the panning also work on a phone's own speakers.
+- The voice is placed around ears that stay at the origin, so one direction says it all; the browser eases a new direction in by itself.
+- A frame's change is spread over 30 ms, or it would crackle.
+- `seconds()` subtracts the output's delay where the browser tells it, so that the king moves with what is heard.
+- Every recording is raised to the same peak, since it is made without automatic gain. The peak is 0.65, not full scale, as the direction filter and the panning raise the near ear by up to 1.37 times (`hearing.ts.md`).
+- The decoded sound is held by the audio graph, outside a store: only this module reads it, and it ends with the recording.
 
 ## Example
 
 ```ts
-const voice = playVoice(context, sound, placeOf(poseWhenPressed));
-moveListener(context, poseNow);
+const voice = playVoice(context, sound, setting, placeOf(poseAt(0)), phone);
+voice?.move(placeOf(poseAt(voice.seconds())), phone); // every frame
 voice?.stop();
 ```
 
 ## Tests
 
-- `voice-sound.test.ts` - place and direction for tilted and turned phones, left and right, the loop, the equal loudness, silence.
+- `voice-sound.test.ts` - place and direction for tilted and turned phones, what each move sets, the loop and its clock, the equal loudness, silence, the tone.
+- `playwright-tests/voice-in-place.spec.js` - rendered in Chromium: behind and in front, near and far, the listener turned by 90 degrees.
+- How to choose numbers: the sweep in `hearing.ts.md`.

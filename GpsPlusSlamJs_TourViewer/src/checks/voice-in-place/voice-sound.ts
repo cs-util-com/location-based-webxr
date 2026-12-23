@@ -1,34 +1,28 @@
 /**
- * A recorded voice that sounds from the place where it was spoken, facing the
- * way the speaker faced, and the ears that hear it.
+ * A recorded voice that sounds from where its speaker stands and turns, for
+ * ears that move too, and the tone that tells whether a phone plays stereo.
  *
  * Sidecar: `voice-sound.ts.md`.
  */
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
-import { Quaternion, Vector3 } from "three";
+import { MathUtils, Quaternion, Vector3 } from "three";
 import type { Sound } from "../theater/audio-measures";
-
-/** How the voice fills its surroundings: first guesses, to be judged by ear. */
-const VOICE = {
-  /** Full loudness within this angle in front, degrees across. */
-  coneInnerAngle: 90,
-  /** From here on it is as quiet as behind. */
-  coneOuterAngle: 240,
-  /** Behind: a quarter, 12 dB less. */
-  coneOuterGain: 0.25,
-  /** Closer than this it gets no louder, metres. */
-  refDistance: 1,
-  /** 1: half as loud at twice the distance, as in the open air. */
-  rolloffFactor: 1,
-} as const;
+import { closeness, hearingOf, type SoundSetting, type Spot } from "./hearing";
 
 /** Between two rounds of the recording. */
 const PAUSE_S = 1.5;
-/** The loudest moment of every recording is brought to this. */
-const PEAK = 0.9;
+/**
+ * The loudest moment of every recording is brought to this. For an ear turned
+ * to a close voice the graph raises it by up to 1.37 times.
+ */
+const PEAK = 0.65;
 /** A recording that never gets louder than this holds no voice. */
 const SILENCE = 0.003;
+/** A frame's step is spread over this time, or it would crackle. */
+const EASE_S = 0.03;
+/** The flattest low-pass there is: no tone is raised before the cut, dB. */
+const FLAT_Q_DB = -3;
 
 export interface Place {
   readonly position: Vector3;
@@ -36,84 +30,157 @@ export interface Place {
   readonly facing: Vector3;
 }
 
-/** The phone's place and directions in the world. */
-export function listenerOf({ position, rotation }: Pose) {
-  const turn = new Quaternion(...rotation);
-  return {
-    position: new Vector3(...position),
-    forward: new Vector3(0, 0, -1).applyQuaternion(turn),
-    up: new Vector3(0, 1, 0).applyQuaternion(turn),
-  };
-}
-
 /** Where a person speaks into the phone held like `pose`, and which way. */
-export function placeOf(pose: Pose): Place {
-  const { position, forward, up } = listenerOf(pose);
+export function placeOf({ position, rotation }: Pose): Place {
+  const turn = new Quaternion(...rotation);
+  const forward = new Vector3(0, 0, -1).applyQuaternion(turn);
+  const up = new Vector3(0, 1, 0).applyQuaternion(turn);
   // The camera of a phone held flat sees the floor or the sky; the more it
   // does, the more the phone's top says which way is ahead.
   const facing = forward.clone().addScaledVector(up, -forward.y);
-  return { position, facing: facing.setY(0).normalize() };
+  return {
+    position: new Vector3(...position),
+    facing: facing.setY(0).normalize(),
+  };
 }
 
-function setVector(
-  [x, y, z]: readonly [AudioParam, AudioParam, AudioParam],
-  to: Vector3,
-): void {
-  x.value = to.x;
-  y.value = to.y;
-  z.value = to.z;
-}
-
-export function moveListener(context: AudioContext, pose: Pose): void {
-  const { position, forward, up } = listenerOf(pose);
-  const ears = context.listener;
-  setVector([ears.positionX, ears.positionY, ears.positionZ], position);
-  setVector([ears.forwardX, ears.forwardY, ears.forwardZ], forward);
-  setVector([ears.upX, ears.upY, ears.upZ], up);
+/** Where `voice` is for ears at `ears`, the phone in the listener's hand. */
+export function spotOf(
+  voice: Place,
+  ears: Pose,
+): Spot & {
+  /** In the ears' own directions: +x right, +y up, -z ahead. */
+  readonly towards: Vector3;
+} {
+  const here = placeOf(ears);
+  const way = voice.position.clone().sub(here.position);
+  return {
+    distanceM: way.length(),
+    offVoiceDeg: MathUtils.RAD2DEG * voice.facing.angleTo(way.clone().negate()),
+    turnedDeg: MathUtils.RAD2DEG * here.facing.angleTo(way),
+    towards: way.applyQuaternion(new Quaternion(...ears.rotation).invert()),
+  };
 }
 
 export interface PlayingVoice {
+  /** Every frame: where the speaker is by now, and the phone that hears. */
+  move(voice: Place, ears: Pose): void;
+  /** How far into the recording it is; beyond its end during the pause. */
+  seconds(): number;
   /** Of this moment at the source, 0 to 1. */
   loudness(): number;
   stop(): void;
 }
 
-/** Plays `sound` from `place` until stopped; `null` when it holds no voice. */
+/** Plays `sound` again and again until stopped; `null`: it holds no voice. */
 export function playVoice(
-  context: AudioContext,
+  context: AudioContext | OfflineAudioContext,
   { samples, rate }: Sound,
-  { position, facing }: Place,
+  setting: SoundSetting,
+  voice: Place,
+  ears: Pose,
 ): PlayingVoice | null {
   const peak = samples.reduce((most, s) => Math.max(most, Math.abs(s)), 0);
   if (peak < SILENCE) return null;
 
   const round = samples.length + Math.round(PAUSE_S * rate);
   const buffer = context.createBuffer(1, round, rate);
-  buffer.getChannelData(0).set(samples.map((s) => (s * PEAK) / peak));
+  buffer.getChannelData(0).set(samples.map((s) => (PEAK * s) / peak));
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
 
-  const panner = context.createPanner();
-  Object.assign(panner, VOICE, {
-    panningModel: "HRTF",
-    distanceModel: "inverse",
-  });
-  setVector([panner.positionX, panner.positionY, panner.positionZ], position);
-  setVector(
-    [panner.orientationX, panner.orientationY, panner.orientationZ],
-    facing,
-  );
-
   const meter = context.createAnalyser();
   const now = new Float32Array(meter.fftSize);
-  source.connect(meter).connect(panner).connect(context.destination);
+  const dull = context.createBiquadFilter();
+  dull.type = "lowpass";
+  dull.Q.value = FLAT_Q_DB;
+  const level = context.createGain();
+  // Only the direction: how loud is this module's own arithmetic. The ears
+  // stay at the node's zero, and the voice is placed around them.
+  const around = context.createPanner();
+  around.panningModel = "HRTF";
+  around.rolloffFactor = 0;
+  const side = context.createStereoPanner();
+
+  const hear = (
+    from: Place,
+    by: Pose,
+    set: (param: AudioParam, to: number) => void,
+  ): void => {
+    const spot = spotOf(from, by);
+    const { distanceM, towards } = spot;
+    const { gain, cutoffHz } = hearingOf(setting, spot);
+    set(level.gain, gain);
+    set(dull.frequency, cutoffHz);
+    const right = distanceM > 0 ? towards.x / distanceM : 0;
+    set(side.pan, setting.side * right * closeness(setting, distanceM));
+    // The node eases a new direction in by itself.
+    around.positionX.value = towards.x;
+    around.positionY.value = towards.y;
+    around.positionZ.value = towards.z;
+  };
+  hear(voice, ears, (param, to) => (param.value = to));
+
+  source
+    .connect(meter)
+    .connect(dull)
+    .connect(level)
+    .connect(around)
+    .connect(side)
+    .connect(context.destination);
+  const startedAt = context.currentTime;
   source.start();
   return {
+    move: (from, by) =>
+      hear(from, by, (param, to) =>
+        param.setTargetAtTime(to, context.currentTime, EASE_S),
+      ),
+    seconds() {
+      // What is heard now left the graph a moment ago.
+      const late = "outputLatency" in context ? context.outputLatency : 0;
+      const heardS = context.currentTime - (late || 0) - startedAt;
+      return Math.max(0, heardS) % buffer.duration;
+    },
     loudness() {
       meter.getFloatTimeDomainData(now);
       return Math.sqrt(now.reduce((sum, s) => sum + s * s, 0) / now.length);
     },
     stop: () => source.stop(),
   };
+}
+
+const SWEEP = {
+  hz: 880,
+  seconds: 1.5,
+  level: 0.4,
+  /** In and out, or it would click. */
+  fadeS: 0.03,
+  /** Silence after it, before the voice. */
+  restS: 0.3,
+} as const;
+
+/** One tone from the left ear to the right, wherever the head turns. */
+export async function playSweep(
+  context: AudioContext | OfflineAudioContext,
+): Promise<void> {
+  const from = context.currentTime;
+  const to = from + SWEEP.seconds;
+  const tone = context.createOscillator();
+  tone.frequency.value = SWEEP.hz;
+  const level = context.createGain();
+  level.gain.setValueAtTime(0, from);
+  level.gain.linearRampToValueAtTime(SWEEP.level, from + SWEEP.fadeS);
+  level.gain.setValueAtTime(SWEEP.level, to - SWEEP.fadeS);
+  level.gain.linearRampToValueAtTime(0, to);
+  const side = context.createStereoPanner();
+  side.pan.setValueAtTime(-1, from);
+  side.pan.linearRampToValueAtTime(1, to);
+  tone.connect(level).connect(side).connect(context.destination);
+  tone.start(from);
+  tone.stop(to);
+  // By the page's clock: a sound output that never runs must not hold it up.
+  await new Promise((resolve) =>
+    setTimeout(resolve, (SWEEP.seconds + SWEEP.restS) * 1000),
+  );
 }
