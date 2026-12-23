@@ -21,7 +21,8 @@ tells it the camera's altitude.
   flight's whole length, 0 for a cut to its end),
   `start(nowMs)` (the first drawn frame, before its `drive`),
   `drive(nowMs)` (places the camera; false from the frame it lands on),
-  `retarget(place, groundM)` (a new leg from the camera as it is),
+  `retarget(place, groundM)` (a new leg from the camera as it is; false
+  when the flight cannot take it and flies on as it was),
   `takeOver(nowMs)` (the flight stops) and `bar(altitudeKm)` (the bar's
   value, 0 to 1, for a camera at that height).
 - `createApproachRun({ box, driver, reducedMotion, onDone })`
@@ -40,7 +41,8 @@ tells it the camera's altitude.
   - `takeOver(nowMs)` - the creator's input in the 3D view: the flight
     stops where it is;
   - `retarget(place, groundM)` - a list pick mid-flight; false after the
-    flight (the caller places the camera itself);
+    flight, and when the driver did not take it (the flight then still flies
+    to where it did: the caller takes it over and places the camera itself);
   - `holdsStations()`, `pop(index, nowMs)`, `walk(nowMs, stations)`,
     `finished(nowMs, stations)` (the arrival over and the load ended);
   - `stats()` - the page's checks: `phase`, `flying`, `ended`,
@@ -82,6 +84,7 @@ tells it the camera's altitude.
   started on the first drive and once, its length (0 for a cut), the
   line only (no title), the landing and the load's beat after it, the
   line staying full and unannounced however much still loads, `finished`,
-  the takeover (full at once), the retarget, the ARIA values,
+  the takeover (full at once), the retarget (and one the driver does not
+  take), the ARIA values,
   reduced motion, the stations held while flying, dispose.
 - `playwright-tests/editor3d-globe-approach.spec.js` - in the page.

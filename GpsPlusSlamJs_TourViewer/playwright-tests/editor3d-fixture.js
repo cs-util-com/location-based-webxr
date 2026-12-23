@@ -374,6 +374,27 @@ export async function openZip(page, zip, name) {
 }
 
 /**
+ * A recording added beside the open tour as debug data, its card in the
+ * 3D view: the layer done, both of the recording's captures drawn.
+ * @param {import("@playwright/test").Page} page
+ */
+export async function addDebugData(page) {
+  const recording = await page.request.get(
+    "http://127.0.0.1:5197/ranges-ok/recording-tour.zip",
+  );
+  await page.locator("#debug-add-input").setInputFiles({
+    name: "walk.zip",
+    mimeType: "application/zip",
+    buffer: await recording.body(),
+  });
+  // The read waits behind the globe's frames, slow in software.
+  await expect(page.locator("#debug-status")).toContainText(
+    "2 camera captures shown.",
+    { timeout: 90_000 },
+  );
+}
+
+/**
  * Open the next tours straight at street level on the globe view, without
  * the approach from high above: for a spec about the view itself, whose
  * camera must be where the tour opens from its first frame.

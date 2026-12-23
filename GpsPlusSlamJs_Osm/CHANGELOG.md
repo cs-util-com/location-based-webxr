@@ -11,6 +11,12 @@
   oversize feature**: `buildFeatureIndex` without `restrictTo` took it for
   nothing and covered all of it.
 
+- **A corrected wall clock no longer bends durations and waits**
+  (`source`, `elevation`): the `timings` of a tile from the tile host, the
+  penalties of `OverpassSlotBudget` and the pause between two OpenTopoData
+  requests are counted on a monotonic clock by default. A phone set back by an
+  hour kept refusing downloads for that hour.
+
 ### Changed
 
 - **Breaking: `timings.storeMs` is removed** (`source`): the cache write runs
@@ -32,8 +38,12 @@
   somebody waits for, and changes nothing when it fails; `StaticTileSource`
   does not close its host for a `speculative` request that fails at once, only
   for one that times out. An answer whose map data is older than the stored
-  tile's is not kept. A tile dated further ahead than the limit counts as old
-  too. New counters: `stats.refreshes` and `stats.refreshFailures`.
+  tile's is not kept, and a call that waited for it gets the stored tile. A
+  tile dated further ahead than the limit counts as old too. New counters:
+  `stats.refreshes` and `stats.refreshFailures`.
+- **A tile that another tab stored during a download stays when its map data is
+  newer** (`source`): `CachingSource` reads the stored tile again right before
+  each write. `stats.storeMs` includes that read.
 - **An aborted request frees its place at once** (`source`): the Overpass client
   gives the place back in the abort itself, so a download that a user waits for
   is raced as if no refresh had been running.

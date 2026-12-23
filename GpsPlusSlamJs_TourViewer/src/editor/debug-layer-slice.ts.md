@@ -9,7 +9,7 @@ the switch and the status line follow it.
 
 ## Public API
 
-- `DebugLayerState` - `{ shown, source, captures, status }`:
+- `DebugLayerState` - `{ shown, source, captures, status, adding? }`:
   - `shown` - the View menu's "Show debug data"; on at every start.
   - `source` - `"walk"` (the tour file's own walk), `"added"` (debug data
     added beside the tour, "Add debug data…"), or null while no layer
@@ -19,6 +19,7 @@ the switch and the status line follow it.
     metres over the ellipsoid), or null until drawn.
   - `status` - the panel's status line (reading, declined, shown), ""
     for none.
+  - `adding` - true while "Add debug data…" reads a file, else absent.
 - `debugLayerActions`
   - `started({ source })` - shown, the source set, nothing drawn; an
     unknown source is ignored.
@@ -27,9 +28,15 @@ the switch and the status line follow it.
   - `shownChanged({ on })`.
   - `statusSaid({ line })` - the status line, kept through starts and
     clears until said again; a line that is no string is "".
+  - `addingChanged({ on })` - an add started or ended.
   - `cleared()` - no source, nothing drawn; `shown` kept until the next
     start.
 - `debugLayerReducer`, `initialDebugLayerState`, `selectDebugLayer(root)`.
+- `selectDebugCardShown(root)` - whether the debug card (`#debug-panel`)
+  shows: the layer has a source and is switched on, or a file is being
+  added (the File menu closes as its add starts, so the card is where the
+  add is seen to run). A walk that places nothing keeps its source, so the
+  card says why.
 - `debugPlacesOf(captures)` - the captures a drawing keeps: a non-empty
   string name and a finite place on the Earth (|lat| <= 90, |lon| <= 180),
   the first of a name drawn twice, in their order.
@@ -59,7 +66,8 @@ selectDebugLayer(store.getState()).captures; // what the globe draws
 ## Tests
 
 - `debug-layer-slice.test.ts` - start, draw, switch, clear, the status
-  line, an unknown source, a drawing without a layer, mounting in the store, the cleaning.
+  line, an unknown source, a drawing without a layer, mounting in the store, the
+  cleaning, when the card shows.
 - `debug-layer-slice.property.test.ts` - any captures keep unique names
   with finite places in their order; no action sequence leaves captures
   without a source.

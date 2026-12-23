@@ -2,11 +2,12 @@
  * Editing in the 3D view: the gizmo on the selection (`editor3d-gizmo.ts`)
  * and the pointer, touch and keys (`editor3d-input.ts`), wired to the
  * scene's camera, its ground and its tour layer. This is where the world
- * the pure gesture maths reads (`GestureWorld`) is built: the SAMPLED
- * ground under a pointer (`groundHit`), the level plane under it, a world
- * point's place, and the ground's height at a place in the tour's
- * ellipsoidal heights (the drawn ground plus the geoid's N - the editor
- * draws everything N lower than its file's height).
+ * the pure gesture maths reads (`GestureWorld`) is built, with the ground
+ * the tour's poses read (`GeoGround`): the SAMPLED ground under a pointer
+ * (`groundHit`), the level plane under it, a world point's place, and the
+ * ground's height at a place in the tour's ellipsoidal heights (the drawn
+ * ground plus the geoid's N - the editor draws everything N lower than its
+ * file's height).
  *
  * The selection's gizmo is placed each frame from the tour, or from a
  * gesture's preview while one runs; codes have none (read-only here), and
@@ -29,6 +30,7 @@
  */
 import * as THREE from "three";
 
+import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import type { TourManifest } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { groundHit } from "gps-plus-slam-globe/editor";
 
@@ -66,15 +68,10 @@ import {
   pickedEdit,
   sectionSpotOf,
 } from "./editor3d-model-parts.js";
-import {
-  createSceneInput,
-  type InputPage,
-  type InputScene,
-} from "./editor3d-input.js";
+import { createSceneInput, type InputScene } from "./editor3d-input.js";
 import type { createStationsLayer, LayerPreview } from "./editor3d-stations.js";
 import type { EditorTerrain } from "./editor3d-terrain.js";
 import {
-  gestureTargetOf,
   gizmoSubjectOf,
   type GesturePreview,
   type GestureTarget,
@@ -90,11 +87,20 @@ import {
   type WorldPoint,
   viewHeightAtOneM,
 } from "./gizmo-maths.js";
-import { turnedGeo } from "./pose-edits.js";
+import {
+  geoPoseSpace,
+  gestureTargetOf,
+  inputPageOf,
+  type GeoGround,
+  type TourInputPage,
+} from "./tour-gesture.js";
 
 const DEG = Math.PI / 180;
 
 type StationsLayer = ReturnType<typeof createStationsLayer>;
+type Target = GestureTarget<QrGeoPose, PlaceRef>;
+type Preview = GesturePreview<QrGeoPose>;
+type SceneSide = InputScene<QrGeoPose, PlaceRef>;
 
 /** What the editing asks of the view's camera. */
 interface EditingCamera {
@@ -131,12 +137,12 @@ export interface SceneEditingDeps {
    *  gizmo is then its radius dots alone. */
   stationLocked(stationId: string): boolean;
   /** The page's selection and the store's dispatch, and its edits. */
-  readonly page: InputPage;
+  readonly page: TourInputPage;
   /** A double click frames. */
   frame(selection: string): void;
   /** The globe's extras (`InputScene.stepCamera`, `zoomTowards`). */
-  stepCamera?: InputScene["stepCamera"];
-  zoomTowards?: InputScene["zoomTowards"];
+  stepCamera?: SceneSide["stepCamera"];
+  zoomTowards?: SceneSide["zoomTowards"];
   /** The input's click distance (px); its own default when absent. */
   readonly clickPx?: number;
   /** A model's own parts: the store's selection, the part in focus and
@@ -232,20 +238,23 @@ export function createSceneEditing(deps: SceneEditingDeps) {
       const p = rayAt(pointer).ray.intersectPlane(plane, new THREE.Vector3());
       return p === null ? null : { x: p.x, y: p.y, z: p.z };
     },
+  };
+  const geoGround: GeoGround = {
     placeOf,
     groundAt(place) {
       const drawn = ground.groundAt(place.lat * DEG, place.lon * DEG);
       return drawn === null ? null : drawn + deps.undulationAt(place);
     },
   };
+  const space = geoPoseSpace(geoGround);
 
   /** The ground under a placeable's pose, in the world: a block's is
    *  the ground under it, a station's its own height (the ground's). */
-  const centreOf = (ref: PlaceRef, geo: GestureTarget["geo"]): WorldPoint => {
+  const centreOf = (ref: PlaceRef, geo: QrGeoPose): WorldPoint => {
     const c = worldOf(
       ref.kind === "station"
         ? geo
-        : { ...geo, alt: world.groundAt(geo) ?? geo.alt },
+        : { ...geo, alt: geoGround.groundAt(geo) ?? geo.alt },
     );
     return { x: c.x, y: c.y, z: c.z };
   };
@@ -293,7 +302,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
   /** The selection as a gesture's target, read as a placeable (its
    *  handles are its row's, and a pointing short text's point);
    *  null for a code, a card or one the tour lacks. */
-  const targetOf = (selection: string): GestureTarget | null => {
+  const targetOf = (selection: string): Target | null => {
     const tour = deps.tour();
     if (tour === null) return null;
     const p = placeableOf(tour, selection, {
@@ -417,15 +426,17 @@ export function createSceneEditing(deps: SceneEditingDeps) {
 
   // --- the gizmo -----------------------------------------------------------
   const gizmo = createGizmo(deps.scene, drawGizmoPictures());
-  let preview: { target: GestureTarget; now: GesturePreview } | null = null;
+  let preview: { target: Target; now: Preview } | null = null;
   let hovered: GizmoHandle | null = null;
   let layout: GizmoLayout | null = null;
 
   /** `target` drawn as `now` has it (null: as the tour has it). */
-  const showPreview = (target: GestureTarget, now: GesturePreview | null) => {
+  const showPreview = (target: Target, now: Preview | null) => {
     preview = now === null ? null : { target, now };
     const shown: LayerPreview | null =
-      now === null ? null : { ref: target.ref, geo: now.geo, value: now.value };
+      now === null
+        ? null
+        : { ref: target.ref, geo: now.pose, value: now.value };
     layer.setPreview(shown);
   };
 
@@ -465,15 +476,15 @@ export function createSceneEditing(deps: SceneEditingDeps) {
     if (target === null) return null;
     grips = target.members ?? [];
     let centre = target.centre;
-    let now: GesturePreview = {
-      geo: target.geo,
+    let now: Preview = {
+      pose: target.pose,
       value: target.extent?.value ?? null,
     };
     const { ref } = target;
     const shown = preview?.target.ref;
     if (preview !== null && shown?.kind === ref.kind && shown.id === ref.id) {
       now = {
-        geo: preview.now.geo,
+        pose: preview.now.pose,
         value: preview.now.value ?? now.value,
         ...(preview.now.bendDeg === undefined
           ? {}
@@ -482,7 +493,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
           ? {}
           : { pointAt: preview.now.pointAt }),
       };
-      centre = centreOf(ref, now.geo);
+      centre = centreOf(ref, now.pose);
     }
     const distance = camera.position.distanceTo(
       new THREE.Vector3(centre.x, centre.y, centre.z),
@@ -490,7 +501,10 @@ export function createSceneEditing(deps: SceneEditingDeps) {
     const metresPerPx = Math.max(1e-6, distance * spritePerPx());
     const spanM =
       target.members === undefined ? undefined : spanOf(target.members, centre);
-    return gizmoLayout(gizmoSubjectOf(target, now, centre, spanM), metresPerPx);
+    return gizmoLayout(
+      gizmoSubjectOf(target, now, centre, space, spanM),
+      metresPerPx,
+    );
   };
 
   const screenOf = (at: THREE.Vector3): ScreenPoint | null => {
@@ -504,7 +518,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
   };
 
   // --- the input -----------------------------------------------------------
-  const sceneSide: InputScene = {
+  const sceneSide: SceneSide = {
     target: targetOf,
     handleAt(pointer) {
       if (layout === null) return null;
@@ -564,6 +578,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
       return best === null ? null : `${STATION}${best.id}`;
     },
     world,
+    space,
     preview: showPreview,
     hover(handle) {
       hovered = handle;
@@ -589,7 +604,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
     element: deps.container,
     surface: canvas,
     scene: sceneSide,
-    page: deps.page,
+    page: inputPageOf(deps.page, geoGround),
     ...(deps.clickPx === undefined ? {} : { clickPx: deps.clickPx }),
   });
 
@@ -606,7 +621,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
     centre(): GroundPlace {
       const at = deps.view.eye();
       const place = placeOf(at);
-      const groundAlt = world.groundAt(place);
+      const groundAlt = geoGround.groundAt(place);
       if (groundAlt !== null) return { ...place, alt: groundAlt };
       ecef.copy(at).applyMatrix4(deps.ecefFromWorld);
       const c = ellipsoid.getPositionToCartographic(ecef, {}) as {
@@ -622,7 +637,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
     /** The ground's ellipsoidal height at a place, as loaded (null where
      *  none has loaded yet). */
     groundAt: (place: { readonly lat: number; readonly lon: number }) =>
-      world.groundAt(place),
+      geoGround.groundAt(place),
     /** A station's ring and radius dots drawn at `radiusM` (null: as
      *  the tour has them): the inspector's slider, during its drag. */
     previewRadius(stationId: string, radiusM: number | null): void {
@@ -630,7 +645,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
       if (target === null) return;
       showPreview(
         target,
-        radiusM === null ? null : { geo: target.geo, value: radiusM },
+        radiusM === null ? null : { pose: target.pose, value: radiusM },
       );
     },
     /** Turn the selection `deg` clockwise about up, where it stands: one
@@ -641,7 +656,7 @@ export function createSceneEditing(deps: SceneEditingDeps) {
     turn(selection: string, deg: number): boolean {
       const target = targetOf(selection);
       if (target === null) return false;
-      const geo = turnedGeo(target.geo, deg);
+      const geo = space.turned(target.pose, deg);
       deps.page.commit({ kind: "pose", ref: target.ref, geo });
       return true;
     },

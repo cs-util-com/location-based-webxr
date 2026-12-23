@@ -319,12 +319,14 @@ describe("createSpeedDustPass", () => {
     }
   });
 
-  // Why: the pass runs every frame at 2,500 streaks on a phone. It must
-  // write the streaks into its own attribute arrays (no typed array made
-  // per frame: garbage at that rate shows as collector pauses) and step in
-  // well under a frame. The budget is generous (Node, a loaded machine):
-  // measured 0.14-0.20 ms a frame (2026-11-03) against 8 ms, 40x and more;
-  // it catches an order-of-magnitude slip, not a phone's frame time.
+  // Why: the pass runs every frame at 2,500 streaks on a phone, and two
+  // regressions would hurt there. A typed array made per frame (garbage at
+  // that rate shows as collector pauses) is caught by the count, which does
+  // not depend on the machine's load. Work that grows some
+  // fifty-fold is caught by the time: measured 0.14-0.20 ms a frame against a
+  // budget of 8 ms, not a phone's frame time. It is the median of six short
+  // batches, so a pause of the process, which on a busy machine lands in one
+  // or two of them, does not count as work.
   it("steps 2,500 streaks without making a typed array, in well under a frame", () => {
     const { renderer } = fakeRenderer();
     const pass = createSpeedDustPass();
@@ -337,29 +339,34 @@ describe("createSpeedDustPass", () => {
         return Reflect.construct(target, args) as object;
       },
     });
-    const frames = 120;
-    /** Steps the frames with the counting constructor in place (ms). */
-    const stepFrames = (): number => {
-      globalThis.Float32Array = Counting;
-      try {
-        const t0 = performance.now();
-        for (let i = 5; i < 5 + frames; i++) {
-          const t = i * (1000 / 60);
-          pass.update({
-            ...frameAt(t, 20_000_000 - 3_000_000 * (t / 1000)),
-            renderer,
-          });
-        }
-        return performance.now() - t0;
-      } finally {
-        globalThis.Float32Array = Real;
+    const batches = 6;
+    const framesPerBatch = 20;
+    let frame = 5;
+    /** Steps the next batch of the dive (ms a frame). */
+    const stepBatch = (): number => {
+      const t0 = performance.now();
+      for (const end = frame + framesPerBatch; frame < end; frame++) {
+        const t = frame * (1000 / 60);
+        pass.update({
+          ...frameAt(t, 20_000_000 - 3_000_000 * (t / 1000)),
+          renderer,
+        });
       }
+      return (performance.now() - t0) / framesPerBatch;
     };
-    const elapsedMs = stepFrames();
+    let msPerFrame: number[];
+    globalThis.Float32Array = Counting;
+    try {
+      msPerFrame = Array.from({ length: batches }, stepBatch);
+    } finally {
+      globalThis.Float32Array = Real;
+    }
     expect(pass.state().shown).toBe(true);
     expect(pass.state().count).toBe(2500);
     expect(made).toBe(0);
-    expect(elapsedMs / frames).toBeLessThan(8);
+    // The slower of the two middle batches, so up to two may hold a pause.
+    const median = msPerFrame.sort((a, b) => a - b)[batches / 2];
+    expect(median).toBeLessThan(8);
   });
 
   // Why: an empty dispose would pass "does not throw"; the pass must free

@@ -23,7 +23,7 @@ import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 import type { RecorderStore } from '../state/recorder-store';
 import { followRecordings } from '../state/recording-counter';
 import {
-  hasUsablePosition,
+  latestUsablePose,
   type ViewerPose,
 } from 'gps-plus-slam-app-framework/visualization/viewer-pose';
 
@@ -149,13 +149,14 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
   // (start / at a new recording). Lets a settled grid skip the O(cells) refresh.
   let lastRenderedRevision: number | null = null;
   // Camera position at the last successful render — the second half of the
-  // settled-skip guard when `refreshOnCameraMoveM` is set.
-  let lastRenderedPose: ViewerPose | null = null;
+  // settled-skip guard when `refreshOnCameraMoveM` is set. Undefined after a
+  // render without a usable position.
+  let lastRenderedPose: ViewerPose | undefined;
   let pendingRefresh: ReturnType<typeof setTimeout> | null = null;
-  // The most recent depth sample's head pose (raw WebXR), forwarded to the
-  // visualizer so an over-cap refresh can pick the cells nearest the user.
-  // Null until the first sample, and reset on every new recording.
-  let lastViewerPose: ViewerPose | null = null;
+  // The most recent usable head pose of a depth sample (raw WebXR), forwarded
+  // to the visualizer so an over-cap refresh can pick the cells nearest the
+  // user. Undefined until the first one, and reset on every new recording.
+  let lastViewerPose: ViewerPose | undefined;
 
   const cancelPendingRefresh = (): void => {
     if (pendingRefresh !== null) {
@@ -164,18 +165,13 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     }
   };
 
-  // True when the camera left the ε-sphere around the last-rendered position
-  // (or either pose is unknown: then a refresh is the safe answer). A render
-  // without a usable position left the windows somewhere else, so the first
-  // usable one after it counts as moved; while the position is unusable there
-  // is nowhere to move them to. Only consulted when `refreshOnCameraMoveM` is
-  // set.
+  // True when the camera left the ε-sphere around the last-rendered position.
+  // A render without a usable position left the windows somewhere else, so the
+  // first usable one after it counts as moved; until there is one, there is
+  // nowhere to move them to. Only consulted when `refreshOnCameraMoveM` is set.
   const cameraMovedBeyondEpsilon = (): boolean => {
-    if (lastViewerPose === null || lastRenderedPose === null) {
-      return true;
-    }
-    if (!hasUsablePosition(lastViewerPose)) return false;
-    if (!hasUsablePosition(lastRenderedPose)) return true;
+    if (lastViewerPose === undefined) return false;
+    if (lastRenderedPose === undefined) return true;
     const a = lastViewerPose.cameraPos;
     const b = lastRenderedPose.cameraPos;
     const dx = a[0] - b[0];
@@ -210,7 +206,7 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     // revision so the next throttled sample retries.
     let rendered = true;
     try {
-      visualizer.refresh(grid, lastViewerPose ?? undefined);
+      visualizer.refresh(grid, lastViewerPose);
     } catch (err) {
       rendered = false;
       reportError(err);
@@ -219,7 +215,7 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     // occluder re-mesh, and vice versa.
     if (occluder) {
       try {
-        occluder.refresh(grid, lastViewerPose ?? undefined);
+        occluder.refresh(grid, lastViewerPose);
       } catch (err) {
         rendered = false;
         reportError(err);
@@ -276,10 +272,10 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     // Remember where the camera was for this sample so the next refresh can
     // rank cells by distance to the viewer (Issue B1). Updated even when the
     // refresh is throttled, so the trailing refresh uses the freshest pose.
-    lastViewerPose = {
+    lastViewerPose = latestUsablePose(lastViewerPose, {
       cameraPos: sample.cameraPos,
       cameraRot: sample.cameraRot,
-    };
+    });
     scheduleRefresh();
   };
 
@@ -310,10 +306,10 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     lastGridSizeTime = -Infinity;
     // Force the first refresh of the new store's grid (its revision restarts).
     lastRenderedRevision = null;
-    lastRenderedPose = null;
-    // Drop the stale pose: the new store's samples carry their own, and the
-    // old recording's head pose is meaningless for the new one.
-    lastViewerPose = null;
+    lastRenderedPose = undefined;
+    // Drop the stale pose: the old recording's head pose is meaningless for the
+    // new one, and a first sample with a broken position would keep it.
+    lastViewerPose = undefined;
     // Independent best-effort: a throwing grid.clear() must not skip
     // visualizer.clear(), or the cube view keeps rendering the stale grid.
     try {

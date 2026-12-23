@@ -46,7 +46,8 @@ now? }) → MeshSurface` - composes the framework's pieces:
     `triangleCount()`, and the framework's
     `createFrameTimes` over the last 120 gaps).
   - `reset()` - clears the grid, the mesh and the smoother: after a
-    WebXR origin reset their cells sit in a frame that no longer exists.
+    WebXR origin reset their cells sit in a frame that no longer exists. A refresh still
+    waiting for the throttle, and the camera pose it would bring, go with them.
     The next samples build it anew; a worker response requested before
     the reset is dropped by the sink (the framework's `clear()`), so the old frame's mesh never comes back.
   - `dispose()` - stops the feed, frees the mesh and the worker (idempotent).
@@ -121,7 +122,9 @@ surface.dispose();
   - raw off-centre taps, misses, invalid coordinates, uninterrupted easing and frame timing,
     and depth-only rendering with occlusion enabled;
   - the frame-time readout; dispose once; `MESH_DEPTH`;
-  - the window (6 m), the two observations a cell needs and the 1 s re-mesh; the worker
+  - the window (6 m), the two observations a cell needs and the 1 s re-mesh; the window
+    held when a broken camera position ends the first burst; no refresh and no pose of the
+    old frame after a `reset()`; the worker
     posted to and ended with the surface;
   - composed for real (grid, sink, synchronous mesher, subscriber): a floor fed twice
     through the store is picked within 3 cm of its height, facing up, and every mesh is
