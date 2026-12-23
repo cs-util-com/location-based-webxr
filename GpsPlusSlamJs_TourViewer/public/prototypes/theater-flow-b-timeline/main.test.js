@@ -88,3 +88,26 @@ it("ends a take with a finger that rests, not with one that slides", async () =>
     expect(turned, `hold ${holdS} s`).toBeCloseTo(0.5);
   }
 });
+
+it.each([1, 3])("names who is played now in a countdown of %i s", async (countdownS) => {
+  // Why this test matters: the countdown is the last word on who acts next; at
+  // one second its number is the same as in the countdown before.
+  const page = await openAsKing();
+  const says = () => page.document.querySelector(".count").textContent;
+  page.set("countdownS", countdownS);
+  page.tap("Record");
+  await pass(0.1);
+  expect(says()).toBe(`${countdownS}You are the King`);
+  await pass(countdownS + 2);
+  page.finger("down");
+  await pass(0.8);
+  page.finger("up");
+  await pass(0.5);
+  await page.press("Keep");
+  await pass(1.5);
+  await page.press("Next character", "Jester");
+  page.tap("Record");
+  await pass(0.1);
+  expect(page.state()).toBe("countdown");
+  expect(says()).toBe(`${countdownS}You are the Jester`);
+});

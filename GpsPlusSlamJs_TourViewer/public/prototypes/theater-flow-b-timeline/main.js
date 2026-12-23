@@ -136,6 +136,7 @@ function record() {
   // Making a figure stutters, so before the count, not in the take.
   cast.prepare([...new Set([...scene.takes.map((take) => take.character), character])]);
   countdownS = setting("countdownS");
+  delete count.dataset.left; // it may still name who was played before
   go("countdown", "record", nameOf(character));
 }
 
@@ -457,6 +458,8 @@ function render() {
 
 // ---- ending a take: a hold anywhere in the lower part of the screen ----
 
+// No SETTLE_MS here: it stops a second tap from answering the next question,
+// and a tap ends no take. Ending one takes a finger that rests for all of holdS.
 const pressDown = () => {
   if (flow.state === "recording") press ??= { at: performance.now(), sceneS: player.time };
 };

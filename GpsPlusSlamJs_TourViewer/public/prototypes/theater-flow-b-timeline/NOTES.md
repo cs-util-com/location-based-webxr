@@ -48,7 +48,7 @@ Names marked * are this variant's own; the others are the common ones.
 - After a take is kept the play head returns to its start, so that the next character can answer it.
 - A dragged play head snaps to the start and to the ends of takes.
 - A take dropped by "Retake" or "Discard" can be brought back until the next take is kept, also while a new or a cut-off take waits for its decision. The two then change places, so neither is lost.
-- The second tap of a double tap is ignored for 0.35 s after each change of state.
+- The second tap of a double tap is ignored for 0.35 s after each change of state. A hold may begin at once: it needs the whole hold time, so a tap ends no take.
 
 ## What it does well
 
