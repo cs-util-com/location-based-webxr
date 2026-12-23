@@ -173,6 +173,62 @@ describe("a stretch that does not come", () => {
     expect(walk.notes.at(-1)).toEqual({ kind: "late", number: 1 });
   });
 
+  // Why: a file on a drive that was pulled out, or a cloud's, may never be read
+  // to its end, and nobody is told either.
+  it("is given up after a while when it is never read", async () => {
+    const walk = follow({}, { readStretch: () => new Promise(() => {}) });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(walk.store.getState().trouble).toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(walk.store.getState().trouble).toBe("stuck");
+    expect(walk.notes.at(-1)).toEqual({ kind: "late", number: 1 });
+  });
+
+  // Why: a load that throws left the stretch "loading" for good. The walk waited
+  // at its seam, and nothing said so.
+  it.each([
+    [
+      "read",
+      (throws: () => Promise<never>) => ({
+        readStretch: (n: number) =>
+          n === 2
+            ? throws()
+            : Promise.resolve({ kind: "read" as const, ...SPLAT }),
+      }),
+    ],
+    [
+      "drawn",
+      (throws: () => Promise<never>) => ({
+        add: (n: number) =>
+          n === 2 ? throws() : Promise.resolve({ kind: "loaded" as const }),
+      }),
+    ],
+  ])("is refused when it throws while it is %s", async (_what, deps) => {
+    const throws = () => Promise.reject(new Error("the drive is gone"));
+    const walk = follow({}, deps(throws));
+    await walk.settled();
+    expect(walk.store.getState().view.stretches.map((s) => s.status)).toEqual([
+      "loaded",
+      "refused",
+      "loaded",
+    ]);
+    expect(walk.store.getState().trouble).toBeNull();
+    expect(walk.notes).toContainEqual({
+      kind: "refused",
+      number: 2,
+      why: "the drive is gone",
+    });
+  });
+
+  it("is a picture that does not come when every one throws", async () => {
+    const walk = follow(
+      {},
+      { readStretch: () => Promise.reject(new Error("the drive is gone")) },
+    );
+    await walk.settled();
+    expect(walk.store.getState().trouble).toBe("stuck");
+  });
+
   it("is a renderer that does not start when none can be drawn", async () => {
     const walk = follow(
       {},

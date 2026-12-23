@@ -19,7 +19,7 @@ import {
 } from "./viewer-slice.js";
 import { type TroubleKind, TROUBLE_OF_STRETCH } from "./viewer-words.js";
 
-/** Seen time a stretch may take to load, ms. */
+/** Seen time a stretch may take to be read, and again to be drawn, ms. */
 export const LOAD_LIMIT_MS = 60_000;
 
 /** What became of a stretch, for the log. */
@@ -79,11 +79,23 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
     }
   };
 
+  const stuck = (number: number, why: string): void => {
+    trouble = "stuck";
+    refuse(number, `Stretch ${String(number)} cannot be drawn.`, why);
+  };
+
+  const late = (number: number): void => {
+    onNote({ kind: "late", number });
+    store.dispatch(A.stopped({ file, kind: "stuck" }));
+  };
+
+  /** Rejects where the reading or the drawing does. */
   const load = async (number: number): Promise<void> => {
     onNote({ kind: "started", number });
     const startedAt = now();
-    const stretch = await deps.readStretch(number);
+    const stretch = await within(deps.readStretch(number), limitMs);
     if (stopped) return;
+    if (stretch === "late") return late(number);
     if (stretch.kind === "refused") {
       const { kind, sentence } = stretch.refusal;
       trouble = TROUBLE_OF_STRETCH[kind];
@@ -94,11 +106,7 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
     const bytes = stretch.bytes.byteLength;
     const added = await within(layer.add(number, stretch), limitMs);
     if (stopped) return;
-    if (added === "late") {
-      onNote({ kind: "late", number });
-      store.dispatch(A.stopped({ file, kind: "stuck" }));
-      return;
-    }
+    if (added === "late") return late(number);
     if (added.kind === "loaded") {
       onNote({
         kind: "loaded",
@@ -110,9 +118,7 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
       });
       store.dispatch(V.stretchLoaded({ file, number }));
     } else {
-      const why = added.kind === "failed" ? added.reason : "removed";
-      trouble = "stuck";
-      refuse(number, `Stretch ${String(number)} cannot be drawn.`, why);
+      stuck(number, added.kind === "failed" ? added.reason : "removed");
     }
   };
 
@@ -140,10 +146,16 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
     if (next === undefined) return;
     loading = true;
     store.dispatch(V.stretchLoading({ file, number: next }));
-    void load(next).finally(() => {
-      loading = false;
-      step();
-    });
+    void load(next)
+      .catch((error: unknown) => {
+        // Else it would be "loading" for good, and the walk wait for it.
+        if (stopped) return;
+        stuck(next, error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        loading = false;
+        step();
+      });
   };
 
   const unsubscribe = store.subscribe(step);
