@@ -5,9 +5,15 @@ import { SEGMENTING_ACTION_TYPES } from "gps-plus-slam-app-framework/state/segme
 
 import {
   buildSyntheticRecording,
+  SYNTHETIC_FRAME_SIZE,
   SYNTHETIC_PROJECTION,
 } from "../test-support/synthetic-recording.js";
-import { ASPECT_TOL, PROJ_TOL, readSplatInputs } from "./recording-reader.js";
+import {
+  ASPECT_TOL,
+  DOMINANT_SIZE_SHARE,
+  PROJ_TOL,
+  readSplatInputs,
+} from "./recording-reader.js";
 
 /**
  * Why these properties matter: the example tests pin one walk each; here
@@ -60,6 +66,55 @@ describe("readSplatInputs (property)", () => {
           expect(census.pathM).toBeCloseTo((last - first) * spacingM, 9);
           expect(census.medianSpacingM === null).toBe(kept.length < 2);
           expect(census.medianSpacingS === null).toBe(kept.length < 2);
+        },
+      ),
+      RUNS,
+    );
+  });
+
+  it("keeps exactly the photos of the dominant size, or refuses when none dominates", async () => {
+    // Why: whatever the odd photos are and wherever they lie, a kept photo
+    // of another size trains on a wrong lens, and one dropped without
+    // being counted hides from the census.
+    const other = { width: 48, height: 64 };
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.oneof(
+            { weight: 8, arbitrary: fc.constant(SYNTHETIC_FRAME_SIZE) },
+            { weight: 1, arbitrary: fc.constant(other) },
+            { weight: 1, arbitrary: fc.constant(null) },
+          ),
+          { minLength: 1, maxLength: 12 },
+        ),
+        async (sizes) => {
+          const rec = await buildSyntheticRecording({
+            frames: sizes.length,
+            frameSizeAt: (i) => sizes[i] ?? null,
+          });
+          const read = await readSplatInputs(rec.file);
+          const usual = [...sizes.keys()].filter(
+            (i) => sizes[i] === SYNTHETIC_FRAME_SIZE,
+          );
+          // The other size's shape does not fit the walk's lens, so a walk
+          // it dominates is refused as well.
+          const outcome =
+            read.kind === "refused"
+              ? "refused"
+              : {
+                  entries: read.inputs.captures.map((c) => c.entry),
+                  frames: read.inputs.census.frames,
+                  otherSizeFrames: read.inputs.census.otherSizeFrames,
+                };
+          expect(outcome).toEqual(
+            usual.length / sizes.length < DOMINANT_SIZE_SHARE
+              ? "refused"
+              : {
+                  entries: usual.map((i) => rec.photoEntries[i]),
+                  frames: usual.length,
+                  otherSizeFrames: sizes.length - usual.length,
+                },
+          );
         },
       ),
       RUNS,

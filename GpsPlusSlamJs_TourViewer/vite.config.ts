@@ -82,6 +82,11 @@ export default defineConfig({
         splatSceneCheck: fileURLToPath(
           new URL("splat-scene-check.html", import.meta.url),
         ),
+        // A tiny splat package built, read and drawn
+        // (`splat-view-check.html.md`), linked from nothing.
+        splatViewCheck: fileURLToPath(
+          new URL("splat-view-check.html", import.meta.url),
+        ),
         // How well a phone records voice and motion in AR, step by step
         // (`theater-check.html.md`), linked from nothing.
         theaterCheck: fileURLToPath(

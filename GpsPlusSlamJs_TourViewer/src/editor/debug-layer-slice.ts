@@ -39,6 +39,8 @@ export interface DebugLayerState {
   /** The panel's status line (reading, declined, shown); "" says
    *  nothing. */
   readonly status: string;
+  /** "Add debug data…" reads a file: there only while it does. */
+  readonly adding?: true;
 }
 
 export const initialDebugLayerState: DebugLayerState = {
@@ -120,6 +122,11 @@ const debugLayerSlice = createSlice({
       const { line } = action.payload;
       state.status = typeof line === "string" ? line : "";
     },
+    /** An add of debug data started or ended, however it ended. */
+    addingChanged(state, action: PayloadAction<{ readonly on: boolean }>) {
+      if (action.payload.on === true) state.adding = true;
+      else delete state.adding;
+    },
     /** The layer stopped (the tour closed, another source replaced it):
      *  nothing drawn, no source. The switch keeps its state until the
      *  next start. */
@@ -138,4 +145,15 @@ export function selectDebugLayer(root: {
   readonly debugLayer: DebugLayerState;
 }): DebugLayerState {
   return root.debugLayer;
+}
+
+/** Whether the debug card (`#debug-panel`) shows over the 3D view: while
+ *  the layer has a source and is switched on, or a file is being added.
+ *  Without either it would offer a tool that shows nothing yet; File's
+ *  "Add debug data…" is always there. */
+export function selectDebugCardShown(root: {
+  readonly debugLayer: DebugLayerState;
+}): boolean {
+  const { adding, shown, source } = root.debugLayer;
+  return adding === true || (shown && source !== null);
 }

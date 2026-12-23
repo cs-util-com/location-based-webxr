@@ -345,6 +345,32 @@ describe('createEnvironmentMesh', () => {
     s.env.dispose();
   });
 
+  // A throttled feed remembers a pose and may have a refresh waiting: both
+  // belong to the old frame, so they must go before anything is emptied, or
+  // the feed could refresh in between.
+  it.each([
+    ['with a mesh', LOOK],
+    ['without one', null],
+  ])('clear resets the feed first, %s', (_name, mesh) => {
+    let cellsAtReset = -1;
+    const env = createEnvironmentMesh({
+      parent: new Group(),
+      mesh,
+      feed: (grid) => {
+        grid.addSample(makeWorldPointSample(CAMERA, FLOOR));
+        return Object.assign(() => undefined, {
+          reset: () => {
+            cellsAtReset = grid.size;
+          },
+        });
+      },
+    });
+    env.clear();
+    expect(cellsAtReset).toBeGreaterThan(0);
+    expect(env.grid.size).toBe(0);
+    env.dispose();
+  });
+
   // The skin and the mode are two separate choices of the user: changing one
   // must not reset the other.
   it('keeps the picked skin through a rebuild', () => {

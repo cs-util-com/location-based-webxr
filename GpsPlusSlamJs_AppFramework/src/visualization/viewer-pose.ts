@@ -1,9 +1,12 @@
 /**
  * Where the viewer is: the pose a viewer-local window or selection of
- * occupancy cells is placed by, and the one test of whether it can be.
+ * occupancy cells is placed by, the one test of whether it can be, and which
+ * pose to keep when it cannot.
  *
  * @see viewer-pose.ts.md
  */
+
+import { isFiniteTriple } from '../utils/finite-triple.js';
 
 /**
  * Where the viewer is, for viewer-local windows and cube selection. Raw WebXR, the
@@ -22,10 +25,23 @@ export interface ViewerPose {
 
 /**
  * Whether a viewer-local window can be placed by `pose`: its position is
- * finite. The orientation is not asked for, because a window has none.
+ * finite. The orientation is not asked for, because a window has none. A
+ * malformed pose is not usable; this never throws.
  */
 export function hasUsablePosition(
   pose: ViewerPose | null | undefined
 ): pose is ViewerPose {
-  return !!pose && pose.cameraPos.every(Number.isFinite);
+  return isFiniteTriple(pose?.cameraPos);
+}
+
+/**
+ * The pose to keep once `next` has arrived: `next` when it can place a window,
+ * else `kept`. Everything that remembers a pose between two refreshes keeps it
+ * by this rule, so a broken sample never costs the window.
+ */
+export function latestUsablePose(
+  kept: ViewerPose | undefined,
+  next: ViewerPose | undefined
+): ViewerPose | undefined {
+  return hasUsablePosition(next) ? next : kept;
 }

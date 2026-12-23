@@ -17,9 +17,10 @@
  *
  * @see gizmo-maths.ts.md
  */
-import { bearingDeltaDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
-import { norm360 } from "../placement/geo-pose-rules.js";
-import type { LinearRing } from "../placement/placement-rows.js";
+import {
+  bearingDeltaDeg,
+  normalizeBearingDeg,
+} from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
 /**
  * How tall (m) the view of a vertical lens of `fovDeg` is at 1 m from the
@@ -106,6 +107,13 @@ export interface GroundSpot {
 export interface ScreenPoint {
   readonly x: number;
   readonly y: number;
+}
+
+/** A ring whose radius grows linearly with a scale: `baseM` + `perM` x
+ *  the scale (m). */
+interface LinearRing {
+  readonly baseM: number;
+  readonly perM: number;
 }
 
 /** What the gizmo is drawn for: a placeable, as the gizmo reads it. */
@@ -273,8 +281,10 @@ export interface GizmoLayout {
 
 const RAD = Math.PI / 180;
 
-/** `deg` in [0, 360): the pose rules' own (`geo-pose-rules.ts`). */
-export { norm360 };
+/** `deg` in [0, 360); an in-range value comes back exactly. */
+export function norm360(deg: number): number {
+  return normalizeBearingDeg(deg);
+}
 
 /**
  * The signed turn from bearing `a` to bearing `b`, in (-180, 180]: the

@@ -225,6 +225,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
           census: {
             frames: c.frames,
             skippedFrames: c.skippedFrames,
+            otherSizeFrames: c.otherSizeFrames,
             pathM: c.pathM,
             medianSpacingM: c.medianSpacingM,
             frameWidth: c.frameWidth,
