@@ -42,8 +42,10 @@ observerKm, rebuildPending, lastStage, rebuilds }`, `rebuilds` counting each sta
 
 ## Invariants & assumptions
 
-- **Its own scene**: the sky's environment map is baked into that scene only
-  and never reaches the globe's tiles.
+- **Its own scene, without an environment**: the sky, the cloud sheet and
+  the cloud slab are shader materials that read no `scene.environment`, so the
+  sky bakes none (`environment: false`) and `rebuilds.bake` stays 0. A lit
+  material added to this scene would get no sky light.
 - **Staged rebuilds**: `rebuild: 'staged'`, one stage a frame
   (`stepRebuild`); the observer in log steps of `stepPct` and the sun in
   0.25 degree steps (`globe-sky-hand-over.ts`), so a descent costs about
@@ -103,7 +105,8 @@ renderer.render(scene, camera);
 the space view's values where unsupported, unframed or above the edge's
 reach; the weight, the eased exposure and one counted rebuild stage below
 the edge; the draw into its target with the cloud slab hidden, then the
-composite, and nothing at weight 0). The arithmetic is unit-tested in
+composite, and nothing at weight 0; no environment baked, and only shader
+materials in the scene in every cloud mode). The arithmetic is unit-tested in
 `globe-sky-hand-over.test.ts` and the staged rebuild in the framework's
 `sky-atmosphere.test.ts`. The look is exercised by the lab's
 `globe-ground-sky.smoke.spec.mjs` (the hand-over's continuity, the

@@ -139,6 +139,34 @@ describe("createGlobeView: dispose", () => {
     expect(view.scene.children).not.toContain(view.globe.group);
   });
 
+  // Why this test matters: the map demo draws the globe with its own
+  // renderer. Disposed with the globe, it would lose its programs and its
+  // lists under the city it goes on drawing.
+  it("frees its own parts and leaves a borrowed renderer to its lender", () => {
+    const log: string[] = [];
+    const lent = fakeRenderer(log);
+    const own = lent.dispose;
+    const makeOne = vi.fn();
+    const { view } = makeView({}, {}, undefined, {
+      borrowedRenderer: lent as unknown as THREE.WebGLRenderer,
+      createRenderer: makeOne,
+    });
+    expect(view.renderer).toBe(lent);
+    expect(makeOne).not.toHaveBeenCalled();
+    const globe = vi.spyOn(view.globe, "dispose");
+    const sky = vi.spyOn(view.sky, "dispose");
+    view.dispose();
+    expect(globe).toHaveBeenCalledTimes(1);
+    expect(sky).toHaveBeenCalledTimes(1);
+    expect(log).not.toContain("renderer dispose");
+    // The lender's own dispose is still there, and it draws on.
+    expect(lent.dispose).toBe(own);
+    const city = new THREE.Scene();
+    city.userData.role = "city";
+    view.renderer.render(city, new THREE.PerspectiveCamera());
+    expect(log.at(-1)).toBe("render city");
+  });
+
   // Why: an editor that unmounts twice (a route change during a teardown)
   // must not free the surface and the renderer twice, and a frame that a
   // stale animation loop still asks for after the teardown must fail
