@@ -279,8 +279,8 @@ describe("what the viewer is handed", () => {
     ["w0", PLY],
     ["w1", PLY],
   ]);
-  const numbers = (look: number | null) => {
-    const parts = partsToLookAt(finished(), splats, look);
+  const numbers = (look: number | null, state = finished()) => {
+    const parts = partsToLookAt(state, splats, look);
     if (parts === null) return null;
     const read = openSplatParts(parts);
     if (read.kind === "refused") throw new Error(read.refusal.sentence);
@@ -292,6 +292,24 @@ describe("what the viewer is handed", () => {
     expect(numbers(null)).toEqual([1]);
     expect(numbers(1)).toEqual([1]);
     expect(numbers(2)).toEqual([1, 2]);
+  });
+
+  // Why: the link opened before the decision still asks for the stretch, at each
+  // reload. What somebody threw away must not come back by it.
+  it("never is a stretch that was thrown away, until that is undone", () => {
+    const decided = (decision: "keep" | "discard" | null) => {
+      const state = finished();
+      return {
+        ...state,
+        windows: state.windows.map((w) =>
+          w.index === 1 ? { ...w, decision } : w,
+        ),
+      };
+    };
+    expect(numbers(2, decided("discard"))).toBeNull();
+    expect(numbers(1, decided("discard"))).toEqual([1]);
+    expect(numbers(2, decided(null))).toEqual([1, 2]);
+    expect(numbers(2, decided("keep"))).toEqual([1, 2]);
   });
 
   it("is nothing where there is no splat", () => {

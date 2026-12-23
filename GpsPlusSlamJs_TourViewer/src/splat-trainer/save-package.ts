@@ -91,7 +91,8 @@ function packageManifest(
  * What the viewer is handed to look at, unpacked: the walk as it would be
  * saved, and with it the stretch `look` (its number) when it would be left
  * out, so that somebody can look before they decide. Null when that stretch,
- * or any at all, has no splat.
+ * or any at all, has no splat, and when that stretch was thrown away: a link
+ * opened earlier asks for it again at each reload.
  */
 export function partsToLookAt(
   state: TrainerPageState,
@@ -100,7 +101,10 @@ export function partsToLookAt(
 ): SplatParts | null {
   const inFile = windowsInFile(state);
   const windows = state.windows.filter(
-    (w) => splats.has(w.id) && (inFile.includes(w) || stretchNo(w) === look),
+    (w) =>
+      splats.has(w.id) &&
+      (inFile.includes(w) ||
+        (stretchNo(w) === look && w.decision !== "discard")),
   );
   const found = windows.some((w) => look === null || stretchNo(w) === look);
   if (!found) return null;

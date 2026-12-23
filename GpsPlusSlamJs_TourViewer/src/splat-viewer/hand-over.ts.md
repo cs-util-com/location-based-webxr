@@ -9,7 +9,9 @@ a file and without a second copy of the stretches.
 
 - `offerWalk(from, parts) -> stop` - the trainer page: answers viewers that ask
   for the page named `from`. `parts(stretch)` gives the manifest and the
-  stretches' Blobs, or null when there is nothing to show.
+  stretches' Blobs, or null when there is nothing to show. It is asked again
+  each time, so a stretch the person discarded meanwhile is not handed over
+  (`partsToLookAt`); the viewer then hears no answer.
 - `askForWalk({ from, stretch }, waitMs?) -> Promise<SplatParts | null>` - the
   viewer: null when nobody answers within 10 s. It asks again every 2 s.
 - `viewerLink(ask)` - the viewer's address as a link on the trainer page.

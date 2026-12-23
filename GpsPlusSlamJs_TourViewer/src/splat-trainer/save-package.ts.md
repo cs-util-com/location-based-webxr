@@ -32,7 +32,8 @@ PackageManifest`. Only stretches that go into the file are listed
   unpacked, for the viewer page: the manifest and the stretches' own Blobs, so
   nothing is copied. The stretch numbered `look` is in it even when a save
   would leave it out (not good enough, not decided yet), so that it can be
-  looked at before the decision. Null when it, or every one, has no splat.
+  looked at before the decision. Once it is discarded it is not: null, also for
+  a link that was opened before. Null too when it, or every one, has no splat.
 
 ## Invariants
 
