@@ -772,7 +772,11 @@ export function wireCreatorSetup(deps: {
       return;
     }
     if (finishError !== null) {
-      dom.status.textContent = finishError;
+      // What was noted since the failure (the Finish clears the note as it
+      // starts) comes first: the AR line shows only its start.
+      dom.status.textContent = [ctx.placementNote, finishError]
+        .filter((part) => part !== null && part !== "")
+        .join(" · ");
       dom.finishButton.disabled = false;
       return;
     }

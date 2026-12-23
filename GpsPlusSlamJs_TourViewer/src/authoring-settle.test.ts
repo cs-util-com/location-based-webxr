@@ -6712,6 +6712,44 @@ describe(
         },
       );
 
+      // Why: after a failed Finish its error holds the line, in AR and on
+      // the page. Behind it, the creator never read that the retry saved
+      // nothing either, or that the items stand uncorrected, and the next
+      // Finish clears the note.
+      it.each(["the retry in AR", "the visit's end"])(
+        "is said before the error of a Finish that failed earlier: %s",
+        async (when) => {
+          const a = await visit();
+          const read = vi
+            .spyOn(a.ctx.session!, "readWholeArchive")
+            .mockRejectedValue(new Error("offline"));
+          a.dom.finishButton.click();
+          await finished(a.ctx);
+          read.mockRestore();
+          const error = finishErrorLine(a.ctx.tourDocument.state())!;
+          expect(a.dom.status.textContent).toBe(error);
+          const broken = breakSettle(a);
+          let threw = false;
+          try {
+            if (when === "the retry in AR") a.dom.finishButton.click();
+            else a.endVisit();
+          } catch {
+            threw = true;
+          }
+          expect(threw).toBe(when === "the visit's end");
+          await flush();
+          broken.mockRestore();
+          const said = a.dom.status.textContent ?? "";
+          expect(said).toMatch(
+            when === "the retry in AR"
+              ? /^The tour was not saved: .*could not be corrected/
+              : /^The positions of this visit's items could not be corrected/,
+          );
+          expect(said.endsWith(error)).toBe(true);
+          expect(a.dom.finishButton.disabled).toBe(false);
+        },
+      );
+
       // Why: a Finish that went on would write the uncorrected positions
       // into the zip. It writes nothing and says so, and the visit's end
       // still gets to settle them.

@@ -274,7 +274,10 @@ were here. What stays is the Finish's side:
   the next tap AHEAD of the live readout, never instead of it: it gates no
   control (it used to replace the readout and lock Save, which on a device
   without OPFS - the backup notice fires at tour open - left Save locked
-  for good; scan-to-open plan §5 #13). Placed objects survive a session end like
+  for good; scan-to-open plan §5 #13). It also stands before the error of a
+  failed Finish, which holds the rest of the line: the Finish clears the
+  note as it starts, so what is noted then is newer, and it can say that
+  the retry saved nothing either. Placed objects survive a session end like
   the level; the finish step appends them to the manifest (at the wrapped
   path when the zip is wrapped) and writes the photos as
   `content/<id>.jpg`, then clears them - a re-opened tour or a re-measure
