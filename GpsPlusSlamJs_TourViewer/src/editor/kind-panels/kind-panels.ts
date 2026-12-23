@@ -189,6 +189,9 @@ export interface KindPanels {
   act(name: string, model: InspectorModel | null, selected: string): boolean;
   /** Every panel's typing written now. */
   flush(): void;
+  /** The items with a text in any panel that the tour `tour` does not
+   *  hold. */
+  unsaved(tour: number): readonly string[];
 }
 
 /** The panels of `list` (`KIND_PANELS`), made once with `ctx`. */
@@ -221,5 +224,7 @@ export function createKindPanels(
     flush() {
       for (const panel of made.values()) panel.flush();
     },
+    unsaved: (tour) =>
+      [...made.values()].flatMap((panel) => panel.unsaved?.(tour) ?? []),
   };
 }

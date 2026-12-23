@@ -18,6 +18,7 @@ The types of a kind's own part of the item inspector: what no field spec (`kinds
   - `sync(item | null)` runs on every draw. It gets null when its kind is not selected and returns what to draw, or null.
   - `act(name, item, selected)` returns true when the press is its own.
   - `flush()` writes pending typing.
+  - `unsaved(tour)`, for a panel that keeps typed texts of its own: the items with one the tour does not hold.
 
 ## Invariants & assumptions
 

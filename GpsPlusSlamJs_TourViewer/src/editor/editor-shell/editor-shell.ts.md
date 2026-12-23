@@ -502,6 +502,13 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   field again, not entered, until it is entered, Escape takes it off or
   the tour's value changes. After Restore the field shows the earlier
   work.
+- **A text that is not in the tour says so:** a field that shows a refused or
+  dropped text carries "Not saved" (`markNotSaved`), the words of the long
+  text's writer, until the text is entered, typed back or given up.
+  `unsaved()` is true while such a text exists, shown or kept for an item
+  that is not selected, the writer's included, or while a field is typed in;
+  the page asks before leaving then. `dirty()` stays "typed in now": it
+  holds the autosave, which must not wait for a text no save can take.
 - **A refused pick goes back:** nothing is drawn again after a refusal, so
   a choice's jump picker and a quiz's right-answer radio, which keep what
   was picked, are put back to the tour's value.

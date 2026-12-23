@@ -29,6 +29,8 @@ body)` (a part gone to: the preview flashes it), `createUrl?`,
     and starts afresh; the same text with another body from outside
     (the tour's undo) is shown; `null` writes the typing and lets the
     picture thumbnails go;
+  - `unsaved(tour)` - the ids of the texts of that tour typed here that it
+    does not hold: refused, dropped, or typed and not yet written.
   - `flush()` - typing not yet written is written now (the page calls it
     through the shell before a save);
   - `destroy()`.

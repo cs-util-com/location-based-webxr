@@ -24,6 +24,7 @@ import {
   typedParts,
   type TypedPart,
 } from "./typed-parts.js";
+import { NOT_SAVED } from "../editor-shell/inspector-fields.js";
 import type { KeptStore } from "./kept-store.js";
 import { mirrorRuns } from "./mirror-marks.js";
 import {
@@ -117,6 +118,9 @@ export interface LongTextWriter {
   update(model: InspectorLongText | null): void;
   /** Text typed and not yet written goes into the tour now. */
   flush(): void;
+  /** The texts of the tour `tour` typed here that it does not hold (the
+   *  shown one before its pause included), by block id. */
+  unsaved(tour: number): readonly string[];
   /** The text area, for focus. */
   readonly area: HTMLTextAreaElement;
   /** Releases its thumbnails and timers. */
@@ -512,7 +516,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
       base: body,
       waits: false,
     });
-    save.textContent = "Not saved";
+    save.textContent = NOT_SAVED;
     return true;
   };
   let parts: TypedPart[] = [];
@@ -737,7 +741,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     else unsaved.set(key, { text, base, waits: outcome === "waits" });
     // The write may have shown another item already: the rest is its own.
     if (!shows(blockId)) return;
-    save.textContent = outcome === "refused" ? "Not saved" : takenWords();
+    save.textContent = outcome === "refused" ? NOT_SAVED : takenWords();
     if (outcome !== "refused") known = value;
   }
 
@@ -1262,7 +1266,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
         known = norm(next.body);
         const kept = keptFor(next);
         area.value = kept ?? next.body;
-        save.textContent = kept === null ? takenWords() : "Not saved";
+        save.textContent = kept === null ? takenWords() : NOT_SAVED;
         drawAll();
         return;
       }
@@ -1286,6 +1290,19 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     },
     flush() {
       commit(true);
+    },
+    unsaved(tour) {
+      const blocks = new Set<string>();
+      for (const [key, { waits }] of unsaved) {
+        const [of, blockId] = JSON.parse(key) as [number | null, string];
+        if (of === tour && !waits) blocks.add(blockId);
+      }
+      // An emptied text is no text to lose (`commit`).
+      const typed = norm(area.value);
+      if (model?.tour === tour && typed !== known && typed !== "") {
+        blocks.add(model.blockId);
+      }
+      return [...blocks];
     },
     destroy() {
       if (saveTimer !== null) win.clearTimeout(saveTimer);

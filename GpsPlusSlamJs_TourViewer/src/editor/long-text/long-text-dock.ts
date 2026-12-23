@@ -62,6 +62,8 @@ export interface LongTextDock {
   act(name: string): boolean;
   /** Text typed and not yet written goes into the tour now. */
   flush(): void;
+  /** The texts the tour does not hold (`LongTextWriter.unsaved`). */
+  unsaved(tour: number): readonly string[];
 }
 
 export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
@@ -198,5 +200,6 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
     flush() {
       writer.flush();
     },
+    unsaved: (tour) => writer.unsaved(tour),
   };
 }

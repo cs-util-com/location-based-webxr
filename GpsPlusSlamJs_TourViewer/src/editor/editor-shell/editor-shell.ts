@@ -145,6 +145,7 @@ import {
   type InspectorLongText,
   type InspectorModel,
 } from "./inspector-model.js";
+import { markNotSaved } from "./inspector-fields.js";
 import {
   fieldOfRow,
   followRow,
@@ -416,6 +417,11 @@ export interface EditorShell {
    *  no draft until it is left, so the page asks before it is closed and
    *  holds its autosave while it lasts. */
   dirty(): boolean;
+  /** Whether a text stands in the inspector that the tour does not hold:
+   *  one being typed (`dirty`), one the tour did not take, in its field or
+   *  kept for it while another item shows, a long text not written. Leaving
+   *  would lose it, and no save can put it into the file. */
+  unsaved(): boolean;
   /** The scene's ground menu at `point` (px on the 3D canvas), for the
    *  ground's `place` there (null: none has loaded) and the station whose
    *  found circle holds it (`station:<id>`; null: none), which its Paste
@@ -1433,7 +1439,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
    *  but for a refused text while the draft question is open: its answer
    *  changes the value, and was what the refusal asked for. */
   const showKept = () => {
-    if (kept.size === 0) return;
     for (const input of inspector.root.querySelectorAll("[data-field]")) {
       if (!isTyped(input) || looked.has(input)) continue;
       looked.add(input);
@@ -1452,6 +1457,35 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       kept.set(key, { ...text, base });
       input.value = text.value;
     }
+    markKept();
+  };
+  /** Each field that shows a text the tour does not hold says so. */
+  const markKept = () => {
+    for (const input of inspector.root.querySelectorAll("[data-field]")) {
+      if (!isTyped(input)) continue;
+      const field = input.dataset["field"] ?? "";
+      const text = kept.get(keptKey(answersFor(input).selected, field));
+      markNotSaved(
+        input,
+        text !== undefined &&
+          text.state !== "waits" &&
+          input.value !== input.defaultValue,
+      );
+    }
+  };
+  /** Whether a text of this tour stands in a field, shown or not, that the
+   *  tour does not hold. Not one of an item that is gone. */
+  const holdsUnsaved = (): boolean => {
+    const { generation } = state().tourDocument;
+    const items = new Set(panels.unsaved(generation));
+    for (const [key, { state: kind }] of kept) {
+      const [tour, selected] = JSON.parse(key) as [number, string];
+      if (tour === generation && kind !== "waits") items.add(selected);
+    }
+    return [...items].some(
+      (selected) =>
+        inspectorModel({ ...state().editorView, selected }) !== null,
+    );
   };
 
   /** `input`'s text written as the edit it types for `selected`: one
@@ -1468,6 +1502,10 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     readonly tour: TourDocumentState;
   } | null = null;
   const commitField = (input: TypedField, selected: string | null) => {
+    writeField(input, selected);
+    markKept();
+  };
+  const writeField = (input: TypedField, selected: string | null) => {
     const value = input.value;
     const field = input.dataset["field"] ?? "";
     const key = keptKey(selected, field);
@@ -2726,7 +2764,12 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       event.stopPropagation();
       input.value = input.defaultValue;
       kept.delete(keptKey(answersFor(input).selected, input.dataset["field"]));
+      markKept();
     }
+  });
+  // A text typed back to the tour's is saved again at once.
+  inspector.root.addEventListener("input", () => {
+    if (kept.size > 0) markKept();
   });
 
   // --- the selection commands and the context menus -----------------------
@@ -3188,6 +3231,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       panels.flush();
     },
     dirty: () => typedField() !== null,
+    unsaved: () => typedField() !== null || holdsUnsaved(),
     frame(id) {
       flyToSelection(id);
     },

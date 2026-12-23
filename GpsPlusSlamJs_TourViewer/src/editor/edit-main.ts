@@ -25,6 +25,12 @@
  */
 
 import {
+  holdsSave,
+  leavingLoses,
+  toSave,
+  type OpenWork,
+} from "./unsaved-work.js";
+import {
   tourChildPlace,
   tourStories,
   type TourStory,
@@ -827,7 +833,7 @@ async function savesSettled(): Promise<void> {
  *  this tab (the edit stack), but a draft does not bring the note back
  *  after a closed tab (`editor-draft.ts` places nothing new). */
 function editing(): boolean {
-  return undoOffer !== null || ui().gesture !== null || shell.dirty();
+  return holdsSave(openWork());
 }
 
 /** The page saves by itself, a few seconds after a committed change, while
@@ -3003,17 +3009,23 @@ function showModal(on: boolean): void {
   }
 }
 
-/** Leaving would lose edits: changes not saved, a save not delivered, or
- *  an inspector field being typed in (in no tour and no draft yet). */
+/** The work of the open tour that is not in its file (`unsaved-work.ts`). */
+function openWork(): OpenWork {
+  return {
+    saving: saving(),
+    undelivered: undelivered !== null,
+    changes: editor?.changeCount() ?? 0,
+    waiting: store.draftGate.waiting(),
+    typing: shell.dirty(),
+    keptText: shell.unsaved(),
+    undoOffered: undoOffer !== null,
+    gesture: ui().gesture !== null,
+  };
+}
+
+/** Whether a save has something to write. */
 function unsavedWork(): boolean {
-  return (
-    saving() ||
-    undelivered !== null ||
-    (editor?.changeCount() ?? 0) > 0 ||
-    // An edit waiting for the draft question is work not yet applied.
-    store.draftGate.waiting() ||
-    shell.dirty()
-  );
+  return toSave(openWork());
 }
 
 /** Set once the page asked before leaving itself (`reloadPage`): the
@@ -3026,7 +3038,7 @@ let leavingOnPurpose = false;
  *  leaving, which then holds back the browser's own second prompt. */
 function reloadPage(): void {
   if (
-    unsavedWork() &&
+    leavingLoses(openWork()) &&
     !confirmPausingFrames(
       "Your changes are not saved yet. Reload the page anyway? Any change not yet in the editor's draft will be lost.",
     )
@@ -3038,7 +3050,7 @@ function reloadPage(): void {
 }
 
 window.addEventListener("beforeunload", (event) => {
-  if (!leavingOnPurpose && unsavedWork()) event.preventDefault();
+  if (!leavingOnPurpose && leavingLoses(openWork())) event.preventDefault();
 });
 document.addEventListener("keydown", (event) => {
   // Ctrl+S / Cmd+S saves the tour; the browser's "Save page as" never opens
@@ -5160,7 +5172,7 @@ function openAnotherTour(): void {
   // The same guard as leaving the page (`main.ts`'s rule for switching
   // tours).
   if (
-    unsavedWork() &&
+    leavingLoses(openWork()) &&
     !confirmPausingFrames(
       "Your changes are not saved yet. Open another tour anyway? They will be lost.",
     )

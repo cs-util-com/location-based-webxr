@@ -54,6 +54,7 @@ import {
 import { editorViewActions, editorViewReducer } from "../editor-view.js";
 import { WRITER_SAVE_MS } from "../long-text/long-text-writer.js";
 import { createEditorShell, type EditorShellDeps } from "./editor-shell.js";
+import { NOT_SAVED } from "./inspector-fields.js";
 
 const packageRoot = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -810,6 +811,108 @@ describe("a text the tour refuses for one of a model's rows", () => {
       page.session.editModel(MODEL, { kind: "note-delete", index: 0 });
     });
     expect(values("note-text")).toEqual([LONG, ""]);
+  });
+});
+
+describe("a text that is in its field but not in the tour", () => {
+  const TOO_LONG = "x".repeat(TOUR_BLOCK_TEXT_RULES.longText.title.max + 1);
+  const TOO_LONG_BODY = "x".repeat(TOUR_BLOCK_TEXT_RULES.longText.body.max + 1);
+  /** What a screen reader adds to the field `name`. */
+  const describedBy = (name: string) =>
+    (field(name).getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+  const marks = () =>
+    [...document.querySelectorAll("#shell-inspector .not-saved")].map(
+      (m) => m.textContent,
+    );
+
+  it("is marked in the writer's own words, seen and heard, until it is gone", () => {
+    // Why this test matters: a refused text looks like a saved one. The
+    // toast that said otherwise is gone after a few seconds.
+    const page = answered();
+    page.select(NOTE);
+    expect(marks()).toEqual([]);
+    type("title", TOO_LONG);
+    expect(marks()).toEqual([NOT_SAVED]);
+    expect(describedBy("title")).toContain(NOT_SAVED);
+    // Over a look at another item, and once.
+    page.select(PIN);
+    expect(marks()).toEqual([]);
+    page.select(NOTE);
+    tick();
+    expect(field("title").value).toBe(TOO_LONG);
+    expect(marks()).toEqual([NOT_SAVED]);
+    type("title", "Short");
+    expect(marks()).toEqual([]);
+    expect(describedBy("title")).not.toContain(NOT_SAVED);
+  });
+
+  it("loses its mark when it is typed back or given up", () => {
+    // Why this test matters: a mark on the tour's own text says that saved
+    // work is not saved.
+    const page = answered();
+    page.select(NOTE);
+    const was = field("title").value;
+    type("title", TOO_LONG);
+    typing("title", was);
+    expect(marks()).toEqual([]);
+    type("title", TOO_LONG);
+    expect(marks()).toEqual([NOT_SAVED]);
+    field("title").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(marks()).toEqual([]);
+    expect(page.shell.unsaved()).toBe(false);
+  });
+
+  it("counts as unsaved, and not as typing that a save waits for", () => {
+    // Why this test matters: the page asks before it closes over such a
+    // text. Taken for typing, it would hold every autosave and block
+    // sharing for as long as it stands there.
+    const page = answered();
+    page.select(NOTE);
+    expect(page.shell.unsaved()).toBe(false);
+    typing("title", TOO_LONG);
+    expect(page.shell.dirty()).toBe(true);
+    expect(page.shell.unsaved()).toBe(true);
+    field("title").blur();
+    for (const look of [NOTE, PIN, null]) {
+      page.select(look);
+      expect(page.shell.dirty()).toBe(false);
+      expect(page.shell.unsaved()).toBe(true);
+    }
+  });
+
+  it("counts the long text's writer too, shown or not", () => {
+    // Why this test matters: the longest text of a tour is typed there.
+    const page = answered();
+    page.select(NOTE);
+    write(TOO_LONG_BODY);
+    expect(page.shell.dirty()).toBe(false);
+    expect(page.shell.unsaved()).toBe(true);
+    page.select(PIN);
+    expect(page.shell.unsaved()).toBe(true);
+    page.select(NOTE);
+    write("Fits.");
+    expect(page.shell.unsaved()).toBe(false);
+  });
+
+  it("does not count once its item or its tour is gone", () => {
+    // Why this test matters: a question about a text that nobody can see or
+    // enter any more cannot be answered by saving it.
+    const page = answered();
+    page.select(NOTE);
+    type("title", TOO_LONG);
+    write(TOO_LONG_BODY);
+    page.select(null);
+    page.session.remove(NOTE);
+    expect(page.shell.unsaved()).toBe(false);
+    page.session.undo();
+    expect(page.shell.unsaved()).toBe(true);
+    page.reopen(() => void page.openAgain());
+    expect(page.shell.unsaved()).toBe(false);
   });
 });
 

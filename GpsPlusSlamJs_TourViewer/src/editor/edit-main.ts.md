@@ -783,7 +783,9 @@ browser, offered back by the next open (`editor-draft.ts`).
   File's Open… (`window.confirm`). Unsaved work counts an inspector field
   being typed in (`shell.dirty()`: focused, its text not the tour's),
   which is in no tour and no draft until it is left; the same typing
-  holds the autosave (`editing()`).
+  holds the autosave (`editing()`). A text the tour did not take
+  (`shell.unsaved()`) makes the page ask too, but holds no save and does
+  not keep Share waiting (`unsaved-work.ts`).
 - **Closing** a tour (another open) closes its session and its 3D view.
 - **The page's store** (`createTourViewerStore()`, built first: the
   library's geo maths - the distance lines - runs only once one exists)
