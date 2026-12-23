@@ -20,7 +20,8 @@
   arrived, however long the whole takes. **Breaking:** the option
   `requestTimeoutMs` is now `quietLimitMs`, with that meaning. A tile whose
   connection went dead is asked for once more before the public servers are,
-  and once more after they failed too.
+  and once more after they failed too. In Chromium the old limit ended the load
+  without asking anyone when it ran out during the body; that is gone as well.
 - **A corrected wall clock no longer bends durations and waits**
   (`source`, `elevation`): the `timings` of a tile from the tile host, the
   penalties of `OverpassSlotBudget` and the pause between two OpenTopoData

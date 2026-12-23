@@ -155,16 +155,13 @@ function checkStored(text: string, tile: string): object | BadStoredTile {
   return payload;
 }
 
-function isAbort(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
-}
-
-/** The caller gave up: nothing is learnt, and nobody wants the tile. */
-function callerStopped(
-  error: unknown,
-  signal: AbortSignal | undefined,
-): boolean {
-  return isAbort(error) || signal?.aborted === true;
+/**
+ * The caller gave up: nothing is learnt, and nobody wants the tile. Asked of
+ * the caller's own signal, never of the error's name: Chromium fails a body
+ * with an `AbortError` too when it was a time limit that ran out.
+ */
+function callerStopped(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }
 
 /** A request that ran into the silence of a whole quiet limit, unanswered. */
@@ -269,7 +266,7 @@ export class StaticTileSource implements OsmDataSource {
     try {
       return await this.fallback.fetchTile(tile, options);
     } catch (error) {
-      if (callerStopped(error, signal)) throw error;
+      if (callerStopped(signal)) throw error;
       const late = await this.askOnceMore(tile, signal, startedAt);
       if (late !== undefined) return late;
       throw error;
@@ -293,7 +290,7 @@ export class StaticTileSource implements OsmDataSource {
     try {
       return await this.read(tile, signal, { startedAt, sent: 1 });
     } catch (error) {
-      if (callerStopped(error, signal)) throw error;
+      if (callerStopped(signal)) throw error;
       if (metSilence(error) && this.noteSilence(error)) {
         this.noLastAskUntil = this.monotonicNow() + LAST_ASK_PAUSE_MS;
       }
@@ -317,7 +314,7 @@ export class StaticTileSource implements OsmDataSource {
       try {
         return await this.read(tile, signal, { startedAt, sent });
       } catch (error) {
-        if (callerStopped(error, signal)) throw error;
+        if (callerStopped(signal)) throw error;
         silent ||= metSilence(error);
         if (connectionDied(error) && sent < TRIES_BEFORE_RACE) continue;
         const counts = silent || (sent === 1 && speculative !== true);
@@ -400,7 +397,7 @@ export class StaticTileSource implements OsmDataSource {
       this.answers++;
       return response;
     } catch (error) {
-      if (callerStopped(error, signal)) throw error;
+      if (callerStopped(signal)) throw error;
       throw new NoAnswer(answersAtSend, limit.signal.aborted, error);
     }
   }
@@ -483,7 +480,7 @@ export class StaticTileSource implements OsmDataSource {
     try {
       fresh = await this.readStored(tile, signal, "no-cache");
     } catch (error) {
-      if (callerStopped(error, signal)) throw error;
+      if (callerStopped(signal)) throw error;
       this.rereadPastCache.add(tile);
       return judged;
     }
@@ -531,7 +528,7 @@ export class StaticTileSource implements OsmDataSource {
           const text = await limit.readText(response);
           return { text, etag: response.headers.get("etag") };
         } catch (error) {
-          if (callerStopped(error, signal)) throw error;
+          if (callerStopped(signal)) throw error;
           throw new BodyStopped(
             `tile ${tile} body failed: ${error instanceof Error ? error.name : "unknown"}`,
           );

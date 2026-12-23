@@ -125,6 +125,8 @@ includes the failed race;
   exactly one of the two (property test over random host answers).
 - **An abort is rethrown**, never turned into a fallback, and says nothing
   about the host; also during the body read and the re-read.
+  Whether it was one is asked of the caller's signal, never of the error's name:
+  Chromium fails a body with an `AbortError` also when a time limit ran out.
 - **Every request to the host has a quiet limit**, body included, composed with
   the caller's signal. **No request has a limit on its whole length**: a
   download that still brings bytes is not cut, however slow. Until 2026-12-23

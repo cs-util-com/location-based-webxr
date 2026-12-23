@@ -72,7 +72,9 @@ function hostOf(courses: readonly Course[]) {
     const body = new ReadableStream<Uint8Array>({
       start: (controller) => {
         signal.addEventListener("abort", () => {
-          controller.error(signal.reason);
+          // As Chromium does it: once the headers are in, the body fails with
+          // an AbortError, also when it was the time limit that ran out.
+          controller.error(new DOMException("aborted", "AbortError"));
         });
         const play = async () => {
           for (const [i, ms] of pieces.entries()) {
@@ -329,6 +331,18 @@ describe("when the public servers fail too", () => {
     const { value } = await play(Promise.all([next, first]));
     expect(value[0].sourceId).toBe(HOST);
     expect(host.asked).toHaveLength(5);
+  });
+
+  it("asks a last time when a public server's body ran into its time limit", async () => {
+    // Why this test matters: that failure is an AbortError although nobody
+    // stopped the load. Taken for a stop, it would end the load without a tile.
+    const { source, host } = page(
+      [DEAD, DEAD, QUICK],
+      new DOMException("aborted", "AbortError"),
+    );
+    const { value } = await play(source.fetchTile(TILE));
+    expect(value.sourceId).toBe(HOST);
+    expect(host.asked).toHaveLength(3);
   });
 
   it.each<[string, number, number]>([
