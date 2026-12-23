@@ -31,6 +31,15 @@ Promise<string | null>`: `null` when every current program linked;
   it back as found; a program still compiling blocks until it is done,
   so a caller asks only once its programs report ready.
   `compileAndCheckPrograms` uses it for the scene's materials.
+- `compileWatchingContext(renderer, scene, camera) -> Promise<void>`:
+  three's `compileAsync` with the context watched, for every caller that
+  waits for a compile. Calls `renderer.compile` before it returns, then asks
+  each material's program every 10 ms whether it is ready. Rejects when the
+  context is lost (before the call, or at any time since it), when a program
+  is gone (its material was disposed), or when the compile throws. It has no
+  time limit of its own.
+- `WatchedRenderer`: the parts of a `WebGLRenderer` that wait reads
+  (`compile`, `properties`, `extensions`, `domElement`, `getContext`).
 - `CheckedRenderer`: the parts of a `WebGLRenderer` it reads (`debug`,
   `properties`, `compileAsync`), so unit tests pass a fake. The program it
   finds through `properties` needs `name`, `diagnostics` and `getUniforms`
@@ -65,6 +74,24 @@ Promise<string | null>`: `null` when every current program linked;
   second, and the second would restore the first's settings (the check
   left on, a stale handler). A shader error while checks overlap fails all
   of them, since three does not say which program it came from.
+- **A lost context is a failure of the wait, never a success.** three's own
+  poll (0.185.1) reads `properties.get(material).currentProgram.isReady()`
+  with no guard. A context lost and restored between two checks replaces
+  three's properties table, so that poll throws a `TypeError` in a timer,
+  outside any catch, and its promise never settles. While the context stays
+  lost it resolves as if the compile had worked: "when the context is lost,
+  completion status queries must return true unconditionally"
+  ([KHR_parallel_shader_compile](https://registry.khronos.org/webgl/extensions/KHR_parallel_shader_compile/)).
+  So `compileWatchingContext` asks about the context before the programs, in
+  two ways: `isContextLost()`, since a check can run after the loss and
+  before its event, and since a context lost before the call fires none; and
+  the `webglcontextlost` event, since a restore hides an earlier loss from
+  `isContextLost()`.
+- **The first check** comes at once with `KHR_parallel_shader_compile`, and
+  after one 10 ms step without it, as in three: without the extension
+  `isReady()` is true from the start, so a check at once would settle before
+  the driver had any time.
+- The canvas listener is removed in every path.
 - A scene with no drawable material, or a material without a program, has
   nothing that failed.
 
@@ -90,6 +117,13 @@ the settings come back once; a compile that never finishes fails after
 `timeoutMs`; no drawable material is no failure; `firstUnlinkedProgram`
 names the unlinked program of the given materials, is `null` when all
 linked or a material has none, and leaves the debug settings as found.
+`program-compile-wait.test.ts` (`compileWatchingContext`, fake timers, a
+renderer whose programs report ready while the context is lost): a loss
+swept over 0, 5, 10 and 25 ms, one whose event has not come yet, a loss and
+restore between two checks with and without the extension, a context lost
+before the call (no compile, no check), the first check with and without the
+extension, a disposed material, a compile that throws, and no listener or
+timer left.
 `program-compile-check.property.test.ts`: for any mix of linked and
 unlinked programs, shader errors and starting `checkShaderErrors`, the
 verdict is `null` exactly when nothing failed and the debug settings come

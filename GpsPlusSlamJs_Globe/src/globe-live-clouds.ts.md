@@ -126,18 +126,12 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
     key depends on one; three only logs a failed link, and only while
     shader errors are checked). Its material lives as long as the builder,
     so neither the first compose nor a recompose compiles.
-  - The wait for that compile is the module's own (`compileWatchingContext`),
-    not three's `compileAsync`: `renderer.compile`, then each material's
-    program asked every 10 ms whether it is ready, as three 0.185.1 does,
-    but the wait stops and rejects once the canvas fired
-    `webglcontextlost` since the compile began, or when a material has no
-    program. three's own poll reads
-    `properties.get(material).currentProgram.isReady()` unguarded: a lost
-    and restored context replaces three's properties table (its
-    `initGLContext`), so that poll would throw a `TypeError` in a timer,
-    outside any catch, and its promise would never settle; while the
-    context stays lost no program reports ready, so it would poll for good.
-    The rejection reaches `compileAndCheckPrograms` as a failed compile,
+  - The wait for that compile is the framework's `compileWatchingContext`,
+    not three's `compileAsync`, which throws in a timer when the context is
+    lost and restored between two of its checks, and takes a context that
+    stays lost for a finished compile (the reasons: the framework's
+    `program-compile-check.ts.md`). The wait rejects at a loss, or when a
+    material has no program. The rejection reaches `compileAndCheckPrograms` as a failed compile,
     which `createLiveClouds` ignores, since the loss already counted
     (`contexts`): after the restore the strips go up again and the program
     is compiled again in the new context.
@@ -156,9 +150,9 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
     under it has no program (a globe disposed during the compile: leaving
     the world view, starting AR). A lost context ends the wait, so a globe
     disposed while the context is lost frees the pass then, at the next
-    10 ms step (three's own poll would never have ended while the context
-    stayed lost, and after a restore would have thrown once and never
-    settled, so the pass was kept for the page's life). The probe target
+    10 ms step (after a loss and a restore three's own poll would have thrown
+    once and never settled, so the pass was kept for the page's life). The
+    probe target
     is freed when the check resolves (at the latest after its 15 s
     timeout); the wait does not read it.
   - The memory held once the live map is in, at 4096 (from the code's
@@ -202,8 +196,8 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
   compile (swept over the loss at 0, 10 and 25 ms and the restore 0 and
   15 ms later) with no throw and the map in after, and the pass freed when
   disposed while the context is lost (on a fake renderer with three
-  0.185.1's compile, its own poll copied and a properties table a restore
-  replaces), the
+  0.185.1's compile, programs that report ready while the context is lost
+  and a properties table a restore replaces), the
   program kept for a recompose, the renderer's state put back, the texel
   size, the composed width and its device cap, and its work freed when the
   program does not link, the compose throws or the upload throws);

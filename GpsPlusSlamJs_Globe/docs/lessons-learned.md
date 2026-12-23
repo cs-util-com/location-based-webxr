@@ -81,12 +81,15 @@
 - **three's `compileAsync` does not survive a lost context.** In 0.185.1
   its poll reads `properties.get(material).currentProgram.isReady()` every
   10 ms with no guard, and a restore replaces the properties table
-  (`initGLContext`), so a loss and restore during the poll throws a
-  `TypeError` in a timer and the promise never settles; while the context
-  stays lost the poll never ends. A fake renderer that only resolves
-  `compileAsync` hides both: the test fake copies three's poll and a
-  table that a restore replaces. The live clouds wait with their own loop
-  that stops at `webglcontextlost`.
+  (`initGLContext`), so a loss and restore between two checks throws a
+  `TypeError` in a timer and the promise never settles. While the context
+  stays lost the poll ends as if the compile had worked:
+  [KHR_parallel_shader_compile](https://registry.khronos.org/webgl/extensions/KHR_parallel_shader_compile/)
+  demands that completion queries return true on a lost context. A fake
+  renderer that only resolves `compileAsync` hides the first, and a fake
+  whose programs are not ready while lost hides the second: the test fake
+  has a table that a restore replaces and programs that turn ready at the
+  loss. Wait with the framework's `compileWatchingContext`.
 - **Position rounding carries across replans.** Sweep the step and check
   the displacement behind a suspected velocity jump: a fixed 7.8 nm over
   steps from 1e-7 to 0.01 ms is an apparent jump proportional to the

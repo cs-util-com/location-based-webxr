@@ -13,6 +13,7 @@ import * as THREE from "three";
 
 import {
   compileAndCheckPrograms,
+  compileWatchingContext,
   type CheckedRenderer,
 } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 
@@ -414,55 +415,6 @@ async function sliceOffThread(picture: ImageBitmap): Promise<ImageBitmap[]> {
   } finally {
     picture.close();
   }
-}
-
-/**
- * three's `compileAsync` (0.185.1), with the context watched: the compile,
- * then each material's program asked every 10 ms whether it is ready,
- * which stops, and rejects, once the context was lost since the compile
- * began, or when a program is gone. three's own poll reads
- * `properties.get(material).currentProgram.isReady()` unguarded: a lost
- * and restored context replaces that table, so it throws in a timer
- * (outside any catch), and while the context stays lost it never settles.
- */
-function compileWatchingContext(
-  renderer: THREE.WebGLRenderer,
-  scene: THREE.Object3D,
-  camera: THREE.Camera,
-): Promise<THREE.Object3D> {
-  const materials = renderer.compile(scene, camera);
-  const canvas: unknown = renderer.domElement;
-  const events = canvas instanceof EventTarget ? canvas : null;
-  let lost = false;
-  const onLost = () => {
-    lost = true;
-  };
-  events?.addEventListener("webglcontextlost", onLost);
-  const run = new Promise<THREE.Object3D>((resolve, reject) => {
-    const check = () => {
-      if (lost) {
-        reject(new Error("the WebGL context was lost"));
-        return;
-      }
-      for (const material of materials) {
-        const state = renderer.properties.get(material) as {
-          currentProgram?: { isReady(): boolean };
-        };
-        const program = state.currentProgram;
-        if (!program) {
-          reject(new Error("the compose program is gone"));
-          return;
-        }
-        if (program.isReady()) materials.delete(material);
-      }
-      if (materials.size === 0) resolve(scene);
-      else setTimeout(check, 10);
-    };
-    check();
-  });
-  return run.finally(() => {
-    events?.removeEventListener("webglcontextlost", onLost);
-  });
 }
 
 /**
