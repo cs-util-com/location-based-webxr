@@ -1286,6 +1286,32 @@ describe('Stop-phase support', () => {
   });
 
   /**
+   * Why this test matters: every file written dispatches its size while
+   * isRecording is true. Persisted, each count would itself be written and
+   * counted, without end.
+   */
+  it('never persists recordingSize actions, even while recording', async () => {
+    const { writeAction } =
+      await import('gps-plus-slam-app-framework/storage/opfs-storage');
+    const { recordingBytesWritten, selectRecordingBytes } =
+      await import('./recording-size-slice');
+    const s = createRecorderStore();
+    s.dispatch(
+      startSession({
+        contextTag: 'Test',
+        sessionName: 'test-session',
+        startTime: Date.now(),
+      })
+    );
+    vi.mocked(writeAction).mockClear();
+
+    s.dispatch(recordingBytesWritten(10));
+
+    expect(selectRecordingBytes(s.getState())).toBe(10);
+    expect(writeAction).not.toHaveBeenCalled();
+  });
+
+  /**
    * Why this test matters: the unfinished-zips sheet is setup-screen state
    * loaded from its own file; written into a recording it would leak other
    * sessions' names into it.

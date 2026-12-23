@@ -60,6 +60,27 @@ ships with the app as third-party-licenses/NOTICE.txt.
   MIT License; its WebAssembly file holds zxing-cpp
   (https://github.com/zxing-cpp/zxing-cpp), Apache License 2.0, whose
   text is the one in `h3-js-LICENSE.txt`.
+- Spark (npm: @sparkjsdev/spark, https://sparkjs.dev/) - MIT License,
+  Copyright 2025 World Labs Technologies, Inc.; the splat renderer, loaded
+  only by a page that draws a splat. Its one script holds more libraries:
+  fflate 0.8.3 (https://github.com/101arrowz/fflate), MIT License,
+  Copyright (c) 2026 Arjun Barrett; and, in its WebAssembly, these Rust
+  crates (https://crates.io/), as far as the file names them, all but one
+  under the MIT License (most of them offered under the Apache License 2.0
+  as well), whose text is the one in `sparkjsdev-spark-LICENSE.txt`:
+  anyhow, fdeflate, image, image-webp, serde, serde_core, serde_json (no
+  copyright line of their own); console_error_panic_hook (Copyright (c)
+  2018 Nick Fitzgerald); dlmalloc, js-sys, rustc-demangle, wasm-bindgen
+  (Copyright (c) 2014 Alex Crichton); flate2 (Copyright (c) 2014-2026 Alex
+  Crichton); hashbrown (Copyright (c) 2016 Amanieu d'Antras); indexmap
+  (Copyright (c) 2016--2017); memchr (Copyright (c) 2015 Andrew Gallant);
+  png (Copyright (c) 2015 nwin); ruzstd (Copyright (c) 2019 Moritz
+  Borcherding); serde-wasm-bindgen (Copyright (c) 2019 Cloudflare, Inc.);
+  smallvec (Copyright (c) 2018 The Servo Project Developers); zip
+  (Copyright (c) 2014 Mathijs van de Nes). The one is zlib-rs, zlib
+  License, (C) 2024 Trifecta Tech Foundation. Compiled in with them is
+  Rust's standard library (https://github.com/rust-lang/rust), offered under
+  the MIT License or the Apache License 2.0.
 
 Several of these reach the app through the App Framework
 (gps-plus-slam-app-framework, Apache License 2.0), which has its own

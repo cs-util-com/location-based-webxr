@@ -29,6 +29,15 @@
 - **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
   last write of the stored entries, which `osm-h3` needs to delete its oldest
   map cells. A file that the store did not name itself is left out.
+- **`CheckedDraftFileStore`** (`storage`): what `openDraftNamespace` and
+  `createDraftFileStore` now return, a `DraftFileStore` with two more calls.
+  `read(key)` gives the file, `'absent'` or `'failed'`, and `listKeys()`
+  gives `undefined` when the listing failed, so that a caller does not take
+  a storage error for a file that is not there. The other calls are
+  unchanged.
+- **`LockHold.unanswered`** (`storage/save-target`): set when no lock manager
+  answered `holdLock`, which `granted: false` alone did not tell from a name
+  held elsewhere.
 
 ### Changed
 

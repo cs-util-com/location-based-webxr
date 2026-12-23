@@ -684,8 +684,10 @@ export const IMAGE_CONSTRAINTS = {
  * The image fields the settings modal's "Capture for Gaussian splatting"
  * button writes: a capture every 250 ms (the slider's floor, four times the
  * default rate) at a third of the camera's width and height, at the default
- * quality. The capture gates and `enabled` are left as the user set them; the
- * modal's restore button writes the same three fields back from
+ * quality. The button also raises the motion filter's move speed limit to its
+ * default when it is lower; the other capture gates and `enabled` are left as
+ * the user set them. The modal's restore button writes the three fields here
+ * back, and no limit, from
  * `DEFAULT_RECORDING_OPTIONS.images`. Each value is a slider stop inside
  * `IMAGE_CONSTRAINTS` (pinned in `recording-options.test.ts`).
  *

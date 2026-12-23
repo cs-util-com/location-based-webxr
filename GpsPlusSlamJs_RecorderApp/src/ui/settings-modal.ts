@@ -636,7 +636,10 @@ export function initSettingsModal(
   onClick('btn-settings-reset', handleReset);
   onClick('btn-ar-minimal-baseline', applyMinimalArBaselinePreset);
   onClick('btn-images-splat-preset', () => {
-    applyImageCapturePreset(SPLAT_CAPTURE_IMAGE_PRESET);
+    applyImageCapturePreset(SPLAT_CAPTURE_IMAGE_PRESET, {
+      minMoveSpeedLimit:
+        DEFAULT_RECORDING_OPTIONS.images.motionFilter.maxLinearVelocity,
+    });
   });
   onClick('btn-images-default-preset', () => {
     applyImageCapturePreset(DEFAULT_RECORDING_OPTIONS.images);
@@ -780,15 +783,20 @@ function applyMinimalArBaselinePreset(): void {
 
 /**
  * Write the capture interval, size and quality of an image preset into the
- * working copy and show them on the sliders. Only these three fields: the
- * capture gates and `images.enabled` stay as the user set them. Nothing is
- * saved until Save, which validates as for any slider change.
+ * working copy and show them on the sliders. With `minMoveSpeedLimit` (m/s)
+ * the motion filter's move speed limit is also raised to it when lower,
+ * never lowered: a limit below walking pace (about 1.4 m/s) holds most
+ * photos back until the filter's timeout, so a fast interval is never
+ * reached. The other capture gates and `images.enabled` stay as the user set
+ * them. Nothing is saved until Save, which validates as for any slider
+ * change.
  */
 function applyImageCapturePreset(
   preset: Pick<
     RecordingOptions['images'],
     'intervalMs' | 'resolutionDivisor' | 'quality'
-  >
+  >,
+  { minMoveSpeedLimit = 0 }: { minMoveSpeedLimit?: number } = {}
 ): void {
   if (!workingOptions) {
     return;
@@ -797,6 +805,11 @@ function applyImageCapturePreset(
   workingOptions.images.intervalMs = preset.intervalMs;
   workingOptions.images.resolutionDivisor = preset.resolutionDivisor;
   workingOptions.images.quality = preset.quality;
+  const { motionFilter } = workingOptions.images;
+  motionFilter.maxLinearVelocity = Math.max(
+    motionFilter.maxLinearVelocity,
+    minMoveSpeedLimit
+  );
 
   populateForm(workingOptions);
 }
