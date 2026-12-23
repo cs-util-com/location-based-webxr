@@ -29,6 +29,8 @@ import {
   type RenderedTourObjects,
   type TourObjectRendererDeps,
 } from "./content-placement.js";
+import type { NuePose } from "./visit-anchoring.js";
+import { drawnInVisit } from "./visit-drawn-pose.js";
 import type { VisitPlacement } from "./visit-settle.js";
 import { mountLectern } from "./lectern-view.js";
 import { horizontalM } from "./move-with-code.js";
@@ -112,10 +114,7 @@ export function notShownNote(missing: readonly NotShown[]): string {
  * the visit holds at an odometry pose thus brings its station's frame
  * along, for the parts that read it.
  */
-function frameUnder(
-  placed: VisitPlacement["local"],
-  inStation: TourLocalPose,
-): ObjectPoseNue {
+function frameUnder(placed: NuePose, inStation: TourLocalPose): ObjectPoseNue {
   const turn = new Quaternion(...placed.rotation)
     .multiply(new Quaternion(...inStation.rotation).invert())
     .normalize();
@@ -150,7 +149,9 @@ export interface CreatorPreviews {
   drawnThrough(geo: LatLong): readonly number[] | null;
   /** Keep a finished photo's bytes for its preview. */
   keepFinishedPhoto(id: string, blob: Blob): void;
-  /** One frame of every drawn item that takes one (an icon that keeps its
+  /** One frame of the previews: an item turned in this visit follows its
+   *  stored place as the alignment eases; then every drawn item that takes
+   *  a frame (an icon that keeps its
    *  size on the screen, a figure turning to the camera, a selected
    *  character's bubble), seen from the viewer's camera; none: nothing. */
   tick(nowMs: number): void;
@@ -264,7 +265,8 @@ export function wireCreatorPreviews(deps: {
     return anchorFor(geo)?.frame?.group ?? earlierFrame;
   }
 
-  /** An entry placed in THIS visit is rigid in AR and in no code's frame. */
+  /** An entry placed or turned in THIS visit keeps its turn in AR: it hangs
+   *  under the world group and in no code's frame. */
   function isRigid(entry: AuthoringObject): boolean {
     return placementNow(entry) !== null;
   }
@@ -296,19 +298,82 @@ export function wireCreatorPreviews(deps: {
   /**
    * Where a preview goes. An object placed or moved in THIS visit is RIGID
    * in AR: under the world group at its odometry pose (`at`), where GPS
-   * re-solves move it together with the camera. Anything else has only its
-   * geo (`at` null) and is placed from it in `fromGeo` - the earlier
-   * visits' frame, or the scene root outside a visit.
+   * re-solves move it together with the camera. One only TURNED in this
+   * visit hangs there too, with its turn, and follows its geo's place
+   * (`followPlaces`). Anything else has only its geo (`at` null) and is
+   * placed from it in `fromGeo` - the earlier visits' frame, or the scene
+   * root outside a visit.
    */
   function previewFrame(
     entry: AuthoringObject,
     fromGeo: Object3D,
-  ): { readonly scene: Object3D; readonly at: VisitPlacement["local"] | null } {
+    zero: LatLong,
+  ): { readonly scene: Object3D; readonly at: NuePose | null } {
     const group = seams.getArWorldGroup();
-    const placement = placementNow(entry);
-    return placement === null || group === null
+    const at = group === null ? null : heldAt(entry, group, zero);
+    return at === null || group === null
       ? { scene: fromGeo, at: null }
-      : { scene: group, at: placement.local };
+      : { scene: group, at };
+  }
+
+  /** Where an entry of THIS visit is drawn under the world group now; null
+   *  for one drawn from its geo alone. */
+  function heldAt(
+    entry: AuthoringObject,
+    group: Object3D,
+    zero: LatLong,
+  ): NuePose | null {
+    const placement = placementNow(entry);
+    if (placement === null) return null;
+    if (placement.place !== "geo") return placement.local;
+    group.updateWorldMatrix(true, false);
+    return drawnInVisit({
+      object: entry.object,
+      placement,
+      visit: placement.visit,
+      // The group as it is drawn, eased into the visit's alignment.
+      alignment: group.matrixWorld.toArray(),
+      zero,
+      drawnThrough: drawnThrough(entry.object.geo),
+    });
+  }
+
+  /**
+   * The drawn items this visit only turned, by id. Their turn is the
+   * room's, their place their geo's, and no one frame has both: they hang
+   * under the world group, and their root is shifted by what their place
+   * moved there since they were rendered.
+   */
+  const following = new Map<
+    string,
+    {
+      entry: AuthoringObject;
+      readonly root: Object3D;
+      /** The root's place, and the item's, as rendered. */
+      readonly rootAt: Vector3;
+      readonly itemAt: Vector3;
+    }
+  >();
+
+  /** Bring every item of `following` to its geo's place as it is now. */
+  function followPlaces(): void {
+    if (following.size === 0) return;
+    const group = seams.getArWorldGroup();
+    const zero = selectZeroReference(arStore.getState());
+    if (group === null || zero === null) return;
+    for (const { entry, root, rootAt, itemAt } of following.values()) {
+      const at = heldAt(entry, group, zero);
+      if (at === null) continue;
+      root.position
+        .set(...at.position)
+        .sub(itemAt)
+        .add(rootAt);
+    }
+  }
+
+  /** The alignment of the code whose frame an item at `geo` hangs in. */
+  function drawnThrough(geo: LatLong): readonly number[] | null {
+    return anchorFor(geo)?.alignment ?? null;
   }
 
   /**
@@ -365,6 +430,7 @@ export function wireCreatorPreviews(deps: {
     missing.clear();
     partsById.clear();
     ticked.clear();
+    following.clear();
     for (const preview of ctx.placedPreviews.values()) preview.dispose();
     ctx.placedPreviews.clear();
   }
@@ -398,6 +464,12 @@ export function wireCreatorPreviews(deps: {
         renderPreview(entry, zero, frameFor(entry.object.geo) ?? scene);
       }
     }
+    // A place that changed with no new render (a settle moved the station
+    // the item stands in).
+    for (const [id, follower] of following) {
+      follower.entry = desired.get(id) ?? follower.entry;
+    }
+    followPlaces();
   }
 
   /** Dispose each preview whose object is gone or no longer looks or sits
@@ -409,6 +481,7 @@ export function wireCreatorPreviews(deps: {
       const entry = desired.get(id);
       if (entry !== undefined && previewKey(entry) === key) continue;
       previewKeys.delete(id);
+      following.delete(id);
       forgetParts(id);
       ctx.placedPreviews.get(id)?.dispose();
       ctx.placedPreviews.delete(id);
@@ -544,7 +617,7 @@ export function wireCreatorPreviews(deps: {
     };
     const hosting = stationOf(entry);
     const { object } = entry;
-    const { scene, at } = previewFrame(entry, fromGeo);
+    const { scene, at } = previewFrame(entry, fromGeo, zero);
     const render: Promise<RenderedTourObjects> =
       hosting === null
         ? renderTourObjects([object], {
@@ -606,8 +679,19 @@ export function wireCreatorPreviews(deps: {
         const framed = parts.filter((part) => part.update !== undefined);
         partsById.set(id, framed);
         for (const part of framed) ticked.add(part);
-        // Its code's frame may have changed while it rendered.
+        // Its code's frame, or the visit's alignment, may have changed while
+        // it rendered.
         attach(entry, rendered.root);
+        if (at !== null && placementNow(entry)?.place === "geo") {
+          const { root } = rendered;
+          following.set(id, {
+            entry,
+            root,
+            rootAt: root.position.clone(),
+            itemAt: new Vector3(...at.position),
+          });
+          followPlaces();
+        }
       },
       () => {
         // A throwing label or plane: said, then forgotten, so a later
@@ -669,6 +753,7 @@ export function wireCreatorPreviews(deps: {
       if (entry !== undefined) attach(entry, rendered.root);
     }
     for (const frame of stale) dropFrame(frame);
+    followPlaces();
   }
 
   /** A creator's AR visit began: a fresh earlier-visits frame at the scene
@@ -698,6 +783,7 @@ export function wireCreatorPreviews(deps: {
       previewKeys.clear();
       partsById.clear();
       ticked.clear();
+      following.clear();
       earlierFrame?.removeFromParent();
       earlierFrame = null;
       for (const anchor of anchors.values()) dropFrame(anchor.frame);
@@ -706,12 +792,14 @@ export function wireCreatorPreviews(deps: {
     inVisit: () => earlierFrame !== null,
     notShownNow: () => [...missing.values()],
     placeEarlier,
-    drawnThrough: (geo) => anchorFor(geo)?.alignment ?? null,
+    drawnThrough,
     keepFinishedPhoto: (id, blob) => {
       finishedPhotoBlobs.set(id, blob);
     },
     tick: (nowMs) => {
-      if (!creator || ticked.size === 0) return;
+      if (!creator) return;
+      followPlaces();
+      if (ticked.size === 0) return;
       const camera = seams.getViewerCamera();
       if (camera === null) return;
       tickEachWorldPart(ticked, camera, nowMs, {

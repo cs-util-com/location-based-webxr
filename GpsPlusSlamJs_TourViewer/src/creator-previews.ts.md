@@ -82,7 +82,8 @@ injectable so a node test can see which bytes a photo is decoded from.
     choice: that one may correct through a code whose frame the item does not
     hang in (yet). What a finger's edit of the item starts from
     (`ar-edit/ar-item.ts`), so that nothing jumps when it is taken.
-  - `tick(nowMs)` - one frame of every drawn world part that takes one,
+  - `tick(nowMs)` - an item turned in this visit follows its stored place;
+    then one frame of every drawn world part that takes one,
     through `tickEachWorldPart` (`world-part.ts`, the visitor's own frame
     builder): the viewer camera, its lens over `viewHeightPx()`, the
     selection. Called from `creator-setup.ts`'s `tickStations`, which the
@@ -122,6 +123,16 @@ injectable so a node test can see which bytes a photo is decoded from.
   in THIS visit is rigid in AR, under the world group at its odometry pose;
   anything else has only its geo and is placed from it in the earlier
   visits' frame (the scene root outside a visit).
+- **An item this visit only turned is drawn with the room's turn at its
+  geo's place** (`visit-drawn-pose.ts`): what its placement says, and what
+  the visit's end makes of it. No one frame has both, so it hangs under the
+  world group with its turn, and its root is shifted there to where its geo
+  lies now (`followPlaces`): at each `sync`, `placeEarlier` and `tick`, a
+  shift and never a new render. So a code seen after the turn still puts the
+  item where the code says. Rejected: held rigid at the spot of the turn it
+  would ignore that code, and drawn from its geo alone it would turn away
+  from the wall with every new fix. Whoever moves such a root (a drag that
+  shows the item under the finger) has to hold it against `tick`.
 - **An item of a station is drawn in its station's frame** (`stationOf`):
   an item whose station the open tour holds goes through
   `renderStationBlocks`, as the visitor draws it: the station's group at
@@ -142,7 +153,8 @@ injectable so a node test can see which bytes a photo is decoded from.
   item's pose in its station (`frameAt` of `renderStationBlocks`). So a
   Move changes the item's place and nothing else: its folders' scale, the
   point a sign or an arrow aims at and a stand-here video's viewpoint stay.
-  Two limits, both of the display only. After a failed Finish the frame of
+  Two limits, both of the display only (the first holds for an item this
+  visit only turned as well: its station's frame turns with it). After a failed Finish the frame of
   an item that keeps its compass heading stays turned as it was drawn
   through the alignment of the tap, until the visit ends. And the frame of a
   Move that waits for the draft question hangs at the old pose until the
@@ -212,7 +224,8 @@ injectable so a node test can see which bytes a photo is decoded from.
   other kinds and views are covered by the unit tests above.
 - Composed: `creator-finish.test.ts` "a finished photo keeps its bytes for
   its preview" (the Finish's hand-over), `authoring-settle.test.ts` (rigid
-  previews, the earlier visits' frame, the wait for the zero), and the
+  previews, the earlier visits' frame, an item turned at its geo through
+  changing alignments and a code seen later, the wait for the zero), and the
   e2e authoring specs.
 - The sampled mutants of the region "previews"
   (`scripts/fixtures/creator-setup.mutants.json`) are killed.

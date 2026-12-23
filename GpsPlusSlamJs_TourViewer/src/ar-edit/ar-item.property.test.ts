@@ -38,12 +38,16 @@ import { arItemOf, overGround, type ArItem } from "./ar-item.js";
  *  the previews hang it in; null: plainly, through the visit's own. */
 function drawnAt(r: Room, b: Before, frame: number[] | null): NuePose {
   const { object, placement } = itemOf(b);
-  if (placement?.visit === VISIT) return placement.local;
+  const here = placement?.visit === VISIT ? placement : undefined;
+  if (here !== undefined && here.place === undefined) return here.local;
   const world = objectPoseNue(object.geo, ZERO);
-  return intoOdometry(
+  const atGeo = intoOdometry(
     { position: world.positionNue, rotation: world.rotationNue },
     frame ?? [...(r.settle.alignment as number[])],
   )!;
+  // Turned in this visit and left at its geo: that place, that turn.
+  const rotation = here?.local.rotation ?? atGeo.rotation;
+  return { ...atGeo, rotation };
 }
 
 const itemIn = (r: Room, b: Before, frame: number[] | null): ArItem | null =>

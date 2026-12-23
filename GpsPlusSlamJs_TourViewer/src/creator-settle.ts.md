@@ -314,8 +314,11 @@ the book, not only the one in hand.
       level). An improved
       code takes along the objects that belong to it: every code's pose
       is snapshotted BEFORE the settle re-mints any (`poseBefore`), and an
-      object goes with one code at most (`claimed`) - two improved codes
-      used to move one object twice (M5 design review #7). Drawing
+      object goes with one code at most (`claimed`): two improved codes
+      would else move one object twice. This visit's own objects do not go
+      along, their spots came through the improved code already. One that the
+      visit only turned (`place: "geo"`, `visit-settle.ts`) does: its place
+      is the tour's, its heading the visit's, so it moves and is not turned. Drawing
       during a visit (nearest SIGHTED code, any distance) and moving with
       an improved code (nearest of ALL the tour's codes, 40 m) are
       different rules on purpose: see the plan's M5c design notes.

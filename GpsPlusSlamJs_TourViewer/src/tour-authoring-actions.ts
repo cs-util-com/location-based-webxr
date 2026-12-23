@@ -148,6 +148,9 @@ interface ObjectMovedLog {
   readonly after: TourObject;
   /** What changed of the pose; absent: where it stands. */
   readonly edit?: "turn" | "lift";
+  /** A turn of an item that stands at its geo: `after`'s place is
+   *  `before`'s, and only its heading went through the alignment. */
+  readonly keptPlace?: true;
   readonly arVisitIndex: number;
   readonly atMs: number;
   /** Where the item stands from now on in the world group's local frame

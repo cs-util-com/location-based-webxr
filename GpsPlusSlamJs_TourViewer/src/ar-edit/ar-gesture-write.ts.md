@@ -20,7 +20,7 @@ The one way from a gesture's edit into the tour. `ar-gesture.ts` says where a fi
 - The item is read when the edit is written, not when the finger landed. An alignment that changed in between moves an item that stands at its geo in odometry, and the target the finger chose stays where it was.
 - **An edit that is none is dropped before anything is asked**, so a tap that turned nothing is not refused by a running Finish.
 - An item that is gone is refused in words. One that has nothing to hold (`arItemOf` gives null) is `unchanged`.
-- A moved item that faces by its compass keeps its compass heading (`ar-pose-write.ts`). For one placed earlier in the same visit the drawn turn then follows the alignment of now, by the angle it changed since.
+- A moved item that faces by its compass keeps its compass heading, though it may then turn against the room (`ar-pose-write.ts` says why). The drawn turn follows the settle's choice of now, by the angle between that and what the item was drawn through.
 
 ## Example
 

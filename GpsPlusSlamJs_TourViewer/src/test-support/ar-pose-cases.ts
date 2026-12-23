@@ -204,17 +204,18 @@ const facing = fc.tuple(signed(180), signed(60)).map(([h, tilt]): Q => {
   );
   return [q.x, q.y, q.z, q.w];
 });
-/** Where the item's pose comes from before the edit. */
+/** Where the item's pose comes from before the edit. "turned": this visit
+ *  turned it and left it at its geo. */
 export const before = fc.record({
   row: fc.constantFrom(...POSED),
   at: spot,
   own: facing,
   drawn: facing,
-  placed: fc.constantFrom("room", "geo", "earlier visit", "none"),
+  placed: fc.constantFrom("room", "geo", "turned", "earlier visit", "none"),
 });
 export type Before = typeof before extends fc.Arbitrary<infer T> ? T : never;
 
-/** One placed in this visit. */
+/** One that stands at a spot of this visit's odometry. */
 export const placedHere = before.filter(
   (b) => b.placed === "room" || b.placed === "geo",
 );
@@ -256,6 +257,7 @@ export function itemOf(b: Before): {
             visit: b.placed === "earlier visit" ? VISIT - 1 : VISIT,
             local,
             facing: b.placed === "geo" ? "geo" : "room",
+            ...(b.placed === "turned" ? { place: "geo" } : {}),
           },
   };
 }

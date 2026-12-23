@@ -97,6 +97,10 @@ export interface ObjectEditingDeps {
     SettleAlignmentInput,
     "visit" | "alignment" | "zero"
   >;
+  /** The code's frame an item standing at `geo` is drawn in now
+   *  (`CreatorPreviews.drawnThrough`): what a turn of it is measured in.
+   *  Absent: every one is drawn plainly. */
+  readonly drawnThrough?: (geo: QrGeoPose) => readonly number[] | null;
   /** The stored codes' geo, for the list's distances. */
   readonly codes: () => readonly QrGeoPose[];
   /** Read a photo's picture from the open tour's file. A delete keeps it,
@@ -217,8 +221,8 @@ interface PlannedEdit {
   readonly after: TourObject;
   readonly visit: number;
   /** Where the item stands in the visit from now on, and what its geo went
-   *  through; null for an edit of the geo itself (a turn or a lift of an
-   *  item that has no placement in the visit and gets none). */
+   *  through; null for an edit of the geo alone (a lift of an item that
+   *  stands there, a turn of one in a code's frame). */
   readonly placed: {
     readonly placement: NonNullable<ArPoseWrite["placement"]>;
     readonly choice: NonNullable<ArPoseWrite["choice"]>;
@@ -666,6 +670,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       zero,
       object: found.object,
       placement: found.placed?.placement,
+      drawnThrough: deps.drawnThrough?.(found.object.geo) ?? null,
       change,
     });
     if (planned === null || zero === null) return null;
@@ -747,6 +752,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         before,
         after,
         ...(kind === "turn" || kind === "lift" ? { edit: kind } : {}),
+        ...(placement.place === "geo" ? { keptPlace: true as const } : {}),
         arVisitIndex: visit,
         atMs,
         reticleOdomNue: placement.local.position,

@@ -14,10 +14,11 @@ visit's settle rebuilds that geo from are always two views of one pose.
   or `{ liftM }`.
 - `writeArPose(input): ArPoseWrite | null` - pure. `input` is what the
   settle knows now (`SettleAlignmentInput`, `visit-settle.ts`), the `object`,
-  its `placement` (of any visit, or none) and the `change`.
+  its `placement` (of any visit, or none), `drawnThrough` (the code's frame
+  it hangs in, `visit-drawn-pose.ts`) and the `change`.
   - `object` - the item with its new geo, else unchanged.
-  - `placement` - the item's placement from now on; null when it has none
-    in this visit and the change gave it none.
+  - `placement` - the item's placement from now on; null when the change is
+    one of the geo alone, and the item keeps the placement it has, if any.
   - `choice` - the settle's choice the geo went through (its basis, the
     alignment, a refused correction); null when the geo was changed
     directly.
@@ -57,9 +58,32 @@ visit's settle rebuilds that geo from are always two views of one pose.
   from the later Move's moment, not from its own. Nothing reaches this
   today: no AR page makes a viewpoint or an aim point. An edit that does
   has to decide it anew.
-- **An item with no placement in this visit stands at its geo**, so a turn
-  or a lift changes that geo (`geo-pose-rules.ts`) and it still has none:
-  the settle leaves it alone.
+- **An item that this visit gave no spot stands at its geo, and neither a
+  turn nor a lift moves it.** Only a Move gives it a spot in the odometry.
+  - **A turn is settled by its heading only.** It is made by eye against the
+    room, and early in a visit the alignment can be off by tens of degrees:
+    written as a difference of the geo's heading, a sign turned flush with
+    its wall would stand crooked by that error for every visitor. So the item
+    gets a placement with `facing: "room"` and `place: "geo"`: the settle
+    takes the heading from it and leaves the place and the height, to the
+    bit. From then on the item faces the room, as one turned after a Move.
+    A Move after it keeps the heading and gives it a spot like any other.
+  - **Except in a code's frame** (`drawnThrough`): what is drawn there is
+    in the tour's own coordinates, corrected already. A turn there changes
+    the geo by that much (`geo-pose-rules.ts`), and the settle leaves it
+    alone. An item turned plainly before the code was seen keeps its
+    placement, and a later turn turns that.
+  - **A lift is a difference of the height, and is not corrected by the
+    visit's height error.** That error, which can be metres, is in the drawn
+    height before the lift and in the one after it, so it is not in the
+    difference; what is left is the odometry's own drift over the seconds of
+    the gesture. The stored height keeps the error it had. A settle of the
+    height would put today's error in its place.
+- **An item that faces by its compass keeps that heading when it is moved
+  again**, even where the alignment turned meanwhile and it then turns
+  against the room: a compass heading says nothing about the room, so
+  nothing in the room can say how far to turn it, and the turn handle is the
+  way to change it.
 - No kind or view is named here. Whether one turns or stands in the world is
   a placement row's to say.
 
@@ -82,7 +106,9 @@ if (written !== null) doc.move(written.object, what, written.placement);
   code: the written geo equals the settle's of the written placement bit for
   bit; a move lands where the code says and faces as before; a turn turns
   what the creator sees by exactly that much; a lift changes the height
-  only; the refusals. It catches the session's own alignment used in the
+  only; an item at its geo stays there to the bit through a turn and through
+  any alignment the visit ends with, its turn then the room's; the
+  refusals. It catches the session's own alignment used in the
   place of the settle's.
 - `authoring-settle.test.ts` - a placed pin and a moved sign keep their
   heading through a code seen later or out of reach, a photo turns with the

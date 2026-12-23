@@ -38,8 +38,10 @@ import { editedPose, type ArEdit, type ArItemPose } from "./ar-gesture.js";
 import { createArGestureWriter } from "./ar-gesture-write.js";
 import { arItemOf, overGround } from "./ar-item.js";
 
-/** A tour of one item, written by the rules the page writes by. */
-function page(r: Room, b: Before) {
+/** A tour of one item, written by the rules the page writes by. `plain`:
+ *  no sighting put the item into the frame of the code that corrects the
+ *  visit yet. */
+function page(r: Room, b: Before, plain = false) {
   const start = itemOf(b);
   const extent = blockPlacement(b.row.kind, b.row.view)?.extent;
   let object = {
@@ -55,14 +57,14 @@ function page(r: Room, b: Before) {
     object,
     placement,
     // In the frame of the code, where it corrects the visit.
-    drawnThrough: r.corrected ? r.trueOfRoom : null,
+    drawnThrough: r.corrected && !plain ? r.trueOfRoom : null,
   });
   const item = () => arItemOf(drawn());
   const host: ArGestureWriteHost = {
     drawn,
     refuses: () => false,
     editPose: (_id, change) => {
-      const written = writeArPose({ ...r.settle, object, placement, change });
+      const written = writeArPose({ ...r.settle, ...drawn(), change });
       if (written === null) return "refused";
       writes += 1;
       object = written.object;
@@ -138,36 +140,48 @@ function expectSame(a: ArItemPose, b: ArItemPose): void {
 describe("a gesture's edit, written and read back", () => {
   it("is the pose the finger left, for what the item has; else nothing is written", () => {
     fc.assert(
-      fc.property(room, HELD, EDIT, signed(2), (r, b, e, groundY) => {
-        const p = page(r, b);
-        const item = p.item()!;
-        const start = p.pose(groundY);
-        const edit = editFrom(e, item.sizeBounds);
-        const need = CAN[edit.kind];
-        const wrote = p.write(edit, groundY);
-        const can = need === null || item[need];
-        expect(can || (wrote === "unchanged" && p.writes() === 0)).toBe(true);
-        fc.pre(can && wrote !== "unchanged");
-        expect(wrote).toBe("written");
-        const now = p.pose(groundY);
-        const wanted = editedPose(start, edit);
-        if (edit.kind !== "move" || b.placed !== "geo") {
-          expectSame(now, wanted);
-          return;
-        }
-        // One this visit moved before keeps its compass heading, and is
-        // drawn at it through the alignment of NOW: where that has turned
-        // since, the item turns with it as the move is written.
-        const { object, placement } = p.now();
-        const { rotation } = throughAlignment(placement!.local, r.trueOfRoom)!;
-        expect(
-          bearingGap(
-            headingOfGeo(object.geo),
-            headingOfGeo({ ...object.geo, rotation: [...rotation] }),
-          ),
-        ).toBeLessThan(1e-2);
-        expectSame(now, { ...wanted, headingDeg: now.headingDeg });
-      }),
+      fc.property(
+        room,
+        HELD,
+        EDIT,
+        signed(2),
+        fc.boolean(),
+        (r, b, e, groundY, plain) => {
+          const p = page(r, b, plain);
+          const item = p.item()!;
+          const start = p.pose(groundY);
+          const edit = editFrom(e, item.sizeBounds);
+          const need = CAN[edit.kind];
+          const wrote = p.write(edit, groundY);
+          const can = need === null || item[need];
+          expect(can || (wrote === "unchanged" && p.writes() === 0)).toBe(true);
+          fc.pre(can && wrote !== "unchanged");
+          expect(wrote).toBe("written");
+          const now = p.pose(groundY);
+          const wanted = editedPose(start, edit);
+          const byCompass = b.placed !== "room" && b.placed !== "turned";
+          const throughAnother = b.placed === "geo" || (plain && r.corrected);
+          if (edit.kind !== "move" || !byCompass || !throughAnother) {
+            expectSame(now, wanted);
+            return;
+          }
+          // One that faces by its compass keeps that heading, and is drawn at
+          // it through what the settle would choose NOW: where that is not
+          // what it was drawn through, the item turns as the move is written.
+          const { object, placement } = p.now();
+          const { rotation } = throughAlignment(
+            placement!.local,
+            r.trueOfRoom,
+          )!;
+          expect(
+            bearingGap(
+              headingOfGeo(object.geo),
+              headingOfGeo({ ...object.geo, rotation: [...rotation] }),
+            ),
+          ).toBeLessThan(1e-2);
+          expectSame(now, { ...wanted, headingDeg: now.headingDeg });
+        },
+      ),
       RUNS,
     );
   });
@@ -184,6 +198,7 @@ describe("a gesture's edit, written and read back", () => {
         // settle has nothing of it to rebuild.
         fc.pre(placement?.visit === VISIT);
         const settled = settledAfter(end, object, placement);
+        const stays = placement.place === "geo";
         const there = throughAlignment(
           {
             position: [-left.z, left.liftM, left.x],
@@ -192,7 +207,10 @@ describe("a gesture's edit, written and read back", () => {
           end.trueOfRoom,
         )!;
         expect(
-          worldOf(settled.geo).distanceTo(new Vector3(...there.position)),
+          worldOf(settled.geo).distanceTo(
+            // A turn alone leaves the item at its geo.
+            stays ? worldOf(object.geo) : new Vector3(...there.position),
+          ),
         ).toBeLessThan(5e-3);
         // It faces the room as the finger left it once a finger turned it;
         // before that it may keep its compass heading.

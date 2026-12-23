@@ -518,6 +518,8 @@ function authoring(
     solveQrPose: () => null,
     getIntrinsics: () => null,
     getScene: () => scene,
+    getArPose: () => null,
+    getViewerCamera: () => null,
     // The print-size check measures nothing here.
     estimateQrPrintSize: () => null,
     getArWorldGroup: () => world,
@@ -4855,9 +4857,69 @@ describe(
         "gives the finger the item where the scene draws it (placed in this visit: $placed, a stored code: $code)",
         async (how) => {
           const a = await withPhoto(how, undefined, hostedPin("photo", "Gate"));
+          expect(entryOf(a, "photo").placed?.placement !== undefined).toBe(
+            how.placed,
+          );
           expectHeldWhereDrawn(a, "Gate");
         },
       );
+
+      // Why: from the turn on the item faces the room, as the creator set
+      // it, but its place is still the stored one, which only a better
+      // alignment or the code shows rightly. Drawn at a fixed spot it would
+      // not follow the code; turned with every new fix it would no longer be
+      // what the creator let go of.
+      it("draws an item turned at its geo with that turn, at its stored place, as the alignment and the code's frame change", async () => {
+        const a = await withPhoto({}, undefined, hostedPin("photo", "Gate"));
+        const { write } = writerOf(a);
+        write("photo", EDITS.turn(poseOf(a, "photo")));
+        await flush();
+        expectHeldWhereDrawn(a, "Gate");
+        const { headingDeg } = itemIn(a, "photo");
+        const { geo } = entryOf(a, "photo").object;
+        const node = () =>
+          [...a.labels].reverse().find((o) => o.name === "Gate")!;
+        const drawnNodes = a.labels.length;
+        for (const deg of [35, -60]) {
+          align(a, 60, deg);
+          a.setup.tickStations();
+          expectHeldWhereDrawn(a, "Gate");
+          expect(itemIn(a, "photo").headingDeg).toBeCloseTo(headingDeg, 4);
+          a.scene.updateMatrixWorld(true);
+          expect(
+            node().getWorldPosition(new Vector3()).distanceTo(worldOf(geo)),
+          ).toBeLessThan(1e-3);
+        }
+        // Lifted, it rises where it stands and keeps its turn.
+        const { foot } = itemIn(a, "photo");
+        write("photo", EDITS.lift(poseOf(a, "photo")));
+        await flush();
+        expectHeldWhereDrawn(a, "Gate");
+        expect(itemIn(a, "photo").headingDeg).toBeCloseTo(headingDeg, 4);
+        expect(itemIn(a, "photo").foot.y).toBeCloseTo(foot.y + 0.7, 3);
+        // One drawing for the first, one for the turn, one for the lift.
+        expect(a.labels.length - drawnNodes).toBe(1);
+      });
+
+      it("hangs an item turned at its geo at the place the code gives it, once the code is seen", async () => {
+        const a = await withPhoto({}, undefined, hostedPin("photo", "Gate"));
+        await a.mint();
+        a.endVisit();
+        await flush();
+        a.beginVisit();
+        await flush();
+        align(a, 60, 40);
+        const { write } = writerOf(a);
+        write("photo", EDITS.turn(poseOf(a, "photo")));
+        await flush();
+        const plain = a.inWorldGroup("Gate");
+        const { headingDeg } = itemIn(a, "photo");
+        a.seeTheCode();
+        await flush();
+        expect(a.inWorldGroup("Gate").distanceTo(plain)).toBeGreaterThan(1);
+        expectHeldWhereDrawn(a, "Gate");
+        expect(itemIn(a, "photo").headingDeg).toBeCloseTo(headingDeg, 4);
+      });
 
       const CASES = [
         { placed: false, code: false },
@@ -4888,10 +4950,21 @@ describe(
           // The end of the visit, through another alignment: a photo with a
           // placement stands where that alignment puts the pose the finger
           // left; one without keeps the geo that was written.
+          // One turned where it stands, against the room, keeps that place
+          // and turns with the room. Before, its turn was written into the
+          // geo and never looked at again, crooked by the visit's error.
           const { geo } = entryOf(a, "photo").object;
           const { placed } = entryOf(a, "photo");
           align(a, 90, 25);
-          const local = placed?.placement?.local;
+          const held = placed?.placement;
+          const local = held?.local;
+          const stays = held === undefined || held.place === "geo";
+          expect(stays).toBe(how.placed !== true && kind !== "move");
+          expect(held === undefined).toBe(
+            how.placed !== true &&
+              kind !== "move" &&
+              !(kind === "turn" && how.code !== true),
+          );
           a.endVisit();
           await flush();
           const settled = entryOf(a, "photo").object.geo;
@@ -4900,13 +4973,29 @@ describe(
               .settledLogs()
               .at(-1)
               ?.payload.objects.find((o) => o.id === "photo") ?? {};
-          const there =
-            local === undefined
-              ? worldOf(geo)
-              : new Vector3(...local.position).applyMatrix4(
-                  new Matrix4().fromArray(usedAlignment!),
-                );
+          const there = stays
+            ? worldOf(geo)
+            : new Vector3(...local!.position).applyMatrix4(
+                new Matrix4().fromArray(usedAlignment!),
+              );
           expect(worldOf(settled).distanceTo(there)).toBeLessThan(5e-3);
+          /** The heading that the end's alignment gives the drawn turn. */
+          const roomHeading = () => {
+            const turned = new Quaternion(...local!.rotation).premultiply(
+              new Quaternion().setFromRotationMatrix(
+                new Matrix4().fromArray(usedAlignment!),
+              ),
+            );
+            return headingOfGeo({ ...settled, rotation: turned.toArray() });
+          };
+          expect(
+            Math.abs(
+              angleDiffDeg(
+                headingOfGeo(settled),
+                held?.facing === "room" ? roomHeading() : headingOfGeo(geo),
+              ),
+            ),
+          ).toBeLessThan(1e-2);
           const settledThrough = how.code
             ? "code-corrected"
             : "visit-alignment";
@@ -5056,6 +5145,42 @@ describe(
         expect(a.dom.undoLabel.textContent).toBe("Undo");
       });
 
+      // Why: a turn gives an item of the file a placement that holds its
+      // heading alone, a move one that holds its spot. Taken back across the
+      // two, a spot left behind would move the item at the visit's end, and
+      // a heading left behind would turn it.
+      it.each([
+        ["turn", "move"],
+        ["move", "turn"],
+        ["turn", "lift"],
+        ["turn", "turn"],
+      ] as const)(
+        "a %s and then a %s taken back: the visit ends as after the first alone",
+        async (first, second) => {
+          const ended = async (both: boolean) => {
+            const a = await withPhoto();
+            const { write } = writerOf(a);
+            write("photo", EDITS[first](poseOf(a, "photo")));
+            await flush();
+            const placement = entryOf(a, "photo").placed?.placement;
+            align(a, 55, 12);
+            if (both) {
+              write("photo", EDITS[second](poseOf(a, "photo")));
+              await flush();
+              align(a, 70, 33);
+              a.dom.undoButton.click();
+              await flush();
+            } else align(a, 70, 33);
+            expect(entryOf(a, "photo").placed?.placement).toEqual(placement);
+            align(a, 90, -13);
+            a.endVisit();
+            await flush();
+            return entryOf(a, "photo").object;
+          };
+          expect(await ended(true)).toEqual(await ended(false));
+        },
+      );
+
       // Why: what the creator reads is all they have to go by.
       it.each([
         [
@@ -5109,7 +5234,9 @@ describe(
 
       // Why: a replay rebuilds a written pose from these, and has to tell a
       // turn from a move that went nowhere.
-      it("logs an item of this visit with its raw inputs and the kind of edit, one at its geo as an edit", async () => {
+      // (A turn made against the room carries them since it settles; a lift
+      // of an item at its geo went through no alignment.)
+      it("logs an edit that went through an alignment with its raw inputs and its kind, a lift at the geo as an edit", async () => {
         const placed = await withPhoto({ placed: true });
         const moves = () => logged(placed, "tourAuthoring/objectMoved");
         const first = moves().length;
@@ -5122,9 +5249,14 @@ describe(
             .map((m) => m.payload["edit"]),
         ).toEqual(["turn", "lift", undefined]);
         const hosted = await withPhoto();
-        writerOf(hosted).write("photo", EDITS.turn(poseOf(hosted, "photo")));
+        writerOf(hosted).write("photo", EDITS.lift(poseOf(hosted, "photo")));
         expect(logged(hosted, "tourAuthoring/objectMoved")).toEqual([]);
         expect(logged(hosted, "tourAuthoring/objectEdited")).toHaveLength(1);
+        writerOf(hosted).write("photo", EDITS.turn(poseOf(hosted, "photo")));
+        expect(
+          logged(hosted, "tourAuthoring/objectMoved").map((m) => m.payload),
+        ).toEqual([expect.objectContaining({ edit: "turn", keptPlace: true })]);
+        expect(moves().every((m) => !("keptPlace" in m.payload))).toBe(true);
       });
 
       it("that changes nothing: no step, no log, no words, no Undo", async () => {
@@ -5380,6 +5512,8 @@ describe(
       accuracyM?: number;
       /** The stored level as a build before F2 wrote it: no printed text. */
       storedWithoutText?: boolean;
+      /** Before the second visit sees the code. */
+      unseen?: (a: ReturnType<typeof authoring>) => void;
       /** A draft store, the tour's draft opened on it before the mint. */
       store?: DraftFileStore;
     }) {
@@ -5415,6 +5549,7 @@ describe(
       a.setAccuracy(opts.accuracyM ?? 5);
       a.setAlignment(yawAlignment(opts.yawDeg, [opts.northM, 400, 0]));
       a.setWalk(walkOf(30, opts.walkM));
+      opts.unseen?.(a);
       a.seeTheCode();
       await flush();
       a.setup.renderAuthorReadout();
@@ -5669,6 +5804,66 @@ describe(
       expect(codePosition(a)?.movedWithCode.map((m) => m.id)).toEqual([
         near.id,
       ]);
+    });
+
+    // Why: a pin turned in this visit still stands at the place stored
+    // beside the code. Left out of the code's move it would stand metres off
+    // the poster it belongs to; turned with that move, though the visit's
+    // end had settled its heading through the improved code already, it
+    // would stand crooked by the code's own error.
+    it("takes a pin that was only turned in this visit along with the improved code, and leaves its turn", async () => {
+      const visit = async (turned: boolean) => {
+        const { a, pins } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+          unseen: (at) => {
+            if (!turned) return;
+            const { id } = at.ctx.tourDocument
+              .entries()
+              .find(
+                (p) =>
+                  p.object.kind === "shortText" && p.object.caption === "near",
+              )!.object;
+            at.setup.gestures.editPose(id, { turnDeg: 50 }, "turn");
+          },
+        });
+        const near = () => a.ctx.tourDocument.entries()[0]!;
+        const { placement } = near();
+        a.endVisit();
+        expect(codePosition(a)?.decision).toEqual({ kind: "replace" });
+        return {
+          geo: pins().get("near")!,
+          placement,
+          along: codePosition(a)?.movedWithCode.map(
+            (m) => m.id === near().object.id,
+          ),
+          used: a.settledLogs().at(-1)!.payload.usedAlignment,
+        };
+      };
+      const plain = await visit(false);
+      const turned = await visit(true);
+      expect([plain.along, turned.along]).toEqual([[true], [true]]);
+      expect(worldOf(turned.geo).distanceTo(worldOf(plain.geo))).toBeLessThan(
+        1e-3,
+      );
+      const { local, place } = turned.placement!;
+      expect(place).toBe("geo");
+      const rotation = new Quaternion(...local.rotation)
+        .premultiply(
+          new Quaternion().setFromRotationMatrix(
+            new Matrix4().fromArray(turned.used),
+          ),
+        )
+        .toArray();
+      expect(
+        Math.abs(
+          angleDiffDeg(
+            headingOfGeo(turned.geo),
+            headingOfGeo({ ...turned.geo, rotation }),
+          ),
+        ),
+      ).toBeLessThan(1e-2);
     });
 
     // Why: a Finish's settle that fails writes nothing, and the visit's end

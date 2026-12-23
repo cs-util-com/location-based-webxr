@@ -513,6 +513,7 @@ export function wireCreatorSetup(deps: {
       settleLate(visit, id);
     },
     settleInputs,
+    drawnThrough: (geo) => previews.drawnThrough(geo),
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
     // Finish wrote the delete needs it).

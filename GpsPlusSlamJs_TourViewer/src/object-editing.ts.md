@@ -198,6 +198,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   heading, bit for bit through the move and the settle, unless it already
   faces the room of this visit (a photo taken in it, an item turned in it),
   whose facing stays the room's.
+- **A turn of an item the visit did not move goes through `tour.move` too**:
+  it gets a placement of its heading alone (`ar-pose-write.ts`), a settle
+  moment and one Undo for all of it. Its log says `keptPlace`.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
   `tourAuthoring/objectMoved` (before, after, `edit` for a turn or a lift,
   where the item stands in odometry, the basis, the visit and used alignments, the sighting, a refused correction,

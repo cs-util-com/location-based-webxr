@@ -14,8 +14,10 @@
  * - a turn turns what the creator sees by exactly that much, and makes the
  *   facing the room's;
  * - a lift changes the height only;
- * - an item without a placement in this visit keeps having none after a
- *   turn or a lift.
+ * - an item that stands at its geo stays there, to the bit, through a turn
+ *   and through whatever the visit's end settles; a turn made against the
+ *   room is settled with the room, one made in a code's frame is in the
+ *   tour's own coordinates already.
  * They catch the visit's raw alignment used where the settle uses its own.
  */
 import fc from "fast-check";
@@ -23,6 +25,8 @@ import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
 import { writeArPose, type ArPoseChange } from "./ar-pose-write.js";
+import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
+import { drawnInVisit } from "./visit-drawn-pose.js";
 import { headingOfGeo } from "./placement/geo-pose-rules.js";
 import {
   alignmentOf,
@@ -48,9 +52,21 @@ import {
 import { intoOdometry, throughAlignment } from "./visit-anchoring.js";
 import type { SettleAlignmentInput } from "./visit-settle.js";
 
-function write(r: Room, b: Before, change: ArPoseChange) {
+type Q = [number, number, number, number];
+/** An item that stands at its geo, turned in this visit already or not. */
+const atItsGeo = before.filter(
+  (b) => b.placed !== "room" && b.placed !== "geo",
+);
+
+/** `drawnThrough`: the code's frame it hangs in; without, the plain one. */
+function write(
+  r: Room,
+  b: Before,
+  change: ArPoseChange,
+  drawnThrough: readonly number[] | null = null,
+) {
   const item = itemOf(b);
-  const written = writeArPose({ ...r.settle, ...item, change });
+  const written = writeArPose({ ...r.settle, ...item, drawnThrough, change });
   if (written === null) throw new Error("refused");
   return { ...item, written };
 }
@@ -161,36 +177,117 @@ describe("writeArPose, over every kind and view that stands in the world", () =>
     );
   });
 
-  it("an item with no placement in this visit turns and lifts at its geo, and still has none", () => {
-    // Why: it stands at its geo in AR, not at an odometry pose; giving it
-    // one would hand it to the settle, which would move it by whatever the
-    // GPS says today.
+  it("a lift of an item that stands at its geo changes that height, and leaves it the placement it has", () => {
+    // Why: a placement at an odometry spot would hand its place to the
+    // settle, which would move it by whatever the GPS says today.
+    fc.assert(
+      fc.property(room, atItsGeo, signed(5), (r, b, liftM) => {
+        const { object, written } = write(r, b, { liftM });
+        const { geo } = object;
+        expect(written.placement).toBeNull();
+        expect(written.object).toEqual({
+          ...object,
+          geo: { ...geo, alt: geo.alt + liftM },
+        });
+      }),
+      RUNS,
+    );
+  });
+
+  it("a turn in a code's frame turns the geo by that much, and gives no placement", () => {
+    // Why: that frame is the tour's own, corrected already; settled once
+    // more, the heading would take the visit's error a second time.
+    fc.assert(
+      fc.property(room, atItsGeo, signed(400), (r, b, turnDeg) => {
+        fc.pre(b.row.turns && b.placed !== "turned");
+        const { object, written } = write(r, b, { turnDeg }, r.trueOfRoom);
+        const { geo } = object;
+        expect(written.placement).toBeNull();
+        const { lat, lon, alt } = written.object.geo;
+        expect([lat, lon, alt]).toEqual([geo.lat, geo.lon, geo.alt]);
+        expect(
+          bearingGap(
+            headingOfGeo(written.object.geo),
+            headingOfGeo(geo) + turnDeg,
+          ),
+        ).toBeLessThan(1e-6);
+      }),
+      RUNS,
+    );
+  });
+
+  // Why: such a turn was written as a difference of the geo's heading and
+  // never looked at again. Early in a visit the alignment can be tens of
+  // degrees off, so a sign turned flush with its wall stood crooked by that
+  // much for every visitor.
+  it("a turn of an item drawn plainly at its geo faces the room, through whatever alignment the visit ends with, and never moves it", () => {
+    fc.assert(
+      fc.property(room, room, atItsGeo, signed(400), (r, end, b, turnDeg) => {
+        fc.pre(b.row.turns);
+        const { object, placement, written } = write(r, b, { turnDeg });
+        const { geo } = object;
+        const stands = [geo.lat, geo.lon, geo.alt];
+        const here = written.placement!;
+        expect(here).toMatchObject({ facing: "room", place: "geo" });
+        const placeOf = (o: TourObject) => [o.geo.lat, o.geo.lon, o.geo.alt];
+        expect(placeOf(written.object)).toEqual(stands);
+        // Turned by that much from the way it was drawn.
+        const compass = (rotation: readonly number[]) =>
+          headingOfGeo({ ...geo, rotation: [...rotation] as Q });
+        const drawn = drawnInVisit({
+          ...r.settle,
+          object,
+          placement,
+          drawnThrough: null,
+        })!;
+        expect(
+          bearingGap(
+            compass(here.local.rotation),
+            compass(drawn.rotation) + turnDeg,
+          ),
+        ).toBeLessThan(1e-3);
+        const settled = settledAfter(end, written.object, here);
+        expect(placeOf(settled)).toEqual(stands);
+        const { rotation } = throughAlignment(here.local, end.trueOfRoom)!;
+        expect(
+          bearingGap(headingOfGeo(settled.geo), compass(rotation)),
+        ).toBeLessThan(1e-3);
+      }),
+      RUNS,
+    );
+  });
+
+  // Why: the placement holds a heading only until a move gives it a spot.
+  // A place left at the geo then would throw the move away at the settle;
+  // a heading lost would leave the sign as it was before the turn.
+  it("a move after such a turn keeps the turn, and stands at its spot like any other", () => {
     fc.assert(
       fc.property(
         room,
-        before,
+        atItsGeo,
         signed(400),
-        signed(5),
-        (r, b, turnDeg, liftM) => {
-          fc.pre(b.placed === "none" || b.placed === "earlier visit");
-          const lift = write(r, b, { liftM });
-          const { geo } = lift.object;
-          expect(lift.written.placement).toBeNull();
-          expect(lift.written.object).toEqual({
-            ...lift.object,
-            geo: { ...geo, alt: geo.alt + liftM },
-          });
+        spot,
+        (r, b, turnDeg, position) => {
           fc.pre(b.row.turns);
-          const { written } = write(r, b, { turnDeg });
-          expect(written.placement).toBeNull();
-          const { lat, lon, alt } = written.object.geo;
-          expect([lat, lon, alt]).toEqual([geo.lat, geo.lon, geo.alt]);
+          const turned = write(r, b, { turnDeg }).written;
+          const moved = writeArPose({
+            ...r.settle,
+            object: turned.object,
+            placement: turned.placement!,
+            change: { to: { position } },
+          })!;
+          const { rotation } = turned.placement!.local;
+          expect(moved.placement).toEqual({
+            visit: VISIT,
+            local: { position, rotation },
+            facing: "room",
+          });
+          const there = throughAlignment({ position, rotation }, r.trueOfRoom)!;
           expect(
-            bearingGap(
-              headingOfGeo(written.object.geo),
-              headingOfGeo(geo) + turnDeg,
+            worldOf(moved.object.geo).distanceTo(
+              new Vector3(...there.position),
             ),
-          ).toBeLessThan(1e-6);
+          ).toBeLessThan(5e-3);
         },
       ),
       RUNS,
@@ -254,6 +351,15 @@ describe("writeArPose refuses, writing nothing", () => {
           writeArPose({ ...plain, ...gone, ...at(row, "geo"), change }),
         ).toBeNull();
       }
+      // It is turned against the room, which there is none of.
+      expect(
+        writeArPose({
+          ...plain,
+          ...gone,
+          ...at(row, "none"),
+          change: { turnDeg: 10 },
+        }),
+      ).toBeNull();
     }
   });
 });
