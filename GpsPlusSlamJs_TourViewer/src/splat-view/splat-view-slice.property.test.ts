@@ -17,7 +17,7 @@ import {
 type Action = Parameters<typeof splatViewReducer>[1];
 
 const START: SplatViewState = { file: null, stretches: [] };
-const numberArb = fc.integer({ min: 0, max: 4 });
+const numberArb = fc.integer({ min: 1, max: 3 });
 const sentence = "No.";
 
 /** Any step of one file; its stretches are some of 1 to 3, so a step can
@@ -35,7 +35,14 @@ const stepOf = (file: string): fc.Arbitrary<Action> =>
       .tuple(numberArb, fc.boolean())
       .map(([number, shown]) => A.stretchShown({ file, number, shown })),
   );
-const stepsOf = (file: string) => fc.array(stepOf(file), { maxLength: 25 });
+/** Steps of one file, which half of the time is open from the start: else
+ *  most stretches would never get as far as loaded. */
+const stepsOf = (file: string): fc.Arbitrary<Action[]> =>
+  fc
+    .tuple(fc.boolean(), fc.array(stepOf(file), { maxLength: 40 }))
+    .map(([open, steps]) =>
+      open ? [A.fileOpened({ file, stretches: [1, 2] }), ...steps] : steps,
+    );
 
 const after = (from: SplatViewState, actions: readonly Action[]) =>
   actions.reduce<SplatViewState>(splatViewReducer, from);

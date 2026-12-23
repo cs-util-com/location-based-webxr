@@ -18,16 +18,18 @@ import type { PackageManifest } from "./splat-package-format.js";
 
 type Kind = Extract<SplatPackageRead, { kind: "refused" }>["refusal"]["kind"];
 
-/** Every declared kind; the compiler asks for a new one here. */
-const KINDS: Record<Kind, true> = {
-  unreadable: true,
-  "not-a-zip": true,
-  "no-manifest": true,
+/** Every declared kind (the compiler asks for a new one here), and whether
+ *  a manifest can be its reason. The file here is a small, whole zip: "not
+ *  a zip" would be what the reader calls an error it did not foresee. */
+const KINDS: Record<Kind, boolean> = {
+  unreadable: false,
+  "not-a-zip": false,
+  "no-manifest": false,
   "bad-manifest": true,
   "newer-version": true,
   practice: true,
   "no-splat": true,
-  "too-large": true,
+  "too-large": false,
 };
 
 const PLY = plyOf([{ position: [1, 2, 3], colour: [1, 0, 0], radiusM: 0.1 }]);
@@ -103,7 +105,10 @@ describe("reading a package with any manifest", () => {
         ]);
         const read = await readSplatPackage(file);
         if (read.kind === "refused") {
-          expect(Object.keys(KINDS)).toContain(read.refusal.kind);
+          expect([read.refusal, KINDS[read.refusal.kind]]).toEqual([
+            read.refusal,
+            true,
+          ]);
           expect(read.refusal.sentence).toMatch(/^[A-Z].*\.$/);
           return;
         }
