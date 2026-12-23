@@ -26,7 +26,9 @@ The workspace's one seeded generator for production code: mulberry32, a small
   map of the globe lab (`labs/globe/index.html`) maps the specifier, and `WORKER_IMPORTS` in `serve-routes.mjs` maps it for the
   cloud bake's module worker.
   `tests/repo-config/duplicate-helpers.test.js` holds the name to this one
-  definition.
+  definition, with one exception: `GpsPlusSlamJs_Osm/src/utils/mulberry32.ts`,
+  since the framework depends on that package and not the other way round.
+  `tests/repo-config/mulberry32-copies.test.js` holds the two to the same code.
 - **The sequence is a contract.** The ambient occlusion's denoise noise
   (`aoNoiseRandom` in `visualization/ambient-occlusion.ts`, which validates
   its seed and then delegates here) must equal the design system's look-dev
