@@ -13,6 +13,10 @@
 
 ### Added
 
+- **`hasOwnProgramCheck`** (`visualization/program-compile-check`): whether a
+  material belongs to a `compileAndCheckPrograms` called with the new
+  `ownsFailure` option, so that a second watcher of the renderer leaves its
+  failed link to that caller.
 - **`AtmosphereHazeOptions.alongView`**
   (`visualization/atmosphere/atmosphere-haze`): the haze takes the mean air
   density along the line of sight instead of the density at the camera's

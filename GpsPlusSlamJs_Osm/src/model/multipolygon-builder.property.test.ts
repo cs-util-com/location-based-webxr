@@ -1,9 +1,8 @@
 /**
  * Ring-stitching property tests.
  *
- * Why these tests matter:
- * The plan names multipolygon ring stitching as "specifically where hand-rolled
- * converters diverge", and the C# reference it ports from has two known limits
+ * Why these tests matter: Multipolygon ring stitching is where hand-rolled
+ * converters diverge, and the C# reference it ports from has two known limits
  * (single ring only; only one orientation flip). Example tests can pin the
  * cases we thought of; these pin the algebra for cases we did not.
  *

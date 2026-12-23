@@ -216,7 +216,7 @@ describe("the clearance", () => {
   // does not describe. Ground rising toward the camera by more than
   // (150 - clearance) over that distance lifts the landing: at 100 m a
   // slope of about 0.19 (11 degrees) at beta 30; 75 m would allow 0.29,
-  // 125 m only 0.10 (the sweep in the R4b record).
+  // 125 m only 0.10 (a sweep over the three).
   it("lifts a 150 m landing at 30 degrees only over ground rising more than about 0.19 toward the camera", () => {
     const back = 150 / Math.tan((30 * Math.PI) / 180);
     const lifted = (slope: number) =>

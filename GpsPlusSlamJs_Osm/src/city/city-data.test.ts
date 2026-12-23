@@ -51,7 +51,7 @@ import {
  * derivation), never with a second copy of the arithmetic.
  */
 
-/** The globe's heights: the relief's own source and zoom (R13). */
+/** The globe's heights: the relief's own source and zoom. */
 const RELIEF: CityHeights = {
   urlTemplates: [TERRARIUM_URL_TEMPLATE],
   zoom: 12,
@@ -444,10 +444,10 @@ describe("loadCityData", () => {
     expect(delivered[1]?.window).toEqual(union(plan.overpassTiles));
   });
 
-  // WHY (r1158 review): the window is the union of the LOADED tiles' boxes,
-  // so with none loaded it would be south +Infinity and north -Infinity, a
-  // window buildCity's woods refuse (RangeError). No delivery is made before
-  // a tile has loaded; pinned so the guard in deliver() cannot go quietly.
+  // WHY: the window is the union of the LOADED tiles' boxes, so with none
+  // loaded it would be south +Infinity and north -Infinity, a window
+  // buildCity's woods refuse (RangeError). No delivery is made before a tile
+  // has loaded; pinned so the guard in deliver() cannot go quietly.
   it("never delivers a window when no Overpass tile loaded", async () => {
     const plan = multiTilePlan();
     const failing = Object.fromEntries(

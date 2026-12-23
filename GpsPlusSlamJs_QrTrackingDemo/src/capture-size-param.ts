@@ -1,5 +1,5 @@
 /**
- * Parse an optional QR camera-capture-size override from the page URL (WS-C).
+ * Parse an optional QR camera-capture-size override from the page URL.
  *
  * The detection-resolution sweep (does a bigger RGB blit decode a small/blurry
  * QR more reliably?) can only be measured faithfully with a real `BarcodeDetector`

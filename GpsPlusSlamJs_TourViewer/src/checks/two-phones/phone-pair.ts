@@ -6,7 +6,7 @@
  * Sidecar: `phone-pair.ts.md`.
  */
 
-import { guardRun, type RunGuardEnv } from "../feature-match/run-guard";
+import { guardRun, type RunGuardEnv } from "../../run-guard";
 import { errorText, failureOf } from "../step-page";
 import {
   describeLock,

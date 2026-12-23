@@ -7,8 +7,8 @@
  *
  * **The non-finite case is defence in depth, not a bug being fixed**, and the
  * first version of this comment claimed otherwise. Both callers divide by a
- * pixel span, so a zero span would produce `NaN` or `Infinity` — but a review
- * traced them and neither can reach here with one: `scroll-color.ts` returns
+ * pixel span, so a zero span would produce `NaN` or `Infinity`, but
+ * neither can reach here with one: `scroll-color.ts` returns
  * early for every non-finite input and for both ends of its band before the
  * division, and `scroll-story.ts` guards on `height > 0` and on a non-empty
  * section list. The claim that a `NaN` "used to reach a colour interpolation"

@@ -357,8 +357,8 @@ describe("the procedural stars in the sky pass", () => {
           1e-9,
         );
       }),
-      // The example is the seed-721839530 counterexample that failed the
-      // r757 cascade (2026-09-28): it must stay green on every run.
+      // The example is the seed-721839530 counterexample that once failed
+      // this test: it must stay green on every run.
       { numRuns: 20, examples: [[2.7478541238137337e-5]] },
     );
     sky.dispose();

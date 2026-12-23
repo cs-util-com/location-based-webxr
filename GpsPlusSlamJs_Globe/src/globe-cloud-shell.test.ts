@@ -3,13 +3,13 @@
  *
  * Why this test matters: painted into the ground's colour, the clouds made
  * the relief a black-and-white relief under a passing cloud and stuck to the
- * ground at a flat view (owner, 2026-10-04). On their own shell they float
- * at a height above the ground, with the same look as the paint: the same
- * cloud sample and shade (the shared GLSL), the same drift, opacity and
- * twilight. These tests pin the shell's shape (the ellipsoid raised by the
- * height on every axis), its height's refusals, its blending (transparent,
- * no depth write, both faces, so it reads from above and below), and that
- * its shader reads the shared blocks rather than copies of them.
+ * ground at a flat view. On their own shell they float at a height above the
+ * ground, with the same look as the paint: the same cloud sample and shade
+ * (the shared GLSL), the same drift, opacity and twilight. These tests pin
+ * the shell's shape (the ellipsoid raised by the height on every axis), its
+ * height's refusals, its blending (transparent, no depth write, both faces,
+ * so it reads from above and below), and that its shader reads the shared
+ * blocks rather than copies of them.
  */
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";

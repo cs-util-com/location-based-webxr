@@ -13,12 +13,12 @@ stretches and decisions, gives them back.
   - `unreadable` - the files could not be listed or the job's record could
     not be read. Nothing was written or deleted, the lock is free again, and
     opening it once more asks once more;
-  - `unavailable` - nothing can be kept here.
+  - `unavailable` - nothing can be kept here, or not under this content key.
 - `KeptJob`:
   - `registerPlan({ name, census, stretches, line })` - adds this cut of the
     walk to the job's record. The same list of stretches again only gets a
-    new start time. `kept-without-line` when the line holds a number that is
-    not finite: the plan is registered, with the line it had before, if any.
+    new start time. `kept-without-line` when the line is not what
+    `isWalkedLine` accepts: the plan is registered, with the line it had before, if any.
     Fields of the plan and the record that this page does not know stay.
   - `keep(stretchKey, { ply, look, facts })` - in place of an earlier
     attempt. An attempt of the same number replaces it as well.
@@ -52,7 +52,8 @@ stretches and decisions, gives them back.
   nothing is written into the job. An older one that nobody can read bars
   only its own replacement.
 - **One queue per job,** reads included: no two writes overlap, and nothing
-  is read half-way through one.
+  is read half-way through one. It is one key of the framework's
+  `utils/keyed-chain`; what a failed step answers is decided here.
 - **Splat, picture, record, then the old files are deleted.** Every write
   has a new file name and the record makes the stretch exist, so a crash
   after any step leaves the old stretch or the new one.

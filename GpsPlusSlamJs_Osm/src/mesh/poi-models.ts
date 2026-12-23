@@ -1,20 +1,16 @@
 /**
- * A procedural low-polygon model for each of the fifty most common POI kinds
- * (W17/W18, DEC-R4-7).
+ * A procedural low-polygon model for each of the fifty most common POI kinds.
  *
- * THE ASK, AND WHY IT IS FIFTY. _"All diese Dinge, die da in dem Google Doc
- * vorkommen, ich finde, die haben verdient, ihr eigenes kleines prozedurales
- * Low-Polygon 3D-Modell zu bekommen"_ — the sheet has ~700 rows, so the owner
- * chose the fifty most common by the sheet's own `Count` column. The ranking is
- * checked over the captured counts in `scripts/poi-usage-counts.test.mjs`; the
- * shapes are here.
+ * WHY IT IS FIFTY. The sheet has ~700 rows, so these are the fifty most common
+ * by the sheet's own `Count` column. The ranking is checked over the captured
+ * counts in `scripts/poi-usage-counts.test.mjs`; the shapes are here.
  *
- * WHAT MAKES THESE "BESPOKE" RATHER THAN A SHAPE FAMILY. The owner was offered
- * ~12 parametrised primitives covering fifty values and rejected it, because it
- * would make a bench and a park seat the same shape at different sizes. Each
- * entry below is its OWN composition: a picnic table is a slab with two benches
- * beside it, a fuel station is a canopy over a pump, a post box is a rounded
- * pillar. They share primitives the way buildings share an extruder.
+ * WHAT MAKES THESE "BESPOKE" RATHER THAN A SHAPE FAMILY. Covering fifty values
+ * with ~12 parametrised primitives was rejected, because it would make a bench
+ * and a park seat the same shape at different sizes. Each entry below is its
+ * OWN composition: a picnic table is a slab with two benches beside it, a fuel
+ * station is a canopy over a pump, a post box is a rounded pillar. They share
+ * primitives the way buildings share an extruder.
  *
  * REAL-WORLD DIMENSIONS ARE THE POINT, not decoration. `POI_HEIGHT_M = 6` used
  * to apply to every marker, so a bench and a hospital entrance were the same 6 m
@@ -23,9 +19,9 @@
  * and the consumer places an instance with a translation alone.
  *
  * COLOURS ARE MUTED ON PURPOSE. The affordance heat ramp owns the loud end of
- * the palette and must stay the loudest thing on screen (R4-14 warns the scene
- * is already close to too colourful). These are material colours — timber,
- * galvanised steel, painted metal, stone — not category codes.
+ * the palette and must stay the loudest thing on screen (the scene is already
+ * close to too colourful). These are material colours — timber, galvanised
+ * steel, painted metal, stone — not category codes.
  *
  * @see poi-models.ts.md
  */
@@ -72,23 +68,23 @@ export interface PoiModel {
   /** Built once, shared by every instance of this kind. */
   readonly mesh: MeshData;
   /**
-   * The symbol ALONE, without the column, for a family-S marker (DEC-S16).
+   * The symbol ALONE, without the column, for a family-S marker.
    *
    * `undefined` for family L — a bench has no symbol and no column; it is the
    * thing itself at real-world size.
    *
    * WHY BOTH FORMS ARE STORED. `mesh` keeps its current meaning, so the
-   * renderer is untouched during the largest port attempted here; stage 1 later
-   * reads this field to float a symbol over a building's roof rather than
-   * changing how markers are drawn. It is also what makes DEC-S4 TESTABLE
-   * rather than aspirational: the contract can assert a symbol has geometry and
-   * a bounding box that does not depend on the column, which is impossible if
+   * renderer is untouched during the largest port attempted here;
+   * `poi-hosts.ts` reads this field to float a symbol over a building's roof
+   * rather than changing how markers are drawn. It is also what makes "a symbol
+   * stands alone" TESTABLE: the contract can assert a symbol has geometry and a
+   * bounding box that does not depend on the column, which is impossible if
    * only the merged form exists.
    *
    * **The symbol's own base is at `y = 0`**, not at the column top. It is
-   * positioned by whoever draws it — on the column in `mesh`, over a roof in
-   * stage 1 — and a geometry that baked in one of those could not serve the
-   * other.
+   * positioned by whoever draws it — on the column in `mesh`, over a roof by
+   * `poi-hosts.ts` — and a geometry that baked in one of those could not
+   * serve the other.
    *
    * Accepted cost: the column geometry is duplicated across every family-S
    * model. Negligible in bytes, and the alternative — one shared instanced
@@ -111,14 +107,14 @@ const STONE_MID = 0x6e7b85;
 
 /*
  * The house accents (`MUSTARD`, `COPPER`, `WATER_BRIGHT`) were REMOVED when the
- * gallery verdict was adopted (DEC-R7b-2).
+ * gallery's winners were adopted.
  *
  * They existed for the house-style rebuild's post box, memorial and drinking fountain —
- * three models the owner then replaced with `B` and `D` ports, which carry their
- * own colours through `adopted()`. Nothing referenced them afterwards. Noted
- * rather than silently deleted because the rule that put them here still stands:
- * R4-14 warns the palette budget is nearly spent, so an accent is added only
- * when a model that was liked actually uses it, never speculatively.
+ * three models since replaced by `B` and `D` ports, which carry their own colours
+ * through `adopted()`. Nothing referenced them afterwards. Noted rather than silently
+ * deleted because the rule that put them here still stands: the palette budget is
+ * nearly spent, so an accent is added only when a model that was liked actually uses
+ * it, never speculatively.
  */
 
 /**
@@ -130,12 +126,12 @@ const STONE_MID = 0x6e7b85;
  * its house equivalent moves all FIFTY models onto one palette in one edit,
  * including the sixteen the rebuild leaves alone geometrically.
  *
- * **WHY ALL FIFTY AND NOT JUST THE REBUILT 34.** DEC-R6-11 rejected copying
- * each model from its own source precisely to avoid "five palettes and five
+ * **WHY ALL FIFTY AND NOT JUST THE REBUILT 34.** Copying each model from its
+ * own source was rejected precisely to avoid "five palettes and five
  * primitive libraries in one scene", and leaving sixteen kinds on the old
  * constants would have reintroduced two of them for the whole duration of the
- * rebuild — in the gallery that is the surface for judging every
- * model against its source.
+ * rebuild — in the gallery that is the surface for judging every model
+ * against its source.
  *
  * **Accepted cost:** the sixteen untouched kinds change colour without
  * individual judgement. A few may have been deliberately tuned away from their
@@ -155,8 +151,8 @@ const STONE = 0x8894a0;
 // `GLASS` (0x2b3540) LEFT WITH BATCH A. It coloured `clinic` and `doctors`,
 // both of which are now symbols carrying their source's own palette. Removed
 // rather than kept "in case", by the same rule that removed the house accents:
-// R4-14 says the palette budget is nearly spent, so a colour earns its place by
-// being used.
+// the palette budget is nearly spent, so a colour earns its place by being
+// used.
 const WATER = 0x17878a;
 const ASPHALT = 0xa99e8c;
 const SAND = 0xc4b9a6;
@@ -177,7 +173,7 @@ function peakOf(mesh: MeshData): number {
 }
 
 /**
- * The marker for the ~650 kinds with no model of their own (DEC-S19).
+ * The marker for the ~650 kinds with no model of their own.
  *
  * THE COLUMN WITH NO SYMBOL ON IT — the same 1.605 m stand every family-S
  * marker uses, plus a plain neutral cap where a symbol would go. It says "there
@@ -225,12 +221,12 @@ function models(): PoiModel[] {
   };
 
   /**
-   * A model ported from one of the gallery prototypes (DEC-R7b-2).
+   * A model ported from one of the gallery prototypes.
    *
-   * The owner compared 51 candidate models against the 50 shipped ones and
-   * chose a winner for 31 kinds; 29 of those winners were not the incumbent.
-   * These are those 29. The provenance letter is the source file the shape came
-   * from — see each `poi-variants-*.ts`.
+   * 51 candidate models were compared with the 50 shipped ones, with a winner
+   * for 31 kinds; 29 of those winners were not the incumbent. These are those 29.
+   * The provenance letter is the source file the shape came from — see each
+   * `poi-variants-*.ts`.
    *
    * GROUND FIRST, THEN SCALE, and the order is not cosmetic. `scaledToHeight`
    * scales about the origin and assumes the base is already there, so scaling an
@@ -258,8 +254,7 @@ function models(): PoiModel[] {
   };
 
   /**
-   * A FAMILY-S marker: the shared column with a symbol standing on it
-   * (DEC-S3, DEC-S4, DEC-S21).
+   * A FAMILY-S marker: the shared column with a symbol standing on it.
    *
    * `build` draws the symbol alone, at whatever size and datum its source
    * author used. This does the three things that turn that into a marker, and
@@ -267,10 +262,10 @@ function models(): PoiModel[] {
    *
    *  1. `fittedSymbol` recentres it, floors it and scales it into the shared
    *     0.9 x 1.1 m envelope — reproducing what every one of the five galleries
-   *     does before drawing, which is why the result is the thing the owner
-   *     actually picked rather than the raw authored geometry (DEC-S21).
-   *  2. The fitted symbol is kept as `symbol`, base at zero, so stage 1 can
-   *     float it over a roof.
+   *     does before drawing, which is why the result is the thing that was
+   *     actually picked rather than the raw authored geometry.
+   *  2. The fitted symbol is kept as `symbol`, base at zero, so
+   *     `poi-hosts.ts` can float it over a roof.
    *  3. `mesh` is the column plus that same symbol lifted onto it — the SAME
    *     geometry, not a second authoring of it.
    *
@@ -315,10 +310,9 @@ function models(): PoiModel[] {
   /**
    * A FAMILY-L model whose geometry is ported, at the source's real-world size.
    *
-   * The counterpart of `symbolFrom` for the three kinds DEC-S14 moved: the owner
-   * saw a gallery's re-drawing of a marker we already ship and preferred it, but
-   * a bench is still a bench — it keeps DEC-R6-8's real-world scale and gets no
-   * column, no envelope and no `symbol`.
+   * The counterpart of `symbolFrom` for three kinds: a gallery's re-drawing of a
+   * marker we already shipped was preferred, but a bench is still a bench — it
+   * keeps its real-world scale and gets no column, no envelope and no `symbol`.
    *
    * **No target height and no scaling**, unlike `adopted()`. Those prototypes
    * were dioramas drawn to one display envelope; a reference row is drawn at
@@ -338,7 +332,7 @@ function models(): PoiModel[] {
     // 0.45 centred at 0.22, so they reach 5 mm BELOW zero. Invisible in a
     // gallery that draws them on a pad, and half a centimetre of buried leg in
     // the scene. The same defect the last port met with D's picnic-table
-    // A-frames, caught the same way: by the contract test, not by review.
+    // A-frames, caught the same way: by the contract test.
     const mesh = groundedMesh(composed(build));
     return { kind, colour, heightM: peakOf(mesh), mesh };
   };
@@ -353,12 +347,12 @@ function models(): PoiModel[] {
     adopted("leisure=pitch", PAINT_GREEN, M_VARIANTS, 2.4200000762939453),
     // 3 — THE BENCH the notes name, REBUILT IN THE HOUSE STYLE.
     //
-    // SOURCE: `poi-markers-gallery (2)`'s `k_bench`, which the owner rated
-    // "nice details, best version so far" — the only kind in the rebuild list with a stated
-    // winner, and the model to study first when learning the vocabulary.
+    // SOURCE: `poi-markers-gallery (2)`'s `k_bench` — the only kind in the
+    // rebuild list with a stated winner, and the model to study first when
+    // learning the vocabulary.
     //
     // WHAT WAS STRIPPED: its `plinth(p, 1.56, 0.62)` and the `PL_H` offset on
-    // every part. DEC-R6-8 keeps real-world scale, so the bench stands on the
+    // every part. Models keep real-world scale, so the bench stands on the
     // ground rather than on a 9 cm display slab. Nothing else changed.
     //
     // WHAT WAS CONVERTED: the prototype's `y` is a box CENTRE (three's
@@ -389,7 +383,7 @@ function models(): PoiModel[] {
     adopted("leisure=park", PAINT_GREEN, H_VARIANTS, 4.559999942779541),
     // 10 — an information board on two posts.
     // REBUILT. SOURCE: `k_information`, and **the first model to use the
-    // rotation DEC-R6-26 added** — its whole board is `rx: -0.14`, and an
+    // rotation primitive** — its whole board is `rx: -0.14`, and an
     // information board that is not tilted back is a fence panel.
     //
     // `pushTransform` rotates about the part's OWN origin and then offsets, so
@@ -544,12 +538,12 @@ function models(): PoiModel[] {
  * variety, in a way that a randomly-facing bench does not.
  *
  * AN OPT-OUT LIST RATHER THAN A PER-MODEL FLAG, and the trade is worth stating
- * because the plan asked for the opposite. A required field on all fifty models
- * would force each author to decide, which is the stronger design — but thirty-four of those
- * models were being rewritten, so fifty new declarations would
- * be written twice. The guard instead is a test: every kind named here must
- * exist in {@link POI_MODELS}, so a typo fails rather than silently leaving a
- * car park spinning.
+ * because the opposite is the obvious design. A required field on all fifty
+ * models would force each author to decide, which is the stronger design — but
+ * thirty-four of those models were being rewritten, so fifty new declarations
+ * would be written twice. The guard instead is a test: every kind named here
+ * must exist in {@link POI_MODELS}, so a typo fails rather than silently
+ * leaving a car park spinning.
  *
  * **A model added later gets rotation by default.** That is the accepted risk of
  * the opt-out form; if a future model is a ground marking, it belongs here.

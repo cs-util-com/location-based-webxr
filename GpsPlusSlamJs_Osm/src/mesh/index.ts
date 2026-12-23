@@ -150,14 +150,14 @@ export type { PoiModel } from "./poi-models.js";
 export { POI_FALLBACK_MODEL, POI_MODELS, poiModelFor } from "./poi-models.js";
 // The variant registry (`CHOSEN_VARIANTS`, `POI_VARIANTS`, `poiVariantsFor`,
 // `markerHeightFor`, `LIKED_VARIANTS`, `VARIANT_SOURCES`) was DELETED once the
-// owner's verdict was adopted into `POI_MODELS` (DEC-R7b-2a). It existed to let
-// the gallery show candidate models beside the shipped ones; the choice is made,
-// the winners are the shipped models, and the losers are in git history.
-// `poi-building-overlap.ts` was DELETED by stage 1 (DEC-S2). It suppressed a POI
-// marker standing inside a building already extruded — a rule that ran out of
-// subjects when the symbol port made every building-scale marker a 2.5 m symbol,
-// and whose real successor is `poi-hosts.ts`: the same containment test, for a
-// far wider set of markers, deciding between three outcomes rather than two.
+// chosen models were adopted into `POI_MODELS`. It existed to let the gallery
+// show candidate models beside the shipped ones; the choice is made, the
+// winners are the shipped models, and the losers are in git history.
+// `poi-building-overlap.ts` was DELETED. It suppressed a POI marker standing
+// inside a building already extruded — a rule that ran out of subjects when the
+// symbol port made every building-scale marker a 2.5 m symbol, and whose real
+// successor is `poi-hosts.ts`: the same containment test, for a far wider set
+// of markers, deciding between three outcomes rather than two.
 export type {
   HostCandidate,
   HostableMarker,

@@ -32,14 +32,14 @@ pitchLowDeg? })` ->
     above the surface along its own direction, at least 1 m; its tilt is
     kept as its offset from its own orbit view.
   - `diveStep(dive, elapsedMs)` -> `{ position, quaternion, altitudeM,
-done }`: the OBLIQUE approach: the pose
-    turned by `turnPose`, the camera `obliqueCamera` at the dive's
-    altitude over the ground point under it, looking at that point with
-    the pitch law's depression (`pitchAtDeg` in `globe-flight.ts`, the
-    dive's `pitchLowDeg`, 45 by default; 90 is the old straight-down dive),
-    eased in from 90 over the first fifth so a start below 5,000 km begins
-    exactly where the camera is; times the start's offset slerped from
-    itself to identity over the same fifth (`1 - smoothstep(t / 0.2)`).
+done }`: the OBLIQUE approach: the pose turned by `turnPose`, the camera
+    `obliqueCamera` at the dive's altitude over the ground point under it,
+    looking at that point with the pitch law's depression (`pitchAtDeg` in
+    `globe-flight.ts`, the dive's `pitchLowDeg`, 45 by default; 90 is the old
+    straight-down dive), eased in from 90 over the first fifth so a start
+    below 5,000 km begins exactly where the camera is; times the start's
+    offset slerped from itself to identity over the same fifth (`1 -
+smoothstep(t / 0.2)`).
 - Invariants & assumptions: the altitude is the height above the surface
   along the camera's own geocentric ray (not the geodetic normal; the
   difference is a fraction of a metre at these heights).
@@ -55,11 +55,10 @@ done }`: the OBLIQUE approach: the pose
     mid-turn (up to 14° on a half turn). Now only the start's offset from
     its own orbit view fades, so an untilted start looks at the centre all
     the way.
-- Known limit (for the owner's eye): the turn and the descent overlap, so a
-  dive that starts LOW and far from the target (the controls zoomed in on
-  another continent) sweeps across the globe while still low. A real
-  fly-to would rise first; not built, because the dive normally starts from
-  the fitted view.
+- Known limit (judge it by eye): the turn and the descent overlap, so a dive
+  that starts LOW and far from the target (the controls zoomed in on another
+  continent) sweeps across the globe while still low. A real fly-to would rise
+  first; not built, because the dive normally starts from the fitted view.
 - Tests: `globe-dive.test.ts` - exact ends and held outside, for any
   altitudes and durations; the altitude monotone and within its ends, the
   turn forward only; the geometric mean at half way; the turn done at its

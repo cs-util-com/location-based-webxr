@@ -267,8 +267,8 @@ describe("flight path properties", () => {
           if (fr.pitchDeg >= 80) continue;
           // And after the start's own view has blended out: a start just
           // over one landing from its target, the target behind its screen's
-          // up, rolls its heading 180 degrees over the first fifth (CF1's
-          // start blend, the documented limit), while it already travels.
+          // up, rolls its heading 180 degrees over the first fifth (the start
+          // blend, the documented limit), while it already travels.
           if (fr.startWeight > 0) continue;
           const up = c.position.clone().normalize();
           const travel = flightCamera(path, t + step / 4)

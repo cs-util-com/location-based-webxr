@@ -9,11 +9,10 @@ whose descent ends nearly vertical and so could not end at 45 degrees.
 
 ## Purpose
 
-The owner, on r793 (2026-10-07): "the camera tilts to 45 degrees far too
-early, and then does not fly where it looks. The camera must always look in
-the direction of flight; that direction should END at 45 degrees", and
-"first turn to the right starting point; it can be a curve, straight
-towards the Earth's centre first, then bending".
+A camera that tilts to 45 degrees far too early does not fly where it looks.
+This one always looks in its direction of flight, and that direction ends at
+45 degrees. It first turns to the right starting point, then flies a curve:
+straight towards the Earth's centre, then bending.
 
 ## Public API
 
@@ -43,8 +42,8 @@ towards the Earth's centre first, then bending".
   in the altitude's logarithm between. RangeError for a value that is not a
   positive number.
 - `planTravel(h0, h1, arcRad, { landingM })` returns a `TravelCurve`:
-  - `length`: path length in the CF1 measure (ds^2 = (d ln h)^2 +
-    (ground / h)^2, ground on the mean radius);
+  - `length`: path length in the path measure (ds^2 = (d ln h)^2 + (ground /
+    h)^2, ground on the mean radius);
   - `at(s)`: `{ share, angle, residualLeft, h }`: the share of `arcRad`
     travelled, the SIGNED ground angle travelled along the course (the
     camera turns by it), the share of the residual still to fly (the
@@ -76,7 +75,7 @@ towards the Earth's centre first, then bending".
     of a flight from 10,100 km, from 1,000 down to 10 km, within 0.2 % of
     the altitude; of one from 500 km, 0.11-0.26 %, and 1.43 % for a replan at
     8 km, inside the 1.5 s velocity join, gone when it ends: filed). A turn eased over a window from the
-    start reshaped the rest at every replan (measured while building R1).
+    start reshaped the rest at every replan (measured).
 - **A climb** (a landing raised over the camera) spreads its residual
   evenly over its whole path (linear in sigma): front-loaded, its sideways
   motion came at its lowest altitude; a smoothstep, whose slope is 0 at the
@@ -85,7 +84,7 @@ towards the Earth's centre first, then bending".
   to 28 % in velocity). Linear has no corner at the start, and the
   clock's settle brakes its end.
 - **The view.**
-  - Above the bend: straight down (the turn the owner asked for first).
+  - Above the bend: straight down (the turn comes first).
   - Below it, descending: the camera's actual direction of travel, the
     residual included, but never shallower than the law, held between the
     horizon floor (dip + 5 degrees) and straight down (a start nearer than
@@ -122,19 +121,18 @@ Each one is tested (`flight-travel.test.ts`).
   horizon floor or straight down where those bind).
 - A pan at the landing's altitude looks as the landing does (45 degrees).
 - A level pan starts at the start's own altitude and ends exactly at the
-  landing's, and its length is the CF1 measure's (so a pan over no ground
+  landing's, and its length is the path measure's (so a pan over no ground
   still has one). It used to hold the landing's altitude from its first
-  instant: a replan in a flight's last fraction of a millisecond, within
-  1e-9 of the landing, moved the camera by up to 1e-9 of its altitude at
-  once (2e-5 m at 20 km), which the replan property's velocity check read
-  as a jump of 0.095 m/ms (seed 100066, about 8 seeds in 1,000). The
-  replan's example is pinned in `flight-replan.test.ts`, the pan's in
-  `flight-travel.test.ts`.
+  instant: a replan in a flight's last fraction of a millisecond, within 1e-9
+  of the landing, moved the camera by up to 1e-9 of its altitude at once (2e-5
+  m at 20 km), which the replan property's velocity check read as a jump of
+  0.095 m/ms (seed 100066, about 8 seeds in 1,000). The replan's example is
+  pinned in `flight-replan.test.ts`, the pan's in `flight-travel.test.ts`.
 - The target stays on screen through the bend, at most 17.8 degrees from the
   view's centre for landings 2-12 km. Swept the bend at 30, 100 and 300 km:
   17.8, 17.7 and 17.6 degrees worst (the 25-landing floor keeps high
   landings in view); 100 km taken.
-- The length is the CF1 measure to 1e-3; the motion has no kink.
+- The length is the path measure to 1e-3; the motion has no kink.
 
 ## Tests
 
@@ -144,35 +142,34 @@ Each one is tested (`flight-travel.test.ts`).
 
 ## The meteor
 
-The owner on r805: "very steep, then 45 rather late; like a meteor"; on
-r807: "a continuous direction, never bending abruptly", with his decisions
-DEC-R3-8..12. `travelLawDeg(h, landing, meteorDeg, landDeg?)` with beta
-below 90 is a straight line through space meeting the landing at beta,
-cos(gamma) = (R + landing) cos(beta) / (R + h). `landDeg` is the angle it
-lands at: by default beta itself, so the law is the line all the way down
-(no bend: DEC-R3-9), and 45 for R1 (beta 90, the default, R1 exactly). A
-different landing angle (a press that fitted a steeper line than asked,
-landing at the asked angle: DEC-R3-12; R1 in a meteor press) keeps the line
-above the bend and below it adds the landing angle's difference from beta,
-fading in toward the landing: continuous at the bend and continuous in
-beta (the line and its eased form used to differ by a jump at exactly the
-asked beta, so the fit's beta + 1e-4 flew a bend; a property test now
-holds the law and the sweep continuous there). `planTravel` takes
-`meteorDeg` and `meteorLandDeg`: a meteor looks along its travel at every
-altitude with no horizon floor (R1 looks straight down above the bend
-and keeps the floor).
+A meteor keeps one continuous direction and never bends abruptly.
+`travelLawDeg(h, landing, meteorDeg, landDeg?)` with beta below 90 is a
+straight line through space meeting the landing at beta, cos(gamma) = (R +
+landing) cos(beta) / (R + h). `landDeg` is the angle it lands at: by default
+beta itself, so the law is the line all the way down (no bend), and 45 for the
+vertical law (beta 90, the default). A different landing angle (a press that
+fitted a steeper line than asked, landing at the asked angle; the vertical law
+in a meteor press) keeps the line above the bend and below it adds the landing
+angle's difference from beta, fading in toward the landing: continuous at the
+bend and continuous in beta (the line and its eased form used to differ by a
+jump at exactly the asked beta, so the fit's beta + 1e-4 flew a bend; a
+property test now holds the law and the sweep continuous there). `planTravel`
+takes `meteorDeg` and `meteorLandDeg`: a meteor looks along its travel at
+every altitude with no horizon floor (the vertical law looks straight down
+above the bend and keeps the floor).
 
 - `meteorDiveArcRad(h0, landing, beta, landDeg?)`: the ground arc the law
   sweeps from h0 to the landing (Simpson in ln h): about 41.4 degrees from
-  65,000 km at beta 45, about 16 km for R1.
+  65,000 km at beta 45, about 16 km for the vertical law.
 - `fitMeteorDeg(h0, landing, arc, beta, landDeg = beta)`: the flattest
   beta, no flatter than asked, whose sweep fits the arc, every candidate
   landing at `landDeg` (the asked beta unless a page asks its own), so the family is whole up to 90 and the sweep falls
-  strictly with beta (bisection): a press over its own place gets 90 (R1,
-  easing to the asked angle).
+  strictly with beta (bisection): a press over its own place gets 90 (the
+  vertical law, easing to the asked angle).
 
-Tests: the law (R1 at 90, the line at every altitude ending at beta, a
-fitted line and R1 easing continuously to an asked landing angle, the
-angles' range), the sweep and the fit (properties: the sweep falls with
-beta among the lines, and up to R1 at a fixed landing angle), and a curve
-on the line looking along it at every altitude, landing at beta.
+Tests: the law (vertical at 90, the line at every altitude ending at beta, a
+fitted line and the vertical law easing continuously to an asked landing
+angle, the angles' range), the sweep and the fit (properties: the sweep falls
+with beta among the lines, and up to the vertical law at a fixed landing
+angle), and a curve on the line looking along it at every altitude, landing at
+beta.

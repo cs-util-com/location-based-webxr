@@ -11,7 +11,7 @@
  * - a start high up turns first and is done turning above the bend;
  * - a start below the bend (a replan) absorbs its residual early and still
  *   ends exactly, looking where it goes;
- * - its length is the CF1 measure the replans match speeds in.
+ * - its length is the path measure the replans match speeds in.
  */
 
 import { describe, expect, it } from "vitest";
@@ -138,7 +138,7 @@ describe("planTravel", () => {
     }
   });
 
-  // The owner's point 1: below the bend the view is where it goes.
+  // Below the bend the view is where it goes.
   it("looks where it travels below the bend", () => {
     for (const { name, h0, h1, arc } of cases) {
       if (arc < 1e-3) continue;
@@ -156,8 +156,8 @@ describe("planTravel", () => {
     }
   });
 
-  // The owner's point 3: the turn comes first and is over above the bend,
-  // while the view looks straight down at the Earth.
+  // The turn comes first and is over above the bend, while the view looks
+  // straight down at the Earth.
   it("turns first and is done turning above the bend, looking down", () => {
     for (const { name, h0, h1, arc } of cases) {
       const curve = planTravel(h0, h1, arc, { landingM: h1 });
@@ -232,9 +232,9 @@ describe("planTravel", () => {
     }
   });
 
-  // WHY (found while building R1): a replan in a flight's last
-  // milliseconds is already at the landing's altitude, a level pan; at the
-  // level travel's horizon floor its view snapped up by about 40 degrees.
+  // WHY: a replan in a flight's last milliseconds is already at the landing's
+  // altitude, a level pan; at the level travel's horizon floor its view
+  // snapped up by about 40 degrees.
   it("looks as the landing does when it pans at the landing's altitude", () => {
     for (const landingKm of [2, 12]) {
       const h1 = landingKm * KM;
@@ -348,14 +348,14 @@ describe("planTravel", () => {
 // later: "a continuous direction, never bending abruptly", and: land at
 // the entry angle): a meteor arrives on a straight line, cos(gamma) = p /
 // r with p = (R + landing) cos(beta). The law with `meteorDeg` beta is
-// that line at every altitude, down to beta at the landing; beta 90 is R1
-// exactly (its ease to 45 below the bend).
+// that line at every altitude, down to beta at the landing; beta 90 is the
+// vertical law exactly (its ease to 45 below the bend).
 describe("the meteor law (travelLawDeg with meteorDeg)", () => {
   const line = (h: number, landing: number, beta: number) =>
     Math.acos(Math.min(1, ((R + landing) * Math.cos(beta * DEG)) / (R + h))) /
     DEG;
 
-  it("is R1 exactly at beta 90", () => {
+  it("is the vertical law exactly at beta 90", () => {
     for (const h of [1, 3, 30, 300, 3_000, 30_000].map((k) => k * KM)) {
       for (const landing of [1, 2, 12].map((k) => k * KM)) {
         expect(travelLawDeg(h, landing, 90)).toBe(travelLawDeg(h, landing));
@@ -372,13 +372,13 @@ describe("the meteor law (travelLawDeg with meteorDeg)", () => {
         ).toBeCloseTo(line(hKm * KM, 2 * KM, beta), 9);
       }
     }
-    // The owner's numbers at beta 45: 3.6, 16.0, 25.8, 37.7 off the vertical.
+    // The line's numbers at beta 45: 3.6, 16.0, 25.8, 37.7 off the vertical.
     expect(90 - travelLawDeg(65_000 * KM, 2 * KM, 45)).toBeCloseTo(3.6, 1);
     expect(90 - travelLawDeg(4_000 * KM, 2 * KM, 45)).toBeCloseTo(25.8, 1);
   });
 
-  // F1b (DEC-R3-9): no bend and no ease below it: the line all the way
-  // down, so the law ends at beta itself, for every beta and landing.
+  // No bend and no ease below it: the line all the way down, so the law ends
+  // at beta itself, for every beta and landing.
   it("follows the straight line below the bend too, ending at beta, for every beta", () => {
     for (const beta of [15, 20, 30, 45, 60, 75, 89]) {
       for (const landing of [1, 2, 5, 12].map((k) => k * KM)) {
@@ -394,13 +394,13 @@ describe("the meteor law (travelLawDeg with meteorDeg)", () => {
     }
   });
 
-  // DEC-R3-12 (the owner, 2026-10-09): a press fits a steeper line than
-  // asked when its fix is close; it eases to the asked angle near the
-  // ground, so every landing looks the same. The landing angle is the
-  // law's fourth argument: its line above the bend, an ease from the line's
-  // own angle at the bend to the landing angle below it (continuous), R1
-  // (beta 90) included; without it a line lands at beta and R1 at 45.
-  it("eases a steeper line, and R1, to the asked landing angle below the bend", () => {
+  // A press fits a steeper line than asked when its fix is close; it eases to
+  // the asked angle near the ground, so every landing looks the same. The
+  // landing angle is the law's fourth argument: its line above the bend, an
+  // ease from the line's own angle at the bend to the landing angle below it
+  // (continuous), the vertical law (beta 90) included; without it a line
+  // lands at beta and the vertical law at 45.
+  it("eases a steeper line, and the vertical law, to the asked landing angle below the bend", () => {
     for (const landDeg of [20, 30, 45]) {
       for (const beta of [landDeg + 10, 60, 75, 90]) {
         for (const landing of [1, 2, 5].map((k) => k * KM)) {
@@ -436,7 +436,8 @@ describe("the meteor's dive track and its fit (meteorDiveArcRad, fitMeteorDeg)",
       41.4,
       0,
     );
-    // Falls strictly as beta rises (bisection needs it); R1's is tiny.
+    // Falls strictly as beta rises (bisection needs it); the vertical law's
+    // is tiny.
     let last = Infinity;
     for (const beta of [20, 30, 45, 60, 75, 85, 90]) {
       const arc = meteorDiveArcRad(2_000 * KM, 2 * KM, beta);
@@ -455,7 +456,7 @@ describe("the meteor's dive track and its fit (meteorDiveArcRad, fitMeteorDeg)",
     const h0 = 10_000 * KM;
     const full = meteorDiveArcRad(h0, 2 * KM, 45);
     expect(fitMeteorDeg(h0, 2 * KM, full * 1.2, 45)).toBe(45);
-    // Every candidate lands at the asked 45 (DEC-R3-12).
+    // Every candidate lands at the asked 45.
     const half = fitMeteorDeg(h0, 2 * KM, full / 2, 45);
     expect(half).toBeGreaterThan(45);
     expect(meteorDiveArcRad(h0, 2 * KM, half, 45)).toBeLessThanOrEqual(
@@ -469,10 +470,10 @@ describe("the meteor's dive track and its fit (meteorDiveArcRad, fitMeteorDeg)",
   });
 });
 
-// WHY (F1): a link starts ON the meteor's line, so its curve is the line
-// itself (no residual turn), and the view looks along the travel at every
-// altitude, except where the horizon floor (dip + 5 degrees) keeps the
-// Earth on screen (above about 15,800 km at beta 45).
+// WHY: a link starts ON the meteor's line, so its curve is the line itself
+// (no residual turn), and the view looks along the travel at every altitude,
+// except where the horizon floor (dip + 5 degrees) keeps the Earth on screen
+// (above about 15,800 km at beta 45).
 describe("planTravel on the meteor's line (meteorDeg)", () => {
   const landing = 2 * KM;
   const h0 = 65_000 * KM;
@@ -497,9 +498,9 @@ describe("planTravel on the meteor's line (meteorDeg)", () => {
   const floorAt = (h: number) =>
     Math.acos(R / (R + h)) / DEG + FLIGHT_TRAVEL.horizonMarginDeg;
 
-  // F1b (DEC-R3-10): no horizon floor for a meteor: it looks along its line
-  // at every altitude, even where the floor would have held it (above about
-  // 15,800 km at beta 45), and lands at beta (DEC-R3-9).
+  // No horizon floor for a meteor: it looks along its line at every altitude,
+  // even where the floor would have held it (above about 15,800 km at beta
+  // 45), and lands at beta.
   it("looks along the line at every altitude, the floor's reach included, landing at beta", () => {
     for (const hKm of [60_000, 30_000, 10_000, 4_000, 1_000, 300]) {
       const h = hKm * KM;
@@ -522,7 +523,7 @@ describe("planTravel on the meteor's line (meteorDeg)", () => {
     }
   });
 
-  it("is R1 exactly without a meteorDeg", () => {
+  it("is the vertical law exactly without a meteorDeg", () => {
     const r1 = planTravel(10_000 * KM, landing, 0.3, { landingM: landing });
     const same = planTravel(10_000 * KM, landing, 0.3, {
       landingM: landing,

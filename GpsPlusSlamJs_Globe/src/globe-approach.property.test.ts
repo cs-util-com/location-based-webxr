@@ -1,13 +1,13 @@
 /**
- * Why this test matters: the approach is the camera's only owner from the
- * page's first frame to the landing, and the smokes read its phase history
- * instead of racing it. For any timing, target and frame
- * times the lab can produce, the properties pin what the camera may never
- * do: the phases only move forward (spin, turning, arrived); the fly-in's
- * distance never grows and stays between the fitted distance and the
- * zoom-out limit; from turnMs on the camera holds the target's orbit pose
- * exactly, at the fitted distance; and a dive ends exactly at its landing
- * altitude, asks its clock for the frame times in order, and lands once.
+ * Why this test matters: the approach is the only thing that moves the camera
+ * from the page's first frame to the landing, and the smokes read its phase
+ * history instead of racing it. For any timing, target and frame times the
+ * lab can produce, the properties pin what the camera may never do: the
+ * phases only move forward (spin, turning, arrived); the fly-in's distance
+ * never grows and stays between the fitted distance and the zoom-out limit;
+ * from turnMs on the camera holds the target's orbit pose exactly, at the
+ * fitted distance; and a dive ends exactly at its landing altitude, asks its
+ * clock for the frame times in order, and lands once.
  */
 import fc from "fast-check";
 import { WGS84_ELLIPSOID } from "3d-tiles-renderer";

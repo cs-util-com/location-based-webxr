@@ -35,7 +35,7 @@ unavailable — batched, self-throttled, and refusing to be used as a grid sourc
     not** — they all read the same value, computed the same wait, and fired
     together, so N overlapping `elevationAt` calls meant N requests in one
     second. `maxPointsPerRun` cannot catch that, because each call is
-    independently under the cap. Fixed on #270.
+    independently under the cap.
   - **A claimed slot is consumed even if its request fails.** Handing it back
     would need a queue; the cost of not doing so is one idle second.
 - **`null` elevation maps to `undefined`, never `0`.** `null` means "outside the
@@ -62,5 +62,5 @@ second can fail.** The sequential case is the one that cannot go wrong: the
 second call reads a value the first has already written. With a frozen clock the
 concurrent case's list of sleeps IS the send schedule, so `[1000, 2000]` for
 three overlapping calls asserts three seconds of traffic rather than one burst —
-it was `[]` before #270. A paired case pins that a failed request still consumes
-its slot, so eager reservation cannot strand the caller behind it.
+it was once `[]`. A paired case pins that a failed request still consumes its
+slot, so eager reservation cannot strand the caller behind it.

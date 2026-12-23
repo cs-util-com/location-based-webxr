@@ -58,7 +58,7 @@ inclusions:
 - **`layer > 0`** — bridges, deliberately out of scope. A bridge deck and the
   ground beneath both score, so the demo shows one surface where there are two:
   wrong, but benign next to a wrong veto, and fixing it means deciding which
-  surface wins. Filed as **F59**.
+  surface wins.
 
 ## Invariants & assumptions
 

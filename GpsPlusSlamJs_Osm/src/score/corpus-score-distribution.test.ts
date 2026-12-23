@@ -4,7 +4,7 @@
  * WHY THIS RUNS BEFORE ANY HEAT-MAP CODE. Two questions were left open, and
  * both are about MEANING rather than about a value, so neither is
  * answerable from the armchair. **Both turned out to have answers opposite to
- * the ones the plan assumed**, which is the entire justification for doing the
+ * the ones assumed**, which is the entire justification for doing the
  * measurement first.
  *
  * MEASURED, 2026-08-02, `walkable`, one score-chunk disk at each site, against
@@ -18,34 +18,33 @@
  *     re-measure note below says "the max is unchanged", and that claim is what
  *     was wrong; the narrative it introduced ("nine orders instead of twelve")
  *     only computes at 1.7e11, so the prose had already followed the new value
- *     while the header line stayed behind. Found by review comparing this file
- *     against `category-score-distributions.test.ts`, which reports 1.7e11 for
- *     the identical measurement.
+ *     while the header line stayed behind. Compare this file with
+ *     `category-score-distributions.test.ts`, which reports 1.7e11 for the
+ *     identical measurement.
  *   - **Nothing could catch it**: the span assertion below is `> 9`, which
  *     passes at either figure. A max assertion is added at the end of this file
  *     so the recorded order of magnitude now has a guard, which is the whole
  *     argument for this being a test rather than a script.
  * - **Heidelberg Altstadt** (n = 931): p50 = **0.8**, **29.8 % above 9.**
  *
- * **Q-R6-4 — `heat > 9` is in the BULK, not the tail.** The gate is inherited
- * verbatim from `GeoEvent.cs`, and it accepts roughly a third to a half of all
- * ground. A hill-climb gated on it would accept almost anywhere, so the "find a
- * good spot" behaviour would be close to noise. **It cannot be ported as a
- * number.** The C# heat map was a sum of counts; ours is a product of rule
- * factors, and 9 means something entirely different in each.
+ * **`heat > 9` is in the BULK, not the tail.** The gate is inherited verbatim
+ * from `GeoEvent.cs`, and it accepts roughly a third to a half of all ground. A
+ * hill-climb gated on it would accept almost anywhere, so the "find a good
+ * spot" behaviour would be close to noise. **It cannot be ported as a number.**
+ * The C# heat map was a sum of counts; ours is a product of rule factors, and 9
+ * means something entirely different in each.
  *
- * **Q-R6-3 — the distribution spans ELEVEN orders of magnitude at Cologne**
- * (0 to 1.7e11 — this said twelve and 1.4e12 until the max was re-measured on
- * 2026-08-13; Heidelberg spans seventeen, so "twelve orders" remains a fair
- * description of the corpus and of the score MODEL generally),
- * because a product of factors compounds. That decides the aggregate question in
- * a way the C# reference cannot: a SUM over a coarse cell's children is
- * dominated by its single largest child, so sum and max are very nearly the same
- * statistic here, while an arithmetic mean is the same statistic divided by a
- * child count that varies with pentagons. Any of the three is really "the
- * biggest thing in this cell". **If a genuine average is wanted it has to be
- * geometric** — the mean of the logs — because that is the mean that matches how
- * the score is built.
+ * **The distribution spans ELEVEN orders of magnitude at Cologne** (0 to 1.7e11
+ * — this said twelve and 1.4e12 until the max was re-measured on 2026-08-13;
+ * Heidelberg spans seventeen, so "twelve orders" remains a fair description of
+ * the corpus and of the score MODEL generally), because a product of factors
+ * compounds. That decides the aggregate question in a way the C# reference
+ * cannot: a SUM over a coarse cell's children is dominated by its single largest
+ * child, so sum and max are very nearly the same statistic here, while an
+ * arithmetic mean is the same statistic divided by a child count that varies
+ * with pentagons. Any of the three is really "the biggest thing in this cell".
+ * **If a genuine average is wanted it has to be geometric** — the mean of the
+ * logs — because that is the mean that matches how the score is built.
  *
  * WHY IT IS A TEST AND NOT A SCRIPT. A script produces a figure that is right on
  * the day and silently rots. These assertions fail when the rule table or the
@@ -62,17 +61,17 @@
  * BOTH CONCLUSIONS SURVIVE, which is why this is a re-baseline rather than a
  * re-opening:
  *
- * - **Q-R6-4 is untouched.** `heat > 9` still selects 51.1 %% of Cologne and
- *   29.8 %% of Heidelberg — the bulk, not the tail. DEC-R9-3, which rests on
- *   this, needs no revisiting.
- * - **Q-R6-3 holds at nine orders instead of twelve** at Cologne, because
+ * - **The port's threshold is untouched.** `heat > 9` still selects 51.1 %%
+ *   of Cologne and 29.8 %% of Heidelberg — the bulk, not the tail. The gate
+ *   that rests on this needs no revisiting.
+ * - **The range holds at nine orders instead of twelve** at Cologne, because
  *   mostly the median rose. ⚠️ **This said "the max is unchanged", and that is
  *   the claim the 2026-08-13 re-measure falsifies** — the max is 1.7e11, not
  *   the 1.4e12 recorded above it. The conclusion is unaffected (nine orders of
- *   SPAN is what decides Q-R6-3, and 1.7e11 / 43.2 is 9.6). Sum and max are still the same
- *   statistic to within a rounding error, so a genuine average must still be
- *   geometric. Heidelberg spans SEVENTEEN (0.8 to 3.0e17), so the corpus as a
- *   whole still spans more than twelve.
+ *   SPAN is what decides the aggregate question, and 1.7e11 / 43.2 is 9.6). Sum
+ *   and max are still the same statistic to within a rounding error, so a
+ *   genuine average must still be geometric. Heidelberg spans SEVENTEEN (0.8 to
+ *   3.0e17), so the corpus as a whole still spans more than twelve.
  *
  * What DID change is the argument for a quantile gate, which is now stronger:
  * the two sites' medians differ by ~54x and the sign of the difference REVERSED,
@@ -174,12 +173,11 @@ describe("the corpus score distribution", () => {
   });
 
   it("spans at least ten orders of magnitude", () => {
-    // THE FACT THAT DECIDES Q-R6-3. With this spread, a sum over a coarse
-    // cell's children IS its largest child to within a rounding error, so sum,
-    // max and mean are not three meaningfully different aggregates — they are
-    // one statistic and two scalings of it. A genuine average has to be
-    // geometric.
-    // NINE, not ten, since the below-surface fix: mostly the
+    // THE FACT THAT DECIDES THE AGGREGATE. With this spread, a sum over a
+    // coarse cell's children IS its largest child to within a rounding error,
+    // so sum, max and mean are not three meaningfully different aggregates —
+    // they are one statistic and two scalings of it. A genuine average has to
+    // be geometric. NINE, not ten, since the below-surface fix: mostly the
     // median rose ~900x, so the SPAN narrowed while the distribution itself did
     // not change shape. The conclusion is untouched — sum and max are still the
     // same statistic to within a rounding error at nine orders as at twelve.
@@ -193,9 +191,9 @@ describe("the corpus score distribution", () => {
   });
 
   it("shows `heat > 9` selecting the BULK of the ground, not the tail", () => {
-    // THE ANSWER TO Q-R6-4, and the reason the C# gate cannot be ported as a
-    // number. It accepts 44.9 % of Cologne and 29.8 % of Heidelberg — a
-    // hill-climb gated on this would accept very nearly anywhere.
+    // THE REASON the C# gate cannot be ported as a number. It accepts 44.9 %
+    // of Cologne and 29.8 % of Heidelberg — a hill-climb gated on this would
+    // accept very nearly anywhere.
     expect(fractionAbove(COLOGNE, 9)).toBeGreaterThan(0.2);
     expect(fractionAbove(HEIDELBERG, 9)).toBeGreaterThan(0.2);
   });

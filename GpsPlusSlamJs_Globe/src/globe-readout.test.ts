@@ -37,8 +37,8 @@ describe("formatDistance", () => {
   });
 
   // The printed number must read back as the distance within its rounding,
-  // for every finite distance up to the Moon: that is what makes the owner's
-  // named altitude the one the camera was at.
+  // for every finite distance up to the Moon: that is what makes an altitude
+  // read off the line the one the camera was at.
   it("reads back within its rounding step, for any distance", () => {
     fc.assert(
       fc.property(fc.double({ min: 0, max: 4e8, noNaN: true }), (m) => {

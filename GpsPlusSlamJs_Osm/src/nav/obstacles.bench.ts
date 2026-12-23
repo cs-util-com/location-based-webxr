@@ -8,14 +8,14 @@ import type { OsmFeature } from "../model/osm-feature.js";
 /**
  * Benchmark for the obstacle sweep — the largest single cost in this package.
  *
- * Why this bench matters (2026-08-09 perf loop, OSM iteration 6). Routing's
- * index is built by covering every barrier footprint and every solid building
- * ring at `AFFORDANCE_RES = 13`, and `site-obstacle-index-cost.test.ts` recorded
- * it as hundreds of milliseconds per site while noting its own figures are a
- * FLOOR — the extracts are res-9/res-10 captures and the demo's working set is a
- * res-7 tile. It was never optimised, only worked around: `obstacle-index-cache`
- * exists so one index can serve many clicks, which means the first route request
- * after every feature-set change pays the whole sweep.
+ * Why this bench matters (2026-08-09). Routing's index is built by covering
+ * every barrier footprint and every solid building ring at `AFFORDANCE_RES =
+ * 13`, and `site-obstacle-index-cost.test.ts` recorded it as hundreds of
+ * milliseconds per site while noting its own figures are a FLOOR — the extracts
+ * are res-9/res-10 captures and the demo's working set is a res-7 tile. It was
+ * never optimised, only worked around: `obstacle-index-cache` exists so one
+ * index can serve many clicks, which means the first route request after every
+ * feature-set change pays the whole sweep.
  *
  * **The cost is the NUMBER of `polygonToCellsExperimental` calls, not the
  * geometry.** Measured on devbox-win11 (Win 11 Pro, Node 24.14.1): the call has a

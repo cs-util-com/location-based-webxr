@@ -23,7 +23,7 @@ import {
 } from "./feature-match-slice";
 import { plural } from "./fm-helpers";
 import { WorkerCrashed, type MeasureClient } from "./measure-client";
-import type { RunGuard } from "./run-guard";
+import type { RunGuard } from "../../run-guard";
 import { shotFile } from "./run-zip";
 import { centreCrop, turnOf } from "./rotation-square";
 

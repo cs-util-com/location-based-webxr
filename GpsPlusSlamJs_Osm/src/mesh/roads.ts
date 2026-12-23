@@ -8,30 +8,29 @@
  * limit the outer side is bevelled (one fill triangle). Two triangles a
  * segment, at most one more per join.
  *
- * WHAT IT REPLACED, AND WHY. DEC-R2-13 drew a quad per segment and a round
- * disc on every vertex: gap-free at any angle with no special cases, at eight
- * triangles a vertex. Dropping the disc where a turn was small (the O3 lab's
- * thinning) opened a sawtooth of notches along curved streets, which the owner
- * rejected on his phone. The strip is gap-free without either cost.
+ * WHAT IT REPLACED, AND WHY. The first ribbon drew a quad per segment and a
+ * round disc on every vertex: gap-free at any angle with no special cases, at
+ * eight triangles a vertex. Dropping the disc where a turn was small (the O3
+ * lab's thinning) opened a sawtooth of notches along curved streets, plain to
+ * see on a phone. The strip is gap-free without either cost.
  *
- * WHERE THE DISC SURVIVES (DEC-R2-13's other half): at the ends (a rounded cap
- * instead of a hard edge across the carriageway), and as a FALLBACK where the
- * inner mitre point would run more than half way along a neighbouring
- * segment, or at a hairpin. That budget is what guarantees two joins on one
- * short segment can never cross and fold the strip; a clamped inner point
- * would no longer lie on both edge lines.
+ * WHERE THE DISC SURVIVES (the other half): at the ends (a rounded cap instead
+ * of a hard edge across the carriageway), and as a FALLBACK where the inner
+ * mitre point would run more than half way along a neighbouring segment, or at
+ * a hairpin. That budget is what guarantees two joins on one short segment can
+ * never cross and fold the strip; a clamped inner point would no longer lie on
+ * both edge lines.
  *
- * A JUNCTION IS NOT A BREAK (M4a review, r1164). A way runs through a node it
- * shares with another way like through any other point, mitred where it
- * turns; the way that ends there brings its own end disc. Breaking the strip
- * there bought nothing visible without a kerb, cost eight triangles a
- * junction, and made every ribbon depend on the whole feature list. So each
- * ribbon depends on its own way alone, and roads can be built over a delta.
+ * A JUNCTION IS NOT A BREAK. A way runs through a node it shares with another
+ * way like through any other point, mitred where it turns; the way that ends
+ * there brings its own end disc. Breaking the strip there bought nothing
+ * visible without a kerb, cost eight triangles a junction, and made every
+ * ribbon depend on the whole feature list. So each ribbon depends on its own
+ * way alone, and roads can be built over a delta.
  *
  * CLASS ORDER. A carriageway covers the footway that crosses it: each way is
- * lifted by its class rank, its discs at its strip's own height (owner
- * decision 2026-11-09). The lift is geometric and fits inside one rung of
- * OsmDemo's 4 cm ground ladder.
+ * lifted by its class rank, its discs at its strip's own height. The lift is
+ * geometric and fits inside one rung of OsmDemo's 4 cm ground ladder.
  *
  * WHY `three`'s `Line` IS NOT AN OPTION: `linewidth > 1` is unsupported on every
  * major platform. This is triangulated geometry either way, and that is not a
@@ -55,10 +54,10 @@ import { MeshBuilder, type MeshData } from "./mesh-data.js";
  * real mapped data on exactly the classes where width varies most. A flat table
  * cannot tell a two-lane primary from a six-lane one.
  *
- * ONE DELIBERATE DIFFERENCE (filed as F9): `service` gets **1** lane where
- * streets-gl gives it 2. `service` is driveways and parking aisles, which are
- * numerous in a residential working set and are not two lanes wide. Expressed as
- * a lane count rather than as a width override, so there is still one mechanism.
+ * ONE DELIBERATE DIFFERENCE : `service` gets **1** lane where streets-gl gives
+ * it 2. `service` is driveways and parking aisles, which are numerous in a
+ * residential working set and are not two lanes wide. Expressed as a lane count
+ * rather than as a width override, so there is still one mechanism.
  */
 const DEFAULT_LANES: ReadonlyMap<string, number> = new Map([
   ["motorway", 2],
@@ -86,15 +85,15 @@ const DEFAULT_LANES: ReadonlyMap<string, number> = new Map([
  * would be arithmetic dressed up as data.
  *
  * A `Map`, like `DEFAULT_LANES`: `highway` is free text, and on a plain object
- * `constructor` found an inherited function (M1 review finding 2).
+ * `constructor` found an inherited function.
  *
  * THE ONE PATH LIST of this file: `isPedestrianPath` tests against its keys
  * and `ROAD_RANK` puts exactly these at rank 0, so a class added here is a
  * path in this file's tables at once. The colour list, `PEDESTRIAN_CLASSES`
- * in feature-colours.ts, is separate and held to it by a test. (#909
- * review: `platform` once reached the rank table alone and drew 6 m wide.)
- * `platform` is a bus or tram platform mapped as a way, a pedestrian
- * surface; it takes the pedestrian width.
+ * in feature-colours.ts, is separate and held to it by a test. (`platform`
+ * once reached the rank table alone and drew 6 m wide.) `platform` is a bus
+ * or tram platform mapped as a way, a pedestrian surface; it takes the
+ * pedestrian width.
  */
 const PATH_WIDTH_M: ReadonlyMap<string, number> = new Map([
   ["footway", 2],
@@ -161,7 +160,7 @@ export function roadWidthM(tags: OsmTags): number {
 
 /**
  * Whether this way is one a person walks ALONG — the path-ness signal routing
- * needs (DEC-R2).
+ * needs.
  *
  * **This is not the same question as the `walkable` score, and conflating them
  * is what six documents of routing analysis got wrong.** `walkable` rates
@@ -194,7 +193,7 @@ export function isPedestrianPath(feature: OsmFeature): boolean {
 
 /**
  * Whether this way is a ground-level crossing carried over something — the
- * opener for a water bank (DEC-R1).
+ * opener for a water bank.
  *
  * **Three earlier formulations of this rule were refuted against real data, so
  * each clause is here for a named way in `testdata/sites/london-tower-bridge.json`:**
@@ -220,10 +219,10 @@ export function isPedestrianPath(feature: OsmFeature): boolean {
  *   through `bridgeDeckLines` -> `addWater`, opened a passage corridor through a
  *   river bank. It also missed `tunnel=culvert`, which `below-surface.ts` has
  *   classified as sub-surface all along.
- *   - The asymmetry was the tell (PR #315 review): `gateOpenings` vetoes a
- *     below-surface gate node and `canCorroborate` vetoes a below-surface way,
- *     while this -- the third sibling rule in the same package -- did not. One
- *     definition now serves all three.
+ *   - The asymmetry was the tell: `gateOpenings` vetoes a below-surface gate
+ *     node and `canCorroborate` vetoes a below-surface way, while this -- the
+ *     third sibling rule in the same package -- did not. One definition now
+ *     serves all three.
  */
 export function isBridgeCrossing(feature: OsmFeature): boolean {
   if (feature.type === "node") return false;
@@ -250,7 +249,7 @@ export function isRoad(feature: OsmFeature): boolean {
   if (tags === undefined) return false;
   if (tags["highway"] === undefined) return false;
   // UNDERGROUND. Drawing a tunnel as a surface ribbon puts a road across ground
-  // it runs beneath — a confident, plausible lie about the world (F10).
+  // it runs beneath — a confident, plausible lie about the world.
   if (tags["tunnel"] === "yes" || tags["covered"] === "yes") return false;
   // A highway AREA is a surface, not a ribbon: `highway=pedestrian` + `area=yes`
   // belongs to the plate builder. Two builders drawing one feature is the mistake
@@ -270,8 +269,8 @@ export interface BuildRoadsOptions {
   readonly mitreLimit?: number;
   /**
    * Metres between two class ranks (`roadRank`). Default
-   * {@link ROAD_RANK_STEP_M}; 0 draws every ribbon on the ground, as before
-   * M4a. RangeError unless finite and at least 0.
+   * {@link ROAD_RANK_STEP_M}; 0 draws every ribbon on the ground. RangeError
+   * unless finite and at least 0.
    */
   readonly rankStepM?: number;
 }
@@ -284,18 +283,16 @@ export interface BuildRoadsOptions {
 export const ROAD_MITRE_LIMIT = 2;
 
 /**
- * The default height between two class ranks, metres (the M4a spike's
- * choice, see `roads.ts.md`). The highest lift is 3.4 steps (rank 3 and
- * the tie lift), so over 2 cm stays free under OsmDemo's next rung (4 cm)
- * for M4b's zebras.
+ * The default height between two class ranks, metres (measured, see
+ * `roads.ts.md`). The highest lift is 3.4 steps (rank 3 and the tie lift), so
+ * over 2 cm stays free under OsmDemo's next rung (4 cm) for the zebras.
  */
 export const ROAD_RANK_STEP_M = 0.005;
 
 /**
- * Who covers whom where two ribbons overlap (M4a): paths 0, service and
- * track 1, local streets 2, every other class 3. A `Map`: `highway` is free
- * text (M1 review finding 2). O3's table; its paths are `PATH_WIDTH_M`'s
- * keys, so the two cannot disagree.
+ * Who covers whom where two ribbons overlap: paths 0, service and track 1,
+ * local streets 2, every other class 3. A `Map`: `highway` is free text. O3's
+ * table; its paths are `PATH_WIDTH_M`'s keys, so the two cannot disagree.
  */
 const ROAD_RANK: ReadonlyMap<string, number> = new Map([
   ...[...PATH_WIDTH_M.keys()].map((path): [string, number] => [path, 0]),

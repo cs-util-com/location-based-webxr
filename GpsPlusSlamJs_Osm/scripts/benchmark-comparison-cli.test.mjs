@@ -60,9 +60,9 @@ describe("comparison CLI integration (no network)", () => {
     expect(new Set(cells.map((cell) => cell.operator)).size).toBe(2);
   });
 
-  // Why: the decomposition arms are the primary contrast for the next run
-  // (owner decision D1/D2, 2026-09-20), so the CLI must actually reach them —
-  // a plan built by hand in a unit test would not prove the flag is wired.
+  // Why: the decomposition arms are the primary contrast for the next run, so
+  // the CLI must actually reach them — a plan built by hand in a unit test
+  // would not prove the flag is wired.
   it("plans the selector-decomposition contrast against the z alias", () => {
     const process = dryRun([
       "--site",

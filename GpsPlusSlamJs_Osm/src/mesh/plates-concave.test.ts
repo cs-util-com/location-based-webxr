@@ -6,10 +6,9 @@ import { triangulate } from "./triangulate.js";
 import type { EnuPoint } from "./enu.js";
 
 /**
- * WHY THIS FILE EXISTS (DEC-R7b-5). A testing session at the Tower of London
- * reported the Thames rendering BLACK once landuse was switched on, on a build
- * that already contained round 7's plate-winding fix — so it is not that defect
- * coming back.
+ * WHY THIS FILE EXISTS. At the Tower of London the Thames rendered BLACK once
+ * landuse was switched on, on a build whose plate winding was already right —
+ * so it was not a winding defect.
  *
  * Nothing in the colour path can produce black: `PLATE_COLOUR` is a single light
  * grey and the plate material has no `vertexColors`. The remaining mechanism the

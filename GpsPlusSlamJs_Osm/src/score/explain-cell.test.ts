@@ -2,9 +2,9 @@
  * `explainCell` — the per-tag breakdown behind one cell's score.
  *
  * Why these tests matter:
- * The provenance map answers "which ELEMENT made this cell 9?"; the question
- * the owner actually asked is "which TAG made this cell 0?" — and that answer
- * is thrown away by the scorer, twice over: `CellScore.contributors` keeps one
+ * The provenance map answers "which ELEMENT made this cell 9?"; the question a
+ * user actually asks is "which TAG made this cell 0?" — and that answer is
+ * thrown away by the scorer, twice over: `CellScore.contributors` keeps one
  * number per feature, and `scoreFeature` `return`s on the first `0`, so the
  * tags after a veto are never even looked up. This function recomputes both.
  *
@@ -64,7 +64,7 @@ describe("explainCell — the shape of the answer", () => {
     expect(explanation.features).toEqual([]);
   });
 
-  it("links each feature to its OSM browse page (DEC-8), not the editor", () => {
+  it("links each feature to its OSM browse page, not the editor", () => {
     const explanation = explainCell(
       CELL,
       [{ type: "way", id: 12345, geometry: [COLOGNE], tags: {} }],

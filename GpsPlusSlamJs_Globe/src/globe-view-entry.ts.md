@@ -21,6 +21,8 @@
     editor's, as the lab's): an overlay of its own, with the view's
     `globe.template` as the relief's template, so the ground keeps its
     look where the relief takes over from the surface.
+  - Whether a tile set's coarsest pictures cover the view: `topLevelReady`
+    (`globe-band-gate.ts`), for an app that shows the globe before its detail.
   - The relief under the surface: `mountGlobeRelief`
     (`globe-relief-mount.ts`), the band between the globe's surface and
     the relief (its share, the release, the stencil fill, who is drawn

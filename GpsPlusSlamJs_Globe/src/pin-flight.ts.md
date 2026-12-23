@@ -7,17 +7,17 @@ It builds on `flight-path.ts` and `flight-replan.ts`.
 
 ## Purpose
 
-The owner's decisions that this module puts into practice:
+The rules this module puts into practice:
 
-- **DEC-CF-4b.** The flight starts at the press.
+- **The flight starts at the press.**
   - Without a target it holds above `holdM` (about 2,000 km), over where
     the camera already looks. It never makes a sideways guess: the intro's
     fallback target is New York.
   - When a fix arrives, the flight flies on. That is a replan above the
-    band, which CF2 proved continuous, at any distance.
+    band, which is continuous at any distance (`flight-replan.ts`).
   - When the fix fails, the flight ends at the hold.
-- **DEC-CF-3b.** "The speed of the fly-down should start so slow that there
-  is guaranteed enough time for the data to load before the camera arrives."
+- **The data comes first.** The fly-down starts so slowly that the data has
+  time to load before the camera arrives.
   - With a target, the flight flies its final path at once, and its own
     clock is gated.
   - The clock never carries the camera down through `commitM` (about
@@ -47,7 +47,7 @@ The owner's decisions that this module puts into practice:
     takes (tested over four progress shapes, 20-90 s, from 65,000, 43,600
     and 10,100 km); later data is released by the cap. 45 s was measured
     waiting about 5.5 s for data of 55 s or more.
-- **DEC-CF-5.** `safetyCapMs` (60 s) after the press, the gate opens
+- **The cap.** `safetyCapMs` (60 s) after the press, the gate opens
   regardless.
 - **Cancelling.** A touch cancels in every moving phase, a failed hold
   still moving included, because the camera belongs to the controls.
@@ -104,7 +104,7 @@ quaternion }`), for a page that cuts straight there (reduced motion);
 
 ## How it works
 
-- The flight clock (`clockMs`) is the CF2 `Flight`'s time axis.
+- The flight clock (`clockMs`) is the `Flight`'s time axis.
 - Each event or frame advances it at a rate that steers towards the target
   rate with a first-order lag. The lag is integrated exactly, so two frame
   rates agree.
@@ -139,7 +139,7 @@ quaternion }`), for a page that cuts straight there (reduced motion);
   and this clock spans replans and a prediction. The lag integration is
   the same in form.
 - Why one path and no replan for the data: a replan from a commit point
-  cross-faded two geodesics and dipped the speed (measured during CF3).
+  cross-faded two geodesics and dipped the speed (measured).
 
 ## Invariants
 
@@ -183,14 +183,14 @@ steep, the retarget, `pinEnd`).
 
 ## The meteor
 
-`pressPin` takes `meteorDeg` (default 90, R1). The hold keeps its vertical
-law. At the first plan to a target the flight takes the asked beta when
-its arc has room for the line's sweep (a link started on the line), else
-the flattest beta, no flatter than asked, that fits the arc (a press over
-its own place: the arc is about 0, so R1, backing off no more than R1's
-own dive track). Every flight of a meteor press lands at the asked angle
-(`meteorLandDeg`, DEC-R3-12): a fitted steeper line and R1 ease to it below
-the bend. The chosen beta is kept on the pin (`meteorDeg`) and by every
+`pressPin` takes `meteorDeg` (default 90, the vertical law). The hold keeps
+its vertical law. At the first plan to a target the flight takes the asked
+beta when its arc has room for the line's sweep (a link started on the line),
+else the flattest beta, no flatter than asked, that fits the arc (a press over
+its own place: the arc is about 0, so the vertical law, backing off no more
+than its own dive track). Every flight of a meteor press lands at the asked
+angle (`meteorLandDeg`): a fitted steeper line and the vertical law ease to it
+below the bend. The chosen beta is kept on the pin (`meteorDeg`) and by every
 replan. A "full meteor" over the press's own place was tried and removed.
 
 `meteorLinkStart(ellipsoid, target, from, fromAltitudeM, landingM,
@@ -236,9 +236,9 @@ exactly per frame like the one stage. The pin carries `rateLagMs`,
 `rateStages` and the first stage's `rateLead`; the gate's ease zone is
 sized by the pin's own lag. Measured on a link from 65,000 km released by
 the 60 s cap: the steepest rate change is 1.08 per second today, 0.26 at
-2.5 s in two stages, 0.13 at 5 s, 0.08 at 8 s. The defaults are the flight
-before until the owner's A/B pick. Tests: the defaults unchanged, the
-S-curve's zero start and the spread, 30 against 60 Hz, the refusals.
+2.5 s in two stages, 0.13 at 5 s, 0.08 at 8 s. The defaults are the plain lag.
+Tests: the defaults unchanged, the S-curve's zero start and the spread, 30
+against 60 Hz, the refusals.
 
 `METEOR_PACE` (`{ lagMs: 5000, stages: 2 }`) is the meteor's pace as the
 lab and the tour editor fly it: one source, so a page that flies the
@@ -259,15 +259,15 @@ to the next over the whole flight below 1.08 (measured worst 1.065).
 - `pressPin`'s option `groundM` (default 0): a link whose ground was read
   before the press. RangeError for a ground below 0 or not finite.
 - `pinGround(pin, nowMs, groundM)`: the target's ground, read or revised:
-  while approaching or descending to a target, a CF2 replan onto it (never
-  a jump; the gate found again); nothing for an unchanged ground or
-  without a flight to a target. RangeError as `pressPin`.
+  while approaching or descending to a target, a replan onto it (never a jump;
+  the gate found again); nothing for an unchanged ground or without a flight
+  to a target. RangeError as `pressPin`.
   - The flight's beta is kept, unless the camera now stands ABOVE its
     line: a LOWERED ground needs more ground for the line's sweep than is
     left, and the flight backed off (measured: the view turned 173 degrees
     in one frame at 5 km, beta 30). `meteorTo` then fits the flattest
-    steeper beta, still landing at the asked angle (DEC-R3-12); a raised
-    ground keeps the beta (the camera is below its line and turns in).
+    steeper beta, still landing at the asked angle; a raised ground keeps the
+    beta (the camera is below its line and turns in).
   - Measured (`flight-ground.test.ts`, raises 0 to 435 m and 400 to 435
     m, lowerings 600 to 435 m and 465 to 435 m, below 20,000 / 20 / 5 / 2
     km, beta 30 and 45): the view turns at most 0.17 degree between two
@@ -278,11 +278,10 @@ to the next over the whole flight below 1.08 (measured worst 1.065).
     ground; a lowering about 30-50 x (drop / height) degrees, under twice
     the straight line's own turn d sin(2 beta) / (2 h): 165 m turns
     0.21-0.24 at 20 km, 1.00-1.13 at 5 km and 3.53-3.83 at 2 km; 30 m turns
-    0.04 / 0.18-0.20 / 0.61-0.67. Past the brief's one-degree wall late, so
-    the lab lowers only while the drop is at most
-    `LANDING_GROUND.lowerPerHeight` (1.25 %) of the camera's height above
-    the ground (`groundRevisionM`'s `heightM`), else lands the drop
-    higher.
+    0.04 / 0.18-0.20 / 0.61-0.67. Past the one-degree wall late, so the lab
+    lowers only while the drop is at most `LANDING_GROUND.lowerPerHeight`
+    (1.25 %) of the camera's height above the ground (`groundRevisionM`'s
+    `heightM`), else lands the drop higher.
   - A RAISE is taken only while the camera stands at least the landing
     over the NEW ground and the raise is at most
     `PIN_FLIGHT.raisePerHeight` (6) x that height; otherwise `pinGround`

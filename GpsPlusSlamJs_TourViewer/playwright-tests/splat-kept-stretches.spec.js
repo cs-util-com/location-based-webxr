@@ -41,6 +41,12 @@ const deleteJob = (page) =>
     return m.keptStretches(navigator).remove(recording);
   }, RECORDING);
 
+/** A made-up walked line, broken once. */
+const LINE = [
+  [{ atM: 0, position: [0, 0, 0], look: [0, 0, -1] }],
+  [{ atM: 5.1, position: [5, 0, 1], look: [1, 0, 0] }],
+];
+
 test("a kept stretch survives a reload, and only the tab that has it may touch it", async ({
   context,
 }) => {
@@ -49,7 +55,7 @@ test("a kept stretch survives a reload, and only the tab that has it may touch i
   );
   const first = await openTab(context);
   expect(await openJob(first)).toBe("open");
-  const kept = await first.evaluate(async () => {
+  const kept = await first.evaluate(async (line) => {
     const bed = "/src/test-support/splat-trainer-fixtures.ts";
     const door = "/src/splat-trainer/kept-stretches.ts";
     const { CENSUS, judged } = await import(/* @vite-ignore */ bed);
@@ -60,7 +66,7 @@ test("a kept stretch survives a reload, and only the tab that has it may touch i
       name: "walk.zip",
       census: CENSUS,
       stretches: [key],
-      line: [[[0, 0, 0]], [[5, 0, 1]]],
+      line,
     });
     /** @param {number} attempt */
     const keep = (attempt) =>
@@ -83,7 +89,7 @@ test("a kept stretch survives a reload, and only the tab that has it may touch i
         },
       });
     return [planned, await keep(1), await keep(2)];
-  });
+  }, LINE);
   expect(kept).toEqual(["kept", "kept", "kept"]);
 
   const second = await openTab(context);
@@ -122,7 +128,7 @@ test("a kept stretch survives a reload, and only the tab that has it may touch i
   // The first attempt's files are gone: what is there is the second's.
   expect(back.entries[0].jobBytes).toBeLessThan(1_100_000);
   expect(back.plan).toEqual({
-    line: [[[0, 0, 0]], [[5, 0, 1]]],
+    line: LINE,
     attempt: 2,
     size: 1_000_002,
     whole: true,

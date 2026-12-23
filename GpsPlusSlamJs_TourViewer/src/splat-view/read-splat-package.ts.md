@@ -9,13 +9,17 @@ hands out its stretches one at a time. The only reader of these files.
 
 - `readSplatPackage(file: Blob) -> Promise<SplatPackageRead>` - never
   rejects:
-  - `{ kind: "read", manifest, readStretch }`, or
+  - `{ kind: "read", manifest, lineDamaged, readStretch }`, or
   - `{ kind: "refused", refusal }`.
 - `readStretch(number) -> Promise<StretchRead>` - `{ kind: "read", bytes,
 splats, bounds }` (the PLY byte for byte, its splat count, its box by
   `splat-bounds.ts`) or `{ kind: "refused", refusal }`. Rejects with a
   RangeError for a number the manifest does not list, a caller's mistake.
 - `StretchSplat` - what `readStretch` read, which `splat-layer.ts` draws.
+- `manifest.version` is the file's own, 0 or 1. `manifest.line` is the
+  walked line, or null: for a version 0 file, which has none; for a file
+  that says it has none; and with `lineDamaged: true` for a version 1 file
+  whose line is missing or not what the format says (`isWalkedLine`).
 - A refusal is `{ kind, sentence, field? }`: `sentence` is for the
   person, `field` names the manifest field at fault, for a log.
 
@@ -24,20 +28,17 @@ The kinds, for the whole file:
 - `unreadable`: the browser cannot read the file (moved or changed since it
   was picked);
 - `not-a-zip`; `no-manifest`;
-- `bad-manifest`: no JSON, a field that is not what the format says, or two
-  manifests in the zip;
+- `bad-manifest`: no JSON, a field that is not what the format says (the
+  line excepted), or two manifests in the zip;
 - `newer-version`: a version above `PACKAGE_VERSION`, judged before every
-  other field but `format`, because a later version may change them. A
-  version below it goes on to the other fields and is read as the current
-  one: there is none today, and raising `PACKAGE_VERSION` must settle how
-  the older files read;
+  other field but `format`, because a later version may change them;
 - `practice`: `placeholder: true`, or a trainer other than `gpu`;
 - `no-splat`: no stretch names a file the zip holds;
 - `too-large`: a cap of the framework's archive limits.
 
 For one stretch, the others still read: `stretch-missing` (no splat
-listed, or its file is not in the zip), `stretch-path` (not
-`stretches/<digits>.ply`), `stretch-unreadable` (does not unpack, not a PLY
+listed, or its file is not in the zip), `stretch-unreadable` (does not
+unpack, not a PLY
 `readPly` accepts, no splats, no finite position, or no colour, size or
 turn, or in the zip more than once), `too-large`, `unreadable` (the
 file moved or changed since it was opened, the sentence the whole file
@@ -55,6 +56,12 @@ not). After the last two the same `readStretch` can be asked again.
 - The manifest is rebuilt from checked fields, so an unknown field never
   reaches a page. The texts in it (`note`, `reasons`) are still the file's:
   show them as text, never as HTML.
+- A stretch's `splat` is its own file, `stretchPath(number)`, or null. Any
+  other path is a wrong field (`bad-manifest`): followed as written, it could
+  show one stretch's splats as another's.
+- **A damaged line costs the line, not the file.** The splats took an hour to
+  train and are good; the line only helps to look at them. It is dropped
+  whole: with single points left out, a gap would look like a tracking jump.
 - A name the zip holds twice is refused, never resolved: which entry a
   reader gets would be chance. The manifest's takes the whole file with it,
   a stretch's only that stretch.
@@ -84,6 +91,9 @@ for (const { number } of read.manifest.stretches) {
 
 `read-splat-package.test.ts`: a package from the trainer page's own writer
 read back byte for byte; no stretch read before it is asked for; every
-manifest field broken once; every refusal kind; one bad stretch leaving the
-next readable; a file that goes away after opening, and no room for a
-stretch.
+manifest field broken once; every refusal kind; a version 0 file; the line,
+and a damaged one; one bad stretch leaving the next readable; a file that
+goes away after opening, and no room for a stretch.
+`read-splat-package.property.test.ts`: for any JSON manifest it never
+rejects, refuses with a declared kind only, and hands out only lines
+that are finite, look somewhere and run forward.

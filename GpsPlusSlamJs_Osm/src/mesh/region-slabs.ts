@@ -1,5 +1,5 @@
 /**
- * Merged affordance regions as low 3D slabs (W14, DEC-R2-11).
+ * Merged affordance regions as low 3D slabs.
  *
  * WHAT A REGION IS HERE. A flood fill over affordance cells, already computed by
  * `regions/region-builder.ts`, arriving as an outline: an array of polygons, each
@@ -7,19 +7,18 @@
  * hole, and two cells that score but do not touch are two polygons of one region
  * — both are the ordinary shape of the data rather than edge cases.
  *
- * WHY IT IS A FLAT SHEET AGAIN (DEC-R7b-7a, round 8). It was a slab: DEC-R2-11
- * gave every region a 0.5 m boundary wall because a zero-thickness surface
- * disappears edge-on, which is the angle this demo is usually viewed at. The
- * owner asked for the extrusion to go — a region is an overlay on the ground,
- * not a body standing on it — so the walls are gone and the top sits on the
- * layer ladder's own `areas` rung.
+ * WHY IT IS A FLAT SHEET. A slab would give every region a 0.5 m boundary wall
+ * because a zero-thickness surface disappears edge-on, which is the angle this
+ * demo is usually viewed at. But a region is an overlay on the ground, not a
+ * body standing on it, so the walls are gone and the top sits on the layer
+ * ladder's own `areas` rung.
  *
- * **DEC-R2-11's objection was never answered, only accepted.** The plan paired
- * this with lifting the sheet 2-3 m clear of the ground, which is what would
- * have made a flat surface visible edge-on; that lift was then cancelled because
- * it broke three `layer-order.ts` invariants. So a region CAN still vanish at a
- * grazing angle, and if it does the escalation is opacity, then a separate
- * outline — not the walls, which is where this started.
+ * **That objection is accepted, not answered.** It could be answered by lifting
+ * the sheet 2-3 m clear of the ground, which is what would have made a flat
+ * surface visible edge-on; that lift was then cancelled because it broke three
+ * `layer-order.ts` invariants. So a region CAN still vanish at a grazing angle,
+ * and if it does the escalation is opacity, then a separate outline — not the
+ * walls, which is where this started.
  *
  * WHY THE COLOUR IS NOT COMPUTED HERE, and this is the load-bearing decision.
  * The 2D map and the 3D view must never be able to disagree about what a score
@@ -153,11 +152,11 @@ function addTopSurface(
     const b = top[indices[i + 1] ?? 0];
     const c = top[indices[i + 2] ?? 0];
     if (a === undefined || b === undefined || c === undefined) continue;
-    // Reversed relative to the triangulator's output for the same reason W13's
-    // ribbons are: `flatShading` recomputes the face normal from the winding and
-    // ignores the per-vertex normals, so an inverted top is lit from beneath and
-    // culled while every counter still reports it. Pinned by "winds every TOP
-    // triangle so its face normal points up".
+    // Reversed relative to the triangulator's output for the same reason the
+    // road ribbons are: `flatShading` recomputes the face normal from the
+    // winding and ignores the per-vertex normals, so an inverted top is lit from
+    // beneath and culled while every counter still reports it. Pinned by "winds
+    // every TOP triangle so its face normal points up".
     builder.triangle(a, c, b);
   }
 }

@@ -8,10 +8,10 @@
  *   everywhere, or nothing), so the sun makes a day and a night side;
  * - the lit copies are freed when their tile unloads, and never the
  *   texture, which the overlay owns and releases itself;
- * - (M3) every lit copy carries the surface patch; the three global maps
- *   are loaded from the registry as colour or as data, wrap in longitude,
- *   and reach the shader only through the shared uniforms; and one call
- *   points both the light and the shader at the sun.
+ * - every lit copy carries the surface patch; the three global maps are
+ *   loaded from the registry as colour or as data, wrap in longitude, and
+ *   reach the shader only through the shared uniforms; and one call points
+ *   both the light and the shader at the sun.
  */
 
 import * as THREE from "three";
@@ -340,12 +340,12 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why (DEC-FR2-6, measured in the browser): the tile renderer draws a
-  // tile only once its imagery is in, so before that there is no sphere at
-  // all, only the atmosphere's veil over black. The first look is a sphere
-  // of its own, a fraction under the ellipsoid in the tiles' frame, in the
-  // surface's own material without a map (so it shows the level 0, lit and
-  // clouded as the tiles are), drawn until the globe can draw its view.
+  // Why (measured in the browser): the tile renderer draws a tile only once
+  // its imagery is in, so before that there is no sphere at all, only the
+  // atmosphere's veil over black. The first look is a sphere of its own, a
+  // fraction under the ellipsoid in the tiles' frame, in the surface's own
+  // material without a map (so it shows the level 0, lit and clouded as the
+  // tiles are), drawn until the globe can draw its view.
   it("draws the first look on a sphere of its own until the globe can draw its view", () => {
     const loader = stubLoader();
     const globe = createGlobeSurface(loader);
@@ -383,12 +383,12 @@ describe("createGlobeSurface", () => {
   });
 
   // Why (the full browser run): the first look shows the Earth as the
-  // tiles will, clouds included. M1's 4,096 map arrived after the two
-  // halves, so the first look at Bern was cloudless and the clouds
-  // popped in (centre 49,84,106 against 180,211,250 once the tiles
-  // drew). It waits for the clouds' 1,024 PREVIEW too (never for the
-  // full map's pieces); a preview that fails does not hold it back (a
-  // failure keeps the plain look).
+  // tiles will, clouds included. The full cloud map arrives after the two
+  // halves, so without the wait the first look at Bern was cloudless and the
+  // clouds popped in (centre 49,84,106 against 180,211,250 once the tiles
+  // drew). It waits for the clouds' 1,024 PREVIEW too (never for the full
+  // map's pieces); a preview that fails does not hold it back (a failure
+  // keeps the plain look).
   it("shows the first look only once the clouds' preview is in too, or has failed", () => {
     const highCamera = new THREE.PerspectiveCamera();
     highCamera.position.set(30_000_000, 0, 0);
@@ -567,7 +567,7 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Phase 5 rotates tiles.group (ReorientationPlugin): the sun is an ECEF
+  // An app may rotate tiles.group (ReorientationPlugin): the sun is an ECEF
   // direction, so the light must turn with the tiles, or the terminator and
   // the glint would be drawn for the wrong sun.
   it("turns the light with the tile group, the uniform staying in ECEF", () => {
@@ -595,9 +595,9 @@ describe("createGlobeSurface", () => {
 
   // Why: the clouds move off the ground onto their own shell only as far as
   // the page asks (the relief's share of the band, so the orbit keeps the
-  // approved painted look); every other page keeps them painted, as before.
-  // The shell sits in the tiles' ECEF frame wherever the tiles are placed,
-  // and its share takes exactly that much paint out of the ground's colour.
+  // painted look); every other page keeps them painted, as before. The shell
+  // sits in the tiles' ECEF frame wherever the tiles are placed, and its
+  // share takes exactly that much paint out of the ground's colour.
   it("splits the clouds between the paint and the shell by a share, the shell in the tiles' frame", () => {
     const globe = createGlobeSurface(stubLoader());
     const u = globe.surfaceUniforms;
@@ -651,10 +651,10 @@ describe("createGlobeSurface", () => {
   });
 
   // The stars' frame left out the tile group's placement, which the sun's
-  // light includes, so once phase 5 re-centres the tiles the stars would
-  // wheel against the sun. The celestial rotation must carry the sun's
-  // celestial direction onto the light's direction in the world, whatever
-  // the tiles' and the group's placements.
+  // light includes, so once an app re-centres the tiles the stars would wheel
+  // against the sun. The celestial rotation must carry the sun's celestial
+  // direction onto the light's direction in the world, whatever the tiles'
+  // and the group's placements.
   it("turns the celestial frame into the world exactly as the sun's light is turned", () => {
     const globe = createGlobeSurface(stubLoader());
     const outer = new THREE.Group();

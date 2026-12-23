@@ -64,7 +64,7 @@ function parseVerticalTag(raw: string | undefined): number | undefined {
  * **`layer > 0` is deliberately NOT handled here.** A bridge deck and the ground
  * beneath it both score, so the demo shows one surface where there are two —
  * wrong, but benign next to a wrong veto, and fixing it means deciding which
- * surface wins. Filed as F59.
+ * surface wins.
  */
 export function isBelowSurface(feature: OsmFeature): boolean {
   const tags = feature.tags;

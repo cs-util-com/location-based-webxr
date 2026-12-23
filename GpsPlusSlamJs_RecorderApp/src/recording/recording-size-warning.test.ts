@@ -24,7 +24,7 @@ import {
  * Why these tests matter: the warning rests on a chain (a file is written,
  * its bytes are counted, the store crosses the share, the message shows),
  * and a break anywhere in it is silent: the recording just grows past the
- * size the other pages open.
+ * size the splat trainer opens.
  */
 describe('countRecordingBytes', () => {
   let cleanup: () => void;

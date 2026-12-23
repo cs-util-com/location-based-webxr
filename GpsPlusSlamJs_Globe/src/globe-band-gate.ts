@@ -9,8 +9,8 @@
  *   past the relief's tiles faster than they load);
  * - while neither is, the share holds.
  *
- * Before, the share followed the altitude alone, and the owner saw the whole
- * Earth turn blue at the switch, both ways.
+ * Before, the share followed the altitude alone, and the whole Earth turned
+ * blue at the switch, both ways.
  *
  * @see globe-band-gate.ts.md
  */

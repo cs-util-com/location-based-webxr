@@ -1,9 +1,9 @@
 /**
  * The globe lab: the globe package's
  * surface, served no-build through the design system's routes, textured and
- * credited (M1). It spins while it waits for a target, turns to it and
- * holds it at the centre, north up (M2). It is lit by the real sun of now or
- * of `#time=`, with night lights, a water glint and clouds (M3). Every
+ * credited. It spins while it waits for a target, turns to it and
+ * holds it at the centre, north up. It is lit by the real sun of now or
+ * of `#time=`, with night lights, a water glint and clouds. Every
  * parameter sits on a control plate and in the hash, so a link reproduces a
  * view. The lab also owns a pinnable
  * clock, the clouds drift with it, and a background pass draws the sun's
@@ -444,8 +444,8 @@ const PARAMS = {
   // is read early from the relief's own heights (`/globe/landing-ground.js`;
   // the ellipsoid with `relief=0`). `landKm` stays the old dive's (flight=1)
   // and the smokes' hold altitude above the ellipsoid.
-  // Its least value is the clearance (100 m, GLOBE_FLIGHT.clearanceM; the
-  // R4b milestone review, finding 6): a landing lower than that is lifted
+  // Its least value is the clearance (100 m, GLOBE_FLIGHT.clearanceM):
+  // a landing lower than that is lifted
   // to it every frame, so the hash cannot ask for one.
   landAglM: { fallback: 150, min: 100, max: 10_000 },
   // `land=1` with an `at=` link flies the dive to that place, as the pin
@@ -865,8 +865,7 @@ function readParam(params, name) {
  * The relief cache's device class: `reliefDevice=phone|desktop` from the
  * hash, else from the input (a coarse pointer reads phone, anything else
  * desktop). Assuming phone put a desktop on Mapterhorn's phone budget
- * (about 151 MiB against the 186-242 MiB measured), which stalls (G1
- * re-review item 1).
+ * (about 151 MiB against the 186-242 MiB measured), which stalls.
  */
 function readReliefDevice(params) {
   const asked = params.get("reliefDevice");
@@ -1321,8 +1320,8 @@ function bindPin({
     /**
      * After the frame's clearance lift: the continuous flight's landed line
      * says how high the camera stands above the DRAWN ground under it, the
-     * same number as the readout (the R4b milestone review, finding 2: it
-     * said the landing law's 150 m while the readout said 100 m over a
+     * same number as the readout (not
+     * the landing law's 150 m while the readout says 100 m over a
      * slope); above sea level where no relief is drawn under it. The law
      * stays 150 m above the place's own ground.
      */
@@ -1812,8 +1811,8 @@ async function start() {
   let heldView = false;
   /** While the plate measures the atmosphere's cost: "on", "off" or null. */
   let costMode = null;
-  // The nearest drawn ground and the highest drawn peak for the clip planes
-  // (F2a, M4): the relief's sampler at the camera's ground point and on a
+  // The nearest drawn ground and the highest drawn peak for the clip planes:
+  // the relief's sampler at the camera's ground point and on a
   // ring of eight points as far out as the camera stands above that ground
   // (ground farther out is farther than the ground below anyway), the
   // distance to the nearest of them (`reliefClearanceM`: a ridge beside
@@ -3246,8 +3245,8 @@ void main() {
     /**
      * The DRAWN relief's height straight under the camera (m above the
      * ellipsoid), by a ray from the camera to the Earth's centre against
-     * the relief's meshes, or null without a hit (the R4b milestone
-     * review, finding 3: the plugin samples its height FIELD bilinearly,
+     * the relief's meshes, or null without a hit (the plugin
+     * samples its height FIELD bilinearly,
      * while the mesh it draws has a vertex about every 100 m at z13; this
      * says how far the two differ where the camera lands).
      */
@@ -3362,7 +3361,7 @@ void main() {
      * the globe fills every pixel the relief leaves.
      */
     /**
-     * A test hook (F2a, M4): the clip planes at the held view. Renders the
+     * A test hook: the clip planes at the held view. Renders the
      * frame, moves the camera `jitterM` along its right axis, renders it
      * again, and moves it back, with the camera held (not the controls').
      * Returns the share of pixels whose channels moved by more than

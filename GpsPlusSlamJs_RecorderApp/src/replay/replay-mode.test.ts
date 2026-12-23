@@ -406,7 +406,7 @@ describe('replay-mode', () => {
     expect(gpsSource.getArWorldGroup()).toBe(mockCorrection.arContent);
     expect(mockFrameTileVisualizerCtor).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'mock-arWorldGroup' }),
-      { onPlaced }
+      { maxTiles: 100, onPlaced }
     );
 
     controller.dispose();
@@ -803,24 +803,30 @@ describe('replay-mode', () => {
 
     expect(createZipFrameBlobSource).toHaveBeenCalledWith(fakeZipData);
     expect(mockFrameTileVisualizerCtor).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'mock-arWorldGroup' })
+      expect.objectContaining({ name: 'mock-arWorldGroup' }),
+      { maxTiles: 100 }
     );
     expect(wireFrameTileSubscribers).toHaveBeenCalledTimes(1);
     const opts = vi.mocked(wireFrameTileSubscribers).mock.calls[0][0];
     expect(opts.store).toBe(controller.getStore());
   });
 
-  it('constructs the replay frame-tile visualizer WITHOUT a tile cap (full-path coverage)', async () => {
-    // Why: in replay the tiles audit coverage of the WHOLE recorded path, so
-    // the FIFO cap that bounds live sessions must never reach the replay
-    // constructor - no options argument at all, regardless of the stored
-    // maxTiles setting.
+  it('bounds the replay frame tiles by the "Max frame tiles" setting and keeps the nearest', async () => {
+    // Why: a replay of an hour holds 3600 pictures (1.9 GB) unless the
+    // live setting bounds it too; what it holds is counted in
+    // replay-frame-tile-memory.test.ts.
     mockReplayRecordingOptions.frameTileDisplay = { divisor: 2, maxTiles: 5 };
     const config = makeConfig();
     await startReplayMode(fakeZipData, config);
 
-    expect(mockFrameTileVisualizerCtor).toHaveBeenCalledTimes(1);
-    expect(mockFrameTileVisualizerCtor.mock.calls[0]).toHaveLength(1);
+    expect(mockFrameTileVisualizerCtor.mock.calls).toEqual([
+      [expect.anything(), { maxTiles: 5 }],
+    ]);
+    const { wireFrameTileSubscribers } =
+      await import('../visualization/wire-frame-tile-subscribers');
+    expect(wireFrameTileSubscribers).toHaveBeenCalledWith(
+      expect.objectContaining({ nearestFirst: true })
+    );
   });
 
   it('dispose tears down frame-tile subscribers and visualizer (F3.5c)', async () => {

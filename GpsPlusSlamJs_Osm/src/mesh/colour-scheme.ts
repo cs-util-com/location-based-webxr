@@ -65,7 +65,7 @@ export interface CityColourScheme
   extends PaletteColours, RoadColours, BarrierColours {
   /**
    * Keep `building:colour` / `roof:colour` tags, and mix a barrier's
-   * `colour` tag in (owner D7). False paints over them.
+   * `colour` tag in. False paints over them.
    */
   readonly honourColourTags: boolean;
   /** False keeps barriers out of `honourColourTags` (the default: true). */

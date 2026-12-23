@@ -6,9 +6,9 @@
   `osm-h3/three` (`cityObjects`), and places them on the globe's
   Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`: the
   frame at the target, scaled from the library's ruler to the true
-  ellipsoid). A frame recentre therefore moves nothing. Moved
-  out of the globe lab (`labs/globe/globe-city.js`) as a pure refactor,
-  so the editor can show the full globe.
+  ellipsoid). A frame recentre therefore moves nothing. Moved out of the
+  globe lab (`labs/globe/globe-city.js`) as a pure refactor, so the editor can
+  show the full globe.
 - Public API: `createGlobeCity(options)` with `GlobeCityOptions`:
   - `parent` (the lab passes `globe.group`), `ellipsoid`;
   - `createWorker()` (required): makes the city's worker, on the first
@@ -28,20 +28,19 @@
     colour of every building's material (the library's
     `userData.cityLayer = "buildings"` meshes, not its picking marker
     `solid`), so their vertex colours are multiplied by it; roads and
-    trees keep 1. RangeError for one that is not a positive finite number. Why
-    (r1162): since r1158 the library's building chunks carry LINEAR vertex
-    colours, and the owner chose to keep them correct and raise each
-    consumer's light ("Korrekt lassen, Licht anheben"). OsmDemo raises an
-    env-map intensity on its buildings (`BUILDING_SKY_LIGHT`); the globe has
-    no environment light, so its lever is this gain on the building
-    material alone, not the grade's exposure, which would also brighten the
-    relief, the sea and the sky. 3 is the swept value closest to main's building luma
-    in the r1162 probe (median 175 and mean 179 against main's 181 and 178;
-    3.5 gives 185 and 187, 2.5 gives 162 and 169);
+    trees keep 1. RangeError for one that is not a positive finite number. Why:
+    the library's building chunks carry LINEAR vertex colours, which are correct
+    but darker, so each consumer raises its light instead. OsmDemo raises an
+    env-map intensity on its buildings (`BUILDING_SKY_LIGHT`); the globe has no
+    environment light, so its lever is this gain on the building material alone,
+    not the grade's exposure, which would also brighten the relief, the sea and
+    the sky. 3 is the swept value closest to the building luma before the linear
+    colours (median 175 and mean 179 against 181 and 178; 3.5 gives 185 and 187,
+    2.5 gives 162 and 169);
   - `heightsUrl`: the relief's height source, passed to the worker with
-    every load so the city stands on the heights the ground is drawn from
-    (G1 1d); checked by `cityHeights`, RangeError for a template it cannot
-    read; the worker reads AWS Terrarium without it;
+    every load so the city stands on the heights the ground is drawn from;
+    checked by `cityHeights`, RangeError for a template it cannot read; the
+    worker reads AWS Terrarium without it;
   - `deepHeightsZoom`: the deepest zoom the relief draws from that source
     where the source has it (Mapterhorn: 14), posted with every load as
     `deepZoom`; the worker reads the city's heights there when every

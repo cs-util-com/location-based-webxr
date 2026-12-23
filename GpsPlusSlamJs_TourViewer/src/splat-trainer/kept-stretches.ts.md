@@ -21,7 +21,8 @@ in memory only.
 - `stretchKeyOf(photoNames, trainer)` - the key a stretch is kept under
   (`kept-keys.ts`).
 
-No call throws for trouble with the storage: each says what happened.
+No call throws for trouble with the storage: each says what happened. A
+content key that is empty or holds a slash is `unavailable` everywhere.
 `handOut` passes on an error of the caller's own `use`.
 
 ## What a page must do before it may use this
@@ -48,8 +49,9 @@ No call throws for trouble with the storage: each says what happened.
 - **Take the stretch key from the photos the stretch trains on,** in the
   order of training.
 - **Count attempts on from the kept one.** A restored stretch trained again
-  is attempt `kept + 1`; one that starts at 1 again is dropped as
-  `superseded`.
+  is attempt `kept + 1`. A lower number than the kept one is dropped as
+  `superseded`; the same number replaces it, so a page that starts at 1
+  again loses its work or the kept one, depending on the number.
 - **Hand over finite numbers.** Only the training time and the two dB values
   may be unknown; any other number that is not finite refuses the stretch.
 - **Hand over the walked line in the frame of the splats,** broken where

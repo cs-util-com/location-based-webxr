@@ -161,8 +161,7 @@ if (lockDecision.action === 'acquire' || lockDecision.action === 'steal') {
     // starting within milliseconds both saw an empty slot and both "won" —
     // the first to finish then cleared the lock from under the survivor.
     // `flag: 'wx'` makes the filesystem the arbiter; `steal` keeps the plain
-    // overwrite, having already established the owner is gone (PR #338
-    // review).
+    // overwrite, having already established the owner is gone.
     writeLock(
       lockFile,
       {
@@ -201,7 +200,7 @@ if (lockDecision.action === 'acquire' || lockDecision.action === 'steal') {
   // property that it "degrades to absent, never to fatal". Setting nothing
   // puts children on the un-nested path, where a dead owner's lock is stolen
   // (see gate-lock.test.mjs, 'steals a lock whose owner is gone'), which is
-  // what degrading to absent actually means. Found in review of PR #331.
+  // what degrading to absent actually means.
   //
   // This branch is REACHABLE HERE in a way it is not in the library: the root
   // cascade runs each package's gate through this same file, so the children

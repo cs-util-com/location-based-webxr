@@ -37,10 +37,10 @@
     circle through a fixed perpendicular, a choice rather than an error;
     equal ones give the start. "Parallel" is decided by the length of the
     target's part across the start (below 1e-9), not by the angle alone:
-    the Globe gate on r764 found pairs 3e-16 apart whose perpendicular
-    rounded to the zero vector and threw, which would have aborted the
-    intro. Pinned in `globe-intro.test.ts`; the properties pass over 20
-    seeds of 500 runs each (2 of 20 seeds failed before the fix).
+    fast-check found pairs 3e-16 apart whose perpendicular rounded to the zero
+    vector and threw, which would have aborted the intro. Pinned in
+    `globe-intro.test.ts`; the properties pass over 20 seeds of 500 runs each
+    (2 of 20 seeds failed before the fix).
   - Just past that cut-off (a start about 1e-7 short of opposite) the
     perpendicular is taken once more without its part along the start:
     the target's part across it is a difference of nearly equal numbers,

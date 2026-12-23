@@ -130,9 +130,9 @@ let copyLinkRevertTimer: number | null = null;
 
 /**
  * Run a framework selector against the live store (throws before init —
- * the null-guard is the reason this helper survives). Since quality-review
- * G-2 the framework selectors accept any store that carries the slice they
- * read, so the former cast-through-`unknown` is gone.
+ * the null-guard is the reason this helper survives). The
+ * framework selectors accept any store that carries the slice they
+ * read, so no cast is needed.
  */
 function sel<R>(selector: (state: ReturnType<AppStore["getState"]>) => R): R {
   if (!store) throw new Error("store not initialised");
@@ -163,8 +163,8 @@ function currentAlignment(): ReturnType<
 // ---------------------------------------------------------------------------
 
 /**
- * Last tracking-quality report identity the guidance rendered from
- * (quality-review F-7): the framework's listener only publishes a NEW report
+ * Last tracking-quality report identity the guidance rendered from:
+ * the framework's listener only publishes a NEW report
  * reference when it meaningfully changed (epsilon-gated `reportUpdated`), so
  * reference identity is the change signal. `undefined` (never a selector
  * result) forces the first render.
@@ -221,7 +221,7 @@ function dispatchSetup(event: SetupEvent): void {
 
 /**
  * Per-dispatch store subscriber. Skips all work while the tracking-quality
- * report reference is unchanged (quality-review F-7 — this used to recompute
+ * report reference is unchanged (without the skip it would recompute
  * the guidance twice and issue 5 unconditional DOM writes on EVERY store
  * dispatch, i.e. every XR frame, defeating the framework's epsilon-gated
  * report publishing). On a real report change, the single guidance
@@ -282,8 +282,7 @@ function spawnAnchor(
   }
 
   // Bootstrap source: the marker's own GPS-world (NUE) world pose — the
-  // framework anchor's built-in object-pose sampler since quality-review G-6
-  // (the hand-built closure this app carried is now the default; it reads
+  // framework anchor's default, its built-in object-pose sampler (it reads
   // through the seam-based getAlignmentMatrix/getGpsZeroRef below, so the
   // e2e fakes keep driving it). This pins the anchor to the reticle point
   // the user aimed at, not the device, and only works because
@@ -718,7 +717,7 @@ async function startAr(): Promise<void> {
 
 async function main(): Promise<void> {
   // NOTE: the Chromium WebXR camera-access tab-crash workaround is applied
-  // by the framework's initAR() itself since quality-review G-7 (default-on
+  // by the framework's initAR() itself (default-on
   // via isolationOptions) — no manual bootstrap call needed here any more.
 
   render();

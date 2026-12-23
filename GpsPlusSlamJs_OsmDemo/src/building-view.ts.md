@@ -542,7 +542,9 @@ the view's renderer, scene, camera, controls and ground and returns a
 `WorldDrawer`. Each frame asks it to move the camera before the controls'
 update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
-its turn (the switch's fade picture). It can ask for the next frame, hears a user's gesture,
+its turn (the switch's fade picture). While its frames have none of the city
+in them (`drawsAlone`), the first frames' wait for the city's shaders does not
+hold them. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `hazeAlongView` builds
@@ -1029,6 +1031,8 @@ whether the ring is on, the ring's cells, the worker's memory and its step times
 settled ring's, has reached the view; it asks for a frame, and the first
 frame drawn after it stamps the time (`performance.now()` after the render)
 and that frame's draws and triangles, so both describe the picture as drawn
-rather than the moment its data arrived. The export adds `loadPerfSection(marks,
+rather than the moment its data arrived. The first frame with a building in it
+stamps `firstBuildingAtMs` the same way. A frame that shows the globe without
+the city stamps none of them. The export adds `loadPerfSection(marks,
 readHeapMemory(performance))` as the `load` section, with or without the
 ring (only with `perf=1`, like every section).

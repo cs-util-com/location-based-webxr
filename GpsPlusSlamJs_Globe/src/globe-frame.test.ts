@@ -118,11 +118,11 @@ describe("applyEcefPose and ecefPoseOf", () => {
   });
 });
 
-// Why (owner's phone, 2026-10-06): the frame stayed on the link's target
-// while the owner flew 244 km by hand; there the flat frame stood 4.7 km
-// off the curved ground and 2.2 degrees off its vertical, so the cloud
-// deck, flat in the frame, floated above an 11 km camera as clouds in the
-// sky. The frame follows the camera once it drifts too far from it.
+// Why (seen on a phone): the frame stayed on the link's target while the
+// camera flew 244 km by hand; there the flat frame stood 4.7 km off the
+// curved ground and 2.2 degrees off its vertical, so the cloud deck, flat in
+// the frame, floated above an 11 km camera as clouds in the sky. The frame
+// follows the camera once it drifts too far from it.
 describe("frameRecentreTarget", () => {
   const e = WGS84_ELLIPSOID;
   const bern = { lat: 46.948, lng: 7.4474 };

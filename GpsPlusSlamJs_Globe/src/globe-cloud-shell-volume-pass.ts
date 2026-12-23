@@ -17,9 +17,9 @@
  *   extinction divided by it (a vertical column keeps its opacity, so the
  *   cover keeps meaning share of sky). The cover from the cloud map at the
  *   point's true latitude and longitude (B-spline at level 0, mips by the
- *   footprint); the noise from N1's live field on an azimuthal chart around
- *   the frame's origin, which is the slab's local frame near it, through
- *   the same carried anchor (`globe-cloud-shell-volume.ts`).
+ *   footprint); the noise from the live field on an azimuthal chart around
+ *   the frame's origin, which is the slab's local frame near it, through the
+ *   same carried anchor (`globe-cloud-shell-volume.ts`).
  * - **The layers**: the law's parameter sets by altitude (steps, octaves,
  *   cells, thickness); between two stations two fields of fixed cell
  *   scales mixed with weights whose squares sum to 1 (no dip, but a
@@ -146,8 +146,8 @@ uniform float uShellIn;
 // The slab's disc (model km): where its flat deck and its haze apply.
 uniform vec3 uDiscCentre;
 uniform float uDiscRadiusKm;
-// How much of the slab's flat deck the shell takes inside the disc (C4),
-// and that deck's largest rise over the sphere there (km).
+// How much of the slab's flat deck the shell takes inside the disc, and that
+// deck's largest rise over the sphere there (km).
 uniform float uFlatten;
 uniform float uFlatRiseKm;
 uniform float uCoverThresholds[33];
@@ -212,7 +212,7 @@ float shellMap( vec2 uv, float footprintKm, float cosLat ) {
   return mix( fine, textureLod( uClouds, uv, lod ).r, smoothstep( 0.0, 1.0, lod ) );
 }
 
-// N1's live field (atmCloudLiveNoise) at the chart point p (km), its cells
+// The live field (atmCloudLiveNoise) at the chart point p (km), its cells
 // times cell (the basis is the anchor over it), the octaves capped at a
 // fractional count (the last one in part, so the law's octaves never jump).
 float shellField( vec2 pKm, float footprintKm, float cell, vec4 basis[ATM_LIVE_OCTAVES] ) {
@@ -346,7 +346,7 @@ void main() {
   }
   float shadow = shellShadow( o, dir, ro, b, tScene );
   if ( uShadowPass > 0.5 ) SHELL_SHADOW_ONLY
-  // Raised by the flattened deck's largest rise inside the disc (C4).
+  // Raised by the flattened deck's largest rise inside the disc.
   float topR = uShellGroundKm + uDeckTopKm + uFlatten * uFlatRiseKm;
   float baseR = uShellGroundKm + uDeckBaseKm;
   float discTop = b * b - ( ro - topR ) * ( ro + topR );
@@ -646,7 +646,7 @@ interface CloudShellVolumeRenderOptions {
   sceneDepthWeight?: number;
   /** The slab's disc, or null (default). */
   disc?: CloudShellSlabDisc | null;
-  /** How much of the slab's flat deck the shell takes (C4; default 1). */
+  /** How much of the slab's flat deck the shell takes (default 1). */
   flatten?: number;
 }
 
@@ -984,7 +984,7 @@ export function createGlobeCloudShellVolume(
     uniforms.uCells.value.set(fields[0].scale, fields[1].scale);
     uniforms.uFieldWeights.value.set(cascade.weights[0], cascade.weights[1]);
     uniforms.uCoverGain.value = cover;
-    // The shell's own shadow (cloudShellShadowStrengths, M2).
+    // The shell's own shadow (cloudShellShadowStrengths).
     shadowStrength = shadow;
     uniforms.uShellIn.value = shellIn;
     const chart = cloudShellFrame(ellipsoid, frameAt, groundKm, frameMatrix);

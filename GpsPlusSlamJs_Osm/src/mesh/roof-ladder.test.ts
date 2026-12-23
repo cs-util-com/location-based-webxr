@@ -6,9 +6,9 @@
  * cannot settle still gets the best roof left. An unforeseen error (a bug, a
  * `TypeError` from data nobody anticipated) in one rung used to escape the
  * whole ladder, so the box rung was never tried and a near-rectangle that the
- * box roof fits became a prism (M2 review finding 6, 2026-11-08). The error
- * is injected by mocking `skeletonMesh`, because no known footprint throws
- * anything but `SkeletonFailure` today; this pins what happens when one does.
+ * box roof fits became a prism. The error is injected by mocking
+ * `skeletonMesh`, because no known footprint throws anything but
+ * `SkeletonFailure` today; this pins what happens when one does.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

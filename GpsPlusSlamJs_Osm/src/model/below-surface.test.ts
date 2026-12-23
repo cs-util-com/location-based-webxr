@@ -93,7 +93,7 @@ describe("isBelowSurface — what must NOT count, because deleting ground is the
   it("does NOT treat a positive or zero layer as below surface", () => {
     // `layer > 0` is a BRIDGE, deliberately out of scope: a bridge deck and the
     // ground beneath it both score, which is wrong but benign, and deciding
-    // which surface wins is its own piece of work. See F59.
+    // which surface wins is its own piece of work.
     expect(isBelowSurface(feature({ layer: "1", highway: "primary" }))).toBe(
       false,
     );

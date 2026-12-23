@@ -102,8 +102,8 @@ const CHUNK_MARGIN_DEG = 0.0005;
  *
  * A `gridDisk` of radius r holds `3r² + 3r + 1` cells — 127 at r = 6. DERIVED
  * rather than written down, because the two numbers must not be able to drift:
- * the whole defect W7 fixes is a cap that was chosen against a 19-chunk working
- * set and left alone when DEC-R2-20 tripled it.
+ * a cap chosen against a 19-chunk working set and left alone when that tripled
+ * is the defect this prevents.
  */
 const CHUNKS_PER_WORKING_SET =
   3 * SCORE_DISK_MAX_RADIUS * SCORE_DISK_MAX_RADIUS +
@@ -122,21 +122,19 @@ const CHUNKS_PER_WORKING_SET =
 const WORKING_SETS_RETAINED = 8;
 
 /**
- * Default cap on retained scored chunks (W7, finding R3-3).
+ * Default cap on retained scored chunks.
  *
  * RAISED FROM A HARD-CODED 256 AND MADE DERIVED. 256 was chosen when a working
- * set was 19 chunks — "~13 working sets" — and DEC-R2-20 then widened the scored
- * disk to 61 chunks without revisiting it, leaving barely four moves of headroom.
- * Past that the LRU evicts chunks the next click needs, which shows up as a click
- * that re-scores ground it just scored: part of what the round-3 notes described
- * as the behaviour feeling "undeterministisch".
+ * set was 19 chunks — "~13 working sets" — and the scored disk then widened to 61
+ * chunks without revisiting it, leaving barely four moves of headroom. Past that
+ * the LRU evicts chunks the next click needs, which shows up as a click that
+ * re-scores ground it just scored, so the behaviour feels random.
  *
  * The relationship is now in the code rather than in a comment, so widening the
  * disk again cannot silently reintroduce the thrashing.
  *
  * ⚠️ **AND WIDENING THE DISK RAISES THIS CAP, WHICH IS A SEPARATE DECISION.**
- * DEC-K1 took `SCORE_DISK_MAX_RADIUS` from 4 to 6 on a field request, and this
- * derivation carried the cache along with it:
+ * Taking `SCORE_DISK_MAX_RADIUS` from 4 to 6 carried the cache along with it:
  *
  * - retained chunks **488 → 1 016**;
  * - the `scoresByCell` ceiling **23 912 → 49 784** cells;
@@ -144,13 +142,13 @@ const WORKING_SETS_RETAINED = 8;
  *   and `chunk-cap.corpus.test.ts` records that real heap is several times
  *   these figures.
  *
- * That test answered F54 — "can the cap go to 2 000?" — with **no**, on the
- * grounds that "this demo is meant to run on a phone". This change does not
- * reach 2 000, and the owner accepted the growth knowingly on the argument that
- * retention should scale with reach. **But no gate asserts the TOTAL**: the
- * corpus test bounds per-chunk cost only, so an eviction problem on a real
- * phone would arrive as a field report rather than as a red test. Anyone
- * raising the radius again should price this line before the CPU.
+ * That test answers "can the cap go to 2 000?" with **no**, on the grounds that
+ * "this demo is meant to run on a phone". This change does not reach 2 000, and
+ * the growth was accepted because retention should scale with reach. **But no
+ * gate asserts the TOTAL**: the corpus test bounds per-chunk cost only, so an
+ * eviction problem on a real phone would arrive as a field report rather than
+ * as a red test. Anyone raising the radius again should price this line before
+ * the CPU.
  */
 const DEFAULT_MAX_CHUNKS = CHUNKS_PER_WORKING_SET * WORKING_SETS_RETAINED;
 
@@ -261,7 +259,7 @@ export class AffordanceIndex {
   private readonly listeners = new Set<ChangeListener>();
 
   /**
-   * Bumped by every path that adds, replaces or drops a scored chunk (W9).
+   * Bumped by every path that adds, replaces or drops a scored chunk.
    *
    * A COUNTER RATHER THAN A DIRTY FLAG, so a cache can record which version it
    * was built from and a future second cache cannot be reset by the first one
@@ -304,13 +302,13 @@ export class AffordanceIndex {
      * `finally`, so by the time a caller can read it the answer is always the
      * number pinned right now — zero, for anyone asking after the fact. That
      * makes "how much did that search hold?" unanswerable, which is precisely
-     * the question W7 exists to answer. Kept as a peak and never reset, since
+     * the question this counter answers. Kept as a peak and never reset, since
      * the interesting value is the worst case across a session rather than the
      * last one.
      */
     chunksPinnedPeak: 0,
     /**
-     * How far the pinned set has pushed the cache past its cap (DEC-R9-11).
+     * How far the pinned set has pushed the cache past its cap.
      *
      * Non-zero means something is holding several batches at once without
      * releasing — a bug rather than normal use, since one batch is ~190 chunks
@@ -319,7 +317,7 @@ export class AffordanceIndex {
      */
     pinnedOverCap: 0,
     /**
-     * Times the cell map was built from scratch (round 10, stage A).
+     * Times the cell map was built from scratch.
      *
      * THE METRIC THE STAGE IS FOR, not a diagnostic. Before stage A this was
      * effectively one per scoring pass — three per move, each walking every
@@ -332,13 +330,13 @@ export class AffordanceIndex {
     /**
      * Cells `coverCells` produced, BEFORE the per-chunk filter throws most away.
      *
-     * **THE INPUT SIDE OF THE FUNNEL, and nothing could see it** (r514 review).
-     * Every other number here counts what was KEPT, and kept cells are capped
-     * at `chunks x 49` by construction — `distribute` files a cell only if
-     * `cellToChunk` has it. So the cost of covering a feature against the
-     * batch's whole bounding box was invisible: delete the `clipToBbox` in
-     * `scoreChunks` and every existing assertion still passes, with the suite
-     * grinding as the only signal.
+     * **THE INPUT SIDE OF THE FUNNEL, and nothing could see it**. Every other
+     * number here counts what was KEPT, and kept cells are capped at `chunks x
+     * 49` by construction — `distribute` files a cell only if `cellToChunk` has
+     * it. So the cost of covering a feature against the batch's whole bounding
+     * box was invisible: delete the `clipToBbox` in `scoreChunks` and every
+     * existing assertion still passes, with the suite grinding as the only
+     * signal.
      *
      * That made the one claim `oversize-feature-guard.test.ts` exists for — the
      * clip is what keeps a continental feature affordable — the one thing it
@@ -358,7 +356,7 @@ export class AffordanceIndex {
 
   /**
    * The cap actually in force, so a test can assert the RELATIONSHIP to the
-   * working set rather than a number (W7).
+   * working set rather than a number.
    *
    * Exposed rather than exporting the constant: the constant is a default, and
    * what matters is what this instance will do — a consumer that passes
@@ -484,10 +482,10 @@ export class AffordanceIndex {
    * The old cost grew with the whole working set on every tile, so a walk
    * paid quadratically for tiles it had already merged.
    *
-   * ONE run, quoted identically here and in the sidecar (PR #388 review).
-   * Three different figures for this benchmark were in the tree at once,
-   * and the pair in this docstring described the code as it was BEFORE the
-   * same-tile-repeat fix - which is the version that no longer exists.
+   * ONE run, quoted identically here and in the sidecar. Three different
+   * figures for this benchmark were in the tree at once, and the pair in this
+   * docstring described the code as it was BEFORE the same-tile-repeat fix -
+   * which is the version that no longer exists.
    */
   private overlayNewTile(tile: OsmTileResult): void {
     const features = new Map(this.features);
@@ -506,11 +504,11 @@ export class AffordanceIndex {
       // this loop has written a key, the provenance entry for it names THIS
       // tile - so comparing against it ties on both fetchedAt and tile id,
       // `outranks` is false, and a later copy from the same tile was skipped,
-      // keeping the FIRST (PR #387 review). Overpass union/recursion queries
-      // can return an element twice and the parser does not dedupe by
-      // featureKey, so the same tile then produced two different worlds
-      // depending on arrival history: first arrival kept copy #1, a later
-      // refetch took the full-merge path and flipped to copy #2.
+      // keeping the FIRST. Overpass union/recursion queries can return an
+      // element twice and the parser does not dedupe by featureKey, so the
+      // same tile then produced two different worlds depending on arrival
+      // history: first arrival kept copy #1, a later refetch took the
+      // full-merge path and flipped to copy #2.
       if (
         owner !== undefined &&
         owner.tile !== tile.tile &&
@@ -558,7 +556,7 @@ export class AffordanceIndex {
   update(
     position: LatLng,
     /**
-     * How many rings to score (W16). Defaults to the first pass's radius.
+     * How many rings to score. Defaults to the first pass's radius.
      *
      * Calling this repeatedly with a growing radius is the progressive path: each
      * call scores only the chunks the previous one did not, because the ones it
@@ -627,12 +625,12 @@ export class AffordanceIndex {
    * USER's position has been scored"; writing them here would make the next
    * `update` short-circuit past real work.
    *
-   * **It returns the fetch tiles it could not cover rather than fetching them**
-   * (DEC-R9-10). This class is push-only and synchronous by design — that is
-   * what keeps it worker-safe and testable with no network — so the caller
-   * fetches and calls again. Reporting what was actually missing also cannot
-   * drift from what was actually needed, which deriving the tiles separately
-   * can: `demo-pipeline.ts` measures that drift at four of sixty sweep points.
+   * **It returns the fetch tiles it could not cover rather than fetching
+   * them**. This class is push-only and synchronous by design — that is what
+   * keeps it worker-safe and testable with no network — so the caller fetches
+   * and calls again. Reporting what was actually missing also cannot drift from
+   * what was actually needed, which deriving the tiles separately can:
+   * `demo-pipeline.ts` measures that drift at four of sixty sweep points.
    */
   ensureScored(cells: Iterable<string>): { missingTiles: string[] } {
     const wanted = new Set<string>();
@@ -680,10 +678,10 @@ export class AffordanceIndex {
    * the cache cap permanently unenforceable, which is the leak the cap exists to
    * prevent, reintroduced through its own exemption.
    *
-   * **Pins WIN over the cap, and the overrun is counted** (DEC-R9-11). Having an
-   * algorithm's data evicted mid-run is the thing this prevents, so the pin must
-   * take precedence; exceeding the cap then requires holding several batches at
-   * once without releasing, which is a bug rather than normal use. Throwing was
+   * **Pins WIN over the cap, and the overrun is counted**. Having an algorithm's
+   * data evicted mid-run is the thing this prevents, so the pin must take
+   * precedence; exceeding the cap then requires holding several batches at once
+   * without releasing, which is a bug rather than normal use. Throwing was
    * rejected — it turns memory pressure into a crash in front of whoever runs
    * the demo rather than whoever wrote the leak — and silently growing the cap
    * was rejected because it makes a leak invisible.
@@ -791,18 +789,18 @@ export class AffordanceIndex {
   /**
    * Cell id → its score record, across every held chunk.
    *
-   * CACHED AGAINST A MUTATION COUNTER (W9). This walks every retained chunk —
-   * up to eight working sets of 49 cells each — and the demo asks for it once
-   * per scoring pass (three times per click) and again for every `explain`. At
+   * CACHED AGAINST A MUTATION COUNTER. This walks every retained chunk — up to
+   * eight working sets of 49 cells each — and the demo asks for it once per
+   * scoring pass (three times per click) and again for every `explain`. At
    * that size the rebuild is the single most expensive read on this class, and
    * nothing about it changes between two calls with no mutation in between.
    *
-   * **MAINTAINED, NOT REBUILT (round 10, stage A).** It was previously derived
-   * on demand and invalidated by a version counter, which meant a move — three
-   * progressive rings, each scoring new chunks — rebuilt the whole map three
-   * times to deliver one ring of new cells. At the 488-chunk cap that is
-   * ~24 000 cells walked per ring, and DEC-R9-14 named it as the reason the cap
-   * could not simply be raised.
+   * **MAINTAINED, NOT REBUILT.** It was previously derived on demand and
+   * invalidated by a version counter, which meant a move — three progressive
+   * rings, each scoring new chunks — rebuilt the whole map three times to
+   * deliver one ring of new cells. At the 488-chunk cap that is ~24 000 cells
+   * walked per ring, and that was the reason the cap could not simply be
+   * raised.
    *
    * Now every path that adds, replaces or drops a chunk goes through
    * {@link retainChunk} / {@link dropChunk}, which update this map by the cells
@@ -920,7 +918,7 @@ export class AffordanceIndex {
    * runs the same predicate over the same features without materialising an
    * array of ~13 % of the corpus on every `update`. The "off by default"
    * justification above stopped covering the count the moment it became
-   * unconditional, which is what review on #256 caught.
+   * unconditional.
    */
   belowSurfaceFeatures(): OsmFeature[] {
     const excluded: OsmFeature[] = [];
@@ -1257,13 +1255,14 @@ function planBatch(targets: readonly string[]): {
 /**
  * The box a batch of chunks is clipped and selected against.
  *
- * **EXPORTED SO A TEST CAN ASK THE REAL QUESTION** (r514 review).
+ * **EXPORTED SO A TEST CAN ASK THE REAL QUESTION**.
  * `oversize-feature-guard.test.ts` asserts that this box stays ~1.8x the area
  * of the chunks inside it — the claim that the union-padding is amortised, and
  * the reason a feature larger than the batch stays affordable. It had a private
  * COPY of this loop and of {@link CHUNK_MARGIN_DEG}, so the one production knob
- * the assertion exists to guard was the one it could not see: raising the margin
- * would grow the real box while the test kept measuring 0.0005 and passing.
+ * the assertion exists to guard was the one it could not see: raising the
+ * margin would grow the real box while the test kept measuring 0.0005 and
+ * passing.
  *
  * **The margin itself stays module-private.** Exporting it was the cheaper half
  * of the same fix and is redundant once this function exists — the test needs
@@ -1393,9 +1392,9 @@ function cellBbox(cell: string): Bbox {
  * once per held chunk — bounded by {@link DEFAULT_MAX_CHUNKS} — behind a
  * network fetch measured in tens of seconds.
  *
- * The bound is named rather than written out because it is DERIVED. This
- * comment said "at most 256" until 2026-08-11, which was the hard-coded cap W7
- * replaced precisely because a widened scored disk left it thrashing.
+ * The bound is named rather than written out because it is DERIVED. A
+ * hard-coded cap of 256 was replaced precisely because a widened scored disk
+ * left it thrashing.
  */
 function chunkBbox(chunk: string): Bbox {
   return cellBbox(chunk);

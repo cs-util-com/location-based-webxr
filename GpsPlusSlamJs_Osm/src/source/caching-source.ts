@@ -20,6 +20,7 @@ import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import { RateLimitedError } from "./overpass-source.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { DeferredWrites } from "./deferred-writes.js";
+import { dataTimeAtEnd, tileText } from "./stored-tile-text.js";
 import { trimStoredCells, type TrimReport } from "./stored-cells.js";
 import { monotonicNow } from "../utils/monotonic-now.js";
 
@@ -522,14 +523,15 @@ export class CachingSource implements OsmDataSource {
    *
    * The store is read once more, because another tab may have stored newer map
    * data since this one looked. The text is made first, to keep the time
-   * between that read and the write short: nothing locks the entry.
+   * between that read and the write short: nothing locks the entry. That read
+   * does not decode the stored tile, unless it is about to be kept or does not
+   * end in its time.
    */
   private async writeTile(tile: string, result: OsmTileResult): Promise<void> {
     const start = this.monotonicNow();
     try {
-      const text = JSON.stringify(result);
-      const { result: stored } = await this.readCachedTimed(tile);
-      if (!this.hasOlderData(result, stored)) {
+      const text = tileText(result);
+      if (!(await this.storeHasNewerData(tile, result))) {
         await this.store.put(this.cacheKey(tile), text);
         this.stats.stores++;
       }
@@ -544,6 +546,39 @@ export class CachingSource implements OsmDataSource {
       this.stats.storeFailures++;
     }
     this.stats.storeMs += elapsedMs(start, this.monotonicNow());
+  }
+
+  /**
+   * Whether the store holds newer map data than `answer`.
+   *
+   * A stored tile can be many MB, and decoding it blocks the thread. So the
+   * time at the end of its text decides alone when it says "not newer": the
+   * text is overwritten then, whether or not it is a tile. "Newer" would keep
+   * the text, which only a tile that can be read deserves, so that is decoded,
+   * and so is a text that does not end in its time.
+   *
+   * Without a readable time in `answer` nothing can be newer, and the store is
+   * not read.
+   */
+  private async storeHasNewerData(
+    tile: string,
+    answer: OsmTileResult,
+  ): Promise<boolean> {
+    if (osmBaseMs(answer.osmBaseTimestamp) === undefined) return false;
+    let raw: string | undefined;
+    try {
+      raw = await this.store.get(this.cacheKey(tile));
+    } catch {
+      return false;
+    }
+    if (raw === undefined) return false;
+    const osmBaseTimestamp = dataTimeAtEnd(raw);
+    if (
+      osmBaseTimestamp !== undefined &&
+      !this.hasOlderData(answer, { osmBaseTimestamp })
+    )
+      return false;
+    return this.hasOlderData(answer, this.decode(raw));
   }
 
   /**
@@ -688,19 +723,21 @@ export class CachingSource implements OsmDataSource {
     if (raw === undefined) {
       return outcome(undefined);
     }
+    const decodeStart = this.monotonicNow();
+    const decoded = this.decode(raw);
+    decodeMs = elapsedMs(decodeStart, this.monotonicNow());
+    return outcome(decoded);
+  }
+
+  /** The tile a stored text holds; undefined when it is not a readable one. */
+  private decode(raw: string): OsmTileResult | undefined {
     try {
-      const decodeStart = this.monotonicNow();
       const parsed: unknown = JSON.parse(raw);
-      decodeMs = elapsedMs(decodeStart, this.monotonicNow());
-      if (
-        !isTileResult(parsed) ||
-        parsed.schemaVersion !== this.schemaVersion
-      ) {
-        return outcome(undefined);
-      }
-      return outcome(parsed);
+      return isTileResult(parsed) && parsed.schemaVersion === this.schemaVersion
+        ? parsed
+        : undefined;
     } catch {
-      return outcome(undefined);
+      return undefined;
     }
   }
 }
