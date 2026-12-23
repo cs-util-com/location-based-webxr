@@ -73,7 +73,8 @@ it("keeps a dropped take through a retake that is cut off", async () => {
 
 it("ends a take with a finger that rests, not with one that slides", async () => {
   // Why this test matters: a finger that looks around starts in the same area,
-  // and a take that ends without being meant to is lost acting.
+  // a take that ends without being meant to is lost acting, and a slide
+  // that turns nothing leaves the other figures out of sight.
   const page = await openAsKing();
   await page.press("Record");
   await pass(3);
@@ -81,7 +82,9 @@ it("ends a take with a finger that rests, not with one that slides", async () =>
     await page.press("Retake", "Record");
     await pass(3);
   };
-  for (const { slid, rested, holdS } of await pages.checkHold(page, [0.2, 0.6, 1.5], again)) {
+  for (const { slid, turned, rested, holdS } of await pages.checkHold(page, [0.2, 0.6, 1.5], again)) {
     expect([slid, rested], `hold ${holdS} s`).toEqual(["recording", "reviewing"]);
+    // 100 px at 0.005 radians each: the look the room's own drag gives.
+    expect(turned, `hold ${holdS} s`).toBeCloseTo(0.5);
   }
 });

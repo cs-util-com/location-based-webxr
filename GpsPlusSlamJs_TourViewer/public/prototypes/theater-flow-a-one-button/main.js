@@ -378,7 +378,7 @@ function beginHold(x, y) {
   $("#ring").style.cssText = `left:${x}px;top:${y}px;--hold:${settings.holdS}s`;
   $("#ring").hidden = false;
 }
-onHold($("#stop"), beginHold, endHold);
+onHold($("#stop"), beginHold, endHold, room.look);
 addEventListener("keydown", (e) => {
   if (e.key !== " " || flow.state !== "recording") return;
   e.preventDefault();

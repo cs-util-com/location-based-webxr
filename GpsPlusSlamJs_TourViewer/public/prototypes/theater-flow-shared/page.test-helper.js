@@ -9,20 +9,23 @@ import { reviewSpot } from "./room-plan.js";
 const STEP_S = 0.05;
 let frames = [];
 let at = {};
+let ground = null;
 
 /** The room without its picture: it only knows where the phone is. */
 const mountRoom = () => {
   at = { x: 0, z: 2.4, yaw: 0, eye: 1.5 };
+  ground = { x: 0, y: 0, z: -0.8 };
   return {
     camera: { position: null },
     onFrame: (run) => void frames.push(run),
-    groundAhead: () => ({ x: 0, y: 0, z: -0.8 }),
+    groundAhead: () => ground,
     phone: () => ({ x: at.x, y: 0, z: at.z, yaw: at.yaw }),
     setEye: (eye) => (at.eye = eye),
     setReticle() {},
     setStage() {},
     standAt: (place) => Object.assign(at, { x: place.x, z: place.z, yaw: place.yaw }),
     watch: (frame) => Object.assign(at, reviewSpot(frame, 360 / 670)),
+    look: (dx) => (at.yaw += dx * 0.005),
     useTilt: async () => {},
   };
 };
@@ -66,6 +69,8 @@ export async function openPage(html, load, search = "") {
     document,
     state: () => document.body.dataset.flow,
     phone: () => ({ x: at.x, z: at.z, yaw: at.yaw }),
+    /** What the phone points at from now on: a point, or null. */
+    pointAt: (point) => (ground = point),
     has: (label) => Boolean(find(label)),
     /** Taps the button in sight that says `label`, without a pause after it. */
     tap(label) {
@@ -91,6 +96,11 @@ export async function openPage(html, load, search = "") {
       const area = document.querySelector("#stop, .zone, .cut");
       area.dispatchEvent(new window.PointerEvent(`pointer${kind}`, { pointerId: 1, clientX: x, clientY: 500, bubbles: true }));
     },
+    /** A key on the element `selector` finds: `down` or `up`. */
+    key(kind, key, selector, repeat = false) {
+      const event = new window.KeyboardEvent(`key${kind}`, { key, repeat, bubbles: true, cancelable: true });
+      document.querySelector(selector).dispatchEvent(event);
+    },
     /** Another app comes to the front, as when the phone rings. */
     interrupt() {
       for (const [key, value] of [["hidden", true], ["visibilityState", "hidden"]]) {
@@ -110,22 +120,49 @@ export function closePage() {
   vi.unstubAllGlobals();
 }
 
-/** While a take runs: a finger that slides away does not end it, a resting one
- *  does, at each length of the hold in `holds`. `again` gets back to recording. */
+/** While a take runs: a finger that slides away turns the view and does not end
+ *  it, a resting one ends it, at each length of the hold in `holds`. `again`
+ *  gets back to recording. `turned` is the view's turn, radians. */
 export async function checkHold(page, holds, again) {
   const seen = [];
   for (const holdS of holds) {
     page.set("holdS", holdS);
+    const { yaw } = page.phone();
     page.finger("down", 100);
     page.finger("move", 145);
+    page.finger("move", 200);
     await pass(holdS + 0.2);
     const slid = page.state();
-    page.finger("up", 145);
+    const turned = page.phone().yaw - yaw;
+    page.finger("up", 200);
     page.finger("down", 100);
     page.finger("move", 135);
     await pass(holdS + 0.2);
-    seen.push({ holdS, slid, rested: page.state() });
+    seen.push({ holdS, slid, turned, rested: page.state() });
     page.finger("up", 135);
+    await pass(0.5);
+    await again();
+  }
+  return seen;
+}
+
+/** While a take runs: `key` on `selector` let go halfway does not end it, one
+ *  held on does, at each length of the hold in `holds`. */
+export async function checkKey(page, key, selector, holds, again) {
+  const seen = [];
+  for (const holdS of holds) {
+    page.set("holdS", holdS);
+    page.key("down", key, selector);
+    await pass(holdS / 2);
+    page.key("up", key, selector);
+    await pass(holdS);
+    const brief = page.state();
+    page.key("down", key, selector);
+    await pass(holdS / 2);
+    page.key("down", key, selector, true);
+    await pass(holdS / 2 + 0.1);
+    seen.push({ holdS, brief, held: page.state() });
+    page.key("up", key, selector);
     await pass(0.5);
     await again();
   }

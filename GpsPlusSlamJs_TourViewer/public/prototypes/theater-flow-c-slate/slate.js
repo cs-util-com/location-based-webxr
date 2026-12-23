@@ -317,7 +317,7 @@ document.addEventListener("click", (event) => {
 // ---- the end of a take: a short, deliberate hold ----
 const hold = () => (now.heldSince ??= performance.now());
 const release = () => (now.heldSince = null);
-onHold(cut, hold, release);
+onHold(cut, hold, release, room.look);
 addEventListener("keydown", (event) => {
   if (flow.state === "recording" && event.key === " " && !event.repeat) hold();
 });

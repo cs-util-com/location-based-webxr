@@ -464,7 +464,7 @@ const pressUp = () => {
   if (press) zone.lastChild.textContent = "Keep holding to end";
   press = null;
 };
-onHold(zone, pressDown, pressUp);
+onHold(zone, pressDown, pressUp, room.look);
 zone.addEventListener("keydown", (e) => (e.key === " " || e.key === "Enter") && pressDown());
 zone.addEventListener("keyup", pressUp);
 zone.addEventListener(

@@ -24,9 +24,10 @@ The page needs the import map for three.js and `flow.css`.
   - `onFrame(run(dt))`, `onTap(run(point))`, `groundAhead()`: a point is `{ x, y, z }` on the floor or the bench, or null.
   - `phone()` - `{ x, y, z, yaw }`, ready as a take's `place`; `y` is the ground below the phone.
   - `setReticle(point)`, `setStage(point)` - the two rings; null hides one.
+  - `look(dx, dy)` - turns the view as a finger's step on the room does, for a control that lies over the room.
   - `setEye(metres)` - how high the phone is held: `EYES.stand` 1.5, `EYES.crouch` 0.8, `EYES.low` 0.3.
   - `standAt(place, pitch?)` - back to where a take was acted; the height stays.
-  - `watch(takeFrame(take))` - goes to where a figure is reviewed best: near its front, far enough for its whole height and way, off the furniture and not behind it, and where no other figure passes in front. Low for a small one. It knows the figures the cast shows, not a take that starts later in the scene.
+  - `watch(takeFrame(take))` - goes to where a figure is reviewed best: near its front, far enough for its whole height and way, off the furniture and not behind it, and where no other figure passes in front. Low for a small one. It knows the figures the cast shows, not a take that starts later in the scene. When the screen is turned it goes to the best spot for the new shape, until a finger, a key, `look`, `setEye` or `standAt` moves the phone.
   - `useTilt()` - lets the phone's tilt turn the view. Call it from a tap; it rejects with a sentence for the person.
   - `BENCH` - the low wall for the squirrel: `{ x, y, z }` is the middle of its top, 0.48 m up.
 - `room-plan.js` - the ground plan and `reviewSpot`, the choice behind `watch`.
@@ -38,7 +39,7 @@ The page needs the import map for three.js and `flow.css`.
   - `saveTake(take)`, `exportScene(takes)` - wait 1.2 s and write nothing. `?fail=save` or `?fail=export` makes the first try fail with a sentence to show.
   - `startingScene()` - `{ stage, takes, interrupted }`. With `?interrupt=1` the king's take is kept and `interrupted` is `{ take, reason }`, the jester's take as far as it got.
 - `cast.js` - `createCast(scene)`: `prepare(characters)` before the countdown, since making a figure can stutter; `show(takes, time, dt, viewer)` every frame.
-- `thumb.js` - `onHold(area, down, up)`: a finger that rests on the stop area; one that slides more than 40 px is up. `SETTLE_MS`: how long after a change of state taps are ignored.
+- `thumb.js` - `onHold(area, down, up, look)`: a finger that rests on the stop area; one that slides more than 40 px is up, and its further steps go to `look`, the room's. `SETTLE_MS`: how long after a change of state taps are ignored.
 - `page.test-helper.js` - for the tests only: opens a variant's page without its picture.
 - `flow-log.js` - `createFlowLog({ variant, start })`: `go(to, event, detail?)` reports every change of state. The state is also on `<body data-flow>`.
 
@@ -76,4 +77,4 @@ The three logs are compared, so a variant uses these names where they fit and ad
 
 - **The talking mouth reaches into the rig.** The figures are the warped-picture rig (`theater-rig-b-warped-sprite/`), which draws the idle picture only. `cast.js` exchanges the front picture through `object3d.children[0].material` after each update, so a change inside that rig can break it. The real rig takes the pose as an input.
 - The jester and the squirrel are painted over the king's sheet; the jester's neck and hands are green from that.
-- A walk and a hop go round in a small circle, to stay in the room or on the bench.
+- A walk and a hop go round in a small circle. Where that would lead through a wall or off the bench, the figure slides along the edge instead. It still walks through the furniture.

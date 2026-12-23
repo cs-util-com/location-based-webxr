@@ -103,7 +103,8 @@ export function mountRoom() {
   const taps = [];
   const at = { x: 0, z: 2.4, yaw: 0, pitch: -0.18, eye: EYES.stand };
   let tilt = null;
-  let watched = null;
+  let watched = null; // the figure looked at, until the phone is moved
+  let framed = false; // whether for this screen and the others on stage
 
   function placeCamera() {
     at.x = clamp(at.x, 0.3 - HALF.x, HALF.x - 0.3);
@@ -121,6 +122,7 @@ export function mountRoom() {
   }
   /** Walks in the view's own directions. */
   function walk(forward, right) {
+    watched = null;
     const { yaw } = room.phone();
     at.x += -Math.sin(yaw) * forward + Math.cos(yaw) * right;
     at.z += -Math.cos(yaw) * forward - Math.sin(yaw) * right;
@@ -168,11 +170,20 @@ export function mountRoom() {
     /** Goes where a figure is seen best (`reviewSpot`), low for a small one,
      *  until `setEye` raises the phone again. Takes what `takeFrame(take)`
      *  gives. The other figures the cast shows are kept out of the way; a
-     *  frame without a take's `id` is seen past them all. */
+     *  frame without a take's `id` is seen past them all. When the screen
+     *  is turned it goes to the best spot for the new shape, until the
+     *  phone is moved. */
     watch(frame) {
       stand(frame, []);
+      watched = frame;
       // The page may name the other figures only in its next `show`.
-      watched = frame.id === undefined ? null : frame;
+      framed = frame.id === undefined;
+    },
+    /** Turns the view as a finger's step of `dx`, `dy` px on the room does. */
+    look(dx, dy) {
+      at.yaw += dx * 0.005;
+      at.pitch = clamp(at.pitch + dy * 0.005, -1.3, 1.3);
+      watched = null;
     },
     /** Lets the phone's tilt turn the view. Rejects with a sentence for the
      *  person when the device has none; call it from a tap. */
@@ -201,12 +212,8 @@ export function mountRoom() {
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved += Math.hypot(dx, dy);
     if (moved < TAP_PX) return;
-    if (fingers.size > 1) {
-      walk(-dy * 0.005, dx * 0.005);
-    } else {
-      at.yaw += dx * 0.005;
-      at.pitch = clamp(at.pitch + dy * 0.005, -1.3, 1.3);
-    }
+    if (fingers.size > 1) walk(-dy * 0.005, dx * 0.005);
+    else room.look(dx, dy);
   });
   canvas.addEventListener("pointerup", (e) => {
     const tapped = fingers.delete(e.pointerId) && mostFingers === 1 && moved < TAP_PX;
@@ -236,13 +243,15 @@ export function mountRoom() {
       camera.aspect = innerWidth / innerHeight;
       camera.fov = lensFor(camera.aspect);
       camera.updateProjectionMatrix();
+      framed = false;
     }
     placeCamera();
     for (const run of frames) run(dt);
-    if (watched) {
+    if (watched && !framed) {
       const { id } = watched;
-      stand(watched, (scene.userData.takes ?? []).filter((take) => take.id !== id).map(takeFrame));
-      watched = null;
+      const others = id === undefined ? [] : (scene.userData.takes ?? []).filter((take) => take.id !== id);
+      stand(watched, others.map(takeFrame));
+      framed = true;
       placeCamera();
     }
     renderer.render(scene, camera);
