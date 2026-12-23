@@ -26,4 +26,5 @@ if (load === "late") say("The picture does not come");
 
 ## Tests
 
-`time-limit.test.ts`.
+`time-limit.test.ts`; that a stopped page counts no time any more in
+`stretch-loader.test.ts`.
