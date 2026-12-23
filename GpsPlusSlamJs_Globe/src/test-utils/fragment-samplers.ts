@@ -88,7 +88,7 @@ function stepBranch(
 /** The preprocessor's word on a line and what follows it; empty for code. */
 function directiveOf(line: string): { word: string; rest: string } {
   const [, word, rest] = /^\s*#\s*(\w+)\s*(.*?)\s*$/.exec(line) ?? ["", "", ""];
-  return { word: word!, rest: rest! };
+  return { word, rest };
 }
 
 /** Takes a #define or an #undef into `defines`. */
