@@ -39,8 +39,8 @@ rebuildEvery, holdsShadows, shadows }`), `setGlideRebuildEvery(k)` and
 catalogReceives }`: whether every mesh of each part casts, the catalog
     false while it is off, and whether the catalog's spheres receive;
     every stand-in object casts, since spheres that cast nothing look
-    wrong; the old white and gold swatches are a catalog row since round
-    3), `shadowProbe().family` (the lee of the
+    wrong; the old white and gold swatches are a catalog row),
+    `shadowProbe().family` (the lee of the
     Lambert box, a caster standing on the ground), `setWater(id)` (the pond's wave set, W6: `"C0"` for the original six
     waves or a candidate id from `water-candidates.js`, `"P50"` the default
     since the owner rated it best; a new WaterSurface

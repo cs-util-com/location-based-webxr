@@ -41,7 +41,7 @@
     as an import, the Recorder's and the globe's alias of the framework to its
     `src` made each config import the framework index, so a change to the Osm
     index ran both whole suites (12 packages, 521 test files, against 11 and
-    318 since);
+    318 without that edge);
   - readers: a module that reads through `fs` or `fetch` and names a changed
     file's basename; across packages it must also name that file's package
     directory;

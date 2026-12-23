@@ -1879,7 +1879,7 @@ Object.assign(api, {
       })(),
     };
   },
-  /** The material catalog on or off (on by default since round 3). */
+  /** The material catalog on or off (on by default). */
   setCatalog(on) {
     state.catalog = Boolean(on);
     applyLook();

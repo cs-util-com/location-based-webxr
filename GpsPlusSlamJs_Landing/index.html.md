@@ -46,8 +46,8 @@ id="hero-snippet">` expander: ships COLLAPSED (phones keep their
   is FOR, never a feature it lacks: the OSM card's "Desktop only" survived
   the demo gaining AR entry until the 2026-09-04 taste round, and its
   replacement was drafted with a "nearest 20 × 20 m clearing" query the
-  demo does not have), and the external links row
-  (`.links`, which carries the story's terminal bottom padding). ALL
+  demo does not have, which the published copy leaves out), and the external
+  links row (`.links`, which carries the story's terminal bottom padding). ALL
   external (https) links — primary CTA, links row, FAQ license link —
   open a NEW TAB (`target="_blank" rel="noopener"`, round-9: the landing
   stays open in the background; this also removes the bfcache-return
