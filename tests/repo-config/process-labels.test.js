@@ -202,10 +202,12 @@ describe('process labels', () => {
     // A hit names its file and line: state the fact or the reason in words,
     // or cut the label when the sentence reads complete without it.
     // A renamed folder or a typo would match no file and pass while it
-    // checks nothing, so each entry must still name tracked files.
-    for (const folder of CLEANED) {
-      expect(trackedFiles(folder), `${folder} matches no tracked file`).not.toEqual([]);
-    }
-    expect(scanCleaned(trackedFiles(...CLEANED), CLEANED, readTracked)).toEqual([]);
+    // checks nothing, so each entry must still name tracked files. One
+    // listing serves every folder: a git process per folder costs more than
+    // the scan itself and runs into the test timeout on a busy machine.
+    const files = trackedFiles(...CLEANED);
+    const empty = CLEANED.filter((folder) => !files.some((file) => file.startsWith(folder)));
+    expect(empty, 'these folders match no tracked file').toEqual([]);
+    expect(scanCleaned(files, CLEANED, readTracked)).toEqual([]);
   });
 });
