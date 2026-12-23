@@ -23,7 +23,8 @@ guard inside the framework's frame loop can reach it.
   XR session for the next frame (`context.requestAnimationFrame`) only after
   it returns. A throw skips that request: the view freezes and no frame
   callback runs until the session ends. This holds for three.js's own pose
-  read and for every unguarded step of `onXRFrame` alike, so the one-way
+  read and for every unguarded step of `onXRFrame` alike (the scene's render
+  is guarded, `renderScene`), so the one-way
   failure is a property of the loop, not of `getViewerPose`.
   - `src/ar/xr-frame-loop.ts` says this correctly: a throwing app callback
     must not "kill the scene render for the whole session".

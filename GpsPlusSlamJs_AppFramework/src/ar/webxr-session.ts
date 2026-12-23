@@ -445,6 +445,15 @@ interface ArSessionHandle {
   cameraAccessLoggedOnce: boolean;
   /** Throttle counter for the getCameraTexture()-returned-null diagnostic. */
   getCameraTextureNullCount: number;
+  /** Host callback for the session's first failed render, then null. */
+  onRenderError: ((error: unknown) => void) | null;
+  /** The pause after a failed render (see {@link renderScene}). */
+  renderPause: {
+    /** XR time (ms) of the next attempt; 0 = draw every frame. */
+    untilMs: number;
+    /** The pause's length, doubled by each failure in a row; 0 = none. */
+    lengthMs: number;
+  };
 }
 
 /**
@@ -541,6 +550,8 @@ function createArSessionHandle(
     latestCameraHeight: 0,
     cameraAccessLoggedOnce: false,
     getCameraTextureNullCount: 0,
+    onRenderError: orNull(callbacks.onRenderError),
+    renderPause: { untilMs: 0, lengthMs: 0 },
   };
 }
 
@@ -942,6 +953,15 @@ export interface ArSessionCallbacks {
    */
   onFrame?: () => void;
   /**
+   * Fired once per session, for the first render that throws (a material
+   * whose shader patch no longer fits the installed three.js throws in every
+   * one). The session goes on: tracking, captures and the per-frame callbacks
+   * keep running, and the render is tried again ever more rarely. What the
+   * user sees is the camera without the 3D content, or with a part of it, so
+   * the host should say so.
+   */
+  onRenderError?: (error: unknown) => void;
+  /**
    * Fired exactly once whenever the XRSession ends — app-initiated
    * ({@link endARSession}) AND system-initiated (e.g. the Android back
    * gesture). `info.requestedByApp` discriminates the two. Fired AFTER the
@@ -1333,12 +1353,60 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
   tickFrameCaptures(time, frame, pose, arPose);
   runHostOnFrame();
 
-  renderer.render(scene, camera);
+  renderScene(time, renderer, scene, camera);
 
   // Render CSS3D overlay (DOM-based 3D objects like Leaflet map)
   const { css3d } = activeSession.sceneGraph;
   if (activeSession.crashIsolation.enableCss3dRenderer && css3d) {
     css3d.render(scene, camera);
+  }
+}
+
+/** The pause after a first failed render; each further failure doubles it. */
+const FIRST_RENDER_PAUSE_MS = 250;
+
+/**
+ * Draws the scene. A throw is caught here: three.js asks for the next XR frame
+ * only after `onXRFrame` has returned, so one that got out would end the loop
+ * and freeze the session without a word.
+ *
+ * WHY NOT TRY AGAIN IN EVERY FRAME: a render that throws leaves its entry on
+ * three.js's internal render stack, and each later render builds its lists one
+ * level deeper, so 60 failures a second would eat the memory of a session that
+ * tracking and recording could still use. Doubling the pause makes an hour of
+ * failures about 14 attempts; a success ends it.
+ */
+function renderScene(
+  time: number,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  const pause = activeSession.renderPause;
+  if (time < pause.untilMs) return;
+  try {
+    renderer.render(scene, camera);
+    pause.lengthMs = 0;
+    pause.untilMs = 0;
+  } catch (error) {
+    pause.lengthMs = pause.lengthMs * 2 || FIRST_RENDER_PAUSE_MS;
+    pause.untilMs = time + pause.lengthMs;
+    log.error(
+      `The scene could not be drawn; trying again in ${pause.lengthMs} ms:`,
+      error
+    );
+    reportRenderError(error);
+  }
+}
+
+/** Tells the host of the session's first failed render. */
+function reportRenderError(error: unknown): void {
+  const { onRenderError } = activeSession;
+  activeSession.onRenderError = null;
+  try {
+    onRenderError?.(error);
+  } catch (callbackError) {
+    log.error('Error in onRenderError callback:', callbackError);
   }
 }
 
