@@ -240,6 +240,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   /** The first load goes first: the globe takes little until it is over. */
   const besideLoad = () => early && !loadOver;
   let paceTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastUnderMs = Number.NEGATIVE_INFINITY;
   /** The early load is still to be finished. */
   let ahead = early;
   /** Loaded early and not shown yet: nobody zoomed out for it. */
@@ -615,6 +616,17 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   /** The globe holds all the page can show from here. */
   const whole = (m: number) => level === 2 || (loadOver && !nearSceneShown(m));
 
+  /**
+   * Under a city on screen the globe keeps its pace also when a moving camera
+   * asks for more frames. The shown Earth does not: it is the whole picture.
+   */
+  const waitsForPace = (atMs: number) => {
+    if (!besideLoad() || blank()) return false;
+    if (atMs - lastUnderMs < WORLD_TRIAL.besideLoadFrameMs) return true;
+    lastUnderMs = atMs;
+    return false;
+  };
+
   /** Drawn under the city, in silence too. */
   const drawsUnder = () => globe !== undefined && loadingSince !== undefined;
   const drawsGlobe = () => stage === "globe" || drawsUnder();
@@ -674,6 +686,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       try {
         if (stage !== "globe") {
           showLoading(wanted, atMs);
+          if (waitsForPace(atMs)) return false;
           if (!loadUnder(globe, m, atMs)) return without();
           note(atMs, `first globe picture ${LEVEL_NOTES[level] ?? ""}`);
           show(wanted ? "globe" : "city", atMs);

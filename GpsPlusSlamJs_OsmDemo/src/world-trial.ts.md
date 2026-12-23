@@ -67,7 +67,10 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   detail wait for `start()`, when the city's load is over, as they are large
   and would share the line with the city's data tile. For the processor the
   globe draws at full speed only until its first picture and during a step or a
-  run; otherwise a frame each `besideLoadFrameMs` until `start()`.
+  run; otherwise a frame each `besideLoadFrameMs` until `start()`. Under a city
+  on screen that pace also holds while the user moves the camera. The shown
+  Earth is drawn in every frame a moved camera asks for: it is the whole
+  picture, and would move in steps under the hand.
 - **The longest wait** of a load beside the first one counts from `start()`,
   and so does the time limit of the globe's code, as they share the line. Only
   level 0 counts from its beginning: a base picture that failed for good
@@ -171,7 +174,7 @@ world.start(); // once the first load is done
 
 - `world-trial.test.ts`: no request before the camera is out; a link that will
   need the globe: at once, the run with it, coarse and paced until the load is
-  over, silent under a city near the ground, the longest wait from the load's
+  over, also under a moving camera, but every frame of a shown Earth; silent under a city near the ground, the longest wait from the load's
   end, nothing early with data saver on, nothing again after AR; AR in and out before the first load's
   end; a start without a city, far out and near the ground; the Earth
   before the city: nothing but the label before the first picture, the three

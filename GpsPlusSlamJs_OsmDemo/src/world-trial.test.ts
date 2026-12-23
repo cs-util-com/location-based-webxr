@@ -852,6 +852,39 @@ describe("a link that will need the globe", () => {
     }
   });
 
+  // WHY: only the pause between frames nobody asked for kept the pace, so a
+  // camera the user moved drew the hidden globe with every frame, and the
+  // globe came twice as late.
+  it("keeps the pace under the city while the camera moves", async () => {
+    const t = setup("zoom", { runSeconds: 600, fromM: 1000 });
+    t.frame(0);
+    await flush();
+    t.globe.frame.mockClear();
+    const forMs = 2000;
+    for (let atMs = 16; atMs < forMs; atMs += 16) {
+      t.standAt(1000 + atMs / 10);
+      t.frame(atMs);
+    }
+    const drawn = t.globe.frame.mock.calls.length;
+    expect(drawn).toBeGreaterThan(3);
+    expect(drawn).toBeLessThanOrEqual(forMs / WORLD_TRIAL.besideLoadFrameMs);
+  });
+
+  // WHY: the shown Earth is the whole picture; a paced one would move in steps
+  // under the user's hand, and a frame without it would be empty.
+  it("draws the shown Earth in every frame a moved camera asks for", async () => {
+    const t = await opened("on", { fromM: 1800 });
+    if (t.shownAt === undefined) throw new Error("the globe was never shown");
+    t.trial.tookCamera();
+    t.globe.frame.mockClear();
+    for (let i = 1; i <= 50; i += 1) {
+      t.standAt(1800 + i);
+      expect(t.frame(t.shownAt + 1000 + 16 * i)).toBe(true);
+    }
+    const shown = t.globe.frame.mock.calls.filter(([, visible]) => visible);
+    expect(shown).toHaveLength(50);
+  });
+
   it("goes on at full speed and in full detail once the first load is over", async () => {
     const t = await opened("on", { fromM: 1800 });
     t.trial.start();
