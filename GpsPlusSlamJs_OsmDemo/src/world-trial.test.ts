@@ -281,6 +281,7 @@ function setup(
     gpu,
     globe,
     globeScene: drawn,
+    city,
     addHouses,
     /** What the frames so far showed: a level each, without repeats. */
     levelsShown: () =>
@@ -692,25 +693,25 @@ describe("createWorldTrial", () => {
   });
 });
 
+/** Frames before `start()`, the load's answer after the first. */
+async function opened(
+  mode: WorldMode,
+  options: Parameters<typeof setup>[1],
+  untilMs = 2000,
+) {
+  const t = setup(mode, options);
+  t.world.ready = true;
+  await flush();
+  const shownAt = framesUntilShown(t, 0, untilMs);
+  return { ...t, shownAt };
+}
+
 /**
  * Why these tests matter: these links show the Earth for certain, and the
  * city's data takes longest of all. A page that waits for it shows nothing at
  * all for as long as half a minute.
  */
 describe("a link that will need the globe", () => {
-  /** Frames before `start()`, the load's answer after the first. */
-  async function opened(
-    mode: WorldMode,
-    options: Parameters<typeof setup>[1],
-    untilMs = 2000,
-  ) {
-    const t = setup(mode, options);
-    t.world.ready = true;
-    await flush();
-    const shownAt = framesUntilShown(t, 0, untilMs);
-    return { ...t, shownAt };
-  }
-
   // WHY: waiting for the city's data the run began minutes after the opening
   // on a slow line, over a globe that had long been there.
   it("asks for it at once, shows it beside the first load and starts the run with it", async () => {
@@ -879,6 +880,143 @@ describe("a link that will need the globe", () => {
     await flush();
     expect(t.loadGlobe).toHaveBeenCalledTimes(1);
     expect(t.container.dataset["world"]).toBe("city");
+  });
+
+  // WHY: AR can be entered and left while the city still loads. The globe
+  // asked for after it is as much beside that load as the one before it: at
+  // once and in full detail it would hold the first houses back.
+  it.each([
+    ["on", {}],
+    ["zoom", { runSeconds: 20 }],
+  ] as const)(
+    "with `%s` still waits for the houses, coarse, when AR came and went before the first load's end",
+    async (mode, options) => {
+      const t = setup(mode, { ...options, fromM: 3000 });
+      const [houses] = t.city.children.splice(0);
+      t.world.ready = true;
+      await flush();
+      t.frame(0);
+      t.trial.release();
+      expect(framesUntilShown(t, 100, 1000)).toBeUndefined();
+      await flush();
+      expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+      expect(t.globe.frame).not.toHaveBeenCalled();
+      if (houses !== undefined) t.city.add(houses);
+      t.frame(1000);
+      await flush();
+      expect(t.loadGlobe).toHaveBeenCalledTimes(2);
+      expect(framesUntilShown(t, 1100)).toBeDefined();
+      expect(t.globe.setCoarse.mock.calls.every(([coarse]) => coarse)).toBe(
+        true,
+      );
+      expect(t.globe.setCoarse).toHaveBeenCalled();
+      t.trial.start();
+      expect(t.globe.setCoarse).toHaveBeenLastCalledWith(false);
+    },
+  );
+
+  // WHY: a walk can empty the city for a moment while the globe is on screen;
+  // the wait for the first houses must not take the globe away again.
+  it("keeps a globe it shows when the city is empty for a moment", async () => {
+    const t = await opened("on", { fromM: 3000 });
+    t.city.clear();
+    expect(t.frame(5000)).toBe(true);
+  });
+
+  // WHY: AR leaves the globe's second load beside the first one of the page;
+  // counted from there, its longest wait showed a hole under the city.
+  it("counts its longest wait from the first load's end after AR too", async () => {
+    const t = setup("on", { fromM: 3000 });
+    await flush();
+    t.trial.release();
+    t.frame(0);
+    await flush();
+    const late = 2 * WORLD_TRIAL.maxLoadMs;
+    expect(framesUntilShown(t, 100, late)).toBeUndefined();
+    t.trial.start();
+    expect(framesUntilShown(t, late, 2 * late)).toBeGreaterThanOrEqual(
+      late + WORLD_TRIAL.maxLoadMs,
+    );
+  });
+});
+
+/**
+ * Why these tests matter: a page whose first load brings no city never says
+ * that this load is over. The globe waited for that word, so "Loading the
+ * globe" stayed for ever, or nothing came at all.
+ */
+describe("a start that brings no city", () => {
+  it("goes on over the Earth it shows, in full detail and at full speed", async () => {
+    const t = await opened("on", { bare: true, fromM: 1800 });
+    for (let atMs = 16; atMs < 1000; atMs += 16) t.frame(atMs);
+    expect(t.levelsShown()).toEqual([1]);
+    expect(t.trial.wantsFrame()).toBe(false);
+    t.requestFrame.mockClear();
+    t.trial.bootEnded();
+    expect(t.requestFrame).toHaveBeenCalled();
+    expect(t.globe.setCoarse).toHaveBeenLastCalledWith(false);
+    for (let atMs = 3100; atMs < 3400; atMs += 16) t.frame(atMs);
+    // The city's own ground comes in, for a city that may still come.
+    expect(t.levelsShown()).toEqual([1, 2]);
+    expect(t.trial.wantsFrame()).toBe(true);
+  });
+
+  // WHY: near the ground the Earth is wanted only until the city stands; with
+  // none the ground is what there is, and the label must not stay for ever.
+  it("near the ground with `zoom` gives the page back to the city's frame", () => {
+    const t = setup("zoom", { bare: true, runSeconds: 600, fromM: 1000 });
+    expect(t.frame(0)).toBe(true);
+    t.trial.tookCamera();
+    t.trial.bootEnded();
+    expect(t.frame(16)).toBe(false);
+    expect(t.container.textContent).toBe("");
+  });
+
+  it("with `on` and data saver on asks for the globe then", () => {
+    const t = setup("on", { savesData: true });
+    t.city.clear();
+    t.trial.bootEnded();
+    t.frame(0);
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up on the globe's code after its time limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup("zoom", {
+        runSeconds: 20,
+        fromM: 1800,
+        loadHangs: true,
+      });
+      t.city.clear();
+      t.trial.bootEnded();
+      t.frame(0);
+      expect(t.container.dataset["world"]).toBe("loading");
+      await vi.advanceTimersByTimeAsync(WORLD_TRIAL.maxFetchMs);
+      expect(t.container.dataset["world"]).toBe("failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows an incomplete globe after the longest wait", async () => {
+    const t = setup("zoom", { runSeconds: 20, fromM: 1800 });
+    t.city.clear();
+    await flush();
+    t.trial.bootEnded();
+    expect(framesUntilShown(t, 0, WORLD_TRIAL.maxLoadMs + 1000)).toBeDefined();
+  });
+
+  // WHY: with houses the load goes on after the boot (the cells around, the
+  // forests), and the globe must go on taking little.
+  it("is not one when the first houses stand", async () => {
+    const t = await opened("on", { fromM: 1800 });
+    t.trial.bootEnded();
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    t.frame(5000);
+    t.frame(5300);
+    t.frame(5316);
+    expect(t.trial.wantsFrame()).toBe(false);
   });
 });
 

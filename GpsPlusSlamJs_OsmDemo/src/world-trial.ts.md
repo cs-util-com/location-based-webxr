@@ -18,7 +18,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   the city in it, so the city's own shaders are not waited for), `showsCity()`
   (the last one had), `perfSection(firstBuildingAtMs)`, `release()`, and
   `afterFrame(atMs)` once the frame is drawn, whoever drew it (the fade below).
-- `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)` (once
+- `WorldTrial` adds `start()` (the first load is done), `bootEnded()` (the
+  page's first refresh has ended, with a city or without one), `whenDrawn(run)` (once
   the globe is drawn with the city in it, or has failed; the orbit waits for it with `world=on` and
   with a far link, whose address is written then) and `linkDistanceM()` (the
   link's distance while the camera is still to go there, which the page keeps in
@@ -73,6 +74,15 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   would else keep the page empty.
 - **With the browser's data saver on nothing is asked for early**: `on` waits
   for `start()`, `zoom` for the way out.
+- **After AR nobody waits for the globe any more.** Asked for again while the
+  first load still runs, it comes after the first houses, coarse, paced and
+  without a longest wait until that load is over.
+- **A start that brings no city ends the waits too.** No `start()` follows it,
+  so `bootEnded()` without houses is the end of the first load: full detail,
+  full speed, the longest wait counted, and the city's own ground in the
+  picture, as a city may still come. A queued run does not wait for that: it
+  begins with the globe. Only with data saver on, where the globe is not asked
+  for early, it stays `waiting`, as the orbit does.
 - **The stages** (`data-world` on the scene pane): `city`, `loading`,
   `globe`, `failed`. While loading, the globe is drawn under the city's own
   frame, so its tiles are asked for; it is shown once the terrain under the
@@ -162,7 +172,8 @@ world.start(); // once the first load is done
 - `world-trial.test.ts`: no request before the camera is out; a link that will
   need the globe: at once, the run with it, coarse and paced until the load is
   over, silent under a city near the ground, the longest wait from the load's
-  end, nothing early with data saver on, nothing again after AR; the Earth
+  end, nothing early with data saver on, nothing again after AR; AR in and out before the first load's
+  end; a start without a city, far out and near the ground; the Earth
   before the city: nothing but the label before the first picture, the three
   levels in order from far out with no draw waiting on a program, the city
   without a land that never comes, the first picture without the land or without

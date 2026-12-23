@@ -607,6 +607,10 @@ export class BuildingView {
       this.waterColour = water;
       this.farLand?.setWaterColour(water);
     },
+    expectGround: (ground) => {
+      this.landUse.expectGround(ground);
+      this.requestFrame();
+    },
     setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
   });
   /** The light dialog's settings; the shipped look by default. */
@@ -1539,6 +1543,11 @@ export class BuildingView {
    */
   get drawnScheme(): string | undefined {
     return this.cityLook.drawnScheme;
+  }
+
+  /** The scheme of the city still to come (`CityLook.expectScheme`). */
+  expectScheme(scheme: string, lookWeights: readonly number[]): void {
+    this.cityLook.expectScheme(scheme, lookWeights);
   }
 
   /**
