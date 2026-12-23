@@ -33,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   mounted?.dispose();
   mounted = null;
+  vi.restoreAllMocks();
   document.body.textContent = "";
   vi.unstubAllGlobals();
 });
@@ -40,7 +41,10 @@ afterEach(() => {
 type Add = ViewerStage["layer"]["add"];
 
 /** A stage that has everything in the picture at once. */
-function fakeStage(add: Add = () => Promise.resolve({ kind: "loaded" })) {
+function fakeStage(
+  add: Add = () => Promise.resolve({ kind: "loaded" }),
+  appears = true,
+) {
   const held = new Map<number, { shown: number }>();
   const stage: ViewerStage = {
     layer: {
@@ -54,7 +58,7 @@ function fakeStage(add: Add = () => Promise.resolve({ kind: "loaded" })) {
       setOpacity: (number, shown) => void held.set(number, { shown }),
       remove: (number) => void held.delete(number),
       drawn: () => Promise.resolve(true),
-      settled: (number) => held.has(number),
+      settled: (number) => appears && held.has(number),
       stats: () => ({
         stretches: [...held.keys()].map((number) => ({
           number,
@@ -83,8 +87,11 @@ function setup({
   canDraw = true,
   handOver = null,
   add,
+  appears,
 }: {
   canDraw?: boolean;
+  /** Whether a loaded stretch gets into the picture. */
+  appears?: boolean;
   handOver?: ViewerOptions["handOver"];
   add?: Add;
 } = {}) {
@@ -101,7 +108,7 @@ function setup({
     touch: true,
     makeStage: (_host, hooks) => {
       lose = hooks.onLost;
-      const stage = fakeStage(add);
+      const stage = fakeStage(add, appears);
       stages.push(stage);
       return stage;
     },
@@ -307,6 +314,49 @@ describe("a browser that cannot", () => {
     expect(working.root.dataset.phase).toBe("view");
     expect(working.log.text()).toContain("policy refused worker-src");
   });
+});
+
+// Why: a phone put away while a walk opens draws no frame. Taken for waiting,
+// each time it was put away would bring "the picture does not come" nearer.
+it("does not count the time in which the tab is hidden as waiting", async () => {
+  let asked: FrameRequestCallback | null = null;
+  vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => {
+    asked = f;
+    return 1;
+  });
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    asked = null;
+  });
+  let now = 0;
+  const frame = (ms: number): void => {
+    now += ms;
+    const f = asked;
+    asked = null;
+    f?.(now);
+  };
+  let hidden = false;
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  const turn = (to: boolean): void => {
+    hidden = to;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const { root, choose, log } = setup({ appears: false });
+  choose(await walk());
+  await vi.waitFor(() => expect(log.text()).toContain("stretch 1:"));
+  frame(16);
+  for (let i = 0; i < 100; i++) {
+    turn(true);
+    // Some browsers still draw one now and then.
+    frame(1000);
+    turn(false);
+    frame(60_000);
+  }
+  expect(root.dataset.phase).toBe("opening");
+  // Seen time counts: the limit is a minute.
+  for (let i = 0; i < 57; i++) frame(1000);
+  expect(root.dataset.phase).toBe("opening");
+  for (let i = 0; i < 4; i++) frame(1000);
+  expect(root.dataset.phase).toBe("trouble");
 });
 
 describe("the picture of a walk", () => {

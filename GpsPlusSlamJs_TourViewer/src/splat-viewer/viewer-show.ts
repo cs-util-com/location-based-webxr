@@ -60,13 +60,19 @@ export interface ShowDeps {
   /** Reduced motion. */
   readonly calm: () => boolean;
   readonly touch: boolean;
-  readonly win: Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame">;
+  readonly win: Pick<
+    Window,
+    "requestAnimationFrame" | "cancelAnimationFrame" | "document"
+  >;
 }
 
 export interface Show {
   readonly stage: ViewerStage;
   /** Something changed that a frame should show. */
   wake(): void;
+  /** The tab was hidden or is seen again: the time up to the next frame is
+   *  no time somebody waited. */
+  pause(): void;
   /** The window or its colours changed. */
   repaint(): void;
   dispose(): void;
@@ -245,7 +251,7 @@ export function startShow(deps: ShowDeps): Show {
       .stretches.some((x) => x.number === here?.number);
     if (here === undefined || !loaded) return;
     settledFrames = layer.settled(here.number) ? settledFrames + 1 : 0;
-    unseenMs += ms;
+    if (!deps.win.document.hidden) unseenMs += ms;
     if (settledFrames >= 2) {
       unseenMs = 0;
       dispatch(s.leap === null ? A.seen() : A.leapEnded());
@@ -333,6 +339,9 @@ export function startShow(deps: ShowDeps): Show {
   return {
     stage,
     wake,
+    pause: () => {
+      lastAt = null;
+    },
     repaint,
     dispose: () => {
       if (disposed) return;

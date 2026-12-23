@@ -12,6 +12,7 @@ leaps behind the cover, the fading of the stretches and their loading.
   shown from outside. It counts as null from the moment the store drops the
   line (`pieces: null`).
   - `wake()` - something changed that a frame should show.
+  - `pause()` - the tab was hidden or is seen again.
   - `repaint()` - the window or its colours changed.
   - `stage` - for the log.
 
@@ -24,7 +25,8 @@ leaps behind the cover, the fading of the stretches and their loading.
   this view: the first frames after loading are empty, and those after a leap
   are sorted for the old place.
 - A stretch that is loaded and does not come into the picture within the load
-  limit of seen time stops the page (`stuck`).
+  limit of seen time stops the page (`stuck`). Time in which the tab is hidden
+  does not count.
 - **The camera never glides across a gap:** while the cover is closed it is
   where the person is at once, also when a stretch is refused behind it and they
   are put elsewhere.

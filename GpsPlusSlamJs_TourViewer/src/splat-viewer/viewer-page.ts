@@ -267,6 +267,7 @@ export function mountSplatViewer(
     "visibilitychange",
     () => {
       if (env.log.hasRun()) log.hidden(win.document.hidden);
+      show?.pause();
       show?.wake();
     },
     { signal },
