@@ -81,6 +81,27 @@ describe('FrameTileVisualizer', () => {
     ]);
   });
 
+  // Why: in a replay a frame move can follow a capture in the same task.
+  // The corrections must know the tile by then, so it is reported when it is
+  // placed, not when its picture has been decoded; until then nothing of it
+  // may be drawn.
+  it('placeFrame reports the tile at once and draws it only with its picture', () => {
+    const placed: THREE.Object3D[] = [];
+    const viz = new FrameTileVisualizer(arSpaceNode, {
+      maxTiles: 1,
+      onPlaced: (tile) => placed.push(tile),
+    });
+    viz.placeFrame(makeFrame());
+    const mesh = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    expect(placed).toEqual([mesh]);
+    expect(mesh.visible).toBe(false);
+    expect(viz.getCount()).toBe(0);
+    viz.showTile('frames/frame-000001.jpg', texture);
+    expect(mesh.visible).toBe(true);
+    expect(viz.getCount()).toBe(1);
+    expect(placed).toHaveLength(1);
+  });
+
   // Why: every accepted add2dImage must produce one visible tile, and its
   // LOCAL pose must be the captured raw-WebXR pose verbatim (the basis
   // node, not the tile, carries the WebXR→NUE conversion).
@@ -344,7 +365,7 @@ describe('FrameTileVisualizer', () => {
   // added forever on a long live walk (112–145 frames in the 2026-07-02
   // corpus). The cap must evict OLDEST-first (keep the recent-path
   // breadcrumb), actually release GPU resources, and stay out of the way when
-  // 0/omitted (replay wiring relies on that for full-path coverage auditing).
+  // 0/omitted (the user's way to see every image).
 
   it('evicts the oldest tile (mesh removed, texture+material disposed) when adding over maxTiles', () => {
     const viz = new FrameTileVisualizer(arSpaceNode, { maxTiles: 2 });
@@ -379,7 +400,7 @@ describe('FrameTileVisualizer', () => {
     expect(viz.getCount()).toBe(2);
   });
 
-  it('maxTiles 0 (or omitted) means unlimited — the replay contract', () => {
+  it('maxTiles 0 (or omitted) means unlimited', () => {
     const unlimited = new FrameTileVisualizer(arSpaceNode, { maxTiles: 0 });
     for (let i = 0; i < 10; i++) {
       unlimited.addTile(

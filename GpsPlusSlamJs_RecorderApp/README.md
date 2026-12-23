@@ -206,7 +206,7 @@ All permissions are asked for in SETUP, so that no prompt interrupts the user af
 - **GPS and AR pose:** every GPS fix is recorded together with the AR pose of that moment as one action, plus the reading of the absolute orientation sensor (compass) where the browser has one.
 - **Images:** downsized JPEGs from the camera image, by default one a second at half the camera's size and quality 0.7 (250 ms to 10 s in Settings). Filters for motion, blur and black images are on by default. Each capture is also an action that links the image to its time and pose, so a replay can place it.
   - _Why one a second:_ the revisit correction (see [below](#trying-the-revisit-correction)) takes at most one capture a second, so a 2 s interval would leave every other check unused. The price is about twice as many photos as at 2 s (bigger zips, more frame tiles), also while the correction is off.
-  - _Gaussian splatting:_ the "Capture for Gaussian splatting" button sets 250 ms, a third of the camera's size and quality 0.7; "Default image capture" sets these three back. The recording and the frame tiles grow with the rate, about four times as many images at a smaller size. With the live limit of 100 tiles, the tiles then cover about 25 s of walking instead of 100 s, and a replay draws about four times as many. The revisit correction still takes only about one image a second.
+  - _Gaussian splatting:_ the "Capture for Gaussian splatting" button sets 250 ms, a third of the camera's size and quality 0.7; "Default image capture" sets these three back. The recording and the frame tiles grow with the rate, about four times as many images at a smaller size. With the limit of 100 tiles ("Max live tiles"), the tiles then cover about 25 s of walking instead of 100 s, also in a replay. The revisit correction still takes only about one image a second.
 - **Depth:** 3D points from the AR depth system with their color, by default a 24 x 24 grid every 200 ms. The points are stored inside the actions, not in separate files, so a replay or an integration test can process them as in a live session.
 - **QR codes** (off by default): poses of printed codes in view, see [`src/qr/wire-qr-recording.ts`](src/qr/wire-qr-recording.ts.md).
 - **Session data:** device, start time, scenario, notes and the recording options are part of the first action, so a recording explains itself.
@@ -328,8 +328,10 @@ Without WebXR AR the app shows the replay screen instead of a dead end. A notice
 | Camera         | inside `arWorldGroup`, moved by WebXR | in the `scene` root, moved by the user    |
 | Storage        | OPFS                                  | none (`NullStorageBackend`)               |
 | Actions        | from the sensors                      | from the zip, in their recorded timing    |
-| Frame tiles    | limited (100 by default)              | not limited                               |
+| Frame tiles    | the newest 100 ("Max live tiles")     | the 100 nearest to its position           |
 | Compass, drift | by the settings                       | by the recorded actions, not the settings |
+
+"Max live tiles" in Settings bounds the frame tiles in both modes, because each holds a texture: an hour at one image a second would take about 1.9 GB. A replay drops the tiles farthest from its current position and brings them back when the walk returns to them. Set it to 0 (unlimited) before the replay to see every image of a recording at once.
 
 The camera is in the `scene` root in a replay so that its controls work in a frame that does not move with the alignment.
 

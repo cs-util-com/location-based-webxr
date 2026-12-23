@@ -27,34 +27,44 @@ class FrameTileVisualizer {
   addTile(frame: FrameTile, texture: THREE.Texture): void;
   clear(): void; // remove all tiles, keep the basis node (reused for the next recording)
   dispose(): void; // clear() + detach the basis node from arSpaceNode
-  getCount(): number;
+  // Placed, not drawn, no picture; becomes the current position.
+  placeFrame(frame: FrameTile): void;
+  // The nearest frame inside the cap that lacks its picture, or null.
+  nextToLoad(skip: ReadonlySet<string>): FrameTile | null;
+  // Takes the texture over: disposes it when the frame is unknown or has one.
+  showTile(imageFile: string, texture: THREE.Texture): void;
+  getCount(): number; // tiles that hold a picture
 }
 ```
 
-- Option `onPlaced?(tile, capturedAt)`: called once per added tile, after its raw capture pose and aspect scale were written and the tile was parented and registered; `capturedAt` is the tile's own capture time (epoch-ms XR clock) or `undefined`. The RecorderApp passes the AR-space correction hook here (`ar/wire-ar-space-correction.ts`), so a tile placed after a relocalization from an image captured before it takes that jump.
+- Option `onPlaced?(tile, capturedAt)`: called once per added or placed tile, after its raw capture pose and aspect scale were written and the tile was parented and registered; `capturedAt` is the tile's own capture time (epoch-ms XR clock) or `undefined`. The RecorderApp passes the AR-space correction hook here (`ar/wire-ar-space-correction.ts`), so a tile placed after a relocalization from an image captured before it takes that jump.
 
 ## Design notes
 
 - **AR-space node is injected** (no `getArWorldGroup()` call). Same P3
   rule as `syncGpsAnchoredMeshes`, `ref-point-visualizer`, and
   `OccupancyCubesVisualizer`.
-- **`maxTiles` FIFO cap:**
-  adding a tile over the cap removes + disposes the OLDEST (the `tiles` Map is
-  insertion-ordered), bounding draw calls / GPU texture memory / scene-graph
-  size on long live sessions while keeping the recent-path breadcrumb. `0`,
-  omitted, or a non-finite/negative value = unlimited (legacy). **Live-only by
-  wiring** (2026-07-03 interview): `main.ts` passes
-  `frameTileDisplay.maxTiles`; the replay wiring passes no options so coverage
-  auditing always sees the full recorded path.
-- **Shared geometry** — one `PlaneGeometry(1, 1)` at module scope,
-  reused by every tile. Per-tile size comes from `mesh.scale`.
+- **`maxTiles` bounds the tiles that hold a picture**, and with them the draw
+  calls and the GPU texture memory. `0`, omitted, or a non-finite/negative
+  value = unlimited. Live and replay pass the same setting
+  (`frameTileDisplay.maxTiles`) and differ in which tiles stay:
+  - `addTile` (live) removes the OLDEST tile for good. One decode per capture,
+    and the live image cache may no longer hold an old image.
+  - `placeFrame` + `nextToLoad` + `showTile` (replay) keep the tiles NEAREST
+    the frame placed last, the newer first at equal distance. A dropped tile
+    frees its texture and material and stays in the scene as an undrawn mesh,
+    so the content corrections go on moving it and it comes back in the right
+    place. That mesh holds nothing on the graphics card.
+- **One geometry per visualizer**, reused by its tiles and freed by
+  `dispose()`. Per-tile size comes from `mesh.scale`. A geometry shared by the
+  module would stay on the graphics card after a replay is left.
 - **Default plane size `DEFAULT_SIZE = 0.1` m.**
   A larger tile spawning at the current pose can look like the camera is
   "zooming in"; 10 cm keeps the floating tiles unobtrusive. **Plane size only:
   this does NOT reduce per-tile GPU texture memory.** The separate
   display-resolution divisor downscales the texture and cuts memory.
 - **Aspect-correct sizing.**
-  The shared geometry is square, so a non-square JPEG would be **stretched**
+  The geometry is square, so a non-square JPEG would be **stretched**
   if scaled uniformly. `addTile` instead scales **non-uniformly** from the
   frame's dimensions: the **longer** edge = `sizeMeters`, the shorter edge =
   `sizeMeters × shorter/longer` (`tileScaleXY`). Z scale is cosmetic (the plane
@@ -76,9 +86,8 @@ class FrameTileVisualizer {
   data without replacing persisted dimensions for non-visualizer consumers.
 - **Per-tile material + texture** — captured frames cannot share a
   texture, so each tile owns its `MeshBasicMaterial({ map: texture })`.
-  Materials and textures are disposed by `clear()` / `dispose()`. The
-  shared geometry is never disposed (it lives for the module's
-  lifetime, matching the resource model in `syncGpsAnchoredMeshes`).
+  Materials and textures are disposed when a tile is dropped and by
+  `clear()` / `dispose()`.
 - **Texture decoding lives outside this class.** `addTile` accepts a
   pre-built `THREE.Texture` so the class is jsdom-testable. F3.4's
   `wireFrameTileSubscribers` owns the `Blob → Texture` decode plus
@@ -101,3 +110,55 @@ class FrameTileVisualizer {
     `frame-tile-visualizer.test.ts` - an identity fixture passes even
     with the bug present. See the hit-test-reticle / occupancy-cube
     entries in lessons-learned.
+
+## Picture memory, measured
+
+**How:** a synthetic walk with one image per second, replayed by the real
+replay mode into the real store and tile stack. three.js counts what it holds
+(`renderer.info.memory`) and the bytes are the texture storage it allocates,
+mip levels included, on a context that draws nothing
+(`test-utils/counting-webgl.ts`), after every object was drawn once. No
+frame time: there was no graphics card, so it would say nothing about a phone.
+
+**What it rests on:** the default image size and display divisor for an
+823 x 1920 camera: a 411 x 960 JPEG, shown as a 206 x 480 texture of 526,784
+bytes with mipmaps. The less common 1199 x 1080 camera gives 300 x 270, about a
+fifth less. While a tile is shown, its decoded bitmap (about 0.4 MB) is held as
+well, outside this count.
+
+- **Without a cap** ("Max live tiles" at 0), the most held at once is every
+  image, on a line and on a loop, for a replay from start to end, a jump to the
+  end and a live session alike:
+  - 1800 images: 1800 textures, 948 MB
+  - 3600 images: 1896 MB
+  - 7200 images: 3793 MB
+  - A jump to the end also decodes all of them at once.
+- **With the default cap of 100:** 100 textures, 53 MB at every length, plus
+  one picture being decoded. A jump to the end of 3600 images decodes 101 of
+  them.
+- One geometry in all cases, and nothing of the tiles is left after `dispose()`.
+
+**Why a cap by count,** at 3600 images:
+
+- **By count, the nearest stay (chosen):** 53 MB at 100, whatever the walk. The
+  user stops seeing the tiles farther away than the nearest 100. Price: on a
+  600-image loop walked six times, a replay decodes about 3.5 pictures per
+  image instead of one, because the rounds share the cap.
+- **By distance:** no bound. Within 50 m: 21 MB on a line at 1.3 m/s, 243 MB on
+  that loop, 1280 MB at 0.3 m/s, and all 1896 MB for a recording that stands
+  still.
+- **Smaller textures:** 473 MB at divisor 4, 117 MB at 8. Every tile stays, at
+  51 x 120 pixels at 8, and both memory and draw calls still grow with the length.
+- **The value,** swept: 26 MB at 50, 53 at 100, 132 at 250, 263 at 500, 527 at
+  1000, 1054 at 2000 (the slider's end). The cap is needed for an hour as long
+  as less than about 1.9 GB is available. Divisor 8 without a cap would do for
+  recordings of up to an hour where about 120 MB and 3600 draw calls are
+  acceptable.
+
+## Tests
+
+- `frame-tile-visualizer.test.ts`: pose chain, scale, eviction, disposal.
+- `frame-tile-visualizer.property.test.ts`: the cap holds for any order of
+  calls. A new way to create a tile belongs in it.
+- `replay/replay-frame-tile-memory.test.ts`: the cap in a real replay (start
+  to end, jump, loop, back to the start, pause, leaving, a second replay).

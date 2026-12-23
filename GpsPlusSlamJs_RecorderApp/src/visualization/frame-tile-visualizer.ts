@@ -1,9 +1,9 @@
 /**
  * Frame-tile visualizer — renders captured camera frames as textured
  * 3D planes anchored at their capture pose. Each entry surfaced by
- * `selectFrameTilesInWebXR` becomes one `THREE.Mesh` (shared
- * `PlaneGeometry`, per-tile `MeshBasicMaterial` with the frame's image
- * as its texture).
+ * `selectFrameTilesInWebXR` becomes one `THREE.Mesh` (one
+ * `PlaneGeometry` for all tiles, per-tile `MeshBasicMaterial` with the
+ * frame's image as its texture).
  *
  * Gives the operator a visible 3D breadcrumb of what the camera
  * already captured along the recording path so they can spot bad
@@ -26,6 +26,11 @@
  * `syncGpsAnchoredMeshes`, `ref-point-visualizer`, and
  * `OccupancyCubesVisualizer`.
  *
+ * Two ways to keep the picture memory under `maxTiles`, both enforced here:
+ * `addTile` drops the oldest tile for good (live), `placeFrame` with
+ * `nextToLoad` and `showTile` keeps the tiles nearest the newest frame and
+ * brings a dropped one back (replay). See `frame-tile-visualizer.ts.md`.
+ *
  * Texture decoding is **out of scope** for this class — callers
  * (`wireFrameTileSubscribers`, F3.4) own blob → `THREE.Texture`
  * decoding so the visualizer can be exercised in jsdom without
@@ -46,9 +51,6 @@ import { WEBXR_TO_NUE } from 'gps-plus-slam-app-framework/ar/webxr-nue-basis';
  */
 type FrameTile = ArImageCapture;
 
-/** 1 m × 1 m base plane — scaled per tile (F3.4 may pass an option). */
-const SHARED_GEOMETRY = new THREE.PlaneGeometry(1, 1);
-
 export interface FrameTileVisualizerOptions {
   /**
    * Length of the tile's **longer** edge in meters. The shared unit
@@ -63,12 +65,11 @@ export interface FrameTileVisualizerOptions {
    */
   readonly sizeMeters?: number;
   /**
-   * FIFO cap on rendered tiles: adding a tile over the cap removes + disposes
-   * the OLDEST, bounding draw calls / GPU texture memory / scene-graph size
-   * for arbitrarily long sessions while keeping the recent-path breadcrumb.
-   * `0`, omitted, or any non-finite/negative value = unlimited (the replay
-   * wiring relies on that to keep full-path coverage auditing uncapped; the
-   * live wiring passes `frameTileDisplay.maxTiles`).
+   * Most tiles that hold a picture at once, which bounds draw calls and GPU
+   * texture memory for arbitrarily long sessions: `addTile` over the cap
+   * removes the OLDEST, `showTile` over the cap drops the picture of the
+   * FARTHEST. `0`, omitted, or any non-finite/negative value = unlimited.
+   * Live and replay both pass `frameTileDisplay.maxTiles`.
    */
   readonly maxTiles?: number;
   /**
@@ -89,14 +90,27 @@ const NAME_PREFIX = 'frame-tile';
 /** Name of the internal `WEBXR_TO_NUE` basis node tiles hang off. */
 const BASIS_NODE_NAME = 'frame-tile-basis';
 
+interface Tile {
+  readonly frame: FrameTile;
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+}
+
 export class FrameTileVisualizer {
   private readonly arSpaceNode: THREE.Object3D;
   private readonly sizeMeters: number;
-  /** FIFO tile cap; `Infinity` = unlimited (see the option's docs). */
+  /** Cap on tiles with a picture; `Infinity` = unlimited (see the option's docs). */
   private readonly maxTiles: number;
   private readonly onPlaced: FrameTileVisualizerOptions['onPlaced'];
-  /** Insertion-ordered (JS `Map` guarantee) — the FIFO the cap evicts from. */
-  private readonly tiles = new Map<string, THREE.Mesh>();
+  /** 1 m x 1 m base plane of every tile, scaled per tile. */
+  private readonly geometry = new THREE.PlaneGeometry(1, 1);
+  /** What a tile without a picture carries; such a tile is never drawn. */
+  private readonly noPicture = new THREE.MeshBasicMaterial();
+  /** Insertion-ordered (JS `Map` guarantee): `addTile` evicts the first. */
+  private readonly tiles = new Map<string, Tile>();
+  /** How many tiles hold a picture. */
+  private shown = 0;
+  /** The tile of the frame placed last: where the recording is now. */
+  private current: Tile | null = null;
   /**
    * Static basis-change node carrying the constant `WEBXR_TO_NUE` matrix,
    * parented under the AR-space node. Tiles (raw WebXR poses) are added
@@ -144,81 +158,184 @@ export class FrameTileVisualizer {
   addTile(frame: FrameTile, texture: THREE.Texture): void {
     if (this.disposed) return;
     if (this.tiles.has(frame.imageFile)) return;
-    const material = new THREE.MeshBasicMaterial({
+    const tile = this.createTile(frame);
+    this.setPicture(tile, texture);
+    this.register(tile);
+    // Evict oldest-first so draw calls / GPU textures stay bounded while the
+    // recent path keeps its breadcrumb.
+    while (this.shown > this.maxTiles) {
+      const oldest = this.tiles.values().next().value;
+      if (!oldest) break; // unreachable: shown > cap ≥ 1 implies an entry
+      this.dropPicture(oldest);
+      this.basisNode.remove(oldest.mesh);
+      this.tiles.delete(oldest.frame.imageFile);
+    }
+  }
+
+  /**
+   * Place `frame` without its picture and make it the current position. The
+   * tile is in the scene but not drawn, and holds nothing on the graphics
+   * card; content corrections move it like any other, so its picture later
+   * appears where it belongs. A frame placed before only becomes the current
+   * position again (a replay played from the start).
+   */
+  placeFrame(frame: FrameTile): void {
+    if (this.disposed) return;
+    const known = this.tiles.get(frame.imageFile);
+    this.current = known ?? this.createTile(frame);
+    if (!known) this.register(this.current);
+  }
+
+  /**
+   * The next frame that needs its picture: the nearest one to the current
+   * position among the `maxTiles` nearest, `skip` left out; null when all of
+   * them have theirs.
+   */
+  nextToLoad(skip: ReadonlySet<string>): FrameTile | null {
+    const usable = this.nearestFirst().filter(
+      (tile) => !skip.has(tile.frame.imageFile)
+    );
+    const next = usable
+      .slice(0, this.maxTiles)
+      .find((tile) => !this.hasPicture(tile));
+    return next?.frame ?? null;
+  }
+
+  /**
+   * Give a placed frame its picture. Over the cap, the tile farthest from
+   * the current position loses its own. A `texture` that has no tile to go
+   * to is disposed.
+   */
+  showTile(imageFile: string, texture: THREE.Texture): void {
+    const tile = this.tiles.get(imageFile);
+    if (!tile || this.hasPicture(tile)) {
+      texture.dispose();
+      return;
+    }
+    this.setPicture(tile, texture);
+    if (this.shown <= this.maxTiles) return;
+    const farthest = this.nearestFirst()
+      .reverse()
+      .find((t) => this.hasPicture(t));
+    if (farthest) this.dropPicture(farthest);
+  }
+
+  /**
+   * Remove every tile and dispose its per-tile texture + material,
+   * keeping the basis node so the visualizer can be reused after a
+   * new recording (the wirer calls `clear()` then keeps adding tiles).
+   */
+  clear(): void {
+    for (const tile of this.tiles.values()) {
+      this.dropPicture(tile);
+      this.basisNode.remove(tile.mesh);
+    }
+    this.tiles.clear();
+    this.current = null;
+  }
+
+  /**
+   * End-of-life teardown: clear all tiles, free the plane and detach the
+   * basis node from the AR-space node so re-entering AR doesn't leak an empty group each
+   * cycle. Mirrors `OccupancyCubesVisualizer.dispose()`.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.clear();
+    this.geometry.dispose();
+    this.noPicture.dispose();
+    this.arSpaceNode.remove(this.basisNode);
+    this.disposed = true;
+  }
+
+  /** How many tiles hold a picture (and so a texture). */
+  getCount(): number {
+    return this.shown;
+  }
+
+  /** A tile at the frame's pose, without a picture and not in the scene. */
+  private createTile(frame: FrameTile): Tile {
+    const mesh = new THREE.Mesh(this.geometry, this.noPicture);
+    mesh.visible = false;
+    mesh.name = `${NAME_PREFIX}-${frame.imageFile}`;
+    mesh.position.fromArray(frame.position);
+    mesh.quaternion.fromArray(frame.rotation);
+    this.scaleToFrame(mesh, frame.width, frame.height);
+    return { frame, mesh };
+  }
+
+  /** Put the tile in the scene and report it (once, with its raw pose). */
+  private register(tile: Tile): void {
+    this.basisNode.add(tile.mesh);
+    this.tiles.set(tile.frame.imageFile, tile);
+    this.onPlaced?.(tile.mesh, tile.frame.capturedAt);
+  }
+
+  private hasPicture(tile: Tile): boolean {
+    return tile.mesh.material !== this.noPicture;
+  }
+
+  private setPicture({ frame, mesh }: Tile, texture: THREE.Texture): void {
+    mesh.material = new THREE.MeshBasicMaterial({
       map: texture,
       side: THREE.DoubleSide,
       transparent: false,
       depthWrite: true,
       depthTest: true,
     });
-    const mesh = new THREE.Mesh(SHARED_GEOMETRY, material);
-    // Non-uniform scale to the frame's aspect ratio so a non-square JPEG is
-    // not stretched onto a square plane. The longer edge is sizeMeters.
     // Dimension precedence: persisted frame.width/height -> decoded
     // texture.image dimensions -> square. The bitmap fallback closes the
     // legacy-recording gap (records predating the persisted fields) without a
     // schema change; persisted dims stay authoritative where present.
-    const width = frame.width ?? bitmapDim(texture, 'width');
-    const height = frame.height ?? bitmapDim(texture, 'height');
-    const { x: scaleX, y: scaleY } = tileScaleXY(
-      this.sizeMeters,
-      width,
-      height
+    this.scaleToFrame(
+      mesh,
+      frame.width ?? bitmapDim(texture, 'width'),
+      frame.height ?? bitmapDim(texture, 'height')
     );
-    mesh.scale.set(scaleX, scaleY, this.sizeMeters);
-    mesh.name = `${NAME_PREFIX}-${frame.imageFile}`;
-    mesh.position.set(frame.position[0], frame.position[1], frame.position[2]);
-    mesh.quaternion.set(
-      frame.rotation[0],
-      frame.rotation[1],
-      frame.rotation[2],
-      frame.rotation[3]
-    );
-    this.basisNode.add(mesh);
-    this.tiles.set(frame.imageFile, mesh);
-    this.onPlaced?.(mesh, frame.capturedAt);
-    // FIFO cap: evict oldest-first so draw calls / GPU textures stay bounded
-    // while the recent path keeps its breadcrumb. `while` (not `if`) so a
-    // lowered cap on a reused instance still converges.
-    while (this.tiles.size > this.maxTiles) {
-      const oldest = this.tiles.entries().next().value;
-      if (!oldest) break; // unreachable: size > cap ≥ 1 implies an entry
-      const [key, oldMesh] = oldest;
-      this.basisNode.remove(oldMesh);
-      disposeTileMaterial(oldMesh);
-      this.tiles.delete(key);
-    }
+    mesh.visible = true;
+    this.shown++;
+  }
+
+  /** Free the tile's texture and material; it stays placed, undrawn. */
+  private dropPicture(tile: Tile): void {
+    if (!this.hasPicture(tile)) return;
+    const { mesh } = tile;
+    mesh.material.map?.dispose();
+    mesh.material.dispose();
+    mesh.material = this.noPicture;
+    mesh.visible = false;
+    this.shown--;
   }
 
   /**
-   * Remove every tile and dispose its per-tile texture + material,
-   * keeping the basis node so the visualizer can be reused after a
-   * new recording (the wirer calls `clear()` then keeps adding tiles). The
-   * shared geometry is *not* disposed: it lives for the lifetime of the
-   * module (matching the resource model in `syncGpsAnchoredMeshes`).
+   * Non-uniform scale to the frame's aspect ratio so a non-square JPEG is
+   * not stretched onto a square plane. The longer edge is sizeMeters.
    */
-  clear(): void {
-    for (const mesh of this.tiles.values()) {
-      this.basisNode.remove(mesh);
-      disposeTileMaterial(mesh);
-    }
-    this.tiles.clear();
+  private scaleToFrame(
+    mesh: THREE.Mesh,
+    width: number | undefined,
+    height: number | undefined
+  ): void {
+    const { x, y } = tileScaleXY(this.sizeMeters, width, height);
+    mesh.scale.set(x, y, this.sizeMeters);
   }
 
   /**
-   * End-of-life teardown: clear all tiles and detach the basis node from
-   * the AR-space node so re-entering AR doesn't leak an empty group each
-   * cycle. Mirrors `OccupancyCubesVisualizer.dispose()`.
+   * Every tile, nearest to the current position first, the newer first
+   * where the distance is equal (a recording that stood still). Measured
+   * between the tiles as they stand now, corrections included.
    */
-  dispose(): void {
-    if (this.disposed) return;
-    this.clear();
-    this.arSpaceNode.remove(this.basisNode);
-    this.disposed = true;
-  }
-
-  getCount(): number {
-    return this.tiles.size;
+  private nearestFirst(): Tile[] {
+    const { current } = this;
+    if (!current) return [];
+    return [...this.tiles.values()]
+      .reverse()
+      .map((tile) => ({
+        tile,
+        distance: tile.mesh.position.distanceToSquared(current.mesh.position),
+      }))
+      .sort((a, b) => a.distance - b.distance)
+      .map(({ tile }) => tile);
   }
 }
 
@@ -267,12 +384,4 @@ function bitmapDim(
   return typeof value === 'number' && Number.isFinite(value) && value > 0
     ? value
     : undefined;
-}
-
-function disposeTileMaterial(mesh: THREE.Mesh): void {
-  const material = mesh.material as THREE.MeshBasicMaterial;
-  if (material.map) {
-    material.map.dispose();
-  }
-  material.dispose();
 }

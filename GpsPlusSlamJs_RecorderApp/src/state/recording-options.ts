@@ -370,8 +370,8 @@ export interface OccupancyOptions {
  *
  * Like {@link OccupancyOptions} it does NOT change what is recorded, so it
  * applies to **both live and replay** (the tile texture is decoded in both). A
- * partial memory mitigation for the OOM/crash track (the tile *count* still
- * grows unbounded — capping/recycling is the separate Track-S fix).
+ * partial memory mitigation: it shrinks each tile, `maxTiles` bounds their
+ * number.
  */
 export interface FrameTileDisplayOptions {
   /**
@@ -382,13 +382,11 @@ export interface FrameTileDisplayOptions {
    */
   divisor: number;
   /**
-   * FIFO cap on the **live** frame-tile planes: adding a tile over the cap
-   * removes and disposes the oldest, bounding draw calls / GPU texture memory /
-   * scene-graph size for arbitrarily long sessions while keeping the
-   * recent-path breadcrumb. `0` = unlimited. Default 100 (a ~5-min walk
-   * captures 112-145 frames, so the cap binds on real walks). **Live only**: in
-   * replay the tiles audit coverage of the full recorded path, so the replay
-   * wiring stays uncapped regardless of this value.
+   * Most frame tiles that hold a picture at once, which bounds draw calls and
+   * GPU texture memory for arbitrarily long recordings. `0` = unlimited.
+   * Default 100: the last 100 s at one image a second. Live the newest tiles
+   * stay; in a **replay** those nearest its current position, and a dropped
+   * one comes back when the replay returns to it.
    */
   maxTiles: number;
 }
@@ -588,7 +586,7 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     // Half-resolution display texture by default: a noticeable per-tile
     // memory saving with little perceptual cost on the small floating tiles.
     divisor: 2,
-    // Live FIFO tile cap; 0 = unlimited.
+    // Cap on tiles with a picture, live and in replay; 0 = unlimited.
     maxTiles: 100,
   },
   visualization: {
@@ -738,7 +736,7 @@ export const OCCUPANCY_CONSTRAINTS = {
  */
 export const FRAME_TILE_DISPLAY_CONSTRAINTS = {
   divisor: { min: 1, max: 8, step: 1 },
-  // Live tile cap: 0 = unlimited; 2000 is far past any sane on-device tile
+  // Tile cap: 0 = unlimited; 2000 is far past any sane on-device tile
   // budget (each tile is one draw call + one texture) but keeps a corrupt
   // stored value from making the cap effectively unbounded by accident.
   maxTiles: { min: 0, max: 2000, step: 10 },
