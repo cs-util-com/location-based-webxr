@@ -46,6 +46,11 @@ objects, and the objects of the others keep their buffers.
     push out a spare that does. A patch without shader code
     (`chainShaderPatch`) notes the compile, whichever renderer did it: AR draws
     with another one.
+  - Objects of one kind may share a material: it is noted once, so its program
+    key does not grow, and removing them all keeps it as the spare. Removing
+    only some of them while the others stay drawn is not handled: a later
+    retirement would dispose a material still in use. No layer does either
+    today.
   - The spares also outlast draws with nothing in them: no region, no pass, a
     layer switched off, no city.
   - Not covered: a program is one renderer's own, so the first redraw after AR
@@ -76,5 +81,6 @@ city whole and removable, and the counters.
 the slabs' program is linked once over redraws, redraws without a frame
 between, slabs out of view and every state without a slab; a replaced only part
 links its programs once, also when the look goes back and forth; one spare for
-the slabs, none after `clear()`. `layers-and-ground.spec.js` counts the real
+the slabs, none after `clear()`; a material several slabs share keeps its
+program and its program key. `layers-and-ground.spec.js` counts the real
 links in the browser.

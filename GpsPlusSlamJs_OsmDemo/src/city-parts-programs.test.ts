@@ -10,14 +10,20 @@
  */
 
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLookMix } from "osm-h3/three";
 
 import { cityPart, FIXTURE_ORIGIN } from "./city-part-fixture.js";
 import { CityParts } from "./city-parts.js";
 import { applyCityUpdate, EMPTY_CITY, placedCity } from "./held-city.js";
-import type { MeshLayers } from "./mesh-layers.js";
+import { drawMeshLayers, type MeshLayers } from "./mesh-layers.js";
 import type { CityPart, RegionSlabs } from "./worker/protocol.js";
+
+// The real layer table, except where a test replaces one draw of it.
+vi.mock("./mesh-layers.js", async (importActual) => {
+  const actual = await importActual<typeof import("./mesh-layers.js")>();
+  return { ...actual, drawMeshLayers: vi.fn(actual.drawMeshLayers) };
+});
 
 const MESH = {
   positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -206,6 +212,52 @@ describe("the program of the area slabs", () => {
     draw({ regions: slabs(3) });
     programs.frame();
     expect(programs.held).toBe(3);
+  });
+});
+
+describe("a material that several slabs share", () => {
+  const drawLayers = vi.mocked(drawMeshLayers);
+  const drawAsUsual = drawLayers.getMockImplementation()!;
+  afterEach(() => {
+    drawLayers.mockImplementation(drawAsUsual);
+  });
+
+  /** From here on, one material for every object the layer table makes. */
+  function shareOneMaterial(): THREE.Material {
+    const shared = new THREE.MeshStandardMaterial();
+    drawLayers.mockImplementation((...args) => {
+      const drawn = drawAsUsual(...args);
+      for (const object of drawn.objects) {
+        (object as THREE.Mesh).material = shared;
+      }
+      return drawn;
+    });
+    return shared;
+  }
+
+  // WHY: the first slab removed makes the material the spare. If the second
+  // then disposed it, the spare would hold no program, and the next slabs
+  // would link theirs again although a spare is kept.
+  it("keeps its program when they are all removed", () => {
+    const { programs, draw } = drawnCity("areas");
+    const disposed = vi.fn();
+    shareOneMaterial().addEventListener("dispose", disposed);
+    draw({ regions: slabs(2) });
+    programs.frame();
+    draw({ regions: [] });
+    expect(disposed).not.toHaveBeenCalled();
+    expect(programs.held).toBe(1);
+  });
+
+  // WHY: a compile note per slab would lengthen the material's program key
+  // each time, so its program would never be the one its kind already has.
+  it("has the same program key however many slabs wear it", () => {
+    const keyWith = (count: number) => {
+      const shared = shareOneMaterial();
+      drawnCity("areas").draw({ regions: slabs(count) });
+      return shared.customProgramCacheKey();
+    };
+    expect(keyWith(3)).toBe(keyWith(1));
   });
 });
 

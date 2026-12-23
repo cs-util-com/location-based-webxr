@@ -84,6 +84,8 @@ export class CityParts {
   private readonly spares = new Map<string, THREE.Material>();
   /** The materials a renderer has given a shader program. */
   private readonly compiled = new WeakSet<THREE.Material>();
+  /** The materials that carry the compile note (see `watch`). */
+  private readonly watched = new WeakSet<THREE.Material>();
 
   constructor(private readonly root: THREE.Object3D) {}
 
@@ -197,8 +199,14 @@ export class CityParts {
     }
   }
 
-  /** Notes when a renderer compiles `material`; its shader stays as it is. */
+  /**
+   * Notes when a renderer compiles `material`; its shader stays as it is.
+   * Once per material: each note lengthens the program key, and objects may
+   * share a material.
+   */
   private watch(material: THREE.Material): void {
+    if (this.watched.has(material)) return;
+    this.watched.add(material);
     chainShaderPatch(
       material,
       () => {
@@ -220,6 +228,8 @@ export class CityParts {
    * and must not push out a spare that does.
    */
   private retire(kind: string, material: THREE.Material): void {
+    // Another object that shared it was removed just before: it is kept.
+    if (this.spares.get(kind) === material) return;
     if (!this.compiled.has(material)) {
       material.dispose();
       return;
