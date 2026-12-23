@@ -290,7 +290,7 @@ describe('gateCommands', () => {
 // Why this test matters: the related-only unit run is licensed for the
 // CHANGED packages of the per-commit fast gate and nothing else. The ref
 // reaches them only when the caller passes `relatedUnitEnv` (the fast gate
-// does, the milestone run does not), and the dependents get it cleared, so an
+// does, the browser run does not), and the dependents get it cleared, so an
 // inherited value can never narrow a dependent's suite.
 describe('gateCommands: related unit tests in the fast gate', () => {
   const ENV = 'GATE_SKIP_BROWSER_STAGES';
@@ -308,7 +308,7 @@ describe('gateCommands: related unit tests in the fast gate', () => {
     expect(dependents?.env[RELATED]).toBe('');
   });
 
-  it('never sets it without the option (the milestone run)', () => {
+  it('never sets it without the option (the browser run)', () => {
     for (const command of gateCommands(['a'], { skipBrowserEnv: ENV, ref: 'abc123' })) {
       expect(command.env).not.toHaveProperty(RELATED);
     }
@@ -354,7 +354,7 @@ describe('gateCommands: graph-chosen dependents in the fast gate', () => {
 // Why this test matters: the dependent trim (projects.mjs
 // DEPENDENT_TRIM_STAGES) is licensed for the DEPENDENTS of the per-commit fast
 // gate only. A changed package always runs its static checks, so it gets the
-// switch cleared, and without the option (the milestone run) nobody gets it.
+// switch cleared, and without the option (the browser run) nobody gets it.
 describe('gateCommands: dependent trim in the fast gate', () => {
   const ENV = 'GATE_SKIP_BROWSER_STAGES';
   const TRIM = 'GATE_DEPENDENT_TRIM';
@@ -372,7 +372,7 @@ describe('gateCommands: dependent trim in the fast gate', () => {
     expect(dependents?.env[ENV]).toBe('1');
   });
 
-  it('never sets it without the option (the milestone run)', () => {
+  it('never sets it without the option (the browser run)', () => {
     for (const command of gateCommands(['a'], { skipBrowserEnv: ENV, ref: 'abc123' })) {
       expect(command.env).not.toHaveProperty(TRIM);
     }
@@ -739,7 +739,7 @@ describe('gateCommands hands the diff ref to the changed packages only', () => {
 });
 
 // Why: the related-only unit run and the dependents' trim belong to the
-// per-commit fast gate only. If the browser run of a milestone (no skip
+// per-commit fast gate only. If the browser run (no skip
 // switch) got them too, it would test a slice and pass for the full gate.
 describe('fastGateOptions', () => {
   it('turns the related run and the trim on only with the skip switch set', () => {

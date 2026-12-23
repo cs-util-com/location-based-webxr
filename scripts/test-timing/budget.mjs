@@ -2,10 +2,10 @@
  * Wall-clock ceilings for stages that have regrown before.
  *
  * WHY THIS EXISTS. `test:osm-demo` went from ~200 s to ~547 s serial in five
- * days, and nobody noticed until someone went looking: PR #244 fused 66 e2e
- * tests down to 45 to buy that time back, and rounds 7-10 then added a feature
- * test with its own app boot each, spending it again. The fusion was a one-time
- * act with nothing structural preserving it — **the boot budget had no owner.**
+ * days, and nobody noticed until someone went looking: 66 e2e tests
+ * were fused down to 45 to buy that time back, and later changes each added a
+ * feature test with its own app boot, spending it again. The fusion was a
+ * one-time act with nothing structural preserving it: **the boot budget had no owner.**
  *
  * By the time it was measured, every lever for clawing it back was gone: the
  * shared-page conversion returned ~42 s on the one file whose tests barely

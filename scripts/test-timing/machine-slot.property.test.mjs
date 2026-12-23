@@ -6,7 +6,7 @@
 //   1. A holder with a fresh heartbeat, below the 3 h cap, is NEVER stolen
 //      from, whatever its record or the waiter's inherited token.
 //   2. A silent holder (no heartbeat past the limit) is ALWAYS reclaimed
-//      unless the waiter is part of its run: no pid can keep it (review R1).
+//      unless the waiter is part of its run: no pid can keep it.
 //   3. Re-entry happens only on an exact token match with the record on disk.
 //   4. A free slot is always acquired.
 

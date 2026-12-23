@@ -43,12 +43,12 @@
       `import.meta.glob`), whenever a module source changed.
     - The setup, scanner and reader patterns (`isSetupFile`, `SCANNER_RE`,
       `FS_READ_RE`, `MODULE_RE`) come from [impact-graph.mjs](impact-graph.mjs.md),
-      the one source both paths read (r1139; the two copies had drifted).
+      the one source both paths read (two copies would drift).
 - Invariants & assumptions: spiked against vitest 5.0.0 in the Tour Viewer:
   a changed module selects the tests importing it (through the package's own
   aliases and source-consumed workspace packages), a changed test file
   selects itself, a stylesheet or page selects nothing. What it still misses,
-  by design and reaching the milestone run or CI instead: a test broken
+  by design and reaching the browser run or CI instead: a test broken
   without an import or a named read (a file name built at run time, state
   leaking between files, a `vi.mock` of a path the change does not import).
 - Example: `planRelatedRun({ changed: ['index.html'], deleted: [],

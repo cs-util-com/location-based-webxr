@@ -246,7 +246,7 @@ export function cascadeTierBase({ env, ref, mergeBase }) {
  * The `gateCommands` options of the per-commit fast gate only (the skip
  * switch set by its caller): the changed packages' unit stages run only the
  * tests related to the change, and the dependents skip the checks that read
- * only their own files. Empty for every other run, the milestone's browser
+ * only their own files. Empty for every other run, the browser
  * run included.
  *
  * @param {Record<string, string | undefined>} env

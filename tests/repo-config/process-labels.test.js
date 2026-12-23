@@ -57,6 +57,7 @@ export const CLEANED = [
   'GpsPlusSlamJs_SiteWorker/',
   'GpsPlusSlamJs_TourViewer/src/editor/',
   'GpsPlusSlamJs_WayfindingHudDemo/',
+  'scripts/',
 ];
 
 const LABEL = new RegExp(

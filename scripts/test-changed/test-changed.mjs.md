@@ -15,8 +15,8 @@
   **The browser stages run a tier** ([`tier.mjs`](../e2e/tier.mjs.md)):
   by default (`E2E_TIER` unset or `pr`) the tests tagged `@pr` plus
   every spec file changed against `--ref`, whole; `E2E_TIER=full` runs
-  every test. This holds for the milestone browser run
-  (`test:changed --ref <milestone base>`) and for a package's own
+  every test. This holds for the browser run
+  (`test:changed --ref <base>` without the skip switch) and for a package's own
   `pnpm test`; CI runs the same tier on every PR and the full set nightly
   (on `main`), on dispatch and on a `full-ci` label. A
   green browser run therefore says nothing about an untagged test of an
@@ -68,7 +68,7 @@
     unit tests the change reaches (or its full suite when a graph fallback
     says so). The graph is built once per run: its reached set goes to a
     temporary cache file named in `GATE_IMPACT_FILE`, which every unit stage
-    reads instead of rebuilding the graph. The milestone run (no skip switch), a package's own
+    reads instead of rebuilding the graph. The browser run (no skip switch), a package's own
     `pnpm test` and CI run every stage.
   - Selected packages run as `pnpm --filter "...<name>" test` — the `...`
     prefix adds all dependents (the safety closure) from pnpm's workspace

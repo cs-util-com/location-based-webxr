@@ -77,7 +77,7 @@ carries `<relatedUnitEnv>=<ref>`, so their vitest unit stages run only the
 tests related to the change
 ([related-unit.mjs](related-unit.mjs.md)); the dependents' command carries it
 EMPTY, so an inherited value can never narrow a dependent's suite. Without
-the option (the milestone run) neither command carries it.
+the option (the browser run) neither command carries it.
 
 `dependentTrimEnv`, also passed by the fast gate only, is set to `'1'` in the
 dependents' command, which then skip the checks that read only their own
@@ -213,7 +213,7 @@ the gate tooling (21) and `package.json` (9).
   commit; knip's view of a PACKAGE change stays with the session-end
   `check:deadcode`, as for any package commit. And a random-seed property in
   a package the change cannot reach no longer runs on that commit: its
-  discovery runs are the package's own commits, the milestone browser run
+  discovery runs are the package's own commits, the browser run
   and CI's full cascade on every PR.
 - `gateCommands(names, { skipBrowserEnv, rootChecks, docOnlyNames, ref })`
   emits, in order: the build (as above), `pnpm run test:repo-config`, the
