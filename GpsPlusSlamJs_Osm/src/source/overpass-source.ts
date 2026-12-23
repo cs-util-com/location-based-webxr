@@ -181,7 +181,8 @@ export interface OverpassSourceOptions {
   readonly random?: () => number;
   readonly now?: () => number;
   /**
-   * MONOTONIC clock for durations, deliberately separate from {@link now}.
+   * MONOTONIC clock for durations and the slot budget's penalties, deliberately
+   * separate from {@link now}.
    *
    * `now` is epoch milliseconds and is user-visible provenance — `fetchedAt`
    * renders as "OSM data from March 2026" — so it cannot be swapped for a
@@ -601,7 +602,8 @@ export class OverpassSource implements OsmDataSource {
     this.maxAttemptLog = resolved.maxAttemptLog;
     this.operatorWeights = resolved.operatorWeights;
     this.budget =
-      resolved.budget ?? new OverpassSlotBudget({ now: () => this.now() });
+      resolved.budget ??
+      new OverpassSlotBudget({ now: () => this.monotonicNow() });
     this.poolOperators = [...new Set(this.endpoints.map(operatorForUrl))];
   }
 

@@ -162,6 +162,9 @@ assumptions" below.
   `random`, `sleepImpl`
   — so the whole policy is tested offline, deterministically, with no real
   timers and no real requests.
+- **`monotonicNow` counts every duration, the slot budget's penalties included**
+  (`utils/monotonic-now.ts`); `now` is for points in time: `fetchedAt`, the
+  attempt log, and a `Retry-After` that names a date.
 
 ## Known operational reality
 
@@ -180,7 +183,8 @@ with endpoint rotation, no-retry on 400, `Retry-After` in both forms, jittered
 fallback, give-up reporting, transport-level throws, HTML-in-a-200, a
 partial answer (`remark`) retried and never returned, its remark named on
 one bounded line, an empty or whitespace remark taken as complete, and
-`AbortSignal` before and during a retry wait. `overpass-race.test.ts` also
+`AbortSignal` before and during a retry wait, and a penalty that ends on time
+across a corrected wall clock. `overpass-race.test.ts` also
 shows a fast partial answer losing the race to a slower complete one, and a
 tile that is raced although it was asked for in the step that stopped another.
 `overpass-remark.property.test.ts`: for any string remark, refused exactly

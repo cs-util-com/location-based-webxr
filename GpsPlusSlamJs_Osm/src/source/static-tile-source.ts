@@ -43,8 +43,8 @@ export interface StaticTileSourceOptions {
   /** Epoch milliseconds (provenance). */
   readonly now?: () => number;
   /**
-   * Monotonic clock for the no-answer memory: a jump of the wall clock must
-   * neither extend nor end it.
+   * Monotonic clock for the no-answer memory and the `timings` durations: a
+   * jump of the wall clock must change neither.
    */
   readonly monotonicNow?: () => number;
   /**
@@ -306,8 +306,8 @@ export class StaticTileSource implements OsmDataSource {
       throw checked;
     }
     const payload = checked;
-    const decodeMs = elapsedMs(decodeStart, this.now());
-    const parseStart = this.now();
+    const decodeMs = elapsedMs(decodeStart, this.monotonicNow());
+    const parseStart = this.monotonicNow();
     const parsed = parseOverpassJson(payload);
     return {
       tile,
@@ -324,7 +324,7 @@ export class StaticTileSource implements OsmDataSource {
         slotWaitMs: 0,
         transportMs,
         decodeMs,
-        parseMs: elapsedMs(parseStart, this.now()),
+        parseMs: elapsedMs(parseStart, this.monotonicNow()),
         attempts: 1,
       },
     };
@@ -336,13 +336,13 @@ export class StaticTileSource implements OsmDataSource {
    * the result names the copy that was judged.
    */
   private async readAndJudge(tile: string, signal: AbortSignal | undefined) {
-    const readStart = this.now();
+    const readStart = this.monotonicNow();
     const first = await this.readStored(tile, signal);
     if (first === undefined) return undefined;
     const judged = {
       stored: first,
-      transportMs: elapsedMs(readStart, this.now()),
-      decodeStart: this.now(),
+      transportMs: elapsedMs(readStart, this.monotonicNow()),
+      decodeStart: this.monotonicNow(),
       checked: checkStored(first.text, tile),
     };
     // The browser may hold an older copy in its HTTP cache than the host
@@ -369,8 +369,8 @@ export class StaticTileSource implements OsmDataSource {
     if (fresh === undefined) return undefined;
     return {
       stored: fresh,
-      transportMs: elapsedMs(readStart, this.now()),
-      decodeStart: this.now(),
+      transportMs: elapsedMs(readStart, this.monotonicNow()),
+      decodeStart: this.monotonicNow(),
       checked: checkStored(fresh.text, tile),
     };
   }

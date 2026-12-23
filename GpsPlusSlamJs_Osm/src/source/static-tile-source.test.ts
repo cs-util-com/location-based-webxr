@@ -154,6 +154,56 @@ function setup(
   };
 }
 
+// Why this test matters: a phone corrects its clock when it finds a network,
+// which is when it downloads. On the wall clock a read would then take minus an
+// hour (shown as 0) or a day, and the sum of the stages would blame the wrong
+// one.
+describe("what a read took, when the wall clock is corrected meanwhile", () => {
+  it.each([
+    ["back", -3_600_000],
+    ["forward", 86_400_000],
+  ])("counts the time that passed, clock moved %s", async (_way, by) => {
+    let clock = 1_000_000_000;
+    let elapsed = 0;
+    const pass = (ms: number) => {
+      elapsed += ms;
+      clock += ms + by;
+    };
+    const source = new StaticTileSource({
+      baseUrl: BASE,
+      fallback: new FallbackSpy(),
+      now: () => clock,
+      monotonicNow: () => elapsed,
+      fetchImpl: () => {
+        pass(40);
+        return Promise.resolve({
+          status: 200,
+          headers: new Headers(),
+          text: () => {
+            pass(30);
+            return Promise.resolve(PAYLOAD);
+          },
+        } as unknown as Response);
+      },
+    });
+    const parse = JSON.parse;
+    vi.spyOn(JSON, "parse").mockImplementation((text) => {
+      // Only the tile's: the runtime parses JSON of its own at times.
+      if (text === PAYLOAD) pass(20);
+      return parse(text) as unknown;
+    });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const { timings } = await source.fetchTile(TILE);
+    expect(timings).toMatchObject({
+      transportMs: 70,
+      decodeMs: 20,
+      parseMs: 0,
+    });
+  });
+});
+
 describe("StaticTileSource", () => {
   it("serves a stored tile from the host, parsed exactly like an Overpass answer", async () => {
     const { source, fallback, calls } = setup({

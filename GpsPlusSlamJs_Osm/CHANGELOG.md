@@ -11,6 +11,12 @@
   oversize feature**: `buildFeatureIndex` without `restrictTo` took it for
   nothing and covered all of it.
 
+- **A corrected wall clock no longer bends durations and waits**
+  (`source`, `elevation`): the `timings` of a tile from the tile host, the
+  penalties of `OverpassSlotBudget` and the pause between two OpenTopoData
+  requests are counted on a monotonic clock by default. A phone set back by an
+  hour kept refusing downloads for that hour.
+
 ### Changed
 
 - **Breaking: `timings.storeMs` is removed** (`source`): the cache write runs
