@@ -259,6 +259,47 @@ describe("in doubt, nothing", () => {
   });
 });
 
+// Why these tests matter: a browser store hides a deletion that failed (another
+// tab has the file open), so the clean-up counts room that it did not get. That
+// is accepted only as long as the room stays bounded and is made up for later.
+describe("a store that hides a failed deletion", () => {
+  /** Lists what it holds; a deletion of a `locked` key changes nothing. */
+  function lockingStore(entries: readonly StoredEntry[], locked: Set<string>) {
+    const store = storeOf(entries);
+    store.listEntries.mockImplementation(() =>
+      Promise.resolve([...store.held.values()]),
+    );
+    store.delete.mockImplementation((name) => {
+      if (!locked.has(name)) store.held.delete(name);
+      return Promise.resolve();
+    });
+    return store;
+  }
+  const three = [0, 1, 2].map((index) => entry(key(index), 10, index));
+  const cleanUp = (store: OsmBlobStore) =>
+    trimStoredCells(store, { maxBytes: 10, inUse: nothingInUse });
+
+  it("counts too much once, and the next clean-up frees the rest", async () => {
+    const locked = new Set([key(0)]);
+    const store = lockingStore(three, locked);
+    expect((await cleanUp(store)).freedBytes).toBe(20);
+    expect([...store.held.keys()]).toEqual([key(0), key(2)]);
+    locked.clear();
+    await cleanUp(store);
+    expect([...store.held.keys()]).toEqual([key(2)]);
+  });
+
+  it("stays above the limit by no more than the cells it cannot delete", async () => {
+    const store = lockingStore(three, new Set([key(0)]));
+    for (let visit = 3; visit < 10; visit++) {
+      await cleanUp(store);
+      const total = store.held.size * 10;
+      expect(total).toBeLessThanOrEqual(10 + 10);
+      store.held.set(key(visit), entry(key(visit), 10, visit));
+    }
+  });
+});
+
 it("the two limits are the documented ones", () => {
   expect(STORED_CELL_MAX_AGE_MS).toBe(30 * 24 * 60 * 60 * 1000);
   expect(STORED_CELLS_MAX_BYTES).toBe(500_000_000);
