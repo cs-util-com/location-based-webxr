@@ -2078,6 +2078,14 @@ button.thumb:focus-visible {
   color: var(--s-text);
 }
 
+.tog:disabled,
+.tog:disabled:hover {
+  background: transparent;
+  color: var(--s-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .tog svg.i {
   width: 14px;
   height: 14px;

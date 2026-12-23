@@ -5,6 +5,7 @@
  * panels would be. A half-built layout left behind it covers the 3D view,
  * holds the page's own panels, and its listeners outlive it.
  */
+import type * as Dockview from "dockview";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountDockHost } from "./dock-host.js";
@@ -14,7 +15,7 @@ import { dockSaveKey } from "./dock-save.js";
 /** Which of the docking library's calls throws, by its name. */
 const broken = vi.hoisted(() => ({ call: null as string | null }));
 vi.mock("dockview", async (original) => {
-  const real = await original<typeof import("dockview")>();
+  const real = await original<typeof Dockview>();
   return {
     ...real,
     createDockview: (...args: Parameters<typeof real.createDockview>) => {
@@ -24,7 +25,9 @@ vi.mock("dockview", async (original) => {
         get(target, name) {
           if (name === broken.call) throw new Error("no layout");
           const value: unknown = Reflect.get(target, name, target);
-          return typeof value === "function" ? value.bind(target) : value;
+          return typeof value === "function"
+            ? (value.bind(target) as unknown)
+            : value;
         },
       });
     },

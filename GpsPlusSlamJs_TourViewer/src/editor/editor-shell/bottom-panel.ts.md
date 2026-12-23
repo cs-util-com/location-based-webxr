@@ -53,6 +53,10 @@ this draws them and takes the clicks and the keys.
     and kept live (the tiles, frame times and history tick), the current
     tab being the one just come into sight; none shown is closed. No call
     back into `dock`.
+  - `fail()` - the panes will never dock (the docking did not load or
+    broke): the toggles are disabled, none pressed, their counts kept and
+    their titles saying why; Ctrl+J and Ctrl+Shift+M are still taken (the
+    browser's own must not run) and open nothing. For the page's life.
 - `PanelMap` (internal, not exported) - the `map` dependency's shape.
 - `PANEL_STORAGE_KEY` - `"editor-bottom-panel"`, its kept JSON `{ tab }`.
 
