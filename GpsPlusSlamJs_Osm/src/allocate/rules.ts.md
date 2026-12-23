@@ -29,9 +29,30 @@ the filled-in form the other files read. No kind is known by name.
   that stands twice.
 - `"inside"` is refused as "not supported yet".
 - `minRating` starts at 0.01: a rating of 0 forbids ground for every kind.
-- A ground of 120 m or more is refused: no field is wide enough for it and its
-  margin. A distance above 3,000 m is refused: it would ask for more map than a
-  phone can hold.
+- A name with blanks around it is refused, because nobody sees the difference,
+  and one with half of a surrogate pair, because the draws cannot write it.
+- **A ground above 79 m is refused.** The narrowest field of the H3 grid is
+  91.5 m wide inside its border (measured at 400,000 points and around all
+  pentagons), and a ground keeps 6 m to each side. Fields differ: half of them
+  are wider than 131 m, those of central Europe about 125 m. A larger ground
+  would fit in many of them, but not everywhere.
+- **A distance above 3,000 m is refused, and so is a longer reach.** The reach
+  measures how far away a field can lie that decides about another one: the
+  largest distance of every kind added up, and the widest promised region. It is
+  no exact bound: a kind looks at itself and at stronger ones, so its distance
+  can count twice. Regions lie inside each other, so only the widest one counts.
+- More than 32 kinds are refused.
+- **The limits of reach and kinds are provisional.** They rest on how many
+  fields one field asks for when nothing is known, on the H3 grid at 47 degrees
+  and with every kind wanting every field, the worst case:
+  - one kind at 3,000 m: 1,400 fields; two kinds at 1,500 m: 5,000; eight at
+    375 m: 10,700; ten at 300 m: 14,600; 32 at 90 m: 9,200.
+  - 300, 300 and 150 m with regions of 0.9 and 0.35 km: 900 to 1,500.
+  - Five kinds at 300 m with two regions of 0.9 km: 4,900, and 1,700 when each
+    kind wants every fourth field.
+  - Above the limit: one kind at 3,000 m with a region of 2.4 km: 12,700.
+  - A field takes some 45 ms of work on a desktop computer, so rules near the
+    limit are possible, not advisable.
 - An empty list of kinds is allowed: an app may leave out every kind.
 
 ## Examples
@@ -50,5 +71,5 @@ if (!check.ok) show(check.mistakes);
 ## Tests
 
 `rules.test.ts`: the defaults, the whole list of mistakes at once, what would
-leave the order open, promises no region can keep, unknown names, and values
-that are no rule set.
+leave the order open, promises no region can keep, the limits of ground, reach
+and kinds, names, and values that are no rule set.

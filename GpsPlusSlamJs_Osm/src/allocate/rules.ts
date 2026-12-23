@@ -112,10 +112,28 @@ export interface CheckOptions {
   readonly ratingColumns?: readonly string[];
 }
 
-/** No field is wide enough for a larger ground and its margin. */
-const LARGEST_GROUND_M = 120;
+/**
+ * The largest ground that fits every field. The narrowest field of the H3 grid
+ * is 91.5 m wide inside its border, and a ground stays 6 m away from each side.
+ */
+const LARGEST_GROUND_M = 79;
 /** A longer distance would ask for more map than a phone can hold. */
 const LONGEST_DISTANCE_M = 3000;
+/**
+ * How far one field may look: the largest distance of every kind added up, and
+ * the widest promised region.
+ *
+ * Provisional. One kind at 3,000 m asks for 1,400 fields; ten kinds at 300 m,
+ * the worst found at this limit, for 14,600, each some 45 ms of work. Twice
+ * the limit asks for more than 12,000 fields with two kinds already. Raising
+ * it later moves no place, lowering it would refuse rules that are in use.
+ */
+const LONGEST_REACH_M = 3000;
+/**
+ * Provisional. A chain of fields gets longer by each kind, also when the kinds
+ * keep short distances: 32 kinds at 90 m ask for 9,200 fields.
+ */
+const MOST_KINDS = 32;
 const PROMISE_KM = { from: 0.25, to: 4 } as const;
 
 type Mistakes = RuleMistake[];
@@ -143,8 +161,8 @@ const NUMBERS: Readonly<Record<string, NumberRule>> = {
     required: true,
   },
   groundSizeM: {
-    fits: (value) => value > 0 && value < LARGEST_GROUND_M,
-    say: `metres above 0 and below ${LARGEST_GROUND_M}`,
+    fits: (value) => value > 0 && value <= LARGEST_GROUND_M,
+    say: `metres above 0, at most ${LARGEST_GROUND_M}`,
     required: true,
   },
   oneFieldIn: {
@@ -189,6 +207,10 @@ export function checkRules(
   const kinds = rowsOf(rules, "kinds", mistakes);
   const pairs = rowsOf(rules, "pairs", mistakes);
 
+  if (kinds.length > MOST_KINDS) {
+    const message = `has ${kinds.length} kinds; at most ${MOST_KINDS} are possible`;
+    mistakes.push({ kinds: [], property: "kinds", message });
+  }
   for (const row of kinds) checkKind(row, options, mistakes);
   checkSame(kinds, "kind", "is used by more than one kind", mistakes);
   checkSame(
@@ -200,8 +222,43 @@ export function checkRules(
   checkPairs(pairs, new Set(kinds.map((row) => row["kind"])), mistakes);
 
   if (mistakes.length > 0) return { ok: false, mistakes };
-  return { ok: true, rules: filledIn(rules) };
+  const checked = filledIn(rules);
+  const reachM = reachOf(checked);
+  if (reachM > LONGEST_REACH_M) {
+    return { ok: false, mistakes: [reachesTooFar(reachM)] };
+  }
+  return { ok: true, rules: checked };
 }
+
+/**
+ * A measure of how far away a field can lie that decides about another one. A
+ * place looks at the places near it, those at the ones near them, and so on
+ * through the kinds. It can be more in the worst case, because a kind looks at
+ * itself and at stronger ones, each time up to its largest distance. Regions lie inside each other and never look at one of their own
+ * size, so only the widest one counts.
+ */
+function reachOf(rules: CheckedRules): number {
+  const { kinds } = rules;
+  let reachM = 0;
+  let regionM = 0;
+  for (const { kind, promise } of kinds) {
+    reachM += Math.max(
+      ...kinds.map((other) => rules.distanceM(kind, other.kind)),
+    );
+    if (promise === undefined) continue;
+    regionM = Math.max(regionM, REGION_WIDTH_KM[promise.size] * 1000);
+  }
+  return reachM + regionM;
+}
+
+const reachesTooFar = (reachM: number): RuleMistake => ({
+  kinds: [],
+  property: "distanceToSameM",
+  message:
+    `the largest distance of each kind and the widest promised region ` +
+    `are ${Math.ceil(reachM)} m together; at most ${LONGEST_REACH_M} are ` +
+    `possible, so choose shorter distances or a smaller region`,
+});
 
 /** The region size whose width is nearest to a wish in kilometres. */
 export function regionSizeFor(km: number): RegionSize {
@@ -245,7 +302,9 @@ function checkKind(row: Row, options: CheckOptions, mistakes: Mistakes): void {
     mistakes.push({ kinds, property, message });
   };
 
-  if (!isText(name)) wrong("kind", `is ${shown(name)}; write a name`);
+  if (!isName(name)) {
+    wrong("kind", `is ${shown(name)}; write a name without blanks around it`);
+  }
   for (const [property, rule] of Object.entries(NUMBERS)) {
     const message = numberMistake(row[property], rule);
     if (message !== undefined) wrong(property, message);
@@ -318,7 +377,9 @@ function checkSame(
     const same = rows.filter((row) => row[property] === value);
     if (value === undefined || same.length < 2) continue;
     mistakes.push({
-      kinds: same.map((row) => String(row["kind"])),
+      kinds: same.map(({ kind }) =>
+        typeof kind === "string" ? kind : shown(kind),
+      ),
       property,
       message: `${shown(value)} ${message}`,
     });
@@ -418,8 +479,18 @@ function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
 
+/** Text the draws can write into an address: no half of a character. */
+function isName(value: unknown): value is string {
+  return isText(value) && value === value.trim() && !/\p{Cs}/u.test(value);
+}
+
 function shown(value: unknown): string {
   if (value === undefined) return "missing";
   if (typeof value === "number") return String(value);
-  return JSON.stringify(value) ?? typeof value;
+  try {
+    return JSON.stringify(value) ?? typeof value;
+  } catch {
+    // A bigint, or an object that holds itself.
+    return typeof value === "bigint" ? `${value}n` : typeof value;
+  }
 }

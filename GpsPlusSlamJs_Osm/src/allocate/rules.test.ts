@@ -172,6 +172,123 @@ describe("checkRules", () => {
   });
 });
 
+describe("checkRules, on how far a rule set reaches", () => {
+  const kindsOf = (count: number, more: Partial<KindRule> = {}) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...kiosk,
+      kind: `kind ${i}`,
+      priority: i + 1,
+      ...more,
+    }));
+  const [far, near] = kindsOf(2);
+
+  // Why this test matters: one field hangs on a chain of fields, a distance
+  // farther per kind. A sheet with many long distances looks harmless and asks
+  // a phone for half a town.
+  it("refuses distances that reach too far together", () => {
+    expect(
+      mistakesOf({ kinds: kindsOf(2, { distanceToSameM: 1500 }) }),
+    ).toEqual([]);
+    expect(
+      mistakesOf({ kinds: kindsOf(2, { distanceToSameM: 1501 }) }),
+    ).toEqual([".distanceToSameM"]);
+    // A long pair counts for both of its kinds.
+    const pairOf = (rule: number) => ({
+      kinds: [far, near],
+      pairs: [{ kinds: ["kind 0", "kind 1"], rule }],
+    });
+    expect(mistakesOf(pairOf(1500))).toEqual([]);
+    expect(mistakesOf(pairOf(1501))).toEqual([".distanceToSameM"]);
+  });
+
+  // Why this test matters: regions lie inside each other, so only the widest
+  // one makes the reach longer.
+  it("counts the widest promised region once", () => {
+    const promised = { atLeastOnePerKm: 2.4, distanceToSameM: 200 };
+    expect(mistakesOf({ kinds: kindsOf(3, promised) })).toEqual([]);
+    expect(mistakesOf({ kinds: kindsOf(4, promised) })).toEqual([
+      ".distanceToSameM",
+    ]);
+  });
+
+  // Why this test matters: these are sheets people write. The limit is there
+  // for the others.
+  it("takes one very rare kind, and a sheet with two promises", () => {
+    expect(
+      mistakesOf({ kinds: kindsOf(1, { distanceToSameM: 3000 }) }),
+    ).toEqual([]);
+    const [a, b, c] = kindsOf(3, { distanceToSameM: 300 });
+    expect(
+      mistakesOf({
+        kinds: [
+          { ...a, atLeastOnePerKm: 0.9 },
+          { ...b, atLeastOnePerKm: 0.35 },
+          { ...c, distanceToSameM: 150 },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it("refuses more than 32 kinds", () => {
+    expect(mistakesOf({ kinds: kindsOf(32) })).toEqual([]);
+    expect(mistakesOf({ kinds: kindsOf(33) })).toEqual([".kinds"]);
+  });
+});
+
+describe("checkRules, on values that break something later", () => {
+  // Why this test matters: a larger ground would be found nowhere in a narrow
+  // field, and the app would wait for places that never come.
+  it("takes a ground that fits the narrowest field, and no larger one", () => {
+    const sized = (groundSizeM: number) =>
+      mistakesOf({ kinds: [{ ...kiosk, groundSizeM }] });
+    expect(sized(79)).toEqual([]);
+    expect(sized(79.1)).toEqual(["kiosk.groundSizeM"]);
+  });
+
+  // Why this test matters: the draws write the name into a text that half a
+  // character breaks, and nobody sees the difference between two names that
+  // only differ in a blank at the end.
+  it.each(["kiosk\uD800", "kiosk ", " kiosk", " "])(
+    "refuses the name %j",
+    (kind) => {
+      expect(mistakesOf({ kinds: [{ ...kiosk, kind }] })).toEqual([
+        `${kind}.kind`,
+      ]);
+    },
+  );
+
+  it("takes a name with a character of two halves", () => {
+    expect(mistakesOf({ kinds: [{ ...kiosk, kind: "\u{1F3EA} 1" }] })).toEqual(
+      [],
+    );
+  });
+
+  // Why this test matters: the check promises a list of mistakes for whatever
+  // it is given. These two cannot be written as JSON.
+  it("names a value that cannot be written down", () => {
+    const circle: Record<string, unknown> = {};
+    circle["self"] = circle;
+    const bare: unknown = Object.create(null);
+    expect(
+      mistakesOf({
+        kinds: [
+          { ...kiosk, priority: 1n, groundSizeM: circle },
+          { ...stage, kind: circle },
+          { ...stage, kind: bare, priority: 5 },
+          { ...stage, kind: bare, priority: 6 },
+        ],
+      }),
+    ).toEqual([
+      "kiosk.priority",
+      "kiosk.groundSizeM",
+      ".kind",
+      ".kind",
+      ".kind",
+      "{}+{}.kind",
+    ]);
+  });
+});
+
 describe("regionSizeFor", () => {
   // Why this test matters: the sheet speaks kilometres, the map has three
   // sizes; the middle between two of them decides which promise is meant.
