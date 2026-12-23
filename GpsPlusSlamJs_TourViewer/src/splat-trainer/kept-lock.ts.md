@@ -10,7 +10,8 @@ The browser's storage and one recording's lock, taken together.
 - `openKeptStore(nav)` - the draft store of the namespace `splat-trainer`,
   or undefined where nothing can be kept.
 - `takeJob(nav, contentKey)` - `taken` with the store and `letGo`, `held`
-  when somebody has the job, or `unavailable`. Never waits.
+  when somebody has the job, or `unavailable`: no storage, no locks, or the
+  browser refused the request for the lock. Never waits for a holder.
 - `withJob(nav, contentKey, action)` - the same around one action; lets go
   also when the action throws, and passes its error on.
 - `heldJobs(nav)` - the recordings whose job somebody has now, asked
@@ -41,6 +42,7 @@ const bytes = await withJob(
 
 ## Tests
 
-Through `kept-stretches.test.ts` (held, closed, blocked, without locks) and
+Through `kept-stretches.test.ts` (held, closed, blocked, without locks, a
+refused request) and
 `playwright-tests/splat-kept-stretches.spec.js` (real locks, two tabs, a
 reload).

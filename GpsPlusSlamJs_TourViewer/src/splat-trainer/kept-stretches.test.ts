@@ -2,7 +2,8 @@
  * Why these tests matter: the store is what is left of hours of training
  * after a crash. Every test here is about one way to lose or mix a finished
  * stretch: a write cut short, a late write, a damaged or newer record,
- * another plan of the same walk, another tab.
+ * another plan of the same walk, another tab, a disk that does not answer
+ * and is taken for an empty one.
  */
 import { describe, expect, it } from "vitest";
 
@@ -20,7 +21,7 @@ import { jobRecordKey, stretchFileKey, stretchRecordKey } from "./kept-keys.js";
 import type { HandedPlan, KeptEntry } from "./kept-list.js";
 import type { KeptNavigator } from "./kept-lock.js";
 import { RECORD_VERSION } from "./kept-records.js";
-import { keptStretches } from "./kept-stretches.js";
+import { keptStretches, stretchKeyOf } from "./kept-stretches.js";
 
 type Bed = ReturnType<typeof keptBed>;
 
@@ -49,12 +50,13 @@ async function handedOut(bed: Bed, planId: string | null) {
 }
 
 /** The one stretch as a page opened afresh finds it: its splat, picture and
- *  attempt, or null when it is not finished. */
+ *  attempt, null when it is not finished, or that it could not be read. */
 async function restored(bed: Bed, key = sk(1)) {
   const job = await openIn(bed.tab());
   const record = (await job.finished([key])).get(key);
   const files = await job.files(key);
   await job.close();
+  if (record === "unreadable" || files === "unreadable") return "unreadable";
   if (record === undefined || files === null) return null;
   return {
     attempt: record.attempt,
@@ -113,6 +115,16 @@ describe("keeping a finished stretch", () => {
 
   // The record makes a stretch exist, so it comes after the files it names
   // and before the old ones go.
+  it("gives it back under the key made from the same photos, and no other", async () => {
+    const key = await stretchKeyOf(["a.jpg", "b.jpg"], "gpu");
+    const bed = keptBed();
+    const job = await openIn(bed.tab());
+    expect(await job.keep(key, finishedStretch("x"))).toBe("kept");
+    const again = await stretchKeyOf(["a.jpg", "b.jpg"], "gpu");
+    const other = await stretchKeyOf(["b.jpg", "a.jpg"], "gpu");
+    expect([...(await job.finished([other, again])).keys()]).toEqual([key]);
+  });
+
   it("writes splat, picture, record, and only then deletes the old files", async () => {
     const bed = await bedWithFirst();
     const tab = bed.tab();
@@ -141,7 +153,7 @@ describe("keeping a finished stretch", () => {
       await keepSecond(await openIn(tab));
       const found = await restored(bed);
       expect([first, second], `died at step ${n}`).toContainEqual(found);
-      seen.add(found?.attempt);
+      seen.add(typeof found === "object" ? found?.attempt : undefined);
       // What the crash left behind is gone once the job was opened again.
       expect(await bed.keys(), `died at step ${n}`).toHaveLength(4);
     }
@@ -241,7 +253,19 @@ describe("keeping a finished stretch", () => {
       metrics: { atCameraDb: 20, heldOutDb: null, photosUsed: 3 },
       trainingS: null,
     });
-    expect(found.get(sk(2))?.metrics).toBeNull();
+    expect(found.get(sk(2))).toMatchObject({ metrics: null });
+    // Any other number is needed to place or count the stretch.
+    for (const over of [
+      { index: Number.NaN },
+      { fromM: Number.NaN },
+      { toM: Infinity },
+      { frames: Number.NaN },
+      { attempt: Number.NaN },
+      { metrics: { atCameraDb: 20, heldOutDb: 1, photosUsed: Number.NaN } },
+    ]) {
+      const bad = finishedStretch("x", over);
+      expect(await job.keep(sk(3), bad)).toBe("not-allowed");
+    }
   });
 
   it("keeps a stretch without a picture", async () => {
@@ -370,6 +394,25 @@ describe("a plan", () => {
     ]);
   });
 
+  // An optional field a later page adds to a plan without a new version
+  // must survive this page starting the same plan's training again.
+  it("keeps the fields it does not know when its training starts again", async () => {
+    const bed = await bedWithFirst();
+    const key = jobRecordKey(RECORDING);
+    const record = JSON.parse((await bed.text(key)) ?? "") as {
+      plans: object[];
+    };
+    const plans = record.plans.map((p) => ({ ...p, addedLater: "x" }));
+    await bed.write(key, JSON.stringify({ ...record, addedToo: 1, plans }));
+    const job = await openIn(bed.tab());
+    expect(await job.registerPlan(planOf(sk(1), sk(2)))).toBe("kept");
+    await job.close();
+    expect(JSON.parse((await bed.text(key)) ?? "")).toMatchObject({
+      addedToo: 1,
+      plans: [{ addedLater: "x", stretches: [sk(1), sk(2)] }],
+    });
+  });
+
   it("is refused when it names no stretch or something that is no key", async () => {
     const job = await openIn(keptBed().tab());
     expect(await job.registerPlan(planOf())).toBe("not-allowed");
@@ -432,8 +475,8 @@ describe("records that cannot be used", () => {
     const bed = await bedWithFirst();
     const before = await bed.keys();
     const tab = bed.tab();
-    tab.unreadable = /(record|job)$/;
     const job = await openIn(tab);
+    tab.unreadable = /(record|job)$/;
     expect(await keepSecond(job)).toBe("storage-failed");
     expect(await job.registerPlan(planOf(sk(5)))).toBe("storage-failed");
     await job.close();
@@ -534,7 +577,7 @@ describe("opening and closing a job", () => {
     expect(keys).not.toContain(orphan);
     expect(keys).not.toContain(unnamed);
     await job.close();
-    expect((await restored(bed, sk(2)))?.ply).toBe("ply of two");
+    expect(await restored(bed, sk(2))).toMatchObject({ ply: "ply of two" });
   });
 
   it("asked for between a splat's write and its record's, leaves the attempt whole", async () => {
@@ -572,8 +615,9 @@ describe("opening and closing a job", () => {
     expect(await keepSecond(job)).toBe("not-allowed");
     expect(await job.decide(sk(1), 1, "keep")).toBe("not-allowed");
     expect(await job.registerPlan(planOf(sk(1)))).toBe("not-allowed");
-    expect((await job.finished([sk(1)])).size).toBe(0);
-    expect(await job.files(sk(1))).toBeNull();
+    // It did not look, so it does not say that nothing was ever kept.
+    expect((await job.finished([sk(1)])).get(sk(1))).toBe("unreadable");
+    expect(await job.files(sk(1))).toBe("unreadable");
     expect(closed).toBe(false);
     expect((await entriesOf(bed))[0]?.state).toBe("held");
     tab.release();
@@ -616,9 +660,310 @@ describe("opening and closing a job", () => {
     tab.die();
     expect(await keepFirst(job)).toBe("storage-failed");
     expect(await job.registerPlan(planOf(sk(1)))).toBe("storage-failed");
-    expect((await job.finished([sk(1)])).size).toBe(0);
-    expect(await job.files(sk(1))).toBeNull();
+    expect((await job.finished([sk(1)])).get(sk(1))).toBe("unreadable");
+    expect(await job.files(sk(1))).toBe("unreadable");
     await job.close();
+  });
+
+  // "Open in another tab" would send a person looking for a tab that does
+  // not exist, and the page would wait for it.
+  it("says unavailable, not held, when the browser refuses the lock request", async () => {
+    const { nav } = keptBed().tab();
+    const refusing = {
+      ...nav.locks,
+      request: () => Promise.reject(new DOMException("no", "SecurityError")),
+    } as unknown as NonNullable<KeptNavigator["locks"]>;
+    const kept = keptStretches({ ...nav, locks: refusing });
+    expect(await kept.open(RECORDING)).toEqual({ kind: "unavailable" });
+    expect(await kept.remove(RECORDING)).toBe("unavailable");
+    expect(
+      await kept.handOut(RECORDING, null, () => Promise.resolve(1)),
+    ).toEqual({ kind: "unavailable" });
+  });
+});
+
+/** Runs `use` once for every look at the disk it takes, that look failing,
+ *  on a bed of its own each time; says how many there were. */
+async function eachLookFailing(
+  makeBed: () => Promise<Bed>,
+  use: (bed: Bed, tab: Tab, n: number) => Promise<void>,
+): Promise<number> {
+  for (let n = 0; ; n++) {
+    const bed = await makeBed();
+    const tab = bed.tab();
+    tab.failLookAt = n;
+    await use(bed, tab, n);
+    if (tab.looks.length <= n) return n;
+  }
+}
+
+/** A bed whose stretch 1 is kept with attempt 2, and a second plan. */
+async function bedWithSecond(): Promise<Bed> {
+  const bed = await bedWithFirst();
+  const job = await openIn(bed.tab());
+  await job.registerPlan(planOf(sk(3)));
+  expect(await keepSecond(job)).toBe("kept");
+  await job.close();
+  return bed;
+}
+
+// "Could not be read" is never "not there": nothing is deleted or written
+// over because a read or a listing failed, and nobody is told that a kept
+// stretch was never kept.
+describe("a disk that does not answer", () => {
+  const leftover = stretchFileKey(RECORDING, sk(4), "left.ply");
+  const newer = JSON.stringify({ version: RECORD_VERSION + 1 });
+
+  it("lets no late attempt 1 replace an attempt 2 whose splat could not be read", async () => {
+    const bed = await bedWithSecond();
+    const before = await bed.keys();
+    const tab = bed.tab();
+    const job = await openIn(tab);
+    tab.unreadable = /\.ply$/;
+    expect(await keepFirst(job)).toBe("storage-failed");
+    tab.unreadable = null;
+    expect(await keepFirst(job)).toBe("superseded");
+    await job.close();
+    expect(await bed.keys()).toEqual(before);
+    expect(await restored(bed)).toEqual(second);
+  });
+
+  it.each([
+    ["any look", /./, null],
+    ["records and listings", /^list$|(record|job)$/, null],
+    ["the text of the records", null, /(record|job)$/],
+  ])("costs nothing that was kept: %s", async (_, looks, texts) => {
+    const bed = await bedWithSecond();
+    await bed.write(leftover, "left");
+    const before = await bed.keys();
+    const record = await bed.text(jobRecordKey(RECORDING));
+    const tab = bed.tab();
+    const fail = (): void => {
+      tab.failLookOf = looks;
+      tab.garbled = texts;
+    };
+    fail();
+    const kept = keptStretches(tab.nav);
+    expect(await kept.open(RECORDING)).toEqual({ kind: "unreadable" });
+    tab.failLookOf = null;
+    tab.garbled = null;
+    // It let the job go. This time the disk fails right after the open, so
+    // the clean-up meets it as well.
+    const job = await openIn(tab);
+    fail();
+    expect(await job.registerPlan(planOf(sk(5)))).toBe("storage-failed");
+    expect(await keepFirst(job)).toBe("storage-failed");
+    expect(await job.decide(sk(1), 2, "discard")).toBe("storage-failed");
+    expect(await job.finished([sk(1)])).toEqual(
+      new Map([[sk(1), "unreadable"]]),
+    );
+    expect(await job.files(sk(1))).toBe("unreadable");
+    await job.close();
+    expect(await bed.keys()).toEqual(before);
+    expect(await bed.text(jobRecordKey(RECORDING))).toBe(record);
+    expect(await restored(bed)).toEqual(second);
+  });
+
+  // The old attempt's files and the new one's both stay: which of them the
+  // record names is not known.
+  it("takes no file back while it cannot tell which record landed", async () => {
+    for (const makeBed of [bedWithFirst, () => Promise.resolve(keptBed())]) {
+      const said = new Map<string, unknown>();
+      const looks = await eachLookFailing(makeBed, async (bed, tab) => {
+        const n = tab.failLookAt ?? 0;
+        tab.failLookAt = null;
+        const job = await openIn(tab);
+        await job.finished([]);
+        tab.looks.length = 0;
+        tab.failLookAt = n;
+        tab.tornOf = /record$/;
+        const outcome = await keepSecond(job);
+        await job.close();
+        const found = await restored(bed);
+        said.set(`${outcome} ${JSON.stringify(found)}`, null);
+        const promised = outcome === "kept" ? found : second;
+        expect(promised, `look ${n}`).toEqual(second);
+      });
+      expect(looks).toBeGreaterThan(2);
+      // The write that landed, reported an error and could not be read back.
+      expect([...said.keys()]).toContain(
+        `storage-failed ${JSON.stringify(second)}`,
+      );
+      const attempts = [...said.keys()].filter((s) => s.endsWith("null"));
+      // Null only where nothing was kept before and nothing was written.
+      expect(attempts.length).toBe(makeBed === bedWithFirst ? 0 : 1);
+    }
+  });
+
+  it("leaves a leftover beside a job record it cannot read, and writes nothing there", async () => {
+    const bed = await bedWithFirst();
+    await bed.write(leftover, "left");
+    const before = await bed.keys();
+    const tab = bed.tab();
+    const job = await openIn(tab);
+    tab.unreadable = /job$/;
+    expect(await job.keep(sk(2), finishedStretch("x"))).toBe("storage-failed");
+    expect(await job.decide(sk(1), 1, "keep")).toBe("storage-failed");
+    await job.close();
+    expect(await bed.keys()).toEqual(before);
+    // The next open, with the record readable, sorts it out.
+    expect(await restored(bed)).toEqual(first);
+    expect(await bed.keys()).not.toContain(leftover);
+  });
+
+  it.each([
+    ["the job's record", jobRecordKey(RECORDING)],
+    ["a stretch's record", stretchRecordKey(RECORDING, sk(2))],
+  ])(
+    "leaves a job alone when %s is newer, whichever read fails",
+    async (_, key) => {
+      const kinds = new Set<string>();
+      const outcomes = new Set<string>();
+      const answers = new Set<unknown>();
+      const ofStretch = key.endsWith("record");
+      await eachLookFailing(
+        async () => {
+          const bed = await bedWithFirst();
+          await bed.write(key, newer);
+          await bed.write(leftover, "left");
+          return bed;
+        },
+        async (bed, tab, n) => {
+          const before = await bed.keys();
+          const opened = await keptStretches(tab.nav).open(RECORDING);
+          kinds.add(opened.kind);
+          if (opened.kind === "open") {
+            const { job } = opened;
+            outcomes.add(await job.keep(sk(2), finishedStretch("x")));
+            answers.add((await job.finished([sk(2)])).get(sk(2)));
+            await job.close();
+          }
+          expect(await bed.keys(), `look ${n}`).toEqual(before);
+          expect(await bed.text(key)).toBe(newer);
+        },
+      );
+      expect(kinds).toEqual(
+        new Set(["newer", "unreadable", ...(ofStretch ? ["open"] : [])]),
+      );
+      expect([...outcomes]).toEqual(ofStretch ? ["not-allowed"] : []);
+      expect([...answers]).toEqual(ofStretch ? ["unreadable"] : []);
+    },
+  );
+
+  it("writes nothing into an open job whose record turns out to be newer", async () => {
+    const bed = await bedWithFirst();
+    await bed.write(leftover, "left");
+    const before = await bed.keys();
+    const job = await openIn(bed.tab());
+    await bed.write(jobRecordKey(RECORDING), newer);
+    expect(await job.keep(sk(2), finishedStretch("x"))).toBe("not-allowed");
+    expect(await job.decide(sk(1), 1, "keep")).toBe("not-allowed");
+    expect(await job.registerPlan(planOf(sk(1)))).toBe("not-allowed");
+    await job.close();
+    expect(await bed.keys()).toEqual(before);
+    expect(await bed.text(jobRecordKey(RECORDING))).toBe(newer);
+  });
+
+  it("is never an empty list, a missing plan or a deleted job", async () => {
+    const bed = await bedWithFirst();
+    const [entry] = await entriesOf(bed);
+    expect(entry?.unreadable).toBe(false);
+    const planId = entry?.planId ?? null;
+    const before = await bed.keys();
+    const tab = bed.tab();
+    tab.failLookOf = /^list$/;
+    const kept = keptStretches(tab.nav);
+    expect(await kept.list()).toEqual({ kind: "unavailable" });
+    expect(
+      await kept.handOut(RECORDING, planId, () => Promise.resolve(1)),
+    ).toEqual({ kind: "unavailable" });
+    expect(await kept.remove(RECORDING)).toBe("storage-failed");
+    expect(await bed.keys()).toEqual(before);
+  });
+
+  it("shows in the list and in what is handed out, whichever read fails", async () => {
+    await eachLookFailing(bedWithFirst, async (_, tab, n) => {
+      const listed = await keptStretches(tab.nav).list();
+      if (listed.kind === "unavailable") return;
+      const [entry] = listed.entries;
+      expect(
+        entry?.unreadable === true || entry?.finished === 1,
+        `look ${n}`,
+      ).toBe(true);
+    });
+    const id = (await entriesOf(await bedWithFirst()))[0]?.planId;
+    expect(id).toBeTypeOf("string");
+    await eachLookFailing(bedWithFirst, async (bed, tab, n) => {
+      const planId = (await entriesOf(bed))[0]?.planId ?? null;
+      const out = await keptStretches(tab.nav).handOut(
+        RECORDING,
+        planId,
+        (plan) =>
+          Promise.resolve(
+            plan.unreadable ||
+              (plan.stretches.length === 1 &&
+                plan.stretches[0]?.look !== null &&
+                plan.line !== null),
+          ),
+      );
+      expect(
+        [{ kind: "unavailable" }, { kind: "done", result: true }],
+        `look ${n}`,
+      ).toContainEqual(out);
+    });
+  });
+
+  it("does not hide a stretch no plan names, nor a picture", async () => {
+    const bed = await bedWithFirst();
+    const job = await openIn(bed.tab());
+    await job.keep(sk(9), finishedStretch("other"));
+    await job.close();
+    const tab = bed.tab();
+    tab.unreadable = new RegExp(`${sk(9)}/record$`);
+    const listed = await keptStretches(tab.nav).list();
+    expect(listed).toMatchObject({
+      entries: [
+        { finished: 1, unreadable: false },
+        { planId: null, finished: 0, unreadable: true },
+      ],
+    });
+    tab.unreadable = /\.jpg$/;
+    const files = await (await openIn(tab)).files(sk(1));
+    expect(files).toMatchObject({ look: null, lookUnreadable: true });
+  });
+
+  // A record that cannot be read may be a newer page's.
+  it("says deleted only when all is gone, and deletes no job it cannot judge", async () => {
+    const said = new Set<string>();
+    await eachLookFailing(bedWithSecond, async (bed, tab, n) => {
+      const before = await bed.keys();
+      const outcome = await keptStretches(tab.nav).remove(RECORDING);
+      said.add(outcome);
+      const after = await bed.keys();
+      expect(outcome === "deleted" ? after : [], `look ${n}`).toEqual([]);
+      // A record's size is read first, and its loss costs nothing; when the
+      // record itself could not be judged, all of the job stays.
+      const unjudged =
+        /(record|job)$/.test(tab.looks[n] ?? "") && after.length > 0;
+      expect(unjudged ? after : before, `look ${n}`).toEqual(before);
+    });
+    expect(said).toEqual(new Set(["deleted", "storage-failed"]));
+    // A splat the disk would not delete, and the check of what is left fails.
+    await eachLookFailing(bedWithSecond, async (_bed, tab, n) => {
+      tab.failOf = /^remove .*ply$/;
+      const outcome = await keptStretches(tab.nav).remove(RECORDING);
+      expect(outcome, `look ${n}`).toBe("storage-failed");
+    });
+    const bed = await bedWithSecond();
+    const before = await bed.keys();
+    for (const unreadable of [/job$/, /record$/]) {
+      const tab = bed.tab();
+      tab.unreadable = unreadable;
+      expect(await keptStretches(tab.nav).remove(RECORDING)).toBe(
+        "storage-failed",
+      );
+      expect(await bed.keys()).toEqual(before);
+    }
   });
 });
 

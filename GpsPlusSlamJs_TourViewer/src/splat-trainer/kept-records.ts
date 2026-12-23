@@ -96,6 +96,8 @@ export type Judged<T> =
 const isObject = (v: unknown): v is Json =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => Number.isFinite(v);
+const isVersion = (v: unknown): v is number =>
+  isNumber(v) && Number.isInteger(v) && v >= 0;
 const isPositive = (v: unknown): boolean => isNumber(v) && v > 0;
 const isText = (v: unknown): v is string => typeof v === "string";
 const isFlag = (v: unknown): boolean => typeof v === "boolean";
@@ -206,9 +208,10 @@ function parse(text: string): unknown {
 }
 
 /**
- * What a record read back is. The order matters: not JSON is damaged; then
- * a version above `own` is newer, whatever else the record holds; only then
- * are the fields asked, by the rules of the record's own version.
+ * What a record read back is. The order matters: not JSON, or a version that
+ * is no whole number of 0 or more, is damaged; then a version above `own` is
+ * newer, whatever else the record holds; only then are the fields asked, by
+ * the rules of the record's own version.
  */
 export function judgeRecord<T>(
   text: string,
@@ -217,7 +220,7 @@ export function judgeRecord<T>(
 ): Judged<T> {
   const raw = parse(text);
   const version = isObject(raw) ? raw["version"] : undefined;
-  if (!isObject(raw) || typeof version !== "number") return { kind: "damaged" };
+  if (!isObject(raw) || !isVersion(version)) return { kind: "damaged" };
   if (version > own) return { kind: "newer" };
   const read = readers[version];
   if (read === undefined) return { kind: "older" };

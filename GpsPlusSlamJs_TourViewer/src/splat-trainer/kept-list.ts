@@ -8,9 +8,10 @@
  * @see kept-list.ts.md
  */
 
-import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
+import type { CheckedDraftFileStore } from "gps-plus-slam-app-framework/storage";
 
 import {
+  type FilesRead,
   type JobOnDisk,
   readJob,
   type StretchFiles,
@@ -48,6 +49,9 @@ export interface KeptEntry {
   readonly bytes: number;
   /** What deleting the job frees, all its entries together. */
   readonly jobBytes: number;
+  /** Something of it could not be read just now: more may be there than is
+   *  said here. */
+  readonly unreadable: boolean;
 }
 
 export type KeptList =
@@ -60,6 +64,8 @@ export interface HandedPlan {
   readonly census: JobRecord["census"] | null;
   readonly line: WalkedLine | null;
   readonly planned: number | null;
+  /** Something could not be read just now and may be missing here. */
+  readonly unreadable: boolean;
   readonly stretches: readonly (StretchFiles & {
     readonly stretchKey: string;
     readonly facts: StretchFacts;
@@ -90,8 +96,19 @@ function othersOf(found: JobOnDisk): Folders {
   return [...found.stretches].filter(([key]) => !planned.has(key));
 }
 
+const isWhole = (files: FilesRead): files is StretchFiles =>
+  files !== null && files !== "unreadable";
+
 const finishedIn = (folders: Folders): number =>
-  folders.filter(([, folder]) => folder.files !== null).length;
+  folders.filter(([, folder]) => isWhole(folder.files)).length;
+
+/** Whether more may be there than `folders` show. */
+const unreadIn = (found: JobOnDisk, folders: Folders): boolean =>
+  found.job.kind === "unreadable" ||
+  folders.some(
+    ([, { files }]) =>
+      files === "unreadable" || (isWhole(files) && files.lookUnreadable),
+  );
 
 const bytesOf = (folders: Folders): number =>
   folders.reduce((sum, [, folder]) => sum + folder.bytes, 0);
@@ -114,8 +131,9 @@ function entriesOf(
     startedAt: null,
     planned: null,
   };
-  if (found.newer) {
-    return [{ ...other, state: "newer", finished: 0, bytes: found.bytes }];
+  if (found.writtenBy === "newer") {
+    const none = { finished: 0, bytes: found.bytes, unreadable: false };
+    return [{ ...other, ...none, state: "newer" }];
   }
   const entries: KeptEntry[] = (record?.plans ?? []).map((plan) => {
     const folders = foldersOf(found, plan);
@@ -126,30 +144,34 @@ function entriesOf(
       finished: finishedIn(folders),
       planned: plan.stretches.length,
       bytes: bytesOf(folders),
+      unreadable: unreadIn(found, folders),
     };
   });
   const others = othersOf(found);
   const finished = finishedIn(others);
+  const unreadable = unreadIn(found, others);
   // Without a plan the entry stands even with nothing finished: it is the
   // only way to see and free what lies there.
-  if (finished > 0 || entries.length === 0) {
-    entries.push({ ...other, finished, bytes: bytesOf(others) });
+  if (finished > 0 || unreadable || entries.length === 0) {
+    entries.push({ ...other, finished, bytes: bytesOf(others), unreadable });
   }
   return entries;
 }
 
-/** Every kept job, one entry per plan. What it says of a job in use may be
- *  out of date a moment later; the actions ask again. */
+/** Every kept job, one entry per plan; `unavailable` also when the storage
+ *  would not list its files, which is not the same as none. What it says of
+ *  a job in use may be out of date a moment later; the actions ask again. */
 export async function listJobs(nav: KeptNavigator): Promise<KeptList> {
   const store = await openKeptStore(nav);
   if (store === undefined) return { kind: "unavailable" };
   const held = await heldJobs(nav);
-  const recordings = new Set(
-    (await store.keys()).flatMap((key) => contentKeyOf(key) ?? []),
-  );
+  const keys = await store.listKeys();
+  if (keys === undefined) return { kind: "unavailable" };
+  const recordings = new Set(keys.flatMap((key) => contentKeyOf(key) ?? []));
   const entries: KeptEntry[] = [];
   for (const contentKey of recordings) {
     const found = await readJob(store, contentKey);
+    if (found === "unreadable") return { kind: "unavailable" };
     entries.push(...entriesOf(contentKey, found, held.has(contentKey)));
   }
   return { kind: "listed", entries };
@@ -158,7 +180,7 @@ export async function listJobs(nav: KeptNavigator): Promise<KeptList> {
 /** The finished ones among `folders`, with their facts and files. */
 const handedFrom = (folders: Folders): HandedPlan["stretches"] =>
   folders.flatMap(([stretchKey, { record, files }]) =>
-    record.kind === "ok" && files !== null
+    record.kind === "ok" && isWhole(files)
       ? [{ stretchKey, facts: record.record, ...files }]
       : [],
   );
@@ -171,18 +193,22 @@ function planOf(found: JobOnDisk, planId: string | null): HandedPlan | null {
   };
   if (planId === null) {
     // No plan gives these an order; their place along the walk does.
-    const stretches = [...handedFrom(othersOf(found))].sort(
+    const others = othersOf(found);
+    const stretches = [...handedFrom(others)].sort(
       (a, b) => a.facts.index - b.facts.index,
     );
-    return { ...recording, line: null, planned: null, stretches };
+    const unreadable = unreadIn(found, others);
+    return { ...recording, line: null, planned: null, unreadable, stretches };
   }
   const plan = record?.plans.find((p) => p.id === planId);
   if (plan === undefined) return null;
+  const folders = foldersOf(found, plan);
   return {
     ...recording,
     line: plan.line,
     planned: plan.stretches.length,
-    stretches: handedFrom(foldersOf(found, plan)),
+    unreadable: unreadIn(found, folders),
+    stretches: handedFrom(folders),
   };
 }
 
@@ -200,21 +226,26 @@ export async function handOut<T>(
 ): Promise<HandedOut<T>> {
   const out = await withJob<HandedOut<T>>(nav, contentKey, async (store) => {
     const found = await readJob(store, contentKey);
-    if (found.newer) return { kind: "newer" };
+    if (found === "unreadable") return { kind: "unavailable" };
+    if (found.writtenBy === "newer") return { kind: "newer" };
     const plan = found.keys.length === 0 ? null : planOf(found, planId);
-    return plan === null
-      ? { kind: "missing" }
-      : { kind: "done", result: await use(plan) };
+    if (plan !== null) return { kind: "done", result: await use(plan) };
+    const unread = found.job.kind === "unreadable";
+    return { kind: unread ? "unavailable" : "missing" };
   });
   return typeof out === "string" ? { kind: out } : out;
 }
 
 async function deleteAll(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   contentKey: string,
 ): Promise<DeleteOutcome> {
-  const { keys, newer } = await readJob(store, contentKey);
-  if (newer) return "newer";
+  const found = await readJob(store, contentKey);
+  if (found === "unreadable") return "storage-failed";
+  if (found.writtenBy === "newer") return "newer";
+  // A record that could not be read may be a newer page's.
+  if (found.writtenBy === "unknown") return "storage-failed";
+  const { keys } = found;
   // Records first, so that a deletion cut short lists no stretch whose
   // splat is gone; the job's own last and only when all else is gone, so
   // that what is left keeps its name in the list.
@@ -224,11 +255,14 @@ async function deleteAll(
   const files = keys.filter((key) => key !== jobKey);
   for (const key of files.filter(isRecord)) await store.remove(key);
   for (const key of files.filter((k) => !isRecord(k))) await store.remove(key);
-  // The store does not say whether a removal worked.
-  const left = async (): Promise<string[]> =>
-    (await store.keys()).filter((key) => keys.includes(key));
-  if ((await left()).every((key) => key === jobKey)) await store.remove(jobKey);
-  return (await left()).length === 0 ? "deleted" : "storage-failed";
+  // The store does not say whether a removal worked, and a listing that
+  // failed (undefined) does not either.
+  const left = async (): Promise<readonly string[] | undefined> =>
+    (await store.listKeys())?.filter((key) => keys.includes(key));
+  if ((await left())?.every((key) => key === jobKey) === true) {
+    await store.remove(jobKey);
+  }
+  return (await left())?.length === 0 ? "deleted" : "storage-failed";
 }
 
 /** Delete everything kept of one recording, all its plans together. */

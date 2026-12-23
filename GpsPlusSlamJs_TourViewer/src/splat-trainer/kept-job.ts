@@ -8,15 +8,17 @@
  * @see kept-job.ts.md
  */
 
-import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
+import type { CheckedDraftFileStore } from "gps-plus-slam-app-framework/storage";
 
 import {
   filesOf,
+  type FilesRead,
+  type JobOnDisk,
   type OnDisk,
   readJob,
   readJobRecord,
+  readStretch,
   readStretchRecord,
-  type StretchFiles,
 } from "./kept-files.js";
 import {
   isStretchKey,
@@ -40,7 +42,9 @@ import {
   type WalkedLine,
 } from "./kept-records.js";
 
-/** What became of a write. `superseded`: a newer attempt is kept already.
+/** What became of a write. `storage-failed`: the disk refused it, or did
+ *  not say what the write would replace; it can be asked again.
+ *  `superseded`: a newer attempt is kept already.
  *  `not-allowed`: the job is closed, the input is none this module could
  *  read back, or what lies there must not be replaced. */
 type KeepOutcome = "kept" | "storage-failed" | "superseded" | "not-allowed";
@@ -70,6 +74,16 @@ function refusalOf(found: OnDisk<unknown>): KeepOutcome | null {
     : null;
 }
 
+/** The same, asked of the job in which a stretch is to be written. A job's
+ *  record of an old version nobody reads bars only its own replacement. */
+async function jobRefusal(
+  store: CheckedDraftFileStore,
+  contentKey: string,
+): Promise<KeepOutcome | null> {
+  const job = await readJobRecord(store, contentKey);
+  return job.kind === "older" ? null : refusalOf(job);
+}
+
 const finiteOrNull = (x: number | null): number | null =>
   x !== null && Number.isFinite(x) ? x : null;
 
@@ -96,16 +110,17 @@ function textOf(
   return judgeRecord<unknown>(text, readers).kind === "ok" ? text : null;
 }
 
-/** Delete the files in one stretch's folder that `record` does not name. */
+/** Delete the files in one stretch's folder that `record` does not name.
+ *  The caller has read that record, or knows that there is none (null). */
 async function sweep(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   contentKey: string,
   stretchKey: string,
   record: StretchRecord | null,
 ): Promise<void> {
   const named = ["record", record?.ply, record?.look];
   const prefix = jobPrefix(contentKey);
-  for (const key of await store.keys()) {
+  for (const key of (await store.listKeys()) ?? []) {
     const found = key.startsWith(prefix) ? parseStretchFile(key) : null;
     if (found?.stretchKey === stretchKey && !named.includes(found.file)) {
       await store.remove(key);
@@ -114,13 +129,15 @@ async function sweep(
 }
 
 /** Take away what a crash left: files whose stretch has no record, or a
- *  record that can be read and does not name them. */
+ *  record that can be read and does not name them. Only in a job whose
+ *  records could all be read, none of them a newer page's. */
 async function cleanUp(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   contentKey: string,
 ): Promise<void> {
-  const { stretches } = await readJob(store, contentKey);
-  for (const [stretchKey, { record }] of stretches) {
+  const found = await readJob(store, contentKey);
+  if (found === "unreadable" || found.writtenBy !== "us") return;
+  for (const [stretchKey, { record }] of found.stretches) {
     if (record.kind === "none") {
       await sweep(store, contentKey, stretchKey, null);
     } else if (record.kind === "ok") {
@@ -141,6 +158,7 @@ function withPlan(
   const same = plans.find((p) => p.stretches.join() === cut);
   const line = isWalkedLine(plan.line) ? plan.line : same?.line;
   const next: KeptPlan = {
+    ...same,
     id: same?.id ?? crypto.randomUUID(),
     stretches: plan.stretches,
     startedAt,
@@ -159,7 +177,7 @@ function withPlan(
 }
 
 async function registerPlan(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   contentKey: string,
   plan: PlanToKeep,
   startedAt: number,
@@ -195,87 +213,122 @@ function newRecord({ ply, look, facts }: FinishedStretch): StretchRecord {
   };
 }
 
+interface Folder {
+  readonly contentKey: string;
+  readonly stretchKey: string;
+}
+
+/** Delete what a write that failed has left. */
+async function takeBack(
+  store: CheckedDraftFileStore,
+  keys: readonly string[],
+): Promise<"storage-failed"> {
+  for (const key of keys) await store.remove(key);
+  return "storage-failed";
+}
+
+/** What became of `record` when its write reported an error. A write can
+ *  land all the same. Taking back the `files` it names would then lose this
+ *  attempt and the one before it, so they go only once the disk has shown a
+ *  record that does not name them, or none. */
+async function afterFailedRecord(
+  store: CheckedDraftFileStore,
+  { contentKey, stretchKey }: Folder,
+  record: StretchRecord,
+  files: readonly string[],
+  hadRecord: boolean,
+): Promise<"kept" | "storage-failed"> {
+  const now = await readStretchRecord(store, contentKey, stretchKey);
+  if (now.kind === "unreadable") return "storage-failed";
+  if (now.kind === "ok" && now.record.ply === record.ply) return "kept";
+  // A torn record where there was none would read as damaged for ever.
+  const torn = now.kind === "damaged" && !hadRecord;
+  const recordKey = stretchRecordKey(contentKey, stretchKey);
+  return takeBack(store, torn ? [...files, recordKey] : files);
+}
+
 /** Splat, picture, record, in this order: the record makes the stretch
- *  exist. False when one of them did not land. */
+ *  exist. A refused write leaves its file behind, empty, so what did not
+ *  become a stretch is taken back. `hadRecord`: one was there before. */
 async function writeStretch(
-  store: DraftFileStore,
-  folder: { readonly contentKey: string; readonly stretchKey: string },
+  store: CheckedDraftFileStore,
+  folder: Folder,
   record: StretchRecord,
   text: string,
   { ply, look }: FinishedStretch,
-): Promise<boolean> {
+  hadRecord: boolean,
+): Promise<"kept" | "storage-failed"> {
   const { contentKey, stretchKey } = folder;
-  const put = (file: string, data: Blob | string): Promise<boolean> =>
-    store.put(stretchFileKey(contentKey, stretchKey, file), data);
-  if (!(await put(record.ply, ply))) return false;
+  const files: string[] = [];
+  const put = (file: string, data: Blob): Promise<boolean> => {
+    const key = stretchFileKey(contentKey, stretchKey, file);
+    files.push(key);
+    return store.put(key, data);
+  };
+  if (!(await put(record.ply, ply))) return takeBack(store, files);
   if (look !== null && record.look !== null) {
-    if (!(await put(record.look, look))) return false;
+    if (!(await put(record.look, look))) return takeBack(store, files);
   }
-  if (await put("record", text)) return true;
-  // A write can land and still report an error. Taking back the files it
-  // names would then lose this attempt and the one before it.
-  const now = await readStretchRecord(store, contentKey, stretchKey);
-  return now.kind === "ok" && now.record.ply === record.ply;
+  return (await store.put(stretchRecordKey(contentKey, stretchKey), text))
+    ? "kept"
+    : afterFailedRecord(store, folder, record, files, hadRecord);
 }
 
-/** Whether a later attempt than `attempt` is kept, and whole. */
-async function hasNewer(
-  store: DraftFileStore,
+/** The answer when a later attempt than `attempt` is kept and whole, or may
+ *  be; null when `attempt` may take its place. */
+async function newerAttempt(
+  store: CheckedDraftFileStore,
   contentKey: string,
   stretchKey: string,
   kept: OnDisk<StretchRecord>,
   attempt: number,
-): Promise<boolean> {
-  return (
-    kept.kind === "ok" &&
-    kept.record.attempt > attempt &&
-    (await filesOf(store, contentKey, stretchKey, kept.record)) !== null
-  );
+): Promise<KeepOutcome | null> {
+  if (kept.kind !== "ok" || kept.record.attempt <= attempt) return null;
+  const files = await filesOf(store, contentKey, stretchKey, kept.record);
+  if (files === null) return null;
+  return files === "unreadable" ? "storage-failed" : "superseded";
 }
 
 async function keepStretch(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   contentKey: string,
   stretchKey: string,
   finished: FinishedStretch,
 ): Promise<KeepOutcome> {
   if (!isStretchKey(stretchKey)) return "not-allowed";
   const before = await readStretchRecord(store, contentKey, stretchKey);
-  const refusal = refusalOf(before);
-  if (refusal !== null) return refusal;
   const { attempt } = finished.facts;
-  if (await hasNewer(store, contentKey, stretchKey, before, attempt)) {
-    return "superseded";
-  }
+  const refusal =
+    refusalOf(before) ??
+    (await jobRefusal(store, contentKey)) ??
+    (await newerAttempt(store, contentKey, stretchKey, before, attempt));
+  if (refusal !== null) return refusal;
   const record = newRecord(finished);
   const text = textOf(record, STRETCH_READERS);
   if (text === null) return "not-allowed";
   const folder = { contentKey, stretchKey };
-  if (await writeStretch(store, folder, record, text, finished)) {
-    await sweep(store, contentKey, stretchKey, record);
-    return "kept";
-  }
-  // A refused write leaves its file behind, empty. A record that was not
-  // there before goes too: an empty one would read as damaged for ever.
-  for (const file of [
-    record.ply,
-    ...(record.look === null ? [] : [record.look]),
-    ...(before.kind === "none" ? ["record"] : []),
-  ]) {
-    await store.remove(stretchFileKey(contentKey, stretchKey, file));
-  }
-  return "storage-failed";
+  const hadRecord = before.kind !== "none";
+  const outcome = await writeStretch(
+    store,
+    folder,
+    record,
+    text,
+    finished,
+    hadRecord,
+  );
+  if (outcome === "kept") await sweep(store, contentKey, stretchKey, record);
+  return outcome;
 }
 
 async function decide(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   contentKey: string,
   stretchKey: string,
   attempt: number,
   decision: StretchFacts["decision"],
 ): Promise<KeepOutcome> {
   const before = await readStretchRecord(store, contentKey, stretchKey);
-  const refusal = refusalOf(before);
+  const refusal = refusalOf(before) ?? (await jobRefusal(store, contentKey));
   if (refusal !== null) return refusal;
   if (before.kind !== "ok") return "not-allowed";
   const { record } = before;
@@ -292,33 +345,26 @@ async function decide(
     : "storage-failed";
 }
 
+/** The finished ones among some stretches. One that is missing was never
+ *  kept, or is not whole. `unreadable`: the disk did not say, or a record
+ *  lies there that this page cannot read, so training it again may be for
+ *  nothing. */
+type FinishedOnes = ReadonlyMap<string, StretchFacts | "unreadable">;
+
 async function finishedOf(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   contentKey: string,
   stretchKeys: readonly string[],
-): Promise<ReadonlyMap<string, StretchFacts>> {
-  const out = new Map<string, StretchFacts>();
+): Promise<FinishedOnes> {
+  const out = new Map<string, StretchFacts | "unreadable">();
   for (const key of stretchKeys) {
-    const found = await readStretchRecord(store, contentKey, key);
-    if (
-      found.kind === "ok" &&
-      (await filesOf(store, contentKey, key, found.record)) !== null
-    ) {
-      out.set(key, found.record);
+    const { record, files } = await readStretch(store, contentKey, key);
+    if (files === "unreadable") out.set(key, "unreadable");
+    else if (files !== null && record.kind === "ok") {
+      out.set(key, record.record);
     }
   }
   return out;
-}
-
-async function filesOfStretch(
-  store: DraftFileStore,
-  contentKey: string,
-  stretchKey: string,
-): Promise<StretchFiles | null> {
-  const found = await readStretchRecord(store, contentKey, stretchKey);
-  return found.kind === "ok"
-    ? filesOf(store, contentKey, stretchKey, found.record)
-    : null;
 }
 
 /** The job of the recording the page has open. No call of it throws for
@@ -337,19 +383,29 @@ export interface KeptJob {
     decision: StretchFacts["decision"],
   ): Promise<KeepOutcome>;
   /** Which of these stretches are finished, with what is known of each. */
-  finished(
-    stretchKeys: readonly string[],
-  ): Promise<ReadonlyMap<string, StretchFacts>>;
-  /** A finished stretch's files, else null. */
-  files(stretchKey: string): Promise<StretchFiles | null>;
+  finished(stretchKeys: readonly string[]): Promise<FinishedOnes>;
+  /** A finished stretch's files, else null; `unreadable` as in `finished`. */
+  files(stretchKey: string): Promise<FilesRead>;
   /** Finish what was asked before, then let the job go. */
   close(): Promise<void>;
 }
 
 export type OpenedJob =
   | { readonly kind: "open"; readonly job: KeptJob }
-  /** `held`: another tab has it. `newer`: a newer page kept it. */
-  | { readonly kind: "held" | "newer" | "unavailable" };
+  /** `held`: another tab has it. `newer`: a newer page kept it.
+   *  `unreadable`: the disk did not say what is kept, so nothing is written
+   *  or deleted; opening it again asks again. */
+  | { readonly kind: "held" | "newer" | "unreadable" | "unavailable" };
+
+/** Why a job is not opened, else null. One stretch that could not be read
+ *  does not close the job: the others can still be kept. */
+function openRefusal(
+  found: JobOnDisk | "unreadable",
+): "newer" | "unreadable" | null {
+  if (found === "unreadable") return found;
+  if (found.writtenBy === "newer") return "newer";
+  return found.job.kind === "unreadable" ? "unreadable" : null;
+}
 
 /** Take the job of a recording, new or kept before, until `close`. */
 export async function openJob(
@@ -360,9 +416,10 @@ export async function openJob(
   const taken = await takeJob(nav, contentKey);
   if (taken.kind !== "taken") return { kind: taken.kind };
   const { store, letGo } = taken;
-  if ((await readJob(store, contentKey)).newer) {
+  const refusal = openRefusal(await readJob(store, contentKey));
+  if (refusal !== null) {
     await letGo();
-    return { kind: "newer" };
+    return { kind: refusal };
   }
   let last: Promise<unknown> = Promise.resolve();
   let closing: Promise<void> | null = null;
@@ -396,14 +453,18 @@ export async function openJob(
         decide(store, contentKey, stretchKey, attempt, decision),
       ),
     finished: (stretchKeys) => {
-      const none: ReadonlyMap<string, StretchFacts> = new Map();
-      return whileOpen(none, none, () =>
+      const unread: FinishedOnes = new Map(
+        stretchKeys.map((key) => [key, "unreadable"] as const),
+      );
+      return whileOpen(unread, unread, () =>
         finishedOf(store, contentKey, stretchKeys),
       );
     },
     files: (stretchKey) =>
-      whileOpen<StretchFiles | null>(null, null, () =>
-        filesOfStretch(store, contentKey, stretchKey),
+      whileOpen<FilesRead>(
+        "unreadable",
+        "unreadable",
+        async () => (await readStretch(store, contentKey, stretchKey)).files,
       ),
     close: () => (closing ??= last.then(letGo)),
   };

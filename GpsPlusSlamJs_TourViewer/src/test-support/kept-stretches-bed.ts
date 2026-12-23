@@ -3,8 +3,11 @@
  * several tabs. A tab goes through the real draft store onto the
  * framework's in-memory file system, and every single change it makes there
  * (a file created empty, written, committed, removed) is a step at which it
- * can fail once, die, or be held. Tabs share one lock manager; a tab that
- * dies lets go of its locks, as a browser does.
+ * can fail once, die, or be held. Every look at the disk (a file looked up,
+ * a listing) can fail too, while the tab lives on. As real storage does, a
+ * name that is not there is refused with `NotFoundError`, and any other
+ * trouble with another error. Tabs share one lock manager; a tab that dies
+ * lets go of its locks, as a browser does.
  */
 import { MockOPFSDirectoryHandle } from "gps-plus-slam-app-framework/test-utils/browser-mocks";
 
@@ -27,6 +30,16 @@ export interface Tab {
   tornOf: RegExp | null;
   /** A file of a key this matches is there but cannot be opened. */
   unreadable: RegExp | null;
+  /** A file of a key this matches opens, but its text cannot be read. */
+  garbled: RegExp | null;
+  /** Every look taken: `find <store key>` or `list`. */
+  readonly looks: string[];
+  /** From this look on (0-based) `failLooks` of them fail; later ones
+   *  work. A listing breaks off after its first name. */
+  failLookAt: number | null;
+  failLooks: number;
+  /** Every look whose text this matches fails. */
+  failLookOf: RegExp | null;
   /** A step whose text this matches waits for `release`. */
   holdOf: RegExp | null;
   readonly release: () => void;
@@ -50,13 +63,13 @@ function gated(
   step: (text: string) => Promise<void>,
   alive: () => void,
   landed: (key: string) => void,
-  opened: (key: string) => void,
+  opened: (key: string, file: File) => File,
+  look: (text: string) => void,
 ): FileSystemDirectoryHandle {
   const file = (handle: FileSystemFileHandle, key: string) => ({
     getFile: async () => {
       alive();
-      opened(key);
-      return handle.getFile();
+      return opened(key, await handle.getFile());
     },
     createWritable: async () => {
       alive();
@@ -88,22 +101,35 @@ function gated(
         alive,
         landed,
         opened,
+        look,
       );
     },
     getFileHandle: async (name: string, options?: FileSystemGetFileOptions) => {
       alive();
       const key = keyOf(name);
-      if (options?.create === true && !(await holds(inner, name))) {
-        await step(`create ${key}`);
-      }
+      if (options?.create !== true) look(`find ${key}`);
+      else if (!(await holds(inner, name))) await step(`create ${key}`);
       return file(await inner.getFileHandle(name, options), key);
     },
-    keys: () => {
+    keys: async function* () {
       alive();
-      return inner.keys();
+      let broken: Error | undefined;
+      try {
+        look("list");
+      } catch (err) {
+        broken = err as Error;
+      }
+      for await (const name of inner.keys()) {
+        yield name;
+        if (broken !== undefined) break;
+      }
+      if (broken !== undefined) throw broken;
     },
     removeEntry: async (name: string) => {
       await step(`remove ${keyOf(name)}`);
+      if (!(await holds(inner, name))) {
+        throw new DOMException("no such file", "NotFoundError");
+      }
       return inner.removeEntry(name);
     },
   } as unknown as FileSystemDirectoryHandle;
@@ -143,8 +169,23 @@ export function keptBed() {
     const landed = (key: string): void => {
       if (self.tornOf?.test(key) === true) throw new Error("no answer");
     };
-    const opened = (key: string): void => {
-      if (self.unreadable?.test(key) === true) throw new Error("bad sector");
+    const broken = (): DOMException =>
+      new DOMException("bad sector", "NotReadableError");
+    const opened = (key: string, file: File): File => {
+      if (self.unreadable?.test(key) === true) throw broken();
+      return self.garbled?.test(key) === true
+        ? Object.assign(file, { text: () => Promise.reject(broken()) })
+        : file;
+    };
+    const look = (text: string): void => {
+      const since = self.looks.length - (self.failLookAt ?? Infinity);
+      self.looks.push(text);
+      if (
+        (since >= 0 && since < self.failLooks) ||
+        self.failLookOf?.test(text) === true
+      ) {
+        throw broken();
+      }
     };
     const request = async (
       name: string,
@@ -168,7 +209,7 @@ export function keptBed() {
       nav: {
         storage: {
           getDirectory: () =>
-            Promise.resolve(gated(root, step, alive, landed, opened)),
+            Promise.resolve(gated(root, step, alive, landed, opened, look)),
         },
         locks: {
           request,
@@ -185,6 +226,11 @@ export function keptBed() {
       failOf: null,
       tornOf: null,
       unreadable: null,
+      garbled: null,
+      looks: [],
+      failLookAt: null,
+      failLooks: 1,
+      failLookOf: null,
       holdOf: null,
       release: () => {
         self.holdOf = null;

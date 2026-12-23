@@ -51,9 +51,9 @@ test("a kept stretch survives a reload, and only the tab that has it may touch i
   expect(await openJob(first)).toBe("open");
   const kept = await first.evaluate(async () => {
     const bed = "/src/test-support/splat-trainer-fixtures.ts";
-    const keys = "/src/splat-trainer/kept-keys.ts";
+    const door = "/src/splat-trainer/kept-stretches.ts";
     const { CENSUS, judged } = await import(/* @vite-ignore */ bed);
-    const { stretchKeyOf } = await import(/* @vite-ignore */ keys);
+    const { stretchKeyOf } = await import(/* @vite-ignore */ door);
     const key = await stretchKeyOf(["a.jpg", "b.jpg"], "gpu");
     const { job } = /** @type {any} */ (window);
     const planned = await job.registerPlan({

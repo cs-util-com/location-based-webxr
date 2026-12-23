@@ -22,6 +22,8 @@ import {
 } from "./kept-list.js";
 import type { KeptNavigator } from "./kept-lock.js";
 
+export { stretchKeyOf } from "./kept-keys.js";
+
 export interface KeptStretches {
   /** Take the job of a recording just read, by its `contentKey`. */
   open(contentKey: string): Promise<OpenedJob>;

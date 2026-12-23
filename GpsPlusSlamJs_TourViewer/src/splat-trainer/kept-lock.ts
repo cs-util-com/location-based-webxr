@@ -6,7 +6,7 @@
  * @see kept-lock.ts.md
  */
 
-import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
+import type { CheckedDraftFileStore } from "gps-plus-slam-app-framework/storage";
 import {
   type FolderLocks,
   heldFolderLocks,
@@ -32,7 +32,7 @@ const LOCK_PREFIX = `${NAMESPACE}/`;
  *  storage, or no locks to keep two tabs from writing one job. */
 export const openKeptStore = async (
   nav: KeptNavigator,
-): Promise<DraftFileStore | undefined> =>
+): Promise<CheckedDraftFileStore | undefined> =>
   nav.locks === undefined ? undefined : openDraftStore(nav, NAMESPACE);
 
 /** The recordings whose job somebody has now, in this tab or another. Only
@@ -43,10 +43,12 @@ export const heldJobs = (nav: KeptNavigator): Promise<Set<string>> =>
 export type TakenJob =
   | {
       readonly kind: "taken";
-      readonly store: DraftFileStore;
+      readonly store: CheckedDraftFileStore;
       /** Resolves once the job can be taken again. */
       readonly letGo: () => Promise<void>;
     }
+  /** `held`: somebody has it. `unavailable`: nothing can be kept here, or
+   *  the browser refused to say who has it. */
   | { readonly kind: "held" | "unavailable" };
 
 /** Take one recording's job, never waiting for another holder. */
@@ -60,6 +62,7 @@ export async function takeJob(
     prefix: LOCK_PREFIX,
     withoutLocks: "refuse",
   });
+  if (hold.unanswered === true) return { kind: "unavailable" };
   if (!hold.granted) return { kind: "held" };
   return {
     kind: "taken",
@@ -75,7 +78,7 @@ export async function takeJob(
 export async function withJob<T>(
   nav: KeptNavigator,
   contentKey: string,
-  action: (store: DraftFileStore) => Promise<T>,
+  action: (store: CheckedDraftFileStore) => Promise<T>,
 ): Promise<T | "held" | "unavailable"> {
   const taken = await takeJob(nav, contentKey);
   if (taken.kind !== "taken") return taken.kind;

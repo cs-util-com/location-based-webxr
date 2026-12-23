@@ -18,7 +18,8 @@ may it be used, may it be replaced, or must it be left alone. Pure.
   `[x, y, z]`; true when every number is finite. A break between pieces is
   kept.
 - `judgeRecord(text, readers, own?) -> Judged<T>`, asked in this order:
-  1. not a JSON object, or without a numeric `version`: `damaged`;
+  1. not a JSON object, or `version` is no whole number of 0 or more (1.5,
+     "2", a number too large for JavaScript): `damaged`;
   2. a version above `own`: `newer`, whatever else the record holds;
   3. a version without a reader: `older`;
   4. fields missing or wrong by that version's rules: `damaged`; else `ok`.

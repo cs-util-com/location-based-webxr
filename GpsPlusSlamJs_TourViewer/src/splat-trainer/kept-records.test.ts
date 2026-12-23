@@ -60,6 +60,23 @@ describe("judgeRecord", () => {
     }
   });
 
+  // Why this test matters: "newer" closes a job for good to every page
+  // there is, and "older" keeps a record from ever being replaced. A torn
+  // or edited version must do neither.
+  it("calls a version that is no whole number of 0 or more damaged", () => {
+    for (const version of [1.5, -1, 0.5, "2", null, undefined, true, [2]]) {
+      expect(judgeStretch({ ...stretch, version }), String(version)).toBe(
+        "damaged",
+      );
+      expect(judgeJob({ ...job, version }), String(version)).toBe("damaged");
+    }
+    // JSON can hold a number that is read as infinity.
+    expect(judgeRecord('{"version":1e999}', STRETCH_READERS).kind).toBe(
+      "damaged",
+    );
+    expect(judgeRecord('{"version":-1e999}', JOB_READERS).kind).toBe("damaged");
+  });
+
   // Why this test matters: a damaged record's stretch is trained again. A
   // later page must read what an earlier one kept by the earlier rules, and
   // a version nobody left a reader for must not pass for damage.
