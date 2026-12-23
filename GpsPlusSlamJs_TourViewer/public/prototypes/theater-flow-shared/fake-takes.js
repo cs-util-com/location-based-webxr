@@ -3,6 +3,7 @@
 // Metres, seconds, radians. README.md shows how a variant uses this.
 import { KING_LAYOUT } from "../theater-rig-shared/king-sheet.js";
 import { stagePoseAt } from "../theater-rig-shared/tracks.js";
+import { BENCH, HALF } from "./room-plan.js";
 
 /** Who can be played. `motion` is what a take of that character does unless
  *  told otherwise, `colour` marks the character in a page's controls. */
@@ -71,11 +72,23 @@ export function talkFrame(level) {
   return level < 0.6 ? "talk-a" : "talk-b";
 }
 
+/** The ground a take may cover: `gap` is left to its edge. */
+const ROOM = { x: 0, z: 0, w: 2 * HALF.x, d: 2 * HALF.z, gap: 0.3 };
+const BENCH_TOP = { ...BENCH, gap: 0.05 };
+
+/** `v` within `size` around `middle`, less `gap`; a start nearer to the edge
+ *  stays where it was acted. */
+function within(v, start, middle, size, gap) {
+  const half = size / 2 - gap;
+  return Math.min(Math.max(v, Math.min(start, middle - half)), Math.max(start, middle + half));
+}
+
 /**
  * The figure of `take` at the scene's time `t`, held at the take's ends.
  * @returns {{ head: { position, quaternion }, place: { x, y, z, yaw }, level: number, frame: string }}
  *   `head` is the head pose a rig takes; `place` is the spot it stands on
- *   by then. A walk goes round in a circle, to stay in the room or on a bench.
+ *   by then. A walk goes round in a circle, and along a wall or the bench's
+ *   edge where the circle would lead through it.
  */
 export function takeStateAt(take, t) {
   const own = Math.min(take.lengthS, Math.max(0, t - take.startS));
@@ -85,10 +98,11 @@ export function takeStateAt(take, t) {
   const radius = 0.48 * size;
   const { x, y, z, yaw } = take.place;
   const now = yaw + travel / radius;
+  const ground = y > 0 ? BENCH_TOP : ROOM;
   const place = {
-    x: x + radius * (Math.cos(now) - Math.cos(yaw)),
+    x: within(x + radius * (Math.cos(now) - Math.cos(yaw)), x, ground.x, ground.w, ground.gap),
     y,
-    z: z - radius * (Math.sin(now) - Math.sin(yaw)),
+    z: within(z - radius * (Math.sin(now) - Math.sin(yaw)), z, ground.z, ground.d, ground.gap),
     yaw: now,
   };
   // After its take the figure stands silent, whatever the last word was.

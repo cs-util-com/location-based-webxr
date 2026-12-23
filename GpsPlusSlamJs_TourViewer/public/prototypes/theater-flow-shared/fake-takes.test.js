@@ -17,6 +17,7 @@ import {
   takesOn,
   talkFrame,
 } from "./fake-takes.js";
+import { HALF } from "./room-plan.js";
 
 const king = createTake({ character: "king", startS: 2, lengthS: 6, place: { x: 1, z: -1, yaw: 0.5 } });
 const ids = (takes) => takes.map((t) => t.id);
@@ -73,6 +74,46 @@ describe("a take as data", () => {
       expect(surfaceAt(at.x, at.z), `at ${t} s`).toBe(BENCH.y);
     }
     expect(createTake({ character: "king", lengthS: 1, place: { x: 0, z: 0, yaw: 0 } }).place.y).toBe(0);
+  });
+
+  /** Everywhere a take acted at (x, z) gets to in 12 s, for looks all round. */
+  const ways = (character, { x, y = 0, z }) =>
+    Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6).map((yaw) => {
+      const take = createTake({ character, lengthS: 12, place: { x, y, z, yaw } });
+      return Array.from({ length: 121 }, (_, i) => takeStateAt(take, i / 10).place);
+    });
+  /** The middle, each edge and each corner of a ground, `gap` inside it. */
+  const edgesOf = (ground, gap) =>
+    [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((k) => ({ x: ground.x + i * (ground.w / 2 - gap), z: ground.z + k * (ground.d / 2 - gap) })));
+
+  it("starts beside a wall and stays in the room", () => {
+    // Why this test matters: a figure that walks through the wall is gone from
+    // the scene, though its take was acted in full. The phone gets as near to
+    // a wall as 0.3 m.
+    const room = { x: 0, z: 0, w: 2 * HALF.x, d: 2 * HALF.z };
+    for (const character of ["king", "squirrel"]) {
+      for (const spot of [{ x: -2.7, z: 0 }, ...edgesOf(room, 0.3)]) {
+        const all = ways(character, spot);
+        const what = `${character} from ${spot.x}, ${spot.z}`;
+        expect(Math.max(...all.map(([{ x, z }]) => Math.hypot(x - spot.x, z - spot.z))), what).toBeLessThan(0.005);
+        expect(Math.max(...all.flat().map(({ x }) => Math.abs(x))), what).toBeLessThan(HALF.x - 0.25);
+        expect(Math.max(...all.flat().map(({ z }) => Math.abs(z))), what).toBeLessThan(HALF.z - 0.25);
+      }
+    }
+  });
+
+  it("starts at the bench's edge and stays on the bench", () => {
+    // Why this test matters: off the bench the figure keeps the bench's height
+    // and hops through the air. A look at the bench gives spots up to 0.01 m
+    // from its edge.
+    for (const gap of [0.01, 0.1]) {
+      for (const spot of edgesOf(BENCH, gap)) {
+        const all = ways("squirrel", { ...spot, y: BENCH.y });
+        const what = `from ${spot.x}, ${spot.z}`;
+        expect(Math.max(...all.map(([{ x, z }]) => Math.hypot(x - spot.x, z - spot.z))), what).toBeLessThan(0.005);
+        expect(all.flat().filter(({ x, y, z }) => y !== BENCH.y || surfaceAt(x, z) !== BENCH.y), what).toEqual([]);
+      }
+    }
   });
 });
 
