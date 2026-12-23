@@ -1,8 +1,9 @@
 /**
  * The desktop editor's draft question as a dialog over the editor: Restore,
- * "Just look" and "Delete it". The rest of the page is inert while it
- * shows, so nothing can be edited before it is answered; what the answers
- * do is `draft-offer.ts`'s.
+ * "Just look" and "Delete it"; after a Restore that broke off, the reason
+ * and a reload instead. The rest of the page is inert while it shows, so
+ * nothing can be edited before it is answered; what the answers do is
+ * `draft-offer.ts`'s.
  *
  * @see draft-dialog.ts.md
  */
@@ -11,6 +12,8 @@ import type { DraftOfferAnswers, DraftOfferView } from "./draft-offer.js";
 import { holdOutside } from "./editor-modals.js";
 
 const DELETE_LABEL = "Delete it";
+const RELOAD_LABEL = "Reload the page";
+const RELOADING = "Reloading...";
 
 /** The dialog's elements (`edit.html`, `#draft-modal`). */
 export interface DraftDialogDom {
@@ -18,10 +21,13 @@ export interface DraftDialogDom {
   /** The box with the dialog role: holds the focus while no button may. */
   readonly box: HTMLElement;
   readonly text: HTMLElement;
+  /** What the three answers do. */
+  readonly explain: HTMLElement;
   readonly error: HTMLElement;
   readonly restore: HTMLButtonElement;
   readonly look: HTMLButtonElement;
   readonly remove: HTMLButtonElement;
+  readonly reload: HTMLButtonElement;
 }
 
 export interface DraftDialog {
@@ -29,7 +35,7 @@ export interface DraftDialog {
   render(view: DraftOfferView | null, answers: () => DraftOfferAnswers): void;
   isOpen(): boolean;
   /** Escape: "Just look", the answer that changes nothing. Nothing while
-   *  "Delete it" runs. */
+   *  "Delete it" runs, or once only a reload goes on. */
   escape(): void;
 }
 
@@ -42,6 +48,11 @@ export function wireDraftDialog(dom: DraftDialogDom): DraftDialog {
   dom.restore.addEventListener("click", () => answer?.().restore());
   dom.look.addEventListener("click", () => answer?.().justLook());
   dom.remove.addEventListener("click", () => void answer?.().deleteIt());
+  dom.reload.addEventListener("click", () => {
+    dom.reload.disabled = true;
+    dom.reload.textContent = RELOADING;
+    answer?.().reload();
+  });
 
   function hide(): void {
     if (dom.backdrop.hidden) return;
@@ -67,13 +78,26 @@ export function wireDraftDialog(dom: DraftDialogDom): DraftDialog {
       dom.error.hidden = view.failed === null;
       dom.remove.textContent = view.deleting ? DRAFT_DELETING : DELETE_LABEL;
       for (const button of [dom.restore, dom.look, dom.remove]) {
-        button.disabled = view.deleting;
+        button.disabled = view.deleting || view.reloadOnly;
+        button.hidden = view.reloadOnly;
       }
+      // Named apart: a description is read out also where it is hidden.
+      dom.explain.hidden = view.reloadOnly;
+      dom.box.setAttribute(
+        "aria-describedby",
+        view.reloadOnly ? dom.text.id : `${dom.text.id} ${dom.explain.id}`,
+      );
+      const reloadShown = !dom.reload.hidden;
+      dom.reload.hidden = !view.reloadOnly;
       if (!shown) {
         opener = document.activeElement;
         dom.backdrop.hidden = false;
         release = holdOutside(dom.backdrop);
         dom.restore.focus();
+      } else if (view.reloadOnly && !reloadShown) {
+        dom.reload.disabled = false;
+        dom.reload.textContent = RELOAD_LABEL;
+        dom.reload.focus();
       } else if (view.deleting) {
         // Its button is off now: the focus stays in the dialog.
         dom.box.focus();

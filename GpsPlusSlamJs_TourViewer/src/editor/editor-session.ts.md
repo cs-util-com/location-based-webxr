@@ -390,7 +390,13 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     `stationEditsBetween`); a copy made there (the offer's
     `made`, an id the tour does not carry) put back with its picture
     (`files`; a photo copy without one is skipped); what was applied
-    is written to the draft again. Returns the counts.
+    is written to the draft again, in one go once all of it came
+    through. Returns the counts. **After a throw** (`restoringFrom` stays
+    set) this session writes nothing more: the draft keeps every record it
+    had, and `save`, `saveCopy`, `moveWalkOut` and what waits in their queue
+    are refused where the snapshot is taken (`RESTORE_BROKE_OFF`). A save
+    whose snapshot was taken before holds the tour without the draft and
+    finishes. The page is then only reloaded (`draft-offer.ts`).
   - `save({ keepScan, inPlace? })` - the document's save thunk
     (`../tour-document-save.ts` `save`, through `dispatchThunk`):
     `rebuildFinishedTour` with `levels: []`, from the last
@@ -539,8 +545,8 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
   file into it or starts a job shows the question and answers a refusal
   (`DRAFT_ANSWER_FIRST`) before it does any work, since `addFile` and
   `swapAsset` write to the draft before they dispatch. Undo and redo are
-  held too: a `restore` that threw half way leaves its step in the history,
-  and undoing it would take the earlier work out of the draft. Reading,
+  held too: a `restore` that threw half way leaves its step in the history.
+  Reading,
   saving and `restore` run. A method added to one of the three interfaces does not
   compile before its table names it.
 - A restore is one step to undo, the deletions it applied with it.
@@ -671,6 +677,7 @@ shown once and nothing changed or stored.
 - `addedBytes()`: what the next save adds to the written file (`saves.addedBytes`, the snapshot's rule): the files brought in, the timing texts and the copied or restored photos' pictures it lacks, less the old entries a smaller file replaces (so below zero when a swap saves more than the rest adds). `tourBytes()`: the newest written file's size (the opened entries' before a save) plus `addedBytes()` - what the caps are judged on. `nextSaveBytes()`: the same, but only the added bytes the write keeps (`saves.addedBytes(state, true)`: a file nothing names any more, after an undo whose redo a later edit dropped, is left out) - what the autosave's cap is judged on, both ways: after every edit (`judgeAutosave`) and when a save target comes (`attachTarget`; the tour's size, not the attached file's, which differs once a copy was saved before the target came).
 - `contentOf(path)`: a file brought in, by the id its entry names (`content/<id>.<ext>`), for a preview before a save writes it. By id, because a placed picture's inline `imageAsset` keeps the path it had before a swap: that path reads the smaller file.
 - `swapAsset(id, { blob, path, width?, height? })`: a smaller file in place of an asset's under the same id. Judged first by the document's own rule (`assetOptimized` run on the current state), so a refused file never reaches the table; then the table holds the new bytes and the record is listed at the new path. The next save writes the new entry and removes the old one; a save already running writes the original. Answers `{ kind: "swapped" }` or a refusal in words. Not yet followed by the draft. A re-drop of the original bytes finds the swapped record (`knownFile` prefers `addedAssets`).
+- Tests of a `restore` that throws: `editor-session-broken-restore.test.ts`.
 - `restore(offer)`: the offer's `files` go into the table before the records are dispatched; a record naming a file held nowhere is skipped.
 - Tests: `editor-session-swap.test.ts` (a save before and after a swap, a swap before the first save, a save running when the swap lands, the refusals, `nextSaveBytes` and `tourBytes` after a swap, a placed photo's old path and its copy, the draft rollback of a refused swap); `editor-session-overcap.test.ts` (a sound over the entry cap that may be made smaller comes in, every save is refused in words naming its file until a smaller file replaces it, and a reload that restores the large file is refused the same way); `editor-session-files.test.ts` (the table, the refusals, one file for two narrations, a put that fails, a reload with its file, and a property over voices, removals and undos: the reloaded document equals the one shown and every named file is in the save).
 

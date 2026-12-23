@@ -25,6 +25,8 @@ export interface DraftOfferView {
   readonly deleting: boolean;
   /** Why the last answer (Restore, "Delete it") failed; null: none did. */
   readonly failed: string | null;
+  /** Restore broke off: only a reload of the page goes on. */
+  readonly reloadOnly: boolean;
 }
 
 export interface DraftOfferAnswers {
@@ -32,6 +34,8 @@ export interface DraftOfferAnswers {
   /** The tour can be seen, copied and shared as it is, not changed. */
   justLook(): void;
   deleteIt(): Promise<void>;
+  /** The page loaded again; only after a Restore that broke off. */
+  reload(): void;
 }
 
 /** The answers of an offer the store refused: each does nothing. */
@@ -39,6 +43,7 @@ const NO_ANSWERS: DraftOfferAnswers = {
   restore: () => undefined,
   justLook: () => undefined,
   deleteIt: () => Promise.resolve(),
+  reload: () => undefined,
 };
 
 export function createDraftOffer(deps: {
@@ -61,14 +66,15 @@ export function createDraftOffer(deps: {
   /** Whether the offer's tour is still the one open. */
   current(): boolean;
   /** Puts the draft back: how many changes, and the line saying so. It may
-   *  throw, also after a part came back, and is then run again when Restore
-   *  is chosen again. */
+   *  throw, also after a part came back: the question then ends with a
+   *  reload. */
   restore(): { count: number; line: string };
   /** "Delete it"'s removal; whether it landed. */
   discard(): Promise<boolean>;
   discardFailed: string;
   /** Said when `restore` threw. */
   restoreFailed: string;
+  reload(): void;
   /** A Restore put `count` changes back. */
   changed(count: number): void;
 }): DraftOfferAnswers {
@@ -100,6 +106,7 @@ export function createDraftOffer(deps: {
             text: shown.text,
             deleting: shown.deleting,
             failed: shown.failed === null ? null : failedLine[shown.failed],
+            reloadOnly: shown.failed === "restore",
           };
     if (
       view?.text !== drawn?.text ||
@@ -148,8 +155,9 @@ export function createDraftOffer(deps: {
       try {
         done = deps.restore();
       } catch (error) {
-        // The question ends only once the work is back. Closed again, or
-        // the next edit would be written over the draft's own records.
+        // A part may stand in the tour: nothing goes on from here but a
+        // reload, which offers the draft again. Closed again, so no edit
+        // is taken until then.
         console.error("The earlier work could not be restored:", error);
         hold();
         store.dispatch(tourDraftActions.restoreFailed({ generation }));
@@ -180,6 +188,10 @@ export function createDraftOffer(deps: {
         gate.release();
       }
       store.dispatch(tourDraftActions.deleteEnded({ generation, landed: ok }));
+    },
+    reload() {
+      const { generation: asked, status } = draft();
+      if (asked === generation && status === "broken") deps.reload();
     },
   };
 }

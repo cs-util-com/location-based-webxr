@@ -408,9 +408,15 @@ const RESAVE_QUIET_MS = 700;
 const DISCARD_FAILED =
   "The earlier work could not be deleted. It is still on this device: choose again.";
 
-/** Said when Restore broke off: the draft still holds all of it. */
+/** Said when Restore broke off: the draft still holds all of it. Not "your
+ *  tour was not changed": a save that ran before may still write the file,
+ *  with the tour as it was before the Restore. */
 const RESTORE_FAILED =
-  "The earlier work could not be restored completely. All of it is still on this device: choose again.";
+  "The earlier work could not be restored. It is still on this device, and none of it was written into your tour file. Reload the page and open the tour again to choose once more.";
+
+/** How long the reload after a Restore that broke off waits for a save that
+ *  still runs, and for the draft's move to the file it wrote. */
+const RELOAD_WAIT_MS = 10_000;
 
 /** Said once per opened tour when its edits are not backed up in this
  *  browser. */
@@ -1148,7 +1154,7 @@ function renderFileItems(): void {
 }
 
 function renderSaveState(): void {
-  const count = editor?.changeCount() ?? 0;
+  const count = restoreBroken() ? 0 : (editor?.changeCount() ?? 0);
   renderFileItems();
   if (saving()) {
     // A copy is not the tour's save: the mark stays while the tour's own
@@ -2903,6 +2909,8 @@ const draftDialog = wireDraftDialog({
   restore: element<HTMLButtonElement>("draft-restore"),
   look: element<HTMLButtonElement>("draft-look"),
   remove: element<HTMLButtonElement>("draft-delete"),
+  explain: element("draft-explain"),
+  reload: element<HTMLButtonElement>("draft-reload"),
 });
 
 /** One of the page's dialogs shows. */
@@ -2994,8 +3002,25 @@ function showModal(on: boolean): void {
   }
 }
 
+/** A Restore broke off: the tour as it stands here is nobody's work, and
+ *  the page is only reloaded (`draft-offer.ts`). */
+function restoreBroken(): boolean {
+  return selectTourDraft(store.getState()).status === "broken";
+}
+
 /** The work of the open tour that is not in its file (`unsaved-work.ts`). */
 function openWork(): OpenWork {
+  if (restoreBroken()) {
+    return {
+      saving: saving(),
+      undelivered: false,
+      changes: 0,
+      typing: false,
+      keptText: false,
+      undoOffered: false,
+      gesture: false,
+    };
+  }
   return {
     saving: saving(),
     undelivered: undelivered !== null,
@@ -3029,6 +3054,19 @@ function reloadPage(): void {
   ) {
     return;
   }
+  leavingOnPurpose = true;
+  window.location.reload();
+}
+
+/** The reload after a Restore that broke off: unasked, since nothing here
+ *  is to be kept. What still runs may end first. */
+async function reloadAfterBrokenRestore(): Promise<void> {
+  await Promise.race([
+    savesSettled()
+      .then(() => draft.idle())
+      .catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, RELOAD_WAIT_MS)),
+  ]);
   leavingOnPurpose = true;
   window.location.reload();
 }
@@ -3910,6 +3948,7 @@ function offerDraft(
     text: offer.text,
     render: (view) => {
       draftDialog.render(view, () => answers);
+      if (view?.reloadOnly === true) renderSaveState();
     },
     say: (text) => {
       toast(text);
@@ -3924,6 +3963,7 @@ function offerDraft(
     discard: () => draft.discard(),
     discardFailed: DISCARD_FAILED,
     restoreFailed: RESTORE_FAILED,
+    reload: () => void reloadAfterBrokenRestore(),
     changed: (count) => {
       if (count > 0) endUndo();
       refresh();
@@ -4768,7 +4808,8 @@ async function saveTour(
   mode: "explicit" | "auto",
   pick: Promise<SaveFilePick> | null = null,
 ): Promise<AutosaveOutcome> {
-  if (editor === null || saving()) return "held";
+  // Refused by the session too (`RESTORE_BROKE_OFF`); here nothing is said.
+  if (editor === null || saving() || restoreBroken()) return "held";
   // A save belongs to the tour it started on: one opened meanwhile must not
   // receive it. Claimed FIRST: the commit and the undo's
   // end below poke the autosave, which must find this save running.

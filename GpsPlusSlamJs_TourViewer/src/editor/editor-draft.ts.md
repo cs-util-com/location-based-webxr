@@ -102,9 +102,9 @@ editor's own namespace, one tab at a time.
     tour shows.
   - `restored()` - the session applied the offer (its writes rewrote what
     it applied).
-  - `discard()` - "Delete it": every id of the offer, also those a Restore
-    that broke off had already written (no other edit is taken while the
-    question is open), and an offered settings record
+  - `discard()` - "Delete it": every id of the offer (none is this page's
+    own: no edit is taken while the question is open, and a Restore writes
+    here only once all of it came through), and an offered settings record
     (`SETTINGS_REJECTED`), rejected in the meta (the commit point), then the
     record and the ids' files removed; false when the meta write did not
     land - the meta is put back. The offer stands until the rejection

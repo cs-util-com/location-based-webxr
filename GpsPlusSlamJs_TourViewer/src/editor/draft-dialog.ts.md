@@ -8,13 +8,14 @@ passes the answers on; what they do is `draft-offer.ts`'s.
 
 ## Public API
 
-- `wireDraftDialog(dom): DraftDialog` - wires the three buttons once.
+- `wireDraftDialog(dom): DraftDialog` - wires the three answers and the
+  reload once.
 - `DraftDialog`:
   - `render(view, answers)` - shows the question, or hides it for `null`.
     `answers` is read at the press.
   - `isOpen()`, `escape()` - for the page's Escape order
     (`editor-modals.ts`): Escape is "Just look", and nothing while "Delete
-    it" runs.
+    it" runs or only the reload is left.
 - `DraftDialogDom` - the dialog's elements.
 
 ## Invariants & assumptions
@@ -27,6 +28,12 @@ passes the answers on; what they do is `draft-offer.ts`'s.
   is off, its label is `DRAFT_DELETING` and the focus is on the box. When it
   fails, the reason stands in the dialog (`role="alert"`), the answers are on
   again and the button has the focus.
+- After a Restore that broke off (`reloadOnly`) the answers and the text
+  explaining them are hidden, the reason stands in the dialog and the one
+  button is "Reload the page", with the focus. Pressed it is off and reads
+  "Reloading...", since the page may first wait for a save that runs. The
+  box's `aria-describedby` leaves the hidden text out: a hidden description
+  is read out all the same.
 - A native `<dialog>` lies over it. The characters panel therefore asks
   before it opens, not at its first edit.
 
@@ -41,4 +48,4 @@ dialog.render({ text, deleting: false, failed: null }, () => answers);
 
 `draft-dialog.test.ts` (jsdom): each button's answer, the focus on opening,
 while deleting, after a failure and on closing, the rest of the page inert,
-Escape.
+Escape, and each part of the dialog after a Restore that broke off.

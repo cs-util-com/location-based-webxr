@@ -84,7 +84,7 @@ is the page's own.
   reason: `opened` / `closed`, `restored` (the answer's own change),
   `undone` / `redone` (nothing of this open is in the history while the
   draft is undecided; after a desktop Restore that broke off something is,
-  and `HELD_SESSION` refuses both there), the save's actions (a save writes the document,
+  and `HELD_SESSION` refuses both until the page is reloaded), the save's actions (a save writes the document,
   never the draft, so Save and Ctrl+S always run), `newStationArmed`,
   `assetsAdded`, and the codes' actions (their record re-states the
   waiting draft's). A new action of the slice therefore waits unless

@@ -16,7 +16,6 @@ import {
   type TourManifest,
   type TourObject,
 } from "gps-plus-slam-app-framework/ar/tour-manifest";
-import { tourObjects } from "gps-plus-slam-app-framework/ar/tour-station-pose";
 import { describe, expect, it, vi } from "vitest";
 
 import { openTourFile, type TourSession } from "../tour-session.js";
@@ -477,48 +476,13 @@ describe("swapAsset with a draft, and a restore of a swap", () => {
       discard: () => Promise.resolve(true),
       discardFailed: "",
       restoreFailed: "",
+      reload: () => undefined,
       changed: () => undefined,
     });
     offer.restore();
     expect(said).toEqual(["1 back"]);
     const next = await saved((await editor.save({ keepScan: false })).blob);
     expect(entryText(next.bytes, opus)).toBe("OggS-small");
-    await session.close();
-  });
-
-  // Why: a Restore can break off after a part of it reached the tour (here
-  // at the first change, with the smaller file still to come). What came in
-  // is unsaved work of the tour; the next Restore must bring the rest and
-  // make nothing twice.
-  it("a Restore that broke off half way is finished by the next one", async () => {
-    const { session, store, editor, id, opus } = await withDraft();
-    await editor.save({ keepScan: false });
-    const work = {
-      objects: [{ ...ESSAY, title: "Restored" }],
-      deleted: [],
-      files: [
-        {
-          asset: { id, path: opus, kind: "audio" as const },
-          blob: small("").blob,
-        },
-      ],
-    };
-    let broken = true;
-    store.subscribe(() => {
-      if (!broken) return;
-      broken = false;
-      throw new Error("no room");
-    });
-    expect(() => editor.restore(work)).toThrow("no room");
-    const doc = () => selectTourDocument(store.getState());
-    expect(doc().addedAssets.some((a) => a.path === opus)).toBe(false);
-    editor.restore(work);
-    const next = await saved((await editor.save({ keepScan: false })).blob);
-    expect(entryText(next.bytes, opus)).toBe("OggS-small");
-    expect(next.tour.assets.filter((a) => a.id === id)).toHaveLength(1);
-    expect(tourObjects(next.tour).filter((o) => o.id === ESSAY.id)).toEqual([
-      expect.objectContaining({ title: "Restored" }),
-    ]);
     await session.close();
   });
 

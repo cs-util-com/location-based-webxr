@@ -1209,8 +1209,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     was: NonNullable<typeof offer>,
   ): Promise<boolean> {
     const mine = generation;
-    // A Restore that broke off may have written records of these ids since
-    // the open. They are the offer's own work, and go with it.
+    // None of these ids is this page's: no edit is taken before the answer,
+    // and a Restore writes here only once all of it came through.
     const ids = [...was.objects.map((o) => o.id), ...was.deleted];
     // The offered settings record is rejected with them.
     const settings = was.settings === undefined ? [] : [SETTINGS_REJECTED];
@@ -1323,9 +1323,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     }
     // An offer not yet answered (or put off with "Just look") moves too.
     if (offer !== null) {
-      // Last, over what a Restore that broke off left pending of the same
-      // ids: until the answer the offer is what counts. No other edit is
-      // taken while it is undecided (`draft-edit-gate.ts`).
+      // Nothing of the same ids is pending: no edit is taken while the offer
+      // is undecided (`draft-edit-gate.ts`), and a Restore writes only once
+      // all of it came through.
       for (const object of offer.objects) {
         carried.push(
           carry(

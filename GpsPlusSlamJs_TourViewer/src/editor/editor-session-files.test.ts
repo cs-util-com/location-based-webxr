@@ -250,9 +250,9 @@ describe("the files across a reload", () => {
   });
 
   // Why: a Restore that broke off leaves a step in the history although the
-  // question is still open. An undo of it is written to the draft like any
-  // edit, and would take the earlier work out of the one place that holds
-  // it: it has to wait for the answer as every edit does.
+  // question is still open. Written to the draft like any edit, an undo of
+  // it would take the earlier work out of the one place that holds it: it is
+  // refused as every edit is, until the page is reloaded.
   it("an undo after a Restore that broke off leaves the undecided draft whole", async () => {
     const session = await openedTour();
     const stores = memoryDraftStores();

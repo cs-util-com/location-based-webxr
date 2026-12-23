@@ -28,13 +28,14 @@ change can stand between the file's tour and the draft's.
     started reading the draft (`readStarted`, in `edit-main.ts`).
   - `deps.text` - the offer's own words.
   - `deps.render(view | null)` - shows a `DraftOfferView`
-    (`{ text, deleting, failed }`) or hides the question.
+    (`{ text, deleting, failed, reloadOnly }`) or hides the question.
   - `deps.say(text)` - a line for the creator.
   - `deps.current()` - whether the offer's tour is still the one open.
   - `deps.restore()` - puts the draft back: `{ count, line }`.
   - `deps.discard()` - "Delete it"'s removal; resolves whether it landed.
   - `deps.discardFailed` - the view's `failed` when it did not.
   - `deps.restoreFailed` - the view's `failed` when `restore` threw.
+  - `deps.reload()` - loads the page again.
   - `deps.changed(count)` - a Restore put work back (the undo step and the
     unsaved mark).
 - `DraftOfferAnswers`:
@@ -49,6 +50,7 @@ change can stand between the file's tour and the draft's.
     off), awaits the removal and dispatches `deleteEnded`. Landed: the gate
     opens and the question goes. Not landed: the question stays with its
     answers on again and says why, and nothing may be edited.
+  - `reload()` - after a Restore that broke off (`broken`), else nothing.
 
 ## Invariants & assumptions
 
@@ -57,9 +59,19 @@ change can stand between the file's tour and the draft's.
   was lost and still counted as restored.
 - **The question ends only after the restore returned.** Ended before, a
   throw left no dialog, no word and an open gate, and the next edit wrote
-  over the undecided draft's settings record. A part that came back before
-  the throw stands in the tour as unsaved work; the next Restore brings the
-  rest and makes nothing twice.
+  over the undecided draft's settings record.
+- **After a Restore that threw only the reload goes on.** A part of the
+  earlier work may stand in the tour. No input is known that makes Restore
+  throw, so the state gets the smallest safe handling, not a way back: the
+  gate stays closed, every answer is off (`reloadOnly`), the session writes
+  neither the tour nor the draft (`editor-session.ts`), and the draft on the
+  device is as it was, so the next open offers all of it.
+- **Known limit, a second tab.** The page holds the draft's lock until it is
+  reloaded. A tab that opens the same tour between the reload and the open
+  after it takes the lock, is asked the question and may answer it (also
+  with "Delete it"); this page is then told that another tab has the tour
+  open, and offers nothing. A second tab may also save the file itself at
+  any time. Neither is particular to a broken Restore.
 - No answer runs while "Delete it" runs or while the question is hidden.
 - An answer after the tour was left only hides the question: the gate was
   already ended by the document's `closed` / `opened`. A read of the next
@@ -92,9 +104,13 @@ const answers = createDraftOffer({
 
 - `draft-offer.test.ts` - each answer: what the gate does, what is said and
   how the slice's status moves; "Delete it"'s progress and failure; a Restore
-  that throws, and the next one; an answer
+  that throws, after which only the reload runs; an answer
   after the tour was left; the next tour's read hiding it; an offer the store
   refuses holding no edit.
 - `editor-session-swap.test.ts` - a real Restore of a smaller file (red when
-  the gate opens after the restore), and one that broke off half way.
+  the gate opens after the restore).
+- `editor-session-broken-restore.test.ts` - a real Restore broken off at each
+  of its document changes and at the shelf: the draft untouched, every write
+  of the tour refused, a save that was running harmless, both answers after a
+  reload.
 - `draft-shared-behaviour.test.ts` - the same rule against the phone's.

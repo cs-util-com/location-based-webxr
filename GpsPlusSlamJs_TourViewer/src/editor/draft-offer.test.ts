@@ -52,6 +52,7 @@ function setup(
   const views: (DraftOfferView | null)[] = [];
   const said: string[] = [];
   const changes: number[] = [];
+  const reloads = { count: 0 };
   let current = true;
   const offer = createDraftOffer({
     store,
@@ -74,6 +75,9 @@ function setup(
     discard,
     discardFailed: "Could not delete it.",
     restoreFailed: "Could not restore it.",
+    reload: () => {
+      reloads.count += 1;
+    },
     changed: (count) => changes.push(count),
   });
   const caption = () => {
@@ -93,6 +97,7 @@ function setup(
     views,
     said,
     changes,
+    reloads,
     caption,
     edit,
     leave: () => {
@@ -102,7 +107,12 @@ function setup(
 }
 
 const TEXT = "1 earlier change is on this device.";
-const SHOWN: DraftOfferView = { text: TEXT, deleting: false, failed: null };
+const SHOWN: DraftOfferView = {
+  text: TEXT,
+  deleting: false,
+  failed: null,
+  reloadOnly: false,
+};
 
 /** A removal the test ends itself. */
 function pending() {
@@ -182,6 +192,7 @@ describe("the desktop draft question", () => {
       discard: () => Promise.resolve(true),
       discardFailed: "",
       restoreFailed: "",
+      reload: () => undefined,
       changed: () => undefined,
     });
     offer.restore();
@@ -228,40 +239,40 @@ describe("the desktop draft question", () => {
     expect(views.at(-1)).toBeNull();
   });
 
-  // Why (async UI): a Restore that breaks off must not end the question.
-  // With the dialog gone and the tour open to edits, the next edit would be
-  // written over the draft's own records, unsaid. It asks again instead, and
-  // the next Restore brings everything back.
-  it("a Restore that throws says so, keeps the question and the tour closed, and can be tried again", () => {
-    let broken = true;
-    const { offer, views, said, changes, edit, caption, store } = setup(
-      undefined,
-      undefined,
-      () => {
-        if (broken) throw new Error("no room");
-      },
-    );
+  // Why: a Restore that breaks off leaves a part of the earlier work in the
+  // tour. Whatever went on from there could write that part into the file or
+  // lose the draft, so every answer and every edit is off, and only the
+  // reload runs, which leads back to the whole choice.
+  it("after a Restore that throws nothing goes on but the reload", async () => {
+    const discarded = vi.fn(() => Promise.resolve(true));
+    const { offer, views, said, changes, edit, caption, store, reloads } =
+      setup(discarded, undefined, () => {
+        throw new Error("no room");
+      });
+    offer.reload();
+    expect(reloads.count).toBe(0);
     const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
     offer.restore();
+    const broken = {
+      ...SHOWN,
+      failed: "Could not restore it.",
+      reloadOnly: true,
+    };
+    expect(views.at(-1)).toEqual(broken);
+    edit("The gate");
+    offer.restore();
+    offer.justLook();
+    await offer.deleteIt();
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
-    expect(views.at(-1)).toEqual({ ...SHOWN, failed: "Could not restore it." });
-    expect(selectTourDraft(store.getState()).status).toBe("offered");
-    expect([said, changes]).toEqual([[], []]);
-    edit("The gate");
+    expect(discarded).not.toHaveBeenCalled();
     expect(caption()).toBe("From the draft");
-    // Each other answer still works: put off, the next edit asks again.
-    offer.justLook();
-    edit("The gate");
-    expect(views.at(-1)).toEqual(SHOWN);
     expect(store.draftGate.mayEdit()).toBe(false);
-    broken = false;
-    offer.restore();
-    expect(views.at(-1)).toBeNull();
-    expect(changes).toEqual([1]);
-    expect(said).toEqual(["1 earlier change is back - not saved yet."]);
-    edit("The gate");
-    expect(caption()).toBe("The gate");
+    expect(views.at(-1)).toEqual(broken);
+    expect(selectTourDraft(store.getState()).status).toBe("broken");
+    expect([said, changes]).toEqual([[], []]);
+    offer.reload();
+    expect(reloads.count).toBe(1);
   });
 
   // Why: the question IS the store's (`tourDraft`): its status moves with
