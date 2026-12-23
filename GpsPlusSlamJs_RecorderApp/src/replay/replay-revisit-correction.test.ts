@@ -364,6 +364,8 @@ describe('replay revisit drift correction', () => {
       store: liveStore,
       blobSource: () => Promise.resolve(new Blob([new Uint8Array(2048)])),
       divisor: 2,
+      maxTiles: 100,
+      keep: 'newest',
       onPlaced: liveTilePlacement.onPlaced,
     });
     const unsubLiveStore = wireStoreSubscribers(liveStore, {
