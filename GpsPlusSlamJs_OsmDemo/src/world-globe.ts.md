@@ -106,7 +106,9 @@ globe.dispose();
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
   that air's haze.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
-  whole Earth") draws it in a browser, to the whole Earth and back. Its
+  whole Earth") draws it in a browser, to the whole Earth and back. When
+  its land counts as loaded and how coarse it may be is in
+  `world-relief.test.ts`, its
   numbers are in `world-hand-over.test.ts`, its life in
   `world-trial.test.ts`.
 
