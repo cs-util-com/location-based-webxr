@@ -50,6 +50,7 @@ export {
 // The authoring draft's file store (Tour Viewer M5), and the key escaping
 // it shares with the OSM tile store.
 export {
+  type CheckedDraftFileStore,
   type DraftFileStore,
   DRAFT_STORE_DIR,
   createDraftFileStore,
