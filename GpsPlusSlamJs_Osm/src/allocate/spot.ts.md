@@ -23,7 +23,8 @@ places never move a spot.
 ## Invariants & assumptions
 
 - **80 tries, four numbers each:** which good cell, where in it (two), and which
-  of eight directions comes first. The first direction that fits is taken.
+  direction comes first. The first one that fits is taken. A circle has only
+  one and draws the fourth number all the same.
 - **A ground fits** when it stays 6 m or the radius of a small cell from the
   border, whichever is larger, and no small cell under it is forbidden, too
   steep or kept free.

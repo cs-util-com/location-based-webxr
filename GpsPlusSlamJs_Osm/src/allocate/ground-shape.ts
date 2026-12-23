@@ -56,12 +56,10 @@ export function circleShape(radiusM: number): GroundShape {
   const middle = { x: 0, y: 0 };
   return {
     radiusM,
-    turned: DIRECTIONS.map((directionDeg) => ({
-      directionDeg,
-      corners: [middle],
-      roundM: radiusM,
-      offset: middle,
-    })),
+    // It looks the same from every side.
+    turned: [
+      { directionDeg: 0, corners: [middle], roundM: radiusM, offset: middle },
+    ],
   };
 }
 

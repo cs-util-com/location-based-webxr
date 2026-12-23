@@ -218,22 +218,30 @@ const allocation = createAllocation(setup);
 const nothingKnown = { ratingOf: () => undefined };
 
 // `index` is an `AffordanceIndex` that holds the map tiles so far.
+// `fetchTile` gets one more, after which the app asks again.
 function placeIn(field: string) {
   const answer = allocation.decide(field);
   if (answer.state !== "undecided") return answer;
   // Neighbours share small cells, so rating them together saves work.
-  const groups = Map.groupBy(answer.fields, (near) => cellToParent(near, 9));
+  const groups = new Map<string, string[]>();
+  for (const near of answer.fields) {
+    const parent = cellToParent(near, 9);
+    groups.set(parent, [...(groups.get(parent) ?? []), near]);
+  }
   for (const fields of groups.values()) {
     const cells = fields.flatMap((near) => {
       const first = findSpots(setup, near, nothingKnown);
       return first.known ? [] : first.unratedCells;
     });
     const ratings = index.settledRatings(cells);
+    if (ratings.missingTiles.length > 0) {
+      for (const tile of ratings.missingTiles) fetchTile(tile);
+      continue;
+    }
     for (const near of fields) {
       const spots = findSpots(setup, near, ratings);
       if (spots.known) allocation.learn(spots.found);
     }
-    // `ratings.missingTiles` names the map tiles to fetch.
   }
   return allocation.decide(field);
 }
@@ -245,7 +253,14 @@ function placeIn(field: string) {
   still change.
 - **A promise reaches far.** A region that is promised a place looks at all its
   fields, and at those within the largest distance around it. Choose a small
-  region and short distances where that costs too much.
+  region and short distances where that costs too much. `checkRules` refuses
+  rules that reach farther than 3,000 m: the largest distance of each kind and
+  the widest promised region together. That limit is provisional.
+- **A large area around a map tile is not seen.** The map server names what
+  crosses the box of a tile, not what only encloses it. The middle of a large
+  lake is therefore rated as open ground, for everyone alike.
+- **At 180 degrees nothing is decided.** The box of a map tile cannot cross that
+  line, so a strip of fields along it, some kilometres wide, stays undecided.
 - **Changed rules or map data need a new allocation.** The spots can be used
   again when they were found with `everyKind`.
 

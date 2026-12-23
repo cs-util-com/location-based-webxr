@@ -57,9 +57,10 @@ field by field.
 - `missingM` is counted in whole centimetres, upwards, so 0 means that nothing is
   missing. Both places of a pair are measured in the flat plane of the lower
   field, so that both get the same number.
-- Between two regions the halves are each measured in a plane of their own. Over
-  a few hundred metres those disagree by some centimetres, and that much can be
-  missing without being said.
+- Between two regions the halves are each measured in a plane of their own, and
+  two planes disagree (`flat-frame.ts.md`). That much can be missing without
+  being said: some centimetres over a few hundred metres, and up to 0.4 m
+  between two promises that keep 3,000 m at 50 degrees.
 - `missingM` of a promise covers half the distance to the border as well. It can
   say that metres are missing although the neighbour region has nothing near.
 - More often never removes: a higher share only adds candidates of that kind with
@@ -83,7 +84,7 @@ if (answer.state === "undecided") {
 ## Tests
 
 - `allocation.test.ts`: pinned places, what is asked for, no room, distances that
-  cannot be kept, equal draws, who blocks whom.
+  cannot be kept, equal draws, who blocks whom, borders read once.
 - `allocation.property.test.ts`: any order, all distances, all promises, a higher
   share, other names, and a comparison with the whole map solved at once.
 - `split.test.ts`: this folder imports no package and names no kind of an app.

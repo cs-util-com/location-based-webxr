@@ -40,6 +40,15 @@ function cellsUnder(shape: ReturnType<typeof circleShape>, direction = 0) {
   return count;
 }
 
+describe("circleShape", () => {
+  // Why this test matters: a circle looks the same from every side. Turning it
+  // eight times made each try without room eight times as long.
+  it("has one direction, an outline has eight", () => {
+    expect(circleShape(5).turned.map((one) => one.directionDeg)).toEqual([0]);
+    expect(outlineShape(box(18)).turned).toHaveLength(8);
+  });
+});
+
 describe("covers", () => {
   // Why this test matters: a cell that is missed puts a place on water; one
   // too many leaves good ground empty.

@@ -2,14 +2,14 @@
 
 ## Purpose
 
-The plane geometry of a ground: its shape in eight directions, its margin to
+The plane geometry of a ground: its shape in each direction, its margin to
 the border of a field, the small cells under it, and the distance between two
 grounds. Everything is in metres.
 
 ## Public API
 
-- `circleShape(radiusM)`, `outlineShape(outline)`: a ground in its eight
-  directions. `outlineShape` throws a `RangeError` for fewer than 3 corners or
+- `circleShape(radiusM)`, `outlineShape(outline)`: a ground in its
+  directions, one for a circle and eight for an outline. `outlineShape` throws a `RangeError` for fewer than 3 corners or
   a corner that is no number. The point `0, 0` of an outline is where the place
   stands; it need not be the middle of the ground.
 - `sidesOf(outline)`, `depthIn(sides, point)`: how deep a point lies inside of
@@ -46,5 +46,5 @@ marginIn(sides, reachesTo(sides, north), { x: 3, y: -8 }) >= 6;
 
 ## Tests
 
-`ground-shape.test.ts`: circle and outline against counted squares, the
+`ground-shape.test.ts`: the directions, circle and outline against counted squares, the
 touching rule, distances, too many corners and what is refused.

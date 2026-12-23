@@ -4,6 +4,7 @@
  * @see allocation.ts.md
  */
 
+import type { LatLng } from "../model/osm-feature.js";
 import { flatFrameAt } from "./flat-frame.js";
 import {
   type Ground,
@@ -79,6 +80,13 @@ interface Standing {
   readonly field: string;
   readonly spot: Spot;
   readonly missingCm: number;
+}
+
+/** What lies around a region, for the distance a promised kind keeps. */
+interface RegionBorder {
+  readonly halfM: number;
+  /** The outlines of the fields of other regions, by field. */
+  readonly outlines: ReadonlyMap<string, readonly LatLng[]>;
 }
 
 /** What one question found missing. */
@@ -265,13 +273,18 @@ class Decider implements Allocation {
     spots: readonly { field: string; spot: Known<Spot | null> }[],
   ): readonly Standing[] {
     const taken = new Set(stronger.map(({ field }) => field));
+    const border = this.borderAround(
+      kind,
+      spots.flatMap(({ field, spot }) => (spot ? [field] : [])),
+      region,
+    );
     let candidates = spots.flatMap(({ field, spot }) => {
       if (!spot || taken.has(field)) return [];
       const one = {
         kind: kind.kind,
         field,
         spot,
-        missingCm: this.missingAtBorder(kind, region, field, spot),
+        missingCm: this.missingAtBorder(border, field, spot),
         draw: this.drawAt(kind.kind, field),
       };
       return [this.keptFrom(one, stronger)];
@@ -300,35 +313,53 @@ class Decider implements Allocation {
   }
 
   /**
-   * What a promised place misses of half its largest distance to every other
-   * region. Two regions that both keep half keep the whole without asking each
-   * other.
+   * The fields of other regions that some of these fields have to keep away
+   * from. A promised place keeps half of its largest distance to them: two
+   * regions that both keep half keep the whole without asking each other.
    */
-  private missingAtBorder(
+  private borderAround(
     kind: PromisedKind,
+    fields: readonly string[],
     region: string,
-    field: string,
-    spot: Spot,
-  ): number {
+  ): RegionBorder {
     const { rules, grid } = this.setup;
-    const half =
+    const halfM =
       Math.max(
         ...this.promisedKinds.map((other) =>
           rules.distanceM(kind.kind, other.kind),
         ),
       ) / 2;
-    if (half === 0) return 0;
-    const frame = flatFrameAt(grid.middleOf(field));
-    const ground = moved(spot.ground.corners, frame.toEnu(spot.position));
+    const outlines = new Map<string, readonly LatLng[]>();
+    if (halfM === 0) return { halfM, outlines };
+    const own = new Set(grid.fieldsOf(region));
+    for (const field of fields) {
+      for (const other of this.fieldsWithin(field, halfM)) {
+        if (own.has(other) || outlines.has(other)) continue;
+        outlines.set(other, grid.borderOf(other));
+      }
+    }
+    return { halfM, outlines };
+  }
+
+  /** What a place misses of its half distance to the other regions. */
+  private missingAtBorder(
+    { halfM, outlines }: RegionBorder,
+    field: string,
+    spot: Spot,
+  ): number {
+    if (outlines.size === 0) return 0;
+    const frame = flatFrameAt(this.setup.grid.middleOf(field));
+    const ground = {
+      corners: moved(spot.ground.corners, frame.toEnu(spot.position)),
+      roundM: spot.ground.roundM,
+    };
     let missing = 0;
-    for (const other of this.fieldsWithin(field, half)) {
-      if (grid.regionOf(other, kind.promise.size) === region) continue;
-      const border = grid.borderOf(other).map((corner) => frame.toEnu(corner));
-      const distance = groundDistance(
-        { corners: ground, roundM: spot.ground.roundM },
-        { corners: border, roundM: 0 },
-      );
-      missing = Math.max(missing, shortfallCm(half, distance));
+    for (const other of this.fieldsWithin(field, halfM)) {
+      const outline = outlines.get(other);
+      if (outline === undefined) continue;
+      const corners = outline.map((corner) => frame.toEnu(corner));
+      const distance = groundDistance(ground, { corners, roundM: 0 });
+      missing = Math.max(missing, shortfallCm(halfM, distance));
     }
     return missing;
   }

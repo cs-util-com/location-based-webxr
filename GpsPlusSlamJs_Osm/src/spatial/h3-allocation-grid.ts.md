@@ -25,6 +25,10 @@ imports no grid package.
   checked against real borders in the test.
 - A region is the cell the field descends from. Its fields are therefore not
   exactly the ones inside the outline of the region's own cell.
+- **Fields near 180 degrees stay undecided.** The grid itself reads across the
+  line, but the box of a map tile cannot cross it, so small cells that need such
+  a tile never get a settled rating (`score/affordance-index.ts.md`). That is a
+  strip as wide as a map tile, some kilometres, in Fiji and the east of Russia.
 - A field that is one of the twelve pentagons of its level has fewer
   neighbours. All of them lie in the sea.
 

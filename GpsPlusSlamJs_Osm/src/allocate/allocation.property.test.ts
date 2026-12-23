@@ -121,6 +121,7 @@ describe("createAllocation", () => {
   // the north, the other from the south, and their phones loaded the map in
   // another order. They have to see the same places.
   it("answers the same in any order, and never takes an answer back", () => {
+    let early = 0;
     fc.assert(
       fc.property(
         worldArb,
@@ -150,9 +151,10 @@ describe("createAllocation", () => {
             other.learn(spots);
             if (i % step !== 0) continue;
             for (const field of view) {
-              const early = other.decide(field);
-              if (early.state === "undecided") continue;
-              expect(early).toEqual(answers.get(field));
+              const answer = other.decide(field);
+              if (answer.state === "undecided") continue;
+              expect(answer).toEqual(answers.get(field));
+              if (i < hand.length - 1) early++;
             }
           }
           for (const field of view) {
@@ -162,6 +164,8 @@ describe("createAllocation", () => {
       ),
       { numRuns: 20 },
     );
+    // Otherwise only whole maps were compared.
+    expect(early).toBeGreaterThan(0);
   });
 
   // Why this test matters: these are the promises of the rules to a designer.

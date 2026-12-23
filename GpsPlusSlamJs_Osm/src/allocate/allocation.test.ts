@@ -188,31 +188,94 @@ describe("createAllocation", () => {
     ]);
   });
 
+  // Why this test matters: a region asks for borders again and again. Each one
+  // is work of the map, and a wide region has hundreds of fields.
+  it("reads the borders around a region once", () => {
+    const asked: string[] = [];
+    const setup = setupOf(rules, {
+      grid: {
+        ...grid,
+        borderOf(field) {
+          asked.push(field);
+          return grid.borderOf(field);
+        },
+      },
+    });
+    const allocation = createAllocation(setup);
+    const spotsIn = spotsOn(setupOf(rules), evenGround());
+    const region = grid.fieldsOf("small:1:1");
+    for (const field of region) allocation.learn(spotsIn(field));
+    const answer = allocation.promiseAround(fieldAt(2, 2), "hall");
+    expect(answer?.state).toBe("decided");
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked).toHaveLength(new Set(asked).size);
+    expect(asked.filter((field) => region.includes(field))).toEqual([]);
+  });
+
   // Why this test matters: two equal numbers are rare, and that is why nobody
   // would find out that two phones then choose differently.
   it("takes the lower field when two draws are equal", () => {
+    const view = [fieldAt(0, 0), fieldAt(1, 0)];
     const setup = setupOf(
       {
         kinds: [
           {
             kind: "hall",
             priority: 1,
-            groundSizeM: 30,
-            oneFieldIn: 1,
-            distanceToSameM: 100,
+            groundSizeM: 10,
+            oneFieldIn: 2,
+            distanceToSameM: 120,
           },
         ],
       },
-      // Every place stands in the middle of its field, 90 m from the next.
-      { rowFor: () => () => 0.5 },
+      {
+        // Two fields want a place, with the same draw. Their places stand at
+        // the same point of each field, 110 m apart.
+        rowFor: (_, field) => {
+          const numbers = [view.includes(field) ? 0.25 : 0.9];
+          return () => numbers.shift() ?? 0.5;
+        },
+      },
     );
     const spotsIn = spotsOn(setup, evenGround());
-    const view = ["a", "b"].map((_, i) => fieldAt(i, 0));
     for (const order of [view, [...view].reverse()]) {
       const { answers } = settle(createAllocation(setup), spotsIn, order);
-      // Neighbours to the west win over `field:0:0`, whose id is higher.
-      expect(answers.get(fieldAt(0, 0))?.state).toBe("empty");
+      expect(view.map((field) => answers.get(field)?.state)).toEqual([
+        "placed",
+        "empty",
+      ]);
     }
+  });
+
+  // Why this test matters: a promise chooses among all fields of its region,
+  // so there a tie decides about the whole region.
+  it("promises the lower fields when all draws are equal", () => {
+    const setup = setupOf(
+      {
+        kinds: [
+          {
+            kind: "hall",
+            priority: 1,
+            groundSizeM: 10,
+            oneFieldIn: 9,
+            atLeastOnePerKm: 0.35,
+            atLeast: 2,
+          },
+        ],
+      },
+      { rowFor: () => () => 0.5 },
+    );
+    const { places } = settledPromise(
+      createAllocation(setup),
+      spotsOn(setup, evenGround()),
+      fieldAt(1, 1),
+      "hall",
+    );
+    // The map lists `field:1:0` before `field:0:1`, whose id is lower.
+    expect(places.map(({ field }) => field)).toEqual([
+      "field:0:0",
+      "field:0:1",
+    ]);
   });
 
   // Why this test matters: an answer that is out already hangs on the first
