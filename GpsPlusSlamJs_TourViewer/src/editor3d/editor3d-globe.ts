@@ -103,6 +103,7 @@ import {
   groundPointOfRay,
   reliefDeviceClass,
 } from "gps-plus-slam-globe/editor";
+import { undoAll } from "gps-plus-slam-app-framework/utils/undo-all";
 
 import { manifestToWrite } from "../tour-document.js";
 import { isStationLocked } from "../editor/editor-view.js";
@@ -330,14 +331,15 @@ function cloudProbes(
 
 /**
  * The buildings' city, or null: with the link's `buildings=0`, in a
- * browser without workers, or when making it throws (the view opens
- * without buildings rather than not at all).
+ * browser without workers, or, with a warning, when making it throws (the
+ * view opens without buildings rather than not at all).
  */
 function openCity<T>(on: boolean, make: () => T): T | null {
   if (!on || typeof Worker === "undefined") return null;
   try {
     return make();
-  } catch {
+  } catch (error) {
+    console.warn("The globe view opens without buildings:", error);
     return null;
   }
 }
@@ -414,17 +416,8 @@ export async function openGlobeEditor(
   // Everything made from here on is undone, last first, by `dispose` - and
   // by a failure before the view is handed out.
   const undo: (() => void)[] = [];
-  let disposed = false;
   const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    for (const step of undo.splice(0).reverse()) {
-      try {
-        step();
-      } catch {
-        // One step that fails to free leaves the others to run.
-      }
-    }
+    undoAll(undo, "the globe view");
   };
   let shown = false;
   try {

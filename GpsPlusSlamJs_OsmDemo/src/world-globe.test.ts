@@ -25,6 +25,11 @@ const HEIGHT_M = 900;
 const air = vi.hoisted(() => ({ visibilityKm: 60 }));
 /** The device class the relief was last made for. */
 const relief = vi.hoisted(() => ({ device: "" }));
+/** What the globe has freed, in order; the air's clean-up may throw. */
+const freed = vi.hoisted(() => ({
+  log: [] as string[],
+  airError: undefined as Error | undefined,
+}));
 
 vi.mock("gps-plus-slam-globe/view", async () => {
   const three = await import("three");
@@ -69,7 +74,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
         ecefCamera: () => camera,
         setFrameTarget: nothing,
         startClock: nothing,
-        dispose: nothing,
+        dispose: () => freed.log.push("view"),
         frame() {
           for (const seam of [
             "driveCamera",
@@ -88,7 +93,10 @@ vi.mock("gps-plus-slam-globe/view", async () => {
       afterScene: nothing,
       haze: nothing,
       hazeFill: nothing,
-      dispose: nothing,
+      dispose() {
+        if (freed.airError !== undefined) throw freed.airError;
+        freed.log.push("air");
+      },
       step(frame: { visibilityKm?: number }) {
         air.visibilityKm = frame.visibilityKm ?? air.visibilityKm;
       },
@@ -127,7 +135,7 @@ vi.mock("gps-plus-slam-globe/editor", async (importOriginal) => {
         removeEventListener: nothing,
       },
       plugin: { sampleCartographicElevation: () => 0 },
-      dispose: nothing,
+      dispose: () => freed.log.push("relief"),
     }),
   };
 });
@@ -205,6 +213,8 @@ function demo(visibilityKm: number, onRender: () => void) {
 describe("createWorldGlobe", () => {
   beforeEach(() => {
     air.visibilityKm = 60;
+    freed.log.length = 0;
+    freed.airError = undefined;
     vi.stubGlobal("window", {
       innerWidth: 1200,
       screen: { width: 1920, height: 1080 },
@@ -254,5 +264,23 @@ describe("createWorldGlobe", () => {
     });
     worldOf(parts).dispose();
     expect(relief.device).toBe("phone");
+  });
+
+  // Why this test matters: the globe's textures and tiles are hundreds of
+  // megabytes, and AR asks for that memory. A clean-up that stops at its
+  // first failing step keeps all of it, on a page that goes on.
+  it("frees everything past a clean-up step that throws, and warns", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { parts } = demo(60, () => undefined);
+    const globe = worldOf(parts);
+    freed.airError = new Error("air stuck");
+    expect(() => {
+      globe.dispose();
+    }).not.toThrow();
+    expect(freed.log).toEqual(["relief", "view"]);
+    expect(parts.renderer.toneMappingExposure).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]).toContain(freed.airError);
+    warn.mockRestore();
   });
 });

@@ -394,6 +394,9 @@ const entryFiles = [
   // The teardown helper that runs every dispose step, deep-imported by the
   // RecorderApp's replay layers.
   'src/utils/run-all-then-throw.ts',
+  // The clean-up loop that warns and goes on, deep-imported by OsmDemo's
+  // globe and the Tour Viewer's globe editor.
+  'src/utils/undo-all.ts',
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
   // TourViewer.
   'src/utils/debug-flag.ts',

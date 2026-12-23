@@ -90,7 +90,8 @@ the globe is wanted or a link will want it for certain.
   tiles are asked for though none is drawn (under 2,000 km), so that level 1
   can follow.
 - The ambient occlusion is not drawn while the globe draws.
-- A failure while building frees what was built and throws.
+- A failure while building frees what was built and throws. `dispose()` never
+  throws: a clean-up step that fails is warned about and the rest still run.
 
 - **The relief's memory** follows the screen's smaller side (the globe's
   `reliefDeviceClass`), so a phone held sideways keeps the phone's budget.
@@ -115,7 +116,8 @@ globe.dispose();
 - `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
   that air's haze.
-- There too: the relief is a phone's on a phone held sideways.
+- There too: the relief is a phone's on a phone held sideways; a clean-up step
+  that throws is warned about and everything else is freed.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
   whole Earth") draws it in a browser, to the whole Earth and back. When
   its land counts as loaded and how coarse it may be is in

@@ -21,6 +21,8 @@
 - **`SkyAtmosphereOptions.environment`** (`visualization/atmosphere`): `false`
   bakes no environment map and leaves `scene.environment` alone, for a sky in a
   scene where no material would read it. On by default.
+- **`utils/undo-all`** (deep import): `undoAll(undo, what)` runs a list of
+  clean-up steps last first, warns about one that throws and runs the rest.
 - **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
   `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
   feed as one unit. It carves and meshes at the same confidence floor,

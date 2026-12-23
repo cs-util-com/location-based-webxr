@@ -42,6 +42,7 @@ import {
   MAPTERHORN_ATTRIBUTION,
   MAPTERHORN_URL_TEMPLATE,
 } from "osm-h3/elevation/terrarium";
+import { undoAll } from "gps-plus-slam-app-framework/utils/undo-all";
 
 import type { AtmosphereRig } from "./atmosphere-rig.js";
 import {
@@ -272,7 +273,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
   const putBack = keepRenderer(renderer);
   const undo: (() => void)[] = [putBack];
   const dispose = () => {
-    for (const step of undo.splice(0).reverse()) step();
+    undoAll(undo, "the globe");
   };
   try {
     let air: GlobeViewAir | undefined;

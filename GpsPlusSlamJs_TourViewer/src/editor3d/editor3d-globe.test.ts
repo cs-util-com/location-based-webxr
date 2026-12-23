@@ -124,6 +124,8 @@ interface Fakes {
   cloudsOptions: null | {
     extra?: () => readonly THREE.Object3D[];
   };
+  /** What making a city throws; null: it is made. */
+  cityError: Error | null;
   /** The options each city was made with, and the loads it was asked. */
   cityOptions: {
     parent: unknown;
@@ -203,6 +205,7 @@ const fakes = vi.hoisted((): Fakes => ({
   airSteps: [],
   cloudsOn: [],
   cloudsOptions: null,
+  cityError: null,
   cityOptions: [],
   cityLoads: [],
   cityAborts: 0,
@@ -227,6 +230,7 @@ vi.mock("gps-plus-slam-globe/view", async (importOriginal) => {
     },
     // The city: its options and loads recorded, its root a group.
     createGlobeCity: (options: Fakes["cityOptions"][number]) => {
+      if (fakes.cityError !== null) throw fakes.cityError;
       fakes.cityOptions.push(options);
       const root = new THREE.Group();
       let fade = 0;
@@ -710,6 +714,7 @@ beforeEach(() => {
   fakes.airSteps = [];
   fakes.cloudsOn = [];
   fakes.cloudsOptions = null;
+  fakes.cityError = null;
   fakes.cityOptions = [];
   fakes.cityLoads = [];
   fakes.cityAborts = 0;
@@ -1615,6 +1620,47 @@ describe("openGlobeEditor's wiring", () => {
     expect(open.stats().city).toBeNull();
     expect(fakes.cloudsOptions?.extra?.()).toEqual([]);
     vi.stubGlobal("Worker", noWorker);
+  });
+
+  // Why this test matters: the view opens without buildings when making them
+  // throws, and nothing else on the page says that they are missing or why.
+  it("opens without buildings when making them throws, and says why", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const broken = new Error("no city");
+    fakes.cityError = broken;
+    vi.stubGlobal("Worker", class {});
+    try {
+      const view = await openAt(0);
+      expect(view.stats().city).toBeNull();
+      expect(warn.mock.calls.filter((call) => call.includes(broken))).toEqual([
+        [expect.stringContaining("buildings"), broken],
+      ]);
+    } finally {
+      vi.stubGlobal("Worker", noWorker);
+    }
+  });
+
+  // Why this test matters: a step that throws must neither keep the WebGL
+  // context (a browser allows only a few) nor vanish without a word.
+  it("frees everything past a clean-up step that throws, and warns", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const view = await openAt(0);
+    const broken = new Error("air stuck");
+    const push = fakes.log.push.bind(fakes.log);
+    fakes.log.push = (entry) => {
+      if (entry === "air-dispose") throw broken;
+      return push(entry);
+    };
+    try {
+      view.dispose();
+    } finally {
+      fakes.log.push = push;
+    }
+    expect(fakes.log).toContain("view-dispose");
+    expect(fakes.log).toContain("force-context-loss");
+    expect(
+      warn.mock.calls.filter((call) => call.includes(broken)),
+    ).toHaveLength(1);
   });
 
   // Why: the buildings stand on the relief's own height source (parity
