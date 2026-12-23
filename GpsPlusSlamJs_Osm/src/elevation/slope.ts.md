@@ -12,13 +12,14 @@
   - `decodePng` is `browserPngDecoder()` in a browser; a Node caller brings its own.
   - The address and the zoom cannot be chosen, not even by an object that carries them.
 - `SlopeSource.slopesAt(positions, signal?)`: one percentage per position, in the same order.
-  - `undefined` where a height is missing: a tile that failed, timed out or could not be read. Never 0 for "not known".
+  - `undefined` where a height is missing: a tile that failed, timed out, could not be read or is not 256 x 256 pixels. Never 0 for "not known".
   - It rejects only when `signal` aborts.
 - `SlopeSource.attribution`: has to be shown where the heights are used.
 
 ## Invariants & assumptions
 
 - The result depends on the position alone, not on what was loaded before. `TerrariumProvider` reads the next height tile at a rim only when that one is there. So a point within half a pixel of a rim asks for the pixels around it too, and is not known when the next tile is missing.
+- That half pixel is one of the source's tiles, 256 pixels wide. An image of another size comes from somewhere else (a proxy, a broken decoder): it has other heights, and at 128 pixels a point a whole pixel from the rim would need the next tile too. So it counts as missing.
 - The slope is the length of the rise to the east and the rise to the north together, so the way a hill faces does not matter. A dip or a hilltop narrower than 30 m can read as flat.
 - The number is not rounded here. Whoever compares it rounds to whole percent first, as the allocation does.
 
@@ -32,4 +33,4 @@ if (percent === undefined) waitForHeights();
 
 ## Tests
 
-- `slope.test.ts`: hills of a known slope in three directions, flat ground, missing heights, the rim of a height tile, the fixed source, one request per tile.
+- `slope.test.ts`: hills of a known slope in three directions, flat ground, missing heights, all four rims of a height tile, three corners and 180 degrees, tiles of another size, the fixed source, one request per tile.
