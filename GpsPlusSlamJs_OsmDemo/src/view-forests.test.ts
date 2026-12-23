@@ -256,6 +256,7 @@ describe("ViewForests", () => {
       crowns: "detail",
       detailM: 1200,
       requestFrame: () => undefined,
+      treesArrived: () => undefined,
     });
     const cam = camera();
     for (const [rung, expected] of [
