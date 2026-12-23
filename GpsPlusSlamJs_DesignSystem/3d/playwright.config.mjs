@@ -14,8 +14,8 @@ import "../test-route-loader.mjs";
 
 /**
  * The design system's page specs (its `test:e2e` stage): the fast check that
- * every page boots and draws, and the measurements of the globe labs
- * (the only labs with a `*.smoke.spec.mjs` left; the two tiers below).
+ * every page boots and draws, and the measurements of the labs that have a
+ * `*.smoke.spec.mjs` (the two tiers below).
  *
  * Port 5198 is allocated in docs/dev-server-ports.md (aux range). The server
  * is NEVER reused: `pnpm run serve` for a phone round listens on 4173 on all
@@ -52,8 +52,8 @@ const FAST_SPECS = ["3d/*.fast.spec.mjs"];
 const SMOKE_SPECS = ["3d/*.smoke.spec.mjs", "labs/*/*.smoke.spec.mjs"];
 
 export default defineConfig({
-  // The package root, so the lab pages' specs (programme DEC-PRG-2:
-  // `labs/<name>/`) run in the same stage as the main page's.
+  // The package root, so the lab pages' specs (`labs/<name>/`) run in the
+  // same stage as the main page's.
   testDir: "..",
   testMatch: FULL ? [...FAST_SPECS, ...SMOKE_SPECS] : FAST_SPECS,
   workers: 1,

@@ -41,7 +41,7 @@ outline-color: #ff0000;`, exit 1. Append `` `--phantom-token` `` to the
   `findProblems` and pins the comment handling in both directions (a `}`
   in a comment no longer hides the literals after it, a `{` no longer runs
   the body into an exempt layer) plus the comment-only token definition.
-  This package carries no vitest of its own - its gate is
-  seconds-cheap on purpose - so the test lives at the root, where vitest
+  This package carries no vitest of its own - the stages before its
+  browser tests are quick on purpose - so the test lives at the root, where vitest
   already runs; the two checks are still negative-tested by hand on every
   round that touches them.

@@ -6,8 +6,7 @@
   workspace dependency, because a dependency
   would make every catalog taste tweak run every consuming app's gate
   (`test:changed` runs a package plus its dependents) - minutes of
-  TypeScript that cannot see a CSS regression - while the catalog's own
-  gate is seconds-cheap on purpose. Precedent with the same reasoning:
+  TypeScript that cannot see a CSS regression. Precedent with the same reasoning:
   `tests/repo-config/escape-html-copies.test.js`.
 - Public API (CLI): `pnpm run vendor` refreshes every app that already
   holds a copy; `pnpm run vendor -- <AppDir>` adds an app (its first copy)
