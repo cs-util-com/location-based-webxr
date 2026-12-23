@@ -64,7 +64,7 @@ export interface ArParts {
   readonly ringM: number;
   /** Where the item's base is, in the air or on the ground. */
   readonly base: WorldPoint;
-  /** Null while the item is off the screen. */
+  /** Null while the item is off the screen, and for one that has none. */
   readonly handle: HandlePlace | null;
 }
 
@@ -171,6 +171,9 @@ export function arParts(input: {
   readonly pose: ArItemPose;
   readonly shape: ItemShape;
   readonly turns: boolean;
+  /** Whether it has the dots, and the height handle; left out: it has. */
+  readonly sizes?: boolean;
+  readonly lifts?: boolean;
   readonly held?: HeldRing | null;
   readonly keepHandle?: HandlePlace | null;
   readonly side?: 1 | -1;
@@ -211,11 +214,16 @@ export function arParts(input: {
           side: input.side ?? 1,
         })
       : null;
+  const { sizes = true, lifts = true } = input;
   return {
-    layout: shownLayout(view, full, held?.kind ?? null),
+    layout: shownLayout(
+      view,
+      sizes ? full : { ...full, dots: [] },
+      held?.kind ?? null,
+    ),
     ringM,
     base,
-    handle: input.keepHandle ?? place(),
+    handle: lifts ? (input.keepHandle ?? place()) : null,
   };
 }
 

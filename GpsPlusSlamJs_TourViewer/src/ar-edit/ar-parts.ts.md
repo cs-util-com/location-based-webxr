@@ -6,7 +6,7 @@ Where the controls of a selected item lie in AR (the 3D editor's ring with knob 
 
 ## Public API
 
-- `arParts({ view, groundY, pose, shape, turns, held, keepHandle, side })` -> `ArParts`, or null for an item behind the viewer. `held` is the gesture that is on, `keepHandle` the handle's place to keep meanwhile, `side` the side it stood on last.
+- `arParts({ view, groundY, pose, shape, turns, sizes, lifts, held, keepHandle, side })` -> `ArParts`, or null for an item behind the viewer. `turns`, `sizes` and `lifts` say whether the item has the knob, the dots and the height handle (`ar-item.ts`; the last two hold unless told otherwise). `held` is the gesture that is on, `keepHandle` the handle's place to keep meanwhile, `side` the side it stood on last.
 - `handleSpot(view, parts)`: the handle in the world, facing the viewer; null while the item is off the screen.
 - `touchTargetAt(view, parts, pointer, itemAt)`: what a finger comes down on.
 - `AR_PARTS`: the sizes.
@@ -24,8 +24,9 @@ Where the controls of a selected item lie in AR (the 3D editor's ring with knob 
 
 - While a value changes only the part that sets it is shown. While a dot is dragged the ring grows with the size from where it was, so the dot stays under the finger; on release the ring takes its usual size.
 - The handle is there only while some of the item is on the screen, and is then moved in from the screen's edge. Else a finger at the edge would lift an item nobody sees. A lift that is on keeps its handle.
-- The parts lie on the ground, not on the lifted item.
+- The parts lie on the ground, not on the lifted item. Which ground: `ar-ground.ts`.
+- A part the item does not have is not there for a finger either: a finger on its place is on the item.
 
 ## Tests
 
-`ar-parts.test.ts`: knob, dots and handle at 2.5, 6 and 10 m for every direction the item can face; the handle against the knob over random places, sizes, heights and tilts; the side it stands on; no handle for an item off the screen; what is shown while a value changes.
+`ar-parts.test.ts`: knob, dots and handle at 2.5, 6 and 10 m for every direction the item can face; the handle against the knob over random places, sizes, heights and tilts; the side it stands on; no handle for an item off the screen; what is shown while a value changes; an item without dots or without a handle.

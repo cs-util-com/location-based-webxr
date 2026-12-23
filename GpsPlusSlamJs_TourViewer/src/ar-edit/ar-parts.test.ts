@@ -239,6 +239,43 @@ describe("the height handle", () => {
   });
 });
 
+describe("an item that lacks a part", () => {
+  // Why: a part that is there and does nothing reads as a broken phone, and
+  // a finger that meets it does not move the item.
+  const at = 2.5;
+  const view = facing(at);
+  const input = {
+    view,
+    groundY: 0,
+    pose: pose(at, 0.8, { headingDeg: 40 }),
+    shape: shape(0.8),
+    turns: true,
+  };
+  const all = arParts(input)!;
+  const target = (parts: typeof all, p: { x: number; y: number }) =>
+    touchTargetAt(view, parts, p, () => "it");
+
+  it("has no dots where it has no size, and a finger there is on the item", () => {
+    const parts = arParts({ ...input, sizes: false })!;
+    expect(parts.layout.dots).toEqual([]);
+    expect(parts.layout.knob).toEqual(all.layout.knob);
+    expect(parts.handle).toEqual(all.handle);
+    const dot = drawn(view, all.layout.dots[0]!);
+    expect(target(all, dot).part).toBe("size");
+    expect(target(parts, dot)).toEqual({ part: null, itemId: "it" });
+  });
+
+  it("has no height handle where it does not lift, not even one kept from before", () => {
+    const parts = arParts({ ...input, lifts: false, keepHandle: all.handle })!;
+    expect(parts.handle).toBeNull();
+    expect(parts.layout).toEqual(all.layout);
+    const on = projectToScreen(view, handleSpot(view, all)!)!;
+    expect(target(all, on).part).toBe("lift");
+    expect(target(parts, on)).toEqual({ part: null, itemId: "it" });
+    expect(handleSpot(view, parts)).toBeNull();
+  });
+});
+
 describe("while a value changes", () => {
   const view = facing(2.5);
   const held = (kind: "move" | "turn" | "size" | "lift", sizeM = 0.8) =>
