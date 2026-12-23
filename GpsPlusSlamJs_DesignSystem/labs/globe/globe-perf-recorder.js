@@ -2,7 +2,7 @@
  * The frame-hitch recorder's per-frame core: frame intervals, the events marked in each
  * frame, the count-only factors per run and the idle calibration's
  * intervals. The whole-run statistics, the attribution and the export are
- * the framework's (`createFrameRun` and its siblings, PERF-0), injected as
+ * the framework's (`createFrameRun` and its siblings), injected as
  * `createRun`. Dependency-free, so it runs under `node --test`.
  *
  * @see globe-perf-recorder.js.md

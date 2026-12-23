@@ -529,10 +529,10 @@ describe("the cross-section of a ridged roof", () => {
 });
 
 describe("a ridged roof that would overhang its walls", () => {
-  // FIXED. Why these tests matter: the bounding-rectangle roof spans the empty
+  // Why these tests matter: the bounding-rectangle roof spans the empty
   // quarter of an L-shaped house. Past RIDGE_OVERHANG_LIMIT_M of overhang the
-  // roof is the straight skeleton of the real outline (M2 of the skeleton-roof
-  // plan; until then a hip over the outline). A flat lid would be the cheap way
+  // roof is the straight skeleton of the real outline.
+  // A flat lid would be the cheap way
   // past "stays over its own walls" above, and these tests keep that way
   // closed. The house is a 30 x 10 bar with a 10 x 5 wing, the common shape of
   // an L in the corpus.

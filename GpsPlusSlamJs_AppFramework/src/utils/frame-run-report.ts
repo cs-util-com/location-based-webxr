@@ -44,7 +44,7 @@ export interface FrameReportOptions {
   readonly target?: FrameTarget;
   /** Default 3 / 5 / 10. */
   readonly handfuls?: readonly number[];
-  /** Attribution `k` values and minimum hitch frames; the plan's by default. */
+  /** Attribution `k` values and minimum hitch frames; its own defaults if absent. */
   readonly verdicts?: AttributionVerdictOptions;
 }
 

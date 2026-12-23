@@ -1565,11 +1565,9 @@ export function getDepthInfoFromFrame(
 //
 // These return the LIVE AR session's scene graph (set internally by initAR,
 // cleared by resetWebXRState) and are null at any other time - including
-// during desktop replay. The historical replay-mode injection exports
-// (setScene/setArWorldGroup/setCamera/setArPose/getArPose) were deleted:
-// replay owns its scene in replay-scene.ts and exposes it via
-// getReplayState(); replay consumers read those references instead of this
-// module.
+// during desktop replay: replay owns its scene in replay-scene.ts and exposes
+// it via getReplayState(); replay consumers read those references instead of
+// this module.
 // ---------------------------------------------------------------------------
 
 /**
@@ -1892,9 +1890,8 @@ export function getImageCaptureFrameCount(): number {
  * its Redux store for every recording started inside a single AR session,
  * and without re-pointing, every per-frame `poseReceived` dispatch would
  * keep flowing into the orphaned previous store, pinning the new store's
- * `tracking.phase` at 'initializing' (2026-05-23 user
- * feedback). Everything else about a session's callbacks stays fixed from
- * `initAR` until `resetWebXRState()`.
+ * `tracking.phase` at 'initializing'. Everything else about a session's
+ * callbacks stays fixed from `initAR` until `resetWebXRState()`.
  *
  * Matches the old `setTrackingStore` semantics exactly: an active phase
  * subscription to the previous store is torn down before swapping (the

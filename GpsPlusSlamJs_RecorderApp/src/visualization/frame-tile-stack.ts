@@ -6,11 +6,10 @@
  *
  * The two sites differ in the blob source (the live capture cache vs the
  * recording ZIP) and in the tile cap, which is LIVE-ONLY: replay omits it so
- * coverage auditing sees the full recorded path (Step 4 of the 2026-07-03
- * fps plan). The display divisor is the same setting on both sides
+ * coverage auditing sees the full recorded path. The display divisor is the
+ * same setting on both sides
  * (`frameTileDisplay.divisor`, a display preference re-read per replay so an
- * old recording renders at the current setting). Until 2026-09-04 the two
- * sites carried the decode + error wiring in two copies.
+ * old recording renders at the current setting).
  *
  * See `frame-tile-stack.ts.md`.
  */

@@ -40,9 +40,11 @@ This holds any run in constant memory (about 64 KB at the defaults).
 
 - **"Over" is strictly greater.** A 50.0 ms interval is not over 50.
   - ⚠️ On a 60 Hz and on a 120 Hz display, 33.3 ms and 50.0 ms are exact
-    multiples of the refresh period, so one missed vsync measures about
-    33.3 ms (counted over 33) and two missed measure about 50.0 ms (over 50
-    about half the time, by rAF jitter). Both readings are possible; this
+    multiples of the refresh period, and both thresholds sit within rAF
+    jitter of one. The 33 ms line sits 0.3 ms under two 60 Hz periods, so
+    one missed vsync (about 33.3 ms) counts over 33 most of the time, not
+    always; two missed (about 50.0 ms) count over 50 only when jitter pushes
+    the interval past the line. Both readings are possible; this
     module counts what it is told. Which reading a target should use is
     open; any extra threshold (e.g. 34 or 51) is one option entry.
 - **The threshold counts are exact** (counted from the raw interval at

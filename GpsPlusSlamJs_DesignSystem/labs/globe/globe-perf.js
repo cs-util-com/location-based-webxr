@@ -69,8 +69,10 @@ export const GLOBE_PERF = Object.freeze({
   /** At most this many long-animation-frame durations in the export. */
   loafKept: 200,
   /**
-   * The thresholds counted (ms): the plan's 33, 50 and 100, which the
-   * DEC-PERF-3 verdict reads. After the calibration each run also counts
+   * The thresholds counted (ms). The frame target's verdict (the framework's
+   * `frame-target.ts`: none over 50, at most 5 over 33) reads the first two;
+   * at 60 Hz both lines sit within jitter of a whole number of refreshes.
+   * After the calibration each run also counts
    * the frames that missed at least 1, 2 and 3 refreshes
    * (`missedThresholdsMs`: 1.5, 2.5 and 3.5 intervals, halfway between
    * the multiples a frame lands on, so jitter does not move a frame across

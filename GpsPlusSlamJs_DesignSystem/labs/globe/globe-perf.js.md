@@ -14,8 +14,8 @@
     - the full sweep's 60 s pause;
     - the held E change of 0.1;
     - at most 200 long-animation-frame durations kept;
-    - the thresholds counted: 33, 50 and 100 ms (the DEC-PERF-3
-      verdict's), and after the calibration each run's `missedMs`
+    - the thresholds counted: 33, 50 and 100 ms (the frame target reads
+      the first two), and after the calibration each run's `missedMs`
       (`missedThresholdsMs`: 1.5, 2.5 and 3.5 refresh intervals, the
       frames that missed at least 1, 2 and 3 refreshes);
     - the frame watchdog's 1 s look and the city gate's 10 s idle limit.
@@ -50,7 +50,8 @@
 - The overlay: the sweep, its runs and the estimated minutes before
   Run, the remaining minutes while it runs, then the framework's summary
   per run (p50/p95/p99/max, the counts over each threshold, PASS or
-  FAIL against DEC-PERF-3 with the handfuls 3, 5 and 10, the three
+  FAIL against the frame target (none over 50 ms, at most a handful over
+  33 ms) with the handfuls 3, 5 and 10, the three
   strongest causes), how many runs met the target, and the recorder's own
   cost when the overhead sweep ran. Run, Copy and Download are 48 px tall.
   Copy and Download go through `globe-perf-share.js`; both fall back to a

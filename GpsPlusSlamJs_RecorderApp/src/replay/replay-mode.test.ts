@@ -436,8 +436,8 @@ describe('replay-mode', () => {
 
   it('mounts the stats overlay into the replay container when enabled, and disposes it with the controller', async () => {
     // Why: statsOverlay is the one visualization toggle that ALSO applies to
-    // replay — replay frame time feeds the same long-session fps
-    // investigation. It must mount into the replay container and must not
+    // replay, where frame time over a long session is read as well.
+    // It must mount into the replay container and must not
     // outlive dispose() (a leaked rAF loop + panel would survive into the
     // next replay).
     mockReplayRecordingOptions.visualization.statsOverlay = true;

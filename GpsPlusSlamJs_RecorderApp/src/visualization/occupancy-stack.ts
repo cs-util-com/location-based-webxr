@@ -84,9 +84,8 @@ export function wireOccupancyStack({
 }: OccupancyStackDeps): OccupancyStackHandle {
   // Confidence-guarded carving is tied to the SAME noise floor the renderers
   // use (minConfidence, clamped 1-10): any voxel solid enough to be shown can
-  // no longer be erased by one deeper reading (2026-07-16 synthetic-scene
-  // investigation - eliminates silhouette churn and occluded-background
-  // destruction).
+  // no longer be erased by one deeper reading, which eliminates silhouette
+  // churn and occluded-background destruction.
   const grid = new OccupancyGrid({
     cellSizeM: occupancy.cellSizeM,
     carveConfidenceThreshold: occupancy.minConfidence,

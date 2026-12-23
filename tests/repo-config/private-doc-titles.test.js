@@ -24,6 +24,15 @@
 //    name "<yyyy-mm-dd-hhmm>" standing alone, and the date before the title
 //    ("2026-03-30 rollout plan").
 //
+// Comments and prose are wrapped at a fixed width, so each line is also read
+// together with the next line of the same paragraph: a pointer that spans the
+// break counts at the line it starts on. The words around a break are more
+// often ordinary prose ("the engine paces / notes"), so across one a title
+// must end in a kind that nearly always names a document, or in "review" or
+// "feedback", and hold no function word ("this", "with", "about"). Hits in
+// the packages whose comments are not reworded yet (`WRAPPED_PENDING`) are
+// counted, and the count may not exceed WRAPPED_BACKLOG; elsewhere it is zero.
+//
 // Shapes that are not pointers and are left alone: a doc's own heading,
 // whose title ends "- followup" by the docs naming convention; a type word
 // that describes the noun after it ("the summary map", "the plan
@@ -59,7 +68,7 @@ import { readTracked, trackedFiles } from "./tracked-tree.js";
  * `path`, that a later batch still has to clean. An empty `pending` means
  * zero hits for the shapes this guard matches, not that no pointer
  * survives: a pointer with one word before its type, a title wrapped over
- * two lines, or a kind before a date ("follow-up 2026-09-30") passes it,
+ * three lines, or a kind before a date ("follow-up 2026-09-30") passes it,
  * and is cleared by hand.
  *
  * @type {readonly { path: string, pending: readonly string[] }[]}
@@ -121,6 +130,15 @@ export const EXEMPT = Object.freeze([
   },
 ]);
 
+/**
+ * Packages that still hold pointers wrapped over a line break. A package
+ * leaves the list, and `WRAPPED_BACKLOG` falls, when its hits are reworded.
+ */
+const WRAPPED_PENDING = ["GpsPlusSlamJs_OsmDemo/", "GpsPlusSlamJs_TourViewer/"];
+
+/** The most wrapped pointers those packages may hold: lower it, never raise it. */
+const WRAPPED_BACKLOG = 8;
+
 const TYPES =
   "plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide|doc|document";
 // The kinds that nearly always name a document, for a title of one
@@ -164,13 +182,12 @@ const DOC_NAME =
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
 
 /**
- * Every pointer to a document outside the tree in one line of text, as the
- * matched phrases, in order.
+ * The pointers of `findDocPointers` as regular-expression matches.
  *
  * @param {string} line
- * @returns {string[]}
+ * @returns {RegExpExecArray[]}
  */
-export function findDocPointers(line) {
+function matchDocPointers(line) {
   const found = [];
   for (const match of line.matchAll(TITLE)) {
     // A doc's own title: "<title> - followup".
@@ -179,7 +196,87 @@ export function findDocPointers(line) {
   }
   for (const match of line.matchAll(SECTION)) found.push(match);
   for (const match of line.matchAll(DATED)) found.push(match);
-  return found.sort((a, b) => a.index - b.index).map((match) => match[0]);
+  return found.sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Every pointer to a document outside the tree in one line of text, as the
+ * matched phrases, in order.
+ *
+ * @param {string} line
+ * @returns {string[]}
+ */
+export function findDocPointers(line) {
+  return matchDocPointers(line).map((match) => match[0]);
+}
+
+// A title across a line break: its last word, and the words it cannot hold.
+const WRAPPED_KIND = new RegExp(`\\b(?:${DOC_TYPES}|review|feedback)$`, "i");
+// What every pointer ends in; a cheap test that skips most lines.
+const WRAPPED_END = new RegExp(`${TYPES}|§|\\d{4}-\\d{2}`, "i");
+const FUNCTION_WORD =
+  /\b(?:this|that|these|those|which|its|your|so|to|in|on|at|or|and|as|by|of|for|from|with|no|not|about|under|every|is|are|can|would|took)\b/i;
+
+/** What stands before the words of a comment, quote or prose line. */
+const MARKER = /^\s*(\/\/+|\*(?![/*])|#+|>)?\s*/;
+/** A line that starts a paragraph of its own: list item, heading, table row. */
+const NEW_PARAGRAPH = /^(?:[-*+] |\d+[.)] |#|\||```|\/\*|<!--|$)/;
+
+/**
+ * The words of `next` when it carries on the paragraph of `line`, else null:
+ * both lines are comment lines of one kind, or both are plain text.
+ *
+ * @param {string} line
+ * @param {string} next
+ * @param {boolean} markdown whether "#" opens a heading, not a comment
+ * @returns {string | null}
+ */
+function continuation(line, next, markdown) {
+  const [lead, marker = ""] = MARKER.exec(next);
+  const words = next.slice(lead.length);
+  if (NEW_PARAGRAPH.test(words)) return null;
+  const own = MARKER.exec(line)[1] ?? "";
+  if (markdown && (marker.startsWith("#") || own.startsWith("#"))) return null;
+  if (markdown && line.trimStart().startsWith("|")) return null;
+  if (marker === "*") {
+    // In Markdown a leading star is a list item, elsewhere a block comment.
+    if (markdown || !(own === "*" || line.includes("/*"))) return null;
+  } else if (marker.startsWith("//")) {
+    // The first line of a comment may stand after code.
+    if (!line.includes("//")) return null;
+  } else if (marker !== own) {
+    return null;
+  }
+  return words;
+}
+
+/**
+ * The pointers that start on `line` and end on `next`. One that stands whole
+ * on either line is that line's own and is left out.
+ *
+ * @param {string} line
+ * @param {string} next
+ * @param {boolean} markdown
+ * @returns {string[]}
+ */
+function findWrappedPointers(line, next, markdown) {
+  const words = continuation(line, next, markdown);
+  if (words === null || !WRAPPED_END.test(words)) return [];
+  const head = line.trimEnd();
+  const own = new Set(matchDocPointers(line).map((match) => match.index));
+  return matchDocPointers(`${head} ${words}`)
+    .filter(
+      (match) =>
+        match.index < head.length &&
+        match.index + match[0].length > head.length + 1 &&
+        !own.has(match.index),
+    )
+    .map((match) => match[0])
+    .filter((phrase) =>
+      WRAPPED_KIND.test(phrase)
+        ? !FUNCTION_WORD.test(phrase)
+        : !phrase.startsWith("the "),
+    );
 }
 
 /**
@@ -202,7 +299,54 @@ export function isCleaned(file, cleaned) {
 }
 
 /**
- * `"<file>:<line>: <phrase>"` for every pointer in the cleaned text files,
+ * The lines of every readable text file of `files` that is cleaned and not
+ * exempt.
+ *
+ * @param {readonly string[]} files
+ * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
+ * @param {(path: string) => string} read
+ * @param {readonly { path: string, why: string }[]} exempt
+ * @returns {{ file: string, lines: string[] }[]}
+ */
+function readCleaned(files, cleaned, read, exempt) {
+  const exemptPaths = new Set(exempt.map((entry) => entry.path));
+  const texts = [];
+  for (const file of files) {
+    if (!TEXT.test(file) || !isCleaned(file, cleaned) || exemptPaths.has(file))
+      continue;
+    try {
+      texts.push({ file, lines: read(file).split("\n") });
+    } catch {
+      // Tracked but deleted in the working tree: nothing to read.
+    }
+  }
+  return texts;
+}
+
+/**
+ * `"<file>:<line>: <phrase>"` for every pointer in the cleaned text files
+ * that spans a line break, at the line it starts on.
+ *
+ * @param {readonly string[]} files repo-relative paths
+ * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
+ * @param {(path: string) => string} read
+ * @param {readonly { path: string, why: string }[]} [exempt]
+ * @returns {string[]}
+ */
+export function scanWrapped(files, cleaned, read, exempt = EXEMPT) {
+  return readCleaned(files, cleaned, read, exempt).flatMap(({ file, lines }) =>
+    lines.flatMap((line, index) =>
+      findWrappedPointers(
+        line,
+        lines[index + 1] ?? "",
+        /\.md$/i.test(file),
+      ).map((phrase) => `${file}:${index + 1}: ${phrase}`),
+    ),
+  );
+}
+
+/**
+ * `"<file>:<line>: <phrase>"` for every pointer on one line of the cleaned text files,
  * and for every dated doc file name that no tracked file carries.
  *
  * @param {readonly string[]} files repo-relative paths
@@ -224,19 +368,9 @@ export function scanCleaned(
   const known = new Set(
     tracked.map((path) => path.slice(path.lastIndexOf("/") + 1)),
   );
-  const exemptPaths = new Set(exempt.map((entry) => entry.path));
   const hits = [];
-  for (const file of files) {
-    if (!TEXT.test(file) || !isCleaned(file, cleaned) || exemptPaths.has(file))
-      continue;
-    let text;
-    try {
-      text = read(file);
-    } catch {
-      // Tracked but deleted in the working tree: nothing to read.
-      continue;
-    }
-    text.split("\n").forEach((line, index) => {
+  for (const { file, lines } of readCleaned(files, cleaned, read, exempt)) {
+    lines.forEach((line, index) => {
       for (const phrase of findDocPointers(line))
         hits.push(`${file}:${index + 1}: ${phrase}`);
       for (const [name] of line.matchAll(DOC_NAME)) {
@@ -490,6 +624,70 @@ describe("private document pointers", () => {
     });
   });
 
+  describe("scanWrapped", () => {
+    // Comments are wrapped at a fixed width, so a title breaks over two lines
+    // as often as not; read line by line, neither half looks like a pointer.
+    it("finds a pointer wrapped over a line break, at the line it starts on", () => {
+      const texts = {
+        "Pkg/a.ts":
+          "/** See the lamp warm\n * up timeout plan for why. */\n// (lamp plan\n// 2026-03-02, step 4)\n",
+        "Pkg/b.md": "- kept as the night mode\n  dimmer followup says\n",
+        "Pkg/c.css": "/* per the lamp\n   warm up plan */\n",
+        "Pkg/d.html": "<p>see the lamp\n  warm up plan</p>\n",
+        "Pkg/e.yml": "# per the lamp\n# warm up plan\n",
+        "Pkg/f.md": "> see the lamp\n> warm up plan\n",
+        "Pkg/g.ts": "run(); // see the lamp\n// warm up plan\n",
+      };
+      const cleaned = [{ path: "Pkg/", pending: [] }];
+      expect(
+        scanWrapped(Object.keys(texts), cleaned, (file) => texts[file]),
+      ).toEqual([
+        "Pkg/a.ts:1: the lamp warm up timeout plan",
+        "Pkg/a.ts:3: plan 2026-03-02",
+        "Pkg/b.md:1: the night mode dimmer followup",
+        "Pkg/c.css:1: the lamp warm up plan",
+        "Pkg/d.html:1: the lamp warm up plan",
+        "Pkg/e.yml:1: the lamp warm up plan",
+        "Pkg/f.md:1: the lamp warm up plan",
+        "Pkg/g.ts:1: the lamp warm up plan",
+      ]);
+    });
+
+    // Joining lines must not invent a sentence nobody wrote, nor report a
+    // second time a pointer that stands whole on one line.
+    it("joins only lines of one paragraph, and leaves a whole title to the line scan", () => {
+      const texts = {
+        "Pkg/a.ts":
+          "// keeps the lamp warm\n//\n// plan the next step\n" +
+          "// drops the lamp warm\nplan();\n" +
+          "// the night mode dimmer plan\n// review it\n",
+        "Pkg/b.md":
+          "- cools the lamp warm\n- plan the next step\n\n" +
+          "# Cools the lamp warm\nplan the next step\n\n" +
+          "| the lamp warm |\n| plan the next |\n",
+      };
+      const cleaned = [{ path: "Pkg/", pending: [] }];
+      expect(
+        scanWrapped(Object.keys(texts), cleaned, (file) => texts[file]),
+      ).toEqual([]);
+    });
+
+    // Two halves of a prose sentence meet at a break far more often than two
+    // halves of a title; flagging them would have good comments reworded.
+    it("leaves prose that only reads like a title across the break", () => {
+      const texts = {
+        "Pkg/a.ts":
+          "// the engine paces\n// notes by the clock\n" +
+          "// the one stage this\n// plan leaves alone\n" +
+          "// the kind of defect that survives\n// review\n",
+      };
+      const cleaned = [{ path: "Pkg/", pending: [] }];
+      expect(
+        scanWrapped(Object.keys(texts), cleaned, (file) => texts[file]),
+      ).toEqual([]);
+    });
+  });
+
   // Reads every text file under CLEANED: several seconds on a quiet machine,
   // so Vitest's default 5 s timeout is too tight under parallel gate load.
   it("the cleaned paths carry no pointer to a document outside the tree", () => {
@@ -507,5 +705,17 @@ describe("private document pointers", () => {
     // when it is in this repository, by its path rather than such a title.
     const files = trackedFiles(...CLEANED.map(({ path }) => path));
     expect(scanCleaned(files, CLEANED, readTracked, tracked)).toEqual([]);
+  }, 30_000);
+
+  it("the cleaned paths carry no pointer wrapped over a line break, except the counted backlog", () => {
+    const files = trackedFiles(...CLEANED.map(({ path }) => path));
+    const hits = scanWrapped(files, CLEANED, readTracked);
+    const pending = hits.filter((hit) =>
+      WRAPPED_PENDING.some((path) => hit.startsWith(path)),
+    );
+    expect(hits.filter((hit) => !pending.includes(hit))).toEqual([]);
+    expect(pending.length, pending.join("\n")).toBeLessThanOrEqual(
+      WRAPPED_BACKLOG,
+    );
   }, 30_000);
 });

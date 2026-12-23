@@ -1,6 +1,6 @@
 // Why this test matters: the fixture this script writes is what the QR size
-// estimator is checked against on every fast gate (gate-speed plan
-// 2026-10-04, G3). Its binary search must find the oracle's boundary, never
+// estimator is checked against on every fast gate. Its binary search must
+// find the oracle's boundary, never
 // an off-by-one, or every later estimator check is against a wrong table.
 // A fake oracle with known boundaries (10 characters per version) pins it
 // without the real, slow `qrcode`.

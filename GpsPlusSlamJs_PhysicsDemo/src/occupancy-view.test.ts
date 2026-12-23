@@ -124,8 +124,8 @@ describe("createOccupancyView", () => {
   });
 
   it("guards established cells against deeper readings (confidence-guarded carve)", () => {
-    // Why this matters: the 2026-07-16 synthetic-scene ground-truth
-    // investigation showed legacy carving continuously deletes established
+    // Why this matters: measured on synthetic scenes with known ground truth,
+    // unguarded carving continuously deletes established
     // silhouette cells (churn) and, under sensor noise, destroys occluded
     // background. The demo — whose collider IS the reconstruction — wires
     // carveConfidenceThreshold = its noise floor. The guard DECAYS on

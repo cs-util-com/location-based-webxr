@@ -47,8 +47,8 @@ earlier glowing cyan disc to match the golden-hour reference image.
   own scale** — that belongs to the timeline; a spin that scaled the
   group would visibly reopen a scrub-closed portal (test-pinned).
 - **Deterministic build:** frame jitter, moss and wisps come from a
-  seeded LCG — two builds are identical (test-pinned; the shoot-script
-  screenshot review depends on it).
+  seeded LCG, so two builds are identical and shoot-script screenshots
+  can be compared (test-pinned).
 - Faces the approaching camera (doorway normal toward `faceToward`).
 - The copy word "magic portal" reveals in the matching `--hl-portal`
   turquoise via the scroll-linked fade.

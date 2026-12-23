@@ -1,8 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Tests for `wireOccupancyGridSubscribers` (2026-06-11 occupancy-grid
- * port plan, Iter 4).
+ * Tests for `wireOccupancyGridSubscribers`.
  *
  * Why this test matters:
  * The occupancy grid is derived state fed from the persisted

@@ -87,8 +87,7 @@ export interface MapDataInput {
   /**
    * Explicit user position — including `null` to hide the dot (summary map).
    * When omitted, defaults to the last `fusedPath` point when the fused path
-   * is non-empty, else the last `rawGpsPath` entry, else null (2026-07-06
-   * fused-dot feedback).
+   * is non-empty, else the last `rawGpsPath` entry, else null.
    */
   userPosition?: GpsCoord | null;
 }

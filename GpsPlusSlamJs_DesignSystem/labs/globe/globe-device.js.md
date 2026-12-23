@@ -1,9 +1,9 @@
 # globe-device.js
 
 - Purpose: the device block of the globe lab's exports, for both the
-  frame-hitch recorder (`globe-perf.js`, DEC-PERF-1) and the Debug panel
-  (`globe-debug.js`, DEC-G6-6). One implementation, moved out of
-  `globe-perf.js` unchanged.
+  frame-hitch recorder (`globe-perf.js`) and the Debug panel
+  (`globe-debug.js`). One implementation, so both exports describe a device
+  the same way.
 - Public API: `deviceBlock({ renderer, params, relief, extra })` -> plain
   strings, numbers and booleans:
   - the user agent, the GPU vendor and renderer (where the browser tells),

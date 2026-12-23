@@ -314,9 +314,8 @@ export function createRefPointHandlers(
         // The matcher tolerates gridDisk neighbor cells, so `currentH3` may
         // differ from the matched anchor's cell — persisting under the
         // current cell would create a sibling refPoints/{id}.json and split
-        // the point's observation history (D5, 2026-07-05 folder-import
-        // feedback, Finding 5). The re-observation cooldown below already
-        // keys on the matched id.
+        // the point's observation history. The re-observation cooldown below
+        // already keys on the matched id.
         refPointId = nearbyMatch.h3Index;
         refPointName = nearbyMatch.displayName ?? nearbyMatch.h3Index;
 
@@ -432,11 +431,9 @@ export function createRefPointHandlers(
       updateStatus(`Marked reference point: ${refPointId}`);
 
       // Confirmation toast — reflects the durable end state, fired only after the
-      // OPFS write resolves. BOTH paths now confirm (D4/F4-B, 2026-06-16 user
-      // feedback): the field tester reported "no indicator that a marker was
-      // set" on the picker-driven new-point path, which previously relied solely
-      // on the picker closing. Re-observe keeps its original "Re-observed" copy
-      // (Finding 3, 2026-04-29).
+      // OPFS write resolves. BOTH paths confirm: on the picker-driven new-point
+      // path the closing picker alone does not show that a marker was set.
+      // Re-observe has its own "Re-observed" copy.
       if (isNewPoint) {
         if (persistOk) {
           // The stop-window variant must not claim plain success: the mark

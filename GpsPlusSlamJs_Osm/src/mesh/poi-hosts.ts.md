@@ -156,8 +156,8 @@ and — the assertion that made the 2026-08-22 index safe to ship — that the
 annotated output is identical to an exhaustive scan's, hosts and order alike.
 
 `poi-hosts.bench.ts` — the cost itself, at two scales, because the constant is
-tiny and the exponent was two. A single-scale number is how the 2026-08-21
-investigation got this function's weight wrong by ~20×.
+tiny and the exponent of an exhaustive scan is two: a number from one scale
+alone can misjudge this function's weight by ~20×.
 
 `host-grid.test.ts` and `host-grid.property.test.ts` cover the index underneath
 — see `host-grid.ts.md`.

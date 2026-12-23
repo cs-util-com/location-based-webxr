@@ -4,8 +4,8 @@
   the lab's frame starts and ends into frame intervals, joins the events
   marked in each frame to it, and keeps the count-only factors per run and
   the idle calibration's intervals. The whole-run statistics, the
-  attribution join and the export are the framework's (PERF-0,
-  `globe-perf-stats.js`), injected as `createRun`, so this file stays
+  attribution join and the export are the framework's
+  (`globe-perf-stats.js`), injected as `createRun`, so this file stays
   dependency-free and runs under `node --test`.
 - Public API: `createPerfRecorder({ createRun })` returns:
   - `frameStart(nowMs)`: a frame begins and closes the one before. Its

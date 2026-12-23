@@ -130,11 +130,8 @@ const CANONICAL = [
     rule: "perPackage",
     why: "three character-identical copies three files apart in one package",
   },
-  // The median family. `utils/median.ts` was created by the 2026-07-10
-  // quality review to replace SIX private copies carrying two silently
-  // different even-length rules, which is the most expensive unification in
-  // this list — and it was the one name the guard never learned, so a
-  // seventh copy appeared in the same package. Named exports get the
+  // The median family. `utils/median.ts` stands in place of six private
+  // copies with two silently different even-length rules. Named exports get the
   // `shared` rule because picking the wrong rule is the whole failure mode;
   // the generic `median` gets `perPackage` for packages that cannot reach
   // the framework.

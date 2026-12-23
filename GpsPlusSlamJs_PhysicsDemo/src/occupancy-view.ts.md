@@ -51,8 +51,7 @@ debugStyle='depth-shaded-wireframe' }`. The voxel size + noise floor come from t
 - **One occluder = occlusion + physics.** The depth-only occluder always writes
   depth (occlusion is on in every shader, incl. `'off'`); its geometry buffer
   (raw-WebXR) is the physics trimesh — so the two never diverge.
-- **Confidence-guarded carving at the noise floor** (2026-07-16 synthetic-scene
-  investigation): the grid is built with
+- **Confidence-guarded carving at the noise floor**: the grid is built with
   `carveConfidenceThreshold = minObservations`, so any voxel solid enough to be
   meshed can no longer be erased by a single deeper depth reading — the
   collider/occluder stays stable instead of churning at silhouette edges.

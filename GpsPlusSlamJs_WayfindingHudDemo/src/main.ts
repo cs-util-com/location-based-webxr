@@ -32,8 +32,7 @@ function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
 
 function main(): void {
   // Every slider on the page: the HUD control row is swiped past on a phone,
-  // and a swipe that starts on a slider must scroll, not edit it (2026-07-27
-  // recorder field feedback, the same bug class; generalised 2026-09-30).
+  // and a swipe that starts on a slider must scroll, not edit it.
   guardSlidersIn(document);
   const app = requireEl("app");
   const modeScreen = requireEl("mode-screen");

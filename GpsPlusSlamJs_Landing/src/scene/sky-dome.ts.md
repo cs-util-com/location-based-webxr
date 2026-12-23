@@ -39,8 +39,8 @@ false`, `frustumCulled: false` — the sky renders first and the world
 - **Color-coding invariant untouched:** amber/red/blue roles are not
   used in the sky; all sky colors live in `palette.sky` only.
 - **Determinism:** the star sprinkle AND the cloud bank use seeded LCGs
-  — two builds are identical (test-pinned; the shoot-script screenshot
-  review depends on it).
+  so two builds are identical and shoot-script screenshots can be
+  compared (test-pinned).
 - The cloud bank lives in the sun's azimuth sector (elevations
   0.12–0.3 rad) so it is in frame for the dive camera; it shows with
   the `"sun"` accent set (dusk: disc + band + clouds) and the sun-less

@@ -193,9 +193,9 @@ export function wireStoreSubscribers(
    * recomputed from the latest matrix inside `buildMapData`.
    *
    * Returns the rendered `MapData` so the GPS subscription can center the map
-   * on the SAME coordinate the dot shows (fused when available — 2026-07-06
-   * fused-dot feedback, Slice B), or `null` when there is no overlay or it
-   * has no `render` (the minimal `setGpsPosition`-only dep shape).
+   * on the SAME coordinate the dot shows (fused when available), or `null`
+   * when there is no overlay or it has no `render` (the minimal
+   * `setGpsPosition`-only dep shape).
    */
   // One `recordGpsEvent` dispatch changes BOTH the alignment matrix and the GPS
   // positions, so the two change-gated subscriptions below each called
@@ -367,8 +367,8 @@ export function wireStoreSubscribers(
         // on the SAME coordinate the blue dot shows — the rebuilt MapData's
         // userPosition (fused tip when aligned, raw fix before the first
         // solve). Centering on the raw fix while the dot is fused would walk
-        // the dot off-center exactly in the indoor scenario of the 2026-07-06
-        // fused-dot feedback (Slice B). For a render-less overlay (minimal
+        // the dot off-center indoors, where the raw fix drifts away from the
+        // fused position. For a render-less overlay (minimal
         // `setGpsPosition`-only shape) there is no MapData — keep the raw fix
         // rather than paying a fused-path recompute for a map that draws
         // nothing. Alignment-change redraws (subscription 1)

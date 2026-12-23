@@ -3,8 +3,8 @@
 ## Purpose
 
 Store→map reference-point marker wirer: the single code path that projects
-the Redux `refPoints` state onto a Leaflet map (2026-07-05 live-map user
-feedback — the live AR minimap, the replay minimap, and the session-summary
+the Redux `refPoints` state onto a Leaflet map (the live AR minimap, the
+replay minimap, and the session-summary
 map must visualize ref points identically, with no duplicated marker code).
 Renders through the shared [draw-ref-point-markers.ts](draw-ref-point-markers.ts)
 renderer.

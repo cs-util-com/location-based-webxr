@@ -29,8 +29,8 @@
     "mode-finding" in the rotation mean;
   - math symbols and outside version numbers: `P00`/`P11`, `G1`/`G2`/`G12`,
     `P0`, three.js `r184`/`r158` and three.js issue 33404.
-- **What is left, and why:** names of dated design docs ("QR perf plan
-  2026-09-23", a replay-mode doc by its dated file name), and the one option
+- **What is left, and why:** names of dated design docs (a QR performance
+  plan, a replay-mode doc by its dated file name), and the one option
   letter tied to such a name in `occupancy-mesher.*`. Most dated doc names
   were cut since; none of the docs still named is in this repository, so a
   reader cannot follow them either. Two counts size what is left in

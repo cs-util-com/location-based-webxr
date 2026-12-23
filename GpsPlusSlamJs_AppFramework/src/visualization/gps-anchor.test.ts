@@ -1033,8 +1033,8 @@ describe('createGpsAnchor — alignment-frame correctness', () => {
 });
 
 /**
- * Cross-consumer convention consistency (Action item 3 of the alignment-frame
- * bug doc). All GPS-world consumers must land the same GPS point at the same
+ * Cross-consumer convention consistency.
+ * All GPS-world consumers must land the same GPS point at the same
  * WORLD position under the same alignment, so the placement convention can't
  * silently diverge between modules.
  *

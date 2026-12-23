@@ -17,7 +17,7 @@ import {
 import { nearestRankPercentile } from './percentile.js';
 
 describe('createFrameHistogram', () => {
-  it('declares the plan thresholds 33, 50 and 100 ms by default', () => {
+  it('declares the thresholds 33, 50 and 100 ms by default', () => {
     expect(FRAME_HITCH_THRESHOLDS_MS).toEqual([33, 50, 100]);
     const h = createFrameHistogram();
     h.push(16.7);
