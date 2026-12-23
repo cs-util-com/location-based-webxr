@@ -27,18 +27,21 @@ import { viewLabel } from "./view-picker.js";
 
 export interface LongTextDockDeps {
   readonly document: Document;
-  /** The 3D view's box (the preview is drawn over it). */
-  readonly box: HTMLElement;
-  /** The inspector's dock (it is made wider). */
-  readonly inspectorRoot: HTMLElement;
+  /** The 3D view's box (the preview is drawn over it); absent: no
+   *  preview and no button for one. */
+  readonly box?: HTMLElement;
+  /** The inspector's dock (it is made wider, and the preview keeps left
+   *  of it); absent: neither, and no button for them. */
+  readonly inspectorRoot?: HTMLElement;
   /** The tree (the preview keeps right of it). */
   readonly treeRoot: HTMLElement | null;
   readonly kept: KeptStore;
   readonly writeBody: (blockId: string, body: string) => TypedEditOutcome;
   readonly writeView: (blockId: string, view: string) => TypedEditOutcome;
-  /** The text's narration, read and changed (the Narration section). */
-  readonly readNarration: NarrationSectionDeps["read"];
-  readonly editNarration: NarrationSectionDeps["edit"];
+  /** The text's narration, read and changed (the Narration section);
+   *  one of the two absent: no section, and none offered. */
+  readonly readNarration?: NarrationSectionDeps["read"];
+  readonly editNarration?: NarrationSectionDeps["edit"];
   /** The largest voice file taken (the page's autosave cap). */
   readonly voiceMaxBytes?: number;
   /** A tour file by its path. */
@@ -48,9 +51,10 @@ export interface LongTextDockDeps {
   readonly changed: () => void;
 }
 
-interface LongTextDockState {
-  readonly preview: boolean;
-  readonly wide: boolean;
+/** The head buttons' states; null: the page has no room for that one. */
+export interface LongTextDockState {
+  readonly preview: boolean | null;
+  readonly wide: boolean | null;
 }
 
 export interface LongTextDock {
@@ -71,6 +75,13 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
   let preview: LongTextPreview | null = null;
   let previewOpen = true;
   let wide = false;
+  const { box, inspectorRoot, readNarration, editNarration } = deps;
+  const narrated = readNarration !== undefined && editNarration !== undefined;
+  /** Where the preview is drawn; null on a page without the room. */
+  const room =
+    box === undefined || inspectorRoot === undefined
+      ? null
+      : { box, inspector: inspectorRoot };
   let assets: readonly InspectorLongText["pictures"][number][] = [];
 
   const loadAsset = (id: string): Promise<Blob> => {
@@ -86,12 +97,12 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
     body,
   });
 
-  const ensurePreview = (): LongTextPreview => {
+  const ensurePreview = (at: NonNullable<typeof room>): LongTextPreview => {
     if (preview === null) {
       preview = createLongTextPreview({
         document: deps.document,
-        box: deps.box,
-        inspector: deps.inspectorRoot,
+        box: at.box,
+        inspector: at.inspector,
         tree: deps.treeRoot,
         loadAsset,
         say: deps.say,
@@ -109,13 +120,17 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
     kept: deps.kept,
     writeBody: deps.writeBody,
     writeView: deps.writeView,
-    narration: {
-      read: deps.readNarration,
-      edit: deps.editNarration,
-      ...(deps.voiceMaxBytes === undefined
-        ? {}
-        : { voiceMaxBytes: deps.voiceMaxBytes }),
-    },
+    ...(!narrated
+      ? {}
+      : {
+          narration: {
+            read: readNarration,
+            edit: editNarration,
+            ...(deps.voiceMaxBytes === undefined
+              ? {}
+              : { voiceMaxBytes: deps.voiceMaxBytes }),
+          },
+        }),
     loadPicture: deps.loadPicture,
     say: deps.say,
     onText: (body) => {
@@ -126,6 +141,21 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
     },
   });
 
+  /** Without a narration the writer still draws its section, and offers one
+   *  under a pressed Captions: both are taken out here. */
+  const dropNarration = () => {
+    if (narrated) return;
+    for (const part of writer.node.querySelectorAll(
+      '.lw-nsec, [data-lw="add-narration"]',
+    )) {
+      part.remove();
+    }
+  };
+  dropNarration();
+  // After the writer's own listeners, which draw the offer.
+  writer.node.addEventListener("click", dropNarration);
+  writer.node.addEventListener("keydown", dropNarration);
+
   const onPhone = () =>
     phoneWidth((deps.document.defaultView ?? globalThis).innerWidth);
 
@@ -135,8 +165,8 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
   };
 
   const relayout = () => {
-    deps.inspectorRoot.classList.toggle("lw", model !== null);
-    deps.inspectorRoot.classList.toggle("lw-wide", model !== null && wide);
+    inspectorRoot?.classList.toggle("lw", model !== null);
+    inspectorRoot?.classList.toggle("lw-wide", model !== null && wide);
     preview?.layout();
     // The inspector's width eases; the phone follows once it has.
     const win = deps.document.defaultView ?? globalThis;
@@ -153,6 +183,7 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
       const was = model;
       model = next;
       writer.update(next);
+      dropNarration();
       if (next === null) {
         if (was !== null) {
           dropPreview();
@@ -161,13 +192,13 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
         return null;
       }
       assets = next.pictures;
-      if (phone) {
+      if (phone || room === null) {
         dropPreview();
         if (was === null) relayout();
         return writer.node;
       }
       const opened = preview === null;
-      const p = ensurePreview();
+      const p = ensurePreview(room);
       if (opened) {
         p.setOpen(previewOpen);
         relayout();
@@ -180,15 +211,18 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
       return writer.node;
     },
     state() {
-      return { preview: previewOpen, wide };
+      return {
+        preview: room === null ? null : previewOpen,
+        wide: inspectorRoot === undefined ? null : wide,
+      };
     },
     act(name) {
-      if (name === "lt-preview") {
+      if (name === "lt-preview" && room !== null) {
         previewOpen = !previewOpen;
         preview?.setOpen(previewOpen);
         return true;
       }
-      if (name === "lt-wide") {
+      if (name === "lt-wide" && inspectorRoot !== undefined) {
         wide = !wide;
         relayout();
         return true;

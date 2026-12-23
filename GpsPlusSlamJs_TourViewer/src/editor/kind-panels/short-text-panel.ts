@@ -82,8 +82,9 @@ export interface ShortTextPanelDeps {
    *  why). */
   readonly block: (id: string, field: string, value: string) => unknown;
   readonly changed?: () => void;
-  /** "Pick in 3D" armed (true) or disarmed. */
-  readonly pointPick?: (on: boolean) => void;
+  /** "Pick in 3D" armed (true) or disarmed; null: the page has no 3D
+   *  view to pick in, and no such button is drawn. */
+  readonly pointPick?: ((on: boolean) => void) | null;
 }
 
 /** The point field's text from its three boxes: the three as typed,
@@ -161,18 +162,22 @@ function pointParts(point: PointLook, deps: ShortTextPanelDeps): HTMLElement[] {
     label.append(axis, input);
     grid.append(label);
   });
-  const pick = pointButton(
-    "short-point:pick",
-    point.picking ? "Click the ground or an item..." : "Pick in 3D",
-  );
-  pick.setAttribute("aria-pressed", String(point.picking));
-  if (point.picking) pick.classList.add("on");
   const clear = pointButton("short-point:clear", "Clear");
   clear.disabled = point.at === null;
   const row = el("div", "ptbtns");
-  row.append(pick, clear);
   const out: HTMLElement[] = [head, grid, row];
-  if (point.picking) out.push(el("div", "note", "Esc cancels."));
+  if (deps.pointPick !== null) {
+    const pick = pointButton(
+      "short-point:pick",
+      point.picking ? "Click the ground or an item..." : "Pick in 3D",
+    );
+    pick.setAttribute("aria-pressed", String(point.picking));
+    if (point.picking) pick.classList.add("on");
+    row.append(pick);
+  }
+  row.append(clear);
+  if (deps.pointPick !== null && point.picking)
+    out.push(el("div", "note", "Esc cancels."));
   return out;
 }
 
@@ -300,6 +305,7 @@ export function createShortTextPanel(deps: ShortTextPanelDeps): KindPanel {
       const act = name.slice(0, colon);
       const value = name.slice(colon + 1);
       if (name === "short-point:pick") {
+        if (deps.pointPick === null) return false;
         deps.pointPick?.(item.shortText?.point?.picking !== true);
         return true;
       }

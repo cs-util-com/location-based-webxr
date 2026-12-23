@@ -27,6 +27,7 @@ A short text's panel in the item inspector: chips for how it shows (pin, sign, e
 - Three labelled boxes x, y and z (metres, the station's frame; aria-labels "Points to x/y/z"), always shown, the hint "none" while the file has no point. They are text boxes with a decimal keyboard rather than number inputs, so the format's strict reader, not the browser, judges what is typed.
 - `composedPoint(boxes)` (exported): all blank gives `""` (remove the point), some blank gives `null` (nothing is sent yet), otherwise the trimmed values joined by spaces. The line goes through `deps.block(id, "pointsTo", line)`, so `blockFieldEdit` and the strict reader stay the only judges of validity.
 - A box sends on change or Enter, once per typing: the same line is not sent twice until a box is typed in again, so a refusal is said once.
+- `deps.pointPick` null: the page has no 3D view to pick in, so there is no "Pick in 3D" and its act is not taken; the boxes and "Clear" stay.
 - "Pick in 3D" toggles `deps.pointPick` (the view's `pointPick` flag); while armed the button reads "Click the ground or an item...", is pressed, and the note "Esc cancels." shows. The 3D view answers the next click (`editor3d-editing.ts.md`).
 - "Clear" sends a blank line; it is disabled while there is no point.
 - Tests: `short-text-panel.test.ts` ("a short text's point"), with a property test of `composedPoint`.

@@ -17,8 +17,8 @@ export interface VideoPreviewDeps {
   /** A tour file by its path. */
   readonly load: (path: string) => Promise<Blob>;
   /** Makes `image` the video's poster: true once written; false when the
-   *  page refused it (and said why). */
-  readonly usePoster: (image: Blob) => Promise<boolean>;
+   *  page refused it (and said why); absent: no "Use current frame". */
+  readonly usePoster?: (image: Blob) => Promise<boolean>;
   /** The frame `video` shows now, as a JPEG; null when none can be taken.
    *  Default: drawn through a canvas. */
   readonly grab?: (video: HTMLVideoElement) => Promise<Blob | null>;
@@ -105,12 +105,8 @@ export function videoPreview(
   scrub.step = "0.05";
   scrub.value = "0";
   scrub.setAttribute("aria-label", "Position in the clip");
-  const frame = make("button", "chip vprev-frame", meta);
-  frame.type = "button";
-  frame.textContent = FRAME_WORDS;
-  frame.disabled = true;
-  const note = make("div", "note vprev-note", meta);
-  note.setAttribute("aria-live", "polite");
+  /** Lets the frame button be pressed or not; nothing without one. */
+  let frameReady: (ready: boolean) => void = () => undefined;
 
   const made: string[] = [];
   let gone = false;
@@ -160,7 +156,7 @@ export function videoPreview(
     const length = video.duration;
     if (!Number.isFinite(length) || length <= 0) return false;
     scrub.max = String(length);
-    frame.disabled = false;
+    frameReady(true);
     showFacts();
     return true;
   };
@@ -186,7 +182,7 @@ export function videoPreview(
     facts.textContent = "This clip cannot be played here.";
     play.disabled = true;
     scrub.disabled = true;
-    frame.disabled = true;
+    frameReady(false);
   });
   video.addEventListener("timeupdate", () => {
     scrub.value = String(video.currentTime);
@@ -212,22 +208,34 @@ export function videoPreview(
     const at = Number(scrub.value);
     if (Number.isFinite(at)) video.currentTime = at;
   });
-  frame.addEventListener("click", () => {
+  const { usePoster } = deps;
+  if (usePoster !== undefined) {
+    const frame = make("button", "chip vprev-frame", meta);
+    frame.type = "button";
+    frame.textContent = FRAME_WORDS;
     frame.disabled = true;
-    frame.textContent = FRAME_BUSY;
-    note.textContent = "";
-    void (async () => {
-      const image = await grab(video).catch(() => null);
-      const written =
-        image === null ? null : await deps.usePoster(image).catch(() => false);
-      if (gone) return;
-      frame.disabled = unplayable;
-      frame.textContent = FRAME_WORDS;
-      if (image === null) note.textContent = "No frame could be taken here.";
-      else if (written === true)
-        note.textContent = "This frame is the poster now.";
-    })();
-  });
+    const note = make("div", "note vprev-note", meta);
+    note.setAttribute("aria-live", "polite");
+    frameReady = (ready) => {
+      frame.disabled = !ready;
+    };
+    frame.addEventListener("click", () => {
+      frame.disabled = true;
+      frame.textContent = FRAME_BUSY;
+      note.textContent = "";
+      void (async () => {
+        const image = await grab(video).catch(() => null);
+        const written =
+          image === null ? null : await usePoster(image).catch(() => false);
+        if (gone) return;
+        frame.disabled = unplayable;
+        frame.textContent = FRAME_WORDS;
+        if (image === null) note.textContent = "No frame could be taken here.";
+        else if (written === true)
+          note.textContent = "This frame is the poster now.";
+      })();
+    });
+  }
 
   return {
     root,

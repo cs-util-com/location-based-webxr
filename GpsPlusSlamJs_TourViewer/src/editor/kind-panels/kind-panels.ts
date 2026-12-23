@@ -23,6 +23,7 @@ import type { InspectorModel } from "../editor-shell/inspector-model.js";
 import { createKeptStore } from "../long-text/kept-store.js";
 import { createLongTextDock } from "../long-text/long-text-dock.js";
 import { longTextPanel } from "../long-text/long-text-panel.js";
+import type { NarrationChange } from "../editor-session.js";
 import type { ModelFocus, ModelPick } from "../editor-view.js";
 import type { KindPanel, KindPanelDraw } from "./kind-panel.js";
 import { createModelPanel } from "./model-panel.js";
@@ -31,15 +32,17 @@ import { pictureSeeThrough } from "../../kinds/picture/picture-alpha.js";
 import { createShortTextPanel } from "./short-text-panel.js";
 import { createVideoPanel } from "./video-panel.js";
 
-/** What the shell gives a kind's panel: its page, its edits and its
- *  words. */
+/** What a page gives a kind's panel: its nodes, its edits and its words.
+ *  An optional one a page leaves out takes its controls with it: a panel
+ *  draws neither them nor a place for them. */
 export interface PanelContext {
   readonly document: Document;
   /** The 3D view's box (a panel may draw over it: a long text's
-   *  preview). */
-  readonly box: HTMLElement;
-  /** The inspector's dock (a panel may make it wider). */
-  readonly inspectorRoot: HTMLElement;
+   *  preview); absent: none is drawn. */
+  readonly box?: HTMLElement;
+  /** The inspector's dock (a panel may make it wider); absent: it keeps
+   *  its width. */
+  readonly inspectorRoot?: HTMLElement;
   /** The tree (a panel's drawing over the view keeps right of it). */
   readonly treeRoot: HTMLElement | null;
   readonly edits: Pick<
@@ -47,45 +50,68 @@ export interface PanelContext {
     | "block"
     | "view"
     | "model"
-    | "narration"
-    | "editNarration"
     | "voiceMaxBytes"
     | "pictureTag"
     | "pictureViewpoint"
     | "poster"
-  >;
+  > &
+    Partial<Pick<ShellEditCommands, "narration" | "editNarration">>;
   /** A tour file by its path. */
   readonly loadPicture: (path: string) => Promise<Blob>;
   readonly say: (text: string) => void;
   /** A panel's state changed outside a draw: draw again. */
   readonly changed: () => void;
   /** The click the 3D view waits for on the selected model. */
-  readonly pickAsked: (pick: ModelPick | null) => void;
+  readonly pickAsked?: (pick: ModelPick | null) => void;
   /** "Pick in 3D" armed or disarmed for the selected short text. */
-  readonly pointPickAsked: (on: boolean) => void;
+  readonly pointPickAsked?: (on: boolean) => void;
   /** The selected model's part in focus. */
-  readonly focused: (focus: ModelFocus | null) => void;
+  readonly focused?: (focus: ModelFocus | null) => void;
   /** Stand the 3D view's camera at a picture's viewpoint; false: no view
    *  open, or nothing to look from. */
-  readonly lookFrom: (selection: string) => boolean;
+  readonly lookFrom?: (selection: string) => boolean;
 }
 
 /** Said when the 3D view cannot look from a viewpoint. */
 const NO_LOOK_FROM = "Open the 3D view to look from the viewpoint.";
 
+/** A panel's "look from the viewpoint", which says so when no 3D view is
+ *  open; nothing on a page without one. */
+function lookFromOf(ctx: PanelContext): {
+  readonly lookFrom?: (id: string) => void;
+} {
+  const look = ctx.lookFrom;
+  if (look === undefined) return {};
+  return {
+    lookFrom: (id) => {
+      if (!look(id)) ctx.say(NO_LOOK_FROM);
+    },
+  };
+}
+
 /** A long text's panel: its writer and its preview. */
 function longText(ctx: PanelContext): KindPanel {
+  const { narration, editNarration } = ctx.edits;
   return longTextPanel(
     createLongTextDock({
       document: ctx.document,
-      box: ctx.box,
-      inspectorRoot: ctx.inspectorRoot,
+      ...(ctx.box === undefined ? {} : { box: ctx.box }),
+      ...(ctx.inspectorRoot === undefined
+        ? {}
+        : { inspectorRoot: ctx.inspectorRoot }),
       treeRoot: ctx.treeRoot,
       kept: createKeptStore(),
       writeBody: (id, body) => ctx.edits.block(id, "body", body),
       writeView: (id, view) => ctx.edits.view(id, view),
-      readNarration: (id) => ctx.edits.narration(id),
-      editNarration: (id, change) => ctx.edits.editNarration(id, change),
+      ...(narration === undefined
+        ? {}
+        : { readNarration: (id: string) => narration(id) }),
+      ...(editNarration === undefined
+        ? {}
+        : {
+            editNarration: (id: string, change: NarrationChange) =>
+              editNarration(id, change),
+          }),
       ...(ctx.edits.voiceMaxBytes === undefined
         ? {}
         : { voiceMaxBytes: ctx.edits.voiceMaxBytes }),
@@ -100,18 +126,24 @@ function longText(ctx: PanelContext): KindPanel {
 function model(ctx: PanelContext): KindPanel {
   return createModelPanel({
     editModel: (id, edit) => ctx.edits.model(id, edit),
-    pickAsked: ctx.pickAsked,
-    focused: ctx.focused,
+    ...(ctx.pickAsked === undefined ? {} : { pickAsked: ctx.pickAsked }),
+    ...(ctx.focused === undefined ? {} : { focused: ctx.focused }),
   });
 }
 
 /** A short text's panel: its view, role, turn and point. */
 function shortText(ctx: PanelContext): KindPanel {
+  const pick = ctx.pointPickAsked;
   return createShortTextPanel({
     view: (id, view) => ctx.edits.view(id, view),
     block: (id, field, value) => ctx.edits.block(id, field, value),
     changed: () => ctx.changed(),
-    pointPick: (on) => ctx.pointPickAsked(on),
+    pointPick:
+      pick === undefined
+        ? null
+        : (on) => {
+            pick(on);
+          },
   });
 }
 
@@ -133,38 +165,34 @@ function picture(ctx: PanelContext): KindPanel {
         }),
     seeThrough: async (path) => pictureSeeThrough(await ctx.loadPicture(path)),
     changed: ctx.changed,
-    lookFrom: (id) => {
-      if (!ctx.lookFrom(id)) ctx.say(NO_LOOK_FROM);
-    },
+    ...lookFromOf(ctx),
   });
 }
 
 /** A free video's panel: its view, how it starts, its sound, and a
  *  stand-here video's viewpoint. */
 function video(ctx: PanelContext): KindPanel {
+  const poster = ctx.edits.poster;
   const viewpoint = ctx.edits.pictureViewpoint;
   return createVideoPanel({
     writeView: (id, view) => ctx.edits.view(id, view),
     writeChoice: (id, field, value) => ctx.edits.block(id, field, value),
     load: ctx.loadPicture,
-    writePoster: (id, image) =>
-      ctx.edits.poster === undefined
-        ? Promise.resolve("refused")
-        : ctx.edits.poster(id, image),
+    ...(poster === undefined
+      ? {}
+      : { writePoster: (id: string, image: Blob) => poster(id, image) }),
     ...(viewpoint === undefined
       ? {}
       : {
           setViewpoint: (id: string, vp: TourPictureViewpoint | null) =>
             viewpoint(id, vp),
         }),
-    lookFrom: (id) => {
-      if (!ctx.lookFrom(id)) ctx.say(NO_LOOK_FROM);
-    },
+    ...lookFromOf(ctx),
   });
 }
 
 /** A kind's panel maker, or null for a kind without one. */
-type KindPanelList = {
+export type KindPanelList = {
   readonly [K in TourBlockKind]: ((ctx: PanelContext) => KindPanel) | null;
 };
 

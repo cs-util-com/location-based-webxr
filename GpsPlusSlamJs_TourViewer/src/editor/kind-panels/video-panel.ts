@@ -30,7 +30,7 @@ import { chipGroup, el } from "../editor-shell/inspector-fields.js";
 import type { InspectorVideo } from "../editor-shell/inspector-model.js";
 import type { KindPanel, KindPanelDraw } from "./kind-panel.js";
 import { videoPreview, type VideoPreview } from "./video-preview.js";
-import { viewpointPart } from "./viewpoint-part.js";
+import { viewpointPart, viewsOffered } from "./viewpoint-part.js";
 
 export interface VideoPanelDeps {
   /** Writes a free block's view: one undo step, a refusal said by the
@@ -45,8 +45,8 @@ export interface VideoPanelDeps {
   /** A tour file by its path (the preview's clip and poster). */
   readonly load: (path: string) => Promise<Blob>;
   /** Makes `image` the video `itemId`'s poster: one undo step, a refusal
-   *  said by the page. */
-  readonly writePoster: (
+   *  said by the page; absent: no "Use current frame". */
+  readonly writePoster?: (
     itemId: string,
     image: Blob,
   ) => Promise<TypedEditOutcome>;
@@ -99,14 +99,12 @@ const CUTOUT_AS_FILMED =
 const VIEW_ACT = /^video-view:(.+)$/;
 const SET_ACT = /^video-set:([^:]+):(.+)$/;
 
-function videoParts(video: InspectorVideo): HTMLElement {
+function videoParts(
+  video: InspectorVideo,
+  views: typeof VIDEO_VIEW_CHOICES,
+): HTMLElement {
   const box = el("div", "isec video");
-  const [label, chips] = chipGroup(
-    "View",
-    "video-view",
-    VIDEO_VIEW_CHOICES,
-    video.view,
-  );
+  const [label, chips] = chipGroup("View", "video-view", views, video.view);
   box.append(label, chips, el("div", "note", VIEW_NOTE[video.view] ?? ""));
   for (const choice of video.choices) {
     if (choice.name === "loop") {
@@ -149,6 +147,14 @@ export function createVideoPanel(deps: VideoPanelDeps): KindPanel {
   const viewpointShown = (video: InspectorVideo): boolean =>
     deps.setViewpoint !== undefined &&
     tourSeenFromViewpoint("video", video.view);
+  /** The view chips it offers. */
+  const viewsOf = (video: InspectorVideo) =>
+    viewsOffered(VIDEO_VIEW_CHOICES, {
+      current: video.view,
+      hasViewpoint: video.viewpoint !== null,
+      canSet: deps.setViewpoint !== undefined,
+      seenFrom: (view) => tourSeenFromViewpoint("video", view),
+    });
   /** The preview of the selected clip, kept across draws; its key is the
    *  block and the clip's path. */
   let preview: { key: string; shown: VideoPreview } | null = null;
@@ -160,10 +166,15 @@ export function createVideoPanel(deps: VideoPanelDeps): KindPanel {
     preview = null;
     if (key === null || video.clipPath === null) return null;
     const { blockId } = video;
+    const { writePoster } = deps;
     const shown = videoPreview(document, video.clipPath, video.posterPath, {
       load: deps.load,
-      usePoster: async (image) =>
-        (await deps.writePoster(blockId, image)) === "written",
+      ...(writePoster === undefined
+        ? {}
+        : {
+            usePoster: async (image: Blob) =>
+              (await writePoster(blockId, image)) === "written",
+          }),
     });
     preview = { key, shown };
     return shown.root;
@@ -185,7 +196,7 @@ export function createVideoPanel(deps: VideoPanelDeps): KindPanel {
         parts: () =>
           viewpointShown(video)
             ? [
-                videoParts(video),
+                videoParts(video, viewsOf(video)),
                 viewpointPart({
                   vp: video.viewpoint,
                   use: STAND_HERE_USE,
@@ -194,7 +205,7 @@ export function createVideoPanel(deps: VideoPanelDeps): KindPanel {
                   freshAct: "video-viewpoint-new",
                 }),
               ]
-            : [videoParts(video)],
+            : [videoParts(video, viewsOf(video))],
       };
     },
     act(name, item, selected) {
@@ -205,13 +216,15 @@ export function createVideoPanel(deps: VideoPanelDeps): KindPanel {
         if (name === "video-viewpoint-new") {
           deps.setViewpoint?.(selected, null);
         } else {
-          deps.lookFrom?.(selected);
+          if (deps.lookFrom === undefined) return false;
+          deps.lookFrom(selected);
         }
         return true;
       }
       const view = VIEW_ACT.exec(name);
       if (view !== null) {
         const [, value] = view as unknown as [string, string];
+        if (!viewsOf(video).some((v) => v.value === value)) return false;
         if (value !== video.view) deps.writeView(selected, value);
         return true;
       }

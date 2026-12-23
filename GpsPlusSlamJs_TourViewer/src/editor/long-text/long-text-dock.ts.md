@@ -10,15 +10,18 @@ the inspector's "Wider" width and whether the preview shows.
 ## Public API
 
 - The head buttons it owns (`act`): `lt-preview`, `lt-wide`.
-- `createLongTextDock(deps)` -> `LongTextDock`; deps: `document`, `box`,
-  `inspectorRoot`, `treeRoot`, `kept`, `writeBody`, `writeView`,
-  `loadPicture(path)`, `say`, `changed()` (its state changed outside a
+- `createLongTextDock(deps)` -> `LongTextDock`; deps: `document`, `box?`
+  and `inspectorRoot?` (without both no preview, without `inspectorRoot`
+  no width), `treeRoot`, `kept`, `writeBody`, `writeView`,
+  `readNarration?`, `editNarration?`, `loadPicture(path)`, `say`, `changed()` (its state changed outside a
   draw: the preview's own close or open button).
   - `sync(model | null)` - the inspector's long text; returns the
     writer's node to show, or null. The same model as last time does
     nothing (the shell draws five times a second).
-  - `state()` - `{ preview, wide }` for the head buttons' pressed state.
-  - `act(name)` - runs `lt-preview` or `lt-wide`; false for any other.
+  - `state()` - `{ preview, wide }` for the head buttons' pressed state;
+    null for one the page has no room for, which is not drawn.
+  - `act(name)` - runs `lt-preview` or `lt-wide`; false for any other, and for
+    one the page has no room for.
   - `flush()` - the writer's typing written now.
 
 ## Invariants & assumptions
@@ -47,6 +50,8 @@ the inspector's "Wider" width and whether the preview shows.
 ## Narration
 
 The dock passes the shell's `readNarration` / `editNarration` (and `voiceMaxBytes`, the page's autosave cap, when given) to the writer as `narration: { read, edit, voiceMaxBytes }`.
+
+On a page that lacks one of the two, the dock gives the writer none. The writer then still draws a section saying so, and offers a narration under a pressed Captions; the dock takes both out of the writer's node, once when it is made and after each update, click and key.
 
 ## As a panel
 

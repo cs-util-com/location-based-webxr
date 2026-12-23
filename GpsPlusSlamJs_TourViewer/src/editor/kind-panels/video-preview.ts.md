@@ -13,8 +13,9 @@ poster without leaving the editor.
 - `videoPreview(doc, clipPath, posterPath, deps)` -> `{ root, dispose() }`.
 - `VideoPreviewDeps`:
   - `load(path)` - a tour file as a blob (the page's `readContent`);
-  - `usePoster(image)` - makes the grabbed frame the poster; resolves true
-    once written, false when refused (the page has said why);
+  - `usePoster(image)` (optional) - makes the grabbed frame the poster;
+    resolves true once written, false when refused (the page has said why).
+    Absent: no "Use current frame" and no line under it;
   - `grab(video)` (optional) - the frame shown, as a JPEG. The default draws
     it through a canvas at the clip's own size (quality 0.85). It gives null
     when the clip shows no picture or the canvas refuses;

@@ -22,7 +22,8 @@ text fields (title, caption, alt text, credit, year) stay the dock's
   - `deps.changed()` - an answer came in: draw again.
   - `deps.setViewpoint?(id, viewpoint | null)` - the button
     `picture-viewpoint-new` asks for a fresh viewpoint in front of the
-    picture (null); absent, no viewpoint section is drawn.
+    picture (null); absent, no viewpoint section is drawn, and a view that
+    would need a first viewpoint is not offered (`viewsOffered`).
 - `OTHER_VIEW_NOTE` (a view the chips do not offer, such as a card),
   `NO_ALPHA_WARNING`. The viewpoint section opens with a one-line note on
   where to stand (internal).

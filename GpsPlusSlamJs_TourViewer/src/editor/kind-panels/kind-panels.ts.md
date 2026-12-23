@@ -6,11 +6,18 @@ The editor half of a kind's row. `KIND_PANELS` lists, per kind of the format, it
 
 ## Public API
 
-- `PanelContext`: what the shell gives a panel.
-  - Page nodes: `document`, `box`, `inspectorRoot`, `treeRoot`.
-  - `edits`: a `Pick` of `ShellEditCommands`.
-  - `loadPicture`, `say`, `changed`.
-  - `pickAsked` and `focused`: the 3D view's wait and focus for a model.
+- `PanelContext`: what a page gives a panel.
+  - Always: `document`, `treeRoot` (null: no tree), `loadPicture`, `say`, `changed`, and of `edits` (from `ShellEditCommands`) `block`, `view` and `model`.
+  - Optional. The editor gives all of them; on a page that leaves one out, a panel draws neither its control nor a place for it, and does not take its act:
+    - `box` and `inspectorRoot`: without both a long text has no preview, without `inspectorRoot` no width button.
+    - `edits.narration` and `edits.editNarration`: without both a long text has no narration part and offers none (`edits.voiceMaxBytes`: the largest voice file).
+    - `pickAsked`: without it a model's notes and sections have no place button and none can be added.
+    - `focused`: without it their numbers are no buttons.
+    - `pointPickAsked`: without it a short text has no "Pick in 3D".
+    - `lookFrom`: without it a picture and a video have no "Look from the viewpoint".
+    - `edits.pictureTag`: a cut-out's tag switch.
+    - `edits.pictureViewpoint`: the viewpoint section, and the views that would need a first viewpoint (`viewpoint-part.ts` `viewsOffered`).
+    - `edits.poster`: a video's "Use current frame".
 - `KIND_PANELS`: `{ shortText, longText, picture, video, audio: null, model, character: null }` (the picture's panel: `picture-panel.ts`, its tag edit `edits.pictureTag` and its viewpoint edit `edits.pictureViewpoint` when the page gives them, its alpha check through `loadPicture`; the video's: `video-panel.ts`, with the same viewpoint edit and look-from for its stand-here view), which `satisfies` a mapped type over `TourBlockKind`. A kind the format gains and this list lacks is a compile error.
 - `createKindPanels(ctx, list = KIND_PANELS): KindPanels` (`list` is for a test's fake panels):
   - `sync(model)`: every panel follows the selection, and it returns the selected item's kind's draw, or null - never another panel's, even one that draws.
@@ -44,7 +51,7 @@ if (panels.act(act, model, selected)) draw();
 
 ## Tests
 
-`kind-panels.test.ts`: the list's keys equal `tourBlockKinds()`, routing and placement in the dock. Through the shell: `../editor-shell/editor-shell.test.ts` (model acts, the long text's preview and save while typing).
+`kind-panels.test.ts`: the list's keys equal `tourBlockKinds()`, each optional input given and missing, routing and placement in the dock. Through the shell: `../editor-shell/editor-shell.test.ts` (model acts, the long text's preview and save while typing).
 
 ## Short text
 
@@ -52,7 +59,7 @@ if (panels.act(act, model, selected)) draw();
 
 ## Points to
 
-`PanelContext.pointPickAsked(on)` arms or disarms "Pick in 3D"; the short text panel gets it as `pointPick`. The shell dispatches `editorView.pointPickAsked`.
+`PanelContext.pointPickAsked(on)` arms or disarms "Pick in 3D"; the short text panel gets it as `pointPick` (null when the page gives none). The shell dispatches `editorView.pointPickAsked`.
 
 ## `lookFrom`
 

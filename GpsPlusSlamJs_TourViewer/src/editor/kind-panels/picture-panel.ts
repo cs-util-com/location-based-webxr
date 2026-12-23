@@ -20,7 +20,7 @@ import type { TourPictureViewpoint } from "gps-plus-slam-app-framework/ar/tour-b
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import { chipGroup, el } from "../editor-shell/inspector-fields.js";
 import type { KindPanel, KindPanelDraw, PanelItem } from "./kind-panel.js";
-import { viewpointPart } from "./viewpoint-part.js";
+import { viewpointPart, viewsOffered } from "./viewpoint-part.js";
 
 /** The views a creator picks among, in the format's order. */
 export const PICTURE_VIEW_CHOICES: readonly {
@@ -154,7 +154,8 @@ export interface PicturePanelDeps {
   /** Absent: the page has no tag edit, and no switch is drawn. */
   readonly setTag?: (itemId: string, shown: boolean) => TypedEditOutcome;
   /** A picture's viewpoint set (null: a fresh one in front of it);
-   *  absent: the page has no such edit, and no viewpoint is drawn. */
+   *  absent: the page has no such edit, no viewpoint is drawn, and no view
+   *  is offered that would need a first one (`viewsOffered`). */
   readonly setViewpoint?: (
     itemId: string,
     viewpoint: TourPictureViewpoint | null,
@@ -187,12 +188,24 @@ export function createPicturePanel(deps: PicturePanelDeps): KindPanel {
     );
   };
 
+  /** The view chips it offers. */
+  const viewsOf = (picture: NonNullable<PanelItem["picture"]>) =>
+    viewsOffered(
+      PICTURE_VIEW_CHOICES.map((c) => ({ value: c.view, label: c.label })),
+      {
+        current: picture.view,
+        hasViewpoint: picture.viewpoint !== null,
+        canSet: deps.setViewpoint !== undefined,
+        seenFrom: (view) => VIEWPOINT_VIEWS.has(view),
+      },
+    );
+
   const parts = (picture: NonNullable<PanelItem["picture"]>): HTMLElement[] => {
     const box = el("div", "isec pview");
     const [label, chips] = chipGroup(
       "View",
       "picture-view",
-      PICTURE_VIEW_CHOICES.map((c) => ({ value: c.view, label: c.label })),
+      viewsOf(picture),
       picture.view,
     );
     const choice = PICTURE_VIEW_CHOICES.find((c) => c.view === picture.view);
@@ -259,6 +272,7 @@ export function createPicturePanel(deps: PicturePanelDeps): KindPanel {
       if (picture === undefined) return false;
       const [name = "", arg] = act.split(":");
       if (name === "picture-view" && arg !== undefined) {
+        if (!viewsOf(picture).some((v) => v.value === arg)) return false;
         if (arg === "cutout" && picture.imagePath !== null) {
           ask(picture.imagePath);
         }

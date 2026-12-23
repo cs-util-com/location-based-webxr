@@ -16,9 +16,17 @@ viewpoint with the same fields, words and buttons.
   `vp-*` number fields in `VIEWPOINT_FIELDS` order (metres to 2 places,
   degrees to 1), the look-from button (only with a viewpoint and an act)
   and the fresh-viewpoint button ("again" once it has one).
+- `viewsOffered(views, { current, hasViewpoint, canSet, seenFrom })` -> the
+  view chips a panel offers, in their order: all of them when the page can
+  set a viewpoint or the item has one, else those not seen from a viewpoint
+  and the current one.
 
 ## Invariants & assumptions
 
+- A switch to a view seen from a viewpoint writes a first viewpoint for an
+  item without one (`../inspector-write-rules.ts` `blockViewWrite`). A page
+  that shows no viewpoint offers no such switch, so it never makes one its
+  creator cannot see.
 - It writes nothing itself: the fields are committed by the shell
   (`inspector-edits.ts`, the `vp-` prefix), the buttons by the panel's
   `act` with the acts it passed.
@@ -40,3 +48,4 @@ viewpointPart({
 
 - `picture-panel.test.ts` and `video-panel.test.ts` - the fields, their
   values, the use line and the acts, through each panel.
+- `kind-panels.test.ts` - the views offered without the viewpoint edit.

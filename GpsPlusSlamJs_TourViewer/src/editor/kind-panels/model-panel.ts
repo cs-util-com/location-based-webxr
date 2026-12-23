@@ -42,10 +42,13 @@ export interface ModelPanelDeps {
   /** One of a model's own edits: one undo step, a refusal said by the
    *  page. */
   readonly editModel: (itemId: string, edit: ModelEdit) => TypedEditOutcome;
-  /** The click the 3D view waits for on the model (null: none). */
-  readonly pickAsked: (pick: ModelPick | null) => void;
-  /** The note or section in focus (null: none). */
-  readonly focused: (focus: ModelFocus | null) => void;
+  /** The click the 3D view waits for on the model (null: none); absent:
+   *  nothing is drawn that needs one (placing and adding a note or a
+   *  section), nor the heading over notes or sections there are none of. */
+  readonly pickAsked?: (pick: ModelPick | null) => void;
+  /** The note or section in focus (null: none); absent: their numbers are
+   *  no buttons. */
+  readonly focused?: (focus: ModelFocus | null) => void;
 }
 
 /** A line of a model's part to type (a note's title, a section's name),
@@ -75,6 +78,26 @@ function partButton(act: string, label: string, on = false): HTMLButtonElement {
   return b;
 }
 
+/** The number of a note or a section, pressed while in focus; plain text
+ *  where nothing can come into focus. */
+function partBadge(
+  part: "note" | "section",
+  i: number,
+  on: boolean,
+  focusable: boolean,
+): HTMLElement {
+  if (!focusable) return el("span", "badge", String(i + 1));
+  const badge = el("button", "badge", String(i + 1));
+  badge.type = "button";
+  badge.dataset["act"] = `${part}:${String(i)}`;
+  badge.setAttribute(
+    "aria-label",
+    `${part === "note" ? "Note" : "Section"} ${String(i + 1)}`,
+  );
+  badge.setAttribute("aria-pressed", String(on));
+  return badge;
+}
+
 /** A model-space point as the inspector shows it. */
 function spotText(v: readonly number[]): string {
   return v.map((x) => fixed(x, 2)).join(", ");
@@ -90,7 +113,10 @@ const VIEW_NOTE: Readonly<Record<string, string>> = {
 };
 
 /** A model's view, clip, notes and sections. */
-function modelParts(parts: InspectorModelParts): HTMLElement[] {
+function modelParts(
+  parts: InspectorModelParts,
+  can: { readonly pick: boolean; readonly focus: boolean },
+): HTMLElement[] {
   const view = el("div", "isec mview");
   const [label, chips] = chipGroup(
     "View",
@@ -135,13 +161,8 @@ function modelParts(parts: InspectorModelParts): HTMLElement[] {
     const row = el("div", on ? "anno on" : "anno");
     row.dataset["note"] = String(i);
     const top = el("div", "top");
-    const badge = el("button", "badge", String(i + 1));
-    badge.type = "button";
-    badge.dataset["act"] = `note:${String(i)}`;
-    badge.setAttribute("aria-label", `Note ${String(i + 1)}`);
-    badge.setAttribute("aria-pressed", String(on));
     top.append(
-      badge,
+      partBadge("note", i, on, can.focus),
       ...partLine(
         `note-title:${String(i)}`,
         `Note ${String(i + 1)} title`,
@@ -168,26 +189,32 @@ function modelParts(parts: InspectorModelParts): HTMLElement[] {
     );
     const picking = pick?.what === "note-place" && pick.index === i;
     const tools = el("div", "tools");
+    if (can.pick) {
+      tools.append(
+        partButton(
+          `note-place:${String(i)}`,
+          picking ? "Click the model..." : "Pick on model",
+          picking,
+        ),
+      );
+    }
     tools.append(
-      partButton(
-        `note-place:${String(i)}`,
-        picking ? "Click the model..." : "Pick on model",
-        picking,
-      ),
       partButton(`note-delete:${String(i)}`, "Delete"),
       el("span", "pos", spotText(n.position)),
     );
     row.append(top, text, count, tools);
     notes.append(row);
   });
-  const adding = pick?.what === "note-add";
-  const add = partButton(
-    "note-add",
-    adding ? "Click the model..." : "+ Add note (click the model)",
-    adding,
-  );
-  add.disabled = parts.notesFull;
-  notes.append(add);
+  if (can.pick) {
+    const adding = pick?.what === "note-add";
+    const add = partButton(
+      "note-add",
+      adding ? "Click the model..." : "+ Add note (click the model)",
+      adding,
+    );
+    add.disabled = parts.notesFull;
+    notes.append(add);
+  }
   if (parts.notes.length > 0 && parts.view !== "hotspots") {
     notes.append(
       el("div", "note", "The visitor sees notes in the Hotspots view."),
@@ -203,13 +230,8 @@ function modelParts(parts: InspectorModelParts): HTMLElement[] {
     const row = el("div", on ? "anno on" : "anno");
     row.dataset["section"] = String(i);
     const top = el("div", "top");
-    const badge = el("button", "badge", String(i + 1));
-    badge.type = "button";
-    badge.dataset["act"] = `section:${String(i)}`;
-    badge.setAttribute("aria-label", `Section ${String(i + 1)}`);
-    badge.setAttribute("aria-pressed", String(on));
     top.append(
-      badge,
+      partBadge("section", i, on, can.focus),
       ...partLine(
         `section-name:${String(i)}`,
         `Section ${String(i + 1)} name`,
@@ -219,12 +241,16 @@ function modelParts(parts: InspectorModelParts): HTMLElement[] {
     );
     const picking = pick?.what === "section-place" && pick.index === i;
     const tools = el("div", "tools");
+    if (can.pick) {
+      tools.append(
+        partButton(
+          `section-place:${String(i)}`,
+          picking ? "Click the model..." : "Place on model",
+          picking,
+        ),
+      );
+    }
     tools.append(
-      partButton(
-        `section-place:${String(i)}`,
-        picking ? "Click the model..." : "Place on model",
-        picking,
-      ),
       partButton(`section-flip:${String(i)}`, "Flip"),
       partButton(`section-delete:${String(i)}`, "Delete"),
       el("span", "pos", spotText(c.position)),
@@ -232,27 +258,38 @@ function modelParts(parts: InspectorModelParts): HTMLElement[] {
     row.append(top, tools);
     sections.append(row);
   });
-  const cutting = pick?.what === "section-add";
-  const addCut = partButton(
-    "section-add",
-    cutting ? "Click the model..." : "+ Add section (click the model)",
-    cutting,
-  );
-  addCut.disabled = parts.sectionsFull;
+  if (can.pick) {
+    const cutting = pick?.what === "section-add";
+    const addCut = partButton(
+      "section-add",
+      cutting ? "Click the model..." : "+ Add section (click the model)",
+      cutting,
+    );
+    addCut.disabled = parts.sectionsFull;
+    sections.append(addCut);
+  }
   sections.append(
-    addCut,
     el(
       "div",
       "note",
-      "A section cuts the model through the point you click; the side facing you is cut away. Shown in the Cutaway view.",
+      can.pick
+        ? "A section cuts the model through the point you click; the side facing you is cut away. Shown in the Cutaway view."
+        : "A section cuts the model open. Shown in the Cutaway view.",
     ),
   );
-  return [view, clip, notes, sections];
+  return [
+    view,
+    clip,
+    ...(can.pick || parts.notes.length > 0 ? [notes] : []),
+    ...(can.pick || parts.sections.length > 0 ? [sections] : []),
+  ];
 }
 
 /** A model's panel: drawn from the item's model parts, its buttons
  *  answered through `deps`. */
 export function createModelPanel(deps: ModelPanelDeps): KindPanel {
+  const { pickAsked, focused } = deps;
+  const can = { pick: pickAsked !== undefined, focus: focused !== undefined };
   return {
     sync(item): KindPanelDraw | null {
       const model = item?.model ?? null;
@@ -263,7 +300,7 @@ export function createModelPanel(deps: ModelPanelDeps): KindPanel {
         ownsFields: false,
         title: () => null,
         head: () => [],
-        parts: () => modelParts(model),
+        parts: () => modelParts(model, can),
       };
     },
     act(act, item, selected) {
@@ -277,11 +314,11 @@ export function createModelPanel(deps: ModelPanelDeps): KindPanel {
           pickNow?.what === pick.what &&
           ("index" in pickNow ? pickNow.index : -1) ===
             ("index" in pick ? pick.index : -1);
-        deps.pickAsked(same ? null : pick);
+        pickAsked?.(same ? null : pick);
       };
       const focus = (part: "note" | "section") => {
         const on = parts.focus?.part === part && parts.focus.index === index;
-        deps.focused(on ? null : { part, index });
+        focused?.(on ? null : { part, index });
       };
       switch (name) {
         case "view":
@@ -289,24 +326,28 @@ export function createModelPanel(deps: ModelPanelDeps): KindPanel {
             deps.editModel(selected, { kind: "view", view: arg });
           return true;
         case "note":
+          if (!can.focus) return false;
           focus("note");
           return true;
         case "section":
+          if (!can.focus) return false;
           focus("section");
           return true;
         case "note-add":
         case "section-add":
+          if (!can.pick) return false;
           ask({ what: name });
           return true;
         case "note-place":
         case "section-place":
+          if (!can.pick) return false;
           ask({ what: name, index });
           if (
             pickNow === null ||
             !("index" in pickNow) ||
             pickNow.index !== index
           ) {
-            deps.focused({
+            focused?.({
               part: name === "note-place" ? "note" : "section",
               index,
             });
@@ -315,8 +356,8 @@ export function createModelPanel(deps: ModelPanelDeps): KindPanel {
         case "note-delete":
         case "section-delete":
           if (deps.editModel(selected, { kind: name, index }) === "written") {
-            deps.focused(null);
-            deps.pickAsked(null);
+            focused?.(null);
+            pickAsked?.(null);
           }
           return true;
         case "section-flip": {
