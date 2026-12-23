@@ -12,7 +12,7 @@ Split out of `creator-setup.ts` unchanged.
 
 - `wireCreatorDraft({ ctx, dom, openDraftStore, visitLog, codes, wizard, sessionLive, syncPreviews, render }): CreatorDraft`
   - `dom` (`CreatorDraftDom`): `sizeInput` (written to the meta, restored
-    from it), `draftOffer`, `draftOfferText` and the three answers
+    from it; its `input` event says that a size was typed), `draftOffer`, `draftOfferText` and the three answers
     `draftRestore` / `draftDismiss` / `draftDiscard`, whose clicks this
     module handles.
   - `visitLog` is `creator-setup.ts`'s page-side log: a restore fills it, a
@@ -173,11 +173,14 @@ Split out of `creator-setup.ts` unchanged.
     already issued still run, into their own folder.
   - `saveMeta()` - rewrite the open tour's meta (tour, printed size from
     the FIELD, the stored rejections). The stored size stays while the draft
-    holds work nobody decided on (offered, put off, or not read) and the
-    field shows what it showed at the open: that is the page's default or
-    another tour's size, and a Restore scales every pose by the draft's.
-    The meta an open writes follows the same rule. A size typed since
-    counts, and so does the field once the draft is deleted. Resolves true with no tour open
+    holds work nobody decided on (offered, put off, or not read) and nobody
+    stated a size since the open: the field then shows the page's default or
+    another tour's size, and a Restore scales every pose by the draft's. The
+    meta an open and a move write follow the same rule. A size typed since
+    counts (`DraftOpen.sizeStated`), also the first one typed again, and so
+    does a measured one the page set, seen as another than the first at a meta
+    write. A field that holds no size (emptied, half typed) states none. Once
+    the draft is deleted the field counts. Resolves true with no tour open
     (nothing to write, nothing failed), false where the tour has no store or
     the write did not land; never rejects.
   - `saveCodes(codes)` (plan M3b) - write the codes record
@@ -580,7 +583,8 @@ notice), plus the draft e2e specs.
   finds it; reads and writes that fail; another tab's deletion or edit; a
   move during a "Delete it", during the open's read, and into a folder that
   has a draft of its own; the codes of both folders after a move, and after
-  the page's next write of them.
+  the page's next write of them; which printed size an undecided draft keeps:
+  typed, typed back, set by the page, or an emptied field.
   - Its last test is a property over any order of opening, closing,
     answering, editing (written by hand and by the document's listener, as
     Restore does), moving and reopening the saved file, with reads and

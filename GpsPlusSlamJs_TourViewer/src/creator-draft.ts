@@ -262,10 +262,15 @@ interface DraftOpen {
   written: Set<string> | null;
   /** The printed size the field showed when the tour was opened. */
   readonly shownSizeM: number;
+  /** Somebody stated a size since: it was typed, or the field was seen to
+   *  hold another one than `shownSizeM`. The first one again is then as much
+   *  their word as any. */
+  sizeStated: boolean;
 }
 
 const newOpen = (shownSizeM: number): DraftOpen => ({
   shownSizeM,
+  sizeStated: false,
   codes: NO_CODES,
   unread: new Set([SETTINGS_REJECTED, CODES_REJECTED]),
   written: new Set(),
@@ -785,14 +790,24 @@ export function wireCreatorDraft(deps: {
   }
 
   /** Whether the draft's own size outranks the field's: it holds work nobody
-   *  decided on, and the field still shows what it showed at the open - the
-   *  page's default, or another tour's size. A Restore writes the draft's
-   *  size into the field, and poses solved with another would be scaled. */
+   *  decided on, and nobody stated a size since the open
+   *  (`DraftOpen.sizeStated`), so the field shows the page's default or
+   *  another tour's size, or it holds none at the moment (emptied, half
+   *  typed). A Restore writes the draft's size into the field, and poses
+   *  solved with another would be scaled. Asked while the field is still
+   *  `open`'s tour's. */
   function keepsDraftSize(open: DraftOpen): boolean {
     const undecided =
       gate.holding() || open.unread.size > 0 || open.written !== null;
-    return undecided && printedSizeM() === open.shownSizeM;
+    if (Number.isNaN(readSideM(dom.sizeInput))) return undecided;
+    // A measured size the creator took is set without an input event.
+    if (printedSizeM() !== open.shownSizeM) open.sizeStated = true;
+    return undecided && !open.sizeStated;
   }
+
+  dom.sizeInput.addEventListener("input", () => {
+    held.sizeStated = true;
+  });
 
   /**
    * Record the open tour, the printed size and the rejections (the codes

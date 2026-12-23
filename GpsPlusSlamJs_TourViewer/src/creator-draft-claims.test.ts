@@ -112,19 +112,27 @@ const jpeg = (text: string) => new Blob([text], { type: "image/jpeg" });
 const FILE = tourOf([pin("hosted", "hosted")]);
 
 function element() {
-  const clicks: (() => void)[] = [];
-  return {
+  const listeners: [type: string, listener: () => void][] = [];
+  const fire = (type: string): void => {
+    for (const [of, listener] of listeners) if (of === type) listener();
+  };
+  const field = {
     hidden: true,
     disabled: false,
     textContent: "",
     value: "",
-    addEventListener: (_type: string, listener: () => void) => {
-      clicks.push(listener);
+    addEventListener: (type: string, listener: () => void) => {
+      listeners.push([type, listener]);
     },
-    click: () => {
-      for (const listener of clicks) listener();
+    click: () => fire("click"),
+    /** What a person types, the text before it gone. A `value` set without
+     *  this is the page's own doing, which tells no listener. */
+    type: (text: string) => {
+      field.value = text;
+      fire("input");
     },
   };
+  return field;
 }
 
 /** Turns of the event loop without any work on the disk. */
@@ -3011,12 +3019,82 @@ describe("the printed size of a draft nobody decided on", () => {
   // Why this matters: a size the creator typed is theirs, whatever waits.
   it("gives way to a size typed since", async () => {
     const { disk, page } = await openedWithDefault();
+    page.dom.sizeInput.type("17");
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.17);
+    page.dom.sizeInput.type("18");
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.18);
+  });
+
+  // Why this matters: the poster really is 16 cm, the field's first value. A
+  // size typed away and back is a size typed: with the other one stored,
+  // every pose solved at the next visit is scaled by it.
+  it("gives way to the first size typed again, after another was stored", async () => {
+    const { disk, page } = await openedWithDefault();
+    page.dom.sizeInput.type("17");
+    expect(await page.draft.saveMeta()).toBe(true);
+    page.dom.sizeInput.type("16");
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.16);
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.16);
+  });
+
+  it("gives way to the first size typed again, before a Finish", async () => {
+    const { disk, page } = await openedWithDefault();
+    page.dom.sizeInput.type("20");
+    page.dom.sizeInput.type("16");
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.16);
+  });
+
+  it("gives way to the first size typed again while the draft is read", async () => {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR, FILE, "16");
+    page.dom.sizeInput.type("20");
+    page.dom.sizeInput.type("16");
+    await flush();
+    expect(page.offers()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.16);
+  });
+
+  // Why this matters: a measured size the creator accepts is set by the page,
+  // and the meta is written after it. Accepted twice, back to the first one,
+  // it is as much their word as a typed one.
+  it("gives way to a size the page was told to take, and to the next", async () => {
+    const { disk, page } = await openedWithDefault();
     page.dom.sizeInput.value = "17";
     expect(await page.draft.saveMeta()).toBe(true);
     expect(metaOf(disk, TOUR).sizeM).toBe(0.17);
-    page.dom.sizeInput.value = "18";
+    page.dom.sizeInput.value = "16";
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.16);
+  });
+
+  // Why this matters: a field emptied, or half typed, states no size. The
+  // page's default would stand in for it, and that is nobody's word.
+  it.each(["", "0", "-"])("stays with the field at %j", async (text) => {
+    const { disk, page } = await openedWithDefault();
+    page.dom.sizeInput.type(text);
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.31);
     expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
-    expect(metaOf(disk, SAVED).sizeM).toBe(0.18);
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.31);
+  });
+
+  // Why this matters: what was typed for one tour says nothing of the next.
+  it("stays what it was where the size was typed for the tour before", async () => {
+    const disk = await diskWithDraft(TOUR, OTHER);
+    const page = newPage(disk);
+    page.open(OTHER, FILE, "16");
+    await flush();
+    page.dom.sizeInput.type("17");
+    page.open(TOUR, FILE, "17");
+    await flush();
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.31);
   });
 
   // Why this matters: with the old work gone, the field is all there is.
