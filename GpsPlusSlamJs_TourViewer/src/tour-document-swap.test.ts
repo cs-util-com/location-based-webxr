@@ -179,3 +179,36 @@ describe("assetOptimized: the same id, a new path", () => {
     expect(back.assetSwaps[ID]).toBe(2);
   });
 });
+
+// Why: "Delete it" takes a broken-off Restore back by naming where the
+// document stood before it. Read against the wrong open, or while a save
+// writes the very steps, it would undo work that is not the Restore's.
+describe("restoreTakenBack", () => {
+  const empty = reduce(
+    initialTourDocumentState,
+    act.opened({ manifest: tourOf([]) }),
+  );
+  const swapped = reduce(
+    withPicture(),
+    act.assetOptimized({ id: ID, path: `content/${ID}.webp` }),
+  );
+
+  it("takes back every step, file and swap since, out of reach of undo and redo", () => {
+    const back = reduce(swapped, act.restoreTakenBack(empty));
+    expect(manifestNow(back)).toEqual(manifestNow(empty));
+    expect(back.assetSwaps).toEqual({});
+    expect(back.past).toEqual([]);
+    expect(back.future).toEqual([]);
+  });
+
+  it("changes nothing for another open, while a save runs, or when nothing came back", () => {
+    const other = { ...empty, generation: empty.generation + 1 };
+    expect(reduce(swapped, act.restoreTakenBack(other))).toBe(swapped);
+    const saving = reduce(
+      swapped,
+      act.saveStarted({ generation: swapped.generation }),
+    );
+    expect(reduce(saving, act.restoreTakenBack(empty))).toBe(saving);
+    expect(reduce(swapped, act.restoreTakenBack(swapped))).toBe(swapped);
+  });
+});

@@ -141,6 +141,7 @@ export const DRAFT_GATE_PASSES: ReadonlySet<string> = new Set(
     tourDocumentActions.closed,
     // The answer's own change.
     tourDocumentActions.restored,
+    tourDocumentActions.restoreTakenBack,
     // Nothing of this open is in the history while the draft is
     // undecided, so these change nothing then (pinned in the suite). After
     // a desktop Restore that broke off something is: the desktop's session

@@ -81,7 +81,8 @@ is the page's own.
 
 - **What is held back is a denylist:** every action of the tour document's
   slice waits or is refused, except the types named in `DRAFT_GATE_PASSES`, each with its
-  reason: `opened` / `closed`, `restored` (the answer's own change),
+  reason: `opened` / `closed`, `restored` and `restoreTakenBack` (the answers' own
+  changes),
   `undone` / `redone` (nothing of this open is in the history while the
   draft is undecided; after a desktop Restore that broke off something is,
   and `HELD_SESSION` refuses both there), the save's actions (a save writes the document,

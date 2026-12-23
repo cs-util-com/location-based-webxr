@@ -73,7 +73,10 @@ import { DETAIL_FIELDS, type DetailsForm } from "../tour-details-form.js";
 import { DRAFT_ANSWER_FIRST } from "../draft-edit-gate.js";
 import { askFirst, PASSES, type HeldAnswers } from "./edit-lock.js";
 import {
+  type BeforeRestore,
   canStep,
+  swapsSavedSince,
+  viewBeforeRestore,
   changeCount,
   childMoveChange,
   coverImageIds,
@@ -1290,6 +1293,12 @@ export interface EditorSession {
    *  the open wins, and an applied one counts among `changed`. What was
    *  applied is written to the draft again; it is one step to undo. */
   restore(work: EditorRestore): { changed: number; deleted: number };
+  /** After "Delete it": what Restores that broke off left in the tour goes
+   *  - every step of theirs, none before them - once no save runs, and
+   *  neither undo nor redo brings it back. Null when nothing was left.
+   *  Rejects, the tour as it is, when a photo it would bring back has no
+   *  picture. */
+  takeBackRestore(): Promise<RestoreTakenBack | null>;
   /** Build the saved zip from the newest bytes; edits made while it runs
    *  wait for the next save. Saves run one after another: one called
    *  while another runs starts when it ends. */
@@ -1323,6 +1332,13 @@ export interface EditorSession {
    *  written file (an edit not yet saved is not the file's), the file's
    *  name. */
   debugTour(): DebugBundleTour;
+}
+
+/** How `takeBackRestore` left the tour. */
+export interface RestoreTakenBack {
+  /** A smaller file a save wrote before the way back stays the tour's: the
+   *  written file holds no other bytes for it. */
+  readonly smallerKept: boolean;
 }
 
 /** What an edit answers while the draft question is open. */
@@ -1368,6 +1384,7 @@ const HELD_SESSION: HeldAnswers<EditorSession> = {
   moveWalkOut: PASSES,
   // The answer itself.
   restore: PASSES,
+  takeBackRestore: PASSES,
   // Guarded member by member.
   shelf: PASSES,
   imports: PASSES,
@@ -1519,6 +1536,12 @@ export function createEditorSession(input: {
    *  undo after a save took them out. Kept until the tour closes: an undo
    *  after a save may name any of them again. */
   const files = new Map<string, Blob>();
+  /** Where the tour stood before the first Restore that broke off, and the
+   *  file each entry a Restore set in `files` had before (undefined:
+   *  none); null once a Restore came through. */
+  let beforeRestore:
+    (BeforeRestore & { readonly files: Map<string, Blob | undefined> }) | null =
+    null;
   /** Pictures being read: a save waits for them, so an undo right after
    *  the save that wrote a photo's delete finds its picture. */
   const pictureReads = new Set<Promise<void>>();
@@ -3850,9 +3873,22 @@ export function createEditorSession(input: {
     restore(work) {
       const state = mine();
       if (state === null) return { changed: 0, deleted: 0 };
-      // No edit was taken before this answer (`draft-edit-gate.ts`): the
-      // document holds no work of this open's, so the whole draft comes
-      // back.
+      const { position, addedAssets, assetSwaps } = state;
+      beforeRestore ??= {
+        generation: state.generation,
+        position,
+        addedAssets,
+        assetSwaps,
+        files: new Map(),
+      };
+      const had = beforeRestore.files;
+      const hold = (id: string, blob: Blob): void => {
+        if (!had.has(id)) had.set(id, files.get(id));
+        files.set(id, blob);
+      };
+      // No edit was taken before this answer (`draft-edit-gate.ts`): all
+      // the document can hold of this open is what a Restore that broke off
+      // left, so the whole draft comes back.
       const settings = work.settings;
       // An object its station cannot carry (the station is gone, or an
       // older draft) is seated by the rule as the restore puts it back
@@ -3919,10 +3955,16 @@ export function createEditorSession(input: {
         // copy carries its picture, and a save needs it.
         for (const object of made) {
           const blob = offeredPicture(object);
-          if (blob !== undefined) files.set(object.id, blob);
+          if (blob !== undefined) hold(object.id, blob);
         }
         // The files before the records naming them, likewise.
-        for (const { asset, blob } of offeredFiles) files.set(asset.id, blob);
+        for (const { asset, blob } of offeredFiles) hold(asset.id, blob);
+        // A deleted photo's picture, as for a delete made here: a way back
+        // after a save needs it.
+        for (const id of deleted) {
+          const gone = find(id);
+          if (gone !== undefined) keepPicture(gone);
+        }
         store.dispatch(
           tourDocumentActions.restored({
             ...restore,
@@ -3937,7 +3979,7 @@ export function createEditorSession(input: {
       for (const file of offeredSwaps) {
         const judged = judgedSwap(file.asset.id, file.asset);
         if (judged === null) continue;
-        files.set(file.asset.id, file.blob);
+        hold(file.asset.id, file.blob);
         store.dispatch(judged.action);
         onShelf.push(file);
         swapped += 1;
@@ -3950,7 +3992,45 @@ export function createEditorSession(input: {
       for (const file of [...offeredFiles, ...onShelf]) {
         if (listedNow.has(file.asset.id)) shelveRestored(file);
       }
+      beforeRestore = null;
       return { changed: changed + swapped, deleted: deleted.length };
+    },
+    async takeBackRestore() {
+      const was = beforeRestore;
+      if (was === null) return null;
+      beforeRestore = null;
+      await Promise.all(pictureReads);
+      // As an undo: not while a save runs, which lands its own state.
+      while (mine() !== null && !canStep(own())) {
+        await dispatchThunk(
+          store,
+          saves.queued(() => Promise.resolve()),
+        );
+      }
+      const state = mine();
+      if (state === null) return null;
+      const view = viewBeforeRestore(state, was);
+      if (
+        view !== undefined &&
+        picturesNeeded(state, view).some((id) => !files.has(id))
+      ) {
+        throw new Error(PICTURE_GONE);
+      }
+      const { files: had, ...stood } = was;
+      const saved = new Set(swapsSavedSince(state, was));
+      try {
+        store.dispatch(tourDocumentActions.restoreTakenBack(stood));
+      } finally {
+        for (const [id, blob] of had) {
+          if (saved.has(id)) continue;
+          if (blob === undefined) files.delete(id);
+          else files.set(id, blob);
+        }
+      }
+      // The cards of files the Restore brought in, had it come that far.
+      const openedIds = new Set(input.manifest.assets.map((a) => a.id));
+      for (const id of had.keys()) if (!openedIds.has(id)) shelf.remove(id);
+      return own() === state ? null : { smallerKept: saved.size > 0 };
     },
     save(options) {
       // The document's save (`tour-document-save.ts`): a thunk, queued with

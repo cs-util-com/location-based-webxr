@@ -1897,6 +1897,79 @@ function step(
   };
 }
 
+/** Where the document stood before a Restore, for `restoreTakenBack`. */
+export type BeforeRestore = Pick<
+  TourDocumentState,
+  "generation" | "position" | "addedAssets" | "assetSwaps"
+>;
+
+/** The steps since `was` that `restoreTakenBack` takes back; none when the
+ *  Restore broke off before its first change. */
+function stepsSince(state: TourDocumentState, was: BeforeRestore): number {
+  return Math.min(
+    Math.max(0, state.position - was.position),
+    state.past.length,
+  );
+}
+
+/** The view `restoreTakenBack` goes to; undefined when no step is taken
+ *  back. */
+export function viewBeforeRestore(
+  state: TourDocumentState,
+  was: BeforeRestore,
+): TourDocumentView | undefined {
+  const steps = stepsSince(state, was);
+  return steps === 0 ? undefined : state.past[state.past.length - steps]?.view;
+}
+
+/** The ids of the files made smaller since `was` whose smaller bytes a
+ *  save wrote: they stay (`restoreTakenBack`). */
+export function swapsSavedSince(
+  state: TourDocumentState,
+  was: BeforeRestore,
+): string[] {
+  return Object.keys(state.assetSwaps).filter(
+    (id) => (state.swapsWritten[id] ?? 0) > (was.assetSwaps[id] ?? 0),
+  );
+}
+
+/**
+ * What a Restore that broke off left, taken back (`restoreTakenBack`): its
+ * steps undone as an undo undoes them, but off the history for good, and
+ * its files unlisted. A smaller file a save wrote meanwhile stays: the
+ * written file holds no other bytes for it. Unchanged when nothing came
+ * back, for another open, and while a save runs (`canStep`).
+ */
+function takeRestoreBack(
+  before: TourDocumentState,
+  was: BeforeRestore,
+): TourDocumentState {
+  if (before.written === null || was.generation !== before.generation) {
+    return before;
+  }
+  if (!canStep(before)) return before;
+  const steps = stepsSince(before, was);
+  if (
+    steps === 0 &&
+    sameJson(before.addedAssets, was.addedAssets) &&
+    sameJson(before.assetSwaps, was.assetSwaps)
+  ) {
+    return before;
+  }
+  let back = before;
+  for (let i = 0; i < steps; i++) back = step(back, "undo");
+  const swaps: Record<string, number> = { ...was.assetSwaps };
+  for (const id of swapsSavedSince(before, was)) {
+    swaps[id] = before.swapsWritten[id] ?? 0;
+  }
+  return {
+    ...back,
+    future: steps === 0 ? before.future : [],
+    addedAssets: was.addedAssets,
+    assetSwaps: swaps,
+  };
+}
+
 /** What a draft's offer puts back, already checked by the page's rules
  *  (`editor-session.ts` `restore`): each applied as an edit would be. */
 export interface TourRestore {
@@ -6133,6 +6206,11 @@ const tourDocumentSlice = createSlice({
         };
       },
     },
+    /** "Delete it" after a Restore that broke off: what that left goes,
+     *  and no undo or redo brings it back (`takeRestoreBack`). */
+    restoreTakenBack(state, action: PayloadAction<BeforeRestore>) {
+      return takeRestoreBack(plain(state), action.payload);
+    },
     /** A rebuild was queued: undo and redo wait until it ends. */
     saveStarted(state, action: PayloadAction<{ generation: number }>) {
       const before = plain(state);
@@ -6613,6 +6691,7 @@ export const tourDocumentReducer = tourDocumentSlice.reducer;
  *  forgotten work. */
 export const isDocumentEdit = isAnyOf(
   tourDocumentActions.placed,
+  tourDocumentActions.restoreTakenBack,
   tourDocumentActions.edited,
   tourDocumentActions.moved,
   tourDocumentActions.deleted,

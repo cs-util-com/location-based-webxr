@@ -42,6 +42,9 @@ function setup(
   whileReading: (store: TourViewerStore) => void = () => undefined,
   /** Runs in Restore after its first edit: throws where one fails. */
   midRestore: () => void = () => undefined,
+  /** What "Delete it" takes back out of the tour (default: nothing). */
+  takeBack: () => Promise<{ smallerKept: boolean } | null> = () =>
+    Promise.resolve(null),
 ) {
   const store = createTourViewerStore();
   store.dispatch(tourDocumentActions.opened({ manifest: tourOf([pin("a")]) }));
@@ -72,6 +75,9 @@ function setup(
       return { count: 1, line: "1 earlier change is back - not saved yet." };
     },
     discard,
+    takeBack,
+    takenBack: () => "Back as opened.",
+    takeBackFailed: "Not back.",
     discardFailed: "Could not delete it.",
     restoreFailed: "Could not restore it.",
     changed: (count) => changes.push(count),
@@ -180,6 +186,9 @@ describe("the desktop draft question", () => {
         return { count: 1, line: "back" };
       },
       discard: () => Promise.resolve(true),
+      takeBack: () => Promise.resolve(null),
+      takenBack: () => "",
+      takeBackFailed: "",
       discardFailed: "",
       restoreFailed: "",
       changed: () => undefined,
@@ -262,6 +271,40 @@ describe("the desktop draft question", () => {
     expect(said).toEqual(["1 earlier change is back - not saved yet."]);
     edit("The gate");
     expect(caption()).toBe("The gate");
+  });
+
+  // Why: "Delete it" may have to wait for a running save before the tour is
+  // as it was opened. An edit let in meanwhile would be taken back with it,
+  // so the tour stays closed until then; and a tour opened meanwhile must
+  // hear nothing of it.
+  it.each([
+    ["the tour stays closed until it is taken back, then says so", false],
+    ["says nothing when the tour was left meanwhile", true],
+  ])("Delete it after a broken Restore: %s", async (_what, left) => {
+    let finish: () => void = () => undefined;
+    const { offer, store, edit, caption, said, changes, leave } = setup(
+      undefined,
+      undefined,
+      undefined,
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({ smallerKept: false });
+          };
+        }),
+    );
+    const deleting = offer.deleteIt();
+    await Promise.resolve();
+    await Promise.resolve();
+    edit("The gate");
+    expect(caption()).toBe("pin a");
+    expect(selectTourDraft(store.getState()).deleting).toBe(true);
+    if (left) leave();
+    finish();
+    await deleting;
+    expect(said).toEqual(left ? [] : ["Back as opened."]);
+    expect(changes).toEqual(left ? [] : [1]);
+    expect(store.draftGate.holding()).toBe(left);
   });
 
   // Why: the question IS the store's (`tourDraft`): its status moves with
