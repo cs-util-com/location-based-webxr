@@ -198,11 +198,13 @@ Over the 21 saved map files of this package and the six of the city-look lab
 - With every part on the ground taken out of the buildings that have parts
   above 15 m, 24 of 47 have parts to bring down. The others are held by
   an outline that is drawn, a neighbour or a part that starts low.
-- Cost: about 14 ms of a 130 ms build of the densest site (1 100 volumes),
-  nothing measurable where no part starts above `GATE_M`. Finding the
-  neighbours takes 4.4 ms at 4 400 volumes, 13 ms at 17 600 and 36 ms at
-  39 600. A sweep without bands takes
-  10, 48 and 180 ms: it grows with the city's extent as well.
+- Cost, as medians on a 2.1 GHz Xeon with Node 26: about 9 ms of an 80 ms build
+  of the densest site (1 100 volumes), nothing measurable where no part starts
+  above `GATE_M`. Finding the neighbours takes 2 ms at 4 400 volumes, 11 ms at
+  17 600 and 24 to 32 ms at 39 600 (copies of that site side by side). A sweep
+  without bands takes 5, 26 and 83 ms: it grows with the city's extent as well.
+  Parts with a meant gap are searched as raised too; there they are 2 of 191
+  raised parts, and leaving them out changes no time beyond the noise.
 
 ## Examples
 
