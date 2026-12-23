@@ -38,6 +38,8 @@ The list (under `scripts/fixtures/`: the repo guards against data loose in
 
 ## Tests
 
-None of its own: it is a measuring tool, and its outcome is checked by the
-mutants it lists (each was confirmed killed or surviving by hand when it
-was written).
+`src/sampled-mutants.test.ts` holds the lists against the sources: each
+`from` is in its file exactly once, and each listed test file exists. The
+script itself has none: it is a measuring tool, and its outcome is checked
+by the mutants it lists (each was confirmed killed or surviving by hand
+when it was written).
