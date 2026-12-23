@@ -87,8 +87,7 @@ describe("types that cross into a worker survive structured clone", () => {
 });
 
 describe("the JSON boundary is DIFFERENT, and Maps are where they diverge", () => {
-  // This is the trap the plan called out and that Iteration 5's provenance type
-  // had to be changed for.
+  // This is the trap the provenance type had to be changed for.
   it("a Map survives structured clone", async () => {
     const map = new Map([["a", 1]]);
     const received = await roundTrip(map);

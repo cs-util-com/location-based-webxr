@@ -23,18 +23,18 @@ import type { OsmFeature } from "../../model/osm-feature.js";
 /**
  * WHY THESE TESTS MATTER. The navigation design's sharpest finding is that
  * **nothing in the pipeline represented a curtain wall**, so pass B could not
- * see the Tower's wall any more than pass A could. DEC-R7b-14 and DEC-R11-2
- * answered that with a barrier builder whose output is DRAWN — and the whole
- * claim is about real OSM tagging, not about hand-built fixtures. Synthetic
- * ways prove the extrusion arithmetic; only the corpus proves the SELECTOR
- * matches what mappers actually write.
+ * see the Tower's wall any more than pass A could. The barrier builder
+ * answers that, and its output is DRAWN — and the whole claim is about real
+ * OSM tagging, not about hand-built fixtures. Synthetic ways prove the
+ * extrusion arithmetic; only the corpus proves the SELECTOR matches what
+ * mappers actually write.
  *
  * That distinction earned its keep immediately. The first implementation keyed
- * the solid set on `barrier=*` alone, which is what the owner decision named
- * (DEC-R11-2/R11-4) — and every one of the four `historic=citywalls` ways in
- * the Cologne extract carries **no `barrier` tag at all**. The single most
- * on-point piece of geometry in the corpus was invisible to a feature built to
- * see it, and no unit test over invented ways could have noticed.
+ * the solid set on `barrier=*` alone — and every one of the four
+ * `historic=citywalls` ways in the Cologne extract carries **no `barrier` tag
+ * at all**. The single most on-point piece of geometry in the corpus was
+ * invisible to a feature built to see it, and no unit test over invented ways
+ * could have noticed.
  *
  * These are coarse PROPERTIES for the same reason `site-geometry.test.ts` gives:
  * a property survives a fixture refresh and a palette change, a pixel does not.
@@ -144,7 +144,7 @@ describe("site barriers", () => {
     }
   });
 
-  it("opens a gap at exactly the mapped gates each site has (DEC-R12-1)", () => {
+  it("opens a gap at exactly the mapped gates each site has", () => {
     // WHY THIS TEST MATTERS, AND WHY IT IS LITERAL COUNTS. The rule cuts a
     // barrier only where OSM maps a gate or entrance node ON the barrier's own
     // way, which is a narrow rule by decision — narrow enough that it does
@@ -175,18 +175,18 @@ describe("site barriers", () => {
       }).length;
     }
 
-    // DEC-A2 CHANGES NOTHING AT ANY OF THE EIGHT SITES — these are the
-    // pre-DEC-A2 numbers, unchanged. That is a deliberate outcome rather than a
-    // disappointing one, and the route to it is worth reading before anyone
-    // loosens the rule:
+    // THE BESIDE-THE-BARRIER RULE CHANGES NOTHING AT ANY OF THE EIGHT SITES —
+    // these are the numbers without it, unchanged. That is a deliberate outcome
+    // rather than a disappointing one, and the route to it is worth reading
+    // before anyone loosens the rule:
     //
     // The first version added TWO openings, and BOTH were false positives that
     // only the per-site counts exposed:
     //
     // - **Cologne `way/160630326`** (`barrier=retaining_wall` — the very kind
-    //   DEC-R12-1 named when it rejected a bare crossing rule), opened by node
-    //   1591065517, `entrance=yes` **`layer=-1`**, "Zugang Südturm": an
-    //   underground access. Nobody walks through it at ground level.
+    //   a bare crossing rule fails on), opened by node 1591065517,
+    //   `entrance=yes` **`layer=-1`**, "Zugang Südturm": an underground
+    //   access. Nobody walks through it at ground level.
     // - **Sylt `way/740958910`** (`barrier=wall`), corroborated by way
     //   739515786 — **another `barrier=wall`**. A wall vouching for a wall is
     //   not "a route passes through here".
@@ -308,8 +308,7 @@ describe("site barriers", () => {
       expect(entry.indexed.has(volume.feature), volume.feature).toBe(true);
     }
     // The extract tags 25 walls, 16 retaining walls, 10 fences and 2 hedges
-    // as ways; 3 of the fences are not drawn, today as before M1 (the plan's
-    // fixture line counted the tags and left the hedges out).
+    // as ways; 3 of the fences are not drawn.
     expect(Object.fromEntries(byKind)).toEqual({
       wall: 25,
       retaining_wall: 16,

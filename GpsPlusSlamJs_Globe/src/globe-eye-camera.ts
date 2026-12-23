@@ -12,8 +12,8 @@
  *   min(0.3 x the clearance, half the distance to the nearest item), at
  *   least 0.1 m, so a held item or the ground at the feet is not clipped;
  * - standard depth by default, reversed only with a float depth buffer,
- *   never logarithmic (G0: logarithmic depth lost decal pixels at 2 and 4
- *   km; standard and reversed drew them all).
+ *   never logarithmic (logarithmic depth lost decal pixels at 2 and 4 km;
+ *   standard and reversed drew them all).
  *
  * Pure apart from `applyEyeControls`, which sets two numbers on the
  * controls and gives back a function that restores them.
@@ -35,7 +35,10 @@ export const GLOBE_EYE = Object.freeze({
   nearFraction: GLOBE_CLIP.nearFraction,
   /** The near plane's share of the distance to the nearest item. */
   itemShare: 0.5,
-  /** The near plane's floor (m): G0's 0.05-0.1 m. */
+  /**
+   * The near plane's floor (m): the top of the 0.05-0.1 m measured to work at
+   * eye height.
+   */
   minNearM: 0.1,
   /**
    * The controls' limits in this mode: their camera radius (the least
@@ -52,9 +55,9 @@ export const GLOBE_EYE = Object.freeze({
    * logarithmic. Spread into the app's `WebGLRenderer` options. Reversed
    * depth (`reversedDepthBuffer: true`) gains precision only with a
    * floating-point depth buffer (a render target with a FloatType depth
-   * texture): the default canvas has a 24-bit fixed-point one, where G0
-   * measured it equal to standard, and code that reads the scene's depth
-   * (the globe lab's cloud volume and space pass) assumes standard.
+   * texture): the default canvas has a 24-bit fixed-point one, where it was
+   * measured equal to standard, and code that reads the scene's depth (the
+   * globe lab's cloud volume and space pass) assumes standard.
    */
   depth: Object.freeze({
     reversedDepthBuffer: false,

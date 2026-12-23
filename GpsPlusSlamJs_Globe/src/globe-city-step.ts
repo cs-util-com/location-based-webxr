@@ -57,8 +57,7 @@ export interface GlobeCityStep {
   step(frame: GlobeCityFrame): void;
   /**
    * The flight's warm-up for `target`: a fresh load, or null where the
-   * city cannot be drawn (the relief not at true heights on the ground,
-   * R14).
+   * city cannot be drawn (the relief not at true heights on the ground).
    */
   warmUp(
     target: LatLng,

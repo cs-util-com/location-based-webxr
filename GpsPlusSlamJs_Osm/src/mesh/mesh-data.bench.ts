@@ -10,10 +10,10 @@ import type { MeshData } from "./mesh-data.js";
 /**
  * Benchmark for the ACCUMULATOR every mesh in the package is built through.
  *
- * Why this bench matters (2026-08-22 perf loop, OSM iteration 10). A `--cpu-prof`
- * of the demo's whole `buildMesh` at a 36 144-feature working set ranked
- * `MeshBuilder` as the largest single cost in the build — larger than the
- * ear-clipping quadratic two earlier iterations were spent on:
+ * Why this bench matters (2026-08-22). A `--cpu-prof` of the demo's whole
+ * `buildMesh` at a 36 144-feature working set ranked `MeshBuilder` as the
+ * largest single cost in the build — larger than the ear-clipping quadratic two
+ * earlier iterations were spent on:
  *
  * - `build` **1 118 ms (11.3 %)** · `append` **642 ms (6.5 %)** · `vertex`
  *   **284 ms (2.9 %)** — **20.6 %** of sampled CPU between them, plus an

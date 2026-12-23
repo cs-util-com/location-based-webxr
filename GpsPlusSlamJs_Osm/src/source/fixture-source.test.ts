@@ -3,9 +3,8 @@
  *
  * Why these tests matter:
  * Two jobs. First, that `FixtureSource` and any other source are genuinely
- * interchangeable behind `OsmDataSource` — the seam the plan calls "the single
- * most important abstraction in the package" is worthless if it only works for
- * the source it was written against.
+ * interchangeable behind `OsmDataSource` — the most important seam in the
+ * package is worthless if it only works for the source it was written against.
  *
  * Second, and more valuable: these run the Iteration-1 parser and geometry
  * conversion against REAL captured Overpass responses. Hand-written test
@@ -118,7 +117,7 @@ describe("the captured fixtures themselves", () => {
   });
 
   it.each(fixtures.map((f) => [f.name, f]))(
-    "%s carries the provenance the plan requires",
+    "%s carries its provenance",
     (_name, fixture) => {
       expect(fixture.tile).toBeTruthy();
       expect(fixture.bbox.south).toBeLessThan(fixture.bbox.north);
@@ -204,11 +203,11 @@ describe("parsing real Overpass data end to end", () => {
   });
 
   it("the building-block fixture holds the S3DB census that gates the 3D work", () => {
-    // The plan asks: are `roof:shape` and `height` near zero in areas we
+    // The question: are `roof:shape` and `height` near zero in areas we
     // actually target? In Cologne's Altstadt — close to a German best case —
-    // only 6 of 51 buildings carry a non-flat roof:shape. That is the "near
-    // zero" the plan told us to look for, and it is the evidence against
-    // building a straight skeleton for gabled/hipped roofs.
+    // only 6 of 51 buildings carry a non-flat roof:shape. That is near zero,
+    // and it is the evidence against building a straight skeleton for
+    // gabled/hipped roofs.
     const { s3dbCensus } = loadFixture("building-block");
     expect(s3dbCensus.buildings).toBe(51);
     expect(s3dbCensus.parts).toBe(12);

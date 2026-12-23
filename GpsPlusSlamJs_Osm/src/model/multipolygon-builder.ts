@@ -191,16 +191,16 @@ function indexEndpoints(
  * branching data.
  *
  * A FRONT CURSOR, not a full-bucket compaction, and that is a real difference
- * rather than a tidy-up (PR #237). `indexEndpoints` pushes in ascending pool
- * order and the bucket only ever shrinks from the front, so the lowest live
- * index is simply the first entry that survives a front scan — no min-scan
- * needed. Compacting the whole bucket instead re-walked every LIVE entry on
- * every call, and `growChain` calls this on BOTH chain ends every iteration,
- * including the end that loses. A high-degree node (a branching fan, which the
- * differential generator produces) leaves a large live bucket that never wins
- * and was re-walked once per attach — a smaller quadratic hiding inside the fix
- * for the big one. Skipping from the front makes it O(1) amortized: each dead
- * entry is stepped over exactly once, ever.
+ * rather than a tidy-up. `indexEndpoints` pushes in ascending pool order and
+ * the bucket only ever shrinks from the front, so the lowest live index is
+ * simply the first entry that survives a front scan — no min-scan needed.
+ * Compacting the whole bucket instead re-walked every LIVE entry on every call,
+ * and `growChain` calls this on BOTH chain ends every iteration, including the
+ * end that loses. A high-degree node (a branching fan, which the differential
+ * generator produces) leaves a large live bucket that never wins and was
+ * re-walked once per attach — a smaller quadratic hiding inside the fix for the
+ * big one. Skipping from the front makes it O(1) amortized: each dead entry is
+ * stepped over exactly once, ever.
  */
 function candidateAt(
   byEndpoint: Map<string, number[]>,
@@ -262,8 +262,7 @@ function growChain(
       // and `positionsEqual` ever disagreed, DROPPING the segment here would be
       // invisible — a missing ring with nothing to point at. Putting it back
       // makes it a seed for the outer loop instead, so it surfaces through the
-      // module's existing failure channel as an `unclosed` chain. Raised on
-      // PR #237.
+      // module's existing failure channel as an `unclosed` chain.
       pool[index] = segment;
       break;
     }
@@ -286,8 +285,8 @@ function growChain(
  * this module's contract is that a broken relation is REPORTED (one bad
  * relation must not kill a tile).
  *
- * The caller RETURNS THE SEGMENT TO THE POOL on false rather than dropping it
- * (PR #237). Dropping was the earlier behaviour and it was invisible: a
+ * The caller RETURNS THE SEGMENT TO THE POOL on false rather than dropping it.
+ * Dropping was the earlier behaviour and it was invisible: a
  * key/`positionsEqual` disagreement would have shown up only as a ring that
  * quietly lacked a piece. Returned to the pool it becomes a seed instead, so it
  * surfaces through the existing `unclosed` channel where someone can see it.

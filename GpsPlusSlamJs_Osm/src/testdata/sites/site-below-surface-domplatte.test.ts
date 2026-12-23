@@ -9,11 +9,11 @@ import { snapshotRuleTable } from "../../rules/rule-table-loader.js";
 import type { OsmFeature } from "../../model/osm-feature.js";
 
 /**
- * WHY THIS TEST MATTERS. The owner reported (openTodos) that a way *underneath*
- * the Cologne Domplatte was making the heat tile above it read as not walkable,
- * and proposed the blunt fix: **ignore everything carrying a `layer` tag**.
+ * WHY THIS TEST MATTERS. A way *underneath* the Cologne Domplatte once made the
+ * heat tile above it read as not walkable, and the blunt fix would be to **ignore
+ * everything carrying a `layer` tag**.
  *
- * The report named a specific way, so it can be checked rather than argued
+ * The way is a specific one, so it can be checked rather than argued
  * about — and both halves of it are worth pinning:
  *
  * 1. **The symptom is already fixed.** `way/32555488` is the "fiktiver Weg

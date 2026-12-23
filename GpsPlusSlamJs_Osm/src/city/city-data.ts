@@ -9,9 +9,9 @@
  * heights" themselves: the demo's arrival plan, the globe worker's working
  * set, two source constructions and two height definitions (z13 from two
  * sources against z12 from one), and the globe's warm-up warmed heights its
- * city never read. One plan, one loader and one source factory here
- * means a consumer's warm-up and its build ask for the same data by
- * construction, and the next consumer gets the same behaviour for free.
+ * city never read. One plan, one loader and one source factory here means a
+ * consumer's warm-up and its build ask for the same data by construction, and
+ * the next consumer gets the same behaviour for free.
  *
  * WHAT THE LOADER DOES, and why each part:
  * - the tiles and the heights load SIDE BY SIDE (OsmDemo loads its terrain
@@ -359,9 +359,9 @@ export interface CityLoad {
   /**
    * 0 to 1 over what the first delivery needs: the heights and the first
    * rings' tiles; 1 once those were tried, while the outer rings may still
-   * load. What a flight paces on (DEC-AW-1: on a cold arrival at Lucerne
-   * the public servers refused for 209 s and the outer ring held the
-   * landing). Equal to `progress` when the first rings are every ring.
+   * load. What a flight paces on (on a cold arrival at Lucerne the public
+   * servers refused for 209 s and the outer ring held the landing). Equal to
+   * `progress` when the first rings are every ring.
    */
   landingProgress(): number;
   counts(): CityLoadCounts;

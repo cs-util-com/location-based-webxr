@@ -486,7 +486,8 @@ async function main(): Promise<void> {
   // Fetched beside the worker's start and waited for here, before the site
   // picker exists: a wait at the boot below would let a site picked meanwhile
   // part the first terrain from the first refresh.
-  const worldCode = worldMode === undefined ? undefined : loadWorldCode();
+  const worldCode =
+    worldMode === undefined ? undefined : loadWorldCode(worldMode);
   const loaded = await worker.call("init", {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
@@ -4300,10 +4301,7 @@ async function main(): Promise<void> {
       ? undefined
       : openWorld(createWorldTrial, {
           mode: worldMode,
-          runSeconds:
-            orbitSeconds === undefined
-              ? zoomRunSecondsAtBoot(window.location.search)
-              : undefined,
+          runSeconds: worldRunSeconds(window.location.search),
           standAtM: startCamera?.distanceM,
           view: buildingView,
           anchor: () => anchors.origin,
@@ -4370,14 +4368,33 @@ type CreateWorldTrial = (options: WorldTrialOptions) => WorldTrial;
 /** The city's start waits no longer than this for the trial's small file. */
 const WORLD_CODE_WAIT_MS = 5000;
 
+/** The hands-off run's seconds; an `orbit` in the link comes instead of it. */
+function worldRunSeconds(search: string): number | undefined {
+  return orbitSecondsAtBoot(search) === undefined
+    ? zoomRunSecondsAtBoot(search)
+    : undefined;
+}
+
 /** The trial's controller; undefined, with a warning, when it does not load:
  *  the city goes on without it. */
-async function loadWorldCode(): Promise<CreateWorldTrial | undefined> {
+async function loadWorldCode(
+  mode: WorldMode,
+): Promise<CreateWorldTrial | undefined> {
   try {
     const code = await arrivesWithin(
       import("./world-trial.js"),
       WORLD_CODE_WAIT_MS,
     );
+    // The globe's own code beside the worker's start too, when the link is
+    // sure to show it; the trial asks for it again and handles its failure.
+    const search = window.location.search;
+    const sure = code.globeIsSure({
+      mode,
+      runSeconds: worldRunSeconds(search),
+      standAtM: parseCameraTarget(search)?.distanceM,
+      savesData: savesData(navigator),
+    });
+    if (sure) void import("./world-globe.js").catch(() => undefined);
     return code.createWorldTrial;
   } catch (error) {
     console.warn("The globe's code did not load, the city stays:", error);

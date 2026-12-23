@@ -17,8 +17,7 @@ import type { LatLng, OsmFeature } from "../../model/osm-feature.js";
  * many of them cross something — then used those numbers to size three design
  * options.
  *
- * That measurement had two problems, both raised in review on PR #592, and this
- * file exists to fix them:
+ * That measurement had two problems, and this file exists to fix them:
  *
  * 1. **It counted crossings against BARRIERS ONLY**, while the option it was
  *    sizing ("lift to clear whatever it crosses") is defined over *"every road

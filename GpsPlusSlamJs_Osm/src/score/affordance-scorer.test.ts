@@ -169,8 +169,8 @@ describe("scoring cost does not grow with the ground a feature covers", () => {
    * `scoreFeature` calls, each allocating an `Object.entries(tags)` array,
    * where 227 features × 6 categories = 1,362 give byte-identical results.
    * The C# reference has the same shape and is no better — but only this one
-   * runs inside a 16 ms AR frame budget, and the plan's own measurement puts a
-   * dense chunk at ~87 % of its 10 ms indexing budget on a DESKTOP.
+   * runs inside a 16 ms AR frame budget, and a measurement puts a dense chunk
+   * at ~87 % of its 10 ms indexing budget on a DESKTOP.
    *
    * Asserting the count rather than the wall clock is deliberate: this repo has
    * already learned that a timing assertion inside a parallel suite measures
@@ -476,11 +476,11 @@ describe("empty and degenerate input", () => {
 /**
  * WHY THESE TESTS MATTER — the reported Domplatte defect.
  *
- * The owner reported that a way mapped BELOW the Domplatte makes the walkable
- * plaza above it score as not walkable. The mechanism is this file's own design:
- * `heat` is a product over every feature covering the cell, and `0` is
- * absorbing, so one vetoing feature sinks the whole column. The scorer is 2D and
- * has no notion of vertical stacking.
+ * A way mapped BELOW the Domplatte made the walkable plaza above it score as not
+ * walkable. The mechanism is this file's own design: `heat` is a product over
+ * every feature covering the cell, and `0` is absorbing, so one vetoing feature
+ * sinks the whole column. The scorer is 2D and has no notion of vertical
+ * stacking.
  *
  * The fixtures below deliberately pair a HIGH-scoring surface feature with a
  * VETOING underground one. Without the veto the test could not fail: an

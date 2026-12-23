@@ -37,8 +37,8 @@ once and names the missing, blank or invalid coordinate.
 
 When the link names a place (`lat`, `lng` or `site`) that is not usable,
 the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
-Otherwise, and for an address with no place at all, it opens at the default
-place: an unusable place whose camera is refused (a blank or missing `cdist`,
+With `world` in the address that also holds when it names no place at all.
+Otherwise it opens at the default place: an unusable place whose camera is refused (a blank or missing `cdist`,
 or one beyond 4,800 m without the globe) opens there too. Without the globe, a
 target more than 5,568 m from the place the city opens at, whichever of these
 it is, lies outside a circle that the outer ground covers. The city then opens
@@ -246,9 +246,11 @@ Read-only link keys, read once at boot and never written back:
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it at every distance. The
-  globe loads on the first zoom-out; with `world=on` or a `zoomrun` it loads
-  right after the first houses, coarse at first, beside the rest of the city
-  (with the browser's data saver on, not before the city is complete). It builds its shaders
+  globe loads on the first zoom-out. When the link is sure to show it
+  (`world=on`, a `zoomrun`, or a `cdist` over 2000) the Earth comes first: the
+  globe as soon as its coarse pictures are in, then the land around the place,
+  then the city in it (with the browser's data saver on, not before the city is
+  complete). It builds its shaders
   before it is shown, so the switch does not stall on them; the old view's
   last picture fades out over the new one in a quarter second, both ways. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
@@ -263,9 +265,10 @@ Read-only link keys, read once at boot and never written back:
   out the land lies under a pale blue haze, the denser the lower the
   visibility in the weather. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
-  `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
-  the camera moves there once the globe stands, unless the user moved it
-  before or a `zoomrun` drives it.
+  `?world=zoom&lat=46.98&lng=7.78&clat=46.98&clng=7.78&cdist=30000`, where
+  `lat` and `lng` say where the city is built);
+  the camera stands there from the globe's first picture on, unless the user
+  moved it before or a `zoomrun` drives it.
   Both `world=zoom` and `world=on` keep the linked camera and its angles
   even when the target lies beyond the city's outer ground limit.
 - `clouds=live` (with `world`) gives the globe today's clouds: NOAA's hourly
@@ -282,7 +285,8 @@ Read-only link keys, read once at boot and never written back:
   or slow fetch keeps the fixed map, with one console warning. Without the
   key nothing is requested.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
-  camera out to the whole Earth and back, hands off; with `perf=1` the log
+  camera out to the whole Earth and back, hands off, from the globe's first
+  picture on; with `perf=1` the log
   dates the distances it passed. A drag stops it.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
   Only the exact value `off` does; without the key, with `ring=1` and with

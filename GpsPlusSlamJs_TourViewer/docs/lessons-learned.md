@@ -212,3 +212,14 @@ add after a surprise.
   keeps that graph until the renderings are done (`directionsLoaded` in
   `playwright-tests/voice-in-place.spec.js`). The browser keeps the data per
   sample rate, and only while something uses it.
+
+## A property's list is short unless it asks to be long
+
+- `fc.array(step, { maxLength: 40 })` makes lists of about ten steps at
+  most: fast-check's default size is small, whatever `maxLength` says. A
+  property over the splat view's steps let a reducer that sends a loaded
+  stretch back to loading pass in some runs and fail in others, because the
+  steps that show it seldom met in one list.
+- Rule: where a fault needs several steps in a row, or a rare one, give the
+  array `size: "max"`, and run the property more than once against a copy of
+  the code with that fault in it.

@@ -1,11 +1,10 @@
 /**
  * The corpus of places the demo is tested at — ONE table, two consumers.
  *
- * WHY THIS EXISTS (DEC-R4-1, DEC-R4-2, DEC-R4-11). For three rounds the demo was
- * looked at in exactly one spot, and that is the condition that produced the
- * round-3 cathedral finding: an item shipped a fix for a defect that was not the
- * reported one, because nothing could reproduce the reported one. The answer is
- * a small set of places chosen for **what makes them awkward**, not for coverage.
+ * WHY THIS EXISTS. The demo was once looked at in exactly one spot, and that is
+ * the condition that let a wrong fix ship: a fix for a defect that was not the
+ * reported one, because nothing could reproduce the reported one. The answer is a
+ * small set of places chosen for **what makes them awkward**, not for coverage.
  *
  * WHY ONE TABLE RATHER THAN TWO. The offline fixture suite needs a place to
  * capture an extract for; the demo's location picker needs a place to offer a
@@ -33,11 +32,14 @@ import type { LatLng } from "../model/osm-feature.js";
  * closed — adding a seventh kind of awkwardness is a decision, not an edit.
  */
 export type CorpusTrait =
-  /** Dense `building:part` with pyramidal spires — the open R3-1/R4-7 finding. */
+  /**
+   * Dense `building:part` with pyramidal spires — the towers that drew
+   * flat-topped.
+   */
   | "landmark-parts"
   /** Real terrain relief, which Cologne's flat centre cannot exercise. */
   | "relief"
-  /** Multipolygon buildings, tunnels, `layer` values — F16's answer. */
+  /** Multipolygon buildings, tunnels, `layer` values. */
   | "messy-tagging"
   /** `natural=coastline`, where the ground stops being ground. */
   | "coastline"
@@ -48,17 +50,17 @@ export type CorpusTrait =
   /**
    * A way CARRIED BY masonry, where crossing in plan says nothing about passing.
    *
-   * The hazard DEC-R12-1 refuses to cut gaps on: a road that crosses a barrier
-   * or a building footprint on the map is normally running above or below it,
-   * and a rule that opened a hole there would let an agent walk through a wall
-   * that is really there.
+   * The hazard `barrier-gates.ts` refuses to cut gaps on: a road that crosses
+   * a barrier or a building footprint on the map is normally running above or
+   * below it, and a rule that opened a hole there would let an agent walk
+   * through a wall that is really there.
    */
   | "bridge-structure"
   /**
    * A landmark ENCLOSED by mapped barriers carrying gates and entrances.
    *
-   * The case DEC-R12-1 does cut on, and the one the corpus could not exercise:
-   * the gap rule fires only where OSM maps a gate node on the barrier's own way.
+   * The case it does cut on, and the one the corpus could not exercise: the gap
+   * rule fires only where OSM maps a gate node on the barrier's own way.
    */
   | "gated-perimeter";
 
@@ -84,16 +86,14 @@ export interface CorpusSite {
 }
 
 /**
- * The six, per DEC-R4-2.
+ * The sites the corpus is captured at.
  *
- * The owner was offered a narrower "Cologne plus relief plus messy tagging" and
- * went wider, accepting the cost: each extract is committed bytes and a
+ * The set is wide on purpose, at a cost: each extract is committed bytes and a
  * maintenance surface, and nothing yet says the extra sites find anything. The
- * reason to accept it anyway is that three rounds of single-site testing is what
- * produced the finding this corpus is chasing.
+ * reason to accept it anyway is that single-site testing is what let the
+ * cathedral's defect stand.
  *
- * The coordinates are this file's call rather than the owner's (the plan marked
- * them `[decided here]` and said so); the TRAITS are the owner's and are binding.
+ * The coordinates are this file's call; the TRAITS are binding.
  */
 export const CORPUS_SITES: readonly CorpusSite[] = [
   {
@@ -102,7 +102,7 @@ export const CORPUS_SITES: readonly CorpusSite[] = [
     position: { lat: 50.9413, lng: 6.9583 },
     trait: "landmark-parts",
     reason:
-      "Dense building:part with pyramidal spires on a strongly cruciform outline — the open R3-1/R4-7 finding, which three rounds have not reproduced offline.",
+      "Dense building:part with pyramidal spires on a strongly cruciform outline — the towers that drew flat-topped, reproducible offline only here.",
     // Res 9 (~348 m across) rather than the corpus default: the footprint is
     // 144 x 86 m and does not fit a res-10 cell. See `captureRes`.
     captureRes: 9,
@@ -122,7 +122,7 @@ export const CORPUS_SITES: readonly CorpusSite[] = [
     position: { lat: 52.5219, lng: 13.4132 },
     trait: "messy-tagging",
     reason:
-      "Stacked U-Bahn and S-Bahn infrastructure with real `layer`, `tunnel` and `covered` values over multipolygon buildings — the site F16 needs, since `plates.ts` handles none of those tags today.",
+      "Stacked U-Bahn and S-Bahn infrastructure with real `layer`, `tunnel` and `covered` values over multipolygon buildings — `plates.ts` handles none of those tags today.",
     captureRes: 9,
   },
   {
@@ -152,12 +152,10 @@ export const CORPUS_SITES: readonly CorpusSite[] = [
       "A different tagging culture: multilingual names, different amenity and building value distributions, and address conventions no fixture captured in Germany exercises.",
     captureRes: 9,
   },
-  // THE TWO LONDONS (DEC-R12-9). The eighth testing session was run at London,
-  // which the picker offered and the corpus did not cover — so every number
-  // measured for that session's barrier findings came from six other places.
-  // The notes do not say which of the two picker entries was on screen, and the
-  // two are different shapes, so both are captured rather than one guessed.
-  // The ids match the picker's, which is what makes `?site=` reach them.
+  // THE TWO LONDONS. The picker offers London, and without it in the corpus
+  // every number for the barriers seen there came from other places. The two
+  // picker entries are different shapes, so both are captured. The ids match
+  // the picker's, which is what makes `?site=` reach them.
   {
     id: "london-tower-bridge",
     name: "London — Tower Bridge",

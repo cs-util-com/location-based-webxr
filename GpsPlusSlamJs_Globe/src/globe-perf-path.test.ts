@@ -179,7 +179,7 @@ describe("PERF_E_CHECK_KM", () => {
   it("lies inside the exaggeration's ramp, where a small move changes E", () => {
     const m = PERF_E_CHECK_KM * 1000;
     // With the exaggerated law a link asks for (`reliefNear=3`): at the
-    // default E 1 (true heights, D-K1) there is no step to time.
+    // default E 1 (true heights) there is no step to time.
     const near = { near: 3 };
     const e = exaggerationAt(m, near);
     expect(e).toBeGreaterThan(1);

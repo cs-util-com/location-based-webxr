@@ -220,9 +220,9 @@ describe("a tile arriving late", () => {
       tile(HOME, [patch(2, HOME, { surface: "sand" })], 2_000),
     );
 
-    // The seam the plan called for and nothing consumed: "serve cache now,
-    // queue the fetch" means a tile can land minutes after ensureAreaLoaded
-    // resolved, and stale scores must not survive it silently.
+    // The seam that nothing else consumes: "serve cache now, queue the fetch"
+    // means a tile can land minutes after ensureAreaLoaded resolved, and
+    // stale scores must not survive it silently.
     expect(invalidated.length).toBe(scoredBefore);
     expect(listener).toHaveBeenCalledWith(invalidated);
   });
@@ -453,11 +453,11 @@ describe("eviction", () => {
     //
     // ⚠️ THE RINGS ARE DERIVED FROM THE RADIUS, and used to be the literals 5
     // and 12. Ring 5 sat outside the disc while `SCORE_DISK_MAX_RADIUS` was 4;
-    // DEC-K1 raised it to 6, which pulled ring 5 INSIDE the working set. The
-    // "near" chunk was then never a candidate for eviction at all and the test
-    // failed — correctly, but for a reason that has nothing to do with the
-    // ordering it exists to pin. A literal that silently changes meaning when a
-    // constant moves is the failure this whole file keeps finding.
+    // raising it to 6 pulled ring 5 INSIDE the working set. The "near" chunk
+    // was then never a candidate for eviction at all and the test failed —
+    // correctly, but for a reason that has nothing to do with the ordering it
+    // exists to pin. A literal that silently changes meaning when a constant
+    // moves is the failure this whole file keeps finding.
     const home = latLngToCell(HOME.lat, HOME.lng, SCORE_CHUNK_RES);
     const ringAt = (steps: number) =>
       gridDisk(home, steps).find(
@@ -615,12 +615,12 @@ describe("a chunk's score does not depend on what was scored alongside it", () =
 
 describe("AffordanceIndex - incremental accept equals a full merge", () => {
   /**
-   * Why these tests matter (2026-08-30 perf loop, OSM iteration 13):
-   * `acceptTile` used to re-run `mergeTiles` over EVERY held tile on every
-   * call, so a walk paid for tiles it had already merged and the cost grew
-   * with the working set (24th accept 66.2 ms, a 24-tile session 821 ms).
-   * A tile never held before can only ADD or OUTRANK, never remove, so it is
-   * now overlaid onto the current merge instead.
+   * Why these tests matter (2026-08-30): `acceptTile` used to re-run
+   * `mergeTiles` over EVERY held tile on every call, so a walk paid for tiles
+   * it had already merged and the cost grew with the working set (24th accept
+   * 66.2 ms, a 24-tile session 821 ms). A tile never held before can only ADD
+   * or OUTRANK, never remove, so it is now overlaid onto the current merge
+   * instead.
    *
    * That is only sound while the overlay picks the SAME winner the full
    * merge would. These pin exactly that, because nothing else does: the
@@ -688,11 +688,11 @@ describe("AffordanceIndex - incremental accept equals a full merge", () => {
   });
 
   it("keeps the LAST copy when one tile repeats a key, as mergeTiles does", () => {
-    // Why this test matters (PR #387 review): the overlay compares the
-    // incoming tile against the provenance entry for each key - and after the
-    // first copy of a repeated key, that entry names THIS tile. The
-    // comparison then ties on fetchedAt and on tile id, so `outranks` is
-    // false and the second copy was SKIPPED, keeping the first.
+    // Why this test matters: the overlay compares the incoming tile against
+    // the provenance entry for each key - and after the first copy of a
+    // repeated key, that entry names THIS tile. The comparison then ties on
+    // fetchedAt and on tile id, so `outranks` is false and the second copy
+    // was SKIPPED, keeping the first.
     //
     // mergeTiles does the opposite: its inner loop sets unconditionally, so
     // within one tile the LAST copy wins. Overpass union/recursion queries can
@@ -802,7 +802,7 @@ describe("AffordanceIndex - incremental accept equals a full merge", () => {
   });
 });
 
-describe("AffordanceIndex.update — progressive radii (W16, DEC-R2-30)", () => {
+describe("AffordanceIndex.update — progressive radii", () => {
   it("scores only the NEW rings when called again with a wider radius", () => {
     // THE POINT OF THE PROGRESSIVE PATH. The first pass is the narrow, fast
     // answer the user waits for; widening must cost only the chunks the first
@@ -876,15 +876,15 @@ describe("AffordanceIndex.update — progressive radii (W16, DEC-R2-30)", () => 
   });
 });
 
-describe("the default chunk cache holds a walk, not just one working set (W7)", () => {
+describe("the default chunk cache holds a walk, not just one working set", () => {
   /**
    * Why this test matters:
-   * The cap was chosen when a working set was 19 chunks and left alone when
-   * DEC-R2-20 widened the scored disk to 61 — leaving barely four moves before
-   * the LRU started evicting chunks the next click needed, so a click re-scored
-   * ground it had just scored. That is invisible to every functional test (the
-   * answers stay correct; they are just recomputed) and shows up to a user only
-   * as the behaviour feeling non-deterministic.
+   * The cap was chosen when a working set was 19 chunks and left alone when the
+   * scored disk widened to 61 — leaving barely four moves before the LRU
+   * started evicting chunks the next click needed, so a click re-scored ground
+   * it had just scored. That is invisible to every functional test (the answers
+   * stay correct; they are just recomputed) and shows up to a user only as the
+   * behaviour feeling non-deterministic.
    *
    * The assertion is on the RELATIONSHIP rather than on the number, so widening
    * the disk again cannot silently reintroduce the thrashing.
@@ -914,7 +914,7 @@ describe("the default chunk cache holds a walk, not just one working set (W7)", 
   });
 });
 
-describe("scoresByCell reflects every mutation immediately (W9, round 10)", () => {
+describe("scoresByCell reflects every mutation immediately", () => {
   /**
    * Why these tests matter:
    * The demo asks for this map once per scoring pass — three times per click —
@@ -949,8 +949,8 @@ describe("scoresByCell reflects every mutation immediately (W9, round 10)", () =
     // 0.01 deg (~1.1 km) lands on empty ground: chunks are scored, `scored` is
     // non-empty, and NOT ONE CELL is produced — an empty chunk contributes no
     // `CellScore`. The assertion then failed against a correct implementation,
-    // which is the round-9 smell (a fixture that makes the thing under test
-    // constant) appearing in a test written to guard against it.
+    // which is a smell (a fixture that makes the thing under test constant)
+    // appearing in a test written to guard against it.
     const destination = { lat: AT.lat + 0.01, lng: AT.lng + 0.01 };
     const index = new AffordanceIndex({ table: TABLE });
     index.acceptTile(
@@ -1170,10 +1170,9 @@ describe("ensureScored — scoring somewhere the user is not", () => {
   });
 
   it("reports the fetch tiles it could not cover, rather than fetching", () => {
-    // DEC-R9-10: the index stays synchronous and network-free. A cell whose
-    // fetch tile never arrived cannot be scored, and saying so is the whole
-    // contract — silently scoring it as empty is the bug this round exists to
-    // remove.
+    // The index stays synchronous and network-free. A cell whose fetch tile
+    // never arrived cannot be scored, and saying so is the whole contract —
+    // silently scoring it as empty is the bug this round exists to remove.
     const index = newIndex();
     const remote = latLngToCell(HOME.lat + 5, HOME.lng + 5, AFFORDANCE_RES);
 
@@ -1191,8 +1190,8 @@ describe("ensureScored — scoring somewhere the user is not", () => {
 });
 
 /**
- * WHY PINNING EXISTS (DEC-R9-11). `update` calls `evictBeyond` unconditionally
- * and the demo issues three `update`s per user action, so a chunk scored for a
+ * WHY PINNING EXISTS. `update` calls `evictBeyond` unconditionally and the
+ * demo issues three `update`s per user action, so a chunk scored for a
  * candidate 600 m away is in the first-to-go bucket. Without a pin it would be
  * scored, evicted and re-scored on every ring — the thrash the whole lazy path
  * exists to avoid.
@@ -1241,7 +1240,7 @@ describe("withPinned — keeping a chunk alive across a refresh", () => {
   });
 
   it("remembers the PEAK, because the live count is always zero afterwards", () => {
-    // WHY THIS TEST MATTERS (W7). `chunksPinned` is reset in `withPinned`'s
+    // WHY THIS TEST MATTERS. `chunksPinned` is reset in `withPinned`'s
     // `finally`, so any caller asking "how much did that search hold?" reads
     // the released value — zero — and the question is unanswerable. That is
     // exactly the question the geo-event benchmark exists to answer, since the
@@ -1283,9 +1282,9 @@ describe("withPinned — keeping a chunk alive across a refresh", () => {
   });
 
   it("counts how far past the cap the pins pushed the cache", () => {
-    // DEC-R9-11: pins win over the cap, because an algorithm mid-climb must not
-    // have its data pulled away. The overrun is COUNTED rather than thrown or
-    // silently absorbed, so a leak shows up instead of hiding.
+    // Pins win over the cap, because an algorithm mid-climb must not have its
+    // data pulled away. The overrun is COUNTED rather than thrown or silently
+    // absorbed, so a leak shows up instead of hiding.
     const index = tinyCacheIndex();
     const cells = [0.005, 0.006, 0.007].map((d) =>
       latLngToCell(HOME.lat + d, HOME.lng + d, AFFORDANCE_RES),
@@ -1300,13 +1299,13 @@ describe("withPinned — keeping a chunk alive across a refresh", () => {
 });
 
 /**
- * WHY THESE TESTS MATTER (round 10, stage A).
+ * WHY THESE TESTS MATTER.
  *
  * `scoresByCell()` rebuilds over EVERY retained chunk and is invalidated by any
  * scoring, so a move — which runs three progressive rings — pays for the whole
  * map three times to deliver one ring of new cells. At the 488-chunk cap that is
- * ~24 000 cells rebuilt per ring. DEC-R9-14 named this as the reason the cap
- * could not simply be raised.
+ * ~24 000 cells rebuilt per ring. This was the reason the cap could not simply
+ * be raised.
  *
  * Making it incremental means the map is no longer DERIVED on demand but
  * MAINTAINED, and a maintained cache can drift from the thing it mirrors. The
@@ -1328,7 +1327,7 @@ describe("scoresByCell stays exactly in step with the chunk store", () => {
    * path it means to test never runs. Mutating `retainChunk` to stop adding
    * cells left four of the five tests here green until this existed.
    *
-   * That is the round-9 smell once more: a fixture that makes the thing under
+   * That is the same smell once more: a fixture that makes the thing under
    * test constant, this time by never letting it be reached.
    */
   const prime = (index: AffordanceIndex) => {
@@ -1401,7 +1400,7 @@ describe("scoresByCell stays exactly in step with the chunk store", () => {
   it("drops evicted chunks' cells rather than keeping them alive", () => {
     // THE STALE-ENTRY DIRECTION, forced by a cap small enough to evict. Without
     // eviction in the fixture this whole class of bug is unreachable -- the
-    // round-9 lesson about a fixture that makes the thing under test constant.
+    // lesson about a fixture that makes the thing under test constant.
     const index = new AffordanceIndex({ table: TABLE, maxChunks: 20 });
     index.acceptTile(tile(HOME, [patch(1, HOME, { landuse: "grass" })]));
     prime(index);
@@ -1535,7 +1534,7 @@ describe("belowSurfaceFeatures — what the scorer excluded", () => {
     // WHY THIS EXISTS AT ALL. The demo's status line reports the excluded
     // count on every update whether or not the layer is drawn, and it used to
     // get it from `belowSurfaceFeatures().length` — materialising ~13 % of the
-    // corpus on a hot path to read one number off it. Raised in review on #256.
+    // corpus on a hot path to read one number off it.
     it("agrees with the length of the feature list", () => {
       const index = new AffordanceIndex({ table: TABLE });
       index.acceptTile(

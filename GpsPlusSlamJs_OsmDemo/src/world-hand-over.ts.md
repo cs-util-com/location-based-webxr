@@ -13,6 +13,13 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 - `WORLD_HAND_OVER`: the trial's constants, each explained at its field.
 - `wantsGlobe(mode, distanceM, drawn)`: out over 2000 m, back under 1500 m,
   so a camera that rests at the border does not switch to and fro.
+- `globeIsSure(link)`: whether the link shows the globe for certain (`on`, a
+  run, or a camera beyond the switch), so that it comes before the city; never
+  with the data saver on.
+- `WorldLevel` (0 the globe's own picture, 1 with the land, 2 with the city),
+  `firstLevel(distanceM)`, `nextLevel(level, now)` and `globeReady(level, now)`
+  with `WorldLoaded`: the steps the world is built up in and when each may be
+  shown ([`world-trial.ts`](./world-trial.ts.md) says why).
 - `handOverShare(distanceM)`: 0 up to 2 km, 1 from 4 km, smooth between;
   `handedOver(distanceM, city, globe)`: a value blended by it.
 - `clipRangeM(heightM)`: `{ near, far }` for the camera's height over the
@@ -68,13 +75,15 @@ handedOver(3000, 55, 50); // 52.5, the field of view half way
 
 ## Tests
 
-- `world-hand-over.test.ts`: both switch distances, the blend without a jump,
+- `world-hand-over.test.ts`: both switch distances, which links are sure of the
+  globe, the levels' order and when each may be shown (not while the ground
+  sky's tables are drawn again), the blend without a jump,
   the clip range's precision and reach, the hole, the aim, the run and its
   inverse, the closed wall, no shadow of the globe at the height where the
   drawing order changes, and the two shadows' hand-over from 0 to 6 km without
   a jump or a double shadow; `cloudShadowHeightM` at a place 3400 m high with
   and without the city's shadows; and a source guard that the globe's layer
-  update feeds it the datum and the switch and orders the near scene by the
+  update feeds it the datum, the switch and the pending sky, and orders the near scene by the
   height over the sea.
 
 No test data required.

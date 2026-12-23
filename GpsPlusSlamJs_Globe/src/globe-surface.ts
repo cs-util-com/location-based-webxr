@@ -55,13 +55,13 @@ const IMAGERY = globeSource("blue-marble");
 export const GLOBE_SURFACE = {
   /**
    * The first look's sphere, as a share of the ellipsoid's radii: 6 km
-   * under it, so the tiles cover it wherever they are drawn (DEC-FR2-6).
+   * under it, so the tiles cover it wherever they are drawn.
    */
   firstLookDepth: 0.999,
   /**
    * The first look ends for good once the camera goes below this, m: the
    * band and the relief take the pixels there, and kept on it drew a whole
-   * sphere under the relief every frame (DEC-FR2-6).
+   * sphere under the relief every frame.
    */
   firstLookFloorM: 2_000_000,
   /** The imagery's tiling: plate carrée, two tiles at level 0. */
@@ -85,8 +85,7 @@ export const GLOBE_SURFACE = {
    */
   cacheFloorBytes: 48 * 1024 * 1024,
   /**
-   * The sun light's intensity: 5, the tuned look. Phase 1 lit the Earth
-   * at π.
+   * The sun light's intensity: 5, the tuned look.
    */
   sunIntensity: 5,
 } as const;
@@ -126,9 +125,8 @@ export interface GlobeSurface {
   readonly options: GlobeSurfaceOptions;
   /**
    * The sun: a directional light in `group`, intensity
-   * `GLOBE_SURFACE.sunIntensity` (DEC-GL4-1), turned
-   * with `tiles.group` so it stays the ECEF sun however the tiles are
-   * placed.
+   * `GLOBE_SURFACE.sunIntensity`, turned with `tiles.group` so it stays the
+   * ECEF sun however the tiles are placed.
    */
   readonly sun: THREE.DirectionalLight;
   /**
@@ -174,7 +172,7 @@ export interface GlobeSurface {
     mapsLoaded: number;
     mapErrors: number;
     mapsTotal: number;
-    /** Whether the first look (the imagery's level 0) is in (DEC-FR2-6). */
+    /** Whether the first look (the imagery's level 0) is in. */
     firstLookReady: boolean;
   };
   /**
@@ -461,7 +459,7 @@ export function createGlobeSurface(
   /**
    * The light shines from its position towards its target (the group's
    * origin): the ECEF sun turned by tiles.group's placement within the
-   * group, identity in the lab, a rotation once phase 5 re-centres.
+   * group, identity in the lab, a rotation once an app re-centres it.
    */
   const syncSun = () => {
     // The sky fill's light, by role: the sun above the air, since the fill

@@ -190,10 +190,10 @@ describe("resolution ladder properties", () => {
   });
 
   // ==========================================================================
-  // AND AT EVERY RADIUS THE SCORER ACTUALLY USES (W4, finding N1).
+  // AND AT EVERY RADIUS THE SCORER ACTUALLY USES.
   //
   // The invariant above was written when scoring reached exactly
-  // `SCORE_DISK_RADIUS`, and it kept passing when W16 made scoring progressive
+  // `SCORE_DISK_RADIUS`, and it kept passing when scoring became progressive
   // out to `SCORE_DISK_MAX_RADIUS` — because it only ever asked about the
   // default. The rings beyond it were scored against tiles nobody had fetched,
   // and an unfetched cell scores as the identity: indistinguishable from "no
@@ -254,8 +254,8 @@ describe("resolution ladder properties", () => {
     // the set can touch a boundary or a vertex but never more. If this ever
     // exceeded 3 it would mean the working set had grown or the fetch tile had
     // shrunk enough to make one-request-per-move false, which is the entire
-    // justification for FETCH_RES = 7. (It still holds at the widened default
-    // W4 introduced — the disk doubled and the bound did not move.)
+    // justification for FETCH_RES = 7. (It still holds at the widened default —
+    // the disk doubled and the bound did not move.)
     fc.assert(
       fc.property(anyLatLng, ({ lat, lng }) => {
         const tiles = fetchTilesForScoreWorkingSet(
@@ -338,8 +338,8 @@ describe("resolution ladder properties", () => {
   it("working sets are 7 and 19 everywhere EXCEPT around the 12 pentagons", () => {
     // gridDisk returns fewer cells near a pentagon (a pentagon has 5 rather
     // than 6 neighbours). This documents that the "7 tiles / 19 chunks" figures
-    // quoted throughout the plan are the overwhelmingly common case, not a
-    // guarantee — code must never index a fixed-size array off them.
+    // quoted throughout are the overwhelmingly common case, not a guarantee —
+    // code must never index a fixed-size array off them.
     fc.assert(
       fc.property(anyLatLng, ({ lat, lng }) => {
         const tiles = fetchWorkingSet(latLngToCell(lat, lng, FETCH_RES));

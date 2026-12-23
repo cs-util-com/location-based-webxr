@@ -1,11 +1,10 @@
 /**
- * The `G` variants — ported from `gemini-code-1785634682505` (DEC-R6-30…33).
+ * The `G` variants — ported from `gemini-code-1785634682505`.
  *
- * Five of the owner's 51 liked pairs come from this file, and it is the odd one
- * out of the six: **free-standing, with no plinth at all**, at a compressed
- * scale rather than a diorama one — a hotel is a 2.5 × 3.5 × 2.5 m box.
- * Liked pairs came from it anyway, a small piece of evidence for keeping
- * real-world scale.
+ * Five of the 51 liked pairs come from this file, and it is the odd one out of
+ * the six: **free-standing, with no plinth at all**, at a compressed scale
+ * rather than a diorama one — a hotel is a 2.5 × 3.5 × 2.5 m box. Liked pairs
+ * came from it anyway, a small piece of evidence for keeping real-world scale.
  *
  * **NOTHING HAS TO BE STRIPPED**, which makes this the cleanest of the three
  * ports so far. What has to be converted is the `y` convention: G takes `y` as
@@ -15,8 +14,9 @@
  * Its cylinders take ONE radius for both ends, unlike D's and B's, so there is
  * no top/bottom order to get wrong here.
  *
- * **Scale still needs DEC-V5.** Compressed is not real: G's own `parking` sign
- * stands 3 m tall. The registry rescales to the shipped model's height.
+ * **Scale still needs the registry.** Compressed is not real: G's own
+ * `parking` sign stands 3 m tall. The registry rescales to the shipped model's
+ * height.
  *
  * @see poi-variants-g.ts.md
  */

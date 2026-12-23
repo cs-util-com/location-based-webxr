@@ -168,10 +168,10 @@ export interface CityOptions {
   /**
    * Invent a roof, or a flat lid at an invented height, for every building
    * the map says nothing about (`buildBuildings`, `invented-roofs.ts`).
-   * Default true (the owner: on); false draws every building from its tags
-   * alone, as before invented roofs. The navigation index takes the same
-   * heights by default (`buildObstacleIndex`), so a consumer that switches
-   * this off switches it off there too.
+   * Default true (on); false draws every building from its tags alone, as
+   * before invented roofs. The navigation index takes the same heights by
+   * default (`buildObstacleIndex`), so a consumer that switches this off
+   * switches it off there too.
    */
   readonly inventedRoofs?: boolean;
   /**
@@ -186,13 +186,13 @@ export interface CityOptions {
 
 /**
  * The road look a city may set (`buildRoads`'s options): `rankStepM` the
- * lift between two road classes (0 puts every road on the ground, as before
- * M4a), `mitreLimit` the longest mitre before a join is bevelled (1
- * bevels every turn). Invalid values throw `RangeError` from the builder.
- * `markings` (default true): also the zebra crossings
- * (`buildRoadMarkings`, in the scheme's `markings` colour, over every road
- * class) and the pedestrian areas (`buildPedestrianAreas`, in their class
- * colour, under every path); false draws the ribbons alone, as before them.
+ * lift between two road classes (0 puts every road on the ground),
+ * `mitreLimit` the longest mitre before a join is bevelled (1 bevels every
+ * turn). Invalid values throw `RangeError` from the builder. `markings`
+ * (default true): also the zebra crossings (`buildRoadMarkings`, in the
+ * scheme's `markings` colour, over every road class) and the pedestrian areas
+ * (`buildPedestrianAreas`, in their class colour, under every path); false
+ * draws the ribbons alone, as before them.
  */
 export type CityRoadOptions = Pick<
   BuildRoadsOptions,
@@ -334,10 +334,10 @@ export function buildCity(
     all.map((feature) => [featureKey(feature), feature.tags]),
   );
   // A `building:part` is coloured by its OWN colour tags first and by its
-  // outline's when it has none (`buildingColour`, bug 8): an untagged part
-  // stays the colour of the building it belongs to, so an untagged cathedral
-  // is not striped, and a part a mapper coloured is drawn that colour. A
-  // barrier has no outline and is simply itself.
+  // outline's when it has none (`buildingColour`): an untagged part stays the
+  // colour of the building it belongs to, so an untagged cathedral is not
+  // striped, and a part a mapper coloured is drawn that colour. A barrier has
+  // no outline and is simply itself.
   //
   // Under the seeded palette a part passes its OUTLINE's key, so an untagged
   // cathedral draws one wall tone and one roof tone across all its parts.
@@ -631,8 +631,8 @@ function tallestVolumeByKey(
 /**
  * True when the ladder drew a sloped roof on some polygon of the volume: the
  * clay and slate tones go on what is drawn, so a pitched tag the ladder had to
- * draw as a flat lid ("flat" cap, "prism") takes the flat greys (M7 review
- * MINOR 4). A volume without polygons reads as flat.
+ * draw as a flat lid ("flat" cap, "prism") takes the flat greys. A volume
+ * without polygons reads as flat.
  */
 function drawsPitchedRoof(volume: BuildingVolume): boolean {
   return volume.roofMethods.some((m) => m !== "flat" && m !== "prism");
@@ -799,7 +799,7 @@ function roadsGround(
 }
 
 /**
- * The volumes whose BUILDING is inside the window (2026-11-07, bug 10).
+ * The volumes whose BUILDING is inside the window (2026-11-07).
  *
  * Decided per building, not per volume: the parts of one outline share one
  * verdict, taken at the mean of their mesh centroids. Per volume, a modelled

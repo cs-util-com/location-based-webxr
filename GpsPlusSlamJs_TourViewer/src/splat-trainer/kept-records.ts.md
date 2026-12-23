@@ -9,14 +9,13 @@ may it be used, may it be replaced, or must it be left alone. Pure.
 
 - `RECORD_VERSION` - the version both records are written in.
 - `JobRecord` - `{ version, name, census, plans }`. A `KeptPlan` is one way
-  the walk was cut: `{ id, stretches, startedAt, line }`.
+  the walk was cut: `{ id, stretches, startedAt, line }`. The `line` is the
+  package's `WalkedLine` (`src/splat-view/splat-package-format.ts`), or null:
+  a file saved from the kept stretches can take it as it is.
 - `StretchFacts` - what the page knows of a finished stretch: place, photo
   count, trainer, attempt, outcome, numbers, verdict, time, decision, and
   `madeBy` (the page's version and settings, for the log only).
 - `StretchRecord` - the facts, plus the names and sizes of the two files.
-- `WalkedLine`, `isWalkedLine(value)` - unbroken pieces of points
-  `[x, y, z]`; true when every number is finite. A break between pieces is
-  kept.
 - `judgeRecord(text, readers, own?) -> Judged<T>`, asked in this order:
   1. not a JSON object, or `version` is no whole number of 0 or more (1.5,
      "2", a number too large for JavaScript): `damaged`;
@@ -37,9 +36,8 @@ may it be used, may it be replaced, or must it be left alone. Pure.
 - An optional field added without a new version survives an older page: the
   readers hand on fields they do not know.
 - Every field is checked, since a stored file may be torn or edited.
-- One field may be missing: `census.otherSizeFrames`, which joined the census
-  after the first jobs were kept. The reader fills in 0, so those jobs keep
-  their finished stretches; a wrong value is still `damaged`.
+- One field may be missing: a job kept without `census.otherSizeFrames` reads
+  as 0 and keeps its finished stretches; a wrong value is still `damaged`.
 
 ## Example
 

@@ -104,7 +104,7 @@ function cardFit(
     tooLarge:
       fit.kind === "fits"
         ? null
-        : `The stretch's ${String(photos)} photos need ${megabytes(fit.neededBytes)} MB of graphics memory even at their smallest, and this graphics card allows ${megabytes(fit.budgetBytes)} MB, so it cannot be trained on this computer.`,
+        : `The stretch's ${String(photos)} photos need ${megabytes(fit.neededBytes)} MB of graphics memory even at their smallest, and this graphics card allows ${megabytes(fit.budgetBytes)} MB, so it cannot be trained on this device.`,
   };
 }
 
@@ -171,6 +171,7 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
         ? planned
         : { ...planned, photoBudgetBytes: fit.budgetBytes };
     let photos: readonly Blob[];
+    const readFrom = deps.timer.now();
     try {
       photos = await deps.readPhotos(
         request.recording,
@@ -185,6 +186,10 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
           });
     }
     if (signal.aborted) return ended("cancelled");
+    events.onNote?.({
+      kind: "photos-read",
+      seconds: (deps.timer.now() - readFrom) / 1000,
+    });
 
     const worker = deps.spawn();
     let onAbort = (): void => {};
@@ -202,6 +207,8 @@ export function createGpuTrainer(deps: GpuTrainerDeps): TrainerAdapter {
           } else if (data.type === "preview") {
             if (signal.aborted) closePicture(data.picture);
             else events.onPreview(data.picture);
+          } else if (data.type === "note") {
+            if (!signal.aborted) events.onNote?.(data.note);
           } else {
             const r = data.result;
             resolve({

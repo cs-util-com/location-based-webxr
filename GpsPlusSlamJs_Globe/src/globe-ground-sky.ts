@@ -3,11 +3,11 @@
  * camera's height, taking over the sky's pixels below the hand-over edge.
  * Moved out of the globe lab as a pure refactor.
  *
- * - The sky is a staged `SkyAtmosphere` in its OWN scene (DEC-GL5-16: its
- *   environment never reaches the globe's tiles), rebuilt one stage a frame
- *   (`stepRebuild`), its observer quantised in log steps and its sun in
- *   0.25 degree steps (`globe-sky-hand-over.ts`), so a descent costs about
- *   one rebuild per step and no frame carries a whole rebuild.
+ * - The sky is a staged `SkyAtmosphere` in its OWN scene (its environment
+ *   never reaches the globe's tiles), rebuilt one stage a frame
+ *   (`stepRebuild`), its observer quantised in log steps and its sun in 0.25
+ *   degree steps (`globe-sky-hand-over.ts`), so a descent costs about one
+ *   rebuild per step and no frame carries a whole rebuild.
  * - It is drawn into its own half-float target and composited over the
  *   space sky with the cross-fade's weight, before the Earth: the Earth
  *   covers the ground's pixels, so the ground sky replaces only the sky's.
@@ -36,8 +36,8 @@
  * - It starts working a width ABOVE the edge, so its tables are built
  *   before its weight leaves 0.
  *
- * Only in the target's local frame (x east, y up, F2a): before a target the
- * world is ECEF and "up" means nothing to a flat sky, so the weight is 0.
+ * Only in the target's local frame (x east, y up): before a target the world
+ * is ECEF and "up" means nothing to a flat sky, so the weight is 0.
  *
  * @see globe-ground-sky.ts.md
  */

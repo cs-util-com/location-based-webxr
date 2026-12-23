@@ -202,6 +202,15 @@ describe("the world around the city (`?world`)", () => {
     );
   });
 
+  it("cross-fades over the finished frame, the ambient occlusion's too", () => {
+    // Why this test matters: drawn before the ambient occlusion, the kept
+    // picture is painted over by it, and the picture kept for the next
+    // switch lacks the occlusion the city shows.
+    expect(SOURCE).toMatch(
+      /if \(!worldDrew\) this\.ao\.render\(\);[\s\S]{0,200}?this\.world\?\.afterFrame\(atMs\);/,
+    );
+  });
+
   it("asks for a stencil buffer only for it", () => {
     expect(SOURCE).toContain(
       "...(options.stencil === true ? { stencil: true } : {}),",

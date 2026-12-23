@@ -28,7 +28,7 @@ bottom tier, and the only one that works with no network and no cache.
   this change suspiciously fast?" — and measuring a live sheet against a
   months-old snapshot measures elapsed time instead. `rule-table-loader.ts` says
   so at length; the baseline is the cache, which is why the demo passing a
-  `store` is load-bearing (raised in review on #233).
+  `store` is load-bearing.
 - **It ships inside the npm package, so it carries only what the package
   needs.** `scripts/rule-table-snapshot.mjs` strips the OpenStreetMap-wiki text
   (`Description`, CC BY-SA), the wiki-page marker (`w`), the usage counts
@@ -60,7 +60,7 @@ returned when the live fetch fails and no cache exists, and the returned
 pins what may ship: no `Description` or `w` column, no id-less row, every row
 as wide as the header.
 
-**No sidecar existed until #233's review asked whether the omission was
-deliberate.** It was not: the repo's rule has two named exemptions — test files
-and pure re-export barrels — and a generated data file is neither. The header
-comment in the file carries the provenance; this carries the contract.
+**A generated data file needs a sidecar too.** The repo's rule has two named
+exemptions — test files and pure re-export barrels — and a generated data file
+is neither. The header comment in the file carries the provenance; this carries
+the contract.

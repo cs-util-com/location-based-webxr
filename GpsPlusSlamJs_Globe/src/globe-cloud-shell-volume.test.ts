@@ -1,17 +1,16 @@
 /**
- * Why this test matters: the owner (2026-10-11, on r812) saw the clouds
- * "almost gone between about 700 and 30 km" and asked for volumetric clouds
- * in layers, coarse from about 700 km, finer from about 200 km, today's
- * slab from about 30 km, handing over as smoothly as today's volume fades
- * in, with one ground-anchored field, never two fields stacked: ONE
- * spherical pass whose parameters move with the altitude, so the "layers"
- * are its parameter sets along the descent. What must never happen, and
- * what these tests hold:
+ * Why this test matters: without this volume the clouds are almost gone
+ * between about 700 and 30 km. It draws volumetric clouds in layers, coarse
+ * from about 700 km, finer from about 200 km, today's slab from about 30 km,
+ * handing over as smoothly as today's volume fades in, with one
+ * ground-anchored field, never two fields stacked: ONE spherical pass whose
+ * parameters move with the altitude, so the layers are its parameter sets
+ * along the descent. What must never happen, and what these tests hold:
  *
  * - **A jump between layers**: the law's parameters are continuous in the
  *   altitude and reach each station's set exactly (a mutant that steps
  *   between stations fails the continuity test).
- * - **The clouds drawn twice or not at all** (the C2 invariant of
+ * - **The clouds drawn twice or not at all** (the invariant of
  *   `globe-cloud-volume.ts`, now over three drawers): the flat layer, the
  *   shell and the slab share 1 at every altitude.
  * - **A seam where the shell meets the slab**: at the bottom station the
@@ -238,8 +237,8 @@ describe("cloudShellVolumeShares", () => {
     ...LAB_SLAB,
   };
 
-  // C2 over three drawers: whatever the flat layer gives up, the shell or
-  // the slab draws, at every altitude, for every hand-over in the sweep.
+  // One share over three drawers: whatever the flat layer gives up, the shell
+  // or the slab draws, at every altitude, for every hand-over in the sweep.
   it("shares 1 between the flat layer, the shell and the slab at every altitude", () => {
     for (const top of [467, 700, 933]) {
       for (const band of [100, 300, 600]) {
@@ -261,8 +260,8 @@ describe("cloudShellVolumeShares", () => {
 
   it("draws nothing as the shell above its band, everything from its top down to the slab's ceiling", () => {
     const s = (h: number) => cloudShellVolumeShares(h, shellOn);
-    // Above the band's top (1,050 km since round 5, C5) nothing; from the
-    // shell's top (800 km) down everything.
+    // Above the band's top (1,050 km) nothing; from the shell's top (800 km)
+    // down everything.
     const above = CLOUD_SHELL_VOLUME.topKm + CLOUD_SHELL_VOLUME.bandKm + 1;
     expect(s(above).shell).toBe(0);
     expect(s(above).flat).toBe(1);
@@ -332,15 +331,14 @@ describe("GLOBE_CLOUD_SHELL_GLSL", () => {
     }
   });
 
-  // WHY (the owner, 2026-10-15, r845 on his phone: "viele von den Wolken
-  // werden doppelt gerendert" below 40 km): a GPU's built-in asin is a
-  // polynomial with an absolute error near 7e-5 rad, so the chart's arc,
-  // 2 R asin(c / 2R), sat 0.8 km off on a real GPU (Intel Iris Xe, D3D11,
-  // measured against SwiftShader at his pose: the chart +0.40, +0.69 km on
-  // every row, the ray's entry within 31 m) while the slab, which has no
-  // asin, stayed put: each cloud drawn twice, 0.8 km apart. SwiftShader's
-  // asin is exact, so no browser test of this repo could see it; this
-  // holds the chunk to its own asin instead.
+  // WHY (on a phone many clouds were drawn twice below 40 km): a GPU's
+  // built-in asin is a polynomial with an absolute error near 7e-5 rad, so
+  // the chart's arc, 2 R asin(c / 2R), sat 0.8 km off on a real GPU (Intel
+  // Iris Xe, D3D11, measured against SwiftShader at the same pose: the chart
+  // +0.40, +0.69 km on every row, the ray's entry within 31 m) while the
+  // slab, which has no asin, stayed put: each cloud drawn twice, 0.8 km
+  // apart. SwiftShader's asin is exact, so no browser test of this repo could
+  // see it; this holds the chunk to its own asin instead.
   it("calls its own asin, never the GPU's built-in one", () => {
     expect(GLOBE_CLOUD_SHELL_GLSL).toContain("float globeShellAsin( float x )");
     expect(GLOBE_CLOUD_SHELL_GLSL).not.toMatch(/(?<![A-Za-z_])asin\s*\(/);
@@ -381,9 +379,9 @@ describe("cloudShellAsin", () => {
 // (the shell 1 - s, the slab s), but the slab exists only within its disc
 // (80 km, cleared from 56 km): at an oblique pose from 15 to 40 km every
 // cloud beyond the disc was drawn at 1 - s and gone at 15 km. Per pixel,
-// the shell gives up only what the slab draws there (round 5: by the slab's
-// own alpha against the shell's, since a disc mask missed the slab's faster
-// fade in its ring).
+// the shell gives up only what the slab draws there (by the slab's own alpha
+// against the shell's, since a disc mask missed the slab's faster fade in its
+// ring).
 describe("cloudShellPixelWeight", () => {
   // Far from the slab's disc, or in a clear patch, the slab draws nothing:
   // the shell keeps its whole weight whatever the slab's share.
@@ -412,11 +410,12 @@ describe("cloudShellPixelWeight", () => {
     }
   });
 
-  // C2 per pixel: with the shell fully in, the mix's alpha (the shell's at
-  // its weight plus the slab's at its share) is never below the shell's,
-  // and equals it wherever the slab draws no more than the shell (its fade
-  // ring, its edge, a clear patch): nothing the shell draws is lost.
-  it("never draws less than the shell, and exactly the shell where the slab draws less (C2 per pixel)", () => {
+  // One share per pixel: with the shell fully in, the mix's alpha (the
+  // shell's at its weight plus the slab's at its share) is never below the
+  // shell's, and equals it wherever the slab draws no more than the shell
+  // (its fade ring, its edge, a clear patch): nothing the shell draws is
+  // lost.
+  it("never draws less than the shell, and exactly the shell where the slab draws less (one share per pixel)", () => {
     const grid = [0, 0.01, 0.1, 0.3, 0.6, 0.9, 1];
     for (const slab of grid) {
       for (const shellAlpha of grid.filter((a) => a > 0)) {
@@ -583,9 +582,9 @@ describe("cloudShellNoiseCascade", () => {
     }
   });
 
-  // The owner's "nothing moves" between stations: the morph's speed (how
-  // fast the mix turns, per unit of the altitude's logarithm) is constant
-  // from the top to the bottom, so no stretch of the descent is static.
+  // Something must always move between stations: the morph's speed (how fast
+  // the mix turns, per unit of the altitude's logarithm) is constant from the
+  // top to the bottom, so no stretch of the descent is static.
   it("morphs at the same speed at every altitude between its top and bottom", () => {
     const speeds: number[] = [];
     const angle = (h: number) => {

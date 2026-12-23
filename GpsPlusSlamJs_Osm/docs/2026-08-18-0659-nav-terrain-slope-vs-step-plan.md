@@ -132,22 +132,22 @@ governed by the discontinuity rule alone — unchanged.
 
 ---
 
-## 3. Owner decisions (2026-08-18)
+## 3. Decisions (2026-08-18)
 
-- **DEC-S1 — decompose rather than rescale.** Split ground slope from step
-  height, over the two alternatives (one distance-scaled threshold; raising the
-  0.5 m constant). Both alternatives make walls climbable from a neighbouring
-  cell, which is the property the column model exists to provide.
-- **DEC-S2 — `MAX_GROUND_GRADIENT = 0.5`** (1 in 2, ~26.6°). Above any street or
+- **Decompose rather than rescale.** Split ground slope from step height, over
+  the two alternatives (one distance-scaled threshold; raising the 0.5 m
+  constant). Both alternatives make walls climbable from a neighbouring cell,
+  which is the property the column model exists to provide.
+- **`MAX_GROUND_GRADIENT = 0.5`** (1 in 2, ~26.6°). Above any street or
   promenade; a cliff or retaining wall in a 12 m-post DEM still reads as
   impassable. Keeping NPCs out of the Rhine does not depend on it — the bank
   geometry does that — so a generous limit costs nothing there.
-- **DEC-S3 — no climb cost.** Out of scope; `agent-route.ts`'s horizontal-only
-  cost decision stands.
+- **No climb cost.** Out of scope; `agent-route.ts`'s horizontal-only cost
+  decision stands.
 
 ---
 
-## 4. Milestones
+## 4. Steps
 
 1. **The predicate.** `Column.groundM`, `MAX_GROUND_GRADIENT`, the decomposed
    rule in `columnsAdjacent`, and its property invariants (symmetry, reflexivity,
@@ -223,12 +223,12 @@ One fixture changed meaning, and one thing that reads like a second did not:
 - `columnsAdjacent` with a **non-finite** `groundM` falls back to the absolute
   rule rather than refusing — the heights are still known, and a DEM miss costs
   only the ability to tell a hillside from a wall, which is what an absent ground
-  already describes. **This is a pure addition, not a changed fixture** (PR
-  review): `groundM` did not exist before this commit, so no shipped behaviour
-  moved. Listing it beside the rewrite above made the change look larger and less
-  safe than it is.
+  already describes. **This is a pure addition, not a changed fixture**:
+  `groundM` did not exist before this commit, so no shipped behaviour moved.
+  Listing it beside the rewrite above made the change look larger and less safe
+  than it is.
 
-### Milestones, as delivered
+### Steps, as delivered
 
 1. **The predicate** — `Column.groundM`, `MAX_GROUND_GRADIENT`,
    `neighbourSpacingM`, `StepLimits`, the union rule. `columnsAdjacent`'s third
@@ -245,8 +245,8 @@ One fixture changed meaning, and one thing that reads like a second did not:
    and up the measured 24 % grade, with a 150 % cliff and a sealed wall on the
    same slope as controls. Red before the fix, green after.
 4. **Docs** — `ARCHITECTURE.md` §7, `column.ts.md`, `column-space.ts.md`,
-   `obstacles.ts.md`, `agent-route.ts.md`, the progress log and two
-   `lessons-learned.md` entries.
+   `obstacles.ts.md`, `agent-route.ts.md` and two `lessons-learned.md`
+   entries.
 
 ### Still open
 
@@ -254,8 +254,8 @@ One fixture changed meaning, and one thing that reads like a second did not:
   wall smeared over one cell.** Mapped barriers refuse those; an unmapped
   retaining edge under the limit stays walkable. Not fixable at this resolution,
   recorded in `column.ts.md` rather than left implicit.
-- **Cost is still horizontal-only** (DEC-S3), so an agent takes a steep shortcut
-  over a gentle path of the same ground distance.
+- **Cost is still horizontal-only**, so an agent takes a steep shortcut over a
+  gentle path of the same ground distance.
 
 ### 6.1 Corpus-wide effect, and the zero-regression check
 
@@ -290,9 +290,10 @@ Manhattan 120. Every surviving refusal is **geometry**: a destination inside a
 building, a barrier, water.
 
 ⚠️ **An earlier draft of this paragraph read "`MAX_GROUND_GRADIENT` does not bind
-anywhere in the corpus" and called DEC-S2 under-determined. Both were wrong**, and
-they were wrong in the same way: a conclusion about individual STEPS inferred from
-a measurement of route OUTCOMES. See section 6.2, which measures the steps.
+anywhere in the corpus" and called the gradient limit under-determined. Both were
+wrong**, and they were wrong in the same way: a conclusion about individual STEPS
+inferred from a measurement of route OUTCOMES. See section 6.2, which measures the
+steps.
 
 ### 6.2 Does the rail ever fire? — measured at the step, not the outcome
 
@@ -303,21 +304,21 @@ directly instead — every res-13 cell within ~300 m of a point, each of its six
 neighbours, the ground step between them against the 3.54 m that a 0.5 grade buys
 over the 7.088 m model run:
 
-| site | steps | blocked (> 0.5) | > 0.3 | > 1.0 | steepest step |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Cologne Frankenwerft | 39 180 | **0.21 %** | 1.04 % | 0 % | 4.16 m |
-| Heidelberg castle | 38 826 | 0.20 % | **16.82 %** | 0 % | 4.01 m |
-| Tokyo Shinjuku | 38 550 | 1.51 % | 5.23 % | 0.08 % | 9.03 m |
-| San Francisco, Filbert St | 37 056 | 0.35 % | 9.03 % | 0 % | 4.27 m |
-| Rio, Morro Dois Irmãos | 37 512 | 3.00 % | 7.60 % | 0.39 % | 12.42 m |
-| Hong Kong, Victoria Peak | 38 394 | **22.86 %** | 43.22 % | 3.69 % | 16.01 m |
-| Cliffs of Moher | 38 568 | 18.15 % | 28.40 % | 9.46 % | **45.32 m** |
-| Lauterbrunnen wall | 38 226 | **26.03 %** | 36.46 % | 13.04 % | 25.96 m |
+| site                      |  steps | blocked (> 0.5) |       > 0.3 |   > 1.0 | steepest step |
+| ------------------------- | -----: | --------------: | ----------: | ------: | ------------: |
+| Cologne Frankenwerft      | 39 180 |      **0.21 %** |      1.04 % |     0 % |        4.16 m |
+| Heidelberg castle         | 38 826 |          0.20 % | **16.82 %** |     0 % |        4.01 m |
+| Tokyo Shinjuku            | 38 550 |          1.51 % |      5.23 % |  0.08 % |        9.03 m |
+| San Francisco, Filbert St | 37 056 |          0.35 % |      9.03 % |     0 % |        4.27 m |
+| Rio, Morro Dois Irmãos    | 37 512 |          3.00 % |      7.60 % |  0.39 % |       12.42 m |
+| Hong Kong, Victoria Peak  | 38 394 |     **22.86 %** |     43.22 % |  3.69 % |       16.01 m |
+| Cliffs of Moher           | 38 568 |         18.15 % |     28.40 % |  9.46 % |   **45.32 m** |
+| Lauterbrunnen wall        | 38 226 |     **26.03 %** |     36.46 % | 13.04 % |       25.96 m |
 
 Terrarium z13 for each site; the last five are outside the corpus and were chosen
 because they have relief the six shipped sites do not.
 
-**Three conclusions, and the third replaces DEC-S2's rationale.**
+**Three conclusions, and the third replaces the gradient limit's rationale.**
 
 - **The rail fires everywhere, including at the reported location** — 0.21 % of
   steps at the Frankenwerft. The accurate version of section 6.1's claim is the narrow
@@ -346,13 +347,11 @@ rather than the rarest. Manhattan refuses 80 of 200 for exactly that reason.
 
 ---
 
-## 7. Cold review, and what it changed (2026-08-18)
+## 7. An independent check, and what it changed (2026-08-18)
 
-The review required by the plan-to-pr loop's Phase 2 did not run before this
-shipped — the session's harness forbids launching sub-agents unasked, and the
-owner authorised it afterwards. It ran against the plan plus commits `0ea91ba2`
-and `5b17de20`. **Eight findings, all accepted**; each was independently
-re-measured before being applied, and two came back worse than reported.
+The check ran after this shipped, against this plan and the code. **Eight
+findings, all accepted**; each was independently re-measured before being
+applied, and two came back worse than reported.
 
 ### 7.1 Accepted and fixed
 
@@ -397,10 +396,10 @@ re-measured before being applied, and two came back worse than reported.
 - **`grounded()` allocates two objects per edge.** Noted in the follow-up so it
   is priced with the rest of that work rather than separately.
 
-### 7.2 The claim that was worse than the review said
+### 7.2 The claim that was worse than the check said
 
 **"The average-spacing approximation errs permissive" is false, and not
-marginally.** The review measured real res-13 spacing at 5.207–7.817 m globally
+marginally.** The check measured real res-13 spacing at 5.207–7.817 m globally
 against the model's 7.088 m. Re-measured independently over a 24 000-pair global
 sample: **5.182–7.818 m, and 64 % of pairs have a real run LONGER than the
 model** — so erring strict is the normal case, not the exception the wording
@@ -415,8 +414,7 @@ retracted sentence was the reason to believe the approximation was safe.
 
 ### 7.3 Left as reported
 
-- The live-data reproductions of sections 1.1 and 6 are **unverifiable offline**, as the
-  review notes: nothing in the repo captures the Overpass extract or the DEM tile.
-  That is why the shipped guard is a synthetic plane. Accepted — capturing a
-  fixture for one bug would add a multi-megabyte file to a package whose corpus
-  is already deliberately six sites.
+- The live-data reproductions of sections 1.1 and 6 are **unverifiable offline**:
+  nothing in the repo captures the Overpass extract or the DEM tile. That is why the
+  shipped guard is a synthetic plane. Accepted — capturing a fixture for one bug would
+  add a multi-megabyte file to a package whose corpus is already deliberately six sites.

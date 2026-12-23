@@ -2,7 +2,7 @@
  * Overpass JSON (`out geom`) → the typed OSM feature model.
  *
  * This is the package's outermost trust boundary: everything upstream of it is
- * a network response from a server we do not control. The plan's defensive
+ * a network response from a server we do not control. The defensive
  * requirement is absolute — **a single bad element degrades to "skipped and
  * counted", never to a failed tile** — so nothing in this module throws on
  * malformed input, and every rejection names the offending element.

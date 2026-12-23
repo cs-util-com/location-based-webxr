@@ -13,9 +13,9 @@ render as a row of clones.
 - `mixedUnit(key: string, salt: string): number` - `unit` with MurmurHash3's
   fmix32 finaliser over the hash. The building palette uses it: plain FNV-1a
   with the salt last left a house's wall and roof picks correlated over
-  sequential ids (M7 review NIT 6). `unit` itself is unchanged, because tree
-  yaws, POI jitter and the skeleton nudges (and the roof tests' footprints)
-  are pinned to its values.
+  sequential ids. `unit` itself is unchanged, because tree yaws, POI jitter
+  and the skeleton nudges (and the roof tests' footprints) are pinned to its
+  values.
 - `stableRotationY(key: string): number` — a yaw in `[0, 2π)`.
 - `stablePoiScale(key: string): number` — a size multiplier in
   `[1 − POI_SCALE_JITTER, 1 + POI_SCALE_JITTER]`, centred on 1.
@@ -44,9 +44,9 @@ for a named helper instead.
 - **Salts must agree across builders.** `trees.ts` and `poi.ts` both go through
   `stableRotationY`, so they cannot pick different salts for the same axis —
   that would be silent drift, since both results still look random.
-- **`POI_SCALE_JITTER` is bounded by a decision, not by taste.** DEC-R6-8 keeps
-  POI models at real-world scale so a marker is evidence about the extruder;
-  jitter wide enough to notice destroys that evidence.
+- **`POI_SCALE_JITTER` is bounded by a decision, not by taste.** POI models
+  stay at real-world scale so a marker is evidence about the extruder; jitter
+  wide enough to notice destroys that evidence.
 
 ## Examples
 

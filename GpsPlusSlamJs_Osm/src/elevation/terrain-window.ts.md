@@ -32,8 +32,8 @@ same variable, so nothing could disagree. They are not the same question:
 - **The fetch centre and the sample centre are a data window.** They follow the
   user, because the ground the user is looking at is the ground worth having.
 
-**What went wrong when they were welded together.** Round 5A moved the buildings
-into the fixed frame and left the heightfield sampled in a frame anchored on the
+**What went wrong when they were welded together.** The buildings were moved
+into the fixed frame and the heightfield left sampled in a frame anchored on the
 user, while `meshOptions` kept reading building ground heights as
 `field.heightAt(frame.toEnu(position))` — fixed-frame ENU against a user-frame
 field. The two disagreed by exactly the user's offset from the anchor, so the

@@ -48,12 +48,11 @@ describe("the relief sources", () => {
     expect(reliefCredits(aws)).toEqual([aws.credit]);
   });
 
-  // Why: the credit the brief names, with the link Mapterhorn's own
-  // TileJSON gives, and the line of the source it draws from
-  // everywhere, Copernicus GLO-30, in its licence's own words
-  // (Mapterhorn's attribution list, read 2026-10-18). Where Mapterhorn
-  // answers 404 it draws its own ancestor: no second source, so no
-  // second source's credit.
+  // Why: the required credit, with the link Mapterhorn's own TileJSON gives,
+  // and the line of the source it draws from everywhere, Copernicus GLO-30,
+  // in its licence's own words (Mapterhorn's attribution list, read
+  // 2026-10-18). Where Mapterhorn answers 404 it draws its own ancestor: no
+  // second source, so no second source's credit.
   it("describes Mapterhorn: 512 px, z14, its own ancestor where it answers 404, credited with Copernicus", () => {
     const m = mapterhornRelief(MAPTERHORN);
     expect(m).toMatchObject({
@@ -131,10 +130,10 @@ describe("reliefTerrainOptions", () => {
 });
 
 describe("the mesh's vertex spacing", () => {
-  // Why: the G0 spikes measured the drawn error by vertex spacing, not by
-  // zoom: z14 drawn at level 17 (about 6.5 m at Munich) passes at 0.75 m
-  // on all eight sites, at level 15 (25.5 m) only on flat ground. These
-  // pin the arithmetic that turns "about 6.5 m" into a tree level.
+  // Why: the drawn error follows the vertex spacing, not the zoom: z14 drawn
+  // at level 17 (about 6.5 m at Munich) passes at 0.75 m on all eight sites,
+  // at level 15 (25.5 m) only on flat ground. These pin the arithmetic that
+  // turns "about 6.5 m" into a tree level.
   it("matches the spikes' spacings at Munich (48.14 N)", () => {
     expect(vertexSpacingM(15, 48.14 * DEG)).toBeCloseTo(25.5, 0);
     expect(vertexSpacingM(17, 48.14 * DEG)).toBeCloseTo(6.4, 1);

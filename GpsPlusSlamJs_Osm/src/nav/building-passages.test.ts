@@ -1,20 +1,18 @@
 /**
  * `building-passages.ts` — a road that goes THROUGH a building.
  *
- * Why this test matters:
- * The eighth testing session asked for an archway where a way crosses a
- * building, and the code had one rule for it — S3DB `min_height > 0` — which
- * does not fire for the commonest case: a road through a gate tower with no
- * height tagging. `tunnel=building_passage` is the tag mappers actually use, and
- * DEC-R12-3 adopted it.
+ * Why this test matters: A way that crosses a building needs an archway, and
+ * the code had one rule for it — S3DB `min_height > 0` — which does not fire
+ * for the commonest case: a road through a gate tower with no height tagging.
+ * `tunnel=building_passage` is the tag mappers actually use.
  *
- * The load-bearing assertion is the SCOPE. DEC-R12-3's wording offered two
- * readings — "the same passable-underneath treatment `min_height` gets" (the
- * whole volume stops obstructing) and "passable ALONG it" (a corridor). Measured
- * over the corpus, the first reading makes 30-35 % of the built AREA at Cologne,
- * Tokyo and Tower Bridge walk-through, and 22 % of the buildings at Tower Bridge
- * — an agent strolling through a city block because one arcade was mapped. That
- * is the same failure DEC-R12-1 refused for barriers, so the corridor reading is
+ * The load-bearing assertion is the SCOPE. There are two readings — "the same
+ * passable-underneath treatment `min_height` gets" (the whole volume stops
+ * obstructing) and "passable ALONG it" (a corridor). Measured over the corpus,
+ * the first reading makes 30-35 % of the built AREA at Cologne, Tokyo and Tower
+ * Bridge walk-through, and 22 % of the buildings at Tower Bridge — an agent
+ * strolling through a city block because one arcade was mapped. That is the same
+ * failure `barrier-gates.ts` refuses for barriers, so the corridor reading is
  * the one implemented and the tests below pin it: the passage opens, and the
  * rest of the same building stays solid.
  *
@@ -98,7 +96,7 @@ describe("passageLines", () => {
   it("ignores an ordinary road crossing the footprint on the map", () => {
     // THE WHOLE POINT OF KEYING ON THE TAG. A road crossing a building outline
     // on the map is normally running above or below it, and cutting a hole for
-    // every such crossing is the rule DEC-R12-1 measured and rejected — it would
+    // every such crossing is the rule that was measured and rejected — it would
     // invent openings, and an invented opening lets an agent walk through a
     // building that is really there.
     const openings = passageLines(
@@ -108,7 +106,7 @@ describe("passageLines", () => {
     expect(openings[0]).toEqual([]);
   });
 
-  it("ignores `covered=yes`, which DEC-R12-3 rejected by name", () => {
+  it("ignores `covered=yes`, which marks no passage", () => {
     // Used for roads under canopies and arcades where the building beside them
     // is genuinely solid, so honouring it would invent passages.
     const openings = passageLines(
