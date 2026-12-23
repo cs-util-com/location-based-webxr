@@ -10,7 +10,6 @@ import type { Vector3 as Triple } from "gps-plus-slam-app-framework/core";
 import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 import {
   BackSide,
-  Box3,
   CatmullRomCurve3,
   Color,
   type Material,
@@ -31,6 +30,7 @@ import {
   createSplatLayer,
   type SplatLayer,
 } from "../splat-view/splat-layer.js";
+import { viewFromAbove } from "./view-from-above.js";
 import type { PathPose } from "./walk-path.js";
 
 /** One part of the walk as it is drawn on the ground. */
@@ -87,7 +87,11 @@ const SKY_COLOUR = `
 
 /** How far below the camera's line the ground line is drawn, metres. */
 const LINE_BELOW_M = 1.2;
-const ABOVE_PITCH = -0.9;
+
+/** How far the camera sees on the walk, metres. It is only more over a walk
+ *  too long for that, once the view has risen: near things keep their depth
+ *  apart. */
+const FAR_M = 2000;
 
 /** Whether the browser can draw at all. */
 export function hasWebGl2(doc: Document): boolean {
@@ -121,7 +125,7 @@ export function createStage(
   host.append(canvas);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(60, 1, 0.05, 2000);
+  const camera = new PerspectiveCamera(60, 1, 0.05, FAR_M);
   camera.rotation.order = "YXZ";
   const layer = createSplatLayer({ renderer, onChange });
   scene.add(layer.group);
@@ -144,6 +148,8 @@ export function createStage(
   sky.frustumCulled = false;
   sky.renderOrder = -10;
   scene.add(sky);
+
+  let risenFarM = FAR_M;
 
   const walk = new Group();
   const person = new Group();
@@ -225,51 +231,23 @@ export function createStage(
       person.add(ball(1, "#ffffff", 11), ball(0.78, colours.accent, 12));
     },
     above: (points) => {
-      const low = points.map(
-        ([x, y, z]) => new Vector3(x, y - LINE_BELOW_M, z),
-      );
-      const [first, last] = [low[0], low.at(-1)];
-      if (first === undefined || last === undefined) {
-        return { position: [0, 20, 0], yaw: 0, pitch: ABOVE_PITCH };
-      }
-      // A tall screen has the walk going up it, a wide one from left to
-      // right, the way the line at the bottom has it.
-      const wide = camera.aspect > 1.2;
-      const yaw =
-        Math.atan2(first.x - last.x, first.z - last.z) +
-        (wide ? Math.PI / 2 : 0);
-      const eye = new PerspectiveCamera(camera.fov, camera.aspect, 0.05, 2000);
-      eye.rotation.set(ABOVE_PITCH, yaw, 0, "YXZ");
-      const back = new Vector3(0, 0, 1).applyEuler(eye.rotation);
-      const up = new Vector3(0, 1, 0).applyEuler(eye.rotation);
-      const centre = new Box3().setFromPoints(low).getCenter(new Vector3());
-      // In a tall picture the button and the words stand above the line.
-      const floor = host.clientHeight < 500 ? -0.15 : -0.3;
-      const fits = (p: Vector3): boolean => {
-        const v = p.clone().project(eye);
-        return Math.abs(v.x) < 0.8 && v.y > floor && v.y < 0.72 && v.z < 1;
-      };
-      for (let far = 6; far < 1900; far *= 1.06) {
-        for (const lift of [0.12, 0.2, 0.28, 0.05]) {
-          eye.position
-            .copy(centre)
-            .addScaledVector(back, far)
-            .addScaledVector(up, -lift * far * 0.6);
-          eye.updateMatrixWorld();
-          if (low.every(fits)) {
-            return {
-              position: eye.position.toArray(),
-              yaw,
-              pitch: ABOVE_PITCH,
-            };
-          }
-        }
-      }
-      return { position: eye.position.toArray(), yaw, pitch: ABOVE_PITCH };
+      const low = points.map(([x, y, z]): Triple => [x, y - LINE_BELOW_M, z]);
+      const { pose, seesM } = viewFromAbove(low, {
+        ...{ fov: camera.fov, aspect: camera.aspect },
+        // In a tall picture the button and the words stand above the line.
+        floor: host.clientHeight < 500 ? -0.15 : -0.3,
+      });
+      risenFarM = Math.max(FAR_M, seesM);
+      return pose;
     },
     draw: ({ position, yaw, pitch }, lift, [x, y, z]) => {
       camera.position.set(...position);
       camera.rotation.set(pitch, yaw, 0);
+      const far = lift > 0 ? risenFarM : FAR_M;
+      if (camera.far !== far) {
+        camera.far = far;
+        camera.updateProjectionMatrix();
+      }
       const shown = Math.min(1, Math.max(0, (lift - 0.12) * 2.5));
       walk.visible = shown > 0;
       person.visible = shown > 0;

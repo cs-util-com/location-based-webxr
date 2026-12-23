@@ -27,9 +27,11 @@ risen.
 - The camera turns in the order `YXZ` and never rolls.
 - The line lies 1.2 m below where the camera went, near the ground for a phone
   at eye height.
-- `above` puts the walk into the part of the picture the controls leave free.
-  It walks away from the middle until every point is in it, once per size of
-  the picture.
+- `above` puts the walk into the part of the picture the controls leave free
+  (`view-from-above.ts`), once per size of the picture.
+- **The camera sees 2000 m far on the walk**, and farther only while the view has
+  risen over a walk too long for that: the depths of near things stay as fine as
+  they are.
 
 ## Example
 
