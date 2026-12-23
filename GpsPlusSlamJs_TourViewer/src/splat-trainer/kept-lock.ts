@@ -1,0 +1,87 @@
+/**
+ * The way to one recording's kept job: the browser's storage and the job's
+ * lock, taken together. Whoever holds it is the only one, in any tab, who
+ * reads, writes or deletes that job for as long.
+ *
+ * @see kept-lock.ts.md
+ */
+
+import type { DraftFileStore } from "gps-plus-slam-app-framework/storage";
+import {
+  type FolderLocks,
+  heldFolderLocks,
+} from "gps-plus-slam-app-framework/storage/folder-locks";
+import { holdLock } from "gps-plus-slam-app-framework/storage/save-target";
+
+import {
+  type DraftStoreNavigator,
+  openDraftStore,
+} from "../draft-store-root.js";
+
+/** The parts of `navigator` the kept stretches need. */
+export interface KeptNavigator extends DraftStoreNavigator {
+  readonly locks?: FolderLocks | undefined;
+}
+
+/** One namespace for all recordings: a store lists its keys, but nothing
+ *  lists the namespaces. Also the lock names' family. */
+const NAMESPACE = "splat-trainer";
+const LOCK_PREFIX = `${NAMESPACE}/`;
+
+/** The store all jobs lie in, or undefined where nothing can be kept: no
+ *  storage, or no locks to keep two tabs from writing one job. */
+export const openKeptStore = async (
+  nav: KeptNavigator,
+): Promise<DraftFileStore | undefined> =>
+  nav.locks === undefined ? undefined : openDraftStore(nav, NAMESPACE);
+
+/** The recordings whose job somebody has now, in this tab or another. Only
+ *  to show: another tab can take one right after. */
+export const heldJobs = (nav: KeptNavigator): Promise<Set<string>> =>
+  heldFolderLocks(nav.locks, LOCK_PREFIX);
+
+export type TakenJob =
+  | {
+      readonly kind: "taken";
+      readonly store: DraftFileStore;
+      /** Resolves once the job can be taken again. */
+      readonly letGo: () => Promise<void>;
+    }
+  | { readonly kind: "held" | "unavailable" };
+
+/** Take one recording's job, never waiting for another holder. */
+export async function takeJob(
+  nav: KeptNavigator,
+  contentKey: string,
+): Promise<TakenJob> {
+  const store = await openKeptStore(nav);
+  if (store === undefined) return { kind: "unavailable" };
+  const hold = await holdLock(nav.locks, contentKey, {
+    prefix: LOCK_PREFIX,
+    withoutLocks: "refuse",
+  });
+  if (!hold.granted) return { kind: "held" };
+  return {
+    kind: "taken",
+    store,
+    letGo: () => {
+      hold.release();
+      return hold.released;
+    },
+  };
+}
+
+/** Run `action` with the job taken, and let it go whatever happens. */
+export async function withJob<T>(
+  nav: KeptNavigator,
+  contentKey: string,
+  action: (store: DraftFileStore) => Promise<T>,
+): Promise<T | "held" | "unavailable"> {
+  const taken = await takeJob(nav, contentKey);
+  if (taken.kind !== "taken") return taken.kind;
+  try {
+    return await action(taken.store);
+  } finally {
+    await taken.letGo();
+  }
+}
