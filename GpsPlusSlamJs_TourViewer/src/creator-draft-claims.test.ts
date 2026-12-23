@@ -30,6 +30,7 @@ import {
   objectKey,
   writeDraftDeletion,
   writeDraftObject,
+  removeDraftObject,
 } from "./draft-persistence.js";
 import {
   memoryDraftOps,
@@ -1808,11 +1809,11 @@ describe("an open whose reads of the meta fail", () => {
       if (page.offers()) page.dom.draftRestore.click();
       await flush();
       expect(page.takesEdits()).toBe(true);
-      expect(await page.draft.writeObject(pin("a", "a new"))).toBe(true);
+      expect(await page.draft.writeObject(pin("own", "own new"))).toBe(true);
       await flush();
       expect(await nextOpen(disk)).toEqual({
         ...OLD_WORK,
-        objects: { ...OLD_WORK.objects, a: "a new" },
+        objects: { ...OLD_WORK.objects, own: "own new" },
       });
     },
     LIMIT_MS,
@@ -2562,6 +2563,126 @@ describe("whether the page's work is backed up", () => {
     expect(await within(moved, "the move")).toBe(true);
     await flush();
     expect(page.draft.persists()).toBe(true);
+  });
+});
+
+describe("an object whose draft version did not read", () => {
+  /** What takes the place of the object's record, or removes it. */
+  const CHANGES: Record<string, (page: Page) => Promise<unknown>> = {
+    "an edit": ({ draft }) => draft.writeObject(pin("hosted", "hosted new")),
+    "a deletion": ({ draft }) =>
+      draft.write("hosted", (s) => writeDraftDeletion(s, "hosted")),
+    "an undo": ({ draft }) => draft.forgetObject("hosted"),
+  };
+
+  async function openedUnread(of: RegExp, given?: MemoryDraftStores) {
+    const disk = given ?? (await diskWithDraft());
+    const broken = failing(disk);
+    const page = newPage(broken);
+    broken.faults.reads = { of, times: 1 };
+    page.open(TOUR);
+    await flush();
+    expect(page.ctx.placementNote).toContain(DRAFT_PART_UNREAD);
+    return { disk, page };
+  }
+
+  // Why this matters: the page shows the file's version of the object, and
+  // the creator changes that one. The older change was never offered, so
+  // nobody decided against it. It stays for the next open, and the new change
+  // is not called saved.
+  it.each(Object.keys(CHANGES))("is not replaced by %s", async (name) => {
+    const { disk, page } = await openedUnread(/^object:hosted$/);
+    page.dom.draftRestore.click();
+    await flush();
+    expect(await CHANGES[name]!(page)).not.toBe(true);
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual(OLD_WORK);
+  });
+
+  it("is not replaced where only its picture did not read", async () => {
+    const { disk, page } = await openedUnread(/^photo:ph$/);
+    expect(await KINDS["a photo"]!.edit(page)).toBe(false);
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual(OLD_WORK);
+  });
+
+  it("is not replaced after the draft moved with a Finish", async () => {
+    const { disk, page } = await openedUnread(/^object:hosted$/);
+    page.dom.draftRestore.click();
+    await flush();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(await CHANGES["an edit"]!(page)).toBe(false);
+    page.close();
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual(OLD_WORK);
+  });
+
+  // Why this matters: when the draft's list cannot be read, the page does not
+  // even know which objects it holds. Whatever has a file may be such work;
+  // an object without one is saved, as often as it is edited, and undone.
+  it.each(Object.keys(CHANGES))(
+    "is not replaced by %s when the whole draft did not read",
+    async (name) => {
+      const { disk, page } = await openedUnread(/^the listing$/);
+      expect(page.offers()).toBe(false);
+      expect(await CHANGES[name]!(page)).not.toBe(true);
+      expect(await page.draft.writeObject(pin("own", "own 1"))).toBe(true);
+      expect(await page.draft.writeObject(pin("own", "own 2"))).toBe(true);
+      expect(await page.draft.writeObject(pin("undone", "undone"))).toBe(true);
+      await page.draft.forgetObject("undone");
+      page.close();
+      await flush();
+      expect(await nextOpen(disk)).toEqual({
+        ...OLD_WORK,
+        objects: { ...OLD_WORK.objects, own: "own 2" },
+      });
+    },
+  );
+
+  it("is not brought back over its deletion when the whole draft did not read", async () => {
+    const disk = await diskWithDraft();
+    const store = await disk.open(draftKeyForTour(TOUR));
+    await writeDraftDeletion(store, "hosted");
+    const before = await nextOpen(disk);
+    expect(before.deleted).toEqual(["hosted"]);
+    const { page } = await openedUnread(/^the listing$/, disk);
+    expect(await CHANGES["an edit"]!(page)).toBe(false);
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual(before);
+  });
+
+  // Why this matters: a file another tab removed since holds nothing.
+  it("can be written again once its file is gone", async () => {
+    const { disk, page } = await openedUnread(/^object:hosted$/);
+    page.dom.draftRestore.click();
+    await flush();
+    const store = await disk.open(draftKeyForTour(TOUR));
+    await removeDraftObject(store, "hosted");
+    expect(await CHANGES["an edit"]!(page)).toBe(true);
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...OLD_WORK,
+      objects: { ...OLD_WORK.objects, hosted: "hosted new" },
+    });
+  });
+
+  // Why this matters: the way out. Once the creator has thrown the draft
+  // away, or its file is gone, nothing is left to protect.
+  it("can be written again after Delete it", async () => {
+    const { disk, page } = await openedUnread(/^object:hosted$/);
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(await CHANGES["an edit"]!(page)).toBe(true);
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...NOTHING,
+      objects: { hosted: "hosted new" },
+    });
   });
 });
 

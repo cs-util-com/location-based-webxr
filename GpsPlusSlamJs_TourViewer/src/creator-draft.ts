@@ -35,7 +35,10 @@ import {
 import {
   CODES_REJECTED,
   META_KEY,
+  objectKey,
+  photoKey,
   copyDraftEntry,
+  deletedKey,
   draftEntryOf,
   metaRejectedIds,
   NO_CODES,
@@ -151,12 +154,15 @@ export interface CreatorDraft {
    * with nothing to note.
    */
   uploaded(written: TourManifest): Promise<boolean>;
-  /** One awaited write for object `id` (the object list's actions). */
+  /** One awaited write for object `id` (the object list's actions). False,
+   *  with nothing written, while the draft holds a version of it that did not
+   *  read when the tour was opened; so is `writeObject`. */
   write(
     id: string,
     write: (store: DraftFileStore) => Promise<boolean>,
   ): Promise<boolean>;
-  /** Remove object `id`'s draft files, after any write queued for it. */
+  /** Remove object `id`'s draft files, after any write queued for it; not
+   *  a version that did not read when the tour was opened. */
   forgetObject(id: string): Promise<void>;
   /** Write the tour document's settings record (`tour-document-draft.ts`,
    *  whole: the setting, the details once set, the stations and the
@@ -243,16 +249,22 @@ interface DraftOpen {
    *  the tour document, so the draft question's gate does not hold them
    *  (`draft-edit-gate.ts`). */
   codes: DraftCodes;
-  /** The whole records (`SETTINGS_REJECTED`, `CODES_REJECTED`) that may
-   *  hold work nobody was offered: this open has not read them, or the
-   *  draft moved into a folder that had its own. A write replaces such a
-   *  record only after it looked. */
+  /** The entries that may hold work nobody was offered. The whole records
+   *  (`SETTINGS_REJECTED`, `CODES_REJECTED`): this open has not read them,
+   *  or the draft moved into a folder that had its own. An object: a file of
+   *  it did not read. A write replaces such an entry only after it looked. */
   readonly unread: Set<string>;
+  /** While the draft as a whole has not read - its meta or its list failed,
+   *  so nobody can say which objects it holds - the objects this open wrote:
+   *  any other that has a file may be work nobody was offered. Null once it
+   *  read, when `unread` names them. */
+  written: Set<string> | null;
 }
 
 const newOpen = (): DraftOpen => ({
   codes: NO_CODES,
   unread: new Set([SETTINGS_REJECTED, CODES_REJECTED]),
+  written: new Set(),
 });
 
 /** `record` with the waiting draft's codes `stored` after its own: the
@@ -723,6 +735,41 @@ export function wireCreatorDraft(deps: {
       return Promise.resolve(false);
     }
     return writeEntry(store, tourUrl, id, write);
+  }
+
+  /**
+   * `draftWrite` for what replaces or removes object `id`'s record. A record
+   * this open did not read is not written over (`DraftOpen`): the page shows
+   * the file's version of the object, so a change made to that one says
+   * nothing about the older one, which is offered at the next open. The write
+   * then reads as not landed, as a settings write does.
+   */
+  function objectWrite(
+    id: string,
+    write: (store: DraftFileStore) => Promise<boolean>,
+  ): Promise<boolean> {
+    const open = held;
+    return draftWrite(
+      id,
+      async (s) => !(await holdsUnread(s, id, open)) && (await write(s)),
+    );
+  }
+
+  /** Whether object `id` has a file this open did not read; once it has none,
+   *  what is written next is this open's own. Asked as a task of the folder,
+   *  after a claim: a rejected file is no work. */
+  async function holdsUnread(
+    store: DraftFileStore,
+    id: string,
+    open: DraftOpen,
+  ): Promise<boolean> {
+    const known = open.written === null || open.written.has(id);
+    if (known && !open.unread.has(id)) return false;
+    const files = [objectKey(id), photoKey(id), deletedKey(id)];
+    if ((await store.keys()).some((key) => files.includes(key))) return true;
+    open.unread.delete(id);
+    open.written?.add(id);
+    return false;
   }
 
   /** The printed size as the FIELD states it, not `ctx.activeSizeM`: that is
@@ -1204,6 +1251,8 @@ export function wireCreatorDraft(deps: {
           open.codes = codes;
           open.unread.delete(CODES_REJECTED);
         }
+        open.written = null;
+        for (const id of draft?.unread ?? []) open.unread.add(id);
         let settings: TourSettingsRecord | undefined;
         try {
           settings = parseSettingsRecord(
@@ -1221,7 +1270,7 @@ export function wireCreatorDraft(deps: {
       // The creator is told, never left to find it gone. (A captured photo
       // whose bytes are missing is dropped by the read: its restore would
       // name a content entry the zip lacks.)
-      const unread = open.unread.size > 0 || (stored?.unread.length ?? 0) > 0;
+      const unread = open.unread.size > 0;
       if (lost.length > 0 || unread || (stored?.photosUnread ?? 0) > 0) {
         notePartUnread();
       }
@@ -1521,10 +1570,10 @@ export function wireCreatorDraft(deps: {
     },
     recordVisit,
     // The document's writes (`draftObjectWrites`).
-    write: draftWrite,
+    write: objectWrite,
     writeObject: (object, blob) => {
       const seen = seenKey(object.id);
-      return draftWrite(object.id, (s) => liveWrite(s, object, blob, seen));
+      return objectWrite(object.id, (s) => liveWrite(s, object, blob, seen));
     },
     finished: (ids, written) => {
       for (const id of ids) finishedIds.add(id);
@@ -1565,9 +1614,12 @@ export function wireCreatorDraft(deps: {
       const store = draftStore;
       const tourUrl = draftTourUrl;
       if (store === undefined || tourUrl === null) return Promise.resolve();
+      const open = held;
       // Queued: a placement's write still in flight lands first, and this
-      // removal after it.
+      // removal after it. A record this open did not read is not the one
+      // forgotten: it stays (`objectWrite`).
       return inFolder(tourUrl, async () => {
+        if (await holdsUnread(store, id, open).catch(() => true)) return;
         await removeDraftEntry(store, id);
         forgottenIds.add(id);
       });

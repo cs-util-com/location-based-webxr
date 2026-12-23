@@ -62,7 +62,7 @@ import { manifestToWrite } from "./tour-document.js";
 import { createTourViewerStore } from "./tour-viewer-session.js";
 import type { VisitLogEntry } from "./visit-log.js";
 import { objectContentKey } from "./authoring-draft.js";
-import { withCaption } from "./test-support/tour-of.js";
+import { captionOf, withCaption } from "./test-support/tour-of.js";
 import { memoryDraftStore } from "./test-support/memory-draft-stores.js";
 
 function pin(
@@ -1044,11 +1044,11 @@ describe("copyDraftEntry", () => {
   > = {
     nothing: () => Promise.resolve(),
     "a pin": (s, whose) =>
-      writeDraftEdit(s, { ...pin("x"), caption: whose }, undefined, whose),
+      writeDraftEdit(s, withCaption(pin("x"), whose), undefined, whose),
     "a photo": (s, whose) =>
       writeDraftEdit(
         s,
-        { ...photo("x"), caption: whose },
+        withCaption(photo("x"), whose),
         // One capture's bytes: the same in every version of its record.
         new Blob(["bytes"]),
         whose,
@@ -1071,7 +1071,7 @@ describe("copyDraftEntry", () => {
   async function read(store: DraftFileStore) {
     const { draft, photos } = (await readDraft(store))!;
     const version = [
-      ...draft.objects.map((o) => o.caption),
+      ...draft.objects.map(captionOf),
       ...draft.deleted.map((id) => `deleted ${id}`),
       ...(await Promise.all([...photos.values()].map((b) => b.text()))),
     ].join();

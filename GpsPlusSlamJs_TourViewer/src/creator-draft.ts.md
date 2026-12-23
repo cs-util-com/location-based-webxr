@@ -353,14 +353,23 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   - A meta that cannot be read or written still lets the change be written,
     since it is newer than anything on disk, and the write reads as not
     saved.
-- **A whole record this open did not read is not written over**
+- **What this open did not read is not written over**
   (`DraftOpen.unread`): its read failed, or a move switched to a folder
-  that may hold one and brought none of this open's over it.
+  that may hold a whole record and brought none of this open's over it.
   Codes are read and merged at the first write; while they cannot be read,
   nothing is written. A settings record holds the whole of the settings and
   cannot be merged, so it stays, the write reads as not saved, and the older
-  record is offered at the next open. "Delete it" clears the mark, since the
-  record is rejected then.
+  record is offered at the next open.
+  - An object follows the settings' rule. The page shows the file's version
+    of it, so an edit, a deletion or an undo of that one says nothing about
+    the older change that did not read: it stays, and the write reads as not
+    saved. When the draft's meta or its list did not read, nobody can say
+    which objects it holds, so every object with a file this open did not
+    write counts (`DraftOpen.written`).
+  - An object whose files are gone, by another tab or a rejection, is
+    written again. The base notes of a Finish and an upload are no change of
+    the record and are always taken.
+  - "Delete it" clears the marks, since what they name is rejected then.
 - **A write of the codes before the offer is answered keeps the stored
   draft's codes** (`DraftOpen.codes`): the open reads them, and every later
   write re-states them as they stand when it runs - `level` falls back to
