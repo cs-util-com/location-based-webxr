@@ -134,7 +134,8 @@ export function dockPlace(input: DockPlaceInput): DockPlace {
   };
 }
 
-/** Where the notice, and the line of a slow load, stands: the list's column at a desk, a phone's group. */
+/** Where the notice and a slow load's line stand: the list's column at a
+ *  desk, a phone's group. */
 const NOTICE_AT = {
   desk: "left",
   sideways: "right",

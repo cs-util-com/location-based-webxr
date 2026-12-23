@@ -4264,8 +4264,8 @@ body[data-view="3d"] #shell-tree.unfolding {
 /* --- dialogs and toasts ----------------------------------------------------
  * The page's dialogs (open, Tour details, Share and publish), their fields,
  * the toasts, the page where the 3D view cannot open and the top bar until
- * the 3D view shows wear the shell's dark dress: the paper tokens of `editor.css` are redefined
- * inside them, and the few fields it paints white get the dark field
+ * the 3D view shows wear the shell's dark dress: the paper tokens of
+ * `editor.css` are redefined inside them, and the few fields it paints white get the dark field
  * colour. */
 .backdrop,
 #toasts,
