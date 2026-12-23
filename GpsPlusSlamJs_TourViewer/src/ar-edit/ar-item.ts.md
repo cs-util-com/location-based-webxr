@@ -6,7 +6,7 @@ An item of the tour as the AR gestures see it: the pose it is drawn at in the nu
 
 ## Public API
 
-- `arItemOf(input)` -> `ArItem | null`. `input` is a `DrawnItemInput` (`../ar-gesture-host.ts`): the settle's inputs with the item, its AR placement and `drawnThrough`.
+- `arItemOf(input)` -> `ArItem | null`. `input` is a `DrawnItemInput` (`../ar-gesture-host.ts`): the visit with its alignment and zero, the item, its AR placement and `drawnThrough`.
   - `foot`: where it stands (x east, y up, z south, in odometry), `headingDeg`: degrees clockwise from the odometry's north.
   - `sizeM`, `sizeBounds`: the value its dots change (a model's largest side, a picture's width, a ground text's reading distance).
   - `turns`, `sizes`, `lifts`: whether it has the knob, the dots and the height handle.

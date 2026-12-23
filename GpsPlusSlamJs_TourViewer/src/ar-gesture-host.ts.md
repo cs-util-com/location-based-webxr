@@ -8,7 +8,7 @@ They have a file of their own because of the bundle: `ar-edit/` imports the desk
 
 ## Public API
 
-- `DrawnItemInput`: an item of the tour with all that says where it is drawn: the settle's inputs, its AR placement, and the alignment it is drawn through. `ar-edit/ar-item.ts` makes the item the gestures see from it.
+- `DrawnItemInput`: an item of the tour with all that says where it is drawn: the visit with its alignment and zero, its AR placement, and the code's frame it hangs in. `ar-edit/ar-item.ts` makes the item the gestures see from it.
 - `SurfaceAt`: the scanned mesh under a screen point, in the gestures' coordinates. `ar-edit/ar-ground.ts` asks it.
 - `ArGestureWriteHost`: what `ar-edit/ar-gesture-write.ts` needs of the page: `drawn`, `refuses`, `editPose`. `CreatorSetup.gestures` is one.
 

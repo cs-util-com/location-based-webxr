@@ -38,6 +38,9 @@ the book, not only the one in hand.
     (`visitCodeList`): each code's choice through the CURRENT alignment,
     the line for the code seen last, one frame per code whose correction
     was accepted.
+  - `sightingForEdits()` - the sighting an edit made now goes through: the
+    code in hand's, or null for one at a second print of it. Taken as it is
+    it wrote a move up to the bound off until the visit's end put it right.
   - `positionSentence()` / `afterFinish()` - the result screen's line
     about the codes' positions, over the settles since the last Finish:
     one sentence per code, named by `codes.numbering()` ("Code 2: ...")
@@ -418,7 +421,8 @@ settle"):
 - a second print changing nothing;
 - a frame change judging nothing;
 - only this visit's fixes fitted;
-- no correction through a second print 22 m away (inside the bound).
+- no correction through a second print 22 m away (inside the bound), nor of
+  a move made there (`sightingForEdits`).
 
 Seven hand mutations of the wiring were each caught.
 

@@ -8242,6 +8242,33 @@ describe(
       expectHeldWhereDrawn(a, "home pin");
     });
 
+    // Why: a move is written through the settle's choice of now. Through
+    // the code at its second print that geo stood 22 m off until the visit's
+    // end put it right, and for good where that end never came.
+    it("writes a move made at the code's second print where the ring is, through the visit's own alignment", async () => {
+      const a = authoring();
+      await a.mint();
+      await a.placePin("home pin", [3, 0, 1]);
+      a.endVisit();
+      await visitSeeing(a, 22);
+      await visitSeeing(a, 0);
+      expect(spotsOf(a).copies).toHaveLength(1);
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [22, 400, 0]));
+      walkThrough(a, 22);
+      a.seeTheCode();
+      await flush();
+      a.setReticle([5, 0, -2]);
+      const pin = () => a.ctx.tourDocument.entries()[0]!.object;
+      a.dom.objectList.listHandlers!.move(pin().id);
+      await flush();
+      const there = new Vector3(27, 400, -2);
+      expect(worldOf(pin().geo).distanceTo(there)).toBeLessThan(0.5);
+      a.endVisit();
+      await flush();
+      expect(worldOf(pin().geo).distanceTo(there)).toBeLessThan(0.5);
+    });
+
     // Why (M5c review #4, v3 review #12): an improved code takes the objects
     // near it along - unless an object is nearer another code. A pin next to
     // this code's own SECOND print belongs to that print, not to the spot

@@ -486,11 +486,12 @@ export function wireCreatorSetup(deps: {
   }
 
   /** The settle's inputs beside the alignment: what a move and a new
-   *  pin's facing go through, so both take the code correction. */
+   *  pin's facing go through, so both take the code correction the visit's
+   *  end would. */
   const settleInputs = () => ({
     mintedLevel: codes.inHand(),
     measurement: codes.measurement(),
-    sighting: codes.sighting(),
+    sighting: settle.sightingForEdits(),
     gpsAccuracyM: authorAlignmentInfo().gpsAccuracyM,
   });
   /** The object list and its actions (authoring plan 2026-09-28-0953
@@ -1291,7 +1292,6 @@ export function wireCreatorSetup(deps: {
         if (entry === undefined || !sessionLive()) return null;
         const state = arStore.getState();
         return {
-          ...settleInputs(),
           visit: ctx.arSessionGeneration,
           alignment: selectAlignmentMatrix(state),
           zero: selectZeroReference(state),

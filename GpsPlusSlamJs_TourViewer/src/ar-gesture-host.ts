@@ -13,7 +13,10 @@ import type { GesturePoseKind, PoseEditOutcome } from "./object-editing.js";
 import type { SettleAlignmentInput, VisitPlacement } from "./visit-settle.js";
 
 /** An item of the tour with all that says where it is drawn now. */
-export interface DrawnItemInput extends SettleAlignmentInput {
+export interface DrawnItemInput extends Pick<
+  SettleAlignmentInput,
+  "visit" | "alignment" | "zero"
+> {
   readonly object: TourObject;
   /** Its AR placement; one of an earlier visit counts as none. */
   readonly placement?: VisitPlacement | undefined;

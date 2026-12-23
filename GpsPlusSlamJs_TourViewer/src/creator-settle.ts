@@ -322,6 +322,10 @@ export interface CreatorSettle {
   judgeOnNewFix(): void;
   /** Draw the earlier visits' objects through the codes this visit saw. */
   placeEarlierObjects(): void;
+  /** The visit's sighting of the code in hand as an edit made now goes
+   *  through it: null for one at a second print of the code, which
+   *  corrects nothing, as at the visit's end. */
+  sightingForEdits(): CodeSighting | null;
   /** The result screen's line about the codes' positions (per code). */
   positionSentence(): string;
   /** A Finish wrote the tour: its line was said. */
@@ -673,6 +677,19 @@ export function wireCreatorSettle(deps: {
       }
     }
     return out;
+  }
+
+  function sightingForEdits(): CodeSighting | null {
+    const sighting = deps.codes.sighting();
+    if (sighting === null) return null;
+    const state = arStore.getState();
+    const second = secondPrintSightings(
+      deps.alignmentPicks.picks(),
+      ctx.arSessionGeneration,
+      selectAlignmentMatrix(state),
+      selectZeroReference(state),
+    );
+    return second.has(sighting) ? null : sighting;
   }
 
   /** `s` lies, as `end` sees it, at a known spot of its code other than
@@ -2136,6 +2153,7 @@ export function wireCreatorSettle(deps: {
       judgeRefusal();
     },
     placeEarlierObjects,
+    sightingForEdits,
     positionSentence,
     afterFinish: () => {
       codePositionOutcomes = [];
