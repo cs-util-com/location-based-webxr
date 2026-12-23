@@ -66,11 +66,17 @@ export interface Allocation {
    * neither a spot nor `null`; nothing of the field is taken then.
    */
   learn(spots: FieldSpots): void;
-  /** What stands in a field, or what has to be known first. */
+  /**
+   * What stands in a field, or what has to be known first.
+   *
+   * @throws RangeError for a number of `rowFor` outside of 0 to below 1.
+   */
   decide(field: string): FieldAnswer;
   /**
    * The promise of a kind in the region around a field; `undefined` when the
    * rules promise none.
+   *
+   * @throws RangeError as `decide` does.
    */
   promiseAround(
     field: string,

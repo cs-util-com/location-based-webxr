@@ -187,9 +187,10 @@ a saturated server.
 plain data how often a kind occurs, how large its ground is, what the ground has
 to be like, how far apart places stay, and which kind every region is promised.
 The map is cut into fields of about 130 m, and a field holds at most one place.
-No server is asked: the same rules, seed, rating table and map data give the same
-places, in whatever order the map came in. The table is loaded apart from the
-map, so an app whose users have to see equal places pins one version of it.
+No server is asked: the same version of this package, rules, seed, rating table
+and map data give the same places, in whatever order the map came in. An update
+of the package can move places, and the table is loaded apart from the map, so an
+app whose users have to see equal places pins one version of each.
 
 ```ts
 import { cellToParent } from "h3-js";
@@ -269,14 +270,14 @@ function placeIn(field: string) {
 - **Changed rules or map data need a new allocation.** Spots found with
   `everyKind` can be handed to it again when only shares, distances, priorities
   or promises changed. Anything else can move a spot, so stored spots are keyed
-  by all of it: the rating table and its columns, the contents of the map tiles,
-  the grid, the seed, the app's own rows and outlines (`rowFor`, `outlineFor`),
-  the ground it keeps free (`isKeptFree`), the slopes, and of each kind its
-  name, `groundSizeM`, `ratingColumn`, `minRating`, `maxSlopePercent` and
-  `bestGroundFirst`.
+  by all of it: the version of this package, the rating table and its columns,
+  the contents of the map tiles, the grid, the seed, the app's own rows and
+  outlines (`rowFor`, `outlineFor`), the ground it keeps free (`isKeptFree`), the
+  slopes, and of each kind its name, `groundSizeM`, `ratingColumn`, `minRating`,
+  `maxSlopePercent` and `bestGroundFirst`.
 - **A wrong number is an error.** `findSpots` throws a `RangeError` for a rating
-  that is no finite number, a slope below 0 and the like. "Not known yet" is
-  `undefined`.
+  that is no finite number, a slope below 0 and the like, and `decide` throws one
+  for a wrong number of `rowFor`. "Not known yet" is `undefined`.
 
 ## Forests: tiles and their renderer
 

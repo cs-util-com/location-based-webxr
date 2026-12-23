@@ -42,10 +42,10 @@ can be dropped afterwards.
 - The spots do not depend on shares, distances, priorities and promises. With
   `everyKind` an app can keep them when a designer changes one of these.
 - They do depend on everything else, so whoever stores them keys them by all of
-  it: the rating table and its columns, the contents of the map tiles, the grid,
-  the seed, `rowFor` and `outlineFor`, `isKeptFree`, the slopes, and of each kind
-  its name, `groundSizeM`, `ratingColumn`, `minRating`, `maxSlopePercent` and
-  `bestGroundFirst`.
+  it: the version of this package, the rating table and its columns, the contents
+  of the map tiles, the grid, the seed, `rowFor` and `outlineFor`, `isKeptFree`,
+  the slopes, and of each kind its name, `groundSizeM`, `ratingColumn`,
+  `minRating`, `maxSlopePercent` and `bestGroundFirst`.
 - A slope is asked for only for kinds with a `maxSlopePercent`. A slope that
   is not known leaves the whole field open: it is never taken for flat.
 

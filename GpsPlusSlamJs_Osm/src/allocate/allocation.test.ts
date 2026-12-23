@@ -471,6 +471,27 @@ describe("createAllocation", () => {
     });
   });
 
+  // Why this test matters: spots that come from a store were never drawn for
+  // here, so the first look at a wrong number of the app is in the answer. The
+  // sidecar names this error, and an app that asks for a place has to catch it.
+  it("throws for a number of the app's own row that is none", () => {
+    const row = { rowFor: () => () => 1 };
+    const kind = { kind: "hall", priority: 1, groundSizeM: 10, oneFieldIn: 1 };
+    const field = fieldAt(1, 1);
+    const good = setupOf({ kinds: [kind] });
+    const byChance = createAllocation(setupOf({ kinds: [kind] }, row));
+    byChance.learn(spotsOn(good, evenGround())(field));
+    expect(() => byChance.decide(field)).toThrow(RangeError);
+
+    const promised = { kinds: [{ ...kind, atLeastOnePerKm: 0.35 }] };
+    const byPromise = createAllocation(setupOf(promised, row));
+    for (const near of grid.fieldsOf(grid.regionOf(field, "small"))) {
+      byPromise.learn(spotsOn(good, evenGround())(near));
+    }
+    expect(() => byPromise.promiseAround(field, "hall")).toThrow(RangeError);
+    expect(() => byPromise.decide(field)).toThrow(RangeError);
+  });
+
   // Why this test matters: a seed that is no number would give every draw the
   // same row, and the map would look right at first sight.
   it.each([Number.NaN, Infinity])("refuses the seed %s", (seed) => {

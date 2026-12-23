@@ -29,6 +29,9 @@ field by field.
 - `promiseAround(field, kind)`: what became of a promise in the region around a
   field. Fewer `places` than `asked` means that the region has no room for more.
   `undefined` when the rules promise none of that kind.
+- `decide` and `promiseAround` throw `RangeError` for a number of the app's own
+  `rowFor` outside of 0 to below 1. They draw a number only once they need it, so
+  the error can come after an earlier answer was `undecided`.
 
 ## How it decides
 
@@ -54,9 +57,9 @@ field by field.
 - **One round is enough.** `undecided` names everything that is still needed. It
   may name a few fields too many, because what is known by then could settle the
   question earlier.
-- **The same places need the same input:** the same rules, seed, rating table and
-  map data. An app whose users have to see equal places pins one version of the
-  table.
+- **The same places need the same input:** the same version of this package, the
+  same rules, seed, rating table and map data. An app whose users have to see
+  equal places pins one version of the package and of the table.
 - **Changed map data or rules need a new allocation.** Spots can be handed to it
   again when they were found with `everyKind` and only shares, distances,
   priorities or promises changed. What else a spot follows from is listed in
@@ -70,8 +73,8 @@ field by field.
 - `missingM` is counted in whole centimetres, upwards, so 0 means that nothing is
   missing. Less than a hundredth of a millimetre counts as nothing (`UNSEEN_CM`):
   the way through latitude and longitude moves a distance by less, and one that
-  is kept exactly would otherwise miss a centimetre. Both places of a pair are measured in the flat plane of the lower
-  field, so that both get the same number.
+  is kept exactly would otherwise miss a centimetre. Both places of a pair are
+  measured in the flat plane of the lower field, so that both get the same number.
 - Between two regions the halves are each measured in a plane of their own, and
   two planes disagree (`flat-frame.ts.md`). That much can be missing without
   being said: some centimetres over a few hundred metres, and up to 0.4 m
@@ -101,7 +104,7 @@ if (answer.state === "undecided") {
 - `allocation.test.ts`: pinned places, what is asked for, no room, distances that
   cannot be kept, equal draws, who blocks whom, borders read once, broken
   spots, spots that carry more or are changed later, how little counts as
-  missing.
+  missing, a wrong number of the app's own row.
 - `allocation.property.test.ts`: any order, all distances, all promises, a higher
   share, other names, and a comparison with the whole map solved at once,
   missing metres included.
