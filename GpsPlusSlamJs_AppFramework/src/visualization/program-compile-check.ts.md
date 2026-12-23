@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Compiles a scene's programs ahead of the next render (`renderer.compileAsync`)
-and tells the caller whether every program the scene's materials now use
+Compiles a scene's programs ahead of the next render (`renderer.compile`, then
+a wait that ends when the WebGL context is lost) and tells the caller whether every program the scene's materials now use
 linked. A switch that changes the program key (a shadow tier, a light
 count) holds its in-progress state over this call and reverts on a
 failure. The revert itself stays with the caller (the helper does not know
@@ -15,8 +15,9 @@ what "the state before" is), so the helper stays generic.
 Promise<string | null>`: `null` when every current program linked;
   otherwise a message naming the first program that did not link (with
   its program log), a shader error reported during the compile, a compile
-  that threw, or a compile that did not finish within `timeoutMs`. Never
-  rejects.
+  that threw, a WebGL context lost since the call or before it, or a compile
+  that did not finish within `timeoutMs`. `renderer.compile` runs before the
+  call returns. Never rejects.
 - The default `timeoutMs` (`COMPILE_TIMEOUT_MS`, module-private): 15 000 ms. The slowest compile
   measured for a city tier switch was about 1.9 s (desktop, without
   `compileAsync`); a phone may be several times slower. 15 s leaves that
@@ -32,23 +33,23 @@ Promise<string | null>`: `null` when every current program linked;
   so a caller asks only once its programs report ready.
   `compileAndCheckPrograms` uses it for the scene's materials.
 - `compileWatchingContext(renderer, scene, camera) -> Promise<void>`:
-  three's `compileAsync` with the context watched, for every caller that
-  waits for a compile. Calls `renderer.compile` before it returns, then asks
+  three's `compileAsync` with the context watched: the wait inside
+  `compileAndCheckPrograms`, and for a caller that needs no link check. Calls `renderer.compile` before it returns, then asks
   each material's program every 10 ms whether it is ready. Rejects when the
   context is lost (before the call, or at any time since it), when a program
   is gone (its material was disposed), or when the compile throws. It has no
   time limit of its own.
 - `WatchedRenderer`: the parts of a `WebGLRenderer` that wait reads
   (`compile`, `properties`, `extensions`, `domElement`, `getContext`).
-- `CheckedRenderer`: the parts of a `WebGLRenderer` it reads (`debug`,
-  `properties`, `compileAsync`), so unit tests pass a fake. The program it
-  finds through `properties` needs `name`, `diagnostics` and `getUniforms`
-  (a module-private `CheckedProgram`).
+- `CheckedRenderer`: the parts of a `WebGLRenderer` the check reads
+  (`WatchedRenderer` and `debug`), so unit tests pass a fake. The program it
+  finds through `properties` needs `isReady`, `name`, `diagnostics` and
+  `getUniforms`.
 
 ## Invariants and defensive measures
 
-- **A failure is never a rejected promise in three r185**: `compileAsync`
-  resolves for a program that failed to link (`isReady()` is true for it).
+- **A failed link never shows in the wait** (three r185): `isReady()` is
+  true for a program that failed to link, so the wait resolves.
   So the check sets `debug.checkShaderErrors` and its own
   `debug.onShaderError` for the compile, and afterwards calls each current
   program's `getUniforms()`, which runs three's link check on the first use
@@ -92,12 +93,12 @@ Promise<string | null>`: `null` when every current program linked;
   `isReady()` is true from the start, so a check at once would settle before
   the driver had any time.
 - The canvas listener is removed in every path.
-- **Limit: `compileAndCheckPrograms` waits with the `compileAsync` it is
-  given.** A caller that passes a plain `WebGLRenderer` (the map demo's
-  shadow switch) gets three's own wait: a context lost and restored during
-  its compile still throws in a timer and fails only at `timeoutMs`. A caller
-  that must survive a loss passes `compileWatchingContext` as `compileAsync`,
-  as the globe's live clouds do.
+- **A loss ends `compileAndCheckPrograms` within one 10 ms step**, for every
+  caller: it never uses the renderer's own `compileAsync`. A caller that holds
+  frames over the check (the map demo's shadow switch) gets them back then,
+  not at `timeoutMs`.
+- **After `timeoutMs` the wait's poll goes on** until the programs are ready
+  or gone, or the context is lost; its outcome is then ignored.
 - A scene with no drawable material, or a material without a program, has
   nothing that failed.
 
@@ -129,7 +130,10 @@ swept over 0, 5, 10 and 25 ms, one whose event has not come yet, a loss and
 restore between two checks with and without the extension, a context lost
 before the call (no compile, no check), the first check with and without the
 extension, a disposed material, a compile that throws, and no listener or
-timer left.
+timer left. For `compileAndCheckPrograms` on the same renderer, whose own
+`compileAsync` is three's unguarded one: a loss and restore swept from 0 to
+14 980 ms with the extension and from 0 to 9 ms without fails it within 10 ms,
+with the debug settings back and no timer left, and so does a loss that stays.
 `program-compile-check.property.test.ts`: for any mix of linked and
 unlinked programs, shader errors and starting `checkShaderErrors`, the
 verdict is `null` exactly when nothing failed and the debug settings come

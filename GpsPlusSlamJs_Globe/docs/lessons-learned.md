@@ -89,7 +89,8 @@
   renderer that only resolves `compileAsync` hides the first, and a fake
   whose programs are not ready while lost hides the second: the test fake
   has a table that a restore replaces and programs that turn ready at the
-  loss. Wait with the framework's `compileWatchingContext`.
+  loss. Wait with the framework's `compileWatchingContext`
+  (`compileAndCheckPrograms` does).
 - **Position rounding carries across replans.** Sweep the step and check
   the displacement behind a suspected velocity jump: a fixed 7.8 nm over
   steps from 1e-7 to 0.01 ms is an apparent jump proportional to the

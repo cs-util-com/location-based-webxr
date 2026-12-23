@@ -11,11 +11,7 @@
  */
 import * as THREE from "three";
 
-import {
-  compileAndCheckPrograms,
-  compileWatchingContext,
-  type CheckedRenderer,
-} from "gps-plus-slam-app-framework/visualization/program-compile-check";
+import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 
 import { smoothstep } from "./globe-ease.js";
 import { globeSource } from "./globe-sources.js";
@@ -422,14 +418,14 @@ async function sliceOffThread(picture: ImageBitmap): Promise<ImageBitmap[]> {
  * is never flipped by WebGL; the compose pass reads its rows from the
  * north). The compose pass (one material, one triangle) lives as long as
  * the builder: its program is compiled ahead, with shader errors checked
- * (`compileAndCheckPrograms`; three only logs a failed link, and only
- * while they are checked) and a render target bound (the program's key
- * depends on one), so no compose frame compiles; the wait for it stops at
- * a lost context (`compileWatchingContext`). Each compose renders into
- * a one-channel target of `composeWidth` (capped by the device) that wraps
- * in longitude, with mipmaps (the readers' filters sample its levels), as
- * the fixed full map does: one band per strip (viewport and scissor), the
- * mipmaps made after the last. What a step made is freed when it throws.
+ * (`compileAndCheckPrograms`, which stops at a lost context; three only
+ * logs a failed link, and only while they are checked) and a render target
+ * bound (the program's key depends on one), so no compose frame compiles.
+ * Each compose renders into a one-channel target of `composeWidth` (capped
+ * by the device) that wraps in longitude, with mipmaps (the readers'
+ * filters sample its levels), as the fixed full map does: one band per
+ * strip (viewport and scissor), the mipmaps made after the last. What a
+ * step made is freed when it throws.
  */
 function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
   const material = new THREE.ShaderMaterial({
@@ -491,23 +487,10 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
       try {
         // The compile itself runs before the call returns: the probe is
         // bound for it, and unbound before the wait.
-        const watched: CheckedRenderer = {
-          debug: renderer.debug,
-          properties: renderer.properties,
-          compileAsync: (s, c) => {
-            const run = compileWatchingContext(renderer, s, c);
-            compiling = run.then(
-              () => undefined,
-              () => undefined,
-            );
-            return run;
-          },
-        };
         const linked = withTarget(renderer, probe, () =>
-          compileAndCheckPrograms(watched, scene, camera),
+          compileAndCheckPrograms(renderer, scene, camera),
         );
-        // Freed after the check too: it reads the material's program.
-        compiling = Promise.all([compiling, linked]).then(() => undefined);
+        compiling = linked.then(() => undefined);
         return await linked;
       } finally {
         probe.dispose();

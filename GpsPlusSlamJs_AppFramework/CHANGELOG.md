@@ -52,6 +52,12 @@
 
 ### Changed
 
+- **`compileAndCheckPrograms` fails at once when the WebGL context is lost**
+  (`visualization/program-compile-check`), no longer only at its 15 s timeout
+  after a loss and a restore. It compiles with `renderer.compile` and waits
+  itself, so `CheckedRenderer` names `compile`, `extensions`, `domElement` and
+  `getContext` instead of `compileAsync`. A `WebGLRenderer` fits as before; a
+  hand-made renderer needs the four.
 - **A haze with `alongView` takes its colour from the light along the line of
   sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
   at the camera's height, whose thin blue air turned land seen from 10 km up

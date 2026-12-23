@@ -126,13 +126,13 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
     key depends on one; three only logs a failed link, and only while
     shader errors are checked). Its material lives as long as the builder,
     so neither the first compose nor a recompose compiles.
-  - The wait for that compile is the framework's `compileWatchingContext`,
-    not three's `compileAsync`, which throws in a timer when the context is
+  - The wait for that compile is the framework's, inside
+    `compileAndCheckPrograms`, not three's `compileAsync`, which throws in a timer when the context is
     lost and restored between two of its checks, and takes a context that
     stays lost for a finished compile (the reasons: the framework's
     `program-compile-check.ts.md`). The wait rejects at a loss, or when a
-    material has no program. The rejection reaches `compileAndCheckPrograms` as a failed compile,
-    which `createLiveClouds` ignores, since the loss already counted
+    material has no program, and the check reports a failed compile.
+    `createLiveClouds` ignores it when the loss already counted
     (`contexts`): after the restore the strips go up again and the program
     is compiled again in the new context.
   - Once per page load, no polling: a failed fetch keeps the fixed map for

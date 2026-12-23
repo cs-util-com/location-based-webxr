@@ -10,6 +10,9 @@ interface FakeProgram {
   name: string;
   diagnostics?: { runnable: boolean; programLog: string };
   used: number;
+  /** Whether the driver is done with it; a failed program is done too. */
+  ready: boolean;
+  isReady(): boolean;
   getUniforms(): unknown;
 }
 
@@ -33,6 +36,8 @@ const program = (
   const p: FakeProgram = {
     name,
     used: 0,
+    ready: true,
+    isReady: () => p.ready,
     getUniforms() {
       if (p.used++ > 0) return {};
       const r = renderer();
@@ -60,15 +65,21 @@ const fakeRenderer = (
   const r: FakeRenderer = {
     debug: { checkShaderErrors: false, onShaderError: null },
     properties: { get: (m) => ({ currentProgram: current.get(m as never) }) },
+    extensions: { has: () => true },
+    domElement: new EventTarget(),
+    getContext: () => ({ isContextLost: () => false }),
     made: [],
     current,
-    compileAsync: (root) => {
+    compile: (root) => {
+      const compiled = new Set<THREE.Material>();
       root.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-        if (m !== undefined) current.set(m, pick(r, m));
+        if (m === undefined) return;
+        current.set(m, pick(r, m));
+        compiled.add(m);
       });
       compileHook?.(r);
-      return Promise.resolve(undefined);
+      return compiled;
     },
   };
   return { r, scene };
@@ -86,8 +97,8 @@ const withMeshes = (scene: THREE.Scene, count: number) => {
 const camera = new THREE.PerspectiveCamera();
 
 describe('compileAndCheckPrograms', () => {
-  // Why: three's compileAsync only ever resolves, even for a program that
-  // failed to link, so the switch can only learn of a failure from the
+  // Why: a program that failed to link reports ready too, so the wait for
+  // it resolves and the switch can only learn of a failure from the
   // programs' diagnostics; a clean compile must read as success.
   it('resolves null when every current program linked', async () => {
     const { r, scene } = fakeRenderer((self) => program(() => self, 'ok'));
@@ -177,10 +188,12 @@ describe('compileAndCheckPrograms', () => {
     expect(r.debug.onShaderError).toBe(own);
     expect(r.debug.checkShaderErrors).toBe(false);
     const { r: throwing } = fakeRenderer((self) => program(() => self, 'y'));
-    throwing.compileAsync = () => Promise.reject(new Error('lost context'));
+    throwing.compile = () => {
+      throw new Error('no shader');
+    };
     await expect(
       compileAndCheckPrograms(throwing, scene, camera)
-    ).resolves.toMatch(/lost context/);
+    ).resolves.toMatch(/no shader/);
     expect(throwing.debug.onShaderError).toBeNull();
   });
 
@@ -193,25 +206,32 @@ describe('compileAndCheckPrograms', () => {
   // both.
   it('keeps overlapping checks on one renderer apart and restores once both end', async () => {
     const own = () => undefined;
-    const { r, scene } = fakeRenderer((self) => program(() => self, 'a'));
-    withMeshes(scene, 1);
+    const { r } = fakeRenderer((self) => {
+      const p = program(() => self, 'a');
+      p.ready = false;
+      return p;
+    });
     r.debug.onShaderError = own;
-    const finish: (() => void)[] = [];
-    r.compileAsync = () =>
-      new Promise((resolve) => finish.push(() => resolve(undefined)));
-    const first = compileAndCheckPrograms(r, scene, camera);
-    const second = compileAndCheckPrograms(r, scene, camera);
+    // A scene each, so that each check ends when its own program is ready.
+    const start = () =>
+      compileAndCheckPrograms(r, withMeshes(new THREE.Scene(), 1), camera);
+    const finish = (check: number) => {
+      const p = r.made[check];
+      if (p) p.ready = true;
+    };
+    const first = start();
+    const second = start();
     expect(r.debug.checkShaderErrors).toBe(true);
     r.debug.onShaderError?.({} as never, {} as never, {}, {});
-    finish[0]?.();
+    finish(0);
     await expect(first).resolves.toMatch(/shader error/);
     expect(r.debug.checkShaderErrors).toBe(true);
     expect(r.debug.onShaderError).not.toBe(own);
-    const third = compileAndCheckPrograms(r, scene, camera);
-    finish[1]?.();
+    const third = start();
+    finish(1);
     await expect(second).resolves.toMatch(/shader error/);
     expect(r.debug.checkShaderErrors).toBe(true);
-    finish[2]?.();
+    finish(2);
     await expect(third).resolves.toBeNull();
     expect(r.debug.checkShaderErrors).toBe(false);
     expect(r.debug.onShaderError).toBe(own);
@@ -221,13 +241,16 @@ describe('compileAndCheckPrograms', () => {
   // forever; past the timeout it is a failure, and the debug settings
   // come back.
   it('resolves a compile that never finishes as a failure', async () => {
-    const { r, scene } = fakeRenderer((self) => program(() => self, 'z'));
-    r.compileAsync = () => new Promise(() => undefined);
+    const { r, scene } = fakeRenderer(() => slow);
+    const slow = program(() => r, 'z');
+    slow.ready = false;
+    withMeshes(scene, 1);
     await expect(
       compileAndCheckPrograms(r, scene, camera, { timeoutMs: 5 })
     ).resolves.toMatch(/did not finish within 5 ms/);
     expect(r.debug.onShaderError).toBeNull();
     expect(r.debug.checkShaderErrors).toBe(false);
+    slow.ready = true; // ends the poll
   });
 
   // Why: a scene with nothing drawable (the city not loaded yet), or a
@@ -235,7 +258,7 @@ describe('compileAndCheckPrograms', () => {
   it('treats a scene without programs as none failed', async () => {
     const { r, scene } = fakeRenderer((self) => program(() => self, 'a'));
     await expect(compileAndCheckPrograms(r, scene, camera)).resolves.toBeNull();
-    r.compileAsync = () => Promise.resolve(undefined);
+    r.compile = () => new Set();
     withMeshes(scene, 1);
     await expect(compileAndCheckPrograms(r, scene, camera)).resolves.toBeNull();
   });

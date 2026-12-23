@@ -1,8 +1,8 @@
 /**
  * Compiles a scene's programs ahead of the next render and says whether
- * every one its materials now use linked. three's `compileAsync` only ever
- * resolves (a program that failed to link reports `isReady()` too), so a
- * failure is read from `renderer.debug.onShaderError` during the compile
+ * every one its materials now use linked. A program that failed to link
+ * reports `isReady()` too, so a wait for it only ever ends well: a failure
+ * is read from `renderer.debug.onShaderError` during the compile
  * and from each current program's diagnostics afterwards.
  *
  * @see program-compile-check.ts.md
@@ -20,15 +20,23 @@ interface CheckedProgram {
   getUniforms(): unknown;
 }
 
+/** The part of a `WebGLRenderer` the wait reads (a fake in unit tests). */
+export interface WatchedRenderer {
+  /** three's per-object render state; a material's holds `currentProgram`. */
+  readonly properties: { get(object: unknown): unknown };
+  readonly extensions: { has(name: string): boolean };
+  /** The canvas, which fires `webglcontextlost`. */
+  readonly domElement: EventTarget;
+  getContext(): { isContextLost(): boolean };
+  compile(scene: THREE.Object3D, camera: THREE.Camera): Set<THREE.Material>;
+}
+
 /** The part of a `WebGLRenderer` the check reads (a fake in unit tests). */
-export interface CheckedRenderer {
+export interface CheckedRenderer extends WatchedRenderer {
   readonly debug: {
     checkShaderErrors: boolean;
     onShaderError: THREE.WebGLDebug['onShaderError'];
   };
-  /** three's per-object render state; a material's holds `currentProgram`. */
-  readonly properties: { get(object: unknown): unknown };
-  compileAsync(scene: THREE.Object3D, camera: THREE.Camera): Promise<unknown>;
 }
 
 /**
@@ -157,16 +165,6 @@ function timeout(ms: number): { done: Promise<true>; clear(): void } {
   return { done, clear: () => clearTimeout(handle) };
 }
 
-/** The part of a `WebGLRenderer` the wait reads (a fake in unit tests). */
-export interface WatchedRenderer {
-  readonly properties: CheckedRenderer['properties'];
-  readonly extensions: { has(name: string): boolean };
-  /** The canvas, which fires `webglcontextlost`. */
-  readonly domElement: EventTarget;
-  getContext(): { isContextLost(): boolean };
-  compile(scene: THREE.Object3D, camera: THREE.Camera): Set<THREE.Material>;
-}
-
 /** Between two checks of the programs, ms (as three polls). */
 const POLL_STEP_MS = 10;
 
@@ -234,9 +232,10 @@ export async function compileWatchingContext(
 /**
  * Compiles `scene` as `camera` sees it and resolves `null` when every
  * program its materials now use linked, otherwise a message naming the
- * failure (a compile past `timeoutMs` is one). Never rejects. The
- * renderer's debug settings are its own again once the last overlapping
- * check on it has resolved.
+ * failure (a context lost meanwhile and a compile past `timeoutMs` are
+ * failures too). `renderer.compile` runs before the call returns. Never
+ * rejects. The renderer's debug settings are its own again once the last
+ * overlapping check on it has resolved.
  */
 export async function compileAndCheckPrograms(
   renderer: CheckedRenderer,
@@ -251,7 +250,9 @@ export async function compileAndCheckPrograms(
   const limit = timeout(timeoutMs);
   try {
     const late = await Promise.race([
-      renderer.compileAsync(scene, camera).then(() => false as const),
+      compileWatchingContext(renderer, scene, camera).then(
+        () => false as const
+      ),
       limit.done,
     ]);
     if (late) return `the shaders did not finish within ${timeoutMs} ms`;

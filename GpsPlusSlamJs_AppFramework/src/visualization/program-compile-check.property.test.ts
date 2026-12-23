@@ -28,7 +28,7 @@ describe('compileAndCheckPrograms, any mix of programs', () => {
         async (links, errorFires, checkBefore) => {
           const own = () => undefined;
           const scene = new THREE.Scene();
-          const programs = new Map<unknown, object>();
+          const programs = new Map<THREE.Material, object>();
           const fire = () => {
             if (renderer.debug.checkShaderErrors) {
               renderer.debug.onShaderError?.({} as never, {} as never, {}, {});
@@ -40,10 +40,12 @@ describe('compileAndCheckPrograms, any mix of programs', () => {
             let used = false;
             const p: {
               name: string;
+              isReady(): boolean;
               diagnostics?: { runnable: boolean; programLog: string };
               getUniforms(): unknown;
             } = {
               name: `p${i}`,
+              isReady: () => true,
               getUniforms() {
                 if (used || !renderer.debug.checkShaderErrors) return {};
                 used = true;
@@ -56,10 +58,15 @@ describe('compileAndCheckPrograms, any mix of programs', () => {
           });
           const renderer: CheckedRenderer = {
             debug: { checkShaderErrors: checkBefore, onShaderError: own },
-            properties: { get: (m) => ({ currentProgram: programs.get(m) }) },
-            compileAsync: () => {
+            properties: {
+              get: (m) => ({ currentProgram: programs.get(m as never) }),
+            },
+            extensions: { has: () => true },
+            domElement: new EventTarget(),
+            getContext: () => ({ isContextLost: () => false }),
+            compile: () => {
               if (errorFires) fire();
-              return Promise.resolve();
+              return new Set(programs.keys());
             },
           };
           const verdict = await compileAndCheckPrograms(

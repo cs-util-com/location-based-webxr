@@ -8,7 +8,7 @@ import { BuildingView } from "./building-view.js";
 /**
  * WHY THESE TESTS MATTER. The light dialog's building shadows switch moves
  * the view to a new tier, which recompiles every lit program. The view must
- * hold its frames while `compileAsync` runs (the recompile never lands in a
+ * hold its frames while the programs compile (the recompile never lands in a
  * frame, not even one already scheduled), end the hold with one frame
  * either way, and on a failed link go back to the tier it had, so the
  * picture never shows a half-switched state. `BuildingView` builds a
@@ -18,6 +18,7 @@ import { BuildingView } from "./building-view.js";
 interface FakeProgram {
   name: string;
   diagnostics?: { runnable: boolean; programLog: string };
+  isReady: () => boolean;
   getUniforms: () => unknown;
 }
 
@@ -27,7 +28,10 @@ interface SwitchView {
   renderer: {
     debug: { checkShaderErrors: boolean; onShaderError: null };
     properties: { get: (m: unknown) => unknown };
-    compileAsync: () => Promise<unknown>;
+    extensions: { has: () => boolean };
+    domElement: EventTarget;
+    getContext: () => { isContextLost: () => boolean };
+    compile: () => Set<THREE.Material>;
   };
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -40,11 +44,13 @@ interface SwitchView {
 
 const linked = (name: string): FakeProgram => ({
   name,
+  isReady: () => true,
   diagnostics: { runnable: true, programLog: "" },
   getUniforms: () => ({}),
 });
 const unlinked = (name: string): FakeProgram => ({
   name,
+  isReady: () => true,
   diagnostics: { runnable: false, programLog: "too many uniforms" },
   getUniforms: () => ({}),
 });
@@ -61,7 +67,7 @@ function minimalView(
   const heldAtFrame: boolean[] = [];
   const material = new THREE.MeshStandardMaterial();
   let current: FakeProgram | undefined;
-  let finishCompile!: () => void;
+  let compiling = false;
   const scene = new THREE.Scene();
   scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
   const view: SwitchView = {
@@ -72,9 +78,16 @@ function minimalView(
       properties: {
         get: (m) => (m === material ? { currentProgram: current } : {}),
       },
-      compileAsync: () => {
-        current = programFor(view.container.dataset["cityShadows"] as never);
-        return new Promise((resolve) => (finishCompile = () => resolve(0)));
+      extensions: { has: () => true },
+      domElement: new EventTarget(),
+      getContext: () => ({ isContextLost: () => false }),
+      compile: () => {
+        compiling = true;
+        current = {
+          ...programFor(view.container.dataset["cityShadows"] as never),
+          isReady: () => !compiling,
+        };
+        return new Set([material]);
       },
     },
     scene,
@@ -93,7 +106,20 @@ function minimalView(
   };
   const switchTo = (tier: ShadowTier) =>
     BuildingView.prototype.switchCityShadows.call(view, tier);
-  return { view, tiers, heldAtFrame, finish: () => finishCompile(), switchTo };
+  return {
+    view,
+    tiers,
+    heldAtFrame,
+    finish: () => {
+      compiling = false;
+    },
+    /** The context is lost and restored: three's table starts empty. */
+    loseAndRestore: () => {
+      current = undefined;
+      view.renderer.domElement.dispatchEvent(new Event("webglcontextlost"));
+    },
+    switchTo,
+  };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -122,6 +148,30 @@ describe("BuildingView.switchCityShadows, the switch's recompile", () => {
     expect(tiers).toEqual(["high", "off"]);
     expect(view.container.dataset["cityShadows"]).toBe("off");
     expect(view.framesHeld).toBe(false);
+  });
+
+  // Why: a phone may reset its GPU while the shadow programs compile. The
+  // frames are held over the compile, so a wait that does not notice the
+  // loss leaves the picture still until its 15 s timeout.
+  it("gives the frames back at once when the context is lost and restored", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const lostAtMs of [0, 5, 10, 25, 1000]) {
+        const { view, tiers, heldAtFrame, loseAndRestore, switchTo } =
+          minimalView();
+        const done = switchTo("high");
+        await vi.advanceTimersByTimeAsync(lostAtMs);
+        expect(view.framesHeld).toBe(true);
+        loseAndRestore();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(view.framesHeld, `lost at ${lostAtMs} ms`).toBe(false);
+        await expect(done).resolves.toMatch(/context was lost/);
+        expect(tiers).toEqual(["high", "off"]);
+        expect(heldAtFrame.at(-1)).toBe(false);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Why: the boot path sets the link's tier with no check, and three keeps

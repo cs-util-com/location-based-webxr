@@ -10,7 +10,10 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { compileWatchingContext } from './program-compile-check.js';
+import {
+  compileAndCheckPrograms,
+  compileWatchingContext,
+} from './program-compile-check.js';
 
 /**
  * A renderer with three 0.185.1's compile state: a properties table that a
@@ -40,13 +43,40 @@ function lossyRenderer({ parallel = true, count = 1 } = {}) {
     return material;
   });
   const compile = vi.fn(() => {
-    for (const m of materials) properties.get(m).currentProgram = { isReady };
+    for (const m of materials) {
+      properties.get(m).currentProgram = {
+        name: 'lit',
+        diagnostics: { runnable: true, programLog: '' },
+        getUniforms: () => ({}),
+        isReady,
+      };
+    }
     return new Set<THREE.Material>(materials);
   });
+  /** three's own wait, line for line: a poll in a timer with no guard. */
+  const compileAsync = () => {
+    const waiting = compile();
+    return new Promise<void>((resolve) => {
+      const check = () => {
+        waiting.forEach((m) => {
+          const { currentProgram } = properties.get(m) as {
+            currentProgram: { isReady(): boolean };
+          };
+          if (currentProgram.isReady()) waiting.delete(m);
+        });
+        if (waiting.size === 0) resolve();
+        else setTimeout(check, 10);
+      };
+      if (parallel) check();
+      else setTimeout(check, 10);
+    });
+  };
   return {
     renderer: {
+      debug: { checkShaderErrors: false, onShaderError: null },
       properties,
       compile,
+      compileAsync,
       domElement: canvas,
       extensions: {
         has: (name: string) =>
@@ -214,5 +244,65 @@ describe('compileWatchingContext', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(outcome()).toBe('no shader');
     expect(gpu.listeners()).toBe(0);
+  });
+});
+
+describe('compileAndCheckPrograms, when the context is lost', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Starts the check on a plain renderer; `verdict()` is `pending` so far. */
+  function check(gpu: ReturnType<typeof lossyRenderer>) {
+    let verdict: string | null = 'pending';
+    void compileAndCheckPrograms(gpu.renderer, gpu.scene, camera).then(
+      (v) => (verdict = v)
+    );
+    return () => verdict;
+  }
+
+  // Why: a caller holds the page's frames over this check (the map demo's
+  // shadow switch). three's own wait throws in a timer after a loss and a
+  // restore and never settles, so the picture stood still until the 15 s
+  // timeout. The loss is swept from the start to just before that timeout.
+  it('fails within one poll step of a loss and a restore', async () => {
+    const sweep = [
+      ...[0, 5, 10, 25, 1000, 14_980].map((ms) => ({ ms, parallel: true })),
+      // Without the extension the wait ends at its first check, at 10 ms.
+      ...[0, 5, 9].map((ms) => ({ ms, parallel: false })),
+    ];
+    for (const { ms, parallel } of sweep) {
+      const at = `lost at ${ms} ms, parallel ${parallel}`;
+      const gpu = lossyRenderer({ parallel });
+      gpu.control.ready = !parallel;
+      const verdict = check(gpu);
+      await vi.advanceTimersByTimeAsync(ms);
+      expect(verdict(), at).toBe('pending');
+      gpu.lose();
+      gpu.restore();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(verdict(), at).toMatch(/context was lost/);
+      expect(gpu.renderer.debug.checkShaderErrors, at).toBe(false);
+      expect(gpu.renderer.debug.onShaderError, at).toBeNull();
+      expect(gpu.listeners(), at).toBe(0);
+      expect(vi.getTimerCount(), at).toBe(0);
+    }
+  });
+
+  // Why: while the context stays lost every program says it is ready, so
+  // three's own wait ends as a success and the switch would report a tier
+  // whose programs do not exist.
+  it('fails when the context stays lost', async () => {
+    for (const ms of [0, 5, 10, 25]) {
+      const gpu = lossyRenderer();
+      const verdict = check(gpu);
+      await vi.advanceTimersByTimeAsync(ms);
+      gpu.lose();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(verdict(), `lost at ${ms} ms`).toMatch(/context was lost/);
+    }
   });
 });
