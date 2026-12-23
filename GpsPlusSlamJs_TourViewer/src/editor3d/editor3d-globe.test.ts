@@ -1901,6 +1901,170 @@ describe("openGlobeEditor's wiring", () => {
     },
   );
 
+  describe("a relief that comes in after the landing", () => {
+    const LAND_AGL_M = readGlobeSwitch("").landAglM;
+    let now = 0;
+    /** The view landed at a tour drawn at `DRAWN_M`, no ground loaded. */
+    const landed = async (extra: Partial<Editor3dDeps> = {}) => {
+      now = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      fakes.groundM = null;
+      const view = await openAt(DRAWN_M, {
+        approach: { durationMs: 1_000 },
+        ...extra,
+      });
+      for (; now < 1_500; now += 1000 / 60) frameAt(now);
+      expect(view.stats().flying).toBe(false);
+      return view;
+    };
+    const next = (frames = 1) => {
+      for (let i = 0; i < frames; i++) {
+        now += 1000 / 60;
+        frameAt(now);
+      }
+    };
+    const cameraNow = () => {
+      const camera = fakes.view?.camera;
+      if (camera === undefined) throw new Error("no camera");
+      return camera;
+    };
+    const heightNow = () => heightOfWorld(cameraNow().position);
+
+    // Why: where the tour file's height is far under the ground the camera
+    // lands under the terrain, and the controls lifted it to eye height in
+    // one frame when the relief came. A creator who has not touched the view
+    // is placed at the landing's height over it, looking as before. Swept
+    // over the ground's height above the tour's.
+    it.each([40, 150, 400, 2_000])(
+      "places the camera at the landing's height over ground %s m higher",
+      async (higherM) => {
+        await landed();
+        const place = cameraPlace();
+        const view = forwardOf(cameraNow());
+        expect(heightNow()).toBeCloseTo(DRAWN_M + LAND_AGL_M, 0);
+        next(30);
+        fakes.groundM = DRAWN_M + higherM;
+        next();
+        expect(heightNow()).toBeCloseTo(DRAWN_M + higherM + LAND_AGL_M, 0);
+        expect(cameraPlace().lat).toBeCloseTo(place.lat, 6);
+        expect(cameraPlace().lon).toBeCloseTo(place.lon, 6);
+        expect(forwardOf(cameraNow()).angleTo(view)).toBeLessThan(1e-3);
+        // The relief has settled: what changes later leaves the camera alone.
+        next();
+        fakes.groundM = DRAWN_M + higherM + 60;
+        next(3);
+        expect(heightNow()).toBeCloseTo(DRAWN_M + higherM + LAND_AGL_M, 0);
+      },
+    );
+
+    // Why: the relief's coarse heights come first and are hundreds of metres
+    // off in mountains. Placed over the first one alone, the camera would be
+    // under the finer ground again, or hang far over it. It follows until
+    // the relief has settled, never under the height it landed at.
+    it("follows the finer heights until the relief has settled", async () => {
+      await landed();
+      fakes.settled = false;
+      for (const [higherM, overTourM] of [
+        [300, 300],
+        [650, 650],
+        [200, 200],
+        [-80, 0],
+        [120, 120],
+      ] as const) {
+        fakes.groundM = DRAWN_M + higherM;
+        next(2);
+        expect(heightNow()).toBeCloseTo(DRAWN_M + overTourM + LAND_AGL_M, 0);
+      }
+      fakes.settled = true;
+      next();
+      fakes.groundM = DRAWN_M + 900;
+      next(3);
+      expect(heightNow()).toBeCloseTo(DRAWN_M + 120 + LAND_AGL_M, 0);
+    });
+
+    // Why: a camera the creator moved is theirs, however little it moved.
+    it.each([
+      ["zoomed", (v: Editor3dView) => v.zoom(1)],
+      ["turned", (v: Editor3dView) => v.setHeading(20)],
+      ["tilted", (v: Editor3dView) => v.setTilt(41)],
+      ["stepped", () => fakes.inputScene?.stepCamera?.("ArrowLeft")],
+    ] as const)("leaves a camera the creator %s", async (_how, act) => {
+      const view = await landed();
+      act(view);
+      const heightM = heightNow();
+      fakes.groundM = DRAWN_M + 400;
+      next(3);
+      expect(heightNow()).toBeCloseTo(heightM, 3);
+    });
+
+    // Why: ground at the tour's own height or under it leaves the camera
+    // where it sees the tour; a small difference is no reason for a jump.
+    it.each([-400, -100, 0, 20])(
+      "leaves the camera over ground %s m from the tour's height",
+      async (offM) => {
+        await landed();
+        const heightM = heightNow();
+        fakes.groundM = DRAWN_M + offM;
+        next(3);
+        expect(heightNow()).toBeCloseTo(heightM, 3);
+      },
+    );
+
+    // Why: placing the camera moves the world's frame, which must hold still
+    // under a drag; the relief is answered once the drag is over.
+    it("waits for the end of a gesture", async () => {
+      await landed();
+      const heightM = heightNow();
+      fakes.gesture = "move";
+      fakes.groundM = DRAWN_M + 400;
+      next(3);
+      expect(heightNow()).toBeCloseTo(heightM, 3);
+      fakes.gesture = null;
+      next();
+      expect(heightNow()).toBeCloseTo(DRAWN_M + 400 + LAND_AGL_M, 0);
+    });
+
+    // Why: a flight the creator stopped did not land: the camera is theirs.
+    it("leaves a camera taken on the way", async () => {
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      now = 0;
+      fakes.groundM = null;
+      await openAt(DRAWN_M, { approach: { durationMs: 1_000 } });
+      for (; now < 900; now += 1000 / 60) frameAt(now);
+      document
+        .querySelector("canvas")
+        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      next();
+      const heightM = heightNow();
+      fakes.groundM = heightM + 400;
+      next(3);
+      expect(heightNow()).toBeCloseTo(heightM, 3);
+    });
+
+    // Why: the flight lands over the ground of the place it flies to, so on
+    // a slope that ground counts, not the one under the camera beside it;
+    // for a station picked on the way it is the station's.
+    it("measures from the ground of the place it landed at", async () => {
+      now = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      fakes.groundM = null;
+      const view = await openAt(DRAWN_M, { approach: { durationMs: 1_000 } });
+      for (; now < 500; now += 1000 / 60) frameAt(now);
+      fakes.itemPoint = new THREE.Vector3(0, DRAWN_M, -1_000);
+      view.flyTo("item");
+      for (; now < 20_000; now += 1000 / 60) frameAt(now);
+      expect(view.stats().flying).toBe(false);
+      fakes.grade = 0.3;
+      fakes.groundM = DRAWN_M;
+      next();
+      // 1 km north of the tour the ground is 300 m higher (to the metres a
+      // degree of latitude differs by from the fake ground's).
+      expect(Math.abs(heightNow() - (DRAWN_M + 300 + LAND_AGL_M))).toBeLessThan(
+        2,
+      );
+    });
+  });
+
   // Why: the page unfolds its rail when the approach's bar goes after a
   // landing (not after a takeover); the view tells it once, after the
   // bar's hold, never during the flight, and says how it ended.

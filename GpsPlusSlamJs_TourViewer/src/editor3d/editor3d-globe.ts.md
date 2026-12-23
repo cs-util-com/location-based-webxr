@@ -352,6 +352,21 @@ The view disposes the run once the arrival is over.
   flight (`retarget`) instead of jumping. In the last second the flight
   cannot take a station on higher ground: the approach then ends as taken
   and the view is placed at the station, as after the approach.
+- **A relief that comes in after the landing** (`standOverLateRelief`, each
+  frame before the controls' own step): the approach lands `landAglM` over
+  the tour file's height, so where the ground is much higher the camera is
+  under it, and the controls would lift it to eye height in one frame.
+  Instead it is placed `landAglM` over the ground of the place it landed at
+  (the ground under the camera while that is not loaded), looking as before.
+  - Only while the creator has not moved the view. The one test for that is
+    `isUnmoved`: the camera stands within 0.5 m and 0.5 degrees of where it
+    was left. A takeover never landed, so it is left alone too.
+  - Only for a difference over 25 m (`LATE_RELIEF_MARGIN_M`, the globe's own
+    margin for revising a landing), and never lower than it landed: over
+    lower ground the tour stays in view as it is.
+  - Again for finer heights until the relief has settled: the coarse ones
+    come first and are off by hundreds of metres in mountains.
+  - While a gesture runs it waits: the world holds still under a drag.
 - **The start**: where the globe lab's intro zooms out to
   (`meteorStartAltitudeM`, the whole Earth in view), at the aspect the
   first frame will have: the box's once laid out, else the window's (the
@@ -459,7 +474,9 @@ see-through), null without buildings.
   heights 0, 515 and 2,500 m, the zoom (button and double click) walking
   forward from eye height 3 to 10 degrees down, the approach's clock
   starting at its second frame, a station picked in the approach's last
-  second (flown to, or placed at on higher ground), no load counts (the map's coverage, the
+  second (flown to, or placed at on higher ground), a relief that comes in after
+  the landing (40 m to 2 km higher, finer heights, a moved camera, lower
+  ground, a gesture, a takeover, a picked place on a slope), no load counts (the map's coverage, the
   relief's) read during the approach, a walk that comes after the approach drawn
   from its arrival and re-read when it changes, the double click's zoom from 300 m, 8 km
   and 40 km (the ground beyond 5 km; loaded, and not), a button's step
