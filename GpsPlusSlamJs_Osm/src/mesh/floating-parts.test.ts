@@ -378,6 +378,26 @@ describe("a gap the map means", () => {
     });
   });
 
+  it.each([0, 23.8, 43.9, 44.1, 63.9, 64.1])(
+    "finds each neighbour once with the city moved %d m north",
+    (north) => {
+      // Neighbours are looked up in bands of the plan. A contact lost at a
+      // band's edge drops a block that is held, and a neighbour met in two
+      // bands would count as both ends of a skyway.
+      const at = (b: Box): Box => [b[0], b[1] + north, b[2], b[3] + north];
+      const held = bases([
+        part(2, 0, 60, at([0, 0, 20, 20])),
+        part(3, 50, 90, at([0, 20.2, 20, 40])),
+      ]);
+      expect(held["way/3"]).toBe(50);
+      const oneEnd = bases([
+        box(2, { building: "yes" }, at([0, 0, 10, 40])),
+        part(3, 36, 40, at([10, 5, 30, 35])),
+      ]);
+      expect(oneEnd["way/3"]).toBe(0);
+    },
+  );
+
   it("an arch is held by its legs, a roof by its columns", () => {
     const drawn = bases([
       OUTLINE,

@@ -182,10 +182,13 @@ function planOf({ outers }: StandingVolume): Plan {
   return { outers, bounds };
 }
 
+/** Height of a band of the plan in `touchingBoxes`, metres: a few houses. */
+const BAND_M = 64;
+
 /**
  * Every pair whose boxes come within `CONTACT_PLAN_M`, both ways, leaving out the pairs
- * in which both volumes stand by themselves. A sweep along x, so the city's
- * other end is never compared.
+ * in which both volumes stand by themselves. A sweep along x in each band of
+ * y, so a volume meets its surroundings and never the rest of the city.
  */
 function touchingBoxes(
   volumes: readonly StandingVolume[],
@@ -198,26 +201,45 @@ function touchingBoxes(
     else list.push(to);
   };
   const order = plans
-    .map((plan, i) => ({ i, b: plan.bounds }))
+    .map(({ bounds }, i) => ({
+      i,
+      b: bounds,
+      raised: !stands(volumes[i] as StandingVolume),
+    }))
     .sort((a, b) => a.b.minX - b.b.minX);
-  let open: typeof order = [];
+  type Item = (typeof order)[number];
+  /** The volumes the sweep has not left behind yet, by band. */
+  const bands = new Map<number, { raised: Item[]; standing: Item[] }>();
   for (const next of order) {
-    open = open.filter(({ b }) => b.maxX + CONTACT_PLAN_M >= next.b.minX);
-    const nextStands = stands(volumes[next.i] as StandingVolume);
-    for (const { i, b } of open) {
-      if (nextStands && stands(volumes[i] as StandingVolume)) continue;
-      if (
-        b.minY > next.b.maxY + CONTACT_PLAN_M ||
-        next.b.minY > b.maxY + CONTACT_PLAN_M
-      ) {
-        continue;
+    const last = bandOf(next.b.maxY + CONTACT_PLAN_M);
+    for (let band = bandOf(next.b.minY); band <= last; band += 1) {
+      let open = bands.get(band);
+      if (open === undefined) {
+        open = { raised: [], standing: [] };
+        bands.set(band, open);
       }
-      link(i, next.i);
-      link(next.i, i);
+      const reaches = ({ b }: Item) => b.maxX + CONTACT_PLAN_M >= next.b.minX;
+      open.raised = open.raised.filter(reaches);
+      if (next.raised) open.standing = open.standing.filter(reaches);
+      const others = next.raised
+        ? [...open.raised, ...open.standing]
+        : open.raised;
+      for (const { i, b } of others) {
+        // A pair that shares several bands is taken in one of them.
+        const from = Math.max(b.minY, next.b.minY);
+        if (bandOf(from) !== band) continue;
+        if (from > Math.min(b.maxY, next.b.maxY) + CONTACT_PLAN_M) continue;
+        link(i, next.i);
+        link(next.i, i);
+      }
+      (next.raised ? open.raised : open.standing).push(next);
     }
-    open.push(next);
   }
   return near;
+}
+
+function bandOf(y: number): number {
+  return Math.floor(y / BAND_M);
 }
 
 /** Whether two volumes meet: in height, and side by side or one on another. */

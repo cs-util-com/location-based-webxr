@@ -84,6 +84,8 @@ how far down each has to reach, so a tower is never its top alone in the air.
   slope are compared as if on level ground.
 - Plans are compared by corners and a 16 x 16 grid: a crossing narrower than a
   grid step, with no corner near, can be missed.
+- Neighbours are found by a sweep in bands of 64 m, so the work grows with the
+  number of volumes and not with the pairs of the whole city.
 
 ## Known limits
 
@@ -127,7 +129,10 @@ Over the 21 saved map files of this package and the six of the city-look lab
   above 15 m, 28 of 45 have parts to bring down. The others are held by
   an outline that is drawn, a neighbour or a part that starts low.
 - Cost: about 14 ms of a 130 ms build of the densest site (1 100 volumes),
-  nothing measurable where no part starts above `GATE_M`.
+  nothing measurable where no part starts above `GATE_M`. Finding the
+  neighbours takes 4.4 ms at 4 400 volumes, 13 ms at 17 600 and 36 ms at
+  39 600. A sweep without bands takes
+  10, 48 and 180 ms: it grows with the city's extent as well.
 
 ## Examples
 
@@ -150,7 +155,8 @@ lowered.get(0); // 0: nothing below it, so it reaches the ground
 - `floating-parts.test.ts` - each source of a floating top above, a support
   that ends too low (pod, mast, ring roof, podium), each tag that makes a gap
   legitimate, the outline's floor, what holds a volume (bridge, skyway between
-  guessed towers, arch, pod, chain), where contact ends, the agreement with `solidBuildingFootprints`, the chunk border, and the
+  guessed towers, arch, pod, chain), where contact ends, neighbours at a band's
+  edge, the agreement with `solidBuildingFootprints`, the chunk border, and the
   count over the captured cities.
 - `floating-parts.property.test.ts` - a building standing on the ground keeps
   every base, over gaps, offsets and input orders, with and without its
