@@ -6,8 +6,8 @@ import { labToRgb, rgbToLab } from "./cielab.js";
  * WHY THESE TESTS MATTER. The palette's per-building lightness jitter is
  * stated in CIE L* (a perceptual unit), so a conversion that is off by a
  * constant or uses the wrong white would jitter by a different amount than
- * the scheme says. The reference values are the published CIE L*a*b* (D65)
- * figures for these sRGB colours, written independently of the code.
+ * the scheme says. The reference values are the published CIE L*a*b* figures
+ * for these sRGB colours, written independently of the code.
  */
 describe("rgbToLab", () => {
   it.each([

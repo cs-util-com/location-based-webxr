@@ -4,14 +4,13 @@
  * TWO GROUPS, AND THE SECOND WAS ONCE WRITTEN OVER THE FIRST. The original four
  * properties below guard the ALLOCATION — never exceeding it, never reporting a
  * nonsensical count, always recovering, and never letting a sync make the
- * client less cautious. The per-operator group beneath them, added 2026-08-19
- * with the F2c fix, guards ATTRIBUTION. During that change this file was
- * rewritten rather than extended and all four allocation properties were lost
- * for one commit — including "never lets more requests be in flight than the
- * allocation permits", whose own comment calls it the property whose violation
- * is a blocked IP. They are restored here, and the two groups are kept in one
- * file because they constrain the same object and a split invites the same
- * accident.
+ * client less cautious. The per-operator group beneath them guards ATTRIBUTION.
+ * This file was once rewritten rather than extended and all four allocation
+ * properties were lost for one commit — including "never lets more requests be
+ * in flight than the allocation permits", whose own comment calls it the
+ * property whose violation is a blocked IP. They are restored here, and the two
+ * groups are kept in one file because they constrain the same object and a
+ * split invites the same accident.
  */
 
 import { describe, it, expect } from "vitest";
@@ -223,8 +222,8 @@ const sparedAndPenalties = fc.constantFrom(...ALL_OPERATORS).chain((spared) => {
 describe("per-operator penalties, over arbitrary sequences", () => {
   it("never blocks an operator that was not penalised", () => {
     // THE PROPERTY THE FIX EXISTS FOR. If this ever fails, one server's 429 is
-    // again stopping requests to a server that never refused — the F2c defect,
-    // reintroduced.
+    // again stopping requests to a server that never refused — the global
+    // block, reintroduced.
     fc.assert(
       fc.property(sparedAndPenalties, ([spared, sequence]) => {
         const budget = new OverpassSlotBudget({ now: () => 1_000_000 });

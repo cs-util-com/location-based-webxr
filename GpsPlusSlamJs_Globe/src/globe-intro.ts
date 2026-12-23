@@ -15,9 +15,8 @@ export type Vec3 = readonly [number, number, number];
 /**
  * The fly-in's numbers:
  * - `maxKm`: the farthest the camera may be from the centre, where the
- *   intro starts (DEC-GL5-1: about 3 times the fitted distance);
- * - `turnCapDeg`: the most the view turns from the sun side to the user
- *   (DEC-GL5-3);
+ *   intro starts (about 3 times the fitted distance);
+ * - `turnCapDeg`: the most the view turns from the sun side to the user;
  * - `lateFixBlendMs`: how long a position that arrives during the intro
  *   takes to become the target (no jump).
  */
@@ -49,7 +48,7 @@ const PARALLEL_EPSILON = 1e-9;
  * circle's direction is `b` without its part along `a`; when that is (or
  * rounds to) zero the two are parallel: equal ones give `a`, opposite ones
  * take a great circle through a fixed perpendicular, as any is as good.
- * Never throws for unit inputs (r764's gate found pairs 3e-16 apart whose
+ * Never throws for unit inputs (fast-check found pairs 3e-16 apart whose
  * perpendicular rounded to the zero vector).
  */
 function slerp(a: Vec3, b: Vec3, s: number): Vec3 {
@@ -94,10 +93,10 @@ function slerp(a: Vec3, b: Vec3, s: number): Vec3 {
 /**
  * Where the intro starts looking from: the target turned towards the
  * sub-solar point along their great circle, by the angle between them but
- * at most `capDeg` (DEC-GL5-3). A user in the daylight within the cap of
- * the sun is thus approached from right over the sub-solar point; a
- * night-side user from the lit side, as far as the cap allows. RangeError
- * for a zero vector or a cap that is not a finite angle of 0 or more.
+ * at most `capDeg`. A user in the daylight within the cap of the sun is thus
+ * approached from right over the sub-solar point; a night-side user from the
+ * lit side, as far as the cap allows. RangeError for a zero vector or a cap
+ * that is not a finite angle of 0 or more.
  */
 export function introStartDirection(
   target: Vec3,

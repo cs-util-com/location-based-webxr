@@ -72,9 +72,21 @@ describe("the city and camera at boot", () => {
     // before any place key, so a reload of that address must not move the user
     // to wherever the view was looking.
     const nearDefault = "clat=40.7700&clng=-73.9700&cdist=900";
-    const globe = "world=on&clat=46.97630&clng=7.75056&cdist=3000";
     expect(parseStartPosition(`?${nearDefault}`)).toEqual(DEFAULT_START);
-    expect(parseStartPosition(`?${globe}`)).toEqual(DEFAULT_START);
+  });
+
+  it("opens the city where a globe link looks when it names no place", () => {
+    // Why this test matters: with the globe every target can be seen, so such
+    // a link showed bare land in one country and loaded the city in another.
+    const camera = "clat=46.97630&clng=7.75056&cdist=3000";
+    const target = { lat: 46.9763, lng: 7.75056 };
+    for (const mode of ["zoom", "on"]) {
+      expect(parseStartPosition(`?world=${mode}&${camera}`)).toEqual(target);
+    }
+    // A camera that cannot be used names nothing.
+    expect(parseStartPosition("?world=on&clat=46.97&cdist=3000")).toEqual(
+      DEFAULT_START,
+    );
   });
 
   it("keeps a panned globe view beyond the city limits", () => {

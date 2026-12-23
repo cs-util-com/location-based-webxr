@@ -1,7 +1,7 @@
 # globe-osm-frame.ts - the OSM map's per-frame step
 
-- Purpose: attach, switch, fade and pose the OSM overlay each frame (G1 6),
-  moved out of the globe lab.
+- Purpose: attach, switch, fade and pose the OSM overlay each frame, moved out
+  of the globe lab.
 - Public API: `createOsmFrameStep({ osm, terrain, ellipsoid, group, camera,
 onAttach? })` returns `step(nowMs, { on, fadeM, groundUnderCameraM,
 bandShare })` with `step.attached()` and `step.pose()`.

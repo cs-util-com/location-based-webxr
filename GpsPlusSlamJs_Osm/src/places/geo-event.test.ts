@@ -13,11 +13,10 @@
  * would put two players in different places while both believed they were right
  * — the worst kind of failure, because nothing looks broken.
  *
- * **The hill-climb walking off the edge of scored ground is the trap the plan
- * names** (DEC-R6-14f), and it fails SILENTLY: an unfetched cell scores as the
- * identity, a perfectly plausible low number, so a climb that treated "no data"
- * as "low heat" would settle on the rim of the scored disk every time and
- * nothing would report it.
+ * **The hill-climb walking off the edge of scored ground is the trap here**,
+ * and it fails SILENTLY: an unfetched cell scores as the identity, a perfectly
+ * plausible low number, so a climb that treated "no data" as "low heat" would
+ * settle on the rim of the scored disk every time and nothing would report it.
  *
  * **The quarter-hour boundary has four branches**, and an off-by-one in any of
  * them shifts every event by fifteen minutes.
@@ -114,8 +113,8 @@ describe("nextEventTime", () => {
     // not: the default is five minutes, and the shift happens BEFORE the
     // rounding, so 10:15 → 10:20 → 10:30.
     //
-    // It matters because a user can pick a time (W6). Someone asking for 10:15
-    // and being shown 10:30 looks like a bug, so the picker must pass
+    // It matters because a user can pick a time. Someone asking for 10:15 and
+    // being shown 10:30 looks like a bug, so the picker must pass
     // `overlapMinutes: 0` — the overlap models "I am arriving now", which an
     // explicit pick is not. This test is what makes the distinction fail loudly
     // if the default is ever applied to a picked instant.
@@ -276,11 +275,11 @@ describe("climbToLocalMaximum", () => {
   });
 
   it("REPORTS leaving the scored field rather than returning the edge", () => {
-    // THE TRAP NAMED IN THE PLAN (DEC-R6-14f), and the one that fails silently.
-    // An unfetched cell scores as the identity — a plausible low number — so a
-    // climb treating "no data" as "low heat" would settle on the rim of the
-    // scored disk every single time, and nothing would report it. Every event
-    // would be placed at the edge of whatever happened to be loaded.
+    // THE TRAP, and the one that fails silently. An unfetched cell scores as
+    // the identity — a plausible low number — so a climb treating "no data" as
+    // "low heat" would settle on the rim of the scored disk every single time,
+    // and nothing would report it. Every event would be placed at the edge of
+    // whatever happened to be loaded.
     const result = climbToLocalMaximum({
       start: "0,0",
       heatAt: fieldFrom({ "0,0": 1 }),
@@ -407,7 +406,7 @@ describe("bestPickForTile — the candidate loop and its gate", () => {
 
   it("rejects an isolated hot cell surrounded by unscored ground", () => {
     // `left: true` is "no answer", not "a weak answer" -- taking it would place
-    // the event on the rim of whatever happened to be loaded (DEC-R6-14f).
+    // the event on the rim of whatever happened to be loaded.
     //
     // NAMED FOR THE OUTCOME, NOT THE MECHANISM, and that is deliberate. TWO
     // things reject this candidate and no fixture can separate them:
@@ -450,8 +449,8 @@ describe("bestPickForTile — the candidate loop and its gate", () => {
   });
 
   it("reports which candidates it evaluated, for the demo to draw", () => {
-    // DEC-R9-8 draws the deciding batch rather than all 100, so the caller needs
-    // to know which ten those were.
+    // The demo draws the deciding batch rather than all 100, so the caller
+    // needs to know which ten those were.
     const warm: Record<string, number> = {};
     for (let x = -2; x <= 2; x += 1) {
       for (let y = -2; y <= 2; y += 1) warm[`${x},${y}`] = 3;
@@ -533,7 +532,7 @@ describe("newGeoEventFor — picking across tiles, nearest first", () => {
     expect(distances).toEqual([...distances].sort((a, b) => a - b));
   });
 
-  describe("deduplicating picks the caller calls the same spot (owner report 2026-09-04)", () => {
+  describe("deduplicating picks the caller calls the same spot", () => {
     // Two tiles whose candidates all settle on one plateau: tile A's climbs
     // start (and, on flat heat, stop) on cell "0,0", tile B's on "3,0" — the
     // shape of the field report, where a neighbour tile's climb entered the
@@ -591,7 +590,7 @@ describe("newGeoEventFor — picking across tiles, nearest first", () => {
     it("breaks an exact tie by the smaller cell id, never by the user's position", () => {
       // The user stands at lng 0.9, next to "3,0"; a nearest-wins tie-break
       // would make the surviving cell a function of where the user stood,
-      // which is the non-determinism the report was about (plan DEC-T10).
+      // which is the non-determinism the report was about.
       const event = pick(field(2, 2), adjacent);
       expect(event.picks.map((p) => p.cell)).toEqual(["0,0"]);
     });
@@ -732,8 +731,8 @@ describe("newGeoEventFor — picking across tiles, nearest first", () => {
  * WHY THESE TESTS MATTER — the gate is the C# constant TRANSLATED, and the
  * translation had an off-by-one plus a hardcoded threshold.
  *
- * DEC-R9-3 ports `heat > 9` by replacing the 9 with the neighbourhood's actual
- * cell count, because the C#'s 9 IS "nine cells at the multiplicative identity".
+ * The port of `heat > 9` replaces the 9 with the neighbourhood's actual cell
+ * count, because the C#'s 9 IS "nine cells at the multiplicative identity".
  * `bestPickForTile`'s own docstring says so: *"H3 gives 7 cells rather than 9, so
  * the identical rule is `> 7`"*.
  *
@@ -794,10 +793,10 @@ describe("the quality gate is the neighbourhood at threshold, exactly", () => {
 });
 
 /**
- * WHY THIS TEST MATTERS (F57).
+ * WHY THIS TEST MATTERS.
  *
- * DEC-R9-15 makes the tile set your own plus any neighbour already downloaded,
- * so two devices in the same place can see a different NUMBER of events while
+ * The tile set is your own plus any neighbour already downloaded, so two
+ * devices in the same place can see a different NUMBER of events while
  * agreeing exactly about each one. Without a searched count the UI cannot tell
  * the user which of those it is looking at, and "fewer events than my friend"
  * reads as a bug rather than as "you have less loaded".
@@ -851,7 +850,7 @@ describe("the event reports how much ground was searched", () => {
 
 describe("CANDIDATES_PER_BATCH is the caller's contract, not a private detail", () => {
   /**
-   * WHY THIS TEST MATTERS (W8).
+   * WHY THIS TEST MATTERS.
    *
    * The worker cannot score everything, so it derives which cells the climb
    * could possibly reach: it seeds batch 0 itself, expands each candidate by the
@@ -890,10 +889,10 @@ describe("CANDIDATES_PER_BATCH is the caller's contract, not a private detail", 
   });
 
   it("hands back exactly the batch it evaluated, which is what the map draws", () => {
-    // `evaluated` is the demo's ~11 markers (DEC-R9-8), and it is also the
-    // closest thing to a receipt for the coupling above: a pick that passes on
-    // batch 0 must report the same ten candidates the caller derived its ensure
-    // set from. If the two counts ever drift, these two arrays stop matching.
+    // `evaluated` is the demo's ~11 markers, and it is also the closest thing
+    // to a receipt for the coupling above: a pick that passes on batch 0 must
+    // report the same ten candidates the caller derived its ensure set from. If
+    // the two counts ever drift, these two arrays stop matching.
     //
     // (Written while finding that the docstring on this field described a
     // `batch: number` that has never existed on `BestPick`. The field is the

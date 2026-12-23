@@ -184,7 +184,7 @@ describe("working sets", () => {
     expect(set).toContain(chunk);
   });
 
-  it("19 chunks x 49 cells = the 931 res-13 cells the plan budgets for", () => {
+  it("19 chunks x 49 cells = the 931 res-13 cells the budget counts", () => {
     expect(19 * RES13_CELLS_PER_CHUNK).toBe(931);
   });
 });
@@ -260,7 +260,7 @@ describe("coarsening", () => {
   });
 });
 
-describe("scoreWorkingSet — progressive radii (W16, DEC-R2-30)", () => {
+describe("scoreWorkingSet — progressive radii", () => {
   const CHUNK = latLngToCell(50.9413, 6.9583, SCORE_CHUNK_RES);
 
   it("grows monotonically with the radius, and never shrinks", () => {
@@ -303,7 +303,7 @@ describe("scoreWorkingSet — progressive radii (W16, DEC-R2-30)", () => {
     // 1 + 6 + 12 + 18 + 24 + 30 + 36 = 127, the hexagonal ring sum. Pinned as a
     // NUMBER because the radius decisions were taken on a stated cost, and a
     // change to the radius that did not change this count would mean the
-    // constant is not being read. Was 61 at radius 4; DEC-K1 raised it to 6.
+    // constant is not being read. Was 61 at radius 4.
     expect(scoreWorkingSet(CHUNK, SCORE_DISK_MAX_RADIUS)).toHaveLength(127);
   });
 });
@@ -343,7 +343,7 @@ describe("EVENT_TILE_RES — the geo-event tile", () => {
   });
 });
 
-describe("the quest-spot separation (owner report 2026-09-04)", () => {
+describe("the quest-spot separation", () => {
   // Why this matters: two res-8 tiles can climb onto one heat plateau from
   // two sides and settle on adjacent res-13 cells — the same place to a
   // player, reported twice. The demo merges picks the predicate calls one

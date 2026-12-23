@@ -12,16 +12,15 @@
 - Public API:
   - `GLOBE_SKY` - `radius` (1, the sky sphere around its camera),
     `realSunDiameterDeg` (0.533, the real sun's mean apparent diameter),
-    `sunDiameterDeg` (1, the default disc: the owner's look),
-    `sunRadiance` (40, far above 1: the shader clamps the disc to white),
-    `glow` (0.95, the glow's strength at the disc's edge) and `glowWidthRad`
-    (1.5°, where the glow has fallen to 1/e). The glow is a look: space has
-    no air to scatter light; a lens and an eye do. `starMagLimit` (8.5),
-    `starGain` (4: a star's linear radiance is `10^(-0.2 (m + 1))` x gain,
-    the eye's compressed response; at gain 1 magnitude 6.5 reads about
-    0.03, about 49/255 on screen), `milkyWay` (0.03, the band's peak
-    linear radiance; 0.02 reads about 38/255 towards the galactic centre),
-    `milkyWayWidthRad` (10°),
+    `sunDiameterDeg` (1, the default disc, chosen by eye), `sunRadiance` (40,
+    far above 1: the shader clamps the disc to white), `glow` (0.95, the
+    glow's strength at the disc's edge) and `glowWidthRad` (1.5°, where the
+    glow has fallen to 1/e). The glow is a look: space has no air to scatter
+    light; a lens and an eye do. `starMagLimit` (8.5), `starGain` (4: a star's
+    linear radiance is `10^(-0.2 (m + 1))` x gain, the eye's compressed
+    response; at gain 1 magnitude 6.5 reads about 0.03, about 49/255 on
+    screen), `milkyWay` (0.03, the band's peak linear radiance; 0.02 reads
+    about 38/255 towards the galactic centre), `milkyWayWidthRad` (10°),
     `starShell` (0.9, the stars' radius inside the sphere).
   - `createGlobeSky()` returns `{ scene, camera, uniforms, stars,
 starUniforms, visibleStars(), setCelestialRotation(q), setStarLook(look),
@@ -45,27 +44,25 @@ view), dispose() }`.
     - `setStarLook({ magLimit, gain, milkyWay, pixelRatio, visible })`:
       the limit (0.5-9, a uniform and the geometry's draw range: the
       field is generated to 9 once, packed 6 bytes a star and sorted
-      brightest first, so the range stops at the limit; DEC-GL4-2),
-      the gain and Milky Way (>= 0), the device pixel ratio (> 0, so a
-      star keeps its size on a phone); RangeError otherwise.
-      `visibleStars()` counts the stars the limit draws;
-      `brightestStar()` is the brightest star's celestial direction as
-      the GPU decodes it (the lab's smoke checks the pixels there).
+      brightest first, so the range stops at the limit), the gain and Milky
+      Way (>= 0), the device pixel ratio (> 0, so a star keeps its size on a
+      phone); RangeError otherwise. `visibleStars()` counts the stars the
+      limit draws; `brightestStar()` is the brightest star's celestial
+      direction as the GPU decodes it (the lab's smoke checks the pixels
+      there).
     - The star vertex shader has no `position`: it decodes the packed
       octahedral direction (`index0AttributeName` is `aOct`), the
       magnitude byte over `uMagRange` and the colour tint.
-    - `setSpace({ strength, earthDirection, earthAngularRadiusRad })`
-      (DEC-GL4-8 item 6): navy space instead of black, lighter over the
-      last half radian towards the Earth's limb; the caller passes the
-      Earth's direction from the camera and its angular radius every frame.
-      0 (the default) is black. RangeError for a negative strength, a zero
-      direction or a radius outside 0 to π/2.
+    - `setSpace({ strength, earthDirection, earthAngularRadiusRad })`: navy
+      space instead of black, lighter over the last half radian towards the
+      Earth's limb; the caller passes the Earth's direction from the camera
+      and its angular radius every frame. 0 (the default) is black. RangeError
+      for a negative strength, a zero direction or a radius outside 0 to π/2.
     - `setStarGlow(glow)` (item 7): widens each star's sprite by up to
-      12 px x glow in proportion to its intensity (clamped at 1; round 5
-      DEC-GL5-4 replaced the intensity SQUARED, which at the default limit
-      widened only a few dozen stars) and adds a soft halo round the core,
-      which keeps its size; 0 (the default) draws exactly as before.
-      RangeError when negative or not finite.
+      12 px x glow in proportion to its intensity (clamped at 1; the intensity
+      SQUARED at the default limit widened only a few dozen stars) and adds a
+      soft halo round the core, which keeps its size; 0 (the default) draws
+      exactly as before. RangeError when negative or not finite.
     - `render(renderer, view)`: syncs, then draws the sky. The caller
       clears first (with `autoClear` off) and draws its scene after.
   - `uniforms`: `uSunDirection` (unit), `uSunRadius` (radians),

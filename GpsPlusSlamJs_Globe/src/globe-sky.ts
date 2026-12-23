@@ -41,8 +41,7 @@ export const GLOBE_SKY = {
   /**
    * The glow's strength at the disc's edge and its angular width (radians):
    * it falls to 1/e this far outside the disc. A look, not physics: space
-   * has no air to scatter it; a lens and an eye do. 0.95 is the owner's
-   * look (DEC-GL4-1; 1 before).
+   * has no air to scatter it; a lens and an eye do. 0.95 is chosen by eye.
    */
   glow: 0.95,
   glowWidthRad: 1.5 * (Math.PI / 180),
@@ -57,14 +56,14 @@ export const GLOBE_SKY = {
    * about 0.03, which the sRGB output shows at about 49/255 (the eye's
    * compressed response; the physical 10^(-0.4 m) would leave only a few
    * dozen visible). The pass is not tone mapped, so these reach the screen.
-   * The default gain 4 is the owner's look (DEC-GL4-1; 1 before): it lifts
-   * every star four times, so magnitude 6.5 reads about 0.13.
+   * The default gain 4 is chosen by eye: it lifts every star four times, so
+   * magnitude 6.5 reads about 0.13.
    */
   starGain: 4,
   /**
    * The Milky Way band's peak linear radiance: faint, about 38/255 on
    * screen towards the galactic centre and half that across the sky at
-   * 0.02; 0.03 is the owner's look (DEC-GL4-1; 0.02 before).
+   * 0.02; 0.03 is chosen by eye.
    */
   milkyWay: 0.03,
   /** The band's half width (radians): about 10° either side of the plane. */
@@ -107,7 +106,7 @@ interface GlobeStarUniforms {
   readonly uStarGain: { value: number };
   /** Device pixels per CSS pixel, so a star keeps its size on a phone. */
   readonly uPixelRatio: { value: number };
-  /** A soft glow round bright stars (DEC-GL4-8 item 7): 0 = off. */
+  /** A soft glow round bright stars: 0 = off. */
   readonly uStarGlow: { value: number };
 }
 

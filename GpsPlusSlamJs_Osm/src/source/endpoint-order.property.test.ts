@@ -7,8 +7,7 @@
  * make it throw — over three inputs that are trivially generatable. The example
  * tests next door pin one hand-picked pool at a handful of hand-picked seeds,
  * which is exactly the shape that leaves a skewed pool or a duplicate URL
- * unexercised. Those two cases had to be reasoned about by hand in review;
- * this is what stops the next one needing that.
+ * unexercised. This is what covers those two cases.
  *
  * The failure mode being guarded is specific and quiet: this function decides
  * which donated server every request goes to, so "drops an endpoint" or
@@ -89,8 +88,8 @@ describe("planEndpointOrder, over arbitrary inputs", () => {
   it("visits every distinct operator before revisiting any", () => {
     // The property the module exists for. If it ever fails, a retry is spending
     // an attempt on a quota that has already refused while an untried operator
-    // is still available — which is the exact defect M4 and M6 were written to
-    // remove, reintroduced silently.
+    // is still available — which is the exact defect the draw exists to remove,
+    // reintroduced silently.
     fc.assert(
       fc.property(pool, weights, draws, (endpoints, w, ds) => {
         const order = planEndpointOrder(endpoints, w, scripted(ds));

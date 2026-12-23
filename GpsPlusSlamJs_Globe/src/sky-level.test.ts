@@ -1,7 +1,6 @@
 /**
- * The sky's level for the fill light (DEC-GL5-11: one
- * implementation in the Globe package, read by the terrain lab and the
- * globe's own surface).
+ * The sky's level for the fill light (one implementation in the Globe
+ * package, read by the terrain lab and the globe's own surface).
  *
  * Why this test matters: at a low sun the terrain relief's flat ground
  * read lighter than the globe (0.255 against 0.194 of a zenith sun at

@@ -220,6 +220,8 @@ export interface LoadMarks {
   readonly ring: boolean;
   /** The frame that first drew the centre cell. */
   readonly centreDrawnAtMs?: number;
+  /** The first frame with a building of the city in it. */
+  readonly firstBuildingAtMs?: number;
   /** The first frame's cost after the centre drew. */
   readonly centreDrawCost?: DrawCost;
   /** The frame that drew the ring once every wanted cell was held or failed. */
@@ -281,6 +283,9 @@ export function loadPerfSection(
       marks.centreDrawnAtMs === undefined
         ? "centre not drawn yet"
         : `centre drawn at ${tenthMs(marks.centreDrawnAtMs)} ms · ${costLine(marks.centreDrawCost)}`,
+      marks.firstBuildingAtMs === undefined
+        ? "no building drawn yet"
+        : `first building drawn at ${tenthMs(marks.firstBuildingAtMs)} ms`,
       ringLine(marks),
       `page JS heap ${heapText(pageHeap)} (performance.memory: this thread's JS heap only, no GPU)`,
       worker === undefined
@@ -388,6 +393,9 @@ function definedMarks(marks: LoadMarks): Record<string, unknown> {
   const json: Record<string, unknown> = { ring: marks.ring };
   if (marks.centreDrawnAtMs !== undefined) {
     json["centreDrawnAtMs"] = tenthMs(marks.centreDrawnAtMs);
+  }
+  if (marks.firstBuildingAtMs !== undefined) {
+    json["firstBuildingAtMs"] = tenthMs(marks.firstBuildingAtMs);
   }
   if (marks.centreDrawCost !== undefined) {
     json["centreDrawCost"] = marks.centreDrawCost;

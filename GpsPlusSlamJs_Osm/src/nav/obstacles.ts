@@ -5,8 +5,8 @@
  *
  * The original reason was that `BuildingVolume.footprint` is in ENU metres in a
  * frame rebuilt on every publish, so every recentre invalidated every coordinate
- * in it. **That reason is now weaker than it was** (DEC-R11-8): the demo's scene
- * anchor no longer follows the user, so an ordinary step invalidates nothing.
+ * in it. **That reason is now weaker than it was**: the demo's scene anchor no
+ * longer follows the user, so an ordinary step invalidates nothing.
  *
  * The decision stands anyway, on grounds that did not change:
  *
@@ -31,9 +31,9 @@
  * departing from it: `overpass-query.ts` throws `AntimeridianCellError` for a
  * cell straddling the date line, so such data cannot reach this index through
  * the normal ingest path at all, and `multipolygon-builder.ts` documents the
- * same non-handling. Raised by CodeRabbit on #259; making this one module
- * wrap-aware while every module around it still refuses or ignores the case
- * would buy false confidence rather than correctness.
+ * same non-handling. Making this one module wrap-aware while every module
+ * around it still refuses or ignores the case would buy false confidence rather
+ * than correctness.
  *
  * @see obstacles.ts.md
  */
@@ -86,7 +86,7 @@ export interface Obstacle {
    */
   readonly rings: readonly (readonly PlanarPoint[])[];
   /**
-   * Lines along which this obstacle is open (DEC-R12-3) — today, the
+   * Lines along which this obstacle is open — today, the
    * `tunnel=building_passage` ways running through it.
    *
    * ABSENT ON ALMOST EVERYTHING, which is why it is optional rather than an
@@ -115,10 +115,9 @@ export interface ObstacleIndex {
  * The same lines `barrier-volumes.ts` draws, as `x = lng, y = lat`.
  *
  * **Shared rather than re-derived** — `barrierCentrelines` owns which rings of
- * which geometry kinds a barrier runs along, and the reasoning behind that took
- * three review rounds (#259, #260, #263). Two copies could drift, and a drawn
- * wall that is not indexed is an agent walking through something the viewer can
- * see.
+ * which geometry kinds a barrier runs along, and that choice is easy to get
+ * wrong. Two copies could drift, and a drawn wall that is not indexed is an
+ * agent walking through something the viewer can see.
  */
 function barrierLines(
   feature: OsmFeature,
@@ -203,12 +202,12 @@ function indexUnderCells(
   // THE FEATURE'S CELLS COLLECTED ONCE, then appended once.
   //
   // WHAT THIS REMOVES IS THE RESCAN, not the h3 calls — an earlier comment
-  // claimed the latter and was wrong (#260). `coverCells` still runs once per
-  // ring, and batching cannot change that: it runs `addPolygon` once per
-  // POLYGON (`cell-coverage.ts`), and in the batched alternative each quad
-  // would be its own polygon — so the per-quad cost is inherent to per-segment
+  // claimed the latter and was wrong. `coverCells` still runs once per ring,
+  // and batching cannot change that: it runs `addPolygon` once per POLYGON
+  // (`cell-coverage.ts`), and in the batched alternative each quad would be
+  // its own polygon — so the per-quad cost is inherent to per-segment
   // footprints either way. Stated literally because the comment this replaces
-  // was itself wrong about this same function (#263).
+  // was itself wrong about this same function.
   //
   // What went away is the `existing.includes(obstacle)` scan of every cell's
   // list, once per ring — and the union makes "one obstacle per cell"
@@ -245,11 +244,11 @@ function addBuildings(
 ): void {
   const solids = solidBuildingFootprints(features);
   const heightOf = buildingHeights(features, solids, options);
-  // THE SECOND FEATURE SET THIS MODULE HAS EVER CONSULTED (DEC-R12-3), and the
-  // reason is structural rather than incidental: `min_height` and
-  // `building=roof` are readable from the building alone, while "a road goes
-  // through here" is a property of the ROAD. Computed once for the whole
-  // extract rather than per building.
+  // THE SECOND FEATURE SET THIS MODULE HAS EVER CONSULTED, and the reason is
+  // structural rather than incidental: `min_height` and `building=roof` are
+  // readable from the building alone, while "a road goes through here" is a
+  // property of the ROAD. Computed once for the whole extract rather than per
+  // building.
   const passagesPerSolid = passageLines(features, solids);
 
   for (const [i, solid] of solids.entries()) {
@@ -365,14 +364,14 @@ function bridgeDeckLines(
  * obstacle blocks the crossing and offers nothing to stand on — a river with a
  * standable surface would be the whole point missed.
  *
- * **BRIDGES ARE EXEMPTED, since 2026-08-17** (PR #313 review). A bridge deck
- * crosses its river's banks, and `crossesObstacle` rejects any step crossing a
- * bank ring — so until the exemption was wired, every bridge over water was
- * unroutable, including `london-tower-bridge` in the shipped picker corpus. The
- * exemption is a PASSAGE rather than a hole: see {@link bridgeDeckLines}, and
- * note that `isBridgeCrossing` had existed with no production consumer for four
- * branches before this, which is why the warning below is kept in the past tense
- * rather than deleted.
+ * **BRIDGES ARE EXEMPTED, since 2026-08-17**. A bridge deck crosses its river's
+ * banks, and `crossesObstacle` rejects any step crossing a bank ring — so until
+ * the exemption was wired, every bridge over water was unroutable, including
+ * `london-tower-bridge` in the shipped picker corpus. The exemption is a
+ * PASSAGE rather than a hole: see {@link bridgeDeckLines}, and note that
+ * `isBridgeCrossing` had existed with no production consumer for four branches
+ * before this, which is why the warning below is kept in the past tense rather
+ * than deleted.
  *
  * This paragraph used to end "Nothing calls this with water in the feature set
  * today, which is why that is tolerable". **That was false and is corrected
@@ -443,10 +442,10 @@ function addBarriers(
   resolution: number,
   byCell: Map<string, Obstacle[]>,
 ): void {
-  // THE SAME GATES `barrier-volumes.ts` BUILDS, from the same feature set
-  // (DEC-R12-1). A gap indexed but not drawn is a detour around thin air; a gap
-  // drawn but not indexed is an agent walking through a visible opening. Both
-  // derive it from the list they are handed, so neither can forget.
+  // THE SAME GATES `barrier-volumes.ts` BUILDS, from the same feature set. A
+  // gap indexed but not drawn is a detour around thin air; a gap drawn but not
+  // indexed is an agent walking through a visible opening. Both derive it from
+  // the list they are handed, so neither can forget.
   const gates = gateOpenings(features);
 
   for (const feature of features) {
@@ -645,8 +644,8 @@ function crossesAnyIn(
     if (seen.has(obstacle)) continue;
     seen.add(obstacle);
     // A MAPPED PASSAGE ADMITS THE STEPS THAT RUN ALONG IT, and refuses the
-    // ones that do not — INCLUDING the ones that cross no boundary at all
-    // (DEC-R12-3). Both halves are needed and neither is sufficient:
+    // ones that do not — INCLUDING the ones that cross no boundary at all.
+    // Both halves are needed and neither is sufficient:
     //
     // - without the first, the passage is sealed and the tag does nothing;
     // - without the second, opening a mouth frees the whole INTERIOR, because

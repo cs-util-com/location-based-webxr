@@ -297,8 +297,8 @@ describe("turnPose", () => {
   it("spreads the half-turn roll over a turn across a pole, no snap", () => {
     // From (60, 10) to (60, -170): the shorter arc crosses the north pole,
     // where a plain north-up camera would spin half a turn at once. Here the
-    // up turns about three times faster than the view moves (the owner
-    // judges on the phone whether that reads well), but never in one step.
+    // up turns about three times faster than the view moves (whether that
+    // reads well is judged by eye), but never in one step.
     const from = orbitPose(WGS84_ELLIPSOID, { lat: 60, lng: 10 });
     const to = orbitPose(WGS84_ELLIPSOID, { lat: 60, lng: -170 });
     const total = angle(from.direction, to.direction);
@@ -439,13 +439,12 @@ describe("clipPlanes", () => {
     );
   });
 
-  // WHY (F2a's browser run, 2026-10-05): the first rule took the height
-  // above the HIGHEST ground nearby. Held 300 m over a slope with the ridge
-  // 1.5 km away standing 330 m above the camera, that height was negative
-  // and the near plane fell to its 1 m floor exactly where the relief is
-  // steep. What the near plane must not pass is the nearest ground, and a
-  // point beside the camera is at least its horizontal distance away
-  // however high it stands.
+  // WHY (seen in the browser): the first rule took the height above the
+  // HIGHEST ground nearby. Held 300 m over a slope with the ridge 1.5 km away
+  // standing 330 m above the camera, that height was negative and the near
+  // plane fell to its 1 m floor exactly where the relief is steep. What the
+  // near plane must not pass is the nearest ground, and a point beside the
+  // camera is at least its horizontal distance away however high it stands.
   it("finds the nearest drawn ground: down below, or beside the camera however high", () => {
     // 300 m over the ground below; the ridge 1.5 km away, 330 m above.
     expect(

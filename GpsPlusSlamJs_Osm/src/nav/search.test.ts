@@ -1,15 +1,13 @@
 /**
- * The weighted search (DEC-R13-1).
+ * The weighted search.
  *
  * WHY THIS FILE EXISTS NOW. `search.ts` was covered only through its two users —
  * `path.test.ts` for the flat cell space and `column-space.test.ts` for columns —
- * and its own sidecar said what that left out: "weighted edges, because there are
- * none. If a space ever wants them this module is the wrong starting point."
- * DEC-R13-1 is that space. The ninth testing session found the NPC taking
- * neither the shortest route nor the walkable one, and the single line of code
- * behind both halves was that `findStatePath` is breadth-first: every edge costs
- * 1, so a straight run and a staircase of the same step count are
- * indistinguishable and the winner is decided by `gridDisk` ordering.
+ * which leaves out weighted edges. Without them the NPC took neither the shortest
+ * route nor the walkable one, and the reason for both was that `findStatePath` is
+ * breadth-first: every edge costs 1, so a straight run and a staircase of the
+ * same step count are indistinguishable and the winner is decided by `gridDisk`
+ * ordering.
  *
  * `findCheapestPath` is the answer, and the properties worth pinning are the
  * ones that make it an answer rather than a second search: it returns the
@@ -123,10 +121,10 @@ function bruteForceCost(
 
 describe("findCheapestPath", () => {
   /**
-   * THE FINDING, AS A TEST (R13-1). A lane of expensive squares sits between
-   * start and goal on the direct line; going round costs more STEPS and less
-   * money. BFS takes the direct line because every step is worth the same; A\*
-   * pays the detour. This is the whole behavioural difference in one case.
+   * THE FINDING, AS A TEST. A lane of expensive squares sits between start and
+   * goal on the direct line; going round costs more STEPS and less money. BFS
+   * takes the direct line because every step is worth the same; A\* pays the
+   * detour. This is the whole behavioural difference in one case.
    */
   it("prefers a longer cheap route where BFS takes the short expensive one", () => {
     const { space, cost, weightAt } = gridSpace([
@@ -284,8 +282,8 @@ describe("findCheapestPath", () => {
 
   /**
    * WITH EVERY EDGE THE SAME PRICE, A\* MUST AGREE WITH BFS ON COST. It need not
-   * agree on which of the tied routes it returns — that is the arbitrary choice
-   * R13-1 complained about — so the assertion is on the length, not the path.
+   * agree on which of the tied routes it returns — that choice is arbitrary —
+   * so the assertion is on the length, not the path.
    */
   it("matches BFS's step count on an unweighted space", () => {
     const { space } = gridSpace(["....", "....", "...."]);

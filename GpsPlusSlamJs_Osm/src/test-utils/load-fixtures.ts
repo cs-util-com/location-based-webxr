@@ -22,7 +22,7 @@ const FIXTURE_DIR = join(
 );
 
 /**
- * The six-site corpus (W2, DEC-R4-1/R4-2), in its own directory.
+ * The six-site corpus, in its own directory.
  *
  * SEPARATE FROM THE FOUR everyday fixtures on purpose. They answer different
  * questions and have different contents: the four are unfiltered captures the

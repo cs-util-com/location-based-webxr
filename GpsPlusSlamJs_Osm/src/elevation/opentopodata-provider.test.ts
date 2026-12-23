@@ -170,7 +170,7 @@ describe("the 1 req/s limit under CONCURRENCY", () => {
     // in parallel and fired together. N concurrent callers meant N requests in
     // one second against a documented 1 req/s limit on donated infrastructure —
     // and `maxPointsPerRun` cannot catch it, because each call is independently
-    // under the cap. Raised in review on #270.
+    // under the cap.
     //
     // THE SLEEP LIST IS THE SCHEDULE. With a frozen clock, the delay each caller
     // is handed IS its send time relative to the others, so asserting the list

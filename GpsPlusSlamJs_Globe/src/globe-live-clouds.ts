@@ -552,7 +552,10 @@ function createGpuLiveCloudBuilder(composeWidth: number): LiveCloudBuilder {
           },
         };
         const linked = withTarget(renderer, probe, () =>
-          compileAndCheckPrograms(watched, scene, camera),
+          compileAndCheckPrograms(watched, scene, camera, {
+            // Only this pass draws the material, and it keeps the fixed map.
+            ownsFailure: true,
+          }),
         );
         // Freed after the check too: it reads the material's program.
         compiling = Promise.all([compiling, linked]).then(() => undefined);

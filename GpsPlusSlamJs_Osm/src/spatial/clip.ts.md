@@ -16,15 +16,15 @@ interest rather than by the feature.
   real-world size, which are necessarily asymmetric away from the equator.
 - `metresToDegrees(latitudeDeg, metres)` → `{ lat, lng }`. The one definition of
   metres-per-degree in the package. `cellPaddingDegrees` (`resolutions.ts`) and
-  the demo worker's plate-clip box both derived this independently, each with its
-  own `111_320`, until PR #236; pass the latitude furthest from the equator that
-  the result must cover. At the poles it returns a very large longitude figure
+  the demo worker's plate-clip box both once derived this independently, each
+  with its own `111_320`; pass the latitude furthest from the equator that the
+  result must cover. At the poles it returns a very large longitude figure
   rather than dividing by zero, which keeps everything — the safe direction.
-  - **The latitude is clamped to ±90 before the cosine** (PR #237). Callers
-    compute the poleward edge as `|centre| + halfWidth`, which crosses 90° near
-    the pole; past 90° `cos` goes negative and the margin inverts, producing a
-    box whose `west` is east of its `east` — a clip that keeps nothing, in the
-    one place on earth where an empty result looks entirely plausible.
+  - **The latitude is clamped to ±90 before the cosine**. Callers compute the
+    poleward edge as `|centre| + halfWidth`, which crosses 90° near the pole;
+    past 90° `cos` goes negative and the margin inverts, producing a box whose
+    `west` is east of its `east` — a clip that keeps nothing, in the one place
+    on earth where an empty result looks entirely plausible.
 - `bboxesIntersect(a, b)`
 
 ## Invariants & assumptions
@@ -32,7 +32,7 @@ interest rather than by the feature.
 - **Not an optimisation — a correctness requirement in practice.** Without it,
   indexing the `beach` fixture (a single element containing the entire North
   Sea) attempts a res-13 cover on the order of 10^10 cells. This was found by the
-  per-chunk cost test hanging, not by review.
+  per-chunk cost test hanging.
 - **Sutherland–Hodgman, which is convex-clip-only — and a bbox is convex**, so
   that limitation does not apply here. It can emit degenerate "seams" for concave
   subjects.
@@ -48,9 +48,9 @@ interest rather than by the feature.
     That covers nothing when rasterised but triangulates to a SOLID FILL — the
     whole ground plate painted as forest while the user stands in the clearing.
     Since `hole ⊆ outer` survives clipping, `Σ area(holes) ≤ area(outer)` always,
-    and equality is exactly this case; the polygon is dropped. Found on PR #236,
-    fixed here rather than in `plates.ts` because the coverage path would
-    mis-index the same feature.
+    and equality is exactly this case; the polygon is dropped. Fixed here rather
+    than in `plates.ts` because the coverage path would mis-index the same
+    feature.
 - **Linestring clipping is a deliberately coarse SEGMENT test**: a segment is
   kept, with both its endpoints, when Cohen–Sutherland says it touches the box —
   not the exact intersection points, and not a test on the vertices. The earlier

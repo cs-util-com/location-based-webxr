@@ -488,12 +488,12 @@ describe("createGlobeCity: a delivery drawn", () => {
     expect(city.state().load?.stages).toEqual(["first"]);
   });
 
-  // Why: the building chunks carry LINEAR colours since r1158 and the
-  // owner chose to keep them and raise the light per consumer ("Korrekt
-  // lassen, Licht anheben"). The globe has no environment light, so its
-  // lever is a gain on the building material's colour: only the buildings,
-  // never the roads or the (shared) tree material, whose colours did not
-  // change; a factor on every object would brighten them too.
+  // Why: the building chunks carry LINEAR colours, which are correct but
+  // darker, so each consumer raises its light instead. The globe has no
+  // environment light, so its lever is a gain on the building material's
+  // colour: only the buildings, never the roads or the (shared) tree
+  // material, whose colours did not change; a factor on every object would
+  // brighten them too.
   it("lights the buildings alone by the building light", async () => {
     for (const [made, factor] of [
       [setup(), GLOBE_BUILDING_LIGHT],

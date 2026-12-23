@@ -6,16 +6,15 @@ import { parseOverpassJson } from "../../model/overpass-parser.js";
 import { buildObstacleIndex } from "../../nav/obstacles.js";
 
 /**
- * WHAT `buildObstacleIndex` COSTS, measured rather than guessed (DEC-G7).
+ * WHAT `buildObstacleIndex` COSTS, measured rather than guessed.
  *
- * WHY THIS FILE EXISTS. Stage 4 had to decide WHERE the index is built.
- * The first choice was "in the worker, once per publish, in the same pass as
- * the mesh builders", with the publish-path cost left to be measured before
- * wiring. This is that measurement, and it decided the question the other
- * way: the index is built **lazily, on the first
- * route request**, because the sweep is hundreds of milliseconds per publish on
- * a corpus extract and a session where nobody orders a route would pay all of it
- * for nothing.
+ * WHY THIS FILE EXISTS. It had to be decided WHERE the index is built. The
+ * first choice was "in the worker, once per publish, in the same pass as the
+ * mesh builders", with the publish-path cost left to be measured before wiring.
+ * This is that measurement, and it decided the question the other way: the
+ * index is built **lazily, on the first route request**, because the sweep is
+ * hundreds of milliseconds per publish on a corpus extract and a session where
+ * nobody orders a route would pay all of it for nothing.
  *
  * **The figures, on the developer machine, 2026-08-08** — the whole corpus was
  * measured once while taking this decision, and every site landed in the same
@@ -103,11 +102,11 @@ function measurementFor(id: string): Measurement {
 
 describe("what the obstacle index costs", () => {
   it("covers thousands of res-13 cells at the measured site", () => {
-    // THE NUMBER THAT DECIDED DEC-R11-19: ~1 900–2 700 covered cells per corpus
-    // extract, each one a `coverCells` sweep plus Map insertions, on extracts
-    // several times smaller than the demo's actual working set. That is not a
-    // rounding error on a publish, and the publish is already this demo's
-    // slowest interaction.
+    // THE NUMBER THAT DECIDES WHETHER THE INDEX IS CACHED: ~1 900–2 700 covered
+    // cells per corpus extract, each one a `coverCells` sweep plus Map
+    // insertions, on extracts several times smaller than the demo's actual
+    // working set. That is not a rounding error on a publish, and the publish
+    // is already this demo's slowest interaction.
     //
     // Bounded from BOTH sides. The upper bound catches a selector that started
     // indexing the world; the lower bound catches one that quietly stopped
@@ -123,10 +122,10 @@ describe("what the obstacle index costs", () => {
   it("indexes real obstacles at the measured site", () => {
     // The floor under the whole feature. A site that indexes nothing routes an
     // agent straight through every wall it can see and still looks like it
-    // works — which is exactly why stage 3 shipped corpus tests with literal
-    // counts rather than hand-built fixtures. The corpus-WIDE version of this
-    // floor lives in `site-barriers.test.ts`, which already builds an index at
-    // every site; repeating it here would double that sweep for one assertion.
+    // works — which is exactly why there are corpus tests with literal counts
+    // rather than hand-built fixtures. The corpus-WIDE version of this floor
+    // lives in `site-barriers.test.ts`, which already builds an index at every
+    // site; repeating it here would double that sweep for one assertion.
     for (const id of MEASURED_SITES) {
       const entry = measurementFor(id);
       expect(entry.obstacles).toBeGreaterThan(20);

@@ -29,12 +29,10 @@ thicknessScale, noiseShare }`, one parameter set at the altitude it
 - `CLOUD_SHELL_VOLUME`: `stations` (700 km: 4 steps, 3 octaves, cells x4,
   deck x4, noise share 0.35, aerial 0; 200 km: 6, 4, x2, x2, 0.59, 0; 30 km:
   the slab's own 8, 5, x1, x1, 1, 1; the 700 km cells and noise share chosen by eye among
-  cells x1 / x4 / x6 and noise shares 0.3 / 0.35 / 0.5 / 1, the owner's A/B
-  shots in the record),
-  `topKm` 800 (full from here down), `bandKm` 250 (fades in over 1,050
-  to 800 km; 700 and 300 until round 5, C5: the owner asked for the volume
-  from about 1,050 km), `maxSteps` 12 (the shader's loop bound),
-  `maxOctaves` 7.
+  cells x1 / x4 / x6 and noise shares 0.3 / 0.35 / 0.5 / 1), `topKm` 800 (full
+  from here down), `bandKm` 250 (fades in over 1,050 to 800 km, so the volume
+  starts at about 1,050 km, while the flat texture is still there), `maxSteps`
+  12 (the shader's loop bound), `maxOctaves` 7.
 - `cloudShellNoiseCascade(altitudeKm, { topKm, bottomKm, fields,
 topScale })`: the noise's two fields and their weights
   at an altitude: `fields` + 1 fixed-scale fields with their own lattice
@@ -125,13 +123,13 @@ chartKm }`: the geodetic latitude and longitude from the normal
 - The law is continuous; its bottom station is the slab's own set, at the
   slab's ceiling or below it never (`cloudShellStationsFor`), so where the
   two are mixed (below the slab's ceiling) they draw one field.
-- C2 per pixel: the shares sum to 1 per altitude, and below the slab's
-  ceiling the shell gives up the slab's share only of the cloud the slab
-  draws at that pixel: a far cloud keeps the shell's full weight (the
-  global mix drew far clouds at 1 - s), and the slab's fade ring (its
-  clouds go before its weight does) is filled by the shell (a disc mask
-  in its place lost 23-35 % beyond the disc at 25-18 km, measured).
-- The drawers share 1 at every altitude (the C2 invariant of
+- One share per pixel: the shares sum to 1 per altitude, and below the slab's
+  ceiling the shell gives up the slab's share only of the cloud the slab draws
+  at that pixel: a far cloud keeps the shell's full weight (the global mix
+  drew far clouds at 1 - s), and the slab's fade ring (its clouds go before
+  its weight does) is filled by the shell (a disc mask in its place lost 23-35
+  % beyond the disc at 25-18 km, measured).
+- The drawers share 1 at every altitude (the invariant of
   `globe-cloud-volume.ts`, over three drawers); `flatCloudShare` takes the
   shell's top and band and multiplies its weakening by the flat drawer.
 - The chart near the origin is the slab's local frame (within 30 m for
@@ -148,11 +146,10 @@ chartKm }`: the geodetic latitude and longitude from the normal
 - No built-in asin in the chunk: a GPU's is a polynomial with an absolute
   error near 7e-5 rad, which put the chart's arc 0.8 km off on a real GPU
   (Intel Iris Xe, D3D11) while SwiftShader's is exact, so the shell drew
-  each cloud 0.8 km from the slab's: the owner's doubled clouds below
-  40 km (2026-10-15, on his phone). `globeShellAsin` is within 2e-7 rad
-  (about 1.3 m of arc) and cost nothing measurable on that GPU. The
-  longitude's `atan` is still the built-in one (the map's lookup, where
-  the error is a small part of a texel).
+  each cloud 0.8 km from the slab's: doubled clouds below 40 km (seen on a
+  phone). `globeShellAsin` is within 2e-7 rad (about 1.3 m of arc) and cost
+  nothing measurable on that GPU. The longitude's `atan` is still the built-in
+  one (the map's lookup, where the error is a small part of a texel).
 - The chart is singular at the frame origin's antipode (seen only from far
   out with the frame left far away: the frame recentres only below 150 km).
 
@@ -179,25 +176,24 @@ const { uv, chartKm } = cloudShellColumn([4000, 600, 4700], frame, 0);
   / 933 km and bands 100 / 300 / 600 km, the shell's span, the hand-over
   to the slab, off with no top, never rising, bad input); the per-pixel
   weight (a far cloud at full weight for every slab share, the slab's share
-  inside the disc's core, C2 per pixel at every distance and share against
-  an independent smoothstep, continuity, refusals); the stations from the
-  knobs (the slab's set from every ceiling 10-100 km down, the 30 km
-  station kept below it, strict order so neither the law nor the shares
-  throw for tops 50-2,000 km, the knobs' look, refusals); the noise
-  cascade (squares sum to 1 at every altitude, one morph speed from 1,000
-  to 42 km within 1 %, continuous where one pair hands to the next, the
-  slab's own field at and below the bottom, the top field above the top,
-  fixed scales falling and distinct offsets, refusals); the shadows' strengths (off unchanged, the map replaced
+  inside the disc's core, one share per pixel at every distance and share
+  against an independent smoothstep, continuity, refusals); the stations from
+  the knobs (the slab's set from every ceiling 10-100 km down, the 30 km station
+  kept below it, strict order so neither the law nor the shares throw for tops
+  50-2,000 km, the knobs' look, refusals); the noise cascade (squares sum to 1
+  at every altitude, one morph speed from 1,000 to 42 km within 1 %, continuous
+  where one pair hands to the next, the slab's own field at and below the
+  bottom, the top field above the top, fixed scales falling and distinct
+  offsets, refusals); the shadows' strengths (off unchanged, the map replaced
   where the shell draws, the slab's hand-over, refusals); the high layer's
-  defaults;
-  the premultiplied over (opaque front, clear front, order, alpha never
-  past 1); the chunk's own asin (no built-in asin left in it; the float32
-  twin within 2e-7 rad over [-1, 1], relatively precise near 0, odd,
-  clamped, NaN refused).
+  defaults; the premultiplied over (opaque front, clear front, order, alpha
+  never past 1); the chunk's own asin (no built-in asin left in it; the float32
+  twin within 2e-7 rad over [-1, 1], relatively precise near 0, odd, clamped,
+  NaN refused).
 - `globe-cloud-shell-volume.property.test.ts`: the map at the ellipsoid's
   own latitude and longitude with the drift; the chart near the origin
   against `worldFromEcefAt`; the ground distance far out; the recentre
   (near within 20 m, far bounded).
 - `globe-cloud-flat-fade.test.ts`: the flat layer with the shell, and its
-  own fade band overlapping the shell's fade-in (round 5, C5).
+  own fade band overlapping the shell's fade-in.
 - The GPU side: `GpsPlusSlamJs_DesignSystem/labs/globe/globe-cloud-shell-volume.smoke.spec.mjs`.

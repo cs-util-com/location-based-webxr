@@ -58,9 +58,9 @@ describe("the ENU frame", () => {
     const east = frame.toEnu({ lat: ORIGIN.lat, lng: ORIGIN.lng + 0.001 });
     const north = frame.toEnu({ lat: ORIGIN.lat + 0.001, lng: ORIGIN.lng });
 
-    // The AR core's numbers (one ruler with the phone, D-K7, 2026-10-06):
-    // 110.946 m north and 111.319 m x cos(lat) east for a thousandth of a
-    // degree. They were 111.32 both ways before.
+    // The AR core's numbers (one ruler with the phone): 110.946 m north and
+    // 111.319 m x cos(lat) east for a thousandth of a degree. They were
+    // 111.32 both ways before.
     expect(north.y).toBeCloseTo(110.946, 2);
     expect(east.x).toBeCloseTo(
       111.3195 * Math.cos((ORIGIN.lat * Math.PI) / 180),
@@ -124,8 +124,8 @@ describe("height resolution", () => {
   });
 
   it("gives a NON-FLAT roof a height even when nothing tags one", () => {
-    // WHY THIS TEST MATTERS — it is the root cause of R3-1/R4-7, found by the
-    // fixture corpus after three rounds of reading the source.
+    // WHY THIS TEST MATTERS — it is the root cause of flat-topped church
+    // towers, found by the fixture corpus.
     //
     // `roof:height` and `roof:levels` are both rare. Defaulting the roof height
     // to zero meant a part tagged `roof:shape=pyramidal` with only a `height`
@@ -427,7 +427,7 @@ describe("trees", () => {
     tags: { natural: "tree", ...tags },
   });
 
-  it("reads a leaf type that names an Object.prototype member as unknown (M1 review finding 2)", () => {
+  it("reads a leaf type that names an Object.prototype member as unknown", () => {
     // WHY THIS TEST MATTERS. The leaf-type table was a plain object, so
     // `leaf_type=constructor` found the inherited function and the tree took a
     // function as its variant, which `packInstances` files under no geometry:
@@ -520,9 +520,9 @@ describe("trees", () => {
   });
 
   it("reads the older `wood` key too, and maps deciduous onto broadleaved", () => {
-    // WHY THIS MATTERS (W6). `variant` is the only thing that can stop every
-    // tree being drawn as the same fir, and `leaf_type` alone leaves a large
-    // share of trees at "unknown" — `wood=deciduous`/`coniferous` is the same
+    // WHY THIS MATTERS. `variant` is the only thing that can stop every tree
+    // being drawn as the same fir, and `leaf_type` alone leaves a large share
+    // of trees at "unknown" — `wood=deciduous`/`coniferous` is the same
     // controlled claim under an older key, and OSM2World's `TreeModule` reads
     // both (`LEAF_TYPE_KEYS = ["leaf_type", "wood"]`, with `deciduous` an alias
     // for broadleaved). Guessing from free-text `species` stays declined; this
@@ -584,7 +584,7 @@ describe("merging", () => {
   });
 });
 
-describe("buildBuildings — the base on sloped terrain (DEC-R2-19)", () => {
+describe("buildBuildings — the base on sloped terrain", () => {
   /**
    * WHY THIS CHANGED, AND WHY IT MATTERS MORE NOW. The base used to come from ONE
    * terrain sample, taken at the footprint's first vertex. On a slope that leaves a
@@ -696,22 +696,21 @@ function highestY(mesh: { positions: Float32Array }): number {
   return max;
 }
 
-describe("buildBuildings — one base per BUILDING, not per part (W5, R3-1)", () => {
+describe("buildBuildings — one base per BUILDING, not per part", () => {
   /**
-   * Why these tests matter:
-   * DEC-R2-19 gave every volume its own terrain base — the minimum under ITS OWN
-   * footprint. For a plain building that is right. For a building mapped under
-   * Simple 3D Buildings it is wrong, because `min_height` is measured from the
-   * BUILDING's base, not from the ground under one part: two parts of one
-   * building over ground differing by `d` metres end up displaced from each
-   * other by `d`.
+   * Why these tests matter: Giving every volume its own terrain base, the
+   * minimum under ITS OWN footprint, is right for a plain building. For a
+   * building mapped under Simple 3D Buildings it is wrong, because `min_height`
+   * is measured from the BUILDING's base, not from the ground under one part:
+   * two parts of one building over ground differing by `d` metres end up
+   * displaced from each other by `d`.
    *
    * It was harmless for exactly as long as the sampled field was 600 m and
    * Cologne-flat, so `rise` was ~0 and every part got the same base by accident.
-   * DEC-R2-8/R2-21 extended the field to 2.8 km with real relief, and the
-   * artefact became visible on the demo's showcase building: Cologne Cathedral's
-   * spires stopped merging into the model and started reading as separate
-   * low-polygon cones stuck on top of it (finding R3-1).
+   * Extending the field to 2.8 km with real relief made the artefact visible on
+   * the demo's showcase building: Cologne Cathedral's spires stopped merging
+   * into the model and started reading as separate low-polygon cones stuck on
+   * top of it.
    *
    * The fix is what OSM2World does: sample the whole building — outline plus
    * every part — once, and give every volume in it the same base and the same
@@ -888,14 +887,14 @@ describe("buildings below the surface are not extruded", () => {
 
   it("still extrudes a building on a POSITIVE layer", () => {
     // `layer > 0` is above the ground, not below it — and bridges are out of
-    // scope for this change either way (F59).
+    // scope for this change either way.
     expect(
       buildBuildings([building(5, { layer: "2" })], { frame }),
     ).toHaveLength(1);
   });
 });
 
-describe("extrudeBuilding with a shape that names an Object.prototype member (review finding 5)", () => {
+describe("extrudeBuilding with a shape that names an Object.prototype member", () => {
   // WHY THIS TEST MATTERS. `RoofShape` is a type, and a JavaScript caller (or a
   // cast) can still hand `extrudeBuilding` any string. The profile tables were
   // plain objects, so `toString` found the inherited function, the revolve ran

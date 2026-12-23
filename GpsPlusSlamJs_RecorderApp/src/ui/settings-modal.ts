@@ -454,8 +454,7 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
     range: FRAME_TILE_DISPLAY_CONSTRAINTS.divisor,
     format: formatResolutionDivisor,
   }),
-  // Live frame-tile FIFO cap.
-  // Live-only: replay never applies it (full-path coverage auditing).
+  // Cap on the frame tiles that hold a picture, live and in a replay.
   slider('frame-tile-max-tiles', 'frameTileDisplay.maxTiles', {
     range: FRAME_TILE_DISPLAY_CONSTRAINTS.maxTiles,
     format: formatMaxTiles,

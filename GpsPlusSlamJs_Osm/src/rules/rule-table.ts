@@ -313,14 +313,14 @@ export function thresholdFor(table: RuleTable, category: string): number {
 /**
  * Every distinct OSM key the table scores on — the candidate Overpass filter.
  *
- * **Read from the sheet's `Key` column, not derived from the rule id.** The
- * plan originally specified "split the id on the first underscore", reasoning
- * that an OSM *value* may contain underscores (`surface_fine_gravel`). True, but
- * incomplete: an OSM *key* may too (`man_made`, `public_transport`, `leaf_type`,
- * `drinking_water`, `recycling_type`, `artwork_type`), and a first-underscore
- * split turns those into `man`, `public`, `leaf`, `drinking` — keys that match
- * nothing in Overpass and drop their elements silently. There is no split that
- * gets both cases right, which is why the explicit column wins.
+ * **Read from the sheet's `Key` column, not derived from the rule id.** "Split
+ * the id on the first underscore" would assume that an OSM *value* may contain
+ * underscores (`surface_fine_gravel`). True, but incomplete: an OSM *key* may
+ * too (`man_made`, `public_transport`, `leaf_type`, `drinking_water`,
+ * `recycling_type`, `artwork_type`), and a first-underscore split turns those
+ * into `man`, `public`, `leaf`, `drinking` — keys that match nothing in Overpass
+ * and drop their elements silently. There is no split that gets both cases
+ * right, which is why the explicit column wins.
  */
 export function ruleTableKeys(table: RuleTable): readonly string[] {
   return table.keys;

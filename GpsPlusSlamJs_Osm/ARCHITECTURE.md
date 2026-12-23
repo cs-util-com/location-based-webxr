@@ -175,8 +175,7 @@ for the ring it is about to score, then its own loop over
 each in Cologne and Manhattan, about 48 % of first answers would then wait on
 two or three cold tiles instead of about 20 % at radius 2. What the demo's loop
 gives up is the loader's split of rate-limited tiles (`deferred`) from failed
-ones, and the failure cause. Owner decision 2026-10-05: keep both paths, docs
-only.
+ones, and the failure cause. Both paths are kept.
 
 ---
 

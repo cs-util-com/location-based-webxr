@@ -25,9 +25,8 @@ the package that remembers anything.
     new owner is `max(current owner, incoming tile)` — one comparison against
     the recorded provenance, rather than a rebuild that visits every key no
     tile touched.
-  - **Measured 2026-08-30** (perf loop, OSM iteration 13; devbox-win11,
-    i7-1185G7, Node 24.14.1, median of 5), AFTER the same-tile-repeat fix.
-    Accepting 24 tiles of 2 259 features each:
+  - **Measured 2026-08-30** (i7-1185G7, Node 24.14.1, median of 5), AFTER the
+    same-tile-repeat fix. Accepting 24 tiles of 2 259 features each:
     - **session 821 → 168 ms (−79.5 %)** — baseline runs 742/743/821/892/897,
       optimized 149/165/168/172/203. The spreads do not overlap.
     - **24th accept 66.2 → 12.4 ms (−81.3 %)** — optimized runs
@@ -35,11 +34,11 @@ the package that remembers anything.
       total is the figure to trust.
     - The old cost grew with the whole working set on every accept, so a walk
       paid quadratically for tiles it had already merged.
-    - **This is ONE run, quoted identically in `affordance-index.ts`** (PR
-      #388 review). Three different figures for this benchmark were in the
-      tree simultaneously — this sidecar, the docstring, and a commit message
-      — and the first two described the pre-fix code. `retracted-osm-figures`
-      exists because this repo treats a stale number as a defect, not a typo.
+    - **This is ONE run, quoted identically in `affordance-index.ts`**. Three
+      different figures for this benchmark were in the tree simultaneously —
+      this sidecar, the docstring, and a commit message — and the first two
+      described the pre-fix code. `retracted-osm-figures` exists because this
+      repo treats a stale number as a defect, not a typo.
   - **The merged map is still REPLACED, not mutated.** `mergedFeatures()`
     promises a snapshot whose identity changes; mutating in place would save
     the copy and hand a holder a TORN view instead of the stale one that
@@ -101,8 +100,8 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
 - `ensureScored` scores the chunks those cells fall in and **nothing else**, and
   returns `{ missingTiles }` — the fetch tiles it could not cover. **It does not
   fetch**: this class is push-only and synchronous by design, which is what keeps
-  it worker-safe and testable with no network (DEC-R9-10). The caller fetches and
-  calls again, and reporting what was actually missing cannot drift from what was
+  it worker-safe and testable with no network. The caller fetches and calls
+  again, and reporting what was actually missing cannot drift from what was
   actually needed.
   - **It does not evict.** Eviction belongs to `update`, the only call that knows
     where the user is and therefore what "far away" means.
@@ -123,10 +122,10 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     chunk scored far from the user would otherwise be scored, evicted and
     re-scored on every ring.
   - **Pins win over `maxChunks`, and the overrun is counted** in
-    `stats.pinnedOverCap` (DEC-R9-11). Losing data mid-algorithm is the failure
-    pinning exists to prevent; exceeding the cap requires several batches held at
-    once without releasing, which is a bug, and counting makes it visible rather
-    than silent.
+    `stats.pinnedOverCap`. Losing data mid-algorithm is the failure pinning
+    exists to prevent; exceeding the cap requires several batches held at once
+    without releasing, which is a bug, and counting makes it visible rather than
+    silent.
 
 ### `settledRatings(cells)`: only what is final
 
@@ -199,11 +198,10 @@ is `undefined` and the tiles are listed.
     2 177 are kept, and `update` takes ~93 ms. The bound is a consequence of the
     scored disc's size and nothing states it — see
     `oversize-feature-guard.test.ts`.
-  - **`selectionBoxFor` is exported for that test** (r514 review). It had a
-    private copy of the union loop and of `CHUNK_MARGIN_DEG`, so the one
-    production knob its ratio assertion guards was invisible to it — raising the
-    margin would grow the real box while the test kept measuring the old
-    constant and passing.
+  - **`selectionBoxFor` is exported for that test**. It had a private copy of
+    the union loop and of `CHUNK_MARGIN_DEG`, so the one production knob its
+    ratio assertion guards was invisible to it — raising the margin would grow
+    the real box while the test kept measuring the old constant and passing.
   - **`stats.cellsCovered` counts the INPUT side of the per-chunk filter.**
     Everything else here counts kept cells, which are capped at `chunks × 49` by
     construction, so the cost of covering against the whole box was
@@ -264,16 +262,16 @@ is `undefined` and the tiles are listed.
 - **Eviction is furthest-first, not least-recently-used.** The access pattern is
   spatial: a chunk 500 m behind the user is dead weight however recently it was
   read. The current working set is never evicted.
-- **The cap is DERIVED from the working set, not a written-down number (W7).**
+- **The cap is DERIVED from the working set, not a written-down number.**
   `maxChunks` defaults to eight working sets at `SCORE_DISK_MAX_RADIUS`. It was a
   hard-coded 256 chosen when a working set was 19 chunks — "~13 working sets" —
-  and DEC-R2-20 then widened the scored disk to 61 without revisiting it, leaving
-  ~4 moves of headroom. Past that the LRU evicts chunks the next click needs, so
-  a click re-scores ground it has just scored: invisible to every functional test
-  (the answers stay correct, they are only recomputed) and visible to a user as
-  the app feeling non-deterministic. Deriving it means widening the disk again
-  cannot silently reintroduce that.
-- **`scoresByCell()` is cached against a chunk-version counter (W9), and the
+  and the scored disk then widened to 61 without revisiting it, leaving ~4 moves
+  of headroom. Past that the LRU evicts chunks the next click needs, so a click
+  re-scores ground it has just scored: invisible to every functional test (the
+  answers stay correct, they are only recomputed) and visible to a user as the
+  app feeling non-deterministic. Deriving it means widening the disk again cannot
+  silently reintroduce that.
+- **`scoresByCell()` is cached against a chunk-version counter, and the
   INVALIDATION is the point.** The map walks every retained chunk — up to eight
   working sets of 49 cells — and the demo asks for it once per scoring pass
   (three per click) plus once per `explain`. A stale map here is a map that stops

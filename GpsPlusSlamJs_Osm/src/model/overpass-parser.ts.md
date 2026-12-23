@@ -69,9 +69,9 @@ if (skipped.length > 0) {
 
 ## Performance
 
-Measured 2026-08-30 (perf loop, OSM iteration 12) on **devbox-win11** (Win 11
-Pro, 11th Gen Intel i7-1185G7 @ 3.00 GHz, 8 threads, Node 24.14.1).
-`overpass-parser.bench.ts` pins both scales.
+Measured 2026-08-30 on one machine (Win 11 Pro, 11th Gen Intel i7-1185G7 @
+3.00 GHz, 8 threads, Node 24.14.1). `overpass-parser.bench.ts` pins both
+scales.
 
 - **One fixture site (2 259 elements): ~2.5 ms.**
 - **Tile scale (54 216 elements): 67–101 ms**, i.e. ~1.2–1.9 µs per element.

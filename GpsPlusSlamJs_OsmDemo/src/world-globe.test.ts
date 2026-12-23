@@ -215,7 +215,7 @@ describe("createWorldGlobe", () => {
     for (const visibilityKm of [9, 20, 45]) {
       atmosphere.hazeVisibilityKm = visibilityKm;
       seen.length = 0;
-      globe.frame(5000, true);
+      globe.frame(5000, true, 2);
       expect(seen).toHaveLength(1);
       expect(seen[0]!.globeKm).toBe(visibilityKm);
       const expected = hazeExtinctionPerMetre(visibilityKm, HEIGHT_M / 1000);

@@ -8,13 +8,13 @@ import type { OsmFeature } from "../model/osm-feature.js";
 /**
  * Benchmark for `buildBuildings` — the mesh build's largest remaining term.
  *
- * Why this bench matters (2026-08-22 perf loop, OSM iteration 12). Two earlier
- * iterations shrank everything around it, and a stage-by-stage timing of the
- * demo's whole `buildMesh` now puts this builder at **502 ms of a 1 109 ms
- * build — 45 %**, by a wide margin the top line. It had never been benched at
- * all: `plates.bench.ts` records it at "≤1.1 ms", a figure taken over a
- * 242-feature fixture, which is ~1 % of a real working set and says nothing
- * about the shape.
+ * Why this bench matters (2026-08-22). Two earlier optimisations shrank
+ * everything around it, and a stage-by-stage timing of the demo's whole
+ * `buildMesh` now puts this builder at **502 ms of a 1 109 ms build — 45 %**,
+ * by a wide margin the top line. It had never been benched at all:
+ * `plates.bench.ts` records it at "≤1.1 ms", a figure taken over a 242-feature
+ * fixture, which is ~1 % of a real working set and says nothing about the
+ * shape.
  *
  * **TWO SCALES, because the term this file is about is a CROSS PRODUCT.**
  * `assignPartsToOutlines` gives each `building:part` to the smallest outline

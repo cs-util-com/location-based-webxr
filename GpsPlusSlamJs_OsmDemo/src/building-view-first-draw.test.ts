@@ -112,7 +112,7 @@ describe("BuildingView's frames while the first draw compiles", () => {
       Object.create(BuildingView.prototype) as object,
       {
         landUse: { setTint: vi.fn() },
-        cityLook: { draw: vi.fn() },
+        cityLook: { draw: vi.fn(() => ({ volumes: 0 })) },
         firstDraw: { cityArrived },
         reapplyArShadowCasting: vi.fn(),
         requestFrame: vi.fn(),

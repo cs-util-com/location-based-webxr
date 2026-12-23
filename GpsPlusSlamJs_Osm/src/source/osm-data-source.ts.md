@@ -96,8 +96,8 @@ Four rules the type cannot enforce, each pinned by `tile-timings.test.ts`:
 - **`CachingSource` strips it before `store.put`.** The write serialises the
   whole result, so a `timings` left on it lands in OPFS and is replayed on every
   later hit — the warm path would report the originating network's
-  `transportMs` forever, and parse (the term the plan is hunting) would be
-  measured on the wrong path entirely.
+  `transportMs` forever, and parse (the term being looked for) would be measured
+  on the wrong path entirely.
 - **A dedup joiner gets its own.** `InFlightRequests` hands N callers one
   delivery; a caller that arrived 200 ms before a 60 s fetch settled spent
   200 ms, and reporting the originator's cost overstates the fetch stage by

@@ -18,11 +18,11 @@ const chroma = (rgb: number): number => {
 };
 
 /**
- * WHY (DEC-R4-5): the affordance heat ramp runs 80 to 216 levels of chroma
- * and must stay the loudest thing on screen, so every palette tone stays
- * below 80; the loudest, the first clay, is 58, the figure the sidecar
- * states. And for ANY key and tags without colours, the colours come from
- * the palette's own lists, deterministically.
+ * WHY: the affordance heat ramp runs 80 to 216 levels of chroma and must stay
+ * the loudest thing on screen, so every palette tone stays below 80; the
+ * loudest, the first clay, is 58, the figure the sidecar states. And for ANY
+ * key and tags without colours, the colours come from the palette's own
+ * lists, deterministically.
  */
 describe("building palette (properties)", () => {
   it("keeps every tone below the heat ramp's chroma floor, the loudest at 58", () => {
@@ -56,17 +56,17 @@ describe("building palette (properties)", () => {
   });
 
   /**
-   * WHY (M7 review NIT 6): a house's wall and roof tones must be picked
-   * independently, or some wall tones would always come with some roofs and
-   * a street would read as a few repeated pairs. FNV-1a alone, salted only at
-   * the end of the string, kept the two picks correlated over sequential ids
-   * (chi-square 140-230 here, against 74.7). Measured over 2000 sequential
-   * ids, from three id ranges of each OSM type: the 6 x 7 wall-by-roof cells
-   * (pitched) and the 6 x 4 cells (flat) stay below the chi-square
-   * critical value at p = 0.001 against uniform cells (41 and 23 degrees of
-   * freedom: 74.7 and 49.7). A fixed grid, not random ids: a random draw
-   * would fail one run in a thousand by construction. Measured with the
-   * finaliser 2026-11-08: at most 59.2 (pitched) and 29.8 (flat).
+   * WHY: a house's wall and roof tones must be picked independently, or some
+   * wall tones would always come with some roofs and a street would read as a
+   * few repeated pairs. FNV-1a alone, salted only at the end of the string,
+   * kept the two picks correlated over sequential ids (chi-square 140-230
+   * here, against 74.7). Measured over 2000 sequential ids, from three id
+   * ranges of each OSM type: the 6 x 7 wall-by-roof cells (pitched) and the 6
+   * x 4 cells (flat) stay below the chi-square critical value at p = 0.001
+   * against uniform cells (41 and 23 degrees of freedom: 74.7 and 49.7). A
+   * fixed grid, not random ids: a random draw would fail one run in a
+   * thousand by construction. Measured with the finaliser 2026-11-08: at most
+   * 59.2 (pitched) and 29.8 (flat).
    */
   it("picks wall and roof independently over sequential ids (chi-square)", () => {
     const cases = ["way/", "node/", "relation/"].flatMap((prefix) =>

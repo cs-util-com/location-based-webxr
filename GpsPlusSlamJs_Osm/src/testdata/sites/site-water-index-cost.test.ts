@@ -85,9 +85,8 @@ function filledCells(features: readonly OsmFeature[], box?: Bbox): number {
  * Covered cells for a BAND along the banks — the real `addWater` path.
  *
  * ⚠️ **`clipWaterTo` is passed here and is NOT passed in production**, so the
- * clipped columns below are a measurement of a path the demo never takes. This
- * docstring claimed the opposite ("measures exactly what production indexes")
- * until the PR #313 review. The demo's only call site builds the index through
+ * clipped columns below are a measurement of a path the demo never takes. The
+ * demo's only call site builds the index through
  * `createObstacleIndexCache(buildObstacleIndex)`, whose `build` parameter is
  * typed to take `features` ALONE — so `resolution` and `options` both default
  * and water is indexed UNCLIPPED. The gap is the point of the table: at
@@ -130,8 +129,8 @@ function bandCells(features: readonly OsmFeature[], box?: Bbox): number {
  * against Tower Bridge's 2.9 km, so the requirement is set by the worse one.
  *
  * From filled-unclipped to band-clipped is **~84×**, of which ~12× is the band
- * and ~8.6× the clip. Neither alone suffices and the plan that proposed either
- * on its own could not tell, because no plan ever stated the budget.
+ * and ~8.6× the clip. Neither alone suffices and a proposal of either on its
+ * own could not tell without a stated budget.
  *
  * **Set `FULL_TABLE = true` to reproduce it.** Left off because the filled
  * covers take **39 s under gate contention** against 1.9 s run alone — the same
