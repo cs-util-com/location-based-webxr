@@ -317,26 +317,11 @@ Every module has a sidecar `.md` next to it. In `src/`:
 
 ### Third-party licences
 
-The app ships the licence of every third-party package it bundles, verbatim,
-in `public/third-party-licenses/` (copied into the site as
-`third-party-licenses/`): `<name>-LICENSE.txt`, and `<name>-NOTICE.txt` for a
-package that has a NOTICE. The name is the npm name with `@` dropped and `/`
-written as `-`. The app's own `NOTICE` ships too, as
-`third-party-licenses/NOTICE.txt`.
-
-`src/app-bundle.test.ts` holds this. It derives the list from the module ids
-of two builds (the app's own, and an entry importing the globe's editor
-blocks; `src/test-support/bundled-packages.ts`), never from `package.json`,
-and fails when
-
-- a bundled package has no licence file of its own;
-- a licence or NOTICE file is not shipped verbatim, or the shipped copy of the
-  app's `NOTICE` differs from it;
-- a shipped file belongs to no bundled package;
-- `NOTICE` does not name a bundled package, or does not say that a patched
-  package (`patchedDependencies` in `pnpm-workspace.yaml`) is modified and by
-  which patch (Apache License 2.0, sections 4(a), 4(b) and 4(d));
-- a build holds an unknown virtual module (the build tools' runtime glue,
-  which belongs to no package). The known ones are listed in
-  `bundled-packages.ts` with the reason no licence ships for them; someone
-  must decide on a new one.
+The build serves the licence of every third-party package it bundles, workers
+included, from `third-party-licenses/`: `<name>-LICENSE.txt`,
+`<name>-NOTICE.txt` where the package has a NOTICE, and `NOTICE.txt`, this
+package's `NOTICE` followed by the list of libraries. All of it is generated
+from the bundle by the plugin every app shares (`scripts/third-party-licences.mjs`
+at the repository root), which fails the build for a package without a licence
+file. `src/app-bundle.test.ts` compares the served files with the packages in
+the app's chunks.
