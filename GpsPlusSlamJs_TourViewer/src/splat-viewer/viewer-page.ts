@@ -199,7 +199,7 @@ export function mountSplatViewer(
         return;
       }
       show.repaint();
-      const { width, height } = hud.view.getBoundingClientRect();
+      const { width, height } = show.stage.drawnSize();
       log.drawing(show.stage.graphics, width, height);
     };
     showAgain();

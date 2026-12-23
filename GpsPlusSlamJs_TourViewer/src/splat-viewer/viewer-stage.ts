@@ -22,6 +22,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   TubeGeometry,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -51,6 +52,8 @@ export interface ViewerStage {
   readonly layer: SplatLayer;
   /** The name WebGL gives the graphics card, for the log. */
   readonly graphics: string;
+  /** The picture's size in the pixels that are drawn. */
+  drawnSize(): { readonly width: number; readonly height: number };
   /** Fits the picture to its element; also when that was resized. */
   resize(): void;
   /** The narrower angle of view, radians. */
@@ -174,6 +177,10 @@ export function createStage(
     layer,
     graphics:
       readBrowserDevice(null, renderer.getContext()).gpuRenderer ?? "unknown",
+    drawnSize: () => {
+      const { width, height } = renderer.getDrawingBufferSize(new Vector2());
+      return { width, height };
+    },
     resize: () => {
       const { clientWidth: w, clientHeight: h } = host;
       if (w === 0 || h === 0) return;

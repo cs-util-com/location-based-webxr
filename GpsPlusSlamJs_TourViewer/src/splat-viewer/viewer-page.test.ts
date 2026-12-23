@@ -68,6 +68,7 @@ function fakeStage(add: Add = () => Promise.resolve({ kind: "loaded" })) {
       dispose: () => held.clear(),
     },
     graphics: "a stand-in",
+    drawnSize: () => ({ width: 618, height: 1373 }),
     resize: () => undefined,
     narrowFov: () => 1,
     paint: vi.fn(),
@@ -151,6 +152,8 @@ describe("a file that is opened", () => {
     expect(q("#log").hidden).toBe(false);
     // What comes back from a phone must not say whose walk it is.
     expect(log.text()).toContain("opening a file of");
+    // What is drawn, not the page's own pixels: it decides how slow it is.
+    expect(log.text()).toContain("picture 618 x 1373 px");
     expect(log.text()).not.toContain("walk-splat");
   });
 
