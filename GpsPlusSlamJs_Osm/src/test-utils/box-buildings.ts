@@ -65,9 +65,7 @@ export function bases(features: readonly OsmFeature[]): Record<string, number> {
   return basesOf(buildBuildings(features, { frame: FRAME }));
 }
 
-function basesOf(
-  volumes: readonly BuildingVolume[],
-): Record<string, number> {
+function basesOf(volumes: readonly BuildingVolume[]): Record<string, number> {
   return Object.fromEntries(
     volumes.map((v) => {
       let low = Infinity;
