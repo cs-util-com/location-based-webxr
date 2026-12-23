@@ -25,17 +25,23 @@ It writes to `third-party-licenses/` in the output:
 - `sjcl-`, `zlib-`, `web-vitals-` and `zxing-cpp-LICENSE.txt`: see "Code inside
   packages".
 - `NOTICE.txt`: the app's own `NOTICE` (from the Vite root, where there is
-  one), then every package with version, address and licence, that a package
-  patched by the workspace is modified (Apache-2.0, 4(b)), and the code inside
-  packages.
+  one), then every package with version, address, licence and the names of its
+  files here, that a package patched by the workspace is modified
+  (Apache-2.0, 4(b)), and the code inside packages.
 
 A build without third-party code gets no such folder. When one package is
 bundled in two versions, both files carry the version. Two folders of the
 same version count once.
 
+`unbundledEntries(notices)` returns the packages of `EMBEDDED` that no given
+`NOTICE.txt` lists. The site build calls it with those of every page and fails
+when it names one.
+
 The build **fails** when
 
 - a bundled package has no licence file (the error names each);
+- a bundled package with an entry in `EMBEDDED` has another version than the
+  entry was checked against (the error says what to check);
 - the bundle holds a virtual module (`\0...`) that is not on the short list of
   the build tools' own: a plugin may inline a library under one.
 
@@ -68,8 +74,13 @@ texts the package lacks in `third-party-licenses/` at the repository root:
   zxing-cpp; `qrcode`: QRCode for JavaScript;
 - Rapier and Spark: the Rust crates their WebAssembly names.
 
-**Check the entry when one of these is updated, and look for such code when a
-package is added.** Nothing fails when an entry is missing or out of date.
+Each entry has the package version it was `checked` against. After an update
+the plugin's tests (by the lockfile) and the builds of the apps fail until
+someone has looked at the package again and raised it. A package no page
+bundles any more fails the site build.
+
+**Look for such code when a package is added:** nothing fails when an entry was
+never written.
 
 ## Invariants & assumptions
 

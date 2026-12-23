@@ -72,6 +72,7 @@ import {
 import { assertSitemapCurrent, writeSiteSitemap } from './site-sitemap.mjs';
 import { assertNoSourceMapsDeployed } from './source-maps-deploy.mjs';
 import { assertSplatPolicyShipped } from './splat-csp-deploy.mjs';
+import { unbundledEntries } from './third-party-licences.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distSite = join(repoRoot, 'dist-site');
@@ -220,6 +221,23 @@ const LICENCE_SERVING_APPS = [
   '/osm/',
   '/tour/',
 ];
+
+/**
+ * Assert that every package on the hand-kept list of code inside packages is
+ * still bundled by a page: a forgotten entry is checked by no build.
+ */
+function assertEmbeddedCodeListCurrent() {
+  const notices = readdirSync(distSite, { recursive: true, encoding: 'utf8' })
+    .filter((path) => /third-party-licenses[\\/]NOTICE\.txt$/.test(path))
+    .map((path) => readFileSync(join(distSite, path), 'utf8'));
+  const unbundled = unbundledEntries(notices);
+  if (unbundled.length > 0) {
+    throw new Error(
+      `No page bundles ${unbundled.join(', ')} any more: remove the entry from ` +
+        `EMBEDDED in scripts/third-party-licences.mjs, with the texts only it uses.`
+    );
+  }
+}
 
 /** Assert the combined deploy tree matches the documented target layout. */
 function assertSiteTree() {
@@ -498,6 +516,7 @@ console.log(`  ${sitemapPages.length} pages: ${sitemapPages.join(' ')}`);
 assertLandingHtml(join(distSite, 'index.html'));
 
 assertSiteTree();
+assertEmbeddedCodeListCurrent();
 // Last: a step added after the sitemap would ship a page it leaves out.
 assertSitemapCurrent({ siteDir: distSite });
 console.log('✓ dist-site/ built and verified');

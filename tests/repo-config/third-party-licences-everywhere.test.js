@@ -56,4 +56,13 @@ describe('the licences of bundled libraries', () => {
     const named = [...(list ?? '').matchAll(/'([^']*)'/g)].map((m) => m[1]);
     expect(named.sort()).toEqual(built.sort());
   });
+
+  // Why this test matters: the hand-kept list of code inside packages can only
+  // be held against all pages together, so the site build is the one place that
+  // sees an entry nobody needs. Without the call it would go unnoticed.
+  it('are checked by the site build for a listed package no page bundles', () => {
+    const script = readTracked('scripts/build-site.mjs');
+    expect(script).toMatch(/^assertEmbeddedCodeListCurrent\(\);$/m);
+    expect(script).toMatch(/\bunbundledEntries\(notices\)/);
+  });
 });

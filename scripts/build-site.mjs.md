@@ -84,6 +84,9 @@ sub-build fails or any post-build assertion fails.
    libraries, written by each app's own Vite build
    (`scripts/third-party-licences.mjs`), at the root for the Landing and under
    `/<app>/` for the others.
+   Then assert that every package on that plugin's hand-kept list of code
+   inside packages is still bundled by some page
+   (`assertEmbeddedCodeListCurrent`); an entry nobody needs fails the build.
 9. Assert, as the last step, that `sitemap.xml` still matches the tree
    (`assertSitemapCurrent`): a step added after the sitemap would ship a
    page the sitemap leaves out.

@@ -14,8 +14,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
-import { thirdPartyLicences } from './third-party-licences.mjs';
+import { thirdPartyLicences, unbundledEntries } from './third-party-licences.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 // The root package has no Vite of its own; the apps' is the one that counts.
@@ -25,6 +26,20 @@ const appRequire = createRequire(
 const { build } = await import(pathToFileURL(appRequire.resolve('vite')).href);
 
 const BUILD_TIMEOUT_MS = 60_000;
+
+const lockedPackages = Object.keys(
+  parse(readFileSync(join(repoRoot, 'pnpm-lock.yaml'), 'utf8')).packages
+);
+
+/**
+ * The versions of a package the workspace installs.
+ *
+ * @param {string} name
+ */
+const installedVersions = (name) =>
+  lockedPackages
+    .filter((key) => key.startsWith(`${name}@`))
+    .map((key) => key.slice(name.length + 1));
 
 /** @type {string} */
 let root;
@@ -262,15 +277,81 @@ describe('thirdPartyLicences', () => {
     expect([...files.values()].join('\n')).not.toContain('Our own terms');
   }, BUILD_TIMEOUT_MS);
 
-  // Why this test matters: zip.js, zxing-wasm, Spark, Rapier and Sentry hold
-  // other people's code their licence file does not mention.
-  it('names the code inside a package and serves its text', async () => {
-    putPackage('@zip.js/zip.js');
-    put('main.js', 'import "@zip.js/zip.js";');
+  // Why this test matters: no build can see other people's code inside a
+  // package, so the list is kept by hand, and an entry lost from it would be
+  // missed by nobody. The version is the installed one: an update without a
+  // look at the entry is red here, before any app is built.
+  it.each([
+    ['@zip.js/zip.js', ['SJCL', 'zlib'], { 'sjcl-LICENSE.txt': 'Emily Stark', 'zlib-LICENSE.txt': 'Jean-loup Gailly' }],
+    ['@sentry/browser-utils', ['web-vitals'], { 'web-vitals-LICENSE.txt': 'Apache License' }],
+    ['zxing-wasm', ['zxing-cpp'], { 'zxing-cpp-LICENSE.txt': 'Apache License' }],
+    ['qrcode', ['Kazuhiko'], {}],
+    ['@dimforge/rapier3d-compat', ['parry3d', 'nalgebra'], {}],
+    ['@sparkjsdev/spark', ['fflate', 'zlib-rs'], {}],
+  ])('names the code inside %s and serves its text', async (name, named, texts) => {
+    const versions = installedVersions(name);
+    expect(versions).not.toEqual([]);
+    for (const version of versions) {
+      putPackage(name, { version });
+      put('main.js', `import ${JSON.stringify(name)};`);
+      const files = await served();
+      for (const word of named) expect(files.get('NOTICE.txt')).toContain(word);
+      for (const [file, words] of Object.entries(texts)) {
+        expect(files.get(file)).toContain(words);
+      }
+    }
+  }, BUILD_TIMEOUT_MS);
+
+  // Why this test matters: an update may bring other code into the package.
+  // The build stops, and its message has to say what to look at, because
+  // raising the number alone would make the check worthless.
+  it('fails the build when a listed package has another version than the one checked', async () => {
+    putPackage('zxing-wasm', { version: '99.0.0' });
+    put('main.js', 'import "zxing-wasm";');
+    const [installed] = installedVersions('zxing-wasm');
+    const error = await served().then(() => '', String);
+    expect(error).toContain('zxing-wasm 99.0.0');
+    expect(error).toContain(`checked against ${installed}`);
+    expect(error).toContain('holds zxing-cpp');
+  }, BUILD_TIMEOUT_MS);
+
+  // Why this test matters: an entry for a package no page bundles any more is
+  // read by nobody and goes stale; only all pages together can show it.
+  it('names the listed packages that no NOTICE of the site has', async () => {
+    const [version] = installedVersions('zxing-wasm');
+    putPackage('zxing-wasm', { version });
+    put('main.js', 'import "zxing-wasm";');
+    const notice = (await served()).get('NOTICE.txt') ?? '';
+    const all = unbundledEntries([]);
+    expect(all).toContain('zxing-wasm');
+    expect(unbundledEntries(['', notice])).toEqual(
+      all.filter((name) => name !== 'zxing-wasm')
+    );
+  }, BUILD_TIMEOUT_MS);
+
+  // Why this test matters: a reader finds a text only through this list, and
+  // the names differ: two versions carry theirs, the project's own library
+  // has no licence file here, some packages pass on notices.
+  it('names every served file in NOTICE.txt, and no file that is not there', async () => {
+    putPackage('@scope/alpha', { files: { NOTICE: 'n', 'THIRD-PARTY-NOTICES.txt': 't' } });
+    const [zip] = installedVersions('@zip.js/zip.js');
+    putPackage('@zip.js/zip.js', { version: zip });
+    putPackage('gps-plus-slam-js', { files: { 'THIRD-PARTY-NOTICES.md': 'x' } });
+    putPackage('twice');
+    putPackage('outer');
+    put('node_modules/outer/index.js', 'import "twice"; globalThis.log(2);');
+    put('node_modules/outer/node_modules/twice/package.json', '{"name":"twice","version":"2.0.0","main":"index.js"}');
+    put('node_modules/outer/node_modules/twice/index.js', 'globalThis.log("two");');
+    put('node_modules/outer/node_modules/twice/LICENSE', 'Text two');
+    put(
+      'main.js',
+      'import "@scope/alpha"; import "@zip.js/zip.js"; import "gps-plus-slam-js"; import "twice"; import "outer";'
+    );
     const files = await served();
-    expect(files.get('sjcl-LICENSE.txt')).toContain('Emily Stark');
-    expect(files.get('zlib-LICENSE.txt')).toContain('Jean-loup Gailly');
-    expect(files.get('NOTICE.txt')).toContain('SJCL');
+    const named = files.get('NOTICE.txt')?.match(/[^\s,;:]+\.txt/g) ?? [];
+    expect([...new Set(named)].sort()).toEqual(
+      [...files.keys()].filter((name) => name !== 'NOTICE.txt').sort()
+    );
   }, BUILD_TIMEOUT_MS);
 
   // Why this test matters: Apache-2.0, section 4(b), asks a changed copy to

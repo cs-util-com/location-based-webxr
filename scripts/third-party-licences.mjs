@@ -39,34 +39,41 @@ const isOwn = (name) => name.startsWith('gps-plus-slam');
  * Other authors' code inside a package whose own licence file does not say
  * so. `texts` names files of the repository's `third-party-licenses/`, served beside
  * the package's; a library whose text the package's licence file already
- * gives has only its line in `note`.
+ * gives has only its line in `note`. `checked` is the package version the entry
+ * was compared with: another one fails the build, because an update may bring
+ * other code.
  *
- * @type {Readonly<Record<string, { note: string, texts?: readonly string[] }>>}
+ * @type {Readonly<Record<string, { checked: string, note: string, texts?: readonly string[] }>>}
  */
 const EMBEDDED = {
   '@zip.js/zip.js': {
+    checked: '2.11.2',
     note: `It holds the AES code of SJCL (https://github.com/bitwiseshiftleft/sjcl),
 BSD 2-Clause License, text in sjcl-LICENSE.txt, and, in its WebAssembly,
 zlib (https://zlib.net/), zlib License, text in zlib-LICENSE.txt.`,
     texts: ['sjcl-LICENSE.txt', 'zlib-LICENSE.txt'],
   },
   '@sentry/browser-utils': {
+    checked: '10.73.0',
     note: `It holds parts of web-vitals (https://github.com/GoogleChrome/web-vitals),
 Apache License 2.0, Copyright 2020 Google LLC, changed by Sentry; text in
 web-vitals-LICENSE.txt.`,
     texts: ['web-vitals-LICENSE.txt'],
   },
   'zxing-wasm': {
+    checked: '3.1.4',
     note: `Its WebAssembly file holds zxing-cpp
 (https://github.com/zxing-cpp/zxing-cpp) and a binding to it, both Apache
 License 2.0; text in zxing-cpp-LICENSE.txt.`,
     texts: ['zxing-cpp-LICENSE.txt'],
   },
   qrcode: {
+    checked: '1.5.4',
     note: `It holds parts of QRCode for JavaScript, Copyright (c) 2009 Kazuhiko
 Arase, MIT License, whose text is the one in qrcode-LICENSE.txt.`,
   },
   '@dimforge/rapier3d-compat': {
+    checked: '0.12.0',
     note: `Its WebAssembly holds these Rust crates (https://crates.io/), as far as
 the file names them, whose text is the one in
 dimforge-rapier3d-compat-LICENSE.txt: rapier3d, parry3d, simba, nalgebra
@@ -78,6 +85,7 @@ Rust's standard library (https://github.com/rust-lang/rust), offered under
 the MIT License or the Apache License 2.0.`,
   },
   '@sparkjsdev/spark': {
+    checked: '2.4.0',
     note: `Copyright 2025 World Labs Technologies, Inc. Its one script holds more
 libraries: fflate 0.8.3 (https://github.com/101arrowz/fflate), MIT License,
 Copyright (c) 2026 Arjun Barrett; and, in its WebAssembly, these Rust
@@ -102,10 +110,9 @@ the MIT License or the Apache License 2.0.`,
 
 const HEADER = `Third-party software in this app
 
-The bundle holds the third-party packages below. The licence file of each
-lies beside this file, word for word, as <name>-LICENSE.txt, and its NOTICE
-file, where it has one, as <name>-NOTICE.txt; <name> is the npm name with
-"@" dropped and "/" written as "-".`;
+The bundle holds the packages below. Each entry ends with the names of the
+files beside this one that hold the package's own texts, word for word: its
+licence and, where it has them, its NOTICE and the notices it passes on.`;
 
 const FOOTER = `The build tools (Vite and Rolldown, both MIT License) emit a few lines of
 their own into the bundle: a module runtime, a dynamic-import preload helper
@@ -240,7 +247,8 @@ function ownText(dir, pattern) {
  * @param {Iterable<string>} dirs the packages' install folders
  * @param {string | null} appNotice the app's own NOTICE
  * @returns {Map<string, string>} file name to text
- * @throws Error naming every third-party package without a licence file
+ * @throws Error naming every third-party package without a licence file, and
+ *   every one whose {@link EMBEDDED} entry was checked against another version
  */
 function licenceFiles(dirs, appNotice) {
   // One version may lie in several folders (one per set of peers).
@@ -253,7 +261,7 @@ function licenceFiles(dirs, appNotice) {
   /** @type {Map<string, string>} */
   const files = new Map();
   const entries = [];
-  const without = [];
+  const problems = [];
   for (const { name, version, licence, url, dir } of packages) {
     const twice = packages.filter((other) => other.name === name).length > 1;
     const slug =
@@ -271,14 +279,32 @@ function licenceFiles(dirs, appNotice) {
     }
     const text = ownText(dir, LICENCE_FILE);
     if (text === null) {
-      without.push(`${name} ${version}`);
+      problems.push(
+        `${name} ${version} has no licence file. Its terms cannot be served with ` +
+          `the page: find its licence text or do without the package.`
+      );
       continue;
     }
     files.set(`${slug}-LICENSE.txt`, text);
+    const texts = [`${slug}-LICENSE.txt`];
     const notice = ownText(dir, NOTICE_FILE);
-    if (notice !== null) files.set(`${slug}-NOTICE.txt`, notice);
+    if (notice !== null) {
+      files.set(`${slug}-NOTICE.txt`, notice);
+      texts.push(`${slug}-NOTICE.txt`);
+    }
+    if (inner !== null) texts.push(`${slug}-THIRD-PARTY-NOTICES.txt`);
     const patch = patched[`${name}@${version}`] ?? patched[name];
     const embedded = EMBEDDED[name];
+    if (embedded !== undefined && embedded.checked !== version) {
+      problems.push(
+        `${name} ${version} is bundled, but its entry in EMBEDDED was checked ` +
+          `against ${embedded.checked}. The entry says: "${embedded.note}" ` +
+          `Look whether that is still all the other authors' code in the ` +
+          `package (its sources, its changelog, the names in its WebAssembly) ` +
+          `and whether the licences are the same, correct the entry and its ` +
+          `texts, then set "checked" to ${version}.`
+      );
+    }
     for (const file of embedded?.texts ?? []) {
       files.set(file, readFileSync(join(EMBEDDED_TEXTS, file), 'utf8'));
     }
@@ -287,6 +313,7 @@ function licenceFiles(dirs, appNotice) {
         ? []
         : [`The bundled copy is MODIFIED: ${patch}\nof this project's repository is applied.`]),
       ...(embedded === undefined ? [] : [embedded.note]),
+      `Texts: ${texts.join(', ')}`,
     ];
     entries.push(
       [`- ${name} ${version} (${url}) - ${licence}`, ...notes.join('\n').split('\n')]
@@ -294,11 +321,8 @@ function licenceFiles(dirs, appNotice) {
         .join('\n  ')
     );
   }
-  if (without.length > 0) {
-    throw new Error(
-      `third-party licences: ${without.map((p) => `${p} has no licence file`).join('; ')}. ` +
-        `Its terms cannot be served with the page: find its licence text or do without the package.`
-    );
+  if (problems.length > 0) {
+    throw new Error(`third-party licences: ${problems.join('\n')}`);
   }
   if (entries.length === 0) return files;
   files.set(
@@ -308,6 +332,19 @@ function licenceFiles(dirs, appNotice) {
       .join('\n\n') + '\n'
   );
   return files;
+}
+
+/**
+ * The packages of {@link EMBEDDED} that none of the site's pages bundles any
+ * more: their entries are to be removed.
+ *
+ * @param {readonly string[]} notices the text of every served `NOTICE.txt`
+ * @returns {string[]} package names
+ */
+export function unbundledEntries(notices) {
+  return Object.keys(EMBEDDED).filter(
+    (name) => !notices.some((notice) => notice.includes(`\n- ${name} `))
+  );
 }
 
 /**
