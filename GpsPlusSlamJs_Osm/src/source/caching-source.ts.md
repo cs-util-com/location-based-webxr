@@ -55,6 +55,22 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     while the network is dead, or while the tile host still answers with old
     data (it refreshes a tile only after someone asked for it). It is measured
     on `monotonicNow`, so a corrected wall clock neither ends nor extends it.
+  - **An answer with older map data than the stored tile is not kept.** Servers
+    lag behind each other, so a refresh could undo a change of the map. The two
+    `osmBaseTimestamp`s are compared; both are part of the stored tile.
+    - The kept tile is still too old, so it is asked for again after the pause,
+      or on the next visit: at most one background request per tile and hour.
+    - Without a readable time on both, the answer replaces the stored tile. So it
+      does with the same time: the server confirmed the data. A stored time still
+      ahead of the clock is not believed, as nothing could replace that tile.
+    - Only for a refresh. A call with its own `maxAgeMs` gets and stores what the
+      source answers; if it joins a refresh, it gets the answer, and the store
+      keeps the newer tile. What such a call stores calls off a refresh of the
+      tile that still waits, which was planned for the older copy.
+    - The comparison is with the copy this source read, not with the store at the
+      moment of the write. So a second tab over the same store can have stored
+      newer data in between, and the refresh replaces it; the next refresh
+      brings it back.
   - A failure changes nothing for anybody: the old tile stays, and only
     `stats.refreshFailures` tells.
   - It never calls `onCacheMiss`, and no caller's abort reaches it.
@@ -62,29 +78,31 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   - The refresh passes `speculative: true`. For the Overpass client that means
     one request per tile and not a race of two, so the second place and the
     second rate-limit slot stay free; the rate limit applies as to any
-    request. For the tile host it means that a refresh without an answer does
-    not close the host for the visible tiles after it.
+    request. For the tile host it means that a refresh that fails at once
+    does not close the host for the visible tiles after it.
   - Refreshes run one at a time. The client has two places
     (`maxConcurrent`), which two speculative tiles would fill.
   - The flag does not give back the one place a refresh holds, for minutes when
     all operators are slow. So a refresh does not start while a caller that is
     not `speculative` waits for a download; it takes a new turn afterwards.
   - The running refresh is aborted when such a caller begins to wait, also when
-    it joins a background download that is already queued. Its try for this
-    hour is spent; the tiles still waiting get theirs.
+    it joins a background download that is already queued. The Overpass client
+    frees the refresh's place in the abort itself, so the download is raced as if
+    there had been no refresh. The refresh's try for this hour is spent; the
+    tiles still waiting get theirs.
 - **`fetchedAt` is preserved through the cache**, so provenance describes when
   the data was retrieved rather than when it was last read.
 - **A refetch that a caller waits for (its own `maxAgeMs`) and that fails serves
-  the old tile, whatever the reason**: no network, a server error, a refused slot. Rethrowing would make `loadTiles`
-  report the tile as missing and the caller draw nothing while a usable copy
-  sits in the store. A refusal is counted as `staleOnRateLimit`, anything else
+  the old tile, whatever the reason**: no network, a server error, a refused
+  slot. Rethrowing would make `loadTiles` report the tile as missing and the
+  caller draw nothing while a usable copy sits in the store. A refusal is counted as `staleOnRateLimit`, anything else
   as `staleOnError`, and `servedBy` names the same two.
   - With an EMPTY cache the error still propagates: "not fetched yet" is an
     answer a caller must be able to tell from "no data here".
   - A caller's own abort still propagates to that caller.
   - Each caller gets the old tile it read itself. So a refresh needs to keep
-    only the names of the waiting tiles, not their data, and a caller that
-    joins it still has something to fall back to.
+    only the names and data times of the waiting tiles, not their features, and a
+    caller that joins it still has something to fall back to.
   - The old tile comes after the inner source has given up, with its retries.
 - **A corrupt entry is a miss, never a throw.** Truncated writes, quota eviction
   mid-write and lying backends all happen. The cost of being wrong is one
@@ -124,7 +142,8 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     second request downloads nothing. A request whose store read was running
     when the tile arrived looks there again before it asks the source.
   - A failed write costs the cache entry only: it is counted
-    (`storeFailures`) and warned about once per source.
+    (`storeFailures`) and warned about once per source. A store that hides the
+    failure (`osm-blob-store.ts.md`) makes it count in `stores` instead.
   - A page closed before the write loses that entry and downloads it again.
   - `listCachedTiles` names what the store holds, so not a tile still waiting.
     `evictTile` drops a waiting write, or waits for one in progress, and calls
@@ -142,7 +161,7 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 regression and both schema-version guards), cache-first behaviour, staleness
 policy per call (the old tile served when the refetch is refused or fails, with
 the empty-cache and abort cases), the refresh of an old tile (no wait with a dead
-network, the hold, new data for the next read, one try an hour, clock jumps, silence on
+network, the hold, new data for the next read, older map data not kept, one try an hour, clock jumps, silence on
 failure, one at a time, giving way to a visible download), the later write (held,
 slow, failing, evicted, and a second request in each gap), the clean-up, five
 corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and
