@@ -107,6 +107,10 @@ beforeEach(() => {
     kept: createKeptStore(memory()),
     writeBody,
     writeView,
+    narration: {
+      read: () => Promise.resolve({ kind: "refused", reason: "none" }),
+      edit: () => Promise.resolve("written"),
+    },
     loadPicture: () => Promise.resolve(new Blob(["x"])),
     say,
     onShow,
@@ -487,13 +491,25 @@ describe("the formatting toolbar", () => {
 });
 
 describe("the Narration section without a narration editor", () => {
-  it("says in the creator's words that a narration is not added here", () => {
-    // Why: the placeholder spoke of "a voice and its timing" being "not
-    // offered", a developer's wording a creator cannot act on.
-    expect(writer.node.textContent).toContain(
-      "A narration cannot be added on this page.",
-    );
-    expect(writer.node.textContent).not.toContain("not offered");
+  it("is not drawn, not offered and not spoken of", () => {
+    // Why: a page that edits no narration has no use for a fold that says
+    // so, and a line that points to it sends the creator looking.
+    writer = createLongTextWriter({
+      document,
+      kept: createKeptStore(memory()),
+      writeBody,
+      writeView,
+      loadPicture: () => Promise.resolve(new Blob(["x"])),
+      say,
+    });
+    document.body.replaceChildren(writer.node);
+    for (const hasNarration of [false, true]) {
+      writer.update(model({ hasNarration }));
+      click("view:captions");
+      expect(q(".lw-vdesc").textContent).toMatch(/^Captions/);
+      expect(writer.node.textContent).not.toMatch(/Narration|on this page/);
+      expect(writer.node.querySelector('[data-lw*="narration"]')).toBeNull();
+    }
   });
 });
 

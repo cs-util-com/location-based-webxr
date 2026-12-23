@@ -141,21 +141,6 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
     },
   });
 
-  /** Without a narration the writer still draws its section, and offers one
-   *  under a pressed Captions: both are taken out here. */
-  const dropNarration = () => {
-    if (narrated) return;
-    for (const part of writer.node.querySelectorAll(
-      '.lw-nsec, [data-lw="add-narration"]',
-    )) {
-      part.remove();
-    }
-  };
-  dropNarration();
-  // After the writer's own listeners, which draw the offer.
-  writer.node.addEventListener("click", dropNarration);
-  writer.node.addEventListener("keydown", dropNarration);
-
   const onPhone = () =>
     phoneWidth((deps.document.defaultView ?? globalThis).innerWidth);
 
@@ -183,7 +168,6 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
       const was = model;
       model = next;
       writer.update(next);
-      dropNarration();
       if (next === null) {
         if (was !== null) {
           dropPreview();

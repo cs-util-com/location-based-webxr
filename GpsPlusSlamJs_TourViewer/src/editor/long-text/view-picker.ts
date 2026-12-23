@@ -60,29 +60,37 @@ export function viewLabel(view: string): string {
     : "Long text";
 }
 
-/** Why a dimmed segment cannot be chosen; null where it can. */
+/** Why a dimmed segment cannot be chosen; null where it can. The reason
+ *  points to the Narration section only where the page has it
+ *  (`narrationHere`). */
 export function segmentRefusal(
   id: LongTextSegment,
   hasNarration: boolean,
+  narrationHere = true,
 ): string | null {
   if (id === "reading") return null;
   if (id === "silent") {
     return "Screen only is each visitor's own choice for now: a tour cannot set it yet. Visitors pick it from the view menu at the station.";
   }
   return hasNarration
-    ? "Captions are each visitor's own choice. On a reading sign the words show in the box at the bottom while the voice plays, unless you put them on the sign: the Narration section below has that choice."
+    ? "Captions are each visitor's own choice. On a reading sign the words show in the box at the bottom while the voice plays, unless " +
+        (narrationHere
+          ? "you put them on the sign: the Narration section below has that choice."
+          : "they are set to show on the sign.")
     : "Captions show the sentence being spoken in the box at the bottom, so they need a narration.";
 }
 
 /**
  * The picker for a long text whose stored view is `view`, with or
  * without a narration. `asked` is the dimmed segment the creator last
- * chose, whose reason the line then gives.
+ * chose, whose reason the line then gives. A page that edits no narration
+ * (`narrationHere` false; none given: it does) offers none.
  */
 export function viewPickerModel(input: {
   readonly view: string;
   readonly hasNarration: boolean;
   readonly asked?: LongTextSegment | null;
+  readonly narrationHere?: boolean;
 }): ViewPickerModel {
   const { view, hasNarration } = input;
   const asked = input.asked ?? null;
@@ -92,12 +100,14 @@ export function viewPickerModel(input: {
     pressed: id === view,
     dimmed: segmentRefusal(id, hasNarration) !== null,
   }));
-  const refusal = asked === null ? null : segmentRefusal(asked, hasNarration);
+  const { narrationHere = true } = input;
+  const refusal =
+    asked === null ? null : segmentRefusal(asked, hasNarration, narrationHere);
   if (refusal !== null) {
     return {
       segments,
       description: refusal,
-      offerNarration: asked === "captions" && !hasNarration,
+      offerNarration: narrationHere && asked === "captions" && !hasNarration,
     };
   }
   const description =

@@ -12,12 +12,14 @@ they are shown, focusable and explained, never written.
 ## Public API
 
 - `LongTextSegment`, `LONG_TEXT_SEGMENTS`.
-- `segmentRefusal(id, hasNarration)` - why a segment cannot be chosen,
-  null for Reading sign.
-- `viewPickerModel({ view, hasNarration, asked? })` -> `{ segments,
+- `segmentRefusal(id, hasNarration, narrationHere?)` - why a segment
+  cannot be chosen, null for Reading sign.
+- `viewPickerModel({ view, hasNarration, asked?, narrationHere? })` -> `{ segments,
 description, offerNarration }`; `asked` is the dimmed segment last
   chosen, whose reason the line gives; `offerNarration` only for
-  Captions without a narration.
+  Captions without a narration. `narrationHere` (true when not given):
+  whether the page has a Narration section; without one none is offered
+  and no line points to it.
 - `stepSegment(from, 1 | -1)` - the arrow keys' next segment, wrapping.
 - `viewLabel(view)` - a stored view's name (Reading sign, Reading stand,
   Station card; "Long text" for one this editor does not know), for the

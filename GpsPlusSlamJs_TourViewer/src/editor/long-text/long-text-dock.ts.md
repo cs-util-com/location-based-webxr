@@ -51,7 +51,7 @@ the inspector's "Wider" width and whether the preview shows.
 
 The dock passes the shell's `readNarration` / `editNarration` (and `voiceMaxBytes`, the page's autosave cap, when given) to the writer as `narration: { read, edit, voiceMaxBytes }`.
 
-On a page that lacks one of the two, the dock gives the writer none. The writer then still draws a section saying so, and offers a narration under a pressed Captions; the dock takes both out of the writer's node, once when it is made and after each update, click and key.
+On a page that lacks one of the two, the dock gives the writer none, and the writer draws no part for one.
 
 ## As a panel
 

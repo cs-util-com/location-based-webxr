@@ -113,4 +113,4 @@ system zeroes margins, so every gap is set there.
 
 ## Narration section
 
-The writer's Narration fold holds `createNarrationSection` (`../narration/narration-section.ts`), updated with the block, its body and `narrationKey`; the section's summary and tone go on the fold's head (`sum ok` / `sum amber`). Quotes are cut with the package's one `truncated` helper (`../../truncated.ts`). Without narration deps (a page that offers none) the fold says "A narration cannot be added on this page."
+The writer's Narration fold holds `createNarrationSection` (`../narration/narration-section.ts`), updated with the block, its body and `narrationKey`; the section's summary and tone go on the fold's head (`sum ok` / `sum amber`). Quotes are cut with the package's one `truncated` helper (`../../truncated.ts`). Without narration deps (a page that edits none) there is no fold, Captions offers none and its line names no section.
