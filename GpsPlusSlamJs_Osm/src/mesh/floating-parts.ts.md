@@ -108,13 +108,22 @@ how far down each has to reach, so a tower is never its top alone in the air.
   top of `SKYWAY_THICKNESS_M` or less with a balcony at its foot stays in the
   air, and so does a top of any thickness that rests on a floating part tagged
   as a roof or a balcony.
-- **An untagged walkway under a canopy is not held by it.** With nothing else
-  that touches it and above `GATE_M` it is drawn down to the street.
+- **A part with a meant gap holds nothing that starts below it, not even by a
+  little.** An untagged walkway under a canopy, or an untagged deck piece that
+  starts 0.5 m (or 0.1 m) below the tagged bridge piece beside it, is drawn down
+  to the street when it starts above `GATE_M` and nothing else holds it. Two
+  untagged houses at the ends of the tagged piece do not change that.
 - **Contact beside a block that is itself brought down does not count.** A fin
   on the side of a lowered crown sees only the ground under it and becomes a
   long blade down to the street. A pod mapped as several pieces around a shaft
   that ends too low is the same case: a piece over the shaft rests on it, and
   the pieces that touch only its side go to the ground, as a drum around it.
+- **A side part on a block that stands on a bridge loses its hold.** The block
+  keeps its base because it rests on the bridge, but it is not held itself when
+  it is thicker than `SKYWAY_THICKNESS_M`. With a bridge part from 20 to 24 m and
+  an untagged block from 24 to 70 m on it, an oriel from 30 to 34 m on the
+  block's side becomes a blade down to the street, or down to the bridge where
+  that lies under it.
 - **A pod over a shaft of unknown height becomes a drum.** A shaft with
   neither a height nor storeys is drawn at the 6 m default, too low to be a
   support. A `man_made=tower` area without a height, and a tower mapped as a
@@ -126,6 +135,10 @@ how far down each has to reach, so a tower is never its top alone in the air.
   corner, and hangs over the street everywhere else. A neighbour of that
   height does the same when it overlaps the block by about 1.5 m: from 1/32 of
   the block's width, the first sample's distance from the edge (1.25 m here).
+- **A floating balcony or roof part counts as the rest of a support too.** With
+  no shaft, a balcony from 100 to 101 m that reaches 2 m under a top from 150 to
+  200 m brings that top down to 101 m only, where it hangs. The same two bounds
+  hold: from `SUPPORT_SHARE` of the top's base on, and from 1/32 of its width.
 - **Drawing and navigation can differ at a cell's edge.** Drawing works on one
   map cell at a time and navigation on all loaded features, so a part whose
   support lies in the neighbour cell is brought down in the picture and stays
