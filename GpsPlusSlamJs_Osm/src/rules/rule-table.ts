@@ -36,11 +36,22 @@ export interface RuleTable {
   readonly keys: readonly string[];
   /** Rows the parser refused, with reasons. Never silently dropped. */
   readonly skipped: readonly SkippedRule[];
+  /** Cells of a category that hold text but no readable number. */
+  readonly refusedCells: readonly RefusedCell[];
 }
 
 export interface SkippedRule {
   readonly id: string;
   readonly reason: string;
+}
+
+/** A cell that counts as blank because its text is no number. */
+export interface RefusedCell {
+  /** The id of its row, `__threshold__` for the row of the thresholds. */
+  readonly row: string;
+  readonly column: string;
+  /** As written in the table. */
+  readonly text: string;
 }
 
 /**
@@ -130,9 +141,10 @@ export function parseRuleTable(
   const rules: Record<RuleKey, Record<string, number>> = {};
   const thresholds: Record<string, number> = {};
   const keys = new Set<string>();
+  const refusedCells: RefusedCell[] = [];
 
   for (const row of rows) {
-    applyRow(row, categories, rules, thresholds, keys, skipped);
+    applyRow(row, categories, rules, thresholds, keys, skipped, refusedCells);
   }
 
   for (const category of categories) {
@@ -148,6 +160,7 @@ export function parseRuleTable(
     rules,
     keys: [...keys].sort(),
     skipped,
+    refusedCells,
   };
 }
 
@@ -159,6 +172,7 @@ function applyRow(
   thresholds: Record<string, number>,
   keys: Set<string>,
   skipped: SkippedRule[],
+  refusedCells: RefusedCell[],
 ): void {
   const id = (row["id"] ?? "").trim();
   if (id === "") {
@@ -167,15 +181,12 @@ function applyRow(
     skipped.push({ id: "(empty)", reason: "row has no id" });
     return;
   }
+  const values = readValues(id, row, categories, refusedCells);
   if (id === THRESHOLD_ROW_ID) {
-    for (const category of categories) {
-      const value = toNumber(row[category]);
-      if (value !== undefined) thresholds[category] = value;
-    }
+    Object.assign(thresholds, values);
     return;
   }
 
-  const values = readValues(row, categories);
   if (Object.keys(values).length === 0) {
     // 253 such rows exist on the live sheet: they carry a Key, a Value and a
     // Description but no scores. They are DOCUMENTATION, not rules — the
@@ -202,15 +213,24 @@ function applyRow(
  * treating a blank cell as zero would silently veto on every unfilled cell in a
  * deliberately sparse sheet — the single most destructive misreading available
  * here.
+ *
+ * A cell with a text that is no number counts as absent too, but is reported:
+ * otherwise a typo in the sheet looks like "no rule here".
  */
 function readValues(
+  id: string,
   row: Record<string, string>,
   categories: readonly string[],
+  refusedCells: RefusedCell[],
 ): Record<string, number> {
   const values: Record<string, number> = {};
   for (const category of categories) {
-    const value = toNumber(row[category]);
+    const text = row[category] ?? "";
+    const value = toNumber(text);
     if (value !== undefined) values[category] = value;
+    else if (text.trim() !== "") {
+      refusedCells.push({ row: id, column: category, text });
+    }
   }
   return values;
 }

@@ -15,7 +15,10 @@ scoring engine consumes; contains no scoring logic itself.
 - `DEFAULT_THRESHOLD = 1`
 
 `RuleTable`: `version`, `source`, `fetchedAt`, `categories`, `thresholds`,
-`rules`, `keys`, `skipped`.
+`rules`, `keys`, `skipped`, `refusedCells`.
+
+`RefusedCell`: `{ row, column, text }`, the id of the row, the name of the
+column, and the text as written.
 
 ## Invariants & assumptions
 
@@ -38,7 +41,18 @@ scoring engine consumes; contains no scoring logic itself.
   - Thousands separators are not a case in this table, which holds small
     multipliers: `1,000` reads as 1.
   - Any other use of a comma (`1,2,3`, `1.000,5`, `0,`) is not a number, so the
-    cell means "no rule".
+    cell means "no rule", and it is reported in `refusedCells`.
+- **A cell with text but no readable number is reported, never guessed.**
+  `1.000,5`, `50%` or `1,5E-3` count as blank, which alone would look like "no
+  rule here". `refusedCells` names each one, also in the `__threshold__` row,
+  where the default then stays. The scores do not depend on the report.
+  - A blank cell is not reported.
+  - A row without any readable cell is in `skipped` as well, with the reason
+    for a row that scores nothing.
+  - Not covered: a column in which no cell at all is a number. It is no
+    category, and cannot be told from a column of remarks. The cells of a row
+    without an id or with a wrong field count are not looked at either; such a
+    row is in `skipped`.
 - **`keys` comes from the sheet's own `Key` column, never from splitting the rule
   id.** The plan originally specified "split on the first underscore", reasoning
   that an OSM _value_ may contain underscores (`surface_fine_gravel`). True but
@@ -72,7 +86,7 @@ ruleValue(table, "unknown_tag", "walkable"); // 1 — the identity
 `rule-table.test.ts` — the C# oracle values and the beach = 5 × 7 = 35 product;
 category discovery including a new column and the blacklist; absent-vs-zero in
 three forms; the decimal comma and the cells that stay "no rule"; thresholds;
-every kind of refused row; and `ruleTableKeys` on underscore-containing keys.
+every kind of refused row; the report of refused cells; and `ruleTableKeys` on underscore-containing keys.
 
 `../score/affordance-scorer.test.ts`: the bundled quarry row, written `0,7`,
 scores 0.7 in every category.

@@ -525,3 +525,56 @@ describe("the live fetch is BOUNDED — it sits on the app's cold-start path", (
     expect(loaded.tier).toBe("live");
   });
 });
+
+describe("cells the parser could not read reach the app", () => {
+  // Why these tests matter: whoever edits the sheet sees the app, not the parse
+  // result. A dropped value has to show up where every other problem of the
+  // table does, whichever tier the table came from.
+  const withTypos = sheet()
+    .replace("surface,sand,5,5", "surface,sand,5,50%")
+    .replace("natural,beach,8,7", 'natural,beach,"1.000,5",7');
+
+  it("warns once with row, column and text, and still uses the table", async () => {
+    const onWarn = vi.fn();
+    const { table, tier } = await loadRuleTable({
+      fetchImpl: () => ok(withTypos),
+      onWarn,
+    });
+    expect(tier).toBe("live");
+    expect(table.refusedCells).toHaveLength(2);
+    const said = onWarn.mock.calls.map(([message]) => String(message));
+    const about = said.filter((message) => message.includes("could not read"));
+    expect(about).toHaveLength(1);
+    expect(about[0]).toContain('surface_sand/walkable "50%"');
+    expect(about[0]).toContain('natural_beach/battleArea "1.000,5"');
+  });
+
+  it("warns for a table from the cache as well", async () => {
+    const store = new MemoryBlobStore();
+    const options = { store, fetchImpl: () => ok(withTypos), now: () => 1 };
+    await loadRuleTable({ ...options, onWarn: vi.fn() });
+    const onWarn = vi.fn();
+    const { tier } = await loadRuleTable({ ...options, onWarn });
+    expect(tier).toBe("cache");
+    expect(onWarn).toHaveBeenCalledWith(
+      expect.stringContaining('surface_sand/walkable "50%"'),
+    );
+  });
+
+  it("names the first five of many, and how many there are", async () => {
+    const rows = Array.from({ length: 9 }, (_, i) => `k_${i},k,${i},1,x${i}`);
+    const onWarn = vi.fn();
+    await loadRuleTable({
+      fetchImpl: () => ok([sheet(), ...rows].join("\n")),
+      onWarn,
+    });
+    const message = onWarn.mock.calls.map(([one]) => String(one)).join("\n");
+    expect(message).toContain("could not read 9 cell(s)");
+    expect(message).toContain('k_4/walkable "x4"');
+    expect(message).not.toContain("k_5/walkable");
+  });
+
+  it("finds no such cell in the checked-in table", () => {
+    expect(snapshotRuleTable().refusedCells).toEqual([]);
+  });
+});
