@@ -529,6 +529,9 @@ export interface InspectorVideo {
 /** A long text as its writer shows it (`long-text-writer.ts`). */
 export interface InspectorLongText {
   readonly blockId: string;
+  /** Which open of a tour it is of (the document's generation; the shell
+   *  sets it): another version of a tour has a text of the same id. */
+  readonly tour?: number;
   /** Its stored view (`TOUR_BLOCK_VIEWS.longText`). */
   readonly view: string;
   readonly title: string;

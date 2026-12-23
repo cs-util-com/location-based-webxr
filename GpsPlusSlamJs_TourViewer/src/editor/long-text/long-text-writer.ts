@@ -458,53 +458,60 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
   /** The body the tour holds, as last seen (`norm`'s form). */
   let known = "";
   const same = (a: string, b: string) => norm(a) === norm(b);
-  /** A text the tour does not hold, per block: refused (over its cap), or
+  /** A text the tour does not hold, per block of its tour (`unsavedKey`:
+   *  another version of a tour has the same ids): refused (over its cap), or
    *  dropped by the draft question. Shown again when its block is, until it
    *  is written or the tour's own text changes (`base`, the text it was
-   *  typed over: an undo, another tour). One that still waits for the
+   *  typed over: an undo). One that still waits for the
    *  question (`waits`) is in `next.body` meanwhile, and here for "Not
    *  now". An emptied text is never kept (`commit`). */
   const unsaved = new Map<
     string,
     { readonly text: string; readonly base: string; readonly waits: boolean }
   >();
+  const unsavedKey = (of: InspectorLongText): string =>
+    JSON.stringify([of.tour, of.blockId]);
   /** The save line for a text the tour took: in it, or waiting. */
   const takenWords = (): string =>
-    model !== null && unsaved.get(model.blockId)?.waits === true
+    model !== null && unsaved.get(unsavedKey(model))?.waits === true
       ? "Waits for your choice"
       : "Saved";
   /** What `next` shows of the text kept for it, its block just selected
    *  (`known` is its body): the text to show in its place, or null. */
   const keptFor = (next: InspectorLongText): string | null => {
-    const kept = unsaved.get(next.blockId);
+    const kept = unsaved.get(unsavedKey(next));
     if (kept === undefined) return null;
     if (kept.waits) {
       if (next.draft === "waits" && norm(kept.text) === known) return null;
       if (next.draft !== undefined) {
         // Dropped ("Not now") while another item was shown.
-        unsaved.set(next.blockId, { ...kept, base: known, waits: false });
+        unsaved.set(unsavedKey(next), { ...kept, base: known, waits: false });
         return kept.text;
       }
     } else if (kept.base === known) {
       return kept.text;
     }
-    unsaved.delete(next.blockId);
+    unsaved.delete(unsavedKey(next));
     return null;
   };
   /** The shown block's text that waited, once the question is answered:
    *  true when it was dropped, so it stays in the writer, not saved. */
   const settleWaiting = (next: InspectorLongText, body: string): boolean => {
-    const kept = unsaved.get(next.blockId);
+    const kept = unsaved.get(unsavedKey(next));
     if (kept?.waits !== true || next.draft === "waits") return false;
     if (next.draft === undefined || body === known) {
-      unsaved.delete(next.blockId);
+      unsaved.delete(unsavedKey(next));
       if (same(area.value, known)) save.textContent = "Saved";
       return false;
     }
     if (saveTimer !== null) win.clearTimeout(saveTimer);
     saveTimer = null;
     known = body;
-    unsaved.set(next.blockId, { text: area.value, base: body, waits: false });
+    unsaved.set(unsavedKey(next), {
+      text: area.value,
+      base: body,
+      waits: false,
+    });
     save.textContent = "Not saved";
     return true;
   };
@@ -715,6 +722,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     // it, and a pause while rewriting should not say so.
     if (!force && value === "") return;
     const { blockId } = model;
+    const key = unsavedKey(model);
     const base = known;
     committing = true;
     let outcome: TypedEditOutcome;
@@ -725,8 +733,8 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
     }
     // An emptied text is never kept: it would hide the tour's text with
     // no way back, so coming back shows the tour's text again.
-    if (outcome === "written" || value === "") unsaved.delete(blockId);
-    else unsaved.set(blockId, { text, base, waits: outcome === "waits" });
+    if (outcome === "written" || value === "") unsaved.delete(key);
+    else unsaved.set(key, { text, base, waits: outcome === "waits" });
     // The write may have shown another item already: the rest is its own.
     if (!shows(blockId)) return;
     save.textContent = outcome === "refused" ? "Not saved" : takenWords();
@@ -1236,9 +1244,13 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
         body: next.body,
         key: next.narrationKey,
       });
-      const other = model?.blockId !== next.blockId;
-      if (other) {
-        commit(true);
+      const newTour = model !== null && model.tour !== next.tour;
+      if (newTour || model?.blockId !== next.blockId) {
+        // Another tour is open: what was typed is not that one's text.
+        if (newTour) {
+          if (saveTimer !== null) win.clearTimeout(saveTimer);
+          saveTimer = null;
+        } else commit(true);
         closePops();
         list.hidden = true;
         asked = null;
@@ -1266,7 +1278,7 @@ export function createLongTextWriter(deps: LongTextWriterDeps): LongTextWriter {
         // spaces off): shown, unless it is this writer's own write.
         if (!committing && !same(area.value, next.body)) {
           area.value = next.body;
-          unsaved.delete(next.blockId);
+          unsaved.delete(unsavedKey(next));
           save.textContent = "Saved";
         }
       }

@@ -72,7 +72,10 @@ body)` (a part gone to: the preview flashes it), `createUrl?`,
   UTF-16 units of the normalized text) the stat line adds "N of 32,000".
   A text the tour refused is kept per block in memory and shown again,
   "Not saved", when its block is selected again, until it is written or
-  the tour's own text for that block changes (an undo, another tour).
+  the tour's own text for that block changes (an undo). It is kept for
+  the tour it was typed in (`InspectorLongText.tour`): another version of a
+  file has the same block ids, and neither a kept text nor typing under way
+  goes into it.
   An emptied (whitespace-only) text is never kept: the tour refuses it,
   and coming back shows the tour's text again.
 - Picture thumbnails are blob addresses kept by the picture's path; they

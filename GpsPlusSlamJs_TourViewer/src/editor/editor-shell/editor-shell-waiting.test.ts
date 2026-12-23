@@ -16,6 +16,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  TOUR_BLOCK_TEXT_RULES,
   TOUR_MODEL_NOTE_RULES,
   TOUR_MODEL_SECTION_RULES,
 } from "gps-plus-slam-app-framework/ar/tour-blocks";
@@ -104,12 +105,14 @@ function setUp() {
     ...EDITOR_SESSION_SLICES,
     editorView: editorViewReducer,
   });
-  const session: EditorSession = createEditorSession({
-    session: file,
-    manifest: tourWithQuiz(),
-    levels: new Map(),
-    store,
-  });
+  const openAgain = (): EditorSession =>
+    createEditorSession({
+      session: file,
+      manifest: tourWithQuiz(),
+      levels: new Map(),
+      store,
+    });
+  const session = openAgain();
   const said: string[] = [];
   const say = (text: string) => void said.push(text);
   const waits = () => store.draftGate.waiting();
@@ -221,6 +224,8 @@ function setUp() {
     session,
     said,
     shell,
+    /** The same tour's file opened a second time in the page. */
+    openAgain,
     /** The view closed, `meanwhile` done, and the view opened again. */
     reopen(meanwhile: () => void) {
       shell.hide();
@@ -805,6 +810,22 @@ describe("a text the tour refuses for one of a model's rows", () => {
       page.session.editModel(MODEL, { kind: "note-delete", index: 0 });
     });
     expect(values("note-text")).toEqual([LONG, ""]);
+  });
+});
+
+describe("another tour opened with the same items", () => {
+  it("shows none of the texts kept for the one before", () => {
+    // Why this test matters: another version of a file has the same ids. A
+    // text refused in the first tour, shown in the second one's field, is
+    // one keypress from being written there.
+    const page = answered();
+    page.select(NOTE);
+    write("x".repeat(TOUR_BLOCK_TEXT_RULES.longText.body.max + 1));
+    expect(saveLine()).toBe("Not saved");
+    page.reopen(() => void page.openAgain());
+    page.select(NOTE);
+    expect(area().value).toBe("Old.");
+    expect(saveLine()).toBe("Saved");
   });
 });
 

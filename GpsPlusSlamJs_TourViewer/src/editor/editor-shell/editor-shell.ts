@@ -972,7 +972,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     );
     const model =
       built?.kind === "item" && built.longText !== null
-        ? { ...built, longText: { ...built.longText, ...draftOf() } }
+        ? {
+            ...built,
+            longText: {
+              ...built.longText,
+              ...draftOf(),
+              tour: state().tourDocument.generation,
+            },
+          }
         : built;
     return model === null || file === null ? model : { ...model, file };
   };
