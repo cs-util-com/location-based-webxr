@@ -31,8 +31,9 @@ coming, and it notices a dead connection only at its very end.
   was held up fires once, so such a pause counts as a tenth of the limit.
 - **A last part that ended more than 50 ms late gets one more part.** The thread
   was busy when the limit ran out, and an answer may wait right behind that
-  timer. It is one part only (2 s of 20 s): in a hidden tab every timer comes
-  late, and a dead connection must still end. A thread held up for less than
+  timer. It is one part (2 s of 20 s when timers run on time) and never a
+  second: in a hidden tab every timer comes late, and a dead connection must
+  still end. A thread held up for less than
   50 ms at that point gets none.
 - Timers count whole milliseconds, so a limit that is no multiple of 10 ms ends up
   to 9 ms early.
