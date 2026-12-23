@@ -29,5 +29,5 @@ back is what that page would save.
 
 ## Tests
 
-Used by `src/splat-view/read-splat-package.test.ts`, which reads its
-packages back.
+`tiny-package.test.ts`: where scale and turn go in the PLY. Used by
+`src/splat-view/read-splat-package.test.ts`, which reads its packages back.

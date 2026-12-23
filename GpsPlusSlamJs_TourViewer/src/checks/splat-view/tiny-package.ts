@@ -57,13 +57,15 @@ export function plyOf(
   );
   out.set(head);
   const view = new DataView(out.buffer, head.length);
-  splats.forEach(({ position, colour, radiusM, scale = [1, 1, 1] }, i) => {
+  splats.forEach((splat, i) => {
+    const { position, colour, radiusM } = splat;
+    const { scale = [1, 1, 1], turn = [1, 0, 0, 0] } = splat;
     const row = [
       ...position,
       ...colour.map((c) => (c - 0.5) / SH0),
       OPACITY_LOGIT,
       ...scale.map((times) => Math.log(radiusM * times)),
-      ...[1, 0, 0, 0],
+      ...turn,
     ];
     properties.forEach((name, k) => {
       view.setFloat32(
