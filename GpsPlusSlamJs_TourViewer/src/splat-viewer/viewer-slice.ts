@@ -470,6 +470,10 @@ const viewerSlice = createSlice({
       const file = s.view.file.id;
       s.trouble = null;
       s.seen = false;
+      // Both last only while a finger or a key holds them, and nobody heard
+      // them being let go meanwhile.
+      s.lift = 0;
+      s.aside.side = 0;
       for (const { number } of s.view.stretches) {
         pass(s, splatViewActions.stretchLetGo({ file, number }));
       }

@@ -43,6 +43,9 @@ aside, and the leap under way.
   stretch, which is looked at from outside. A line that passes none of the
   file's stretches counts as damaged, also when the last one it passes is
   refused later: a walk by itself then ends.
+- A risen view and a step aside last only while a hand holds them, so both are
+  gone when a lost picture is made anew: a hand that let go meanwhile was not
+  heard. Where the person stands and looks stays.
 - A leap takes no other action until it ends, except a stop: a walk by itself
   then ends where the leap goes.
 - **A seam is waited at only while the next stretch is on its way**

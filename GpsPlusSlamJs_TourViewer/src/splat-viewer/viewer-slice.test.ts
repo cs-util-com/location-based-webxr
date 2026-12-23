@@ -552,6 +552,25 @@ describe("a picture that was lost", () => {
   });
 });
 
+// Why: a finger or a key let go while the picture is gone is not heard of by
+// the walk. What it held must not stay: the person would look down from high
+// above, or stand beside the line, with nothing in their hand to undo it.
+it("is made again on the line and at its height, whatever was held", () => {
+  const store = viewerStore();
+  store.dispatch(A.turnedBy({ yaw: 0.5, pitch: 0 }));
+  store.dispatch(A.rose(1));
+  store.dispatch(A.steppedAside(0.7));
+  store.dispatch(A.stopped({ file: FILE, kind: "lost" }));
+  // Let go now.
+  store.dispatch(A.rose(0));
+  store.dispatch(A.steppedAside(0));
+  store.dispatch(A.resumed());
+  expect(store.getState()).toMatchObject({
+    lift: 0,
+    aside: { yaw: 0.5, pitch: 0, side: 0 },
+  });
+});
+
 describe("how far one can walk now", () => {
   it("is the loaded part of the piece", () => {
     const store = viewerStore({ loaded: [1, 2] });
