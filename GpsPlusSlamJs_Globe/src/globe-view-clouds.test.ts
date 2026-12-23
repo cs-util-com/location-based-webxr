@@ -369,6 +369,31 @@ describe("createGlobeViewClouds", () => {
     });
   });
 
+  // Why: the share goes straight into two shader uniforms. NaN there draws
+  // anything, and a percentage in place of a share closes the whole sky,
+  // both without an error; the ends of the range are lawful.
+  it("refuses a cover share out of 0..1, asked each step", () => {
+    let share = 1;
+    const fakes = fakeParts();
+    const clouds = createGlobeViewClouds(fakeView(5_000), fakes.parts, {
+      coverShare: () => share,
+    });
+    const step = () => {
+      clouds.step({ observerKm: 5, shareClouds: () => 1 });
+    };
+    for (const allowed of [0, 1]) {
+      share = allowed;
+      step();
+      expect(fakes.slabFrames.at(-1)?.cover, `${allowed}`).toBe(allowed);
+    }
+    const frames = fakes.slabFrames.length;
+    for (const refused of [Number.NaN, -0.1, 1.1]) {
+      share = refused;
+      expect(step, `${refused}`).toThrow(RangeError);
+    }
+    expect(fakes.slabFrames).toHaveLength(frames);
+  });
+
   // Why: with the world in ECEF there is no frame for the shell's law;
   // the shell stays off and the flat layer draws, as in the lab.
   it("keeps the shell off without a frame", () => {

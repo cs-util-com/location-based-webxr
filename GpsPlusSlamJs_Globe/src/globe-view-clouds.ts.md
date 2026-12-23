@@ -25,7 +25,9 @@
     scales the deck's cover, for an app whose camera looks down through the
     clouds at a place: the slab, the shell and the shell's ground shadow
     read it alike, so they stay one cloud and no shadow is left of a cloud
-    that is not drawn. The high layer keeps its cover; without it 1.
+    that is not drawn. The high layer keeps its cover; without it 1. A
+    share that is not a number in 0..1 is a RangeError from `step`, before
+    anything of that frame is written.
     `GlobeViewCloudsOptions.extra` (a function, asked
     each frame) names what else stands on the ground (the Tour Viewer's
     city root): drawn into the depth with the relief, so the clouds' rays
@@ -86,6 +88,7 @@ mapFactor`, as the lab's: whole from orbit, gone below about 1,000 km
   0; an app's extra objects in the depth and the slab, asked each frame,
   none without the option; both shadows by the app's share;
   the slab's and the shell's cover by the app's share, apart from the
-  shadows'; the switch off and on; dispose once; null without the ground sky.
+  shadows', and a cover share out of 0..1 refused; the switch off and on;
+  dispose once; null without the ground sky.
   The drawing is checked in a browser by the Tour Viewer's
   `editor3d-globe.spec.js` (the switch) and the lab's own smokes.

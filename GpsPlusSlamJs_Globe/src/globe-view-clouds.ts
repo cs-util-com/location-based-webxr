@@ -247,6 +247,7 @@ export interface GlobeViewCloudsOptions {
    * 0..1 on the deck's cover, asked each step: the slab, the shell and the
    * shell's ground shadow take it alike, so no shadow is left of a cloud
    * that is not drawn. The high layer keeps its own cover. Absent: 1.
+   * `step` throws a RangeError for a share that is not a number in 0..1.
    */
   readonly coverShare?: () => number;
   /**
@@ -294,6 +295,11 @@ export function createGlobeViewClouds(
   const stepKnobs = (): GlobeViewCloudKnobs => {
     const shadowShare = options.shadowShare?.() ?? 1;
     const coverShare = options.coverShare?.() ?? 1;
+    if (!(coverShare >= 0 && coverShare <= 1)) {
+      throw new RangeError(
+        `the clouds' cover share must be in 0..1, got ${coverShare}`,
+      );
+    }
     if (shadowShare === 1 && coverShare === 1) return knobs;
     return {
       ...knobs,
