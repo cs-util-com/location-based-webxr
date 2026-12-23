@@ -1467,7 +1467,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // its record is kept without them.
     const stored = await readDraft(store, { photoBytesRequired: false });
     if (mine !== generation) return none;
-    if (stored !== undefined && stored.unread > 0) {
+    if (stored !== undefined && stored.unread.length > 0) {
       throw new Error("a file of the draft could not be read");
     }
     if (stored === undefined) {

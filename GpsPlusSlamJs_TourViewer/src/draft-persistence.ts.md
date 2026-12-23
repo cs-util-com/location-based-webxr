@@ -182,10 +182,11 @@ are the framework's.
   `{ draft, photos, rejectedIds, rejectedOnDisk, visits, storedIds,
 photosUnread, unread }` (`photosUnread`: the photo records the phone rule
   dropped for bytes that did not read, so the caller tells the creator;
-  `unread`: how many files the store FAILED to read, each costing only
-  itself. A missing file or one that does not parse is not counted. Such a
-  file may hold work, so the caller must not take the draft for spent; an
-  unreadable base is not counted, it reads as no base), or
+  `unread`: the entries (`draftEntryOf`) with a file the store FAILED to
+  read, each costing only itself. A missing file or one that does not parse
+  is not named. Such a file may hold work, so the caller must not take the
+  draft for spent, nor write over the entry as if it had been offered; an
+  unreadable base is not named, it reads as no base), or
   `undefined` when there
   is no meta file. Objects the meta rejects are absent from `draft.objects`
   and `photos` whether or not their files are still on disk.
@@ -331,9 +332,9 @@ two was written last is the writer's job (`creator-draft.ts`
 after a rejection to be ignored pinned the defect it caused. And
 `storedMeta`: the stored tour, size and rejections come back, and a file
 that is no meta gives nothing. And a file that cannot be read: a record, a
-photo or the codes cost only themselves and are counted in `unread`, an
+photo or the codes cost only themselves and are named in `unread`, an
 unreadable base is removed at its next update, and a missing or damaged file
-counts nothing. And the entries: for every entry, `removeDraftEntry` takes
+names nothing. And the entries: for every entry, `removeDraftEntry` takes
 exactly the files `draftEntryOf` gives it.
 And the visits (M3b): they come back on a new read (a reload), a corrupt
 visit file costs itself and stays a stored id, a rejected visit is hidden

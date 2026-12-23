@@ -233,8 +233,8 @@ export async function hostedLevelJson(
  *  tour closes (or another opens) carries its own tour's. */
 interface DraftOpen {
   /** The stored draft's codes while nobody decided on them: from the
-   *  open's read until Restore brings them in or a rejection of the draft
-   *  lands. A write of the codes meanwhile (a measurement, a settle)
+   *  open's read until Restore brings in those it offered or a rejection of
+   *  the draft lands. A write of the codes meanwhile (a measurement, a settle)
    *  re-states them after the page's own, or the draft's measured code
    *  would be gone from disk at the next read. The codes are no edits of
    *  the tour document, so the draft question's gate does not hold them
@@ -260,6 +260,18 @@ function withStoredCodes(record: DraftCodes, stored: DraftCodes): DraftCodes {
   return {
     level: record.level ?? stored.level,
     levels: [...record.levels, ...stored.levels.filter((l) => !ids.has(l.id))],
+  };
+}
+
+/** `codes` without those `offered` names. */
+function withoutCodes(
+  codes: DraftCodes,
+  offered: DraftCodes["levels"],
+): DraftCodes {
+  const ids = new Set(offered.map((l) => l.id));
+  return {
+    level: codes.level !== null && ids.has(codes.level.id) ? null : codes.level,
+    levels: codes.levels.filter((l) => !ids.has(l.id)),
   };
 }
 
@@ -1006,8 +1018,10 @@ export function wireCreatorDraft(deps: {
   dom.draftRestore.addEventListener("click", () => {
     const waiting = offered;
     if (waiting === null || !answerable()) return;
-    // Decided: the codes become this page's below (`restoreLevels`).
-    held.codes = NO_CODES;
+    // Decided: the codes offered become this page's below
+    // (`restoreLevels`). One the offer did not name - its read had failed,
+    // and a later write found it - is still the draft's alone.
+    held.codes = withoutCodes(held.codes, waiting.levels);
     // An edit that waited was built from the document before the draft
     // came back: replayed after it, it would write its old values over the
     // draft's. Dropped before anything is put back, and the note says so.
@@ -1169,10 +1183,21 @@ export function wireCreatorDraft(deps: {
         // First: one that does not read offers nothing, so both records
         // stay in `unread` and no write replaces them unseen.
         const draft = await readDraft(store);
+        // The codes of the SAME read as the offer's: read a second time,
+        // they could read now where the first failed, and count as offered.
+        // A folder that holds no draft offers nothing, but may hold codes.
+        const codes =
+          draft === undefined
+            ? await readDraftCodes(store).catch(() => undefined)
+            : draft.unread.includes(CODES_REJECTED)
+              ? undefined
+              : { level: draft.draft.level, levels: draftLevels(draft.draft) };
+        if (codes !== undefined) {
+          open.codes = codes;
+          open.unread.delete(CODES_REJECTED);
+        }
         let settings: TourSettingsRecord | undefined;
         try {
-          open.codes = await readDraftCodes(store);
-          open.unread.delete(CODES_REJECTED);
           settings = parseSettingsRecord(
             await readSettingsText(store),
             opened ?? undefined,
@@ -1188,7 +1213,7 @@ export function wireCreatorDraft(deps: {
       // The creator is told, never left to find it gone. (A captured photo
       // whose bytes are missing is dropped by the read: its restore would
       // name a content entry the zip lacks.)
-      const unread = open.unread.size > 0 || (stored?.unread ?? 0) > 0;
+      const unread = open.unread.size > 0 || (stored?.unread.length ?? 0) > 0;
       if (lost.length > 0 || unread || (stored?.photosUnread ?? 0) > 0) {
         notePartUnread();
       }

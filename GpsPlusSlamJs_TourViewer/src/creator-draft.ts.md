@@ -358,7 +358,11 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   write re-states them as they stand when it runs - `level` falls back to
   the draft's, its `levels` come after the page's (a live code with the same
   id wins) - until Restore makes them the page's or a rejection of the draft
-  LANDS; "Not now" keeps them. Each write names the `DraftOpen` it belongs
+  LANDS; "Not now" keeps them. The offer and this field come from ONE read
+  (`readDraft`'s): codes it failed to read are in neither, stay in
+  `DraftOpen.unread`, and the next write reads and keeps them. Restore takes
+  out only the codes the offer named, so ones a write found later stay the
+  draft's. Each write names the `DraftOpen` it belongs
   to, so one still queued when the tour closes carries its own tour's codes.
 - **Restore puts the whole draft back** (`restoreWork`): every edit
   waited for the answer, so the document holds nothing of this open's

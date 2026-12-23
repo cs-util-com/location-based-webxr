@@ -661,11 +661,12 @@ export interface StoredDraft {
    */
   photosUnread: number;
   /**
-   * How many files the store failed to read (none for one that is missing
-   * or does not parse): each costs itself, but it may hold work, so the
-   * draft is not known to be spent.
+   * The entries (`draftEntryOf`) with a file the store failed to read (none
+   * for one that is missing or does not parse): each costs itself, but it
+   * may hold work, so the draft is not known to be spent and what is named
+   * here must not be written over as if it had been offered.
    */
-  unread: number;
+  unread: readonly string[];
 }
 
 /**
@@ -703,12 +704,13 @@ export async function readDraft(
   // throw away every placement the creator made, which is the opposite of
   // the rule two screens up: a record that does not read costs itself and
   // nothing else. `readDraftCodes` reads each field so.
-  let unread = 0;
-  const failed = (): undefined => {
-    unread += 1;
+  const unread = new Set<string>();
+  const failed = (id: string) => (): undefined => {
+    unread.add(id);
     return undefined;
   };
-  const codes = (await readDraftCodes(store).catch(failed)) ?? NO_CODES;
+  const codes =
+    (await readDraftCodes(store).catch(failed(CODES_REJECTED))) ?? NO_CODES;
 
   const keys = await store.keys();
   // The committed rejections. Read from the raw parsed value, not through
@@ -739,7 +741,8 @@ export async function readDraft(
     // the photo read below, so a rejected photo's bytes never reach the
     // finish either.
     if (rejected.has(key.slice(OBJECT_PREFIX.length))) continue;
-    const text = await store.getText(key).catch(failed);
+    const didNotRead = failed(key.slice(OBJECT_PREFIX.length));
+    const text = await store.getText(key).catch(didNotRead);
     if (text === undefined) continue;
     const object = parseDraftObject(text);
     // A corrupt record costs itself and nothing else - the reason each one
@@ -753,8 +756,8 @@ export async function readDraft(
     // (`handle.getFile()`), whose reads fail once the entry is written
     // again or removed - and a restore writes this very entry again. A
     // snapshot that does not read is a missing photo.
-    const stored = await store.getBlob(photoKey(object.id)).catch(failed);
-    const bytes = await stored?.arrayBuffer().catch(failed);
+    const stored = await store.getBlob(photoKey(object.id)).catch(didNotRead);
+    const bytes = await stored?.arrayBuffer().catch(didNotRead);
     const blob =
       stored === undefined || bytes === undefined
         ? undefined
@@ -808,7 +811,7 @@ export async function readDraft(
       (id) => id !== SETTINGS_REJECTED && id !== CODES_REJECTED,
     ),
     photosUnread,
-    unread,
+    unread: [...unread],
   };
 }
 
@@ -818,13 +821,14 @@ async function readVisits(
   store: DraftFileStore,
   keys: readonly string[],
   rejected: ReadonlySet<string>,
-  failed: () => undefined,
+  failed: (id: string) => () => undefined,
 ): Promise<VisitLogEntry[]> {
   const visits: VisitLogEntry[] = [];
   for (const key of keys) {
     if (!key.startsWith(VISIT_PREFIX)) continue;
-    if (rejected.has(key.slice(VISIT_PREFIX.length))) continue;
-    const text = await store.getText(key).catch(failed);
+    const id = key.slice(VISIT_PREFIX.length);
+    if (rejected.has(id)) continue;
+    const text = await store.getText(key).catch(failed(id));
     const entry = text === undefined ? null : parseVisitLogEntry(text);
     if (entry !== null) visits.push(entry);
   }

@@ -154,9 +154,12 @@ function newPage(disk: Pick<MemoryDraftStores, "open">) {
     draftDismiss: element(),
     draftDiscard: element(),
   };
-  const codes: { inHand: Code | null; restored: Code[] } = {
-    inHand: null,
-    restored: [],
+  /** The page keeps every code it measured or got back, as the real one
+   *  does until a hosted file holds it. */
+  const codes = {
+    inHand: null as Code | null,
+    kept: new Map<string, Code>(),
+    restored: [] as Code[],
   };
   const draft: Draft = wireCreatorDraft({
     ctx,
@@ -168,8 +171,9 @@ function newPage(disk: Pick<MemoryDraftStores, "open">) {
       restoreInHand: () => false,
       restoreLevels: (levels: readonly Code[]) => {
         codes.restored.push(...levels);
+        for (const level of levels) codes.kept.set(level.id, level);
       },
-      notHosted: () => (codes.inHand === null ? [] : [codes.inHand]),
+      notHosted: () => [...codes.kept.values()],
     },
     wizard: { revealStep: () => undefined },
     sessionLive: () => false,
@@ -188,6 +192,7 @@ function newPage(disk: Pick<MemoryDraftStores, "open">) {
     draft.reset();
     ctx.tourDocument.close();
     codes.inHand = null;
+    codes.kept.clear();
     // The field now belongs to whatever comes next. A late write that reads
     // it would give the closed tour a foreign size.
     dom.sizeInput.value = "99";
@@ -209,9 +214,10 @@ function newPage(disk: Pick<MemoryDraftStores, "open">) {
     takesEdits: () => draft.readyForAr(),
     saveCode: (id: string): Promise<boolean> => {
       codes.inHand = code(id);
+      codes.kept.set(id, codes.inHand);
       return draft.saveCodes({
         level: codes.inHand,
-        levels: [codes.inHand],
+        levels: [...codes.kept.values()],
       });
     },
     saveTitle: (title: string): Promise<boolean> =>
@@ -308,27 +314,41 @@ async function found(page: Page): Promise<Found> {
   };
 }
 
-const OLD_WORK: Found = {
-  objects: { hosted: "hosted old", a: "a old", b: "b old", ph: "ph old" },
+const workOf = (whose: string): Found => ({
+  objects: {
+    hosted: `hosted ${whose}`,
+    a: `a ${whose}`,
+    b: `b ${whose}`,
+    ph: `ph ${whose}`,
+  },
   deleted: [],
-  title: "Old title",
-  codes: ["old"],
-  photo: "JPEG old",
-};
+  title: titleOf(whose),
+  codes: [whose],
+  photo: `JPEG ${whose}`,
+});
+const titleOf = (whose: string): string =>
+  `${whose[0]!.toUpperCase()}${whose.slice(1)} title`;
+const OLD_WORK: Found = workOf("old");
+/** What the saved file's own draft holds, where a test tells the two apart. */
+const SAVED_WORK: Found = workOf("saved");
 
 /** Leaves a draft with one of everything on the disk, written by a page. */
-async function leaveDraft(disk: MemoryDraftStores, url: string): Promise<void> {
+async function leaveDraft(
+  disk: MemoryDraftStores,
+  url: string,
+  whose = "old",
+): Promise<void> {
   const page = newPage(disk);
   page.open(url);
   await flush();
   const { draft } = page;
   await Promise.all([
-    draft.writeObject(pin("hosted", "hosted old")),
-    draft.writeObject(pin("a", "a old")),
-    draft.writeObject(pin("b", "b old")),
-    draft.writeObject(photo("ph", "ph old"), jpeg("JPEG old")),
-    page.saveTitle("Old title"),
-    page.saveCode("old"),
+    draft.writeObject(pin("hosted", `hosted ${whose}`)),
+    draft.writeObject(pin("a", `a ${whose}`)),
+    draft.writeObject(pin("b", `b ${whose}`)),
+    draft.writeObject(photo("ph", `ph ${whose}`), jpeg(`JPEG ${whose}`)),
+    page.saveTitle(titleOf(whose)),
+    page.saveCode(whose),
     draft.saveMeta(),
   ]);
   page.close();
@@ -348,6 +368,22 @@ async function diskWithDraft(...urls: string[]): Promise<MemoryDraftStores> {
     }
     disk.spaces.set(draftKeyForTour(url), new Map(leftDrafts.get(url)));
   }
+  return disk;
+}
+
+/** `SAVED_WORK`'s files, written once. */
+let savedDraft: ReadonlyMap<string, string | Blob> | null = null;
+
+/** The opened tour's draft, and another one that is already in the folder of
+ *  the file a Finish will save. */
+async function diskWithTwoDrafts(): Promise<MemoryDraftStores> {
+  const disk = await diskWithDraft();
+  if (savedDraft === null) {
+    const first = memoryDraftStores();
+    await leaveDraft(first, SAVED, "saved");
+    savedDraft = filesOf(first, SAVED);
+  }
+  disk.spaces.set(draftKeyForTour(SAVED), new Map(savedDraft));
   return disk;
 }
 
@@ -676,7 +712,7 @@ describe("an edit made after Delete it, whose write still waits", () => {
         ...NOTHING,
         objects: { ...NOTHING.objects, a: "a 3" },
         title: "Title 3",
-        codes: ["code-3"],
+        codes: ["code-1", "code-2", "code-3"],
       });
       expectMetaKept(disk);
     },
@@ -1279,14 +1315,25 @@ const anyStep: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.constant<Step>({ do: "wait" }) },
 );
 
-/** `disk` failing the next `times` reads or writes of the files `of`. */
+interface Fault {
+  of: RegExp;
+  times: number;
+  after?: number;
+}
+
+/** `disk` failing the next `times` reads or writes of the files `of`, once
+ *  `after` of them went well. */
 function failing(disk: MemoryDraftStores) {
-  const none = { of: /./, times: 0 };
+  const none: Fault = { of: /./, times: 0 };
   const faults = { reads: { ...none }, writes: { ...none } };
   const opened: { used: boolean }[] = [];
   const fails = (op: keyof typeof faults, key: string): boolean => {
     const fault = faults[op];
     if (fault.times === 0 || !fault.of.test(key)) return false;
+    if ((fault.after ?? 0) > 0) {
+      fault.after = fault.after! - 1;
+      return false;
+    }
     fault.times -= 1;
     return true;
   };
@@ -2332,6 +2379,54 @@ describe("an edit after an open that could not read the draft", () => {
     expect(await page.saveCode("new")).toBe(false);
     await flush();
     expect(await nextOpen(disk)).toEqual(OLD_WORK);
+  });
+});
+
+describe("codes that did not read when the tour was opened", () => {
+  // Why this matters: a code is measured by standing at the poster again.
+  // The offer said nothing of this one, since its read had failed, so taking
+  // the offer brings it back nowhere. The next measured code replaces the
+  // whole record, and the one nobody was told about must still be in it.
+  it("are still there after a Restore and the next measured code", async () => {
+    const disk = await diskWithDraft();
+    const broken = failing(disk);
+    const page = newPage(broken);
+    broken.faults.reads = { of: /^codes$/, times: 1 };
+    page.open(TOUR);
+    await flush();
+    expect(page.ctx.placementNote).toContain(DRAFT_PART_UNREAD);
+    expect((await found(page)).codes, "not offered").toEqual([]);
+    await flush();
+    expect(await page.saveCode("new")).toBe(true);
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...OLD_WORK,
+      codes: ["new", "old"],
+    });
+  });
+
+  // Why this matters: the same, with a code measured before the answer. Its
+  // write finds the old codes readable and takes them along; the Restore that
+  // follows must not count them as brought back.
+  it("are still there when a code was measured before the Restore", async () => {
+    const disk = await diskWithDraft();
+    const broken = failing(disk);
+    const page = newPage(broken);
+    broken.faults.reads = { of: /^codes$/, times: Infinity };
+    page.open(TOUR);
+    await flush();
+    broken.mend();
+    expect(await page.saveCode("new")).toBe(true);
+    expect((await found(page)).codes, "not offered").toEqual([]);
+    await flush();
+    expect(await page.saveCode("newer")).toBe(true);
+    page.close();
+    await flush();
+    expect(await nextOpen(disk)).toEqual({
+      ...OLD_WORK,
+      codes: ["new", "newer", "old"],
+    });
   });
 });
 

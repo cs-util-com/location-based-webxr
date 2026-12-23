@@ -1003,7 +1003,8 @@ function readsFail(store: DraftFileStore, key: string): DraftFileStore {
 describe("a draft file that cannot be read", () => {
   // Why: the file may hold the creator's work. Read as missing, the draft
   // looks spent and the open removes it, file and all; so each one costs
-  // only itself and is counted, and the caller keeps the draft.
+  // only itself and is named, and the caller keeps the draft and what is on
+  // disk for that entry.
   async function fullDraft() {
     const store = memoryDraftStore();
     await writeDraftMeta(store, META);
@@ -1014,20 +1015,20 @@ describe("a draft file that cannot be read", () => {
   }
 
   it.each([
-    [objectKey("a"), ["b"]],
-    [photoKey("b"), ["a"]],
-    [CODES_KEY, ["a", "b"]],
-  ])("costs only itself and is counted: %s", async (key, left) => {
+    [objectKey("a"), "a", ["b"]],
+    [photoKey("b"), "b", ["a"]],
+    [CODES_KEY, CODES_REJECTED, ["a", "b"]],
+  ])("costs only itself and is named: %s", async (key, entry, left) => {
     const read = await readDraft(readsFail(await fullDraft(), key));
-    expect(read?.unread).toBe(1);
+    expect(read?.unread).toEqual([entry]);
     expect(read?.draft.objects.map((o) => o.id)).toEqual(left);
   });
 
-  it("counts nothing for a missing file or one that does not parse", async () => {
+  it("names nothing for a missing file or one that does not parse", async () => {
     const store = await fullDraft();
     await store.remove(photoKey("b"));
     await store.put(objectKey("a"), "{ not json");
-    expect((await readDraft(store))?.unread).toBe(0);
+    expect((await readDraft(store))?.unread).toEqual([]);
   });
 });
 
