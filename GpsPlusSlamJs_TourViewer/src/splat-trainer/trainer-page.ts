@@ -455,12 +455,12 @@ export interface PageEnvironment {
   /** Turns a finished stretch's sharp copy back into a picture for the
    *  loupe. Absent, the loupe shows the tile's small picture. */
   readonly decode?: (blob: Blob) => Promise<CanvasImageSource>;
-  /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
-   *  log of the last run before the page opened, offered beside it. Absent, neither
-   *  button shows. */
   /** The address that shows the finished walk, at a stretch (its number)
    *  or from its start. Absent (a practice run), nothing can be looked at. */
   readonly viewer?: (stretch: number | null) => string;
+  /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
+   *  log of the last run before the page opened, offered beside it. Absent, neither
+   *  button shows. */
   readonly log?: Pick<RunLog, "text" | "previous" | "hasRun">;
 }
 

@@ -27,7 +27,7 @@ import {
   wordOf,
 } from "./viewer-words.js";
 
-export const HUD_HTML = `
+const HUD_HTML = `
 <div id="view" aria-hidden="true"></div>
 <div id="edges" aria-hidden="true"></div>
 <div id="ring" aria-hidden="true" hidden></div>

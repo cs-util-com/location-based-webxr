@@ -18,7 +18,7 @@ button that copies the log.
   - `cover(closed)`, `edges(soft)` - 0 to 1.
   - `pick()` - the browser's file dialog, inside a click only.
   - `over(over)` - a file is held over the page. `offerLog(offered)`.
-- `HUD_HTML`, `HudEvents`, `HudMoment`.
+- `HudEvents`, `HudMoment`.
 
 ## Invariants & assumptions
 

@@ -11,7 +11,7 @@ import { createSlice, type Draft, type PayloadAction } from "@reduxjs/toolkit";
 
 type StretchStatus = "waiting" | "loading" | "loaded" | "refused";
 
-export interface ViewedStretch {
+interface ViewedStretch {
   readonly number: number;
   readonly status: StretchStatus;
   readonly shown: boolean;

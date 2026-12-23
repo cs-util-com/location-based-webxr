@@ -31,7 +31,7 @@ import type { Span } from "./walk-path.js";
 const { clamp } = MathUtils;
 
 /** What a person sees instead of the line's own view. */
-export interface Aside {
+interface Aside {
   /** Radians away from where the camera looked, positive to the left. */
   readonly yaw: number;
   /** Radians, positive upwards. */
@@ -120,7 +120,7 @@ const statusOf = (s: ViewerState, number: number) =>
   s.view.stretches.find((v) => v.number === number)?.status;
 
 /** Whether the stretch can be shown, now or once it is loaded. */
-export const canShow = (s: ViewerState, stretch: PackageStretch): boolean =>
+const canShow = (s: ViewerState, stretch: PackageStretch): boolean =>
   stretch.splat !== null && statusOf(s, stretch.number) !== "refused";
 
 export const shownStretches = (s: ViewerState): PackageStretch[] =>
