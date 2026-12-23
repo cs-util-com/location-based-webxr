@@ -23,9 +23,9 @@ if command -v node >/dev/null 2>&1; then
   NODE_VER=$(node -v | sed 's/^v//')
   echo "Found node $NODE_VER"
 else
-  echo "No node found. Recommended: use nvm or Volta to install Node 20+."
+  echo "No node found. Recommended: use nvm or Volta to install Node 26 or later."
   echo "If you use nvm, run: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.6/install.sh | bash"
-  echo "Then: nvm install 20 && nvm use 20"
+  echo "Then: nvm install 26 && nvm use 26"
   exit 1
 fi
 

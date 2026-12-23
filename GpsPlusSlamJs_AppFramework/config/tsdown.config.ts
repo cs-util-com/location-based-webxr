@@ -203,7 +203,7 @@ const entryFiles = [
   'src/licensing/index.ts',
 
   // geo/
-  // osm-bridge/ — wires the optional osm-h3 peer to OPFS
+  // osm-bridge/: OPFS storage for osm-h3 (no dependency on it)
   'src/osm-bridge/index.ts',
   'src/osm-bridge/opfs-osm-blob-store.ts',
   'src/osm-bridge/open-osm-store.ts',

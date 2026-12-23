@@ -1,8 +1,9 @@
 /**
- * OSM bridge — wires `osm-h3` to browser storage.
+ * OSM bridge: browser storage for the map cells that `osm-h3` caches.
  *
- * `osm-h3` is an **optional peer dependency**: only this subpath
- * needs it, so a framework consumer that does not want OSM never installs it.
+ * The framework does not depend on `osm-h3`, not even as an optional peer: the
+ * store interface is declared structurally (`opfs-osm-blob-store.ts` says why),
+ * so only an app that reads OSM data installs that library.
  */
 
 export type {

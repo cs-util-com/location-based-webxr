@@ -9,8 +9,8 @@ import { waitForTestHooks } from './test-helpers.js';
  * error logs, and provides actions for starting a new recording.
  *
  * Why this test matters: a post-recording summary lets the operator verify
- * that GPS+SLAM fusion worked before leaving the site. This panel is a
- * TERMINAL state - users cannot restart from here, they must reload.
+ * that GPS+SLAM fusion worked before leaving the site. The finished recording
+ * cannot be resumed; "New Recording" returns to the setup screen.
  */
 
 // waitForTestHooks is imported from test-helpers.js — it checks ALL hooks

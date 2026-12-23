@@ -5,10 +5,9 @@
  * workspace dependency would put this package into the apps' dependency
  * graph, and `test:changed` runs a changed package PLUS its dependents -
  * so every taste tweak here would run every consuming app's gate, minutes
- * of TypeScript checking that cannot see a CSS regression. The catalog's
- * gate is seconds-cheap on purpose. A verbatim copy keeps it that way and
- * pins each app to the revision it chose to sync. The precedent, with the
- * same reasoning, is tests/repo-config/escape-html-copies.test.js.
+ * of TypeScript checking that cannot see a CSS regression. A verbatim copy
+ * avoids that and pins each app to the revision it chose to sync. The
+ * precedent, with the same reasoning, is tests/repo-config/escape-html-copies.test.js.
  *
  * WHAT MAKES THE COPY SAFE. tests/repo-config/design-css-copies.test.js
  * fails the root gate when any app's copy differs from this file by a

@@ -4,9 +4,9 @@ This document describes how to set up the GpsPlusSlamJs Recorder App for develop
 
 ## Prerequisites
 
-- **Node.js 20+** (see `.nvmrc`)
-- **npm 10+**
-- **Chrome Android 132+** for testing on device (WebXR + File System Access)
+- **Node.js 26 or later** (see `.nvmrc` and the `engines` field)
+- **pnpm 11** (the `packageManager` field of the root `package.json` pins the version)
+- **Chrome for Android 132 or later** for testing on a device: WebXR, and the save and folder pickers, which exist there since version 132
 
 ## Quick Start
 
@@ -15,13 +15,13 @@ This document describes how to set up the GpsPlusSlamJs Recorder App for develop
 cd GpsPlusSlamJs_RecorderApp
 
 # Install dependencies
-npm ci
+pnpm install
 
 # Run the dev server
-npm run dev
+pnpm run dev
 
 # Run tests
-npm test
+pnpm test
 ```
 
 ## Automated Setup
@@ -37,7 +37,7 @@ For a complete setup including Playwright browsers:
 
 ## Git Hooks
 
-The project includes a pre-push hook that runs `npm test` before allowing pushes. To enable:
+The repository's `.githooks/` folder at its root holds a pre-commit hook that blocks a commit which adds a local `link:` override to the pnpm files. Git reads the path below from the repository root. To enable:
 
 ```bash
 git config core.hooksPath .githooks
@@ -45,7 +45,7 @@ git config core.hooksPath .githooks
 
 ## VS Code
 
-Recommended extensions are listed in `.vscode/extensions.json`. VS Code should prompt you to install them on first open.
+Recommended extensions are listed in `.vscode/extensions.json` at the repository root. VS Code should prompt you to install them on first open.
 
 ## Testing on Android
 
@@ -72,8 +72,8 @@ Recommended extensions are listed in `.vscode/extensions.json`. VS Code should p
 
 ```bash
 # Reinstall Playwright browsers
-npx playwright install chromium
+pnpm exec playwright install chromium
 
 # With OS dependencies
-npx playwright install --with-deps chromium
+pnpm exec playwright install --with-deps chromium
 ```

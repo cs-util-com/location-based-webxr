@@ -2,8 +2,8 @@
  * Unit tests for Session Summary Panel.
  *
  * TDD: These tests define the expected behavior for the Session Summary
- * component that shows after recording stops. This is a TERMINAL state -
- * no restart is allowed.
+ * component that shows after recording stops. The finished recording cannot
+ * be resumed; "New Recording" leads back to the setup screen.
  *
  * Why this test matters:
  * - Users expect a summary screen after stopping rather than an in-place
@@ -124,8 +124,9 @@ describe('Session Summary Panel', () => {
       );
     });
 
-    it('should wire up New Recording button to reload page', () => {
-      // Why: Per spec, SUMMARY is terminal - new recording = page reload
+    it('should wire up New Recording button to its callback', () => {
+      // Why: the button is the way from the summary back to the setup screen;
+      // the caller resets the app there, without a page reload
       const mockOnNewRecording = vi.fn();
       initSessionSummary({ onNewRecording: mockOnNewRecording });
 

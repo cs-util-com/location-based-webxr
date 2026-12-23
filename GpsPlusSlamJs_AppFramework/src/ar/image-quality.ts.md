@@ -85,9 +85,10 @@
     with persisted pre-toggle configs); the gate's relative rule
     (`score < k · median(recent)`) is metric-agnostic, and the rolling history
     resets per recording, so switching metrics never mixes score scales.
-  - Default `enabled: false` — a mis-tuned blur threshold silently
-    dropping good frames is worse than the motion gate's low-risk default-on.
-    Numeric defaults are PLACEHOLDERS pending on-device tuning.
+  - Default `enabled: true` with `blurRelativeThreshold: 0.8`, tuned on
+    hand-labelled frames of one indoor recording: about 30 % of the frames are
+    rejected at about 0.98 precision. Not measured: whether the retry is
+    sharper, and outdoor scenes (the comment at `DEFAULT_QUALITY_FILTER`).
 
 - **Examples:**
 

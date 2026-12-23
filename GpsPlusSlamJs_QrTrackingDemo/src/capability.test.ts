@@ -1,9 +1,9 @@
 /**
  * Capability gate — unit tests.
  *
- * Why this matters: the demo must run wherever WebXR exists (depth is optional,
- * with a manual-size fallback) and block honestly where WebXR is absent, rather
- * than crashing on a missing `navigator.xr`.
+ * Why this matters: the demo must start wherever WebXR exists (without depth it
+ * says that it cannot measure a code) and block honestly where WebXR is absent,
+ * rather than crashing on a missing `navigator.xr`.
  */
 
 import { describe, it, expect } from "vitest";
@@ -21,9 +21,16 @@ describe("capability gate", () => {
     expect(msg).toMatch(/WebXR/);
   });
 
-  it("warns (non-blocking) about the manual-size fallback when depth is missing", () => {
+  // Why this test matters: the page has no control for the QR size, and without
+  // depth nothing is ever sized or drawn. A message that points to such a
+  // control sends the user looking for something that does not exist; the only
+  // thing they can do is use another phone.
+  it("without depth: says the code cannot be measured and what to do, naming no size control", () => {
     const msg = capabilityMessage({ webxr: true, depthSensing: false });
-    expect(msg).toMatch(/manually|auto-sizing/i);
+    expect(msg).toMatch(/depth/i);
+    expect(msg).toMatch(/cannot measure/i);
+    expect(msg).toMatch(/another phone/i);
+    expect(msg).not.toMatch(/manual|enter|type|field|setting/i);
   });
 
   it("returns null when everything the demo needs is present", () => {

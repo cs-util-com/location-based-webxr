@@ -6,7 +6,7 @@ This directory contains end-to-end tests for the GpsPlusSlamJs Recorder App usin
 
 ```bash
 # From GpsPlusSlamJs_RecorderApp directory
-npm run test:e2e
+pnpm run test:e2e
 ```
 
 ## Test Files

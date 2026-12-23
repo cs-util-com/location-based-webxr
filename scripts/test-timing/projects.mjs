@@ -249,8 +249,9 @@ export const PROJECTS = [
       // The `osm-tiles` Worker: server-side like the site worker, and it
       // depends only on the osm library, so it runs right after it.
       packageGateStage("test:osm-tiles", "gps-plus-slam-osm-tiles"),
-      // Static design playground: format-only gate, seconds-cheap and
-      // dependency-free, so it surfaces before the slow app gates run.
+      // Static design playground: no workspace package to build first, so its
+      // gate (about 5 minutes, nearly all of it the browser stage) surfaces
+      // before the slower app gates run.
       packageGateStage("test:design-system", "gps-plus-slam-design-system"),
       // ONE workspace-wide knip for the whole cascade, not one per package.
       // It used to sit in seven package stage lists running the IDENTICAL
@@ -340,11 +341,10 @@ export const PROJECTS = [
   {
     // Static, no-build design playground: one hand-iterated HTML file plus
     // a Playwright screenshot harness (an eyeball tool, not a test - see
-    // shoot.mjs.md). The gate is seconds-cheap ON PURPOSE - this is a taste
-    // instrument - but since design.css became the sheet the apps vendor,
-    // it is no longer format-only: stylelint over the two sheets, and the
-    // token-contract checks that used to run only when a human asked for
-    // screenshots.
+    // shoot.mjs.md). The stages before `test:e2e` are quick ON PURPOSE - this
+    // is a taste instrument - and check the sheet the apps vendor: stylelint
+    // and the token contract. `test:e2e`, the browser tests' fast tier, takes
+    // about 5 minutes.
     name: "GpsPlusSlamJs_DesignSystem",
     dir: "GpsPlusSlamJs_DesignSystem",
     chainNames: [],

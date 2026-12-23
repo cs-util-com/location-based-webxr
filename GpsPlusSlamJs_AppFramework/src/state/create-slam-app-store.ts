@@ -283,11 +283,9 @@ export interface SlamAppStoreOptions<
   devToolsStateSanitizer?: <S>(state: S) => S;
 
   /**
-   * License key for the core library. Defaults to the bundled community key.
-   * Apps with a paid license override here. Validation always runs and throws
-   * on invalid / expired / empty keys.
-   *
-   * @see EULA.md §3 — License Key
+   * License key for the core library. Optional. Only needed if you have your
+   * own key; the default is the free community key built into the library.
+   * Validation always runs and throws on invalid / expired / empty keys.
    */
   licenseKey?: string;
 

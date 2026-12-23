@@ -9,10 +9,12 @@ though the constant itself now lives in the core library.
 
 ## Public API
 
-- `COMMUNITY_LICENSE_KEY: string` — re-exported from
-  `gps-plus-slam-js/community-license-key`. Same value, same opt-in
-  semantics: it only takes effect if the consumer passes it (or relies
-  on `createSlamAppStore`'s default) when activating the library.
+- `COMMUNITY_LICENSE_KEY: string`: the free key that is built into
+  `gps-plus-slam-js`, re-exported from its `community-license-key` entry.
+  `createSlamAppStore` uses it by default, so an app needs no license setup;
+  its `licenseKey` option is optional and only needed if you have your own
+  key. Code that builds the library's store itself passes the key, as in the
+  example below.
 
 ## Invariants & assumptions
 
