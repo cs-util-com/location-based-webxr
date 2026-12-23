@@ -23,7 +23,7 @@ import { describe, expect, it } from "vitest";
 import type { SurfaceAt } from "../ar-gesture-host.js";
 import { AR_GROUND, groundBelow } from "./ar-ground.js";
 import { phoneView, type PhoneStand } from "./ar-test-view.js";
-import type { ArView } from "./ar-view.js";
+import { groundUnder, projectToScreen, type ArView } from "./ar-view.js";
 
 /** How far the scanned mesh reaches from the phone (m). */
 const MESH_M = 6;
@@ -204,11 +204,20 @@ describe("the ground under an item", () => {
 describe("where the mesh says nothing", () => {
   const STANDING = { eyeM: 1.6, pitchDeg: 12 };
 
-  it("is the item's own foot: ten metres away, without a mesh, off the screen", () => {
+  /** The floor under the phone as it is guessed for this eye. */
+  const GUESS = 1.6 - AR_GROUND.eyeOverFloorM;
+
+  // Why: these were the item's own foot. For one that hangs near the eye's
+  // height a plane at its foot is seen from its edge, and the finger throws
+  // the item about (below).
+  it("is a floor guessed under the phone: ten metres away, without a mesh, off the screen", () => {
     const far = { x: 0, y: 0.7, z: -10 };
-    expect(ground(STANDING, far, [floor()]).y).toBe(0.7);
-    expect(ground(STANDING, { x: 0, y: 0.7, z: -3 }, []).y).toBe(0.7);
-    expect(ground(STANDING, { x: 0, y: 0.7, z: 3 }, [floor()]).y).toBe(0.7);
+    expect(ground(STANDING, far, [floor()]).y).toBeCloseTo(GUESS, 9);
+    expect(ground(STANDING, { ...far, z: -3 }, []).y).toBeCloseTo(GUESS, 9);
+    expect(ground(STANDING, { ...far, z: 3 }, [floor()]).y).toBeCloseTo(
+      GUESS,
+      9,
+    );
     expect(
       groundBelow({
         view: phoneView(STANDING),
@@ -217,7 +226,83 @@ describe("where the mesh says nothing", () => {
         last: null,
         maxLiftM: MAX_LIFT_M,
       }),
-    ).toBe(0.7);
+    ).toBeCloseTo(GUESS, 9);
+  });
+
+  // Why: an item on the floor, or down a slope, is the better witness of
+  // where its ground is; and an item can be raised by `maxLiftM` only.
+  it("is the item's own foot where that is lower, or too high over the guess", () => {
+    for (const y of [GUESS - 0.01, 0, -4]) {
+      expect(ground(STANDING, { x: 0, y, z: -10 }, []).y).toBe(y);
+    }
+    const high = GUESS + MAX_LIFT_M;
+    expect(ground(STANDING, { x: 0, y: high - 0.01, z: -10 }, []).y).toBe(
+      GUESS,
+    );
+    expect(ground(STANDING, { x: 0, y: high + 0.01, z: -10 }, []).y).toBe(
+      high + 0.01,
+    );
+  });
+
+  /** How far a pixel towards the item's far side moves it (m). */
+  const metresPerPx = (
+    eyeM: number,
+    foot: { x: number; y: number; z: number },
+    eyeOverFloorM: number,
+  ): number => {
+    const view = phoneView({ eyeM, pitchDeg: 5 });
+    const y = groundBelow({
+      view,
+      foot,
+      surfaceAt: null,
+      last: null,
+      maxLiftM: MAX_LIFT_M,
+      params: { ...AR_GROUND, eyeOverFloorM },
+    });
+    const at = projectToScreen(view, { ...foot, y })!;
+    const next = groundUnder(view, { x: at.x, y: at.y + 1 }, y, 30);
+    return next === null
+      ? Number.POSITIVE_INFINITY
+      : Math.hypot(next.x - foot.x, next.z - foot.z);
+  };
+
+  // Why: a photo hangs where the phone was held, at eye height. On a plane
+  // through it a pixel was a metre and more, and over the eye the ground was
+  // out of the finger's reach altogether.
+  it("moves an item by centimetres per pixel, at whatever height it hangs", () => {
+    fc.assert(
+      fc.property(
+        between(1, 1.9),
+        between(1.5, 10),
+        between(-1, 4),
+        (eyeM, awayM, y) => {
+          const foot = { x: 0, y, z: -awayM };
+          expect(metresPerPx(eyeM, foot, AR_GROUND.eyeOverFloorM)).toBeLessThan(
+            0.15,
+          );
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  // Why: the guess must not hang on one lucky value. It is a height that
+  // people hold a phone at; the bound holds from 1 m on, and a guess under
+  // about 0.9 m lets a pixel be 15 cm again at ten metres.
+  it("does so for every height a phone is likely held at", () => {
+    const worst = (eyeOverFloorM: number) =>
+      Math.max(
+        ...[1, 1.3, 1.6, 1.9].flatMap((eyeM) =>
+          [-0.1, 0, 0.1, 1].map((over) =>
+            metresPerPx(eyeM, { x: 0, y: eyeM + over, z: -10 }, eyeOverFloorM),
+          ),
+        ),
+      );
+    for (const h of [1, 1.15, 1.3, 1.45, 1.6]) {
+      expect(worst(h), String(h)).toBeLessThan(0.15);
+    }
+    expect(worst(0.8)).toBeGreaterThan(0.15);
+    expect(worst(0.1)).toBeGreaterThan(1);
   });
 
   // Why: ten metres away an item that was just lifted would else stand on a
@@ -248,10 +333,11 @@ describe("where the mesh says nothing", () => {
           // Wide, 1 m in front of the item and up to its foot's height.
           const crate = box(0, -awayM + 1, 6, liftM, 0.3);
           const { y } = ground(stand, foot, [floor(), crate]);
-          // The floor where it can be seen past it, else the foot: never
-          // the crate's top or a place on its side.
+          // The floor where it can be seen past it, else as without a mesh:
+          // never the crate's top or a place on its side.
           const onFloor = Math.abs(y) < 0.05;
-          expect(onFloor || y === liftM).toBe(true);
+          const unseen = Math.min(liftM, stand.eyeM - AR_GROUND.eyeOverFloorM);
+          expect(onFloor || Math.abs(y - unseen) < 1e-9).toBe(true);
         },
       ),
       { numRuns: 300 },
