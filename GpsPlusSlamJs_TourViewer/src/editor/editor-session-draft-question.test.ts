@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { DRAFT_ANSWER_FIRST } from "../draft-edit-gate.js";
+import { documentObjects } from "../tour-document.js";
 import { edits, questionedPage } from "../test-support/desktop-edits.js";
 import { inspectorFile } from "../test-support/inspector-edits.js";
 import type { TourSession } from "../tour-session.js";
@@ -149,5 +150,33 @@ describe("the desktop's session while the draft question is open", () => {
       Object.keys(commands).map((name) => `${group}.${name}`),
     );
     expect([...LOOKING].filter((name) => !names.includes(name))).toEqual([]);
+  });
+
+  it("a view the question refused is no choice: the model's first note still switches it to hotspots", () => {
+    // Why this test matters: a chosen view ends the rule of the first note
+    // for good. A choice that was refused and never written must not end it,
+    // or the model keeps the wrong view after "Restore" or "Delete it".
+    const p = questionedPage(file);
+    const objects = () =>
+      documentObjects(p.document()).map(({ object }) => object);
+    const mesh = objects().find((o) => o.id === "free-model");
+    if (mesh?.kind !== "model") throw new Error("no model");
+    const { annotations: _notes, sections: _sections, ...bare } = mesh;
+    const placed = { ...bare, id: "placed", view: "placed" as const };
+    expect(p.session.place(placed)).toEqual({ kind: "placed" });
+    p.ask();
+    expect(
+      p.session.editModel("placed", { kind: "view", view: "toy" }),
+    ).toEqual(REFUSED);
+    p.answer();
+    expect(
+      p.session.editModel("placed", {
+        kind: "note-add",
+        at: { position: [0, 1, 0], normal: [0, 1, 0] },
+      }),
+    ).toEqual({ kind: "edited" });
+    expect(objects().find((o) => o.id === "placed")).toMatchObject({
+      view: "hotspots",
+    });
   });
 });
