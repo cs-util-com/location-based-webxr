@@ -9,6 +9,7 @@
  */
 
 import type { CheckedDraftFileStore } from "gps-plus-slam-app-framework/storage";
+import { createKeyedChain } from "gps-plus-slam-app-framework/utils/keyed-chain";
 
 import {
   isWalkedLine,
@@ -424,13 +425,10 @@ export async function openJob(
     await letGo();
     return { kind: refusal };
   }
-  let last: Promise<unknown> = Promise.resolve();
+  const chain = createKeyedChain();
   let closing: Promise<void> | null = null;
-  const queued = <T>(failed: T, step: () => Promise<T>): Promise<T> => {
-    const run = last.then(step).catch(() => failed);
-    last = run;
-    return run;
-  };
+  const queued = <T>(failed: T, step: () => Promise<T>): Promise<T> =>
+    chain.run(contentKey, step).catch(() => failed);
   const whileOpen = <T>(
     closed: T,
     failed: T,
@@ -469,7 +467,7 @@ export async function openJob(
         "unreadable",
         async () => (await readStretch(store, contentKey, stretchKey)).files,
       ),
-    close: () => (closing ??= last.then(letGo)),
+    close: () => (closing ??= chain.run(contentKey, letGo)),
   };
   return { kind: "open", job };
 }

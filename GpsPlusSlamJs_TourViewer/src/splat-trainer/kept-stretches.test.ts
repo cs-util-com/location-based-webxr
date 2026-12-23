@@ -210,6 +210,21 @@ describe("keeping a finished stretch", () => {
     expect(await restored(bed)).toEqual(second);
   });
 
+  // Only a lower number is late. A page that lost count and numbers its new
+  // attempt like the kept one means the new one.
+  it("lets an attempt of the same number replace the kept one", async () => {
+    const bed = await bedWithFirst();
+    const job = await openIn(bed.tab());
+    expect(await job.keep(sk(1), finishedStretch("another"))).toBe("kept");
+    await job.close();
+    expect(await restored(bed)).toEqual({
+      ...first,
+      ply: "ply of another",
+      look: "look of another",
+    });
+    expect(await bed.keys()).toHaveLength(4);
+  });
+
   it("drops a late write of attempt 1 after attempt 2", async () => {
     const bed = await bedWithFirst();
     const job = await openIn(bed.tab());
@@ -559,6 +574,25 @@ describe("records that cannot be used", () => {
 });
 
 describe("opening and closing a job", () => {
+  // Kept under "a/b", old files would never be cleaned up, and the list
+  // would show the job as "a": deleting that entry would delete another's.
+  it.each(["", "a/b", "/", `${RECORDING}/`])(
+    "takes no job under the content key %j, and writes nothing",
+    async (contentKey) => {
+      const bed = await bedWithFirst();
+      const before = await bed.keys();
+      const tab = bed.tab();
+      const kept = keptStretches(tab.nav);
+      expect(await kept.open(contentKey)).toEqual({ kind: "unavailable" });
+      expect(
+        await kept.handOut(contentKey, null, () => Promise.resolve(1)),
+      ).toEqual({ kind: "unavailable" });
+      expect(await kept.remove(contentKey)).toBe("unavailable");
+      expect(tab.steps).toEqual([]);
+      expect(await bed.keys()).toEqual(before);
+    },
+  );
+
   it("cleans up what a crash left, before the first write and never beside one", async () => {
     const bed = await bedWithFirst();
     const orphan = stretchFileKey(RECORDING, sk(2), "left.ply");
