@@ -148,6 +148,12 @@ describe("loadDesignedPages", () => {
       { "p/page.html": "{{content}}{{content}}" },
       /exactly once/,
     ],
+    // Why this matters: a reader would meet the same first sentences twice.
+    [
+      "a template that doubles the start of the text",
+      { "p/page.html": "{{intro}}{{content}}{{intro}}" },
+      /intro.*twice/,
+    ],
     ["options that are no JSON", { "p/page.json": "{" }, /p.page\.json/],
     ["options that are null", { "p/page.json": "null" }, /p.page\.json/],
     ["options that are a list", { "p/page.json": "[]" }, /p.page\.json/],
@@ -250,6 +256,21 @@ describe("a post with a page folder", () => {
     expect(read(`post/${script[1]}`)).toContain("from-a-local-module");
     expect(read("index.html")).toContain('src="/blog/post/og-card.png"');
     expect(warnings).toEqual([]);
+  });
+
+  // Why this matters: the start of the text must land in the slot of the
+  // template exactly once, never also at the top of {{content}}.
+  it("puts the start of the text where the template has {{intro}}", async () => {
+    const { read } = await build(
+      { "Post.md": wikiPage("Intro.\n\n## Part") },
+      { "post/page.html": '<div class="hero">{{intro}}</div>{{content}}' },
+    );
+    const html = read("post/index.html");
+
+    expect(html).toMatch(
+      /<div class="hero"><p>Intro\.<\/p>\s*<\/div><section id="section-part">/,
+    );
+    expect(html.split("Intro.")).toHaveLength(2);
   });
 
   it("keeps the plain page when the folder only holds a card", async () => {

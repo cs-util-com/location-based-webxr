@@ -192,6 +192,7 @@ import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
 import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
 import { createFarLandCycle, savesData } from "./far-land-cycle.js";
+import { createCityArrival } from "./city-arrival.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
 import { questBeaconPlacements } from "./quest-beacon-placement.js";
 import { fixedScale, heatColour } from "./heat-colours.js";
@@ -1593,8 +1594,20 @@ async function main(): Promise<void> {
   forestLayer.setTarget(frameOfTarget(buildingView.cameraView()));
 
   /** The perf log's load times are each taken once, at their first pass. */
-  let centreDrawnNoted = false;
-  let ringSettledNoted = false;
+  const cityArrival = createCityArrival({
+    // With the ring the city is whole only once the ring has settled, so the
+    // orbit's frames time the seven cells, not their load.
+    waitsForRing: ringOn,
+    firstPart: () => {
+      // The perf log's time to the centre's first draw, stamped by the
+      // frame that draws it.
+      buildingView.loadDrawn("centre");
+      // Not after the ring and the forests: until it comes, the houses stand
+      // on a plate.
+      farLand?.cityStands();
+    },
+    cityDrawn,
+  });
   buildingView.noteLoad({ ring: ringOn });
   if (ringOn) el("scene").dataset["ring"] = "loading";
   /**
@@ -1615,11 +1628,10 @@ async function main(): Promise<void> {
         failed: ringNow.failed,
       },
     });
-    if (pane.ring !== "ready" || ringSettledNoted) return;
-    ringSettledNoted = true;
-    buildingView.loadDrawn("ring");
     // The last cell is drawn and its forest tiles asked again.
-    cityDrawn();
+    if (pane.ring === "ready" && cityArrival.ringSettled()) {
+      buildingView.loadDrawn("ring");
+    }
   };
   const tagSoftening = tagSofteningAtBoot(window.location.search);
   /**
@@ -1692,19 +1704,8 @@ async function main(): Promise<void> {
     // and goes with a blend build (and AR's own build), at once.
     sunFollow.followMeshScheme(part.colourScheme);
     // After `dataChanged()`, so the orbit's forest wait reads the layer
-    // asked for this city's tiles. With the ring the city is whole only
-    // once the ring has settled (told in `showRing`), so the
-    // orbit's frames time the seven cells, not their load.
-    if (!ringOn || ringSettledNoted) cityDrawn();
-    // The perf log's time to the centre's first draw, stamped by the
-    // frame that draws it.
-    if (!centreDrawnNoted) {
-      centreDrawnNoted = true;
-      buildingView.loadDrawn("centre");
-      // Not after the ring and the forests: until it comes, the houses stand
-      // on a plate.
-      farLand?.cityStands();
-    }
+    // asked for this city's tiles.
+    cityArrival.partDrawn();
   };
   /** What a reply says beside its city: the worker's report and the ring. */
   const takeReport = ({

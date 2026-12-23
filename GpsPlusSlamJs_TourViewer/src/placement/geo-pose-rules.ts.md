@@ -37,8 +37,9 @@ out of `editor3d/`).
   is shorter than 1e-6 is noise and reads 0; the 3D editor's former rule
   cut at 1e-9. No tour pose lies between the two in practice, and
   `pose-edits.property.test.ts` (near-vertical poses) stays green.
-- `pose-edits.ts` and `../editor3d/gizmo-maths.ts` re-export these, so
-  the 3D view's callers are unchanged.
+- `../editor3d/pose-edits.ts` re-exports the pose rules. `norm360` is not
+  taken from here by `../editor3d/gizmo-maths.ts`: that module knows no
+  geographic pose, so it wraps the framework's function itself.
 
 ## Examples
 
@@ -58,5 +59,4 @@ against three's own maths: the heading of any unit rotation (x axis not
 near vertical) within 1e-7 degrees, and the turn of any unit rotation by
 -720 to 720 degrees component for component within 1e-12. The 3D view's
 `../editor3d/pose-edits.test.ts`, `pose-edits.property.test.ts` and
-`gizmo-maths.test.ts` cover the same rules through the re-exports,
-unchanged.
+`gizmo-maths.test.ts` cover the same rules for the 3D view.

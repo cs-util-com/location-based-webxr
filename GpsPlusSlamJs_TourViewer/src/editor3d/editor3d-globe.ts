@@ -211,6 +211,28 @@ function higherOf(a: number | null, b: number | null): number | null {
   return b === null ? a : Math.max(a, b);
 }
 
+/** How far the ground may lie over the one the approach landed over before
+ *  the landed camera is placed again (m): the globe's own margin for
+ *  revising a landing, so a pixel's difference on a slope moves nothing. */
+const LATE_RELIEF_MARGIN_M = 25;
+/** A camera nearer than this to where it was left (m and rad) has not been
+ *  moved: a frame's move in the world rounds by far less, and the smallest
+ *  step a hand makes from the landing's height is far more. */
+const UNMOVED_M = 0.5;
+const UNMOVED_RAD = 0.5 * DEG;
+
+/** A camera's ECEF pose. */
+type EcefPose = ReturnType<GlobeView["ecefCamera"]>;
+
+/** Whether the camera still stands where it was left, looking the same way:
+ *  the one test for "the creator has not moved the view". */
+function isUnmoved(left: EcefPose, now: EcefPose): boolean {
+  return (
+    left.position.distanceTo(now.position) < UNMOVED_M &&
+    left.quaternion.angleTo(now.quaternion) < UNMOVED_RAD
+  );
+}
+
 const probeAt = new THREE.Vector3();
 const probeBox = new THREE.Box3();
 
@@ -367,34 +389,26 @@ export async function openGlobeEditor(
    *  the geoid's N. */
   const centreHeightM =
     centre.altM - undulationAt({ lat: centre.lat, lon: centre.lng });
-  /** Whether a place is near the tour as it is now (its stations and
-   *  placed codes): where the tour's drawn height stands in for ground not
-   *  loaded. Follows the edits (set again on each tour change). */
-  const reachOf = (stations: ReturnType<typeof manifestToWrite>) =>
-    tourReach(
-      stations?.stations ?? [],
-      [...deps.levels().values()].flatMap((l) =>
-        l.qr.geo === undefined ? [] : [l.qr.geo],
-      ),
-      STAND_IN_REACH_M,
-    );
-  /** The same for the tour as it was opened: only there do its points'
-   *  heights (`openedHeightM`) say how high the ground is. */
-  const nearOpenedTour = reachOf(manifest);
-  const openedCodes = codeGeosOf(levels);
-  /** The drawn height (m over the ellipsoid) of the opened tour's station
-   *  or code nearest to a place near that tour; null elsewhere. Not the
-   *  tour's mean: from a valley up to a summit that is neither's. */
-  const openedHeightM = (place: { lat: number; lon: number }) => {
-    if (!nearOpenedTour(place)) return null;
-    const point = nearestTourPoint(
-      place,
-      manifest?.stations ?? [],
-      openedCodes,
-    );
-    return point === null ? null : point.alt - undulationAt(point);
+  /** What stands in for ground not loaded: the drawn height (m over the
+   *  ellipsoid) of a tour's station or placed code nearest to a place near
+   *  that tour; null elsewhere. Not the tour's mean: from a valley up to a
+   *  summit that is neither's. */
+  const standInOf = (tour: ReturnType<typeof manifestToWrite>) => {
+    const stations = tour?.stations ?? [];
+    const codes = codeGeosOf(deps.levels());
+    const near = tourReach(stations, codes, STAND_IN_REACH_M);
+    return (place: { lat: number; lon: number }): number | null => {
+      const point = near(place)
+        ? nearestTourPoint(place, stations, codes)
+        : null;
+      return point === null ? null : point.alt - undulationAt(point);
+    };
   };
-  let nearTour = nearOpenedTour;
+  /** For the tour as it was opened: the heights a new station is given. */
+  const openedHeightM = standInOf(manifest);
+  /** For the tour as it is now, set again on each tour change: the heights
+   *  the camera keeps over. */
+  let tourHeightM = openedHeightM;
 
   // Everything made from here on is undone, last first, by `dispose` - and
   // by a failure before the view is handed out.
@@ -447,6 +461,12 @@ export async function openGlobeEditor(
     let approachEnded: ReturnType<ApproachRun["stats"]> | null = null;
     /** The arrival's timing of the approach (reduced motion or not). */
     let arrivalTiming: ArrivalTiming = ARRIVAL;
+    /** Where the approach goes: the tour's centre, or the place it was last
+     *  sent to. */
+    let approachTo: { readonly lat: number; readonly lng: number } = centre;
+    /** Where the approach left the camera and that height (m over the
+     *  ellipsoid), until the relief there is in or the creator moves. */
+    let landing: { left: EcefPose; readonly heightM: number } | null = null;
     /** How often the view's frame moved (its first placement included). */
     let frameChanges = 0;
     /** Whether the approach's flight placed the camera this frame: the
@@ -465,6 +485,8 @@ export async function openGlobeEditor(
     const quality = resolveGlobeQuality(knobs.quality, coarsePointer);
     // Over this height the interface stays under the clouds.
     const cloudDeckKm = GLOBE_VIEW_CLOUDS.cloudShellKm;
+    /** Whether the controls or an edit's gesture hold the camera now. */
+    const gestureBusy = () => controls.busy() || editing.gesture() !== null;
     const view: GlobeView = createGlobeView({
       canvas,
       fovYDeg: GLOBE_EDITOR_LOOK.fovYDeg,
@@ -498,6 +520,9 @@ export async function openGlobeEditor(
           if (flightDrives) {
             controls.followIntro();
           } else {
+            // Before the controls, which lift a camera under the ground to
+            // eye height.
+            standOverLateRelief();
             controls.update();
           }
           view.recentreFrame();
@@ -550,7 +575,7 @@ export async function openGlobeEditor(
         },
         // An edit's gesture holds the frame still too: its world points
         // would move under it.
-        gestureBusy: () => controls.busy() || editing.gesture() !== null,
+        gestureBusy,
         // A frame move (the first view's too): the controls let go, and the
         // editing's ECEF matrices follow at once, not at the next frame.
         frameChanged: () => {
@@ -772,7 +797,7 @@ export async function openGlobeEditor(
       if (next === documentNow) return;
       documentNow = next;
       tourNow = manifestToWrite(next);
-      nearTour = reachOf(tourNow);
+      tourHeightM = standInOf(tourNow);
       if (editorCity === null) {
         const at = tourCentre(
           tourNow?.stations ?? [],
@@ -1094,10 +1119,10 @@ export async function openGlobeEditor(
      * `eyeM` over the higher of the loaded grounds under its start and
      * under its end (a slope rising ahead counts); its level part is kept
      * whole, so from eye height a step walks forward. Unchanged where it
-     * ends higher than that. With no ground loaded at either the tour's own
-     * drawn height stands in (a double click there aims at the ellipsoid),
-     * within `STAND_IN_REACH_M` of the tour's extent; farther out the move
-     * is not lifted.
+     * ends higher than that. With no ground loaded at either the drawn
+     * height of the tour's station or code nearest to the end stands in (a
+     * double click there aims at the ellipsoid), within `STAND_IN_REACH_M`
+     * of the tour's extent; farther out the move is not lifted.
      */
     const keepOverGround = (move: THREE.Vector3): THREE.Vector3 => {
       const pose = poseNow();
@@ -1108,10 +1133,7 @@ export async function openGlobeEditor(
         higherOf(
           ground.groundAt(pose.lat * DEG, pose.lng * DEG),
           ground.groundAt(endPlace.lat, endPlace.lon),
-        ) ??
-        (nearTour({ lat: endPlace.lat / DEG, lon: endPlace.lon / DEG })
-          ? centreHeightM
-          : null);
+        ) ?? tourHeightM({ lat: endPlace.lat / DEG, lon: endPlace.lon / DEG });
       if (floorM === null) return move;
       const liftM = floorM + GLOBE_EDITOR_LOOK.eyeM - endPlace.height;
       if (liftM <= 0) return move;
@@ -1161,7 +1183,11 @@ export async function openGlobeEditor(
         marks.drawWalk(walkShareAt(now, null, 0));
         return null;
       }
+      const flew = run.holdsStations();
       run.step(now, altitudeM / 1000);
+      if (flew && run.stats().ended === "landed") {
+        landing = { left: view.ecefCamera(), heightM: altitudeM };
+      }
       if (run.holdsStations()) return stations.map((s) => s.id);
       const notYet: string[] = [];
       const growth = new Map<string, number>();
@@ -1199,6 +1225,48 @@ export async function openGlobeEditor(
         approach = null;
       }
       return notYet;
+    }
+
+    /**
+     * The landed camera over a relief that comes in after the landing. The
+     * approach lands over the tour file's height; where the ground is much
+     * higher the camera is under it. While the creator has not moved the
+     * view (`isUnmoved`) it is placed at the landing's height over the
+     * ground of the place it landed at (else the ground under it), looking
+     * as before, never lower than it landed. Again for each finer height
+     * (coarse ones come first and are off by hundreds of metres in
+     * mountains) until the relief has settled. A gesture is waited out: the
+     * world must hold still under it.
+     */
+    function standOverLateRelief(): void {
+      if (landing === null || gestureBusy()) return;
+      const now = view.ecefCamera();
+      if (!isUnmoved(landing.left, now)) {
+        landing = null;
+        return;
+      }
+      const under = ellipsoid.getPositionToCartographic(now.position, {
+        lat: 0,
+        lon: 0,
+        height: 0,
+      });
+      const groundM =
+        ground.groundAt(approachTo.lat * DEG, approachTo.lng * DEG) ??
+        ground.groundAt(under.lat, under.lon);
+      if (groundM === null) return;
+      const raiseM =
+        Math.max(landing.heightM, groundM + knobs.landAglM) - under.height;
+      if (Math.abs(raiseM) > LATE_RELIEF_MARGIN_M) {
+        ellipsoid.getPositionToNormal(now.position, up);
+        now.position.addScaledVector(up, raiseM);
+        controls.release();
+        view.placeCameraEcef(now.position, now.quaternion);
+        dust.reset();
+        landing.left = view.ecefCamera();
+        // From here the relief may want finer tiles: asked again next frame.
+        return;
+      }
+      if (reliefMount.reliefSettled()) landing = null;
     }
 
     /** The relief's hand-over state for the stats. */
@@ -1366,9 +1434,16 @@ export async function openGlobeEditor(
         radiusM,
       );
       // Mid-approach a flight to a station (a pick in the list) sends the
-      // approach there instead of jumping.
-      if (approach?.retarget({ lat: place.lat, lng: place.lng }, place.heightM))
+      // approach there instead of jumping. Where the flight cannot take it
+      // (low over the tour, a station on higher ground) the approach ends
+      // here and the view is placed as after it.
+      if (
+        approach?.retarget({ lat: place.lat, lng: place.lng }, place.heightM)
+      ) {
+        approachTo = place;
         return;
+      }
+      approach?.takeOver(performance.now());
       controls.release();
       view.placeView(goal);
       dust.reset();

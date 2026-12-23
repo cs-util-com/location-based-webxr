@@ -354,8 +354,8 @@ test("draws a recording added as debug data on the globe: its captures' thumbnai
     timeout: 120_000,
   });
   await expect.poll(async () => (await view3d(page))?.stations).toBe(3);
-  // The panel and its add are there over the 3D view.
-  await expect(page.locator("#debug-panel")).toBeVisible();
+  // The sample tour carries no walk: no debug card over it.
+  await expect(page.locator("#debug-panel")).toBeHidden();
   const recording = await (
     await page.request.get("http://127.0.0.1:5197/ranges-ok/recording-tour.zip")
   ).body();
@@ -403,6 +403,7 @@ test("draws a recording added as debug data on the globe: its captures' thumbnai
     "false",
   );
   await expect.poll(async () => (await debug())?.shown).toBe(false);
+  await expect(page.locator("#debug-panel")).toBeHidden();
   await viewCommand(page, "debug");
   await expect.poll(async () => (await debug())?.shown).toBe(true);
   // Debug data is never the tour's: nothing pending.
