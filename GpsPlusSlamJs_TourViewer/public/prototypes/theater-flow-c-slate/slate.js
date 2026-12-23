@@ -321,11 +321,13 @@ document.addEventListener("click", (event) => {
 const hold = () => (now.heldSince ??= performance.now());
 const release = () => (now.heldSince = null);
 onHold(cut, hold, release, room.look);
+// Space anywhere, or Enter on the button itself: held as long as a finger.
 addEventListener("keydown", (event) => {
-  if (flow.state === "recording" && event.key === " " && !event.repeat) hold();
+  const holds = event.key === " " || (event.key === "Enter" && event.target === cut);
+  if (flow.state === "recording" && holds && !event.repeat) hold();
 });
 addEventListener("keyup", (event) => {
-  if (event.key === " ") release();
+  if ([" ", "Enter"].includes(event.key)) release();
 });
 
 // A call or another app hides the page: the take ends there, and waits.

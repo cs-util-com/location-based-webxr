@@ -9,6 +9,7 @@ The play has three short scenes. Between takes a clapperboard stands in the lowe
 - **A short hold (0.6 s) on the thumb's zone,** the lower 30 % of the screen, or its right side when the phone is held sideways. A ring fills meanwhile, and the phone buzzes when the take is cut.
   - Why not a tap: the thumb rests near the glass while the person walks and turns, and one touch would end the take.
   - Why not "hold while recording": a thumb pressed down for a whole scene tires the hand and hinders turning the phone.
+  - On a keyboard, Space, or Enter on the focused zone, is held as long.
   - A finger that slides more than 40 px looks around and cuts nothing. A slower drag still counts as a hold: below about 65 px a second at 0.6 s.
 - **A timeout (45 s) as the second end.** A scene is short, so a longer take was most likely forgotten. The last 5 s are counted down at the top. The take goes to review as after a hold, so nothing is lost.
 - **An interruption:** when the page is hidden during a take, the take ends there and waits for a decision. During the countdown it only goes back to the slate.

@@ -28,6 +28,27 @@ it("ends a take with a finger that rests, not with one that slides", async () =>
   }
 });
 
+it("ends a take with Enter held on the cut button, like Space anywhere", async () => {
+  // Why this test matters: the button says "Hold to cut" and can have the
+  // focus; without Enter a person on a keyboard is stuck in the take. A short
+  // press must not end it, as a short tap does not.
+  const page = await open();
+  await page.press("Put the stage here", "King", "Record");
+  await pass(3);
+  const again = async () => {
+    await page.press("Retake", "Record");
+    await pass(3);
+  };
+  for (const [key, on] of [["Enter", ".cut"], [" ", ".cut"], [" ", "body"]]) {
+    for (const { brief, held, holdS } of await pages.checkKey(page, key, on, [0.2, 0.6, 1.5], again)) {
+      expect([brief, held], `"${key}" on ${on}, hold ${holdS} s`).toEqual(["recording", "reviewing"]);
+    }
+  }
+  page.key("down", "Enter", "body");
+  await pass(2);
+  expect(page.state()).toBe("recording");
+});
+
 it("stays with the placing when the phone points at no floor any more", async () => {
   // Why this test matters: the view can turn between the last picture and the
   // tap; a play without a stage has no spot that its takes share.
