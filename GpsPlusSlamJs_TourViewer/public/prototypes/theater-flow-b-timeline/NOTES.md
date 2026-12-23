@@ -13,6 +13,7 @@ By **holding** a thumb anywhere in the lower 38 % of the screen for 0.6 s, or by
 - **Why a hold:** the thumb rests near the glass while the phone is waved about, most of all when a small figure is acted by moving the phone. A tap would end takes by accident; here a short touch only says "Keep holding to end".
 - **Why a large zone:** it is found without looking.
 - The take ends where the thumb came down, so the hold itself is not in it.
+- A finger that slides more than 40 px looks around and ends nothing. A slower drag still counts as a hold: below about 65 px a second at 0.6 s.
 - The timeout only guards against a forgotten recording; its take goes to review like any other.
 - During the countdown a tap in the same zone cancels, since nothing can be lost yet.
 
@@ -24,17 +25,19 @@ The three times are in the closed "Settings" drawer. They were chosen by reasoni
 
 ## States and transitions
 
+Names marked * are this variant's own; the others are the common ones.
+
 - `placing` --place--> `choosing`
-- `choosing` --choose--> `ready`; --back--> `placing` (only without takes) or `ready`; --select--> `takes`; --undo, redo--> `takes`
-- `ready` --record--> `countdown`; --open--> `takes`; --undo--> `reviewing` (brings a dropped take back)
+- `choosing` --choose--> `ready`; --back--> `placing` (only without takes) or `ready`; --select*--> `takes`; --undo, redo*--> `takes`
+- `ready` --record--> `countdown`; --open*--> `takes`; --undo--> `reviewing` (brings a dropped take back)
 - `retake` - as `ready`, but for a take that is made again; the old one stays until the new one is kept
 - `countdown` --countdown end--> `recording`; --back, interrupt--> `ready` or `retake`
 - `recording` --stop, timeout--> `reviewing`; --interrupt--> `recovering` (the page was left)
-- `recovering` --recover--> `reviewing`; --discard--> `retake`
-- `reviewing` --keep--> `saving`; --retake--> `retake`
+- `recovering` --recover--> `reviewing`; --discard--> `retake`; --undo--> `reviewing` (another dropped take)
+- `reviewing` --keep--> `saving`; --retake--> `retake`; --undo--> `reviewing` (another dropped take)
 - `saving` --done--> `kept`; --failed--> `reviewing`, with the reason
-- `kept` --next--> `choosing`; --open--> `takes`
-- `takes` --choose--> `ready`; --select, delete, undo, redo--> `takes`; --retake--> `retake`; --back--> `ready` or `retake`; --export--> `exporting`
+- `kept` --next*--> `choosing`; --open*--> `takes`
+- `takes` --choose--> `ready`; --select*, delete, undo, redo*--> `takes`; --retake--> `retake`; --back--> `ready` or `retake`; --export--> `exporting`
 - `exporting` --done--> `exported`; --failed--> `takes`, with the reason
 - `exported` --back--> `takes`
 - `play` is logged without a change of state.
@@ -44,7 +47,8 @@ The three times are in the closed "Settings" drawer. They were chosen by reasoni
 - One character is in one place at a time. A new take replaces that character's takes it overlaps, says so before it is kept, and undo brings them back. Choosing a character moves the play head past a take they already have there.
 - After a take is kept the play head returns to its start, so that the next character can answer it.
 - A dragged play head snaps to the start and to the ends of takes.
-- A take dropped by "Retake" or "Discard" can be brought back until the next take is made or a kept take is chosen for a retake.
+- A take dropped by "Retake" or "Discard" can be brought back until the next take is kept, also while a new or a cut-off take waits for its decision. The two then change places, so neither is lost.
+- The second tap of a double tap is ignored for 0.35 s after each change of state.
 
 ## What it does well
 
@@ -75,10 +79,10 @@ Headless Chromium with a software renderer, at 360x670, 412x915 and 800x360: the
 - **Placing, choosing:** ring and button are clear of each other. All three empty lanes fit on each size.
 - **Countdown, recording:** only the number, or the frame, the name with the time, the ring and the thin lines. The ring fills while held. A short tap did not end the take. Over the king's pale collar the ring is weak; the frame still says that it records.
 - **Playing along:** the king passes close by the jester and is out of view for part of his circle, so that then only his line at the edge tells that he plays.
-- **Reviewing:** the new take is a dashed block. The buttons cover no face upright. In the cut-off scene the king walks in front of the jester who is reviewed.
-- **800x360:** words move beside the buttons. Crowns, and in its review the squirrel's head, are cut off at the top, since the shared camera frames a take by width only.
+- **Reviewing:** the new take is a dashed block. The buttons cover no face upright. In the cut-off scene the king passes beside the jester or behind it, partly outside the picture. The view avoids only figures on stage when it is chosen, so a take that starts later can still walk in front.
+- **800x360:** words move beside the buttons. Heads and crowns are in the picture; the dock and the strip cover the lower part of a reviewed figure, most of all the squirrel's.
 - **Takes, picked, deleted:** the picked block has a white outline, the deleted king's lane shows a plus again, "Undo delete King" stands beside the export. At 360 px it wraps below it.
 - **Export, saved:** the file name fits on one line on each size.
-- **Interrupted:** both figures stand on the stage behind the reason. Watch, retake, bring back and keep worked on each size.
+- **Interrupted:** with `?interrupt=1` both figures stand on the stage behind the reason. After a page that was left, the phone looks at the cut-off figure from its front. Watch, retake, bring back and keep worked on each size.
 - **At 360x670 only:** with `?fail=save` and `?fail=export` the reason is red above the same button, and the second try worked. Those two were taken before the marks and the step back to the stage were moved; the dock was the same.
 - **Without pictures, at 360x670:** moving the stage, cancelling the countdown, leaving the page while recording, the timeout at 10 s, a retake from a block, undo and redo.

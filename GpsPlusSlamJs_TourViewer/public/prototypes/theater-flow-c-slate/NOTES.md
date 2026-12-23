@@ -2,13 +2,14 @@
 
 The play has three short scenes. Between takes a clapperboard stands in the lower part of the screen and names the scene, the role and the take. Each of these three fields opens the one place where it is changed. During a take the slate is gone.
 
-`slate.js` is the flow, `board.js` the takes per scene and role (tested in `board.test.js`), `slate.css` the look.
+`slate.js` is the flow (tested in `slate.test.js`), `board.js` the takes per scene and role (tested in `board.test.js`), `slate.css` the look.
 
 ## How a take ends
 
 - **A short hold (0.6 s) on the thumb's zone,** the lower 30 % of the screen, or its right side when the phone is held sideways. A ring fills meanwhile, and the phone buzzes when the take is cut.
   - Why not a tap: the thumb rests near the glass while the person walks and turns, and one touch would end the take.
   - Why not "hold while recording": a thumb pressed down for a whole scene tires the hand and hinders turning the phone.
+  - A finger that slides more than 40 px looks around and cuts nothing. A slower drag still counts as a hold: below about 65 px a second at 0.6 s.
 - **A timeout (45 s) as the second end.** A scene is short, so a longer take was most likely forgotten. The last 5 s are counted down at the top. The take goes to review as after a hold, so nothing is lost.
 - **An interruption:** when the page is hidden during a take, the take ends there and waits for a decision. During the countdown it only goes back to the slate.
 
@@ -107,12 +108,12 @@ The whole flow with `?fail=save`, and `?interrupt=1&fail=export`, at each size. 
   - Recording shows the frame, "King 0:04" and the cut ring only; with a partner also "with King", and the king is seen in full.
   - In review the king's feet end just above the slate. With the failure text the slate is taller and touches his hem.
   - The scene list is the tallest card, about half of the screen.
-  - After the recovered take is kept, the king stands with his back close to the phone, because that is where the review left the phone.
+  - After the recovered take is kept, the phone stays where the review left it, and the king, back at his start, is outside the picture.
 - **412x915**
   - The same, with more air: figures and their shadows stand clear of the slate while a take is watched.
 - **800x360**
   - The slate stands at the right. The king, seen from the front, is clear of it, but as his walk leads to the right the slate covers his lower half.
-  - Tall figures lose the crown's tip or the feet at the edges of the low picture in some moments.
+  - A watched figure is in the picture from the crown to the feet.
   - The scene list with the failure text did not fit by 11 px. Its rows are lower now, and it fits.
   - The settings panel scrolled and left a dark strip above it. Its sliders take one line each now, and it fits.
-- **Watching the whole play** can put the phone behind the low wall, which then fills the lower part in portrait. The view comes from the shared `watch`, which knows no furniture.
+- **Watching the whole play** keeps the furniture out of the way, but not the figures: they can cover each other, and one that walks far can leave the picture at the side for a moment.

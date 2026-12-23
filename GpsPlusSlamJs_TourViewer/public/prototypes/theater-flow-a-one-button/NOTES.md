@@ -2,7 +2,7 @@
 
 One large button stands at the thumb and always means the next step: place, record, keep, next character. At most one small control stands on each side of it; everything else is a sheet one tap away. During a take the screen shows a recording mark, the character's name and the time.
 
-`scene.js` holds the transitions as a table and the rules of the takes, `main.js` the page, `scene.test.js` the tests.
+`scene.js` holds the transitions as a table and the rules of the takes, `main.js` the page; each has its tests in a `*.test.js` beside it.
 
 ## How a take ends
 
@@ -12,6 +12,7 @@ One large button stands at the thumb and always means the next step: place, reco
   - Why not a hold released (record while pressed): the thumb would be tied up for the whole take, and one slip would end it.
   - The area is drawn with a dashed line during the countdown and is invisible in the take. A ring fills under the thumb while it holds.
   - The take is cut where the press began, so the wait is not in it.
+  - A finger that slides more than 40 px looks around and ends nothing. A slower drag still counts as a hold: below about 80 px a second at 0.5 s.
 - **A timeout** at 60 s ends a forgotten take; it is reviewed like any other. The last 10 s show the end time.
 - **A page put in the background** ends the take too and leads to `recovering`. In a countdown it goes back to `ready`.
 
@@ -30,7 +31,7 @@ None of these was tried by a person acting; the values are starting points.
 - `ready`: record -> `countdown`; characters -> `choosing`; takes -> `takes`; undo -> `reviewing` or `recovering`, where the take was dropped
 - `countdown`: countdown end -> `recording`; back or interrupt -> `ready`
 - `recording`: stop or timeout -> `reviewing`; interrupt -> `recovering`
-- `reviewing`: keep -> `saving`; retake -> `retake`
+- `reviewing`: keep -> `saving`; retake -> `retake`; undo -> `reviewing` or `recovering`, with another dropped take
 - `saving`: done -> `kept`; failed -> `reviewing`
 - `kept`: characters -> `choosing`; takes -> `takes`
 - `retake`: as `ready`, with undo -> `reviewing`
@@ -38,7 +39,7 @@ None of these was tried by a person acting; the values are starting points.
 - `playing`: stop or done -> `takes`
 - `exporting`: done -> `exported`; failed -> `takes`
 - `exported`: done -> `ready`
-- `recovering`: recover -> `reviewing`; discard -> `ready`
+- `recovering`: recover -> `reviewing`; discard -> `ready`; undo as in `reviewing`
 
 Added to the common names: the state `playing`, and the events `add`, `characters`, `takes` and `use`.
 
@@ -46,7 +47,9 @@ Added to the common names: the state `playing`, and the events `add`, `character
 
 - Every take starts at the scene's beginning. One take per character is in the scene: the newest kept, or the one picked in the sheet.
 - The character being acted never plays along with itself.
-- Retake and discard can be undone until the next take is made. A delete can be undone until the next delete.
+- Retake and discard can be undone until the next take is kept, also from the review of a new take or of one that was cut off. The two takes then change places, so neither is lost.
+- Every delete can be undone, the last one first.
+- A retake begins where the dropped take was acted, not where it was looked at.
 
 ## What it does well
 
@@ -57,8 +60,8 @@ Added to the common names: the state `playing`, and the events `add`, `character
 ## Where it breaks
 
 - **The end of a take has to be learnt.** Someone who misses the sentence in the countdown sees no control in the take. This is the biggest risk.
-- **Timing between characters is the weakest step of the brief.** There is no way to start the jester's take at second 5; the person has to wait silently.
-- **Reviewing is next.** It goes round from the start, without a way to jump, and the other figures can stand in front of the one reviewed.
+- **Timing between characters is the weakest step of the flow.** There is no way to start the jester's take at second 5; the person has to wait silently.
+- **Reviewing is next.** It goes round from the start, without a way to jump, and another figure stands in front of the one reviewed when no side of it is free.
 - The takes sheet covers half of a small phone and grows long with many takes; it scrolls.
 - The stage cannot be moved once placed.
 - In this prototype a real closed tab loses its takes, because nothing is stored; only `?interrupt=1` and a page in the background show the recovery.
@@ -70,7 +73,7 @@ The whole flow with `?fail=save`, and `?interrupt=1&fail=export`, at each size i
 - **360x670:** all controls inside the screen. The countdown's number is clear of the dashed stop area. In a take only the mark, the name and the time are left. The sentence above the button touches the feet of a figure in review. "Squirrel" was cut off in the left control; it was narrowed, and the name then measured as fitting.
 - **412x915:** the same with more room; figures in review stand free above the sentence. The takes sheet with four takes fills about 40% of the height.
 - **800x360:** the button is at the right thumb and sheets open beside it. The takes sheet scrolls from the third character on. The open settings cover the button. The form for a new character needed scrolling; it was made lower and then measured as fitting.
-- **Squirrel:** the view drops to the floor when it is chosen, so the other figures tower over it, and its review looks at it from its own height. After keeping, the view stands again. Sideways its lower half is outside the picture at some moments.
+- **Squirrel:** the view drops to the floor when it is chosen, so the other figures tower over it, and its review looks at it from its own height. After keeping, the view stands again. Held sideways it stays in the picture with its whole hop; upright the sentence covers its lower half when it hops near.
 - **Failures:** a red sentence with the reason, and the button is back to Keep, or the sheet with Export is back.
-- **Recovery:** the cut-off jester stands still with "6 s are safe". While it plays, the king walks in front of the jester and hides it for a moment.
-- **Playing along:** when an earlier take ends before the new one, its figure vanishes from the room, which looks odd to the person still acting.
+- **Recovery:** the cut-off jester stands still with "6 s are safe". While it plays, the king passes beside the jester or behind it. When the cut-off take was a retake, the sentence also offers the take before it.
+- **Playing along:** when an earlier take ends before the new one, its figure stays in its last pose with its mouth closed.
