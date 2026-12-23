@@ -89,6 +89,10 @@ const entryFiles = [
   "src/mesh/city.ts",
   "src/mesh/shell-rand.ts",
 
+  // allocate/ - places of several kinds on the map. The entry alone: the rest
+  // of the folder is its inside.
+  "src/allocate/index.ts",
+
   // three/ - the city as three.js objects, its own entry so the core stays
   // three-free.
   "src/three/index.ts",
