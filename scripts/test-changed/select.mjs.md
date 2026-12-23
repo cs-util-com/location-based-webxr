@@ -41,7 +41,10 @@
   ['GpsPlusSlamJs_RecorderApp'] }`.
 - Tests: `select.test.mjs` (one case per guard rail),
   `select.property.test.mjs` (never invents packages; any non-package path
-  forces 'all'; order-insensitive). Run in the root repo-config gate.
+  forces 'all'; order-insensitive). Run in the root repo-config gate. They
+  start no process, so a new case goes here rather than into
+  `test-changed.test.mjs`, whose every case starts several and gets slow on a
+  busy machine.
 
 ## `gateCommands(names, { skipBrowserEnv, rootChecks, docOnlyNames, ref, relatedUnitEnv, dependentTrimEnv, dependents })`
 
