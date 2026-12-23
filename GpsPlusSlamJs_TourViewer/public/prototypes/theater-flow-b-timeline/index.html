@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater flow B: a timeline strip</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="stylesheet" href="../theater-flow-shared/flow.css" />
+  </head>
+  <body>
+    <script type="module">
+      // Only the shared room so far; the flow of this variant goes here.
+      import { mountRoom } from "../theater-flow-shared/fake-room.js";
+
+      mountRoom();
+    </script>
+  </body>
+</html>
