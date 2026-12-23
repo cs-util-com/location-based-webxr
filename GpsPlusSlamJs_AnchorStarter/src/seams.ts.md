@@ -1,4 +1,4 @@
-# `seams.ts` — DEV-only framework test seam (Option A)
+# `seams.ts` — DEV-only framework test seam
 
 - **Purpose:** A single, side-effect-free indirection that lets the Playwright
   e2e suite inject AR/GPS fakes into the otherwise glue-only `main.ts`. It reads

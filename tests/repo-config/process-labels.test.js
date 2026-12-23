@@ -19,6 +19,7 @@
 //  - a numbered review finding: "review #3", "re-review #2", "review 6";
 //  - a pull request by number: "PR", a space, "#" and the number;
 //  - a bot finding: "bot finding A", "finding 6", "Finding B";
+//  - a design choice by its letter: "Option A", with both capitals;
 //  - the word "milestone";
 //  - a step tag before "review": "M4a review", "E2b-1 review", "E2c plan
 //    review", "M4b fix re-review".
@@ -73,8 +74,9 @@ const LABEL = new RegExp(
 );
 // A finding named by a letter: upper case only, as "finding a <word>" is
 // ordinary English and the flag above would make the class match it. After
-// "bot" the label is already found as a bot finding.
-const LETTERED = /(?<![Bb]ot )\b[Ff]inding [A-Z]\b/g;
+// "bot" the label is already found as a bot finding. An option named by a
+// letter needs its capital O too: "the option I chose" is ordinary English.
+const LETTERED = /(?<![Bb]ot )\b[Ff]inding [A-Z]\b|\bOption [A-Z]\b/g;
 
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json)$/i;
 
@@ -165,6 +167,16 @@ describe('process labels', () => {
       expect(findProcessLabels('the dialog is for finding a better look')).toEqual([]);
       expect(findProcessLabels('enough for TS to stop finding a portable name')).toEqual([]);
       expect(findProcessLabels('(Finding A: the toast) and finding 6')).toEqual(['Finding A', 'finding 6']);
+    });
+
+    // A design choice named by its letter points at a list the reader does
+    // not have. The capital O and the capital letter tell it from ordinary
+    // English ("the option I chose").
+    it('finds a lettered option, and leaves the ordinary word alone', () => {
+      expect(findProcessLabels('# `seams.ts`: DEV-only test seam (Option A)')).toEqual(['Option A']);
+      expect(findProcessLabels('Option B: the renderer owns it')).toEqual(['Option B']);
+      expect(findProcessLabels('option a user picks, Option a user picks')).toEqual([]);
+      expect(findProcessLabels('Options, Option Add, the option I chose')).toEqual([]);
     });
 
     // A numbered finding is caught even with a word after it ("Finding 4
