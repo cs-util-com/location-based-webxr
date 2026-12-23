@@ -39,4 +39,6 @@ link.href = viewerLink({ from: name, stretch: 3 });
 
 ## Tests
 
-`hand-over.test.ts`, and both pages in `playwright-tests/splat-viewer.spec.js`.
+`hand-over.test.ts`; between two tabs in
+`playwright-tests/splat-viewer.spec.js`, and from the trainer page by its own
+link in `playwright-tests/splat-trainer-gpu.spec.js`.

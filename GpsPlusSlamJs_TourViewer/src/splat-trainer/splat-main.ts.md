@@ -57,4 +57,5 @@ browser tools are `kept-look.test.ts`'s). The e2e
 `playwright-tests/splat-trainer.spec.js` loads the page through it in
 every mode, and with a coarse and a fine pointer on a Linux computer with
 a touch screen; `playwright-tests/splat-trainer-gpu.spec.js` runs the
-default GPU trainer with a stand-in Splat.js and reads its stored log.
+default GPU trainer with a stand-in Splat.js and reads its stored log,
+and opens a finished stretch in the viewer by the page's own link.

@@ -217,6 +217,55 @@ test("a walk another page hands over opens at the stretch asked for", async ({
 });
 
 /**
+ * Why: the page that made the walk is often gone when the link is opened again.
+ * A phone can drop no file, so without a button of its own here the saved walk
+ * cannot be opened; only a browser lays the page out and opens its file dialog.
+ */
+test("a phone can open the saved file when the page that made it is gone", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 412, height: 915 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/splat/view/?from=ab12&stretch=2");
+    await phase(page, "trouble");
+    await expect(
+      page.getByRole("heading", {
+        name: "The page that made this walk does not answer",
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    const open = page.getByRole("button", { name: "Open a saved walk" });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    const box = await open.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    const [dialog] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      open.tap(),
+    ]);
+    await dialog.setFiles({
+      name: "holiday.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from("no zip"),
+    });
+    await expect(
+      page.getByRole("heading", { name: "This is not a saved walk" }),
+    ).toBeVisible();
+    await openWalk(page);
+    await phase(page, "view");
+  } finally {
+    await context.close();
+  }
+});
+
+/**
  * Why: where a page's policy refuses the renderer's workers a load never ends
  * and nobody says so. Only a browser enforces a policy.
  */
