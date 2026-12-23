@@ -56,6 +56,22 @@ describe("the takes", () => {
     expect(scene.entries).toHaveLength(2);
   });
 
+  // Why this test matters: two wrong taps in a row must lose nothing either,
+  // nor change which take is in the scene.
+  it("bring back every deleted take, the last one first", () => {
+    const scene = createScene([king, jester]);
+    const all = [scene.keep(king, {}), scene.keep(king, {}), scene.keep(jester, {})];
+    for (const entry of all.toReversed()) scene.remove(entry);
+    expect(scene.entries).toEqual([]);
+    for (const entry of all) {
+      expect(scene.deleted).toBe(entry);
+      scene.undo();
+    }
+    expect(scene.deleted).toBeNull();
+    expect(scene.entries).toEqual(all);
+    expect(scene.playing()).toEqual([all[1], all[2]]);
+  });
+
   // Why this test matters: a late undo must not overrule a newer take.
   it("leave a newer take in the scene when an older delete is undone", () => {
     const scene = createScene([king]);

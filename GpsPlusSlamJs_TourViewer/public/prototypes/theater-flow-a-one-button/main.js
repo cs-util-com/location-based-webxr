@@ -13,13 +13,10 @@ import {
   takeFrame,
 } from "../theater-flow-shared/fake-takes.js";
 import { createFlowLog } from "../theater-flow-shared/flow-log.js";
+import { onHold, SETTLE_MS } from "../theater-flow-shared/thumb.js";
 import { createScene, nextState } from "./scene.js";
 
 const $ = (selector) => document.querySelector(selector);
-/** Ignores a second tap that lands on the button's next meaning, ms. */
-const SETTLE_MS = 350;
-/** A finger that slides this far on the stop area does not hold, px. */
-const SLIDE_PX = 40;
 const ICONS = {
   record: '<circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/>',
   place: '<ellipse cx="12" cy="17" rx="9" ry="4"/><path d="M12 3v13M8 12l4 4 4-4"/>',
@@ -45,12 +42,12 @@ for (const take of start.takes) scene.keep(roleOf(take), take);
 const settings = {};
 let role = null; // who is played
 let draft = null; // the take not kept yet: { role, take, reason? }
-let dropped = null; // the draft that undo brings back, with the state it was in
+let dropped = []; // drafts that undo brings back, each with the state it was in
 let place = null; // where the take being recorded began
 let countS = 0;
 let problem = ""; // why the last save or export failed
 let file = ""; // the exported file's name
-let hold = null; // the finger on the stop area
+let hold = null; // the timer of the finger on the stop area
 let adding = false;
 let changedAt = 0;
 
@@ -69,6 +66,7 @@ function playingAlong() {
 function step(event, detail = "", wanted) {
   const to = nextState(flow.state, event, wanted);
   endHold();
+  if (event !== "failed") problem = "";
   flow.go(to, event, detail);
   changedAt = performance.now();
   enter(to);
@@ -119,8 +117,6 @@ function startTake() {
 function endTake(event, lengthS = player.time) {
   const take = createTake({ character: role.figure, lengthS: Math.max(0.3, lengthS), place });
   draft = { role, take, reason: "The phone showed something else, so the recording stopped." };
-  dropped = null;
-  problem = "";
   showDraft(event === "interrupt");
   step(event, `${role.name}, ${seconds(take.lengthS)}`);
 }
@@ -138,7 +134,6 @@ function showDraft(still) {
   }
 }
 async function keep() {
-  problem = "";
   step("keep", role.name);
   try {
     await saveTake(draft.take);
@@ -148,6 +143,7 @@ async function keep() {
   }
   const entry = scene.keep(role, draft.take);
   draft = null;
+  dropped = [];
   step("done", label(entry));
 }
 function lookAtCutOff() {
@@ -155,26 +151,27 @@ function lookAtCutOff() {
   step("recover", role.name);
 }
 function drop(event) {
-  dropped = { ...draft, from: flow.state };
+  // The next try begins where this one did, not where it was looked at.
+  room.standAt(draft.take.place);
+  dropped.push({ ...draft, from: flow.state });
   draft = null;
-  problem = "";
   step(event, role.name);
 }
+/** Shows the take dropped last. One that waits for its decision takes its
+ *  place at the far end of the row, so undoing again comes back to it. */
 function bringBack() {
-  const { from, ...back } = dropped;
+  const { from, ...back } = dropped.pop();
+  if (draft) dropped.unshift({ ...draft, from: flow.state });
   draft = back;
-  dropped = null;
   showDraft(from === "recovering");
   step("undo", role.name, from);
 }
 function playScene() {
-  problem = "";
   player.setTakes(scene.playing().map((e) => e.take));
   player.play(0);
   step("play");
 }
 async function exportPlay() {
-  problem = "";
   step("export");
   try {
     file = (await exportScene(scene.playing().map((e) => e.take))).name;
@@ -187,7 +184,6 @@ async function exportPlay() {
 /** A change of the takes: `use`, `delete` or `undo`. */
 function change(event, entry, run) {
   run();
-  problem = "";
   step(event, label(entry));
 }
 function setAdding(on) {
@@ -201,10 +197,11 @@ function toTakes() {
   const n = scene.entries.length;
   return n || scene.deleted ? { text: "Takes", badge: n, run: () => step("takes") } : null;
 }
+const another = () => (dropped.length ? " Another take was dropped." : "");
 const readyHud = () => ({
   title: `You play: ${role.name}`,
-  text: `${dropped ? "The last take was dropped. " : ""}${small(role) ? "Hold the phone low, where its head is. " : ""}${playingAlong()}`,
-  undo: dropped && bringBack,
+  text: `${dropped.length ? "The last take was dropped. " : ""}${small(role) ? "Hold the phone low, where its head is. " : ""}${playingAlong()}`,
+  undo: dropped.length && bringBack,
   main: ["record", "Record", record],
   left: { text: role.name, dot: colourOf(role), name: `Change the character, now ${role.name}`, run: () => step("characters") },
   right: toTakes(),
@@ -222,8 +219,9 @@ const HUD = {
   recording: () => ({}),
   reviewing: () => ({
     title: problem ? "Not saved" : `${role.name}, ${seconds(draft.take.lengthS)}`,
-    text: problem || "Not kept yet.",
+    text: problem || `Not kept yet.${another()}`,
     bad: Boolean(problem),
+    undo: !problem && dropped.length && bringBack,
     main: ["yes", "Keep", keep],
     left: { text: "Retake", run: () => drop("retake") },
   }),
@@ -236,7 +234,8 @@ const HUD = {
   }),
   recovering: () => ({
     title: `${role.name}: ${seconds(draft.take.lengthS)} are safe`,
-    text: draft.reason,
+    text: `${draft.reason}${another()}`,
+    undo: dropped.length && bringBack,
     main: ["play", "Look at it", lookAtCutOff],
     left: { text: "Discard", run: () => drop("discard") },
   }),
@@ -308,7 +307,7 @@ function takeRow(entry) {
       ` ${seconds(entry.take.lengthS)}`,
       el("small", {}, used ? "In the scene" : "Use this one"),
     ),
-    button({ innerHTML: icon("bin"), ariaLabel: `Delete ${label(entry)}`, onclick: () => change("delete", entry, () => scene.remove(entry)) }),
+    button({ innerHTML: icon("bin"), ariaLabel: `Delete ${label(entry)}`, onclick: settled(() => change("delete", entry, () => scene.remove(entry))) }),
   );
 }
 function takesSheet() {
@@ -367,7 +366,7 @@ function render() {
 
 // ---- the stop area: a hold ends the take, a brush does nothing ----
 function endHold() {
-  clearTimeout(hold?.timer);
+  clearTimeout(hold);
   hold = null;
   $("#ring").hidden = true;
 }
@@ -375,17 +374,11 @@ function beginHold(x, y) {
   if (flow.state !== "recording" || hold) return;
   // The take ends where the hold began, so the press itself is not in it.
   const lengthS = player.time;
-  hold = { x, y, timer: setTimeout(() => endTake("stop", lengthS), settings.holdS * 1000) };
+  hold = setTimeout(() => endTake("stop", lengthS), settings.holdS * 1000);
   $("#ring").style.cssText = `left:${x}px;top:${y}px;--hold:${settings.holdS}s`;
   $("#ring").hidden = false;
 }
-const stop = $("#stop");
-stop.addEventListener("pointerdown", (e) => beginHold(e.clientX, e.clientY));
-stop.addEventListener("pointermove", (e) => {
-  if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLIDE_PX) endHold();
-});
-for (const type of ["pointerup", "pointerleave", "pointercancel"]) stop.addEventListener(type, endHold);
-stop.addEventListener("contextmenu", (e) => e.preventDefault());
+onHold($("#stop"), beginHold, endHold);
 addEventListener("keydown", (e) => {
   if (e.key !== " " || flow.state !== "recording") return;
   e.preventDefault();

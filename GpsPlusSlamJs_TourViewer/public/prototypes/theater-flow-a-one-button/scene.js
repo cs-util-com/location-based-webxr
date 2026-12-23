@@ -9,7 +9,7 @@ export const STEPS = Object.freeze({
   ready: { record: ["countdown"], characters: ["choosing"], takes: ["takes"], undo: ["reviewing", "recovering"] },
   countdown: { "countdown end": ["recording"], back: ["ready"], interrupt: ["ready"] },
   recording: { stop: ["reviewing"], timeout: ["reviewing"], interrupt: ["recovering"] },
-  reviewing: { keep: ["saving"], retake: ["retake"] },
+  reviewing: { keep: ["saving"], retake: ["retake"], undo: ["reviewing", "recovering"] },
   saving: { done: ["kept"], failed: ["reviewing"] },
   kept: { characters: ["choosing"], takes: ["takes"] },
   retake: { record: ["countdown"], characters: ["choosing"], takes: ["takes"], undo: ["reviewing"] },
@@ -17,7 +17,7 @@ export const STEPS = Object.freeze({
   playing: { stop: ["takes"], done: ["takes"] },
   exporting: { done: ["exported"], failed: ["takes"] },
   exported: { done: ["ready"] },
-  recovering: { recover: ["reviewing"], discard: ["ready"] },
+  recovering: { recover: ["reviewing"], discard: ["ready"], undo: ["reviewing", "recovering"] },
 });
 
 /** The state that `event` leads to; throws on a step the table does not have. */
@@ -38,7 +38,7 @@ export function createScene(startRoles) {
   const count = {};
   let entries = [];
   let used = {};
-  let undoTo = null;
+  const deletes = []; // what each undo needs, the last delete at the end
   const scene = {
     roles,
     get entries() {
@@ -46,7 +46,7 @@ export function createScene(startRoles) {
     },
     /** The entry that `undo` would bring back, or null. */
     get deleted() {
-      return undoTo?.entry ?? null;
+      return deletes.at(-1)?.entry ?? null;
     },
     addRole(name, figure) {
       const role = { id: `role-${roles.length + 1}`, name, figure };
@@ -67,21 +67,20 @@ export function createScene(startRoles) {
     /** A choice made after a delete stays when the delete is undone. */
     use(entry) {
       used = { ...used, [entry.role.id]: entry };
-      if (undoTo?.entry.role === entry.role) undoTo.wasUsed = false;
+      for (const d of deletes) if (d.entry.role === entry.role) d.wasUsed = false;
     },
     remove(entry) {
       const at = entries.indexOf(entry);
       const wasUsed = scene.inScene(entry);
       entries = entries.filter((e) => e !== entry);
       if (wasUsed) used = { ...used, [entry.role.id]: scene.of(entry.role).at(-1) };
-      undoTo = { entry, at, wasUsed };
+      deletes.push({ entry, at, wasUsed });
     },
     undo() {
-      if (!undoTo) return;
-      const { entry, at, wasUsed } = undoTo;
+      if (!deletes.length) return;
+      const { entry, at, wasUsed } = deletes.pop();
       entries = entries.toSpliced(at, 0, entry);
       if (wasUsed || !used[entry.role.id]) used = { ...used, [entry.role.id]: entry };
-      undoTo = null;
     },
   };
   return scene;
