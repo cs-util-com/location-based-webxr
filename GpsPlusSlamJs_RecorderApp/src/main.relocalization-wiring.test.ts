@@ -413,14 +413,16 @@ describe('a render error in AR', () => {
 
   // Why this test matters: the framework keeps the session and a recording
   // running when a render throws, so all the user sees is a camera picture
-  // without its markers. They must hear why, and that the recording goes on.
+  // without its markers. They must hear why, and that a running recording goes
+  // on. The line also shows with no recording running, so it must not sound
+  // as if one were.
   it('is told to the user on the status line', async () => {
     await handleEnterARForTesting();
     const callbacks = vi.mocked(initAR).mock.calls[0]?.[3];
     expect(showError).not.toHaveBeenCalled();
     callbacks!.onRenderError?.(new Error('no chunk'));
     expect(showError).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('A recording goes on')
+      expect.stringContaining('A running recording goes on')
     );
   });
 });

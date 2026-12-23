@@ -30,7 +30,7 @@ This module is the entry point that runs on page load. It also exports the follo
    optional cameraFrame, tracking {store + onRestarted/onLost/onRecovered},
    imageCapture incl. a stable `qualityAnalyzer` wrapper, the per-frame
    `onFrame` tick, `onRenderError`, which says on the status line that the 3D
-   view cannot be drawn and that a recording goes on, `onSessionEnd`) and passes it as `initAR()`'s 4th argument
+   view cannot be drawn and that a running recording goes on, `onSessionEnd`) and passes it as `initAR()`'s 4th argument
    (the framework's pre-init setters were folded into `initAR` — surface
    reduction step 1). The closures read module-level `let`s at fire time, so
    resources created after init (and per recording) are picked up.

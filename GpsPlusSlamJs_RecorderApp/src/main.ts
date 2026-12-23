@@ -1528,7 +1528,7 @@ async function enterAr(): Promise<void> {
       // Once per session; the framework logs the error and tries again.
       onRenderError: () => {
         showError(
-          'The 3D view cannot be drawn right now. A recording goes on. If the view stays away, leave AR and start it again.'
+          'The 3D view cannot be drawn right now. A running recording goes on. If the view stays away, leave AR and start it again.'
         );
       },
       // F3 (2026-07-04): react to a SYSTEM-initiated session end (Android back
