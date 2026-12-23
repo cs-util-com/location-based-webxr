@@ -130,5 +130,6 @@
   framework commit, a merge on main, no slot on a dry run, and that a dry run
   runs nothing. Each case costs several processes, seconds on a busy machine,
   so one that checks no wiring belongs in `select.test.mjs`. Not covered: a
-  failing `git` read, the library-link refusal, and the real run's command
-  order (`select.test.mjs` holds the order).
+  failing `git` read (so neither a repository without a main line), a dry run
+  on a clean merge, the library-link refusal, and the real run's command order
+  (`select.test.mjs` holds the order and both refusals).

@@ -322,8 +322,8 @@ describe("createSpeedDustPass", () => {
   // Why: the pass runs every frame at 2,500 streaks on a phone, and two
   // regressions would hurt there. A typed array made per frame (garbage at
   // that rate shows as collector pauses) is caught by the count, which does
-  // not depend on the machine's load. Work that grows by an order of
-  // magnitude is caught by the time: measured 0.14-0.20 ms a frame against a
+  // not depend on the machine's load. Work that grows some
+  // fifty-fold is caught by the time: measured 0.14-0.20 ms a frame against a
   // budget of 8 ms, not a phone's frame time. It is the median of six short
   // batches, so a pause of the process, which on a busy machine lands in one
   // or two of them, does not count as work.

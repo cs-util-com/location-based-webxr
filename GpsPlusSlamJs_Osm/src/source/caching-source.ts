@@ -161,8 +161,9 @@ export class CachingSource implements OsmDataSource {
     stores: 0,
     /**
      * What those writes, failed and skipped ones too, took in all, ms: turning
-     * each tile into a string, reading the stored one again, and storing it. No caller waits for it, so it is counted
-     * here and not in a delivery's `timings`.
+     * each tile into a string, reading the stored one again, and storing it.
+     * No caller waits for it, so it is counted here and not in a delivery's
+     * `timings`.
      */
     storeMs: 0,
     /**
