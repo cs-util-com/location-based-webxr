@@ -12,9 +12,15 @@
   alone would leave it. Beside a single side nothing changes.
 - **What moves:** only posts within the band of two sides, the four corner
   squares of 300 m. There a post moves by up to a quarter of the step more
-  than before (3.6 m for 14.3 m), most where both fades are one half. The rim,
-  the ground a band inside and the steepest added slope (1.5 times the step
-  over the band) stay the same.
+  than before (3.6 m for 14.3 m), most where both fades are one half. The rim
+  and the ground a band inside stay the same.
+- **The steepest added slope is unchanged only for equal steps** on the two
+  sides of the corner: 1.5 times the step over the band. Where they step by the
+  same amount in opposite directions it grew from 4.1 to 4.9 times the step over
+  the band, half a band or more from the corner: 23 % instead of 20 % for 14.3 m
+  over 300 m. The rise depends on that distance: from 6.7 to 7.3 at 0.3 bands,
+  from 3.0 to 3.7 at 0.7. With a step on one side alone the slope fell, from 2.6
+  to 2.5 at half a band. There is no crease in any of these cases.
 
 ## What the tests catch
 

@@ -29,6 +29,9 @@ import { smoothstep } from "../easing.js";
  * the median, 1.1 to 3.4 m at the 95th percentile and 14.3 m at most; over
  * 300 m that adds a slope of 7 % at most, 24 % for a 48 m step in steep
  * country, and the city cells around the user end more than 500 m inside.
+ * That holds beside one side and where the two sides of a corner step alike.
+ * Where they step by the same amount in opposite directions it is up to 4.9
+ * times the step over the band half a band from the corner: 23 % for 14.3 m.
  */
 export const RIM_BAND_M = 300;
 

@@ -58,8 +58,9 @@ those, so the two surfaces meet without a step where both are drawn.
 - **The band was chosen on the rim steps of the two demo places**, measured
   between the outer part at zoom 12 and the globe's source at zoom 14 at all
   2132 border posts: in the valley median 0.3 m, 95th percentile 3.4 m, largest
-  14.3 m; in the city 0.1, 1.1 and 6.4 m. The steepest slope the blend adds is
-  1.5 times the step over the band:
+  14.3 m; in the city 0.1, 1.1 and 6.4 m. The steepest slope the blend adds
+  beside one side, and at a corner whose two sides step alike, is 1.5 times the
+  step over the band:
   - 200 m: up to 10.7 % in the valley, 36 % for a 48 m step in the mountains;
   - 300 m: up to 7.1 %, and 24 % for 48 m;
   - 500 m: up to 4.3 %, and 14 % for 48 m, but it reaches to the line where the
@@ -69,6 +70,17 @@ those, so the two surfaces meet without a step where both are drawn.
   reads as a ramp, and at 24 % for a 48 m step, a steep but walkable grade on
   mountain ground that is steeper itself; it ends 200 m before that line. The
   curve correction adds no step of its own: it is smooth along each side.
+
+- **Steeper where the two sides of a corner differ.** The ground then also
+  leads from one side's step to the other's, the steeper the nearer the corner.
+  Largest slope times band over step, computed from the formula on a grid of
+  0.004 bands, at 0.3, 0.5 and 0.7 bands or more from the corner:
+  - one side steps, the other does not: 3.7, 2.5 and 2.0;
+  - opposite steps of the same size: 7.3, 4.9 and 3.7. At half a band that is
+    23 % for 14.3 m over 300 m.
+
+  Both sides share the corner post, so their steps agree there; opposite steps
+  need a rim whose step changes its sign within the band.
 
 ## Examples
 
