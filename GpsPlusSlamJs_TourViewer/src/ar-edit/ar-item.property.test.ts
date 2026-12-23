@@ -10,7 +10,6 @@
  * offered only where the placement table has one.
  */
 import fc from "fast-check";
-import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { describe, expect, it } from "vitest";
 
 import { objectPoseNue } from "../content-placement.js";
@@ -107,7 +106,7 @@ describe("which parts an item has", () => {
       mintedLevel: null,
       measurement: null,
       sighting: null,
-      object: { ...object, ...over } as TourObject,
+      object: { ...object, ...over },
     };
   };
 

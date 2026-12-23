@@ -49,7 +49,6 @@ import {
   blockPlacement,
   extentOf,
   type PlaceExtent,
-  type ViewPlacement,
 } from "./placement-rows.js";
 
 /** What the document can name and write a placement back to: one arm
