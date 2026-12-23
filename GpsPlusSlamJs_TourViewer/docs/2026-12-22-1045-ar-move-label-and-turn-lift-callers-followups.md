@@ -4,8 +4,7 @@
 
 The label a screen reader speaks is "Move to the ring" (`src/object-list.ts`), as in the hint, the notes and the README. `playwright-tests/object-editing.spec.js` presses the button by that name.
 
-## 2. Nothing in the app turns or lifts an item in AR yet
+## 2. A page still has to load what turns and lifts an item in AR
 
-- **What:** `writeArPose` (`src/ar-pose-write.ts`) takes a move, a turn or a lift. The app only asks for moves. The turn and the lift are covered by `src/ar-pose-write.property.test.ts` alone.
-- **Why they are there:** the module is the one writer of a pose from AR. The three changes share the rules for the alignment, the facing and an item without a placement, so the property test checks them together before a control is built on them.
-- **Proposal:** the first AR control that turns or lifts an item calls `writeArPose` and brings its own test. If no such control is built, narrow the change to `{ to }` and remove the two branches with their test cases.
+- **Done:** `writeArPose` (`src/ar-pose-write.ts`) takes a move, a turn or a lift, and all three have a caller: `src/ar-edit/ar-gesture-write.ts` writes what a finger did, through `editPose` in `src/object-editing.ts`. `src/authoring-settle.test.ts` ("a finger's edit of an item") runs it on the composed page.
+- **Open:** no page puts the gestures on the screen yet, so a creator can still only move an item to the ring.
