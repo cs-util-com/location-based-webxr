@@ -582,8 +582,9 @@ describe("buildPerfReport, the replay and the draw cost", () => {
   });
 
   // Why this test matters: with the globe around the city a slow phone logs
-  // frames the governor never judged. The log said it replays, and a replay
-  // then thinned forests that were never thinned.
+  // frames the governor never judges. A replay cannot tell them apart and would
+  // thin forests the phone drew in full, so the log must not call itself
+  // replayable.
   it("says the log is not replayable with frames of the globe's in it", () => {
     const report = (globes: boolean): string => {
       const recorder = createPerfRecorder();

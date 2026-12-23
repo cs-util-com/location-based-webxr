@@ -354,10 +354,10 @@ describe("createWoodsMeter", () => {
     expect(meter.state()).toMatchObject({ rung: 1, mode: "thinned" });
   });
 
-  // WHY THIS TEST MATTERS. A slow globe says nothing about the trees: judged
-  // by its frames the city's forests were thinned, or the governor rested
-  // for minutes when that bought nothing. The perf log still wants every
-  // frame as it was, or the globe's slowness would be missing from it.
+  // WHY THIS TEST MATTERS. A slow globe says nothing about the trees: a
+  // governor that judges its frames thins the city's forests for nothing, or
+  // rests for minutes because thinning did not help. The perf log still needs
+  // every frame as it is, or the globe's slowness would be missing from it.
   it("judges no frame of the globe's, and records it as it was", () => {
     const recorder = createPerfRecorder();
     const meter = createWoodsMeter(true, recorder);

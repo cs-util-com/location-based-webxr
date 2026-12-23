@@ -1,9 +1,10 @@
 /**
  * Why this file matters: the device class picks the relief's memory budget
- * (604 MiB of tiles on a desktop, 151 on a phone). Read from the viewport's
- * width, a phone held sideways was a desktop; read from the screen alone, a
- * laptop scaled to 1280 x 720 CSS px was a phone, whose budget is below what
- * its window needs. Both apps ask this one rule.
+ * (604 MiB of tiles on a desktop, 151 on a phone), and both apps ask this one
+ * rule. It needs the screen's smaller side and the pointer: the viewport's
+ * width alone takes a phone held sideways for a desktop, and the screen alone
+ * takes a laptop scaled to 1280 x 720 CSS px for a phone, whose budget is
+ * below what the laptop's window needs.
  */
 import { describe, expect, it } from "vitest";
 
