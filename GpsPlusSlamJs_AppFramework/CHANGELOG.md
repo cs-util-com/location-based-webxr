@@ -23,6 +23,9 @@
 - **`subscribeReplayOccupancy` returns a function with `reset()`**
   (`state/replay-occupancy-subscriber`): it drops the pending refresh and the
   remembered pose. `createEnvironmentMesh` calls it on `clear()`.
+- **`utils/finite-triple`** (deep import): `isFiniteTriple(v)`, whether the
+  first three components of an array are finite numbers. A missing or a too
+  short array is not.
 - **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
   last write of the stored entries, which `osm-h3` needs to delete its oldest
   map cells. A file that the store did not name itself is left out.
