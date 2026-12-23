@@ -7,6 +7,7 @@ import {
 } from "h3-js";
 import { describe, expect, it, vi } from "vitest";
 
+import { hundredthsOf } from "../allocate/spot.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { parseRuleTable } from "../rules/rule-table.js";
 import type { OsmTileResult } from "../source/osm-data-source.js";
@@ -229,5 +230,81 @@ describe("settledRatings", () => {
     expect(
       ratingOf(cellsOf(gridDisk(chunk, 9).at(-1) ?? "")[0] ?? "", "trade"),
     ).toBe(undefined);
+  });
+});
+
+describe("settledRatings, to the last bit", () => {
+  // 1.5 * 1.5 * 0.44222222 is 0.994999995, and in another order one bit less.
+  // The first counts as 100 hundredths and the second as 99.
+  const FINE = parseRuleTable(
+    [
+      "id,Key,Value,trade",
+      "a_x,a,x,1.5",
+      "b_x,b,x,1.5",
+      "c_x,c,x,0.44222222",
+    ].join("\n"),
+    { source: "test", fetchedAt: 0 },
+  );
+  const { chunk } = chunkBelowARim();
+  const around = gridDisk(HERE, 1);
+  const area = (id: number, keys: readonly string[]): OsmFeature => ({
+    ...meadowAround(chunk),
+    id,
+    tags: {
+      ...Object.fromEntries(keys.map((key) => [key, "x"])),
+      area: "yes",
+    },
+  });
+  const ORDERS = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+  const ratingFrom = (states: readonly (readonly OsmFeature[])[]) => {
+    const index = new AffordanceIndex({ table: FINE });
+    for (const features of states) {
+      for (const tile of around) index.acceptTile(tileOf(tile, [...features]));
+    }
+    const ratings = new Set(tradeOf(index, chunk));
+    // Otherwise the areas did not cover the chunk.
+    expect(ratings).not.toContain(1);
+    return ratings;
+  };
+
+  it("knows factors whose order moves a rating over a limit", () => {
+    expect(hundredthsOf(1.5 * 1.5 * 0.44222222)).toBe(100);
+    expect(hundredthsOf(0.44222222 * 1.5 * 1.5)).toBe(99);
+  });
+
+  // Why this test matters: with a lowest rating of 1 the two orders are ground
+  // and no ground. A server may list the features of a tile in any order, and
+  // two phones that asked at different times would see different places.
+  it("does not hang on the order of the features in a tile", () => {
+    const three = [area(1, ["a"]), area(2, ["b"]), area(3, ["c"])];
+    const ratings = ORDERS.map((order) =>
+      ratingFrom([order.flatMap((i) => three[i] ?? [])]),
+    );
+    for (const rating of ratings) expect(rating).toEqual(ratings[0]);
+  });
+
+  // Why this test matters: tags in another order are the same tags, so the
+  // index may keep the copy it already has. Which copy that is depends on what
+  // was loaded before.
+  it("does not hang on the order of the tags, nor on an earlier copy", () => {
+    const keys = ["a", "b", "c"];
+    const copies = ORDERS.map((order) =>
+      area(
+        1,
+        order.flatMap((i) => keys[i] ?? []),
+      ),
+    );
+    const ratings = copies.flatMap((copy) => [
+      ratingFrom([[copy]]),
+      ...copies.map((other) => ratingFrom([[other], [copy]])),
+    ]);
+    for (const rating of ratings) expect(rating).toEqual(ratings[0]);
   });
 });

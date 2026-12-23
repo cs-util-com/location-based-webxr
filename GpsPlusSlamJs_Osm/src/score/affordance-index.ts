@@ -75,6 +75,7 @@ import {
   toFetchTile,
 } from "../spatial/resolutions.js";
 import type { RuleTable } from "../rules/rule-table.js";
+import { compareText } from "../utils/compare-text.js";
 import { scoreCells } from "./affordance-scorer.js";
 import type { CellScore } from "./affordance-scorer.js";
 
@@ -772,9 +773,11 @@ export class AffordanceIndex {
 
     const final = new Map<string, ScoredChunk>();
     for (const { tiles, chunks } of groups.values()) {
+      const near = this.inFixedOrder(this.featuresOf(tiles), chunks);
       for (const [chunk, scored] of this.scoreChunks(
         chunks,
-        this.featuresOf(tiles),
+        near,
+        withSortedTags,
       )) {
         final.set(chunk, scored);
       }
@@ -812,6 +815,25 @@ export class AffordanceIndex {
     }
     this.featuresByTiles.set(key, features);
     return features;
+  }
+
+  /**
+   * The features near some chunks, by key.
+   *
+   * A product of the same factors in another order can differ in its last bit,
+   * and no rounding hides that for every value: there is always one that lies
+   * at the limit. So the factors themselves come in one order.
+   */
+  private inFixedOrder(
+    features: ReadonlyMap<OsmFeatureKey, OsmFeature>,
+    chunks: readonly string[],
+  ): ReadonlyMap<OsmFeatureKey, OsmFeature> {
+    const box = selectionBoxFor(chunks);
+    const near = [...features].filter(([key, feature]) => {
+      const rough = this.featureBounds(key, feature);
+      return rough !== null && bboxesIntersect(rough, box);
+    });
+    return new Map(near.sort(([a], [b]) => compareText(a, b)));
   }
 
   /** A scored chunk, if it is currently held. */
@@ -1112,6 +1134,8 @@ export class AffordanceIndex {
   private scoreChunks(
     targets: readonly string[],
     features: ReadonlyMap<OsmFeatureKey, OsmFeature> = this.features,
+    /** What is scored of a feature that reaches a chunk, instead of itself. */
+    scoredAs: (feature: OsmFeature) => OsmFeature = (feature) => feature,
   ): Map<string, Readonly<ScoredChunk>> {
     const out = new Map<string, Readonly<ScoredChunk>>();
     if (targets.length === 0) return out;
@@ -1135,7 +1159,7 @@ export class AffordanceIndex {
       this.stats.cellsCovered += distribute(
         clipped,
         key,
-        feature,
+        scoredAs(feature),
         cellToChunk,
         buckets,
       );
@@ -1273,6 +1297,13 @@ export class AffordanceIndex {
       this.stats.pinnedOverCap = this.chunks.size - this.maxChunks;
     }
   }
+}
+
+/** The same feature with its tags by key, so that they multiply in one order. */
+function withSortedTags(feature: OsmFeature): OsmFeature {
+  const tags = Object.entries(feature.tags);
+  tags.sort(([a], [b]) => compareText(a, b));
+  return { ...feature, tags: Object.fromEntries(tags) };
 }
 
 function roughBounds(feature: OsmFeature): Bbox | null {

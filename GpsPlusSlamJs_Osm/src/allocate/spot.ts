@@ -8,6 +8,7 @@ import type { EnuFrame } from "../mesh/enu.js";
 import { flatFrameAt } from "./flat-frame.js";
 import type { LatLng } from "../model/osm-feature.js";
 import type { PlanarPoint } from "../spatial/point-in-ring.js";
+import { compareText } from "../utils/compare-text.js";
 import type { Draw } from "./draws.js";
 import type { AllocationGrid } from "./grid.js";
 import {
@@ -86,7 +87,7 @@ export function flatFieldOf(grid: AllocationGrid, field: string): FlatField {
     cells: cells
       .map((one) => ({ cell: one.cell, at: frame.toEnu(one.middle) }))
       .filter(({ at }) => depthIn(sides, at) >= 0)
-      .sort((a, b) => (a.cell < b.cell ? -1 : 1)),
+      .sort((a, b) => compareText(a.cell, b.cell)),
   };
 }
 
@@ -94,7 +95,9 @@ export function flatFieldOf(grid: AllocationGrid, field: string): FlatField {
  * Whole hundredths of a rating.
  *
  * A rating is a product, and its last bit depends on the order of the factors.
- * 1.155 can come out just above or just below, so the last bits go first.
+ * 1.155 can come out just above or just below, so the last bits go first. That
+ * moves the limit to values nobody writes, it does not remove it: ratings also
+ * have to be multiplied in one order, as `settledRatings` does.
  */
 export function hundredthsOf(rating: number): number {
   return Math.round(Math.round(rating * 1e8) / 1e6);

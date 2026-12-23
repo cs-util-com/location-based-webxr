@@ -143,6 +143,12 @@ is `undefined` and the tiles are listed.
   with the lake, somebody who started in its middle does not, and both have to
   get the same places. A chunk that is on the screen already is therefore scored
   again, and chunks with different tiles are scored apart.
+- **The same ratings to the last bit.** The factors of a rating are multiplied
+  in the order of the feature keys and, within a feature, of the tag keys. In
+  another order the product can differ in its last bit, and a rating at the limit
+  of a rule would then be ground for one person and none for another. The order in
+  a tile, and which of two copies with the same tags is held, therefore do not
+  matter. The ratings on the screen keep the order in which the data came.
 - **Known limit: an area around all these tiles stays unseen**, for everyone. The
   middle of a large lake rates as open ground until the query asks for the areas
   around a box as well. `ensureScored` and `update` show the lake once a tile
