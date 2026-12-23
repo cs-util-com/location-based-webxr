@@ -10,6 +10,7 @@ import {
   mieExtinctionForVisibility,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
+import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
 
 /** The camera's height in these frames, metres. */
@@ -21,6 +22,10 @@ const HEIGHT_M = 900;
  * was made with until a step names another, as the real one does.
  */
 const air = vi.hoisted(() => ({ visibilityKm: 60 }));
+/** What the globe's clouds were last made with. */
+const clouds = vi.hoisted(() => ({
+  options: undefined as { coverShare?: () => number } | undefined,
+}));
 
 vi.mock("gps-plus-slam-globe/view", async () => {
   const three = await import("three");
@@ -34,7 +39,9 @@ vi.mock("gps-plus-slam-globe/view", async () => {
     createGlobeImagery: nothing,
     createGroundCutFollower: () => ({ follow: nothing, dispose: nothing }),
     creditsFor: () => [],
-    globeViewClouds: nothing,
+    globeViewClouds: (_view: unknown, options: typeof clouds.options) => {
+      clouds.options = options;
+    },
     globeZoomOutLimitM: () => 1,
     resolveGlobeQuality: () => "high",
     mountGlobeRelief: () => ({
@@ -221,6 +228,35 @@ describe("createWorldGlobe", () => {
       const expected = hazeExtinctionPerMetre(visibilityKm, HEIGHT_M / 1000);
       seen[0]!.city.forEach((value, i) =>
         expect(value, `${visibilityKm} km`).toBeCloseTo(expected[i]!, 12),
+      );
+    }
+    globe.dispose();
+  });
+
+  // Why this test matters: the clouds between the camera and the place thin
+  // out by the camera's height over the sea. A globe that does not hand that
+  // share on, or hands on a height from an earlier frame, stays veiled while
+  // every test of the law itself passes.
+  it("thins the globe's clouds by the camera's height at every frame", () => {
+    const { parts } = demo(60, () => undefined);
+    const globe = createWorldGlobe({
+      parts,
+      anchor: () => ({ lat: 0, lng: 0 }),
+      sunMs: () => 0,
+      coarsePointer: false,
+      groundBase: {
+        follow: () => undefined,
+        setExtent: () => undefined,
+        setCut: () => undefined,
+        paintBare: () => undefined,
+        near: new THREE.Vector3(),
+      },
+    });
+    for (const heightM of [HEIGHT_M, 3000, 5000, 11_000, 30_000, HEIGHT_M]) {
+      parts.camera.position.y = heightM;
+      globe.frame(heightM, true, 2);
+      expect(clouds.options?.coverShare?.(), `${heightM} m`).toBe(
+        cloudCoverShareAt(heightM),
       );
     }
     globe.dispose();

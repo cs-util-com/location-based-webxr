@@ -58,6 +58,10 @@ the globe is wanted or a link will want it for certain.
   The two heights between which the globe's shadows take over from the
   city's count from the place's ground with `cloudshadow`, from the sea
   without it.
+- **The clouds thin out while the camera looks down through them**: their
+  cover takes a share by the camera's height over the sea
+  ([`world-cloud-veil.ts`](./world-cloud-veil.ts.md)), their shadows and the
+  shell with it.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built in the middle of the zoom-out,
   they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).
@@ -111,7 +115,8 @@ globe.dispose();
 
 - `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
-  that air's haze.
+  that air's haze; and the clouds' cover takes the share of the frame's own
+  height, from 900 m to 30 km and back.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
   whole Earth") draws it in a browser, to the whole Earth and back. When
   its land counts as loaded and how coarse it may be is in

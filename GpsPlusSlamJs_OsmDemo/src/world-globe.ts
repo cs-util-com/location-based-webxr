@@ -48,6 +48,7 @@ import {
   feedGlobeGround,
   type GroundBase,
 } from "./ground-base.js";
+import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
@@ -384,6 +385,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
+        coverShare: () => cloudCoverShareAt(altitudeM),
         extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),
     });
