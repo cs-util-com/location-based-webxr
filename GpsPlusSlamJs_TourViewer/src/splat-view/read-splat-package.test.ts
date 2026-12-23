@@ -21,6 +21,7 @@ import {
   readSplatPackage,
   type SplatPackageRead,
 } from "./read-splat-package.js";
+import type * as PackageFormat from "./splat-package-format.js";
 import type { PackageManifest } from "./splat-package-format.js";
 
 const splatAt = (x: number, y: number, z: number): TinySplat => ({
@@ -235,7 +236,7 @@ describe("refusing a file whole", () => {
     const older = await zipOf({ format: "splat-package", version: 0 });
     vi.resetModules();
     vi.doMock("./splat-package-format.js", async (original) => ({
-      ...(await original<typeof import("./splat-package-format.js")>()),
+      ...(await original<typeof PackageFormat>()),
       PACKAGE_VERSION: 1,
     }));
     try {

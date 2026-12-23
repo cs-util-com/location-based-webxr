@@ -278,7 +278,9 @@ describe("the splat layer", () => {
     void layer.add(1, stretch(5));
     await meshAt(1);
     layer.dispose();
-    await loaded(layerWith().layer, 1);
+    const { layer: next } = layerWith();
+    await loaded(next, 1);
+    expect(next.stats().splatsShown).toBe(10);
   });
 
   it("refuses a number that is there already, or not there", async () => {
