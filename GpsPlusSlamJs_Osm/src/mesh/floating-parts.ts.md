@@ -136,8 +136,8 @@ how far down each has to reach, so a tower is never its top alone in the air.
 - **A skyway ends as a wall** when a neighbour's height is mapped and ends more
   than a storey below it, unless the deck reaches over that neighbour's roof and
   the roof is at `SUPPORT_SHARE` of its base or more: then it comes down to that
-  roof only and rests on it, thicker than mapped. It also ends as a wall when it reaches into a building without a height
-  by more than about 1.1 m. That is not `CONTACT_PLAN_M`: every shared sample
+  roof only and rests on it, thicker than mapped. It also ends as a wall when
+  it reaches into a building without a height by more than about 1.1 m. That is not `CONTACT_PLAN_M`: every shared sample
   has to lie within 0.5 m of an edge of either plan, and the one nearest the
   middle of an overlap `w` is 7.5/16 of `w` from the nearer edge, so it turns
   at `w` = 0.5 x 16 / 7.5 = 1.07 m. A skyway no wider than that is near its

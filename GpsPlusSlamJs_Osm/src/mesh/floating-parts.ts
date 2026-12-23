@@ -148,6 +148,13 @@ function heldVolumes(
 ): Set<number> {
   const held = new Set<number>();
   const ends = new Map<number, number>();
+  const reaches = (i: number, j: number): boolean => {
+    if (touch(i, j, volumes, plans)) return true;
+    if (!mayCarrySkyway(i, j, volumes, plans)) return false;
+    const count = (ends.get(j) ?? 0) + 1;
+    ends.set(j, count);
+    return count >= 2;
+  };
   const spread = (
     from: (v: StandingVolume) => boolean,
     mayHold: (i: number, j: number) => boolean,
@@ -158,13 +165,7 @@ function heldVolumes(
     for (const i of queue) held.add(i);
     for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
       for (const j of near.get(i) ?? []) {
-        if (held.has(j) || !mayHold(i, j)) continue;
-        if (!touch(i, j, volumes, plans)) {
-          if (!mayCarrySkyway(i, j, volumes, plans)) continue;
-          const count = (ends.get(j) ?? 0) + 1;
-          ends.set(j, count);
-          if (count < 2) continue;
-        }
+        if (held.has(j) || !mayHold(i, j) || !reaches(i, j)) continue;
         held.add(j);
         queue.push(j);
       }
