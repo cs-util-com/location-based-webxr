@@ -509,8 +509,11 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   field (an autosave's status, a look at another item), until it is
   entered, Escape takes it off or the tour's value there changes. The
   draft question's answer does change it, and "choose first" is what the
-  refusal said: the text stays through that change, except in a field that
-  names a note or a section by its place in the list. A refusal when the
+  refusal said: the text stays through that change. A text typed for a
+  model's note or section goes with that note or section
+  (`kept-rows.ts`), whatever its place in the list is by then, also over
+  edits made while the view was closed; when it is gone, that is said and
+  the text is given up, never shown in another row. A refusal when the
   field is left lets the focus go where it was going. When the field was
   left for another selection, the text is only kept, and not put into the
   field that the next item's draw takes over. Escape in a changed field puts the tour's value back and goes

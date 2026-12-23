@@ -145,6 +145,13 @@ import {
   type InspectorLongText,
   type InspectorModel,
 } from "./inspector-model.js";
+import {
+  fieldOfRow,
+  followRow,
+  keptRowOf,
+  rowGoneWords,
+  type KeptRow,
+} from "./kept-rows.js";
 import { inspectorFileOf, REPLACE_FILE_ACT } from "./inspector-file.js";
 import { STEP_GRIP_ARM } from "./story-cards.js";
 import {
@@ -1364,6 +1371,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       readonly value: string;
       readonly state: "waits" | "dropped" | "refused";
       readonly base: string | null;
+      /** The note's or section's row it was typed for (`kept-rows.ts`);
+       *  null for a field of the item itself. */
+      readonly row: KeptRow | null;
     }
   >();
   const keptKey = (selected: string | null, field: string): string =>
@@ -1379,15 +1389,42 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       } else if (!undecided && text.base === null) kept.delete(key);
     }
   };
+  /** The kept texts of a model's notes and sections after their rows: a
+   *  field names one by its place in the list, which is another one's once a
+   *  row above is deleted. One whose row is gone is said to be, and given
+   *  up. What waits for the draft question waits with its row, as the edits
+   *  around it do. */
+  const followKept = () => {
+    if ([...kept.values()].every(({ row }) => row === null)) return;
+    const stations = inspectedManifest()?.stations ?? [];
+    const texts = [...kept];
+    kept.clear();
+    const gone: KeptRow[] = [];
+    for (const [key, text] of texts) {
+      const { row, state: kind } = text;
+      const ofTour =
+        row !== null && key === keptKey(row.selected, fieldOfRow(row));
+      if (!ofTour || kind === "waits") {
+        kept.set(key, text);
+        continue;
+      }
+      const now = followRow(stations, row);
+      if (now === null) gone.push(row);
+      else if (now === "elsewhere") kept.set(key, text);
+      else {
+        const to = keptKey(now.selected, fieldOfRow(now));
+        kept.set(to, { ...text, row: now });
+      }
+    }
+    for (const row of gone) deps.say(rowGoneWords(row));
+  };
   /** The fields `showKept` has looked at: a text is put in once a draw, so
    *  one typed back to the tour's value stays so. */
   const looked = new WeakSet<Element>();
   /** The kept texts put into the fields drawn for them; never over one
    *  being typed. A field whose value is another one by now shows that,
    *  but for a refused text while the draft question is open: its answer
-   *  changes the value, and was what the refusal asked for. Not so for a
-   *  field that names a list's row by its place (`note-title:1`), which is
-   *  another row by then. */
+   *  changes the value, and was what the refusal asked for. */
   const showKept = () => {
     if (kept.size === 0) return;
     for (const input of inspector.root.querySelectorAll("[data-field]")) {
@@ -1400,8 +1437,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       if (text === undefined || text.state === "waits") continue;
       const base = input.defaultValue;
       if (text.base !== null && text.base !== base) {
-        const asked = text.state === "refused" && store.draftGate.holding();
-        if (!asked || /:\d+$/.test(field)) {
+        if (text.state !== "refused" || !store.draftGate.holding()) {
           kept.delete(key);
           continue;
         }
@@ -1446,9 +1482,11 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     lastRefused = null;
     kept.delete(key);
     input.value = input.defaultValue;
+    const stations = inspectedManifest()?.stations ?? [];
+    const row = keptRowOf(stations, selected, field);
     const edit = inspectorEdit({
       selected,
-      stations: inspectedManifest()?.stations ?? [],
+      stations,
       origin: view?.origin() ?? null,
       field,
       value,
@@ -1486,10 +1524,10 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
     if (outcome === "refused") {
       if (answersFor(input).selected === selected) input.value = value;
-      kept.set(key, { value, state: "refused", base: input.defaultValue });
+      kept.set(key, { value, state: "refused", base: input.defaultValue, row });
       lastRefused = { typing, tour: inspected() };
     } else if (outcome === "waits") {
-      kept.set(key, { value, state: "waits", base: null });
+      kept.set(key, { value, state: "waits", base: null, row });
     }
   };
 
@@ -1552,6 +1590,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   let lastSelected: string | null = null;
   const onStore = () => {
     settleKept();
+    followKept();
     const { selected } = state().editorView;
     if (selected !== lastSelected) {
       const was = lastSelected;
@@ -3116,6 +3155,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       }
       unsubscribe?.();
       unsubscribe = store.subscribe(onStore);
+      // The tour may have changed while no view showed.
+      followKept();
       draw();
       readout();
       if (timer !== null) window.clearInterval(timer);

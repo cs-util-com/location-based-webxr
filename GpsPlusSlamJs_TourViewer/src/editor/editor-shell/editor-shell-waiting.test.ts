@@ -15,6 +15,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  TOUR_MODEL_NOTE_RULES,
+  TOUR_MODEL_SECTION_RULES,
+} from "gps-plus-slam-app-framework/ar/tour-blocks";
 import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import {
   afterEach,
@@ -158,7 +162,7 @@ function setUp() {
     dock: () => new Promise(() => undefined),
     reload: none,
   });
-  shell.show({
+  const view: Parameters<typeof shell.show>[0] = {
     flyTo: () => true,
     lookFrom: () => true,
     frame: none,
@@ -200,7 +204,8 @@ function setUp() {
     mapTiles: () => [],
     retryMap: () => ({ tiles: 0, refused: null, retry: 0 }),
     lastMapRetry: () => null,
-  });
+  };
+  shell.show(view);
   const generation = () => selectTourDraft(store.getState()).generation;
   store.dispatch(tourDraftActions.readStarted());
   store.draftGate.hold(none);
@@ -216,6 +221,12 @@ function setUp() {
     session,
     said,
     shell,
+    /** The view closed, `meanwhile` done, and the view opened again. */
+    reopen(meanwhile: () => void) {
+      shell.hide();
+      meanwhile();
+      shell.show(view);
+    },
     select: (id: string | null) =>
       void store.dispatch(editorViewActions.selected({ id })),
     objectOf,
@@ -720,6 +731,80 @@ describe("a field of an open story card", () => {
     page.select("choice");
     expect(field(PROMPT).value).toBe("");
     expect(promptOf(page)).toBe("Left or right?");
+  });
+});
+
+describe("a text the tour refuses for one of a model's rows", () => {
+  const LONG = "x".repeat(TOUR_MODEL_NOTE_RULES.text.max + 1);
+  const spot = (x: number) => ({
+    position: [x, 0, 0] as const,
+    normal: [0, 1, 0] as const,
+  });
+  /** The model with three notes and two sections, none of the notes with a
+   *  text, and `text` refused for the field `name` and kept there. */
+  function refused(name: string, text = LONG) {
+    const page = answered();
+    page.select(MODEL);
+    page.session.editModel(MODEL, { kind: "note-add", at: spot(1) });
+    page.session.editModel(MODEL, { kind: "note-add", at: spot(2) });
+    page.session.editModel(MODEL, { kind: "section-add", at: spot(3) });
+    type(name, text);
+    expect(page.said).toHaveLength(1);
+    expect(field(name).value).toBe(text);
+    page.said.length = 0;
+    return page;
+  }
+  const values = (name: string) =>
+    [
+      ...document.querySelectorAll<Field>(
+        `#shell-inspector [data-field^="${name}:"]`,
+      ),
+    ].map((f) => f.value);
+
+  it("goes with its note when a note above is deleted", () => {
+    // Why this test matters: the notes have no texts, so every field looks
+    // alike. Kept by the row's number, the text stood in the next note's
+    // field, and leaving it wrote it there.
+    const page = refused("note-text:1");
+    page.session.editModel(MODEL, { kind: "note-delete", index: 0 });
+    expect(values("note-text")).toEqual([LONG, ""]);
+    expect(page.said).toEqual([]);
+    page.session.undo();
+    expect(values("note-text")).toEqual(["", LONG, ""]);
+  });
+
+  it("goes with its section when a section above is deleted", () => {
+    // Why this test matters: the sections are a list of their own beside
+    // the notes, and a name is typed for one of them alone.
+    const long = "y".repeat(TOUR_MODEL_SECTION_RULES.name.max + 1);
+    const page = refused("section-name:1", long);
+    page.session.editModel(MODEL, { kind: "section-delete", index: 0 });
+    expect(values("section-name")).toEqual([long]);
+    expect(page.said).toEqual([]);
+  });
+
+  it.each([
+    ["note-text:1", "text", "note 2"],
+    ["note-title:1", "title", "note 2"],
+  ])("is said to be gone with its note (%s)", (name, what, row) => {
+    // Why this test matters: the next note moves up into the deleted one's
+    // row. The text is not its, and is not dropped without a word.
+    const page = refused(name);
+    page.session.editModel(MODEL, { kind: "note-delete", index: 1 });
+    expect(values(name.split(":")[0] ?? "")).not.toContain(LONG);
+    expect(page.said).toEqual([
+      `The ${what} typed for ${row} was not kept: that note was deleted or changed.`,
+    ]);
+  });
+
+  it("goes with its note over edits made while the view was closed", () => {
+    // Why this test matters: a closed view hears of no edit. The rows are
+    // looked at again when it opens.
+    const page = refused("note-text:1");
+    page.reopen(() => {
+      page.session.editModel(MODEL, { kind: "note-delete", index: 0 });
+    });
+    expect(values("note-text")).toEqual([LONG, ""]);
   });
 });
 
