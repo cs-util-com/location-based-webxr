@@ -250,7 +250,8 @@ Read-only link keys, read once at boot and never written back:
   (`world=on`, a `zoomrun`, or a `cdist` over 2000) the Earth comes first: the
   globe as soon as its coarse pictures are in, then the land around the place,
   then the city in it (with the browser's data saver on, not before the city is
-  complete). It builds its shaders
+  complete). A page that opens at 1.5 km or nearer shows the city first and asks
+  for the globe only after its first houses. It builds its shaders
   before it is shown, so the switch does not stall on them; the old view's
   last picture fades out over the new one in a quarter second, both ways. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has

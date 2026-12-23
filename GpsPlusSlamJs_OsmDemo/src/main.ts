@@ -4386,15 +4386,20 @@ async function loadWorldCode(
       WORLD_CODE_WAIT_MS,
     );
     // The globe's own code beside the worker's start too, when the link is
-    // sure to show it; the trial asks for it again and handles its failure.
+    // sure to show it before the city; the trial asks for it again and handles
+    // its failure.
     const search = window.location.search;
+    const standAtM = parseCameraTarget(search)?.distanceM;
     const sure = code.globeIsSure({
       mode,
       runSeconds: worldRunSeconds(search),
-      standAtM: parseCameraTarget(search)?.distanceM,
+      standAtM,
       savesData: savesData(navigator),
     });
-    if (sure) void import("./world-globe.js").catch(() => undefined);
+    // Without a distance in the link the page opens near the ground.
+    if (sure && !code.cityComesFirst(standAtM ?? 0)) {
+      void import("./world-globe.js").catch(() => undefined);
+    }
     return code.createWorldTrial;
   } catch (error) {
     console.warn("The globe's code did not load, the city stays:", error);

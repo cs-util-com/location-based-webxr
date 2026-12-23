@@ -84,6 +84,14 @@ export function globeIsSure(link: {
 }
 
 /**
+ * Whether a page that opens this near its place shows the city before the
+ * globe: there the city is the whole view. From farther out the globe is.
+ */
+export function cityComesFirst(distanceM: number): boolean {
+  return distanceM <= WORLD_HAND_OVER.backM;
+}
+
+/**
  * The level a globe that comes before the city starts with. From far out
  * the globe's own picture is the whole view. Near the ground it is one
  * blurred colour at the wrong height, so there the land comes with it.
