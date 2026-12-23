@@ -37,8 +37,8 @@ once and names the missing, blank or invalid coordinate.
 
 When the link names a place (`lat`, `lng` or `site`) that is not usable,
 the city opens at the camera target if `clat`, `clng` and `cdist` are valid.
-Otherwise, and for an address with no place at all, it opens at the default
-place: an unusable place whose camera is refused (a blank or missing `cdist`,
+With `world` in the address that also holds when it names no place at all.
+Otherwise it opens at the default place: an unusable place whose camera is refused (a blank or missing `cdist`,
 or one beyond 4,800 m without the globe) opens there too. Without the globe, a
 target more than 5,568 m from the place the city opens at, whichever of these
 it is, lies outside a circle that the outer ground covers. The city then opens
@@ -263,7 +263,8 @@ Read-only link keys, read once at boot and never written back:
   out the land lies under a pale blue haze, the denser the lower the
   visibility in the weather. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
-  `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
+  `?world=zoom&lat=46.98&lng=7.78&clat=46.98&clng=7.78&cdist=30000`, where
+  `lat` and `lng` say where the city is built);
   the camera moves there once the globe stands, unless the user moved it
   before or a `zoomrun` drives it.
   Both `world=zoom` and `world=on` keep the linked camera and its angles
