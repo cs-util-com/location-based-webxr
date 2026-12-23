@@ -7,6 +7,8 @@ import {
   patchyGround,
   squareFields,
 } from "../test-utils/square-fields.js";
+import { settle, spotsOn } from "../test-utils/settle.js";
+import { createAllocation } from "./allocation.js";
 import { rowFor, rowOfText } from "./draws.js";
 import { type KindRule, checkRules } from "./rules.js";
 import {
@@ -71,6 +73,8 @@ describe("findSpots", () => {
     expect([...seen].sort()).toEqual(["", "kiosk", "kiosk,stage", "stage"]);
   });
 
+  // Why this test matters: any field of a region can be the one that keeps its
+  // promise. A field that was not looked at could never be it.
   it("looks everywhere for a kind that is promised", () => {
     const setup = setupOf([{ ...kiosk, atLeastOnePerKm: 1 }, stage]);
     for (const field of fieldsUpTo(4)) {
@@ -113,6 +117,8 @@ describe("findSpots", () => {
     });
   });
 
+  // Why this test matters: heights are one more download. A kind that stands on
+  // any slope must not wait for them.
   it("does not ask for a slope that no rule limits", () => {
     const setup = setupOf([{ ...kiosk, oneFieldIn: 1 }]);
     const answer = findSpots(setup, fieldAt(0, 0), {
@@ -190,6 +196,68 @@ describe("findSpots", () => {
   });
 });
 
+describe("findSpots, on what an app hands over", () => {
+  const steep = { ...kiosk, oneFieldIn: 1, maxSlopePercent: 10 };
+  const field = fieldAt(0, 0);
+
+  // Why this test matters: an app that divides by 0 somewhere gets such a
+  // number. Infinity passed every lowest rating, a slope below 0 every limit,
+  // and NaN emptied the field, each without a word.
+  it.each([Number.NaN, Infinity, -Infinity, null, "1"])(
+    "refuses the rating %s",
+    (rating) => {
+      const ground = { ratingOf: () => rating as number };
+      expect(() => findSpots(setupOf([steep]), field, ground)).toThrow(
+        RangeError,
+      );
+    },
+  );
+
+  it.each([Number.NaN, Infinity, -Infinity, -0.1, -20, null, "1"])(
+    "refuses the slope %s",
+    (slope) => {
+      const ground = { ...evenGround(), slopePercentOf: () => slope as number };
+      expect(() => findSpots(setupOf([steep]), field, ground)).toThrow(
+        RangeError,
+      );
+    },
+  );
+
+  // Why this test matters: a rule table may hold numbers below 0. They forbid
+  // ground as 0 does, and are no mistake of the app.
+  it.each([0, -1])("takes the rating %d for forbidden ground", (rating) => {
+    const setup = setupOf([{ ...kiosk, oneFieldIn: 1 }]);
+    const answer = findSpots(setup, field, { ratingOf: () => rating });
+    expect(foundIn(answer).spots).toEqual({ kiosk: null });
+  });
+
+  // Why this test matters: a row of the app that gives 1 picks past the end of
+  // every list, and the search then began in the middle of the field without
+  // anyone being told.
+  it.each([1, 1.5, -0.01, Number.NaN, Infinity])(
+    "refuses a row that gives %s",
+    (number) => {
+      const late = [0.5, number];
+      const rows = [() => number, () => late.shift() ?? 0.5];
+      for (const row of rows) {
+        const setup = setupOf([{ ...kiosk, oneFieldIn: 1 }], {
+          rowFor: () => row,
+        });
+        expect(() =>
+          findSpots(setup, field, evenGround(), { everyKind: true }),
+        ).toThrow(RangeError);
+      }
+    },
+  );
+
+  // Why this test matters: such a seed gives every kind and field one and the
+  // same row. The spots are found before any allocation could refuse it.
+  it.each([Number.NaN, Infinity, -Infinity])("refuses the seed %s", (seed) => {
+    const setup = setupOf([kiosk], { seed });
+    expect(() => findSpots(setup, field, evenGround())).toThrow(RangeError);
+  });
+});
+
 describe("wantedKinds", () => {
   // Why this test matters: every kind that wants a field is searched for on
   // every small cell. A long list must not make a phone stand still.
@@ -204,5 +272,36 @@ describe("wantedKinds", () => {
     expect(wanted.map(({ kind }) => kind)).toEqual(
       Array.from({ length: 16 }, (_, i) => `kind ${i + 1}`),
     );
+  });
+
+  // Why this test matters: a promise holds with any number of kinds, so it is
+  // looked for anyway. Counted here, 16 promised kinds that have no ground in a
+  // field would keep it empty although an ordinary kind wants it and fits.
+  it("does not count promised kinds, and drops none of them", () => {
+    const kindsOf = (count: number, from: number, more: Partial<KindRule>) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...kiosk,
+        kind: `kind ${from + i}`,
+        priority: from + i,
+        oneFieldIn: 1,
+        ...more,
+      }));
+    const promised = { atLeastOnePerKm: 0.35, ratingColumn: "none" };
+    const namesOf = (kinds: readonly KindRule[]) =>
+      wantedKinds(setupOf(kinds), fieldAt(0, 0)).map(({ kind }) => kind);
+    const first = [...kindsOf(16, 1, promised), ...kindsOf(1, 17, {})];
+    expect(namesOf(first)).toEqual(first.map(({ kind }) => kind));
+    const last = [...kindsOf(18, 1, {}), ...kindsOf(2, 19, promised)];
+    expect(namesOf(last)).toEqual(
+      [...last.slice(0, 16), ...last.slice(18)].map(({ kind }) => kind),
+    );
+
+    const setup = setupOf(first);
+    const spotsIn = spotsOn(setup, {
+      ratingOf: (_, column) => (column === "none" ? 0 : 1),
+    });
+    const view = [fieldAt(0, 0)];
+    const { answers } = settle(createAllocation(setup), spotsIn, view);
+    expect(answers.get(fieldAt(0, 0))).toMatchObject({ kind: "kind 17" });
   });
 });
