@@ -39,7 +39,7 @@ replaced and whether that asks for a rebuild of the city. Outside
   while it is. `upgrade` waits for the near heights first and then at most 0.3 s
   for the outer ones, so a stalled far tile does not hold back better near
   heights. When only the outer ones are due it waits for them. Each tile request
-  ends after 30 s, so the calls do too.
+  ends after 45 s, so the calls do too.
 - **An outer answer that brings nothing asks for no rebuild.** The stamp of the
   heights moves only when the ground now reaches farther or less far than the
   held one. A refused near upgrade does not cost the outer part.

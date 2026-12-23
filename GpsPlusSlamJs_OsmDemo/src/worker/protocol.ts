@@ -893,7 +893,7 @@ export interface WorkerCalls {
    * the very request whose result we are waiting for.
    *
    * It brings the ground beyond the near square too, when that came too late
-   * for the first reply: one upgrade for both, after at most 30 s.
+   * for the first reply: one upgrade for both, after at most 45 s.
    *
    * The result is the same shape as `terrain`'s, so the page's existing
    * handling — including the `meshOutdated` rebuild — is reused rather than

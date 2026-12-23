@@ -43,6 +43,7 @@ import {
   type PngDecoder,
   type RacingElevationProvider,
 } from "osm-h3";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "osm-h3/source/overpass-source";
 
 import type { AttributionEntry } from "./attribution-view.js";
 
@@ -106,8 +107,8 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
 /**
  * Bound on ONE Mapterhorn tile request, ms — an anti-hang guard, nothing more.
  *
- * RAISED FROM 3 s TO 30 s WHEN THE RACE LANDED, because the deadline's JOB
- * changed rather than because the old number was wrong.
+ * RAISED FROM 3 s WHEN THE RACE LANDED, because the deadline's JOB changed
+ * rather than because the old number was wrong.
  *
  * Under `fallbackProvider` this was the only thing that made the fallback
  * reachable at all: the fallback is consulted only for positions the primary
@@ -123,20 +124,25 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
  * Under the race nothing waits for this. AWS publishes in ~1 s and Mapterhorn
  * is applied whenever it arrives, so the only thing left to prevent is a
  * request that never settles holding an upgrade slot open for the life of the
- * page. 30 s clears the measured worst case with room.
+ * page.
+ *
+ * THE SAME LIMIT AS A MAP CELL'S REQUEST, one rule for both: an answer cut off
+ * here is lost, and a network that is slow for one kind of tile is slow for
+ * the other, on the next try too. It is twice the measured worst case of a
+ * tile (21.7 s).
  *
  * **It is NOT what keeps the terrain gate from firing** — see
  * {@link PUBLISH_DEADLINE_MS}, which is. An earlier version of this file said
  * the fast source's deadline alone did that, which was false: a fast source
  * answering "no coverage" leaves the batch waiting on THIS deadline.
  */
-export const PRIMARY_DEM_TIMEOUT_MS = 30_000;
+export const PRIMARY_DEM_TIMEOUT_MS = DEFAULT_REQUEST_TIMEOUT_MS;
 
 /**
  * The same bound for the fast source, ms — NOT optional.
  *
  * "Larger" until 2026-08-19, and it is not any more: the preferred source's
- * bound went from 3 s to 30 s with the race, so this 8 s is now the SMALLER of
+ * bound went from 3 s to 45 s, so this 8 s is now the SMALLER of
  * the two. The asymmetry survived, inverted — see {@link PRIMARY_DEM_TIMEOUT_MS}
  * — because the roles inverted with it: this one bounds a request the user is
  * waiting on, that one bounds a request nobody is.
@@ -168,7 +174,7 @@ export const FALLBACK_DEM_TIMEOUT_MS = 8_000;
  * composition: `racingProvider` waits for a usable answer from EITHER arm and
  * gives up only when BOTH are spent, so a fast source that answers "no
  * coverage" at 8 s leaves the batch waiting on the preferred arm until ITS
- * 30 s deadline. Against a 15 s gate that re-creates the reported bug — the
+ * 45 s deadline. Against a 15 s gate that re-creates the reported bug — the
  * gate fires, the mesh is built flat, and there is no elevation.
  *
  * 12 s: above the fallback's own 8 s so a slow-but-answering AWS is not cut

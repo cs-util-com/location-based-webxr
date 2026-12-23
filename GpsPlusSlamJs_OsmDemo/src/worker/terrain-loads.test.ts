@@ -292,7 +292,7 @@ describe("createTerrainLoads", () => {
     expect(held.gridStamp).not.toBe(stamp);
   });
 
-  // Why this test matters: one far tile can stall for up to 30 s. The better
+  // Why this test matters: one far tile can stall for up to 45 s. The better
   // ground under the user must not wait for it, nor the far ground be lost.
   it("replies with better near heights while a far tile stalls", async () => {
     const { loads, held, live } = start({

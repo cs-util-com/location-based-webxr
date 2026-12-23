@@ -189,7 +189,7 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
   - the busy flag (`forest-hold.ts`): a count of running `update` and
     `terrain` handlers, kept in the message listener; when it returns to
     zero the listener calls `resume()`. `terrainUpgrade` is not counted: it
-    idles in the DEM race (up to its 30 s deadline) and then describes the
+    idles in the DEM race (up to its 45 s deadline) and then describes the
     held field in one synchronous turn.
 - The provider starts at the library's default density; an `init` carrying
   `forestDensityPerHa` (the page's `forestdensity` knob) replaces it with

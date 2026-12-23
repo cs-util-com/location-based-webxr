@@ -6,7 +6,7 @@
  *   tile loads and the terrain gate, and a forest tile run in those gaps
  *   would stretch the build the user waits for.
  * - NOT BY `terrainUpgrade`: it idles in the DEM race (up to the preferred
- *   source's 30 s deadline, and on after an abort) and then describes the
+ *   source's 45 s deadline, and on after an abort) and then describes the
  *   held field in one synchronous turn, which no forest tile can enter.
  *
  * @see forest-hold.ts.md

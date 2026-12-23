@@ -27,6 +27,7 @@ import {
   type DecodedImage,
   type LatLng,
 } from "osm-h3";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "osm-h3/source/overpass-source";
 
 import {
   DEM_ATTRIBUTION_ENTRIES,
@@ -373,7 +374,7 @@ describe("createDemProvider", () => {
     //    something is published". That was false and the milestone review
     //    caught it: `racingProvider` waits for a usable answer from EITHER arm,
     //    so a fast source answering "no coverage" at 8 s leaves the batch
-    //    waiting on the preferred arm until ITS 30 s. Breaking this rebuilds
+    //    waiting on the preferred arm until ITS 45 s. Breaking this rebuilds
     //    the mesh flat, which is the originally reported bug.
     // 2. The publish deadline must exceed the fast source's own, or a
     //    slow-but-answering AWS is cut off before it can serve.
@@ -388,6 +389,10 @@ describe("createDemProvider", () => {
     expect(PUBLISH_DEADLINE_MS).toBeGreaterThan(FALLBACK_DEM_TIMEOUT_MS);
     expect(PRIMARY_DEM_TIMEOUT_MS).toBeGreaterThan(PUBLISH_DEADLINE_MS);
     expect(PRIMARY_DEM_TIMEOUT_MS).toBeGreaterThan(22_000);
+    // 5. It is the limit of a map cell's request: a network that is slow for
+    //    one kind of tile is slow for the other, and an answer cut off here
+    //    leaves the city on flat ground.
+    expect(PRIMARY_DEM_TIMEOUT_MS).toBe(DEFAULT_REQUEST_TIMEOUT_MS);
   });
 
   it("identifies the composition for the HUD, and credits BOTH sources", () => {

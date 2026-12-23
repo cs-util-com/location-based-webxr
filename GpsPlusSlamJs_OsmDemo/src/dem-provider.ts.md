@@ -23,7 +23,7 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` �
   - `fetchImpl` — the network, defaulting to global `fetch`. Injected so tests
     can count and script requests per host.
   - `primaryTimeoutMs` / `fallbackTimeoutMs` — per-tile deadlines, defaulting to
-    `PRIMARY_DEM_TIMEOUT_MS` (**30 s**) and `FALLBACK_DEM_TIMEOUT_MS` (8 s).
+    `PRIMARY_DEM_TIMEOUT_MS` (**45 s**) and `FALLBACK_DEM_TIMEOUT_MS` (8 s).
   - `publishTimeoutMs` — the bound on the whole composition, default
     `PUBLISH_DEADLINE_MS` (12 s). **This is the one that keeps the terrain gate
     from firing**, not the per-source deadlines.
@@ -91,7 +91,9 @@ Three numbers now, each bounding something different:
 
 - **`FALLBACK_DEM_TIMEOUT_MS` (8 s)** — one AWS tile request. A last resort
   against a hang on the source the user actually waits for.
-- **`PRIMARY_DEM_TIMEOUT_MS` (30 s)** — one Mapterhorn tile request. **Nobody
+- **`PRIMARY_DEM_TIMEOUT_MS` (45 s)** — one Mapterhorn tile request, the
+  limit of a map cell's request (`DEFAULT_REQUEST_TIMEOUT_MS` of the library),
+  so both kinds of tile follow one rule. An answer cut off here is lost. **Nobody
   waits for this**, so it is a pure anti-hang guard on a request whose only job
   is to arrive eventually as an upgrade. It was 3 s until the race landed;
   leaving it there would have shipped a race that can never be won, since every
@@ -103,7 +105,7 @@ Three numbers now, each bounding something different:
 per-source deadlines do not bound the composition. `racingProvider` waits for a
 usable answer from EITHER arm and gives up only when BOTH are spent — so a fast
 source that answers "no coverage" at 8 s leaves the batch waiting on the
-preferred arm until its 30 s. Against a 15 s gate that re-creates the reported
+preferred arm until its 45 s. Against a 15 s gate that re-creates the reported
 bug exactly: the gate fires, the mesh is built flat, and there is no elevation.
 The milestone review caught it; four texts had asserted the opposite, including
 `lessons-learned.md`.
@@ -244,7 +246,7 @@ the fallback reachable and fixed the stall. It also made the primary unwinnable:
 Mapterhorn measured 3.0–21.7 s per tile from the reporting machine, so the LiDAR
 heights were never served. Under the race nothing waits for the primary, so its
 deadline stopped being a latency control and became a pure anti-hang guard —
-hence **30 s**, above the measured worst case. The FAST source's 8 s deadline is
+hence **45 s**, twice the measured worst case. The FAST source's 8 s deadline is
 now the whole guarantee that something is published before the terrain gate's
 15 s fires.
 
