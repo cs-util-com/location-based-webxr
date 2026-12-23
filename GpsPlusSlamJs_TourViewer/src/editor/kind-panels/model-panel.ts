@@ -44,7 +44,7 @@ export interface ModelPanelDeps {
   readonly editModel: (itemId: string, edit: ModelEdit) => TypedEditOutcome;
   /** The click the 3D view waits for on the model (null: none); absent:
    *  nothing is drawn that needs one (placing and adding a note or a
-   *  section), nor the heading over notes or sections there are none of. */
+   *  section), nor an empty list of them. */
   readonly pickAsked?: (pick: ModelPick | null) => void;
   /** The note or section in focus (null: none); absent: their numbers are
    *  no buttons. */
