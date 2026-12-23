@@ -451,7 +451,10 @@ interface ArSessionHandle {
   renderPause: {
     /** XR time (ms) of the next attempt; 0 = draw every frame. */
     untilMs: number;
-    /** The pause's length, doubled by each failure in a row; 0 = none. */
+    /**
+     * The pause's length, doubled by each failure in a row up to
+     * {@link MAX_RENDER_PAUSE_MS}; 0 = none.
+     */
     lengthMs: number;
   };
 }
@@ -956,9 +959,9 @@ export interface ArSessionCallbacks {
    * Fired once per session, for the first render that throws (a material
    * whose shader patch no longer fits the installed three.js throws in every
    * one). The session goes on: tracking, captures and the per-frame callbacks
-   * keep running, and the render is tried again ever more rarely. What the
-   * user sees is the camera without the 3D content, or with a part of it, so
-   * the host should say so.
+   * keep running, and the render is tried again, at the latest after 15 s.
+   * What the user sees is the camera without the 3D content, or with a part
+   * of it, so the host should say so.
    */
   onRenderError?: (error: unknown) => void;
   /**
@@ -1366,6 +1369,14 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
 const FIRST_RENDER_PAUSE_MS = 250;
 
 /**
+ * The longest pause: how long the picture can stay away after the cause of the
+ * failures is gone. 15 s is a wait a user standing in front of the camera
+ * picture still sits out, and it keeps an hour of failures at about 250
+ * attempts (at 10 s about 370, at 30 s about 130).
+ */
+const MAX_RENDER_PAUSE_MS = 15_000;
+
+/**
  * Draws the scene. A throw is caught here: three.js asks for the next XR frame
  * only after `onXRFrame` has returned, so one that got out would end the loop
  * and freeze the session without a word.
@@ -1373,8 +1384,9 @@ const FIRST_RENDER_PAUSE_MS = 250;
  * WHY NOT TRY AGAIN IN EVERY FRAME: a render that throws leaves its entry on
  * three.js's internal render stack, and each later render builds its lists one
  * level deeper, so 60 failures a second would eat the memory of a session that
- * tracking and recording could still use. Doubling the pause makes an hour of
- * failures about 14 attempts; a success ends it.
+ * tracking and recording could still use. The pause doubles up to
+ * {@link MAX_RENDER_PAUSE_MS}, which makes an hour of failures about 250
+ * attempts; a success ends it.
  */
 function renderScene(
   time: number,
@@ -1392,7 +1404,10 @@ function renderScene(
     pause.lengthMs = 0;
     pause.untilMs = 0;
   } catch (error) {
-    pause.lengthMs = pause.lengthMs * 2 || FIRST_RENDER_PAUSE_MS;
+    pause.lengthMs = Math.min(
+      pause.lengthMs * 2 || FIRST_RENDER_PAUSE_MS,
+      MAX_RENDER_PAUSE_MS
+    );
     pause.untilMs = time + pause.lengthMs;
     log.error(
       `The scene could not be drawn; trying again in ${pause.lengthMs} ms:`,

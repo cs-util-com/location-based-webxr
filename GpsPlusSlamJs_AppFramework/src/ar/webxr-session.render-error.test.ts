@@ -231,6 +231,21 @@ describe('a render error in a live AR session', () => {
     expect(renderer.render.mock.calls.length).toBeLessThan(12);
   });
 
+  // Why this test matters: a pause that doubled without end would reach
+  // minutes, and the picture would stay away that long after the cause of a
+  // long failure is gone.
+  it('draws again soon after a long failure, however long it was', async () => {
+    const run = await start();
+    renderer.render.mockImplementation(() => {
+      throw new Error('broken shader');
+    });
+    run(600);
+    renderer.render.mockClear();
+    renderer.render.mockImplementation(() => undefined);
+    run(16);
+    expect(renderer.render).toHaveBeenCalled();
+  });
+
   // Why this test matters: an error that passes (a part removed, a texture
   // replaced) must cost a moment, not the rest of the session's picture.
   it('draws every frame again once a render succeeds', async () => {
