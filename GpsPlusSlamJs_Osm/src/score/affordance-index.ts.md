@@ -127,6 +127,45 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     without releasing, which is a bug, and counting makes it visible rather than
     silent.
 
+### `settledRatings(cells)`: only what is final
+
+Returns `{ missingTiles, ratingOf(cell, category) }`. A rating is given once
+every tile that touches the chunk of a cell or its margin is held; until then it
+is `undefined` and the tiles are listed.
+
+- **Why `ensureScored` is not enough.** It asks for the one tile a chunk belongs
+  to. Near the rim of a tile a feature can be missing there until the next one
+  comes. A picture is simply drawn again; places that were given to someone
+  cannot be taken back.
+- **A rating follows from exactly those tiles**, never from all that are held. A
+  map server names an area only where its line or a corner lies in the box that
+  is asked for. Somebody who walked in from the shore of a lake holds a tile
+  with the lake, somebody who started in its middle does not, and both have to
+  get the same places. A chunk that is on the screen already is therefore scored
+  again, and chunks with different tiles are scored apart.
+- **Known limit: an area around all these tiles stays unseen**, for everyone. The
+  middle of a large lake rates as open ground until the query asks for the areas
+  around a box as well. `ensureScored` and `update` show the lake once a tile
+  with its shore is held, so the screen can know more than these ratings.
+- **An element in two states** (edited between two fetches) counts as the tile
+  with the higher id has it. The newer one would depend on the way somebody
+  walked. People whose tiles were fetched at different times can still differ.
+- **Fields near 180 degrees stay undecided.** A tile there has no box that could
+  be asked for (`AntimeridianCellError`), so it never comes and is listed in
+  `missingTiles` for ever.
+- **It retains no chunk**, evicts nothing and does not notify. It keeps the
+  features of the last four sets of tiles put together, as lists that point to
+  the features of the tiles, until the next tile comes.
+- **"Final" is meant for the same map data.** A refetch with an edited feature
+  still changes ratings.
+- **It asks for more than it strictly needs.** The boxes of neighbour tiles
+  overlap widely, and one tile whose box holds the whole surroundings knows every
+  feature there. Asking for all keeps the answer the same when two tiles were
+  fetched at different times.
+- `ratingOf` gives 1 where nothing says anything, `undefined` for a cell that was
+  not asked for, and throws `RangeError` for a category the index does not score:
+  a misspelt one would read as 1 everywhere.
+
 ## Invariants & assumptions
 
 - **A move inside the current res-11 chunk does nothing at all.** This is the C#
@@ -295,6 +334,8 @@ const regions = buildRegions(
     feature exactly once now, the "`geometryBuilt` did not grow" assertions
     would pass vacuously on their own — deleting the cache entirely would not
     trip them.
+- `affordance-index.settled.test.ts`: which tiles are missing near a rim, a held
+  chunk that is out of date, nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
   as the reference point.

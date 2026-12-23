@@ -21,6 +21,10 @@ checked-in snapshot. Includes the drift guard.
   has no affordance data at all, and the snapshot is always present. Every
   degradation is reported through `onWarn` **and** named in `degradedBecause`, so
   "why are my scores the old ones?" is answerable from the return value.
+- **Unreadable cells are reported once per load** through `onWarn`, for the table
+  that is returned, whichever tier it came from: how many there are, and row,
+  column and text of the first five. `table.refusedCells` has all of them. They
+  do not count as a degradation, so `degradedBecause` stays as it is.
 - **The live fetch is BOUNDED, because it sits on an application's cold-start
   path.** In the OSM demo it is awaited inside the worker's `init`, which the
   main thread awaits before it builds anything - so nothing else, not one
@@ -76,5 +80,6 @@ if (tier !== "live") console.info(`rules from ${tier}: ${degradedBecause}`);
 `rule-table-loader.test.ts` — the snapshot's shape and every C#-pinned value; the
 live tier and its cache write; TTL short-circuit and expiry; stale-cache
 fallback; degradation on five distinct failure shapes (network error, HTTP error,
-login page, empty body, truncated field); corrupt cache and read-only store; and
+login page, empty body, truncated field); corrupt cache and read-only store; the
+warning about unreadable cells for a live and a cached table; and
 the drift guard's reject/accept cases including the first-run acceptance.
