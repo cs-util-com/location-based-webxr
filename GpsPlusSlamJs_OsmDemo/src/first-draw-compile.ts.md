@@ -3,7 +3,8 @@
 ## Purpose
 
 Compiles the scene's shader programs before `BuildingView` draws its first
-frame, and again before its first frame with a city. three asks for a
+frame, again before its first frame with a city and before its first with a
+forest. three asks for a
 program's link the first time a frame uses it, and that call blocks the main
 thread until the link is done. Here the compiles run in the browser's
 graphics process while the page stays responsive, and the frame is drawn
@@ -14,8 +15,10 @@ once they are ready.
 - `createFirstDrawCompile({ renderer, draw, released, timeoutMs? })`
   - `holds()`: asked at the start of every frame. Starts the compile when one
     is due, and returns true while the frame must not draw.
-  - `cityArrived()`: a city with parts was put into the scene. The first call
-    makes a second compile due; later calls do nothing.
+  - `arrived("city" | "forests")`: a city with parts, or a forest tile with
+    trees, was put into the scene. The first call of each kind makes one more
+    compile due, also while a hold runs (the frame after that hold is then
+    held again); later calls do nothing.
   - `drawnOutside()`: the view draws the canvas outside a frame (the light
     dialog's measurement), which waits for the links in view itself. A
     running hold ends with its release, so that the next frame can restore
@@ -26,7 +29,8 @@ once they are ready.
 - `draw` runs once per compile, through `world-compile-ahead.ts`: every draw
   in it becomes a compile. It is the frame's own drawing: the sky's tables and
   the environment bake while they were never drawn, the haze patch, the
-  scene, the ambient occlusion.
+  scene, the ambient occlusion. It gives the forests
+  the eye first, because they make their meshes then.
 - `compileOnly(renderer, draw)`: runs `draw` with every draw in it turned
   into a compile, waits for nothing and returns what `draw` returns. The view
   uses it for every change of the sky before its first draw.
@@ -61,13 +65,14 @@ once they are ready.
 - The scene's own materials, the ambient occlusion's passes, the sky's
   lookup tables and the environment bake are covered. The shadow maps' depth
   programs still link when they are first drawn.
-- Materials that a later part brings for the first time (the forests, the
-  ring's other layers) are not covered either.
+- Materials that a later part brings for the first time (the ring's other
+  layers) are not covered either. Neither is a forest's second program when
+  the first tile is so far away that it draws stand-ins only.
 
 ## Tests
 
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
-  disposed material, thrown compile, draw outside a frame, dispose), the second compile, and `compileOnly`.
+  disposed material, thrown compile, draw outside a frame, dispose), the compiles for the first city and the first forest, and `compileOnly`.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
   nothing happens after dispose, and no frame is held after a draw outside a
   frame until a new city, for random orders of events.
