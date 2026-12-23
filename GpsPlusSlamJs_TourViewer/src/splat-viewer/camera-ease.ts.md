@@ -21,6 +21,9 @@ eases after it and turns it into a view.
 - It is not in the store: nobody else reads it and it changes every frame.
 - At most 5 m/s along the walk, unless the dot is dragged. It never overshoots,
   however long a frame takes.
+- **A turn goes the short way round**, also over the back, where the store's
+  angle leaps from 180 to -180 degrees. On the way it may be past either; at the
+  end it is the store's own number.
 - The turn and tilt of a person come on top of where the camera looked.
 - The horizon is level: there is no roll anywhere.
 - From outside, the ball round the stretch's box fits the narrower angle of the
@@ -36,6 +39,7 @@ stage.draw(walkView(path, at, above), ...);
 
 ## Tests
 
-`camera-ease.test.ts`: arriving, speed, reduced motion, no overshoot (a
-property), left and right in a real three.js camera, rising, and the whole box
-in the picture from every side (a property).
+`camera-ease.test.ts`: arriving, speed, reduced motion, a turn over the back,
+left and right in a real three.js camera, rising.
+`camera-ease.property.test.ts`: no overshoot, every turn the short way round and
+to its goal, and the whole box in the picture from every side.

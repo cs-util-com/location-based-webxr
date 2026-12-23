@@ -78,7 +78,9 @@ export function eased(
   if (calm) return to;
   const next = { ...to };
   for (const part of PARTS) {
-    const way = to[part] - from[part];
+    // Half a turn left and half a turn right are the same view.
+    const way =
+      part === "yaw" ? turnBetween(from.yaw, to.yaw) : to[part] - from[part];
     let step = way * (1 - Math.exp(-dt * RATE[part]));
     if (part === "atM" && !dragged) {
       step = clamp(step, -TOP_SPEED * dt, TOP_SPEED * dt);
