@@ -14,9 +14,20 @@ import { closeness, hearingOf, type SoundSetting, type Spot } from "./hearing";
 const PAUSE_S = 1.5;
 /**
  * The loudest moment of every recording is brought to this. For an ear turned
- * to a close voice the graph raises it by up to 1.37 times.
+ * to a close voice the graph raises it, a low voice to at most 0.93, so that
+ * hardly anything of it reaches `SOFT_CUT.from`.
  */
 const PEAK = 0.65;
+/** A bright sound is raised more. Its tops are bent, or a phone cuts them. */
+const SOFT_CUT = {
+  /** Up to here nothing changes. */
+  from: 0.9,
+  /** Never passed: a little below full scale. */
+  to: 0.98,
+  /** Beyond the 3.5 to which the graph can raise the worst sound. */
+  reach: 4,
+  steps: 4097,
+} as const;
 /** A recording that never gets louder than this holds no voice. */
 const SILENCE = 0.003;
 /** A frame's step is spread over this time, or it would crackle. */
@@ -62,6 +73,24 @@ export function spotOf(
   };
 }
 
+/** Keeps each ear below full scale. */
+function softCut(context: BaseAudioContext) {
+  const { from, to, reach, steps } = SOFT_CUT;
+  const input = context.createGain();
+  // The node takes -1 to 1 only.
+  input.gain.value = 1 / reach;
+  const output = context.createWaveShaper();
+  output.curve = Float32Array.from({ length: steps }, (_, i) => {
+    const plain = reach * ((2 * i) / (steps - 1) - 1);
+    const over = Math.abs(plain) - from;
+    if (over <= 0) return plain;
+    const room = to - from;
+    return Math.sign(plain) * (from + room * Math.tanh(over / room));
+  });
+  input.connect(output);
+  return { input, output };
+}
+
 export interface PlayingVoice {
   /** Every frame: where the speaker is by now, and the phone that hears. */
   move(voice: Place, ears: Pose): void;
@@ -102,6 +131,7 @@ export function playVoice(
   around.panningModel = "HRTF";
   around.rolloffFactor = 0;
   const side = context.createStereoPanner();
+  const cut = softCut(context);
 
   const hear = (
     from: Place,
@@ -128,7 +158,8 @@ export function playVoice(
     .connect(level)
     .connect(around)
     .connect(side)
-    .connect(context.destination);
+    .connect(cut.input);
+  cut.output.connect(context.destination);
   const startedAt = context.currentTime;
   source.start();
   return {
