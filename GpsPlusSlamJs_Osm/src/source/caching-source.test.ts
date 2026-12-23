@@ -716,6 +716,82 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     expect(inner.calls).toBe(2);
   });
 
+  /**
+   * Reads a stored tile that is too old and lets its refresh end. `stored` and
+   * `answer` are the OSM data times of the two copies.
+   */
+  async function refreshOnce(stored?: string, answer?: string) {
+    const store = new MemoryBlobStore();
+    let elapsed = 0;
+    const inner = new CountingSource(NOW);
+    const respond = inner.fetchTile.bind(inner);
+    vi.spyOn(inner, "fetchTile").mockImplementation(async (tile) => ({
+      ...(await respond(tile)),
+      ...(answer === undefined ? {} : { osmBaseTimestamp: answer }),
+    }));
+    const cache = new CachingSource(inner, store, {
+      now: () => Date.parse("2026-12-01T00:00:00Z"),
+      monotonicNow: () => elapsed,
+      maxAgeMs: LIMIT,
+    });
+    await store.put(
+      cache.cacheKey(TILE),
+      JSON.stringify({
+        tile: TILE,
+        features: [],
+        fetchedAt: 0,
+        sourceId: "stored",
+        schemaVersion: OVERPASS_SCHEMA_VERSION,
+        skipped: [],
+        ...(stored === undefined ? {} : { osmBaseTimestamp: stored }),
+      }),
+    );
+    const read = async () => {
+      const served = await cache.fetchTile(TILE);
+      await settle();
+      await settle();
+      await cache.writesSettled();
+      return served;
+    };
+    expect((await read()).sourceId).toBe("stored");
+    expect(inner.calls).toBe(1);
+    return { cache, inner, read, wait: (ms: number) => (elapsed += ms) };
+  }
+
+  it("keeps the stored tile when the refresh brings older map data", async () => {
+    // Why this test matters: servers lag behind each other, and the refresh may
+    // meet a slower one than the first download did. A building that was on the
+    // map would be gone again.
+    const { cache, inner, read, wait } = await refreshOnce(
+      "2026-10-02T00:00:00Z",
+      "2026-10-01T23:59:59Z",
+    );
+    expect((await read()).sourceId).toBe("stored");
+    expect(cache.stats.stores).toBe(0);
+    expect(cache.stats.refreshFailures).toBe(0);
+    // No second request before the hour is over, and the tile is not given up.
+    expect(inner.calls).toBe(1);
+    wait(REFRESH_RETRY_MS);
+    await read();
+    expect(inner.calls).toBe(2);
+  });
+
+  it.each([
+    ["newer data", "2026-10-01T00:00:00Z", "2026-10-01T00:00:01Z"],
+    // The server confirms the data, so its age counts from now again.
+    ["the same data", "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z"],
+    // Without both times nothing can be compared.
+    ["an answer without a time", "2026-10-01T00:00:00Z", undefined],
+    ["a stored tile without a time", undefined, "2026-10-01T00:00:00Z"],
+    ["an answer with an unreadable time", "2026-10-01T00:00:00Z", "soon"],
+    ["a stored tile with an unreadable time", "soon", "2026-10-01T00:00:00Z"],
+    // Believed, it would keep every later answer out for good.
+    ["a stored time that is still ahead", "2099-01-01", "2026-10-01T00:00:00Z"],
+  ])("replaces the stored tile for %s", async (_what, stored, answer) => {
+    const { read } = await refreshOnce(stored, answer);
+    expect((await read()).sourceId).toBe("counting");
+  });
+
   it("refreshes a tile dated further ahead than the limit, not one a little ahead", async () => {
     // Stored while the clock was wrong: such a tile would count as new until
     // the clock gets there, perhaps for years. A small lead is only two
@@ -733,6 +809,33 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     };
     expect(await ahead(LIMIT)).toBe(0);
     expect(await ahead(LIMIT + 1)).toBe(1);
+  });
+
+  it("drops a planned refresh when a caller's own download stores the tile", async () => {
+    // Why this test matters: the refresh compares its answer with the copy it
+    // was planned for. After a newer download it would compare with the wrong
+    // one, and could put older map data over it.
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const inner = new CountingSource(NOW);
+    const cache = new CachingSource(inner, await oldTiles(), {
+      now: () => NOW,
+      maxAgeMs: LIMIT,
+      writeTurn: writes.turn,
+    });
+    await cache.fetchTile(TILE);
+    await cache.ensureTile(TILE, { maxAgeMs: LIMIT });
+    expect(inner.calls).toBe(1);
+    // Planned later, so once it has run the first one's turn is over too.
+    await cache.fetchTile(TILE_B);
+    release();
+    await vi.waitFor(() => {
+      expect(cache.stats.refreshes).toBeGreaterThan(0);
+    });
+    await settle();
+    await settle();
+    expect(cache.stats.refreshes).toBe(1);
+    expect(inner.calls).toBe(2);
   });
 
   it("is not a miss, and tells the inner source that nobody waits", async () => {
@@ -1052,6 +1155,80 @@ describe("trimStoredCells", () => {
     });
     expect((await cache.trimStoredCells()).removed).toEqual([keyOf(TILE_B)]);
     expect(await store.keys()).toEqual([keyOf(TILE)]);
+  });
+});
+
+// Why these tests matter: a clean-up knows only the tiles of its own tab. What
+// it takes from another one must cost that tab a download, never the picture.
+describe("two tabs over one store", () => {
+  /** Tells sizes and write order; `onList` runs once a listing is made. */
+  class SharedStore extends MemoryBlobStore {
+    onList = (): Promise<void> => Promise.resolve();
+    async listEntries() {
+      const keys = await this.keys();
+      await this.onList();
+      return keys.map((key, i) => ({ key, bytes: 10, modifiedAt: i }));
+    }
+  }
+
+  it("a tile that the other tab shows is deleted, and costs that tab one download when read again", async () => {
+    const store = new SharedStore();
+    const network = new CountingSource();
+    const showing = new CachingSource(network, store);
+    const shown = await showing.fetchTile(TILE);
+    await showing.writesSettled();
+    const cleaning = new CachingSource(network, store, { maxStoredBytes: 0 });
+    expect((await cleaning.trimStoredCells()).removed).toEqual([
+      showing.cacheKey(TILE),
+    ]);
+    // What the tab has read is its own.
+    expect(shown.features).toHaveLength(1);
+    expect(network.calls).toBe(1);
+
+    const again = await showing.fetchTile(TILE);
+    expect(again.features).toHaveLength(1);
+    await showing.writesSettled();
+    await showing.fetchTile(TILE);
+    expect(network.calls).toBe(2);
+    expect(await store.keys()).toEqual([showing.cacheKey(TILE)]);
+  });
+
+  it("a tile that the other tab stores again during the clean-up can be deleted, and costs one download too", async () => {
+    // The list is older than that write, so the tile still looks like the
+    // oldest one.
+    const store = new SharedStore();
+    const network = new CountingSource();
+    const storing = new CachingSource(network, store);
+    await storing.fetchTile(TILE);
+    await storing.writesSettled();
+    store.onList = async () => {
+      await storing.ensureTile(TILE, { maxAgeMs: 0 });
+      await storing.writesSettled();
+    };
+    const cleaning = new CachingSource(network, store, { maxStoredBytes: 0 });
+    await cleaning.trimStoredCells();
+    expect(await store.keys()).toEqual([]);
+    expect(network.calls).toBe(2);
+    expect((await storing.fetchTile(TILE)).features).toHaveLength(1);
+    expect(network.calls).toBe(3);
+  });
+
+  it("without a network the deleted tile is missing until there is one again", async () => {
+    // The one case that is more than a download: a read that the store would
+    // have answered fails. The error stays visible, and the next read retries.
+    const store = new SharedStore();
+    const network = new CountingSource();
+    const showing = new CachingSource(network, store);
+    await showing.fetchTile(TILE);
+    await showing.writesSettled();
+    await new CachingSource(network, store, {
+      maxStoredBytes: 0,
+    }).trimStoredCells();
+    vi.spyOn(network, "fetchTile").mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
+    await expect(showing.fetchTile(TILE)).rejects.toThrow("Failed to fetch");
+    expect((await showing.fetchTile(TILE)).features).toHaveLength(1);
   });
 });
 

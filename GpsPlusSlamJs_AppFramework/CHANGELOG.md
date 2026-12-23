@@ -49,6 +49,12 @@
   refresh without one, or with one that is not finite, meshed the whole grid,
   which then hid content far behind the radius. It now keeps the window of
   the last usable position.
+- **A failed call of `indexedDbKeyValueStore` keeps its error's name**
+  (`storage/key-value-db`): when the request itself failed, the call rejected
+  with a general `Error`, so a page could not tell a full storage
+  (`QuotaExceededError`) from any other failure. It now rejects with the
+  browser's error, and a transaction aborted without a reason rejects with an
+  `AbortError`.
 
 ## [1.33.0] - 2026-12-21
 

@@ -14,10 +14,10 @@ import type {
   OsmDataSource,
   OsmTileResult,
 } from "./osm-data-source.js";
-import { elapsedMs, joinedTimings } from "./osm-data-source.js";
+import { elapsedMs, joinedTimings, osmBaseMs } from "./osm-data-source.js";
 import type { OsmBlobStore } from "./osm-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
-import { RateLimitedError } from "./overpass-source.js";
+import { defaultMonotonicNow, RateLimitedError } from "./overpass-source.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { DeferredWrites } from "./deferred-writes.js";
 import { trimStoredCells, type TrimReport } from "./stored-cells.js";
@@ -100,6 +100,9 @@ export interface EnsureOptions {
   readonly speculative?: boolean;
 }
 
+/** The map data time of the stored copy that a refresh would replace. */
+type HeldCopy = Pick<OsmTileResult, "osmBaseTimestamp">;
+
 /**
  * Wraps a source so tiles are served from an `OsmBlobStore` when present.
  *
@@ -122,9 +125,9 @@ export class CachingSource implements OsmDataSource {
   private readonly maxStoredBytes: number | undefined;
   /**
    * Old tiles waiting for their refresh, one at a time after the write turn.
-   * Names only: a decoded tile is large, and the wait can be long.
+   * Not the tiles: a decoded one is large, and the wait can be long.
    */
-  private readonly refreshes: DeferredWrites<object>;
+  private readonly refreshes: DeferredWrites<HeldCopy>;
   private refreshing:
     { readonly tile: string; readonly stop: AbortController } | undefined;
   /** The downloads that somebody waits for. */
@@ -186,10 +189,7 @@ export class CachingSource implements OsmDataSource {
     this.sourceId = `cached(${inner.sourceId})`;
     this.schemaVersion = options.schemaVersion ?? OVERPASS_SCHEMA_VERSION;
     this.now = options.now ?? Date.now;
-    this.monotonicNow =
-      options.monotonicNow ??
-      (() =>
-        typeof performance === "undefined" ? Date.now() : performance.now());
+    this.monotonicNow = options.monotonicNow ?? defaultMonotonicNow;
     this.onCacheMiss = options.onCacheMiss;
     this.maxAgeMs = options.maxAgeMs;
     this.maxStoredBytes = options.maxStoredBytes;
@@ -200,7 +200,7 @@ export class CachingSource implements OsmDataSource {
       ...turn,
     });
     this.refreshes = new DeferredWrites({
-      write: (tile) => this.refresh(tile),
+      write: (tile, held) => this.refresh(tile, held),
       ...turn,
     });
   }
@@ -362,12 +362,16 @@ export class CachingSource implements OsmDataSource {
     };
   }
 
-  /** The de-duplicated body: fetch, and queue the write. */
+  /**
+   * The de-duplicated body: fetch, and queue the write. An answer with older
+   * map data than `held` is returned but not kept.
+   */
   private async fetchAndStore(
     tile: string,
     probeMs: number,
     signal: AbortSignal,
     speculative: boolean,
+    held?: HeldCopy,
   ): Promise<OsmTileResult> {
     let result: OsmTileResult;
     try {
@@ -387,7 +391,11 @@ export class CachingSource implements OsmDataSource {
     // Left on, the network's `transportMs` would be written into OPFS and
     // handed back on every later hit.
     const { timings, ...persistable } = result;
-    this.writes.add(tile, persistable);
+    if (!this.hasOlderData(result, held)) this.writes.add(tile, persistable);
+    // A refresh still waiting was planned for the copy this one replaces, and
+    // would compare its answer with the wrong data time. Not awaited, as in
+    // `evictTile`.
+    if (held === undefined) void this.refreshes.drop(tile);
     // Only when the inner source measured at all: a source without
     // timings must not acquire a partial object here.
     if (timings === undefined) return result;
@@ -436,7 +444,23 @@ export class CachingSource implements OsmDataSource {
     if (askedAt !== undefined && now - askedAt < REFRESH_RETRY_MS) return;
     // Now, not when it ends: a read before that must not start a second one.
     this.askedAt.set(tile, now);
-    this.refreshes.add(tile, {});
+    const { osmBaseTimestamp } = held;
+    this.refreshes.add(
+      tile,
+      osmBaseTimestamp === undefined ? {} : { osmBaseTimestamp },
+    );
+  }
+
+  /**
+   * Whether `answer` holds older map data than `held`: servers lag behind each
+   * other. Not when one of the two times is missing, nor when `held` claims a
+   * time still ahead, which would keep every later answer out.
+   */
+  private hasOlderData(answer: OsmTileResult, held?: HeldCopy): boolean {
+    const answerMs = osmBaseMs(answer.osmBaseTimestamp);
+    const heldMs = osmBaseMs(held?.osmBaseTimestamp);
+    if (answerMs === undefined || heldMs === undefined) return false;
+    return answerMs < heldMs && heldMs <= this.now();
   }
 
   /**
@@ -448,12 +472,14 @@ export class CachingSource implements OsmDataSource {
    * that one still holds one of the Overpass client's places, for minutes when
    * every operator is slow.
    */
-  private async refresh(tile: string): Promise<void> {
+  private async refresh(tile: string, held: HeldCopy): Promise<void> {
     if (this.awaited.size > 0) {
       await Promise.allSettled(this.awaited);
       // Back to the queue for a new turn: the build that waited for those
       // downloads goes on. Unless the tile was evicted meanwhile.
-      if (this.refreshes.get(tile) !== undefined) this.refreshes.add(tile, {});
+      // A copy, as the queue tells a new entry by its identity.
+      if (this.refreshes.get(tile) !== undefined)
+        this.refreshes.add(tile, { ...held });
       return;
     }
     const stop = new AbortController();
@@ -462,7 +488,7 @@ export class CachingSource implements OsmDataSource {
     try {
       await this.inFlight.join(
         tile,
-        (dedupSignal) => this.fetchAndStore(tile, 0, dedupSignal, true),
+        (dedupSignal) => this.fetchAndStore(tile, 0, dedupSignal, true, held),
         stop.signal,
       );
     } catch {
