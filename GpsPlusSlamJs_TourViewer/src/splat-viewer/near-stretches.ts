@@ -9,8 +9,9 @@ import type { PackageStretch } from "../splat-view/splat-package-format.js";
 
 type Placed = Pick<PackageStretch, "number" | "fromM" | "toM">;
 
-/** The most stretches held at once, by device. */
-export const KEPT_STRETCHES = { phone: 2, computer: 5 } as const;
+/** The most stretches held at once, by device, and for a walk another tab
+ *  hands over, which may still be training beside this one. */
+export const KEPT_STRETCHES = { phone: 2, computer: 5, handedOver: 2 } as const;
 
 /** Metres before and after a seam in which both stretches are seen. */
 export const SEAM_M = 2;

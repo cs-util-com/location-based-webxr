@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The splat viewer page's look, ported from its chosen prototype
-(`public/prototypes/splat-viewer-r1-b-walk-it-again/viewer.css`).
+The splat viewer page's look.
 
 ## Invariants & assumptions
 
@@ -19,4 +18,4 @@ The splat viewer page's look, ported from its chosen prototype
 
 ## Tests
 
-By eye beside the prototype at 412x915, 915x412 and 1440x900.
+By eye at 412x915, 915x412 and 1440x900.

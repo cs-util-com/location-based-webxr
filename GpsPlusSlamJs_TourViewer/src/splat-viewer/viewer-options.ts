@@ -24,12 +24,12 @@ const wholeFrom1 = (text: string | null): number | null => {
 export function viewerOptions(search: string, phone: boolean): ViewerOptions {
   const asked = new URLSearchParams(search);
   const from = asked.get("from") ?? "";
-  return {
-    keep:
-      wholeFrom1(asked.get("stretches")) ??
-      KEPT_STRETCHES[phone ? "phone" : "computer"],
-    handOver: /^[0-9a-f]+$/.test(from)
-      ? { from, stretch: wholeFrom1(asked.get("stretch")) }
-      : null,
-  };
+  const handOver = /^[0-9a-f]+$/.test(from)
+    ? { from, stretch: wholeFrom1(asked.get("stretch")) }
+    : null;
+  const keep =
+    wholeFrom1(asked.get("stretches")) ??
+    KEPT_STRETCHES[phone ? "phone" : "computer"];
+  const most = handOver === null ? Infinity : KEPT_STRETCHES.handedOver;
+  return { keep: Math.min(keep, most), handOver };
 }

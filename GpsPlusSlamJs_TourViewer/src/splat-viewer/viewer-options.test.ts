@@ -19,6 +19,19 @@ it.each<[string, boolean, number]>([
   expect(viewerOptions(search, phone)).toEqual({ keep, handOver: null });
 });
 
+// Why: the trainer page may still be training in the other tab, with its own
+// stretches on the same graphics card. What both together take was never
+// measured, so the viewer keeps to the least that walks over a seam.
+it.each<[string, boolean, number]>([
+  ["?from=0a1b", false, 2],
+  ["?from=0a1b", true, 2],
+  ["?from=0a1b&stretches=4", false, 2],
+  ["?from=0a1b&stretches=1", false, 1],
+  ["?from=<b>", false, 5],
+])("%s on a phone %s holds at most %d stretches", (search, phone, keep) => {
+  expect(viewerOptions(search, phone).keep).toBe(keep);
+});
+
 it("knows which walk is handed over", () => {
   const of = (search: string) => viewerOptions(search, false).handOver;
   expect(of("?from=0a1b&stretch=3")).toEqual({ from: "0a1b", stretch: 3 });

@@ -267,13 +267,14 @@ looking where the camera looked. It runs on phones and computers.
   without a file and without a copy, for as long as the trainer page is open.
 - **`/tour/splat/view/?stretches=N`** holds at most N stretches at once instead
   of 2 on a phone and 5 on a computer. How many a phone can hold was not
-  measured yet.
+  measured yet. A walk handed over by the trainer page, which may still be
+  training, is held with 2 at most.
 - **When something is wrong on a device:** "Copy log" at the top right copies
   what was opened, the times, the frames per second for each half minute and
-  every error, without the file's name. After a crash, open the page again and
+  every error, without the file's name, and the same of the last visits and
+  other tabs. After a crash, open the page again and
   copy it before opening a file.
-- The code is in `src/splat-viewer/`; the look is ported from
-  `public/prototypes/splat-viewer-r1-b-walk-it-again/`.
+- The code is in `src/splat-viewer/`.
 
 ## What the transport does
 

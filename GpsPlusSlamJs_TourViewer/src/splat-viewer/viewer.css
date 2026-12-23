@@ -1,8 +1,6 @@
-/* The splat viewer page (viewer-page.ts), ported from its chosen prototype,
-   public/prototypes/splat-viewer-r1-b-walk-it-again/viewer.css, without the
-   prototype's own controls. Colours follow the splat trainer page: dark by
-   default, light by system setting. The page has a document of its own, so
-   its rules are not scoped. */
+/* The splat viewer page (viewer-page.ts). Colours follow the splat trainer
+   page: dark by default, light by system setting. The page has a document of
+   its own, so its rules are not scoped. */
 :root {
   --ink: #fff;
   --ink-dim: #b4b7c4;
