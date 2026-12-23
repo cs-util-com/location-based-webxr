@@ -1,14 +1,14 @@
 /**
  * Store Subscribers — Unit Tests
  *
- * Tests for the extracted store subscriber logic (Iteration 4, Risk R2 fix).
+ * Tests for the extracted store subscriber logic.
  * This module decouples the subscriber wiring from main.ts so both the
  * recording path and the replay path can reuse the same subscriber logic.
  *
  * Why these tests matter:
  * - They verify that the extracted module behaves identically to the closures
  *   that were previously inlined in main.ts.
- * - They enable replay mode (Issue 2) by providing a reusable entry point for
+ * - They enable replay mode by providing a reusable entry point for
  *   wiring store → visualizer subscriptions.
  * - They serve as regression guardrails: the main.ts refactor must not change
  *   observable behavior.
@@ -213,7 +213,7 @@ describe('wireStoreSubscribers', () => {
   });
 
   it('does not call gpsEventVisualizer.updateAlignment (scene-graph handles it)', () => {
-    // Why: after Issue 5, fused markers live in arWorldGroup and get their
+    // Why: fused markers live in arWorldGroup and get their
     // world position via scene-graph propagation. No manual updateAlignment needed.
     const alignmentMatrix = [
       1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
@@ -624,7 +624,7 @@ describe('wireStoreSubscribers', () => {
 
   it('centers the map on the raw fix while no alignment exists yet', () => {
     // Why: pre-alignment the fused path is empty, so the dot shows the raw
-    // fix (decision 2) and centering must follow it — unchanged behavior.
+    // fix and centering must follow it — unchanged behavior.
     const gpsPoint = {
       id: 'gps-1',
       zeroRef: { lat: 50, lon: 8 },
@@ -702,7 +702,7 @@ describe('wireStoreSubscribers', () => {
     // a late GPS tick). A render throw must neither skip `setGpsPosition`
     // centering nor propagate out of the store listener — an uncaught
     // subscriber exception breaks the whole dispatch chain for that action,
-    // and it would recur on every GPS tick (PR #168 review, CodeRabbit).
+    // and it would recur on every GPS tick.
     deps.mapOverlay.render.mockImplementation(() => {
       throw new Error('leaflet redraw failed');
     });
@@ -895,12 +895,12 @@ describe('wireStoreSubscribers', () => {
     }).not.toThrow();
   });
 
-  // --- Orbit target auto-follow (Risk R9 fix) ---
+  // --- Orbit target auto-follow ---
 
   it('calls onNewGpsPosition with the latest GPS coordinates when a new event arrives', () => {
     // Why: In replay mode the orbit camera must auto-follow the latest GPS
     // position so the user sees events as they appear. Without this, the camera
-    // stays at the origin and the user sees an empty scene (Risk R9).
+    // stays at the origin and the user sees an empty scene.
     const onNewGpsPosition = vi.fn<(coords: Vector3) => void>();
     const depsWithOrbit: StoreSubscriberDeps = {
       ...deps,
@@ -1718,7 +1718,7 @@ describe('wireStoreSubscribers', () => {
     // Why these tests matter:
     // The Leaflet map overlay shows a cyan fused path polyline. On each store
     // change the subscriber rebuilds the full MapData snapshot — whose fused
-    // path is recomputed from the latest alignment matrix (D2) — and hands it
+    // path is recomputed from the latest alignment matrix — and hands it
     // to render(). These tests assert the rendered fusedPath is correct.
 
     function lastRenderData(d: StoreSubscriberDeps): MapData {
@@ -1775,7 +1775,7 @@ describe('wireStoreSubscribers', () => {
       expect(data.fusedPath[0]!.lng).toBeCloseTo(8, 4);
     });
 
-    it('threads the user heading from the latest odometry rotation (Finding 2)', () => {
+    it('threads the user heading from the latest odometry rotation', () => {
       // Why: the live overlay draws a true-north view-direction line. The
       // subscriber must feed selectOdometryRotations into buildMapData so the
       // rendered MapData carries userHeadingDeg. Identity rotation + identity

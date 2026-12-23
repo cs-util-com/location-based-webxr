@@ -47,7 +47,7 @@ export {
   buildRawGpsPoint,
   buildRecordGpsEventPayload,
   createGpsPositionHandler,
-  // recording-options re-exports removed 2026-07-11 (G-1 move): the settings
+  // recording-options re-exports removed 2026-07-11: the settings
   // catalog lives in the recorder app now — see state/index.ts.
   replayRecording,
   recordingReducer,

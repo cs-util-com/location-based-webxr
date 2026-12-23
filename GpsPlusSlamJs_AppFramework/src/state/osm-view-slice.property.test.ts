@@ -3,7 +3,7 @@
  *
  * Why this test matters:
  * The example tests pin the transitions that were designed; these pin the ones
- * nobody thought about. The failure split (DEC-16) is the invariant most likely
+ * nobody thought about. The failure split is the invariant most likely
  * to be broken by a later "simplification" that merges the two error actions —
  * and it would break silently, because both still show an error message. Stating
  * it as "over every reachable state" rather than "from a snapshot-ready state"
@@ -75,8 +75,9 @@ function stateAfter(sequence: readonly { type: string }[]) {
 
 describe('createOsmViewSlice invariants', () => {
   it('nonFatalError NEVER changes the snapshot, from any reachable state', () => {
-    // The half of DEC-16 that a merge of the two error actions would destroy:
-    // a view that fails while drawing a valid snapshot must not discard it.
+    // The half of the failure split that a merge of the two error actions would
+    // destroy: a view that fails while drawing a valid snapshot must not
+    // discard it.
     fc.assert(
       fc.property(anySequence, fc.string(), (sequence, message) => {
         const before = stateAfter(sequence);
@@ -143,11 +144,11 @@ describe('createOsmViewSlice invariants', () => {
   });
 
   it('a DECLARED place change ALWAYS clears the snapshot and the geo-event', () => {
-    // The counterweight to the invariant above, and the pair is the point
-    // (DEC-R12-8, DEC-R12-10). Whatever sequence got the state here, saying "I
-    // am somewhere else" must leave nothing on screen that describes where the
-    // user was — the scene the session watched persist for 20-30 s, and the
-    // geo-event whose bearing now points across an ocean.
+    // The counterweight to the invariant above, and the pair is the point.
+    // Whatever sequence got the state here, saying "I am somewhere else" must
+    // leave nothing on screen that describes where the user was — the old scene
+    // that once stayed for 20-30 s, and the geo-event whose bearing now points
+    // across an ocean.
     fc.assert(
       fc.property(
         anySequence,
@@ -206,10 +207,10 @@ describe('createOsmViewSlice invariants', () => {
     // Guards against a future action quietly resetting the view — the kind of
     // coupling a store is supposed to remove, not introduce.
     //
-    // TWO ACTIONS WRITE THE POSITION since DEC-R12-8, so the invariant is about
-    // the last of EITHER rather than the last `positionChanged`. Naming only one
-    // of them would let the other set the position unobserved, which is the
-    // coupling this test exists to catch.
+    // TWO ACTIONS WRITE THE POSITION, travel and a declared place change, so
+    // the invariant is about the last of EITHER rather than the last
+    // `positionChanged`. Naming only one of them would let the other set the
+    // position unobserved, which is the coupling this test exists to catch.
     const POSITION_WRITERS = new Set<string>([
       actions.positionChanged.type,
       actions.placeChanged.type,

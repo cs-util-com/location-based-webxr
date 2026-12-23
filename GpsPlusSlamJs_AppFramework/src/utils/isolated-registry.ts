@@ -101,7 +101,7 @@ export function createIsolatedRegistry<A extends readonly unknown[]>(
    *
    * Caching does not change the SEMANTICS — a register/unregister during a run
    * still defers to the next run — it only avoids re-allocating an identical
-   * array at 60–90 Hz between registry changes, which are rare (PR #67 review).
+   * array at 60–90 Hz between registry changes, which are rare.
    */
   let snapshot: readonly ((...args: A) => void)[] | null = null;
   let snapshotCount = 0;

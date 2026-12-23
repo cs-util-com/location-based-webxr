@@ -528,7 +528,7 @@ describe('AR Types', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────
-  // Inline tuple → Vector3/Quaternion migration guards (Finding #1)
+  // Inline tuple → Vector3/Quaternion migration guards
   // ──────────────────────────────────────────────────────────────────────────
 
   describe('DepthSample uses library Vector3/Quaternion types', () => {
@@ -616,7 +616,7 @@ describe('AR Types', () => {
 
   describe('WebXRVec3 and WebXRQuaternion', () => {
     // Why these tests matter: WebXRVec3 and WebXRQuaternion are the canonical
-    // object-form sub-types extracted from ARPose (Finding #8). They replace
+    // object-form sub-types extracted from ARPose. They replace
     // inline { x, y, z } and { x, y, z, w } shapes across image-capture.ts
     // and browser-mocks.ts. Named after WebXR to distinguish them from the
     // library's tuple-form Vector3/Quaternion.

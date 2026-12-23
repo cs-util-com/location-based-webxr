@@ -393,7 +393,7 @@ describe('Persistence Middleware', () => {
     expect(maxPendingWrites).toBeLessThanOrEqual(5);
   });
 
-  // --- Issue 4: actionIndex must reset between sessions ---
+  // --- actionIndex must reset between sessions ---
 
   it('should reset action index when a new session starts', async () => {
     // Why: Without reset, a second session continues numbering from the
@@ -425,7 +425,7 @@ describe('Persistence Middleware', () => {
     );
   });
 
-  // --- Issue 5: endSession action must be persisted ---
+  // --- endSession action must be persisted ---
 
   it('should persist the endSession action even though it sets isRecording=false', () => {
     // Why: endSession sets isRecording=false in the reducer. If the middleware

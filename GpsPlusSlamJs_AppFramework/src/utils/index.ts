@@ -35,9 +35,9 @@ export { formatFileSize } from './format-file-size.js';
 // them as the public entry points they are.
 //
 // Barrelling them would have put them in `src/index.ts`'s `export *` and so on
-// the package's ROOT export surface, which is the largest possible version of
-// the cost DEC-H2 accepted reluctantly — for helpers whose only consumers
-// deep-import them anyway. A review caught that; the re-exports were removed.
+// the package's ROOT export surface, where every name is API to
+// keep stable: a cost with no gain for helpers whose only consumers
+// deep-import them anyway.
 // Importing them through this barrel would also drag in the logger and
 // everything else listed above.
 export { listFormatter } from './list-formatter.js';

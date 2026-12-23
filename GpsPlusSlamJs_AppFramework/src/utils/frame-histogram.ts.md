@@ -43,8 +43,8 @@ This holds any run in constant memory (about 64 KB at the defaults).
     multiples of the refresh period, so one missed vsync measures about
     33.3 ms (counted over 33) and two missed measure about 50.0 ms (over 50
     about half the time, by rAF jitter). Both readings are possible; this
-    module counts what it is told. Raised as an open question in the
-    PERF-0 record; any extra threshold (e.g. 34 or 51) is one option entry.
+    module counts what it is told. Which reading a target should use is
+    open; any extra threshold (e.g. 34 or 51) is one option entry.
 - **The threshold counts are exact** (counted from the raw interval at
   `push`, never from the bins), for any threshold list (swept by a
   property test).

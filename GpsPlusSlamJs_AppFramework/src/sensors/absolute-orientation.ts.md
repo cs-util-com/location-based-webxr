@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Phase 1 capture of the browser **`AbsoluteOrientationSensor`** (Generic Sensor
+Capture of the browser **`AbsoluteOrientationSensor`** (Generic Sensor
 API): a magnetometer-fused device→ENU quaternion recorded per GPS event as a
 GPS-independent north reference. Passive instrumentation — no production
 behaviour change.
@@ -23,7 +23,7 @@ first fix of a recording, in every app that feeds GPS (see
   lifecycle via `onStatus({state:'active'|'unavailable'|'error', reason?})`.
   **Never throws** — denied permission / missing API / constructor failure all
   resolve to a reported no-op, and a **throwing `onStatus` callback is isolated
-  too** (logged, watch continues — PR #124 review, pinned by the never-throws
+  too** (logged, watch continues; pinned by the never-throws
   test).
 - `ensureAbsoluteOrientationWatch(onStatus?): Promise<void>` - starts the watch
   only if none was requested since the last stop; otherwise a no-op that keeps

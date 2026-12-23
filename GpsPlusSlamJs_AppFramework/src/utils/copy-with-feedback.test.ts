@@ -1,11 +1,11 @@
 /**
- * The one "copy to the clipboard, and say how it went" sequence (Tour
- * Viewer follow-up F7, the shared-helper rule and the async-UI rule).
+ * The one "copy to the clipboard, and say how it went" sequence
+ * (the shared-helper rule and the async-UI rule).
  *
  * Why these tests matter: the Tour Viewer alone ran this sequence twice,
  * and five more copies live in other apps. One of them stuck at "Copying…"
  * on a phone without a clipboard because the write threw before it
- * returned a promise (Tour Viewer M4 review #1). The contract is small and
+ * returned a promise. The contract is small and
  * easy to get wrong in exactly that way: busy before the write, the write
  * INSIDE the chain, the real outcome after, the button usable again in
  * every case.
@@ -58,7 +58,7 @@ describe('copyWithFeedback', () => {
 
   it('fails, never sticks at busy, when the write throws before it returns a promise', async () => {
     // No clipboard on an http page or in some in-app browsers: the call
-    // itself throws (M4 review #1).
+    // itself throws.
     const b = button();
     await expect(
       copyWithFeedback(
@@ -101,7 +101,7 @@ describe('copyWithFeedback', () => {
     expect(seen).toEqual(['Copied']);
   });
 
-  it('never rejects, even when a hook throws (PR #600 review, F17)', async () => {
+  it('never rejects, even when a hook throws', async () => {
     // Why: both Tour Viewer call sites discard the promise with `void`, so
     // a throwing hook was an unhandled rejection. The copy's own outcome
     // still stands, and the button is usable again.

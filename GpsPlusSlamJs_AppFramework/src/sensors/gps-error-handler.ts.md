@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Converts GPS GeolocationPositionError codes into user-friendly error messages for field use. Essential for the first field test where GPS issues are common.
+Converts GPS GeolocationPositionError codes into user-friendly error messages for field use. GPS problems are common outdoors, and the message tells the user what to do.
 
 ## Public API
 

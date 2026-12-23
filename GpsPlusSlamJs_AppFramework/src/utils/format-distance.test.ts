@@ -77,7 +77,7 @@ describe('formatDistance', () => {
   it('honours a fractional step — the doc says "this multiple", not "≥ 1"', () => {
     // A `metreStep > 1` guard made any sub-metre step a silent no-op:
     // `{ metreStep: 0.5 }` read as "round to half metres" and did nothing.
-    // Found by claude[bot] review on PR #352. Rounding a near-field AR label
+    // Rounding a near-field AR label
     // to half metres is exactly what a fourth caller would ask for.
     expect(formatDistance(1.27, { metreStep: 0.5 })).toBe('1.5 m');
     expect(formatDistance(1.1, { metreStep: 0.25, metreDecimals: 2 })).toBe(
@@ -100,8 +100,8 @@ describe('formatDistance', () => {
 
   it('never throws — decimal options outside toFixed’s domain are clamped', () => {
     // The sidecar's first API line is "total; never throws", and toFixed
-    // throws RangeError for fraction digits below 0 or above 100. Found by
-    // coderabbitai on PR #352. Negative decimals clamp to 0, oversized to 100.
+    // throws RangeError for fraction digits below 0 or above 100.
+    // Negative decimals clamp to 0, oversized to 100.
     expect(formatDistance(5, { metreDecimals: -1 })).toBe('5 m');
     expect(formatDistance(1500, { kmDecimals: -3 })).toBe('2 km');
     expect(() => formatDistance(5, { metreDecimals: 101 })).not.toThrow();

@@ -1,7 +1,7 @@
 # base58btc.ts
 
 **Purpose:** base58 with the Bitcoin alphabet, the encoding inside an
-Ed25519 `did:key` (`did-key.ts`, tour kit plan K1). Pure.
+Ed25519 `did:key` (`did-key.ts`). Pure.
 
 ## Public API
 
@@ -18,7 +18,7 @@ Ed25519 `did:key` (`did-key.ts`, tour kit plan K1). Pure.
   not meant for long input (60,000 characters take about 3 s). The input
   is untrusted (a tour names its author), so a CALLER bounds it before
   decoding: `did-key.ts` refuses every length but the one an Ed25519 key
-  has (K1 milestone review R2).
+  has.
 - Searched both roots 2026-10-04: no base58 existed (the core library's
   license key uses base64url, not base58).
 

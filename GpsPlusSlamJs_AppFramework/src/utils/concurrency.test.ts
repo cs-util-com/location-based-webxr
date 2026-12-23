@@ -111,14 +111,13 @@ describe('mapWithConcurrencyLimit', () => {
   });
 
   it('rejects only after in-flight workers settle (error path mirrors abort)', async () => {
-    // Why: a junior-dev review flagged "leaked background work" on the error
-    // path. Promise.all rejects on the FIRST worker rejection, so the function
-    // used to throw while sibling workers were still mid-await — their results
-    // (and side effects) settled AFTER the caller had already observed the
-    // failure. The abort path drains in-flight work before settling; the error
-    // path must do the same, so that once `await` returns no worker is still
-    // running. This test asserts the in-flight worker settles BEFORE the
-    // function rejects.
+    // Why: no background work may leak on the error path. Promise.all rejects
+    // on the FIRST worker rejection, so the function used to throw while
+    // sibling workers were still mid-await — their results (and side effects)
+    // settled AFTER the caller had already observed the failure. The abort path
+    // drains in-flight work before settling; the error path must do the same,
+    // so that once `await` returns no worker is still running. This test
+    // asserts the in-flight worker settles BEFORE the function rejects.
     const order: string[] = [];
     let releaseSlow!: () => void;
     const slow = new Promise<void>((r) => (releaseSlow = r));
@@ -147,7 +146,7 @@ describe('mapWithConcurrencyLimit', () => {
   });
 
   it('rejects with the first error when multiple mappers throw', async () => {
-    // Why: refutes the review's "unhandled rejection" concern and pins the
+    // Why: no sibling's rejection may go unhandled, and this pins the
     // semantics. The first error wins; a later sibling throw is consumed (no
     // unhandled rejection — vitest would fail the run if one leaked).
     let releaseSecond!: () => void;
@@ -351,7 +350,7 @@ describe('forEachWithConcurrencyLimit', () => {
   });
 
   it('rejects with the first error when multiple workers throw', async () => {
-    // Why: refutes the review's "unhandled rejection" concern and pins the
+    // Why: no sibling's rejection may go unhandled, and this pins the
     // semantics. The first error wins; a later sibling throw is consumed (no
     // unhandled rejection — vitest would fail the run if one leaked).
     let releaseSecond!: () => void;

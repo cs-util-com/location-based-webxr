@@ -21,8 +21,8 @@ recorder overlay read one implementation.
 
 - **A window, not a run.** It keeps only the last `capacity` frames (300 is
   about 5 s at 60 Hz). A run of 10,000-26,000 frames needs
-  `frame-histogram.ts`, whose counts are cumulative; the plan's review
-  (Minor 9) is why both exist.
+  `frame-histogram.ts`, whose counts are cumulative: that is why
+  both exist.
 - The percentiles are the shared nearest rank (`percentile.ts`), so each is
   a frame time that happened; `p50 <= p95 <= p99 <= max` (property test).
 - `summary()` sorts a copy of at most `capacity` values: call it at the

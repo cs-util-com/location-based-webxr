@@ -8,7 +8,7 @@
  * Why this lives in the app-framework (NOT the library's `orientation-heading.ts`):
  * that library module is the MAGNETIC path — its bearings come from the
  * AbsoluteOrientationSensor's device→ENU quaternion and are explicitly magnetic
- * (they need WMM declination correction). Finding 2's locked source is the
+ * (they need WMM declination correction). The source here is the
  * GPS+SLAM **alignment matrix → true geographic north**, which rejects the
  * magnetic sensor. So the math belongs here, alongside `fused-path.ts`, which
  * already converts AR odometry through the same alignment matrix.

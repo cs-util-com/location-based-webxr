@@ -56,7 +56,7 @@ export interface ReplayOccupancySubscriberOptions {
    * Redraw the visualizers from the (now-updated) grid. Called on the leading
    * edge of a quiet period and once on the trailing edge of a burst, with the
    * newest sample's head pose (raw WebXR) so an over-cap cube refresh can pick
-   * the cells nearest the viewer (Issue B1). Errors are routed to `onError`.
+   * the cells nearest the viewer. Errors are routed to `onError`.
    */
   readonly onRefresh: (viewerPose?: ViewerPose) => void;
   /** Minimum delay between two refreshes (ms). Defaults to 250. */

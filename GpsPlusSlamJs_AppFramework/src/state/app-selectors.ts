@@ -43,7 +43,7 @@ const EMPTY_ODOM_ROTATIONS: readonly Quaternion[] = [];
 const EMPTY_FRAME_TILES: readonly ArImageCapture[] = [];
 
 /**
- * Minimal root these selectors read (quality-review G-2). Typed as a Pick of
+ * Minimal root these selectors read. Typed as a Pick of
  * the `gpsData` slice ONLY, so ANY consumer store that mounts the library's
  * gpsData reducer is structurally assignable — the former full
  * `CombinedRootState` parameter forced `as unknown as` casts (MinimalExample),
@@ -128,8 +128,7 @@ export const selectZeroReference = (state: RootWithGpsData): LatLong | null =>
  * converts each entry back to WebXR so the live AR scene visualizer can
  * apply the pose directly. This is the source of truth for the
  * frame-tile visualizer; the legacy `framesInScene` slice is a dead
- * mirror scheduled for removal (Step 5 of the 2026-05-27
- * slice-collapse plan).
+ * mirror.
  *
  * Memoized via createSelector keyed on `odometryPath.points` (NOT the whole
  * `gpsData`). The library reducer uses Immer, so unrelated updates (GPS
@@ -158,7 +157,7 @@ type ProjectedFrameTileKey =
   | 'height';
 
 /**
- * Compile-time guard (field-drop audit F4): if `ArImageCapture` (a library
+ * Compile-time guard: if `ArImageCapture` (a library
  * type) gains a field, `keyof ArImageCapture` stops being assignable to
  * `ProjectedFrameTileKey` and this line fails to compile — forcing a conscious
  * decision in `selectFrameTilesInWebXR` (convert it, or extend the union to

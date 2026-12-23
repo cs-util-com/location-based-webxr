@@ -2,9 +2,9 @@
  * Tests for the frame target.
  *
  * Why this file matters: the page prints PASS or FAIL from this check, and
- * the owner decides whether PERF-2's fixes are enough from that word. The
+ * whether the frame-time fixes are enough is decided from that word. The
  * target is "no frame over 50 ms and at most 5 over 33 ms" in a warm run;
- * "a handful" is also reported at 3 and 10 so the owner sees how close the
+ * "a handful" is also reported at 3 and 10, which shows how close the
  * result is to the line.
  */
 import fc from 'fast-check';
@@ -23,7 +23,7 @@ const over = (o33: number, o50: number, o100 = 0) => [
 ];
 
 describe('checkFrameTarget', () => {
-  it('declares DEC-PERF-3: none over 50 ms, at most 5 over 33 ms, handfuls 3/5/10', () => {
+  it('declares the target: none over 50 ms, at most 5 over 33 ms, handfuls 3/5/10', () => {
     expect(FRAME_TARGET).toEqual({ hardMs: 50, softMs: 33, softAllowed: 5 });
     expect(FRAME_TARGET_HANDFULS).toEqual([3, 5, 10]);
   });

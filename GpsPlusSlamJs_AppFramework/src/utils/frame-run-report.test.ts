@@ -1,10 +1,10 @@
 /**
  * Tests for the recorder's phone-readable summary and its export.
  *
- * Why this file matters: the owner runs the recorder on a PHONE and reads
+ * Why this file matters: the recorder runs on a PHONE, whose user reads
  * the summary at phone width, then pastes the export into a chat. The
  * summary must show p50 / p95 / p99 / max, the counts over 33 / 50 / 100
- * ms, PASS or FAIL against DEC-PERF-3 with the handful at 3 / 5 / 10, and
+ * ms, PASS or FAIL against the frame target with the handful at 3 / 5 / 10, and
  * the strongest causes; the export must be valid JSON (no NaN or Infinity,
  * which JSON cannot carry), small enough to paste, and carry the raw
  * counts so any verdict can be recomputed.
@@ -85,7 +85,7 @@ describe('formatFrameRunSummary', () => {
     expect(text).toContain('p50 -');
   });
 
-  // Phone width (DEC-PERF-1): no line wider than the declared limit,
+  // Phone width: no line wider than the declared limit,
   // whatever the label and event names, swept over long inputs.
   it('keeps every line within the phone-width limit', () => {
     expect(SUMMARY_MAX_LINE_CHARS).toBe(40);

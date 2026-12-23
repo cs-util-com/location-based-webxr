@@ -83,7 +83,7 @@ import { resetSlamAppState } from './slam-app-reset';
 const BUILTIN_PERSISTED_PREFIXES: readonly string[] = [
   slicePrefixOf(setZeroPos.type), // library `gpsData` slice
   slicePrefixOf(recordWriteFailure.type), // framework `recording` slice
-  // Log-only notes an app makes about itself (owner decision, 2026-08-23).
+  // Log-only notes an app makes about itself.
   // Built in rather than opt-in: the whole value is that a recording made by
   // ANY consumer can be asked what happened, and an app that never dispatches
   // one pays nothing for the prefix being listed. See `diagnostics-action.ts`
@@ -247,7 +247,7 @@ export interface SlamAppStoreOptions<
    *
    * ADDED, never replacing. A caller-supplied list that overrode the defaults
    * would silently reintroduce a deep walk on `tracking/poseReceived`, which
-   * dispatches at 60–90 Hz — the exact cost E-7 removed.
+   * dispatches at 60–90 Hz: the exact cost the default exclusion removes.
    */
   serializableIgnoredActions?: readonly string[];
 
@@ -516,7 +516,7 @@ export function createSlamAppStore<
   // Boundary validation: `extraReducers` is spread AFTER the built-ins, so a
   // colliding key would silently REPLACE a framework reducer (e.g. a custom
   // `gpsData` corrupting GPS state with no diagnostic). Fail loudly instead,
-  // naming every offending key (PR #17 review).
+  // naming every offending key.
   const builtins = {
     gpsData: gpsDataReducer,
     gpsElements: gpsElementsReducer,

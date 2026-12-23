@@ -184,7 +184,7 @@ export async function checkWebXRSupport(): Promise<PermissionStatus> {
 }
 
 /**
- * Shared Permissions-API status checker (quality-review C-2): probe-free
+ * Shared Permissions-API status checker: probe-free
  * query with the standard supported/granted/denied/prompt mapping. The two
  * former copies (geolocation/camera) differed only in the API guard and the
  * user-facing strings. The query itself is `permission-state.ts`'s, the one
@@ -347,7 +347,7 @@ export async function requestCameraPermission(): Promise<PermissionStatus> {
 
 /**
  * DeviceOrientationEvent availability + iOS 13+ permission-API probe
- * (quality-review C-2 — this preamble used to be duplicated between the
+ * (one place, as this preamble used to be duplicated between the
  * check and request paths). `available: false` ⇒ no orientation support at
  * all; `requestPermission: null` ⇒ orientation works without a permission.
  * The returned function is bound to `DeviceOrientationEvent` (it is a static
@@ -463,7 +463,7 @@ export async function checkAllPermissions(): Promise<PermissionCheckResult> {
 }
 
 /**
- * The mandatory-set gate, written once (quality-review C-2 — the 8-clause
+ * The mandatory-set gate, written once (the 8-clause
  * boolean used to be spelled out twice and could drift): WebXR, Geolocation,
  * Camera and FileSystem must all be supported AND granted. Orientation is
  * deliberately not part of the mandatory set.

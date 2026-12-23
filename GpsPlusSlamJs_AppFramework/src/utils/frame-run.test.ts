@@ -4,9 +4,9 @@
  * calibration.
  *
  * Why this file matters: this is the object the globe lab's recorder
- * (PERF-1) calls every frame, so its parts must see the same frames with
+ * calls every frame, so its parts must see the same frames with
  * the same indices; the export's "20 worst frames with their events" is
- * where the owner reads what was happening when a frame dropped.
+ * where a reader sees what was happening when a frame dropped.
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';

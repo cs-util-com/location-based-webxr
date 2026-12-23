@@ -1,6 +1,6 @@
 /**
- * Copy text to the clipboard from a button, and say how it went (Tour
- * Viewer follow-up F7, the shared-helper rule and the async-UI rule): busy
+ * Copy text to the clipboard from a button, and say how it went
+ * (the shared-helper rule and the async-UI rule): busy
  * and disabled before the write, the real outcome after, the button usable
  * again in every case. The write runs INSIDE the promise chain, so one
  * that throws before it returns a promise (no clipboard on an http page,
@@ -39,7 +39,7 @@ export interface CopyFeedback {
  * Write `text` with `write` (normally `navigator.clipboard.writeText`;
  * undefined where there is none), showing `labels` on `button`. Resolves
  * whether it was copied, and never rejects: a failed write is `false`, and
- * a hook that throws is logged, not passed on (PR #600 review, F17) - the
+ * a hook that throws is logged, not passed on - the
  * call sites discard the promise with `void`.
  */
 export function copyWithFeedback(

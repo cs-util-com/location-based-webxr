@@ -4,7 +4,7 @@
 
 A transient, screen-reader-announced message in any container. **The one toast
 mechanism in this workspace.** It began in `GpsPlusSlamJs_OsmDemo` and moved
-here on 2026-08-24, when a review found four separate toasts across the repo
+here on 2026-08-24, when there were four separate toasts across the repo
 agreeing on nothing: one with no ARIA at all, one writing its text
 synchronously, two toggling a class instead of attaching and detaching.
 
@@ -14,8 +14,7 @@ contract, the timer and the replace-and-restart semantics.
 Import it deep: `gps-plus-slam-app-framework/utils/toast-core`. It is
 deliberately NOT re-exported from the `/utils` barrel — that barrel feeds
 `src/index.ts`'s `export *`, so re-exporting would put a UI primitive on the
-package's root export surface, which is the maximal form of the cost DEC-H2
-accepted reluctantly.
+package's root export surface, where every name is API to keep stable.
 
 ## Public API
 
@@ -38,7 +37,7 @@ accepted reluctantly.
 ## Invariants & assumptions
 
 Two of these are the whole reason this is a shared module rather than a snippet.
-Both cost multiple review rounds in `ar-toast.ts`, and neither is visible in the
+Both took several attempts in `ar-toast.ts`, and neither is visible in the
 finished code — a second hand-written copy would have reproduced the bugs, not
 the fixes.
 
@@ -77,7 +76,7 @@ the fixes.
   standing clears the text before the class change and before the deferred
   write is queued, so the region never wears the new severity over the old text
   for a task, and its content change (old → empty → new) is announceable like
-  the first show. Found by review on PR #352.
+  the first show.
 
 ## Example
 

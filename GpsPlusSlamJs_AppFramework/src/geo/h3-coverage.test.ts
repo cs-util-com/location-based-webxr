@@ -40,7 +40,7 @@ describe('gpsPathToCoverageCells', () => {
   });
 
   // Why: A tour that dwells in one spot (many fixes in the same ~25m cell)
-  // must contribute exactly one cell — dedup keeps session.json small (D1 risk).
+  // must contribute exactly one cell — dedup keeps session.json small.
   it('deduplicates many fixes that fall in the same cell', () => {
     const path = Array.from({ length: 50 }, (_, i) => ({
       lat: 50.7475 + i * 1e-7, // sub-metre jitter, same res-11 cell
@@ -92,7 +92,7 @@ describe('gpsPathToCoverageCells', () => {
 describe('clusterCellsByZoom', () => {
   const base = gpsToH3(50.7475, 6.4812); // res-11 cell
 
-  // Why (D1 regression guard): clustering MUST be cellToParent, NOT string
+  // Why: clustering MUST be cellToParent, NOT string
   // truncation. Truncating the 15-char id to 9 chars yields an INVALID cell;
   // cellToParent yields a real, valid res-9 parent. This test fails loudly if
   // anyone "optimizes" clustering into a slice().

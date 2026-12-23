@@ -1,7 +1,7 @@
 /**
  * Store Subscribers Module
  *
- * Extracted from main.ts (Iteration 4, Risk R2 fix).
+ * Extracted from main.ts.
  * Provides a reusable function to wire store state-change listeners to
  * visualization dependencies (alignment matrix, GPS event markers, map overlay).
  *
@@ -73,10 +73,10 @@ export interface StoreSubscriberDeps {
    * full {@link MapData} snapshot (raw GPS + accuracy circles, fused path,
    * alignment snapshots, user dot) via the shared `drawMapData` routine — the
    * SAME one the 2D session-summary map uses, so the live and summary maps
-   * stay identical (unified-trajectory-map Phase 3). The previous incremental
+   * stay identical. The previous incremental
    * `addRawGpsPoint` / `addFusedPoint` / `addAlignmentSnapshot` API is gone:
-   * the fused path now recomputes from the latest matrix on every rebuild
-   * (D2), so the live polyline "snaps" as alignment improves.
+   * the fused path now recomputes from the latest matrix on every rebuild,
+   * so the live polyline "snaps" as alignment improves.
    *
    * `isVisible`, when given, gates both calls: while it returns `false` no
    * snapshot is rebuilt and the map is not re-centered, so a hidden map costs
@@ -93,7 +93,7 @@ export interface StoreSubscriberDeps {
   /**
    * Optional callback invoked with the GPS world-space coordinates of each
    * newly visualized GPS event. Used in replay mode to auto-follow the orbit
-   * camera target to the latest position (Risk R9 fix).
+   * camera target to the latest position.
    *
    * Not provided in live recording mode (camera is XR-controlled).
    */
@@ -190,7 +190,7 @@ export function wireStoreSubscribers(
    * the overlay's `render`. Called whenever the alignment matrix or the GPS
    * positions change — the change-gated subscriptions below provide the
    * throttling, so no extra debouncing is needed. The fused path is always
-   * recomputed from the latest matrix inside `buildMapData` (D2).
+   * recomputed from the latest matrix inside `buildMapData`.
    *
    * Returns the rendered `MapData` so the GPS subscription can center the map
    * on the SAME coordinate the dot shows (fused when available — 2026-07-06
@@ -316,9 +316,9 @@ export function wireStoreSubscribers(
         // library reducer at record time (`calcRelativeCoordsInMeters`), so a
         // stale/changed store zero cannot offset markers here. (The
         // load-bearing zero reference is RefPointVisualizer's, kept in sync via
-        // the recorder's wireRefPointSubscribers.) See state-outside-store
-        // audit F2 — do not "fix" this into an unconditional re-push; that adds
-        // redundant calls for zero behavioural gain.
+        // the recorder's wireRefPointSubscribers.) Do not "fix" this into an
+        // unconditional re-push: that adds redundant calls for zero
+        // behavioural gain.
         const zeroRef = selectZeroReference(state);
         if (zeroRef && !deps.gpsEventVisualizer.getZeroRef()) {
           deps.gpsEventVisualizer.setZeroRef(zeroRef);
@@ -371,7 +371,7 @@ export function wireStoreSubscribers(
         // fused-dot feedback (Slice B). For a render-less overlay (minimal
         // `setGpsPosition`-only shape) there is no MapData — keep the raw fix
         // rather than paying a fused-path recompute for a map that draws
-        // nothing (decision 6). Alignment-change redraws (subscription 1)
+        // nothing. Alignment-change redraws (subscription 1)
         // intentionally do NOT re-center: centering stays a GPS-event-rate
         // concern.
         if (!mapHidden()) drawAndCenter(gpsPositions);

@@ -4,8 +4,7 @@
  * (`ar/tour-media.ts`). A page that decodes an image it has not measured
  * can be made to allocate gigabytes by a few kilobytes of crafted file (a
  * "decode bomb"), so the tour kit checks this size against a pixel cap
- * before a picture, a figure or a model's texture is ever decoded (tour kit
- * K4 review R2).
+ * before a picture, a figure or a model's texture is ever decoded.
  *
  * For a WebP it also reads whether the header says the image carries
  * alpha: the Globe's fetch script checks its imagery tiles by it, whose

@@ -1,6 +1,6 @@
 /**
  * `diagnostics/note` — an action dispatched to be RECORDED, and for nothing
- * else (owner decision, 2026-08-23).
+ * else.
  *
  * **WHY THIS EXISTS.** Some of the most useful numbers a session produces are
  * measurements the app makes about itself: how long the AR entry waited before
@@ -9,8 +9,8 @@
  * nothing at all afterwards. Putting them in the persisted action stream means
  * a recording can be opened later and asked what actually happened.
  *
- * **WHY IT HAS NO REDUCER, AND WHY THAT IS THE POINT.** The owner's requirement
- * was that it be *"not really consumed by the store"*. The persistence
+ * **WHY IT HAS NO REDUCER, AND WHY THAT IS THE POINT.** The store
+ * must not consume it: it is a record, not state. The persistence
  * middleware writes each action AFTER `next(action)` has run, and every slice
  * is a plain RTK `createSlice` that ignores an unmatched type — so an action
  * with no reducer at all is persisted exactly like any other and changes
@@ -23,9 +23,8 @@
  * built with. The OSM demo builds its store with a `NullStorageBackend` by
  * explicit design — *"this demo records nothing, and a real backend here would
  * start writing GPS actions to OPFS behind the user's back"* — so diagnostics
- * dispatched there are dropped until that decision changes. Shipped anyway, at
- * the owner's instruction, so the day the demo records nothing else has to be
- * built.
+ * dispatched there are dropped until that decision changes. Shipped anyway, so
+ * the day the demo records, nothing else has to be built.
  *
  * **The prefix is the whole contract.** `createPersistenceMiddleware` keeps a
  * whitelist of slice prefixes and drops everything else **silently** — no

@@ -171,7 +171,7 @@ export function stopOrientationWatch(): void {
  * Request permission for device orientation (required on iOS 13+).
  *
  * Boolean-contract wrapper around the permission-checker's
- * `requestOrientationPermission` superset (quality-review A-4 — the two
+ * `requestOrientationPermission` superset (one implementation, as the two
  * public implementations had already drifted once; this one lacked the
  * missing-API guard and threw a ReferenceError where `DeviceOrientationEvent`
  * does not exist). `true` only for an explicit grant (or the non-iOS

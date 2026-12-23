@@ -28,7 +28,7 @@ export type EasingFunction = (x: number) => number;
  * the loop stops early once the PARAMETER interval is below `TOLERANCE`.
  * It must not stop on the x residual: where the curve is flat in x (both
  * control x at 0, x(u) = u³) a residual under 1e-12 still leaves u — and
- * so y(u) — ~30 % off near the start (PR #425 CodeRabbit review).
+ * so y(u) — ~30 % off near the start.
  */
 const MAX_ITERATIONS = 52;
 const TOLERANCE = 1e-12;

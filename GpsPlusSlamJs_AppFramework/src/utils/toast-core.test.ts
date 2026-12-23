@@ -5,8 +5,8 @@
  *
  * WHY THESE TESTS MATTER. This component's two non-obvious behaviours are both
  * about ANNOUNCEMENT, which nothing on screen reveals: a message that renders
- * perfectly can still be silent to a screen reader. Both were found by review
- * rather than by use, and both survived a first fix that looked right:
+ * perfectly can still be silent to a screen reader. Neither shows
+ * in use, and both survived a first fix that looked right:
  *
  * - the text must be written in a LATER TASK than the insertion, because
  *   browsers flush accessibility updates once per task, so reordering two
@@ -16,9 +16,9 @@
  *   described them as the mechanism was documenting something the code did not
  *   do.
  *
- * The 2D toast added in round two exists so errors have a channel visible while
- * the header is collapsed, which is what lets the auto-expand rule retire
- * (DEC-U10). If this component is silent, that retirement makes errors
+ * The 2D toast exists so errors have a channel visible while
+ * the header is collapsed, which is what lets the auto-expand rule retire.
+ * If this component is silent, that retirement makes errors
  * invisible rather than merely quieter — so these are the tests standing under
  * that decision.
  */
@@ -92,8 +92,8 @@ describe('createToast', () => {
   it('empties a standing message on replace, before the new text lands', () => {
     // The replace path must honour the same announcement contract as the first
     // show: the region's content CHANGES (old text -> empty -> new text) rather
-    // than the new severity class painting over the old text for a task. Found
-    // by review on PR #352 — `show()` set the class and re-appended while the
+    // than the new severity class painting over the old text for a task:
+    // `show()` once set the class and re-appended while the
     // element still carried the previous message.
     const toast = createToast(root, { className: 'toast' });
     toast.show('old info');

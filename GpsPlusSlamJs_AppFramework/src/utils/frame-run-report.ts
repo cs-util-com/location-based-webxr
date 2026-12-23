@@ -24,7 +24,7 @@ import {
   type FrameTarget,
 } from './frame-target.js';
 
-/** Phone width: no summary line is longer (DEC-PERF-1). */
+/** Phone width: no summary line is longer. */
 export const SUMMARY_MAX_LINE_CHARS = 40;
 
 /** The export's schema tag; bump it when a field changes meaning. */
@@ -40,7 +40,7 @@ const EXPORT_WORST = 20;
 const DEVICE_STRING_MAX = 500;
 
 export interface FrameReportOptions {
-  /** Default DEC-PERF-3's {@link FRAME_TARGET}. */
+  /** Default {@link FRAME_TARGET}. */
   readonly target?: FrameTarget;
   /** Default 3 / 5 / 10. */
   readonly handfuls?: readonly number[];

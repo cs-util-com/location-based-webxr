@@ -74,7 +74,7 @@ describe('createSlamAppStore', () => {
     });
   });
 
-  describe('extraReducers boundary validation (PR #17 review)', () => {
+  describe('extraReducers boundary validation', () => {
     it('throws a clear error when an extraReducers key collides with a framework-reserved slice', () => {
       // Why this test matters: extraReducers is spread AFTER the built-ins, so
       // a colliding key (mistake or name clash) silently REPLACED a framework
@@ -106,7 +106,7 @@ describe('createSlamAppStore', () => {
       // built-in persistence whitelist, so a consumer slice with that name
       // would have EVERY one of its actions silently written into recordings.
       // A silent WRITE, the inverse of the silent drop the whitelist guards
-      // against. Found by claude[bot] review on PR #350.
+      // against.
       expect(() =>
         createSlamAppStore({
           storageBackend: backend,
@@ -545,7 +545,7 @@ describe('createSlamAppStore', () => {
 
   describe('storage backend wiring', () => {
     it('routes writeFrame / writeSessionMetadata through the supplied backend', async () => {
-      // Why: A1 fix — abstraction boundary; tests must be able to substitute
+      // Why: an abstraction boundary; tests must be able to substitute
       // a NullStorageBackend / spy backend in place of OPFS.
       const writeFrame = vi.fn().mockResolvedValue(undefined);
       const writeSessionMetadata = vi.fn().mockResolvedValue(undefined);

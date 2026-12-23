@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Module-level cache of the latest `RawDeviceOrientation` reading (compass alpha/beta/gamma from the DeviceOrientationEvent watch). Moved from `state/gps-event-coordinator.ts` (2026-07-10, quality-review G-8) so sensor state lives in `sensors/` — `ar/webxr-session` previously imported it from a state module (an ar→state inversion).
+Module-level cache of the latest `RawDeviceOrientation` reading (compass alpha/beta/gamma from the DeviceOrientationEvent watch). Moved from `state/gps-event-coordinator.ts` (2026-07-10) so sensor state lives in `sensors/` — `ar/webxr-session` previously imported it from a state module (an ar→state inversion).
 
 ## Public API
 

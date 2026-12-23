@@ -1,8 +1,8 @@
 /**
  * Tests for the hitch attribution join.
  *
- * Why this file matters: the recorder's job is to say WHICH cause made the
- * owner's frames drop (an E step, a shader compile, a burst of tile
+ * Why this file matters: the recorder's job is to say WHICH cause made
+ * frames drop (an E step, a shader compile, a burst of tile
  * loads). The rule was stated before measuring: an event counts for a
  * hitch when it falls in the hitch frame or the `lag` frames before it; a
  * cause is supported when it is at least `k` times more frequent among

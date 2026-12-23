@@ -31,7 +31,7 @@ export interface SessionMetadata {
    * Recording options used for this session (for replay context). Stored
    * OPAQUELY: the recorder owns the concrete `RecordingOptions` type (its
    * settings catalog, `GpsPlusSlamJs_RecorderApp/src/state/recording-options.ts`
-   * since the 2026-07-11 G-1 move) and narrows this on read.
+   * since 2026-07-11) and narrows this on read.
    */
   recordingOptions?: Record<string, unknown>;
 }

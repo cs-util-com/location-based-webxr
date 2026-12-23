@@ -6,8 +6,8 @@
  * known) and, in Chromium, locks its own drag direction on the first move it
  * sees with no threshold, so by its source a scroll whose first move reaching
  * it is sideways can keep dragging the thumb. Users scrolling a settings panel
- * therefore edited settings by accident (recorder field feedback 2026-07-27;
- * every demo panel, owner report 2026-09-30).
+ * therefore edited settings by accident (the recorder's
+ * settings and every demo panel).
  *
  * The guard admits exactly two touch interactions and rejects everything else:
  * an explicit horizontal drag, and a short deliberate tap (committed on release,
@@ -47,7 +47,7 @@ export interface SliderGuardTuning {
 }
 
 /**
- * The shipped rule. 12 px (owner decision 2026-09-30, up from 10) is still
+ * The shipped rule. 12 px (up from 10) is still
  * small enough that a deliberate drag feels immediate, and large enough that
  * a scroll leaning 40 degrees off vertical that starts with a sideways twitch
  * stays a scroll (swept 4-16 px and 30-60 degrees, see the sidecar).

@@ -166,7 +166,7 @@ function readIsRecording(state: unknown): boolean {
 /**
  * Decide whether the just-reduced action belongs to a session whose actions
  * must be persisted. True while recording, and also for the `endSession`
- * action that just flipped `isRecording` to false (Issue 5) so the session's
+ * action that just flipped `isRecording` to false so the session's
  * final action is still captured.
  *
  * The endSession type is derived from the imported action creator
@@ -279,7 +279,7 @@ export function createPersistenceMiddleware(
         return result;
       }
 
-      // Reset action index when a new session starts (Issue 4), unless the
+      // Reset action index when a new session starts, unless the
       // numbering is continuous. The type is derived from the imported action
       // creator (`startSession.type`) so a slice/action rename can't silently
       // disable the per-session reset.
@@ -289,11 +289,11 @@ export function createPersistenceMiddleware(
 
       // Check recording state AFTER reducers ran (so startSession is included).
       // Special-case endSession: wasRecording was true before the reducer,
-      // but isRecording is now false — still needs to be persisted (Issue 5).
+      // but isRecording is now false — still needs to be persisted.
       const isRecording = readIsRecording(store.getState());
 
       // Persist if actively recording, or if this is the endSession action
-      // that just flipped isRecording to false (Issue 5) - or, with
+      // that just flipped isRecording to false - or, with
       // `persistWhile`, exactly when that predicate holds.
       if (!persistsAfterReduce(wasRecording, isRecording, actionType)) {
         return result;

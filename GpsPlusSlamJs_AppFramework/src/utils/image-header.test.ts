@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (tour kit K4 review R2): the tour kit refuses or
+ * Why these tests matter: the tour kit refuses or
  * scales a picture by the size its HEADER states, before any decode, so a
  * crafted file cannot make a phone allocate gigabytes. A reader that
  * misreads a size, accepts a truncated header, or throws on garbage would
@@ -262,7 +262,7 @@ describe('imageInfo for WebP', () => {
 });
 
 describe('imageInfoOfBlob', () => {
-  // Why (R2): the header is read from the Blob a tour entry arrives as,
+  // Why: the header is read from the Blob a tour entry arrives as,
   // without reading a large image whole; a header past the probe is
   // "unknown", never guessed.
   it('reads the header from the first bytes of a Blob only', async () => {

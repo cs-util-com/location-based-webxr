@@ -22,7 +22,7 @@ Pure function that extracts an absolute epoch-ms timestamp from a Redux action.
 | `recording/endSession`                                             | _(no timestamp)_                                                                       | `null`   |
 | All other types                                                    | _(no known timestamp location)_                                                        | `null`   |
 
-**Critical invariant (Risk R4):** `depthSample` uses `performance.now()` (relative to page load), NOT epoch ms. Returning it would mix clock domains and produce garbage delays.
+**Critical invariant:** `depthSample` uses `performance.now()` (relative to page load), NOT epoch ms. Returning it would mix clock domains and produce garbage delays.
 
 It knows the framework's own actions only. An app whose recordings carry timed actions of its own (the RecorderApp's ref point entry) passes a reader to the engine (`timestampOf`, below) that reads those and hands every other action to this function.
 
@@ -59,7 +59,7 @@ Async controller with state machine: `idle → playing → paused → playing �
 | `setSpeed(factor)`                  | Update speed mid-playback; throws `RangeError` if factor is not a positive finite number |
 | `onProgress(cb: (current, total))`  | Register progress callback                                                               |
 | `onComplete(cb: () => void)`        | Register completion callback                                                             |
-| `onError(cb: (index, error))`       | Register error callback (R7 — per-action errors)                                         |
+| `onError(cb: (index, error))`       | Register error callback (per-action errors)                                              |
 | `getState(): ReplayState`           | Current state: idle/playing/paused/completed                                             |
 | `getCurrentActionIndex(): number`   | 1-based index of last dispatched action                                                  |
 | `dispose()`                         | Stop and free all resources                                                              |
@@ -78,7 +78,7 @@ Async controller with state machine: `idle → playing → paused → playing �
 - At speed factors > 50x, inter-action delays approach 0 and dispatches become near-synchronous. `requestAnimationFrame` naturally coalesces visual updates.
 - Max delay clamp (30s) prevents hangs on recordings with large clock gaps.
 - The store must be a `RecorderStore` with `NullStorageBackend` for replay (no persistence side effects).
-- **Error resilience (R7):** Dispatch errors are caught per-action — replay continues. After 10 consecutive errors, the engine auto-pauses to avoid churning through corrupt data.
+- **Error resilience:** Dispatch errors are caught per-action — replay continues. After 10 consecutive errors, the engine auto-pauses to avoid churning through corrupt data.
 - **Listener cleanup:** The internal `abortableDelay` removes its `abort` listener from the `AbortSignal` when the timeout fires normally. This prevents listener accumulation during long replays with thousands of timed delays.
 - **play() cancellation:** Calling `play()` while already playing aborts the existing `AbortController` before overwriting it. This prevents dual concurrent `runLoop()` instances.
 - **setSpeed() validation:** Rejects non-positive, non-finite, and NaN values with `RangeError` to prevent division-by-zero (Infinity delay), NaN propagation, or busy-loop dispatch.
@@ -122,7 +122,7 @@ engine.dispose();
 - Unit tests: `replay-engine.test.ts`
   - `extractActionTimestamp`: 8 cases covering all action types + edge cases
   - `computeInterActionDelay`: 9 cases covering speed factors, null timestamps, clamping
-  - `ReplayEngine`: 18 cases covering play, pause, resume, speed change, progress, completion, error handling (R7), auto-pause on consecutive errors, edge cases, state machine, dispose
+  - `ReplayEngine`: 18 cases covering play, pause, resume, speed change, progress, completion, error handling, auto-pause on consecutive errors, edge cases, state machine, dispose
   - `abortableDelay listener cleanup`: 1 case verifying abort listeners are removed when timeouts complete normally
   - `play() cancellation`: 1 case verifying second `play()` cancels the first
   - `setSpeed() validation`: 5 cases covering zero, negative, NaN, Infinity, and valid inputs

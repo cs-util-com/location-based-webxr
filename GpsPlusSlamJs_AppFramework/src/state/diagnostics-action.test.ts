@@ -1,6 +1,5 @@
 /**
- * Tests for `recordDiagnostic` — the log-only action (owner decision,
- * 2026-08-23).
+ * Tests for `recordDiagnostic` — the log-only action.
  *
  * Why these tests matter: this action exists to be WRITTEN INTO A RECORDING and
  * for nothing else. That makes its two failure modes unusual, and neither is
@@ -112,10 +111,10 @@ describe('recordDiagnostic', () => {
   });
 
   it('changes no state, so nothing can come to depend on it', () => {
-    // The owner's requirement in their own words: "not really consumed by the
-    // store". A reducer added later would make the action's meaning ambiguous —
-    // is the recording the record, or is the state? — so the absence of one is
-    // asserted rather than assumed.
+    // The action is recorded and not consumed by the store. A reducer added
+    // later would make the action's meaning ambiguous — is the recording the
+    // record, or is the state? — so the absence of one is asserted rather than
+    // assumed.
     const store = createSlamAppStore({
       storageBackend: new NullStorageBackend(),
     });

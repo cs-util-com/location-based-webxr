@@ -219,7 +219,7 @@ describe('createGpsExtentTracker', () => {
   });
 
   // Why this test matters: the Tour Viewer folds the extent on every store
-  // change (the authoring settle's maturity, D33), and a GPS list is
+  // change (the authoring settle's maturity), and a GPS list is
   // external data: a fix without coordinates (an older stored shape, a
   // partial record) must be skipped, never throw out of a store listener.
   it('skips a fix without coordinates instead of throwing', () => {

@@ -1,6 +1,6 @@
 /**
  * Why this test matters: the author of a signed tour is named by a
- * `did:key` (tour kit plan K1, K-D2), and the signature check imports the
+ * `did:key`, and the signature check imports the
  * key those characters encode. The vectors are the W3C CCG did:key spec's
  * own Ed25519 examples, whose decoded bytes (multicodec 0xed 0x01, then 32
  * key bytes) were taken with an independent BigInt base58 decoder - so a

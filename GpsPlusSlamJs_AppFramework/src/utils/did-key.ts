@@ -5,7 +5,7 @@
  * varint for `ed25519-pub` (code 0xed, varint bytes `0xed 0x01`;
  * https://github.com/multiformats/multicodec table.csv) followed by the
  * 32 raw key bytes. Every Ed25519 did:key therefore starts `did:key:z6Mk`.
- * A tour's author is named this way (tour kit plan K1, K-D2): a standard,
+ * A tour's author is named this way: a standard,
  * self-contained string for a key, with no registry behind it. Pure.
  */
 
@@ -22,7 +22,7 @@ const KEY_BYTES = 32;
  * (measured with a BigInt encoder; the two spec examples are 47 too). The
  * length is exact, not a tuning value: base58 decoding is quadratic, and a
  * did:key comes from any opened tour, so any other length is refused before
- * the decoder runs (K1 milestone review R2). Only a multicodec prefix of
+ * the decoder runs. Only a multicodec prefix of
  * another length would change it, which would be another key type.
  */
 const BODY_CHARS = 47;

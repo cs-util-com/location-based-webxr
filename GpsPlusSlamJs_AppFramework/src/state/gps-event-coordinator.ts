@@ -83,7 +83,7 @@ export interface RecordingCoordinatorConfig {
 }
 
 // Device-orientation cache moved to `sensors/device-orientation-cache.ts`
-// (quality-review G-8 — it is a sensor concern; ar/webxr-session consumed it
+// (it is a sensor concern; ar/webxr-session consumed it
 // through this state module, an ar→state inversion). Re-exported so the
 // published API is unchanged.
 export {
@@ -102,8 +102,8 @@ export function resetCoordinatorState(): void {
   gpsEventCounter = 0;
 }
 
-// Pure ARPose accessors moved next to the type (`types/ar-types.ts`,
-// quality-review G-8). Re-exported so the published API is unchanged.
+// Pure ARPose accessors moved next to the type (`types/ar-types.ts`).
+// Re-exported so the published API is unchanged.
 export { extractOdomPosition, extractOdomRotation } from '../types/ar-types';
 
 /**
@@ -299,7 +299,7 @@ export function createGpsPositionHandler(
     );
     recordFix(payload);
 
-    // Read state AFTER dispatch to get accurate count (Issue 6: was using stale pre-dispatch state)
+    // Read state AFTER dispatch to get accurate count (the pre-dispatch state is stale)
     const postDispatchState = store.getState();
     const eventCount = getOdometryPositions(postDispatchState).length;
     log.info(`Recorded GPS event #${eventCount}`);

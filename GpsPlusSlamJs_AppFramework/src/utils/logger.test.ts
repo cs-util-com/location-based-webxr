@@ -723,7 +723,7 @@ describe('Logger', () => {
     });
 
     it('should call captureMessage with error level and a normalized-template fingerprint for string-only log.error()', () => {
-      // Why (option B): a plain-string log.error must still surface as a Sentry
+      // Why: a plain-string log.error must still surface as a Sentry
       // Issue, not only a breadcrumb/Log. The normalized-template fingerprint
       // collapses dynamic error messages of the same kind into one Issue.
       const logger = createLogger('Capture');
@@ -794,12 +794,12 @@ describe('Logger', () => {
   // ──────────────────────────────────────────────────────────────────────────
   // Fingerprint template normalization (toFingerprintTemplate)
   //
-  // These tests were added after a code-review of the real `log.warn`/
-  // `log.error` call sites across both apps (RecorderApp + AppFramework). They
-  // pin the dynamic-token categories that DO occur in practice (numbers, ISO
-  // timestamps, quoted filenames/paths, signed/decimal/exponent values) and
-  // explicitly document the deliberate NON-normalization of free-form error
-  // text and bare identifiers — over-normalizing those would merge genuinely
+  // These tests follow the real `log.warn`/`log.error` call sites across both
+  // apps (RecorderApp + AppFramework). They pin the dynamic-token categories
+  // that DO occur in practice (numbers, ISO timestamps, quoted filenames/paths,
+  // signed/decimal/exponent values) and explicitly document the deliberate
+  // NON-normalization of free-form error text and bare identifiers —
+  // over-normalizing those would merge genuinely
   // distinct problems into one Issue, which is worse than mild fragmentation.
   // ──────────────────────────────────────────────────────────────────────────
 

@@ -2,10 +2,10 @@
  * Tests for the whole-run frame histogram.
  *
  * Why this file matters: a recorder run is 10,000-26,000 frames, which the
- * 300-frame ring cannot hold, so the run's percentiles come from these bins
- * and its hitch counts from these cumulative counters. The owner's
- * pass/fail target (DEC-PERF-3) is read from `over`, so a count off by one
- * is a different verdict; the percentile's bin error is bounded here.
+ * 300-frame ring cannot hold, so the run's percentiles come from these bins and
+ * its hitch counts from these cumulative counters. The pass/fail target
+ * (`frame-target.ts`) is read from `over`, so a count off by one is a different
+ * verdict; the percentile's bin error is bounded here.
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -45,7 +45,7 @@ describe('createFrameHistogram', () => {
   });
 
   // The thresholds are a declared parameter: the counts must be exact for
-  // any list, not only the default one (owner rule 2026-09-13).
+  // any list, not only the default one.
   it('counts exactly at any declared threshold list (swept)', () => {
     fc.assert(
       fc.property(

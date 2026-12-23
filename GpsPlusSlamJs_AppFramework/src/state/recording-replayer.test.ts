@@ -98,7 +98,7 @@ describe('replayRecording', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // migrateActions callback (Issue 4: era-2 replay support)
+  // migrateActions callback (replay of recordings with an older action format)
   // ---------------------------------------------------------------------------
 
   it('applies migrateActions callback when provided', async () => {
@@ -141,8 +141,8 @@ describe('replayRecording', () => {
   });
 });
 
-describe('replayRecording — ZipSource widening + chunked dispatch (geo-join M-A)', () => {
-  // Why these tests matter (geo-join plan Revision 2): the TourViewer holds
+describe('replayRecording — ZipSource widening + chunked dispatch', () => {
+  // Why these tests matter: the TourViewer holds
   // only a range-reading ByteSource, never whole-zip bytes — the join needs
   // replayRecording to accept the same ZipSource (Uint8Array | Reader) its
   // own loadActionsFromZip already takes. And the dispatch loop runs inside
@@ -179,7 +179,7 @@ describe('replayRecording — ZipSource widening + chunked dispatch (geo-join M-
   });
 
   it('stops dispatching when shouldContinue returns false', async () => {
-    // Why this test matters (PR #378 review): `onChunk` gave a caller a place
+    // Why this test matters: `onChunk` gave a caller a place
     // to NOTICE it no longer wants the result but no way to act on it. The
     // TourViewer already checked a generation token in `onChunk` and could
     // only use it to skip a status label, so a replay whose AR session had
@@ -209,7 +209,7 @@ describe('replayRecording — ZipSource widening + chunked dispatch (geo-join M-
   });
 });
 
-describe('replayActions — the pre-loaded half (geo-join M-B)', () => {
+describe('replayActions — the pre-loaded half', () => {
   // Why this test matters: the TourViewer must scan the action stream
   // (era/segment gates) BEFORE deciding to replay — loading the zip twice
   // through a range-streaming source would double the transfer, so the
@@ -230,9 +230,9 @@ describe('replayActions — the pre-loaded half (geo-join M-B)', () => {
   });
 });
 
-describe('replayActions - onAction, the state after each action (scan-pass S1)', () => {
+describe('replayActions - onAction, the state after each action', () => {
   // Why this test matters: a recorded photo is placed through the first
-  // settled alignment AFTER it was taken (owner decision S-D11, D33's rule),
+  // settled alignment AFTER it was taken (an earlier one is still moving),
   // which needs the alignment as it stood after each action, not only the
   // final state. The hook must see every action, in order, with the state
   // that action produced.

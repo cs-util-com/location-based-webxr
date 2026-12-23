@@ -48,7 +48,7 @@ throwing entry cannot abort the rest.
   would abort the dispatch it was reporting on — the isolation mechanism taking
   down the thing it exists to protect. It is swallowed rather than re-thrown
   because there is no second channel to report it through; the sink IS the
-  channel. Found by a test, not by review.
+  channel.
 
 ## Performance
 

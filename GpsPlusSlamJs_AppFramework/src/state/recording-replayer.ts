@@ -47,7 +47,7 @@ export interface ReplayRecordingOptions {
    * the state built so far.
    *
    * Exists because `onChunk` gave a caller a place to NOTICE it no longer
-   * wants the result but no way to act on it (PR #378 review). The
+   * wants the result but no way to act on it. The
    * TourViewer already checks a generation token inside `onChunk` — and
    * could only use it to skip a status label, so a replay whose AR session
    * had ended kept dispatching to a store nobody would read.
@@ -62,7 +62,7 @@ export interface ReplayRecordingOptions {
    * Called after EACH dispatched action with the state it produced. For a
    * caller that needs the state as it stood at a moment of the recording,
    * not only at its end: the Tour Viewer places a camera capture through
-   * the first settled alignment after it was taken (scan-pass plan S-D11).
+   * the first settled alignment after it was taken.
    * Keep it cheap: it runs once per action.
    */
   readonly onAction?: (
@@ -72,14 +72,12 @@ export interface ReplayRecordingOptions {
 }
 
 /**
- * Dispatch this many actions between event-loop yields. Honest sizing
- * (milestone review, finding 9): a single alignment re-solve costs
- * ~10–18 ms, so a chunk that lands several is NOT sub-frame — the yields
- * bound how long the loop can monopolize the thread between frames, they
- * do not guarantee per-frame smoothness. Measured on the repo's sample
- * recording (85 actions, 46 GPS events): the whole chunked replay
- * completes in ~0.25 s; the number for a long walk goes in the geo-join
- * results doc.
+ * Dispatch this many actions between event-loop yields. Honest sizing: a single
+ * alignment re-solve costs ~10–18 ms, so a chunk that lands several is NOT
+ * sub-frame — the yields bound how long the loop can monopolize the thread
+ * between frames, they do not guarantee per-frame smoothness. Measured on the
+ * repo's sample recording (85 actions, 46 GPS events): the whole chunked replay
+ * completes in ~0.25 s.
  */
 const REPLAY_CHUNK_SIZE = 25;
 

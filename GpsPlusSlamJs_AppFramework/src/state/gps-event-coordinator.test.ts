@@ -345,10 +345,10 @@ describe('Recording Coordinator', () => {
     });
 
     /**
-     * Why this test matters: Phase 1 of the AbsoluteOrientationSensor plan
-     * snapshots the sensor reading into the GPS-event payload so it pairs 1:1
-     * with the AR pose. The capture-module `timestamp` must map to the payload's
-     * `sampleTimestamp`, and the quaternion/frame/screen-angle pass through.
+     * Why this test matters: the coordinator snapshots the sensor reading into
+     * the GPS-event payload so it pairs 1:1 with the AR pose. The
+     * capture-module `timestamp` must map to the payload's `sampleTimestamp`,
+     * and the quaternion/frame/screen-angle pass through.
      */
     it('injects the absolute-orientation reading and maps timestamp → sampleTimestamp', () => {
       const gpsPosition: GpsPosition = {

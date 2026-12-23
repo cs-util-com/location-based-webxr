@@ -114,7 +114,7 @@ describe('AbsoluteOrientationSensor capture', () => {
     });
 
     it('honours the documented never-throws contract even when the onStatus callback itself throws', async () => {
-      // Why this test matters (PR #124 review): startAbsoluteOrientationWatch
+      // Why this test matters: startAbsoluteOrientationWatch
       // documents "Never throws", but onStatus is caller-supplied — an
       // unguarded throw from it rejected the start promise (and would surface
       // as an uncaught error from the sensor event listeners). The status
@@ -194,7 +194,7 @@ describe('AbsoluteOrientationSensor capture', () => {
       expect(getLatestAbsoluteOrientation()).toBeNull();
     });
 
-    // Why this matters (PR #128 review): a real AbsoluteOrientationSensor can
+    // Why this matters: a real AbsoluteOrientationSensor can
     // still deliver a queued event after `stop()` returns (the spec does not
     // guarantee listener removal on stop). Without a current-instance guard,
     // such a late `reading`/`error`/`activate` from a SUPERSEDED instance writes
@@ -253,7 +253,7 @@ describe('AbsoluteOrientationSensor capture', () => {
       expect(FakeAbsoluteOrientationSensor.lastInstance).not.toBeNull();
     });
 
-    // Why this matters (PR #129 review): some browsers/webviews throw a
+    // Why this matters: some browsers/webviews throw a
     // SYNCHRONOUS TypeError from `permissions.query({name:'magnetometer'})`
     // because the permission name is unsupported, instead of returning a
     // rejected promise. A synchronous throw bypasses the per-query `.catch()`
