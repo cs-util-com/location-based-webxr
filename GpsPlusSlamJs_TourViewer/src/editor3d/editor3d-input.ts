@@ -103,6 +103,9 @@ export interface InputPage<Pose, Ref> {
   /** The page's selection. */
   selected(): string | null;
   select(id: string | null): void;
+  /** Whether a change may start now: asked before a drag or a hold of the
+   *  keys. False: the page has said why. */
+  mayEdit(): boolean;
   /** Write a gesture's edit (one undo step). False: the page refused it
    *  and said why. */
   commit(edit: GestureEdit<Pose, Ref>): boolean;
@@ -319,6 +322,17 @@ export function createSceneInput<Pose, Ref>(input: {
     if (target === null) return;
     const handle = scene.handleAt(at);
     if (handle === null) return;
+    if (!page.mayEdit()) {
+      // The page shows its question over the scene, and the release may
+      // never come here: nothing keeps this press, the camera's controls
+      // (which read it after this listener) included.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      press = null;
+      fingers.delete(event.pointerId);
+      longPress.cancel();
+      return;
+    }
     // Before the camera controls read this press (the listener captures),
     // and before the gesture reads the pointer: the lock stops a coast, so
     // the camera stands still from here. (A press on the canvas ends the
@@ -535,6 +549,7 @@ export function createSceneInput<Pose, Ref>(input: {
         if (!event.repeat) page.sayLocked();
         return;
       }
+      if (!page.mayEdit()) return;
       held = {
         gesture: startKeyGesture(target, scene.space),
         selection,

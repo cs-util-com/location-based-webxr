@@ -23,13 +23,10 @@ tour document and none moves an item in the world.
   80 characters) - the lines said where no folder rule refused.
 - `createFolderCommands(deps)` -> `{ group, ungroup, moveInto, rename,
 reorder, pivotToCentre }`:
-  - `deps`: `getState` (the tour document the next edit lands on: the page
-    gives it with the edits made that wait for the draft question), `dispatch`, `before` (called
+  - `deps`: `getState` (the tour document), `dispatch`, `before` (called
     before each edit: the page ends a pending Undo offer), `changed`
     (after an edit the tour took: the page refreshes and autosaves), `say`
-    (a passing line), `sayMade` (a line that an edit was made, default
-    `say`: the page says nothing for one that waits for the draft
-    question), `mint` (a new folder's id, default `newObjectId`);
+    (a passing line), `mint` (a new folder's id, default `newObjectId`);
   - `group(picked)` - the new folder's id, or null when refused (nothing
     picked says `NOTHING_TO_GROUP`);
   - `ungroup(folderIds)` - the picked folders taken apart together as
@@ -64,8 +61,10 @@ its items' centre` when the format would refuse it there (something
   the commands only check first so the refusal can be said in words
   (`folderRefusalLine`: "Not possible here: ...").
 - Whether the tour took an action is told by its `revision`, not by the
-  state object: a refused folder action keeps the revision, while the
-  state with waiting edits made is worked out anew after each dispatch.
+  state object: a refused folder action keeps the revision.
+- These commands dispatch without the session, so the page puts
+  `HELD_FOLDERS` (`edit-entrances.ts`) in front of them: none runs while the
+  draft question is open.
 - Every outcome is said, so a change in a folded station is never silent:
   "Grouped N items into a folder - type its name", "Ungrouped - N items
   stay where they are", `"X" now in "F" - kept its place in the scene`,

@@ -279,20 +279,13 @@ never state).
       photo added meanwhile has no picture read), and a copy taking an
       item beyond its station's reach (`FOLDER_TOO_FAR`); the held
       pictures are dropped then. Its step, like `deleteFolder`'s, names
-      the folder in quotes (`the copy of "Shots"`). While a draft is
-      undecided the edit waits for the draft question
-      (`draft-edit-gate.ts`): the result is then
-      `{ kind: "held", landed }` (`EditorHeld`), `landed` giving the
-      `duplicated` result once the copy is in the tour, or null when the
-      edit was dropped or the tour refused it by then (its held pictures
-      dropped too, `heldUntilLanded`).
+      the folder in quotes (`the copy of "Shots"`).
     - `pasteStations({ afterStationId, stations })` (async) - copies of
       the stations, each after the one before (the first after
       `afterStationId`) and beside it, `stationsPasted` as one step named
       `the paste of <name>` or `the paste of <n> stations`; pictures read
       first as for `duplicateStation`, which runs through the same
-      `copyStations`; `{ kind: "pasted", stations }`, `held` while the
-      draft question waits, refused for a station the tour lacks. The
+      `copyStations`; `{ kind: "pasted", stations }`, refused for a station the tour lacks. The
       stations' items are read again after the picture read: a tour
       closed meanwhile is `NOT_IN_TOUR`, a station gone or its items
       changed (by id or order) is refused, so a note deleted meanwhile
@@ -374,7 +367,7 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     rule too) - a draft's work put back by the session's own rules: an
     object the tour carries takes the draft's version (`upsertPlaced`), a
     deletion its tombstone (`deleteObject`); the whole draft comes back
-    (every edit waits while the offer is undecided, `draft-edit-gate.ts`,
+    (no edit is taken while the offer is undecided, `draft-edit-gate.ts`,
     so none is outranked here); an id the tour no longer
     carries is skipped; an object its station cannot carry (a draft
     of an older build, or whose station is gone) is seated by the
@@ -540,19 +533,14 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 
 - `find()` never throws: an id the tour no
   longer carries - a card outliving its object - is refused in words.
-- **Edits that wait for the draft question** (`../draft-edit-gate.ts`): an
-  edit is worked out from the document with the waiting ones made
-  (`mine`, `editBase`), so together they land as they do with no question
-  asked. What the page shows, saves and counts stays the document without
-  them (`own`).
-  - Where the page hands in a whole value it read from the tour it shows
-    (a pose or a spot, a viewpoint, a choice or quiz, the tour details, a
-    model's clip, a place in a list), the edit is refused with
-    `DRAFT_ANSWER_FIRST` when a waiting edit already changes that value,
-    or the station frame it is read in. So is an edit of something a
-    waiting delete takes away.
-  - After "Not now" nothing waits, so the next edit is worked out from the
-    document as it is, and none is refused for a dropped one.
+- **While the draft question is open no edit is taken** (`HELD_SESSION`,
+  `HELD_SHELF`, `HELD_IMPORTS`, put in front of the methods with
+  `edit-lock.ts`'s `askFirst`): each method that changes the tour, reads a
+  file into it or starts a job shows the question and answers a refusal
+  (`DRAFT_ANSWER_FIRST`) before it does any work, since `addFile` and
+  `swapAsset` write to the draft before they dispatch. Reading, saving and
+  `restore` run. A method added to one of the three interfaces does not
+  compile before its table names it.
 - A restore is one step to undo, the deletions it applied with it.
 - **An undo is an edit** (W2): a step is a snapshot of the edits' effect
   (the objects as they stand, the setting, the details), and going back
@@ -654,17 +642,14 @@ copy asked for during a save waiting for it.
 
 `station-lock.property.test.ts` drives a real session with random command sequences (moves, radius, rename, delete, copy, reorder, item moves and poses, grounding, adds, and the lock itself; up to 30 at full length) and checks that no command changes a station's pose while it is locked, plus the refusal's words and the open edits.
 
-`editor-session-waiting-edits.test.ts`: a title then a body of one text in
-each state of the question; every pair of edits that share an item, a
-place or an order, and random runs of any
-(`editor-session-waiting-edits.property.test.ts`), against the same edits with no
-question asked; a list place or a folder pose read before a waiting edit
-changed it; an edit after a dropped one, and after a waiting delete; a
-value typed and typed back.
+`editor-session-draft-question.test.ts`: every kind of edit refused while
+the question is open and taken after it, and every method of the session, its
+assets and its imports either named as looking or refused with the question
+shown once and nothing changed or stored.
 
 ## Narration
 
-- `narration(itemId)`: the long text's `NarrationFacts` (voice, its audio asset id `audioId`, length, the read-along text from the newest bytes or the page's state, the `synthetic` mark and the `voiceCredit`, `""` for none, `words` (`"sign"` or null for the screen) and the text's `view`), with the edits made that wait for the draft question, or a refusal.
+- `narration(itemId)`: the long text's `NarrationFacts` (voice, its audio asset id `audioId`, length, the read-along text from the newest bytes or the page's state, the `synthetic` mark and the `voiceCredit`, `""` for none, `words` (`"sign"` or null for the screen) and the text's `view`), or a refusal.
 - `editNarration(itemId, change)`: one `NarrationChange` as one undo step (`narrationEdited`), answering `edited`, `unchanged` or `refused` with a reason; `edited` carries `notBackedUp: true` when the draft could not keep the voice's file.
   - `voice`: a sound file, brought in with `addFile(file, name, ["audio"])`; the same recording again is `unchanged`.
   - `removeVoice`: takes the timing off too.
@@ -690,7 +675,7 @@ value typed and typed back.
 ## `swapAsset` with a draft, and restoring a swap
 
 - `swapAsset` is async: judged by the document's rule, written to the draft (`EditorSessionDraft.swapAsset`, with the new record), judged again, then the files table and the document take it in one synchronous step. Without a draft it is taken before the first await. `backedUp` false: the draft could not keep it.
-- A swap whose record waits for the draft question (`draft-edit-gate.ts`): the table keeps the bytes the standing record names until the record lands, then takes the smaller file. Dropped instead (Restore, "Not now"), the draft is written back to the standing record and bytes and the swap answers a refusal (`SWAP_DROPPED`), so the shelf queues the file again; document, table and draft agree.
+- A swap never starts while the draft question is open. When the question opens while the swap's write to the draft runs, the draft is written back to the standing record and bytes and the swap answers a refusal, so the shelf queues the file again; document, table and draft agree.
 - `restore`: an offered file whose id the written tour lists is a smaller file for that asset. It is left out of `restored.assets` and dispatched as `assetOptimized` after the rest, counted among `changed`.
 - `restore` puts every restored file the document lists back on the shelf: a plain file as `added` (queued again, so an over-cap file is made smaller and the save stops refusing once it lands) unless the creator chose "use the original" for it (`originalChosen`, kept in the draft by `swapAsset`'s third argument): that one comes back kept, with the original-used words and a retry (`shelf.originalKept`), a smaller file with its kept original as optimized (`shelf.restored`, the original loaded from the draft's bytes, else from the opened file's entry, and a made model's level of detail as the draft kept it: the shelf's swap hands it over, `swapAsset` writes it with the smaller file). A smaller file at the same path that is not smaller is left off.
 - A save resolves with `wrote` (id to the Blob it wrote): the page hands it to the draft's `landed`, which spends an entry only when its own bytes were written.

@@ -57,9 +57,9 @@ let edits: NarrationChange[];
 /** Set to hold the next edit until released. */
 let gate: { release: (outcome: TypedEditOutcome) => void } | null;
 let holdNext: boolean;
+/** Whether the page lets a change start. */
+let mayEdit: boolean;
 let refuseNext: boolean;
-/** An edit waits for the draft question: taken, and in what is read. */
-let waits: boolean;
 let section: NarrationSection;
 
 function make(over: Partial<NarrationSectionDeps> = {}): NarrationSection {
@@ -106,10 +106,7 @@ function make(over: Partial<NarrationSectionDeps> = {}): NarrationSection {
         refuseNext = false;
         return Promise.resolve("refused");
       }
-      if (!holdNext) {
-        const taken = apply("written");
-        return Promise.resolve(waits ? "waits" : taken);
-      }
+      if (!holdNext) return Promise.resolve(apply("written"));
       holdNext = false;
       return new Promise((resolve) => {
         gate = {
@@ -120,6 +117,7 @@ function make(over: Partial<NarrationSectionDeps> = {}): NarrationSection {
         };
       });
     },
+    mayEdit: () => mayEdit,
     say: (text) => said.push(text),
     onSummary: () => undefined,
     onShow: (from, to, plain) => shown.push([from, to, plain]),
@@ -162,50 +160,12 @@ beforeEach(async () => {
   edits = [];
   gate = null;
   holdNext = false;
+  mayEdit = true;
   refuseNext = false;
-  waits = false;
   section = make();
   document.body.replaceChildren(section.node);
   section.update({ blockId: "essay", body: BODY, key: "1" });
   await flush();
-});
-
-describe("a change that waits for the draft question", () => {
-  // Why: the line under the page says that the edit waits. "Added" and
-  // "Ctrl+Z brings both back" are untrue then: Restore and "Not now" drop
-  // it, and there is no step to undo. The section itself goes on from the
-  // change, as every other field of the inspector does.
-  it("says none of its changes as made, and shows them", async () => {
-    waits = true;
-    await section.takeFiles([file("x", "voice.mp3")]);
-    await flush();
-    expect(btn("voice-pick")?.textContent).toBe("Replace");
-    expect(section.node.textContent).toContain("voice.mp3");
-    await section.takeFiles([file(VTT, "voice.vtt")]);
-    await flush();
-    expect(section.node.textContent).toContain("voice.vtt");
-    const box = q('[data-ln="synthetic"]');
-    box?.click();
-    await flush();
-    const credit =
-      section.node.querySelector<HTMLInputElement>('[data-ln="credit"]');
-    credit!.value = "Anna";
-    credit!.dispatchEvent(new Event("change", { bubbles: true }));
-    await flush();
-    btn("timing-remove")?.click();
-    await flush();
-    btn("voice-remove")?.click();
-    await flush();
-    expect(edits.map((e) => e.kind)).toEqual([
-      "voice",
-      "timing",
-      "synthetic",
-      "voiceCredit",
-      "removeTiming",
-      "removeVoice",
-    ]);
-    expect(said).toEqual([]);
-  });
 });
 
 describe("the voice", () => {
@@ -623,6 +583,20 @@ describe("a text edited after the voice was lined up", () => {
       "Lined up again",
     );
     expect(said.at(-1)).toContain("Lined up again");
+  });
+
+  // Why: lining up is a job of its own before the tour is asked. While the
+  // page takes no change it must not start, nor say that it lined up.
+  it("starts no lining up while the page lets no change start", async () => {
+    mayEdit = false;
+    const before = said.length;
+    const made = edits.length;
+    btn("lineup")?.click();
+    expect(btn("lineup")?.textContent).toBe("Line the voice up again");
+    await flush();
+    expect(q('[data-testid="narration-stale"]')).not.toBeNull();
+    expect(edits).toHaveLength(made);
+    expect(said).toHaveLength(before);
   });
 
   it("keeps the notice when the tour refuses the lining up", async () => {

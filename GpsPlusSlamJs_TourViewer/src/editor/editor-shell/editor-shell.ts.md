@@ -6,7 +6,7 @@ The 3D view's studio shell: the top bar's studio controls
 (Undo, Redo, Help), the Edit menu (Undo and Redo, where
 those fold at a phone's width; Copy, Cut, Paste, Duplicate and Delete, drawn
 for the selection by `drawEditItems` from `edit-commands.ts`, Paste and Duplicate disabled
-with `EDIT_STILL_RUNNING` (`../held-edit-flow.ts`), "A paste or a duplicate is still running",
+with `EDIT_STILL_RUNNING` (`../reading-edit-flow.ts`), "A paste or a duplicate is still running",
 while one of them reads its pictures: the store's `duplicating`), the View menu's Top view and Frame, the tree
 dock at the left, the inspector dock at the right, the compass and the
 zoom buttons at the bottom right, the bottom bar's toggles and the
@@ -200,8 +200,6 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
     one step), `addItem(stationId, kind)` (a short text or a long text,
     from the tree's add in place and the palette);
   - `deps.say(text)` - a passing line (the page's toast);
-    `deps.sayMade(text)` - the same for an edit that was made (a problem
-    mended, an item turned): nothing while it waits for the draft question;
   - `deps.folders` (`FolderCommands`, `../folder-commands.ts`) - Group,
     Ungroup (every picked folder together), the drag into or out of a
     plain folder and its rename, each one undo step that says its outcome
@@ -498,17 +496,13 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   until it or the tour changes, or Escape gives it up (the shell remembers
   the last refusal, so a draw in between does not forget it): Enter and
   then leaving the field say the refusal once.
-- **While the draft question is open the inspector shows the tour with the
-  waiting edits made** (`withWaiting`): a field and the long text's writer
-  are typed on from what was typed into them. Put back to the tour's old
-  text, the second typing was written over the first. The tree and the 3D
-  view show the tour without them, as the save does. A typed edit that
-  waits answers `"waits"`; "Not now" drops it, and its text stands in its
-  field again, not entered, until it is entered, Escape takes it off or
-  the tour's value changes. After Restore the field shows the earlier
-  work.
-- **A text that is not in the tour says so:** a field that shows a refused or
-  dropped text carries "Not saved" (`markNotSaved`), the words of the long
+- **While the draft question is open nothing is changed from here:** the
+  tree's add menu, the menus, a drag in the tree, an armed pick and every
+  `data-act` that edits ask `draftGate.mayEdit()` first; the fields are held
+  by the page (`../edit-lock.ts`) and the commands by their tables
+  (`../edit-entrances.ts`).
+- **A text that is not in the tour says so:** a field that shows a refused
+  text carries "Not saved" (`markNotSaved`), the words of the long
   text's writer, until the text is entered, typed back or given up.
   `unsaved()` is true while such a text exists, shown or kept for an item
   that is not selected, the writer's included, or while a field is typed in;
@@ -519,9 +513,9 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   was picked, are put back to the tour's value.
 - **A refused text stays through the next draws** of the same selection and
   field (an autosave's status, a look at another item), until it is
-  entered, Escape takes it off or the tour's value there changes. The
-  draft question's answer does change it, and "choose first" is what the
-  refusal said: the text stays through that change. A text typed for a
+  entered, Escape takes it off or the tour's value there changes. A text
+  typed just before the draft question came up stays through its answer,
+  whatever that changes there. A text typed for a
   model's note or section goes with that note or section
   (`kept-rows.ts`), whatever its place in the list is by then, also over
   edits made while the view was closed; when it is gone, that is said and
@@ -667,9 +661,9 @@ map, Top view from View and by T, the zoom steps and the Performance
 tab's view and draw calls, the bottom panel's toggles and panel at a
 phone, a phone in landscape and a desktop (positions and gaps, Ctrl+J).
 
-Typing while the first text waits for the draft question, through "Delete
-it", Restore and "Not now", with a real session and the real edit gate:
-`editor-shell-waiting.test.ts`.
+A text typed when the draft question comes up, through "Delete it", Restore
+and "Just look", with a real session and the real edit gate, and the refused
+texts of a model's rows: `editor-shell-kept-texts.test.ts`.
 
 The shell itself under jsdom, on `edit.html`'s markup and a real store
 with the page's commands as spies (`editor-shell.test.ts`): text typed

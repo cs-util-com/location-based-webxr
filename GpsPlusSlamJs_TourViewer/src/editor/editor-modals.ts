@@ -12,6 +12,8 @@ import { holdPageInert } from "gps-plus-slam-editor-kit/chrome";
 
 /** What shows when Escape is pressed. */
 export interface EscapeState {
+  /** The question about an earlier unsaved draft: over everything else. */
+  readonly draftOpen: boolean;
   /** The characters panel or its maker (a native dialog). */
   readonly charactersOpen: boolean;
   readonly detailsOpen: boolean;
@@ -33,6 +35,7 @@ export interface EscapeState {
  *  `clearCut` cancels a pending cut and keeps the selection; `deselect`
  *  clears the selection. */
 export type EscapeAction =
+  | "draft"
   | "native"
   | "details"
   | "done"
@@ -41,10 +44,11 @@ export type EscapeAction =
   | "clearCut"
   | "deselect";
 
-/** Escape's target, first match wins: the characters' native dialog, Tour
- *  details, Share and publish, an armed "Pick in 3D", the open dialog
+/** Escape's target, first match wins: the draft question, the characters'
+ *  native dialog, Tour details, Share and publish, an armed "Pick in 3D", the open dialog
  *  over an open tour while not busy, a pending cut, else the selection. */
 export function escapeAction(state: EscapeState): EscapeAction {
+  if (state.draftOpen) return "draft";
   if (state.charactersOpen) return "native";
   if (state.detailsOpen) return "details";
   if (state.doneOpen) return "done";

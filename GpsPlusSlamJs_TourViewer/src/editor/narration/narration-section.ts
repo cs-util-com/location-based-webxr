@@ -30,7 +30,6 @@ import {
   VOICE_CREDIT_MAX,
   voiceCreditCut,
 } from "../../voice-credit.js";
-import { sayMade } from "../after-edit.js";
 import type { NarrationChange, NarrationFacts } from "../editor-session.js";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import {
@@ -64,6 +63,9 @@ export interface NarrationSectionDeps {
     blockId: string,
     change: NarrationChange,
   ) => Promise<TypedEditOutcome>;
+  /** Whether a change may start now, asked before its work does (default:
+   *  yes); the page has shown why not. */
+  readonly mayEdit?: () => boolean;
   /** A passing line (the page's toast). */
   readonly say: (text: string) => void;
   /** The head's line changed (`NarrationStatus.summary`). */
@@ -696,19 +698,18 @@ export function createNarrationSection(
   const shown = (at: NarrationSectionInput): boolean =>
     input?.blockId === at.blockId;
 
-  /** `text` said of a change that the page took: nothing while it waits
-   *  for the draft question, which may still drop it. */
-  const sayTaken = (taken: TypedEditOutcome, text: string): void => {
-    sayMade(taken === "waits", (line) => deps.say(line), text);
-  };
-
   /** `work` as the section's one running action: drawn as running, and
-   *  drawn again from what the tour holds once it ends. */
+   *  drawn again from what the tour holds once it ends. Not started while
+   *  the page takes no change: the controls then show the tour's again. */
   async function running(
     which: Busy,
     work: () => Promise<void>,
   ): Promise<void> {
     if (busy !== null || input === null) return;
+    if (!(deps.mayEdit?.() ?? true)) {
+      refresh();
+      return;
+    }
     busy = which;
     draw();
     try {
@@ -758,8 +759,7 @@ export function createNarrationSection(
         ms === undefined
           ? " Its length could not be read, so the tour shows no length for it."
           : "";
-      sayTaken(
-        done,
+      deps.say(
         `Voice ${file.name} (${sizeWords(file.size)}) added. Save to keep it in the tour.${length}${clears ? ` ${voiceReplacedClears(replaced.voiceCredit !== "", replaced.synthetic)}` : ""}`,
       );
     });
@@ -781,10 +781,7 @@ export function createNarrationSection(
       const done = await deps.edit(at.blockId, { kind: "removeVoice" });
       if (done === "refused") return;
       if (shown(at)) last = null;
-      sayTaken(
-        done,
-        "Voice removed, with its timing. Ctrl+Z brings both back.",
-      );
+      deps.say("Voice removed, with its timing. Ctrl+Z brings both back.");
     });
   }
 
@@ -795,8 +792,7 @@ export function createNarrationSection(
       const done = await deps.edit(at.blockId, { kind: "removeTiming" });
       if (done === "refused") return;
       if (shown(at)) last = null;
-      sayTaken(
-        done,
+      deps.say(
         "Timing removed: the voice plays without the words lighting up. Ctrl+Z brings it back.",
       );
     });
@@ -814,8 +810,7 @@ export function createNarrationSection(
         synthetic: on,
       });
       if (done === "refused") return;
-      sayTaken(
-        done,
+      deps.say(
         on
           ? "Marked as a synthetic voice: visitors are told so. Ctrl+Z undoes it."
           : "Marked as a person's voice. Ctrl+Z undoes it.",
@@ -835,8 +830,7 @@ export function createNarrationSection(
     await running("words", async () => {
       const done = await deps.edit(at.blockId, { kind: "words", value });
       if (done === "refused") return;
-      sayTaken(
-        done,
+      deps.say(
         value === "sign"
           ? "The words show on the sign while it can be read, and in the box when it cannot. Ctrl+Z undoes it."
           : "The words show in the box at the bottom. Ctrl+Z undoes it.",
@@ -863,8 +857,7 @@ export function createNarrationSection(
         const cut = voiceCreditCut(text)
           ? ` Cut to ${String(VOICE_CREDIT_MAX)} letters.`
           : "";
-        sayTaken(
-          done,
+        deps.say(
           next === ""
             ? "Credit removed. Ctrl+Z brings it back."
             : `Spoken by: ${next}.${cut} Ctrl+Z undoes it.`,
@@ -921,8 +914,7 @@ export function createNarrationSection(
         importError = null;
         last = { result: importResult(file.name, done), timingText: text };
       }
-      sayTaken(
-        written,
+      deps.say(
         done.mismatches.length > 0
           ? `${file.name}: ${String(done.mismatches.length)} ${plural(done.mismatches.length, "part")} of the file do not match your text. They are listed under Narration.`
           : `${file.name}: it lines up with your text.`,
@@ -952,8 +944,7 @@ export function createNarrationSection(
       if (name !== undefined) timingNames.set(timingKey(text), name);
       if (shown(at)) last = { result: lineUpResult(done), timingText: text };
       const missing = done.unvoiced.length;
-      sayTaken(
-        written,
+      deps.say(
         missing > 0
           ? `Lined up again: ${String(done.sentences - missing)} of ${String(done.sentences)} sentences have their voice. ${String(missing)} could not be matched; see Narration.`
           : "Lined up again: every sentence has its voice.",

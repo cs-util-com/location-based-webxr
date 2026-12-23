@@ -516,9 +516,9 @@ describe("createEditorDraft", () => {
     expect(reopened.offer?.objects.map(captionOf)).toEqual(["during"]);
   });
 
-  it("Delete it takes the offer's records, and an edit that waited for it is kept", async () => {
-    // Why: every edit waits while the offer stands (`draft-edit-gate.ts`),
-    // so "Delete it" takes every offered record; the edits that waited land
+  it("Delete it takes the offer's records, and an edit made after it is kept", async () => {
+    // Why: no edit is taken while the offer stands (`draft-edit-gate.ts`),
+    // so "Delete it" takes every offered record; the edits made then come
     // after it, and a rejection must not hide them (an edit of a deleted
     // id, a deletion of an offered one).
     const b = memoryDraftStores();

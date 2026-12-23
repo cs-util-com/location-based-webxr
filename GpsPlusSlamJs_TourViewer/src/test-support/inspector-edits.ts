@@ -24,6 +24,7 @@ import {
   createArEditCommands,
   type ArEditReport,
 } from "../ar-edit/ar-edit-commands.js";
+import type { DraftGateMode } from "../draft-edit-gate.js";
 import { createEditorSession } from "../editor/editor-session.js";
 import type { ModelEdit } from "../editor/model-edits.js";
 import type { FieldSpec } from "../kinds/edit-kinds.js";
@@ -105,15 +106,16 @@ function comparable(state: TourDocumentState): TourDocumentState {
 }
 
 /** The draft question of the page of `store`, asked and answered as the
- *  page does it. */
+ *  page does it. `mode` is what becomes of its edits meanwhile. */
 function question(
   store: ReturnType<typeof editorStore>,
+  mode: DraftGateMode,
 ): Pick<InspectorPage, "ask" | "answer"> {
   const generation = () => selectTourDraft(store.getState()).generation;
   return {
     ask() {
       store.dispatch(tourDraftActions.readStarted());
-      store.draftGate.hold(() => undefined);
+      store.draftGate.hold(() => undefined, mode);
       store.dispatch(
         tourDraftActions.found({ generation: generation(), text: "Found" }),
       );
@@ -182,7 +184,7 @@ function arPage(): InspectorPage {
       return { kind: said.kind === "unchanged" ? "unchanged" : "written" };
     },
     document: () => comparable(ctx.tourDocument.state()),
-    ...question(store),
+    ...question(store, "wait"),
   };
 }
 
@@ -223,7 +225,7 @@ function desktopPage(file: TourSession): InspectorPage {
       return { kind: out.kind === "unchanged" ? "unchanged" : "written" };
     },
     document: () => comparable(selectTourDocument(store.getState())),
-    ...question(store),
+    ...question(store, "refuse"),
   };
 }
 

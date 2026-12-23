@@ -166,8 +166,7 @@ move it alone.` (one item: "1 item moves, turns and scales with it.
   (`InspectorLongText`: the block id, its stored view, title and body,
   whether it has a narration, the visitor's line above the title - the
   station's name and number - and the tour's pictures `{ id, path, label }`
-  for the picture button; and, while the draft question is open, `draft`:
-  `"waits"` when an edit waits for its answer, else `"asked"`); null for
+  for the picture button); null for
   every other item, and for a long text a
   station's story shows (its prose stays a field there). Its body and title
   are not repeated in `fields`.

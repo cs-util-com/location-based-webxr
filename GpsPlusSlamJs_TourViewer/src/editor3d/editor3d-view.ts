@@ -45,7 +45,7 @@ interface Editor3dStore {
 
 /** The page's edits the view asks for (`tour-gesture.ts`'s page, less
  *  the store the view reads itself). */
-type Editor3dEdits = Omit<TourInputPage, "dispatch" | "selected"> & {
+export type Editor3dEdits = Omit<TourInputPage, "dispatch" | "selected"> & {
   /** A model's own edit (a note or a section placed by a click on it):
    *  true when written; a refusal is said by the page. */
   model(id: string, edit: ModelEdit): boolean;

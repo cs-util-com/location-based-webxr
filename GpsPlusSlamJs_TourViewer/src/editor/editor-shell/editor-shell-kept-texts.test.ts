@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 /**
- * Why these tests matter: while a draft of the open tour waits for its
- * answer, every edit waits with it, and the inspector is where a person goes
- * on typing meanwhile. What they typed first has to stay in the field, or
- * the next keystrokes are typed on the old text and the first ones are lost.
- * The real shell runs here on the page's markup, with a real session, the
- * page's typed-edit path and the real edit gate, each case taken through
- * every answer: "Delete it", Restore and "Not now". The last parts are the
- * typed texts that no question is needed to lose: in a story's card, in a
- * model's rows, over the page's leaving and over a change of the tour.
+ * Why these tests matter: a text that a person typed and that is not in the
+ * tour is only in its field. These are the ways it could be lost: refused
+ * while the question about an earlier draft is open, in a story's card, in a
+ * model's rows, over the page's leaving and over a change of the tour. The
+ * real shell runs here on the page's markup, with a real session, the page's
+ * typed-edit path and the real edit gate. (The page keeps a field from being
+ * typed into while the question is open, `edit-lock.ts`; what comes past
+ * that must still not be lost.)
  */
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { readFileSync } from "node:fs";
@@ -42,7 +41,6 @@ import type { TourSession } from "../../tour-session.js";
 import { createTourViewerStore } from "../../tour-viewer-session.js";
 import {
   inspectorWriteCommands,
-  sayMade,
   writeTypedEdit,
   type SessionWrite,
 } from "../after-edit.js";
@@ -116,7 +114,6 @@ function setUp() {
   const session = openAgain();
   const said: string[] = [];
   const say = (text: string) => void said.push(text);
-  const waits = () => store.draftGate.waiting();
   const write = (edit: SessionWrite) =>
     writeTypedEdit(
       {
@@ -125,7 +122,6 @@ function setUp() {
         refresh: () => undefined,
         say,
         changed: () => undefined,
-        waits,
       },
       edit,
     );
@@ -161,7 +157,6 @@ function setUp() {
     },
     folders: {} as EditorShellDeps["folders"],
     say,
-    sayMade: (text) => void sayMade(waits(), say, text),
     // The docking never arrives: the panels stay the page's own.
     dock: () => new Promise(() => undefined),
     reload: none,
@@ -212,7 +207,7 @@ function setUp() {
   shell.show(view);
   const generation = () => selectTourDraft(store.getState()).generation;
   store.dispatch(tourDraftActions.readStarted());
-  store.draftGate.hold(none);
+  store.draftGate.hold(none, "refuse");
   store.dispatch(
     tourDraftActions.found({ generation: generation(), text: "Found" }),
   );
@@ -250,22 +245,20 @@ function setUp() {
       store.draftGate.release();
       tick();
     },
-    notNow() {
+    justLook() {
       store.dispatch(tourDraftActions.declined({ generation: generation() }));
-      store.draftGate.drop();
       tick();
     },
     /** The earlier work comes back: the item `id` with `change`. */
     restore(id: string, change: object) {
       const was = objectOf(id);
       if (was === undefined) throw new Error(`no ${id}`);
-      store.draftGate.drop();
+      store.draftGate.release();
       store.dispatch(tourDraftActions.restored({ generation: generation() }));
       session.restore({
         objects: [{ ...was, ...change }],
         deleted: [],
       });
-      store.draftGate.release();
       tick();
     },
   };
@@ -333,158 +326,50 @@ const PIN = "free-shortText";
 const NOTE = "free-longText";
 const MODEL = "free-model";
 
-describe("a field typed into while its first text waits", () => {
-  it("goes on from what was typed, and all of it lands after 'Delete it'", () => {
-    // Why this test matters: put back to the tour's old text, the field was
-    // typed on from there, and the first words were gone after the answer.
-    const page = setUp();
-    page.select(PIN);
-    type("title", "North");
-    expect(field("title").value).toBe("North");
-    page.select(MODEL);
-    page.select(PIN);
-    type("title", " gate", "on");
-    expect(page.objectOf(PIN)).toMatchObject({ caption: "The gate" });
-    page.deleteIt();
-    expect(page.objectOf(PIN)).toMatchObject({ caption: "North gate" });
-    expect(field("title").value).toBe("North gate");
-    page.session.undo();
-    page.session.undo();
-    tick();
-    expect(field("title").value).toBe("The gate");
-  });
-
-  it("shows the earlier work after Restore, also over what was typed", () => {
-    // Why this test matters: Restore says that the change is not in the
-    // tour; a field that went on showing it would say it is.
-    const page = setUp();
-    page.select(PIN);
-    type("title", "North");
-    page.restore(PIN, { caption: "From the draft" });
-    expect(field("title").value).toBe("From the draft");
-    expect(page.objectOf(PIN)).toMatchObject({ caption: "From the draft" });
-  });
-
-  it("keeps the text after 'Not now', to be entered again", () => {
-    // Why this test matters: "Not now" cancels the change, not the typing.
-    // Left in the field, one Enter makes it again, once the draft is gone.
-    const page = setUp();
-    page.select(PIN);
-    type("title", "North");
-    page.notNow();
-    expect(page.objectOf(PIN)).toMatchObject({ caption: "The gate" });
-    expect(field("title").value).toBe("North");
-    field("title").focus();
-    field("title").blur();
-    expect(page.store.draftGate.waiting()).toBe(true);
-    page.deleteIt();
-    expect(page.objectOf(PIN)).toMatchObject({ caption: "North" });
-  });
-
-  it("takes a number back to the tour's own value while the first one waits", () => {
-    // Why this test matters: judged against the tour without what waits, the
-    // old number was "no change" and was left out: the first one landed.
-    const page = setUp();
-    page.select(MODEL);
-    const was = field("size").value;
-    type("size", "3");
-    expect(field("size").value).toBe("3.00");
-    type("size", was);
-    page.deleteIt();
-    expect(page.objectOf(MODEL)).toMatchObject({ sizeM: 1 });
-  });
-});
-
-describe("the long text's writer while its first text waits", () => {
-  it("shows what waits, says so, and all of it lands after 'Delete it'", () => {
-    // Why this test matters: picked again, the writer showed the tour's old
-    // text as "Saved"; typed on from there, the first text was gone.
-    const page = setUp();
-    page.select(NOTE);
-    write("First.");
-    expect(saveLine()).toBe("Waits for your choice");
-    page.select(MODEL);
-    page.select(NOTE);
-    expect(area().value).toBe("First.");
-    expect(saveLine()).toBe("Waits for your choice");
-    write(" Second.", "on");
-    page.deleteIt();
-    expect(page.objectOf(NOTE)).toMatchObject({ body: "First. Second." });
-    expect(area().value).toBe("First. Second.");
-    expect(saveLine()).toBe("Saved");
-    page.session.undo();
-    page.session.undo();
-    tick();
-    expect(area().value).toBe("Old.");
-    expect(saveLine()).toBe("Saved");
-  });
-
-  it("keeps what is typed after the last pause when 'Delete it' lands the rest", () => {
-    // Why this test matters: the waiting edits land one after the other. A
-    // text shown without the last of them for a moment would be taken for
-    // the tour's undo and put over the words just typed.
-    const page = setUp();
-    page.select(NOTE);
-    type("title", "The mill");
-    write("First.");
-    const box = area();
-    box.value = "First. More";
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-    page.deleteIt();
-    expect(area().value).toBe("First. More");
-    vi.advanceTimersByTime(WRITER_SAVE_MS + 10);
-    expect(page.objectOf(NOTE)).toMatchObject({
-      title: "The mill",
-      body: "First. More",
-    });
-  });
-
-  it("shows the earlier work after Restore", () => {
-    // Why this test matters: a text said as "Saved" that Restore dropped
-    // would be taken for the tour's.
-    const page = setUp();
-    page.select(NOTE);
-    write("First.");
-    page.restore(NOTE, { body: "From the draft." });
-    expect(area().value).toBe("From the draft.");
-    expect(saveLine()).toBe("Saved");
-  });
-
-  it.each(["shown", "another item selected"])(
-    "keeps the text as 'Not saved' after 'Not now', and writes it when asked to (%s)",
-    (where) => {
-      // Why this test matters: the writer went on saying "Saved" for a text
-      // that "Not now" had dropped, and never wrote it again.
+describe("the long text's writer while the draft question is open", () => {
+  it.each(["Delete it", "Restore", "Just look"] as const)(
+    "keeps the text as 'Not saved' over '%s', and writes it with the next words",
+    (answer) => {
+      // Why this test matters: said as "Saved", a text that no tour holds is
+      // gone with the page. The answer draws the writer again, from a tour
+      // that a Restore has changed, and must not put that over the text.
       const page = setUp();
       page.select(NOTE);
       write("First.");
-      if (where !== "shown") page.select(MODEL);
-      page.notNow();
+      expect(saveLine()).toBe("Not saved");
+      page.select(MODEL);
       page.select(NOTE);
       expect(area().value).toBe("First.");
       expect(saveLine()).toBe("Not saved");
-      expect(page.objectOf(NOTE)).toMatchObject({ body: "Old." });
+      if (answer === "Delete it") page.deleteIt();
+      else if (answer === "Just look") page.justLook();
+      else page.restore(NOTE, { body: "From the draft." });
+      expect(area().value).toBe("First.");
+      expect(saveLine()).toBe("Not saved");
+      expect(page.objectOf(NOTE)).toMatchObject({
+        body: answer === "Restore" ? "From the draft." : "Old.",
+      });
+      if (answer === "Just look") page.deleteIt();
       write(" Second.", "on");
-      expect(saveLine()).toBe("Waits for your choice");
-      page.deleteIt();
       expect(page.objectOf(NOTE)).toMatchObject({ body: "First. Second." });
+      expect(saveLine()).toBe("Saved");
+      expect(page.shell.unsaved()).toBe(false);
     },
   );
 
-  it("shows the undone text, not the one that landed, when it is picked again", () => {
-    // Why this test matters: the writer keeps a text that waits. Kept past
-    // its landing, it would come back over the undo and be written again.
-    const page = setUp();
+  it("forgets a refused text that is typed back to the tour's own", () => {
+    // Why this test matters: kept past that, it would come back into the
+    // field at the next look and be written over the tour's text.
+    const page = answered();
     page.select(NOTE);
-    write("First.");
+    write("x".repeat(TOUR_BLOCK_TEXT_RULES.longText.body.max + 1));
+    expect(page.shell.unsaved()).toBe(true);
+    write("Old.");
+    expect(saveLine()).toBe("Saved");
+    expect(page.shell.unsaved()).toBe(false);
     page.select(MODEL);
-    page.deleteIt();
-    page.session.undo();
     page.select(NOTE);
     expect(area().value).toBe("Old.");
-    expect(saveLine()).toBe("Saved");
-    page.select(MODEL);
-    expect(page.objectOf(NOTE)).toMatchObject({ body: "Old." });
   });
 });
 
@@ -503,52 +388,62 @@ const enter = (name: string) => {
   field(name).blur();
 };
 
-describe("a text refused while another one waits", () => {
+describe("a text refused while the draft question is open", () => {
   const PROMPT = "step:prompt";
-  /** A choice's question typed twice: the second is refused. */
+  /** A choice's question typed and refused. */
   function refused() {
     const page = setUp();
     page.select("choice");
-    type(PROMPT, "Up?");
-    expect(page.said).toEqual([]);
     type(PROMPT, "Down?");
     expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
     expect(field(PROMPT).value).toBe("Down?");
+    expect(promptOf(page)).toBe("Left or right?");
     return page;
   }
 
-  it.each(["Delete it", "Restore", "Not now"] as const)(
+  it.each(["Delete it", "Restore", "Just look"] as const)(
     "is still in its field after '%s', and is entered from there",
     (answer) => {
       // Why this test matters: the refusal says to choose first. The choice
       // draws the inspector again, and the text went with the old field.
       const page = refused();
       if (answer === "Delete it") page.deleteIt();
-      else if (answer === "Not now") page.notNow();
+      else if (answer === "Just look") page.justLook();
       else page.restore(PIN, { caption: "From the draft" });
-      expect(promptOf(page)).toBe(
-        answer === "Delete it" ? "Up?" : "Left or right?",
-      );
+      expect(promptOf(page)).toBe("Left or right?");
       expect(field(PROMPT).value).toBe("Down?");
+      if (answer === "Just look") page.deleteIt();
       enter(PROMPT);
-      if (answer === "Not now") page.deleteIt();
       expect(promptOf(page)).toBe("Down?");
       expect(field(PROMPT).value).toBe("Down?");
       expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
     },
   );
 
-  it("is still there when its item is picked again, and says its refusal once", () => {
+  it("is still in its field when Restore changed that very text", () => {
+    // Why this test matters: a kept text gives way once the tour's value has
+    // changed otherwise. The answer to the question is not such a change:
+    // the person was told to choose first and then make theirs.
+    const page = setUp();
+    page.select(PIN);
+    type("title", "North");
+    page.restore(PIN, { caption: "From the draft" });
+    expect(field("title").value).toBe("North");
+    expect(page.objectOf(PIN)).toMatchObject({ caption: "From the draft" });
+    field("title").focus();
+    field("title").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(field("title").value).toBe("From the draft");
+  });
+
+  it("is still there when its item is picked again", () => {
     // Why this test matters: a look at another item is what a person does
-    // before they choose; and a text put back must not say its refusal
-    // again each time the field is only left.
+    // before they choose.
     const page = refused();
-    enter(PROMPT);
     page.select(MODEL);
     page.select("choice");
     expect(field(PROMPT).value).toBe("Down?");
-    enter(PROMPT);
-    expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
   });
 
   it("gives way to the tour's value on Escape, also after the next draw", () => {
@@ -559,17 +454,33 @@ describe("a text refused while another one waits", () => {
     field(PROMPT).dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
-    expect(field(PROMPT).value).toBe("Up?");
+    expect(field(PROMPT).value).toBe("Left or right?");
     page.select(MODEL);
     page.select("choice");
-    expect(field(PROMPT).value).toBe("Up?");
+    expect(field(PROMPT).value).toBe("Left or right?");
+  });
+});
+
+describe("a text the tour refuses", () => {
+  it("says its refusal once, however often its field is entered", () => {
+    // Why this test matters: a text put back must not say its refusal again
+    // each time the field is only left.
+    const page = answered();
+    page.select(PIN);
+    type("title", "x".repeat(40_000));
+    expect(page.said).toHaveLength(1);
+    enter("title");
+    page.select(MODEL);
+    page.select(PIN);
+    enter("title");
+    expect(page.said).toHaveLength(1);
   });
 
   it("stays out of the next item's field of the same name", () => {
     // Why this test matters: a text refused because another item was picked
     // was put back into the focused field, and the draw for that item took
     // it over: one Tab later the wrong item had it.
-    const page = setUp();
+    const page = answered();
     page.select(PIN);
     const long = "x".repeat(40_000);
     field("title").focus();
@@ -584,8 +495,7 @@ describe("a text refused while another one waits", () => {
   it("shows the tour's value once that has changed otherwise", () => {
     // Why this test matters: a text kept for good would hide what an undo
     // brought back, and write over it.
-    const page = setUp();
-    page.deleteIt();
+    const page = answered();
     page.select(PIN);
     type("title", "North");
     type("title", "x".repeat(40_000));
@@ -595,64 +505,42 @@ describe("a text refused while another one waits", () => {
   });
 });
 
-describe("a number refused while another one waits", () => {
-  const openPosition = () =>
-    document
-      .querySelector<HTMLElement>('#shell-inspector [data-act="position"]')
-      ?.click();
-
+describe("a number refused while the draft question is open", () => {
   it.each([
-    ["heading", "30", "60"],
-    ["height", "2", "4"],
-    ["north", "1", "3"],
-  ])("keeps the %s typed second, through each answer", (name, one, two) => {
+    ["heading", "60"],
+    ["height", "4"],
+    ["north", "3"],
+  ])("keeps the %s typed, through each answer", (name, typed) => {
     // Why this test matters: the page said "choose first" and the field was
     // back at the other number, so the person had to know what they typed.
-    for (const answer of ["deleteIt", "notNow", "restore"] as const) {
+    for (const answer of ["deleteIt", "justLook", "restore"] as const) {
       const page = setUp();
       page.select(MODEL);
-      openPosition();
-      const was = Number(field(name).value);
-      type(name, one);
-      expect(page.said, answer).toEqual([]);
-      expect(Number(field(name).value), answer).toBeCloseTo(Number(one), 1);
-      type(name, two);
+      document
+        .querySelector<HTMLElement>('#shell-inspector [data-act="position"]')
+        ?.click();
+      type(name, typed);
       expect(page.said, answer).toEqual([DRAFT_ANSWER_FIRST]);
-      expect(field(name).value, answer).toBe(two);
+      expect(field(name).value, answer).toBe(typed);
       if (answer === "restore") page.restore(MODEL, { title: "Drafted" });
       else page[answer]();
-      expect(field(name).value, answer).toBe(two);
-      expect(Number(field(name).defaultValue), answer).toBeCloseTo(
-        answer === "deleteIt" ? Number(one) : was,
-        1,
-      );
+      expect(field(name).value, answer).toBe(typed);
+      if (answer === "justLook") page.deleteIt();
       enter(name);
-      if (answer === "notNow") page.deleteIt();
       expect(Number(field(name).defaultValue), answer).toBeCloseTo(
-        Number(two),
+        Number(typed),
         1,
       );
     }
   });
-
-  it("keeps a number that waited in its field after 'Not now'", () => {
-    // Why this test matters: a dropped number is typing too.
-    const page = setUp();
-    page.select(MODEL);
-    openPosition();
-    type("heading", "30");
-    page.notNow();
-    expect(field("heading").value).toBe("30");
-  });
 });
 
-describe("a pick refused while another edit of its step waits", () => {
+describe("a pick refused while the draft question is open", () => {
   it("puts a choice's jump back to where the answer leads", () => {
     // Why this test matters: a select keeps what was picked. It said that
     // the answer leads elsewhere, though the tour had refused that.
     const page = setUp();
     page.select("choice");
-    type("step:prompt", "Up?");
     const pick = () =>
       document.querySelector<HTMLSelectElement>(
         '#shell-inspector [data-act="step-goto:l"]',
@@ -670,7 +558,6 @@ describe("a pick refused while another edit of its step waits", () => {
     // which answer is right; the visitor's quiz would take the other one.
     const page = setUp();
     page.select("quiz");
-    type("step:prompt", "How new is it?");
     const right = (id: string) =>
       document.querySelector<HTMLInputElement>(
         `#shell-inspector [data-act="step-right:${id}"]`,
@@ -960,9 +847,9 @@ describe("a value whose field is gone from the tour", () => {
 });
 
 describe("an item turned with the bar's button", () => {
-  it("is said as turned once it is, and not while the turn waits", () => {
-    // Why this test matters: the inspector shows the turn at once. Read from
-    // there, "Turned ..." was said of one that the answer may still drop.
+  it("is said as turned once it is, and not while the draft question is open", () => {
+    // Why this test matters: "Turned ..." for a turn that was refused would
+    // have the person look for a change that is not there.
     const turned = (page: ReturnType<typeof setUp>) => {
       page.select(MODEL);
       document
@@ -970,15 +857,17 @@ describe("an item turned with the bar's button", () => {
         ?.click();
       return page.said;
     };
-    const page = setUp();
-    page.deleteIt();
+    const page = answered();
     page.select(MODEL);
     page.session.pose(MODEL, turnedGeo(page.objectOf(MODEL)!.geo, 30));
-    page.store.draftGate.hold(() => undefined);
-    expect(turned(page)).toEqual([]);
-    expect(page.store.draftGate.waiting()).toBe(true);
-    page.notNow();
+    const before = page.objectOf(MODEL);
+    page.store.draftGate.hold(() => undefined, "refuse");
+    expect(turned(page).filter((line) => line.startsWith("Turned"))).toEqual(
+      [],
+    );
+    expect(page.objectOf(MODEL)).toEqual(before);
     page.store.draftGate.release();
+    page.said.length = 0;
     expect(turned(page)).toEqual([
       "Turned The arch to face the way its station faces",
     ]);

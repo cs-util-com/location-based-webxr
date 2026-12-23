@@ -20,19 +20,13 @@ against.
 - `SessionWrite` - one write into the open session: `(session) =>` an
   outcome with a `kind`, or `{ kind: "refused", reason }`.
 - `TypedEditSteps` - the page's steps: `session()` (null: no tour open),
-  `endUndo()`, `refresh()`, `say(text)`, `changed()`, and `waits()`
-  (whether an edit waits for the draft question now).
+  `endUndo()`, `refresh()`, `say(text)` and `changed()`.
 - `writeTypedEdit(steps, write): TypedEditOutcome`
   - no tour open: `"refused"`, nothing run (not even `endUndo`);
   - else `endUndo`, `write`, `refresh`, then:
     - an outcome carrying a `reason`: `say(reason)`, `"refused"`;
     - kind `"unchanged"`: nothing more, `"written"`;
-    - any other kind: `changed()`, `"written"`;
-  - `"waits"` in place of `"written"` while `waits()`: the edit is taken,
-    but not in the tour yet, and a Restore or "Not now" drops it.
-- `sayMade(waits, say, text): boolean` - says that an edit was made, or
-  nothing when it waits for the draft question (`waits`): the offer says
-  that, and an edit a Restore drops was never made. Whether it was said.
+    - any other kind: `changed()`, `"written"`.
 - `InspectorWriteCommands` - the eleven `ShellEditCommands` that are one
   typed write each: `station`, `text`, `block`, `view`, `pictureTag`,
   `pictureViewpoint`, `model`, `groundItems`, `storyTitle`,
@@ -63,7 +57,6 @@ const outcome = writeTypedEdit(
     refresh,
     say: toast,
     changed: tourChanged,
-    waits: () => store.draftGate.waiting(),
   },
   (session) => session.editText(id, text),
 );
@@ -73,5 +66,4 @@ const outcome = writeTypedEdit(
 
 - `after-edit.test.ts` - the order of the steps per outcome, a property
   over any kind and reason, and each command's session method and
-  arguments, and that the command list is exactly these eleven; `sayMade`
-  for an edit that landed and one that waits.
+  arguments, and that the command list is exactly these eleven.

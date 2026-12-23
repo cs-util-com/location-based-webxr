@@ -227,7 +227,7 @@ editor's own namespace, one tab at a time.
   another key** (`moved`, Q-I: only the first save of a tour without an
   id, since every later one carries the same id), which carries the same
   way and leaves the old namespace whole. The switch is synchronous: later writes go to
-  the new namespace; pending changes and an unanswered (or "Not now")
+  the new namespace; pending changes and an unanswered (or put-off)
   offer are written there with their bases. The old namespace is emptied
   (behind its own queued writes, its meta last) ONLY once every carried
   record and the new meta landed - a tab closed right
@@ -304,7 +304,7 @@ editor's own namespace, one tab at a time.
   frames; "differs" compares each named station's pose with the file's
   (`changedStations`, ids the file does not carry ignored); a pose that does
   not read (`parseGeoPose`) makes the record unreadable, and it goes.
-  **No pose rides along**: every edit waits while the offer is
+  **No pose rides along**: no edit is taken while the offer is
   undecided (`draft-edit-gate.ts`), so no record is written over an
   undecided one; Restore and a landed "Delete it" come first, and the
   record written after them is the page's own, whole.

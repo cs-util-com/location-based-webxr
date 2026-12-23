@@ -5,8 +5,8 @@
 The open tour's draft question in the page's store, one slice for both
 pages that edit a tour: the phone page (`creator-draft.ts`) and the
 desktop editor (`editor/draft-offer.ts`, started by `edit-main.ts`).
-Both render the offer, "Delete it"'s progress and the note that an edit
-waits from its selectors, so the question has one shape and one set of
+Both render the offer and "Delete it"'s progress from its selectors (the
+phone also the note that an edit waits), so the question has one shape and one set of
 rules, whichever page asks it.
 
 ## Public API
@@ -26,27 +26,29 @@ rules, whichever page asks it.
     `reading`.
   - `restored({ generation })` - Restore. From `offered` or `declined`,
     not while "Delete it" runs.
-  - `declined({ generation })` - "Not now": the offer is hidden, the
+  - `declined({ generation })` - "Not now" (the phone) or "Just look" (the
+    desktop): the offer is hidden, the
     draft still undecided. From `offered` only.
   - `reshown({ generation })` - a put-off offer shows again (the phone's
-    AR start asks first).
+    AR start asks first; the desktop at each try to change something).
   - `deleteStarted({ generation })` / `deleteEnded({ generation, landed })`
     - "Delete it" runs; landed, the question ends in `none`; not landed,
-      the offer stays with every answer on again.
+      the offer stays with every answer on again and `deleteFailed` set,
+      until the next answer.
   - `editsWaitingChanged({ count })` - the edit gate's count of waiting
     edits (`draft-edit-gate.ts` dispatches it). A first waiting edit
     shows a put-off offer again.
 - Selectors:
   - `selectTourDraft(state)` - the slice.
   - `selectDraftUndecided(state)` - `offered` or `declined`: an edit then
-    waits for the answer.
-  - `selectDraftOffer(state)` - `{ text, waits, deleting }` while the
-    offer shows, else null. Each page appends its own waiting line
-    (`DRAFT_EDIT_WAITS`) when `waits`.
+    waits for the answer (the phone) or is refused (the desktop).
+  - `selectDraftOffer(state)` - `{ text, waits, deleting, deleteFailed }`
+    while the offer shows, else null. The phone appends its waiting line
+    (`DRAFT_EDIT_WAITS`) when `waits`; on the desktop nothing waits.
   - `selectEditWaitsForRead(state)` - an edit waits for a draft still
     being read (the page says `DRAFT_BEING_READ`).
 - `TourDraftState` - `{ status, generation, text, deleting,
-editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
+deleteFailed, editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
   `declined` or `restored`.
 
 ## Invariants & assumptions
@@ -78,8 +80,8 @@ editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
   say nothing waits while edits still do, and `selectEditWaitsForRead`
   would hide the page's note.
 - **"Declined" means no edit waits, by the callers' rule, not the
-  reducer's:** both pages drop the gate's edits on "Not now"
-  (`gate.drop()`), so `editsWaiting` is back to 0 whenever the status is
+  reducer's:** the phone drops the gate's edits on "Not now"
+  (`gate.drop()`) and on the desktop none waits, so `editsWaiting` is back to 0 whenever the status is
   `declined`. The reducer alone allows `declined` with `editsWaiting` > 0
   (a count dispatched after the answer), and the property test reaches
   that state only through its `stepOn` model of the pages.
@@ -105,7 +107,7 @@ store.dispatch(tourDraftActions.readStarted());
 const question = selectTourDraft(store.getState()).generation;
 // ... the read ...
 store.dispatch(tourDraftActions.found({ generation: question, text }));
-selectDraftOffer(store.getState()); // { text, waits: false, deleting: false }
+selectDraftOffer(store.getState()); // { text, waits: false, deleting: false, deleteFailed: false }
 ```
 
 ## Tests

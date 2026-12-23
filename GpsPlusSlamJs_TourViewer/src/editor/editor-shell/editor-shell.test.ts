@@ -39,7 +39,7 @@ import {
   type TypedEditOutcome,
 } from "./editor-shell.js";
 import { createFolderCommands, NOTHING_TO_GROUP } from "../folder-commands.js";
-import { EDIT_STILL_RUNNING } from "../held-edit-flow.js";
+import { EDIT_STILL_RUNNING } from "../reading-edit-flow.js";
 import { PASTE_HERE_NO_STATION, SEVERAL_PICKED } from "./edit-commands.js";
 import {
   NOTHING_COPIED,
@@ -279,7 +279,6 @@ async function setUp() {
       },
     }),
     say,
-    sayMade: vi.fn(),
     dock: () => docking.load(),
     reload: vi.fn(),
   };
@@ -2170,19 +2169,17 @@ describe("the bottom panel", () => {
         ref: { kind: "block", id: "far" },
       }),
     );
-    // As an edit made: the page says nothing while it waits for the draft
-    // question, which may still drop it.
-    expect(deps.sayMade).toHaveBeenCalledWith(
+    expect(deps.say).toHaveBeenCalledWith(
       expect.stringMatching(/^Moved ".+" inside its station's circle$/),
     );
     // A refused edit (the page's toast says why) is not announced as done.
     edits.scene.mockReturnValueOnce("refused");
-    vi.mocked(deps.sayMade).mockClear();
+    vi.mocked(deps.say).mockClear();
     document
       .querySelector<HTMLButtonElement>("#shell-pane-problems .prow .fix")
       ?.click();
     expect(edits.scene).toHaveBeenCalledTimes(2);
-    expect(deps.sayMade).not.toHaveBeenCalled();
+    expect(deps.say).not.toHaveBeenCalled();
     shell.hide();
   });
 

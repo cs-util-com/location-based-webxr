@@ -43,5 +43,5 @@ const now = followRow(after, row); // { ..., index: 0 }
 ## Tests
 
 - `kept-rows.test.ts`: each change of a list one press or its undo makes.
-- In the shell: `editor-shell-waiting.test.ts`, "a text the tour refuses for
+- In the shell: `editor-shell-kept-texts.test.ts`, "a text the tour refuses for
   one of a model's rows".

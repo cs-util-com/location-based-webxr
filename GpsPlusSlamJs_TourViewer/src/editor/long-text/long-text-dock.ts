@@ -22,6 +22,7 @@ import {
 import {
   createLongTextWriter,
   type LongTextWriter,
+  type LongTextWriterDeps,
 } from "./long-text-writer.js";
 import { viewLabel } from "./view-picker.js";
 
@@ -44,6 +45,7 @@ export interface LongTextDockDeps {
   /** A tour file by its path. */
   readonly loadPicture: (path: string) => Promise<Blob>;
   readonly say: (text: string) => void;
+  readonly draftGate?: LongTextWriterDeps["draftGate"];
   /** The dock's state changed outside a draw (the preview's own buttons). */
   readonly changed: () => void;
 }
@@ -120,6 +122,7 @@ export function createLongTextDock(deps: LongTextDockDeps): LongTextDock {
     },
     loadPicture: deps.loadPicture,
     say: deps.say,
+    ...(deps.draftGate === undefined ? {} : { draftGate: deps.draftGate }),
     onText: (body) => {
       if (model !== null) preview?.show(content(model, body));
     },

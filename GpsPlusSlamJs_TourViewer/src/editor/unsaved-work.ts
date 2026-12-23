@@ -13,8 +13,6 @@ export interface OpenWork {
   readonly undelivered: boolean;
   /** Changes of the tour since its last save. */
   readonly changes: number;
-  /** An edit waits for the draft question: work not yet applied. */
-  readonly waiting: boolean;
   /** A field is being typed in: in no tour and no draft yet. */
   readonly typing: boolean;
   /** A text stands in its field that the tour did not take. */
@@ -27,13 +25,7 @@ export interface OpenWork {
 
 /** Whether a save has something to put into the file. */
 export function toSave(work: OpenWork): boolean {
-  return (
-    work.saving ||
-    work.undelivered ||
-    work.changes > 0 ||
-    work.waiting ||
-    work.typing
-  );
+  return work.saving || work.undelivered || work.changes > 0 || work.typing;
 }
 
 /** Whether leaving the page or the tour would lose something. */

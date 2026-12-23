@@ -423,6 +423,7 @@
         <div class="tsearch">
           <input
             id="tree-search"
+            data-look-only
             type="search"
             placeholder="Search the stations"
             aria-label="Search the stations, their items and the codes"
@@ -632,6 +633,7 @@
            that lands then is said in a toast instead (edit-main.ts). -->
       <div
         id="debug-panel"
+        data-look-only
         class="panel debug-panel"
         aria-label="Debug data"
         hidden
@@ -788,7 +790,7 @@
 
     <div id="toasts" aria-live="polite"></div>
 
-    <div class="backdrop" id="open-modal">
+    <div class="backdrop" id="open-modal" data-look-only>
       <div
         class="modal"
         role="dialog"
@@ -1014,11 +1016,43 @@
       </form>
     </div>
 
+    <!-- An older unsaved draft of the tour: asked before anything can be
+         edited, and again at the first try to change something after "Just
+         look" (draft-dialog.ts). -->
+    <div class="backdrop" id="draft-modal" hidden>
+      <div
+        class="modal draft"
+        id="draft-box"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="draft-title"
+        aria-describedby="draft-text draft-explain"
+        tabindex="-1"
+      >
+        <h1 id="draft-title">Your earlier work was not saved</h1>
+        <p class="lede" id="draft-text"></p>
+        <p id="draft-explain">
+          Choose before you change the tour. <b>Delete it</b> removes this
+          earlier work from this device for good. With <b>Just look</b> you can
+          move around in the tour, save it and share it as it is in its file,
+          but not change it.
+        </p>
+        <div id="draft-error" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button class="btn" id="draft-delete" type="button">Delete it</button>
+          <button class="btn" id="draft-look" type="button">Just look</button>
+          <button class="btn primary" id="draft-restore" type="button">
+            Restore
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- "Share and publish…": where the changes are, how the tour at its link
          is updated, that a file at a link is public, and - while the file
          carries the walk - "Move the debug data out" (done-dialog.ts). The
          Drive-mount tip is off until verified (DRIVE_MOUNT_TIP_SHOWN). -->
-    <div class="backdrop" id="done-modal" hidden>
+    <div class="backdrop" id="done-modal" data-look-only hidden>
       <div
         class="modal done"
         role="dialog"

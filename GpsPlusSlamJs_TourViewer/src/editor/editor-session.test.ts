@@ -1004,9 +1004,8 @@ describe("createEditorSession, the draft", () => {
   });
 
   // Why: Restore puts the draft's work back by
-  // the session's own rules, all of it: an edit made while the offer
-  // stood waits for the answer (`draft-edit-gate.ts`) and lands after the
-  // restore, so none is outranked here. An id the file no longer carries
+  // the session's own rules, all of it: no edit is taken while the
+  // offer stands (`draft-edit-gate.ts`), so none is outranked here. An id the file no longer carries
   // cannot be edited (the editor places nothing new); and what was
   // applied is written back, so it is backed up as this page's work.
   it("restores a draft's changes and deletions whole, unknown ids skipped", async () => {
@@ -1317,7 +1316,7 @@ describe("createEditorSession, the tour's needs-no-GPS setting", () => {
 
   it("restores a draft's setting", async () => {
     // Why: the offered setting comes back and is written as this page's.
-    // A setting changed while the offer stands waits for the answer
+    // No setting is changed while the offer stands
     // (`draft-edit-gate.ts`), so Restore never weighs one against it.
     const restoring = await opened([pin("a")]);
     const draft = loggedDraft();

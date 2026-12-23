@@ -34,7 +34,12 @@ describe("the draft question in the store", () => {
   it("offers what the read found, in its words", () => {
     const s = run(a.readStarted(), a.found({ generation: 1, text: "Back?" }));
     expect(s.status).toBe("offered");
-    expect(view(s)).toEqual({ text: "Back?", waits: false, deleting: false });
+    expect(view(s)).toEqual({
+      text: "Back?",
+      waits: false,
+      deleting: false,
+      deleteFailed: false,
+    });
     expect(selectDraftUndecided({ tourDraft: s })).toBe(true);
   });
 
@@ -122,6 +127,7 @@ describe("the draft question in the store", () => {
       text: "Back?",
       waits: true,
       deleting: false,
+      deleteFailed: false,
     });
   });
 
@@ -143,7 +149,20 @@ describe("the draft question in the store", () => {
       text: "Back?",
       waits: false,
       deleting: false,
+      deleteFailed: true,
     });
+    // The failure is the last try's: gone once another runs, or the
+    // question is put off.
+    for (const next of [
+      a.deleteStarted({ generation: 1 }),
+      a.declined({ generation: 1 }),
+      a.restored({ generation: 1 }),
+      a.readStarted(),
+    ]) {
+      expect(tourDraftReducer(failed, next).deleteFailed, next.type).toBe(
+        false,
+      );
+    }
     const landed = tourDraftReducer(
       running,
       a.deleteEnded({ generation: 1, landed: true }),

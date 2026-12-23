@@ -26,7 +26,8 @@ targets and page, and turns what comes back into the tour's own edits.
   and end dispatched to `editorView`, the refusal of a locked station
   worded (`STATION_LOCKED`), a plain folder edited as a whole, and the
   ground menu's point turned into a ground place (null where its height
-  has not loaded). `commit` answers what the page answers (false: refused).
+  has not loaded). `commit` answers what the page answers (false: refused),
+  and `mayEdit` whether a gesture may start.
   `page` is read at each call, never copied.
 - Types `GeoGround` (`placeOf(at)` in degrees, `groundAt(place)` in
   ellipsoidal metres or null), `TourTarget`, `TourInputPage` (what the

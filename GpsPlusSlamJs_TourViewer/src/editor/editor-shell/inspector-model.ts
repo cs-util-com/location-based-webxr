@@ -535,12 +535,8 @@ export interface InspectorLongText {
   /** Its stored view (`TOUR_BLOCK_VIEWS.longText`). */
   readonly view: string;
   readonly title: string;
-  /** Its text, the tour's Markdown; one that waits for the draft question
-   *  once that changes it. */
+  /** Its text, the tour's Markdown. */
   readonly body: string;
-  /** While the draft question is open: whether an edit waits for its
-   *  answer. None: no question is open. */
-  readonly draft?: "waits" | "asked";
   readonly hasNarration: boolean;
   /** Changes whenever its narration may have: the record and a stamp of
    *  the tour's read-along texts (the Narration section re-reads on it). */

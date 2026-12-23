@@ -33,17 +33,13 @@ export interface TypedEditSteps {
   readonly say: (text: string) => void;
   /** Counts a change (the page's `tourChanged`). */
   readonly changed: () => void;
-  /** Whether an edit waits for the draft question now. */
-  readonly waits: () => boolean;
 }
 
 /**
  * One typed edit: no tour open is "refused" with nothing run; else the
  * Undo offer ends, `write` runs, the page refreshes, and then either the
  * refusal is said (an outcome carrying a `reason`) or, for any kind but
- * "unchanged", the change is counted. An edit taken while the draft
- * question is open answers "waits": it is not in the tour yet, and a
- * Restore or "Not now" drops it.
+ * "unchanged", the change is counted.
  */
 export function writeTypedEdit(
   steps: TypedEditSteps,
@@ -59,22 +55,7 @@ export function writeTypedEdit(
     return "refused";
   }
   if (outcome.kind !== "unchanged") steps.changed();
-  return steps.waits() ? "waits" : "written";
-}
-
-/**
- * Says that an edit was made ("Deleted ...", "Added ..."), unless it waits
- * for the draft question (`waits`): the offer says that then, and an edit a
- * Restore drops was never made. Whether it was said.
- */
-export function sayMade(
-  waits: boolean,
-  say: (text: string) => void,
-  text: string,
-): boolean {
-  if (waits) return false;
-  say(text);
-  return true;
+  return "written";
 }
 
 /** The inspector's commands that are one typed write each. */

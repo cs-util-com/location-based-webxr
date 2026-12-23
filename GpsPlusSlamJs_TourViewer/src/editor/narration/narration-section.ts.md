@@ -8,7 +8,8 @@ The long text's Narration section in the writer, as the "in the inspector" proto
 
 - `createNarrationSection(deps): NarrationSection`
   - `deps.read(blockId)` gives the text's `NarrationFacts` (`EditorSession.narration`), or a refusal drawn as a note.
-  - `deps.edit(blockId, change)` writes one `NarrationChange` (`EditorSession.editNarration`) and answers a `TypedEditOutcome`; the page says a refusal. A change that waits for the draft question (`"waits"`) is shown like a written one, since `deps.read` gives the text with it, but not said as made ("added", "Ctrl+Z brings it back"): the answer may still drop it.
+  - `deps.edit(blockId, change)` writes one `NarrationChange` (`EditorSession.editNarration`) and answers a `TypedEditOutcome`; the page says a refusal.
+  - `deps.mayEdit()` (default: yes) is asked before any action's work: false starts nothing (no lining up, no write), and the controls show the tour's values again. The page has shown why.
   - `deps.say(text)` is the page's toast; `deps.onSummary(summary, tone)` puts the status on the head; `deps.onShow(from, to, plain)` shows a stretch of the PLAIN text (`plainTextOf`), whose offsets a timing counts in.
   - `deps.durationOf(file)` reads a voice's length (default: an `<audio>` element's metadata, 5 s at most, unknown on failure); an unknown length is told in the "added" line (the tour then shows none for the voice; `narration-section.test.ts`, seen red).
 - `section.update({ blockId, body, key } | null)` follows the selected text. A new `key` (the inspector's `narrationKey`: the narration record plus a stamp of the tour's timings) or a new body re-reads; another block also forgets the last result and the import error.

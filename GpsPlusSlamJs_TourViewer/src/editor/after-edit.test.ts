@@ -15,7 +15,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   inspectorWriteCommands,
-  sayMade,
   writeTypedEdit,
   type InspectorWriteCommands,
   type SessionWrite,
@@ -27,10 +26,7 @@ import type { EditorSession } from "./editor-session.js";
 const SESSION = {} as unknown as EditorSession;
 
 /** Steps that log what ran, in order. */
-function loggedSteps(
-  open = true,
-  waits = false,
-): { steps: TypedEditSteps; log: string[] } {
+function loggedSteps(open = true): { steps: TypedEditSteps; log: string[] } {
   const log: string[] = [];
   return {
     log,
@@ -40,7 +36,6 @@ function loggedSteps(
       refresh: () => log.push("refresh"),
       say: (text) => log.push(`say ${text}`),
       changed: () => log.push("changed"),
-      waits: () => waits,
     },
   };
 }
@@ -85,23 +80,6 @@ describe("writeTypedEdit: the steps around one typed edit", () => {
       "written",
     );
     expect(log).toEqual(["endUndo", "write", "refresh"]);
-  });
-
-  // While the draft question is open the edit is only taken: a caller that
-  // read "written" would drop the typed text, or say the edit was made,
-  // though a Restore or "Not now" still drops it. A refusal stays one.
-  it("answers that an edit waits, and still refuses, while the question is open", () => {
-    const { steps, log } = loggedSteps(true, true);
-    expect(writeTypedEdit(steps, loggedWrite(log, { kind: "edited" }))).toBe(
-      "waits",
-    );
-    expect(log).toEqual(["endUndo", "write", "refresh", "changed"]);
-    expect(
-      writeTypedEdit(
-        steps,
-        loggedWrite(log, { kind: "refused", reason: "Choose first." }),
-      ),
-    ).toBe("refused");
   });
 
   // The page refreshes before it says the refusal: the toast reads over a
@@ -261,18 +239,5 @@ describe("inspectorWriteCommands: each command's session method", () => {
     for (const [name, run] of cases) {
       expect(run(commands), name).toBe("refused");
     }
-  });
-});
-
-describe("sayMade: an edit said as made", () => {
-  // Why: an edit that waits for the draft question is not in the tour, and
-  // a Restore drops it: "Deleted ..." beside the question would be untrue.
-  it("says it at once, and nothing for an edit that waits", () => {
-    const said: string[] = [];
-    const say = (text: string) => void said.push(text);
-    expect(sayMade(true, say, "Deleted the wall")).toBe(false);
-    expect(said).toEqual([]);
-    expect(sayMade(false, say, "Deleted the wall")).toBe(true);
-    expect(said).toEqual(["Deleted the wall"]);
   });
 });

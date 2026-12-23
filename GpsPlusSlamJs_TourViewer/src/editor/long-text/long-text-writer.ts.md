@@ -57,13 +57,11 @@ body)` (a part gone to: the preview flashes it), `createUrl?`,
   text, "Not saved" when it refused it (over its cap; the page says why).
   An emptied text is written only when the writer is left (blur, another
   selection, hide), since the tour refuses it.
-- While the draft question is open (`InspectorLongText.draft`) the tour
-  takes a text without holding it yet (`"waits"`): the line says "Waits
-  for your choice", and the body handed in is that text, so the typing
-  goes on from it. "Delete it" lands it ("Saved"). "Not now" drops it: the
-  writer keeps it as "Not saved", written again by the next typing or
-  leaving, also when another item was shown meanwhile. Restore shows the
-  earlier work's text.
+- While the draft question is open (`deps.draftGate`) no text is changed: the
+  toolbar, its keys, a list's Enter and Tab, a picture and "Make it plain
+  text" ask first, the typing itself is held by the page (`../edit-lock.ts`),
+  and the Narration section starts nothing. A text typed just before the
+  question came up is kept as "Not saved" through every answer.
 - One form of the text (`norm`): NFC (as every field, `input-text.ts`),
   plain line ends, trimmed (the tour stores it so). The writer writes it,
   keeps the tour's text in it and compares in it: a text differing only
@@ -121,8 +119,8 @@ system zeroes margins, so every gap is set there.
 - `long-text-writer.test.ts` (jsdom): the save line's states for a
   written and a refused text, the trimmed store, the toolbar and keys,
   the parts, the view picker, and the invariant.
-- `../editor-shell/editor-shell-waiting.test.ts` - a text that waits,
-  in the real shell, through each answer.
+- `../editor-shell/editor-shell-kept-texts.test.ts` - a text typed when the
+  draft question comes up, in the real shell, through each answer.
 - The layout in a browser: `playwright-tests/editor3d-long-text.spec.js`.
 
 ## Narration section

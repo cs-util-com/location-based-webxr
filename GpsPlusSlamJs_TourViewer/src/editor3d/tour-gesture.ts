@@ -158,6 +158,7 @@ export function inputPageOf(
     select(id) {
       page.select(id);
     },
+    mayEdit: () => page.mayEdit(),
     commit(edit) {
       return page.commit(placeEditOf(edit));
     },

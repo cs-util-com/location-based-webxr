@@ -213,7 +213,7 @@ test.describe("the start card", () => {
     await page.locator("#start-open").click();
     await page.evaluate(() => /** @type {any} */ (window).__answerSave(null));
     await expect(page.locator("#open-modal")).toBeHidden();
-    await expect(page.locator(".toast.draft-offer")).toHaveCount(0);
+    await expect(page.locator("#draft-modal")).toBeHidden();
     await page.locator("#tour-name").click();
     await expect(page.locator("#details-no-gps")).not.toBeChecked();
   });

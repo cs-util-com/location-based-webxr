@@ -47,7 +47,10 @@ import {
   packFilesAsZip,
   type DraftFileStore,
 } from "gps-plus-slam-app-framework/storage";
-import { DRAFT_DECIDE_BEFORE_EDIT } from "./draft-edit-gate.js";
+import {
+  DRAFT_ANSWER_FIRST,
+  DRAFT_DECIDE_BEFORE_EDIT,
+} from "./draft-edit-gate.js";
 import type { ModelEdit } from "./editor/model-edits.js";
 import { KIND_EDIT, type FieldSpec } from "./kinds/edit-kinds.js";
 import { blockPlacement } from "./placement/placement-rows.js";
@@ -1168,11 +1171,11 @@ describe("the parity contract: the AR page's edits are the desktop inspector's",
     }
   }, 60_000);
 
-  it("while the draft question is open AR refuses, and the desktop's edit waits", () => {
-    // Why: the desktop shows the question beside the edit, so its edit waits
-    // there for the answer. In AR the question is out of sight, and what
-    // waits is lost over the next change of the item, so the edit is refused
-    // with what to do. Once answered the pages are the same again.
+  it("while the draft question is open both pages refuse an edit, and take it once answered", () => {
+    // Why: an edit made over an undecided draft is built on a tour that
+    // Restore replaces. Each page says what to do first: the desktop shows
+    // the question, in AR it is out of sight and AR has to be left for it.
+    // Once answered the pages are the same again.
     const edits: readonly InspectorEdit[] = [
       { command: "text", id: "free-shortText", text: "North gate" },
       { command: "block", id: "free-longText", field: "title", value: "New" },
@@ -1198,14 +1201,19 @@ describe("the parity contract: the AR page's edits are the desktop inspector's",
         kind: "refused",
         reason: DRAFT_DECIDE_BEFORE_EDIT,
       });
-      expect(desktop.make(edit), label).toEqual({ kind: "written" });
+      expect(desktop.make(edit), label).toEqual({
+        kind: "refused",
+        reason: DRAFT_ANSWER_FIRST,
+      });
       expect(ar.document(), label).toEqual(opened);
       expect(desktop.document(), label).toEqual(opened);
       ar.answer();
       desktop.answer();
       expect(ar.document(), label).toEqual(opened);
-      expect(desktop.document(), label).not.toEqual(opened);
+      expect(desktop.document(), label).toEqual(opened);
       expect(ar.make(edit), label).toEqual({ kind: "written" });
+      expect(desktop.make(edit), label).toEqual({ kind: "written" });
+      expect(desktop.document(), label).not.toEqual(opened);
       expect(ar.document(), label).toEqual(desktop.document());
     }
   });

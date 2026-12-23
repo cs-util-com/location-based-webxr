@@ -123,8 +123,8 @@ type QrDebugView = ReturnType<TourViewerSeams["createQrDebugView"]>;
  *
  * `draftGate` is the draft question's edit gate (`draft-edit-gate.ts`):
  * its middleware runs before that listener, so while a draft of the open
- * tour is undecided an edit waits for the creator's answer instead of
- * reaching the reducer or the draft.
+ * tour is undecided an edit waits for the creator's answer (the phone) or
+ * is refused (the desktop), and reaches neither the reducer nor the draft.
  *
  * `creatorCodes` is the creator's code in hand and its visit's sightings
  * (`creator-codes-slice.ts`, debug-captures plan M3a), not written into
@@ -140,7 +140,7 @@ type QrDebugView = ReturnType<TourViewerSeams["createQrDebugView"]>;
  *
  * `tourDraft` is the open tour's draft question (`tour-draft-slice.ts`),
  * shared by the phone page and the desktop editor: both render the offer
- * and the note that an edit waits from it. Not recorded either.
+ * from it. Not recorded either.
  *
  * `viewerSession` is the open tour's status (`viewer-session-slice.ts`):
  * an open running, a tour open, its manifest read, its label. Written by

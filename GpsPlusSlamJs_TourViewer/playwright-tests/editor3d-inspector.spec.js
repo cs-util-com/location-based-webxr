@@ -487,9 +487,9 @@ test("a station's Name and Description are labelled fields: the description grow
   await page.reload();
   await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
   await openZip(page, zip, "two-pins.zip");
-  const offer = page.locator(".toast.draft-offer");
+  const offer = page.locator("#draft-modal");
   await offer.locator("button", { hasText: "Restore" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expect(page.locator("body")).toHaveAttribute("data-view", "3d", {
     timeout: 60_000,
   });
