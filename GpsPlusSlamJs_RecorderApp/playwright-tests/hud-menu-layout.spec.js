@@ -10,6 +10,10 @@
  * lays out the real HUD, so only a browser proves the rectangles it is given
  * are the right ones.
  *
+ * A wait for the open menu reads the dots' `aria-expanded`, never a row's
+ * visibility: the closed drawer only clips its rows, so Playwright calls
+ * them visible with the menu closed.
+ *
  * Tolerance: 1 px on every edge comparison, for sub-pixel rounding. The gaps
  * are the module's own (8 px to a control, 16 px to the viewport's bottom).
  */
@@ -92,7 +96,7 @@ for (const vp of VIEWPORTS) {
 
     await test.step('opening keeps the pill width and the dots in place', async () => {
       await more.click();
-      await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
       const openPill = await box(page, '#hud-pill');
       const openDots = await box(page, '#btn-hud-more');
       expect(Math.abs(openPill.width - closedPill.width)).toBeLessThanOrEqual(
@@ -161,7 +165,7 @@ for (const vp of VIEWPORTS) {
       );
       await more.click();
       const row = page.locator('[data-item="alignment-debug"]');
-      await expect(row).toBeVisible();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
       // The menu row is on top of the summary once the drawer has unfolded
       // (it unfolds over 220 ms, hence the poll).
       await expect
@@ -190,7 +194,7 @@ for (const vp of VIEWPORTS) {
       await transitionsDone(page);
       const cardBefore = await box(page, '#session-summary-panel > div');
       await more.click();
-      await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
       await transitionsDone(page);
       const aim = await box(page, '#btn-view-logs');
       await page.mouse.click(aim.x + aim.width / 2, aim.y + aim.height / 2);
@@ -231,9 +235,10 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
   await more.waitFor({ state: 'visible' });
   const stop = await box(page, '#btn-stop');
 
-  // The drawer's own height, read once open (its rows render at opening).
+  // The drawer's own height, read while open: that is the state it is added
+  // for below. Its rows are in the page from the start, only folded away.
   await more.click();
-  await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
   const drawerHeight = await page
     .locator('.hud-drawer-inner')
     .evaluate((el) => el.scrollHeight);
@@ -282,7 +287,7 @@ test('in landscape with the status rows shown, the open pill folds its rows and 
 
   await more.click();
   const row = page.locator('[data-item="alignment-debug"]');
-  await expect(row).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
   await transitionsDone(page);
   await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);
   // Folding the rows keeps the pill's width, so the X sits where the dots were.
@@ -331,7 +336,7 @@ test('turning the phone while the menu is open keeps the pill and its X on scree
   ).toBeGreaterThan(390);
 
   await more.click();
-  await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
   await transitionsDone(page);
   // The open pill keeps the width taken at the click, so it must still be
   // wider than portrait: a status update that narrowed the row before the
@@ -475,7 +480,7 @@ test('in landscape over the summary, closing a folded menu leaves the card where
   const cardBefore = await box(page, '#session-summary-panel > div');
 
   await more.click();
-  await expect(page.locator('[data-item="alignment-debug"]')).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
   await transitionsDone(page);
   // The case discriminates: the open menu folds the rows.
   await expect(page.locator('#hud-pill')).toHaveClass(/\bcompact\b/);
