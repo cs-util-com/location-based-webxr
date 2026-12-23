@@ -8,6 +8,7 @@
  */
 
 import { Quaternion, Vector3 } from 'three';
+import { isFiniteTriple } from '../utils/finite-triple.js';
 import type { SurfacePoint } from './hit-test-reticle-driver.js';
 
 export interface SurfaceSmoothingConfig {
@@ -69,10 +70,6 @@ function assertSetting(name: string, value: number): void {
       `surface smoothing: ${name} must be a finite number >= 0, got ${String(value)}`
     );
   }
-}
-
-function isFiniteVector(v: Vector3): boolean {
-  return Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 }
 
 export function createSurfaceSmoother(
@@ -139,7 +136,7 @@ export function createSurfaceSmoother(
       targetNormal.copy(target.normal);
       const length = targetNormal.length();
       if (
-        !isFiniteVector(target.position) ||
+        !isFiniteTriple(target.position.toArray()) ||
         !Number.isFinite(length) ||
         length === 0
       ) {
