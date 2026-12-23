@@ -12,9 +12,9 @@
  */
 
 import {
+  type CheckedDraftFileStore,
   openDraftNamespace,
   requestPersistentStorage,
-  type DraftFileStore,
 } from "gps-plus-slam-app-framework/storage";
 
 /** The part of `navigator` the root needs. */
@@ -62,9 +62,9 @@ export function askToKeepStorage(
  * nothing: the draft is written either way.
  */
 function persistOnFirstWrite(
-  store: DraftFileStore,
+  store: CheckedDraftFileStore,
   storage: NonNullable<DraftStoreNavigator["storage"]>,
-): DraftFileStore {
+): CheckedDraftFileStore {
   return {
     ...store,
     async put(key, data) {
@@ -84,7 +84,7 @@ function persistOnFirstWrite(
 export async function openDraftStore(
   nav: DraftStoreNavigator | undefined,
   key: string,
-): Promise<DraftFileStore | undefined> {
+): Promise<CheckedDraftFileStore | undefined> {
   try {
     // `getDirectory()` can REJECT rather than simply be absent - a
     // private window, an embedded WebView, a non-secure origin.

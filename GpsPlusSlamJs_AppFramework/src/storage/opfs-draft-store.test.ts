@@ -156,6 +156,47 @@ describe('the draft file store', () => {
     expect(await store.keys()).toEqual([]);
   });
 
+  // Why this test matters: a caller that replaces or deletes a file because
+  // nothing is there must not do so because the disk did not answer. Only
+  // the browser's own "no such file" says that nothing is there.
+  it('read() tells a file that is not there from one it could not read', async () => {
+    const dir = fakeDirectory();
+    const store = createDraftFileStore(dir);
+    await store.put('here', 'x');
+    const found = await store.read('here');
+    expect(found instanceof Blob && (await found.text())).toBe('x');
+    expect(await store.read('nothing')).toBe('absent');
+    // The file is there, but opening it, or finding it at all, fails.
+    dir.files.set(fileNameFor('broken'), undefined as unknown as Blob);
+    expect(await store.read('broken')).toBe('failed');
+    vi.spyOn(dir, 'getFileHandle').mockRejectedValue(
+      new DOMException('busy', 'InvalidStateError')
+    );
+    expect(await store.read('nothing')).toBe('failed');
+    expect(await store.read('here')).toBe('failed');
+    // The older calls go on answering alike for both.
+    expect(await store.getText('here')).toBeUndefined();
+    expect(await store.getBlob('here')).toBeUndefined();
+  });
+
+  // Why this test matters: an empty or a cut-short list reads like files
+  // that are gone, and a caller would clean up after them.
+  it('listKeys() gives the whole list or says that it has none', async () => {
+    const dir = fakeDirectory();
+    const store = createDraftFileStore(dir);
+    expect(await store.listKeys()).toEqual([]);
+    await store.put('a', 'x');
+    await store.put('b', 'x');
+    expect(await store.listKeys()).toEqual(['a', 'b']);
+    // eslint-disable-next-line @typescript-eslint/require-await
+    dir.keys = async function* () {
+      yield fileNameFor('a');
+      throw new Error('listing broke');
+    };
+    expect(await store.listKeys()).toBeUndefined();
+    expect(await store.keys()).toEqual(['a']);
+  });
+
   it('ignores files it did not write', async () => {
     // OPFS directories are shared ground; anything without our escaping is
     // not ours to hand back as a key.
