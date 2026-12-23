@@ -78,7 +78,9 @@ ships with the app as third-party-licenses/NOTICE.txt.
   Borcherding); serde-wasm-bindgen (Copyright (c) 2019 Cloudflare, Inc.);
   smallvec (Copyright (c) 2018 The Servo Project Developers); zip
   (Copyright (c) 2014 Mathijs van de Nes). The one is zlib-rs, zlib
-  License, (C) 2024 Trifecta Tech Foundation.
+  License, (C) 2024 Trifecta Tech Foundation. Compiled in with them is
+  Rust's standard library (https://github.com/rust-lang/rust), offered under
+  the MIT License or the Apache License 2.0.
 
 Several of these reach the app through the App Framework
 (gps-plus-slam-app-framework, Apache License 2.0), which has its own
