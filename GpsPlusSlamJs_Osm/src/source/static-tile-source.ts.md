@@ -75,7 +75,7 @@ copy judged>`. The host checks the stored bytes itself before deleting
     the next visible tile would wait as long to learn the same. Both obey the
     memory, and an answer to either clears it.
   - The memory is measured on `monotonicNow`, so a corrected wall clock
-    neither extends nor ends it. That clock may stand still while the device
+    neither extends nor ends it, and it may start at any number. That clock may stand still while the device
     sleeps, which leaves the rest of the memory for after the sleep.
   - A host that never answers costs one time limit (45 s) per memory. The
     memory is per `StaticTileSource`, so a consumer that builds one per load
@@ -85,7 +85,8 @@ copy judged>`. The host checks the stored bytes itself before deleting
     runs out.
 
 **Timings.** `transportMs` is the read's round trip, a re-read included;
-`slotWaitMs` is 0.
+`slotWaitMs` is 0. All durations are measured on `monotonicNow`; the wall clock
+(`now`) is only the `fetchedAt` of an answer without a data time.
 
 ## Invariants
 
@@ -131,7 +132,8 @@ const source = new CachingSource(
 
 - `static-tile-source.test.ts`: the stored tile and its age, a missing tile
   raced after exactly one read (waited for or speculative), a host error
-  costing that tile only, the no-answer memory (set by a timeout or a network
+  costing that tile only, the durations across a corrected wall clock, the
+  no-answer memory (set by a timeout or a network
   error, skipped for a body that failed, cleared by a later answer, not set
   by an overtaken request, also within one millisecond, nor by a speculative
   one that failed at once or was stopped, but by one that timed out, and expiring, also across a clock jump), bad

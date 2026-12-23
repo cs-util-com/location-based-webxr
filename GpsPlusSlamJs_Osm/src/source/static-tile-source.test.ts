@@ -154,7 +154,70 @@ function setup(
   };
 }
 
+// Why this test matters: a phone corrects its clock when it finds a network,
+// which is when it downloads. On the wall clock a read would then take minus an
+// hour (shown as 0) or a day, and the sum of the stages would blame the wrong
+// one.
+describe("what a read took, when the wall clock is corrected meanwhile", () => {
+  it.each([
+    ["back", -3_600_000],
+    ["forward", 86_400_000],
+  ])("counts the time that passed, clock moved %s", async (_way, by) => {
+    let clock = 1_000_000_000;
+    let elapsed = 0;
+    const pass = (ms: number) => {
+      elapsed += ms;
+      clock += ms + by;
+    };
+    const source = new StaticTileSource({
+      baseUrl: BASE,
+      fallback: new FallbackSpy(),
+      now: () => clock,
+      monotonicNow: () => elapsed,
+      fetchImpl: () => {
+        pass(40);
+        return Promise.resolve({
+          status: 200,
+          headers: new Headers(),
+          text: () => {
+            pass(30);
+            return Promise.resolve(PAYLOAD);
+          },
+        } as unknown as Response);
+      },
+    });
+    const parse = JSON.parse;
+    vi.spyOn(JSON, "parse").mockImplementation((text) => {
+      // Only the tile's: the runtime parses JSON of its own at times.
+      if (text === PAYLOAD) pass(20);
+      return parse(text) as unknown;
+    });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const { timings } = await source.fetchTile(TILE);
+    expect(timings).toMatchObject({
+      transportMs: 70,
+      decodeMs: 20,
+      parseMs: 0,
+    });
+  });
+});
+
 describe("StaticTileSource", () => {
+  it("asks the host first whatever the clock reads", async () => {
+    // Why this test matters: a monotonic clock may start anywhere. Taking 0 for
+    // "never silent" would leave a host alone that nobody has asked yet.
+    const { source, fallback, advance } = setup({
+      [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+    });
+    advance(-5_000);
+    expect((await source.fetchTile(TILE)).sourceId).toBe(
+      "static:tiles.example.dev",
+    );
+    expect(fallback.calls).toEqual([]);
+  });
+
   it("serves a stored tile from the host, parsed exactly like an Overpass answer", async () => {
     const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],

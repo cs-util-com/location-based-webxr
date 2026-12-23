@@ -17,10 +17,11 @@ import type {
 import { elapsedMs, joinedTimings, osmBaseMs } from "./osm-data-source.js";
 import type { OsmBlobStore } from "./osm-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
-import { defaultMonotonicNow, RateLimitedError } from "./overpass-source.js";
+import { RateLimitedError } from "./overpass-source.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { DeferredWrites } from "./deferred-writes.js";
 import { trimStoredCells, type TrimReport } from "./stored-cells.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 /**
  * How long a source with a `maxAgeMs` waits between two refreshes of one old
@@ -100,7 +101,7 @@ export interface EnsureOptions {
   readonly speculative?: boolean;
 }
 
-/** The map data time of the stored copy that a refresh would replace. */
+/** The map data time of the stored copy that a download would replace. */
 type HeldCopy = Pick<OsmTileResult, "osmBaseTimestamp">;
 
 /**
@@ -159,8 +160,8 @@ export class CachingSource implements OsmDataSource {
     /** Tiles written to the store. */
     stores: 0,
     /**
-     * What those writes, failed ones too, took in all, ms: turning each tile
-     * into a string and storing it. No caller waits for it, so it is counted
+     * What those writes, failed and skipped ones too, took in all, ms: turning
+     * each tile into a string, reading the stored one again, and storing it. No caller waits for it, so it is counted
      * here and not in a delivery's `timings`.
      */
     storeMs: 0,
@@ -189,7 +190,7 @@ export class CachingSource implements OsmDataSource {
     this.sourceId = `cached(${inner.sourceId})`;
     this.schemaVersion = options.schemaVersion ?? OVERPASS_SCHEMA_VERSION;
     this.now = options.now ?? Date.now;
-    this.monotonicNow = options.monotonicNow ?? defaultMonotonicNow;
+    this.monotonicNow = options.monotonicNow ?? monotonicNow;
     this.onCacheMiss = options.onCacheMiss;
     this.maxAgeMs = options.maxAgeMs;
     this.maxStoredBytes = options.maxStoredBytes;
@@ -331,6 +332,7 @@ export class CachingSource implements OsmDataSource {
             probeMs,
             dedupSignal,
             options.speculative === true,
+            cached,
           ),
         options.signal,
       );
@@ -340,6 +342,12 @@ export class CachingSource implements OsmDataSource {
       // And an abort is the caller's own doing, not an answer.
       if (cached === undefined || options.signal?.aborted === true) throw error;
       return this.serveOld(cached, error, probeMs);
+    }
+    // The copy every later read gets. The timings stay those of the download:
+    // it is what this caller waited for.
+    if (cached !== undefined && this.hasOlderData(result, cached)) {
+      const { timings } = result;
+      result = timings === undefined ? cached : { ...cached, timings };
     }
     if (!joined) return result;
     return {
@@ -364,14 +372,15 @@ export class CachingSource implements OsmDataSource {
 
   /**
    * The de-duplicated body: fetch, and queue the write. An answer with older
-   * map data than `held` is returned but not kept.
+   * map data than `held` is returned but not kept: which copy a caller gets
+   * depends on what that caller holds, so `download` decides it.
    */
   private async fetchAndStore(
     tile: string,
     probeMs: number,
     signal: AbortSignal,
     speculative: boolean,
-    held?: HeldCopy,
+    held: HeldCopy | undefined,
   ): Promise<OsmTileResult> {
     let result: OsmTileResult;
     try {
@@ -392,10 +401,11 @@ export class CachingSource implements OsmDataSource {
     // handed back on every later hit.
     const { timings, ...persistable } = result;
     if (!this.hasOlderData(result, held)) this.writes.add(tile, persistable);
-    // A refresh still waiting was planned for the copy this one replaces, and
-    // would compare its answer with the wrong data time. Not awaited, as in
+    // A refresh still waiting has its answer now: it would compare with a copy
+    // that is replaced, or ask for the same older data again. For a refresh
+    // that is itself running this changes nothing. Not awaited, as in
     // `evictTile`.
-    if (held === undefined) void this.refreshes.drop(tile);
+    void this.refreshes.drop(tile);
     // Only when the inner source measured at all: a source without
     // timings must not acquire a partial object here.
     if (timings === undefined) return result;
@@ -456,7 +466,10 @@ export class CachingSource implements OsmDataSource {
    * other. Not when one of the two times is missing, nor when `held` claims a
    * time still ahead, which would keep every later answer out.
    */
-  private hasOlderData(answer: OsmTileResult, held?: HeldCopy): boolean {
+  private hasOlderData(
+    answer: OsmTileResult,
+    held: HeldCopy | undefined,
+  ): boolean {
     const answerMs = osmBaseMs(answer.osmBaseTimestamp);
     const heldMs = osmBaseMs(held?.osmBaseTimestamp);
     if (answerMs === undefined || heldMs === undefined) return false;
@@ -505,12 +518,20 @@ export class CachingSource implements OsmDataSource {
    * cause, and the tile is already on screen. Counted and warned about once,
    * because the only other symptom is that every later visit downloads the
    * tile again, which reads as a slow network.
+   *
+   * The store is read once more, because another tab may have stored newer map
+   * data since this one looked. The text is made first, to keep the time
+   * between that read and the write short: nothing locks the entry.
    */
   private async writeTile(tile: string, result: OsmTileResult): Promise<void> {
     const start = this.monotonicNow();
     try {
-      await this.store.put(this.cacheKey(tile), JSON.stringify(result));
-      this.stats.stores++;
+      const text = JSON.stringify(result);
+      const { result: stored } = await this.readCachedTimed(tile);
+      if (!this.hasOlderData(result, stored)) {
+        await this.store.put(this.cacheKey(tile), text);
+        this.stats.stores++;
+      }
     } catch (error) {
       if (this.stats.storeFailures === 0) {
         /* eslint-disable-next-line no-console */
