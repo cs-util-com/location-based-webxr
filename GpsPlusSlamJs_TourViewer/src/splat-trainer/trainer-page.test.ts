@@ -32,6 +32,7 @@ import {
   mountSplatTrainerPage,
   type MountedTrainerPage,
   type PageController,
+  type PageEnvironment,
 } from "./trainer-page.js";
 
 let mounted: MountedTrainerPage | null = null;
@@ -49,6 +50,7 @@ function mount(
   store = storeAt(4),
   isPhone = false,
   decode?: (blob: Blob) => Promise<CanvasImageSource>,
+  log?: PageEnvironment["log"],
 ) {
   const root = document.createElement("div");
   document.body.append(root);
@@ -62,6 +64,7 @@ function mount(
     win: window,
     isPhone,
     ...(decode === undefined ? {} : { decode }),
+    ...(log === undefined ? {} : { log }),
   });
   const q = <T extends HTMLElement = HTMLElement>(sel: string): T => {
     const el = root.querySelector<T>(sel);
@@ -90,11 +93,86 @@ describe("census and the trainer", () => {
     expect(q('[data-ref="censusLead"]').textContent).toContain("40 photos");
   });
 
+  // Why: a photo left out for its size is in the file, so "missing from the
+  // file" would send its creator looking for a damaged recording; each
+  // reason needs its own count and words.
+  it("says apart how many photos are missing and how many have another size", () => {
+    const leadFor = (skippedFrames: number, otherSizeFrames: number) => {
+      const store = storeAt(1);
+      store.dispatch(A.readingStarted({ id: "r2", name: "walk.zip" }));
+      store.dispatch(
+        A.readFinished({
+          id: "r2",
+          census: { ...CENSUS, skippedFrames, otherSizeFrames },
+          windows: plan(1),
+        }),
+      );
+      const { q } = mount(store);
+      const text = q('[data-ref="censusLead"]').textContent;
+      mounted?.dispose();
+      return text;
+    };
+    expect(leadFor(0, 0)).not.toMatch(/left out/);
+    const sizes = leadFor(0, 3);
+    expect(sizes).toContain(
+      "3 photos have another size than the rest, or none recorded, and are left out.",
+    );
+    expect(sizes).not.toContain("missing from the file");
+    const both = leadFor(2, 1);
+    expect(both).toContain("2 photos are missing from the file and left out.");
+    expect(both).toContain(
+      "1 photo has another size than the rest, or none recorded, and is left out.",
+    );
+  });
+
   it("refuses on a phone-sized screen", () => {
     const { q } = mount(storeAt(4), true);
     expect(q('[data-ref="refusal"]').hidden).toBe(false);
     expect(q('[data-ref="refusalHead"]').textContent).toBe(
       "Use a desktop computer",
+    );
+    // Why: tablets are refused by the same words, so they must be true
+    // for a tablet too.
+    expect(q('[data-ref="refusalBody"]').textContent).toContain(
+      "A phone, tablet or headset cannot do that",
+    );
+    expect(q('[data-ref="refusalBody"]').textContent).not.toContain(
+      "from your phone",
+    );
+  });
+});
+
+describe("words that hold on a phone and on a computer", () => {
+  // Why: the page also runs on a phone, where "on this computer" is false
+  // and a recording was not saved "on your phone" but on this one.
+  it("name neither device", () => {
+    const { root, store } = mount(storeAt(2, "gpu"));
+    const said = () => root.textContent ?? "";
+    expect(said()).toContain("Everything happens on this device.");
+    expect(said()).not.toMatch(/on this computer|your phone/);
+    store.dispatch(A.trainingStarted());
+    store.dispatch(
+      A.progressed({
+        id: "w0",
+        attempt: 1,
+        stage: "training",
+        fraction: 0,
+        secondsLeft: null,
+        previewEveryS: null,
+      }),
+    );
+    expect(said()).toContain("Measuring how fast this device is...");
+    root.querySelector<HTMLElement>('[data-ref="stopBtn"]')?.click();
+    expect(said()).toContain("finished stretches stay on this device.");
+    expect(said()).not.toMatch(/on this computer|this computer is/);
+  });
+
+  // Why: Windows and some file managers call a zip by its older type name;
+  // the picker then greys the recording out.
+  it("offers a zip under both of its type names", () => {
+    const { q } = mount();
+    expect(q<HTMLInputElement>('[data-ref="fileInput"]').accept).toBe(
+      ".zip,application/zip,application/x-zip-compressed",
     );
   });
 });
@@ -537,12 +615,10 @@ describe("reading a recording, as the page shows it", () => {
     expect(bar.value).toBe(0);
     expect(choose.disabled).toBe(true);
     expect(choose.dataset.busy).toBe("true");
-    expect(line.textContent).toBe("Reading the recording on this computer...");
+    expect(line.textContent).toBe("Reading the recording on this device...");
     store.dispatch(A.readProgressed({ id: "r1", done: 30, total: 120 }));
     expect(bar.value).toBeCloseTo(0.25);
-    expect(line.textContent).toBe(
-      "Reading the recording on this computer: 25 %",
-    );
+    expect(line.textContent).toBe("Reading the recording on this device: 25 %");
     store.dispatch(
       A.readFinished({ id: "r1", census: CENSUS, windows: plan(2) }),
     );
@@ -663,5 +739,103 @@ describe("what each print says while its stretch runs", () => {
     mounted?.dispose();
     const real = mount(storeAt(3, "gpu"));
     expect(real.root.querySelectorAll(".print-practice")).toHaveLength(0);
+  });
+});
+
+/**
+ * Why these tests matter: the log is what the person sends back after a
+ * trial. It must be reachable while it trains and after a failure, and the
+ * log of a run whose tab died must be offered before a new run replaces it.
+ */
+describe("the run's log", () => {
+  const LOG = '[data-ref="logBtn"]';
+  const LAST = '[data-ref="lastLogBtn"]';
+  const clipboard = () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    return writeText;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  const RAN = { hasRun: () => true };
+
+  it("is not offered without a log, nor before there is a run", () => {
+    const { q } = mount(storeAt(2, "gpu"));
+    expect(q(LOG).hidden).toBe(true);
+    expect(q(LAST).hidden).toBe(true);
+    mounted?.dispose();
+    const fresh = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
+    });
+    const start = mount(fresh, false, undefined, {
+      text: () => "0:00 a fact",
+      previous: null,
+      hasRun: () => false,
+    });
+    expect(start.q(LOG).hidden).toBe(true);
+    fresh.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
+    expect(start.q(LOG).hidden).toBe(false);
+  });
+
+  it("is copied as it is at the tap, and says so", async () => {
+    const writeText = clipboard();
+    let text = "0:00 reading";
+    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
+      text: () => text,
+      previous: null,
+    });
+    text = "0:00 reading\n1:00 stretch 1";
+    q(LOG).click();
+    expect(q(LOG).textContent).toBe("Copying...");
+    await vi.waitFor(() => expect(q(LOG).textContent).toBe("Log copied"));
+    expect(writeText).toHaveBeenCalledWith(text);
+  });
+
+  // Why: a run is over when the next recording is chosen, and its log was
+  // out of reach from then on until that recording was read, which empties
+  // the log.
+  it("stays offered while another recording is chosen", () => {
+    const { q, store } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
+      text: () => "0:00 stretch 1 failed",
+      previous: null,
+    });
+    store.dispatch(A.anotherRecordingChosen());
+    expect(store.getState().phase).toBe("start");
+    expect(q(LOG).hidden).toBe(false);
+  });
+
+  it("offers the last run's log beside it", async () => {
+    const writeText = clipboard();
+    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
+      text: () => "now",
+      previous: "0:00 the run that died",
+    });
+    expect(q(LAST).hidden).toBe(false);
+    expect(q(LAST).textContent).toBe("Copy the last run's log");
+    q(LAST).click();
+    await vi.waitFor(() => expect(q(LAST).textContent).toBe("Log copied"));
+    expect(writeText).toHaveBeenCalledWith("0:00 the run that died");
+  });
+
+  it("is offered where the browser has no WebGPU, not on a refused phone", () => {
+    const log = {
+      text: () => "a fact",
+      previous: "old",
+      hasRun: () => false,
+    };
+    const noGpu = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
+    });
+    noGpu.dispatch(A.probeFinished("no-webgpu"));
+    expect(mount(noGpu, false, undefined, log).q(LOG).hidden).toBe(false);
+    mounted?.dispose();
+    const phone = mount(storeAt(2, "gpu"), true, undefined, log);
+    expect(phone.q(LOG).hidden).toBe(true);
+    expect(phone.q(LAST).hidden).toBe(true);
   });
 });

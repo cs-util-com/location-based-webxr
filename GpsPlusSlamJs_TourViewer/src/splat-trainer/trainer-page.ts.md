@@ -15,9 +15,17 @@ thing it keeps itself is which dialog is open.
   - `controller`: `PageController` - the store (`getState`, `dispatch`,
     `subscribe`), `sides.previews` and `sides.sharpLooks`,
     `chooseRecording`, `save`; `createTrainerPageStore` provides it.
-  - `env`: `{ win, isPhone, decode? }`; on a phone the page refuses at
+  - `env`: `{ win, isPhone, decode?, log? }`; `isPhone` is true for any device
+    the page turns away (a phone, a tablet, a headset, a narrow window;
+    decided by `trainer-device.ts`), and the page then refuses at
     once. `decode(blob)` turns a sharp copy back into a picture for the
-    loupe; without it the loupe shows the tile's small picture.
+    loupe; without it the loupe shows the tile's small picture. `log` is
+    the run's log (`run-log.ts`): "Copy log" in the head copies its text as
+    it is at the tap, from the read of a recording on (also after "Choose
+    another recording") and where there is no WebGPU, and "Copy the last
+    run's log" beside it copies `previous`, the log of the last run before
+    the page opened, however it ended, as long as the page stays open. Neither
+    shows without `log` or on a device the page turned away.
 - Pure text helpers, exported for tests: `minutesText`, `barText`,
   `loupeWord`. The rest (`censusLeadHtml`, `sayFor`, `actionsFor`,
   `saveContentsLine`, `stopDialogText`, `showable`, `liveText` and
@@ -34,16 +42,18 @@ false` offers only "Save anyway, marked" and "Discard", and its caption
 
 Start (drop or choose), reading (the choose button busy and a
 determinate bar of entries read, with the percent in words, from the
-first frame after the pick), census (sentences, the built-in graphics
-warning), training (developing prints, each with its own stage, percent,
+first frame after the pick), census (sentences, photos
+missing from the file and photos of another size counted apart, the
+built-in graphics warning), training (developing prints, each with its
+own stage, percent,
 time left and newest look; the strip; the bar saying "Loading the
 trainer...", "Preparing the graphics card...", "Checking the result..."
 or the time left), a practice run (every print says "Practice: a drawing,
 not a splat"), the stop dialog, stopped (continue, save the finished ones),
 done (verdicts with reasons and actions, save), the save dialog (contents,
 the location privacy note, saving, failure), the closer look, and the
-refusals (phone, no WebGPU, a recording without depth by the reader's
-`no-depth` code, any other recording that cannot be used).
+refusals (phone, tablet or headset, no WebGPU, a recording without depth by the
+reader's `no-depth` code, any other recording that cannot be used).
 
 ## Invariants
 
@@ -94,17 +104,21 @@ refusals (phone, no WebGPU, a recording without depth by the reader's
 
 ## Tests
 
-`trainer-page.test.ts` (jsdom): the practice chip and start button, the
+`trainer-page.test.ts` (jsdom): the census's two counts of left-out
+photos, the practice chip and start button, the
 GPU trainer's start button without the chip, the read bar and busy
 button from the first frame to the census or the refusal, each print's
 stage, percent and time left, a failed start ended in words, the
-practice note on every print, the phone refusal, focus after a decision and across
-a progress tick, the stop dialog's live text and target, Keep training
+practice note on every print, words that are true on a phone and on a
+computer, the zip types the file picker takes, the phone refusal (worded for
+a tablet and a headset too), focus after a decision and across a progress tick, the stop
+dialog's live text and target, Keep training
 starting the held stretch, the closer look skipping waiting stretches,
 showing the sharp copy and closing it (also when the decode lands late), and
 the bar texts, refusals by code, the save lock and its failure text,
-`inert` and focus return, focus across a phase change, Check again, and
-the root class. `trainer-page-css.test.ts` checks that every outer rule
+`inert` and focus return, focus across a phase change, Check again, the
+run's log (when it is offered, copied as it is, the last run's beside it)
+and the root class. `trainer-page-css.test.ts` checks that every outer rule
 of the stylesheet names `.splat-page` and every animation name is
 prefixed. The e2e `playwright-tests/splat-trainer.spec.js` runs the
 page in a browser, including its layout.

@@ -1,8 +1,8 @@
 /**
- * Guards a long timing run on a phone: holds the screen wake lock while it
- * runs (taken again when the page comes back) and records whether the page
- * was hidden at any moment, since a hidden page is throttled and its
- * numbers are not the device's.
+ * Guards a long run of a page (a speed test, the splat trainer): holds the
+ * screen wake lock while it runs (taken again when the page comes back) and
+ * records whether the page was hidden at any moment, since a hidden page is
+ * throttled and its numbers are not the device's.
  *
  * @see run-guard.ts.md
  */
@@ -15,6 +15,9 @@ interface WakeLockLike {
   addEventListener(type: "release", listener: () => void): void;
 }
 
+/** What happened to the lock or the page while the guard was on. */
+export type RunGuardNote = "held" | "released" | "hidden" | "visible";
+
 export interface RunGuardEnv {
   readonly doc: {
     readonly visibilityState: DocumentVisibilityState;
@@ -25,6 +28,9 @@ export interface RunGuardEnv {
   readonly wakeLock:
     { request(type: "screen"): Promise<WakeLockLike> } | undefined;
   readonly log: (line: string) => void;
+  /** Told each change as it happens: the lock taken, or let go by the
+   *  browser (not by `end`), the page hidden or back. */
+  readonly note?: (what: RunGuardNote) => void;
 }
 
 export interface RunGuard {
@@ -66,10 +72,12 @@ export function guardRun(env: RunGuardEnv): RunGuard {
         return;
       }
       lock = l;
+      env.note?.("held");
       // The browser releases it when the page is hidden.
       l.addEventListener("release", () => {
         if (lock === l) {
           lock = null;
+          env.note?.("released");
         }
       });
     } catch (e) {
@@ -82,7 +90,9 @@ export function guardRun(env: RunGuardEnv): RunGuard {
   const onVisibility = (): void => {
     if (env.doc.visibilityState === "hidden") {
       hidden = true;
+      env.note?.("hidden");
     } else {
+      env.note?.("visible");
       void hold();
     }
   };

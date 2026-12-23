@@ -25,7 +25,8 @@ captures: WalkFrame[] }`; the reader's `SplatInputs` satisfy it.
   capture, 0 at the first; a non-finite step counts as 0.
 - `stretchesFromPlan(captures, plan) -> PlannedWindow[]` - one stretch per
   window with a non-empty core, in the plan's order.
-- `windowPlanner(settings = TRAINER_DEFAULTS) -> WindowPlanner` -
+- `windowPlanner(settings = TRAINER_DEFAULTS) -> WindowPlanner` (the page
+  passes `phoneSettings` for the phone's address) -
   `planWindows` then `stretchesFromPlan`.
 - `summaryOf(p) -> StretchSummary` - drops the frame lists.
 

@@ -75,6 +75,18 @@ const LENS_ELEMENTS = [0, 5, 8, 9] as const;
  */
 export const ASPECT_TOL = 0.02;
 
+/**
+ * From which share of the photos one size counts as the recording's: the
+ * photos of any other size, or without a recorded one, are then left out,
+ * since one lens fits one size only. A starting value, not measured: about
+ * one in 160 of the recordings looked at mixes sizes, and how large the
+ * odd share is there is unknown. What another value would change: 0.6
+ * would also read a walk that loses up to four photos in ten; 0.95 would
+ * refuse a walk of 100 photos for six odd ones, even scattered ones that
+ * leave no gap.
+ */
+export const DOMINANT_SIZE_SHARE = 0.8;
+
 /** One camera capture whose photo the zip carries. */
 interface SplatCapture {
   /** The photo's archive entry name (under the recording's folder). */
@@ -91,10 +103,13 @@ interface SplatCapture {
 
 /** What the page shows before any training; nothing here decodes a photo. */
 interface SplatCensus {
-  /** Captures kept (their photo is in the zip). */
+  /** Captures kept: their photo is in the zip and has the frame size. */
   readonly frames: number;
   /** Captures skipped because the zip carries no photo for them. */
   readonly skippedFrames: number;
+  /** Captures left out because their photo has another size than
+   *  `frameWidth` x `frameHeight`, or no recorded one. */
+  readonly otherSizeFrames: number;
   /** Length of the camera path through the kept captures, metres. */
   readonly pathM: number;
   /** Median step between consecutive kept captures, or null below two. */
@@ -152,6 +167,10 @@ export type SplatInputsRead =
 /** A refusal the page names by code: `no-depth`, a recording with no
  *  depth samples at all. */
 export type ReadRefusalCode = "no-depth";
+
+/** How the refusal of a zip with several recordings starts; their folders
+ *  follow in brackets. The run's log leaves those out. */
+export const SEVERAL_RECORDINGS = "This zip holds more than one recording";
 
 /** A refusal carried out of the reading steps; caught at the boundary. */
 class Refusal extends Error {
@@ -259,7 +278,7 @@ async function readEntries(
   const folders = recordingFoldersOf(names);
   if (folders.length > 1) {
     throw new Refusal(
-      `This zip holds more than one recording (${folders.map((f) => f || "the top level").join(", ")}). Give the trainer one recording at a time.`,
+      `${SEVERAL_RECORDINGS} (${folders.map((f) => f || "the top level").join(", ")}). Give the trainer one recording at a time.`,
     );
   }
   const folder = folders[0] ?? "";
@@ -310,15 +329,20 @@ async function readEntries(
   }
 
   const present = new Set(names);
-  const { captures, sizes, skipped } = capturesOf(actions, folder, present);
-  if (captures.length === 0) {
+  const { found, skipped } = capturesOf(actions, folder, present);
+  if (found.length === 0) {
     throw new Refusal(
       skipped > 0
         ? "None of the recording's camera captures has its photo in the zip."
         : "The recording has no camera captures.",
     );
   }
-  const frame = frameSizeOf(sizes);
+  const frame = frameSizeOf(found);
+  // Every later step (the plan, the lens, the training lists) reads this
+  // one list, so a photo left out here is left out everywhere.
+  const captures = inWalkOrder(
+    found.filter((f) => isSize(f, frame)).map((f) => f.capture),
+  );
   const depthSamples = depthSamplesOf(actions);
   const reference = depthSamples[0]?.projectionMatrix;
   if (reference === undefined) {
@@ -358,6 +382,7 @@ async function readEntries(
     census: {
       frames: captures.length,
       skippedFrames: skipped,
+      otherSizeFrames: found.length - captures.length,
       ...spacingOf(captures),
       frameWidth: frame.width,
       frameHeight: frame.height,
@@ -452,20 +477,34 @@ function capturePayloadOf(
   };
 }
 
+/** A capture with the photo size it recorded, as read (untrusted). */
+interface SizedCapture {
+  readonly capture: SplatCapture;
+  readonly width: unknown;
+  readonly height: unknown;
+}
+
+interface FrameSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+const isSize = (c: SizedCapture, size: FrameSize): boolean =>
+  c.width === size.width && c.height === size.height;
+
 /**
  * The captures whose photo the zip carries, one per file: a file captured
  * again keeps its last pose and size, as the zip keeps its last write. A
  * capture naming no file, or one the zip lacks, is skipped and counted
- * before its pose is looked at (it is never trained on). Ordered by
- * capture time when every kept capture carries one (the recorder may
- * dispatch them out of order); otherwise in recorded order.
+ * before its pose is looked at (it is never trained on). In recorded
+ * order, each with the size its photo is recorded to have.
  */
 function capturesOf(
   actions: readonly RecordedAction[],
   folder: string,
   present: ReadonlySet<string>,
-): { captures: SplatCapture[]; sizes: unknown[][]; skipped: number } {
-  const byEntry = new Map<string, { capture: SplatCapture; size: unknown[] }>();
+): { found: SizedCapture[]; skipped: number } {
+  const byEntry = new Map<string, SizedCapture>();
   let skipped = 0;
   for (const action of actions) {
     if (action.type !== CAPTURE_ACTION) continue;
@@ -486,42 +525,44 @@ function capturesOf(
         screenRotation: p.screenRotation,
         capturedAt: p.capturedAt,
       },
-      size: [p.width, p.height],
+      width: p.width,
+      height: p.height,
     });
   }
-  const kept = [...byEntry.values()];
-  if (kept.every((k) => k.capture.capturedAt !== null)) {
-    // Array.prototype.sort is stable, so equal times keep recorded order.
-    kept.sort(
-      (a, b) => (a.capture.capturedAt ?? 0) - (b.capture.capturedAt ?? 0),
-    );
-  }
-  return {
-    captures: kept.map((k) => k.capture),
-    sizes: kept.map((k) => k.size),
-    skipped,
-  };
+  return { found: [...byEntry.values()], skipped };
 }
 
-/** The one photo size of the kept captures (`[width, height]` each,
- *  at least one); refused when a capture does not record it or two differ:
- *  one lens fits one size only. */
-function frameSizeOf(sizes: readonly unknown[][]): {
-  width: number;
-  height: number;
-} {
-  const [width, height] = sizes[0] ?? [];
-  for (const [w, h] of sizes) {
-    if (!isPositiveInteger(w) || !isPositiveInteger(h)) {
-      throw new Refusal(
-        "The recording does not say how large its photos are, so the lens cannot be fitted to them.",
-      );
-    }
-    if (w !== width || h !== height) {
-      throw new Refusal("The recording's photos are not all the same size.");
-    }
+/** `captures` by capture time when every one carries it (the recorder may
+ *  dispatch them out of order); otherwise in recorded order. */
+function inWalkOrder(captures: readonly SplatCapture[]): SplatCapture[] {
+  const ordered = [...captures];
+  if (ordered.every((c) => c.capturedAt !== null)) {
+    // Array.prototype.sort is stable, so equal times keep recorded order.
+    ordered.sort((a, b) => (a.capturedAt ?? 0) - (b.capturedAt ?? 0));
   }
-  return { width: width as number, height: height as number };
+  return ordered;
+}
+
+/** The photo size at least `DOMINANT_SIZE_SHARE` of `found` recorded;
+ *  refused when there is none, for one lens fits one size only. Photos
+ *  without a recorded size count against it. */
+function frameSizeOf(found: readonly SizedCapture[]): FrameSize {
+  const counts = new Map<string, { size: FrameSize; count: number }>();
+  for (const { width, height } of found) {
+    if (!isPositiveInteger(width) || !isPositiveInteger(height)) continue;
+    const key = `${width}x${height}`;
+    const seen = counts.get(key) ?? { size: { width, height }, count: 0 };
+    seen.count += 1;
+    counts.set(key, seen);
+  }
+  for (const { size, count } of counts.values()) {
+    if (count / found.length >= DOMINANT_SIZE_SHARE) return size;
+  }
+  throw new Refusal(
+    counts.size > 1
+      ? "The recording's photos are not all the same size."
+      : "The recording does not say how large its photos are, so the lens cannot be fitted to them.",
+  );
 }
 
 /** A stretch past the tolerance in words that never read as the
