@@ -150,6 +150,9 @@ describe("a decimal comma is a decimal point", () => {
     ["0.7", 0.7],
     ["-1,5", -1.5],
     [" 12,25 ", 12.25],
+    // Deliberate: the table holds small multipliers, so a comma is never a
+    // thousands separator, not even before three digits.
+    ["1,000", 1],
   ])("reads %j as %s", (text, expected) => {
     expect(cell(text)).toBe(expected);
   });
