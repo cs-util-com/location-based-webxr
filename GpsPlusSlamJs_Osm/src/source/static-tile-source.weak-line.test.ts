@@ -54,9 +54,24 @@ const DEAD: Course = {};
 const NO_NETWORK: Course = { failsAtOnce: true };
 const QUICK: Course = { headersAfterMs: 200, pieces: [100], then: "end" };
 
-const wait = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
+/** Calls `stop` when `signal` aborts, at once when it already has. */
+function onAbort(signal: AbortSignal, stop: () => void): void {
+  if (signal.aborted) stop();
+  else signal.addEventListener("abort", stop, { once: true });
+}
+
+/**
+ * Resolves after `ms`, or rejects with the signal's reason the moment it
+ * aborts, as a real request does.
+ */
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    if (signal === undefined) return;
+    onAbort(signal, () => {
+      clearTimeout(timer);
+      reject(signal.reason as Error);
+    });
   });
 
 /** A host that plays `courses`, one per request, and notes when it was asked. */
@@ -70,12 +85,12 @@ function hostOf(courses: readonly Course[]) {
   ): Promise<Response> => {
     if (course.failsAtOnce === true) throw new TypeError("Failed to fetch");
     if (course.headersAfterMs === undefined) await new Promise(() => undefined);
-    await wait(course.headersAfterMs ?? 0);
+    await wait(course.headersAfterMs ?? 0, signal);
     const pieces = course.pieces ?? [];
     const size = Math.ceil(PAYLOAD.length / pieces.length);
     const body = new ReadableStream<Uint8Array>({
       start: (controller) => {
-        signal.addEventListener("abort", () => {
+        onAbort(signal, () => {
           // As Chromium does it: once the headers are in, the body fails with
           // an AbortError, also when it was the time limit that ran out.
           controller.error(new DOMException("aborted", "AbortError"));
@@ -105,7 +120,7 @@ function hostOf(courses: readonly Course[]) {
     return Promise.race([
       answer(course, signal),
       new Promise<never>((_resolve, reject) => {
-        signal.addEventListener("abort", () => {
+        onAbort(signal, () => {
           givenUp.push(Date.now());
           reject(signal.reason as Error);
         });
@@ -126,8 +141,7 @@ function publicServers(outcome: "serve" | Error) {
       options?: FetchTileOptions,
     ): Promise<OsmTileResult> => {
       asked.push(Date.now());
-      await wait(30 * S);
-      options?.signal?.throwIfAborted();
+      await wait(30 * S, options?.signal);
       if (outcome !== "serve") throw outcome;
       return {
         tile,
@@ -412,10 +426,13 @@ describe("when the public servers fail too", () => {
       const stop = wait(stopAtMs).then(() => {
         caller.abort();
       });
-      const { value } = await play(
+      const { value, atMs } = await play(
         Promise.all([load.catch((error: unknown) => error), stop]),
       );
       expect(value[0]).toMatchObject({ name: "AbortError" });
+      // At once: a load that ends only with the wait it was in holds its
+      // caller for up to half a minute.
+      expect(atMs).toBe(stopAtMs);
       expect(host.asked).toHaveLength(asked);
     },
   );
