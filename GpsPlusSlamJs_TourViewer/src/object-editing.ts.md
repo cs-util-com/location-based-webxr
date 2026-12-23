@@ -147,10 +147,11 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - **A finger's edit is refused, not held, while the draft question is
   open.** It was made against what is drawn now, and the question is out of
   sight in AR. The ring's Move waits for it, as before.
-- **A finger's turn or lift of an item that has no placement in this visit
-  gives it none**: it is an edit of its geo (`objectEdited`), and no settle
-  touches it. One of an item placed in this visit is a new placement like a
-  move: logged as `objectMoved` with `edit`, settled at its own moment.
+- **A finger's turn or lift is written as `ar-pose-write.ts` decides**: with
+  a placement it is one like a move's, logged as `objectMoved` with `edit`
+  and settled at its own moment; without one (a lift of an item at its geo, a
+  turn in a code's frame) it is an edit of the geo (`objectEdited`), and no
+  settle touches it.
 - **A finger's move that asks is shown where the finger put it** until the
   answer. Withdrawn (a selection, a change of the tour, the draft question,
   the visit's end), the item is drawn at its stored place again.
