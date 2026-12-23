@@ -15,7 +15,10 @@ aside, and the leap under way.
 - Read with: `phaseOf` (`empty`, `opening`, `trouble`, `view`), `hereOf` (the
   stretch stood in), `runsOf` (where one can stand), `reachOf` (how far one can
   walk now), `beyond` (what lies past the end of the piece), `isAtEnd`,
-  `mainActionOf`, `stripOf` (the walk in parts, holes included), `shownStretches`, `lookAt`.
+  `mainActionOf`, `stripOf` (the walk in parts, holes included),
+  `shownStretches`, `lookAt`, `goesByItself` (walks, or will after the leap),
+  `heldAt` (the stretches to hold now), `isComing` (whether the next one that
+  is not loaded will be while the person stays).
 - Actions of a person: `movedBy`, `wentTo`, `draggedTo`, `turnedBy`,
   `steppedAside`, `rose`, `cameNearer`, `walkStarted`, `walkStopped`,
   `mainActionTaken`, `cameBack`, `cardShown`.
@@ -38,9 +41,17 @@ aside, and the leap under way.
 - **Without a line nobody walks** (`pieces: null`): `atM` is the middle of a
   stretch, which is looked at from outside. A line that passes none of the
   file's stretches counts as damaged.
-- A leap takes no other action until it ends.
-- With room for one stretch only (`keep: 1`) the next one is loaded when the
-  person is there, so a seam is leapt over instead of waited at.
+- A leap takes no other action until it ends, except a stop: a walk by itself
+  then ends where the leap goes.
+- **A seam is waited at only while the next stretch is on its way**
+  (`isComing`, by the same `heldAt` the loader follows). Else it is leapt over,
+  pushed on by hand or by a walk by itself: there is no room for that stretch
+  until the person is there. So it is at every seam with room for one, and at
+  the start of a stretch with room for two, where the next one ahead is held
+  instead of the one behind.
+- **A metre belongs to one piece.** Where two meet at the same metre (the file
+  rounds to a centimetre) it is the later one's, as for the camera, and the
+  earlier one ends a centimetre before it.
 - Actions carry the id of the opening where they are about a file; those of a
   replaced one change nothing.
 - `atM` changes with every frame of a walk. The reducer goes through a handful
@@ -55,7 +66,9 @@ store.dispatch(viewerActions.walkedBy(pace * dt)); // every frame
 
 ## Tests
 
-`viewer-slice.test.ts`: opening, walking, each kind of gap, going to a place,
+`viewer-slice.test.ts`: opening, walking, seams with room for one and two,
+each kind of gap, pieces that touch, a stop during a leap, going to a place,
 looking aside, reduced motion, a file without a line, a lost picture.
 `viewer-slice.property.test.ts`: for steps in any order the person stays on the
-walk and crosses gaps by leaps only.
+walk, crosses gaps by leaps only, and can be pushed on wherever the walk goes
+on.

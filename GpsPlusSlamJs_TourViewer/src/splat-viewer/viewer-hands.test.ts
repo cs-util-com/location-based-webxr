@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { viewerStore } from "../test-support/splat-viewer-fixtures.js";
 import { attachHands, type Hands } from "./viewer-hands.js";
+import { viewerActions } from "./viewer-slice.js";
 
 let hands: Hands | null = null;
 
@@ -205,6 +206,18 @@ describe("keys and the wheel", () => {
     expect(state().walking).toBe(true);
     key("keydown", " ", document.body);
     expect(state().walking).toBe(false);
+  });
+
+  // Why: with reduced motion the walk is one leap after another, and a stop
+  // mostly falls into one of them.
+  it("stop a walk by itself with space during a leap too", () => {
+    const { key, store, state } = setup();
+    store.dispatch(viewerActions.walkStarted());
+    store.dispatch(viewerActions.steppedOn(5));
+    key("keydown", " ", document.body);
+    store.dispatch(viewerActions.leapCovered());
+    store.dispatch(viewerActions.leapEnded());
+    expect(state()).toMatchObject({ atM: 5, walking: false });
   });
 
   it("scrolls along the walk, and never the page", () => {

@@ -25,6 +25,7 @@ import {
   splatViewReducer,
   type SplatViewState,
 } from "../splat-view/splat-view-slice.js";
+import { stretchesToHold } from "./near-stretches.js";
 import { lookOf, type Look, type TroubleKind } from "./viewer-words.js";
 import type { Span } from "./walk-path.js";
 
@@ -128,11 +129,22 @@ export const shownStretches = (s: ViewerState): PackageStretch[] =>
 
 const middleOf = ({ fromM, toM }: Span): number => (fromM + toM) / 2;
 
-/** Metres that are no gap: the file's are rounded to a centimetre. */
+/** The file's metres are rounded to this. */
+const ROUNDED_M = 0.01;
+/** Metres that are no gap, for that. */
 const SAME_M = 0.05;
 
 /** Whether `b` goes on where `a` ends. */
 const goesOn = (a: Span, b: Span): boolean => b.fromM - a.toM < SAME_M;
+
+/** Where two parts meet at the same metre it is the next one's alone, as it
+ *  is for the camera (`walk-path.ts`): nobody can stand in both. */
+const apart = (runs: readonly Span[]): Span[] =>
+  runs.flatMap(({ fromM, toM }, i) => {
+    const next = runs[i + 1]?.fromM ?? Infinity;
+    const end = toM < next ? toM : next - ROUNDED_M;
+    return end >= fromM ? [{ fromM, toM: end }] : [];
+  });
 
 /** The parts of the walk somebody can stand on, along the walk; without a
  *  line the middle of each stretch, a place to look at it from outside. */
@@ -163,8 +175,11 @@ export function runsOf(s: ViewerState): Span[] {
   );
   const long = runs.filter((r) => r.toM - r.fromM >= SHORT_M);
   const stretchOf = (r: Span) => stretchAt(r.fromM, usable);
-  return runs.filter(
-    (r) => long.includes(r) || !long.some((l) => stretchOf(l) === stretchOf(r)),
+  return apart(
+    runs.filter(
+      (r) =>
+        long.includes(r) || !long.some((l) => stretchOf(l) === stretchOf(r)),
+    ),
   );
 }
 
@@ -185,6 +200,28 @@ const runAt = (runs: readonly Span[], atM: number): number =>
 export const hereOf = (s: ViewerState): PackageStretch | undefined =>
   stretchAt(s.atM, shownStretches(s));
 
+const isLoaded = (s: ViewerState, stretch: PackageStretch): boolean =>
+  statusOf(s, stretch.number) === "loaded";
+
+/** The numbers of the stretches to hold now, the first to load first. */
+export function heldAt(s: ViewerState): number[] {
+  const usable = shownStretches(s);
+  const loaded = usable.filter((x) => isLoaded(s, x)).map((x) => x.number);
+  return stretchesToHold(usable, s.atM, s.keep, loaded);
+}
+
+/** Whether the next stretch in this direction that is not loaded will be,
+ *  while the person stays where they are. One there is no room for comes only
+ *  once they are there. */
+export function isComing(s: ViewerState, direction: 1 | -1): boolean {
+  const usable = shownStretches(s);
+  const here = usable.findIndex((x) => x === hereOf(s));
+  const way =
+    direction === 1 ? usable.slice(here) : usable.slice(0, here + 1).reverse();
+  const next = way.find((x) => !isLoaded(s, x));
+  return next !== undefined && heldAt(s).includes(next.number);
+}
+
 /** How far the person can walk now: the piece they are on, as far as its
  *  stretches are loaded. */
 export function reachOf(s: ViewerState): Span {
@@ -195,7 +232,7 @@ export function reachOf(s: ViewerState): Span {
   const stay = { fromM: s.atM, toM: s.atM };
   const loaded = (i: number): boolean => {
     const stretch = usable[i];
-    return stretch !== undefined && statusOf(s, stretch.number) === "loaded";
+    return stretch !== undefined && isLoaded(s, stretch);
   };
   if (run === undefined || here === undefined || !loaded(at)) return stay;
   let [first, last] = [at, at];
@@ -249,6 +286,11 @@ const atRunEnd = (s: ViewerState): boolean => {
 /** Whether the walk has no more to show ahead. */
 export const isAtEnd = (s: ViewerState): boolean =>
   atRunEnd(s) && beyond(s, 1) === null;
+
+/** Whether the person walks by themselves, now or again after the leap under
+ *  way. */
+export const goesByItself = (s: ViewerState): boolean =>
+  s.walking || s.leap?.thenWalk === true;
 
 /* ---------- what the page shows ---------- */
 
@@ -321,6 +363,12 @@ const startLeap = (s: S, toM: number, thenWalk: boolean): void => {
   s.leap = { toM, thenWalk, there: false };
   s.walking = false;
   s.push = 0;
+};
+
+/** Nobody walks by themselves any more, nor after the leap under way. */
+const stand = (s: S): void => {
+  s.walking = false;
+  if (s.leap !== null) s.leap.thenWalk = false;
 };
 
 const lookLevel = (s: S): void => {
@@ -478,7 +526,7 @@ const viewerSlice = createSlice({
       lookLevel(s);
     },
     walkStopped(s) {
-      s.walking = false;
+      stand(s);
     },
     /** Does what {@link mainActionOf} offers. */
     mainActionTaken(s) {
@@ -542,14 +590,14 @@ const viewerSlice = createSlice({
     },
     /** One action out of everything: level, down, standing still. */
     cameBack(s) {
-      s.walking = false;
+      stand(s);
       s.lift = 0;
       s.card = false;
       lookLevel(s);
     },
     cardShown(s, { payload: card }: PayloadAction<boolean>) {
       s.card = card && phaseOf(s) === "view";
-      if (s.card) s.walking = false;
+      if (s.card) stand(s);
     },
   },
   extraReducers: (builder) => {
@@ -573,15 +621,18 @@ function stepBy(s: S, metres: number, byItself: boolean): void {
   const direction = metres > 0 ? 1 : -1;
   const runs = runsOf(s);
   const run = runs[runAt(runs, s.atM)];
-  const end = direction === 1 ? run?.toM : run?.fromM;
-  if (end === undefined || Math.abs(end - s.atM) > 0.01) {
-    // The next stretch is not loaded yet. Where only one is ever held, it
-    // never is until the person is there.
-    if (s.keep > 1) return;
-    s.push += wanted - s.atM;
-    if (byItself || Math.abs(s.push) > PUSH_M) {
-      startLeap(s, s.atM + direction * 2 * EDGE_M, byItself);
-    }
+  if (run === undefined) return;
+  const pushed = Math.sign(s.push) === -direction ? 0 : s.push;
+  const push = pushed + wanted - s.atM;
+  const leaps = byItself || Math.abs(push) > PUSH_M;
+  const end = direction === 1 ? run.toM : run.fromM;
+  if (Math.abs(end - s.atM) > ROUNDED_M) {
+    // The next stretch is not loaded. It is waited for only while it is on
+    // its way.
+    if (isComing(s, direction)) return;
+    s.push = push;
+    const over = clamp(s.atM + direction * 2 * EDGE_M, run.fromM, run.toM);
+    if (leaps) startLeap(s, over, byItself);
     return;
   }
   const next = beyond(s, direction);
@@ -589,13 +640,9 @@ function stepBy(s: S, metres: number, byItself: boolean): void {
     if (byItself) s.walking = false;
     return;
   }
-  if (byItself) {
-    startLeap(s, next.toM, true);
-    return;
-  }
-  s.push = Math.sign(s.push) === -direction ? 0 : s.push + wanted - s.atM;
-  if (next.missingM === 0 && Math.abs(s.push) > PUSH_M) {
-    startLeap(s, next.toM, false);
+  s.push = push;
+  if (byItself || (next.missingM === 0 && leaps)) {
+    startLeap(s, next.toM, byItself);
   }
 }
 

@@ -7,6 +7,7 @@
  */
 
 import {
+  goesByItself,
   phaseOf,
   SIDE_STEP_M,
   viewerActions as A,
@@ -344,7 +345,9 @@ export function attachHands(deps: HandsDeps): Hands {
       if (event.key === " " && event.target === win.document.body) {
         event.preventDefault();
         dispatch(
-          store.getState().walking ? A.walkStopped() : A.mainActionTaken(),
+          goesByItself(store.getState())
+            ? A.walkStopped()
+            : A.mainActionTaken(),
         );
         return;
       }

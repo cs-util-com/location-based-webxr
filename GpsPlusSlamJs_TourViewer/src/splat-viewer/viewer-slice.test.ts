@@ -13,6 +13,7 @@ import {
 } from "../test-support/splat-viewer-fixtures.js";
 import {
   beyond,
+  goesByItself,
   hereOf,
   isAtEnd,
   mainActionOf,
@@ -133,6 +134,55 @@ describe("walking", () => {
     },
   );
 
+  // Why: with two held, the one behind the start of a stretch is let go for
+  // the next one ahead and does not come while the person stands there.
+  // Waiting for it, they could never walk back.
+  it("goes back over the start of a stretch when the one before is not coming", () => {
+    const store = viewerStore({ keep: 2, loaded: [2, 3], startAt: 2 });
+    store.dispatch(A.movedBy(-0.5));
+    expect(store.getState()).toMatchObject({ atM: 30, leap: null });
+    store.dispatch(A.movedBy(-0.5));
+    land(store);
+    expect(hereOf(store.getState())?.number).toBe(1);
+    expect(at(store)).toBeCloseTo(29.6, 6);
+  });
+
+  // Why: the one just left stays held for the first metres behind its seam.
+  // Where the stretch is shorter than that, the next one does not come.
+  it("goes on over a stretch too short for the next one to come", () => {
+    const stretches = [
+      walkStretch(1),
+      walkStretch(2, { toM: 31.5 }),
+      walkStretch(3, { fromM: 31.5 }),
+    ];
+    const store = viewerStore({ stretches, keep: 2, loaded: [1, 2] });
+    store.dispatch(A.movedBy(40));
+    expect(at(store)).toBeCloseTo(31.3, 6);
+    store.dispatch(A.movedBy(1));
+    land(store);
+    expect(hereOf(store.getState())?.number).toBe(3);
+  });
+
+  // Why: a leap where the next stretch is about to be there would blink for
+  // nothing.
+  it.each([
+    ["ahead", 1, [1, 2], 59.8],
+    ["behind", -1, [3], 60],
+  ] as const)(
+    "waits for the one %s while it is on its way, however hard it is pushed",
+    (_what, direction, loaded, end) => {
+      const store = viewerStore({
+        keep: 2,
+        loaded,
+        startAt: direction === 1 ? 2 : 3,
+      });
+      store.dispatch(A.movedBy(direction * 40));
+      store.dispatch(A.movedBy(direction * 40));
+      expect(at(store)).toBeCloseTo(end, 6);
+      expect(store.getState().leap).toBeNull();
+    },
+  );
+
   it("stops walking by itself at the end, and when a hand takes over", () => {
     const store = viewerStore();
     store.dispatch(A.walkStarted());
@@ -241,6 +291,56 @@ describe("a gap", () => {
   });
 });
 
+// Why: the file's metres are rounded to a centimetre, so two pieces can meet
+// at the same one. A metre that belongs to both would hold the person there:
+// each leap to the other piece would end in the one they came from.
+describe("two pieces that touch at the same metre", () => {
+  const pieces = [
+    { fromM: 0, toM: 12 },
+    { fromM: 12, toM: 90 },
+  ];
+  it("are crossed by a leap, there and back, by hand", () => {
+    const store = viewerStore({ pieces });
+    store.dispatch(A.movedBy(14));
+    land(store);
+    expect(at(store)).toBe(12);
+    store.dispatch(A.movedBy(3));
+    expect(at(store)).toBe(15);
+    store.dispatch(A.movedBy(-5));
+    land(store);
+    expect(at(store)).toBeCloseTo(11.99, 6);
+    store.dispatch(A.movedBy(-3));
+    expect(at(store)).toBeCloseTo(8.99, 6);
+  });
+
+  it("do not hold a walk by itself, nor the button", () => {
+    const store = viewerStore({ pieces });
+    store.dispatch(A.walkStarted());
+    store.dispatch(A.walkedBy(20));
+    land(store);
+    store.dispatch(A.walkedBy(20));
+    expect(at(store)).toBe(32);
+    store.dispatch(A.wentTo({ atM: 11.99, leaps: true }));
+    land(store);
+    expect(mainActionOf(store.getState())).toBe("cross");
+    store.dispatch(A.mainActionTaken());
+    land(store);
+    expect(mainActionOf(store.getState())).toBe("walk");
+  });
+
+  it("are one place where a single photo meets the next piece", () => {
+    const single = [
+      { fromM: 0, toM: 29 },
+      { fromM: 40, toM: 40 },
+      { fromM: 40, toM: 40 },
+    ];
+    expect(runsOf(viewerStore({ pieces: single }).getState())).toEqual([
+      { fromM: 0, toM: 29 },
+      { fromM: 40, toM: 40 },
+    ]);
+  });
+});
+
 describe("going to a place", () => {
   it("walks to a near one and leaps to a far one", () => {
     const store = viewerStore();
@@ -332,6 +432,25 @@ describe("a walk with reduced motion", () => {
     }
     expect(seen).toEqual([5, 10, 12, 20, 25, 30]);
     expect(store.getState().walking).toBe(true);
+  });
+});
+
+// Why: with reduced motion most of a walk by itself is leaps. A stop that is
+// lost in one walks the person on against their will.
+describe("a stop during a leap of a walk by itself", () => {
+  it.each([
+    ["a tap", A.walkStopped()],
+    ["Escape", A.cameBack()],
+    ["the card", A.cardShown(true)],
+  ])("by %s ends the walk where the leap goes", (_what, stop) => {
+    const store = viewerStore();
+    store.dispatch(A.walkStarted());
+    store.dispatch(A.steppedOn(5));
+    expect(goesByItself(store.getState())).toBe(true);
+    store.dispatch(stop);
+    expect(goesByItself(store.getState())).toBe(false);
+    land(store);
+    expect(store.getState()).toMatchObject({ atM: 5, walking: false });
   });
 });
 

@@ -15,7 +15,7 @@ stop` - follows the store until stopped or until the page is. `file` is the id
 
 ## Invariants & assumptions
 
-- Which ones and in what order is `near-stretches.ts`'s; how many is
+- Which ones and in what order is `heldAt`'s (`viewer-slice.ts`); how many is
   `keep` in the store.
 - **A far one is let go before the next one is read**, so never more than
   `keep` are held. While one loads its PLY is in the page as well.

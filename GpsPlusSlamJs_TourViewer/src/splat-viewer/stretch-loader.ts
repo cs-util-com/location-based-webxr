@@ -10,9 +10,9 @@
 import type { SplatPackageRead } from "../splat-view/read-splat-package.js";
 import type { SplatLayer } from "../splat-view/splat-layer.js";
 import { splatViewActions as V } from "../splat-view/splat-view-slice.js";
-import { stretchesToHold } from "./near-stretches.js";
 import { within } from "./time-limit.js";
 import {
+  heldAt,
   shownStretches,
   viewerActions as A,
   type ViewerState,
@@ -119,12 +119,11 @@ export function followWalk(deps: StretchLoaderDeps): () => void {
   const step = (): void => {
     const s = store.getState();
     if (stopped || s.trouble !== null || s.view.file?.id !== file) return;
-    const loaded = s.view.stretches
-      .filter((x) => x.status === "loaded")
-      .map((x) => x.number);
-    const held = stretchesToHold(shownStretches(s), s.atM, s.keep, loaded);
+    const held = heldAt(s);
     // Room is made first: a phone may not have it for one more.
-    const far = loaded.find((number) => !held.includes(number));
+    const far = s.view.stretches.find(
+      (x) => x.status === "loaded" && !held.includes(x.number),
+    )?.number;
     if (far !== undefined) {
       layer.remove(far);
       onNote({ kind: "let-go", number: far });

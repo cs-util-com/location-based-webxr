@@ -14,8 +14,11 @@ import {
   walkStretch,
 } from "../test-support/splat-viewer-fixtures.js";
 import {
+  beyond,
   hereOf,
+  isComing,
   mainActionOf,
+  phaseOf,
   runsOf,
   viewerActions as A,
   type ViewerState,
@@ -62,6 +65,12 @@ const setupArb = fc.record({
       { fromM: 20, toM: 61 },
       { fromM: 64, toM: 64 },
       { fromM: 70, toM: 150 },
+    ],
+    [
+      { fromM: 0, toM: 12 },
+      { fromM: 12, toM: 60 },
+      { fromM: 60, toM: 60 },
+      { fromM: 60, toM: 150 },
     ],
   ),
   keep: fc.integer({ min: 1, max: 5 }),
@@ -112,6 +121,41 @@ describe("the viewer's state, for any order of steps", () => {
             store.dispatch(step);
             expect(wrongAfter(before, step, store.getState())).toEqual([]);
           }
+        },
+      ),
+    );
+  });
+
+  // Why: a place from which a push changes nothing, though the walk goes on
+  // there and nothing more is on its way, holds the person for ever.
+  it("lets a hand push on from any place, wherever the walk goes on", () => {
+    fc.assert(
+      fc.property(
+        setupArb,
+        fc.array(stepArb, { maxLength: 40, size: "max" }),
+        fc.constantFrom(1, -1),
+        (setup, steps, direction) => {
+          const store = viewerStore(setup);
+          for (const step of steps) store.dispatch(step);
+          store.dispatch(A.leapCovered());
+          store.dispatch(A.leapEnded());
+          const s = store.getState();
+          const runs = runsOf(s);
+          const run = runOf(s);
+          const more = runs.some((r) =>
+            direction === 1 ? r.toM > s.atM + 0.02 : r.fromM < s.atM - 0.02,
+          );
+          fc.pre(phaseOf(s) === "view" && s.pieces !== null && more);
+          const next = run && beyond(s, direction === 1 ? 1 : -1);
+          const atEnd =
+            run !== undefined &&
+            Math.abs((direction === 1 ? run.toM : run.fromM) - s.atM) < 0.02;
+          // Those wait for a word of the person, or for a stretch.
+          fc.pre(!(atEnd && (next?.missingM ?? 0) > 0));
+          fc.pre(!isComing(s, direction === 1 ? 1 : -1));
+          store.dispatch(A.movedBy(direction));
+          store.dispatch(A.leapCovered());
+          expect((store.getState().atM - s.atM) * direction).toBeGreaterThan(0);
         },
       ),
     );

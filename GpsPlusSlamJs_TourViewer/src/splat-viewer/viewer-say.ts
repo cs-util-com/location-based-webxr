@@ -9,6 +9,7 @@ import {
   beyond,
   hereOf,
   isAtEnd,
+  isComing,
   lookAt,
   mainActionOf,
   phaseOf,
@@ -50,7 +51,7 @@ function placeWords(s: ViewerState): string {
   const run = runsOf(s).find((r) => r.fromM <= s.atM && s.atM <= r.toM);
   const reach = reachOf(s);
   if (run !== undefined && reach.toM < run.toM && s.atM > reach.toM - 1) {
-    return s.keep > 1 ? "The next stretch is still opening." : "";
+    return isComing(s, 1) ? "The next stretch is still opening." : "";
   }
   const left = here.toM - s.atM;
   if (
