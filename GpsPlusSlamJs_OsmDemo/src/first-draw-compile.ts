@@ -1,7 +1,7 @@
 /**
- * Compiles the scene's programs before the view's first frame and before the
- * first frame with a city, so that neither waits for the shader links on the
- * main thread.
+ * Compiles the scene's programs before the view's first frame, the first with
+ * a city and the first with a forest, so that none of them waits for the
+ * shader links on the main thread.
  *
  * @see first-draw-compile.ts.md
  */
@@ -18,8 +18,11 @@ export interface FirstDrawCompile {
    * Starts the compile when one is due.
    */
   holds(): boolean;
-  /** A city was put into the scene; only the first one counts. */
-  cityArrived(): void;
+  /**
+   * Something with materials of its own was put into the scene; only the
+   * first of each kind counts.
+   */
+  arrived(what: "city" | "forests"): void;
   /**
    * The canvas is drawn outside a frame, which waits for the links in view
    * itself: a running hold ends now, with its release, and a compile that is
@@ -90,7 +93,8 @@ export function createFirstDrawCompile(options: {
   const { renderer, draw, released } = options;
   const timeoutMs = options.timeoutMs ?? HOLD_LIMIT_MS;
   let due = true;
-  let citySeen = false;
+  const seen = new Set<string>();
+  let disposed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Compiles the frame's programs; returns the question "all ready?". */
@@ -123,9 +127,9 @@ export function createFirstDrawCompile(options: {
       timer = setTimeout(poll, POLL_MS);
       return true;
     },
-    cityArrived() {
-      if (citySeen) return;
-      citySeen = true;
+    arrived(what) {
+      if (disposed || seen.has(what)) return;
+      seen.add(what);
       due = true;
     },
     drawnOutside() {
@@ -137,7 +141,7 @@ export function createFirstDrawCompile(options: {
     },
     dispose() {
       due = false;
-      citySeen = true;
+      disposed = true;
       clearTimeout(timer);
       timer = undefined;
     },

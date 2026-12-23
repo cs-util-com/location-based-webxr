@@ -54,7 +54,7 @@ function setup(throws: readonly boolean[]) {
   });
   const run = (s: typeof step extends fc.Arbitrary<infer T> ? T : never) => {
     if (s.do === "frame") return first.holds();
-    if (s.do === "city") first.cityArrived();
+    if (s.do === "city") first.arrived("city");
     else if (s.do === "drawn outside") first.drawnOutside();
     else if (s.do === "wait") vi.advanceTimersByTime(s.ms);
     else (s.do === "ready" ? ready : gone).add(materials[s.at]);

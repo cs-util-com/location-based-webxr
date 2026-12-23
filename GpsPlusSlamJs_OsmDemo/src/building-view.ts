@@ -1025,6 +1025,8 @@ export class BuildingView {
       renderer: this.renderer,
       draw: () => {
         if (this.skyDue) this.atmosphere.redraw();
+        // The forests make their meshes when they are given the eye.
+        this.forests?.setEye(this.camera);
         this.prepareFrame();
         this.renderer.render(this.scene, this.camera);
         // Nothing while the ambient occlusion is off.
@@ -2365,6 +2367,7 @@ export class BuildingView {
       crowns: this.forestCrowns,
       detailM: this.forestDetailM,
       requestFrame: () => this.requestFrame(),
+      treesArrived: () => this.firstDraw.arrived("forests"),
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();
@@ -2517,7 +2520,7 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
-    if (city.parts.length > 0) this.firstDraw.cityArrived();
+    if (city.parts.length > 0) this.firstDraw.arrived("city");
     // RE-APPLIED AFTER EVERY DRAW. The added objects carry the desktop
     // material; without this a part arriving mid-session would stand in the
     // desktop look. Idempotent, and nothing when no session is running.

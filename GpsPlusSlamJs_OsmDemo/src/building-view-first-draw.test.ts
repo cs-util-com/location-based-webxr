@@ -26,7 +26,7 @@ function minimalView(holds: () => boolean) {
     suspended: false,
     framesHeld: false,
     frame: undefined as number | undefined,
-    firstDraw: { holds, cityArrived: vi.fn(), dispose: vi.fn() },
+    firstDraw: { holds, arrived: vi.fn(), dispose: vi.fn() },
     drawFrame,
     frameTask: task as (() => void) | undefined,
   });
@@ -245,16 +245,27 @@ describe("BuildingView's frames while the first draw compiles", () => {
     expect(render).not.toHaveBeenCalled();
   });
 
+  // Why: the forests' meshes are made when they are given the eye. Without
+  // it the compile finds none, and the frame waits for their links.
+  it("gives the forests the eye in the draw that is compiled", () => {
+    const hold = /createFirstDrawCompile\(\{[\s\S]*?\n {4}\}\);/.exec(
+      readFileSync(new URL("./building-view.ts", import.meta.url), "utf8"),
+    );
+    expect(hold?.[0]).toMatch(
+      /this\.forests\?\.setEye\(this\.camera\);[\s\S]*this\.renderer\.render\(/,
+    );
+  });
+
   // Why: an empty city (a place without data yet) must not use up the one
   // hold that the first real city needs.
   it("announces a city only when it has parts", () => {
-    const cityArrived = vi.fn();
+    const arrived = vi.fn();
     const view = Object.assign(
       Object.create(BuildingView.prototype) as object,
       {
         landUse: { setTint: vi.fn() },
         cityLook: { draw: vi.fn() },
-        firstDraw: { cityArrived },
+        firstDraw: { arrived },
         reapplyArShadowCasting: vi.fn(),
         requestFrame: vi.fn(),
       },
@@ -262,8 +273,8 @@ describe("BuildingView's frames while the first draw compiles", () => {
     const draw = (parts: Parts) =>
       BuildingView.prototype.render.call(view, { parts }, undefined);
     draw([]);
-    expect(cityArrived).not.toHaveBeenCalled();
+    expect(arrived).not.toHaveBeenCalled();
     draw([{} as Parts[number]]);
-    expect(cityArrived).toHaveBeenCalledTimes(1);
+    expect(arrived).toHaveBeenCalledExactlyOnceWith("city");
   });
 });

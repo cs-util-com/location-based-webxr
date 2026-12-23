@@ -114,7 +114,7 @@ describe("createFirstDrawCompile", () => {
     const { first, compile, render, draw, materials, ready } = setup();
     for (const m of materials) ready.set(m, true);
     first.holds();
-    first.cityArrived();
+    first.arrived("city");
     first.holds();
     first.holds();
     expect(draw).toHaveBeenCalledTimes(2);
@@ -137,10 +137,10 @@ describe("createFirstDrawCompile", () => {
     const { first, compile, materials, ready } = setup();
     for (const m of materials) ready.set(m, true);
     first.holds();
-    first.cityArrived();
+    first.arrived("city");
     expect(first.holds()).toBe(false);
     expect(compile).toHaveBeenCalledTimes(2);
-    first.cityArrived();
+    first.arrived("city");
     first.holds();
     expect(compile).toHaveBeenCalledTimes(2);
   });
@@ -150,11 +150,30 @@ describe("createFirstDrawCompile", () => {
   it("compiles for a city that arrives during the first hold", () => {
     const { first, compile, released, materials, ready } = setup();
     first.holds();
-    first.cityArrived();
+    first.arrived("city");
     for (const m of materials) ready.set(m, true);
     vi.advanceTimersByTime(100);
     expect(released).toHaveBeenCalledTimes(1);
     expect(first.holds()).toBe(false);
+    expect(compile).toHaveBeenCalledTimes(2);
+  });
+
+  // Why: the first forest tiles land while the city still compiles. Their
+  // two programs were linked in the first frame with the city, 0.2 to 0.5 s
+  // in which the page stood still. Later tiles bring no new program.
+  it("compiles once more for the first forest, and for no later one", () => {
+    const { first, compile, released, materials, ready } = setup();
+    first.arrived("city");
+    first.holds();
+    first.arrived("forests");
+    first.arrived("forests");
+    for (const m of materials) ready.set(m, true);
+    vi.advanceTimersByTime(100);
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(first.holds()).toBe(false);
+    expect(compile).toHaveBeenCalledTimes(2);
+    first.arrived("forests");
+    first.holds();
     expect(compile).toHaveBeenCalledTimes(2);
   });
 
@@ -214,7 +233,7 @@ describe("createFirstDrawCompile", () => {
   it("does not hold the frame after a draw outside a frame for a city that arrived before it", () => {
     const { first, compile, released } = setup();
     first.holds();
-    first.cityArrived();
+    first.arrived("city");
     first.drawnOutside();
     expect(first.holds()).toBe(false);
     expect(compile).toHaveBeenCalledTimes(1);
@@ -229,7 +248,7 @@ describe("createFirstDrawCompile", () => {
     expect(released).not.toHaveBeenCalled();
     expect(first.holds()).toBe(false);
     expect(compile).not.toHaveBeenCalled();
-    first.cityArrived();
+    first.arrived("city");
     expect(first.holds()).toBe(true);
   });
 
