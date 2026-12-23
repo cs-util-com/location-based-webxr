@@ -27,7 +27,10 @@ export interface KindRule {
   readonly ratingColumn?: string;
   /** The lowest rating a small cell under the ground may have. Blank means 1. */
   readonly minRating?: number;
-  /** The steepest slope under the ground in percent. Blank means any. */
+  /**
+   * The steepest slope under the ground, in whole percent, as slopes are
+   * counted. Blank means any.
+   */
   readonly maxSlopePercent?: number;
   /** Take the best rated ground of a field, not the first that fits. */
   readonly bestGroundFirst?: boolean;
@@ -182,8 +185,8 @@ const NUMBERS: Readonly<Record<string, NumberRule>> = {
     say: "a rating from 0.01, where 1 is average ground",
   },
   maxSlopePercent: {
-    fits: (value) => value >= 0,
-    say: "percent from 0",
+    fits: (value) => Number.isInteger(value) && value >= 0,
+    say: "a whole number of percent from 0",
   },
 };
 

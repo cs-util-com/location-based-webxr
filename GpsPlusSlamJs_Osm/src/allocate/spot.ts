@@ -159,7 +159,6 @@ function worthOf(cell: string, kind: CheckedKind, facts: GroundFacts): Worth {
   const steepest = kind.maxSlopePercent;
   if (steepest === undefined) return hundredths;
   const slope = Math.round(facts.slopePercentOf?.(cell) ?? Infinity);
-  // The limit is not rounded: 10.5 would become 11 and let 11.49 pass.
   return slope <= steepest ? hundredths : undefined;
 }
 

@@ -147,6 +147,28 @@ describe("checkRules", () => {
     expect(promise({ atLeastOnePerKm: 0.3, atLeast: 7 })).toEqual([]);
   });
 
+  // Why this test matters: a slope counts in whole percent, so a limit of 10.9
+  // would refuse 10.6 and one of 0.5 would refuse 0.5. Whoever writes a fraction
+  // has to be told that it does nothing.
+  it("takes a steepest slope in whole percent only", () => {
+    const limited = (maxSlopePercent: number) =>
+      checkRules({ kinds: [{ ...kiosk, maxSlopePercent }] });
+    for (const whole of [0, 1, 10, 100]) {
+      expect(limited(whole).ok).toBe(true);
+    }
+    for (const wrong of [0.5, 10.5, 10.9, -1, Number.NaN, Infinity]) {
+      const check = limited(wrong);
+      if (check.ok) throw new Error(`accepted ${wrong}`);
+      expect(check.mistakes).toEqual([
+        {
+          kinds: ["kiosk"],
+          property: "maxSlopePercent",
+          message: `is ${wrong}; write a whole number of percent from 0`,
+        },
+      ]);
+    }
+  });
+
   // Why this test matters: a misspelt property or rating would otherwise be
   // read as "not set" and the app would get places its author forbade.
   it("refuses a property or a rating that does not exist", () => {

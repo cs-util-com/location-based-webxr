@@ -39,8 +39,8 @@ places never move a spot.
   still has a limit of its own (0.994999995 is 100 hundredths, one bit less is
   99), so whoever gives the ratings multiplies them in one order.
   `AffordanceIndex.settledRatings` does.
-- **A slope counts in whole percent, its limit as it is written.** So 10 lets
-  10.49 pass and 10.5 does too, and neither lets 10.51 pass.
+- **A slope counts in whole percent,** and `checkRules` takes no other limit. So
+  10 lets everything below 10.5 pass.
 - **A ground that lies on no small cell is no spot.** One of up to 2 cm can lie
   just on the line between two cells, where the touching rule finds none. That
   try is dropped, the next one starts elsewhere.
@@ -58,4 +58,5 @@ if (ratings.length === 0) spotIn(flat, kind, facts, circleShape(10), row);
 
 `spot.test.ts`: pinned spots, whole on good ground and inside the margin
 (property), best ground first, each reason to find none, unknown cells, the
-limit of a slope, the order of factors, and the limit where rounding does not hide it.
+limit of a slope, the order of factors, and the limit where rounding
+does not hide it.

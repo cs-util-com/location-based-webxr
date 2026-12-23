@@ -158,18 +158,16 @@ describe("spotIn", () => {
     ).toBeNull();
   });
 
-  // Why this test matters: "at most 10.5" let 11.49 percent pass, because both
-  // numbers were rounded. A slope counts in whole percent, the limit as it is
-  // written, so nothing passes that is half a percent above it.
+  // Why this test matters: a slope counts in whole percent, so that a last bit
+  // seldom decides. Nothing may pass that lies half a percent above the limit.
   it.each([
     [10, 10.49, true],
+    [10, 10.5, false],
     [10, 10.51, false],
-    [10.5, 10.49, true],
-    [10.5, 10.51, false],
-    [10.5, 11.49, false],
-    [10.9, 10.51, false],
+    [11, 10.51, true],
+    [11, 11.49, true],
     [0, 0.49, true],
-    [0, 0.51, false],
+    [0, 0.5, false],
   ])("with a limit of %d percent, %d percent passes: %s", (limit, is, ok) => {
     const facts = { ...evenGround(), slopePercentOf: () => is };
     expect(spotWith({ maxSlopePercent: limit }, facts) !== null).toBe(ok);
