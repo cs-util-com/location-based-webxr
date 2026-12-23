@@ -184,24 +184,26 @@ function sidesAt(
  * How far a post moves, from its distance to each side and that side's offset
  * there. On a side it is that side's offset; inward it fades out over the
  * band. Near a corner the sides are weighed by the inverse square of their
- * distance, each fading out at the band's end, so the move has no crease
- * where the nearer side changes.
+ * distance, each fading out at the band's end, and what a post keeps of its
+ * own height is the product of what each side alone would leave it. A fade by
+ * the nearest side alone would crease where the nearer side changes.
  */
 function blendedMove(
   sides: readonly (readonly [distanceM: number, offsetM: number])[],
   bandM: number,
 ): number {
-  let nearestM = Infinity;
+  let kept = 1;
   let weights = 0;
   let sum = 0;
   for (const [distanceM, offsetM] of sides) {
     if (distanceM >= bandM) continue;
     if (distanceM <= 0) return offsetM;
-    nearestM = Math.min(nearestM, distanceM);
-    const weight = smoothstep(1 - distanceM / bandM) / distanceM ** 2;
+    const fade = smoothstep(1 - distanceM / bandM);
+    kept *= 1 - fade;
+    const weight = fade / distanceM ** 2;
     weights += weight;
     sum += weight * offsetM;
   }
   if (weights === 0) return 0;
-  return smoothstep(1 - nearestM / bandM) * (sum / weights);
+  return (1 - kept) * (sum / weights);
 }

@@ -43,9 +43,14 @@ those, so the two surfaces meet without a step where both are drawn.
 - **Exact on the rim, untouched a band inside.** A border post takes the
   globe's height; a post `bandM` or more inside keeps its own exactly.
 - **No overshoot, no crease.** A post moves by at most the offsets of the rim
-  posts it faces. Each side's offset fades out over the band with a smoothstep;
-  near a corner the two sides are weighed by the inverse square of their
-  distance, so the move is smooth where the nearer side changes.
+  posts it faces. Each side's offset fades out over the band with a smoothstep.
+  Near a corner the two sides are weighed by that fade over the square of their
+  distance, and a post keeps the product of what each side alone would leave
+  it: `1 - (1 - fadeA)(1 - fadeB)` of the weighed offset is its move. With the
+  same step s on both sides the slope then changes by at most 6s over the band
+  squared per metre, as beside one side. A fade by the nearest side alone has a
+  crease on the corner's diagonal, a slope jump of up to 1.5s over the band
+  (7.2 % for 14.3 m over 300 m).
 - **Only with the outer part.** When the outer heights do not fit and the
   ground ends at 2.4 km, the heights read for the outer rim do not fit that
   grid and nothing is blended. The wall under the edge (`world-globe.ts`) stays
@@ -85,5 +90,10 @@ and datum stay. `rim-blend.property.test.ts` holds the same promises over any
 grid of 3 to 40 posts a side, any heights (steps up to 400 m, of either sign on
 the two sides of a corner) and any band from 20 to 600 m: exact on the rim, a
 band inside untouched, no post past the offsets it faces, shape and datum kept
-and the input unchanged. `terrain-loads.test.ts` covers the wiring beside the
+and the input unchanged. On flat ground with one step per side (up to 48 m,
+either sign), posts 12 to 48 m apart and a band of 7 to 15 posts, it bounds the
+bend at every inner post and the difference between neighbours by what the
+smoothstep and the two sides' shares allow. Below 6 posts a band a straight
+fade bends no more than the smoothstep, so the bound tells nothing there;
+opposite bands that meet are left out. `terrain-loads.test.ts` covers the wiring beside the
 globe.
