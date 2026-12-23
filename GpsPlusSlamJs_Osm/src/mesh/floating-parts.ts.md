@@ -129,7 +129,8 @@ how far down each has to reach, so a tower is never its top alone in the air.
   support lies in the neighbour cell is brought down in the picture and stays
   up for an agent.
 - **`CONTACT_PLAN_M`, `GATE_M` and `SAMPLES_PER_AXIS` rest on few buildings:**
-  no saved map file holds a building that turns on them.
+  no saved map file holds a building that turns on them over the ranges swept
+  below.
 - **`SUPPORT_SHARE` and `SKYWAY_THICKNESS_M` rest on made-up buildings** and on
   the size of a storey and of a skyway. The sweep below does not settle them.
 - **A skyway ends as a wall** when a neighbour's height is mapped and ends more
@@ -162,6 +163,11 @@ Over the 21 saved map files of this package and the six of the city-look lab
   settle `GATE_M`; what bounds it from below is the 12 m gap that
   `buildings.test.ts` keeps for a part mapped so. A lower value would fill
   gates; a higher one would leave a missing podium of that height open.
+- `SAMPLES_PER_AXIS` 4, 8, 12, 16, 24, 32 and 48: none at any value, and every
+  example in the two specs keeps its answer. With the low parts taken out as
+  below, 126 parts come down from 8 to 48 and 127 at 4, where the grid misses a
+  contact. What still turns on the value is the overlap from which a roof counts
+  as seen, half a grid step (Known limits).
 - Cutting every file at nine places, as a cell's edge would: none.
 - `SUPPORT_SHARE` 0.2 to 0.8 and `SKYWAY_THICKNESS_M` 0 to 50 m: none at any
   value. With every part that starts at or below 15 m taken out of the
