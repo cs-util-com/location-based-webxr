@@ -134,9 +134,9 @@ the book, not only the one in hand.
     after it. Without a record what lands later (`settleLate`) cannot be
     settled either; with one it is, and the visit's other items still
     stand uncorrected. The note is said again for what lands while any
-    item of the visit does (`uncorrectedVisits`). An error of `settleLate` itself is said the
-    same way and logged, not thrown on: its caller still has the item's
-    busy row to free. At a Finish the visit still runs: the record, if
+    item of the visit does (`uncorrectedVisits`). An error of
+    `settleLate` itself is said the same way and logged, not thrown on:
+    its caller still has the item's busy row to free. At a Finish the visit still runs: the record, if
     any, is forgotten, the Finish writes nothing (`creator-finish.ts`), and
     the visit's end settles everything.
   - **An item is settled once per placement.** The record keeps the

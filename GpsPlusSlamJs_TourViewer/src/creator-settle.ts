@@ -765,8 +765,9 @@ export function wireCreatorSettle(deps: {
    * Recorded even for a visit with nothing to settle yet, for that photo.
    */
   const visitSettles = new Map<number, VisitSettleRecord>();
-  /** The visits whose end threw: it settled nothing, with or without a
-   *  record left. */
+  /** The visits whose end threw. Before the document took the settle,
+   *  nothing is settled, with or without a record left; after it, all is
+   *  (`standsUncorrected` tells which). */
   const uncorrectedVisits = new Set<number>();
 
   /**
