@@ -83,8 +83,8 @@ export function createRingFollowUp(options: {
  * The page's refresh-busy setter, with what follows a refresh told LAST.
  *
  * WHY LAST. The end of a refresh can start the next one at once (a ring cell
- * was held and the user's own cell is still missing), and that refresh sets
- * the page busy again before the call returns. Told first, the outer call
+ * was held and nothing is shown yet), and that refresh sets the page busy
+ * again before the call returns. Told first, the outer call
  * would then show the page idle (the status dot, the info button's
  * `data-busy` and the loading announcer) while the next refresh runs.
  */

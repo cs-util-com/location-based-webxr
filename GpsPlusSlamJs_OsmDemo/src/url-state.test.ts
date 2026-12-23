@@ -785,13 +785,24 @@ describe("the forests boot override (read-only, forests=off)", () => {
 // mistyped; both must draw the city as a plain link does. The key is
 // read-only, so a walk or a camera move never drops it from a shared link.
 describe("the neighbour ring key (read-only, ring=off)", () => {
+  // Why this test matters: the six neighbour cells are the page's largest
+  // download, so the browser's data saver must leave them out; but a link that
+  // names the ring was made for that view and has to show it to everyone.
+  it("is off with the data saver, unless the link names the ring", () => {
+    expect(ringAtBoot("", true)).toBe(false);
+    expect(ringAtBoot("?lat=1&lng=2", true)).toBe(false);
+    expect(ringAtBoot("?ring=1", true)).toBe(true);
+    expect(ringAtBoot("?lat=1&ring=on", true)).toBe(true);
+    expect(ringAtBoot("?ring=off", true)).toBe(false);
+  });
+
   it("is on without the key, and only the exact value off turns it off", () => {
-    expect(ringAtBoot("")).toBe(true);
-    expect(ringAtBoot("?lat=1&lng=2")).toBe(true);
-    expect(ringAtBoot("?ring=off")).toBe(false);
-    expect(ringAtBoot("?lat=1&ring=off&lng=2")).toBe(false);
+    expect(ringAtBoot("", false)).toBe(true);
+    expect(ringAtBoot("?lat=1&lng=2", false)).toBe(true);
+    expect(ringAtBoot("?ring=off", false)).toBe(false);
+    expect(ringAtBoot("?lat=1&ring=off&lng=2", false)).toBe(false);
     for (const other of ["1", "", "0", "on", "OFF", "false", "no"]) {
-      expect(ringAtBoot(`?ring=${other}`)).toBe(true);
+      expect(ringAtBoot(`?ring=${other}`, false)).toBe(true);
     }
   });
 
@@ -811,7 +822,7 @@ describe("the neighbour ring key (read-only, ring=off)", () => {
             ),
             null,
           );
-          expect(ringAtBoot(written)).toBe(false);
+          expect(ringAtBoot(written, false)).toBe(false);
         },
       ),
     );

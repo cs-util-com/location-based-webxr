@@ -30,6 +30,7 @@ import {
   createRingCells,
   drawnTiles,
   leaveBehind,
+  prefetchList,
   ringAwareWorld,
   ringPrefetchFetch,
 } from "./ring-cells.js";
@@ -118,22 +119,6 @@ describe("the ring's order", () => {
 });
 
 describe("what the ring asks the prefetch for", () => {
-  it("puts the centre first while the index lacks it, as the plain prefetch does", () => {
-    // Why this test matters: the ring's list replaces the
-    // plain prefetch list. That list held the centre too whenever the index
-    // lacked it (a failed foreground fetch), so the next tap read it from
-    // the cache; the ring's list must not lose that.
-    const ring = createRingCells();
-    const asked = ring.follow(HERE, nothingIndexed);
-    expect(asked[0]).toBe(tileOf(HERE));
-    expect([...asked].sort()).toEqual(
-      [...fetchWorkingSet(tileOf(HERE))].sort(),
-    );
-    // The centre is asked for but never drawn as a ring cell.
-    expect(ring.status().wanted).toBe(6);
-    expect(ring.wants(tileOf(HERE))).toBe(false);
-  });
-
   it("orders the ring nearest first across the antimeridian", () => {
     // Why this test matters: a longitude difference taken without wrapping
     // puts a neighbour across the antimeridian 360 degrees away, so the
@@ -269,6 +254,43 @@ describe("a ring cell in flight when a move leaves it behind", () => {
     });
     expect(ring.holds(cell)).toBe(false);
     expect(changed).toBe(0);
+  });
+});
+
+describe("the cells the background prefetch is given", () => {
+  const index = {
+    hasTile: (tile: string) => tile === tileOf(HERE),
+    neighbourTilesFor: (position: LatLng) =>
+      fetchWorkingSet(tileOf(position)).filter((t) => t !== tileOf(HERE)),
+  };
+
+  // Why this test matters: without a ring the neighbours are still fetched
+  // into the cache, which draws nothing and shows nothing. With the data saver
+  // on that would be the whole download it is there to prevent, unseen.
+  it("are none when the neighbours are skipped, and the six otherwise", () => {
+    expect(prefetchList(HERE, undefined, index, true)).toEqual([]);
+    expect(prefetchList(HERE, undefined, index, false)).toHaveLength(6);
+    expect(prefetchList(HERE, createRingCells(), index, false)).toHaveLength(6);
+  });
+
+  // Why this test matters: a user's own cell the servers just refused would
+  // otherwise be asked for again at once, as the first background request, and
+  // no wait of `own-cell-retry.ts` could hold.
+  it("never hold the user's own cell, also while the index lacks it", () => {
+    const lacking = {
+      hasTile: nothingIndexed,
+      neighbourTilesFor: (position: LatLng) =>
+        fetchWorkingSet(tileOf(position)),
+    };
+    for (const ring of [undefined, createRingCells()]) {
+      const cells = prefetchList(HERE, ring, lacking, false);
+      expect(cells).toHaveLength(6);
+      expect(cells).not.toContain(tileOf(HERE));
+    }
+    const ring = createRingCells();
+    ring.follow(HERE, nothingIndexed);
+    expect(ring.status().wanted).toBe(6);
+    expect(ring.wants(tileOf(HERE))).toBe(false);
   });
 });
 
