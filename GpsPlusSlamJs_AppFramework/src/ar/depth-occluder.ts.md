@@ -10,7 +10,7 @@ It is a **second consumer** of the same per-frame `XRCPUDepthInformation` the sp
 
 - **Pure occlusion math** — fully CI-tested. Deterministic, property-tested in `depth-occluder.property.test.ts`.
 - **`DepthOccluder` class** — its CPU-observable behaviour (texture (re)creation, format selection, uniform updates, full-screen mesh construction, dispose) is unit-tested in jsdom (`depth-occluder.test.ts`). **The actual GLSL occlusion is device-gated**: no headless GL renders it, so the shader is a **first-light draft** to verify and tune on-device. Keep `occupancy.liveOcclusion` **OFF by default** until that verification lands.
-- **One render path: the full-screen depth write** (`getOcclusionMesh` + `buildFullscreenOcclusionShader`): a clip-space quad writes `gl_FragDepth` from the live depth, occluding **all** virtual content like the persistent mesh; this is what the recorder wires. A second, never-wired per-material soft-injection draft (`patch()` / `injectOcclusionGlsl` / `occlusionStrength` / the soft-margin option) was removed as dead code; recover it from git history if a per-material fade is ever built.
+- **One render path: the full-screen depth write** (`getOcclusionMesh` + `buildFullscreenOcclusionShader`): a clip-space quad writes `gl_FragDepth` from the live depth, occluding **all** virtual content like the persistent mesh; this is what the recorder wires.
 
 ## Public API
 

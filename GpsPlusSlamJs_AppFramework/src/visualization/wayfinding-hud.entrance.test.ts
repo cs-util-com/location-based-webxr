@@ -279,11 +279,10 @@ describe('circleEntrance — the entrance runs on appearance and on a return thr
   });
 
   it('a target whose FIRST placement is an edge arrow gets its entrance when it first becomes a circle', () => {
-    // Why: the start condition was `previous === null || previous === 'hidden'`,
-    // and `null` is only the very first frame. A target spawned in range but
-    // off-screen reaches its first circle with `previous === 'arrow'`; without
-    // the `started` flag its marker was never drawn at all - a transparent
-    // canvas for life.
+    // Why: a target spawned in range but off-screen reaches its first circle
+    // with `previous === 'arrow'`, neither `null` (only the very first frame)
+    // nor `'hidden'`. Without the `started` flag its marker would never be
+    // drawn at all - a transparent canvas for life.
     const contexts = injectContexts();
     // Off to the side and behind the camera's gaze: in range, off-screen.
     const target: WayfindingTarget = {

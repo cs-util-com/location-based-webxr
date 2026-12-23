@@ -255,13 +255,12 @@ describe('SkyAtmosphere', () => {
   });
 
   // The environment is baked WITHOUT exposure, and exposure is applied once,
-  // through scene.environmentIntensity. Baking it in as well was a real bug
-  // in the first draft: exposure squared on every lit surface.
+  // through scene.environmentIntensity. Baking it in as well would square the
+  // exposure on every lit surface.
   //
-  // The first version of this test compared two getters over the same
-  // arithmetic, so wiring the bake to the sky's uniform (the real bug) left
-  // it green. It now reads the uniform the BAKED MATERIAL actually carries,
-  // from the scene the device rendered.
+  // Reads the uniform the BAKED MATERIAL actually carries, from the scene the
+  // device rendered: comparing two getters over the same arithmetic would stay
+  // green if the bake were wired to the sky's uniform.
   it('bakes the environment exposure-free', () => {
     const { atmosphere, device } = setup();
     atmosphere.setSun(UP);
