@@ -29,6 +29,14 @@ describe("chapters", () => {
     }
   });
 
+  // Why this matters: the pages load over the network, so a chapter that
+  // promises offline use promises something the site does not do.
+  it("promises no offline use in a chapter label", () => {
+    for (const chapter of CHAPTERS) {
+      expect(chapter.label).not.toMatch(/offline/i);
+    }
+  });
+
   it("maps chapter ids to the DOM section element ids used by index.html", () => {
     expect(sectionElementId("hero")).toBe("chapter-hero");
     expect(sectionElementId("cta")).toBe("chapter-cta");
