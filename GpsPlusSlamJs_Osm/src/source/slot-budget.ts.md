@@ -35,6 +35,11 @@ whether a request may be dispatched **right now**.
 
 ## Invariants & assumptions
 
+- **Penalties are counted on `now`, by default the monotonic clock**
+  (`utils/monotonic-now.ts`). A penalty is a wait on this device: on the wall
+  clock, a phone that corrects its time by an hour would stay blocked for that
+  hour. Only differences are used, a server's times included (`sync` takes how
+  long the server says to wait), so any zero point will do.
 - **This is local and authoritative; `/api/status` is only a correction.**
   Measured 2026-07-28: three concurrent queries returned `200, 429, 200` while a
   status read 600 ms into the burst still reported the full allocation free. A
@@ -88,7 +93,7 @@ try {
 ## Tests
 
 - `slot-budget.test.ts` — acquire/release accounting, over-release, penalty
-  precedence and clamping, and each branch of `sync` (adopt capacity, refuse to
+  precedence and clamping, a penalty across a corrected wall clock, and each branch of `sync` (adopt capacity, refuse to
   raise, accept lowering, unlimited).
 - `slot-budget.property.test.ts` — over arbitrary interleavings of
   acquire/release/penalise/clock-advance: concurrency never exceeds the

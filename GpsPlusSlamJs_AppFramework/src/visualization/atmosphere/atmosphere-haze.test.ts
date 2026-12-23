@@ -22,23 +22,32 @@ import {
   AtmosphereHaze,
   HAZE_LEVEL_KM,
   HazeAnchorError,
-  hazeAlongViewRatio,
+  hazeAlongViewLight,
   hazeAlongViewStartKm,
   hazeBoundaryFade,
   hazeExtinctionPerMetre,
   hazeGroundDistance,
   hazeMeanDensity,
+  hazeMeanExtinction,
   hazeMeanOzone,
   hazeRiseM,
   hazeTransmittance,
 } from './atmosphere-haze.js';
 import type { AtmosphereUniforms } from './atmosphere-luts.js';
+import { HORIZON_VEIL_GLSL, horizonVeilRise } from './horizon-veil.js';
 import {
   EARTH_ATMOSPHERE,
   mediumAt,
   mieExtinctionForVisibility,
+  transmittanceToTop,
+  type Rgb,
 } from './atmosphere-model.js';
-import { glslFloat } from '../../utils/glsl-float.js';
+import {
+  miePhase,
+  multiScattering,
+  rayleighPhase,
+  skyRadiance,
+} from './atmosphere-scattering.js';
 
 function sharedUniforms(): AtmosphereUniforms {
   return {
@@ -514,7 +523,7 @@ describe('AtmosphereHaze.setVeil (a haze colour of its own)', () => {
     const f = compile(material, 'standard').fragmentShader;
     const lookupAt = f.indexOf('vec3 atmHazeSky = texture2D(');
     const veilAt = f.indexOf(
-      'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;'
+      'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;'
     );
     const blendAt = f.indexOf(
       'gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep'
@@ -546,6 +555,42 @@ describe('AtmosphereHaze.setVeil (a haze colour of its own)', () => {
       expect(() => h.setVeil([0.1, 0.1, 0.1], bad)).toThrow(RangeError);
     }
     expect(h.uniforms.atmHazeVeilOn.value).toBe(0);
+  });
+
+  // WHY: the visible sky lets the veil fall off with the height above the
+  // horizon (`SkyAtmosphere.setHorizonVeil`). A haze that kept the full veil
+  // at every height drew the top of a far tower near white before the sky's
+  // own darker colour. With the sky's rise and the sky's own weight in the
+  // same direction, a fully hazed tower is the sky behind it.
+  it('lets the veil fall off with height by the rise, with the weight the sky uses', () => {
+    const h = haze();
+    const material = new THREE.MeshStandardMaterial();
+    h.apply(material);
+    const shader = compile(material, 'standard');
+    expect(shader.fragmentShader).toContain(HORIZON_VEIL_GLSL);
+    expect(shader.fragmentShader).toContain(
+      'atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise)'
+    );
+    h.setVeil([0.5, 0.6, 0.7], 1, 3);
+    expect(shader.uniforms.atmHazeVeilRise.value).toBe(horizonVeilRise(3));
+  });
+
+  // WHY: an app that names no rise has a sky without a veil, and its ground
+  // must still fade to the full veil at every height.
+  it('keeps the full veil at every height without a rise', () => {
+    const h = haze();
+    const material = new THREE.MeshStandardMaterial();
+    h.apply(material);
+    h.setVeil([0.5, 0.6, 0.7], 1, 3);
+    h.setVeil([0.5, 0.6, 0.7]);
+    expect(h.uniforms.atmHazeVeilRise.value).toBe(0);
+    expect(compile(material, 'standard').fragmentShader).toContain(
+      'atmHazeVeilRise > 0.0 ? atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise) : 1.0'
+    );
+    for (const bad of [-1, 91, Number.NaN]) {
+      expect(() => h.setVeil([0.1, 0.1, 0.1], 1, bad)).toThrow(RangeError);
+    }
+    expect(h.veil).toEqual([0.5, 0.6, 0.7]);
   });
 
   it('refuses a colour that is not three finite values of at least 0, changing nothing', () => {
@@ -774,7 +819,7 @@ describe('AtmosphereHaze.setSkyBalance (the sky balance reaches the haze)', () =
     const f = compile(material, 'standard').fragmentShader;
     expect(
       f.indexOf(
-        'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;'
+        'atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;'
       )
     ).toBeGreaterThan(f.indexOf('vec3 atmHazeSky = texture2D('));
   });
@@ -871,11 +916,10 @@ describe('the mean density along the view (the option)', () => {
     for (const a of heights) {
       for (const b of heights) {
         if (a === b) continue;
-        const ratio = hazeAlongViewRatio(a, b, mie);
-        const atA = mediumAt(a, mie).extinction;
+        const mean = hazeMeanExtinction(a, b, mie);
         const summed = summedMean(a, b, mie);
         for (let c = 0; c < 3; c += 1) {
-          expect(Math.abs(ratio[c]! * atA[c]! - summed[c]!)).toBeLessThan(
+          expect(Math.abs(mean[c]! - summed[c]!)).toBeLessThan(
             1e-5 * summed[c]!
           );
         }
@@ -900,7 +944,9 @@ describe('the mean density along the view (the option)', () => {
               EARTH_ATMOSPHERE.ozoneHalfWidthKm
         )
       );
-      expect(hazeAlongViewRatio(h, h, mie)).toEqual([1, 1, 1]);
+      const level = hazeMeanExtinction(h, h, mie);
+      const { extinction } = mediumAt(h, mie);
+      level.forEach((v, c) => expect(v).toBeCloseTo(extinction[c]!, 12));
     }
     // Just past the level band the closed form takes over without a step:
     // over so short a way the mean is the density half way.
@@ -938,18 +984,15 @@ describe('the mean density along the view (the option)', () => {
   // air gives (which is what turned the land green from about 10 km); looking
   // up from the ground it takes less than the ground's air gives.
   it('gives more haze looking down from 20 km and less looking up to it', () => {
-    const down = hazeAlongViewRatio(20, 0, mie);
-    const up = hazeAlongViewRatio(0, 20, mie);
+    const mean = hazeMeanExtinction(20, 0, mie);
+    const high = mediumAt(20, mie).extinction;
+    const low = mediumAt(0, mie).extinction;
     for (let c = 0; c < 3; c += 1) {
-      expect(down[c]).toBeGreaterThan(2);
-      expect(up[c]).toBeLessThan(0.5);
+      expect(mean[c]! / high[c]!).toBeGreaterThan(2);
+      expect(mean[c]! / low[c]!).toBeLessThan(0.5);
     }
   });
 
-  // Why this test matters: the end of the way lies above or below the camera
-  // by the round ground's curve too; a level ray climbs slowly away from it,
-  // and a ray straight down falls by its whole length. Written as a quotient,
-  // the Earth radius cancels without losing the metres.
   // Why this test matters: the ground cut takes the camera's true height
   // (the ground's height), while the synced observer is the sky's, rounded
   // in steps. Started from the rounded height, a ray straight down to the
@@ -963,13 +1006,12 @@ describe('the mean density along the view (the option)', () => {
     expect(
       hazeAlongViewStartKm(10000, 10.25) + hazeRiseM(-1, 10000, 10000, R) / 1000
     ).toBeCloseTo(0, 9);
-    const material = new THREE.MeshStandardMaterial();
-    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
-    expect(hazeGlsl(material).fragmentShader).toContain(
-      'float atmH0 = atmHazeGround.w > 0.0 ? atmHazeGround.w / 1000.0 : max(0.0, atmObserverRadius - ATM_GROUND_RADIUS);'
-    );
   });
 
+  // Why this test matters: the end of the way lies above or below the camera
+  // by the round ground's curve too; a level ray climbs slowly away from it,
+  // and a ray straight down falls by its whole length. Written as a quotient,
+  // the Earth radius cancels without losing the metres.
   it('finds the height gained along a ray above a round ground', () => {
     expect(hazeRiseM(-1, 20000, 20000, R)).toBeCloseTo(-20000, 6);
     expect(hazeRiseM(1, 500, 0, R)).toBeCloseTo(500, 6);
@@ -995,32 +1037,19 @@ describe('the mean density along the view (the option)', () => {
     const off = haze();
     expect('atmHazeAlongView' in off.uniforms).toBe(false);
     expect(() => off.setAlongView(true)).toThrow(/alongView/);
+    // The density scale reaches the mean too, now and later.
+    expect(on.uniforms.atmHazeAlongScale?.value).toBe(1);
+    on.setDensityScale(0.4);
+    expect(on.uniforms.atmHazeAlongScale?.value).toBe(0.4);
+    expect('atmHazeAlongScale' in off.uniforms).toBe(false);
   });
 
-  // Why this test matters: the TypeScript twins are only worth their tests
-  // while the GLSL uses the same constants and the same level band; and a
-  // program with the option must not share a cache key with one without it.
-  it('patches the GLSL twin of the closed forms, with its own cache key', () => {
+  // Why this test matters: a program with the option must not share a cache
+  // key with one without it, or three would draw one with the other's shader.
+  it('has a program key of its own', () => {
     const on = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
     const material = new THREE.MeshStandardMaterial();
     on.apply(material);
-    const { fragmentShader } = hazeGlsl(material);
-    expect(fragmentShader).toContain(
-      `const float ATM_HAZE_LEVEL_KM = ${glslFloat(HAZE_LEVEL_KM)};`
-    );
-    expect(fragmentShader).toContain('uniform float atmHazeAlongView;');
-    expect(fragmentShader).toMatch(
-      /atmHazeMeanExp\(a, b, ATM_RAYLEIGH_SCALE_HEIGHT\)/
-    );
-    expect(fragmentShader).toMatch(
-      /atmHazeMeanExp\(a, b, ATM_MIE_SCALE_HEIGHT\)/
-    );
-    expect(fragmentShader).toMatch(/atmHazeMeanOzone\(a, b\)/);
-    expect(fragmentShader).toContain('ATM_OZONE_CENTRE');
-    expect(fragmentShader).toContain('ATM_OZONE_HALF_WIDTH');
-    expect(fragmentShader).toMatch(
-      /exp\(-atmHazeSigma \* atmHazeWay\) \* \(1\.0 - atmBoundary\)/
-    );
     const plain = new THREE.MeshStandardMaterial();
     haze().apply(plain);
     expect(material.customProgramCacheKey()).not.toBe(
@@ -1028,39 +1057,431 @@ describe('the mean density along the view (the option)', () => {
     );
   });
 
-  // Why this test matters: the base extinction is built at the sky's observer,
-  // rounded in steps, while the mean starts at the camera's true height. The
-  // ratio must divide by the medium the base was built at; divided by the
-  // medium at the true height, a factor stayed over and the land's haze
-  // jumped by several percent at every step as the camera climbed.
-  it('gives the same mean whichever step the base extinction was built at', () => {
-    const mean = summedMean(10, 0, mie);
-    for (const observerKm of [9.75, 10, 10.25]) {
-      const base = hazeExtinctionPerMetre(45, observerKm);
-      const ratio = hazeAlongViewRatio(10, 0, mie, observerKm);
-      for (let c = 0; c < 3; c += 1) {
-        const along = base[c]! * 1000 * ratio[c]!;
-        expect(Math.abs(along - mean[c]!)).toBeLessThan(1e-5 * mean[c]!);
+  /** The more than once scattered light by height, for one sun. */
+  function multipleTable(visibilityKm: number, sunCosZenith: number) {
+    const heights = [0, 2, 8, 24, 90];
+    const values = heights.map(
+      (km) =>
+        multiScattering(R / 1000 + km + 0.001, sunCosZenith, { visibilityKm })
+          .psi
+    );
+    return (radiusKm: number): Rgb => {
+      const km = Math.min(89.9, Math.max(0, radiusKm - R / 1000));
+      const i = heights.findIndex((_, k) => km < heights[k + 1]!);
+      const f = (km - heights[i]!) / (heights[i + 1]! - heights[i]!);
+      return [0, 1, 2].map(
+        (c) => values[i]![c]! * (1 - f) + values[i + 1]![c]! * f
+      ) as unknown as Rgb;
+    };
+  }
+
+  /** The haze's colour as a sum of 100 steps of the full model. */
+  function summedLight(
+    ray: Parameters<typeof hazeAlongViewLight>[0],
+    air: Parameters<typeof hazeAlongViewLight>[1]
+  ): number[] {
+    const steps = 100;
+    const dt = ray.wayKm / steps;
+    const r0 = R / 1000 + ray.fromKm;
+    const g = EARTH_ATMOSPHERE.miePhaseG;
+    const light = [0, 0, 0];
+    const through = [1, 1, 1];
+    for (let k = 0; k < steps; k++) {
+      const t = (k + 0.5) * dt;
+      const r = Math.sqrt(r0 * r0 + t * t + 2 * r0 * t * ray.up);
+      const mu = (r0 * ray.sunUp + t * ray.sunCos) / r;
+      const m = mediumAt(Math.max(0, r - R / 1000), air.mieExtinctionPerKm);
+      const sun = air.sun(Math.max(r, R / 1000 + 0.001), mu);
+      const multiple = air.multiple(r, mu);
+      for (let c = 0; c < 3; c++) {
+        const rayleigh = m.rayleighScattering[c]!;
+        const source =
+          sun[c]! *
+            (rayleigh * rayleighPhase(ray.sunCos) +
+              m.mieScattering * miePhase(ray.sunCos, g)) +
+          multiple[c]! * (rayleigh + m.mieScattering);
+        const kept = Math.exp(-m.extinction[c]! * dt);
+        light[c]! += (through[c]! * source * (1 - kept)) / m.extinction[c]!;
+        through[c]! *= kept;
       }
     }
-    const material = new THREE.MeshStandardMaterial();
-    new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
-    expect(hazeGlsl(material).fragmentShader).toContain(
-      'atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(max(0.0, atmObserverRadius - ATM_GROUND_RADIUS));'
+    return light.map((l, c) => l / (1 - through[c]!));
+  }
+
+  /** The air of the model for one visibility and sun height. */
+  function modelAir(visibilityKm: number, sunUp: number) {
+    return {
+      mieExtinctionPerKm: mieExtinctionForVisibility(visibilityKm),
+      densityScale: 1,
+      sun: (radiusKm: number, sunCosZenith: number) =>
+        transmittanceToTop(radiusKm, sunCosZenith, { visibilityKm }),
+      multiple: multipleTable(visibilityKm, sunUp),
+    };
+  }
+
+  /**
+   * Lines of sight from low and high places, on three sides of the sun: to
+   * the ground, half of the way there, and up. `high` marks the steep ones
+   * from 23 km.
+   */
+  function* linesOfSight(sunUp: number) {
+    for (const azimuth of [0, Math.PI / 2, Math.PI]) {
+      for (const fromKm of [0.3, 3, 10, 23]) {
+        const dip = Math.acos(R / 1000 / (R / 1000 + fromKm));
+        for (const [below, part] of [
+          [0.05, 1],
+          [0.2, 1],
+          [0.2, 0.5],
+          [0.9, 1],
+          [-0.1, 1],
+        ] as const) {
+          const up = -Math.sin(dip + below);
+          const toGround = hazeGroundDistance(-up, fromKm * 1000, R) / 1000;
+          const wayKm = Number.isFinite(toGround) ? toGround * part : 20;
+          const sunCos =
+            up * sunUp +
+            Math.sqrt((1 - up * up) * (1 - sunUp * sunUp)) * Math.cos(azimuth);
+          const high = fromKm === 23 && below === 0.9;
+          yield { ray: { up, sunUp, sunCos, fromKm, wayKm }, azimuth, high };
+        }
+      }
+    }
+  }
+
+  // Why this test matters: this is the colour of all far land in the world
+  // view. The sky at the camera's height stood in for it, and from 10 km up
+  // that sky is thin, saturated blue: the land under it turned blue like
+  // water. The colour must be the light of the air BETWEEN the camera and the
+  // land, over the visibilities the weather gives, low and high suns, both
+  // sides of the sun, and rays that end on the ground, before it or go up.
+  it('has the colour of the light scattered along the way', () => {
+    const errors: number[] = [];
+    let skyErrors = 0;
+    // The table of the light scattered more than once is the slow part, so
+    // the ends of both ranges and the middle, not every pair.
+    for (const [visibilityKm, sunDeg] of [
+      [9, 5],
+      [9, 45],
+      [20, 12],
+      [45, 5],
+      [45, 45],
+    ] as const) {
+      const sunUp = Math.sin((sunDeg * Math.PI) / 180);
+      const air = modelAir(visibilityKm, sunUp);
+      for (const { ray, azimuth, high } of linesOfSight(sunUp)) {
+        const right = summedLight(ray, air);
+        hazeAlongViewLight(ray, air).forEach((v, c) =>
+          errors.push(Math.abs(Math.log2(v / right[c]!)))
+        );
+        if (!high) continue;
+        const sky = skyRadiance(
+          R / 1000 + ray.fromKm,
+          Math.acos(EARTH_ATMOSPHERE.horizonClampDirY),
+          azimuth,
+          sunUp,
+          { visibilityKm },
+          air.multiple
+        );
+        skyErrors = Math.max(
+          skyErrors,
+          Math.abs(Math.log2(sky[0] / right[0]!))
+        );
+      }
+    }
+    errors.sort((a, b) => a - b);
+    expect(errors[Math.floor(errors.length * 0.95)]).toBeLessThan(0.12);
+    expect(errors.at(-1)).toBeLessThan(0.6);
+    // What stood in its place, for scale: whole stops off.
+    expect(skyErrors).toBeGreaterThan(2);
+  });
+
+  // Why this test matters: the colour is light over share, and a way of no
+  // length or an air of no density has neither. The far fade and the rim still
+  // turn the ground into that colour at full strength, so it must be the one
+  // of a very short way or a very thin air, not black.
+  it('keeps its colour without a way or without air', () => {
+    const air = modelAir(20, 0.2);
+    const ray = { up: -0.5, sunUp: 0.2, sunCos: 0.1, fromKm: 10, wayKm: 15 };
+    const expectNear = (value: Rgb, wanted: Rgb) => {
+      for (const c of [0, 1, 2]) {
+        expect(wanted[c]).toBeGreaterThan(0);
+        expect(value[c]! / wanted[c]!).toBeCloseTo(1, 1);
+      }
+    };
+    expectNear(
+      hazeAlongViewLight(ray, { ...air, densityScale: 0 }),
+      hazeAlongViewLight(ray, { ...air, densityScale: 0.01 })
+    );
+    expectNear(
+      hazeAlongViewLight({ ...ray, wayKm: 0 }, air),
+      hazeAlongViewLight({ ...ray, wayKm: 0.01 }, air)
     );
   });
 
-  // Why this test matters: the ratio's denominator is the medium at one
-  // height. Written as the mean between two equal heights, the D3D compiler
-  // folds the dead sloped branch into a divide by the constant zero and logs
-  // an X4008 warning for every program that holds the haze.
-  it('takes the ratio against the medium at one height, with no divide by a constant zero', () => {
+  // Why this test matters: far above the air the density is 0 in the numbers
+  // too, and a quotient of two zeros would spoil the whole way's colour.
+  it('stays finite from far above the air', () => {
+    const ray = { up: -1, sunUp: 0.2, sunCos: 0.1, fromKm: 10_000 };
+    const light = hazeAlongViewLight(
+      { ...ray, wayKm: 10_000 },
+      modelAir(20, 0.2)
+    );
+    expect(light.every((v) => Number.isFinite(v) && v > 0)).toBe(true);
+  });
+
+  // Why this test matters: the tables exist only in the sky's own WebGL
+  // context. In fog mode (AR, another context) they must be out of the
+  // shader's reach, as the sky view is; and a haze without the option must
+  // not take two texture units it never reads.
+  it('binds the two light tables with the option, and none in fog mode', () => {
+    const source = sharedUniforms();
+    const on = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    const tables = () => [
+      on.uniforms.atmHazeTransmittanceLut?.value as unknown,
+      on.uniforms.atmHazeMultiScatteringLut?.value as unknown,
+    ];
+    const neutral = on.uniforms.atmHazeSkyView.value;
+    expect(tables()).toEqual([neutral, neutral]);
+    on.sync({ sharedUniforms: source, visibilityKm: 45 });
+    expect(tables()[0]).toBe(source.atmTransmittanceLut.value);
+    expect(tables()[1]).toBe(source.atmMultiScatteringLut.value);
+    on.setMode('fog');
+    expect(tables()[0]).toBe(neutral);
+    expect(tables()[1]).toBe(neutral);
+    const off = haze();
+    expect('atmHazeTransmittanceLut' in off.uniforms).toBe(false);
+    expect('atmHazeMultiScatteringLut' in off.uniforms).toBe(false);
+  });
+
+  /** Smooth stand-ins for the two tables, one value per channel. */
+  const TABLES = {
+    sun: (r: number, mu: number): Rgb => [
+      0.9 * Math.exp(-0.1 / (mu + 0.3)),
+      0.7 + 0.001 * (r - R / 1000),
+      0.4 + 0.1 * mu,
+    ],
+    multiple: (r: number, mu: number): Rgb => [
+      0.02 + 0.01 * mu,
+      0.03,
+      0.05 * Math.exp(-(r - R / 1000) / 9),
+    ],
+  };
+
+  /**
+   * What the shader's own text keeps of the ground's colour and the colour it
+   * adds, per channel: the lines from the way to the keep, run as JavaScript.
+   * The text is scalar or works per channel, so it runs once per channel with
+   * the types taken off; text that no longer does so fails to run, and so
+   * fails the test.
+   */
+  function shaderHaze(h: AtmosphereHaze, viewDir: THREE.Vector3, wayM: number) {
+    const material = new THREE.MeshStandardMaterial();
+    h.apply(material);
+    const text = hazeGlsl(material).fragmentShader;
+    const wayFrom = text.indexOf('float atmHazeWay =');
+    const keepEnd = text.indexOf(';', text.indexOf('vec3 atmHazeKeep =')) + 1;
+    expect(wayFrom).toBeGreaterThan(-1);
+    expect(keepEnd).toBeGreaterThan(wayFrom);
+    const constants = text.match(/^const (?:float|vec3) ATM_\w+ = .*;$/gm)!;
+    const functions =
+      text.match(/^(?:float|vec3) atmHaze\w+\([^)]*\) \{[^]*?^\}/gm) ?? [];
+    const js = [
+      ...constants.filter((line) => !line.includes('PI')),
+      ...functions.map((f) =>
+        f.replace(
+          /^\w+ (\w+)\(([^)]*)\)/,
+          (_, name: string, args: string) =>
+            `function ${name}(${args.replace(/float /g, '')})`
+        )
+      ),
+      text.slice(wayFrom, keepEnd),
+      'return [atmHazeKeep, atmHazeSky];',
+    ]
+      .join('\n')
+      .replace(/const (?:float|vec3) /g, 'const ')
+      .replace(/^(\s*(?:if \([^\n]*\) )?)(?:float|vec3) (?=\w+ =)/gm, '$1let ')
+      .replace(/for \(float /g, 'for (let ');
+    const perPixel = [0, 1, 2].map((channel) => {
+      const perChannel = (value: unknown) =>
+        value instanceof THREE.Vector3 ? value.getComponent(channel) : value;
+      const ground = h.uniforms.atmHazeGround.value;
+      const scope: Record<string, unknown> = {
+        ...Object.fromEntries(
+          Object.entries(h.uniforms).map(([name, { value }]) => [
+            name,
+            perChannel(value),
+          ])
+        ),
+        // Whole vectors: the text takes their dot products.
+        atmSunDirection: h.uniforms.atmSunDirection.value,
+        atmHazeGround: {
+          xyz: new THREE.Vector3(ground.x, ground.y, ground.z),
+          w: ground.w,
+        },
+        atmViewDir: viewDir,
+        vAtmViewPosition: viewDir.clone().multiplyScalar(wayM),
+        atmBoundary: 0.25,
+        atmHazeSky: SKY_AT_CAMERA,
+        atmVeilWeight: 0.5,
+        atmRayleighPhase: rayleighPhase,
+        atmMiePhase: (cos: number) => miePhase(cos, EARTH_ATMOSPHERE.miePhaseG),
+        atmSampleTransmittance: (_: unknown, r: number, mu: number) =>
+          TABLES.sun(r, mu)[channel],
+        atmSampleMultiScattering: (_: unknown, r: number, mu: number) =>
+          1000 * TABLES.multiple(r, mu)[channel]!,
+        vec3: (...v: number[]) => (v.length === 1 ? v[0] : v[channel]),
+        dot: (a: THREE.Vector3, b: THREE.Vector3) => a.dot(b),
+        length: (a: THREE.Vector3) => a.length(),
+        clamp: (x: number, lo: number, hi: number) =>
+          Math.min(hi, Math.max(lo, x)),
+        abs: Math.abs,
+        exp: Math.exp,
+        max: Math.max,
+        min: Math.min,
+        sqrt: Math.sqrt,
+      };
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call -- the shader's own text, its types taken off above
+      return new Function(...Object.keys(scope), js)(
+        ...Object.values(scope)
+      ) as [number, number];
+    });
+    return {
+      keep: perPixel.map(([keep]) => keep),
+      colour: perPixel.map(([, colour]) => colour),
+    };
+  }
+  const SKY_AT_CAMERA = 0.123;
+
+  // Why this test matters: the twins are tested against the model, the picture
+  // comes from the shader. Checking the shader's text for a few names let its
+  // formula be changed (a sign, a swapped height, a lost clamp) with every
+  // test green; here the text itself must give the twins' numbers.
+  it('gives in the shader text what the TypeScript twins give', () => {
+    const observerKm = 10.25;
+    const source = sharedUniforms();
+    source.atmMieExtinction.value = mieExtinctionForVisibility(20);
+    source.atmObserverRadius.value =
+      EARTH_ATMOSPHERE.groundRadiusKm + observerKm;
+    source.atmRadianceToScene.value = 0.002;
+    source.atmSunDirection.value.set(0.6, 0.48, 0.64);
+    const make = (alongView: boolean) => {
+      const h = new AtmosphereHaze({
+        visibilityKm: 45,
+        densityScale: 0.7,
+        alongView,
+      });
+      h.sync({ sharedUniforms: source, visibilityKm: 20 });
+      h.setSkyBalance([1.1, 0.9, 0.8]);
+      h.setVeil([0.3, 0.2, 0.1], 0.6);
+      return h;
+    };
+    const along = make(true);
+    const off = make(true);
+    off.setAlongView(false);
+    const plain = make(false);
+    const atCamera = hazeExtinctionPerMetre(20, observerKm);
+    let cut = 0;
+    for (const groundM of [0, 900, 10_000, 30_000]) {
+      for (const up of [-1, -0.4, -0.06, 0, 0.3, 1]) {
+        for (const lengthM of [0.5, 4000, 60_000, 250_000]) {
+          const dir = new THREE.Vector3(Math.sqrt(1 - up * up), up, 0);
+          for (const h of [along, off, plain]) {
+            h.setGround({
+              up: { x: 0, y: 1, z: 0 },
+              heightM: groundM,
+              radiusM: R,
+            });
+          }
+          const toGround =
+            groundM > 0 ? hazeGroundDistance(-up, groundM, R) : Infinity;
+          const way = Math.min(lengthM, toGround);
+          if (way < lengthM) cut += 1;
+          const h0 = hazeAlongViewStartKm(groundM, observerKm);
+          const rise = hazeRiseM(up, way, h0 * 1000, R) / 1000;
+          const mean = hazeMeanExtinction(
+            h0,
+            Math.max(0, h0 + rise),
+            mieExtinctionForVisibility(20)
+          );
+          const keep = (perM: readonly number[]) =>
+            hazeTransmittance(way, [
+              0.7 * perM[0]!,
+              0.7 * perM[1]!,
+              0.7 * perM[2]!,
+            ]).map((v) => v * 0.75);
+          const at = `ground ${groundM}, up ${up}, ${lengthM} m`;
+          const near = (values: readonly number[]) =>
+            values.map((v) => expect.closeTo(v, 9) as number);
+          const light = hazeAlongViewLight(
+            {
+              up,
+              sunUp: 0.48,
+              sunCos: dir.dot(source.atmSunDirection.value),
+              fromKm: h0,
+              wayKm: way / 1000,
+            },
+            {
+              mieExtinctionPerKm: mieExtinctionForVisibility(20),
+              densityScale: 0.7,
+              ...TABLES,
+            }
+          );
+          const colour = light.map(
+            (v, c) =>
+              1000 * v * 0.002 * [1.1, 0.9, 0.8][c]! * (1 - 0.6 * 0.5) +
+              [0.3, 0.2, 0.1][c]! * 0.5
+          );
+          const shown = shaderHaze(along, dir, lengthM);
+          expect(shown.keep, at).toEqual(near(keep(mean.map((v) => v / 1000))));
+          expect(shown.colour, at).toEqual(
+            colour.map((v) => expect.closeTo(v, 7) as number)
+          );
+          for (const h of [off, plain]) {
+            const before = shaderHaze(h, dir, lengthM);
+            expect(before.keep, at).toEqual(near(keep(atCamera)));
+            // The sky at the camera's height, untouched.
+            expect(before.colour, at).toEqual(Array(3).fill(SKY_AT_CAMERA));
+          }
+        }
+      }
+    }
+    expect(cut).toBeGreaterThan(5);
+  });
+
+  // Why this test matters: the shader's fade goes to this colour whatever the
+  // density is, so a density of 0 must not draw the far ground black.
+  it('fades to a lit colour in the shader text at density 0', () => {
+    const source = sharedUniforms();
+    source.atmMieExtinction.value = mieExtinctionForVisibility(20);
+    source.atmObserverRadius.value = EARTH_ATMOSPHERE.groundRadiusKm + 10;
+    source.atmSunDirection.value.set(0.6, 0.48, 0.64);
+    const h = new AtmosphereHaze({ visibilityKm: 20, alongView: true });
+    h.sync({ sharedUniforms: source, visibilityKm: 20 });
+    const dir = new THREE.Vector3(0.8, -0.6, 0);
+    const at = (densityScale: number) => {
+      h.setDensityScale(densityScale);
+      return shaderHaze(h, dir, 15_000);
+    };
+    const thin = at(0.01).colour;
+    const none = at(0);
+    expect(none.keep).toEqual([0.75, 0.75, 0.75]);
+    for (const c of [0, 1, 2]) {
+      expect(thin[c]).toBeGreaterThan(0);
+      expect(none.colour[c]! / thin[c]!).toBeCloseTo(1, 1);
+    }
+  });
+
+  // Why this test matters: the air at the camera is one value for the whole
+  // frame. Worked out per pixel it costs its exponentials everywhere; written
+  // as the mean between two equal heights, the D3D compiler folds the dead
+  // sloped branch into a divide by the constant zero and logs an X4008
+  // warning for every program that holds the haze.
+  it('does not work out the air at the camera per pixel', () => {
     const material = new THREE.MeshStandardMaterial();
     new AtmosphereHaze({ visibilityKm: 45, alongView: true }).apply(material);
     const { fragmentShader } = hazeGlsl(material);
-    expect(fragmentShader).not.toMatch(/atmHazeMeanExtinction\(a, a\)/);
-    expect(fragmentShader).toMatch(
-      /atmHazeMeanExtinction\(a, b\) \/ atmHazeExtinctionAt\(/
-    );
+    expect(fragmentShader.match(/atmHazeMeanExtinction\(/g)).toHaveLength(2);
+    expect(fragmentShader).not.toContain('atmHazeExtinctionAt');
+    expect(fragmentShader).not.toMatch(/atmHazeMeanExtinction\((\w+), \1\)/);
   });
 });

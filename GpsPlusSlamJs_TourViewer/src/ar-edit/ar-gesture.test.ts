@@ -1,0 +1,486 @@
+/**
+ * Why these tests matter: with an item selected, any finger anywhere on the
+ * screen changes it, and there is no undo. A gesture that does two things,
+ * jumps, or writes after it was broken off damages a tour without the person
+ * knowing how.
+ */
+import { describe, expect, it } from "vitest";
+
+import {
+  DEFAULT_GESTURE_PARAMS,
+  type ArItemPose,
+  type GestureParams,
+  type TouchTarget,
+} from "./ar-gesture.js";
+import { gesturePlayer } from "./ar-gesture-player.js";
+import { phoneView } from "./ar-test-view.js";
+import { groundUnder, projectToScreen } from "./ar-view.js";
+
+const VIEW = phoneView();
+const POSE: ArItemPose = { x: 0, z: -4, liftM: 0, headingDeg: 0, sizeM: 1 };
+const play = (
+  params: Partial<GestureParams> = {},
+  pose: ArItemPose = POSE,
+  view = VIEW,
+) =>
+  gesturePlayer({
+    view,
+    pose,
+    params: { ...DEFAULT_GESTURE_PARAMS, ...params },
+  });
+/** Where the item's spot on the ground is drawn. */
+const drawn = (pose: ArItemPose, y = 0) =>
+  projectToScreen(VIEW, { x: pose.x, y, z: pose.z })!;
+const EMPTY: TouchTarget = { part: null, itemId: null };
+
+describe("one finger", () => {
+  it("moves the item as far on the screen as the finger went, from anywhere", () => {
+    const p = play();
+    p.down(1, 60, 800);
+    p.move([1, 60, 780]);
+    const before = drawn(p.shown());
+    p.move([1, 100, 730]);
+    const now = drawn(p.shown());
+    expect(now.x - before.x).toBeCloseTo(40, 6);
+    expect(now.y - before.y).toBeCloseTo(-50, 6);
+    p.up(1);
+    expect(p.edits).toEqual([{ kind: "move", x: p.pose.x, z: p.pose.z }]);
+  });
+
+  it("starts from the item's place, with no jump by the way that told it from a tap", () => {
+    const p = play();
+    p.down(1, 200, 500);
+    p.move([1, 200, 511]);
+    expect(p.last.changing).toBeNull();
+    p.move([1, 200, 530]);
+    expect(p.last.changing).toBe("move");
+    expect(p.shown()).toEqual(POSE);
+  });
+
+  it("keeps the last good place over the horizon and beyond 30 m, and takes it up again on the way back", () => {
+    const p = play();
+    p.down(1, 206, 600);
+    p.move([1, 206, 580]);
+    p.move([1, 206, 480]);
+    const good = p.shown();
+    expect(good).not.toEqual(POSE);
+    p.move([1, 206, 40]);
+    expect(p.shown()).toEqual(good);
+    p.move([1, 206, 480]);
+    expect(p.shown().z).toBeCloseTo(good.z, 6);
+    p.move([1, 206, 580]);
+    expect(p.shown().z).toBeCloseTo(POSE.z, 6);
+  });
+
+  it("keeps the height over the ground", () => {
+    const p = play({}, { ...POSE, liftM: 1.3 });
+    p.drag(1, [200, 600], [260, 650]);
+    expect(p.pose.liftM).toBe(1.3);
+    expect(p.edits[0]?.kind).toBe("move");
+  });
+
+  it("rests while the phone moves and the finger does not", () => {
+    const p = play();
+    p.down(1, 200, 600);
+    p.move([1, 200, 620]);
+    p.move([1, 230, 640]);
+    const before = p.shown();
+    p.view = phoneView({ x: 0.4, headingDeg: 9, pitchDeg: 30 });
+    p.move([1, 230, 640]);
+    expect(p.shown().x).toBeCloseTo(before.x, 9);
+    expect(p.shown().z).toBeCloseTo(before.z, 9);
+  });
+
+  it("does nothing to an item behind the viewer", () => {
+    const p = play({}, { ...POSE, z: 5 });
+    p.drag(1, [200, 600], [260, 650]);
+    expect(p.edits).toEqual([]);
+  });
+
+  it("writes nothing when it ends where it began", () => {
+    const p = play();
+    p.down(1, 200, 600);
+    p.move([1, 200, 620]);
+    p.move([1, 280, 700]);
+    p.move([1, 200, 620]);
+    p.up(1);
+    expect(p.edits).toEqual([]);
+    expect(p.last.pose).toBeNull();
+  });
+});
+
+describe("a tap", () => {
+  it.each([
+    ["another item", { part: null, itemId: "pin" }, "pin"],
+    ["empty ground", EMPTY, null],
+  ])("on %s is told with what it is on", (_, on, itemId) => {
+    const p = play();
+    p.down(1, 100, 100, on);
+    p.move([1, 104, 103]);
+    p.up(1, 150);
+    expect(p.last.tap).toEqual({ itemId });
+    expect(p.edits).toEqual([]);
+  });
+
+  it("is none on a part, after a long press, after a way there and back, or with a second finger", () => {
+    const part = play();
+    part.down(1, 100, 100, { part: "turn", grip: { x: 0, z: -3 } });
+    part.up(1, 50);
+    const long = play();
+    long.down(1, 100, 100);
+    long.up(1, 900);
+    const back = play();
+    back.down(1, 100, 100);
+    back.move([1, 140, 100]);
+    back.move([1, 100, 100]);
+    back.up(1, 100);
+    const two = play();
+    two.down(1, 100, 100);
+    two.down(2, 200, 100);
+    two.up(2, 50);
+    two.up(1, 50);
+    for (const p of [part, long, back, two]) expect(p.taps).toEqual([]);
+  });
+
+  it("works with nothing selected, where a drag and two fingers do nothing", () => {
+    const p = play();
+    p.selected = false;
+    p.down(1, 100, 100, { part: null, itemId: "pin" });
+    p.up(1, 50);
+    expect(p.taps).toEqual([{ itemId: "pin" }]);
+    p.drag(1, [100, 100], [200, 200]);
+    p.down(1, 100, 100);
+    p.down(2, 200, 100);
+    p.move([1, 50, 100], [2, 260, 100]);
+    p.up(1);
+    p.up(2);
+    expect(p.edits).toEqual([]);
+    expect(p.taps).toHaveLength(1);
+  });
+});
+
+describe("two fingers", () => {
+  const two = (params: Partial<GestureParams> = {}, pose = POSE) => {
+    const p = play(params, pose);
+    p.down(1, 100, 500);
+    p.down(2, 300, 500, EMPTY, 50);
+    return p;
+  };
+
+  it("size the item from the moment a pinch is told, with no jump", () => {
+    const p = two();
+    p.move([1, 80, 500], [2, 320, 500]);
+    expect(p.last.changing).toBe("size");
+    expect(p.shown()).toEqual(POSE);
+    p.move([1, 40, 500], [2, 400, 500]);
+    expect(p.shown().sizeM).toBeCloseTo(1.5, 9);
+    p.up(2);
+    expect(p.edits).toEqual([{ kind: "size", sizeM: p.pose.sizeM }]);
+  });
+
+  it("keep the size within the item's bounds", () => {
+    const p = two();
+    p.sizeBounds = { min: 0.5, max: 1.2 };
+    p.move([1, 80, 500], [2, 320, 500]);
+    p.move([1, 0, 500], [2, 411, 500]);
+    expect(p.shown().sizeM).toBe(1.2);
+    p.move([1, 190, 500], [2, 230, 500]);
+    expect(p.shown().sizeM).toBe(0.5);
+  });
+
+  it.each([
+    ["half", 15],
+    ["full", 30],
+  ] as const)(
+    "turn it clockwise with the fingers, geared %s",
+    (twist, turn) => {
+      const p = two({ twist });
+      const at = (deg: number) => {
+        const dx = 100 * Math.cos((deg * Math.PI) / 180);
+        const dy = 100 * Math.sin((deg * Math.PI) / 180);
+        p.move([1, 200 - dx, 500 - dy], [2, 200 + dx, 500 + dy]);
+      };
+      at(12);
+      expect(p.last.changing).toBe("turn");
+      expect(p.shown()).toEqual(POSE);
+      at(42);
+      expect(p.shown().headingDeg).toBeCloseTo(turn, 6);
+    },
+  );
+
+  it("raise it with pan=height, in one line on the screen, and never under the ground", () => {
+    const p = two();
+    p.move([1, 100, 470], [2, 300, 470]);
+    expect(p.last.changing).toBe("lift");
+    expect(p.shown()).toEqual(POSE);
+    p.move([1, 130, 370], [2, 330, 370]);
+    const now = p.shown();
+    expect(drawn(now, now.liftM).y).toBeCloseTo(drawn(POSE).y - 100, 6);
+    expect([now.x, now.z]).toEqual([POSE.x, POSE.z]);
+    p.move([1, 100, 700], [2, 300, 700]);
+    expect(p.shown().liftM).toBe(0);
+    // It waits on the ground until the fingers are back where it met it.
+    p.move([1, 100, 471], [2, 300, 471]);
+    expect(p.shown().liftM).toBe(0);
+    p.move([1, 100, 460], [2, 300, 460]);
+    expect(p.shown().liftM).toBeGreaterThan(0);
+  });
+
+  it("move it over the ground with pan=move", () => {
+    const p = two({ pan: "move" });
+    p.move([1, 100, 470], [2, 300, 470]);
+    p.move([1, 150, 450], [2, 350, 450]);
+    const now = drawn(p.shown());
+    expect(now.x - drawn(POSE).x).toBeCloseTo(50, 6);
+    expect(now.y - drawn(POSE).y).toBeCloseTo(-20, 6);
+    p.up(1);
+    expect(p.edits.map((e) => e.kind)).toEqual(["move"]);
+  });
+
+  it("do nothing with pan=none once a shift is told, however they go on", () => {
+    const p = two({ pan: "none" });
+    p.move([1, 100, 470], [2, 300, 470]);
+    p.move([1, 0, 400], [2, 400, 300]);
+    p.move([1, 60, 500], [2, 300, 250]);
+    expect(p.shown()).toEqual(POSE);
+    p.up(1);
+    p.up(2);
+    expect(p.edits).toEqual([]);
+  });
+
+  it("take a move back completely when the second lands within the grace time", () => {
+    const p = play();
+    p.down(1, 200, 600);
+    p.move([1, 200, 620]);
+    p.move([1, 240, 660]);
+    expect(p.shown()).not.toEqual(POSE);
+    p.down(2, 300, 500, EMPTY, 200);
+    expect(p.last.pose).toBe(POSE);
+    expect(p.edits).toEqual([]);
+  });
+
+  it("end the move as its own edit when the second lands later, and go on from there", () => {
+    const p = play();
+    p.down(1, 200, 600);
+    p.move([1, 200, 620]);
+    p.move([1, 240, 660]);
+    const moved = p.shown();
+    p.down(2, 300, 500, EMPTY, 201);
+    expect(p.edits).toEqual([{ kind: "move", x: moved.x, z: moved.z }]);
+    expect(p.shown()).toEqual(moved);
+    p.move([1, 220, 690], [2, 330, 460]);
+    p.move([1, 200, 720], [2, 360, 420]);
+    p.up(1);
+    expect(p.edits.map((e) => e.kind)).toEqual(["move", "size"]);
+    expect(p.pose.x).toBe(moved.x);
+  });
+
+  it("leave the other finger without effect when one lifts", () => {
+    const p = two();
+    p.move([1, 80, 500], [2, 320, 500]);
+    p.move([1, 60, 500], [2, 340, 500]);
+    p.up(2);
+    const kept = p.pose;
+    p.move([1, 300, 800]);
+    expect(p.last.pose).toBeNull();
+    // A new finger beside it does nothing either.
+    p.down(3, 100, 100);
+    p.move([3, 200, 300]);
+    p.move([3, 260, 400]);
+    p.up(3);
+    p.up(1);
+    expect(p.pose).toBe(kept);
+    expect(p.edits).toHaveLength(1);
+  });
+
+  it("are given up when a third lands", () => {
+    const p = two();
+    p.move([1, 80, 500], [2, 320, 500]);
+    p.move([1, 40, 500], [2, 400, 500]);
+    p.down(3, 200, 700, EMPTY, 400);
+    expect(p.last.pose).toBeNull();
+    p.up(1);
+    p.up(2);
+    p.up(3);
+    expect(p.edits).toEqual([]);
+    expect(p.pose).toBe(POSE);
+  });
+});
+
+describe("a part of the controls", () => {
+  const KNOB = { x: 0.8, z: -4 };
+  const DOT = { x: 0.5, z: -3.5 };
+  const at = (spot: { x: number; z: number }) =>
+    projectToScreen(VIEW, { ...spot, y: 0 })!;
+  /** Holds the part and drags what stands at `from` to where `to` is drawn. */
+  function dragPart(
+    part: "turn" | "size" | "lift",
+    from: { x: number; z: number },
+    to: { x: number; y: number },
+    pose = POSE,
+  ) {
+    const p = play({}, pose);
+    const a = at(from);
+    p.down(1, a.x, a.y, { part, grip: from });
+    p.move([1, a.x + 13, a.y]);
+    expect(p.shown()).toEqual(pose);
+    p.move([1, to.x + 13, to.y]);
+    return p;
+  }
+
+  it("turns by the way round the item when it is the knob", () => {
+    const p = dragPart("turn", KNOB, at({ x: 0, z: -3.2 }));
+    expect(p.last.changing).toBe("turn");
+    expect(p.shown().headingDeg).toBe(90);
+    p.up(1);
+    expect(p.edits).toEqual([{ kind: "turn", headingDeg: 90 }]);
+  });
+
+  it("sizes by the distance from the middle when it is a dot, whatever the finger does across", () => {
+    const out = at({ x: 1, z: -3 });
+    expect(dragPart("size", DOT, out).shown().sizeM).toBeCloseTo(2, 2);
+    const centre = at({ x: 0, z: -4 });
+    const across = { x: -(out.y - centre.y), y: out.x - centre.x };
+    const wide = { x: out.x + across.x / 5, y: out.y + across.y / 5 };
+    expect(dragPart("size", DOT, wide).shown().sizeM).toBeCloseTo(2, 2);
+  });
+
+  it("does not turn a size round when the dot is dragged through the middle", () => {
+    const p = dragPart("size", DOT, at({ x: -1, z: -5 }));
+    expect(p.shown().sizeM).toBe(0.05);
+  });
+
+  it("lifts by the height handle, down to the ground and up to 8 m", () => {
+    const lifted = { ...POSE, liftM: 1 };
+    const spot = { x: 0, z: -4 };
+    const a = at(spot);
+    const up = dragPart("lift", spot, { x: a.x, y: a.y - 80 }, lifted);
+    expect(drawn(up.shown(), up.shown().liftM).y).toBeCloseTo(
+      drawn(lifted, 1).y - 80,
+      6,
+    );
+    expect(
+      dragPart("lift", spot, { x: a.x, y: 2000 }, lifted).shown().liftM,
+    ).toBe(0);
+    expect(
+      dragPart("lift", spot, { x: a.x, y: -9000 }, lifted).shown().liftM,
+    ).toBe(8);
+  });
+
+  it("makes no height of the way to the side when the phone rolls under a resting finger", () => {
+    const lifted = { ...POSE, liftM: 1 };
+    const spot = { x: 0, z: -4 };
+    const a = at(spot);
+    const p = dragPart("lift", spot, { x: a.x + 150, y: a.y - 40 }, lifted);
+    const { liftM } = p.shown();
+    expect(liftM).toBeGreaterThan(1.05);
+    p.view = phoneView({ rollDeg: 10 });
+    p.move([1, a.x + 163, a.y - 40]);
+    expect(p.shown().liftM).toBeCloseTo(liftM, 6);
+  });
+
+  it("keeps to its finger: a later one is ignored, on the scene and on another part", () => {
+    for (const on of [EMPTY, { part: "size", grip: DOT } as const]) {
+      const p = dragPart("turn", KNOB, at({ x: 0, z: -3.2 }));
+      p.down(2, 300, 300, on, 500);
+      p.move([2, 100, 700]);
+      expect(p.shown().headingDeg).toBe(90);
+      p.up(2);
+      expect(p.last.changing).toBe("turn");
+      p.up(1);
+      expect(p.edits).toEqual([{ kind: "turn", headingDeg: 90 }]);
+    }
+  });
+
+  // One finger in ten of a pinch happens to meet a dot or the knob.
+  it("lets go for a second finger put down together with one that has not moved yet", () => {
+    const p = play();
+    const a = at(DOT);
+    p.down(1, a.x, a.y, { part: "size", grip: DOT });
+    p.move([1, a.x + 5, a.y]);
+    p.down(2, a.x - 200, a.y, EMPTY, 120);
+    p.move([1, a.x + 5, a.y - 40], [2, a.x - 200, a.y - 40]);
+    expect(p.last.changing).toBe("lift");
+  });
+
+  it("does not let go once its finger moved, nor after the grace time", () => {
+    const moved = play();
+    const a = at(KNOB);
+    moved.down(1, a.x, a.y, { part: "turn", grip: KNOB });
+    moved.move([1, a.x, a.y + 20]);
+    moved.down(2, 50, 300, EMPTY, 120);
+    expect(moved.last.changing).toBe("turn");
+    const late = play();
+    late.down(1, a.x, a.y, { part: "turn", grip: KNOB });
+    late.down(2, 50, 300, EMPTY, 201);
+    late.move([1, a.x, a.y + 20]);
+    expect(late.last.changing).toBe("turn");
+  });
+
+  it("is no second finger of a move that began long ago, but one of a pinch begun together", () => {
+    const knob: TouchTarget = { part: "turn", grip: KNOB };
+    const late = play();
+    late.down(1, 100, 500);
+    late.move([1, 100, 520]);
+    late.down(2, 300, 500, knob, 500);
+    late.move([2, 390, 500]);
+    expect(late.last.changing).toBe("move");
+    late.move([1, 120, 520]);
+    late.up(1);
+    late.up(2);
+    expect(late.edits.map((e) => e.kind)).toEqual(["move"]);
+    const together = play();
+    together.down(1, 100, 500);
+    together.down(2, 300, 500, knob, 60);
+    together.move([1, 80, 500], [2, 320, 500]);
+    expect(together.last.changing).toBe("size");
+  });
+});
+
+describe("a gesture that is broken off", () => {
+  it("restores the start pose bit for bit and writes nothing, by a cancel and by the end of AR", () => {
+    const odd = { ...POSE, x: 0.1 + 0.2, z: -4 - 1 / 3 };
+    for (const end of ["cancel", "reset"] as const) {
+      const p = play({}, odd);
+      p.down(1, 200, 600);
+      p.move([1, 200, 620]);
+      p.move([1, 280, 700]);
+      if (end === "cancel") p.cancel(1);
+      else p.reset();
+      expect(p.last.pose).toBeNull();
+      expect(p.pose).toBe(odd);
+      p.move([1, 300, 720]);
+      p.up(1);
+      expect(p.edits).toEqual([]);
+    }
+  });
+
+  it("does not leave a finger behind that AR's end swallowed", () => {
+    const p = play();
+    p.down(1, 200, 600);
+    p.reset();
+    p.drag(7, [200, 600], [260, 650]);
+    expect(p.edits.map((e) => e.kind)).toEqual(["move"]);
+  });
+
+  it("goes on when only an ignored finger is taken away", () => {
+    const p = play();
+    p.down(1, 200, 600, { part: "lift", grip: { x: 0, z: -4 } });
+    p.move([1, 200, 580]);
+    p.down(2, 50, 50, EMPTY, 500);
+    p.cancel(2);
+    expect(p.last.changing).toBe("lift");
+  });
+});
+
+it("has a farthest distance the ground search keeps to", () => {
+  // The one number the two files share: a change in one must reach the other.
+  const p = play({ maxDistanceM: 5 });
+  p.down(1, 206, 600);
+  p.move([1, 206, 580]);
+  for (let y = 578; y > 300; y -= 2) p.move([1, 206, y]);
+  const now = p.shown();
+  expect(-now.z).toBeLessThanOrEqual(5);
+  expect(-now.z).toBeGreaterThan(4.9);
+  expect(groundUnder(VIEW, drawn(now), 0, 5)).not.toBeNull();
+});

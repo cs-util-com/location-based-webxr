@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.app.json && vite build",
     "preview": "vite preview",
+    "preview:blog": "node scripts/blog/preview-blog.mjs",
     "shoot": "node scripts/shoot-chapters.mjs",
     "test": "node ../scripts/test-timing/run-gate.mjs",
     "test:core": "pnpm run format && pnpm run lint && pnpm run lint:css && pnpm run check:all && pnpm run typecheck && pnpm run typecheck:tests && pnpm run test:unit",

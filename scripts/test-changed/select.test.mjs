@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 
 import { playwrightGrep } from '../e2e/tier.mjs';
 import {
+  chooseBase,
   cleanMergeRefusal,
   selectPackages,
   gateCommands,
@@ -164,13 +165,10 @@ describe('gateCommands', () => {
   });
 
   // Why this test matters:
-  // the Tour Viewer, AnchorStarter and the other demo apps resolve the
-  // framework through its package `exports`, i.e. through `dist`, and their
-  // own `build:framework` stage comes AFTER `typecheck` and `test:unit`. On a
-  // framework change the framework's own gate builds nothing, so without this
-  // step a dependent type-checked and unit-tested against whatever `dist` was
-  // on disk: a false green whenever the source had removed an export the old
-  // `dist` still had. CI was safe only because it builds first.
+  // the repo-config tests and the dead-code check read the framework's `dist`
+  // before any package gate has built it, and the framework's own gate builds
+  // nothing. Without this step they check whatever `dist` is on disk: a false
+  // green whenever the source has removed an export the old `dist` still has.
   it('builds the framework dist (when stale) before ANY package gate runs', () => {
     const commands = gateCommands(['gps-plus-slam-app-framework'], {
       skipBrowserEnv: ENV,
@@ -786,5 +784,70 @@ describe('cleanMergeRefusal', () => {
     ]) {
       expect(cleanMergeRefusal({ ...merge, selection })).toBeNull();
     }
+  });
+});
+
+// Why this matters: this is where a run stops before the machine queue, with
+// the exit code a caller reads. A stop with the wrong code passes a merge as a
+// green gate that checked no package, and a stop that ignores a named base
+// blocks the way out its own message offers. Held here on plain values, since
+// each case costs a dozen processes when the command itself is run;
+// `test-changed.test.mjs` holds what the command feeds this from git.
+describe('chooseBase', () => {
+  const nothing = { mode: 'packages', packages: [] };
+  const merge = ['head', 'parent-1', 'parent-2'];
+  const never = () => {
+    throw new Error('asked for something this run does not need');
+  };
+  /** @param {Partial<Parameters<typeof chooseBase>[0]>} over */
+  const choose = (over) =>
+    chooseBase({
+      explicitRef: null,
+      runAll: false,
+      dryRun: false,
+      mergeBase: () => 'main-sha',
+      headAndParents: () => merge,
+      selectionVsHead: () => nothing,
+      ...over,
+    });
+
+  it('stops a clean merge off main with exit 2, and a dry run of it with 0', () => {
+    const real = choose({});
+    expect(real.stop?.exit).toBe(2);
+    expect(real.stop?.message).toContain('HEAD is a merge commit and nothing is uncommitted');
+    expect(choose({ dryRun: true }).stop).toEqual({ ...real.stop, exit: 0 });
+  });
+
+  it('takes a named base or --all without looking at HEAD', () => {
+    const blind = { mergeBase: never, headAndParents: never, selectionVsHead: never };
+    expect(choose({ ...blind, explicitRef: 'HEAD' })).toEqual({ ref: 'HEAD' });
+    expect(choose({ ...blind, runAll: true })).toEqual({ ref: null });
+    expect(choose({ ...blind, runAll: true, explicitRef: 'HEAD~1' })).toEqual({ ref: 'HEAD~1' });
+  });
+
+  // An unknown fork point must not produce a green run that checked no
+  // package, so even a dry run asks for the base.
+  it('asks for an explicit choice when no main line exists', () => {
+    for (const dryRun of [false, true]) {
+      const { ref, stop } = choose({ dryRun, mergeBase: () => null, headAndParents: never });
+      expect(ref).toBeNull();
+      expect(stop?.exit).toBe(2);
+      expect(stop?.message).toContain('--ref');
+      expect(stop?.message).toContain('--all');
+      for (const line of MAIN_LINES) expect(stop?.message).toContain(line);
+    }
+  });
+
+  it('runs an ordinary commit against the merge base, without a second selection', () => {
+    for (const headAndParents of [() => ['head', 'parent'], () => ['root'], () => []]) {
+      expect(choose({ headAndParents, selectionVsHead: never })).toEqual({ ref: 'main-sha' });
+    }
+  });
+
+  it('runs a merge already on main, and one with something uncommitted', () => {
+    expect(choose({ mergeBase: () => 'head' })).toEqual({ ref: 'head' });
+    expect(choose({ selectionVsHead: () => ({ mode: 'packages', packages: ['Pkg'] }) })).toEqual({
+      ref: 'main-sha',
+    });
   });
 });

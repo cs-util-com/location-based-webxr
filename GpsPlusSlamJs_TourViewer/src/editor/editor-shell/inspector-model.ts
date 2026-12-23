@@ -664,7 +664,7 @@ interface FolderInspector {
   /** The items it holds at any depth, by kind and name, in the tour's
    *  order: each movable alone from here (a press selects it). */
   readonly items: readonly StationContent[];
-  /** A phone shows no details sheet for it: a tap keeps the list, where
+  /** A phone shows no details for it: a tap keeps the list, where
    *  its band marks the items that move with it, and its 3D handles move,
    *  turn and scale it. Its typed fields are a wider window's. */
   readonly phoneDetails: false;
@@ -693,7 +693,7 @@ export type InspectorModel = (
   readonly file?: InspectorFile;
 };
 
-/** Whether a phone shows `model` as its details sheet over the list;
+/** Whether a phone shows `model` as its details in place of the list;
  *  false for a selection whose model says it has none there. */
 export function detailsOnPhone(model: InspectorModel): boolean {
   return !("phoneDetails" in model) || model.phoneDetails;

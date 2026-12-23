@@ -24,8 +24,9 @@
 
   Scope is `location-based-webxr` only — the primary repo’s projects have
   no equivalent and keep their own full gate.
+
 - Public API (CLI): `pnpm run test:changed [--all] [--ref <git-ref>]
-  [--dry-run]`. `--all` = full-cascade escape hatch (mandatory after
+[--dry-run]`. `--all` = full-cascade escape hatch (mandatory after
   changing the link-overridden sibling library, which this repo's git cannot
   see). `--ref` overrides the main-line merge base described in
   [select.mjs](select.mjs.md). Without either base the CLI exits 2 before
@@ -64,7 +65,7 @@
     whole everywhere, the dependents included.
     The dependents are the packages the cross-package graph reaches
     ([graph-dependents.mjs](graph-dependents.mjs.md), one `the import graph
-    reaches ...` line), not pnpm's whole closure, and each runs only the
+reaches ...` line), not pnpm's whole closure, and each runs only the
     unit tests the change reaches (or its full suite when a graph fallback
     says so). The graph is built once per run: its reached set goes to a
     temporary cache file named in `GATE_IMPACT_FILE`, which every unit stage
@@ -97,7 +98,7 @@
     it saw and everything it runs, so a run that covers less than the full
     gate says so.
   - It writes its watchdog limit (`watchLine`, e.g. `stage watchdog: 20
-    min (...)`) right after taking the slot, dry run included, for the waiter
+min (...)`) right after taking the slot, dry run included, for the waiter
     on its log ([wait-gate.mjs](../test-timing/wait-gate.mjs.md)); pinned by
     `test-changed.test.mjs`. With stdout a terminal no stage is watched, and
     the line says the watch is off. After a stalled package gate it prints a
@@ -121,12 +122,15 @@
   repo-config guard and a Tour Viewer file → the build, repo-config,
   `check:deadcode` and the Tour Viewer gate with its dependents; edit only
   a Globe sidecar → repo-config and the Globe's `format`.
-- Tests: decision logic in `select.test.mjs` / `select.property.test.mjs`;
-  the merge refusal's decision in `select.test.mjs`. `test-changed.test.mjs`
-  pins the watch line, and runs a copy of the script in a throwaway
-  repository for the shell around the decision: the refusal's exit codes, a
-  named base, `--all`, an ordinary commit, a merge on main, a pushed branch, a
-  missing main line, the Globe shader pin after a framework commit, no slot on a dry
-  run, and that a dry run runs nothing. Not covered: a failing `git` read, the
-  library-link refusal, and the real run's command order (`select.test.mjs`
-  holds the order).
+- Tests: decision logic in `select.test.mjs` / `select.property.test.mjs`,
+  with the diff base, every reason to stop and its exit code (`chooseBase`).
+  `test-changed.test.mjs` runs a copy of the script in a throwaway
+  repository, built once with every branch its cases need, for the shell
+  around the decisions: the refusal's exit 2 before the queue, a named base,
+  `--all` with the watch line, a pushed branch, the Globe shader pin after a
+  framework commit, a merge on main, no slot on a dry run, and that a dry run
+  runs nothing. Each case costs several processes, seconds on a busy machine,
+  so one that checks no wiring belongs in `select.test.mjs`. Not covered: a
+  failing `git` read (so neither a repository without a main line), a dry run
+  on a clean merge, the library-link refusal, and the real run's command order
+  (`select.test.mjs` holds the order and both refusals).

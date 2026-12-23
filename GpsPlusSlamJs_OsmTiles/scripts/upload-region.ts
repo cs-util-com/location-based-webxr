@@ -12,10 +12,19 @@ import { OSM_TILES_BASE_URL } from "osm-h3/source/osm-tiles-routes";
 import type { TilePutOptions } from "../src/bindings";
 import { REFRESH_AGE_MS } from "../src/fill-tile";
 import { tileObjectKey } from "../src/tile-cell";
-import { readManifest, readTile, type ManifestEntry } from "./region-store";
+import {
+  readDoubts,
+  readManifest,
+  readTile,
+  type FolderDoubts,
+  type ManifestEntry,
+} from "./region-store";
 
 /** Uploads that fail in a row before the run stops. */
 const FAILURES_IN_A_ROW = 5;
+
+/** Cells a refusal names, enough to look at on a map. */
+const CELLS_NAMED = 5;
 
 /** What the upload must know of a stored object. */
 export interface StoredTile {
@@ -182,6 +191,33 @@ export async function uploadTiles(
   return counts;
 }
 
+/**
+ * Why a folder must not be uploaded without a person's word, or undefined.
+ * A database that does not hold the whole region answers some cells empty and
+ * cuts others. A cut tile looks whole, so the empty cells are the only sign.
+ */
+export function uploadRefusal(doubts: FolderDoubts): string | undefined {
+  const { withoutElements, unrecorded } = doubts;
+  const reasons: string[] = [];
+  if (withoutElements.size > 0) {
+    const named = [...withoutElements].slice(0, CELLS_NAMED).join(" ");
+    reasons.push(
+      `${withoutElements.size} cells came back without elements in a build of this folder, for example ${named}`,
+    );
+  }
+  if (unrecorded > 0) {
+    reasons.push(
+      `${unrecorded} tiles are from an older build that did not record whether cells came back without elements`,
+    );
+  }
+  if (reasons.length === 0) return undefined;
+  return (
+    `Refused: ${reasons.join("; ")}.\n` +
+    "A database that does not hold the whole region also cuts tiles that look whole. If one was used, build into a new folder.\n" +
+    "If every build of this folder asked the right database, so that empty cells are truly empty (open sea), add --every-build-had-the-right-database."
+  );
+}
+
 async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
@@ -189,6 +225,7 @@ async function main(): Promise<number> {
       go: { type: "boolean", default: false },
       limit: { type: "string" },
       parallel: { type: "string", default: "8" },
+      "every-build-had-the-right-database": { type: "boolean", default: false },
     },
   });
   const { tiles, go } = values;
@@ -202,9 +239,16 @@ async function main(): Promise<number> {
     parallel < 1
   ) {
     console.error(
-      "usage: upload-region.ts --tiles <folder> [--limit <tiles>] [--parallel 8] [--go]\n" +
+      "usage: upload-region.ts --tiles <folder> [--limit <tiles>] [--parallel 8] [--go] [--every-build-had-the-right-database]\n" +
         "Without --go nothing is written; with it --limit is required.",
     );
+    return 2;
+  }
+  const refusal = values["every-build-had-the-right-database"]
+    ? undefined
+    : uploadRefusal(readDoubts(tiles));
+  if (refusal !== undefined) {
+    console.error(refusal);
     return 2;
   }
   const entries = [...readManifest(tiles).values()];

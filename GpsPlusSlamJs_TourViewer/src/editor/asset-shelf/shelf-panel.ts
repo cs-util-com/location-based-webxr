@@ -1,8 +1,7 @@
 /**
- * The asset shelf's panel: a dock at the right edge beside the inspector
- * that folds to a rail of progress rings, a sheet of its own on a phone
- * with a progress pill over the map while it is closed, and the bottom
- * bar's "Assets" toggle with its badge. Per file a card: its kind, its
+ * The asset shelf's panel: the editor's docked Files panel, the bottom
+ * bar's "Assets" toggle with its badge, and on a phone a progress pill
+ * over the 3D view. Per file a card: its kind, its
  * state and sizes, Retry, "Use the original", where it is used and a
  * delete (an unused file goes with an Undo; a used one says where first
  * and what the delete does, the page deleting it), and "Replace in N
@@ -36,7 +35,6 @@ import {
   filteredRows,
   pillView,
   placesWord,
-  railView,
   shapeKey,
   SHELF_KINDS,
   shelfBadge,
@@ -49,24 +47,15 @@ import {
   type ShelfFilter,
 } from "./shelf-panel-model.js";
 
-/** Where the folded state is kept between visits. */
-export const SHELF_FOLD_KEY = "tour-editor-shelf-folded";
-
-/** A ring's circumference (radius 11 in a 28 px box). */
-const RING_C = 2 * Math.PI * 11;
-
 /** The shelf's own icons, where the shell has none. */
 const OWN_ICONS = {
+  back: '<path d="M10 3.5L5.5 8l4.5 4.5"/>',
   upload: '<path d="M8 11V3M5 6l3-3 3 3M3 12.5h10"/>',
   retry:
     '<path d="M12.6 8.4a4.6 4.6 0 1 1-1.4-3.6"/><path d="M12.4 2.6v2.6H9.8"/>',
   clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>',
   alert: '<path d="M8 2.5l6 11H2z"/><path d="M8 6.5v3.5M8 12v.1"/>',
   jump: '<path d="M4.5 11.5l7-7M6 4.5h5.5V10"/>',
-  shelf:
-    '<path d="M2 5.5l6-3 6 3-6 3z"/><path d="M2 5.5v5l6 3 6-3v-5M8 8.5v5"/>',
-  back: '<path d="M10 3.5L5.5 8l4.5 4.5"/>',
-  left: '<path d="M10 3.5L5.5 8l4.5 4.5"/>',
   play: '<path d="M5.5 3.5l7 4.5-7 4.5z"/>',
 } as const;
 
@@ -179,28 +168,14 @@ export interface ShelfPanelDeps {
     readonly revoke: (url: string) => void;
   };
   readonly toast: (text: string, action?: ShelfToastAction) => void;
-  /** Keeps the fold; null where nothing can be kept. */
-  readonly storage: Pick<Storage, "getItem" | "setItem"> | null;
-  /** A phone's layout: the shelf is a sheet, never folded. */
+  /** A phone's width: the pill shows, and "Use in..." offers the replace. */
   readonly phone: () => boolean;
-  /** True while the open shelf has no room beside the open details
-   *  (`shelfSqueezed`): it shows as its rail, without changing the kept
-   *  fold. Absent: never. */
-  readonly squeezed?: () => boolean;
-  /** Asked when the shelf is opened while squeezed: makes the room (the
-   *  page folds the details). */
-  readonly makeRoom?: () => void;
-  /** The editor's docked panels, where the shelf is the Files panel.
-   *  Absent: the panels never dock. One object, as the five calls are
-   *  right only together. */
-  readonly dock?: ShelfDock;
+  /** The shelf as the editor's docked Files panel. */
+  readonly dock: ShelfDock;
 }
 
 /** The shelf as the docked Files panel. */
 interface ShelfDock {
-  /** True while the editor's panels are docked: the shelf is the Files
-   *  panel then, never a rail. */
-  readonly active: () => boolean;
   /** Shows the Files panel (opening the shelf asks for it). */
   readonly reveal: () => void;
   /** Whether the Files panel shows (the toggle is pressed then). */
@@ -208,8 +183,7 @@ interface ShelfDock {
   /** Takes the Files panel out of sight (the pressed toggle pressed
    *  again). */
   readonly hide: () => void;
-  /** The Files tab's badge, given on every draw (null: nothing to say);
-   *  docked, the shelf has no rail of its own to carry it. */
+  /** The Files tab's badge, given on every draw (null: nothing to say). */
   readonly badge: (badge: FilesBadge | null) => void;
 }
 
@@ -218,15 +192,13 @@ export interface ShelfPanel {
   refresh(): void;
   /** Brings the file's card into sight, opened. */
   reveal(id: string): void;
-  /** Opens the shelf (unfolds it, or opens its sheet on a phone). */
+  /** Shows the Files panel. */
   open(): void;
   /** Stops listening and closes the popover. */
   destroy(): void;
 }
 
 interface PanelState {
-  folded: boolean;
-  sheet: boolean;
   filter: ShelfFilter;
   openCard: string | null;
   confirm: string | null;
@@ -266,14 +238,6 @@ function fillDetailStats(
  *  station cards, the tour's cover). */
 function replaceLabel(n: number): string {
   return `Replace in ${String(n)} place${n === 1 ? "" : "s"}...`;
-}
-
-function readFolded(storage: ShelfPanelDeps["storage"]): boolean {
-  try {
-    return storage?.getItem(SHELF_FOLD_KEY) === "1";
-  } catch {
-    return false;
-  }
 }
 
 function button(
@@ -405,8 +369,6 @@ function restoreFocus(root: HTMLElement, key: FocusKey | null): void {
 export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
   const { root, toggle, pill, host } = deps;
   const state: PanelState = {
-    folded: readFolded(deps.storage),
-    sheet: false,
     filter: "all",
     openCard: null,
     confirm: null,
@@ -454,8 +416,6 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
   // --- the dock's frame, built once ---------------------------------------
   root.classList.add("as-shelf");
   const head = el("div", "dhead as-head");
-  const fold = iconOnly("fold", "Fold the asset shelf", "right");
-  fold.setAttribute("aria-expanded", "true");
   const title = el("span", "as-ttl", "Assets");
   const count = el("span", "as-count");
   const add = iconOnly(
@@ -464,8 +424,7 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
     "upload",
     "ib as-acc",
   );
-  const close = iconOnly("close", "Close the assets", "close", "ib as-close");
-  head.append(fold, title, count, el("span", "sp"), add, close);
+  head.append(title, count, el("span", "sp"), add);
   const summary = el("div", "as-sum");
   summary.setAttribute("role", "status");
   summary.setAttribute("aria-live", "polite");
@@ -481,9 +440,7 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
     "as-foot",
     "Drop files anywhere on the page, or on a station, a story or an item to use them there.",
   );
-  const rail = el("div", "as-rail");
-  rail.setAttribute("aria-label", "Assets, folded");
-  root.replaceChildren(head, summary, chips, body, foot, rail);
+  root.replaceChildren(head, summary, chips, body, foot);
 
   // --- the popover ---------------------------------------------------------
   let pop: { box: HTMLElement; anchor: HTMLElement; off: () => void } | null =
@@ -936,40 +893,6 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
     return box;
   }
 
-  function ringEl(
-    ring: ReturnType<typeof railView>["rings"][number],
-  ): HTMLElement {
-    const b = el("button", `as-ring ${ring.state}`);
-    b.type = "button";
-    b.dataset["rid"] = ring.id;
-    b.title = ring.tip;
-    b.setAttribute("aria-label", ring.tip);
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "rg");
-    svg.setAttribute("viewBox", "0 0 28 28");
-    svg.setAttribute("aria-hidden", "true");
-    const circle = (cls: string) => {
-      const c = document.createElementNS(SVG_NS, "circle");
-      c.setAttribute("class", cls);
-      c.setAttribute("cx", "14");
-      c.setAttribute("cy", "14");
-      c.setAttribute("r", "11");
-      return c;
-    };
-    svg.append(circle("bg"));
-    if (ring.state !== "failed") {
-      const fg = circle("fg");
-      fg.setAttribute("stroke-dasharray", String(RING_C));
-      fg.setAttribute(
-        "stroke-dashoffset",
-        String(RING_C * (1 - ring.progress)),
-      );
-      svg.append(fg);
-    }
-    b.append(svg, icon(KIND_ICON[SHELF_KINDS[ring.kind].icon]));
-    return b;
-  }
-
   function badgeEl(rows: readonly ShelfRow[]): HTMLElement | null {
     const badge = shelfBadge(rows);
     if (badge === null) return null;
@@ -980,62 +903,20 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
     );
   }
 
-  function drawRail(rows: readonly ShelfRow[]): void {
-    const view = railView(rows);
-    const headWrap = el("span", "as-rhead");
-    headWrap.append(iconOnly("unfold", "Open the asset shelf", "shelf"));
-    const badge = badgeEl(rows);
-    if (badge !== null) headWrap.append(badge);
-    const rings = el("div", "as-rings");
-    rings.append(...view.rings.map(ringEl));
-    if (view.rest > 0)
-      rings.append(el("span", "as-rmore", `+${String(view.rest)}`));
-    if (view.allReady) {
-      const done = el("span", "as-ring ready");
-      done.title = "All ready";
-      done.append(icon("check"));
-      rings.append(done);
-    }
-    rail.replaceChildren(
-      iconOnly("unfold", "Open the asset shelf", "left"),
-      headWrap,
-      el("span", "as-rlabel", "Assets"),
-      rings,
-    );
-  }
-
-  /** Shown as its rail: folded by the creator, or squeezed. */
-  function railShown(): boolean {
-    if (deps.dock?.active() === true) return false;
-    return state.folded || deps.squeezed?.() === true;
-  }
-
   function drawChrome(rows: readonly ShelfRow[]): void {
-    const phone = deps.phone();
-    const folded = railShown() && !phone;
-    root.classList.toggle("folded", folded);
-    document.body.classList.toggle("shelf-folded", folded);
-    document.body.classList.toggle("shelf-sheet", phone && state.sheet);
-    fold.setAttribute("aria-expanded", String(!folded));
-    const pressed =
-      deps.dock?.active() === true
-        ? deps.dock.shown()
-        : phone
-          ? state.sheet
-          : !folded;
-    toggle.setAttribute("aria-pressed", String(pressed));
+    toggle.setAttribute("aria-pressed", String(deps.dock.shown()));
     toggle.querySelector(".as-badge")?.remove();
     const badge = badgeEl(rows);
     if (badge !== null) toggle.append(badge);
-    drawPill(rows, phone);
-    if (deps.dock?.active() === true) deps.dock.badge(filesBadge(rows));
+    drawPill(rows);
+    deps.dock.badge(filesBadge(rows));
     count.textContent = rows.length > 0 ? String(rows.length) : "";
   }
 
-  /** The phone's pill: only while the sheet is closed and it has news. */
-  function drawPill(rows: readonly ShelfRow[], phone: boolean): void {
+  /** The phone's pill: only while it has news. */
+  function drawPill(rows: readonly ShelfRow[]): void {
     const p = pillView(rows);
-    pill.hidden = !phone || state.sheet || p === null;
+    pill.hidden = !deps.phone() || p === null;
     pill.classList.toggle("bad", p?.bad ?? false);
     pill.replaceChildren();
     if (p === null) return;
@@ -1053,11 +934,10 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
     list.replaceChildren(
       ...(rows.length === 0 ? [emptyEl()] : shown.map(cardEl)),
     );
-    drawRail(rows);
     restoreFocus(root, focus);
   }
 
-  /** Moves the bars, percentages and rings alone. */
+  /** Moves the bars and percentages alone. */
   function live(rows: readonly ShelfRow[]): void {
     const byId = new Map(rows.map((r) => [r.id, r]));
     for (const card of list.querySelectorAll<HTMLElement>(".as-card")) {
@@ -1071,16 +951,6 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
     }
     const s = shelfSummary(rows);
     if (s.kind === "busy") setBar(summary.querySelector(".as-bar"), s.percent);
-    for (const ring of railView(rows).rings) {
-      const b = withData(rail, "rid", ring.id);
-      if (b === null) continue;
-      b.title = ring.tip;
-      b.setAttribute("aria-label", ring.tip);
-      b.querySelector(".fg")?.setAttribute(
-        "stroke-dashoffset",
-        String(RING_C * (1 - ring.progress)),
-      );
-    }
   }
 
   function draw(): void {
@@ -1113,28 +983,8 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
   }
 
   // --- acting -----------------------------------------------------------------
-  function setFolded(folded: boolean): void {
-    state.folded = folded;
-    try {
-      deps.storage?.setItem(SHELF_FOLD_KEY, folded ? "1" : "0");
-    } catch {
-      // Not kept: the fold lasts this visit.
-    }
-    redraw();
-  }
-
   function open(): void {
-    if (deps.dock?.active() === true) {
-      deps.dock.reveal();
-      redraw();
-      return;
-    }
-    if (deps.phone()) {
-      state.sheet = true;
-    } else {
-      if (state.folded) setFolded(false);
-      if (deps.squeezed?.() === true) deps.makeRoom?.();
-    }
+    deps.dock.reveal();
     redraw();
   }
 
@@ -1338,15 +1188,6 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
 
   /** The panel's own buttons, by their `data-act`. */
   const panelActs: Readonly<Record<string, () => void>> = {
-    fold: () => {
-      if (!deps.phone()) setFolded(true);
-    },
-    unfold: open,
-    close: () => {
-      state.sheet = false;
-      redraw();
-      toggle.focus();
-    },
     add: () => {
       deps.addFiles();
     },
@@ -1410,11 +1251,6 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
 
   function onClick(event: MouseEvent): void {
     if (!(event.target instanceof Element)) return;
-    const ring = event.target.closest<HTMLElement>("[data-rid]");
-    if (ring !== null) {
-      reveal(ring.dataset["rid"] ?? "");
-      return;
-    }
     const chip = event.target.closest<HTMLElement>("[data-filter]");
     if (chip !== null) {
       state.filter = (chip.dataset["filter"] ?? "all") as ShelfFilter;
@@ -1443,28 +1279,11 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
   }
 
   function onToggle(): void {
-    // Docked (a phone docks too), the toggle switches the Files tab.
-    if (deps.dock?.active() === true) {
-      if (deps.dock.shown()) {
-        deps.dock.hide();
-        redraw();
-      } else open();
-    } else if (deps.phone()) {
-      state.sheet = !state.sheet;
-      redraw();
-    } else if (railShown()) {
-      open();
-    } else {
-      setFolded(true);
-    }
-  }
-
-  function onPill(): void {
-    if (deps.dock?.active() === true) {
+    if (!deps.dock.shown()) {
       open();
       return;
     }
-    state.sheet = true;
+    deps.dock.hide();
     redraw();
   }
 
@@ -1473,7 +1292,7 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
   root.addEventListener("input", onDetailInput);
   root.addEventListener("change", onDetailChange);
   toggle.addEventListener("click", onToggle);
-  pill.addEventListener("click", onPill);
+  pill.addEventListener("click", open);
   const unsubscribe = deps.subscribe(draw);
   draw();
 
@@ -1491,7 +1310,7 @@ export function createShelfPanel(deps: ShelfPanelDeps): ShelfPanel {
       root.removeEventListener("input", onDetailInput);
       root.removeEventListener("change", onDetailChange);
       toggle.removeEventListener("click", onToggle);
-      pill.removeEventListener("click", onPill);
+      pill.removeEventListener("click", open);
     },
   };
 }

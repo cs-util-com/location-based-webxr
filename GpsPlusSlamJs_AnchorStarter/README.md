@@ -26,8 +26,14 @@ It is the middle rung of the example ladder:
    own feet. Its coordinates are encoded into the `?show=` query param and the
    address bar updates in place.
 3. **Reload the page** _or_ **share the link** with another person or a second
-   device. Move around again to re-localise; the saved marker reappears at the
-   same physical spot.
+   device. Move around again to re-localise; the saved marker reappears at
+   about the same place.
+
+**How close it lands:** as close as GPS allows. The link keeps the position
+measured when the marker was placed, error included, and every later visit adds
+its own error, so two people can see the marker metres apart. A clear view of
+the sky and walking until the meter says "Ready", before placing and before
+looking, make the difference smaller.
 
 ## Run it
 

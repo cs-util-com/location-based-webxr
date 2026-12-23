@@ -1,6 +1,8 @@
 /*
  * The desktop editor's look (M6 E1): the chosen prototype's
- * (`public/prototypes/editor-1-left-rail/`) paper tokens, panels and open modal. Its own tokens, not `design.css`, whose
+ * (`public/prototypes/editor-1-left-rail/`) tokens, panels and open modal,
+ * on a dark ground: whatever shows over it wears the shell's dark dress
+ * (`editor-shell.css`) in place of these paper colours. Its own tokens, not `design.css`, whose
  * zeroed paragraph and list margins broke the L5 port (root CLAUDE.md,
  * "Throwaway UX prototypes").
  */
@@ -8,7 +10,9 @@
   --ink: #1b1b20;
   --ink-dim: #5a5a63;
   --ink-faint: #8a8a93;
-  --paper: #f2f1ed;
+  /* The page behind everything, and the 3D view's box: the editor's dark
+   * from the first paint, so the view opens over its own colour. */
+  --ground: #232427;
   --panel: rgb(250 249 246 / 94%);
   --panel-solid: #faf9f6;
   --panel-lo: #efede7;
@@ -48,7 +52,7 @@ body {
 }
 
 body {
-  background: var(--paper);
+  background-color: var(--ground);
   color: var(--ink);
   font: 14px/1.45 var(--sans);
   overflow: hidden;
@@ -83,7 +87,7 @@ button:disabled {
   position: fixed;
   inset: 0;
   z-index: 1;
-  background: #232427;
+  background: var(--ground);
 }
 
 #view3d[hidden] {

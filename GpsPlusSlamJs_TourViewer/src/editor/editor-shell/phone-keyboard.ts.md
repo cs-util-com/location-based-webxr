@@ -31,15 +31,13 @@ styles, and the field in use brought into sight.
 - Without a visual viewport nothing happens: the browser's own scrolling
   stays.
 - The panels stand on the keyboard (`editor-shell.css`, `--s-keyboard-foot`):
-  a panel gets shorter, or a sheet rises over the map, so its scroller ends
+  a panel gets shorter, so its scroller ends
   above the keyboard and a field scrolled into it is in sight. A padding
   would not do: the scroller's box would still reach under the keyboard.
   The map's canvas is not resized for it.
-- While a keyboard is up (`data-keyboard`) a phone's sheet takes all the
-  room above it whatever its share, and its grip goes, and a long text's
-  writer is no taller than that room: so the field in use and its row fit
-  even in the least a keyboard leaves (a phone on its side with its
-  browser's bar: about 116 px for the top bar and one row).
+- While a keyboard is up (`data-keyboard`) a long text's writer is no
+  taller than the room above it; where that is too little for the panel in
+  use, the docked layout gives it the whole room (`dock-host.ts`).
 
 ## Examples
 

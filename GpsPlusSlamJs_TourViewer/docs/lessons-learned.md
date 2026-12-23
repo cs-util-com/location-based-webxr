@@ -191,3 +191,24 @@ add after a surprise.
 - Rule: a page that lists its own requests leaves `/cdn-cgi/` out
   (`loadedFiles` in `src/checks/two-phones/offline-copy.ts`), and a page
   that must work offline is tried once on the live address.
+
+## A GL line is one device pixel wide, whatever its width says
+
+- The line under a lifted item in AR was a `THREE.Line`. In a desktop
+  browser it looked thin but fine; on a phone with three device pixels per
+  CSS pixel it would have been a third as wide.
+- Rule: draw a line a person has to see as a thin mesh, its width in CSS
+  pixels times the metres per pixel (`LINE_PX` in
+  `src/ar-edit/ar-height-handle.ts`).
+
+## An offline rendering with the direction filter can hang the page
+
+- Chromium loads the data of its HRTF panner in the background. An
+  `OfflineAudioContext` that starts to render before the data is there
+  sometimes never ends (9 of 24 fresh browsers on a busy PC), and neither a
+  second rendering nor a reload got the page out of it.
+- Rule: a spec that renders with an HRTF panner first waits until a live
+  graph at the same sample rate plays something different to each ear, and
+  keeps that graph until the renderings are done (`directionsLoaded` in
+  `playwright-tests/voice-in-place.spec.js`). The browser keeps the data per
+  sample rate, and only while something uses it.

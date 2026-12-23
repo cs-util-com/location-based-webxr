@@ -168,15 +168,16 @@ test("says why a walk shows no debug data, and shows no switch for a tour withou
 }) => {
   // Why (the async-UI rule): the debug layer's work ends in a final state
   // the creator can read - here a walk whose stream places nothing. A tour
-  // without a walk has no debug data and no switch for it. Such a tour's
-  // panel stays, offering "Add debug data…" alone - it used to be hidden,
-  // which left no place to add the debug data back.
+  // without a walk has no debug data, no switch for it and no card over the
+  // 3D view: a tool with nothing to show yet. File's "Add debug data…" is
+  // where it is added.
   await page.goto("/edit.html");
   await openThroughChooser(page, await wrappedTour(), "wrapped.zip");
   await expect(viewItem(page, "debug")).toHaveJSProperty("hidden", false);
   await expect(page.locator("#debug-status")).toContainText(
     "No debug data shown: ",
   );
+  await expect(page.locator("#debug-panel")).toHaveJSProperty("hidden", false);
   page.once("dialog", (dialog) => {
     void dialog.accept();
   });
@@ -185,7 +186,10 @@ test("says why a walk shows no debug data, and shows no switch for a tour withou
   await expect(page.locator("#tour-name")).not.toHaveText("Wrapped fixture");
   await expect(viewItem(page, "debug")).toHaveJSProperty("hidden", true);
   await expect(page.locator("#debug-status")).toHaveText("");
-  await expect(page.locator("#debug-add")).toHaveText("Add debug data…");
+  await expect(page.locator("#debug-panel")).toHaveJSProperty("hidden", true);
+  await page.locator("#file-menu-btn").click();
+  await expect(page.locator("#file-debug-add")).toBeVisible();
+  await expect(page.locator("#file-debug-add")).toBeEnabled();
 });
 
 /**

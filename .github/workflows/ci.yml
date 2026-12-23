@@ -58,8 +58,15 @@ permissions:
 # or pending: on `main` the tier compares against nothing, so the newer run
 # tests everything the older one would, and a red `main` is bisected with one
 # dispatch run instead. A cancelled run on `main` uploads no timing tables.
-# A dispatch and the nightly run each get a group of their own (their run id)
-# and are never cancelled: GitHub keeps only one PENDING run per group.
+#
+# A dispatched run shares a group with the dispatches of its branch and tier,
+# and a newer one cancels the older, whose state nobody waits for any more. The
+# tier is in the group so that a `pr` run never cancels a `full` one, which
+# checks more. `base` and `scope` are not: a newer dispatch replaces the older
+# one whatever they say, so two of one branch and tier cannot run side by side.
+# The nightly run is a `full` dispatch on `main`: only another such dispatch
+# cancels it, never a push. A dispatch that names no tier gets the input's
+# default, and with it that tier's group.
 #
 # A pull request's group has a fixed prefix, not `github.workflow`: in the
 # full-ci label's call (ci-full-label.yml) that names the calling workflow,
@@ -92,8 +99,8 @@ permissions:
 # evaluating that `if`. It reads the label, not the event's action, so this
 # file names no label event (ci-jobs.test.js).
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'push-main' || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.action != 'opened' && (!github.event.label || github.event.label.name == 'full-ci') }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'push-main' || github.event_name == 'workflow_dispatch' && format('dispatch-{0}-{1}', inputs.tier, github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.action != 'opened' && (!github.event.label || github.event.label.name == 'full-ci') }}
 
 jobs:
   deadcode:

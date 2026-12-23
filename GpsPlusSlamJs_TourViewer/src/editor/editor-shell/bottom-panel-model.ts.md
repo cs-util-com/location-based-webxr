@@ -3,9 +3,8 @@
 ## Purpose
 
 The editor's bottom panel's rules, without the page: its tabs, the badges
-on the bottom bar's toggles (only when there is something to see), its
-height (clamped, started, dragged), what the browser keeps of it, the
-toggles' open and close, the History tab's rows and the Performance
+on the bottom bar's toggles (only when there is something to see), the
+tab the browser keeps, the toggles' open and close, the History tab's rows and the Performance
 chart's feed. `bottom-panel.ts` draws them.
 
 ## Public API
@@ -22,19 +21,11 @@ chart's feed. `bottom-panel.ts` draws them.
     (busy); null once loaded or without a map. `countdown(s)` gives
     "0:04" (whole seconds, rounded up).
   - `perfBadge(slowFrames)` - the frames over 50 ms in 5 s, null for none.
-- `PANEL_HEIGHT` - default 220, min 90, topMargin 60, closeBelow 70,
-  maxWithin 30, startFloor 120 (px).
-  - `clampHeight(h, main)` - between min and the view less topMargin; a
-    non-finite height is min.
-  - `startHeight(saved, main)` - the first open of a visit: the kept height
-    (or the default), at most half the view but never under 120, clamped.
-  - `dragged(h, main)` - a grip drag's end: `close` under 70 px, `max`
-    within 30 px of the view's top, else the clamped `height`.
-- `readSaved(raw)` - `{ heightPx, tab }` from the kept JSON (`{ h, tab }`);
-  anything malformed gives `{ null, "problems" }`.
-- `PanelState` - `{ open, tab, max }`; `toggled(state, tab?)` - a toggle
-  (or Ctrl+J without a tab): a closed panel opens on it, an open one
-  switches to it, its own tab closes it; a close ends the maximum.
+- `savedTab(raw)` - the tab from the kept JSON (`{ tab }`); anything
+  malformed gives `"problems"`.
+- `PanelState` - `{ open, tab }`; `toggled(state, tab?)` - a toggle (or
+  Ctrl+J without a tab): a closed panel opens on it, an open one switches
+  to it, its own tab closes it.
 - `HistoryRow` - `{ what, state: current | done | undone, steps, saved,
 step }`;
   `historyRows({ past, future, position, savedAt })` - newest first: the
@@ -48,8 +39,6 @@ step }`;
 - `minutesAgo(ms)` - a row's age: "just now" under a minute (and for a
   negative or non-finite age, a clock that stepped back), else "N min
   ago" in whole minutes.
-- `PanelState.max` - maximised: the panel takes the view's whole height
-  (the view above it, pushed up, keeps none).
 - `withNewFrames(kept, recent, frameCount, seenCount, cap = 240)` - the
   chart's frames: only the intervals timed since the last look, taken
   from the view's latest `recent` ones, the last `cap` kept.
@@ -58,8 +47,6 @@ step }`;
 
 - Pure; no DOM, no storage access (the panel reads and writes and hands
   the raw text here).
-- Every height a drag keeps is inside the clamp; every start is at least
-  the minimum (a property test).
 - The History rows' step counts are distinct, sorted, with exactly one 0
   (a property test): a click lands on that row's view.
 - No `-0` step: `0 - n` is used where the count may be zero.
@@ -67,8 +54,8 @@ step }`;
 ## Examples
 
 ```ts
-toggled({ open: false, tab: "problems", max: false }, "history");
-// { open: true, tab: "history", max: false }
+toggled({ open: false, tab: "problems" }, "history");
+// { open: true, tab: "history" }
 historyRows({
   past: [{ what: "Moved A" }],
   future: [],
@@ -82,7 +69,6 @@ historyRows({
 ## Tests
 
 `bottom-panel-model.test.ts`: each badge's presence and tone, the
-countdown, the clamp, start and drag outcomes, the kept values read
-defensively, the toggles, the History rows (with the saved mark, the
+countdown, the kept tab read defensively, the toggles, the History rows (with the saved mark, the
 dropped-steps base and each row's own step) and their property,
 `minutesAgo`, and the chart's feed.

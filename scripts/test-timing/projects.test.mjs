@@ -34,14 +34,18 @@ import {
 const WORKSPACE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 /** @param {import('./projects.mjs').ProjectConfig} project */
-function readScripts(project) {
-  const packageJson = JSON.parse(
+function readPackageJson(project) {
+  return JSON.parse(
     readFileSync(
       path.join(WORKSPACE_ROOT, project.dir, 'package.json'),
       'utf8'
     )
   );
-  return packageJson.scripts ?? {};
+}
+
+/** @param {import('./projects.mjs').ProjectConfig} project */
+function readScripts(project) {
+  return readPackageJson(project).scripts ?? {};
 }
 
 /** The wrapper spelling depends on where the package.json lives relative to
@@ -315,6 +319,42 @@ describe('browser-stage exclusion (DEC-G2)', () => {
     expect(stages).toContain('build:osm');
     expect(stages.indexOf('build:osm')).toBeLessThan(stages.indexOf('typecheck'));
     expect(stages.indexOf('build:osm')).toBeLessThan(stages.indexOf('test:unit'));
+  });
+
+  // Why this test matters: these packages resolve the library through its
+  // `exports`, i.e. through `dist`, so every stage that follows an import
+  // checks whatever build is on disk. A build that comes after such a stage
+  // lets it pass against a removed export, or fail on one that exists: the
+  // verdict then depends on what was gated before, not on the source. The
+  // packages are read from their package.json, so a new one is held to it.
+  describe.each([
+    ['gps-plus-slam-app-framework', 'build:framework', 8],
+    ['osm-h3', 'build:osm', 3],
+  ])('%s', (library, build, atLeast) => {
+    const consumers = PROJECTS.filter((project) => {
+      const { dependencies, devDependencies } = readPackageJson(project);
+      return library in { ...dependencies, ...devDependencies };
+    });
+
+    // Why this test matters: a lookup that finds nobody would pass below.
+    it('has consumers', () => {
+      expect(consumers.length).toBeGreaterThanOrEqual(atLeast);
+    });
+
+    it.each(consumers.map((p) => [p.name, p]))(
+      `%s runs ${build} before every stage that reads it`,
+      (_name, project) => {
+        const names = stageOrder(project);
+        expect(names).toContain(build);
+        const early = names
+          .slice(0, names.indexOf(build))
+          // These read only the package's own files.
+          .filter((name) => !DEPENDENT_TRIM_STAGES.includes(name))
+          // Another library's build reads that library alone.
+          .filter((name) => !name.startsWith('build:'));
+        expect(early).toEqual([]);
+      }
+    );
   });
 
   it('TourViewer runs its e2e through the project runner, still as a browser stage', () => {

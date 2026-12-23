@@ -7,31 +7,46 @@
  */
 import {
   hazeExtinctionPerMetre,
+  type AtmosphereHaze,
   type HazeSource,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
+import type * as THREE from "three";
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
-import type { AtmosphereRig } from "./atmosphere-rig.js";
-
-/** The tables and the sun of the globe's ground sky. */
-type GroundSkyUniforms = HazeSource["sharedUniforms"];
+/**
+ * What the globe's air takes from the city's at every frame: its visibility
+ * (the look's, or the hour's with live weather), so that both stand in one
+ * air, and the cloud shell's share from the globe's relief.
+ */
+export function globeAirFrame(
+  city: { readonly hazeVisibilityKm: number },
+  relief: { shareClouds(clouds: boolean, flat: number): number },
+) {
+  return {
+    shareClouds: (flat: number) => relief.shareClouds(true, flat),
+    visibilityKm: city.hazeVisibilityKm,
+  };
+}
 
 /**
  * Gives the demo's materials the globe's haze, whole: the globe's sky at the
- * camera's height and its `strength`, in place of the demo's own sky colour,
- * pale veil and rim. `exposureRatio` is the globe's exposure over the city's,
- * so the same haze is equally bright in both. `cameraHeightM` is the
+ * camera's height, in that sky's visibility, and its `strength`, in place of
+ * the demo's own air, sky colour, pale veil and rim. All of the air comes
+ * from the one sky the globe's haze reads, so the two cannot differ.
+ * `exposureRatio` is the globe's exposure over the city's, so the same haze
+ * is equally bright in both. `cameraHeightM` is the
  * camera's true height over the ground sphere: the city's ground for the
  * frame, as the globe's haze has it (no ground at 0 or below). Returns the
  * way back.
  */
 export function takeGlobeHaze(
-  { haze, hazeVisibilityKm }: Pick<AtmosphereRig, "haze" | "hazeVisibilityKm">,
-  sky: GroundSkyUniforms,
+  haze: AtmosphereHaze,
+  globeSky: HazeSource,
   strength: number,
   exposureRatio: number,
   cameraHeightM: number,
 ): () => void {
+  const sky = globeSky.sharedUniforms;
   const u = haze.uniforms;
   const own = {
     extinction: u.atmHazeExtinction.value.clone(),
@@ -40,17 +55,23 @@ export function takeGlobeHaze(
     rimOn: u.atmHazeRimOn.value,
     balance: u.atmHazeSkyBalance.value.clone(),
     skyView: u.atmHazeSkyView.value,
+    sunLut: u.atmHazeTransmittanceLut?.value as THREE.Texture | undefined,
+    multipleLut: u.atmHazeMultiScatteringLut?.value as
+      THREE.Texture | undefined,
     mie: u.atmMieExtinction.value,
     sun: u.atmSunDirection.value.clone(),
     radius: u.atmObserverRadius.value,
     radiance: u.atmRadianceToScene.value,
     alongView: u.atmHazeAlongView?.value as number | undefined,
+    alongScale: u.atmHazeAlongScale?.value as number | undefined,
     ground: u.atmHazeGround.value.clone(),
   };
   const altitudeKm =
     sky.atmObserverRadius.value - EARTH_ATMOSPHERE.groundRadiusKm;
   u.atmHazeExtinction.value
-    .set(...hazeExtinctionPerMetre(hazeVisibilityKm, Math.max(0, altitudeKm)))
+    .set(
+      ...hazeExtinctionPerMetre(globeSky.visibilityKm, Math.max(0, altitudeKm)),
+    )
     .multiplyScalar(strength);
   // The veil's colour is premultiplied by its strength: clear both.
   u.atmHazeVeilOn.value = 0;
@@ -65,6 +86,14 @@ export function takeGlobeHaze(
   // The globe's haze takes the mean air along the line of sight (its
   // `alongView`); a haze built with the option follows it for the frame.
   if (u.atmHazeAlongView !== undefined) u.atmHazeAlongView.value = 1;
+  if (u.atmHazeAlongScale !== undefined) u.atmHazeAlongScale.value = strength;
+  // The light along it comes from the globe sky's own tables.
+  if (u.atmHazeTransmittanceLut !== undefined) {
+    u.atmHazeTransmittanceLut.value = sky.atmTransmittanceLut.value;
+  }
+  if (u.atmHazeMultiScatteringLut !== undefined) {
+    u.atmHazeMultiScatteringLut.value = sky.atmMultiScatteringLut.value;
+  }
   // The mean starts at the camera's true height, as the globe's does (its
   // ground), not at the sky's rounded observer; the city's up is its y.
   u.atmHazeGround.value.set(0, 1, 0, Math.max(0, cameraHeightM));
@@ -82,6 +111,15 @@ export function takeGlobeHaze(
     u.atmHazeGround.value.copy(own.ground);
     if (u.atmHazeAlongView !== undefined && own.alongView !== undefined) {
       u.atmHazeAlongView.value = own.alongView;
+    }
+    if (u.atmHazeAlongScale !== undefined && own.alongScale !== undefined) {
+      u.atmHazeAlongScale.value = own.alongScale;
+    }
+    if (u.atmHazeTransmittanceLut !== undefined) {
+      u.atmHazeTransmittanceLut.value = own.sunLut;
+    }
+    if (u.atmHazeMultiScatteringLut !== undefined) {
+      u.atmHazeMultiScatteringLut.value = own.multipleLut;
     }
   };
 }

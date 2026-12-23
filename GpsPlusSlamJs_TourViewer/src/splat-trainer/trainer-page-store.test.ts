@@ -95,6 +95,27 @@ describe("reading", () => {
     expect(c.sides.inputs.size).toBe(1);
   });
 
+  // Why: the store copies the census field by field, so a count it forgets
+  // never reaches the page, which would then hide the left-out photos.
+  it("hands the page both counts of left-out photos", async () => {
+    const h = setup();
+    await h.c.probe();
+    const { file } = await buildSyntheticRecording({
+      frames: 40,
+      missingPhotos: [1],
+      frameSizeAt: (i) =>
+        i === 5 || i === 6
+          ? { width: 48, height: 64 }
+          : { width: 64, height: 48 },
+    });
+    await h.read(file);
+    expect(h.c.store.getState().recording?.census).toMatchObject({
+      frames: 37,
+      skippedFrames: 1,
+      otherSizeFrames: 2,
+    });
+  });
+
   it("refuses a recording from before camera positions were stored", async () => {
     const h = setup();
     await h.c.probe();

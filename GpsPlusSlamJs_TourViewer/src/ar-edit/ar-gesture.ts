@@ -1,0 +1,622 @@
+/**
+ * The gestures on a selected item in AR, as a pure state machine: fingers go
+ * down, move and lift; out come the pose to show meanwhile and at most ONE
+ * edit per gesture. It draws nothing and reads no DOM.
+ *
+ * @see ar-gesture.ts.md
+ */
+import {
+  compassDeg,
+  draggedSizeM,
+  norm360,
+  turnedHeadingDeg,
+  type DotBounds,
+  type GroundSpot,
+  type ScreenPoint,
+  type WorldPoint,
+} from "../editor3d/gizmo-maths.js";
+import {
+  groundUnder,
+  liftToReach,
+  projectToScreen,
+  upOnScreen,
+  type ArView,
+} from "./ar-view.js";
+import {
+  gearedTurnDeg,
+  meaningOf,
+  middleOf,
+  movedPair,
+  spanPx,
+  type FingerPair,
+  type LockThresholds,
+  type TwistGear,
+} from "./two-finger-lock.js";
+
+/** What two fingers moved in parallel do. */
+type ParallelShift = "height" | "move" | "none";
+
+export interface GestureParams {
+  readonly lock: LockThresholds;
+  /** A second finger this soon after the first was meant from the start. */
+  readonly graceMs: number;
+  /** A finger that stays within this way is still. */
+  readonly stillPx: number;
+  /** A still finger that lifts within this time taps. */
+  readonly tapMs: number;
+  /** An item is not moved farther from the viewer than this. */
+  readonly maxDistanceM: number;
+  readonly maxLiftM: number;
+  readonly twist: TwistGear;
+  readonly pan: ParallelShift;
+}
+
+export const DEFAULT_GESTURE_PARAMS: GestureParams = Object.freeze({
+  lock: Object.freeze({ pinchShare: 0.08, twistDeg: 10, shiftPx: 24 }),
+  graceMs: 200,
+  stillPx: 12,
+  tapMs: 400,
+  maxDistanceM: 30,
+  maxLiftM: 8,
+  twist: "half",
+  pan: "height",
+});
+
+/** Where an item stands: its spot on the ground, its height over it, where it
+ *  faces (degrees clockwise from north) and its size. */
+export interface ArItemPose {
+  readonly x: number;
+  readonly z: number;
+  readonly liftM: number;
+  readonly headingDeg: number;
+  readonly sizeM: number;
+}
+
+export type ArEditKind = "move" | "turn" | "size" | "lift";
+
+export type ArEdit =
+  | { readonly kind: "move"; readonly x: number; readonly z: number }
+  | { readonly kind: "turn"; readonly headingDeg: number }
+  | { readonly kind: "size"; readonly sizeM: number }
+  | { readonly kind: "lift"; readonly liftM: number };
+
+/** What a finger came down on: a part of the selected item's controls, with
+ *  the ground spot it stands on (the height handle's is the item's), or the
+ *  scene, with the item seen there. The ring's middle is no part: a finger on
+ *  it is a finger on the item. */
+export type TouchTarget =
+  | { readonly part: "turn" | "size" | "lift"; readonly grip: GroundSpot }
+  | { readonly part: null; readonly itemId: string | null };
+
+export interface Touch extends ScreenPoint {
+  readonly id: number;
+}
+
+export type GestureEvent =
+  | {
+      readonly kind: "down";
+      readonly touch: Touch;
+      readonly timeMs: number;
+      readonly on: TouchTarget;
+    }
+  /** Every finger that moved in the frame, in ONE event: told one after the
+   *  other, two fingers moving in parallel would look like a pinch. */
+  | { readonly kind: "move"; readonly touches: readonly Touch[] }
+  | { readonly kind: "up"; readonly id: number; readonly timeMs: number }
+  /** The browser took this finger away. */
+  | { readonly kind: "cancel"; readonly id: number }
+  /** AR ended, or the item was let go. */
+  | { readonly kind: "reset" };
+
+/** What the gestures work on, as it is at the event. */
+export interface GestureScene {
+  readonly view: ArView;
+  readonly groundY: number;
+  readonly selected: {
+    readonly pose: ArItemPose;
+    readonly sizeBounds: DotBounds;
+  } | null;
+}
+
+/** The value a finger is changing, seen from where the gesture started. */
+interface Drag {
+  readonly kind: ArEditKind;
+  /** Start and pose now. */
+  readonly from: ArItemPose;
+  readonly pose: ArItemPose;
+  /** The spot that follows the finger (a move: the item's own). */
+  readonly grip: GroundSpot;
+  readonly startGrip: GroundSpot;
+  /** How far the finger is ahead of what is drawn (px): not zero while the
+   *  item waits at a limit, so that it comes back only when the finger does. */
+  readonly ahead: ScreenPoint;
+}
+
+interface One {
+  readonly phase: "one";
+  readonly finger: Touch;
+  readonly downAt: ScreenPoint;
+  readonly downMs: number;
+  readonly on: TouchTarget;
+  /** The finger went farther than `stillPx`. */
+  readonly moved: boolean;
+  readonly drag: Drag | null;
+}
+
+interface Two {
+  readonly phase: "two";
+  readonly ids: readonly [number, number];
+  readonly start: FingerPair;
+  readonly pair: FingerPair;
+  readonly from: ArItemPose;
+  readonly pose: ArItemPose;
+  readonly kind: ArEditKind | null;
+  /** The pair at the moment its meaning was settled. */
+  readonly lockedAt: FingerPair | null;
+  /** The common shift's drag, once that is the meaning. */
+  readonly drag: Drag | null;
+}
+
+/** `ids`: every finger on the screen, those that do nothing too. `spent`:
+ *  nothing more happens until all have lifted. */
+export interface GestureState {
+  readonly ids: readonly number[];
+  readonly now:
+    One | Two | { readonly phase: "idle" } | { readonly phase: "spent" };
+}
+
+export interface GestureStep {
+  readonly state: GestureState;
+  /** The pose to show while a gesture holds the item; null: the stored one. */
+  readonly pose: ArItemPose | null;
+  /** The value that is changing. */
+  readonly changing: ArEditKind | null;
+  readonly edit: ArEdit | null;
+  /** A tap, and the item it is on (null: empty ground). */
+  readonly tap: { readonly itemId: string | null } | null;
+}
+
+export const NO_GESTURE: GestureState = Object.freeze({
+  ids: Object.freeze([]),
+  now: Object.freeze({ phase: "idle" as const }),
+});
+
+const wayPx = (a: ScreenPoint, b: ScreenPoint): number =>
+  Math.hypot(a.x - b.x, a.y - b.y);
+const minus = (a: ScreenPoint, b: ScreenPoint): ScreenPoint => ({
+  x: a.x - b.x,
+  y: a.y - b.y,
+});
+const plus = (a: ScreenPoint, b: ScreenPoint): ScreenPoint => ({
+  x: a.x + b.x,
+  y: a.y + b.y,
+});
+
+// ------------------------------------------------------------- the edit
+
+/** Changes smaller than these are none: rounding, not a wish. */
+const LEAST_M = 1e-4;
+const LEAST_DEG = 1e-2;
+
+function editOf(
+  kind: ArEditKind | null,
+  from: ArItemPose,
+  to: ArItemPose,
+): ArEdit | null {
+  switch (kind) {
+    case "move":
+      return Math.hypot(to.x - from.x, to.z - from.z) < LEAST_M
+        ? null
+        : { kind, x: to.x, z: to.z };
+    case "turn":
+      return Math.abs(to.headingDeg - from.headingDeg) < LEAST_DEG
+        ? null
+        : { kind, headingDeg: to.headingDeg };
+    case "size":
+      return Math.abs(to.sizeM - from.sizeM) < LEAST_M
+        ? null
+        : { kind, sizeM: to.sizeM };
+    case "lift":
+      return Math.abs(to.liftM - from.liftM) < LEAST_M
+        ? null
+        : { kind, liftM: to.liftM };
+    case null:
+      return null;
+  }
+}
+
+/** `pose` with an edit applied: what the store makes of it, too. */
+export function editedPose(pose: ArItemPose, edit: ArEdit): ArItemPose {
+  const { kind: _, ...values } = edit;
+  return { ...pose, ...values };
+}
+
+// ----------------------------------------------- what follows the finger
+
+const beginDrag = (
+  kind: ArEditKind,
+  from: ArItemPose,
+  grip: GroundSpot,
+): Drag => ({
+  kind,
+  from,
+  pose: from,
+  grip,
+  startGrip: grip,
+  ahead: { x: 0, y: 0 },
+});
+
+/** The point of the line through `a` and `b` nearest to `p`, never past `a`
+ *  on the side away from `b`. */
+function ontoRay(a: ScreenPoint, b: ScreenPoint, p: ScreenPoint): ScreenPoint {
+  const d = minus(b, a);
+  const l2 = d.x * d.x + d.y * d.y;
+  if (l2 < 1) return p;
+  const t = Math.max(0.01, ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / l2);
+  return { x: a.x + d.x * t, y: a.y + d.y * t };
+}
+
+const spotDistance = (a: GroundSpot, b: GroundSpot): number =>
+  Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Moves the drag's grip to the ground under `aim`; null: no such ground. */
+function gripAt(
+  drag: Drag,
+  aim: ScreenPoint,
+  scene: GestureScene,
+  params: GestureParams,
+): Pick<Drag, "grip" | "pose"> | null {
+  const { from, pose, startGrip } = drag;
+  const { view, groundY } = scene;
+  const spotAt = (p: ScreenPoint) =>
+    groundUnder(view, p, groundY, params.maxDistanceM);
+  const centre = { x: from.x, z: from.z };
+  if (drag.kind === "size") {
+    // A dot runs along its spoke: across it the ring is so flat on the
+    // screen that a pixel would mean half a metre.
+    const c = projectToScreen(view, { ...centre, y: groundY });
+    const g = projectToScreen(view, { ...startGrip, y: groundY });
+    if (c === null || g === null || scene.selected === null) return null;
+    const grip = spotAt(ontoRay(c, g, aim));
+    if (grip === null) return null;
+    const sizeM = draggedSizeM(
+      from.sizeM,
+      spotDistance(centre, startGrip),
+      spotDistance(centre, grip),
+      scene.selected.sizeBounds,
+    );
+    return { grip, pose: { ...pose, sizeM } };
+  }
+  const grip = spotAt(aim);
+  if (grip === null) return null;
+  if (drag.kind === "move") {
+    return { grip, pose: { ...pose, x: grip.x, z: grip.z } };
+  }
+  const headingDeg = turnedHeadingDeg(
+    from.headingDeg,
+    compassDeg(centre, startGrip),
+    compassDeg(centre, grip),
+    false,
+  );
+  return { grip, pose: { ...pose, headingDeg } };
+}
+
+/**
+ * The drag after its finger moved by `by` px: what it holds is drawn that far
+ * from where it was drawn, in the view as it is NOW. So a finger that rests
+ * while the phone moves changes nothing.
+ */
+function dragged(
+  drag: Drag,
+  by: ScreenPoint,
+  scene: GestureScene,
+  params: GestureParams,
+): Drag {
+  const { view, groundY } = scene;
+  const drawnAt = (d: Pick<Drag, "grip" | "pose">) =>
+    projectToScreen(view, {
+      ...d.grip,
+      y: drag.kind === "lift" ? groundY + d.pose.liftM : groundY,
+    });
+  const drawn = drawnAt(drag);
+  // Behind the viewer: nothing on the screen could follow the finger.
+  if (drawn === null) return drag;
+  const aim = plus(plus(drawn, drag.ahead), by);
+  const next =
+    drag.kind === "lift"
+      ? liftedTo(drag, aim, scene, params)
+      : gripAt(drag, aim, scene, params);
+  const kept = next ?? drag;
+  const ahead = minus(aim, drawnAt(kept) ?? aim);
+  if (drag.kind !== "lift") return { ...drag, ...kept, ahead };
+  // Only the way along the screen's "up" counts for a lift. Kept, the way to
+  // the side would turn into height once the phone rolls.
+  const up = upOnScreen(view, {
+    ...kept.grip,
+    y: groundY + kept.pose.liftM,
+  });
+  return { ...drag, ...kept, ahead: up === null ? ahead : along(up, ahead) };
+}
+
+/** The part of `v` along the unit vector `axis`. */
+function along(axis: ScreenPoint, v: ScreenPoint): ScreenPoint {
+  const length = axis.x * v.x + axis.y * v.y;
+  return { x: axis.x * length, y: axis.y * length };
+}
+
+/** Lifts the drag's item to where `aim` is drawn, from the ground up. */
+function liftedTo(
+  drag: Drag,
+  aim: ScreenPoint,
+  { view, groundY }: GestureScene,
+  { maxLiftM }: GestureParams,
+): Pick<Drag, "grip" | "pose"> | null {
+  const { grip, pose } = drag;
+  const point: WorldPoint = { ...grip, y: groundY + pose.liftM };
+  const by = liftToReach(view, point, aim);
+  if (by === null) return null;
+  const liftM = Math.min(maxLiftM, Math.max(0, pose.liftM + by));
+  return { grip, pose: { ...pose, liftM } };
+}
+
+// ------------------------------------------------------------- the machine
+
+const step = (
+  state: GestureState,
+  rest: Partial<Omit<GestureStep, "state">> = {},
+): GestureStep => ({
+  state,
+  pose: null,
+  changing: null,
+  edit: null,
+  tap: null,
+  ...rest,
+});
+
+/** Nothing more until all fingers are up. */
+const spent = (ids: readonly number[]): GestureState =>
+  ids.length === 0 ? NO_GESTURE : { ids, now: { phase: "spent" } };
+
+/** The step that only shows what a finger holds. */
+function showing(state: GestureState): GestureStep {
+  const { now } = state;
+  if (now.phase === "one" && now.drag !== null) {
+    return step(state, { pose: now.drag.pose, changing: now.drag.kind });
+  }
+  if (now.phase === "two") {
+    return step(state, { pose: now.pose, changing: now.kind });
+  }
+  return step(state);
+}
+
+function onDown(
+  state: GestureState,
+  event: Extract<GestureEvent, { kind: "down" }>,
+  scene: GestureScene,
+  params: GestureParams,
+): GestureStep {
+  const { touch } = event;
+  if (state.ids.includes(touch.id)) return showing(state);
+  const ids = [...state.ids, touch.id];
+  const { now } = state;
+  if (now.phase === "idle") {
+    return step({
+      ids,
+      now: {
+        phase: "one",
+        finger: touch,
+        downAt: touch,
+        downMs: event.timeMs,
+        on: event.on,
+        moved: false,
+        drag: null,
+      },
+    });
+  }
+  // A third finger: not what two fingers were doing, so nothing was meant.
+  if (now.phase !== "one") return step(spent(ids));
+  if (scene.selected === null) return step(spent(ids));
+  return secondFinger(ids, now, event, scene, params);
+}
+
+function secondFinger(
+  ids: readonly number[],
+  now: One,
+  { touch, timeMs, on }: Extract<GestureEvent, { kind: "down" }>,
+  scene: GestureScene,
+  params: GestureParams,
+): GestureStep {
+  const together = timeMs - now.downMs <= params.graceMs;
+  // Two fingers put down together were one wish, also where one of them
+  // happened to meet a part. Else a part keeps to the finger that holds it,
+  // and one that comes later holds nothing.
+  const joins =
+    now.on.part === null
+      ? on.part === null || together
+      : together && !now.moved;
+  if (!joins) return showing({ ids, now });
+  const { drag } = now;
+  const edit =
+    together || drag === null ? null : editOf(drag.kind, drag.from, drag.pose);
+  const stored = drag?.from ?? scene.selected!.pose;
+  const from = edit === null ? stored : editedPose(stored, edit);
+  const pair: FingerPair = { a: now.finger, b: touch, twistDeg: 0 };
+  return step(
+    {
+      ids,
+      now: {
+        phase: "two",
+        ids: [now.finger.id, touch.id],
+        start: pair,
+        pair,
+        from,
+        pose: from,
+        kind: null,
+        lockedAt: null,
+        drag: null,
+      },
+    },
+    { pose: from, edit },
+  );
+}
+
+function moveOne(
+  now: One,
+  touches: readonly Touch[],
+  scene: GestureScene,
+  params: GestureParams,
+): One {
+  const finger = touches.find((t) => t.id === now.finger.id);
+  if (finger === undefined) return now;
+  if (!now.moved) {
+    if (wayPx(finger, now.downAt) <= params.stillPx) return { ...now, finger };
+    // The value starts at zero here: the way so far only told a drag from
+    // a tap.
+    const pose = scene.selected?.pose;
+    const drag =
+      pose === undefined
+        ? null
+        : now.on.part === null
+          ? beginDrag("move", pose, { x: pose.x, z: pose.z })
+          : beginDrag(now.on.part, pose, now.on.grip);
+    return { ...now, finger, moved: true, drag };
+  }
+  if (now.drag === null) return { ...now, finger };
+  const by = minus(finger, now.finger);
+  return { ...now, finger, drag: dragged(now.drag, by, scene, params) };
+}
+
+function lockTwo(now: Two, params: GestureParams): Two {
+  const meaning = meaningOf(now.start, now.pair, params.lock);
+  if (meaning === null) return now;
+  const lockedAt = now.pair;
+  if (meaning === "pinch") return { ...now, lockedAt, kind: "size" };
+  if (meaning === "twist") return { ...now, lockedAt, kind: "turn" };
+  // With `none` the shift is settled all the same: it must not end as a
+  // turn or a size because the fingers drifted.
+  if (params.pan === "none") return { ...now, lockedAt };
+  const kind = params.pan === "height" ? "lift" : "move";
+  const drag = beginDrag(kind, now.from, { x: now.from.x, z: now.from.z });
+  return { ...now, lockedAt, kind, drag };
+}
+
+function moveTwo(
+  before: Two,
+  touches: readonly Touch[],
+  scene: GestureScene,
+  params: GestureParams,
+): Two {
+  const at = (id: number, old: ScreenPoint): ScreenPoint =>
+    touches.find((t) => t.id === id) ?? old;
+  const pair = movedPair(
+    before.pair,
+    at(before.ids[0], before.pair.a),
+    at(before.ids[1], before.pair.b),
+  );
+  const now: Two = { ...before, pair };
+  const { from, lockedAt } = now;
+  if (lockedAt === null) return lockTwo(now, params);
+  if (now.drag !== null) {
+    const by = minus(middleOf(pair), middleOf(before.pair));
+    const drag = dragged(now.drag, by, scene, params);
+    return { ...now, drag, pose: drag.pose };
+  }
+  if (now.kind === "size") {
+    const { min, max } = scene.selected!.sizeBounds;
+    const sizeM = (from.sizeM * spanPx(pair)) / spanPx(lockedAt);
+    return {
+      ...now,
+      pose: { ...from, sizeM: Math.min(max, Math.max(min, sizeM)) },
+    };
+  }
+  if (now.kind === "turn") {
+    const turn = gearedTurnDeg(pair.twistDeg - lockedAt.twistDeg, params.twist);
+    return {
+      ...now,
+      pose: { ...from, headingDeg: norm360(from.headingDeg + turn) },
+    };
+  }
+  return now;
+}
+
+/** The only finger that did anything lifts: its drag is written, or it was
+ *  a tap. */
+function liftOne(
+  now: One,
+  ids: readonly number[],
+  timeMs: number,
+  params: GestureParams,
+): GestureStep {
+  const { drag, on } = now;
+  if (drag !== null) {
+    return step(spent(ids), { edit: editOf(drag.kind, drag.from, drag.pose) });
+  }
+  const taps =
+    !now.moved && ids.length === 0 && timeMs - now.downMs <= params.tapMs;
+  if (!taps || on.part !== null) return step(spent(ids));
+  return step(spent(ids), { tap: { itemId: on.itemId } });
+}
+
+/** Whether the finger is one of those that change something. */
+function holds(now: GestureState["now"], id: number): boolean {
+  if (now.phase === "one") return now.finger.id === id;
+  return now.phase === "two" && now.ids.includes(id);
+}
+
+/** A finger leaves the screen: lifted, or taken away (`timeMs` null). */
+function onGone(
+  state: GestureState,
+  id: number,
+  timeMs: number | null,
+  params: GestureParams,
+): GestureStep {
+  if (!state.ids.includes(id)) return showing(state);
+  const ids = state.ids.filter((other) => other !== id);
+  const { now } = state;
+  if (now.phase === "idle" || now.phase === "spent") return step(spent(ids));
+  // One without effect may leave and end nothing.
+  if (!holds(now, id)) return showing({ ids, now });
+  if (timeMs === null) return step(spent(ids));
+  if (now.phase === "one") return liftOne(now, ids, timeMs, params);
+  return step(spent(ids), { edit: editOf(now.kind, now.from, now.pose) });
+}
+
+function onMove(
+  state: GestureState,
+  touches: readonly Touch[],
+  scene: GestureScene,
+  params: GestureParams,
+): GestureStep {
+  const { now } = state;
+  if (now.phase === "one") {
+    return showing({ ...state, now: moveOne(now, touches, scene, params) });
+  }
+  if (now.phase === "two" && scene.selected !== null) {
+    return showing({ ...state, now: moveTwo(now, touches, scene, params) });
+  }
+  return showing(state);
+}
+
+/** The gesture after `event`. Pure: the caller keeps the state, shows the
+ *  pose, and stores the edit before it sends the next event. */
+export function gestureStep(
+  state: GestureState,
+  event: GestureEvent,
+  scene: GestureScene,
+  params: GestureParams = DEFAULT_GESTURE_PARAMS,
+): GestureStep {
+  switch (event.kind) {
+    case "down":
+      return onDown(state, event, scene, params);
+    case "move":
+      return onMove(state, event.touches, scene, params);
+    case "up":
+      return onGone(state, event.id, event.timeMs, params);
+    case "cancel":
+      return onGone(state, event.id, null, params);
+    case "reset":
+      // A finger still on the screen is unknown from here on: when AR ends,
+      // the browser never says that it lifted.
+      return step(NO_GESTURE);
+  }
+}

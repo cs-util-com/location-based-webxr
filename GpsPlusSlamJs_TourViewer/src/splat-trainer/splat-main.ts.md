@@ -16,8 +16,9 @@ graphics card.
   `pace`, `gpu` and `lost` from the address and painted practice pictures.
 - The reader's progress (`readSplatInputs`'s `onProgress`) reaches the
   store, which shows it as the read bar.
-- A screen at most 700 px wide is a phone: the page refuses and nothing
-  is probed.
+- The page refuses, and nothing is probed, when `refusesDevice`
+  (`trainer-device.ts`) says so: a window at most 700 px wide for both
+  trainers, and a phone, tablet or headset of any width for the real one.
 - Saving writes through the framework's `writeFileOrAbort`, or downloads
   with `downloadBlob` where there is no save dialog.
 - On `pagehide` the page and the store are disposed (the job is aborted),

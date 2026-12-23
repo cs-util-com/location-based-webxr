@@ -213,7 +213,7 @@ Read-only link keys, read once at boot and never written back:
   same heights. The ground 300 m or more inside the rim is unchanged.
 - `farland=on` draws the land on out to 20 km around the city, so hills stand
   behind it instead of white haze: coarse land in the ground's colour, sea in the
-  water's, without forests, roads or houses. It loads after the city (a few
+  water's, without forests, roads or houses. It loads after the first houses (a few
   height tiles, about 0.5 MB, more in the far north); not in AR, not with
   the browser's data saver on, and not while the globe is shown or with
   `ground=cpu-ramp` or `ground=none`. If one height is missing, the view stays
@@ -231,7 +231,8 @@ Read-only link keys, read once at boot and never written back:
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
   the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
   1.5 km height, and under a grey sky a softer sun with more light from the
-  sky and fainter cloud shadows. The data comes from the Open-Meteo forecast
+  sky and fainter cloud shadows. With `world` the globe's sky and land take
+  the same visibility. The data comes from the Open-Meteo forecast
   API for the scene's place and hour (from the day before yesterday to the
   end of tomorrow, in UTC; outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
   each rounded place is asked once per page load, and nothing is asked
@@ -244,8 +245,10 @@ Read-only link keys, read once at boot and never written back:
   scene's time, so `date=` and `time=` pick its hour.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
-  again under 1.5 km; `world=on` shows it after the first load at every
-  distance. The globe loads on the first zoom-out and builds its shaders
+  again under 1.5 km; `world=on` shows it at every distance. The
+  globe loads on the first zoom-out; with `world=on` or a `zoomrun` it loads
+  right after the first houses, coarse at first, beside the rest of the city
+  (with the browser's data saver on, not before the city is complete). It builds its shaders
   before it is shown, so the switch does not stall on them; the old view's
   last picture fades out over the new one in a quarter second, both ways. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
@@ -256,8 +259,9 @@ Read-only link keys, read once at boot and never written back:
   1.5 times as bright while the camera is 15 to 30 km from the point it looks
   at, rising from 8 km and back to normal at 60 km. That is the whole frame of
   city and globe. The haze takes the mean air density between the camera and
-  the land it looks at, so the land stays hazy blue until about 30 to 45 km
-  out and only then turns green. With `world` a link's `cdist` goes to 100 km
+  the land it looks at, and the light scattered on that way: from about 10 km
+  out the land lies under a pale blue haze, the denser the lower the
+  visibility in the weather. With `world` a link's `cdist` goes to 100 km
   (with `clat` and `clng`, which it needs, as in
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
@@ -388,6 +392,10 @@ and "Legal" the site's legal notice and privacy page. What each
 provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
+
+`pnpm run measure:heights` measures on real height tiles how many of the drawn
+cells a step of the user changes
+([sidecar](scripts/measure-height-steps.mjs.md)).
 
 `pnpm run prefill --fill` asks the tile store for up to 100 missing
 example cells by default. When cells are still missing, the last line after any failed requests

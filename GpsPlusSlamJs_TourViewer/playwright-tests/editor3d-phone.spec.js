@@ -169,8 +169,6 @@ test("on a phone held upright the panels are one tabbed group under the 3D view,
   // A row takes a finger.
   const row = await box(page.locator("#shell-tree .card > .head").first());
   expect(row.height).toBe(34);
-  // The sheets' grip is gone: the splitter sizes the group.
-  await expect(page.locator("#shell-tree .sheet-grip")).toBeHidden();
 });
 
 // Was: "on a phone a tap turns the sheet into the details, and the arrow
@@ -289,7 +287,6 @@ test("on a phone the bottom panel's toggle shows its tab in the group, the 3D vi
   await expect(problems).toHaveAttribute("aria-pressed", "true");
   await expect(tab(page, "Problems")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#shell-pane-problems")).toBeVisible();
-  await expect(page.locator("#shell-panel")).toBeHidden();
   const pane = await box(page.locator("#shell-pane-problems"));
   expect(pane.x).toBe(0);
   expect(pane.width).toBe(390);

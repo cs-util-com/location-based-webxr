@@ -9,13 +9,17 @@
  * page's own controls (the File menu, the view switch, the save status)
  * stay the page's.
  *
+ * The tree, the inspector, the files and the bottom panel's panes are
+ * panels docked around the 3D view (`dock-host.ts`, loaded with it). There
+ * is no other layout: until the docking has loaded their place is empty,
+ * and where it did not load the place says so (`dock-place.ts`).
+ *
  * Everything it shows is drawn from the store - the tour from
  * `tourDocument`, the selection and the docks' and tree's folds from
  * `editorView` - so the map and the 3D view read one copy. A click on a
  * card follows the tree click rule (`tree-click.ts`): selected, unfolded
  * and flown to; a second click deselects and folds; a double click does
- * not toggle. On a narrow window the docks follow the dock rule
- * (`dock-rule.ts`). The camera commands are the 3D view's
+ * not toggle. The camera commands are the 3D view's
  * (`ShellView`); the shell never imports the 3D view's code.
  *
  * The tree's editing: "+" adds a station on the ground under the camera,
@@ -95,8 +99,6 @@ import {
   inMenu,
   closeOpenMenu,
   setItemDisabled,
-  docksAfter,
-  type DockChange,
   waitForGround,
   createSceneMenu,
   type GroundPlace,
@@ -152,15 +154,9 @@ import {
 import { createBottomPanel } from "./bottom-panel.js";
 import type { DockBadge, DockHost, mountDockHost } from "./dock-host.js";
 import { BOTTOM_PANEL_IDS, docksAt, type DockPanelId } from "./dock-layout.js";
+import { createDockPlace } from "./dock-place.js";
 import { watchKeyboard } from "./phone-keyboard.js";
-import {
-  SHELL_DOCK_LAYOUT,
-  phoneSheets,
-  cardsDrill,
-  steadyHeight,
-  wirePhoneSheets,
-  type SheetKind,
-} from "./phone-sheet.js";
+import { cardsDrill, phoneWidth, steadyHeight } from "./phone-layout.js";
 import { wireExtentSlider } from "./extent-slider.js";
 import { wireRadiusSlider } from "./radius-slider.js";
 import { wireFieldSliders } from "./field-sliders.js";
@@ -371,14 +367,15 @@ export interface EditorShellDeps {
   /** A passing line (the page's toast). */
   readonly say: (text: string) => void;
   /** Loads the docked layout (a dynamic import, so the docking library
-   *  comes with the 3D view); absent, the panels never dock. */
-  readonly dock?: () => Promise<{
+   *  comes with the 3D view). */
+  readonly dock: () => Promise<{
     readonly mountDockHost: typeof mountDockHost;
   }>;
-  /** The panels docked or undocked (the asset shelf redraws for it). */
-  readonly onDocked?: (docked: boolean) => void;
-  /** Docked, the Files panel came into sight or went out of it (the
-   *  asset shelf's toggle says which). */
+  /** Reloads the page (asking first where work would be lost): the button
+   *  of the notice that stands for panels that could not be loaded. */
+  readonly reload: () => void;
+  /** The Files panel came into sight or went out of it (the asset shelf's
+   *  toggle says which). */
   readonly onFilesShown?: (shown: boolean) => void;
 }
 
@@ -392,9 +389,8 @@ export interface EditorShell {
    *  tree does (else to its station); nothing while no view shows. */
   frame(id: string): void;
   /** The approach's bar went. After a landing the tree folded for it
-   *  unfolds (animated, unless reduced motion), as the dock rule allows at
-   *  this width; after a takeover it stays a tab for the creator to open.
-   *  Once; a creator's fold or unfold before it ends the hold. */
+   *  unfolds (animated, unless reduced motion); after a takeover it stays a
+   *  tab for the creator to open. Once; a creator's fold or unfold before it ends the hold. */
   approachEnded(how: "landed" | "taken"): void;
   /** Writes the typing not yet in the tour (an inspector field being
    *  typed in, a long text's writer before its pause): the page calls it
@@ -421,20 +417,18 @@ export interface EditorShell {
   /** Empties the tree's search: something the page just made is shown,
    *  and its name would match none of the words typed. */
   clearSearch(): void;
-  /** Whether the panels are docked around the 3D view now. */
-  docked(): boolean;
-  /** Docked, shows a panel (its side unfolded, it the shown tab); else
-   *  nothing. */
+  /** Shows a panel (its side unfolded, it the shown tab); while the
+   *  docking still loads, once it is there. */
   reveal(id: DockPanelId): void;
-  /** Docked, takes a shown panel out of sight: `instead` shown in its
+  /** Takes a shown panel out of sight: `instead` shown in its
    *  place when its group holds it, else the group's next panel, or, alone
    *  in its group, the group hidden; else nothing. */
   conceal(id: DockPanelId, instead?: DockPanelId): void;
-  /** Docked, whether the Files panel shows: its group shown and it the
-   *  group's shown tab. Undocked: false. */
+  /** Whether the Files panel shows: its group shown and it the group's
+   *  shown tab. */
   filesShown(): boolean;
-  /** The count on a docked panel's tab (null: none), kept for when the
-   *  panels dock. */
+  /** The count on a panel's tab (null: none), kept for when the panels
+   *  dock. */
   badge(id: DockPanelId, badge: DockBadge | null): void;
 }
 
@@ -810,8 +804,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   };
   stampSteps();
   store.subscribe(stampSteps);
-  /** The browser's storage, where it may be used: the bottom panel's
-   *  height and tab, the docked layout. */
+  /** The browser's storage, where it may be used: the bottom panel's tab,
+   *  the docked layout. */
   const storage = (() => {
     try {
       return window.localStorage;
@@ -820,9 +814,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
   })();
   const panel = createBottomPanel({
-    panel: byId("shell-panel"),
+    home: byId("shell-panes"),
     toggles: byId("shell-toggles"),
-    box: viewBox,
     choose: (selection) => {
       deps.select(selection);
       view?.flyTo(selection);
@@ -955,11 +948,10 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     return built === null || file === null ? built : { ...built, file };
   };
 
-  /** `model` as the docks and a phone's sheets see it: none on a phone
-   *  for a selection with no details there (`detailsOnPhone`), whose tap
-   *  keeps the list. */
-  const sheetModel = (model: InspectorModel | null): InspectorModel | null =>
-    model !== null && phoneSheets(window.innerWidth) && !detailsOnPhone(model)
+  /** `model` as the details show it: none on a phone for a selection with
+   *  no details there (`detailsOnPhone`), whose tap keeps the list. */
+  const detailsOf = (model: InspectorModel | null): InspectorModel | null =>
+    model !== null && phoneWidth(window.innerWidth) && !detailsOnPhone(model)
       ? null
       : model;
 
@@ -997,10 +989,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       pictures,
       panels.sync(model),
     );
-    // A phone ticking rows in the Select mode keeps its sheet the list.
-    inspector.root.hidden =
-      sheetModel(model) === null || shownSheet(model) === "tree";
-    // Docked, a selection shows its details over the files beside them.
+    inspector.root.hidden = detailsOf(model) === null;
+    // A selection shows its details over the files beside them.
     // Where the list shares their group (a phone's) and is in front, a
     // new selection from it does too; ticking rows in the Select mode
     // keeps the list there. Another tab in front (Files) stays for a new
@@ -1036,63 +1026,24 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     endUnfolding();
   };
 
-  /** The docks after `change` by the dock rule, stored. */
-  let onPhone = phoneSheets(window.innerWidth);
-  const applyDocks = (
-    change: DockChange,
-    model: InspectorModel | null = inspectorModel(state().editorView),
-  ) => {
-    const ui = state().editorView;
-    const inspectorShows = sheetModel(model) !== null;
-    const phone = phoneSheets(window.innerWidth);
-    // Turned sideways, the list the details covered stands beside them.
-    const turnedWide = change === "resized" && onPhone && !phone;
+  let onPhone = phoneWidth(window.innerWidth);
+  /** The window's width read again: a phone turned sideways unfolds the
+   *  list, which then has a side of its own. No side folds to make room for
+   *  another: the 3D view gives way, and each folds only when the creator
+   *  folds it. */
+  const followWidth = () => {
+    const phone = phoneWidth(window.innerWidth);
+    const turnedWide = onPhone && !phone;
     onPhone = phone;
-    // Docked, a side never folds to make room for the other: the 3D view
-    // gives way, and each side folds only when the creator folds it.
-    if (deps.dock !== undefined && docksAt(window.innerWidth)) {
-      if (turnedWide && ui.foldedDocks.tree) {
-        store.dispatch(
-          editorViewActions.dockFolded({ dock: "tree", folded: false }),
-        );
-      }
-      return;
-    }
-    const folded = {
-      tree: ui.foldedDocks.tree && !turnedWide,
-      // A phone's details are a whole sheet, with no head to unfold it by.
-      inspector: ui.foldedDocks.inspector && !(phone && inspectorShows),
-    };
-    const after = docksAfter(
-      change,
-      { widthPx: window.innerWidth, folded, inspectorShows },
-      SHELL_DOCK_LAYOUT,
-    );
-    for (const dock of ["tree", "inspector"] as const) {
-      if (after[dock] !== ui.foldedDocks[dock]) {
-        store.dispatch(
-          editorViewActions.dockFolded({ dock, folded: after[dock] }),
-        );
-      }
+    if (turnedWide && state().editorView.foldedDocks.tree) {
+      store.dispatch(
+        editorViewActions.dockFolded({ dock: "tree", folded: false }),
+      );
     }
   };
 
-  /** The sheet a phone shows now: the details over the list, except in
-   *  the Select mode, whose ticks need the list; none while the panels
-   *  are docked (the sheets are the phone's panels only while the docking
-   *  loads, or when it failed to). `model` is the inspector's, when the
-   *  caller has it built. */
-  const shownSheet = (
-    model: InspectorModel | null = inspectorModel(state().editorView),
-  ): SheetKind | null => {
-    const ui = state().editorView;
-    if (dockHost !== null || !phoneSheets(window.innerWidth)) return null;
-    if (ui.selectMode) return "tree";
-    if (sheetModel(model) !== null) return "details";
-    return ui.foldedDocks.tree ? null : "tree";
-  };
-  /** The selection let go and the list shown: on a phone, the way back
-   *  from the details (docked, the list's tab beside them). */
+  /** The selection let go and the list shown: the way back from the
+   *  details, on a phone a tab beside them. */
   const showList = () => {
     creatorTouchesTree();
     if (state().editorView.selected !== null) deps.select(null);
@@ -1101,27 +1052,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     );
     dockHost?.reveal("list");
   };
-  const sheets = wirePhoneSheets({
-    tree: tree.root,
-    details: inspector.root,
-    spacePx: () => {
-      const panelPx = Number.parseFloat(
-        getComputedStyle(document.body).getPropertyValue("--s-panel-h"),
-      );
-      const viewPx = tree.root.parentElement?.clientHeight ?? 0;
-      return viewPx - (Number.isFinite(panelPx) ? panelPx : 0);
-    },
-    dismiss: (which) => {
-      if (which === "details") {
-        deps.select(null);
-        return;
-      }
-      creatorTouchesTree();
-      store.dispatch(
-        editorViewActions.dockFolded({ dock: "tree", folded: true }),
-      );
-    },
-  });
   let stopKeyboard: (() => void) | null = null;
 
   const drawHistory = (doc: TourDocumentState) => {
@@ -1328,7 +1258,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (before === null || before.hiddenLayers !== ui.hiddenLayers) {
       view?.setLayers(ui.hiddenLayers);
     }
-    sheets.sync(shownSheet(model));
   };
 
   // --- the inspector's fields and commands ---------------------------------
@@ -1500,26 +1429,12 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     );
   };
 
-  /** The selection changed: the inspector may open, and on a narrow
-   *  window it folds the tree. Text still typed is committed first, to
+  /** The selection changed. Text still typed is committed first, to
    *  the selection it was typed for; a ground command waiting is called
    *  off. */
   let lastSelected: string | null = null;
-  let lastSelectMode = state().editorView.selectMode;
   const onStore = () => {
-    const { selected, selectMode } = state().editorView;
-    // A tick in the Select mode selects its row but lays out no docks (a
-    // phone's details would cover the list being ticked); Done does.
-    const ticked = selectMode !== lastSelectMode;
-    lastSelectMode = selectMode;
-    if (
-      ticked &&
-      !selectMode &&
-      selected !== null &&
-      selected === lastSelected
-    ) {
-      applyDocks("selected");
-    }
+    const { selected } = state().editorView;
     if (selected !== lastSelected) {
       const was = lastSelected;
       lastSelected = selected;
@@ -1536,7 +1451,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       const pending = typedField();
       if (pending !== null) commitField(pending, was);
       panels.flush();
-      if (selected !== null && !selectMode) applyDocks("selected");
+    }
+    // The panels' place follows a fold made while they still load.
+    if (
+      dockLoading &&
+      dockHost === null &&
+      placedFor !== state().editorView.foldedDocks
+    ) {
+      keepPlace();
     }
     draw();
   };
@@ -2073,16 +1995,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   });
   tree.stationsHead.addEventListener("click", () => {
     creatorTouchesTree();
-    const { openSections, foldedDocks } = state().editorView;
-    // On a folded dock the header is the larger target of its head: a tap
-    // there only unfolds the dock, its sections as they were.
-    if (foldedDocks.tree) {
-      store.dispatch(
-        editorViewActions.dockFolded({ dock: "tree", folded: false }),
-      );
-      applyDocks("tree-unfolded");
-      return;
-    }
+    const { openSections } = state().editorView;
     store.dispatch(
       editorViewActions.sectionFolded({
         section: "stations",
@@ -2321,7 +2234,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     creatorTouchesTree();
     const folded = !state().editorView.foldedDocks.tree;
     store.dispatch(editorViewActions.dockFolded({ dock: "tree", folded }));
-    if (!folded) applyDocks("tree-unfolded");
   });
   /** The item `item` selected from the inspector, its story unfolded in
    *  the list and the view flown to it. */
@@ -2551,7 +2463,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       store.dispatch(
         editorViewActions.dockFolded({ dock: "inspector", folded }),
       );
-      if (!folded) applyDocks("inspector-unfolded");
     }
   });
 
@@ -2869,29 +2780,20 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (at?.closest("#shell-help, #studio-help") == null) showHelp(false);
   };
   const onResize = () => {
-    const model = inspectorModel(state().editorView);
-    applyDocks("resized", model);
-    sheets.sync(shownSheet(model));
+    followWidth();
     syncDock();
   };
 
   // --- the docked layout ---------------------------------------------------
-  // At every width the panels dock around the 3D view (the docking
-  // library loaded with it, `dock-host.ts`); until it has loaded, or when
-  // it failed to, they are the undocked docks and a phone's sheets. The
-  // folds stay the store's: a folded side hides its group, its folded
-  // head back over the view.
-  /** The inspector and the phone's sheets drawn again for a docking that
-   *  came or went: docked, no sheet shows. */
-  const drawSheets = () => {
-    const model = inspectorModel(state().editorView);
-    drawInspectorNow(model);
-    sheets.sync(shownSheet(model));
-  };
+  // The panels dock around the 3D view at every width. The folds stay the
+  // store's: a folded side is a rail of its tabs' icons.
   let dockLoading = false;
-  /** The docking failed to load: said once, not tried again on every
-   *  resize (a module that failed to load fails again at once). */
+  /** The docking failed to load or to lay the panels out: the notice
+   *  stands, and nothing is tried again before a reload (the browser keeps
+   *  a failed import's answer for the page's life). */
   let dockFailed = false;
+  /** The panel last asked for while there was no layout to show it in. */
+  let askedFor: DockPanelId | null = null;
   let filesWereShown = false;
   const filesShown = () =>
     dockHost !== null &&
@@ -2904,6 +2806,22 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     deps.onFilesShown?.(shown);
   };
   let stopDockFolds: (() => void) | null = null;
+  /** The panels' place while they are not docked: kept free while the
+   *  docking loads, the notice's when it did not. */
+  const dockWait = createDockPlace({
+    box: viewBox,
+    storage,
+    reload: () => {
+      deps.reload();
+    },
+  });
+  /** The folds the place was last kept free for. */
+  let placedFor: EditorViewState["foldedDocks"] | null = null;
+  const keepPlace = () => {
+    placedFor = state().editorView.foldedDocks;
+    const { tree: list, inspector: details } = placedFor;
+    dockWait.wait({ list, details });
+  };
   const dockEmpty = document.createElement("p");
   dockEmpty.className = "dock-empty";
   dockEmpty.textContent =
@@ -2962,6 +2880,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
     const host = mount({ box: viewBox, onChange: syncFromDock, storage });
     dockHost = host;
+    dockWait.clear();
     host.content("details").append(dockEmpty);
     for (const [id, badge] of dockBadges) host.badge(id, badge);
     if (host.restored()) {
@@ -2993,59 +2912,81 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       },
     });
     if (keyboardPx > 0) host.keyboard(keyboardPx);
-    drawSheets();
-    deps.onDocked?.(true);
+    drawInspectorNow(inspectorModel(state().editorView));
+    if (askedFor !== null) host.reveal(askedFor);
+    askedFor = null;
   };
-  const syncDock = () => {
-    const load = deps.dock;
-    if (view !== null && load !== undefined && docksAt(window.innerWidth)) {
-      if (dockHost !== null || dockLoading || dockFailed) return;
-      dockLoading = true;
-      load().then(
-        ({ mountDockHost: mount }) => {
-          dockLoading = false;
-          // The view may have closed, or the window narrowed, meanwhile.
-          mountDock(mount);
-        },
-        (error: unknown) => {
-          dockLoading = false;
-          dockFailed = true;
-          deps.say(
-            `The panels could not be docked: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        },
-      );
-      return;
-    }
+  /** Takes the docked layout down, whole or half set up: the panels are
+   *  home again, nothing drives the docking any more. */
+  const undock = () => {
     if (dockHost === null) return;
+    const host = dockHost;
+    dockHost = null;
     stopDockFolds?.();
     stopDockFolds = null;
     panel.dock(null);
     dockEmpty.remove();
-    dockHost.dispose();
-    dockHost = null;
-    drawSheets();
+    host.dispose();
     syncFilesShown();
-    deps.onDocked?.(false);
+  };
+  /** No panels before a reload: what stands of them goes, the bar's
+   *  switches for them are off and the notice says why. */
+  const failDock = (error: unknown) => {
+    dockFailed = true;
+    console.error("The panels could not be docked:", error);
+    try {
+      undock();
+    } catch (left) {
+      console.error("The docked layout was not fully removed:", left);
+    }
+    panel.fail();
+    const assets = byId<HTMLButtonElement>("shelf-toggle");
+    assets.disabled = true;
+    assets.title = "Assets: the panels could not be loaded";
+    if (view !== null) dockWait.fail();
+  };
+  const syncDock = () => {
+    // A window with no width yet (a tab opened behind) docks on its resize.
+    if (view !== null && docksAt(window.innerWidth)) {
+      if (dockHost !== null) return;
+      keepPlace();
+      if (dockFailed) dockWait.fail();
+      if (dockLoading || dockFailed) return;
+      dockLoading = true;
+      deps
+        .dock()
+        .then(({ mountDockHost: mount }) => {
+          // The view may have closed meanwhile.
+          mountDock(mount);
+        })
+        .catch(failDock)
+        .finally(() => {
+          dockLoading = false;
+        });
+      return;
+    }
+    dockWait.clear();
+    askedFor = null;
+    undock();
   };
 
   return {
     clearSearch,
-    docked: () => dockHost !== null,
     filesShown,
     conceal(id, instead) {
       dockHost?.conceal(id, instead);
     },
     reveal(id) {
       // The store learns of an unfold from the docking (`syncFromDock`).
-      dockHost?.reveal(id);
+      if (dockHost !== null) dockHost.reveal(id);
+      else if (view !== null) askedFor = id;
     },
     badge: setBadge,
     show(next, options) {
       view = next;
       drawn = null;
       lastSelected = state().editorView.selected;
-      applyDocks("opened");
+      followWidth();
       approachHold = options?.approach === true;
       foldBeforeApproach = state().editorView.foldedDocks.tree;
       endUnfolding();
@@ -3066,8 +3007,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       window.addEventListener("keydown", onKey, true);
       document.addEventListener("pointerdown", onOutside);
       window.addEventListener("resize", onResize);
-      // The view holds every panel, docked or not (a docked one sits in a
-      // pane of its own).
+      // The view holds every panel, each in a pane of its own.
       stopKeyboard?.();
       stopKeyboard = watchKeyboard(window, viewBox, (px) => {
         keyboardPx = px;
@@ -3118,7 +3058,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       stopKeyboard?.();
       stopKeyboard = null;
       keyboardPx = 0;
-      sheets.sync(null);
       showHelp(false);
       addMenu.close(false);
       palette.close(false);
@@ -3166,18 +3105,6 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       if (how === "taken") return;
       const ui = state().editorView;
       if (!ui.foldedDocks.tree) return;
-      // The rule as at an open with the tree unfolded: it stays a tab on a
-      // narrow window, or where the inspector already has the room.
-      const after = docksAfter(
-        "opened",
-        {
-          widthPx: window.innerWidth,
-          folded: { tree: false, inspector: ui.foldedDocks.inspector },
-          inspectorShows: sheetModel(inspectorModel(ui)) !== null,
-        },
-        SHELL_DOCK_LAYOUT,
-      );
-      if (after.tree) return;
       const still =
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ===
         true;

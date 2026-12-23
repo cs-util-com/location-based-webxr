@@ -37,7 +37,7 @@ import { GROUND } from "../kinds/short-text/ground-route.js";
 
 /** A ring that grows linearly with a scale: `baseM` plus `perM` per
  *  unit of it. */
-export interface LinearRing {
+interface LinearRing {
   readonly baseM: number;
   readonly perM: number;
 }

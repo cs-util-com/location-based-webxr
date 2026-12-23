@@ -102,6 +102,11 @@ assumptions" below.
     (`tryTakeExtraSlot`); a refusal simply means this tile does not race.
     Making the gate WEIGHTED instead would deadlock any consumer who set
     `maxConcurrent: 1`, because a weight of two can never be satisfied.
+  - **A stopped tile gives back all it holds in the abort itself**: its unit,
+    its racing unit and its slots of the shared budget, each once. The request
+    ends some steps later, and a caller that stops one tile to make room asks
+    for the next in the same step (`CachingSource` stops a refresh this way).
+    Without this the next tile found no second unit and asked one operator.
 
 - **A COLD TILE THE CALLER IS WAITING FOR IS RACED at two distinct
   operators**, first answer wins, loser cancelled. Measured 2026-09-21: within the shipped 45 s deadline one attempt
@@ -157,6 +162,9 @@ assumptions" below.
   `random`, `sleepImpl`
   — so the whole policy is tested offline, deterministically, with no real
   timers and no real requests.
+- **`monotonicNow` counts every duration, the slot budget's penalties included**
+  (`utils/monotonic-now.ts`); `now` is for points in time: `fetchedAt`, the
+  attempt log, and a `Retry-After` that names a date.
 
 ## Known operational reality
 
@@ -175,8 +183,10 @@ with endpoint rotation, no-retry on 400, `Retry-After` in both forms, jittered
 fallback, give-up reporting, transport-level throws, HTML-in-a-200, a
 partial answer (`remark`) retried and never returned, its remark named on
 one bounded line, an empty or whitespace remark taken as complete, and
-`AbortSignal` before and during a retry wait. `overpass-race.test.ts` also
-shows a fast partial answer losing the race to a slower complete one.
+`AbortSignal` before and during a retry wait, and a penalty that ends on time
+across a corrected wall clock. `overpass-race.test.ts` also
+shows a fast partial answer losing the race to a slower complete one, and a
+tile that is raced although it was asked for in the step that stopped another.
 `overpass-remark.property.test.ts`: for any string remark, refused exactly
 when it has content and named on one bounded line; a remark of any other
 type refused; an answer without one passed.

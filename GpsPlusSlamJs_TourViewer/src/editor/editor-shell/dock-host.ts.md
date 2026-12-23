@@ -10,7 +10,8 @@ panel, hides a group or folds one to its rail.
 
 It is loaded by a dynamic `import()` with the 3D view (`editor-shell.ts`'s
 `deps.dock`, given by `edit-main.ts`), so the library and its stylesheet
-are not part of the page's first load.
+are not part of the page's first load. Until then, and where it did not
+load, `dock-place.ts` holds the panels' place.
 
 ## Public API
 
@@ -20,7 +21,9 @@ are not part of the page's first load.
   runs whenever a panel is shown, hidden or chosen, by the library's own
   controls or by this host. `storage` (the browser's; `null` or absent:
   nothing kept) is where the layout is kept per form factor
-  (`dock-save.ts`).
+  (`dock-save.ts`). A mount that throws half-way (the library's error is
+  thrown on) leaves the page as it was: the moved elements home, its
+  element, class and listeners gone, nothing kept.
 - `DockHost`:
   - `restored()` - whether the layout came from a kept one rather than the
     default (the shell then takes its folds into the store).
@@ -192,7 +195,7 @@ are not part of the page's first load.
   layout to 140 px wide / 90 px high (not a group folded meanwhile), since a plain size is overruled by
   the relayout a constraint change starts. The bottom group starts hidden
   and gets its first height when first shown.
-- The canvas, the model's notes, the map controls and the debug panel
+- The canvas, the model's notes, the selection's line, the map controls and the debug panel
   (`#debug-panel`, which `edit-main.ts` puts in the view box only while
   the 3D view shows and takes back to the page over the map) move into
   the 3D view's panel; a mutation observer moves those the view adds later (a
@@ -239,6 +242,10 @@ are not part of the page's first load.
 - Defensive: an unknown panel id throws; a fold of a group already in
   that state, of the 3D view's or a floating group, or of one whose size
   is unknown, does nothing; `dispose` is idempotent.
+- Each part of the mount adds its own undoing to one list as it is set up
+  (`Teardown`), run last first by `dispose` and by a mount that throws, so
+  a part added later is undone on both paths. One undoing that throws does
+  not keep the others from running.
 
 ## Examples
 
@@ -259,12 +266,14 @@ dock.dispose();
   turns kept, a kept layout opened in a wider window at that window's side
   widths, the 3D view's canvas staying in its panel and drawing while the
   window turns, the keyboard move, and the problem count on a folded rail.
-- No unit test of its own: it is DOM and library glue, covered by the
+- `dock-host.test.ts` (jsdom, the real library, one of its calls made to
+  throw): a mount that throws at four points leaves the page's markup as it
+  was, no listener and nothing kept; `dispose` puts the page back and keeps
+  a pending change. The rest is DOM and library glue, covered by the
   layout e2e (`playwright-tests/editor3d-docking.spec.js`) at four window
   sizes; its data is `dock-layout.ts`'s, unit and property tested.
 - The same spec covers a tab's Delete and Backspace (nothing closed, nothing
-  deleted), the focus kept over a fold and over a turn between docked and
-  undocked, the panels rearranged by their tabs (Files below Details,
+  deleted), the focus kept over a fold and over a phone's turn, the panels rearranged by their tabs (Files below Details,
   Problems into the Details group, a tab on the 3D view refused) at three
   sizes, each side folded to its rail and back with the 3D view taking
   the room at two, a drag and a fold by touch, and the canvas held during a splitter drag, and a panel
@@ -273,4 +282,4 @@ dock.dispose();
   spec covers a file added while Files is hidden.
 - The same spec holds the debug panel inside the 3D view's pane with the
   bottom group open at 1280 x 800 and on a phone held sideways (844 x
-  390), back in the page over the map, and over the canvas undocked.
+  390), back in the page over the map.

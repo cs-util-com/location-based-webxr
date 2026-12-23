@@ -88,6 +88,7 @@ export { GpsEventVisualizer, gpsEventVisualizer } from './gps-event-markers.js';
 // --- occlusion-mesh (persistent depth-only occluder of the occupancy grid) ---
 export {
   type OcclusionMeshOptions,
+  type OcclusionMeshTriangles,
   type OccluderDebugStyle,
   OCCLUDER_DEBUG_STYLES,
   OcclusionMesh,

@@ -2,10 +2,9 @@
 
 ## Purpose
 
-The asset shelf's panel in the editor: a dock at the right edge, right of
-the inspector, that folds to a rail of progress rings; on a phone a sheet
-of its own, with a progress pill over the map while the sheet is closed;
-and the bottom bar's "Assets" toggle with its badge. One card per file on
+The asset shelf's panel in the editor: the docked Files panel's content,
+the bottom bar's "Assets" toggle with its badge, and on a phone a progress
+pill over the 3D view. One card per file on
 the shelf, a summary of what a phone downloads with "Optimize this tour",
 and filter chips per kind. It draws `selectShelfRows` and acts through the
 shelf runner (`asset-shelf.ts`); every word comes from
@@ -16,20 +15,15 @@ shelf runner (`asset-shelf.ts`); every word comes from
 - `createShelfPanel(deps): ShelfPanel`
   - `deps.root`: the dock (`aside#shell-shelf`); its frame is built once.
   - `deps.toggle`, `deps.pill`: the bar's toggle and the phone's pill.
-  - `deps.dock?` (`ShelfDock`), one object because its five calls are
-    right only together (an `active` without its `reveal` would make
-    opening a silent no-op): while `dock.active()` the editor's panels
-    are docked and the shelf is the Files panel - never a rail, its fold
-    button hidden - and opening it (the toggle, the pill, `open`,
-    `reveal`) calls `dock.reveal()`. Docked wins over `deps.phone()`: a
-    docked phone has no sheet. `dock.shown()` says whether that panel shows: the
+  - `deps.dock` (`ShelfDock`): the shelf as the docked Files panel.
+    Opening it (the toggle, the pill, `open`, `reveal`) calls
+    `dock.reveal()`. `dock.shown()` says whether that panel shows: the
     toggle is `aria-pressed` only then (the page redraws it when it
-    changes). `dock.hide()`: the pressed toggle pressed again,
-    docked, asks the page to take the Files panel out of sight (Details in
-    its place where they share a group, else its group's next panel, or
-    its group hidden), so the toggle un-presses as it does over the rail.
-    `dock.badge(filesBadge(rows) | null)` on every docked draw: with no
-    rail of its own, the Files tab carries the count and its name.
+    changes). `dock.hide()`: the pressed toggle pressed again asks the
+    page to take the Files panel out of sight (Details in its place where
+    they share a group, else its group's next panel, or its group folded).
+    `dock.badge(filesBadge(rows) | null)` on every draw: the Files tab
+    carries the count and its name.
   - `deps.host`: where the "Used in" popover goes (the page's body).
   - `deps.rows()`, `deps.subscribe(listener)`: the shelf's rows and their
     changes (the store's).
@@ -71,18 +65,11 @@ shelf runner (`asset-shelf.ts`); every word comes from
     card (`.as-warn`), opened or not.
   - `deps.toast(text, action?)`: the page's toast; the action has a label
     and a `run`.
-  - `deps.storage`: keeps the fold (`SHELF_FOLD_KEY`, `"1"` folded); null
-    keeps nothing, and a throwing storage is read as not folded.
-  - `deps.phone()`: a phone's layout (a sheet, never folded).
-  - `deps.squeezed()` (optional): the window is too narrow for the shelf
-    beside the open details panel, so the shelf shows as its rail without
-    changing the stored fold; `deps.makeRoom()` (optional) is asked to
-    fold the details panel when the shelf is opened while squeezed.
-- `ShelfPanel`: `refresh()` redraws from the rows, `reveal(id)` unfolds
-  (or opens the sheet), shows the file's card opened and flashes it,
-  `open()` unfolds or opens the sheet, `destroy()` stops listening and
-  closes the popover.
-- `SHELF_FOLD_KEY`: the storage key of the fold.
+  - `deps.phone()`: a phone's width: the pill shows while there is work,
+    and "Use in..." offers the replace.
+- `ShelfPanel`: `refresh()` redraws from the rows, `reveal(id)` shows the
+  Files panel with the file's card opened and flashes it, `open()` shows
+  the panel, `destroy()` stops listening and closes the popover.
 
 ## Behaviour
 
@@ -126,15 +113,9 @@ shelf runner (`asset-shelf.ts`); every word comes from
 - The popover (`#shelf-pop`, a menu) lists the places; arrows move between
   them, Escape closes it and returns the focus, a pointerdown outside
   closes it.
-- Folded (desktop): `body.shelf-folded`, the rail shows up to
-  `RAIL_RINGS` rings of running and queued files, a ring's click reveals
-  its card. The fold is kept in storage. The shelf widens in a short
-  animation but narrows at once (`shelf-panel.css`): the details move
-  at once, and a shelf still narrowing would lie over them
-  (`editor3d-shell.spec.js` reads every frame of a fold and an unfold).
-- Phone: `body.shelf-sheet` while the sheet is open; the pill shows only
-  with the sheet closed and something to say (busy or failed).
-- The toggle's `aria-pressed` says whether the shelf is open; its badge
+- The pill (a phone only) shows while there is something to say (busy or
+  failed); a press shows the Files panel.
+- The toggle's `aria-pressed` says whether the Files panel shows; its badge
   (`.as-badge`, `.error` when something failed) counts what is under way
   or failed.
 - A made model's open card shows its detail (`detailView`), as the
@@ -160,8 +141,8 @@ shelf runner (`asset-shelf.ts`); every word comes from
   the last save) shows its readout and says why, with no range.
 - Redraw: a full redraw only when the rows' shape (`shapeKey`, which
   leaves out progress), the filter, the open card, the dialog, a
-  "Use the original", a replace or a detail under way changed; otherwise only the bars,
-  percentages and rings move, so a running job never steals focus or
+  "Use the original", a replace or a detail under way changed; otherwise only the bars
+  and percentages move, so a running job never steals focus or
   scroll. A full redraw puts the focus back on the same file's same
   button.
 
@@ -172,9 +153,6 @@ shelf runner (`asset-shelf.ts`); every word comes from
   jsdom lacks), so any id is safe.
 - The panel never changes the tour itself; every change goes through the
   runner's commands or `useIn`.
-- Body classes are the layout's one switch: `shelf-panel.css` sets
-  `--s-shelf-cur` from them, and the inspector, the map controls and the
-  bottom panel stand left of it (`editor-shell.css`).
 
 ## Example
 
@@ -197,8 +175,8 @@ const panel = createShelfPanel({
   placesOf: (id) => assetPlaces(stations(), id),
   show: (selection) => select(selection, true),
   toast: (text, action) => toast(text, action),
-  storage: browserStorage(),
   phone: () => matchMedia("(width <= 700px)").matches,
+  dock: { reveal, shown, hide, badge },
 });
 ```
 
@@ -214,9 +192,9 @@ places..." busy until settled, its failure said, no offer for an unused
 file, the offer in "Use in..." on a phone only, a character's one card
 (his files listed, no Use in, a delete that always asks, the places he
 speaks in with no Delete), the popover showing a place and closing on Escape, "Use in..."
-with its groups, its empty state and its absence without the command, the fold kept
-in storage, the rail's rings, the bottom bar's toggle, the phone's sheet
-and pill, a progress update that moves only the bar and keeps the focus,
+with its groups, its empty state and its absence without the command, the
+bottom bar's toggle following the Files panel, on a phone too, a file
+revealed with its card opened, the phone's pill, the Files tab's badge, a progress update that moves only the bar and keeps the focus,
 the thumbnails (a picture, a poster with its play mark, the icon without
 one) with their object URLs let go, the video warning on an unopened
 card, and nothing drawn after `destroy`. The words are `shelf-panel-model.test.ts`'s.

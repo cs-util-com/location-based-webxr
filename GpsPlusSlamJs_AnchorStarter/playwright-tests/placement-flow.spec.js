@@ -210,7 +210,7 @@ test.describe("Anchor starter — Tier 1 placement flow", () => {
     // durable end state rather than the transient "re-localise" banner (the
     // relocalising copy is pinned separately in placement-view.test.ts).
     await expect(page.getByTestId("banner")).toContainText(
-      "Your saved anchor is shown",
+      "Here is your saved anchor",
     );
 
     const seen = await page.evaluate(() => {

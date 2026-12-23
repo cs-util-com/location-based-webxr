@@ -67,11 +67,12 @@ import {
 } from "./dock-save.js";
 
 /** The parts of the view box that move with the 3D view into its panel:
- *  the canvas, the model's notes over it, the map controls, the debug
- *  panel. */
+ *  the canvas, the model's notes and the selection's line over it, the map
+ *  controls, the debug panel. */
 const VIEW_PARTS = [
   ".view3d-canvas",
   ".model-notes",
+  ".scene-hint",
   "#map-controls",
   "#debug-panel",
 ];
@@ -186,10 +187,70 @@ function afterLayout(then: () => void): void {
   });
 }
 
+/** What a mount has set up so far, each part's undoing: run last first,
+ *  each although one before it threw. */
+interface Teardown {
+  /** Adds the undoing of what was just set up. */
+  add(step: () => void): void;
+  /** Runs `step` before all of them. */
+  first(step: () => void): void;
+  /** Runs them all, once; throws the first error after the last step. */
+  run(): void;
+}
+
+function createTeardown(): Teardown {
+  const steps: (() => void)[] = [];
+  const firsts: (() => void)[] = [];
+  return {
+    add(step) {
+      steps.push(step);
+    },
+    first(step) {
+      firsts.push(step);
+    },
+    run() {
+      const errors: unknown[] = [];
+      for (const step of [...firsts.splice(0), ...steps.splice(0).reverse()]) {
+        try {
+          step();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length > 0) throw errors[0];
+    },
+  };
+}
+
+/** Docks the page's panels in `deps.box`. A mount that throws half-way
+ *  leaves the page as it was and throws on: its caller then says that
+ *  there are no panels, over no half-built layout. */
 export function mountDockHost(deps: DockHostDeps): DockHost {
+  const teardown = createTeardown();
+  try {
+    return layDockHost(deps, teardown);
+  } catch (error) {
+    try {
+      teardown.run();
+    } catch (left) {
+      // The mount's own error is the one to say.
+      console.error("The half-built layout was not fully removed:", left);
+    }
+    throw error;
+  }
+}
+
+function layDockHost(deps: DockHostDeps, teardown: Teardown): DockHost {
   const { box } = deps;
   const root = document.createElement("div");
   root.className = "dock-host";
+  /** Gives back the focus a panel held as it went home. */
+  let focusHome = () => undefined as void;
+  teardown.add(() => {
+    root.remove();
+    box.classList.remove("docked");
+    focusHome();
+  });
   box.append(root);
   box.classList.add("docked");
 
@@ -233,6 +294,9 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
    *  width when it next shows. */
   const stale = new Set<SidePanel>();
   let disposed = false;
+  teardown.first(() => {
+    disposed = true;
+  });
 
   const adopt = (node: Element, into: HTMLElement, first = false) => {
     if (node.parentElement === into) return;
@@ -514,6 +578,18 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
     // library's list of the tabs out of sight is not used.
     disableTabsOverflowList: true,
   });
+  teardown.add(() => {
+    // The canvas first, back under the docks. Only what is still in the
+    // layout goes back: a part removed meanwhile by the code that made
+    // it (the 3D view's canvas when the view closed) stays removed. A
+    // panel behind another tab is out of the page, and goes back too.
+    const going = homes.filter((home) =>
+      [root, ...contents.values()].some((at) => at.contains(home.node)),
+    );
+    focusHome = holdFocus(going.map((home) => home.node));
+    for (const home of [...going].reverse()) sendHome(home.node);
+    dock.dispose();
+  });
 
   /** The panels whose folds the session carries across a turn (the
    *  editor's list and details, `foldedDocks`). */
@@ -686,6 +762,9 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
   const focusBack = holdFocus(adopted.map((a) => a.node));
   for (const { id, node } of adopted) adopt(node, contentOf(id));
   adoptViewParts();
+  teardown.add(() => {
+    watcher.disconnect();
+  });
   watcher.observe(box, { childList: true });
 
   /** A group over one panel with its own head shows no tab strip; one a
@@ -768,6 +847,12 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
     held.style.height = "";
     held = null;
   };
+  teardown.add(() => {
+    document.removeEventListener("pointerdown", onSashDown, true);
+    window.removeEventListener("pointerup", onSashUp);
+    window.removeEventListener("pointercancel", onSashUp);
+    onSashUp();
+  });
   document.addEventListener("pointerdown", onSashDown, true);
   window.addEventListener("pointerup", onSashUp);
   window.addEventListener("pointercancel", onSashUp);
@@ -873,6 +958,10 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
     afterLayout(refit);
   };
   const resizeWatch = new ResizeObserver(onResize);
+  teardown.add(() => {
+    writerWatch.disconnect();
+    resizeWatch.disconnect();
+  });
   resizeWatch.observe(root);
   if (detailsNode !== null) {
     writerWatch.observe(detailsNode, {
@@ -986,6 +1075,10 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
       at.scrollIntoView({ block: "nearest" });
     }
   });
+  teardown.add(() => {
+    root.removeEventListener("focusin", onFocusIn);
+    paneWatch.disconnect();
+  });
   for (const content of contents.values()) paneWatch.observe(content);
   // Something else gave the layout back (a group shown or hidden ends the
   // maximized state): nothing is held any more.
@@ -995,6 +1088,9 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
     maxed = null;
     fitStrips();
     fitUnder();
+  });
+  teardown.add(() => {
+    unmaxed.dispose();
   });
 
   // A tab's Delete or Backspace closes its panel in the docking library;
@@ -1028,6 +1124,10 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
     event.preventDefault();
     event.stopPropagation();
   };
+  teardown.add(() => {
+    root.removeEventListener("keydown", onTabKey, true);
+    root.removeEventListener("contextmenu", onTabMenu, true);
+  });
   root.addEventListener("keydown", onTabKey, true);
   root.addEventListener("contextmenu", onTabMenu, true);
 
@@ -1039,6 +1139,14 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
       // Storage full or blocked: the layout is not kept.
     }
   }, KEEP_DELAY_MS);
+  /** Set once the whole layout stands. */
+  let mounted = false;
+  teardown.add(() => {
+    // A change still to keep is kept before the layout goes; a half-built
+    // layout's changes are not the creator's.
+    if (mounted) keeper.flush();
+    else keeper.cancel();
+  });
   /** The layout taken as it is now, to keep for its form factor once its
    *  changes settle; not while a keyboard holds a group maximized, nor
    *  once the window has another form factor (the layout squeezed into it
@@ -1093,6 +1201,10 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
     updateFolders();
     keepSoon();
     deps.onChange();
+  });
+  teardown.add(() => {
+    changed.dispose();
+    laidOut.dispose();
   });
 
   const showGroup = (id: DockPanelId) => {
@@ -1371,6 +1483,7 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
     const id = tab.querySelector<HTMLElement>(".dock-tab")?.dataset["panel"];
     if (isDockPanelId(id)) host.reveal(id);
   });
+  teardown.add(stopStrips);
 
   focusBack();
 
@@ -1440,39 +1553,9 @@ export function mountDockHost(deps: DockHostDeps): DockHost {
       fitUnder();
     },
     dispose() {
-      if (disposed) return;
-      disposed = true;
-      watcher.disconnect();
-      writerWatch.disconnect();
-      resizeWatch.disconnect();
-      root.removeEventListener("focusin", onFocusIn);
-      paneWatch.disconnect();
-      root.removeEventListener("keydown", onTabKey, true);
-      root.removeEventListener("contextmenu", onTabMenu, true);
-      stopStrips();
-      // A change still to keep is kept before the layout goes.
-      keeper.flush();
-      unmaxed.dispose();
-      changed.dispose();
-      laidOut.dispose();
-      document.removeEventListener("pointerdown", onSashDown, true);
-      window.removeEventListener("pointerup", onSashUp);
-      window.removeEventListener("pointercancel", onSashUp);
-      onSashUp();
-      // The canvas first, back under the docks. Only what is still in the
-      // layout goes back: a part removed meanwhile by the code that made
-      // it (the 3D view's canvas when the view closed) stays removed. A
-      // panel behind another tab is out of the page, and goes back too.
-      const going = homes.filter((home) =>
-        [root, ...contents.values()].some((at) => at.contains(home.node)),
-      );
-      const back = holdFocus(going.map((home) => home.node));
-      for (const home of [...going].reverse()) sendHome(home.node);
-      dock.dispose();
-      root.remove();
-      box.classList.remove("docked");
-      back();
+      teardown.run();
     },
   };
+  mounted = true;
   return host;
 }

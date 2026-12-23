@@ -34,6 +34,7 @@ export const PROJECTS = /** @type {const} */ (["dom", "webgl"]);
  */
 export const SPECS = {
   "anchor-test-tour.spec.js": { project: "dom", area: "viewer", lane: 1 },
+  "ar-gestures.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "ar-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "ar-mode.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "blocks-tour.spec.js": { project: "webgl", area: "both", lane: 4 },
@@ -162,9 +163,11 @@ export const SPECS = {
   "open-file.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "sample-tour.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "setup-flow.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "splat-kept-stretches.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "splat-scene-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "splat-trainer-gpu.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "splat-trainer.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "splat-view-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "start-later.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "stations.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "story-blocks-frame-time.spec.js": {
@@ -185,6 +188,7 @@ export const SPECS = {
   "visitor-walk-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-walk-radar.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "visitor-walk.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "voice-in-place.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "way-in.spec.js": { project: "dom", area: "both", lane: 1 },
 };
 
@@ -282,6 +286,15 @@ const SHARED_IN_VIEWER_FOLDERS = new Set([
 ]);
 
 /**
+ * The 3D view's ring, which the gesture page draws in AR as well
+ * (`src/checks/ar-gestures/gesture-stage.ts`).
+ */
+const SHARED_IN_EDITOR_FOLDERS = new Set([
+  `${PKG}src/editor3d/editor3d-gizmo.ts`,
+  `${PKG}src/editor3d/gizmo-maths.ts`,
+]);
+
+/**
  * Spec helpers that only one area's specs (or `both` specs) import.
  * @type {Readonly<Record<string, "editor">>}
  */
@@ -317,6 +330,7 @@ export function pathArea(rawPath) {
   if (/(^|\/)docs\/test-timings\.md$/.test(path)) return "none";
   if (isPackageDocMarkdown(path)) return "none";
   if (path.startsWith(KIT)) return kitArea(path.slice(KIT.length));
+  if (SHARED_IN_EDITOR_FOLDERS.has(path)) return null;
   if (path.startsWith(PKG)) return packageArea(path);
   return null;
 }

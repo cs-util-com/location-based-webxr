@@ -321,12 +321,15 @@ function assertExposure(exposure: ExposureSetting): ExposureSetting {
 
 /**
  * `setLight`'s veil check, made before anything changes: a strength in
- * [0, 1] and a colour of finite values >= 0 (a bad colour would otherwise
- * reach the haze only after the sky had been configured).
+ * [0, 1], a rise the haze takes and a colour of finite values >= 0 (a bad
+ * one would otherwise reach the haze only after the sky had been configured).
  */
 function assertVeil(veil: VeilBlend | null): void {
   if (veil === null) return;
-  const { strength, colour } = veil;
+  const { strength, colour, riseDeg = 0 } = veil;
+  if (!(riseDeg >= 0 && riseDeg <= 90)) {
+    throw new RangeError(`veil rise must be in [0, 90] deg, got ${riseDeg}`);
+  }
   if (!(strength >= 0 && strength <= 1)) {
     throw new RangeError(`veil strength must be in [0, 1], got ${strength}`);
   }
@@ -784,7 +787,11 @@ export class AtmosphereRig {
   }
 
   private applyVeil(veil: VeilBlend | null): void {
-    this.haze.setVeil(veil?.colour ?? null, veil?.strength ?? 1);
+    this.haze.setVeil(
+      veil?.colour ?? null,
+      veil?.strength ?? 1,
+      veil?.riseDeg ?? 0,
+    );
     this.sky?.setHorizonVeil(
       veil?.colour ?? null,
       veil?.riseDeg ?? 0,

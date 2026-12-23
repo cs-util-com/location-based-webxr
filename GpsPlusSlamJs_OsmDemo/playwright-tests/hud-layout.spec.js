@@ -186,6 +186,47 @@ async function openLightDialog(page) {
   await expect(page.locator("#light-dialog")).toBeVisible();
 }
 
+/** The overlays that can lie over a panel or over each other. */
+const OVERLAYS = [
+  "#light-dialog",
+  "#details",
+  "#hotkey-help",
+  "#geo-event-picker",
+  "#ar-offer",
+];
+
+/** Those of `selectors` whose background lets what lies under it through. */
+const seeThrough = (page, selectors) =>
+  page.evaluate(
+    (list) =>
+      list.filter((selector) => {
+        const el = document.querySelector(selector);
+        if (el === null) throw new Error(`no ${selector}`);
+        // The colour is the layer under every gradient. Computed, an opaque
+        // one reads `rgb(...)`, one with an alpha below 1 `rgba(...)`.
+        return !getComputedStyle(el).backgroundColor.startsWith("rgb(");
+      }),
+    selectors,
+  );
+
+/** How far each check box of the light dialog stands from its label's line. */
+const checkBoxRows = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('#light-dialog input[type="checkbox"]')].map(
+      (box) => {
+        const text = box.nextElementSibling;
+        if (text === null) throw new Error(`no label text beside #${box.id}`);
+        const b = box.getBoundingClientRect();
+        const t = text.getBoundingClientRect();
+        return {
+          id: box.id,
+          offLine: Math.abs((b.top + b.bottom) / 2 - (t.top + t.bottom) / 2),
+          gap: t.left - b.right,
+        };
+      },
+    ),
+  );
+
 const hideTransients = (page) =>
   page.evaluate(() => {
     document.querySelector("#toast-root .toast")?.remove();
@@ -300,6 +341,25 @@ for (const { name, viewport, maxCoverage } of [
           "light dialog overlaps",
         ).toEqual([]);
         expect(await page.locator("#scene canvas").boundingBox()).toEqual(rest);
+        // WHY THIS MATTERS: these overlays lie over the drawer, the legend or
+        // each other, and the atom's own surface is mostly transparent, so
+        // without an opaque base two layers of text show at once and neither
+        // can be read. A box check cannot see that.
+        expect(
+          await seeThrough(page, ["#settings-drawer", ...OVERLAYS]),
+          "overlays that show what lies under them",
+        ).toEqual([]);
+        // WHY THIS MATTERS: a box above its label reads as belonging to the
+        // row before it, so the wrong switch gets pressed.
+        const rows = await checkBoxRows(page);
+        expect(rows.map((row) => row.id)).toEqual([
+          "light-ao",
+          "light-shadows",
+        ]);
+        for (const { id, offLine, gap } of rows) {
+          expect(offLine, `#${id} is on its label's line`).toBeLessThan(4);
+          expect(gap, `#${id} is left of its label`).toBeGreaterThanOrEqual(0);
+        }
         await page.locator("#settings-open").click();
         await expect(page.locator("#light-dialog")).toBeHidden();
 
@@ -776,6 +836,20 @@ test.describe("the command bar at 1280 x 720", () => {
     await page.locator("#markings").uncheck();
     await page.locator("#settings-open").click();
     await expect(page.locator("#settings-drawer")).toBeHidden();
+    await expect(page.locator("#settings-open")).toHaveAttribute(
+      "data-busy",
+      "true",
+    );
+    // Why this matters: a notice of another flow does not stop the rebuild.
+    // Ending the switch on it would call an old city the new one. The first
+    // toast must be gone, or it would pass for the second.
+    await expect(page.locator("#toast-root .toast")).toHaveCount(0, {
+      timeout: 15000,
+    });
+    await page.locator(".locate-button").click();
+    await expect(page.locator("#toast-root .toast")).toHaveText(/./, {
+      timeout: 15000,
+    });
     await expect(page.locator("#settings-open")).toHaveAttribute(
       "data-busy",
       "true",

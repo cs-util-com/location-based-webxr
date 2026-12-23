@@ -32,6 +32,12 @@
  *    `[text](javascript:…)`, so dropping HTML without this would close one door
  *    and leave the other open.
  *
+ * A DESIGNED post (`designed-page.mjs`) mixes this untrusted text with trusted
+ * fragments from the repository. The two never meet as text: the wiki can only
+ * NAME a fragment, the name is a key into the fragments that exist, and the
+ * fragment is joined to the finished HTML without passing through the markdown
+ * renderer. Both rules above hold for the wiki's part of such a page.
+ *
  * Deliberately NOT a general-purpose HTML sanitiser: hand-rolling one is a
  * well-known way to ship a subtly broken allowlist, and adding a dependency for
  * a capability nothing currently uses is the worse trade. Dropping is total, and
@@ -40,7 +46,32 @@
 
 import { Marked } from "marked";
 
+import { fillTemplate, hasIntroSlot } from "./designed-page.mjs";
+import { slugify } from "./post-meta.mjs";
+
 /** @typedef {import('./post-meta.mjs').Post} Post */
+
+/**
+ * The rendered text of a post with its own page folder.
+ *
+ * @typedef {object} DesignedContent
+ * @property {string} intro what stands before the first `##` heading; all of
+ *   it when there is none
+ * @property {string} sections the rest, one `<section>` per `##` heading
+ */
+
+/**
+ * What a post with its own page folder adds to the plain rendering.
+ *
+ * @typedef {object} Design
+ * @property {DesignedContent} content
+ * @property {string} [template] the inside of `<main>`; the plain article
+ *   layout when absent
+ * @property {string} [css]
+ * @property {'add' | 'replace'} style
+ * @property {string} [script] URL of the bundled page script
+ * @property {string[]} [stylesheets] URLs of the styles that script imports
+ */
 
 const SITE_NAME = "Location-Based WebXR";
 
@@ -50,6 +81,23 @@ const SITE_NAME = "Location-Based WebXR";
 // text card, which is worse than declaring `summary` would have been — on the
 // channels this blog exists to feed.
 const OG_IMAGE_PATH = "/og-card.png";
+
+/**
+ * The policy of a designed page: everything comes from this site, as the
+ * privacy page promises for the blog. It also blocks inline scripts, a second
+ * lock behind the dropped raw HTML. `data:` and `blob:` are what three.js
+ * loaders make out of files they already have.
+ */
+const DESIGNED_PAGE_POLICY =
+  "default-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob:; media-src 'self' data: blob:; " +
+  "font-src 'self' data:; connect-src 'self' data: blob:; " +
+  "worker-src 'self' blob:; object-src 'none'; base-uri 'none'";
+
+/** A figure marker: a comment holding one name and nothing else. */
+const FIGURE_MARKER_RE = /^<!--\s*figure:\s*([a-z0-9-]+)\s*-->$/;
+/** What was probably meant as one, for the log. */
+const LIKE_FIGURE_MARKER_RE = /^<!--\s*figure\b/i;
 
 /**
  * @param {string} value
@@ -198,15 +246,30 @@ footer.site { border-top: 1px solid var(--rule); color: var(--muted); font-size:
  * @param {string} input.canonical absolute URL of this page
  * @param {string} input.origin deployment origin, for the absolute card image
  * @param {string} input.body already-rendered HTML for the <main>
+ * @param {{ url: string, alt: string }} [input.card] the page's own card image
+ * @param {Design} [input.design]
  * @returns {string}
  */
-function page({ title, description, canonical, origin, body }) {
+function page({ title, description, canonical, origin, body, card, design }) {
   const safeTitle = escapeHtml(title);
   const safeDescription = escapeHtml(description);
+  const image = escapeHtml(card?.url ?? `${origin}${OG_IMAGE_PATH}`);
+  /** @param {(string | false | undefined)[]} tags optional lines of the head */
+  const lines = (...tags) =>
+    tags.map((tag) => (tag ? `\n    ${tag}` : "")).join("");
+  const imageAlt = card && `content="${escapeHtml(card.alt)}" />`;
+  const css = [
+    design?.style === "replace" ? undefined : STYLE,
+    design?.css,
+  ].filter((part) => part !== undefined);
   return `<!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
+    <meta charset="UTF-8" />${lines(
+      design &&
+        `<meta http-equiv="Content-Security-Policy" ` +
+          `content="${DESIGNED_PAGE_POLICY}" />`,
+    )}
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${safeTitle}</title>
     <meta name="description" content="${safeDescription}" />
@@ -216,10 +279,23 @@ function page({ title, description, canonical, origin, body }) {
     <meta property="og:title" content="${safeTitle}" />
     <meta property="og:description" content="${safeDescription}" />
     <meta property="og:url" content="${escapeHtml(canonical)}" />
-    <meta property="og:image" content="${escapeHtml(origin)}${OG_IMAGE_PATH}" />
+    <meta property="og:image" content="${image}" />${lines(
+      card && '<meta property="og:image:width" content="1200" />',
+      card && '<meta property="og:image:height" content="630" />',
+      imageAlt && `<meta property="og:image:alt" ${imageAlt}`,
+    )}
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="${escapeHtml(origin)}${OG_IMAGE_PATH}" />
-    <style>${STYLE}</style>
+    <meta name="twitter:image" content="${image}" />${lines(
+      imageAlt && `<meta name="twitter:image:alt" ${imageAlt}`,
+    )}
+    <style>${css.join("\n")}</style>${lines(
+      ...(design?.stylesheets ?? []).map(
+        (url) => `<link rel="stylesheet" href="${escapeHtml(url)}" />`,
+      ),
+      // A module script is deferred: the text is there before it runs.
+      design?.script &&
+        `<script type="module" src="${escapeHtml(design.script)}"></script>`,
+    )}
   </head>
   <body>
     <header class="site">
@@ -228,7 +304,10 @@ function page({ title, description, canonical, origin, body }) {
         <span><a href="/blog/">Blog</a></span>
       </div>
     </header>
-    <main class="wrap">
+    ${
+      // A template owns the whole width, for a first screen edge to edge.
+      design?.template === undefined ? '<main class="wrap">' : "<main>"
+    }
 ${body}
     </main>
     <footer class="site">
@@ -247,15 +326,170 @@ ${body}
 }
 
 /**
+ * @param {readonly import('marked').Token[]} tokens inline tokens of a heading
+ * @returns {string} its words, without link targets or dropped HTML
+ */
+function plainText(tokens) {
+  return tokens
+    .map((token) => {
+      if (token.type === "html") {
+        return "";
+      }
+      const { tokens: children, text = "" } =
+        /** @type {{ tokens?: import('marked').Token[], text?: string }} */ (
+          token
+        );
+      return children ? plainText(children) : text;
+    })
+    .join("");
+}
+
+/**
+ * Render a post's text for its own page: each `##` heading and what follows it
+ * in a `<section id="section-...">`, and the page's figures at their markers.
+ *
+ * The ids are prefixed so that a heading typed in the wiki can never take an
+ * id that the page's own markup or script uses.
+ *
+ * @param {Pick<Post, 'slug' | 'body'>} post
+ * @param {object} page
+ * @param {ReadonlyMap<string, string>} page.figures
+ * @param {readonly string[]} page.requires
+ * @param {(line: string) => void} warn called for each marker that was dropped
+ *   and each figure that was not placed
+ * @returns {DesignedContent | null} null when a required figure is missing from the
+ *   text: the page would be broken, so the caller renders the plain post
+ */
+export function renderDesignedContent(post, { figures, requires }, warn) {
+  const tokens = safeMarked.lexer(post.body);
+  /** @param {string} what */
+  const complain = (what) => warn(`post ${JSON.stringify(post.slug)}: ${what}`);
+  /** @param {{ raw: string }} token quoted, so it cannot forge log lines */
+  const quote = (token) => JSON.stringify(token.raw.trim().slice(0, 80));
+
+  let html = "";
+  let intro = "";
+  /** @type {import('marked').Token[]} */
+  let pending = [];
+  const flush = () => {
+    html += safeMarked.parser(pending);
+    pending = [];
+  };
+
+  const markers = new Set();
+  const placed = new Set();
+  /** @param {import('marked').Token} token @param {string} name */
+  const place = (token, name) => {
+    markers.add(token);
+    const figure = figures.get(name);
+    if (figure === undefined) {
+      complain(`dropped ${quote(token)}: its page has no such figure`);
+    } else if (placed.has(name)) {
+      complain(`dropped a second ${quote(token)}`);
+    } else {
+      placed.add(name);
+      flush();
+      html += `${figure}\n`;
+    }
+  };
+
+  const ids = new Set();
+  /** @param {import('marked').Tokens.Generic} heading */
+  const openSection = (heading) => {
+    flush();
+    if (ids.size === 0) {
+      intro = html;
+      html = "";
+    }
+    const slug = slugify(plainText(heading.tokens ?? [])) || "untitled";
+    let id = `section-${slug}`;
+    for (let n = 2; ids.has(id); n += 1) {
+      id = `section-${slug}-${n}`;
+    }
+    html += `${ids.size > 0 ? "</section>\n" : ""}<section id="${id}">\n`;
+    ids.add(id);
+  };
+
+  for (const token of tokens) {
+    const name =
+      token.type === "html" && FIGURE_MARKER_RE.exec(token.raw.trim())?.[1];
+    if (name) {
+      place(token, name);
+      continue;
+    }
+    if (token.type === "heading" && token["depth"] === 2) {
+      openSection(token);
+    }
+    pending.push(token);
+  }
+  flush();
+  if (ids.size > 0) {
+    html += "</section>\n";
+  } else {
+    intro = html;
+    html = "";
+  }
+
+  safeMarked.walkTokens(tokens, (token) => {
+    if (
+      token.type === "html" &&
+      !markers.has(token) &&
+      LIKE_FIGURE_MARKER_RE.test(token.raw.trim())
+    ) {
+      complain(
+        `dropped ${quote(token)}: a marker is <!-- figure: name --> alone on ` +
+          `its line, outside lists and quotes`,
+      );
+    }
+  });
+  for (const name of figures.keys()) {
+    if (!placed.has(name)) {
+      complain(`figure "${name}" has no marker in the text`);
+    }
+  }
+  return requires.every((name) => placed.has(name))
+    ? { intro, sections: html }
+    : null;
+}
+
+/**
+ * The images in a post's text that {@link DESIGNED_PAGE_POLICY} blocks.
+ *
+ * @param {string} body
+ * @param {string} pageUrl absolute URL of the post's page
+ * @returns {string[]} their addresses as the page would hold them
+ */
+export function externalImages(body, pageUrl) {
+  /** @type {string[]} */
+  const urls = [];
+  safeMarked.walkTokens(safeMarked.lexer(body), (token) => {
+    const url = token.type === "image" ? safeUrl(token.href) : null;
+    // An address that cannot be parsed does not load either.
+    if (
+      url !== null &&
+      (!URL.canParse(url, pageUrl) ||
+        new URL(url, pageUrl).origin !== new URL(pageUrl).origin)
+    ) {
+      urls.push(url);
+    }
+  });
+  return urls;
+}
+
+/**
  * Render one article page.
  *
  * @param {Post} post must be `published` — rendering a draft is a caller bug,
  *   and the last line of the D14 gate, so it throws rather than emits.
- * @param {{ origin: string }} options deployment origin, e.g.
+ * @param {object} options
+ * @param {string} options.origin deployment origin, e.g.
  *   `https://gps.csutil.com`
+ * @param {{ alt?: string }} [options.card] the post has its own `og-card.png`;
+ *   `alt` falls back to the title
+ * @param {Design} [options.design] the post has its own page
  * @returns {string} complete HTML document
  */
-export function renderPost(post, { origin }) {
+export function renderPost(post, { origin, card, design }) {
   if (post.status !== "published") {
     throw new Error(
       `renderPost: refusing to render draft ${JSON.stringify(post.slug)} ` +
@@ -263,23 +497,41 @@ export function renderPost(post, { origin }) {
     );
   }
   const canonical = `${origin}/blog/${post.slug}/`;
-  const tags =
-    post.tags.length > 0
-      ? `      <p class="meta">${post.tags.map((tag) => escapeHtml(tag)).join(" · ")}</p>\n`
-      : "";
+  const title = escapeHtml(post.title);
+  const date = escapeHtml(post.date);
+  const tags = post.tags.map((tag) => escapeHtml(tag)).join(" · ");
+  const content = design
+    ? design.content.intro + design.content.sections
+    : safeMarked.parse(post.body, { async: false });
   const body =
-    `      <article>\n` +
-    `        <h1>${escapeHtml(post.title)}</h1>\n` +
-    `        <time datetime="${escapeHtml(post.date)}">${escapeHtml(post.date)}</time>\n` +
-    tags +
-    `${safeMarked.parse(post.body, { async: false })}\n` +
-    `      </article>`;
+    design?.template === undefined
+      ? `      <article>\n` +
+        `        <h1>${title}</h1>\n` +
+        `        <time datetime="${date}">${date}</time>\n` +
+        (tags === "" ? "" : `      <p class="meta">${tags}</p>\n`) +
+        `${content}\n` +
+        `      </article>`
+      : fillTemplate(design.template, {
+          title,
+          description: escapeHtml(post.description),
+          date,
+          tags,
+          intro: design.content.intro,
+          content: hasIntroSlot(design.template)
+            ? design.content.sections
+            : content,
+        });
   return page({
     title: post.title,
     description: post.description,
     canonical,
     origin,
     body,
+    card: card && {
+      url: `${canonical}og-card.png`,
+      alt: card.alt ?? post.title,
+    },
+    design,
   });
 }
 
@@ -287,15 +539,23 @@ export function renderPost(post, { origin }) {
  * Render the `/blog/` listing.
  *
  * @param {readonly Post[]} posts published posts, any order — sorted here
- * @param {{ origin: string }} options
+ * @param {object} options
+ * @param {string} options.origin
+ * @param {ReadonlySet<string>} [options.cards] slugs of the posts that have
+ *   their own card, shown above their entry
  * @returns {string} complete HTML document
  */
-export function renderIndex(posts, { origin }) {
+export function renderIndex(posts, { origin, cards = new Set() }) {
   const sorted = [...posts].sort((a, b) => b.date.localeCompare(a.date));
   const items = sorted
     .map(
       (post) =>
         `        <li>\n` +
+        // No alt text: the title right below says the same.
+        (cards.has(post.slug)
+          ? `          <img src="/blog/${escapeHtml(post.slug)}/og-card.png" ` +
+            `width="1200" height="630" alt="" loading="lazy" />\n`
+          : "") +
         `          <h2><a href="/blog/${escapeHtml(post.slug)}/">${escapeHtml(post.title)}</a></h2>\n` +
         `          <time datetime="${escapeHtml(post.date)}">${escapeHtml(post.date)}</time>\n` +
         `          <p>${escapeHtml(post.description)}</p>\n` +
