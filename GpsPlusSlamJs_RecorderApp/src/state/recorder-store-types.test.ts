@@ -5,9 +5,7 @@
  * (`RawDeviceOrientation`, `RawGpsPoint`, `RecordGpsEventPayload`) from
  * `gps-plus-slam-app-framework/state`. Because the recorder app has no direct
  * `gps-plus-slam-js` dependency, that subpath is the recorder's curated route
- * to the library types. (Historically `recorder-store.ts` re-exported them;
- * the barrel was removed once the boundary migration finished — consumers now
- * import from the `state` subpath directly.)
+ * to the library types, and consumers import from it directly.
  *
  * ⚠️ **THE ORIGIN CHECK BELOW NO LONGER DISCRIMINATES, and pretending
  * otherwise would be worse than saying so.** The framework exports a
