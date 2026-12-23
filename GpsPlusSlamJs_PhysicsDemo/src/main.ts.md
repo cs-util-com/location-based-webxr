@@ -6,7 +6,8 @@ The physics demo's entry point and DOM glue. Detects WebXR support, and on the
 desktop wires the "load a recording → replay it" flow: the file input drives
 `loadAndStartReplay` (which starts a framework `startReplaySession` scene inside
 `#app`), then play/pause + speed controls drive the returned controller. Logic
-lives in the tested `mode-detection` / `replay-launch` modules; this file is glue.
+lives in the tested `mode-detection` / `replay-launch` / `replay-playback`
+modules; this file is glue.
 
 ## Behaviour
 
@@ -20,10 +21,14 @@ lives in the tested `mode-detection` / `replay-launch` modules; this file is glu
   hidden in AR — it is replay-only). The desktop-replay path is always available.
 - Selecting a recording moves the UI through the async-feedback states:
   `#capability-message` → "Loading recording…" (input disabled) → on success the
-  mode screen hides and `#replay-panel` appears with a status + play/pause + speed;
-  on failure the message reverts to the error and the input re-enables.
-- Play/pause toggles `controller.pause()`/`resume()` and its label; the speed
-  slider calls `controller.setSpeed()` and updates the `N×` readout. `main()`
+  mode screen hides and `#replay-panel` appears with a status + play/pause + speed.
+  Until the physics is wired the status reads "Loading the physics engine…" and
+  the play/pause button is disabled and reads "Loading…"; then playback starts.
+  On a failure, of the recording or of the physics, the mode screen is back with
+  the error, and the input is enabled and emptied (choosing the same file again
+  fires no `change` otherwise).
+- Play/pause calls `playback.toggle()` and its label follows the phase; the speed
+  slider calls `playback.setSpeed()` and updates the `N×` readout. `main()`
   first installs the framework's page-wide
   [`guardSlidersIn(document)`](../../GpsPlusSlamJs_AppFramework/src/utils/slider-scroll-guard.ts.md)
   (capture phase, so listener order does not matter; held to it by the root
@@ -40,14 +45,12 @@ lives in the tested `mode-detection` / `replay-launch` modules; this file is glu
   switch or a dropdown does not also shoot a ball.
 - `?shadowProbe=1` exposes the shadow pixel probe's test hook in the replay
   (`shadow-probe.ts`); off in normal use.
-- Once Rapier's WASM is ready (loaded lazily on first replay) it calls
-  `startReplayPhysics` (`replay-physics.ts`), which owns the occupancy view (occlusion
-  AND collider), the shared physics runtime, the rAF step loop, the mesh/shader
-  dropdown wiring and click-to-shoot — and returns a disposer. `main.ts` keeps that
-  disposer plus the controller in `disposePreviousReplay`, called on every `onReady`
-  so a **reload** tears the previous replay down first (no stacked rAF loops /
-  physics worlds / WebGL contexts). A reload that races the WASM load is
-  guarded: physics only wires if the controller is still the active one.
+- `createReplayPlayback` (`replay-playback.ts`) owns the active replay: it waits
+  for Rapier's WASM, calls `startReplayPhysics` (`replay-physics.ts`: the
+  occupancy view, the physics runtime, the rAF step loop, the dropdown wiring and
+  click-to-shoot behind one disposer), and only then plays, so no depth sample is
+  replayed before the occupancy view listens. A **reload** releases the previous
+  replay first, also while the engine still loads.
 
 ## Invariants & assumptions
 

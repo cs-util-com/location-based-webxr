@@ -1,15 +1,14 @@
 /**
  * Physics demo entry point.
  *
- * This iteration (Part C1 of the 2026-07-15 replay-as-dev-harness): the
- * desktop-replay skeleton. It detects WebXR support (live AR physics lands in a
- * later iteration) and, on the desktop, lets the developer load a recorded walk
- * and replay it via the framework's `startReplaySession` — rendering the live
- * occupancy-mesh reconstruction while offering play/pause + speed controls. The
- * Rapier physics, mesh-view controller and spawn UX build on this skeleton.
+ * It detects WebXR support and offers one of two modes: live AR physics on a
+ * capable phone, or, on the desktop, a recorded walk replayed via the
+ * framework's `startReplaySession`, so the physics can be developed without a
+ * phone. Both reconstruct the room's mesh and let balls bounce off it.
  *
- * Logic lives in the tested modules (`mode-detection`, `replay-launch`); this
- * file is the DOM glue, covered by the Playwright smoke test.
+ * Logic lives in the tested modules (`mode-detection`, `replay-launch`,
+ * `replay-playback`); this file is the DOM glue, covered by the Playwright
+ * smoke test.
  */
 
 import { detectArSupport, applyModeEntry } from "./mode-detection";
@@ -24,7 +23,7 @@ import {
 import { createPerfStatsOverlay } from "gps-plus-slam-app-framework/visualization/perf-stats-overlay";
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { startReplayPhysics } from "./replay-physics";
-import type { ReplaySessionController } from "gps-plus-slam-app-framework/state/replay-session";
+import { createReplayPlayback } from "./replay-playback";
 
 function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -36,8 +35,7 @@ function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
 
 function main(): void {
   // Every slider on the page: a vertical swipe that starts on one scrolls the
-  // panel instead of editing it (first seen in the recorder, the same
-  // bug class; generalised to every demo page 2026-09-30).
+  // panel instead of editing it.
   guardSlidersIn(document);
   const app = requireEl("app");
   const overlay = requireEl("overlay");
@@ -54,9 +52,11 @@ function main(): void {
   const meshStyleSelect = requireEl<HTMLSelectElement>("mesh-style");
   const meshShaderSelect = requireEl<HTMLSelectElement>("mesh-shader");
   const statsEl = requireEl("stats");
-  // The diagnostics line (first-visit report on r753), its own element.
+  // The diagnostics line, its own element: the state behind a missing shadow
+  // or collider can then be read off a phone's screen.
   const diagnosticsEl = requireEl("diagnostics");
-  // The first-visit receiver rebuild, on unless `?rebuild=0` (owner's A/B).
+  // The one rebuild of the shadow receiver after the start, on unless
+  // `?rebuild=0`, so its effect can be compared on the same phone.
   const rebuild = rebuildEnabledFromSearch(window.location.search);
   // Page visibility from load on: a permission prompt can hide the page
   // before the AR session exists.
@@ -95,7 +95,7 @@ function main(): void {
       startArButton.disabled = true;
       capabilityMessage.hidden = false;
       capabilityMessage.textContent = "Starting AR…";
-      // The start timings on the status line (first-visit report on r753).
+      // The start timings on the status line: a slow start is visible there.
       const tappedAtMs = performance.now();
       void initRapier().then(() =>
         startArMode({
@@ -128,24 +128,45 @@ function main(): void {
     });
   });
 
-  let controller: ReplaySessionController | null = null;
-  let disposeReplayPhysics: (() => void) | null = null;
-  let playing = false;
-
-  const setPlaying = (next: boolean): void => {
-    playing = next;
-    playPauseButton.textContent = next ? "Pause" : "Play";
+  // Back on the mode screen with a message, ready for another recording. The
+  // input is emptied because choosing the same file again fires no `change`.
+  const showLoadError = (message: string): void => {
+    replayPanel.hidden = true;
+    modeScreen.hidden = false;
+    fileInput.disabled = false;
+    fileInput.value = "";
+    capabilityMessage.hidden = false;
+    capabilityMessage.textContent = `⚠ ${message}`;
   };
 
-  // Tear down the previous replay before a new one so a reload can never stack
-  // orphaned rAF loops / physics worlds / WebGL contexts. Both
-  // teardowns are idempotent, so this is safe with no active replay.
-  const disposePreviousReplay = (): void => {
-    disposeReplayPhysics?.();
-    disposeReplayPhysics = null;
-    controller?.dispose();
-    controller = null;
-  };
+  const playback = createReplayPlayback({
+    loadEngine: initRapier,
+    wirePhysics: (controller) =>
+      startReplayPhysics(controller, {
+        meshStyleSelect,
+        meshShaderSelect,
+        statsEl,
+        diagnosticsEl,
+        onFrame: () => perfStats.update(),
+        shadows,
+        shadowToggle,
+        shadowProbe,
+      }),
+    speed: () => Number(speedInput.value) || 1,
+    onPhase(phase, controller) {
+      const loading = phase === "loading";
+      playPauseButton.disabled = loading;
+      playPauseButton.textContent = loading
+        ? "Loading…"
+        : phase === "playing"
+          ? "Pause"
+          : "Play";
+      replayStatus.textContent = loading
+        ? "Loading the physics engine…"
+        : `Replaying ${controller.getActionCount()} recorded actions: the mesh reconstructs as the walk plays back.`;
+    },
+    onStartFailed: showLoadError,
+  });
 
   const sink: ReplayLaunchSink = {
     onLoading() {
@@ -153,38 +174,12 @@ function main(): void {
       capabilityMessage.hidden = false;
       capabilityMessage.textContent = "Loading recording…";
     },
-    onReady(readyController, actionCount) {
-      disposePreviousReplay();
-      controller = readyController;
+    onReady(controller) {
       modeScreen.hidden = true;
       replayPanel.hidden = false;
-      replayStatus.textContent = `Replaying ${actionCount} recorded actions — the mesh reconstructs as the walk plays back.`;
-
-      // Physics starts once Rapier's WASM is ready (loaded lazily on first replay).
-      void initRapier().then(() => {
-        // A reload during the WASM load may have disposed this controller already;
-        // only wire physics if it is still the active one.
-        if (controller !== readyController) return;
-        disposeReplayPhysics = startReplayPhysics(readyController, {
-          meshStyleSelect,
-          meshShaderSelect,
-          statsEl,
-          diagnosticsEl,
-          onFrame: () => perfStats.update(),
-          shadows,
-          shadowToggle,
-          shadowProbe,
-        });
-      });
-
-      setPlaying(true);
-      void readyController.play(Number(speedInput.value) || 1);
+      void playback.start(controller);
     },
-    onError(message) {
-      fileInput.disabled = false;
-      capabilityMessage.hidden = false;
-      capabilityMessage.textContent = `⚠ ${message}`;
-    },
+    onError: showLoadError,
   };
 
   fileInput.addEventListener("change", () => {
@@ -194,23 +189,12 @@ function main(): void {
     }
   });
 
-  playPauseButton.addEventListener("click", () => {
-    if (!controller) {
-      return;
-    }
-    if (playing) {
-      controller.pause();
-      setPlaying(false);
-    } else {
-      setPlaying(true);
-      void controller.resume();
-    }
-  });
+  playPauseButton.addEventListener("click", () => playback.toggle());
 
   const applySpeed = (): void => {
     const factor = Number(speedInput.value) || 1;
     speedValue.textContent = `${factor}×`;
-    controller?.setSpeed(factor);
+    playback.setSpeed(factor);
   };
   speedInput.addEventListener("input", applySpeed);
 }

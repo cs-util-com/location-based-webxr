@@ -31,6 +31,9 @@ developer can watch the framerate and JS heap while the physics runs.
   own geometry, so occlusion and physics share one mesh.
 - It is built on the framework's `startReplaySession`, `pointer-picking` and the
   live-AR seams (`initAR`, `subscribeReplayOccupancy`).
+- A replay starts playing only once the physics is ready, so the mesh is built
+  from every depth sample of the recording. Until then the page says it is
+  loading; if the physics cannot start, it says so and takes a recording again.
 
 ## Develop
 

@@ -15,9 +15,15 @@ import RAPIER from "@dimforge/rapier3d-compat";
 
 let initPromise: Promise<void> | null = null;
 
-/** Initialise the Rapier WASM runtime (idempotent — safe to await repeatedly). */
+/**
+ * Initialise the Rapier WASM runtime (idempotent: safe to await repeatedly).
+ * A failed load is not kept, so the next call tries again.
+ */
 export function initRapier(): Promise<void> {
-  initPromise ??= RAPIER.init();
+  initPromise ??= RAPIER.init().catch((err: unknown) => {
+    initPromise = null;
+    throw err;
+  });
   return initPromise;
 }
 
