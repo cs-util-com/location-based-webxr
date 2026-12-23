@@ -26,7 +26,7 @@ rebuildEvery, holdsShadows, shadows }`), `setGlideRebuildEvery(k)` and
     the framework's default and the only count the page offers,
     `cloudSlabDefine()` reads it back), and the
     cloud tests' hooks, which act on whichever cloud mesh exists (their
-    sheet-era names are kept so the M1 e2e reads unchanged)
+    sheet-era names are kept so the older e2e reads unchanged)
     `setCloudOffset(u, v)` (pins the drift so pixels repeat),
     `setCloudSheetVisible(bool)` and `placeCameraAt(eye, target)`;
     `pauseLoop(bool)` (the loop stops drawing its own frames once the page
@@ -37,10 +37,10 @@ rebuildEvery, holdsShadows, shadows }`), `setGlideRebuildEvery(k)` and
     a test can tell a count that never reached the program);
     `casterFlags()` (`{ casts: { city, dense, catalog, markers, families },
 catalogReceives }`: whether every mesh of each part casts, the catalog
-    false while it is off, and whether the catalog's spheres receive; W3 M1
-    made every stand-in object cast, since the owner saw the spheres cast
-    nothing; the old white and gold swatches are a catalog row since round
-    3), `shadowProbe().family` (the lee of the
+    false while it is off, and whether the catalog's spheres receive;
+    every stand-in object casts, since spheres that cast nothing look
+    wrong; the old white and gold swatches are a catalog row),
+    `shadowProbe().family` (the lee of the
     Lambert box, a caster standing on the ground), `setWater(id)` (the pond's wave set, W6: `"C0"` for the original six
     waves or a candidate id from `water-candidates.js`, `"P50"` the default
     since the owner rated it best; a new WaterSurface
@@ -61,10 +61,10 @@ gusts?, body? })` (keys `waterRough`, `waterSun`, `waterFresnel`,
     waves rather than the sky they mirror); `setFloatingVisible(bool)` (the floating pond, basin and
     the catalog, when built, on or off: from the city view they stand against
     the sky, so the sky-pixel tests hide them), `floating()` (where the
-    pond and the catalog's spheres float, W1 M4; `catalogMinY` Infinity
+    pond and the catalog's spheres float; `catalogMinY` Infinity
     while the catalog is off) and `lakeSurfacePoints(n)` (points
     on the floating pond's surface, which the water test samples);
-    `setCity(count, pitch?)` (the dense city, W1 M3: the nearest `count`
+    `setCity(count, pitch?)` (the dense city: the nearest `count`
     lots of a `pitch` grid; a new pitch rebuilds the part, hazes it and flags
     it as casters when shadows are on), `cityInfo()` (`{ count, max, pitch,
 farthest, casts, receives, varied, finish, meshes, materials, instances,
@@ -160,8 +160,8 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     and the cloud shadow read the big-shape octave hex-tiled (no repeat at
     24 km, the field repeating at 13 tiles). `setCloudHex(on)` for tests.
     Measured by `cloud-hex.smoke.spec.mjs` (removed; in git history) with the drift pinned.
-  - `setGodRays(bool)`: god rays (round-3 look-dev programme, stream G;
-    [god-rays.js](god-rays.js.md)), radial screen-space light shafts from
+  - `setGodRays(bool)`: god rays
+    ([god-rays.js](god-rays.js.md)), radial screen-space light shafts from
     the sky around the sun, ONE SWITCH AND HASH KEY (`godRays`), off by
     default until the owner has looked, and pinned off in the smoke boot.
     Drawn on both tiers: on the phone tier the page renders through a
@@ -218,7 +218,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     The smoke boot (`smoke-boot.mjs`) pins the plain scene for every test
     that does not name a key; the opening-state test checks the defaults.
   - No baseline any more: the page carried OsmDemo's old Preetham sky as an
-    A/B switch until M3, when OsmDemo adopted this same sky model. Its
+    A/B switch until OsmDemo adopted this same sky model. Its
     GRADING differs: OsmDemo is a data view, Khronos Neutral at exposure
     0.5 / 0.6 with −2.75 EV on natural light (measured against DEC-R4-5's
     margin and the lit city's brightness;

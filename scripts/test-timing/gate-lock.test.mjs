@@ -127,7 +127,6 @@ describe('decideGateLock', () => {
     // refused, a failed lock WRITE would turn a green gate red — the exact
     // opposite of the module's stated property that it degrades to absent,
     // never to fatal. The pair below pins both halves of that reasoning.
-    // Found in review of PR #331.
     const withStaleInheritance = decideGateLock({
       existing: lockRecord({ runId: 'someone-else' }),
       env: { [GATE_RUN_ENV]: 'ours' },
@@ -182,8 +181,8 @@ describe('decideGateLock', () => {
     // because it still reads as protection.
     //
     // `override` is a distinct action precisely so `run-gate.mjs` can proceed
-    // without setting `ownsLock`. Caught in review of PR #330, not by the
-    // original tests, which only asserted that the override let the run start.
+    // without setting `ownsLock`. A test that only asserts that the override
+    // lets the run start does not see the difference.
     const decision = decideGateLock({
       existing: lockRecord(),
       env: { [GATE_ALLOW_CONCURRENT_ENV]: '1' },
@@ -202,7 +201,7 @@ describe('decideGateLock', () => {
     // from this decision. It used to detect the override by regex-matching the
     // reason PROSE, so rewording one sentence in this file would have silently
     // stopped the warning printing while the override kept working - a guard
-    // that is off and no longer says so. Found in review of PR #331.
+    // that is off and no longer says so.
     const contended = decideGateLock({
       existing: lockRecord(),
       env: { [GATE_ALLOW_CONCURRENT_ENV]: '1' },
@@ -262,8 +261,7 @@ describe('writeLock', () => {
   // `dist/` exactly as this module's header describes, with the guard
   // reporting nothing. "Start the gate twice" is usually a fat-fingered
   // double-run or two shells — the correlated-in-time case. `flag: 'wx'`
-  // makes the acquire itself the mutual exclusion. Found by claude[bot]
-  // review on PR #338.
+  // makes the acquire itself the mutual exclusion.
   const dir = () => mkdtempSync(path.join(tmpdir(), 'gate-lock-'));
 
   it('exclusive: wins an empty slot, and the record lands intact', () => {

@@ -139,7 +139,7 @@ function toGpsSeed(position: GpsPosition): LatLong | LatLongAlt {
 
 function main(): void {
   // NOTE: the Chromium WebXR camera-access tab-crash workaround is applied by
-  // the framework's initAR() itself since quality-review G-7 (default-on via
+  // the framework's initAR() itself (default-on via
   // isolationOptions) — no manual bootstrap call needed here any more.
 
   const statusEl = getElement<HTMLPreElement>('status');
@@ -199,14 +199,12 @@ function main(): void {
 
     // Default bootstrap (NO skipBootstrap): the anchor holds the tapped pose
     // while sampling its own GPS-world pose via the framework's built-in
-    // object-pose bootstrap source (quality-review G-6 — the hand-built
-    // closure this app used to carry is now the anchor's default), then
+    // object-pose bootstrap source (the anchor's default), then
     // makes its first lazy correction off-screen. This pins the anchor to
     // the tapped point, not the device, and only works because
     // `enableArWorldGroupAlignment` makes the object's world position
     // GPS-world NUE. The selectors accept any store carrying the gpsData
-    // slice (quality-review G-2), so the former `as unknown as` casts are
-    // gone too.
+    // slice, so no cast is needed.
     createGpsAnchor({
       object3D: anchorObject,
       arWorldGroup,

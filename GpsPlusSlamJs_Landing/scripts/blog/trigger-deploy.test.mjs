@@ -55,7 +55,7 @@ describe("triggerDeploy", () => {
     // earlier form passed an asymmetric string matcher to `toThrow`, which
     // hands it the Error OBJECT — `stringContaining` returns false for a
     // non-string, so the negated form passed for every possible error,
-    // including one that interpolated the URL. A cold review measured it.
+    // including one that interpolated the URL (measured).
     const cases = [
       async () => new Response("", { status: 500 }),
       async () => {

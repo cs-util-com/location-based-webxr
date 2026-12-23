@@ -3,8 +3,7 @@
  *
  * The demo needs **WebXR immersive-AR** to run at all; **depth-sensing** is
  * optional — without it the auto-size path is unavailable and the app falls
- * back to a manually-entered size (Note 4 "gate the auto-size feature on depth
- * support; without it fall back"). GPS is NOT needed (the demo is geo-less).
+ * back to a manually-entered size. GPS is NOT needed (the demo is geo-less).
  *
  * Pure functions over a plain support object so the gate is unit-testable
  * without touching `navigator.xr`.

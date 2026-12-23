@@ -3,7 +3,7 @@
 // is deliberately not narrowed: ESLint's typed rules read across files (a
 // change in one file can raise an error in another), and `--max-warnings`
 // budgets count the whole package, so a lint of the changed files proves
-// neither (r1125 review). The stage's own targets stay the scope: a changed file outside them
+// neither. The stage's own targets stay the scope: a changed file outside them
 // is not checked, exactly as the whole-package command would not check it.
 // Anything the rewrite cannot read with certainty runs the command whole.
 

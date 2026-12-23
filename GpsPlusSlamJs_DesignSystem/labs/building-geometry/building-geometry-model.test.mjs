@@ -51,7 +51,7 @@ test("every building has a fixture URL, and an unknown one throws", () => {
   assert.throws(() => fixtureUrl("nowhere"), TypeError);
 });
 
-// Why this test matters (M7 review MINOR 3): the colour toggle is the only
+// Why this test matters: the colour toggle is the only
 // place `palette: "class"` is used, the before-and-after of the seeded
 // palette; a link that dropped it, or an unknown value that reached
 // `buildCity` (which throws on it), would make the comparison silently
