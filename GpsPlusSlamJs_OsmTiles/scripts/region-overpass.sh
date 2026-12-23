@@ -9,7 +9,7 @@ IMAGE="docker.io/wiktorn/overpass-api:v0.7.62.11@sha256:aa5f8e2a62ab89fc866ae0b6
 NAME="${REGION_OVERPASS_NAME:-osm-region-overpass}"
 PORT="${REGION_OVERPASS_PORT:-12345}"
 URL="http://127.0.0.1:$PORT/api/interpreter"
-WAIT_SECONDS="${REGION_OVERPASS_WAIT_SECONDS:-300}"
+WAIT_SECONDS="${REGION_OVERPASS_WAIT_SECONDS-300}"
 LIMITS=(--cpus "${REGION_OVERPASS_CPUS:-4}" --memory "${REGION_OVERPASS_MEMORY:-8g}")
 
 usage() {
@@ -51,6 +51,15 @@ import)
     ' _ "$3"
   ;;
 start)
+  if ! [[ "$WAIT_SECONDS" =~ ^(0|[1-9][0-9]*)$ ]]; then
+    echo "REGION_OVERPASS_WAIT_SECONDS is no whole number of seconds: $WAIT_SECONDS" >&2
+    exit 2
+  fi
+  # Without it every question would look like a server that does not answer.
+  command -v curl >/dev/null || {
+    echo "start needs curl" >&2
+    exit 1
+  }
   # The image sets an uninitialised volume up by itself, from the planet's
   # public data. Only a finished import leaves the marker.
   if ! docker volume inspect "$NAME" >/dev/null 2>&1 ||

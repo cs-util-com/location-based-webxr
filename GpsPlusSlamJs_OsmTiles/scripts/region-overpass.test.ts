@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Why these tests matter: the import takes the better part of an hour, and
 // `start` is what a person runs after a restart of the computer. If it cannot
@@ -48,6 +48,10 @@ echo "sleep $*" >>calls
 `;
 const ANSWER = `{"osm3s": {\n    "timestamp_osm_base": "2026-12-16T21:21:18Z"}}`;
 
+// Each case starts several bash processes, which takes seconds on a busy
+// Windows computer. Longer than the limit of one script run below.
+vi.setConfig({ testTimeout: 30_000 });
+
 let folder = "";
 const at = (name: string): string => path.join(folder, name);
 beforeEach(() => {
@@ -63,7 +67,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-function start(waitSeconds = 60) {
+function start(waitSeconds: number | string = 60) {
   // The shell itself puts the fakes first: `$PWD` is a path in its own form,
   // on Windows too, where the caller's form would not do.
   const run = spawnSync(
@@ -72,6 +76,8 @@ function start(waitSeconds = 60) {
     {
       cwd: folder,
       encoding: "utf8",
+      // A `start` that never gives up has to fail here, not hang.
+      timeout: 20_000,
       env: {
         ...process.env,
         REGION_OVERPASS_NAME: "test-overpass",
@@ -92,6 +98,19 @@ const indexOf = (calls: readonly string[], begin: string): number =>
   calls.findIndex((call) => call.startsWith(begin));
 
 describe("region-overpass.sh start", () => {
+  // Why this test matters: bash cannot compute with "5m" or "08", and the loop
+  // took the error for "not yet" and never ended.
+  it.each(["5m", "08", "-1", ""])(
+    "refuses a wait of %j before it touches a container",
+    (wait) => {
+      rmSync(at("answer"));
+      const { status, stderr, calls } = start(wait);
+      expect(status).toBe(2);
+      expect(stderr).toContain("REGION_OVERPASS_WAIT_SECONDS");
+      expect(calls).toEqual([]);
+    },
+  );
+
   it("removes a stopped container before it runs the new one, and keeps the volume", () => {
     writeFileSync(at("container"), "exited\n");
     const { status, calls } = start();

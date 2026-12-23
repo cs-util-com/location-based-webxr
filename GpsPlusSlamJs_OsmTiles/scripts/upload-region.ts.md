@@ -38,8 +38,10 @@ pnpm run region:upload --tiles <folder> --limit 5 --go
 - **A folder built before empty cells were recorded is refused the same way,**
   because nobody can tell from it; the flag lets it through. Its tiles stay
   valid and need no new build.
-- A wrong database that covers every cell at least in part leaves no such sign
-  and is not noticed here.
+- A wrong database that covers every cell it was asked for at least in part
+  leaves no such sign and is not noticed here. That includes a trial with
+  `--cells` and a build that was stopped: a later build into the same folder
+  keeps the cells they built.
 - A stored object is replaced only when its `osmBase` is older than the
   tile's. One that names no data time is left alone.
 - Each put is conditional on what the look saw (nothing there, or that very

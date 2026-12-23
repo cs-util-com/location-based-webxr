@@ -4,7 +4,7 @@
 
 A temporary Overpass server on this computer that holds one regional extract,
 so that a whole region can be asked for without one request to the public
-servers. Needs Docker, or Podman under that name.
+servers. Needs Docker, or Podman under that name, and `curl` for `start`.
 
 ## Public API
 
@@ -16,6 +16,8 @@ servers. Needs Docker, or Podman under that name.
   removes the stopped container and keeps the database.
   - Refuses a volume without a finished import, which the image would
     otherwise fill by itself.
+  - Refuses a wait that is no whole number of seconds, and a computer without
+    `curl`, before it touches a container.
   - Fails when the container is running already, and leaves it alone.
   - Fails after 300 seconds without an answer and names the log to read. The
     container is left as it is; `docker stop` it before the next `start`.
@@ -44,6 +46,6 @@ servers. Needs Docker, or Podman under that name.
 ## Tests
 
 `region-overpass.test.ts` runs `start` with a fake `docker`, `curl` and
-`sleep`: the order of the calls, the wait and giving up. It needs `bash` and
+`sleep`: the order of the calls, the wait, a wait that is no number, and giving up. It needs `bash` and
 fails, not skips, on a machine without it. The image itself is not tested: an
 import that went wrong shows in `compare-tiles.ts`.
