@@ -173,6 +173,32 @@ header.site a:hover {
   user-select: none;
 }
 
+/* A low screen, such as a phone on its side or a page at 400 % zoom: the map
+   scrolls away with the page, else it would cover the text. */
+@media (width < 900px) and (height < 480px) {
+  .stage {
+    position: relative;
+  }
+}
+
+/* What a link or the keyboard leads to stops below the map, not behind it. */
+@media (width < 900px) and (height >= 480px) {
+  article,
+  article :is(section, a) {
+    scroll-margin-top: max(var(--stage-h), 270px);
+  }
+}
+
+/* for screen readers only */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .poster {
   display: block;
   width: 100%;
@@ -629,6 +655,11 @@ section:has(> [data-scene="end"]) a:only-child:hover {
 
   article {
     max-width: 40rem;
+  }
+
+  article,
+  article :is(section, a) {
+    scroll-margin-top: 0;
   }
 }
 

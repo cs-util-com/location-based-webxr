@@ -12,8 +12,7 @@ a few samples.
 
 ## Invariants & assumptions
 
-- **An illustration, not the library's solver:** plain least squares, no
-  weights, no outlier rejection.
+- **An illustration, not the library's solver.**
 - `fitTrack` needs at least one reading, `middleOf` an odd number of points.
 - `spread` is `PI` when any direction fits.
 

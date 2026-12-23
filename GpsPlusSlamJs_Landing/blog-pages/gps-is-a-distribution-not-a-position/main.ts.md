@@ -16,7 +16,13 @@ connects the text, the story, the picture and the reader's hand.
 - A scene never changes while the reader holds the person.
 - With reduced motion each scene is run to its telling end at once, and only the
   reader's own hand moves things.
-- The clock stands still when the map is off the screen or the tab is hidden.
+- The clock stands still when the map is off the screen, the tab is hidden or
+  the story is at rest.
+- **Only what the reader did is announced** (`#told`), when it has come to its
+  end. The caption under the map changes by itself and stays silent.
+- A resize that leaves the map as it is paints nothing.
+- On a low, narrow screen the map scrolls away with the page (`style.css`);
+  everywhere else it stays in view.
 - An element that `page.html` lacks is an error at once, with its id.
 
 ## Example

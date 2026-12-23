@@ -12,6 +12,7 @@ import {
   mixV,
   randomFrom,
   rotate,
+  TAU,
   V,
   wrap,
   type Point,
@@ -38,6 +39,11 @@ import {
  */
 export const TRUE_TURN = 0.95;
 
+/** A glide that is closer to its goal than this has ended; metres or parts. */
+const DONE = 0.002;
+/** Seconds that every scene stays awake. */
+const AWAKE = 12;
+
 /** The part of a glide that is done after `dt` seconds. */
 export type Ease = (rate: number) => number;
 export const easeOver =
@@ -58,6 +64,13 @@ export class Story {
   readonly me = { x: 47, y: 56, a: 0, step: 0, moving: 0 };
   /** Seconds in the scene. */
   t = 0;
+  /** The beat of the ring around the person, in radians. */
+  beat = 0;
+  /**
+   * Nothing moves until the reader does something, so no new picture is
+   * needed. The ring ends its beat first.
+   */
+  isAtRest = false;
   /** The scene plays by itself until the reader takes over. */
   isAlone = true;
   /** The reader's finger holds the person. */
@@ -95,6 +108,8 @@ export class Story {
   #error = V(0, 0);
   #readAt = V(0, 0);
   #chance = randomFrom(1);
+  /** The phone's frame lies where it belongs. */
+  #isAligned = false;
 
   enter(name: SceneName): void {
     const scene = sceneOf(name);
@@ -103,6 +118,8 @@ export class Story {
     const turn = TRUE_TURN + (odd ? odd.turn : -2.2);
     const shift = V(start.x + (odd?.x ?? 0), start.y + (odd?.y ?? 0));
     Object.assign(this, { name, scene, t: 0, isAlone: true, target: null });
+    this.isAtRest = false;
+    this.beat = 0;
     this.#arrived = 0;
     this.#onRoute = 0;
     this.#from = V(this.me.x, this.me.y);
@@ -226,6 +243,77 @@ export class Story {
     }
     this.#align(dt, ease);
     this.#play(dt, ease);
+    this.#rest(dt);
+  }
+
+  #rest(dt: number): void {
+    const canRest =
+      this.t > AWAKE &&
+      !this.isHeld &&
+      this.target === null &&
+      !this.#goesOn() &&
+      this.#hasSettled();
+    if (canRest && this.isAtRest) {
+      return;
+    }
+    const next = this.beat + dt * 2.6;
+    const whole = Math.floor(next / TAU) * TAU;
+    this.isAtRest = canRest && whole > this.beat;
+    this.beat = this.isAtRest ? whole : next;
+  }
+
+  /** Something is still to come without the reader. */
+  #goesOn(): boolean {
+    const { scene, scanned, isAlone } = this;
+    const isScanning = scanned > 0 ? scanned < 1 : isAlone && !!scene.scan;
+    return isScanning || this.#isWalking() || this.#isReading();
+  }
+
+  /** The person walks the scene's route. */
+  #isWalking(): boolean {
+    const { route, back, loop = 1 } = this.scene;
+    if (!this.isAlone || !route) {
+      return false;
+    }
+    return back === true || this.#onRoute < lengthOf(route) * loop;
+  }
+
+  /** Readings come with the clock, or the phone's frame turns on one spot. */
+  #isReading(): boolean {
+    const { sigma, every, limit = Infinity } = this.scene;
+    // After the code is scanned the readings change nothing on the map.
+    if (sigma === undefined || this.scanned === 1) {
+      return false;
+    }
+    const isDue = every !== undefined && this.readings.length < limit;
+    return isDue || this.since < 0.7 || this.#isOpen();
+  }
+
+  /** Enough readings, but from one spot: they leave every direction open. */
+  #isOpen(): boolean {
+    const { fit, limit } = this.scene;
+    return (
+      fit === true &&
+      limit !== undefined &&
+      this.readings.length >= 20 &&
+      this.walked < 1.5
+    );
+  }
+
+  /** Every glide has come to its end. */
+  #hasSettled(): boolean {
+    const { camera, scene, layers, me } = this;
+    const [x, y, w] = scene.box;
+    return (
+      (this.scanned === 1 || this.#isAligned) &&
+      me.moving === 0 &&
+      Math.abs(camera.x - x) + Math.abs(camera.y - y) < DONE &&
+      Math.abs(camera.w - w) < DONE &&
+      (this.scanned === 1 || dist(this.shown, this.dot) < DONE) &&
+      LAYERS.every(
+        (layer) => Math.abs(layers[layer] - (scene.on[layer] ?? 0)) < DONE,
+      )
+    );
   }
 
   /** The person walks over to where the new scene begins. */
@@ -243,6 +331,7 @@ export class Story {
     [me.x, me.y] = [p.x, p.y];
     if (k === 1) {
       this.t = 0;
+      this.beat = 0;
     }
   }
 
@@ -251,9 +340,8 @@ export class Story {
     if (target) {
       const d = dist(target, me);
       const step = this.isHeld ? d * ease(22) : Math.min(d, dt * 7);
-      if (d > 0.02) {
-        this.#walkTo(mixV(me, target, step / d));
-      } else if (!this.isHeld) {
+      const goesOn = d > 0.02 && this.#walkTo(mixV(me, target, step / d));
+      if (!goesOn && !this.isHeld) {
         this.target = null;
       }
       return;
@@ -275,17 +363,25 @@ export class Story {
     }
   }
 
-  /** One step, along a wall or a shore where the straight way is blocked. */
-  #walkTo(p: Point): void {
+  /**
+   * One step, along a wall or a shore where the straight way is blocked.
+   *
+   * @returns false where that leads nowhere either; then no step is made,
+   *   unless the reader's hand is what pushes.
+   */
+  #walkTo(p: Point): boolean {
     const { me, foot } = this;
     const d = dist(p, me);
     if (d < 0.004) {
-      return;
+      return true;
+    }
+    const free = [p, V(p.x, me.y), V(me.x, p.y)].find((q) => !isBlocked(q));
+    if (!this.isHeld && (!free || dist(free, me) < d * 0.05)) {
+      return false;
     }
     if (d > 0.012) {
       me.a += wrap(Math.atan2(p.y - me.y, p.x - me.x) - me.a) * 0.22;
     }
-    const free = [p, V(p.x, me.y), V(me.x, p.y)].find((q) => !isBlocked(q));
     if (free) {
       [me.x, me.y] = [free.x, free.y];
     }
@@ -298,6 +394,7 @@ export class Story {
     if (foot.length > 400) {
       foot.shift();
     }
+    return true;
   }
 
   /** Readings come with the clock, or with every few steps. */
@@ -352,16 +449,12 @@ export class Story {
     if (scene.slide && this.t > 1.6) {
       goal = { turn: TRUE_TURN, shift: this.origin };
     }
-    if (
-      scene.fit &&
-      scene.limit &&
-      this.readings.length >= 20 &&
-      this.walked < 1.5
-    ) {
-      // One spot says nothing about direction: every turn is as good.
+    if (this.#isOpen()) {
       this.spin += dt * 0.55;
       goal = { turn: fit.turn + this.spin, shift: fit.shift };
     }
+    const gap = Math.abs(wrap(goal.turn - pose.turn));
+    this.#isAligned = gap + dist(goal.shift, pose.shift) < DONE;
     const rate = ease(scene.slide ? 1.5 : this.spin ? 9 : 4.5);
     this.pose = {
       turn: pose.turn + wrap(goal.turn - pose.turn) * rate,

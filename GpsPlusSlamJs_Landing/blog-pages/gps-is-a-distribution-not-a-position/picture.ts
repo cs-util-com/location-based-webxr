@@ -124,7 +124,7 @@ export class Picture {
     });
     const { isStill, isTouched } = this.#reader;
     const isCalm = isTouched() || isStill();
-    const beat = isCalm ? 0.5 : 0.5 + 0.5 * Math.sin(story.t * 2.6);
+    const beat = isCalm ? 0.5 : 0.5 + 0.5 * Math.sin(story.beat);
     paintHandle(brush, me, story.isHeld, beat);
   }
 

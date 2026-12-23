@@ -24,6 +24,7 @@ const stage = find("stage");
 const canvas = find<HTMLCanvasElement>("map");
 const article = find("text");
 const status = find("status");
+const told = find("told");
 const walker = find("walker");
 const hint = find("hint");
 const stray = find("stray");
@@ -96,7 +97,9 @@ function frame(now: number): void {
     advance(dt);
   }
   show();
-  const isMoving = !isStill() || story.isHeld || story.target !== null;
+  const isMoving = isStill()
+    ? story.isHeld || story.target !== null
+    : !story.isAtRest;
   if (isOnScreen && !document.hidden && isMoving) {
     wake();
   }
@@ -107,7 +110,22 @@ function wake(): void {
 
 /* ---------- which step is being read ---------- */
 
+let telling = 0;
+/** Tells screen readers what came of an action, once it has come to its end. */
+function tellSoon(): void {
+  clearTimeout(telling);
+  telling = window.setTimeout(() => {
+    if (story.isHeld || story.target) {
+      tellSoon();
+    } else {
+      told.textContent = status.textContent;
+    }
+  }, 600);
+}
+
 function enter(name: SceneName): void {
+  clearTimeout(telling);
+  told.textContent = "";
   story.enter(name);
   root.dataset["now"] = name;
   barColor.content = getComputedStyle(root).getPropertyValue("--goal");
@@ -125,11 +143,21 @@ function enter(name: SceneName): void {
   wake();
 }
 
+/** The height of the map that lies over the text. */
+function coveredHeight(): number {
+  if (view.isWide) {
+    return 0;
+  }
+  // On a low screen it scrolls away with the page.
+  const isFixed = getComputedStyle(stage).position === "sticky";
+  return isFixed ? view.h : Math.max(0, stage.getBoundingClientRect().bottom);
+}
+
 function follow(): void {
   if (story.isHeld) {
     return; // Never pull the person out of the reader's hand.
   }
-  const top = view.isWide ? 0 : view.h;
+  const top = coveredHeight();
   const scene = sceneAt(
     steps.map((step) => ({
       top: step.element.getBoundingClientRect().top,
@@ -142,6 +170,7 @@ function follow(): void {
   }
 }
 
+let measured = "";
 function measure(): void {
   const size = {
     w: stage.clientWidth,
@@ -149,7 +178,14 @@ function measure(): void {
     ratio: Math.min(2, devicePixelRatio || 1),
     isWide: innerWidth >= 900,
   };
-  view.resize(size, article.getBoundingClientRect().right);
+  const textEnd = article.getBoundingClientRect().right;
+  // A phone's address bar comes and goes without a change to the map.
+  const now = [...Object.values(size), textEnd].join();
+  if (now === measured) {
+    return;
+  }
+  measured = now;
+  view.resize(size, textEnd);
   picture.resize();
   wake();
 }
@@ -159,6 +195,7 @@ function measure(): void {
 function touch(): void {
   root.classList.add("touched");
   story.touch();
+  tellSoon();
   wake();
 }
 
@@ -184,6 +221,7 @@ makeDraggable({
   get: () => story.stray,
   set: (p) => {
     story.stray = p;
+    tellSoon();
     wake();
   },
   onTouch: touch,
@@ -203,6 +241,7 @@ snap.addEventListener("click", () => {
   if (isStill()) {
     advanceBy(1);
   }
+  tellSoon();
   wake();
 });
 replay.addEventListener("click", () => {

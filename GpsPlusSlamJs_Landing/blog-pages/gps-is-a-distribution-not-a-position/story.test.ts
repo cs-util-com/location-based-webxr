@@ -121,4 +121,60 @@ describe("the reader", () => {
     expect(isBlocked(story.target)).toBe(true);
     expect(isBlocked(play(story, 6).me)).toBe(false);
   });
+
+  it.each([
+    ["the pond", V(27, 38)],
+    ["the hall", V(70, 32)],
+  ])("gives up on a tap on %s instead of walking on the spot", (_, place) => {
+    const story = sceneAfter("frames", 8);
+    story.touch();
+    story.target = place;
+    expect(isBlocked(place)).toBe(true);
+    play(story, 10);
+    expect(story.target).toBeNull();
+    expect(story.me.moving).toBe(0);
+    const { step } = story.me;
+    expect(play(story, 1).me.step).toBe(step);
+    expect(isBlocked(story.me)).toBe(false);
+  });
+});
+
+// A page that draws without need empties the battery of a phone.
+describe("rest", () => {
+  it.each([
+    "frames",
+    "align",
+    "walk",
+    "bench",
+    "median",
+    "code",
+    "end",
+  ] as const)("%s comes to rest once it has played", (name) => {
+    const story = sceneAfter(name, 11);
+    expect(story.isAtRest).toBe(false);
+    play(story, 25);
+    expect(story.isAtRest).toBe(true);
+    const { pose, beat } = story;
+    const [camera, me] = [{ ...story.camera }, { ...story.me }];
+    play(story, 2);
+    expect(story).toMatchObject({ isAtRest: true, me, beat });
+    expect(story.camera.w).toBeCloseTo(camera.w, 2);
+    expect(story.pose.turn).toBeCloseTo(pose.turn, 2);
+    expect(Math.sin(beat)).toBeCloseTo(0, 9);
+  });
+
+  it.each(["hero", "glass", "samples", "still", "solid", "first"] as const)(
+    "%s goes on, because its map still changes",
+    (name) => {
+      expect(sceneAfter(name, 40).isAtRest).toBe(false);
+    },
+  );
+
+  it("ends when the reader sends the person somewhere", () => {
+    const story = sceneAfter("frames", 30);
+    story.touch();
+    story.target = V(47, 52);
+    expect(play(story, 0.1).isAtRest).toBe(false);
+    expect(play(story, 8).isAtRest).toBe(true);
+  });
 });

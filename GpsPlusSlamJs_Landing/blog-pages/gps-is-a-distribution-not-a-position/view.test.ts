@@ -56,7 +56,7 @@ describe("stepFrom", () => {
   function stepOf(key: string): [number, number] {
     const view = viewOf(false);
     const from = V(45, 55);
-    const [a, b] = [view.at(from), view.at(stepFrom(from, key) ?? from)];
+    const [a, b] = [view.at(from), view.at(stepFrom(from, { key }) ?? from)];
     return [b[0] - a[0], b[1] - a[1]];
   }
 
@@ -74,7 +74,15 @@ describe("stepFrom", () => {
   });
 
   it("leaves other keys to the page", () => {
-    expect(stepFrom(V(0, 0), "Tab")).toBeNull();
-    expect(stepFrom(V(0, 0), "constructor")).toBeNull();
+    expect(stepFrom(V(0, 0), { key: "Tab" })).toBeNull();
+    expect(stepFrom(V(0, 0), { key: "constructor" })).toBeNull();
   });
+
+  it.each(["altKey", "ctrlKey", "metaKey"])(
+    "leaves the browser's shortcuts with %s to it",
+    (modifier) => {
+      const press = { key: "ArrowLeft", [modifier]: true };
+      expect(stepFrom(V(0, 0), press)).toBeNull();
+    },
+  );
 });

@@ -11,8 +11,20 @@ const STEPS = new Map<string, Pair>([
   ["ArrowDown", [-1.2, 1.2]],
 ]);
 
-/** Where an arrow key moves something to; null for any other key. */
-export function stepFrom({ x, y }: Point, key: string): Point | null {
+type Press = Pick<KeyboardEvent, "key"> &
+  Partial<Pick<KeyboardEvent, "altKey" | "ctrlKey" | "metaKey">>;
+
+/**
+ * Where an arrow key moves something to; null for any other key, and for the
+ * browser's own shortcuts, such as Alt and the left arrow for "back".
+ */
+export function stepFrom(
+  { x, y }: Point,
+  { key, altKey, ctrlKey, metaKey }: Press,
+): Point | null {
+  if (altKey || ctrlKey || metaKey) {
+    return null;
+  }
   const step = STEPS.get(key);
   return step ? V(x + step[0], y + step[1]) : null;
 }
@@ -64,7 +76,9 @@ export function makeDraggable(thing: Draggable): void {
       thing.set(view.inside(V(x + gap.x, y + gap.y)));
     }
   });
-  for (const name of ["pointerup", "pointercancel"] as const) {
+  // A grip that is hidden during a drag only gets the last of these.
+  const ends = ["pointerup", "pointercancel", "lostpointercapture"] as const;
+  for (const name of ends) {
     grip.addEventListener(name, (event) => {
       if (event.pointerId === finger) {
         finger = null;
@@ -73,7 +87,7 @@ export function makeDraggable(thing: Draggable): void {
     });
   }
   grip.addEventListener("keydown", (event) => {
-    const goal = stepFrom(thing.get(), event.key);
+    const goal = stepFrom(thing.get(), event);
     if (goal) {
       event.preventDefault();
       thing.onTouch();

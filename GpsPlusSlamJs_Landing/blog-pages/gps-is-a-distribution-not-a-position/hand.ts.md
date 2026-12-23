@@ -7,7 +7,8 @@ keys.
 
 - `makeDraggable(thing)`: connects a button that lies over the picture.
 - `placeUnder(view, canvas, event)`: the place of the plan under the pointer.
-- `stepFrom(p, key)`: where an arrow key moves something to, or null.
+- `stepFrom(p, press)`: where an arrow key moves something to, or null, also
+  when Alt, Ctrl or Meta is held.
 
 ## Invariants & assumptions
 
