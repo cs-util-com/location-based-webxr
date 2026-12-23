@@ -8,13 +8,25 @@
       { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
     </script>
     <link rel="stylesheet" href="../theater-flow-shared/flow.css" />
+    <link rel="stylesheet" href="./slate.css" />
   </head>
   <body>
-    <script type="module">
-      // Only the shared room so far; the flow of this variant goes here.
-      import { mountRoom } from "../theater-flow-shared/fake-room.js";
-
-      mountRoom();
-    </script>
+    <main id="card" class="card" tabindex="-1"></main>
+    <div id="rec" class="rec" hidden>
+      <p class="rec-line"><i></i><b class="rec-role"></b><span class="rec-time"></span></p>
+      <p class="rec-with"></p>
+      <button type="button" class="cut"><span class="cut-ring"></span><span>Hold to cut</span></button>
+    </div>
+    <details id="settings" class="settings">
+      <summary>Settings</summary>
+      <div>
+        <label>Countdown <output></output><input type="range" name="countdownS" min="1" max="10" step="1" /></label>
+        <label>Hold to cut <output></output><input type="range" name="holdS" min="0.2" max="1.5" step="0.1" /></label>
+        <label>Longest take <output></output><input type="range" name="limitS" min="10" max="90" step="5" /></label>
+        <button type="button" class="quiet" data-do="moveStage">Move the stage</button>
+        <p class="settings-note"></p>
+      </div>
+    </details>
+    <script type="module" src="./slate.js"></script>
   </body>
 </html>
