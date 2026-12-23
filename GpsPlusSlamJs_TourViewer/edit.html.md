@@ -47,7 +47,10 @@ AR.
     `#shell-help` (with `#shell-help-hint`), the reorder line `#shell-said`
     and the ground menu `#scene-menu` (`#scene-new-station`, "New station
     here"; `scene-menu.ts`);
-  - `#debug-panel`, shown for every open tour: the debug layer's line
+  - `#debug-panel`, shown while the debug layer has a source (the tour's
+    walk or added data) and is switched on, or while a file is being added;
+    a tour without debug data shows none, and File's "Add debug data…" is
+    where it is added. The debug layer's line
     (`#debug-status`, a live region) and "Add debug data…" (`#debug-add`,
     with its hidden `#debug-add-input`; a file dropped on the panel too)
     (`src/editor/debug-capture-layer.ts`, `src/editor/added-debug-data.ts`).

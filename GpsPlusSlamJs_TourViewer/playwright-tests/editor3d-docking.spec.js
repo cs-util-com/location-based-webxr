@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import {
+  addDebugData,
   afterFrames,
   afterPageFrames,
   answerHosts,
@@ -970,6 +971,8 @@ test("panels that cannot be loaded are said in their place, and the notice's rel
     "The panels could not be loaded. Please reload the page.",
   );
   await capture(page, test.info().outputPath("panels-failed-1440.png"));
+  // For the debug card, which only debug data brings.
+  await addDebugData(page);
   const canvas = page.locator("#view3d canvas.view3d-canvas");
   for (const [width, height, edge] of /** @type {const} */ ([
     [1200, 800, "left"],
@@ -1841,6 +1844,7 @@ test("the debug panel stands inside the 3D view's pane with the bottom group ope
   await openSampleIn3d(page);
   const viewPane = page.locator(".dock-host .dock-pane-view");
   const panel = viewPane.locator("#debug-panel");
+  await addDebugData(page);
   await expect(panel).toBeVisible();
   const problems = page.locator('#shell-toggles [data-tab="problems"]');
   await problems.click();
