@@ -2547,7 +2547,7 @@ describe("any order of opening, answering, editing, moving and failing", () => {
       ),
       // A failure is told as found: shrinking takes minutes. Raise the runs
       // and change the seed after a change of the draft's queue.
-      { seed: 20_261, numRuns: 30, endOnFailure: true },
+      { seed: 5, numRuns: 30, endOnFailure: true },
     );
     // Not a property that holds because nothing happened.
     for (const what of [
