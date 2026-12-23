@@ -171,6 +171,7 @@ Removed in the surface reduction (zero consumers): `getLiveCss3dManager()` and `
    - **A render that throws is caught (`renderScene`), and the session goes on.** three.js (0.185.1, `WebGLAnimation`) asks for the next XR frame only after `onXRFrame` has returned, so a throw that got out would end the loop: the view freezes, pose tracking, captures and recordings stop with it, and the user sees no message. Checked in a browser with three.js's own loop: one callback call after an unguarded throw, 60 a second with the catch.
    - The host hears of it once per session through `callbacks.onRenderError(error)` and should tell the user: what is left on screen is the camera, with none or a part of the 3D content. Every failed attempt is also logged. An app that passes no `onRenderError` shows no message.
    - The next attempt waits 250 ms, and each further failure in a row doubles the wait; a success draws every frame again. A render that throws leaves its entry on three.js's internal render stack, so an attempt in every frame would grow it by one level of render lists 60 times a second.
+   - During the wait each frame still runs `scene.updateMatrixWorld()` and `renderer.xr.updateCamera(camera)` (`keepCameraOnPose`), which three.js does only inside `render`: `getCamera()` stays on the phone's pose, so the reticle, taps, placements, camera followers and the CSS3D overlay do not stand still while the user walks. A throw of these two is dropped there without a log line; the next attempt runs the same calls and reports it.
    - Not covered: a throw of the CSS3D overlay's render or of three.js's own code before `onXRFrame`; those still end the loop (`GpsPlusSlamJs_AppFramework/docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md`).
 
 Per-frame dispatch order: after the dimensionless `runFrameUpdates(dt, elapsed)`
@@ -261,6 +262,7 @@ Full integration testing requires an Android device with WebXR support.
 
 - a render that throws keeps the loop, the pose and the per-frame callbacks alive (the frames are run by three.js's rule: the next one is requested only after the callback returned)
 - `onRenderError` is called once with the error, also when it throws itself
+- in every paused frame the scene's matrices and then the camera are updated, and a throw of that update neither ends the loop nor fills the log
 - the attempts get rarer, and after a success every frame is drawn again
 
 **Camera frame capture:**

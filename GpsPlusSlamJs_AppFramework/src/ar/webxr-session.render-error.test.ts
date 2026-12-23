@@ -19,6 +19,7 @@ import type * as THREE from 'three';
 
 interface FakeRenderer {
   render: ReturnType<typeof vi.fn>;
+  xr: { updateCamera: ReturnType<typeof vi.fn> };
   setAnimationLoop: { mock: { calls: unknown[][] } };
 }
 
@@ -39,6 +40,7 @@ vi.mock('three', async (importOriginal) => {
       enabled: false,
       setSession: vi.fn().mockResolvedValue(undefined),
       getReferenceSpace: vi.fn(() => ({ kind: 'local-floor' })),
+      updateCamera: vi.fn(),
     };
     constructor() {
       hoisted.renderers.push(this);
@@ -49,7 +51,9 @@ vi.mock('three', async (importOriginal) => {
 
 import { registerFrameUpdate } from './frame-loop.js';
 import {
+  getCamera,
   getCurrentArPose,
+  getScene,
   initAR,
   resetWebXRState,
   type ArSessionCallbacks,
@@ -151,6 +155,49 @@ describe('a render error in a live AR session', () => {
     expect(frames).toBeGreaterThan(100);
     expect(ticks).toHaveBeenCalledTimes(frames);
     expect(getCurrentArPose()?.position.x).toBe(frames);
+  });
+
+  // Why this test matters: three.js moves the camera to the phone's pose only
+  // inside render(). Without a render the camera would stay where the pause
+  // began while the user walks on, and with it the reticle, the taps, a
+  // placement and everything that follows the camera.
+  it('keeps the camera on the phone while the render is paused', async () => {
+    const run = await start();
+    const calls: string[] = [];
+    renderer.render.mockImplementation(() => {
+      calls.push('render');
+      throw new Error('broken shader');
+    });
+    vi.spyOn(getScene()!, 'updateMatrixWorld').mockImplementation(() => {
+      calls.push('scene');
+    });
+    renderer.xr.updateCamera.mockImplementation(() => {
+      calls.push('camera');
+    });
+    // One failed attempt, then paused frames only (the first pause is 250 ms).
+    const frames = run(0.2);
+    expect(frames).toBeGreaterThan(5);
+    // The scene first: updateCamera reads the camera's parents' matrices.
+    const paused = Array.from({ length: frames - 1 }, () => [
+      'scene',
+      'camera',
+    ]);
+    expect(calls).toEqual(['render', ...paused.flat()]);
+    expect(renderer.xr.updateCamera).toHaveBeenLastCalledWith(getCamera());
+  });
+
+  // Why this test matters: an object whose matrix update throws fails the
+  // render and would fail the paused frames too. One such throw that got out
+  // would end the frame loop, and one log line per frame would bury the log.
+  it('survives a scene whose matrices cannot be updated', async () => {
+    const run = await start();
+    const fail = () => {
+      throw new Error('broken matrix');
+    };
+    vi.spyOn(getScene()!, 'updateMatrixWorld').mockImplementation(fail);
+    renderer.render.mockImplementation(fail);
+    expect(run(2)).toBeGreaterThan(100);
+    expect(vi.mocked(console.error).mock.calls.length).toBeLessThan(6);
   });
 
   // Why this test matters: a frozen or empty view without a word is what the

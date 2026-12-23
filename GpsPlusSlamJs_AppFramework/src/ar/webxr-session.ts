@@ -1380,10 +1380,13 @@ function renderScene(
   time: number,
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  camera: THREE.Camera
+  camera: THREE.PerspectiveCamera
 ): void {
   const pause = activeSession.renderPause;
-  if (time < pause.untilMs) return;
+  if (time < pause.untilMs) {
+    keepCameraOnPose(renderer, scene, camera);
+    return;
+  }
   try {
     renderer.render(scene, camera);
     pause.lengthMs = 0;
@@ -1396,6 +1399,27 @@ function renderScene(
       error
     );
     reportRenderError(error);
+  }
+}
+
+/**
+ * What three.js (0.185) does for the camera only inside `render`, for a frame
+ * without one: without it `getCamera()` would stay at the pose the pause began
+ * with, and with it the reticle, taps and everything that follows the camera.
+ * The scene goes first: `updateCamera` reads the world matrices of the
+ * camera's parents.
+ */
+function keepCameraOnPose(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera
+): void {
+  try {
+    scene.updateMatrixWorld();
+    renderer.xr.updateCamera(camera);
+  } catch {
+    // Not logged, or it would be in every frame: the next attempt to render
+    // runs the same two calls and reports what they throw.
   }
 }
 
