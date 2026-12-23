@@ -89,7 +89,7 @@ Split out of `creator-setup.ts` unchanged.
       already issued, before every one issued since, so the old copy of a
       file never lands over a newer write. A photo's bytes go as a blob.
       The meta is written last, with the new url and the printed size as
-      the field held it at the switch.
+      the field held it at the switch, or the draft's own (`saveMeta`).
     - What the old meta rejects is not copied. While that meta cannot be
       read nothing moves, and it says false.
     - The new folder may hold a draft of its own (the saved file was opened
@@ -164,7 +164,12 @@ Split out of `creator-setup.ts` unchanged.
   - `reset()` - a tour closed: the offer and the namespace go. Writes
     already issued still run, into their own folder.
   - `saveMeta()` - rewrite the open tour's meta (tour, printed size from
-    the FIELD, the stored rejections). Resolves true with no tour open
+    the FIELD, the stored rejections). The stored size stays while the draft
+    holds work nobody decided on (offered, put off, or not read) and the
+    field shows what it showed at the open: that is the page's default or
+    another tour's size, and a Restore scales every pose by the draft's.
+    The meta an open writes follows the same rule. A size typed since
+    counts, and so does the field once the draft is deleted. Resolves true with no tour open
     (nothing to write, nothing failed), false where the tour has no store or
     the write did not land; never rejects.
   - `saveCodes(codes)` (plan M3b) - write the codes record

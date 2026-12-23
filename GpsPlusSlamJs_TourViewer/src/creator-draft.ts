@@ -259,9 +259,12 @@ interface DraftOpen {
    *  any other that has a file may be work nobody was offered. Null once it
    *  read, when `unread` names them. */
   written: Set<string> | null;
+  /** The printed size the field showed when the tour was opened. */
+  readonly shownSizeM: number;
 }
 
-const newOpen = (): DraftOpen => ({
+const newOpen = (shownSizeM: number): DraftOpen => ({
+  shownSizeM,
   codes: NO_CODES,
   unread: new Set([SETTINGS_REJECTED, CODES_REJECTED]),
   written: new Set(),
@@ -353,7 +356,7 @@ export function wireCreatorDraft(deps: {
   let moving = 0;
   /** The open tour's (`DraftOpen`); each open and each teardown makes a new
    *  one. */
-  let held = newOpen();
+  let held = newOpen(printedSizeM());
   /** The open tour's `present`, run to its end. */
   let presenting: Promise<void> = Promise.resolve();
   /** What a draft is offering, until the creator answers: kept while the
@@ -704,8 +707,8 @@ export function wireCreatorDraft(deps: {
     }).catch(() => undefined);
   }
 
-  /** `ids` minus this page's visits (M3b: a visit settled again has a file
-   *  of an earlier write): a rejection must not take them. No object of
+  /** `ids` minus this page's visits (a visit settled again has a file of an
+   *  earlier write): a rejection must not take them. No object of
    *  this page's can be among `ids`: every edit waits while a draft is
    *  undecided. */
   function notLive(ids: readonly string[]): string[] {
@@ -780,10 +783,21 @@ export function wireCreatorDraft(deps: {
     return Number.isFinite(sizeM) && sizeM > 0 ? sizeM : AUTHOR_DEFAULT_SIZE_M;
   }
 
+  /** Whether the draft's own size outranks the field's: it holds work nobody
+   *  decided on, and the field still shows what it showed at the open - the
+   *  page's default, or another tour's size. A Restore writes the draft's
+   *  size into the field, and poses solved with another would be scaled. */
+  function keepsDraftSize(open: DraftOpen): boolean {
+    const undecided =
+      gate.holding() || open.unread.size > 0 || open.written !== null;
+    return undecided && printedSizeM() === open.shownSizeM;
+  }
+
   /**
    * Record the open tour, the printed size and the rejections (the codes
-   * have a record of their own, `writeCodes`). The size is the field's NOW;
-   * the rejections are the stored meta's when the write runs, `change`
+   * have a record of their own, `writeCodes`). The size is the field's NOW,
+   * or the stored one where `keepSize` says so and there is one; the
+   * rejections are the stored meta's when the write runs, `change`
    * applied: every meta write re-states them, or a rejected draft whose
    * files are still on disk would come back. A meta that cannot be read is
    * left alone and the write reads as not landed. `landed` runs before any
@@ -797,12 +811,15 @@ export function wireCreatorDraft(deps: {
   function recordMeta(
     store: DraftFileStore,
     tourUrl: string,
+    keepSize: boolean,
     change: (rejected: readonly string[]) => readonly string[] = (r) => r,
     landed: () => void = () => undefined,
   ): Promise<boolean> {
-    const sizeM = printedSizeM();
+    const fieldM = printedSizeM();
     return inFolder(tourUrl, async () => {
-      const rejected = change(await metaRejectedIds(store));
+      const before = await storedMeta(store);
+      const rejected = change(rejectedIdsOf(before?.rejected));
+      const sizeM = (keepSize ? before?.sizeM : undefined) ?? fieldM;
       const wrote = await writeDraftMeta(store, { tourUrl, sizeM, rejected });
       if (wrote) landed();
       return wrote;
@@ -840,6 +857,7 @@ export function wireCreatorDraft(deps: {
     const committed = recordMeta(
       store,
       tourUrl,
+      false,
       (rejected) => [...new Set([...rejected, ...rejects])],
       () => {
         open.codes = NO_CODES;
@@ -894,13 +912,14 @@ export function wireCreatorDraft(deps: {
     const open = held;
     // Now, while the field is this tour's: by the end of the copy it may be
     // another one's.
-    const sizeM = printedSizeM();
+    const fresh = { tourUrl, sizeM: printedSizeM() };
+    const keepSize = keepsDraftSize(open);
     // Alone in the queue: the writes of both folders issued before land
     // first, and one issued from here on waits for the copy, so the old copy
     // of a file never lands over it.
     moving += 1;
     const copied = await folders
-      .exclusive(() => copyDraft(from, to, { tourUrl, sizeM }, open))
+      .exclusive(() => copyDraft(from, to, fresh, keepSize, open))
       .catch(() => false);
     moving -= 1;
     if (!copied && !ended()) settingsUnsaved = true;
@@ -919,7 +938,8 @@ export function wireCreatorDraft(deps: {
   async function copyDraft(
     from: DraftFileStore,
     to: DraftFileStore,
-    meta: { readonly tourUrl: string; readonly sizeM: number },
+    fresh: DraftMeta,
+    keepSize: boolean,
     open: DraftOpen,
   ): Promise<boolean> {
     // Before anything is awaited: the page writes to `to` already, and its
@@ -929,7 +949,8 @@ export function wireCreatorDraft(deps: {
     const wholeRecords = [SETTINGS_REJECTED, CODES_REJECTED];
     const known = wholeRecords.filter((id) => !open.unread.has(id));
     for (const id of known) open.unread.add(id);
-    const gone = new Set(await metaRejectedIds(from));
+    const old = await storedMeta(from);
+    const gone = new Set(rejectedIdsOf(old?.rejected));
     const rejectedThere = await metaRejectedIds(to);
     const files = await from.keys();
     const ids = new Set(files.flatMap((key) => draftEntryOf(key) ?? []));
@@ -942,7 +963,8 @@ export function wireCreatorDraft(deps: {
     }
     for (const id of known) if (moved.has(id)) open.unread.delete(id);
     const stated = await writeDraftMeta(to, {
-      ...meta,
+      ...fresh,
+      sizeM: (keepSize ? old?.sizeM : undefined) ?? fresh.sizeM,
       rejected: rejectedThere.filter((id) => !moved.has(id)),
     });
     return stated && ok;
@@ -1205,7 +1227,7 @@ export function wireCreatorDraft(deps: {
     supersededNote = null;
     unreadNote = null;
     // This open's own: its writes read it, whatever opens after it.
-    const open = newOpen();
+    const open = newOpen(printedSizeM());
     held = open;
     caughtUp = false;
     // Every edit of the tour document waits from here until this open's
@@ -1287,7 +1309,7 @@ export function wireCreatorDraft(deps: {
       // file of, which keeps the list from growing.
       const swept = new Set(stored?.rejectedOnDisk ?? []);
       for (const id of stored?.rejectedIds ?? []) swept.delete(id);
-      void recordMeta(store, tourUrl, (rejected) =>
+      void recordMeta(store, tourUrl, keepsDraftSize(open), (rejected) =>
         rejected.filter((id) => !swept.has(id)),
       );
       // Deletes that did not finish last time: safe to repeat, because
@@ -1310,7 +1332,7 @@ export function wireCreatorDraft(deps: {
       // into this store.
       caughtUp = true;
       if (stored === undefined) return false;
-      // A newer edit elsewhere wins (M6 E2p): those records are not offered
+      // A newer edit elsewhere wins: those records are not offered
       // back, and the page says so once.
       const superseded = draftObjectsSuperseded(stored.draft, opened);
       supersededNote =
@@ -1535,7 +1557,7 @@ export function wireCreatorDraft(deps: {
     reset: () => {
       supersededNote = null;
       unreadNote = null;
-      held = newOpen();
+      held = newOpen(printedSizeM());
       caughtUp = false;
       // A continuation of the closing tour's `present` ends here.
       presentEpoch += 1;
@@ -1556,7 +1578,7 @@ export function wireCreatorDraft(deps: {
         ? Promise.resolve(true)
         : draftStore === undefined
           ? Promise.resolve(false)
-          : recordMeta(draftStore, draftTourUrl),
+          : recordMeta(draftStore, draftTourUrl, keepsDraftSize(held)),
     saveCodes: (codes) => {
       const store = draftStore;
       const tourUrl = draftTourUrl;

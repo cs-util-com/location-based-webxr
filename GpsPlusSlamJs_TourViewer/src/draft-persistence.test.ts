@@ -1122,6 +1122,7 @@ describe("copyDraftEntry", () => {
         const own = await read(await holding(target, "own"));
         // Nothing more is refused or lost once a copy took fewer changes.
         let ended = false;
+        let last: unknown;
         for (let changes = 0; !ended; changes += 1) {
           expect(changes, "a copy that never ends").toBeLessThan(20);
           const to = await holding(target, "own");
@@ -1138,8 +1139,9 @@ describe("copyDraftEntry", () => {
             `ended after ${changes} changes`,
           ).toContainEqual(after);
           ended = !ending.ended();
-          if (ended) expect([landed, after]).toEqual([true, copied]);
+          last = [landed, after];
         }
+        expect(last).toEqual([true, copied]);
       },
     );
 

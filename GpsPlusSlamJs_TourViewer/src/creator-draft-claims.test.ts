@@ -204,9 +204,15 @@ function newPage(disk: Pick<MemoryDraftStores, "open">) {
     draft,
     codes,
     close,
-    open: (url: string, file: TourManifest = FILE): void => {
+    /** `sizeCm` is what the size field shows by then; the default is the
+     *  tour's own size, as if the creator had set it. */
+    open: (
+      url: string,
+      file: TourManifest = FILE,
+      sizeCm: string = SIZE_CM[url.trim()] ?? "20",
+    ): void => {
       close();
-      dom.sizeInput.value = SIZE_CM[url.trim()] ?? "20";
+      dom.sizeInput.value = sizeCm;
       ctx.tourDocument.open(file);
       draft.present(url);
     },
@@ -2488,7 +2494,8 @@ describe("a move that breaks off, into a folder with a draft of its own", () => 
       expect(["a old", "a saved"], where).toContain(a);
       expect(["b old", "b saved"], where).toContain(b);
       expect(["ph old", "ph saved"], where).toContain(ph);
-      if (ph === "ph old") expect(after.photo, where).toBe("JPEG old");
+      const bare = ph === "ph old" && after.photo !== "JPEG old";
+      expect(bare, where).toBe(false);
       expect(["Old title", "Saved title"], where).toContain(after.title);
       expect(["old", "saved"], where).toContain(after.codes.join());
       const kept = after.deleted.includes("hosted") ? "deleted" : hosted;
@@ -2683,6 +2690,62 @@ describe("an object whose draft version did not read", () => {
       ...NOTHING,
       objects: { hosted: "hosted new" },
     });
+  });
+});
+
+describe("the printed size of a draft nobody decided on", () => {
+  /** A page that shows its own default size, not the draft's. */
+  async function openedWithDefault(faults?: RegExp) {
+    const disk = await diskWithDraft();
+    const broken = failing(disk);
+    if (faults !== undefined) broken.faults.reads = { of: faults, times: 1 };
+    const page = newPage(broken);
+    page.open(TOUR, FILE, "16");
+    await flush();
+    expect(page.offers()).toBe(faults === undefined);
+    return { disk, page };
+  }
+
+  // Why this matters: the field shows the page's default until a Restore. If
+  // the open writes that into the draft, "Not now" and a reload offer the
+  // work with the wrong poster size, and every pose is scaled by it.
+  it("stays what it was after an open that was left unanswered", async () => {
+    const { disk, page } = await openedWithDefault();
+    page.dom.draftDismiss.click();
+    await flush();
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.31);
+  });
+
+  // Why this matters: a code measured, and a Finish, record the size too, and
+  // the creator can do both with the question still open.
+  it.each([
+    ["the offer waits", undefined],
+    ["the draft did not read", /^the listing$/],
+  ])("stays what it was through a Finish while %s", async (_which, faults) => {
+    const { disk, page } = await openedWithDefault(faults);
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.31);
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.31);
+  });
+
+  // Why this matters: a size the creator typed is theirs, whatever waits.
+  it("gives way to a size typed since", async () => {
+    const { disk, page } = await openedWithDefault();
+    page.dom.sizeInput.value = "17";
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.17);
+    page.dom.sizeInput.value = "18";
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.18);
+  });
+
+  // Why this matters: with the old work gone, the field is all there is.
+  it("goes with a deletion", async () => {
+    const { disk, page } = await openedWithDefault();
+    page.dom.draftDiscard.click();
+    await flush();
+    expect(metaOf(disk, TOUR).sizeM).toBe(0.16);
   });
 });
 
