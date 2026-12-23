@@ -200,12 +200,17 @@ saves: a walk as Gaussian splats, cut into stretches.
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
   its verdict and its file.
+- `line`, in the manifest: where the camera went and which way it looked,
+  about a point per metre, in unbroken pieces (a tracking jump ends one). A
+  splat looks right only from near this line. **It tells where somebody
+  walked**, so a package is as personal as the walk itself; it holds no
+  place on the earth, only metres in the recording's own frame.
 - `stretches/01.ply`, `02.ply`, ...: one splat per stretch, in the common
   binary PLY layout. Positions are metres in the recording's own frame, y
   up.
 - A practice run saves the same zip without splats; it says so
   (`placeholder: true`) and a viewer refuses it.
-- The format is provisional (`version: 0`).
+- The format is `version: 1`. A file of version 0 opens too; it has no line.
 
 `src/splat-view/read-splat-package.ts` is the one module that reads it;
 `src/splat-view/splat-package-format.ts` holds the names and types it shares

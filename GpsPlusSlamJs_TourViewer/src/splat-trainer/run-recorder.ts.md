@@ -77,6 +77,7 @@ createTrainerPageStore({
   adapter: recorder.trainer(adapter),
   read: recorder.reader(read),
   plan: recorder.planner(windowPlanner(settings)),
+  line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
 });
 duringTraining(store, () => recorder.training());
 ```

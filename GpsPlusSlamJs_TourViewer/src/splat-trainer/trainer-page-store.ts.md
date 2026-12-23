@@ -9,11 +9,13 @@ aborting it the moment the state says otherwise), and saving.
 
 ## Public API
 
-- `TrainerPageDeps` - `{ adapter, read, plan, write, download,
+- `TrainerPageDeps` - `{ adapter, read, plan, line, write, download,
 onSave?, keepLook? }`: the
   trainer, the recording reader (`read(file, onProgress)`, the page's is
   `readSplatInputs` with its `onProgress`), the window planner
-  (`windowPlanner()`), a write into a picked file handle, a download
+  (`windowPlanner()`), the walked line through its photos
+  (`line(captures)`, the page's is `walkedLine` with the planner's jump
+  speed), a write into a picked file handle, a download
   that resolves false when cancelled, `onSave(note)`, told each step of a
   save, and `keepLook(picture)`, what a
   finished stretch keeps of its look: `{ small, sharp }` (`kept-look.ts`;

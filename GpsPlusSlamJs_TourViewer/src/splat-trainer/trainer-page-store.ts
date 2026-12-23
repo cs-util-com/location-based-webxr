@@ -22,6 +22,7 @@ import type {
   SplatInputs,
   SplatInputsRead,
 } from "./recording-reader.js";
+import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { closePicture, type KeptLook } from "./kept-look.js";
 import { buildPackage, packageFileName } from "./save-package.js";
 import {
@@ -68,6 +69,8 @@ export interface TrainerPageDeps {
     onProgress: ReadProgress,
   ) => Promise<SplatInputsRead>;
   readonly plan: WindowPlanner;
+  /** The walked line through the photos (`walked-line.ts`). */
+  readonly line: (captures: SplatInputs["captures"]) => WalkedLine;
   /** Writes the saved file into a picked handle. */
   readonly write: (handle: FileSystemFileHandle, blob: Blob) => Promise<void>;
   /** Saves without a picked handle; false when the person cancelled. */
@@ -223,8 +226,10 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
       }
       const { inputs } = read;
       let planned: readonly PlannedWindow[];
+      let line: WalkedLine;
       try {
         planned = deps.plan(inputs);
+        line = deps.line(inputs.captures);
       } catch (err) {
         // The planner's own words: an empty plan would claim the
         // recording has no camera positions.
@@ -248,6 +253,7 @@ export function createTrainerPageStore(deps: TrainerPageDeps) {
             frameHeight: c.frameHeight,
             depthSamples: c.depthSamples,
           },
+          line,
           windows: planned.map(summaryOf),
         }),
       );

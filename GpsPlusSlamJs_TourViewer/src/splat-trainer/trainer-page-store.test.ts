@@ -9,6 +9,7 @@
 import { BlobReader, TextWriter, ZipReader } from "@zip.js/zip.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { isWalkedLine } from "../splat-view/splat-package-format.js";
 import { manualTimer } from "../test-support/manual-timer.js";
 import { settle } from "../test-support/settle.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
@@ -21,6 +22,8 @@ import {
   type TrainerPageDeps,
 } from "./trainer-page-store.js";
 import { trainerPageActions as A } from "./trainer-page-slice.js";
+import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
 /** Windows the real planner makes of the 60-photo, 71 m test walk. */
@@ -32,6 +35,7 @@ function setup(over: Partial<TrainerPageDeps> = {}, adapter?: TrainerAdapter) {
     adapter: adapter ?? createPracticeTrainer({ timer }),
     read: (file) => readSplatInputs(file),
     plan: windowPlanner(),
+    line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
     write: vi.fn(() => Promise.resolve()),
     download: vi.fn(() => Promise.resolve(true)),
     ...over,
@@ -397,14 +401,19 @@ async function doneRun(over: Partial<TrainerPageDeps> = {}) {
   return h;
 }
 
-async function manifestOf(blob: Blob): Promise<{ stretches: unknown[] }> {
+interface Manifest {
+  readonly stretches: unknown[];
+  readonly line: unknown;
+}
+
+async function manifestOf(blob: Blob): Promise<Manifest> {
   const reader = new ZipReader(new BlobReader(blob));
   const entries = await reader.getEntries();
   const entry = entries.find((e) => e.filename === "splat-package.json");
   if (entry === undefined || entry.directory) throw new Error("no manifest");
   const text = await entry.getData(new TextWriter());
   await reader.close();
-  return JSON.parse(text) as { stretches: unknown[] };
+  return JSON.parse(text) as Manifest;
 }
 
 describe("saving", () => {
@@ -420,6 +429,11 @@ describe("saving", () => {
     expect(write).toHaveBeenCalledTimes(1);
     const blob = write.mock.calls[0]?.[1] as Blob;
     const manifest = await manifestOf(blob);
+    // The practice file carries the line like a trained one: 60 photos,
+    // 1.2 m apart, each a point.
+    expect(manifest.line).toEqual(h.c.store.getState().recording?.line);
+    expect(isWalkedLine(manifest.line)).toBe(true);
+    expect((manifest.line as unknown[][]).map((p) => p.length)).toEqual([60]);
     expect(manifest).toMatchObject({
       placeholder: true,
       version: 1,

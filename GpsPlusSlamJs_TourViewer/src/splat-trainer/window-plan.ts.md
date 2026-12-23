@@ -43,7 +43,9 @@ captures: WalkFrame[] }`; the reader's `SplatInputs` satisfy it.
 
 ```ts
 const planned = windowPlanner()(inputs); // inputs from readSplatInputs
-store.dispatch(A.readFinished({ id, census, windows: planned.map(summaryOf) }));
+store.dispatch(
+  A.readFinished({ id, census, line, windows: planned.map(summaryOf) }),
+);
 ```
 
 ## Tests

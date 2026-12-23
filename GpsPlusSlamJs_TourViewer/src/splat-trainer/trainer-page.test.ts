@@ -104,6 +104,7 @@ describe("census and the trainer", () => {
         A.readFinished({
           id: "r2",
           census: { ...CENSUS, skippedFrames, otherSizeFrames },
+          line: [],
           windows: plan(1),
         }),
       );
@@ -620,7 +621,7 @@ describe("reading a recording, as the page shows it", () => {
     expect(bar.value).toBeCloseTo(0.25);
     expect(line.textContent).toBe("Reading the recording on this device: 25 %");
     store.dispatch(
-      A.readFinished({ id: "r1", census: CENSUS, windows: plan(2) }),
+      A.readFinished({ id: "r1", census: CENSUS, line: [], windows: plan(2) }),
     );
     expect(bar.hidden).toBe(true);
     expect(q('[data-ref="census"]').hidden).toBe(false);

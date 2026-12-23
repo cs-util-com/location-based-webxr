@@ -43,6 +43,7 @@ import { refusesDevice } from "./trainer-device.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
+import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
 /** `userAgentData` is missing from TypeScript's DOM types and from the
@@ -140,6 +141,7 @@ if (root !== null) {
     adapter: real ? recorder.trainer(adapter) : adapter,
     read: real ? recorder.reader(read) : read,
     plan: real ? recorder.planner(plan) : plan,
+    line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
     write: (handle, blob) => writeFileOrAbort(handle, blob),
     download: (blob, name) => downloadBlob(blob, name, ZIP_FILE_TYPE),
     keepLook: lookKeeper(browserLookTools),

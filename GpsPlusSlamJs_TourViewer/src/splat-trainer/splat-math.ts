@@ -1,7 +1,7 @@
 /**
  * The small helpers the splat trainer's planning modules share: the
- * distance between two points, the guard for a positive setting and an
- * even choice from a list.
+ * distance between two points, the guard for a positive setting, an
+ * even choice from a list and the rounding of saved numbers.
  *
  * @see splat-math.ts.md
  */
@@ -12,6 +12,11 @@ import type { Vector3 } from "gps-plus-slam-app-framework/core";
 export function distance(a: Vector3, b: Vector3): number {
   return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
+
+/** `value` to two decimals: a centimetre of a length in metres, a hundredth
+ *  of a direction. Never -0, which JSON writes as 0. */
+export const toHundredth = (value: number): number =>
+  Math.round(value * 100) / 100 + 0;
 
 /** Throws a RangeError naming `name` unless `value` is positive and finite
  *  (NaN, 0, negatives and infinities are refused). */

@@ -22,6 +22,8 @@ graphics card.
   (`trainer-device.ts`) says so: a window at most 700 px wide for both
   trainers, and a phone, tablet or headset of any width for the real one;
   with the phone's address it refuses none.
+- The walked line breaks at the planner's own jump speed, so it breaks
+  where the stretches do.
 - Saving writes through the framework's `writeFileOrAbort`, or downloads
   with `downloadBlob` where there is no save dialog.
 - The real trainer's runs are logged on every device: `createRunRecorder`

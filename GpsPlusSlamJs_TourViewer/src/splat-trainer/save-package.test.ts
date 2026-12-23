@@ -1,0 +1,254 @@
+/**
+ * Why these tests matter: the line is only of use if it lies where the
+ * splats lie. The photos' positions reach the trainer through the reader,
+ * the plan, the job, the camera's matrix and the crop, and the line reaches
+ * the file on another way; a shift, a turn or another count of metres on
+ * one of the two would put the line beside the picture without any error.
+ * So a made-up recording goes the whole way here, through a stand-in for
+ * Splat.js that draws a splat where each camera is.
+ */
+import type { Vector3 } from "gps-plus-slam-app-framework/core";
+import { describe, expect, it, vi } from "vitest";
+
+import { plyOf } from "../checks/splat-view/tiny-package.js";
+import { readSplatPackage } from "../splat-view/read-splat-package.js";
+import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
+import { readPly } from "./ply-crop.js";
+import { readSplatInputs } from "./recording-reader.js";
+import { buildPackage } from "./save-package.js";
+import { planWindowJob } from "./splat-inputs.js";
+import type {
+  SplatCameraEntry,
+  SplatEvent,
+  SplatJsModule,
+} from "./splat-js.js";
+import type { TrainerAdapter } from "./trainer-adapter.js";
+import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import {
+  initialTrainerPageState,
+  trainerPageActions as A,
+} from "./trainer-page-slice.js";
+import { createTrainerPageStore } from "./trainer-page-store.js";
+import { walkedLine } from "./walked-line.js";
+import { windowPlanner } from "./window-plan.js";
+import { trainInWorker } from "./worker-train.js";
+
+/** Where a camera of Splat.js's is, and the point a metre before it: the
+ *  way back from its world-to-camera matrix, whose camera looks along +z. */
+function placesOf({ R_w2c_rowmajor: R, t_w2c: t }: SplatCameraEntry) {
+  const toWorld = (v: readonly number[]): Vector3 => {
+    const axis = (c: number): number =>
+      [0, 1, 2].reduce(
+        (sum, r) => sum + (R[r * 3 + c] ?? NaN) * ((v[r] ?? 0) - (t[r] ?? NaN)),
+        0,
+      );
+    return [axis(0), axis(1), axis(2)];
+  };
+  return [toWorld([0, 0, 0]), toWorld([0, 0, 1])];
+}
+
+/** A Splat.js whose model is two splats per camera: one at the camera, one
+ *  a metre before it. */
+function camerasAsSplats(): SplatJsModule {
+  return {
+    TRAIN_MAX_DIM: 1600,
+    parseCameras: ({ cameras }) => cameras,
+    createSession: () => {
+      let cameras: readonly SplatCameraEntry[] = [];
+      let ended: (e: SplatEvent) => void = () => undefined;
+      return {
+        on: (type: string, fn: (x: never) => void) => {
+          if (type === "event") ended = fn as (e: SplatEvent) => void;
+        },
+        load: () => Promise.resolve(),
+        useKnownCameras: (cams) => {
+          cameras = cams as readonly SplatCameraEntry[];
+        },
+        seed: () => Promise.resolve(),
+        start: () => queueMicrotask(() => ended({ kind: "train-complete" })),
+        pause: () => undefined,
+        evalFramePsnr: () => Promise.resolve(30),
+        evalTestPsnr: () => Promise.resolve({ psnr: 24 }),
+        exportPlyBlob: () => {
+          const splats = cameras.flatMap(placesOf).map((position) => ({
+            position,
+            colour: [1, 0, 0] as const,
+            radiusM: 0.1,
+          }));
+          return Promise.resolve(new Blob([plyOf(splats)]));
+        },
+        dispose: () => undefined,
+        trainer: { iter: 1, camMeta: [{}] },
+      };
+    },
+  };
+}
+
+const adapter: TrainerAdapter = {
+  kind: "gpu",
+  probe: () => Promise.resolve({ kind: "ready" }),
+  trainWindow: (request, _events, signal) => {
+    const job = planWindowJob(
+      request.inputs,
+      request.window,
+      1,
+      TRAINER_DEFAULTS,
+    );
+    return trainInWorker(
+      { type: "train", job, photos: job.photos.map(() => new Blob()) },
+      () => undefined,
+      signal,
+      {
+        load: () => Promise.resolve(camerasAsSplats()),
+        decode: () =>
+          Promise.resolve({
+            width: 1,
+            height: 1,
+            data: new Uint8ClampedArray(4),
+          }),
+        clock: {
+          now: () => performance.now(),
+          setTimeout: (fn, ms) => setTimeout(fn, ms),
+          clearTimeout: (id) => clearTimeout(id as NodeJS.Timeout),
+        },
+      },
+    );
+  },
+  judge: () => ({ verdict: "good", reasons: [], say: "" }),
+};
+
+/** Reads, trains and saves a walk of these places, one photo a second. */
+async function saved(places: readonly Vector3[]) {
+  const { file } = await buildSyntheticRecording({
+    frames: places.length,
+    eyeAt: (i) => places[i] ?? [0, 0, 0],
+  });
+  const download = vi.fn((_file: Blob) => Promise.resolve(true));
+  const { store, sides, probe, chooseRecording, save } = createTrainerPageStore(
+    {
+      adapter,
+      read: (f) => readSplatInputs(f),
+      plan: windowPlanner(),
+      line: (captures) => walkedLine(captures, TRAINER_DEFAULTS.jumpSpeedMPerS),
+      write: () => Promise.reject(new Error("no file was picked")),
+      download,
+    },
+  );
+  const reached = (phase: string) =>
+    vi.waitFor(() => expect(store.getState().phase).toBe(phase), 30_000);
+  await probe();
+  chooseRecording(file);
+  await reached("census");
+  store.dispatch(A.trainingStarted());
+  await reached("done");
+  await save(Promise.resolve({ kind: "unavailable" }));
+  const blob = download.mock.calls[0]?.[0];
+  if (blob === undefined) throw new Error(store.getState().save.error ?? "");
+  const pkg = await readSplatPackage(blob);
+  if (pkg.kind === "refused") throw new Error(pkg.refusal.sentence);
+  return { pkg, blob, state: store.getState(), plans: sides.plans.get("r1") };
+}
+
+const apart = (a: readonly number[], b: readonly number[]): number =>
+  Math.hypot(...a.map((v, i) => v - (b[i] ?? NaN)));
+
+describe("the walked line in a saved package", () => {
+  it("lies where the splats lie, and looks where the camera looked", async () => {
+    // Not straight and not from the origin; a jump after 30 photos.
+    const { pkg } = await saved(
+      Array.from({ length: 60 }, (_, i): Vector3 => [
+        (i < 30 ? 5 : 60) + i * 1.17,
+        1.5 + Math.sin(i / 7) / 4,
+        -8 + Math.cos(i / 5),
+      ]),
+    );
+    const { line, stretches } = pkg.manifest;
+    expect(line).toHaveLength(2);
+    expect(stretches).toHaveLength(2);
+    let looked = 0;
+    for (const { number, fromM, toM } of stretches) {
+      const read = await pkg.readStretch(number);
+      if (read.kind === "refused") throw new Error(read.refusal.sentence);
+      const places = readPly(read.bytes).positions;
+      for (const { atM, position, look } of (line ?? []).flat()) {
+        // The stretch ends where the next one starts.
+        if (atM < fromM || (atM >= toM && number < stretches.length)) continue;
+        const nearest = places.reduce(
+          (best, place, i) =>
+            i % 2 === 0 && apart(place, position) < best.apart
+              ? { apart: apart(place, position), i }
+              : best,
+          { apart: Infinity, i: -1 },
+        );
+        // The rounding is at most 0.5 cm an axis.
+        expect(nearest.apart).toBeLessThan(0.01);
+        const eye = places[nearest.i] ?? [NaN, NaN, NaN];
+        const ahead = places[nearest.i + 1] ?? [NaN, NaN, NaN];
+        expect(
+          apart(
+            look,
+            ahead.map((v, axis) => v - (eye[axis] ?? NaN)),
+          ),
+        ).toBeLessThan(0.01);
+        looked++;
+      }
+    }
+    expect(looked).toBe(60);
+  }, 60_000);
+
+  // Why: a stretch's metres written more roughly than the line's put a
+  // point near a seam beside the wrong stretch.
+  it("counts its metres so that each point falls in its own stretch", async () => {
+    const { pkg, plans } = await saved(
+      Array.from({ length: 90 }, (_, i): Vector3 => [i * 1.0367, 1.5, 0]),
+    );
+    const { line, stretches } = pkg.manifest;
+    expect(stretches.length).toBeGreaterThan(2);
+    // Every photo is a point here, so the planner's lists tell where each
+    // belongs.
+    const points = (line ?? []).flat();
+    expect(points).toHaveLength(90);
+    points.forEach(({ atM }, i) => {
+      const own = plans?.find((p) => p.window.core.includes(i))?.index;
+      const found = stretches.filter((s) => s.fromM <= atM).at(-1);
+      expect([i, found?.number]).toEqual([i, (own ?? NaN) + 1]);
+    });
+  }, 60_000);
+
+  it("is the store's line, of a walk of one stretch with two photos in one place", async () => {
+    const { pkg, state, blob } = await saved(
+      Array.from({ length: 24 }, (_, i): Vector3 => [
+        Math.max(0, i - 1) * 0.6,
+        1.5,
+        0,
+      ]),
+    );
+    expect(pkg.manifest.stretches).toHaveLength(1);
+    expect(pkg.manifest.line).toEqual(state.recording?.line);
+    expect(pkg.manifest.line?.[0]?.[0]?.atM).toBe(0);
+    expect(pkg.manifest.line?.[0]?.at(-1)?.atM).toBe(13.2);
+    expect(blob.size).toBeLessThan(20_000);
+  }, 60_000);
+
+  // Why: stretches kept without their recording may have no line, and a
+  // page that was never given a recording has none either.
+  it("is null where the page has no line", async () => {
+    const windows = [
+      { ...(await saved([[0, 1.5, 0]])).state.windows[0]!, decision: null },
+    ];
+    const ply = new Blob([
+      plyOf([{ position: [0, 0, 0], colour: [1, 0, 0], radiusM: 0.1 }]),
+    ]);
+    const pkg = await readSplatPackage(
+      await buildPackage(
+        { ...initialTrainerPageState("gpu"), windows },
+        new Map([["w0", ply]]),
+      ),
+    );
+    expect(pkg).toMatchObject({
+      kind: "read",
+      lineDamaged: false,
+      manifest: { line: null },
+    });
+  }, 60_000);
+});
