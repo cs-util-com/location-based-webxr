@@ -120,7 +120,7 @@ name), and that the store still works afterwards.
 
 `read` and `listKeys` have one each: a missing name against a file that
 does not open and a directory that does not answer, and a listing that breaks
-half-way; the older calls keep answering alike for both.
+half-way. `getText`, `getBlob` and `keys()` reject in each of those failures.
 
 `remove` has three: it takes ONE key and leaves its neighbours, a key that
 was never written resolves rather than throwing, and a removal refused for
