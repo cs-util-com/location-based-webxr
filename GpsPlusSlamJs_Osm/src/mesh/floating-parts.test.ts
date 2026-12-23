@@ -442,6 +442,25 @@ describe("a gap the map means", () => {
       expect(bases(row(155, LEFT))["way/4"]).toBe(0);
     });
 
+    it.each([5, 10, 12, 13])(
+      "does not let a roof part of %d m between them hold the top under it",
+      (thick) => {
+        // Why this test matters: the roof reaches both houses like a skyway.
+        // Held by them, it would hand the hold down to the top it lies on, and
+        // the whole tower top would float. 13 m is past the thickness of a
+        // skyway, so the answer must not turn there.
+        const house = { building: "yes" };
+        const drawn = bases([
+          OUTLINE,
+          part(2, 150, 200, PLOT),
+          part(3, 200, 200 + thick, PLOT, { "building:part": "roof" }),
+          box(10, house, [-20, 0, 0, 40]),
+          box(11, house, [40, 0, 60, 40]),
+        ]);
+        expect(drawn).toMatchObject({ "way/2": 0, "way/3": 200 });
+      },
+    );
+
     it("does not lean on towers that start above it", () => {
       const upper = {
         "building:part": "yes",

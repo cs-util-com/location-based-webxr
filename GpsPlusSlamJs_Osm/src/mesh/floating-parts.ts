@@ -150,6 +150,9 @@ function heldVolumes(
   const ends = new Map<number, number>();
   const reaches = (i: number, j: number): boolean => {
     if (touch(i, j, volumes, plans)) return true;
+    // A part with a meant gap stands without the two ends of a skyway. Held by
+    // them, it would hand the hold down to the tower top it lies on.
+    if ((volumes[j] as StandingVolume).gapMeant) return false;
     if (!mayCarrySkyway(i, j, volumes, plans)) return false;
     const count = (ends.get(j) ?? 0) + 1;
     ends.set(j, count);

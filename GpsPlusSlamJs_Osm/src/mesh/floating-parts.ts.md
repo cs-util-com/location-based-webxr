@@ -45,7 +45,9 @@ how far down each has to reach, so a tower is never its top alone in the air.
   `SKYWAY_THICKNESS_M` with two held neighbours beside it (not under it) keeps
   its base when their tops are only guessed: 10 storeys or no tag at all say
   nothing against a skyway at 36 m. One such neighbour is not enough, or the
-  thin top of a tower would hang on any house next door without a height.
+  thin top of a tower would hang on any house next door without a height. A part
+  with a gap the map means is no skyway here: it keeps its base anyway, and held
+  by the two neighbours it would hold the tower top under it as well.
 - **What is not held is brought down.**
   - **To the highest roof under it,** when that reaches `SUPPORT_SHARE` of its
     base: a support that only ends too low, such as a shaft guessed from its
@@ -142,12 +144,15 @@ how far down each has to reach, so a tower is never its top alone in the air.
   middle of an overlap `w` is 7.5/16 of `w` from the nearer edge, so it turns
   at `w` = 0.5 x 16 / 7.5 = 1.07 m. A skyway no wider than that is near its
   own long edges and never turns.
-- **Any two untagged neighbours hold a thin part, and whatever stands on it.**
+- **Any two untagged neighbours hold a thin part without a tag for its gap, and
+  whatever stands on it or hangs below it.**
   They may be two different houses or two parts of one. A tower top of
   `SKYWAY_THICKNESS_M` or less between them stays in the air. The limit does
   not protect a thick top that starts with a thin part either: a slab from 150
   to 155 m is held by the houses on both sides, the crown from 155 to 200 m by
-  the slab, and the whole top floats.
+  the slab, and the whole top floats. An untagged plate from 200 to 210 m on a
+  top from 150 to 200 m does the same from above. The plate has to be no thicker
+  than `SKYWAY_THICKNESS_M`: at 13 m the top comes down.
 
 ## The count and the sweep
 
@@ -206,7 +211,8 @@ lowered.get(0); // 0: nothing below it, so it reaches the ground
 ## Tests
 
 - `floating-parts.test.ts` - each source of a floating top above, a roof or a
-  balcony on one, what a part with a meant gap carries, a support
+  balcony on one, also between two houses without a height, what a part with a
+  meant gap carries, a support
   that ends too low (pod, mast, ring roof, podium), each tag that makes a gap
   legitimate, the outline's floor, what holds a volume (bridge, skyway between
   guessed towers, arch, pod, chain), where contact ends, neighbours at a band's
