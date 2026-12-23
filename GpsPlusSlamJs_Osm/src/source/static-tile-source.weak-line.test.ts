@@ -15,6 +15,8 @@ import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 // fake time and counts the requests to both sides.
 
 const TILE = latLngToCell(50.9384, 6.9598, 7);
+/** Three tiles of one load. */
+const TILES = [TILE, latLngToCell(50.95, 7.0, 7), latLngToCell(50.92, 6.9, 7)];
 const HOST = "static:tiles.example.dev";
 const PUBLIC = "overpass:test";
 const S = 1_000;
@@ -39,11 +41,12 @@ interface Course {
   readonly headersAfterMs?: number;
   /** The waits before each piece of the body. */
   readonly pieces?: readonly number[];
-  /** After the last piece: the body ends, or nothing comes any more. */
-  readonly then?: "end" | "silence";
+  /** After the last piece: the body ends, breaks off, or goes silent. */
+  readonly then?: "end" | "break" | "silence";
 }
 
 const DEAD: Course = {};
+const QUICK: Course = { headersAfterMs: 200, pieces: [100], then: "end" };
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -76,7 +79,10 @@ function hostOf(courses: readonly Course[]) {
               new TextEncoder().encode(PAYLOAD.slice(i * size, (i + 1) * size)),
             );
           }
-          if (course.then !== "silence") controller.close();
+          if (course.then === "end") controller.close();
+          if (course.then === "break") {
+            controller.error(new TypeError("network error"));
+          }
         };
         void play();
       },
@@ -190,4 +196,68 @@ describe("a tile over a weak line", () => {
       expect(host.givenUp[0]).toBe(at);
     },
   );
+
+  // Why this test matters: on a lossy line a dead connection is most often
+  // that one connection. A new one brings the tile in seconds, while the
+  // public servers need minutes for a dense city.
+  it.each<[string, Course, number]>([
+    ["no headers came", DEAD, 20 * S],
+    [
+      "the body went silent",
+      { headersAfterMs: S, pieces: [S], then: "silence" },
+      22 * S,
+    ],
+    [
+      "the body broke off",
+      { headersAfterMs: S, pieces: [S], then: "break" },
+      2 * S,
+    ],
+  ])(
+    "asks the host once more on a new connection: %s",
+    async (_name, course, at) => {
+      const { source, host, race } = page([course, QUICK]);
+      const { value, atMs } = await play(source.fetchTile(TILE));
+      expect(value.sourceId).toBe(HOST);
+      expect(host.asked).toEqual([0, at]);
+      expect(atMs).toBe(at + 300);
+      expect(race.asked).toEqual([]);
+      // The lost try is part of what the tile cost.
+      expect(value.timings).toMatchObject({
+        attempts: 2,
+        transportMs: at + 300,
+      });
+    },
+  );
+
+  it("a host that stays dead costs one wait of 40 s, not one per tile", async () => {
+    // Why this test matters: the second try must not make a dead host dearer
+    // than the 45 s it cost before, nor cost every tile of a load again.
+    const { source, host, race } = page([]);
+    const load = async () => {
+      for (const tile of TILES) await source.fetchTile(tile);
+    };
+    await play(load());
+    expect(host.asked).toEqual([0, 20 * S]);
+    expect(race.asked).toEqual([40, 70, 100].map((s) => s * S));
+  });
+
+  it("tiles loaded side by side wait for a dead host at the same time", async () => {
+    const { source, host, race } = page([]);
+    await play(Promise.all(TILES.map((tile) => source.fetchTile(tile))));
+    expect(host.asked).toHaveLength(2 * TILES.length);
+    expect(race.asked).toEqual(TILES.map(() => 40 * S));
+  });
+
+  it("does not try again when another tile found the host dead meanwhile", async () => {
+    // Why this test matters: a tile asked for late in the first tile's wait
+    // would else wait its own two limits for what is already known.
+    const { source, host, race } = page([]);
+    const late = async () => {
+      await wait(25 * S);
+      return source.fetchTile(TILES[1] ?? "");
+    };
+    await play(Promise.all([source.fetchTile(TILE), late()]));
+    expect(host.asked).toEqual([0, 20 * S, 25 * S]);
+    expect(race.asked).toEqual([40 * S, 45 * S]);
+  });
 });

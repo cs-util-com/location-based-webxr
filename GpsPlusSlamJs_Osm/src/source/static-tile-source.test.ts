@@ -292,11 +292,14 @@ describe("StaticTileSource", () => {
     expect(next.sourceId).toBe("static:tiles.example.dev");
   });
 
-  it("falls back when the host cannot be reached at all", async () => {
-    const { source, fallback } = setup({
+  it("falls back at once when the host cannot be reached at all", async () => {
+    // Why this test matters: such a failure costs no wait, and a second try in
+    // the same moment would most often fail the same way.
+    const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [new TypeError("Failed to fetch")],
     });
     await source.fetchTile(TILE);
+    expect(calls).toHaveLength(1);
     expect(fallback.calls).toHaveLength(1);
   });
 
@@ -316,16 +319,19 @@ describe("StaticTileSource", () => {
 
     // A different tile follows the failed one: the memory is the host's,
     // not the tile's, so a per-tile memory would fail these.
-    it("after one read times out, the next tile goes to the race without asking the host", async () => {
+    it("after one tile's reads time out, the next tile goes to the race without asking the host", async () => {
       const { source, fallback, calls } = setup(
-        { [`GET ${TILE_URL}`]: [stalled()], [`GET ${TILE2_URL}`]: [stalled()] },
+        {
+          [`GET ${TILE_URL}`]: [stalled(), stalled()],
+          [`GET ${TILE2_URL}`]: [stalled()],
+        },
         { quietLimitMs: 20 },
       );
       await source.fetchTile(TILE);
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(2);
       const next = await source.fetchTile(TILE2);
       expect(next.sourceId).toBe("overpass:test");
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(2);
       expect(fallback.calls).toHaveLength(2);
     });
 
@@ -363,7 +369,7 @@ describe("StaticTileSource", () => {
       // prefetch waits the full limit again for what is already known.
       const { source, fallback, calls } = setup(
         {
-          [`GET ${TILE_URL}`]: [stalled()],
+          [`GET ${TILE_URL}`]: [stalled(), stalled()],
           [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
         },
         { quietLimitMs: 20 },
@@ -372,7 +378,7 @@ describe("StaticTileSource", () => {
       expect((await background).sourceId).toBe("overpass:test");
       const visible = await source.fetchTile(TILE2);
       expect(visible.sourceId).toBe("overpass:test");
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(2);
       expect(fallback.calls).toHaveLength(2);
     });
 
@@ -485,21 +491,41 @@ describe("StaticTileSource", () => {
       };
 
     it("a body that fails after its headers is an answer: other tiles are still read", async () => {
-      // Why this test matters: on a slow link a dense tile's body can run past
-      // the request limit, or the stream can drop, after the host has already
-      // answered 200. That is a failure of this tile, not a host that is gone:
+      // Why this test matters: on a weak link a tile's body can go silent, or
+      // the stream can drop, after the host has already answered 200. That is a failure of this tile, not a host that is gone:
       // taking it for an unreachable host sent every tile of the load to the
       // race for the whole no-answer memory.
       const { source, fallback, calls } = setup({
-        [`GET ${TILE_URL}`]: [brokenBody('{"elements":[')],
+        [`GET ${TILE_URL}`]: [
+          brokenBody('{"elements":['),
+          brokenBody('{"elements":['),
+        ],
         [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
       });
       const first = await source.fetchTile(TILE);
       expect(first.sourceId).toBe("overpass:test");
       const next = await source.fetchTile(TILE2);
       expect(next.sourceId).toBe("static:tiles.example.dev");
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(3);
       expect(fallback.calls).toHaveLength(1);
+    });
+
+    it("a second try without a network after a dropped body leaves the host open", async () => {
+      // Why this test matters: the second try starts the moment a body drops,
+      // which is when a phone has no network for a second. Its failure at once
+      // is news about the phone; closing the host for it would send every
+      // tile of the load to the slower race.
+      const { source, calls } = setup({
+        [`GET ${TILE_URL}`]: [
+          brokenBody('{"elements":['),
+          new TypeError("Failed to fetch"),
+        ],
+        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+      });
+      expect((await source.fetchTile(TILE)).sourceId).toBe("overpass:test");
+      const next = await source.fetchTile(TILE2);
+      expect(next.sourceId).toBe("static:tiles.example.dev");
+      expect(calls).toHaveLength(3);
     });
 
     it("an answer that arrives after another request's failure clears the no-answer memory", async () => {
@@ -547,7 +573,7 @@ describe("StaticTileSource", () => {
 
     it("a request that fails late does not override an answer that came while it ran", async () => {
       // Why this test matters: read A goes out, read B goes out and is
-      // answered after 2 s, then A gives up at its 45 s limit. The host
+      // answered after 2 s, then A fails after 45 s. The host
       // answered after A started, so A's silence says nothing new about it:
       // marking the host unreachable then sent every tile to the race for
       // the whole memory although the host had just answered.
@@ -828,8 +854,11 @@ describe("StaticTileSource", () => {
     });
     const result = await source.fetchTile(TILE);
     expect(result.sourceId).toBe("overpass:test");
-    expect(signals).toHaveLength(1);
-    expect((signals[0]?.reason as Error).name).toBe("TimeoutError");
+    expect(signals).toHaveLength(2);
+    expect(signals.map((s) => (s.reason as Error).name)).toEqual([
+      "TimeoutError",
+      "TimeoutError",
+    ]);
   });
 
   it("the time limit also covers a body that stalls after the headers", async () => {

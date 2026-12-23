@@ -4,7 +4,8 @@
  * One request per tile: "give me cell X". When the host has the file, it is
  * the answer; when it has not, the host stores the cell itself, in its own
  * time, and this source hands the tile to the `fallback` source (the race)
- * at once. It does the same on any error. A host that gave no answer at all
+ * at once. It does the same on any error, but a connection that went dead is
+ * tried once more first. A host that gave no answer at all
  * (a network error, or silence for the whole quiet limit) is not asked for a
  * while, so it costs one such wait and not one per tile. The two never run
  * for one tile at the same time. A stored file that is not a complete
@@ -65,14 +66,28 @@ export interface StaticTileSourceOptions {
  */
 const DEFAULT_QUIET_LIMIT_MS = 20_000;
 
+/**
+ * How often the host is asked for a tile before the race: once, and once more
+ * when the connection went dead under the first request.
+ */
+const TRIES_BEFORE_RACE = 2;
+
 const DEFAULT_NO_ANSWER_MEMORY_MS = 10 * 60_000;
 
 /**
- * The host answered, but not with this tile (an error status, or a body that
- * broke off): the race for this tile, and nothing learnt about others.
+ * The host answered, but not with this tile (an error status): the race for
+ * this tile, and nothing learnt about others.
  */
 class HostDeclined extends Error {
   override readonly name = "HostDeclined";
+}
+
+/**
+ * The host answered 200 and the body then stopped: it went quiet for the whole
+ * limit, or the stream dropped. The connection's fault, not the host's.
+ */
+class BodyStopped extends Error {
+  override readonly name = "BodyStopped";
 }
 
 /**
@@ -132,6 +147,24 @@ function checkStored(text: string, tile: string): object | BadStoredTile {
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
+}
+
+/** The caller gave up: nothing is learnt, and nobody wants the tile. */
+function callerStopped(
+  error: unknown,
+  signal: AbortSignal | undefined,
+): boolean {
+  return isAbort(error) || signal?.aborted === true;
+}
+
+/** A request that ran into the silence of a whole quiet limit, unanswered. */
+function metSilence(error: unknown): boolean {
+  return error instanceof NoAnswer && error.timedOut;
+}
+
+/** The request failed on its connection, after a wait or half a tile. */
+function connectionDied(error: unknown): boolean {
+  return metSilence(error) || error instanceof BodyStopped;
 }
 
 function requireBaseUrl(raw: string): string {
@@ -217,38 +250,56 @@ export class StaticTileSource implements OsmDataSource {
     options?: FetchTileOptions,
   ): Promise<OsmTileResult> {
     if (options?.signal?.aborted === true) throw abortError();
-    const stored = await this.askHost(tile, options);
+    const stored = await this.askHost(tile, options ?? {});
     return stored ?? this.fallback.fetchTile(tile, options);
   }
 
-  /** The host's tile, or `undefined` when the race has to fetch it. */
+  /**
+   * The host's tile, or `undefined` when the race has to fetch it. A request
+   * whose connection went dead (silence, or a body that stopped) is made once
+   * more on a new one: on a lossy line that is most often all it takes. A
+   * request that failed at once is not: nothing was lost by going on.
+   */
   private async askHost(
     tile: string,
-    options: FetchTileOptions | undefined,
+    { signal, speculative }: FetchTileOptions,
   ): Promise<OsmTileResult | undefined> {
-    if (this.monotonicNow() < this.unreachableUntil) return undefined;
-    const signal = options?.signal;
-    try {
-      return await this.read(tile, signal);
-    } catch (error) {
-      if (isAbort(error) || signal?.aborted === true) throw error;
-      this.noteSilence(error, options?.speculative === true);
-      return undefined;
+    const startedAt = this.monotonicNow();
+    let silent = false;
+    for (let sent = 1; !this.leftAlone(); sent++) {
+      try {
+        return await this.read(tile, signal, { startedAt, sent });
+      } catch (error) {
+        if (callerStopped(error, signal)) throw error;
+        silent ||= metSilence(error);
+        if (connectionDied(error) && sent < TRIES_BEFORE_RACE) continue;
+        const counts = silent || (sent === 1 && speculative !== true);
+        if (counts) this.noteSilence(error);
+        return undefined;
+      }
     }
+    return undefined;
+  }
+
+  /** Whether the host gave no answer a while ago and is not asked yet. */
+  private leftAlone(): boolean {
+    return this.monotonicNow() < this.unreachableUntil;
   }
 
   /**
    * Leaves the host alone for a while when it did not answer, and no later
-   * answer overtook that silence. A background request that failed at once
-   * does not count: it often meets a moment without a network, and its silence
-   * would send the visible tiles after it to the slower race. One that ran
-   * into the quiet limit does: the next visible tile would wait as long for the
-   * same silence.
+   * answer overtook that silence.
+   *
+   * `askHost` calls it after the silence of a whole quiet limit, whoever
+   * asked: the next visible tile would wait as long for the same silence. A
+   * request that failed at once counts only as a visible tile's first one. A
+   * background request often meets a moment without a network, and so does the
+   * second try after a dropped body; closing the host for that would send the
+   * visible tiles after it to the slower race.
    */
-  private noteSilence(error: unknown, speculative: boolean): void {
+  private noteSilence(error: unknown): void {
     if (!(error instanceof NoAnswer)) return;
     if (error.answersAtSend !== this.answers) return;
-    if (speculative && !error.timedOut) return;
     this.unreachableUntil = this.monotonicNow() + this.noAnswerMemoryMs;
   }
 
@@ -300,7 +351,7 @@ export class StaticTileSource implements OsmDataSource {
       this.answers++;
       return response;
     } catch (error) {
-      if (isAbort(error) || signal?.aborted === true) throw error;
+      if (callerStopped(error, signal)) throw error;
       throw new NoAnswer(answersAtSend, limit.signal.aborted, error);
     }
   }
@@ -309,8 +360,9 @@ export class StaticTileSource implements OsmDataSource {
   private async read(
     tile: string,
     signal: AbortSignal | undefined,
+    asked: { readonly startedAt: number; readonly sent: number },
   ): Promise<OsmTileResult | undefined> {
-    const judged = await this.readAndJudge(tile, signal);
+    const judged = await this.readAndJudge(tile, signal, asked.startedAt);
     if (judged === undefined) return undefined;
     const { stored, transportMs, decodeStart, checked } = judged;
     if (checked instanceof BadStoredTile) {
@@ -343,7 +395,7 @@ export class StaticTileSource implements OsmDataSource {
         transportMs,
         decodeMs,
         parseMs: elapsedMs(parseStart, this.monotonicNow()),
-        attempts: 1,
+        attempts: asked.sent,
       },
     };
   }
@@ -353,8 +405,11 @@ export class StaticTileSource implements OsmDataSource {
    * A bad first copy is read once more past the browser cache (see below);
    * the result names the copy that was judged.
    */
-  private async readAndJudge(tile: string, signal: AbortSignal | undefined) {
-    const readStart = this.monotonicNow();
+  private async readAndJudge(
+    tile: string,
+    signal: AbortSignal | undefined,
+    readStart: number,
+  ) {
     const first = await this.readStored(tile, signal);
     if (first === undefined) return undefined;
     const judged = {
@@ -379,7 +434,7 @@ export class StaticTileSource implements OsmDataSource {
     try {
       fresh = await this.readStored(tile, signal, "no-cache");
     } catch (error) {
-      if (isAbort(error) || signal?.aborted === true) throw error;
+      if (callerStopped(error, signal)) throw error;
       this.rereadPastCache.add(tile);
       return judged;
     }
@@ -396,7 +451,7 @@ export class StaticTileSource implements OsmDataSource {
   /**
    * The stored file's text and ETag, `undefined` on a 404, a throw on any
    * other status. A body that fails after a 200 (it stayed quiet for the
-   * whole limit, or the stream dropped) is a `HostDeclined`: the
+   * whole limit, or the stream dropped) is a `BodyStopped`: the
    * host answered, so it is not taken for unreachable. A caller abort stays
    * an abort.
    */
@@ -427,8 +482,8 @@ export class StaticTileSource implements OsmDataSource {
           const text = await limit.readText(response);
           return { text, etag: response.headers.get("etag") };
         } catch (error) {
-          if (isAbort(error) || signal?.aborted === true) throw error;
-          throw new HostDeclined(
+          if (callerStopped(error, signal)) throw error;
+          throw new BodyStopped(
             `tile ${tile} body failed: ${error instanceof Error ? error.name : "unknown"}`,
           );
         }
