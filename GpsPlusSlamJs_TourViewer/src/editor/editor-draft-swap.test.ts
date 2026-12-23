@@ -330,6 +330,70 @@ describe("the draft of a smaller file", () => {
     expect(await offeredAfterReload(fresh, written)).toEqual([]);
   });
 
+  /** A sound brought in and made smaller at the same path; "use the
+   *  original" taken while the save of the smaller one ran; the tab closed.
+   *  The file holds the smaller sound, the draft the original as a plain
+   *  file. */
+  async function originalInDraftOnly() {
+    const stores = memoryDraftStores();
+    const draft = draftOf(stores);
+    const small = new Blob(["RIF"]);
+    await draft.open(K1, opened());
+    await draft.saveAsset(WAV, RIFF);
+    await draft.saveObject(ESSAY);
+    await draft.swapAsset(WAV, small);
+    await draft.swapAsset(WAV, RIFF, true);
+    const tour = { ...tourOf([PIN, ESSAY]), assets: [WAV] };
+    draft.writes().built(tour);
+    draft.writes().landed(tour, K1, new Map([[ID, small]]));
+    await draft.idle();
+    draft.close();
+    return { stores, tour, inFile: entryAt(WAV.path, "RIF") };
+  }
+
+  // Why: a tour saved with the smaller sound, then "use the original" (the
+  // same path, a plain file), then the tab closed. The original is in the
+  // draft alone. With the question still open the tour can be written (the
+  // recording moved out of it), and that write carries none of these bytes:
+  // it must not take the file the older draft holds, or nothing is left to
+  // restore. A write into another file moves the draft, whole, with it.
+  it.each([
+    ["in place", K1],
+    ["into another file", K2],
+  ])(
+    "a write %s while the older draft is undecided leaves that draft its file",
+    async (_where, key) => {
+      const { stores, tour, inFile } = await originalInDraftOnly();
+      const looking = draftOf(stores);
+      const { offer } = await looking.open(K1, tour, inFile);
+      expect(offer?.files).toHaveLength(1);
+      looking.writes().built(tour);
+      looking.writes().landed(tour, key, new Map());
+      await looking.idle();
+      looking.close();
+
+      expect(await offeredAfterReload(stores, tour, key, inFile)).toEqual([
+        { path: WAV.path, text: "RIFF" },
+      ]);
+    },
+  );
+
+  // Why: the file is held back only while the question is open. Restored
+  // and written, it is the file's own, and must not be offered again.
+  it("a write after Restore spends the restored file", async () => {
+    const { stores, tour, inFile } = await originalInDraftOnly();
+    const again = draftOf(stores);
+    const { offer } = await again.open(K1, tour, inFile);
+    const blob = offer?.files?.[0]?.blob;
+    expect(blob).toBeDefined();
+    again.restored();
+    again.writes().built(tour);
+    again.writes().landed(tour, K1, new Map([[ID, blob!]]));
+    await again.idle();
+    again.close();
+    expect(await offeredAfterReload(stores, tour)).toEqual([]);
+  });
+
   it("carries the smaller file and the original when a download moves the key", async () => {
     const stores = memoryDraftStores();
     const draft = await swapped(stores);

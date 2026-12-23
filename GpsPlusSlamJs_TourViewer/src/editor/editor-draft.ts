@@ -1771,10 +1771,14 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       // at another path, or with other bytes (a save already running when
       // a smaller file came wrote the original - perhaps at the same
       // path), the swap is still to be written. A plain file the save
-      // wrote no bytes for is the file's own by its path.
+      // wrote no bytes for is the file's own by its path - but not one of
+      // a draft that still waits for its answer: this write knew nothing
+      // of it, and the draft holds the only copy.
+      const waiting = new Set((offer?.files ?? []).map((f) => f.asset.id));
       const listedAt = new Map(read.assets.map((a) => [a.id, a.path]));
       const spentFiles = [...files.values()]
         .filter((f) => {
+          if (waiting.has(f.asset.id)) return false;
           if (listedAt.get(f.asset.id) !== f.asset.path) return false;
           const bytes = wrote?.get(f.asset.id);
           return bytes === undefined
