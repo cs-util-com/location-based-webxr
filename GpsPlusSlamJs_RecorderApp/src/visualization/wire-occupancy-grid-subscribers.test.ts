@@ -409,12 +409,50 @@ describe('wireOccupancyGridSubscribers', () => {
     dispose();
   });
 
+  // Why this test matters: a refresh without a usable position meshes the
+  // whole grid instead of the window around the camera. At the start of a
+  // recording nothing else remembers a pose, so a usable one that came while
+  // the throttle was closed must not be lost to the broken sample after it.
+  // The rule does not depend on the interval, hence the sweep.
+  it.each([
+    [200, NaN],
+    [1000, NaN],
+    [1000, Infinity],
+    [5000, NaN],
+  ])(
+    'keeps a usable pose when a broken one follows in the same burst (%i ms, %d)',
+    (refreshIntervalMs, broken) => {
+      const grid = makeGridSpy();
+      const visualizer = makeVisualizerSpy();
+      const occluder = makeOccluderSpy();
+      const dispose = wireOccupancyGridSubscribers({
+        store,
+        grid,
+        visualizer,
+        occluder,
+        refreshIntervalMs,
+      });
+
+      store.dispatch(recordDepthSample(makeSample(1, [broken, 0, 0])));
+      expect(occluder.refresh).toHaveBeenLastCalledWith(grid, undefined);
+      store.dispatch(recordDepthSample(makeSample(2, [2, 0, 0])));
+      store.dispatch(recordDepthSample(makeSample(3, [broken, 0, 0])));
+      vi.advanceTimersByTime(refreshIntervalMs);
+
+      const usable = { cameraPos: [2, 0, 0], cameraRot: [0, 0, 0, 1] };
+      expect(visualizer.refresh).toHaveBeenCalledTimes(2);
+      expect(visualizer.refresh).toHaveBeenLastCalledWith(grid, usable);
+      expect(occluder.refresh).toHaveBeenLastCalledWith(grid, usable);
+
+      dispose();
+    }
+  );
+
   it('does not leak the old recording pose into the next recording', () => {
     // Why this matters: the old recording's head pose is meaningless for the
-    // next one. The reset clears the remembered pose to null (defensive: a
-    // refresh is always preceded by a sample that overwrites it), and the
-    // first refresh of the new recording must carry its OWN sample pose,
-    // never the stale one.
+    // next one. The first refresh of the new recording must carry its OWN
+    // sample pose, or none while its samples have no usable position: a kept
+    // pose would otherwise put the window where the old recording ended.
     const grid = makeGridSpy();
     const visualizer = makeVisualizerSpy();
     const dispose = wireOccupancyGridSubscribers({
@@ -432,7 +470,11 @@ describe('wireOccupancyGridSubscribers', () => {
     store.dispatch(resetSlamAppState());
     visualizer.refresh.mockClear();
 
-    store.dispatch(recordDepthSample(makeSample(2, [7, 8, 9])));
+    store.dispatch(recordDepthSample(makeSample(2, [NaN, 8, 9])));
+    expect(visualizer.refresh).toHaveBeenLastCalledWith(grid, undefined);
+
+    vi.advanceTimersByTime(1000);
+    store.dispatch(recordDepthSample(makeSample(3, [7, 8, 9])));
     expect(visualizer.refresh).toHaveBeenLastCalledWith(grid, {
       cameraPos: [7, 8, 9],
       cameraRot: [0, 0, 0, 1],
