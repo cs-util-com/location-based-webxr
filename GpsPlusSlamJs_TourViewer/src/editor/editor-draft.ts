@@ -567,8 +567,8 @@ export interface EditorDraft
   ): Promise<EditorDraftOpened>;
   /** The offer was restored (the session wrote what it applied). */
   restored(): void;
-  /** "Delete it": the offer's records go, minus ids edited since the
-   *  open; false when the rejection did not land (offered again). */
+  /** "Delete it": the whole offer goes; false when the rejection did not
+   *  land (the offer stands, whole). */
   discard(): Promise<boolean>;
   /** Whether this tab backs the open tour's edits up. */
   backsUp(): boolean;
@@ -611,6 +611,9 @@ interface Space {
   readonly ids: Set<string>;
   /** Its writes not yet settled: the hold goes only after them. */
   readonly work: Set<Promise<unknown>>;
+  /** Settles once what a key move carried here landed or failed to; null
+   *  for a space no move made. */
+  carried: Promise<unknown> | null;
 }
 
 export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
@@ -746,6 +749,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       rejectedOnDisk: new Set(),
       ids: new Set(),
       work: new Set(),
+      carried: null,
     };
     made.store = (async () => {
       const lock = await deps.holdLock(key).catch(() => null);
@@ -776,13 +780,14 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     return JSON.stringify([s.key, "files"]);
   }
 
-  /** The list of `files` as it stands now; null when it is empty. Taken
+  /** The list of `held` (default: `files`) as it stands now; null when it
+   *  is empty. Taken
    *  when a write is queued, never when it runs: a later change's list
    *  may name bytes its own write has not put yet. */
-  function listText(): string | null {
-    return files.size === 0
-      ? null
-      : JSON.stringify([...files.values()].map(listItem));
+  function listText(
+    held: readonly DraftFile[] = [...files.values()],
+  ): string | null {
+    return held.length === 0 ? null : JSON.stringify(held.map(listItem));
   }
 
   /** A list taken by `listText` written into `store`. */
@@ -864,8 +869,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   }
 
   /** The files `ids` taken out of the mirror and out of `s` with every
-   *  key they use, the list first: a reload midway finds none it lists
-   *  missing. */
+   *  key they use. */
   function dropFiles(s: Space, ids: readonly string[]): void {
     if (ids.length === 0) return;
     const keys = ids.flatMap((id) => {
@@ -873,7 +877,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       return file === undefined ? [`${ASSET_PREFIX}${id}`] : keysOf(file);
     });
     for (const id of ids) files.delete(id);
-    const list = listText();
+    dropKeys(s, listText(), keys);
+  }
+
+  /** `list` written into `s`, then `keys` removed: the list first, so a
+   *  reload midway finds no file it lists missing. */
+  function dropKeys(
+    s: Space,
+    list: string | null,
+    keys: readonly string[],
+  ): void {
     void inSpace(
       s,
       chain.run(filesChain(s), async () => {
@@ -950,11 +963,14 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   /** The settings record removed while the meta still rejects it ("Delete
    *  it", or an earlier one whose removal did not run): housekeeping
    *  after the commit point, in the record's queue. */
-  function sweepSettings(s: Space): void {
-    void inSpace(
+  function sweepSettings(s: Space): Promise<void> {
+    return inSpace(
       s,
       chain.run(settingsChain(s), async () => {
+        // Rejected on disk too: an open's sweep may still wait here when
+        // "Delete it" begins, whose rejection can yet fail.
         if (!s.rejected.includes(SETTINGS_REJECTED)) return;
+        if (!s.rejectedOnDisk.has(SETTINGS_REJECTED)) return;
         const store = await s.store;
         if (store !== undefined) await store.remove(SETTINGS_KEY);
       }),
@@ -1181,6 +1197,81 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       });
   }
 
+  /**
+   * "Delete it" for `was`, the offer standing in `s`; whether it landed.
+   * The offer stands until then: a write of the tour landing meanwhile keeps
+   * its files (`landed`), and one into another file carries it along
+   * (`moveTo`), so a deletion that fails has lost nothing. Carried along, it
+   * is rejected where it went too.
+   */
+  async function discardOffer(
+    s: Space,
+    was: NonNullable<typeof offer>,
+  ): Promise<boolean> {
+    const mine = generation;
+    // A Restore that broke off may have written records of these ids since
+    // the open. They are the offer's own work, and go with it.
+    const ids = [...was.objects.map((o) => o.id), ...was.deleted];
+    // The offered settings record is rejected with them.
+    const settings = was.settings === undefined ? [] : [SETTINGS_REJECTED];
+    // The offered files go too, minus those brought in since. Listed now:
+    // the tour may be closed by the time the rejection lands.
+    const gone = (was.files ?? []).filter((f) => !filesHere.has(f.asset.id));
+    const goneIds = new Set(gone.map((f) => f.asset.id));
+    const keys = gone.flatMap(keysOf);
+    const left = (): string | null =>
+      listText([...files.values()].filter((f) => !goneIds.has(f.asset.id)));
+    let list = left();
+    const done: { readonly at: Space; readonly before: readonly string[] }[] =
+      [];
+    for (let at: Space | null = s; at !== null;) {
+      // What a move carries must be there first: rejected before it is
+      // written it would be skipped, and a rejection that then fails would
+      // leave neither place holding it.
+      if (at.carried !== null) await at.carried;
+      const before: readonly string[] = at.rejected;
+      done.push({ at, before });
+      at.rejected = [...new Set([...before, ...ids, ...settings])];
+      // THE COMMIT POINT: once the meta rejects them, the next read
+      // refuses them whether or not the removals below ran.
+      // A rejection that did not land throws nothing away: the meta is put
+      // back, the offer still stands, and the page says so.
+      if (!(await writeMeta(at))) {
+        for (const put of done) {
+          put.at.rejected = put.before;
+          void writeMeta(put.at);
+        }
+        return false;
+      }
+      const now: Space | null = mine === generation ? space : at;
+      at = now === at ? null : now;
+    }
+    const spaces = done.map((d) => d.at);
+    if (mine === generation) {
+      offer = null;
+      list = left();
+      for (const id of goneIds) files.delete(id);
+    }
+    for (const at of spaces) {
+      if (keys.length > 0) dropKeys(at, list, keys);
+      for (const id of ids) {
+        // Counted among the namespace's writes, like the meta.
+        void inSpace(
+          at,
+          chain.run(objectChain(at, id), async () => {
+            // A change made since claimed the id: its files are the
+            // change's now.
+            if (!at.rejected.includes(id)) return;
+            const store = await at.store;
+            if (store !== undefined) await removeDraftObject(store, id);
+          }),
+        ).catch(() => undefined);
+      }
+    }
+    await Promise.all(spaces.map(sweepSettings));
+    return true;
+  }
+
   const none: EditorDraftOpened = {
     offer: null,
     superseded: null,
@@ -1232,8 +1323,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     }
     // An offer not yet answered (or put off with "Just look") moves too.
     if (offer !== null) {
-      // No edit is taken while it is undecided (`draft-edit-gate.ts`), so
-      // none of its ids is this page's.
+      // Last, over what a Restore that broke off left pending of the same
+      // ids: until the answer the offer is what counts. No other edit is
+      // taken while it is undecided (`draft-edit-gate.ts`).
       for (const object of offer.objects) {
         carried.push(
           carry(
@@ -1259,11 +1351,15 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     // When anything did not land the old one stays (its key is the
     // overwritten file's, or the downloaded-from one's: reached only by
     // that file or a copy of it).
-    const moved = Promise.all(carried)
+    const arrived = Promise.all(carried);
+    next.carried = arrived.catch(() => undefined);
+    const moved = arrived
       .then(async (oks) => {
         if (emptyOld && oks.every(Boolean)) await empty(s);
       })
       .catch(() => undefined)
+      // A "Delete it" that began before the move still writes here.
+      .then(() => drained(s))
       .finally(() => {
         s.lock?.release();
       });
@@ -1524,7 +1620,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       s.rejected = stored.rejectedIds;
       s.rejectedOnDisk = new Set(stored.rejectedOnDisk);
       // A settings record an earlier "Delete it" rejected, still on disk.
-      sweepSettings(s);
+      void sweepSettings(s);
       // Tracked with its line, so `idle()` covers the saying too.
       void track(
         writeMeta(s).then((ok) => {
@@ -1678,52 +1774,12 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       offer = null;
     },
 
-    async discard() {
+    discard() {
       const s = space;
       const was = offer;
-      offer = null;
-      if (s === null || was === null) return true;
-      // No edit is taken while the draft is undecided
-      // (`draft-edit-gate.ts`), so none of these is this page's work.
-      const ids = [...was.objects.map((o) => o.id), ...was.deleted];
-      const before = s.rejected;
-      // The offered settings record is rejected with them.
-      const settings = was.settings === undefined ? [] : [SETTINGS_REJECTED];
-      s.rejected = [...new Set([...before, ...ids, ...settings])];
-      // THE COMMIT POINT: once the meta rejects them, the next read
-      // refuses them whether or not the removals below ran.
-      // A rejection that did not land throws nothing away: the meta is
-      // put back and the offer re-armed - a key move before the next open
-      // still carries it - and the page says so.
-      const fail = (): false => {
-        s.rejected = before;
-        void writeMeta(s);
-        offer = was;
-        return false;
-      };
-      if (!(await writeMeta(s))) return fail();
-      sweepSettings(s);
-      // The offered files go with it, minus those brought in since.
-      dropFiles(
-        s,
-        (was.files ?? [])
-          .map((f) => f.asset.id)
-          .filter((id) => !filesHere.has(id)),
-      );
-      for (const id of ids) {
-        // Counted among the namespace's writes, like the meta.
-        void inSpace(
-          s,
-          chain.run(objectChain(s, id), async () => {
-            // A change made since claimed the id: its files are the
-            // change's now.
-            if (!s.rejected.includes(id)) return;
-            const store = await s.store;
-            if (store !== undefined) await removeDraftObject(store, id);
-          }),
-        ).catch(() => undefined);
-      }
-      return true;
+      if (s === null || was === null) return Promise.resolve(true);
+      // One of the space's writes as a whole: its hold goes only after it.
+      return inSpace(s, discardOffer(s, was));
     },
 
     built(written) {

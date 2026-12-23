@@ -102,12 +102,17 @@ editor's own namespace, one tab at a time.
     tour shows.
   - `restored()` - the session applied the offer (its writes rewrote what
     it applied).
-  - `discard()` - "Delete it": the offer's ids, minus those written since
-    the open, and an offered settings record (`SETTINGS_REJECTED`),
-    rejected in the meta (the commit point), then the record and the ids'
-    files removed; false when the meta write did not land - the meta is
-    put back and the offer re-armed, so a key move before the next open
-    still carries it. The removals are not awaited, and that is safe: once
+  - `discard()` - "Delete it": every id of the offer, also those a Restore
+    that broke off had already written (no other edit is taken while the
+    question is open), and an offered settings record
+    (`SETTINGS_REJECTED`), rejected in the meta (the commit point), then the
+    record and the ids' files removed; false when the meta write did not
+    land - the meta is put back. The offer stands until the rejection
+    landed, so a save that lands meanwhile keeps the draft's files, and one
+    into another file carries the offer along: the deletion then runs in
+    every place the draft was carried to, after the carried records landed
+    there, and it is done only when it landed in all of them. Only the
+    settings record's removal is awaited, and that is safe: once
     the meta rejects them, the next read refuses the record and the files
     whether or not they were removed (the next open removes what is left),
     and a removal that throws is caught (pinned in
@@ -279,8 +284,8 @@ editor's own namespace, one tab at a time.
   lasts until the next whole write of the record, which holds only what read;
   a landed write that carries it clears it; a key move carries it (and an
   unanswered offer's), and the old namespace's goes with it; "Delete it"
-  rejects an offered one in the meta's commit point and removes it after,
-  unawaited: a rejected record is never offered again, and a setting
+  rejects an offered one in the meta's commit point and removes it after:
+  a rejected record is never offered again, and a setting
   saved later claims it.
   **The value last set here is kept** (`settingsWanted`), whether or not
   its record is, and the keep is decided again by each build and each
@@ -388,11 +393,14 @@ spent by a file that carries them, an old record offering only its
 setting, both named together, an unreadable details part, a cover naming
 a photo the file lacks spent and never offered); "Delete it"
 done only once the record went, failing when its removal does not land,
-and re-arming the offer so a key move still carries it); `restoredLine`'s
+and leaving the offer standing so a key move still carries it); `restoredLine`'s
 words for notes, the setting, and both; the same tour
 reopened in the same tab; a moved photo note and the undo of a delete of
 one (no bytes); the old namespace kept until the carried records landed,
-and kept when they did not; "Delete it" right after a key move; a closed
+and kept when they did not; "Delete it" right after a key move; a save that lands while "Delete it"
+waits for its meta write, in place and into another file, when the write
+then fails (the draft is offered whole at the next open) and when it lands
+(nothing is offered, in the old file or the new one); a closed
 tour's late write dropped; the hold kept until the queued writes landed;
 the stations through the real draft (`editor-session-stations.test.ts`:
 renamed, added, copied, deleted and reordered stations, and a copied
