@@ -26,7 +26,9 @@ passes stay compiles, and a canvas draw is drawn again every frame anyway.
     (`isReady()`: `COMPLETION_STATUS` under `KHR_parallel_shader_compile`,
     true at once without it).
   - `failure()`: the name and log of the first program that did not link
-    (`firstUnlinkedProgram`), or null.
+    (`firstUnlinkedProgram`), or null. Programs that a pass checks itself
+    (`hasOwnProgramCheck`) are not among them: the live clouds keep the fixed
+    map when their shader fails, and the globe must not go with them.
   - `seen()`: how many materials it saw.
   - `dispose()`: forgets them.
 
@@ -65,7 +67,9 @@ if (ahead.done()) {
   built (not one these frames built, not a canvas draw, not an empty
   scene), with the renderer given back also after a throw; done only once
   every program seen is ready; follows a material to its current program;
-  names a program that did not link; counts what it saw. A fake renderer.
+  names a program that did not link; leaves out the program of a pass that
+  checks itself; draws such a pass only once its program is ready; counts
+  what it saw. A fake renderer.
 - Its use in the switch: `world-trial.test.ts` ("the switch to the globe and
   back").
 

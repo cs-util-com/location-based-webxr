@@ -44,10 +44,11 @@ const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /** The materials under `scene`, as `compile` walks them. */
-function materialsOf(scene: THREE.Object3D): unknown[] {
-  const materials: unknown[] = [];
+function materialsOf(scene: THREE.Object3D): object[] {
+  const materials: object[] = [];
   scene.traverse((object) => {
-    const material = (object as { material?: unknown }).material;
+    const material = (object as { material?: object | object[] | null })
+      .material;
     if (material === undefined || material === null) return;
     for (const m of Array.isArray(material) ? material : [material]) {
       materials.push(m);
@@ -157,6 +158,18 @@ function timeout(ms: number): { done: Promise<true>; clear(): void } {
   return { done, clear: () => clearTimeout(handle) };
 }
 
+/** The materials a caller has had checked, see `hasOwnProgramCheck`. */
+const checked = new WeakSet<object>();
+
+/**
+ * Whether `compileAndCheckPrograms` checks, or has checked, this material's
+ * program: its caller knows of a failed link and acts on it, so another
+ * watcher of the same renderer need not.
+ */
+export function hasOwnProgramCheck(material: object): boolean {
+  return checked.has(material);
+}
+
 /**
  * Compiles `scene` as `camera` sees it and resolves `null` when every
  * program its materials now use linked, otherwise a message naming the
@@ -175,6 +188,7 @@ export async function compileAndCheckPrograms(
     shaderError = true;
   });
   const limit = timeout(timeoutMs);
+  for (const m of materialsOf(scene)) checked.add(m);
   try {
     const late = await Promise.race([
       renderer.compileAsync(scene, camera).then(() => false as const),

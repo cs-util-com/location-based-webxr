@@ -31,6 +31,11 @@ Promise<string | null>`: `null` when every current program linked;
   it back as found; a program still compiling blocks until it is done,
   so a caller asks only once its programs report ready.
   `compileAndCheckPrograms` uses it for the scene's materials.
+- `hasOwnProgramCheck(material) -> boolean`: whether a call of
+  `compileAndCheckPrograms` has checked, or is checking, this material. A
+  caller that collects materials to judge them itself (the demo's globe
+  switch) leaves these out: their pass already has a way out of a failed
+  link, and one failure must not be answered twice.
 - `CheckedRenderer`: the parts of a `WebGLRenderer` it reads (`debug`,
   `properties`, `compileAsync`), so unit tests pass a fake. The program it
   finds through `properties` needs `name`, `diagnostics` and `getUniforms`
@@ -89,7 +94,9 @@ on until the last ends, a shader error during the overlap fails each, and
 the settings come back once; a compile that never finishes fails after
 `timeoutMs`; no drawable material is no failure; `firstUnlinkedProgram`
 names the unlinked program of the given materials, is `null` when all
-linked or a material has none, and leaves the debug settings as found.
+linked or a material has none, and leaves the debug settings as found;
+`hasOwnProgramCheck` is true for a scene's material from before its compile
+starts, and false for one nobody checks.
 `program-compile-check.property.test.ts`: for any mix of linked and
 unlinked programs, shader errors and starting `checkShaderErrors`, the
 verdict is `null` exactly when nothing failed and the debug settings come
