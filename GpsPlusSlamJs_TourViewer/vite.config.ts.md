@@ -58,6 +58,10 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   fail; a failed upload only warns. The token path was run by hand once,
   for the map demo's build only (its `vite.config.ts.md`); this build with
   the token is not verified.
+  Last, `thirdPartyLicences` (`scripts/third-party-licences.mjs` at the
+  repository root): serves the licences of the libraries the pages and the
+  workers bundle from `third-party-licenses/` (README, "Third-party
+  licences").
 - `worker.plugins`: the same plugin for the Web Worker bundles (the city
   build, the asset optimizer, the character cut, the cloud bake), which
   Vite bundles on their own: it gives them their debug ids. Their maps are

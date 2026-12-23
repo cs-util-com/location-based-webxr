@@ -25,6 +25,8 @@
  *     wayfinding/       ← WayfindingHudDemo, base=/wayfinding/
  *     osm/              ← OsmDemo, base=/osm/
  *     tour/             ← TourViewer, base=/tour/
+ *     third-party-licenses/ ← the licences of the Landing's libraries; every
+ *                         app folder above has its own (third-party-licences.mjs)
  *     blog/             ← rendered from the project WIKI repo (not a Vite app)
  *     lookdev/          ← the design system's 3D look-dev page (not a Vite app)
  *     globe-assets/     ← the Globe's imagery, ONE copy for every page that
@@ -70,6 +72,7 @@ import {
 import { assertSitemapCurrent, writeSiteSitemap } from './site-sitemap.mjs';
 import { assertNoSourceMapsDeployed } from './source-maps-deploy.mjs';
 import { assertSplatPolicyShipped } from './splat-csp-deploy.mjs';
+import { unbundledEntries } from './third-party-licences.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distSite = join(repoRoot, 'dist-site');
@@ -202,6 +205,40 @@ function assertLandingHtml(htmlPath) {
   }
 }
 
+/**
+ * The base of every app built below. Each serves the licences of the
+ * libraries it bundles from its own `third-party-licenses/` folder
+ * (`third-party-licences.mjs`), so the tree check asks each for it.
+ */
+const LICENCE_SERVING_APPS = [
+  '/',
+  '/recorder/',
+  '/starter/',
+  '/minimal/',
+  '/qr-demo/',
+  '/physics/',
+  '/wayfinding/',
+  '/osm/',
+  '/tour/',
+];
+
+/**
+ * Assert that every package on the hand-kept list of code inside packages is
+ * still bundled by a page: a forgotten entry is checked by no build.
+ */
+function assertEmbeddedCodeListCurrent() {
+  const notices = readdirSync(distSite, { recursive: true, encoding: 'utf8' })
+    .filter((path) => /third-party-licenses[\\/]NOTICE\.txt$/.test(path))
+    .map((path) => readFileSync(join(distSite, path), 'utf8'));
+  const unbundled = unbundledEntries(notices);
+  if (unbundled.length > 0) {
+    throw new Error(
+      `No page bundles ${unbundled.join(', ')} any more: remove the entry from ` +
+        `EMBEDDED in scripts/third-party-licences.mjs, with the texts only it uses.`
+    );
+  }
+}
+
 /** Assert the combined deploy tree matches the documented target layout. */
 function assertSiteTree() {
   const required = [
@@ -232,6 +269,9 @@ function assertSiteTree() {
     'sitemap.xml',
     'llms.txt',
     'favicon.ico',
+    ...LICENCE_SERVING_APPS.map(
+      (base) => `${base.slice(1)}third-party-licenses/NOTICE.txt`
+    ),
   ];
   const missing = required.filter((rel) => !existsSync(join(distSite, rel)));
   if (missing.length > 0) {
@@ -476,6 +516,7 @@ console.log(`  ${sitemapPages.length} pages: ${sitemapPages.join(' ')}`);
 assertLandingHtml(join(distSite, 'index.html'));
 
 assertSiteTree();
+assertEmbeddedCodeListCurrent();
 // Last: a step added after the sitemap would ship a page it leaves out.
 assertSitemapCurrent({ siteDir: distSite });
 console.log('✓ dist-site/ built and verified');
