@@ -146,6 +146,14 @@ and the race, 2 when it did so for a tile that found the host left alone.
 - The bodies of answers nobody reads are cancelled, and a rejected `cancel()`
   is ignored.
 
+## Limits
+
+- **A body that drips slowly has no cap.** A host or a line that sends a few
+  bytes within every `quietLimitMs` keeps its tile waiting for as long as it
+  does so, and the public servers are not asked meanwhile. This is deliberate:
+  a cap on the whole download would also cut the slow but healthy ones (see
+  the invariant above). The caller can stop such a tile with its `signal`.
+
 ## Why 20 s
 
 Swept over simulated lines (2000 runs each, a 3.5 MB tile, two tries, then the
