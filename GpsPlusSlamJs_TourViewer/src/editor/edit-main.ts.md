@@ -950,9 +950,9 @@ browser, offered back by the next open (`editor-draft.ts`).
   - `view` - `editor.editBlockView`, a free block's view (a long text's
     sign, from its writer's view picker);
   - `scene` - `commitSceneEdit`, as a gesture's (a typed place, a size,
-    a station put on the ground); it returns whether the edit was
-    written (false: refused, its toast said why), so a caller announces
-    only what was applied;
+    a station put on the ground); it returns the edit's
+    `TypedEditOutcome` (`"refused"`: its toast said why), so a refused
+    number stays in its field;
   - `groundItems` - `editor.groundItems`, items' heights in one step
     (the ground under each, or a typed Height: their places untouched);
   - `addItem` (`addItemTo`) - a new pin or long text in the station

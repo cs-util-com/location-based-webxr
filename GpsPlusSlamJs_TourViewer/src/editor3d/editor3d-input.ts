@@ -94,8 +94,9 @@ export interface InputPage {
   /** The page's selection. */
   selected(): string | null;
   select(id: string | null): void;
-  /** Write a gesture's edit (one undo step). */
-  commit(edit: PlaceEdit): void;
+  /** Write a gesture's edit (one undo step). False: the page refused it
+   *  and said why. */
+  commit(edit: PlaceEdit): boolean;
   remove(selection: string): void;
   duplicate(selection: string): void;
   say(text: string): void;

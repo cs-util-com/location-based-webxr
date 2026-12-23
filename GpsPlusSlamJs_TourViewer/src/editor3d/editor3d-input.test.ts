@@ -105,6 +105,7 @@ function setup(
     commit: (edit) => {
       commits.push(edit);
       log.push("commit");
+      return true;
     },
     remove: vi.fn(),
     duplicate: vi.fn(),

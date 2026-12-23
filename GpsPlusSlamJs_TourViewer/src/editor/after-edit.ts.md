@@ -42,8 +42,7 @@ against.
   `editBlockField`, `editBlockView`, `editPictureTag`,
   `editPictureViewpoint`, `editModel`, `groundItems`, `renameStory`,
   `setStoryAdvance`, `setStoryStep`) with the command's arguments as
-  given. `groundItems` returns nothing; the others return `write`'s
-  outcome.
+  given, and returning `write`'s outcome.
 
 ## Invariants & assumptions
 

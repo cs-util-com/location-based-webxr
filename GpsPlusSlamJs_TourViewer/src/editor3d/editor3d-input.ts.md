@@ -24,7 +24,7 @@ move the camera only, and a second finger during a drag cancels it.
     `hover(handle)`, `lockCamera(on)`, `frame(selection)` (two
     fingers are the camera controls' own; see below);
   - `page: InputPage` - `dispatch`, `selected()`, `select(id)`,
-    `commit(edit)`, `remove(selection)`, `duplicate(selection)`,
+    `commit(edit)` (false: the page refused it), `remove(selection)`, `duplicate(selection)`,
     `say(text)`, `groundMenu(point, place | null, station | null)`,
     `objectMenu(point, id)`, `keysFree(event)`.
   - Returns `frame()` (each frame: a drag waiting for its ground tries

@@ -270,14 +270,13 @@ export interface ShellEditCommands {
   /** One of a model's own edits (`model-edits.ts`): its view, a note,
    *  a section, its clip. */
   model(itemId: string, edit: ModelEdit): TypedEditOutcome;
-  /** A pose or a size, as the 3D view's gestures write them: whether it
-   *  was written (false: refused, and the page said why). */
-  scene(edit: PlaceEdit): boolean;
+  /** A pose or a size, as the 3D view's gestures write them. */
+  scene(edit: PlaceEdit): TypedEditOutcome;
   /** Items' heights (the ground under each, or a typed height), as one
    *  step; their places and turns kept. */
   groundItems(
     items: readonly { readonly id: string; readonly alt: number }[],
-  ): void;
+  ): TypedEditOutcome;
   /** A new item of `kind` in the station, at a free spot near its
    *  anchor. */
   addItem(stationId: string, kind: AddKind): void;
@@ -832,9 +831,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         deps.stations.split(selection);
         return;
       }
-      let written: boolean;
+      let outcome: TypedEditOutcome;
       try {
-        written = deps.edits.scene(fix.edit(groundAt));
+        outcome = deps.edits.scene(fix.edit(groundAt));
       } catch (error) {
         deps.say(
           `Could not mend it: ${error instanceof Error ? error.message : String(error)}`,
@@ -842,7 +841,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         return;
       }
       // Refused: the page has said why; announcing the mend would be false.
-      if (written) deps.say(fix.done);
+      if (outcome !== "refused") deps.say(fix.done);
     },
     map: {
       tiles: (limit) => view?.mapTiles(limit) ?? [],
@@ -1464,10 +1463,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       outcome = deps.edits.block(edit.id, edit.field, edit.value);
     } else if (edit.kind === "model") {
       outcome = deps.edits.model(edit.id, edit.edit);
-    } else if (edit.kind === "scene") deps.edits.scene(edit.edit);
-    else if (edit.kind === "turn") view?.turn(edit.selection, edit.deg);
-    else if (edit.kind === "height") {
-      deps.edits.groundItems([{ id: edit.id, alt: edit.alt }]);
+    } else if (edit.kind === "scene") {
+      outcome = deps.edits.scene(edit.edit);
+    } else if (edit.kind === "turn") {
+      // The view answers whether the page took the turn.
+      if (view?.turn(edit.selection, edit.deg) !== true) outcome = "refused";
+      else if (store.draftGate.waiting()) outcome = "waits";
+    } else if (edit.kind === "height") {
+      outcome = deps.edits.groundItems([{ id: edit.id, alt: edit.alt }]);
     } else if (edit.kind === "viewpoint") {
       outcome =
         deps.edits.pictureViewpoint?.(edit.id, edit.viewpoint) ?? "refused";

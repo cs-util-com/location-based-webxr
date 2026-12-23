@@ -1896,10 +1896,9 @@ function duplicateStorySelection(storyId: string): void {
 }
 
 /** A placement edit of the 3D view or the inspector written
- *  (`../placement/place-edits.ts`): one step; a refusal is said. Whether
- *  it was written. */
-function commitSceneEdit(edit: PlaceEdit): boolean {
-  if (editor === null) return false;
+ *  (`../placement/place-edits.ts`): one step; a refusal is said. */
+function commitSceneEdit(edit: PlaceEdit): TypedEditOutcome {
+  if (editor === null) return "refused";
   endUndo();
   const before = store.getState().tourDocument;
   const movedBlock =
@@ -1912,7 +1911,7 @@ function commitSceneEdit(edit: PlaceEdit): boolean {
   refresh();
   if (outcome.kind === "refused") {
     toast(outcome.reason);
-    return false;
+    return "refused";
   }
   if (joinStation !== undefined) showRowsOf(joinStation);
   if (movedBlock !== null) {
@@ -1920,7 +1919,13 @@ function commitSceneEdit(edit: PlaceEdit): boolean {
     if (note !== null) toast(note);
   }
   tourChanged();
-  return true;
+  return takenOutcome();
+}
+
+/** What an edit that the session took came to: in the tour, or waiting for
+ *  the draft question, which may still drop it. */
+function takenOutcome(): TypedEditOutcome {
+  return store.draftGate.waiting() ? "waits" : "written";
 }
 
 /** An edit the 3D inspector typed or pressed, written through `write`:
@@ -5822,7 +5827,7 @@ const view3d = createView3dOpener({
       events,
       ...globeOpening(),
       edits: {
-        commit: commitSceneEdit,
+        commit: (edit) => commitSceneEdit(edit) !== "refused",
         select: (id) => {
           select(id);
         },

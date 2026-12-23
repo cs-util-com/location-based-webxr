@@ -25,6 +25,7 @@ import {
 } from "vitest";
 
 import { DRAFT_ANSWER_FIRST } from "../../draft-edit-gate.js";
+import { turnedGeo } from "../../placement/geo-pose-rules.js";
 import { applyPlaceEdit } from "../../placement/place-edits.js";
 import { inspectorFile } from "../../test-support/inspector-edits.js";
 import { inspectorTour } from "../../test-support/inspector-tour.js";
@@ -183,12 +184,11 @@ function setUp() {
         (o) => o.object.id === selection,
       )?.object.geo;
       if (found === undefined) return false;
-      const half = (-deg * Math.PI) / 360;
       return (
         scene({
           kind: "pose",
           ref: { kind: "block", id: selection },
-          geo: { ...found, rotation: [0, Math.sin(half), 0, Math.cos(half)] },
+          geo: turnedGeo(found, deg),
         }) !== "refused"
       );
     },
@@ -573,5 +573,56 @@ describe("a text refused while another one waits", () => {
     page.session.undo();
     tick();
     expect(field("title").value).toBe("The gate");
+  });
+});
+
+describe("a number refused while another one waits", () => {
+  const openPosition = () =>
+    document
+      .querySelector<HTMLElement>('#shell-inspector [data-act="position"]')
+      ?.click();
+
+  it.each([
+    ["heading", "30", "60"],
+    ["height", "2", "4"],
+    ["north", "1", "3"],
+  ])("keeps the %s typed second, through each answer", (name, one, two) => {
+    // Why this test matters: the page said "choose first" and the field was
+    // back at the other number, so the person had to know what they typed.
+    for (const answer of ["deleteIt", "notNow", "restore"] as const) {
+      const page = setUp();
+      page.select(MODEL);
+      openPosition();
+      const was = Number(field(name).value);
+      type(name, one);
+      expect(page.said, answer).toEqual([]);
+      expect(Number(field(name).value), answer).toBeCloseTo(Number(one), 1);
+      type(name, two);
+      expect(page.said, answer).toEqual([DRAFT_ANSWER_FIRST]);
+      expect(field(name).value, answer).toBe(two);
+      if (answer === "restore") page.restore(MODEL, { title: "Drafted" });
+      else page[answer]();
+      expect(field(name).value, answer).toBe(two);
+      expect(Number(field(name).defaultValue), answer).toBeCloseTo(
+        answer === "deleteIt" ? Number(one) : was,
+        1,
+      );
+      enter(name);
+      if (answer === "notNow") page.deleteIt();
+      expect(Number(field(name).defaultValue), answer).toBeCloseTo(
+        Number(two),
+        1,
+      );
+    }
+  });
+
+  it("keeps a number that waited in its field after 'Not now'", () => {
+    // Why this test matters: a dropped number is typing too.
+    const page = setUp();
+    page.select(MODEL);
+    openPosition();
+    type("heading", "30");
+    page.notNow();
+    expect(field("heading").value).toBe("30");
   });
 });

@@ -636,14 +636,13 @@ export function createSceneEditing(deps: SceneEditingDeps) {
     /** Turn the selection `deg` clockwise about up, where it stands: one
      *  edit through the page (a locked station's is refused there). The
      *  inspector's typed heading, so what does not show a turn is turned
-     *  too (only the knob and the keys read `turns`). False for a
-     *  selection without a pose here (a code). */
+     *  too (only the knob and the keys read `turns`). False when the page
+     *  refused it, and for a selection without a pose here (a code). */
     turn(selection: string, deg: number): boolean {
       const target = targetOf(selection);
       if (target === null) return false;
       const geo = turnedGeo(target.geo, deg);
-      deps.page.commit({ kind: "pose", ref: target.ref, geo });
-      return true;
+      return deps.page.commit({ kind: "pose", ref: target.ref, geo });
     },
     /** Each frame: the input's retries and a held click, then the gizmo
      *  on the selection. */

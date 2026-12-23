@@ -192,8 +192,7 @@ to a station, a story's name in the head takes the focus, selected.
   - `deps.edits` (`ShellEditCommands`) - the inspector's edits:
     `station(stationId, edit)`, `text(id, text)`, `block(id, field,
 value)` (a block's other text field, B2c), `scene(edit)` (a pose
-    or a size, as the gestures write it; returns whether it was written,
-    false when the page refused it and said why), `groundItems(items)` (heights,
+    or a size, as the gestures write it), `groundItems(items)` (heights,
     one step), `addItem(stationId, kind)` (a short text or a long text,
     from the tree's add in place and the palette);
   - `deps.say(text)` - a passing line (the page's toast);
@@ -484,8 +483,9 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   undo step per field. The field is set back to the tour's value before
   the edit is written, so the redraw shows what the tour now holds (a
   value that is no number is said, and the tour's value stays). A text
-  the page refuses (over the format's cap; its station, pin text and
-  block commands return `TypedEditOutcome`, `"refused"`) is said by the
+  or a number the page refuses (over the format's cap, or to be chosen
+  first; every command here returns `TypedEditOutcome`, `"refused"`, and
+  the view's `turn` false) is said by the
   page and put back in the field, so the typing is kept to be shortened.
   The same text in the same field of the same selection is not sent again
   until it or the tour changes, or Escape gives it up (the shell remembers

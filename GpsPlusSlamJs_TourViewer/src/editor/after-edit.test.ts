@@ -254,12 +254,13 @@ describe("inspectorWriteCommands: each command's session method", () => {
     );
   });
 
-  // groundItems answers nothing (the shell's command returns void), the
-  // others hand the path's outcome back to the inspector.
-  it("hands the typed-edit path's outcome back, but for groundItems", () => {
+  // The inspector keeps a refused text or number in its field: a command
+  // that dropped the outcome would lose what was typed.
+  it("hands the typed-edit path's outcome back", () => {
     const commands = inspectorWriteCommands(() => "refused");
-    expect(commands.text("p1", "x")).toBe("refused");
-    expect(commands.groundItems([])).toBeUndefined();
+    for (const [name, run] of cases) {
+      expect(run(commands), name).toBe("refused");
+    }
   });
 });
 

@@ -110,9 +110,7 @@ export function inspectorWriteCommands(
     pictureViewpoint: (id, viewpoint) =>
       write((e) => e.editPictureViewpoint(id, viewpoint)),
     model: (id, edit) => write((e) => e.editModel(id, edit)),
-    groundItems: (items) => {
-      write((e) => e.groundItems(items));
-    },
+    groundItems: (items) => write((e) => e.groundItems(items)),
     storyTitle: (id, title) => write((e) => e.renameStory(id, title)),
     storyAdvance: (id, advance) => write((e) => e.setStoryAdvance(id, advance)),
     storyStep: (step) => write((e) => e.setStoryStep(step)),

@@ -771,6 +771,30 @@ describe("openGlobeEditor's wiring", () => {
     expect(view.centre()?.lon).toBeCloseTo(at.lon, 6);
   });
 
+  // Why: the inspector keeps a typed heading in its field when the page
+  // refused the turn. A turn answered as made though it was refused lost it.
+  it("answers whether the page took a turn", async () => {
+    const commit = vi.fn(() => true);
+    const edits = { commit } as unknown as Editor3dDeps["edits"];
+    const editorView = {
+      selected: null,
+      modelFocus: null,
+      modelPick: null,
+      unlockedStations: ["s1"],
+    };
+    const store = {
+      ...deps().store,
+      getState: () => ({ tourDocument: {}, editorView }),
+    } as unknown as Editor3dDeps["store"];
+    const view = await openAt(0, { edits, store });
+    expect(view.turn("station:s1", 30)).toBe(true);
+    commit.mockReturnValueOnce(false);
+    expect(view.turn("station:s1", 30)).toBe(false);
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(view.turn("station:none", 30)).toBe(false);
+    expect(commit).toHaveBeenCalledTimes(2);
+  });
+
   // Why: the page writes these heights into the tour file, whose heights
   // are ellipsoidal; the drawn ground is N lower.
   it("gives the page's ground heights with the geoid's N added", async () => {
