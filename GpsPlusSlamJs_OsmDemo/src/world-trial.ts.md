@@ -42,7 +42,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
     from beyond 4 km, where it is the whole view. It is shown once the bundled
     first look (over 2,000 km up) or the coarsest satellite tiles in view are
     in. Nearer to the ground it is one blurred colour at the wrong height, so it
-    is used there only when the land has not come after 6 s.
+    is used there only when the land has not come after 6 s. Land that is in
+    by then is kept, however long the programs take.
   - **1, with the land's relief**: the first picture from 4 km in, and the next
     step from farther out, once the land around the place is in.
   - **2, with the city in it**, once it has houses and its ground, and the
@@ -72,9 +73,12 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   Earth is drawn in every frame a moved camera asks for: it is the whole
   picture, and would move in steps under the hand.
 - **The longest wait** of a load beside the first one counts from `start()`,
-  and so does the time limit of the globe's code, as they share the line. Only
-  level 0 counts from its beginning: a base picture that failed for good
-  would else keep the page empty.
+  and so does the time limit of the globe's code, as they share the line. Two
+  cases do not wait for `start()`, as the page would else stay empty for the
+  whole first load: level 0 counts from its beginning (a base picture may have
+  failed for good), and level 1 from the moment its land is in (a program may
+  never report ready). With the camera at rest the first picture so comes within about 26 s of the
+  globe is made.
 - **With the browser's data saver on nothing is asked for early**: `on` waits
   for `start()`, `zoom` for the way out.
 - **After AR nobody waits for the globe any more.** Asked for again while the

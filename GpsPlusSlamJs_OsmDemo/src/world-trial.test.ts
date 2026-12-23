@@ -123,7 +123,11 @@ function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
       }
     }),
   };
-  return { renderer, made, fades, stalls: () => stalls };
+  /** From here on every program is ready at its next poll. */
+  const linkAll = () => {
+    opts.readyAfter = 0;
+  };
+  return { renderer, made, fades, linkAll, stalls: () => stalls };
 }
 
 /** The globe's own scene: what its frames draw. */
@@ -1181,6 +1185,58 @@ describe("the Earth before the city", () => {
     expect(t.levelsShown()).toEqual([]);
     framesFor(t, WORLD_TRIAL.maxLandWaitMs, 200);
     expect(t.levelsShown()).toEqual([0]);
+  });
+
+  // WHY: on a slow device the land is in long before the globe's programs
+  // are. Given up on time alone, it lost to the blurred globe that the wait
+  // is there to avoid, and the programs were built a second time.
+  it("keeps the land that is in while the programs still link", async () => {
+    const t = setup("on", {
+      bare: true,
+      fromM: 700,
+      readyAfter: Number.POSITIVE_INFINITY,
+    });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, WORLD_TRIAL.maxLandWaitMs + 1000);
+    expect(t.levelsShown()).toEqual([]);
+    t.gpu.linkAll();
+    framesFor(t, WORLD_TRIAL.maxLandWaitMs + 1000, 200);
+    expect(t.levelsShown()).toEqual([1]);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  // WHY: a finer tile that arrives takes the land out of its rest for some
+  // frames. One of them at the end of the wait must not lose the land.
+  it("keeps the land that is moving again at the end of the wait", async () => {
+    const t = setup("on", { bare: true, fromM: 700 });
+    await flush();
+    framesFor(t, 0, 1000);
+    t.world.land = false;
+    framesFor(t, 1000, WORLD_TRIAL.maxLandWaitMs);
+    t.world.land = t.world.ready = true;
+    framesFor(t, 1000 + WORLD_TRIAL.maxLandWaitMs, 200);
+    expect(t.levelsShown()).toEqual([1]);
+  });
+
+  // WHY: the first load of a slow line can last minutes. With the land in
+  // nothing more comes over it that the picture needs, so a program that is
+  // never ready must not keep the page empty for as long.
+  it("comes with its land after the longest wait when a program is never ready", async () => {
+    const t = setup("on", {
+      bare: true,
+      fromM: 700,
+      readyAfter: Number.POSITIVE_INFINITY,
+    });
+    t.world.ready = true;
+    t.world.land = false;
+    await flush();
+    framesFor(t, 0, 3000);
+    t.world.land = true;
+    framesFor(t, 3000, WORLD_TRIAL.maxLoadMs - 100);
+    expect(t.levelsShown()).toEqual([]);
+    framesFor(t, 3000 + WORLD_TRIAL.maxLoadMs, 200);
+    expect(t.levelsShown()).toEqual([1]);
   });
 
   // WHY: a picture of the base that failed for good never counts as loaded.

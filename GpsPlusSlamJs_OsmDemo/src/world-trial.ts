@@ -250,6 +250,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   let rising: Rising | undefined;
   /** Since when the houses wait to come into a globe already shown. */
   let cityWaitsFrom: number | undefined;
+  /** The land has been in once; finer tiles may move it again. */
+  let landCame = false;
   /** The land did not come in time for the first picture. */
   let landLate = false;
   /** The camera stands out here before the globe is drawn; 0: it does not. */
@@ -536,7 +538,10 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
 
   /** The level an unseen globe gets ready for; a new one compiles anew. */
   const aimAtLevel = (m: number, passedMs: number) => {
-    if (level === 1 && passedMs >= WORLD_TRIAL.maxLandWaitMs) landLate = true;
+    // Land that is in is kept, however long the programs take.
+    if (level === 1 && !landCame && passedMs >= WORLD_TRIAL.maxLandWaitMs) {
+      landLate = true;
+    }
     // With the city on screen the globe comes up with it.
     const withCity = !ahead || (cityThere() && m <= WORLD_TRIAL.waitAtM);
     const next = withCity ? 2 : landLate ? 0 : firstLevel(m);
@@ -551,10 +556,13 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   const loadUnder = (ready: WorldGlobe, m: number, atMs: number): boolean => {
     loadingSince ??= atMs;
     const passedMs = atMs - loadingSince;
+    landCame ||= ready.loaded().landIn;
     aimAtLevel(m, passedMs);
-    // Beside the first load a globe with land in it has no longest wait: the
-    // line is shared, and it would come with a hole.
-    if (!besideLoad() || level === 0) lateFrom ??= atMs;
+    // Beside the first load a globe that still waits for its land has no
+    // longest wait: the line is shared, and it would come with a hole.
+    if (!besideLoad() || level === 0 || (level === 1 && landCame)) {
+      lateFrom ??= atMs;
+    }
     const late =
       lateFrom !== undefined && atMs - lateFrom >= WORLD_TRIAL.maxLoadMs;
     if (fresh) {
