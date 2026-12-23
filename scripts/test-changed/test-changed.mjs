@@ -75,7 +75,7 @@ import {
 import {
   cascadeCommands,
   cascadeTierBase,
-  cleanMergeRefusal,
+  chooseBase,
   fastGateOptions,
   firstMergeBase,
   MAIN_LINES,
@@ -163,6 +163,16 @@ function mainMergeBase() {
   });
 }
 
+/** @returns {string[]} HEAD's commit id, then its parents' ([] when git fails) */
+function headAndParents() {
+  const found = spawnSync(
+    'git',
+    ['rev-list', '--parents', '-n', '1', 'HEAD'],
+    { cwd: WORKSPACE_ROOT, encoding: 'utf8' }
+  );
+  return found.status === 0 ? found.stdout.trim().split(/\s+/) : [];
+}
+
 /**
  * @param {string} base
  * @returns {import('./select.mjs').Selection} what the tree asks for now
@@ -176,34 +186,17 @@ function currentSelection(base) {
 }
 
 // Before the queue: a refused run must not wait hours for the slot first.
-const ref = explicitRef ?? (runAll ? null : mainMergeBase());
-if (!runAll && !ref) {
-  console.error(
-    `test-changed: no merge base with any of ${MAIN_LINES.join(', ')}. Supply --ref <base> or --all.`
-  );
-  process.exit(2);
-}
-if (!runAll && !explicitRef) {
-  const headLine = spawnSync(
-    'git',
-    ['rev-list', '--parents', '-n', '1', 'HEAD'],
-    { cwd: WORKSPACE_ROOT, encoding: 'utf8' }
-  );
-  const [head = '', ...parents] =
-    headLine.status === 0 ? headLine.stdout.trim().split(/\s+/) : [];
-  if (parents.length > 1) {
-    // Only the merge guard asks whether the working tree itself is clean.
-    const refusal = cleanMergeRefusal({
-      refGiven: false,
-      selection: currentSelection('HEAD'),
-      headIsMerge: true,
-      headOnMain: head === ref,
-    });
-    if (refusal !== null) {
-      console.error(refusal);
-      process.exit(dryRun ? 0 : 2);
-    }
-  }
+const { ref, stop } = chooseBase({
+  explicitRef,
+  runAll,
+  dryRun,
+  mergeBase: mainMergeBase,
+  headAndParents,
+  selectionVsHead: () => currentSelection('HEAD'),
+});
+if (stop) {
+  console.error(stop.message);
+  process.exit(stop.exit);
 }
 
 // The machine slot for the WHOLE run (machine-slot.mjs): every gate this

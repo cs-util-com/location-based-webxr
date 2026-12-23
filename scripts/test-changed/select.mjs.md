@@ -221,6 +221,11 @@ the gate tooling (21) and `package.json` (9).
 - `cleanMergeRefusal({ refGiven, selection, headIsMerge, headOnMain })`
   is why the run refuses to start, or null: a committed merge off main with no
   uncommitted changes and no `--ref`. See `test-changed.mjs.md`.
+- `chooseBase({ explicitRef, runAll, dryRun, mergeBase, headAndParents,
+  selectionVsHead })` is the run's diff base, or the message and exit code it
+  stops with before it queues: no main line (2), or the refusal above (2, on a
+  dry run 0). The readers are callbacks, so git is asked only for what is
+  needed.
 - `describeRun` prints ONE line naming what was seen and everything that
   runs, e.g. `test-changed: vs HEAD - changed GpsPlusSlamJs_TourViewer; root
   files (1): tests/repo-config/x.test.js => runs: the framework build if
