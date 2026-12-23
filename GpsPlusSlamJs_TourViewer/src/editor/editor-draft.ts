@@ -572,8 +572,11 @@ export interface EditorDraft
   discard(): Promise<boolean>;
   /** Whether this tab backs the open tour's edits up. */
   backsUp(): boolean;
-  /** The tour closed: the hold goes. */
+  /** The tour closed: the hold goes, after the queued writes. */
   close(): void;
+  /** After a `close()`: resolves once the browser has let the lock go.
+   *  Never rejects. */
+  letGo(): Promise<void>;
   /** Every queued write settled. */
   idle(): Promise<void>;
   /**
@@ -1876,6 +1879,8 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     close,
 
     forget,
+
+    letGo: () => letGo.catch(() => undefined),
 
     idle() {
       if (writing === 0) return Promise.resolve();

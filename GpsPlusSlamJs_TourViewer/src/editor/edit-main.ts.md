@@ -536,10 +536,14 @@ browser, offered back by the next open (`editor-draft.ts`).
   dialog offers only a reload. The page then claims no unsaved work
   (`openWork`, the status line), so leaving asks nothing unless a save still
   runs, and starts no save (`saveTour`; the session refuses it too). The
-  reload waits for a save that runs and for the draft's move to the file it
-  wrote, 10 seconds at most. The dialog's words do not promise an unchanged
+  reload waits for a save that runs, for the draft's move to the file it
+  wrote, and then for the draft's lock to be let go (`draft.close()`, `draft.letGo()`), 10
+  seconds at most in all: a page loaded while the lock is held would offer
+  nothing. While a save still runs the draft is not closed, since that save
+  moves it. The dialog's words do not promise an unchanged
   file: such a save may still write it, with the tour as it was before the
-  Restore.
+  Restore. Test: `playwright-tests/editor-files.spec.js`, "a Restore that
+  breaks off leaves only a reload ...".
   It starts the store's draft question (`tourDraftActions.readStarted`)
   before the read and ends it as `noneFound` when nothing is offered
   (`tour-draft-slice.ts`). A backup that cannot be kept is the no-backup

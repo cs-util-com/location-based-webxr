@@ -139,7 +139,11 @@ editor's own namespace, one tab at a time.
     everything - nothing is spent - and the old namespace keeps what it
     holds (a download clears nothing). A no-op for the
     key it has.
-  - `backsUp()`, `close()`, `idle()`.
+  - `backsUp()`, `idle()`.
+  - `close()` - lets the hold go after the queued writes. An offer still
+    undecided stays stored as it is.
+  - `letGo()` - after a `close()`: a promise that ends once the browser has
+    let the lock go, and never rejects.
   - `forget(fileKey)` - the file was refused as an older format (a bare
     content key, `isTourContentKey`, deletes nothing and reads false: it
     names the recording, which another tour may share): its
@@ -401,7 +405,8 @@ and kept when they did not; "Delete it" right after a key move; a save that land
 waits for its meta write, in place and into another file, when the write
 then fails (the draft is offered whole at the next open) and when it lands
 (nothing is offered, in the old file or the new one); a closed
-tour's late write dropped; the hold kept until the queued writes landed;
+tour's late write dropped; the hold kept until the queued writes landed; `letGo()` ending only once they
+landed and the lock was let go, and a close leaving an undecided offer whole;
 the stations through the real draft (`editor-session-stations.test.ts`:
 renamed, added, copied, deleted and reordered stations, and a copied
 photo's picture, back after a reload as the save had them; an added

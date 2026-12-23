@@ -415,7 +415,7 @@ const RESTORE_FAILED =
   "The earlier work could not be restored. It is still on this device, and none of it was written into your tour file. Reload the page and open the tour again to choose once more.";
 
 /** How long the reload after a Restore that broke off waits for a save that
- *  still runs, and for the draft's move to the file it wrote. */
+ *  still runs, for the draft's move to the file it wrote, and for its lock. */
 const RELOAD_WAIT_MS = 10_000;
 
 /** Said once per opened tour when its edits are not backed up in this
@@ -3059,11 +3059,20 @@ function reloadPage(): void {
 }
 
 /** The reload after a Restore that broke off: unasked, since nothing here
- *  is to be kept. What still runs may end first. */
+ *  is to be kept. What still runs may end first, then the draft's lock is let
+ *  go: a page loaded while it is still held would say that another tab has
+ *  the tour open, and offer nothing. The close comes after the saves, never
+ *  beside one: a save that lands moves the draft to the file it wrote, which
+ *  a closed draft no longer does. */
 async function reloadAfterBrokenRestore(): Promise<void> {
   await Promise.race([
     savesSettled()
       .then(() => draft.idle())
+      .then(() => {
+        if (saving()) return undefined;
+        draft.close();
+        return draft.letGo();
+      })
       .catch(() => undefined),
     new Promise((resolve) => setTimeout(resolve, RELOAD_WAIT_MS)),
   ]);
