@@ -288,6 +288,7 @@ import {
   reportFailedBuild,
   reportFailure,
 } from "./failure-log.js";
+import { createErrorNotices } from "./error-notices.js";
 import type { SunAngles } from "./sun-position.js";
 import type {
   CityUpdate,
@@ -585,8 +586,20 @@ async function main(): Promise<void> {
       new URLSearchParams(window.location.search).get("furniture") !== "off",
     ),
   });
+  const notices = createErrorNotices();
   reportFatal = (message) => {
-    store.dispatch(actions.fetchFailed(`the worker failed: ${message}`));
+    const text = `the worker failed: ${message}`;
+    // First: the calls it breaks report their own failures right after it.
+    notices.workerDied(text);
+    store.dispatch(actions.fetchFailed(text));
+  };
+  /**
+   * The page's 2D error channel: every error goes to the toast through here,
+   * so none hides why the worker died. The toast is created further down,
+   * before any click.
+   */
+  const showError = (message: string): void => {
+    toast.show(notices.toShow(message));
   };
 
   const mapView = new MapView({
@@ -911,8 +924,7 @@ async function main(): Promise<void> {
       return `${describeLightCopy(settings, drawn)} | sun ${date} ${clock} solar time | ${sunPinnedHref(window.location.href, date, clock)}`;
     },
     writeClipboard: (text) => navigator.clipboard.writeText(text),
-    // The page's 2D error channel; created further down, before any click.
-    showError: (message) => toast.show(message),
+    showError,
     ambientOcclusion: {
       initial: selectAmbientOcclusion(store.getState()),
       onChange: (on) => store.dispatch(ambientOcclusionChanged(on)),
@@ -1481,10 +1493,16 @@ async function main(): Promise<void> {
 
   const access = { store, actions };
   /** Reports a load that failed with nothing of its own to say why. */
-  const reportFailed = (what: string) => (error: unknown) => {
-    reportFailure(what, error, (message) => {
-      store.dispatch(actions.nonFatalError(message));
-    });
+  const reportFailed =
+    (what: string, isNew: (message: string) => boolean = () => true) =>
+    (error: unknown) => {
+      reportFailure(what, error, (message) => {
+        if (isNew(message)) store.dispatch(actions.nonFatalError(message));
+      });
+    };
+  /** Draws a view that is drawn at every pass; a repeated failure is told once. */
+  const renderPass = (label: string, draw: () => void): void => {
+    renderSafely(access, label, draw, notices.isNew);
   };
   // WHERE THE SCENE IS ANCHORED — one holder, read by everything downstream.
   //
@@ -1514,7 +1532,7 @@ async function main(): Promise<void> {
     choose: (on) => store.dispatch(forestsChanged(on)),
     setEnabled: (on) => forestLayer.setEnabled(on),
     onError: (error) =>
-      toast.show(
+      showError(
         `forests: ${error instanceof Error ? error.message : String(error)}`,
       ),
   });
@@ -3367,6 +3385,7 @@ async function main(): Promise<void> {
     // The ground under the neighbour ring, where its heights can be had.
     outer: OUTER_RING,
     onFailed: reportFailed("terrain"),
+    onUpgradeFailed: reportFailed("loading the finer ground"),
     apply: ({
       field,
       note,
@@ -3544,18 +3563,18 @@ async function main(): Promise<void> {
   const buildGrid = createCellMeshCycle({
     worker,
     apply: (grid) => {
-      renderSafely(access, "3D view", () => {
+      renderPass("3D view", () => {
         buildingView.renderCells(grid);
       });
     },
-    onFailed: reportFailed("grid"),
+    onFailed: reportFailed("grid", notices.isNew),
   });
 
   /** Draws the held city again where it stands now, if a place is shown. */
   function redrawCity(): void {
     const snapshot = selectOsmView(store.getState()).snapshot;
     if (snapshot === undefined) return;
-    renderSafely(access, "3D view", () => {
+    renderPass("3D view", () => {
       drawCity(snapshot);
     });
   }
@@ -3786,10 +3805,12 @@ async function main(): Promise<void> {
    */
   function redrawFromSnapshot(): void {
     const snapshot = selectOsmView(store.getState()).snapshot;
-    renderSafely(access, "map", () => {
+    // The user changed what is drawn: a view that is still broken says so.
+    notices.startOver();
+    renderPass("map", () => {
       drawMap(snapshot);
     });
-    renderSafely(access, "3D view", () => {
+    renderPass("3D view", () => {
       drawScene(snapshot);
     });
     // THE STATUS LINE HAS TO FOLLOW. Its mesh counters describe what was drawn, so
@@ -3804,10 +3825,10 @@ async function main(): Promise<void> {
     (snapshot) => {
       // Each view draws inside its own guard: a three.js failure must not blank
       // a correct map, and must not stop the next subscriber from running.
-      renderSafely(access, "map", () => {
+      renderPass("map", () => {
         drawMap(snapshot);
       });
-      renderSafely(access, "3D view", () => {
+      renderPass("3D view", () => {
         drawScene(snapshot);
       });
       writeStatus();
@@ -3832,24 +3853,11 @@ async function main(): Promise<void> {
     (view) => view.loading,
     (loading) => {
       writeStatus();
-      // ERRORS GO TO THE TOAST, AND DEC-R2-15 IS RETIRED (DEC-U10).
-      //
-      // That rule expanded the header on every error, because the status
-      // line inside it was the only channel available and a message written
-      // into a collapsed header is invisible. The owner reported the
-      // self-expanding header as a bug; it was the demo telling the truth
-      // about failures they were independently investigating.
-      //
-      // BOTH HALVES MOVE TOGETHER, and that is not tidiness. Retiring the
-      // expand while errors still wrote to the status line would leave the
-      // message in a collapsed header AND in a toast - the two-channel state
-      // DEC-R2-15 rejected a toast in order to avoid. So `writeStatus` no
-      // longer renders the error phase either; see its comment.
-      //
-      // ACCEPTED COST: a toast is transient where the header stayed open
-      // until dismissed, so an error can now be missed by looking away. The
-      // owner chose that knowingly.
-      if (loading.phase === "error") toast.show(loading.message);
+      if (loading.phase === "fetching") notices.startOver();
+      // ERRORS GO TO THE TOAST ALONE. The status line is inside a panel that
+      // is mostly closed, so `writeStatus` does not render the error phase.
+      // The cost: a toast goes by itself, so an error can be missed.
+      if (loading.phase === "error") showError(loading.message);
     },
   );
   // A DATA FAILURE ends a switch in progress; its echo will not come. A switch

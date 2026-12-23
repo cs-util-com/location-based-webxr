@@ -1,0 +1,228 @@
+import * as THREE from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AtmosphereHaze,
+  hazeExtinctionPerMetre,
+  type HazeSource,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
+import {
+  EARTH_ATMOSPHERE,
+  mieExtinctionForVisibility,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
+
+import { createWorldGlobe, type WorldParts } from "./world-globe.js";
+
+/** The camera's height in these frames, metres. */
+const HEIGHT_M = 900;
+
+/**
+ * The Globe package without a GPU, on a flat world whose up is y: a view that
+ * runs its seams in a frame's order, and an air that keeps the visibility it
+ * was made with until a step names another, as the real one does.
+ */
+const air = vi.hoisted(() => ({ visibilityKm: 60 }));
+
+vi.mock("gps-plus-slam-globe/view", async () => {
+  const three = await import("three");
+  const nothing = () => undefined;
+  const tiles = { addEventListener: nothing, removeEventListener: nothing };
+  return {
+    GIBS_ACKNOWLEDGEMENT: "",
+    GLOBE_CLOUD_DRIFT_DEG_PER_S: 0,
+    GLOBE_CLOUD_DRIFT_LAW: { farM: 0, windMps: 0 },
+    GLOBE_INTRO: { maxKm: 1 },
+    createGlobeImagery: nothing,
+    createGroundCutFollower: () => ({ follow: nothing, dispose: nothing }),
+    creditsFor: () => [],
+    globeViewClouds: nothing,
+    globeZoomOutLimitM: () => 1,
+    resolveGlobeQuality: () => "high",
+    mountGlobeRelief: () => ({
+      step: nothing,
+      draw: nothing,
+      dispose: nothing,
+      reliefSettled: () => true,
+      shareClouds: () => 1,
+    }),
+    createGlobeView: ({
+      seams,
+    }: {
+      seams: Record<string, (now: number) => void>;
+    }) => {
+      const camera = new three.PerspectiveCamera();
+      return {
+        camera,
+        scene: new three.Scene(),
+        globe: {
+          group: new three.Group(),
+          tiles,
+          surfaceUniforms: {
+            uGroundReturn: { value: new three.Vector2() },
+            uGroundOn: { value: 0 },
+          },
+          activeSources: () => [],
+        },
+        ecefCamera: () => camera,
+        setFrameTarget: nothing,
+        startClock: nothing,
+        dispose: nothing,
+        frame() {
+          for (const seam of [
+            "driveCamera",
+            "update",
+            "afterSky",
+            "beforeScene",
+            "afterScene",
+          ]) {
+            seams[seam]?.(0);
+          }
+        },
+      };
+    },
+    mountGlobeViewAir: () => ({
+      afterSky: nothing,
+      afterScene: nothing,
+      haze: nothing,
+      hazeFill: nothing,
+      dispose: nothing,
+      step(frame: { visibilityKm?: number }) {
+        air.visibilityKm = frame.visibilityKm ?? air.visibilityKm;
+      },
+      state: () => ({ weight: 1, groundSky: {} }),
+      hazeSource: () => skyOf(air.visibilityKm),
+    }),
+  };
+});
+
+vi.mock("gps-plus-slam-globe/editor", async () => {
+  const three = await import("three");
+  const nothing = () => undefined;
+  const unmoved = (_e: unknown, _at: unknown, out: THREE.Matrix4) =>
+    out.identity();
+  return {
+    ecefFromCityAt: unmoved,
+    worldFromEcefAt: unmoved,
+    mapterhornRelief: nothing,
+    reliefCredits: () => [],
+    reliefTerrainOptions: () => ({}),
+    createGlobeTerrain: () => ({
+      tiles: {
+        group: new three.Group(),
+        errorTarget: 1,
+        ellipsoid: {
+          getPositionToCartographic: (at: THREE.Vector3, out: object) =>
+            Object.assign(out, { height: at.y }),
+          getPositionElevation: (at: THREE.Vector3) => at.y,
+        },
+        addEventListener: nothing,
+        removeEventListener: nothing,
+      },
+      plugin: { sampleCartographicElevation: () => 0 },
+      dispose: nothing,
+    }),
+  };
+});
+
+/** The globe's sky as a haze reads it. */
+function skyOf(visibilityKm: number): HazeSource {
+  return {
+    visibilityKm,
+    sharedUniforms: {
+      atmMieExtinction: { value: mieExtinctionForVisibility(visibilityKm) },
+      atmTransmittanceLut: { value: new THREE.Texture() },
+      atmMultiScatteringLut: { value: new THREE.Texture() },
+      atmSkyViewLut: { value: new THREE.Texture() },
+      atmSunDirection: { value: new THREE.Vector3(0, 1, 0) },
+      atmSunCosZenith: { value: 1 },
+      atmObserverRadius: {
+        value: EARTH_ATMOSPHERE.groundRadiusKm + HEIGHT_M / 1000,
+      },
+      atmRadianceToScene: { value: 0.004 },
+    },
+  };
+}
+
+/** The demo's side of the frame, its draws handed to `onRender`. */
+function demo(visibilityKm: number, onRender: () => void) {
+  const nothing = () => undefined;
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, HEIGHT_M, 0);
+  const atmosphere = {
+    haze: new AtmosphereHaze({ visibilityKm, alongView: true }),
+    hazeVisibilityKm: visibilityKm,
+    castsCloudShadows: false,
+    setCloudShadowShare: nothing,
+  };
+  const parts = {
+    renderer: {
+      domElement: {},
+      autoClear: true,
+      toneMapping: THREE.NoToneMapping,
+      toneMappingExposure: 1,
+      getClearColor: (into: THREE.Color) => into,
+      getClearAlpha: () => 1,
+      setClearColor: nothing,
+      dispose: nothing,
+      render: onRender,
+    },
+    scene: new THREE.Scene(),
+    camera,
+    container: {},
+    ground: new THREE.Mesh(),
+    city: new THREE.Group(),
+    atmosphere,
+    fog: new THREE.Fog(0xffffff),
+    terrain: nothing,
+  } as unknown as WorldParts;
+  return { parts, atmosphere };
+}
+
+describe("createWorldGlobe", () => {
+  beforeEach(() => {
+    air.visibilityKm = 60;
+    vi.stubGlobal("window", { innerWidth: 1200 });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Why this test matters: the globe's air starts at 60 km and learns the
+  // city's visibility only from this module's step. Without it the city
+  // stands under a clear sky's haze while its weather says 9 km, and nothing
+  // else fails: both sides still read one sky.
+  it("draws the city and the globe in the city's visibility at every frame", () => {
+    const seen: { globeKm: number; city: number[] }[] = [];
+    const { parts, atmosphere } = demo(9, () => {
+      seen.push({
+        globeKm: air.visibilityKm,
+        city: atmosphere.haze.uniforms.atmHazeExtinction.value.toArray(),
+      });
+    });
+    const globe = createWorldGlobe({
+      parts,
+      anchor: () => ({ lat: 0, lng: 0 }),
+      sunMs: () => 0,
+      coarsePointer: false,
+      groundBase: {
+        follow: () => undefined,
+        setExtent: () => undefined,
+        setCut: () => undefined,
+        paintBare: () => undefined,
+        near: new THREE.Vector3(),
+      },
+    });
+    // The hour's weather changes while the page is open.
+    for (const visibilityKm of [9, 20, 45]) {
+      atmosphere.hazeVisibilityKm = visibilityKm;
+      seen.length = 0;
+      globe.frame(5000, true, 2);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!.globeKm).toBe(visibilityKm);
+      const expected = hazeExtinctionPerMetre(visibilityKm, HEIGHT_M / 1000);
+      seen[0]!.city.forEach((value, i) =>
+        expect(value, `${visibilityKm} km`).toBeCloseTo(expected[i]!, 12),
+      );
+    }
+    globe.dispose();
+  });
+});

@@ -584,17 +584,21 @@ export function createRefreshCycle(
  * inside `dispatch`, so an exception escaping one would propagate out of the
  * dispatch that fed them all and skip every later subscriber — turning one
  * broken pane into a blank app.
+ *
+ * `isNew` filters the report: a view drawn at every pass of a run would raise
+ * the same notice at each (`error-notices.ts`).
  */
 export function renderSafely(
   access: StoreAccess,
   label: string,
   draw: () => void,
+  isNew: (message: string) => boolean = () => true,
 ): void {
   try {
     draw();
   } catch (error) {
-    access.store.dispatch(
-      access.actions.nonFatalError(`${label}: ${messageOf(error)}`),
-    );
+    const message = `${label}: ${messageOf(error)}`;
+    if (!isNew(message)) return;
+    access.store.dispatch(access.actions.nonFatalError(message));
   }
 }

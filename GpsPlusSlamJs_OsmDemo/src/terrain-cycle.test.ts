@@ -102,6 +102,7 @@ function cycleFor(provider: ElevationProvider): {
   const applied: TerrainState[] = [];
   const load = createTerrainCycle({
     onFailed: unexpected,
+    onUpgradeFailed: unexpected,
     // The sampling moved into the worker, so the cycle is now a coalescing
     // wrapper around an RPC call. This fake worker runs the REAL sampler and the
     // real status phrase in-process, so the coalescing behaviour these tests
@@ -305,6 +306,7 @@ describe("createTerrainCycle — a superseded load applies nothing", () => {
     }
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker: {
         call: async (_kind, payload) => {
           const field = await buildHeightfieldData(immediate, {
@@ -386,6 +388,7 @@ describe("createTerrainCycle — the frame is SENT, not re-derived", () => {
     const { worker, payloads } = capturingWorker();
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker,
       extentM: 50,
       spacingM: 50,
@@ -417,6 +420,7 @@ describe("createTerrainCycle — the frame is SENT, not re-derived", () => {
     const applied: TerrainState[] = [];
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker,
       extentM: 50,
       spacingM: 50,
@@ -492,6 +496,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     });
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -520,6 +525,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     let asked = 0;
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker: {
         call: async () => {
           await Promise.resolve();
@@ -552,6 +558,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     const { worker } = recordingWorker({ terrain: { upgradePending: true } });
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker: {
         call: (kind, payload, options) => {
           asked.push(payload.outer);
@@ -579,6 +586,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
     });
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -626,6 +634,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
 
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -673,6 +682,7 @@ describe("collecting the DEM race's better answer (N2)", () => {
 
     const load = createTerrainCycle({
       onFailed: unexpected,
+      onUpgradeFailed: unexpected,
       worker,
       extentM: 100,
       spacingM: 10,
@@ -698,6 +708,7 @@ describe("createTerrainCycle - a load that fails", () => {
 
   function cycleOf(call: (kind: string) => Promise<unknown>) {
     const onFailed = vi.fn();
+    const onUpgradeFailed = vi.fn();
     const notes: string[] = [];
     const load = createTerrainCycle({
       worker: { call } as unknown as Parameters<
@@ -707,8 +718,9 @@ describe("createTerrainCycle - a load that fails", () => {
       spacingM: 10,
       apply: (state) => notes.push(state.note),
       onFailed,
+      onUpgradeFailed,
     });
-    return { load, onFailed, notes };
+    return { load, onFailed, onUpgradeFailed, notes };
   }
 
   const reply = (note: string, upgradePending: boolean) => ({
@@ -721,17 +733,22 @@ describe("createTerrainCycle - a load that fails", () => {
 
   it("reports the error and applies nothing", async () => {
     const error = new Error("the worker died");
-    const { load, onFailed, notes } = cycleOf(() => Promise.reject(error));
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf(() =>
+      Promise.reject(error),
+    );
 
     await load(LOAD);
 
     expect(onFailed.mock.calls).toEqual([[error]]);
+    expect(onUpgradeFailed).not.toHaveBeenCalled();
     expect(notes).toEqual([]);
   });
 
-  it("reports a failed upgrade of the ground on screen, which stays", async () => {
+  // Why this test matters: the coarse ground is loaded and stays. Told as a
+  // failed load, the user reads "terrain failed" over a terrain that is there.
+  it("reports a failed upgrade apart from a failed load, and the ground stays", async () => {
     const error = new Error("the upgrade broke");
-    const { load, onFailed, notes } = cycleOf((kind) =>
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) =>
       kind === "terrain"
         ? Promise.resolve(reply("coarse", true))
         : Promise.reject(error),
@@ -740,7 +757,8 @@ describe("createTerrainCycle - a load that fails", () => {
     await load(LOAD);
     await settle();
 
-    expect(onFailed.mock.calls).toEqual([[error]]);
+    expect(onUpgradeFailed.mock.calls).toEqual([[error]]);
+    expect(onFailed).not.toHaveBeenCalled();
     expect(notes).toEqual(["coarse"]);
   });
 
@@ -750,7 +768,7 @@ describe("createTerrainCycle - a load that fails", () => {
     // quick second step would show a failure.
     let refuse!: (error: Error) => void;
     let loads = 0;
-    const { load, onFailed, notes } = cycleOf((kind) => {
+    const { load, onFailed, onUpgradeFailed, notes } = cycleOf((kind) => {
       if (kind === "terrainUpgrade") {
         return new Promise((_resolve, reject) => {
           refuse = reject;
@@ -766,6 +784,7 @@ describe("createTerrainCycle - a load that fails", () => {
     await settle();
 
     expect(onFailed).not.toHaveBeenCalled();
+    expect(onUpgradeFailed).not.toHaveBeenCalled();
     expect(notes).toEqual(["load 1", "load 2"]);
   });
 });
