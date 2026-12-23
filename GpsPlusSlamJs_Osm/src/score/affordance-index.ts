@@ -90,14 +90,13 @@ import type { CellScore } from "./affordance-scorer.js";
  * chunk's own boundary; the margin absorbs that rather than dropping coverage
  * at the seam. Over-selecting costs a bbox test, under-selecting loses cells.
  *
- * **This number is a conservative guess, not a computed bound.** Nobody has
- * derived the actual maximum offset between a res-11 parent's boundary and its
- * res-13 children, and ~55 m of slack around a ~4 m cell is very likely an
- * order of magnitude more than needed. It is left alone deliberately: since
- * `scoreChunks` pads the union once per batch rather than once per chunk, the
- * cost is amortised, and the failure mode of shrinking it — silently dropped
- * coverage at chunk seams — is one no current test would catch. Deriving the
- * real bound and pinning it in a test is the prerequisite for touching it.
+ * **It is far more than the children need.** They reach up to 3.9 m out of the
+ * box of their chunk (measured from 0 to 89.9 degrees). Too small a margin is
+ * caught: `affordance-index.settled.test.ts` puts something at the farthest
+ * corners of a chunk, and `affordance-index.test.ts` compares a chunk scored in
+ * two batches. It stays wide because `scoreChunks` pads the union once per
+ * batch, so it costs little, and because it also says which tiles a settled
+ * rating waits for: another margin settles other chunks from other tiles.
  */
 const CHUNK_MARGIN_DEG = 0.0005;
 
