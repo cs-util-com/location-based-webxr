@@ -163,7 +163,9 @@ describe("a written edit", () => {
     // Why: a story's block is no item of its own, so a replay could not find
     // it by an item's action.
     const h = harness();
-    expect(h.commands.block("story-shortText", "caption", "Good day")).toBe("written");
+    expect(h.commands.block("story-shortText", "caption", "Good day")).toBe(
+      "written",
+    );
     expect(h.logged.map((a) => a.type)).toEqual([
       "tourAuthoring/stationEdited",
     ]);
@@ -252,7 +254,9 @@ describe("an edit that writes nothing", () => {
     const before = h.tour.state();
     expect(h.commands.block("free-longText", "title", "")).toBe("refused");
     expect(h.commands.text("gone", "x")).toBe("refused");
-    expect(h.commands.station(STORY_STATION, { foundRadiusM: 1 })).toBe("refused");
+    expect(h.commands.station(STORY_STATION, { foundRadiusM: 1 })).toBe(
+      "refused",
+    );
     expect(h.reports.map((r) => [r.kind, r.text])).toEqual([
       ["refused", "A title cannot be empty."],
       ["refused", NOT_IN_TOUR],
