@@ -6,14 +6,13 @@
  * fingers move the camera only, and a second finger during a drag cancels
  * the drag. A right click that did not move (a right drag pans), or a
  * finger's long press, opens the page's object menu on an object drawn
- * there (`InputPage.objectMenu`), else its ground menu with the ground's
- * place under it and the station whose found circle holds it
+ * there (`InputPage.objectMenu`), else its ground menu with the point of
+ * the ground under it and the station whose found circle holds it
  * (`InputPage.groundMenu`).
  *
- * What it writes (the store's rule for the 3D view): a gesture's start
- * (`gestureStarted`) and end (`gestureEnded`) to `editorView`, and the
- * one edit of a finished gesture through the page (`commit`) - one undo
- * step. Nothing during a drag's frames: the preview is the scene's
+ * What it tells the page: a gesture's start (`gestureStarted`) and end
+ * (`gestureEnded`), and the one edit of a finished gesture (`commit`) -
+ * one undo step. Nothing during a drag's frames: the preview is the scene's
  * (`InputScene.preview`). A held key is one gesture: its repeats move the
  * preview, and letting go of the keys writes one edit. A locked station
  * (`GestureTarget.locked`) takes no pose key and no drag of its middle or
@@ -33,30 +32,31 @@
  *
  * @see editor3d-input.ts.md
  */
-import type { UnknownAction } from "@reduxjs/toolkit";
-
-import type { GroundPlace } from "gps-plus-slam-editor-kit/chrome";
-import { editorViewActions, STATION_LOCKED } from "../editor/editor-view.js";
-import type { PlaceEdit } from "../placement/place-edits.js";
 import {
   poseLocked,
   startGesture,
   startKeyGesture,
   type Gesture,
+  type GestureEdit,
   type GesturePreview,
   type GestureTarget,
   type GestureWorld,
   type KeyGesture,
+  type PoseSpace,
 } from "./gesture.js";
-import { sceneKey, type GizmoHandle, type ScreenPoint } from "./gizmo-maths.js";
+import {
+  sceneKey,
+  type GizmoHandle,
+  type ScreenPoint,
+  type WorldPoint,
+} from "./gizmo-maths.js";
 import { createLongPress, LONG_PRESS } from "../editor/long-press.js";
-import { FOLDER_PREFIX } from "../editor/editor-model.js";
 
 /** What the input reads of the scene and asks of it. */
-export interface InputScene {
+export interface InputScene<Pose, Ref> {
   /** The selection as a gesture's target; null for none, or one without
    *  handles (a code). */
-  target(selection: string): GestureTarget | null;
+  target(selection: string): GestureTarget<Pose, Ref> | null;
   /** The gizmo's handle under a pointer; null: the camera's. */
   handleAt(pointer: ScreenPoint): GizmoHandle | null;
   /** What a click at a pointer selects; null: nothing. On the ground
@@ -66,8 +66,13 @@ export interface InputScene {
    *  code), not the ground of a station's circle; null: none. */
   objectAt(pointer: ScreenPoint): string | null;
   readonly world: GestureWorld;
+  /** How the targets' poses are read and changed. */
+  readonly space: PoseSpace<Pose>;
   /** Draw a gesture's preview of `target` (null: the tour as it is). */
-  preview(target: GestureTarget, preview: GesturePreview | null): void;
+  preview(
+    target: GestureTarget<Pose, Ref>,
+    preview: GesturePreview<Pose> | null,
+  ): void;
   /** The handle drawn larger (under the pointer, or held). */
   hover(handle: GizmoHandle | null): void;
   /** The globe's camera controls take no input while locked (their
@@ -89,23 +94,32 @@ export interface InputScene {
 }
 
 /** What the input asks of the page. */
-export interface InputPage {
-  dispatch(action: UnknownAction): void;
+export interface InputPage<Pose, Ref> {
+  /** A gesture began on the selection `id`: a drag of `handle`, or a hold
+   *  of the keys. */
+  gestureStarted(id: string, handle: GizmoHandle | "key"): void;
+  /** The gesture under way ended, written or not. */
+  gestureEnded(): void;
   /** The page's selection. */
   selected(): string | null;
   select(id: string | null): void;
   /** Write a gesture's edit (one undo step). */
-  commit(edit: PlaceEdit): void;
+  commit(edit: GestureEdit<Pose, Ref>): void;
   remove(selection: string): void;
   duplicate(selection: string): void;
+  /** Whether `selection`, though it has no target in the scene, is still
+   *  removed and duplicated by the page as a whole. */
+  editedWhole(selection: string): boolean;
   say(text: string): void;
+  /** A pose key was refused: the selection is locked. */
+  sayLocked(): void;
   /** A right click (a long press of a finger) on the scene's ground: the
-   *  ground menu at `point`, for the ground's place there (its ellipsoidal
-   *  height; null where no ground has loaded) and the station whose found
-   *  circle holds it (`station:<id>`; null: none). */
+   *  ground menu at `point`, for the ground's point in the world there
+   *  (null where the pointer meets no loaded ground) and the station whose
+   *  found circle holds it (what `pickAt` says; null: none). */
   groundMenu(
     point: ScreenPoint,
-    place: GroundPlace | null,
+    at: WorldPoint | null,
     station: string | null,
   ): void;
   /** A right click (a long press of a finger) on an object: the object
@@ -118,15 +132,6 @@ export interface InputPage {
 const ARROWS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"] as const;
 const isArrow = (code: string): code is (typeof ARROWS)[number] =>
   (ARROWS as readonly string[]).includes(code);
-
-/** The ground's place under `at`, or null where none has loaded. */
-function groundPlace(world: GestureWorld, at: ScreenPoint): GroundPlace | null {
-  const hit = world.groundUnder(at);
-  if (!("at" in hit)) return null;
-  const place = world.placeOf(hit.at);
-  const alt = world.groundAt(place);
-  return alt === null ? null : { ...place, alt };
-}
 
 /** The input's numbers (the design's). */
 export const INPUT = Object.freeze({
@@ -165,11 +170,11 @@ interface Press {
  * each frame (a drag waiting for its ground tries again; a gesture whose
  * selection went is cancelled).
  */
-export function createSceneInput(input: {
+export function createSceneInput<Pose, Ref>(input: {
   readonly element: HTMLElement;
   readonly surface: HTMLElement;
-  readonly scene: InputScene;
-  readonly page: InputPage;
+  readonly scene: InputScene<Pose, Ref>;
+  readonly page: InputPage<Pose, Ref>;
   /** A mouse press that moved this far (px) or less is a click; the
    *  globe passes its routing table's `dragPx`. */
   readonly clickPx?: number;
@@ -177,12 +182,12 @@ export function createSceneInput(input: {
   const { element, surface, scene, page } = input;
   const clickPx = input.clickPx ?? INPUT.clickPx;
   let drag: {
-    readonly gesture: Gesture;
+    readonly gesture: Gesture<Pose, Ref>;
     readonly selection: string;
     readonly pointerId: number;
   } | null = null;
   let held: {
-    readonly gesture: KeyGesture;
+    readonly gesture: KeyGesture<Pose, Ref>;
     readonly selection: string;
     readonly codes: Set<string>;
   } | null = null;
@@ -224,7 +229,8 @@ export function createSceneInput(input: {
       page.objectMenu(at, object);
       return;
     }
-    page.groundMenu(at, groundPlace(scene.world, at), scene.pickAt(at));
+    const under = scene.world.groundUnder(at);
+    page.groundMenu(at, "at" in under ? under.at : null, scene.pickAt(at));
   }
 
   const pointOf = (event: {
@@ -247,7 +253,7 @@ export function createSceneInput(input: {
     const was = drag;
     if (was === null) return;
     drag = null;
-    page.dispatch(editorViewActions.gestureEnded());
+    page.gestureEnded();
     const edit = commit ? was.gesture.edit() : null;
     if (edit !== null) page.commit(edit);
     scene.preview(was.gesture.target, null);
@@ -260,7 +266,7 @@ export function createSceneInput(input: {
     const was = held;
     if (was === null) return;
     held = null;
-    page.dispatch(editorViewActions.gestureEnded());
+    page.gestureEnded();
     const edit = commit ? was.gesture.edit() : null;
     if (edit !== null) page.commit(edit);
     scene.preview(was.gesture.target, null);
@@ -318,7 +324,7 @@ export function createSceneInput(input: {
     // opening approach in the same event, `approach.takeOver`, so no
     // flight outlives the press.)
     scene.lockCamera(true);
-    const gesture = startGesture(handle, target, at, scene.world);
+    const gesture = startGesture(handle, target, at, scene.world, scene.space);
     if (gesture === null) {
       scene.lockCamera(touchBlocked);
       return;
@@ -326,7 +332,7 @@ export function createSceneInput(input: {
     event.preventDefault();
     longPress.cancel();
     drag = { gesture, selection, pointerId: event.pointerId };
-    page.dispatch(editorViewActions.gestureStarted({ id: selection, handle }));
+    page.gestureStarted(selection, handle);
     setHover(handle);
     surface.style.cursor = "grabbing";
   };
@@ -496,14 +502,10 @@ export function createSceneInput(input: {
     if (key === null) return;
     const selection = page.selected();
     if (key.kind === "delete" || key.kind === "duplicate") {
-      // A plain folder has no target of its own but is deleted and copied
-      // whole by the page; a code (no target) is read-only here, as on
-      // the map.
+      // What has no target is read-only here, unless the page edits it as
+      // a whole.
       if (selection === null) return;
-      if (
-        !selection.startsWith(FOLDER_PREFIX) &&
-        scene.target(selection) === null
-      ) {
+      if (!page.editedWhole(selection) && scene.target(selection) === null) {
         return;
       }
       event.preventDefault();
@@ -529,17 +531,15 @@ export function createSceneInput(input: {
       // A locked station's pose keys are refused, said once per press (a
       // held key's repeats say nothing more).
       if (poseLocked(target)) {
-        if (!event.repeat) page.say(STATION_LOCKED);
+        if (!event.repeat) page.sayLocked();
         return;
       }
       held = {
-        gesture: startKeyGesture(target, scene.world),
+        gesture: startKeyGesture(target, scene.space),
         selection,
         codes: new Set(),
       };
-      page.dispatch(
-        editorViewActions.gestureStarted({ id: selection, handle: "key" }),
-      );
+      page.gestureStarted(selection, "key");
     }
     held.codes.add(event.code);
     held.gesture.press(key);

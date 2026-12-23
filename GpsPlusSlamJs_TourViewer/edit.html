@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The browser's own canvas dark as well, painted until the
+         stylesheets are there. -->
+    <meta name="color-scheme" content="dark" />
     <title>Tour editor</title>
     <!-- A link of the page, not an import of edit-main.ts: a module's CSS
          arrives with the module, so the page painted unstyled until then. -->
@@ -621,7 +624,9 @@
            drop on this panel; added-debug-data.ts). Debug data, never the
            tour's content: an added file is never saved, drafted or kept
            across a reload. Its switch is the View menu's "Show debug data",
-           there only while the layer shows something. It stands in the 3D
+           there only while the layer has a source, as this panel is (or
+           while a file is being added); File's "Add debug data…" is always
+           there. It stands in the 3D
            view, at its foot (the docking takes it into the view's pane,
            dock-host.ts), so it is hidden whenever the view is; an add
            that lands then is said in a toast instead (edit-main.ts). -->
