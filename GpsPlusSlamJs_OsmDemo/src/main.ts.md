@@ -427,6 +427,10 @@ and the failure message it shows when a tile cannot be fetched.
 
 - `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
   `ring=off` every ring path below is skipped.
+- With the browser's data saver on a link without the `ring` key has no ring
+  either, init sends `skipNeighbours: true` so the worker does not warm the
+  neighbours, and the status line says that only this part of the map is
+  loaded.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
   the refresh's busy state, so a ring cell waits for the refresh in flight
   instead of aborting it, and a failed cell asks for nothing. It then wakes the

@@ -517,10 +517,16 @@ export interface WorkerCalls {
       readonly forestDensityPerHa?: number;
       /**
        * Draw the six neighbour fetch cells beside the loaded one: true
-       * unless the link says `ring=off`. The page holds that default; here
-       * absent counts as off.
+       * unless the link says `ring=off` or the data saver is on
+       * (`ringAtBoot`). The page holds that default; here absent counts as
+       * off.
        */
       readonly ring?: boolean;
+      /**
+       * Do not fetch the neighbour cells into the cache either (the data
+       * saver). Absent is off: without a ring they are still fetched.
+       */
+      readonly skipNeighbours?: boolean;
       /**
        * The globe may stand around the city (`world` in the URL): the ground
        * beyond the near square is then read a zoom finer. Absent is off.

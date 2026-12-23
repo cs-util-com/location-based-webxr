@@ -57,6 +57,9 @@ none and only the index's data is drawn.
   loaded ones and the held ring cells; without a ring it is `loadedTiles`. The
   city's builder chooses its cells from them (`city-builder.ts`), and the
   forest window is their box cut to the drawn ground.
+- `prefetchList(position, ring, index, skipNeighbours)`: what the prefetch is
+  given after the visible work: `ring.follow`'s answer, or without a ring the
+  index's `neighbourTilesFor`. Nothing with `skipNeighbours` (the data saver).
 - `leaveBehind(position, prefetch, ring, index)`: what the worker does
   before the user's own fetch: moves the ring to `position`, then
   `prefetch.retain`s the new neighbours. Without the ring it is the `retain`
@@ -119,7 +122,8 @@ const data = cells.map(
   prefetch list (the centre first while the index lacks it, the order across
   the antimeridian); an aborted cell wanted again before it settles (its data
   is taken, its rejection is reported as dropped, not as a change); a cell in flight when a move leaves it
-  behind (no notice, not taken in); the features version and the generations
+  behind (no notice, not taken in); the prefetch given nothing when the
+  neighbours are skipped; the features version and the generations
   moving as cells come and go; the
   features (ring added to the index, the index winning a shared feature;
   without a ring the index alone, versioned by its tile count); the tiles the

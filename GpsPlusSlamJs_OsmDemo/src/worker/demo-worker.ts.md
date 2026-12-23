@@ -280,8 +280,9 @@ colour buffers move to the page with the geometry
 ## The neighbour ring
 
 - **Built when `init` says `ring: true`**, which the page sends unless the
-  link says `ring=off`; otherwise `state.ring` is undefined and only the
-  index is drawn.
+  link says `ring=off` or the data saver is on; otherwise `state.ring` is
+  undefined and only the index is drawn. The plain prefetch still warms the
+  neighbours then, unless `init` says `skipNeighbours` (the data saver).
 - **Filled from the prefetch, never a second fetch.** The prefetch queue's
   `fetchTile` still goes through the caching source with `speculative: true`;
   with the ring the queue is `createRingPrefetch`'s (`ring-prefetch.ts`),
@@ -300,7 +301,7 @@ colour buffers move to the page with the geometry
   moves the ring to the new position and then `prefetch.retain`s its
   neighbours, so a request the move aborted is not taken for a wanted cell
   while the user's own fetch runs.
-- **Follows the target.** After the visible work, each `update` calls `ring.follow(position, ...)`,
+- **Follows the target.** After the visible work, each `update` calls `ring.follow(position, ...)` (through `prefetchList`),
   which re-centres, releases the cells that left the ring (or that the index
   took in) and returns the centre when the index lacks it, then the cells
   still to fetch, nearest first; that list,

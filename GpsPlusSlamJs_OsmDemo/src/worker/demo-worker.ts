@@ -88,6 +88,7 @@ import {
   drawnTiles,
   ringAwareWorld,
   leaveBehind,
+  prefetchList,
   type RingCells,
 } from "./ring-cells.js";
 import { readFarLand } from "./far-land.js";
@@ -130,11 +131,13 @@ interface WorkerState {
   readonly prefetch: PrefetchQueue;
   /**
    * The neighbour ring (`ring-cells.ts`), filled by the prefetch above;
-   * undefined with `ring=off`, and then only the index is drawn.
+   * undefined without a ring, and then only the index is drawn.
    */
   readonly ring: RingCells | undefined;
   /** The prefetch above with the ring's further tries; undefined without it. */
   readonly ringPrefetch: RingPrefetch | undefined;
+  /** The data saver is on: the neighbours are not fetched at all. */
+  readonly skipNeighbours: boolean;
   /**
    * The terrain loads on the two height sources (`terrain-loads.ts`), built
    * once: a post fetched for one position is reused for every later one
@@ -517,9 +520,10 @@ async function handle<K extends WorkerCallKind>(
         forestDensityPerHa,
         ring: ringKey,
         besideGlobe,
+        skipNeighbours,
       } = payload as WorkerCalls["init"]["request"];
-      // THE NEIGHBOUR RING, unless the link says `ring=off`: the page holds
-      // that default and sends an explicit true.
+      // THE NEIGHBOUR RING, unless the link says `ring=off` or the data saver
+      // is on: the page holds that default and sends an explicit true.
       const ring = ringKey === true ? createRingCells() : undefined;
       // The `forestdensity` sweep: a new provider, before any tile is asked.
       if (forestDensityPerHa !== undefined) {
@@ -605,6 +609,7 @@ async function handle<K extends WorkerCallKind>(
           createPrefetchQueue({ fetchTile: speculative, isLoaded: hasTile }),
         ring,
         ringPrefetch,
+        skipNeighbours: skipNeighbours === true,
         terrainLoads: createTerrainLoads({
           terrainField,
           demProvider,
@@ -651,7 +656,8 @@ async function handle<K extends WorkerCallKind>(
         geoidUndulationM,
         reportMemory,
       } = payload as WorkerCalls["update"]["request"];
-      const { pipeline, prefetch, ring, terrainLoads } = requireState();
+      const { pipeline, prefetch, ring, terrainLoads, skipNeighbours } =
+        requireState();
       // REFUSED BEFORE ANY WORK when the scheme is unknown.
       const cityRequest = cityRequestOf(
         payload as WorkerCalls["update"]["request"],
@@ -753,14 +759,7 @@ async function handle<K extends WorkerCallKind>(
       // lands in the residual. Naming it now costs one clock and avoids
       // chasing stray milliseconds later.
       const prefetchStart = nowMs();
-      // WITH THE RING: the same six cells, nearest first, minus those the
-      // ring holds or saw fail; following the new centre releases the
-      // cells a move left behind.
-      prefetch.replace(
-        ring === undefined
-          ? pipeline.neighbourTilesFor(position)
-          : ring.follow(position, (tile) => pipeline.hasTile(tile)),
-      );
+      prefetch.replace(prefetchList(position, ring, pipeline, skipNeighbours));
       const prefetchMs = Math.max(0, nowMs() - prefetchStart);
       // Legitimately near zero on a pass that has nothing to build, which is
       // why every timing line is tagged with its ring.

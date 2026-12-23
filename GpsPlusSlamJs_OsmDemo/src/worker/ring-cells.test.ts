@@ -30,6 +30,7 @@ import {
   createRingCells,
   drawnTiles,
   leaveBehind,
+  prefetchList,
   ringAwareWorld,
   ringPrefetchFetch,
 } from "./ring-cells.js";
@@ -269,6 +270,23 @@ describe("a ring cell in flight when a move leaves it behind", () => {
     });
     expect(ring.holds(cell)).toBe(false);
     expect(changed).toBe(0);
+  });
+});
+
+describe("the cells the background prefetch is given", () => {
+  const index = {
+    hasTile: (tile: string) => tile === tileOf(HERE),
+    neighbourTilesFor: (position: LatLng) =>
+      fetchWorkingSet(tileOf(position)).filter((t) => t !== tileOf(HERE)),
+  };
+
+  // Why this test matters: without a ring the neighbours are still fetched
+  // into the cache, which draws nothing and shows nothing. With the data saver
+  // on that would be the whole download it is there to prevent, unseen.
+  it("are none when the neighbours are skipped, and the six otherwise", () => {
+    expect(prefetchList(HERE, undefined, index, true)).toEqual([]);
+    expect(prefetchList(HERE, undefined, index, false)).toHaveLength(6);
+    expect(prefetchList(HERE, createRingCells(), index, false)).toHaveLength(6);
   });
 });
 

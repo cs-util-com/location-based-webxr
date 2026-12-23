@@ -221,7 +221,11 @@ Asks for one more cell of the city, between two updates.
 
 - `init` takes `ring?: boolean`; only `true` builds the ring
   (`worker/ring-cells.ts`), and without it no reply carries a `ring`. The
-  page sends `true` unless the link says `ring=off` (`ringAtBoot`).
+  page sends `true` unless the link says `ring=off` or the browser's data saver
+  is on (`ringAtBoot`).
+- `init` takes `skipNeighbours?: boolean`: the neighbour cells are not fetched
+  into the cache either. The page sends it with the data saver on, unless the
+  link asks for the ring.
 - `update` takes `reportMemory?: boolean` (the page sends it with `perf=1`).
 - `UpdateResult.ring?: RingStatus` (and a `cityPart` reply's) is the ring read
   in the same turn as the plan, so with `city.owed` it says whether all its held

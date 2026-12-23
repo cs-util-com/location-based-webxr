@@ -425,7 +425,10 @@ async function main(): Promise<void> {
   // is asked for once no refresh runs (`ring-follow-up.ts`), and the city
   // loop then brings the owed cells one by one (`city-loop.ts`). Both are
   // made once the refresh exists, further down, and only it calls this.
-  const ringOn = ringAtBoot(window.location.search);
+  // With the data saver on there is none, and no neighbour cell is fetched.
+  const dataSaver = savesData(navigator);
+  const ringOn = ringAtBoot(window.location.search, dataSaver);
+  const skipNeighbours = dataSaver && !ringOn;
   // ONE WORLD TO THE WHOLE EARTH, A TRIAL (`?world=zoom|on`): without the key
   // none of its code is loaded.
   const worldMode = worldAtBoot(window.location.search);
@@ -492,6 +495,7 @@ async function main(): Promise<void> {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     ...(ringOn ? { ring: true } : {}),
+    ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldMode === undefined ? {} : { besideGlobe: true }),
   });
   const createWorldTrial = await worldCode;
@@ -3781,6 +3785,9 @@ async function main(): Promise<void> {
       terrainNote,
       tableNote,
       cityTroubleNote(city),
+      skipNeighbours
+        ? "data saver on: only this part of the map is loaded"
+        : "",
       snapshot.missingTiles.length > 0
         ? `⚠ ${snapshot.missingTiles.length} tile(s) unavailable`
         : "",

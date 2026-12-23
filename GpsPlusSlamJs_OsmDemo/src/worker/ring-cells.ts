@@ -260,6 +260,29 @@ export function leaveBehind(
 }
 
 /**
+ * What the background prefetch fetches once the visible work is done.
+ *
+ * WITH THE RING: the same six cells, nearest first, minus those the ring
+ * holds or saw fail; following the new centre releases the cells a move left
+ * behind. With `skipNeighbours` (the data saver) nothing: without a ring the
+ * neighbours would only warm the cache, which is still their whole download.
+ */
+export function prefetchList(
+  position: LatLng,
+  ring: RingCells | undefined,
+  index: {
+    hasTile(tile: string): boolean;
+    neighbourTilesFor(position: LatLng): readonly string[];
+  },
+  skipNeighbours: boolean,
+): readonly string[] {
+  if (skipNeighbours) return [];
+  return ring === undefined
+    ? index.neighbourTilesFor(position)
+    : ring.follow(position, (tile) => index.hasTile(tile));
+}
+
+/**
  * The fetch tiles the drawing covers: the index's and the ring's. The mesh
  * build and the forest window both take their extent from it.
  */

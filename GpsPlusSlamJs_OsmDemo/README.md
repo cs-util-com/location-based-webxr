@@ -289,13 +289,18 @@ Read-only link keys, read once at boot and never written back:
   picture on; with `perf=1` the log
   dates the distances it passed. A drag stops it.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
-  Only the exact value `off` does; without the key, with `ring=1` and with
-  any other value the page also draws the six cells around it (the
+  Only the exact value `off` does, and the browser's data saver (see below);
+  without the key, with `ring=1` and with any other value the page also draws the six cells around it (the
   neighbour ring), nearest first, one at a time after the centre has drawn:
   buildings, roads, paint and the forests, on measured ground. The centre
   never waits for it, and it reuses the tiles the background prefetch
   fetches anyway, so it costs no extra download. A move re-centres it and
   lets go of the cells that left it.
+  - With the browser's data saver on, a link without the `ring` key draws only
+    the cell the target lies in, and its neighbours are not downloaded at all,
+    so the city ends at that cell's border; the status line says so. A link
+    that names `ring` wins: `ring=1` loads and draws the neighbours. With
+    `ring=off` and the data saver they are not downloaded either.
   - A neighbour cell the map server refused is asked for again after 30, 60
     and 120 seconds without a move, then given up until the next move to
     another cell.
