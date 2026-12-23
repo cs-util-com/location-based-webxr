@@ -1,7 +1,8 @@
 /**
  * The place the docked panels will take, kept free around the 3D view
  * while the docking library loads: the view already stands where it will
- * stand docked, so nothing moves when the panels appear. Where the library
+ * stand docked, so nothing moves when the panels appear. A load that takes
+ * a while is said there in a quiet line. Where the library
  * did not load, the notice that says so stands in that place, with a
  * button that reloads the page.
  *
@@ -26,6 +27,13 @@ import {
 /** Said where the panels would be when they cannot be shown. */
 export const PANELS_FAILED =
   "The panels could not be loaded. Please reload the page.";
+
+/** Said quietly where the panels will be while they take long to load. */
+export const PANELS_LOADING = "Loading the panels";
+
+/** How long the panels may take before that is said (ms): a normal load
+ *  is over by then, and words that only flash up are noise. */
+export const PANELS_SLOW_MS = 3000;
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
@@ -126,7 +134,7 @@ export function dockPlace(input: DockPlaceInput): DockPlace {
   };
 }
 
-/** Where the notice stands: the list's column at a desk, a phone's group. */
+/** Where the notice, and the line of a slow load, stands: the list's column at a desk, a phone's group. */
 const NOTICE_AT = {
   desk: "left",
   sideways: "right",
@@ -145,7 +153,8 @@ export interface DockPlaceDeps {
 
 export interface DockPlaceHolder {
   /** Keeps the place free for the window as it is now, with the sides
-   *  `folded`; after a failure, the notice's alone. */
+   *  `folded`; after a failure, the notice's alone. A wait of
+   *  `PANELS_SLOW_MS` is said. */
   wait(folded: PlaceFolds): void;
   /** The panels will not come: the notice in their place. */
   fail(): void;
@@ -159,6 +168,10 @@ export function createDockPlace(deps: DockPlaceDeps): DockPlaceHolder {
   const area = document.createElement("div");
   area.className = "dock-place";
   let notice: HTMLElement | null = null;
+  /** The slow load's line, empty (a live region that speaks once filled)
+   *  until its wait is over; null while nothing loads. */
+  let slow: { readonly line: HTMLElement; readonly timer: number } | null =
+    null;
 
   const write = (place: DockPlace) => {
     for (const side of SIDES) {
@@ -188,14 +201,39 @@ export function createDockPlace(deps: DockPlaceDeps): DockPlaceHolder {
     write({ ...NONE, [at]: place[at] });
   };
 
+  const waitSlowly = () => {
+    if (slow === null) {
+      const line = document.createElement("p");
+      line.className = "dock-loading";
+      line.setAttribute("role", "status");
+      area.append(line);
+      const timer = window.setTimeout(() => {
+        line.textContent = PANELS_LOADING;
+      }, PANELS_SLOW_MS);
+      slow = { line, timer };
+    }
+    slow.line.dataset["at"] = NOTICE_AT[form()];
+  };
+  const endSlow = () => {
+    if (slow === null) return;
+    window.clearTimeout(slow.timer);
+    slow.line.remove();
+    slow = null;
+  };
+
   return {
     wait(folded) {
       if (!area.isConnected) box.append(area);
-      if (notice === null) write(dockPlace({ ...input(folded), kept: kept() }));
-      else layNotice();
+      if (notice !== null) {
+        layNotice();
+        return;
+      }
+      write(dockPlace({ ...input(folded), kept: kept() }));
+      waitSlowly();
     },
     fail() {
       if (notice !== null) return;
+      endSlow();
       if (!area.isConnected) box.append(area);
       notice = document.createElement("div");
       notice.className = "dock-failed";
@@ -212,6 +250,7 @@ export function createDockPlace(deps: DockPlaceDeps): DockPlaceHolder {
       layNotice();
     },
     clear() {
+      endSlow();
       notice?.remove();
       notice = null;
       area.remove();

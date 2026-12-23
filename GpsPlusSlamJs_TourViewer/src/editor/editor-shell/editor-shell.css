@@ -5129,6 +5129,33 @@ body:has(.dock-host.dock-phone) .dv-context-menu-item {
   pointer-events: none;
 }
 
+/* A slow load's quiet line: over the view's edge where the place is only a
+ * rail, so it wears the panels' ground. */
+.dock-loading {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--s-bg1);
+  color: var(--s-muted);
+  white-space: nowrap;
+}
+
+.dock-loading:empty {
+  display: none;
+}
+
+.dock-loading[data-at="right"] {
+  right: 12px;
+  left: auto;
+}
+
+.dock-loading[data-at="bottom"] {
+  top: calc(100% - var(--s-place-bottom, 0px) + 12px);
+}
+
 .dock-failed {
   position: absolute;
   display: flex;
