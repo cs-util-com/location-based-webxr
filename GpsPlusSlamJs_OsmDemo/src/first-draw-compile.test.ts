@@ -14,7 +14,12 @@ import {
  * is a hold that never ends (the pane stays blank), so most cases here are
  * about the hold's end.
  */
-function setup(options: { timeoutMs?: number } = {}) {
+function setup(
+  options: {
+    timeoutMs?: number;
+    compileMore?: () => Iterable<THREE.Material>;
+  } = {},
+) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   const materials = [
@@ -99,6 +104,28 @@ describe("createFirstDrawCompile", () => {
         compile.mock.invocationCallOrder[i] ?? 0,
       );
     }
+  });
+
+  // Why: the frame draws more than the scene. The ambient occlusion's passes
+  // took over a second of links in the first frame with a city, after a hold
+  // that had waited for the scene alone.
+  it("waits for what the frame draws besides the scene too", () => {
+    const extra = new THREE.ShaderMaterial();
+    const compileMore = vi.fn(() => [extra]);
+    const { first, released, materials, ready } = setup({ compileMore });
+    ready.set(extra, false);
+    for (const m of materials) ready.set(m, true);
+    expect(first.holds()).toBe(true);
+    expect(compileMore).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(100);
+    expect(released).not.toHaveBeenCalled();
+    ready.set(extra, true);
+    vi.advanceTimersByTime(100);
+    expect(released).toHaveBeenCalledTimes(1);
+    // The AO can have been switched on since: the city's hold asks again.
+    first.cityArrived();
+    first.holds();
+    expect(compileMore).toHaveBeenCalledTimes(2);
   });
 
   // Why: with a warm shader cache the programs are ready at once, and a
