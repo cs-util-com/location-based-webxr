@@ -297,14 +297,19 @@ colour buffers move to the page with the geometry
 - **A refused cell is asked for again** after 30, 60 and 120 s without a
   move, through the same queue. A pause that ends while an update runs waits
   for its end (the dispatch's `finally` calls `updatesDone()` once none runs).
+- **The user's own cell is asked for again too**, with or without a ring, by
+  [`own-cell-retry.ts`](own-cell-retry.ts.md): each `update` calls
+  `follow(cell)` before its fetch and the dispatch's `finally` calls
+  `updatesDone()`. When the cell comes, the notice `ownCellArrived` makes the
+  page refresh, which reads it from the cache.
 - **Moves before the fetch.** Each `update` first calls `leaveBehind`, which
   moves the ring to the new position and then `prefetch.retain`s its
   neighbours, so a request the move aborted is not taken for a wanted cell
   while the user's own fetch runs.
 - **Follows the target.** After the visible work, each `update` calls `ring.follow(position, ...)` (through `prefetchList`),
   which re-centres, releases the cells that left the ring (or that the index
-  took in) and returns the centre when the index lacks it, then the cells
-  still to fetch, nearest first; that list,
+  took in) and returns the cells still to fetch, nearest first; that list
+  without the user's own cell,
   not `neighbourTilesFor`, goes to `prefetch.replace`, which aborts a tile
   in flight that is no longer wanted.
 - **What it draws.** The city's builder chooses its cells from `drawnTiles` (the

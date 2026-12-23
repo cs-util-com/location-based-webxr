@@ -414,6 +414,13 @@ With `weather=live` the page also asks `api.open-meteo.com` for the
 forecast, once per place rounded to 0.1 degree; without the key it never
 does.
 
+When the map servers refuse the cell the target lies in, the page asks for it
+again by itself: 30 s after the refusal, then after 1, 2, 4 and every further 5
+minutes, one request at a time, because the fallback servers are run by
+volunteers. It stops when the cell arrives (the city is then drawn), on a move
+to another cell and with the page. A tap or a change of the category asks at
+once, as always.
+
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public
 instances are donated infrastructure with a shared budget.

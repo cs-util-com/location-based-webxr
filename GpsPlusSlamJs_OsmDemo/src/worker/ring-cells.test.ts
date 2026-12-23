@@ -288,6 +288,22 @@ describe("the cells the background prefetch is given", () => {
     expect(prefetchList(HERE, undefined, index, false)).toHaveLength(6);
     expect(prefetchList(HERE, createRingCells(), index, false)).toHaveLength(6);
   });
+
+  // Why this test matters: a user's own cell the servers just refused would
+  // otherwise be asked for again at once, as the first background request, and
+  // no wait of `own-cell-retry.ts` could hold.
+  it("never hold the user's own cell, also while the index lacks it", () => {
+    const lacking = {
+      hasTile: nothingIndexed,
+      neighbourTilesFor: (position: LatLng) =>
+        fetchWorkingSet(tileOf(position)),
+    };
+    for (const ring of [undefined, createRingCells()]) {
+      const cells = prefetchList(HERE, ring, lacking, false);
+      expect(cells).toHaveLength(6);
+      expect(cells).not.toContain(tileOf(HERE));
+    }
+  });
 });
 
 describe("the ring on a move", () => {

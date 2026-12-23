@@ -1001,9 +1001,13 @@ export type WorkerReply =
  * `ringChanged`: a neighbour cell's data arrived or failed; `ring` is the
  * ring's state now, whose `version` tells the page whether there is anything
  * new to draw. Never posted with `ring=off`.
+ *
+ * `ownCellArrived`: the cell the user stands in was missing and can be had
+ * now, so the page should refresh (`own-cell-retry.ts`).
  */
 export type WorkerNotice =
   | { readonly notice: "downloadStarted" }
+  | { readonly notice: "ownCellArrived" }
   | { readonly notice: "ringChanged"; readonly ring: RingStatus };
 
 /**
@@ -1019,6 +1023,7 @@ export function isWorkerNotice(value: unknown): value is WorkerNotice {
   const { notice, ring } = value as { notice?: unknown; ring?: unknown };
   return (
     notice === "downloadStarted" ||
+    notice === "ownCellArrived" ||
     (notice === "ringChanged" && typeof ring === "object" && ring !== null)
   );
 }

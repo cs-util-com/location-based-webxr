@@ -82,6 +82,7 @@ import { createForestProvider } from "osm-h3";
 import { createObstacleIndexCache } from "./obstacle-index-cache.js";
 import { osmStoreWarn } from "./osm-store-warn.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
+import { createOwnCellRetry, type OwnCellRetry } from "./own-cell-retry.js";
 import { createRingPrefetch, type RingPrefetch } from "./ring-prefetch.js";
 import {
   createRingCells,
@@ -91,6 +92,7 @@ import {
   prefetchList,
   type RingCells,
 } from "./ring-cells.js";
+import { cellUnder } from "./cell-order.js";
 import { readFarLand } from "./far-land.js";
 import { readHeapMemory } from "../forest-perf.js";
 import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
@@ -136,6 +138,8 @@ interface WorkerState {
   readonly ring: RingCells | undefined;
   /** The prefetch above with the ring's further tries; undefined without it. */
   readonly ringPrefetch: RingPrefetch | undefined;
+  /** Asks again for the user's own cell while it is missing. */
+  readonly ownCell: OwnCellRetry;
   /** The data saver is on: the neighbours are not fetched at all. */
   readonly skipNeighbours: boolean;
   /**
@@ -609,6 +613,14 @@ async function handle<K extends WorkerCallKind>(
           createPrefetchQueue({ fetchTile: speculative, isLoaded: hasTile }),
         ring,
         ringPrefetch,
+        ownCell: createOwnCellRetry({
+          fetchTile: speculative,
+          hasTile,
+          updating: () => updatesInFlight > 0,
+          arrived: () => {
+            postToMain({ notice: "ownCellArrived" } satisfies WorkerNotice);
+          },
+        }),
         skipNeighbours: skipNeighbours === true,
         terrainLoads: createTerrainLoads({
           terrainField,
@@ -656,8 +668,14 @@ async function handle<K extends WorkerCallKind>(
         geoidUndulationM,
         reportMemory,
       } = payload as WorkerCalls["update"]["request"];
-      const { pipeline, prefetch, ring, terrainLoads, skipNeighbours } =
-        requireState();
+      const {
+        pipeline,
+        prefetch,
+        ring,
+        terrainLoads,
+        ownCell,
+        skipNeighbours,
+      } = requireState();
       // REFUSED BEFORE ANY WORK when the scheme is unknown.
       const cityRequest = cityRequestOf(
         payload as WorkerCalls["update"]["request"],
@@ -696,6 +714,7 @@ async function handle<K extends WorkerCallKind>(
       // discarding a 15-90 s background fetch on every click would mean it never
       // finishes.
       leaveBehind(position, prefetch, ring, pipeline);
+      ownCell.follow(cellUnder(position));
       const snapshot = await pipeline.update(
         position,
         category,
@@ -1090,8 +1109,12 @@ self.addEventListener("message", (event: MessageEvent) => {
       // rebuild for the rest of the session — a failure that looks exactly like
       // the bug it was added to fix.
       if (kind === "update") updatesInFlight -= 1;
-      // A neighbour cell's next try that came due meanwhile.
-      if (updatesInFlight === 0) state?.ringPrefetch?.updatesDone();
+      // A neighbour cell's next try that came due meanwhile, and the wait for
+      // the user's own cell when the update could not load it.
+      if (updatesInFlight === 0) {
+        state?.ringPrefetch?.updatesDone();
+        state?.ownCell.updatesDone();
+      }
       releaseForests();
       releaseCellWrites?.();
       inFlight.delete(id);

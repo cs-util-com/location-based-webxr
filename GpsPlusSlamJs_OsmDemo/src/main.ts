@@ -317,7 +317,7 @@ import {
   ringPaneState,
   type RingFollowUp,
 } from "./ring-follow-up.js";
-import { cellUnder, ringFlower } from "./worker/cell-order.js";
+import { ringFlower } from "./worker/cell-order.js";
 import type { RingStatus } from "./worker/ring-cells.js";
 import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
@@ -469,6 +469,11 @@ async function main(): Promise<void> {
     (notice) => {
       if (notice.notice === "ringChanged") {
         ringFollowUp?.changed(notice.ring);
+        return;
+      }
+      if (notice.notice === "ownCellArrived") {
+        // A running refresh asks for the cell itself.
+        if (!refresh.busy) void refresh();
         return;
       }
       // A tile someone is waiting on is now being downloaded: the overlay may
@@ -1838,14 +1843,11 @@ async function main(): Promise<void> {
   if (ringOn) {
     ringFollowUp = createRingFollowUp({
       busy: () => refresh.busy,
-      // A REFRESH ONLY WHERE THE MAP ITSELF LACKS DATA: nothing is shown, or
-      // the cell the user stands in was missing and may have come by now.
+      // A REFRESH ONLY WHERE NOTHING IS SHOWN. For a missing own cell the
+      // worker waits by itself: a refresh with every neighbour that comes
+      // would ask the refusing servers for it again each time.
       ask: () => {
-        const { snapshot, position } = selectOsmView(store.getState());
-        if (
-          snapshot === undefined ||
-          snapshot.missingTiles.includes(cellUnder(position))
-        ) {
+        if (selectOsmView(store.getState()).snapshot === undefined) {
           void refresh();
         } else cityLoop.wanted();
       },

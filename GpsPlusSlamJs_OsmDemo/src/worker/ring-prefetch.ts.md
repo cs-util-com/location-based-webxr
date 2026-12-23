@@ -33,12 +33,12 @@ in the city until the user moves.
   `updatesDone` covers an update that failed before that. (A cell already
   queued when the update begins can still follow the one in flight; that is
   the queue's own rule.)
-- **A try asks for neighbours only.** The cell the user stands in is listed
-  by the updates, never by a try, also while the index does not hold it: a
-  server that refuses it would otherwise be asked again with every try of
-  every neighbour. Its fetch is left alone when it already runs. When it only
-  waits in the queue, a try takes it off the list, and the next update states
-  it again.
+- **A try asks for neighbours only.** The cell the user stands in is never
+  listed by a try, also while the index does not hold it: a server that
+  refuses it would otherwise be asked again with every try of every
+  neighbour. Its fetch is left alone when it already runs; a try takes it off
+  the list when it only waits in the queue. The updates ask for it
+  themselves, and [`own-cell-retry.ts`](own-cell-retry.ts.md) after a wait.
 - **It ends.** Three further tries per cell and centre, then nothing until
   the ring centres on another cell. The servers are donated, and a cell is
   tens of megabytes.

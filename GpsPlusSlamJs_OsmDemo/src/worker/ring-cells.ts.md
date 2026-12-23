@@ -60,6 +60,8 @@ none and only the index's data is drawn.
 - `prefetchList(position, ring, index, skipNeighbours)`: what the prefetch is
   given after the visible work: `ring.follow`'s answer, or without a ring the
   index's `neighbourTilesFor`. Nothing with `skipNeighbours` (the data saver).
+  Never the user's own cell: the update has just asked for it, and a refused
+  one is asked for again after a wait ([`own-cell-retry.ts`](own-cell-retry.ts.md)).
 - `leaveBehind(position, prefetch, ring, index)`: what the worker does
   before the user's own fetch: moves the ring to `position`, then
   `prefetch.retain`s the new neighbours. Without the ring it is the `retain`
@@ -123,7 +125,7 @@ const data = cells.map(
   the antimeridian); an aborted cell wanted again before it settles (its data
   is taken, its rejection is reported as dropped, not as a change); a cell in flight when a move leaves it
   behind (no notice, not taken in); the prefetch given nothing when the
-  neighbours are skipped; the features version and the generations
+  neighbours are skipped, and never the own cell; the features version and the generations
   moving as cells come and go; the
   features (ring added to the index, the index winning a shared feature;
   without a ring the index alone, versioned by its tile count); the tiles the

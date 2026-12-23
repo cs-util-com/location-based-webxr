@@ -57,12 +57,15 @@ target }`.
   and out of the RPC client; `failedBuildOf(error)` reads it back.
 - `isWorkerReply(value)`, `isWorkerEnvelope(value)` — guards for the two
   `message` handlers.
-- `WorkerNotice` - `{ notice: "downloadStarted" }` or
+- `WorkerNotice` - `{ notice: "downloadStarted" }`,
+  `{ notice: "ownCellArrived" }` or
   `{ notice: "ringChanged", ring: RingStatus }`, the
   worker's unsolicited messages. `ringChanged` (never with `ring=off`):
   a neighbour ring cell's data arrived or failed; from the ring's state it
   carries the page knows whether there is a new cell to draw
   (`ring-follow-up.ts`), and the guard refuses the notice without it.
+  `ownCellArrived`: the cell the user stands in was missing and can be had now
+  ([`own-cell-retry.ts`](own-cell-retry.ts.md)); the page refreshes.
   `downloadStarted`: a tile fetch someone waits on went past the OPFS cache.
   Never posted for a cache hit or a ring warm. It has no `id`, so
   `isWorkerReply` rejects it; `isWorkerNotice(value)` guards it and rejects

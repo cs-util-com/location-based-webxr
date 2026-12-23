@@ -266,6 +266,9 @@ export function leaveBehind(
  * holds or saw fail; following the new centre releases the cells a move left
  * behind. With `skipNeighbours` (the data saver) nothing: without a ring the
  * neighbours would only warm the cache, which is still their whole download.
+ *
+ * NEVER THE USER'S OWN CELL. The update has just asked for it, so one still
+ * missing was refused; asking again is `own-cell-retry.ts`'s, after a wait.
  */
 export function prefetchList(
   position: LatLng,
@@ -277,9 +280,12 @@ export function prefetchList(
   skipNeighbours: boolean,
 ): readonly string[] {
   if (skipNeighbours) return [];
-  return ring === undefined
-    ? index.neighbourTilesFor(position)
-    : ring.follow(position, (tile) => index.hasTile(tile));
+  const cells =
+    ring === undefined
+      ? index.neighbourTilesFor(position)
+      : ring.follow(position, (tile) => index.hasTile(tile));
+  const own = cellUnder(position);
+  return cells.filter((cell) => cell !== own);
 }
 
 /**
