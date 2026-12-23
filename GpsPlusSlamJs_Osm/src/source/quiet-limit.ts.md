@@ -10,7 +10,7 @@ coming, and it notices a dead connection only at its very end.
 ## Public API
 
 - `new QuietLimit(limitMs)` - starts to count at once. `limitMs` is not checked
-  here; the owner of the option does that.
+  here; the class that has the option does that.
 - `signal` - aborts with a `DOMException` named `TimeoutError` once nothing was
   heard for `limitMs`. Compose it with the caller's signal
   (`compose-signals.ts`), whose abort is an `AbortError`: the two must stay
@@ -19,7 +19,7 @@ coming, and it notices a dead connection only at its very end.
   effect after `stop()` or once the limit has run out.
 - `readText(response)` - `response.text()`, where every piece of the body
   counts as heard. Same text, byte order mark and split letters included.
-- `stop()` - ends the count. The owner calls it in a `finally`: the timer keeps
+- `stop()` - ends the count. Whoever made it calls it in a `finally`: the timer keeps
   running otherwise.
 
 ## Invariants
