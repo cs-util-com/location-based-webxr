@@ -1,0 +1,96 @@
+/**
+ * Why these properties matter: a stretch takes seconds to load and a person
+ * may open another file meanwhile, so steps arrive late, twice and out of
+ * order. Whatever the order, a step of a replaced file must not touch the
+ * new one, and a stretch once drawn or refused must not go back to loading:
+ * a page would wait for it for ever.
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import {
+  splatViewActions as A,
+  splatViewReducer,
+  type SplatViewState,
+} from "./splat-view-slice.js";
+
+type Action = Parameters<typeof splatViewReducer>[1];
+
+const START: SplatViewState = { file: null, stretches: [] };
+const numberArb = fc.integer({ min: 0, max: 4 });
+const sentence = "No.";
+
+/** Any step of one file; its stretches are some of 1 to 3, so a step can
+ *  name one that is not there. */
+const stepOf = (file: string): fc.Arbitrary<Action> =>
+  fc.oneof(
+    fc.constant(A.fileRefused({ file, sentence })),
+    fc
+      .uniqueArray(fc.integer({ min: 1, max: 3 }))
+      .map((stretches) => A.fileOpened({ file, stretches })),
+    numberArb.map((number) => A.stretchLoading({ file, number })),
+    numberArb.map((number) => A.stretchLoaded({ file, number })),
+    numberArb.map((number) => A.stretchRefused({ file, number, sentence })),
+    fc
+      .tuple(numberArb, fc.boolean())
+      .map(([number, shown]) => A.stretchShown({ file, number, shown })),
+  );
+const stepsOf = (file: string) => fc.array(stepOf(file), { maxLength: 25 });
+
+const after = (from: SplatViewState, actions: readonly Action[]) =>
+  actions.reduce<SplatViewState>(splatViewReducer, from);
+
+/** What each status may become. */
+const NEXT = {
+  waiting: ["loading"],
+  loading: ["loaded", "refused"],
+  loaded: [],
+  refused: [],
+} as const satisfies Record<
+  SplatViewState["stretches"][number]["status"],
+  readonly string[]
+>;
+
+describe("the splat view's state, for any order of steps", () => {
+  it("changes nothing for a step of a replaced file", () => {
+    fc.assert(
+      fc.property(
+        stepsOf("old"),
+        stepsOf("new"),
+        stepsOf("old"),
+        (before, own, late) => {
+          const now = after(START, [
+            A.fileOpening({ file: "old" }),
+            ...before,
+            A.fileOpening({ file: "new" }),
+            ...own,
+          ]);
+          expect(after(now, late)).toEqual(now);
+        },
+      ),
+    );
+  });
+
+  it("moves the file and every stretch forward only", () => {
+    fc.assert(
+      fc.property(stepsOf("a"), (steps) => {
+        let state = after(START, [A.fileOpening({ file: "a" })]);
+        for (const step of steps) {
+          const next = splatViewReducer(state, step);
+          if (next.file?.status !== state.file?.status) {
+            expect(state.file?.status).toBe("reading");
+          }
+          for (const { number, status } of state.stretches) {
+            const later = next.stretches.find((s) => s.number === number);
+            expect([status, ...NEXT[status]]).toContain(later?.status);
+          }
+          // A reason exactly where something is refused.
+          for (const { status, refusal } of next.stretches) {
+            expect(refusal !== null).toBe(status === "refused");
+          }
+          state = next;
+        }
+      }),
+    );
+  });
+});

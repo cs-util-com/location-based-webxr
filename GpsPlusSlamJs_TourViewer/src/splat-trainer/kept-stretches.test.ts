@@ -355,7 +355,8 @@ describe("a plan", () => {
   it("is registered without a line that holds a number that is not finite", async () => {
     const bed = keptBed();
     const job = await openIn(bed.tab());
-    const bad = { ...planOf(sk(1)), line: [[[0, Number.NaN, 0]]] } as const;
+    const point = { position: [0, 0, 0], look: [0, 0, -1] } as const;
+    const bad = { ...planOf(sk(1)), line: [[{ ...point, atM: Number.NaN }]] };
     expect(await job.registerPlan(bad)).toBe("kept-without-line");
     await job.close();
     const [entry] = await entriesOf(bed);

@@ -422,7 +422,7 @@ describe("saving", () => {
     const manifest = await manifestOf(blob);
     expect(manifest).toMatchObject({
       placeholder: true,
-      version: 0,
+      version: 1,
       trainer: "practice",
     });
     expect(manifest.stretches).toHaveLength(WINDOWS);

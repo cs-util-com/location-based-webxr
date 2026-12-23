@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { facts } from "../test-support/kept-stretches-bed.js";
+import { isWalkedLine } from "../splat-view/splat-package-format.js";
+import { facts, planOf } from "../test-support/kept-stretches-bed.js";
 import { CENSUS } from "../test-support/splat-trainer-fixtures.js";
 import {
-  isWalkedLine,
   JOB_READERS,
   judgeRecord,
   RECORD_VERSION,
@@ -23,7 +23,7 @@ const job = {
   name: "walk.zip",
   census: CENSUS,
   plans: [
-    { id: "p", stretches: ["0".repeat(64)], startedAt: 5, line: [[[1, 2, 3]]] },
+    { id: "p", stretches: ["0".repeat(64)], startedAt: 5, line: planOf().line },
   ],
 };
 const judgeStretch = (value: unknown) =>
@@ -153,18 +153,21 @@ describe("judgeRecord", () => {
   });
 });
 
-describe("isWalkedLine", () => {
+describe("a kept line", () => {
   // Why this test matters: one number that is not finite becomes null in
   // JSON, and the whole job record would come back damaged for a line.
-  it("takes pieces of finite points only", () => {
-    expect(isWalkedLine([[[0, 1, 2]], [], [[3, 4, 5]]])).toBe(true);
+  it("has a point in every piece, and finite numbers only", () => {
+    const good = { atM: 0, position: [0, 1, 2], look: [0, 0, -1] };
+    expect(isWalkedLine([[good], [good, good]])).toBe(true);
     expect(isWalkedLine([])).toBe(true);
     for (const bad of [
-      [[[0, Number.NaN, 2]]],
-      [[[0, 1, Number.POSITIVE_INFINITY]]],
-      [[[0, 1]]],
-      [[0, 1, 2]],
-      [[[0, 1, null]]],
+      [[{ ...good, atM: Number.NaN }]],
+      [[{ ...good, position: [0, Number.NaN, 2] }]],
+      [[{ ...good, look: [0, 1, Number.POSITIVE_INFINITY] }]],
+      [[{ ...good, position: [0, 1] }]],
+      [[[0, 1, 2]]],
+      [[good], []],
+      [good],
       null,
     ]) {
       expect(isWalkedLine(bad)).toBe(false);

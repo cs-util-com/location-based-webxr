@@ -64,6 +64,7 @@ function packageManifest(
             photoWidth: census.frameWidth,
             photoHeight: census.frameHeight,
           },
+    line: null,
     stretches: windowsInFile(state).map((w) => ({
       number: stretchNo(w),
       fromM: round1(w.fromM),

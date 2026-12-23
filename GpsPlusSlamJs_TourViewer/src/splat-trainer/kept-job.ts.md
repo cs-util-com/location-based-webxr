@@ -17,8 +17,8 @@ stretches and decisions, gives them back.
 - `KeptJob`:
   - `registerPlan({ name, census, stretches, line })` - adds this cut of the
     walk to the job's record. The same list of stretches again only gets a
-    new start time. `kept-without-line` when the line holds a number that is
-    not finite: the plan is registered, with the line it had before, if any.
+    new start time. `kept-without-line` when the line has an empty piece
+    or a number that is not finite: the plan is registered, with the line it had before, if any.
     Fields of the plan and the record that this page does not know stay.
   - `keep(stretchKey, { ply, look, facts })` - in place of an earlier
     attempt. An attempt of the same number replaces it as well.

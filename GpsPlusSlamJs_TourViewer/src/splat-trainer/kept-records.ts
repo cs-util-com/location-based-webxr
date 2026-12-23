@@ -8,6 +8,10 @@
  * @see kept-records.ts.md
  */
 
+import {
+  isWalkedLine,
+  type WalkedLine,
+} from "../splat-view/splat-package-format.js";
 import type {
   TrainerAdapter,
   TrainOutcome,
@@ -24,13 +28,6 @@ import type { TrainerPageState, WindowState } from "./trainer-page-slice.js";
  * tell a newer record from a damaged one.
  */
 export const RECORD_VERSION = 1;
-
-/** Unbroken pieces of the walk, each a list of points in the splats' frame. */
-export type WalkedLine = readonly (readonly (readonly [
-  number,
-  number,
-  number,
-])[])[];
 
 type Census = NonNullable<NonNullable<TrainerPageState["recording"]>["census"]>;
 
@@ -128,13 +125,6 @@ const shaped =
     Object.entries<(field: unknown) => boolean>(checks).every(([name, check]) =>
       check(v[name]),
     );
-
-const isPoint = (v: unknown): boolean =>
-  Array.isArray(v) && v.length === 3 && v.every(isNumber);
-
-/** Whether `value` is a line whose every number is finite. */
-export const isWalkedLine = (value: unknown): value is WalkedLine =>
-  listOf(listOf(isPoint))(value);
 
 const isJob = shaped<JobRecord>({
   version: isNumber,
