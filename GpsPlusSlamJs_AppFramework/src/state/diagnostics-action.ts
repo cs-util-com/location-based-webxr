@@ -9,14 +9,13 @@
  * nothing at all afterwards. Putting them in the persisted action stream means
  * a recording can be opened later and asked what actually happened.
  *
- * **WHY IT HAS NO REDUCER, AND WHY THAT IS THE POINT.** The store
- * must not consume it: it is a record, not state. The persistence
- * middleware writes each action AFTER `next(action)` has run, and every slice
- * is a plain RTK `createSlice` that ignores an unmatched type — so an action
- * with no reducer at all is persisted exactly like any other and changes
- * nothing. A reducer added later would make the action ambiguous: is the
- * recording the record, or is the state? `diagnostics-action.test.ts` asserts
- * the absence.
+ * **WHY IT HAS NO REDUCER, AND WHY THAT IS THE POINT.** The store must not
+ * consume it: it is a record, not state. The persistence middleware writes
+ * each action AFTER `next(action)` has run, and every slice is a plain RTK
+ * `createSlice` that ignores an unmatched type, so an action with no reducer
+ * at all is persisted exactly like any other and changes nothing. A reducer
+ * added later would make the action ambiguous: is the recording the record,
+ * or is the state? `diagnostics-action.test.ts` asserts the absence.
  *
  * ⚠️ **AND WHY IT IS INERT IN SOME APPS TODAY.** The middleware only writes
  * while a session is recording, into whatever `StorageBackend` the store was

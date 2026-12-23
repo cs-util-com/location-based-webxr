@@ -333,9 +333,9 @@ const elevationDegAt = (ms: number, lat: number, lng: number) =>
  *
  * Bisection assumes the elevation is monotone on each limb. It is NEARLY
  * so: the declination drifts during the day, and the measured excursions
- * are ≤ 2e-4° below 80° of latitude and ~2e-3° near the pole. An
- * elevation inside such an excursion can return `null`;
- * irrelevant for the thresholds the demos use (−6°, 3.5°) below ~85°.
+ * are ≤ 2e-4° below 80° of latitude and ~2e-3° near the pole. An elevation
+ * inside such an excursion can return `null`; irrelevant for the thresholds
+ * the demos use (−6°, 3.5°) below ~85°.
  */
 export function timeAtElevation(
   date: SolarDate,

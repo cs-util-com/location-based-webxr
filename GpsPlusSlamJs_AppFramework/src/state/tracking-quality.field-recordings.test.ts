@@ -340,7 +340,7 @@ describe.runIf(fixturesAvailable)('tracking-quality field recordings', () => {
       // Why: the HUD must not flash. Before EMA smoothing the convergence
       // sub-score jumped because the alignment matrix can briefly coincide
       // across two snapshots (tiny deltas) before diverging again, flashing
-      // the HUD. EMA blending (α=0.3) damps these single-frame spikes; the
+      // the HUD. EMA blending (α=0.25) damps these single-frame spikes; the
       // visible range over the indoor recording must now stay below 0.2. If
       // this fails because the range crept back up, look for a regression in
       // the smoothing wiring (slice field, listener dispatch, or the emaBlend
