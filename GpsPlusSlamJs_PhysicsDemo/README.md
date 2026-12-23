@@ -34,6 +34,7 @@ developer can watch the framerate and JS heap while the physics runs.
 - A replay starts playing only once the physics is ready, so the mesh is built
   from every depth sample of the recording. Until then the page says it is
   loading; if the physics cannot start, it says so and takes a recording again.
+  A failed AR start also shows the reason, and **Start AR** works again.
 
 ## Develop
 
