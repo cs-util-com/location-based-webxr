@@ -393,6 +393,10 @@ provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
 
+`pnpm run measure:heights` measures on real height tiles how many of the drawn
+cells a step of the user changes
+([sidecar](scripts/measure-height-steps.mjs.md)).
+
 `pnpm run prefill --fill` asks the tile store for up to 100 missing
 example cells by default. When cells are still missing, the last line after any failed requests
 counts cells left unasked by `--max`. A full backlog can also leave a requested cell missing.
