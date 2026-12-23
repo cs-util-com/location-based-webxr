@@ -274,6 +274,24 @@ describe("createTerrainLoads", () => {
     }
   });
 
+  // Why this test matters: the ground is read on a lattice, so a step of a few
+  // metres, or a load of the same place again, reads the very same heights.
+  // Rebuilding every cell of the city for them takes seconds.
+  it("rebuilds nothing when a load brings the heights that are held", async () => {
+    const { loads, held, live } = start({ nearMs: 200, outerMs: 100 });
+    await timed(loads.load(requestAt(0, 0), live));
+    const stamp = held.gridStamp;
+    for (const x of [0, 20]) {
+      held.meshBuilt(requestAt(x, 0).centre);
+      const { value } = await timed(loads.load(requestAt(x, 0), live));
+      expect(value.meshOutdated).toBe(false);
+      expect(held.gridStamp).toBe(stamp);
+    }
+    // Past the middle between two points of the lattice the grid moves.
+    await timed(loads.load(requestAt(30, 0), live));
+    expect(held.gridStamp).not.toBe(stamp);
+  });
+
   // Why this test matters: one far tile can stall for up to 30 s. The better
   // ground under the user must not wait for it, nor the far ground be lost.
   it("replies with better near heights while a far tile stalls", async () => {
