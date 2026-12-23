@@ -146,8 +146,9 @@ and the race, 2 when it did so for a tile that found the host left alone.
 - **The fallback runs at most once per tile**, and a tile is delivered by
   exactly one of the two (property test over random host answers).
 - **A stop by the caller ends in an `AbortError`**, never in a fallback, and says
-  nothing about the host; also during the body read and the re-read, with a
-  reason of the caller's own, and when a request fails in the same moment.
+  nothing about the host; also during the body read and the re-read, while the
+  body of a 404 is discarded, with a reason of the caller's own, and when a
+  request fails in the same moment.
   Whether it was one is asked of the caller's signal, never of the error's name:
   Chromium fails a body with an `AbortError` also when a time limit ran out.
 - **Every request to the host has a quiet limit**, body included, composed with

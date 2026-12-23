@@ -1164,6 +1164,26 @@ describe("StaticTileSource", () => {
     expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
   });
 
+  it("a caller abort while a missing tile's body is discarded starts no race", async () => {
+    // Why this test matters: the host has answered by then, so the read itself
+    // does not fail. The stop must still end the tile before the public servers
+    // are handed one that nobody wants.
+    const caller = new AbortController();
+    const missing = new Response(
+      new ReadableStream<Uint8Array>({
+        cancel: () => {
+          caller.abort();
+        },
+      }),
+      { status: 404 },
+    );
+    const { source, fallback } = setup({ [`GET ${TILE_URL}`]: [missing] });
+    await expect(
+      source.fetchTile(TILE, { signal: caller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(fallback.calls).toEqual([]);
+  });
+
   // Why this test matters: a limit of 0 or NaN gives every request up at once
   // and Infinity never does. Refused when built, not as a city without tiles.
   it.each([

@@ -342,6 +342,8 @@ export class StaticTileSource implements OsmDataSource {
     };
     const stored = await this.askHost(tile, options ?? {}, spent);
     if (stored !== undefined) return stored;
+    // A stop while the body of a 404 was discarded fails no request.
+    if (callerStopped(signal)) throw abortError();
     const raceStartedAt = this.monotonicNow();
     try {
       return await this.fallback.fetchTile(tile, options);
