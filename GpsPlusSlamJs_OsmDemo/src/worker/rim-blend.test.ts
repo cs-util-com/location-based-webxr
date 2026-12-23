@@ -55,6 +55,16 @@ function joinedField(): HeightfieldData {
   );
 }
 
+/** The joined grid with every post at 500 m. */
+function flatField(): HeightfieldData {
+  const field = joinedField();
+  return { ...field, heights: new Float32Array(field.side ** 2).fill(500) };
+}
+
+/** Rim heights `stepM` above {@link flatField} on all four sides. */
+const flatRim = (field: HeightfieldData, stepM: number): number[] =>
+  new Array<number>(field.side * 4).fill(500 + stepM);
+
 /** The globe's ground: another surface, 5 to 48 m off the near one. */
 const globeAt = ({ x, y }: { x: number; y: number }): number =>
   530 + Math.sin(x / 350 + 1) * 45 + Math.cos(y / 260) * 30;
@@ -151,6 +161,42 @@ describe("readRimHeights", () => {
     expect(Math.min(...(rim ?? []))).toBeLessThan(100 - 4.8);
   });
 
+  it("asks for the heights at the rim's own places", async () => {
+    // Why this test matters: a globe of one height answers the same wherever
+    // it is asked, so only the places show that each post gets its own height.
+    const frame = enuFrameAt({ lat: 46.98, lng: 7.78 });
+    const asked: unknown[] = [];
+    const recording: ElevationProvider = {
+      ...flatGlobe(100),
+      elevationAt: (positions) => {
+        asked.push(...positions);
+        return Promise.resolve(positions.map(() => 100));
+      },
+    };
+    await readRimHeights(recording, frame, nearField(), OUTER_RING);
+    expect(asked).toEqual(
+      rimPoints(nearField(), OUTER_RING).map((point) => frame.toLatLng(point)),
+    );
+  });
+
+  it.each([NaN, Infinity, undefined])(
+    "gives nothing when one height is %s",
+    async (hole) => {
+      // Why this test matters: one bad height would pull its post, and through
+      // the band the ground inside it, to NaN, and the mesh loses triangles
+      // there without a word.
+      const holed: ElevationProvider = {
+        ...flatGlobe(100),
+        elevationAt: (positions) =>
+          Promise.resolve(positions.map((_, i) => (i === 7 ? hole : 100))),
+      };
+      const frame = enuFrameAt({ lat: 46.98, lng: 7.78 });
+      expect(
+        await readRimHeights(holed, frame, nearField(), OUTER_RING),
+      ).toBeUndefined();
+    },
+  );
+
   it("gives nothing when the globe's read fails", async () => {
     // Why this test matters: a failed read must leave the rim unblended, not
     // pin it to a height of zero.
@@ -246,6 +292,87 @@ describe("withRim", () => {
       }
     }
     expect(creases).toEqual([]);
+  });
+
+  it.each([200, 300, 500])(
+    "bends nowhere more than the smoothstep over a band of %i m",
+    (bandM) => {
+      // Why this test matters: this is the ring as it is drawn, a post every
+      // 48 m. Where the slope jumps from one post to the next the lit ground
+      // shows an edge, above all from each corner inward, where the nearer
+      // side changes. The step is the largest one measured, on every side.
+      const stepM = 14.3;
+      const field = flatField();
+      const blended = withRim(field, flatRim(field, stepM), bandM);
+      const { side } = field;
+      const lines = gridOffsets(field);
+      const move = (i: number) => (blended.heights[i] ?? NaN) - 500;
+      const creases: string[] = [];
+      for (const { i, row, col, onRim } of posts(field)) {
+        if (onRim) continue;
+        for (const [apart, at] of [
+          [1, col],
+          [side, row],
+        ] as const) {
+          const beforeM = (lines[at] ?? NaN) - (lines[at - 1] ?? NaN);
+          const afterM = (lines[at + 1] ?? NaN) - (lines[at] ?? NaN);
+          const slopeJump =
+            (move(i + apart) - move(i)) / afterM -
+            (move(i) - move(i - apart)) / beforeM;
+          // The smoothstep's second derivative is at most 6 over the band
+          // squared, here over the mean of the two gaps.
+          const allowed = (6 * stepM * (beforeM + afterM)) / 2 / bandM ** 2;
+          if (!(Math.abs(slopeJump) <= allowed + 1e-5))
+            creases.push(`${row}/${col}`);
+        }
+      }
+      expect(creases).toEqual([]);
+    },
+  );
+
+  it("fades out along the smoothstep, mid-side", () => {
+    // Why this test matters: the slope the band adds is stated as 1.5 times
+    // the step over the band, flat at both ends. A straight fade meets the rim
+    // and the untouched ground with an edge, and no bound on the ring's 48 m
+    // posts alone tells the two apart.
+    const field = flatField();
+    const { side } = field;
+    const heights = withRim(field, flatRim(field, 10), 480).heights;
+    const middle = (side - 1) / 2;
+    const moved = Array.from({ length: 11 }, (_, k) => [
+      heights[middle * side + k],
+      heights[middle * side + side - 1 - k],
+      heights[k * side + middle],
+      heights[(side - 1 - k) * side + middle],
+    ]);
+    // 10 (3t^2 - 2t^3) at t = 1, 0.9, ... 0.
+    const fade = [10, 9.72, 8.96, 7.84, 6.48, 5, 3.52, 2.16, 1.04, 0.28, 0];
+    moved.forEach((four, k) => {
+      for (const height of four)
+        expect(height).toBeCloseTo(500 + (fade[k] ?? NaN), 3);
+    });
+  });
+
+  it("shares a corner by each side's fade over its distance squared", () => {
+    // Why this test matters: the square lets each side's share leave the rim
+    // flat, and the fade in it lets a side end flat at its band. Shares by the
+    // plain distance, or with a straight fade, bend the ground there by less
+    // than the bounds on neighbouring posts can tell.
+    const field = flatField();
+    const { side } = field;
+    const none = new Array<number>(side).fill(500);
+    const raised = new Array<number>(side).fill(510);
+    const west = withRim(field, [...none, ...none, ...raised, ...none], 480);
+    const south = withRim(field, [...raised, ...none, ...none, ...none], 480);
+    const ratio = (row: number, col: number) => {
+      const i = row * side + col;
+      const move = ({ heights }: HeightfieldData) => (heights[i] ?? NaN) - 500;
+      return move(west) / move(south);
+    };
+    // The smoothstep is 0.972, 0.896 and 0.5 at 1, 2 and 5 of the band's ten
+    // posts.
+    expect(ratio(2, 1)).toBeCloseTo((0.972 / 0.896) * 4, 2);
+    expect(ratio(5, 2)).toBeCloseTo((0.896 / 0.5) * 6.25, 2);
   });
 
   it("gives the field itself back without the globe's heights", () => {
