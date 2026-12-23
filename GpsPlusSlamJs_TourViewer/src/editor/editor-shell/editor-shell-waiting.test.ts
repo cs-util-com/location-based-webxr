@@ -626,3 +626,40 @@ describe("a number refused while another one waits", () => {
     expect(field("heading").value).toBe("30");
   });
 });
+
+describe("a pick refused while another edit of its step waits", () => {
+  it("puts a choice's jump back to where the answer leads", () => {
+    // Why this test matters: a select keeps what was picked. It said that
+    // the answer leads elsewhere, though the tour had refused that.
+    const page = setUp();
+    page.select("choice");
+    type("step:prompt", "Up?");
+    const pick = () =>
+      document.querySelector<HTMLSelectElement>(
+        '#shell-inspector [data-act="step-goto:l"]',
+      );
+    const before = pick()?.value ?? "";
+    const other = [...(pick()?.options ?? [])].find((o) => o.value !== before);
+    pick()!.value = other?.value ?? "";
+    pick()!.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
+    expect(pick()?.value).toBe(before);
+  });
+
+  it("puts a quiz's tick back to the right answer", () => {
+    // Why this test matters: the ticked radio is the only place that says
+    // which answer is right; the visitor's quiz would take the other one.
+    const page = setUp();
+    page.select("quiz");
+    type("step:prompt", "How new is it?");
+    const right = (id: string) =>
+      document.querySelector<HTMLInputElement>(
+        `#shell-inspector [data-act="step-right:${id}"]`,
+      );
+    expect(right("a")?.checked).toBe(true);
+    right("b")?.click();
+    expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
+    expect(right("b")?.checked).toBe(false);
+    expect(right("a")?.checked).toBe(true);
+  });
+});

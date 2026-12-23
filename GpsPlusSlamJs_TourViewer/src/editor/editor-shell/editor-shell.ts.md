@@ -500,6 +500,9 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   field again, not entered, until it is entered, Escape takes it off or
   the tour's value changes. After Restore the field shows the earlier
   work.
+- **A refused pick goes back:** nothing is drawn again after a refusal, so
+  a choice's jump picker and a quiz's right-answer radio, which keep what
+  was picked, are put back to the tour's value.
 - **A refused text stays through the next draws** of the same selection and
   field (an autosave's status, a look at another item), until it is
   entered, Escape takes it off or the tour's value there changes. The

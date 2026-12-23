@@ -2390,6 +2390,22 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     const ui = state().editorView;
     return card === undefined ? ui : { ...ui, selected: card };
   };
+  /** A quiz's radios back on the tour's right answer, once its page
+   *  refused another one: nothing is drawn again then. */
+  const showRight = (model: InspectorModel | null) => {
+    if (model?.kind !== "storyStep") return;
+    const right = model.form?.answers.find((answer) => answer.right);
+    for (const radio of inspector.root.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"]',
+    )) {
+      if (
+        radio.name === `right-${model.id}` &&
+        radio.dataset["act"] === `step-right:${right?.id ?? ""}`
+      ) {
+        radio.checked = true;
+      }
+    }
+  };
   inspector.root.addEventListener("click", (event) => {
     const act = (event.target as Element).closest<HTMLElement>("[data-act]")
       ?.dataset["act"];
@@ -2557,7 +2573,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         deps.edits.storyAdvance(advance.id, advance.advance);
       }
       const step = stepActEdit(model, act);
-      if (step !== null) deps.edits.storyStep(step);
+      if (step !== null && deps.edits.storyStep(step) === "refused") {
+        showRight(model);
+      }
     }
     if (act === "fold") {
       const folded = !state().editorView.foldedDocks.inspector;
@@ -2603,8 +2621,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     const model = inspectorModel(answersFor(pick));
     const step = model?.kind === "storyStep" ? model.form?.step : undefined;
     if (step?.kind !== "choice") return;
-    const edited = stepWithGoto(step, act.slice(STEP_GOTO.length), pick.value);
-    if (edited !== null) deps.edits.storyStep(edited);
+    const answer = act.slice(STEP_GOTO.length);
+    const edited = stepWithGoto(step, answer, pick.value);
+    if (edited !== null && deps.edits.storyStep(edited) === "refused") {
+      // Nothing is drawn again: the picker goes back to the tour's way.
+      const { answers = [] } =
+        (model?.kind === "storyStep" ? model.form : null) ?? {};
+      pick.value = answers.find((a) => a.id === answer)?.way ?? "";
+    }
     focusControl(inspector.root, `[data-act="${act}"]`);
   });
   // The inspector's Move to station (`data-move-station`): a choice moves
