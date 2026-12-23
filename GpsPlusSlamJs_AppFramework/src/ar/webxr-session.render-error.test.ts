@@ -261,4 +261,23 @@ describe('a render error in a live AR session', () => {
     expect(renderer.render).toHaveBeenCalledTimes(after - before);
     expect(onRenderError).toHaveBeenCalledTimes(1);
   });
+
+  // Why this test matters: only failures in a row may lengthen the pause.
+  // Without the reset each passing error of a long session would cost twice
+  // the picture of the one before, up to the longest pause.
+  it('starts with the short pause again after a success', async () => {
+    const run = await start();
+    const failOnce = () =>
+      renderer.render.mockImplementationOnce(() => {
+        throw new Error('once');
+      });
+    failOnce();
+    run(1);
+    failOnce();
+    const before = renderer.render.mock.calls.length;
+    run(0.2);
+    expect(renderer.render).toHaveBeenCalledTimes(before + 1);
+    run(0.1);
+    expect(renderer.render.mock.calls.length).toBeGreaterThan(before + 1);
+  });
 });

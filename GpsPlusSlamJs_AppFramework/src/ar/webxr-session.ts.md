@@ -264,7 +264,7 @@ Full integration testing requires an Android device with WebXR support.
 - `onRenderError` is called once with the error, also when it throws itself
 - in every paused frame the scene's matrices and then the camera are updated, and a throw of that update neither ends the loop nor fills the log
 - the attempts get rarer, but after ten minutes of failures the next one is still at most 15 s away
-- after a success every frame is drawn again
+- after a success every frame is drawn again, and the next failure waits 250 ms again
 
 **Camera frame capture:**
 

@@ -449,7 +449,7 @@ interface ArSessionHandle {
   onRenderError: ((error: unknown) => void) | null;
   /** The pause after a failed render (see {@link renderScene}). */
   renderPause: {
-    /** XR time (ms) of the next attempt; 0 = draw every frame. */
+    /** XR time (ms) of the next attempt; a time that has passed = none waits. */
     untilMs: number;
     /**
      * The pause's length, doubled by each failure in a row up to
@@ -1402,7 +1402,6 @@ function renderScene(
   try {
     renderer.render(scene, camera);
     pause.lengthMs = 0;
-    pause.untilMs = 0;
   } catch (error) {
     pause.lengthMs = Math.min(
       pause.lengthMs * 2 || FIRST_RENDER_PAUSE_MS,
