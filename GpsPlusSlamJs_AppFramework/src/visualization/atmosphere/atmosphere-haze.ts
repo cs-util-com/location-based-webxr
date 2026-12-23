@@ -377,16 +377,22 @@ ${ATMOSPHERE_COMMON_GLSL}
 ${HORIZON_VEIL_GLSL}
 #endif`;
 
+/** The colour at the camera's height; the option reads it only switched off. */
+const SKY_AT_CAMERA = /* glsl */ `  // The in-scatter colour is the sky in this direction, clamped just above
+  // the horizon: below it the sky-view LUT holds the GROUND.
+  vec3 atmDir = atmHorizonClampedDir(atmViewDir);
+  vec3 atmHazeSky = texture2D(atmHazeSkyView, atmSkyViewUv(atmObserverRadius, atmDir, atmSunDirection)).rgb
+    * atmRadianceToScene;`;
+
+/** The sky balance and the veil over the haze's colour, whichever it is. */
+const SKY_COVER = /* glsl */ `  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;`;
+
 const FRAGMENT_HAZE = /* glsl */ `#ifdef USE_FOG
 if (atmHazeMode > 0.5) {
   // View direction in WORLD space: view-space position times the (rotation
   // part of the) view matrix transposed.
   vec3 atmViewDir = normalize((vec4(vAtmViewPosition, 0.0) * viewMatrix).xyz);
-  // The in-scatter colour is the sky in this direction, clamped just above
-  // the horizon: below it the sky-view LUT holds the GROUND.
-  vec3 atmDir = atmHorizonClampedDir(atmViewDir);
-  vec3 atmHazeSky = texture2D(atmHazeSkyView, atmSkyViewUv(atmObserverRadius, atmDir, atmSunDirection)).rgb
-    * atmRadianceToScene;
+${SKY_AT_CAMERA}
   // The app's own veil colour in place of the sky's, weighted by its
   // strength (atmHazeVeilOn) and premultiplied by it: strength 1 is the
   // veil alone, strength 0 (black) the sky colour unchanged.
@@ -395,7 +401,7 @@ if (atmHazeMode > 0.5) {
   // With a rise the veil falls off above the horizon exactly as the visible
   // sky's does, so what is fully hazed there is the sky behind it.
   float atmVeilWeight = atmHazeVeilRise > 0.0 ? atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise) : 1.0;
-  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;
+${SKY_COVER}
   #ifdef FOG_EXP2
     float atmBoundary = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   #else
@@ -512,7 +518,8 @@ vec3 atmHazeLight(float up, float sunUp, float sunCos, float h0, float way) {
  * the way ends at. The heights count over the round ground (atmHazeGround's
  * up and atmHazeGroundRadius), also when no ground cuts the way. The colour is
  * then the light along that same way (atmHazeLight), not the sky seen from the
- * camera's height; the veil lies over it as over the sky.
+ * camera's height, whose table is read only while the option is switched off;
+ * the veil lies over either.
  */
 const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
   if (atmHazeAlongView > 0.5) {
@@ -521,8 +528,11 @@ const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
     float atmRise = atmHazeRise(atmUp, atmHazeWay, atmHazeGroundRadius + atmH0 * 1000.0);
     atmHazeSigma = atmHazeAlongScale / 1000.0 * atmHazeMeanExtinction(atmH0, max(0.0, atmH0 + atmRise / 1000.0));
     atmHazeSky = atmHazeLight(atmUp, dot(atmSunDirection, atmHazeGround.xyz), dot(atmViewDir, atmSunDirection), atmH0, atmHazeWay / 1000.0)
-      * atmRadianceToScene * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;
+      * atmRadianceToScene;
+  } else {
+${SKY_AT_CAMERA.replace('vec3 atmHazeSky =', 'atmHazeSky =')}
   }
+${SKY_COVER}
   vec3 atmHazeKeep = exp(-atmHazeSigma * atmHazeWay) * (1.0 - atmBoundary);`;
 
 const FRAGMENT_PARS_ALONG_VIEW = FRAGMENT_PARS.replace(
@@ -530,9 +540,11 @@ const FRAGMENT_PARS_ALONG_VIEW = FRAGMENT_PARS.replace(
   `${ALONG_VIEW_PARS}\n#endif`
 );
 const FRAGMENT_HAZE_ALONG_VIEW = FRAGMENT_HAZE.replace(
-  KEEP_AT_CAMERA,
-  KEEP_ALONG_VIEW
-);
+  SKY_AT_CAMERA,
+  '  vec3 atmHazeSky;'
+)
+  .replace(`${SKY_COVER}\n`, '')
+  .replace(KEEP_AT_CAMERA, KEEP_ALONG_VIEW);
 
 const FRAGMENT_FOG = /* glsl */ `#ifdef USE_FOG
 if (atmHazeMode < 0.5) {

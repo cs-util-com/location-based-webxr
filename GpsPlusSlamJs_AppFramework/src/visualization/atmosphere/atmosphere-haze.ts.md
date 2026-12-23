@@ -204,6 +204,8 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
     It then is the colour of a density scale of 0.001, and each piece hides at
     least a millionth. The share of haze itself is not touched.
   - the sky balance and the veil lie over it as over the sky's colour.
+  - the sky-view LUT is read only while the option is switched off
+    (`setAlongView(false)`): a pixel pays for one of the two colours.
   - it does not follow the shadow of the clouds or of the hills, as the sky
     does not.
   - error against a 300-step sum, largest channel, in stops (visibility 9, 20
@@ -252,7 +254,8 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   ground is set, the rise over a round ground, the switch
   (and its refusal without the option) and the density scale; the shader's
   own text, run as JavaScript, against the twins for ways down, level and up,
-  with and without a ground, and on the switched-off and the plain haze; its
+  with and without a ground, and on the switched-off and the plain haze; the
+  sky view read only where its colour is drawn; its
   own program key, and no air at the camera worked out per pixel; the light
   along the way against a fine sum, its colour kept without a way or without
   air (the shader's text too), finite from far above the air, and
