@@ -123,6 +123,12 @@ bash scripts/region-overpass.sh remove                      # and its database
   as built, under the old keys.
 - A cell that comes back without elements is not kept and fails the build:
   the server may hold another region. `--allow-empty` keeps such cells.
+- **After a wrong database use a new folder.** Cells it covers in part look
+  whole and are kept, and a build with the right one skips them. An upload
+  therefore refuses a folder in which any build got a cell without elements,
+  and one built before this was recorded, unless you confirm with
+  `--every-build-had-the-right-database` (for example for a region with open
+  sea).
 - A cell on the region's border is skipped and filled on demand as before.
 - An upload never replaces an object whose data is as new or newer.
 - A client keeps a tile it holds already; new tiles reach new clients, and
