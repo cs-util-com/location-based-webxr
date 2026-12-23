@@ -11,6 +11,7 @@
  * @see session-export-view.ts.md
  */
 
+import { DEFAULT_ARCHIVE_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
 import { formatFileSize } from 'gps-plus-slam-app-framework/utils/format-file-size';
 import {
   selectSessionExport,
@@ -49,6 +50,14 @@ function packagingProgressLabel(filesDone: number, filesTotal: number): string {
   return filesTotal > 0 ? 'Finishing zip…' : 'Packaging…';
 }
 
+/** What the footnote adds for a zip above the size the splat trainer opens. */
+function tooLargeNote(zipSizeBytes: number | null): string {
+  const limit = DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes;
+  return zipSizeBytes !== null && zipSizeBytes > limit
+    ? ` The zip is complete, but larger than the ${formatFileSize(limit)} the splat trainer can open.`
+    : '';
+}
+
 export function describeSessionExport(
   s: SessionExportState
 ): SessionExportView {
@@ -77,7 +86,7 @@ export function describeSessionExport(
         },
         zipSize: s.zipSizeBytes != null ? formatFileSize(s.zipSizeBytes) : '—',
         zipFiles: s.zipFileCount != null ? String(s.zipFileCount) : '—',
-        footnote: 'Zip ready. The recording is also stored on this device.',
+        footnote: `Zip ready. The recording is also stored on this device.${tooLargeNote(s.zipSizeBytes)}`,
         newRecordingDisabled: false,
         qrAnchors: s.qrAnchors,
       };

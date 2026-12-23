@@ -10,6 +10,7 @@ import {
   type SessionExportState,
 } from '../state/session-export-slice';
 import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
+import { DEFAULT_ARCHIVE_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
 import { createRecorderStore } from '../state/recorder-store';
 import {
@@ -78,6 +79,28 @@ describe('describeSessionExport', () => {
     expect(v.zipFiles).toBe('9');
     expect(v.zipSize).not.toBe('—');
     expect(v.qrAnchors).toEqual([]);
+  });
+
+  // Why: other pages refuse a zip above the archive limit; the summary is
+  // where the user can still learn that, and it must not claim it for a zip
+  // they open (one of exactly the limit among them).
+  it('says in the footnote when the finished zip is too large for other pages', () => {
+    const footnoteFor = (zipSizeBytes: number) =>
+      describeSessionExport(
+        reduce(
+          started,
+          packagingSucceeded({ zipSizeBytes, zipFileCount: 9, qrAnchors: [] })
+        )
+      ).footnote;
+    const limit = DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes;
+    expect(footnoteFor(limit)).toBe(
+      'Zip ready. The recording is also stored on this device.'
+    );
+    expect(footnoteFor(limit + 1)).toBe(
+      'Zip ready. The recording is also stored on this device. ' +
+        'The zip is complete, but larger than the 1.0 GB the splat trainer ' +
+        'can open.'
+    );
   });
 
   // Why: a failure is surfaced with its reason and turns Share into Retry;
