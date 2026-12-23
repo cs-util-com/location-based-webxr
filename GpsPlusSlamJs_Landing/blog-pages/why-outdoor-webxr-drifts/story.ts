@@ -238,7 +238,7 @@ export function createStory({
       unfit();
       phone.say("Steady");
       await wait(2300);
-      if (live(mine)) {
+      if (live(mine) && !used) {
         slips.restart();
         slip("It moved. Why?");
       }
@@ -434,7 +434,7 @@ export function createStory({
   function use(): void {
     used = true;
     root.classList.add("touched");
-    phone.button.classList.remove("invite");
+    phone.invite(false);
   }
 
   return {
@@ -449,7 +449,7 @@ export function createStory({
       stage.onPicture(null);
       pace = 0;
       phone.button.classList.remove("down");
-      phone.button.classList.add("invite");
+      phone.invite(true);
       phone.lock(false);
       root.dataset["now"] = name;
       const { az } = scenes[name];

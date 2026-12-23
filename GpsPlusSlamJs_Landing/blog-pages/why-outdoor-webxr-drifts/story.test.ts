@@ -13,7 +13,8 @@ import { aimAtCode, lookFrom, type Pose } from "./view";
 
 const SIZE = { w: 390, h: 456, wide: false, text: 390 };
 
-function setUp() {
+/** @param isMoving scenes play by themselves, with a picture every 16 ms */
+function setUp({ isMoving = false } = {}) {
   const classes = new Set<string>();
   const list = {
     add: (name: string) => classes.add(name),
@@ -40,8 +41,15 @@ function setUp() {
     scan: 0,
   };
   // Without motion every move ends at once and no scene plays by itself.
-  const isStill = () => true;
+  const isStill = () => !isMoving;
   const mover = createMover(pose, { wake: () => {}, still: isStill });
+  let everyPicture: Parameters<Stage["onPicture"]>[0] = null;
+  if (isMoving) {
+    setInterval(() => {
+      mover.step(Date.now());
+      everyPicture?.(Date.now());
+    }, 16);
+  }
   const look = () => lookFrom(SIZE, pose);
   const stage: Stage = {
     pose,
@@ -49,7 +57,9 @@ function setUp() {
     drop: mover.drop,
     look,
     touch: () => {},
-    onPicture: () => {},
+    onPicture: (run) => {
+      everyPicture = run;
+    },
     start: () => {},
   };
   const said: string[] = [];
@@ -63,6 +73,7 @@ function setUp() {
     },
     offerNothing: () => {},
     isHold: () => hold,
+    invite: () => {},
     lock: () => {},
     frameCode: () => {},
   };
@@ -187,5 +198,62 @@ describe("the walk without motion", () => {
     expect(fitError()).toBeLessThan(before / 2);
     expect(fitError()).toBeGreaterThan(0);
     expect(said.at(-1)).toBe("Closer than before");
+  });
+});
+
+describe("with motion", () => {
+  it("a scene plays by itself", async () => {
+    const { story, said, slipped } = setUp({ isMoving: true });
+    story.enter("start");
+    await pass(2000);
+    expect(slipped()).toBe(0);
+    await pass(2000);
+
+    expect(slipped()).toBeGreaterThan(0.3);
+    expect(said.at(-1)).toBe("It moved. Why?");
+  });
+
+  it.each(["start", "slip", "walk", "away", "code"] as const)(
+    "the scene %s stops when the reader takes over",
+    async (name) => {
+      const { story, said, pose, slipped } = setUp({ isMoving: true });
+      story.enter(name);
+      await pass(1400);
+      story.turn(1);
+      const before = { ...pose, words: said.at(-1), slip: slipped() };
+      await pass(12_000);
+
+      const { aim, rho, words, slip } = before;
+      expect(pose).toMatchObject({ aim, rho });
+      expect(slipped()).toBe(slip);
+      expect(said.at(-1)).toBe(words);
+    },
+  );
+
+  it("a walk that nobody stops goes on to its end", async () => {
+    const { story, said, fitError } = setUp({ isMoving: true });
+    story.enter("walk");
+    await pass(1400);
+    const before = fitError();
+
+    expect(story.startWalking()).toBe(true);
+    await pass(9000);
+
+    expect(said.at(-1)).toBe("Closer than before");
+    expect(fitError()).toBeLessThan(before / 2);
+  });
+
+  it("a walk stops where the reader lets go", async () => {
+    const { story, said, pose } = setUp({ isMoving: true });
+    story.enter("walk");
+    await pass(1400);
+    story.startWalking();
+    await pass(2000);
+    story.stopWalking();
+    const { rho, az } = pose;
+    await pass(9000);
+
+    expect(pose).toMatchObject({ rho, az });
+    expect(said).not.toContain("Closer than before");
   });
 });

@@ -23,7 +23,8 @@ None: the blog build bundles it as the page's module script.
   sideways drags turn the phone.
 - The click that ends a held walk is not taken for a command.
 - Arrow keys on the scene turn the phone, Space or Enter held on the button
-  walk. Without motion the button acts on a click instead.
+  walk. A click without a press, as from voice control, walks to the end.
+  Without motion the button acts on a click instead.
 
 ## Example
 

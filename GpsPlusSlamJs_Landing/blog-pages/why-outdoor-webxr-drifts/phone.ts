@@ -32,6 +32,8 @@ export interface PhoneScreen {
   offerNothing(): void;
   /** The button is one to be held down. */
   isHold(): boolean;
+  /** The button pulses a few times, from the start; false stops it. */
+  invite(isOn: boolean): void;
   /** The brackets are closed around the code. */
   lock(locked: boolean): void;
   /** Places the brackets, in pixels of the phone; null hides them. */
@@ -80,6 +82,13 @@ export function createPhoneScreen(
       button.removeAttribute("data-hold");
     },
     isHold: () => button.hasAttribute("data-hold"),
+    invite(isOn) {
+      button.classList.remove("invite");
+      if (isOn) {
+        void button.offsetWidth; // Without this the pulse would not start anew.
+        button.classList.add("invite");
+      }
+    },
     lock: (locked) => {
       brackets.classList.toggle("lock", locked);
     },

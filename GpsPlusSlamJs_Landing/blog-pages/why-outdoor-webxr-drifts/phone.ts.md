@@ -9,6 +9,7 @@ button, and the brackets around the printed code.
   `page.html` by id and throws when it is missing.
   - `say(words, tone?, aloud = true)`: the state, also for screen readers.
   - `offer(icon, words, { tone?, hold? })`, `offerNothing()`: the button.
+  - `invite(isOn)`: the button pulses three times.
   - `isHold()`: the button is one to be held down.
   - `lock(locked)`, `frameCode(at)`: the brackets; `null` hides them.
 

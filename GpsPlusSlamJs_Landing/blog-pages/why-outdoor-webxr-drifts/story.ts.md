@@ -17,8 +17,8 @@ Nothing here throws.
 
 ## Invariants & assumptions
 
-- **An object is corrected only while it and its new place are out of view**,
-  as the text says. That holds for the button, the finger and the keys.
+- **An object is corrected only while it and its new place are out of view**, as
+  the text says. That holds for the button, the finger and the keys.
 - After a printed code is read, the object appears where it belongs.
 - Every scene plays once by itself and stops when the reader takes over.
 - Every scene is a new run; whatever an older run still waits for does nothing.
@@ -34,5 +34,6 @@ story.enter("slip");
 
 ## Tests
 
-`story.test.ts`: the correction out of view, the code, the jerk, the walk
-without motion, and a scene that is left early.
+`story.test.ts`: the correction out of view, the code, the jerk, the walk with
+and without motion, a scene that plays and stops for the reader, and a scene
+that is left early.
