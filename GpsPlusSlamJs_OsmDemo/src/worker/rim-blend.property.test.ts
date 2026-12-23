@@ -302,6 +302,28 @@ function firstCrease(input: Steps): string | undefined {
   return undefined;
 }
 
+/** The first pair of neighbours farther apart than the fade allows. */
+function firstJump(input: Steps): string | undefined {
+  const { side, spacingM, bandM } = input;
+  const move = movesOf(input);
+  for (const [row, col] of innerPosts(side)) {
+    for (const [down, right] of ALONG) {
+      for (const sign of [-1, 1]) {
+        const next = [row + sign * down, col + sign * right] as const;
+        const apartM = Math.abs(move(row, col) - move(...next));
+        const near = facedNear(input, [[row, col], next]);
+        const allowed =
+          spacingM *
+          ((1.5 * near.largest) / bandM +
+            (SHARE_SLOPE * near.apart) / near.cornerM);
+        if (!(apartM <= allowed + TOLERANCE_M))
+          return `${row}/${col}: ${apartM} of ${allowed}`;
+      }
+    }
+  }
+  return undefined;
+}
+
 describe("withRim's fade, over any band and any steps", () => {
   it("bends nowhere more than the smoothstep over the band", () => {
     // Why this test matters: a crease is a jump of the slope between two posts,
@@ -333,24 +355,7 @@ describe("withRim's fade, over any band and any steps", () => {
     // and at the band's end, which draws a step into the ground.
     fc.assert(
       fc.property(unevenSteps, (input) => {
-        const { side, spacingM, bandM } = input;
-        const move = movesOf(input);
-        for (const [row, col] of innerPosts(side)) {
-          for (const [down, right] of ALONG) {
-            for (const sign of [-1, 1]) {
-              const next = [row + sign * down, col + sign * right] as const;
-              const apartM = Math.abs(move(row, col) - move(...next));
-              const near = facedNear(input, [[row, col], next]);
-              const allowed =
-                spacingM *
-                ((1.5 * near.largest) / bandM +
-                  (SHARE_SLOPE * near.apart) / near.cornerM);
-              expect(apartM, `${row}/${col}`).toBeLessThanOrEqual(
-                allowed + TOLERANCE_M,
-              );
-            }
-          }
-        }
+        expect(firstJump(input)).toBeUndefined();
       }),
     );
   });
