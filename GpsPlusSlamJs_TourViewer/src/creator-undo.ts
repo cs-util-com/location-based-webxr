@@ -144,7 +144,7 @@ function settleUndoneSentence(target: string, codes: number): string {
 /** Added when the step had corrected the visit's own items too: a creator
  *  who meant the code learns that they lost their correction. */
 const ITEMS_UNCORRECTED =
-  "The items placed in that visit went back too: they stand where they were placed, uncorrected.";
+  "The items placed, moved or turned in that visit lost their correction too: they are as you left them.";
 
 /**
  * The strip's tap on a settle's step: the document's undo,
@@ -166,7 +166,8 @@ export function undoSettle(deps: {
   readonly visit: number;
   /** The visit whose settle took the step (its `settled` action's). */
   readonly settledVisit: number;
-  /** The items placed or moved in that visit, which the step corrected. */
+  /** The items placed, moved or turned in that visit, which the step
+   *  corrected. */
   readonly settledItems: readonly string[];
   /** A Finish wrote the tour since the settle: the zip has the change. */
   readonly written: boolean;

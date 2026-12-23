@@ -6327,7 +6327,43 @@ describe(
       await flush();
       expect(mine()).toEqual(tapped);
       expect(a.dom.objectList.lastModel?.note).toBe(
-        "Undone: the code's improvement - the code and everything that moved with it are back where they were. The items placed in that visit went back too: they stand where they were placed, uncorrected.",
+        "Undone: the code's improvement - the code and everything that moved with it are back where they were. The items placed, moved or turned in that visit lost their correction too: they are as you left them.",
+      );
+    });
+
+    // Why: an item that the visit only turned gets its heading corrected, and
+    // the Undo takes it back to the heading the creator gave it. A note that
+    // speaks of where items stand would tell its creator nothing true.
+    it("says of an item that the visit only turned that it is as the creator left it", async () => {
+      const near = (a: ReturnType<typeof authoring>) =>
+        a.ctx.tourDocument
+          .entries()
+          .find(
+            (e) => e.object.kind === "shortText" && e.object.caption === "near",
+          )!.object;
+      const { a } = await secondVisit({
+        yawDeg: 20,
+        northM: 3,
+        walkM: 30,
+        unseen: (at) => {
+          // Turned before the visit's GPS came right.
+          at.setAlignment(yawAlignment(5, [3, 400, 0]));
+          at.setup.gestures.editPose(near(at).id, { turnDeg: 50 }, "turn");
+          at.setAlignment(yawAlignment(20, [3, 400, 0]));
+        },
+      });
+      const left = near(a).geo;
+      a.endVisit();
+      expect(
+        Math.abs(angleDiffDeg(headingOfGeo(near(a).geo), headingOfGeo(left))),
+      ).toBeGreaterThan(5);
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      a.dom.undoButton.click();
+      await flush();
+      expect(near(a).geo).toEqual(left);
+      expect(a.dom.objectList.lastModel?.note).toContain(
+        "The items placed, moved or turned in that visit lost their correction too: they are as you left them.",
       );
     });
 

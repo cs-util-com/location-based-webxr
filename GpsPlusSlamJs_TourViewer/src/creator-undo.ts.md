@@ -49,8 +49,10 @@ log, changed, say })` - the run of a settle's offer: the document's undo, the
     changed since), "... - the stations and objects it moved are back, but
     the code changed since and keeps its newer position.";
   - the not-backed-up wording when a draft write did not land;
-  - "The items placed in that visit went back too: they stand where they
-    were placed, uncorrected." added when one of `settledItems` went back.
+  - "The items placed, moved or turned in that visit lost their correction
+    too: they are as you left them." added when one of `settledItems` went
+    back: words that hold for an item that got a place and for one that
+    was only turned.
     The settle corrects the code and the visit's own items in one step, so
     the Undo of the code's change takes that correction along;
   - "The next Finish saves this in the zip." added when `written` - a
