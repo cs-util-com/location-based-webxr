@@ -28,6 +28,7 @@ import {
 import type { WorldGlobe, WorldParts } from "./world-globe.js";
 import {
   globeReady,
+  WORLD_HAND_OVER,
   type WorldLevel,
   type WorldMode,
 } from "./world-hand-over.js";
@@ -127,7 +128,11 @@ function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
   const linkAll = () => {
     opts.readyAfter = 0;
   };
-  return { renderer, made, fades, linkAll, stalls: () => stalls };
+  /** And from here on none that is not ready yet ever is. */
+  const linkNoMore = () => {
+    opts.readyAfter = Number.POSITIVE_INFINITY;
+  };
+  return { renderer, made, fades, linkAll, linkNoMore, stalls: () => stalls };
 }
 
 /** The globe's own scene: what its frames draw. */
@@ -1001,9 +1006,10 @@ describe("a start that brings no city", () => {
   // WHY: near the ground the Earth is wanted only until the city stands; with
   // none the ground is what there is, and the label must not stay for ever.
   it("near the ground with `zoom` gives the page back to the city's frame", () => {
-    const t = setup("zoom", { bare: true, runSeconds: 600, fromM: 1000 });
+    const t = setup("zoom", { bare: true, runSeconds: 600, fromM: 1800 });
     expect(t.frame(0)).toBe(true);
     t.trial.tookCamera();
+    t.standAt(1000);
     t.trial.bootEnded();
     expect(t.frame(16)).toBe(false);
     expect(t.container.textContent).toBe("");
@@ -1057,22 +1063,132 @@ describe("a start that brings no city", () => {
   });
 });
 
+/** Frames every 16 ms, over `forMs`. */
+function framesFor(
+  t: ReturnType<typeof setup>,
+  fromMs: number,
+  forMs: number,
+): void {
+  for (let atMs = fromMs; atMs < fromMs + forMs; atMs += 16) t.frame(atMs);
+}
+
+/**
+ * Why these tests matter: near the ground the city is the whole view. The
+ * globe's programs and code, asked for first, keep the graphics driver and the
+ * processor from the city, whose first houses then come later than without a
+ * globe, behind a black page.
+ */
+describe("a page that opens near the ground", () => {
+  const nearTheGround = [
+    ["on", { fromM: 700 }],
+    ["on", { fromM: WORLD_HAND_OVER.backM }],
+    ["zoom", { fromM: 700, runSeconds: 600 }],
+  ] as const;
+
+  it.each(nearTheGround)(
+    "with `%s` %o draws the city's own frames and builds nothing of the globe before the first houses",
+    async (mode, options) => {
+      const t = setup(mode, { ...options, bare: true });
+      t.world.ready = true;
+      await flush();
+      for (let atMs = 0; atMs < 60_000; atMs += 500) {
+        // Its shaders are waited for, and its frame is drawn: no black page.
+        expect(t.trial.drawsAlone()).toBe(false);
+        expect(t.frame(atMs)).toBe(false);
+      }
+      await flush();
+      expect(t.loadGlobe).not.toHaveBeenCalled();
+      expect(t.renderer.compile).not.toHaveBeenCalled();
+      expect(t.renderer.clear).not.toHaveBeenCalled();
+      expect(t.trial.showsCity()).toBe(true);
+      expect(t.container.textContent).toBe("");
+
+      // The frame with the houses is the city's too; the globe starts after it.
+      t.addHouses();
+      expect(t.trial.drawsAlone()).toBe(false);
+      expect(t.frame(60_000)).toBe(false);
+      await flush();
+      expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // WHY: the houses once on screen must not go away again for a bare Earth.
+  it("brings the globe whole under the houses, coarse and paced, with no stall", async () => {
+    const t = setup("on", { fromM: 700, bare: true, readyAfter: 3 });
+    t.world.ready = true;
+    t.frame(0);
+    t.addHouses();
+    t.frame(100);
+    await flush();
+    for (let atMs = 116; atMs < 5000; atMs += 16) {
+      t.frame(atMs);
+      expect(t.trial.showsCity()).toBe(true);
+    }
+    expect(t.levelsShown()).toEqual([2]);
+    expect(t.globe.setCoarse.mock.calls).toEqual([[true]]);
+    expect(t.gpu.stalls()).toBe(0);
+  });
+
+  // WHY: from farther out the city is a dot or nothing, so the Earth is what
+  // there is to look at: the order there must not turn with this one.
+  it.each([WORLD_HAND_OVER.backM + 1, 4800])(
+    "still puts the Earth first from %i m",
+    async (fromM) => {
+      const t = setup("on", { bare: true, fromM });
+      t.world.ready = true;
+      await flush();
+      framesFor(t, 0, 500);
+      expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+      expect(t.trial.showsCity()).toBe(false);
+      expect(t.container.dataset["world"]).toBe("globe");
+    },
+  );
+
+  it("turns to the Earth when the camera goes out before the houses are there", async () => {
+    const t = setup("on", { bare: true, fromM: 700 });
+    t.world.ready = true;
+    t.frame(0);
+    t.standAt(1800);
+    expect(t.frame(100)).toBe(true);
+    await flush();
+    framesFor(t, 116, 500);
+    expect(t.levelsShown()).toEqual([1]);
+  });
+
+  // WHY: at sea no houses come at all, and the globe must not wait for them.
+  it("asks for the globe when the start brings no city", async () => {
+    const t = setup("on", { bare: true, fromM: 700 });
+    t.world.ready = true;
+    t.frame(0);
+    t.trial.bootEnded();
+    expect(t.frame(100)).toBe(false);
+    await flush();
+    expect(framesUntilShown(t, 200)).toBeDefined();
+  });
+
+  // WHY: AR frees the globe's memory; one that waits for the houses must not
+  // be asked for by a view that left.
+  it("asks for nothing after AR until the houses are there", async () => {
+    const t = setup("on", { bare: true, fromM: 700 });
+    t.frame(0);
+    t.trial.release();
+    t.frame(100);
+    await flush();
+    expect(t.loadGlobe).not.toHaveBeenCalled();
+    t.addHouses();
+    t.frame(200);
+    await flush();
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+});
+
 /**
  * Why these tests matter: shown too early the globe has a hole or the city
  * floats over it; shown too late the page is the empty view it was.
  */
 describe("the Earth before the city", () => {
-  /** Frames every 16 ms; what each step of the load has shown. */
-  const framesFor = (
-    t: ReturnType<typeof setup>,
-    fromMs: number,
-    forMs: number,
-  ) => {
-    for (let atMs = fromMs; atMs < fromMs + forMs; atMs += 16) t.frame(atMs);
-  };
-
   it("shows nothing but its label until the first picture, and that without a wait on a shader", async () => {
-    const t = setup("on", { bare: true, fromM: 700, readyAfter: 3 });
+    const t = setup("on", { bare: true, fromM: 1800, readyAfter: 3 });
     // True: the city's own frame, an empty ground, is not drawn.
     expect(t.frame(0)).toBe(true);
     expect(t.renderer.clear).toHaveBeenCalledTimes(1);
@@ -1148,7 +1264,7 @@ describe("the Earth before the city", () => {
   // WHY: seen with the height servers down: the houses were loaded, and the
   // page showed the bare land until the whole first load was over.
   it("waits for the city's own heights, but not for heights that never come", async () => {
-    const t = setup("on", { bare: true, fromM: 700 });
+    const t = setup("on", { bare: true, fromM: 1800 });
     t.world.ready = true;
     t.world.ground = false;
     await flush();
@@ -1177,7 +1293,7 @@ describe("the Earth before the city", () => {
   // WHY: near the ground the first picture waits for the land. A height
   // server that does not answer must not keep the page black.
   it("comes without the land when that does not answer", async () => {
-    const t = setup("on", { bare: true, fromM: 700 });
+    const t = setup("on", { bare: true, fromM: 1800 });
     t.world.ready = true;
     t.world.land = t.world.landDrawn = false;
     await flush();
@@ -1193,7 +1309,7 @@ describe("the Earth before the city", () => {
   it("keeps the land that is in while the programs still link", async () => {
     const t = setup("on", {
       bare: true,
-      fromM: 700,
+      fromM: 1800,
       readyAfter: Number.POSITIVE_INFINITY,
     });
     t.world.ready = true;
@@ -1209,7 +1325,7 @@ describe("the Earth before the city", () => {
   // WHY: a finer tile that arrives takes the land out of its rest for some
   // frames. One of them at the end of the wait must not lose the land.
   it("keeps the land that is moving again at the end of the wait", async () => {
-    const t = setup("on", { bare: true, fromM: 700 });
+    const t = setup("on", { bare: true, fromM: 1800 });
     await flush();
     framesFor(t, 0, 1000);
     t.world.land = false;
@@ -1225,7 +1341,7 @@ describe("the Earth before the city", () => {
   it("comes with its land after the longest wait when a program is never ready", async () => {
     const t = setup("on", {
       bare: true,
-      fromM: 700,
+      fromM: 1800,
       readyAfter: Number.POSITIVE_INFINITY,
     });
     t.world.ready = true;
@@ -1254,7 +1370,7 @@ describe("the Earth before the city", () => {
   // WHY: the run leaves the ground before the houses are there. Back at the
   // city's own distance the city draws alone, and only once it is loaded.
   it("holds at the city's own distance too until the first load is over", async () => {
-    const t = setup("zoom", { bare: true, fromM: 1000, runSeconds: 600 });
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
     t.world.ready = true;
     await flush();
     framesFor(t, 0, 500);
@@ -1265,8 +1381,113 @@ describe("the Earth before the city", () => {
     framesFor(t, 700, 200);
     expect(t.levelsShown()).toEqual([1, 2]);
     t.trial.start();
-    expect(t.frame(1000)).toBe(false);
+    // One more frame of the globe: the city's own programs are asked for first.
+    expect(t.frame(1000)).toBe(true);
+    expect(t.frame(1016)).toBe(false);
     expect(t.container.dataset["world"]).toBe("city");
+  });
+
+  // WHY: whether the city's shaders are waited for is asked before a frame,
+  // and the globe's frames do not ask. A city drawn for the first time in the
+  // very frame that leaves the globe made the page stand still on its links.
+  it("lets the page wait for the shaders of a city that was never drawn", async () => {
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    // The step to the city is not done when the camera comes back.
+    t.addHouses();
+    t.trial.start();
+    t.standAt(1000);
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.frame(600)).toBe(true);
+    expect(t.trial.wantsFrame()).toBe(true);
+    expect(t.trial.drawsAlone()).toBe(false);
+    expect(t.frame(616)).toBe(false);
+    // Once it was drawn it goes back at once, as its programs are there.
+    framesFor(t, 632, 500);
+    t.standAt(3000);
+    expect(framesUntilShown(t, 1200)).toBeDefined();
+    framesFor(t, 6200, 500);
+    t.standAt(1000);
+    expect(t.frame(7000)).toBe(false);
+  });
+
+  it("goes on with the globe when the camera turns back out meanwhile", async () => {
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    t.addHouses();
+    t.trial.start();
+    t.standAt(1000);
+    t.frame(600);
+    expect(t.trial.drawsAlone()).toBe(false);
+    t.standAt(1800);
+    // Already before the next frame: while the city's shaders are waited for,
+    // only a picture without the city is let through, so a globe that changed
+    // its mind in its own frame alone would never be drawn.
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.frame(616)).toBe(true);
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.container.dataset["world"]).toBe("globe");
+  });
+
+  // WHY: beyond 100 km the city cannot be shown, so it waits for nothing there.
+  // A run that went out so far came back with the wait over, and the houses
+  // stood over the bare globe.
+  it("counts the city's wait for the land only where the city can be shown", async () => {
+    const t = setup("zoom", { bare: true, fromM: 4800, standAtM: 30_000 });
+    t.world.ready = true;
+    t.world.land = t.world.landDrawn = false;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    t.addHouses();
+    framesFor(t, 500, 1000);
+    t.standAt(200_000);
+    framesFor(t, 1500, WORLD_TRIAL.maxCityWaitMs);
+    t.standAt(30_000);
+    const backAt = 1500 + WORLD_TRIAL.maxCityWaitMs;
+    framesFor(t, backAt, WORLD_TRIAL.maxCityWaitMs - 100);
+    expect(t.levelsShown()).toEqual([0]);
+    framesFor(t, backAt + WORLD_TRIAL.maxCityWaitMs, 200);
+    expect(t.levelsShown()).toEqual([0, 2]);
+  });
+
+  // WHY: a program that never reports ready kept the step going for ever:
+  // twice the work in each frame, and the city never in the globe.
+  it("ends a step whose programs are never ready after the longest wait", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    expect(t.levelsShown()).toEqual([1]);
+    t.gpu.linkNoMore();
+    t.addHouses();
+    framesFor(t, 500, WORLD_TRIAL.maxLoadMs - 100);
+    expect(t.levelsShown()).toEqual([1]);
+    const failuresAsked = vi.spyOn(t.gpu.made.at(-1)!, "getUniforms");
+    framesFor(t, 500 + WORLD_TRIAL.maxLoadMs, 200);
+    expect(t.levelsShown()).toEqual([1, 2]);
+    // Asked whether it linked, a program still compiling blocks the page.
+    expect(failuresAsked).not.toHaveBeenCalled();
+    expect(t.container.dataset["world"]).toBe("globe");
+  });
+
+  // WHY: the controls hold the camera at exactly this limit until the globe
+  // is made. A distance rounded up there took houses off the screen.
+  it("keeps the houses at the zoom limit though the distance is rounded up", async () => {
+    const t = setup("on", { fromM: WORLD_TRIAL.waitAtM + 1e-6 });
+    expect(t.trial.drawsAlone()).toBe(false);
+    expect(t.frame(0)).toBe(false);
+    expect(t.renderer.clear).not.toHaveBeenCalled();
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 16, 1000);
+    expect(t.levelsShown()).toEqual([2]);
   });
 
   it("lets nobody zoom out beyond the link's distance while nothing is drawn", async () => {
@@ -1286,7 +1507,7 @@ describe("the Earth before the city", () => {
   // WHY: a program that does not link must not reach the screen, also when
   // it comes with the city into a globe that already draws.
   it("goes back to the city when a program of a later step does not link", async () => {
-    const t = setup("on", { bare: true, fromM: 700, failing: "houses" });
+    const t = setup("on", { bare: true, fromM: 1800, failing: "houses" });
     t.world.ready = true;
     await flush();
     framesFor(t, 0, 500);
@@ -1298,7 +1519,7 @@ describe("the Earth before the city", () => {
   });
 
   it("comes back whole after AR took it in the middle", async () => {
-    const t = setup("on", { bare: true, fromM: 700 });
+    const t = setup("on", { bare: true, fromM: 1800 });
     t.world.ready = true;
     await flush();
     framesFor(t, 0, 500);
