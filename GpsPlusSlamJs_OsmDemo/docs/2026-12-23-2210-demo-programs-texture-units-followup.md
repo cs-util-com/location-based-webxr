@@ -17,16 +17,18 @@
     shadow map and the scene's environment.
   - **A sampler added inside OsmDemo.** The test puts the globe's patches
     together by hand. It does not run the demo's code, so a patch that the demo
-    adds to a globe material, or to its own, is not seen.
+    adds to a globe tile (`world-hole.ts` is one, today without a texture) or to
+    its own materials is not seen.
 - No program of the demo is known to be over the limit; none has been counted.
 
 ## What a test would need
 
 - **The demo's real patches in their real order:** the ground's
   (`installLitGroundPatches`, the land-use tint with its looks,
-  `createGroundBase`, `world-hole.ts`), then what
+  `createGroundBase`), then what
   `AtmosphereRig.prepareFrame` puts on every material: the clouds' shadow,
-  then the haze with `hazeAlongView`. The buildings' materials likewise. The
+  then the haze with `hazeAlongView`. The buildings' materials likewise,
+  and the globe's tiles with `world-hole.ts` on them. The
   wiring in `building-view.ts` and `world-trial.ts` needs WebGL, so it would
   first move into a function that a unit test can call.
 - **The count itself:** `fragmentSamplers` is in
