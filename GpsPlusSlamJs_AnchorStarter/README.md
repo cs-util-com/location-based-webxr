@@ -32,8 +32,8 @@ It is the middle rung of the example ladder:
 **How close it lands:** as close as GPS allows. The link keeps the position
 measured when the marker was placed, error included, and every later visit adds
 its own error, so two people can see the marker metres apart. A clear view of
-the sky and a short walk, before placing and before looking, make the difference
-smaller.
+the sky and walking until the meter says "Ready", before placing and before
+looking, make the difference smaller.
 
 ## Run it
 
