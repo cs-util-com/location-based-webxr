@@ -801,7 +801,12 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       fade.fading() ||
       run !== undefined ||
       runMayBegin(),
-    drawsAlone: () => (stage === "globe" && !leaving) || blank(),
+    // A globe that is leaving draws again as soon as the camera turns back out:
+    // while frames are held for the city, no `draw` runs that could notice it.
+    drawsAlone: () =>
+      (stage === "globe" &&
+        (!leaving || wantsGlobe(mode, distanceM(), true))) ||
+      blank(),
     showsCity: () => drewCity,
     tookCamera() {
       linkM = undefined;
