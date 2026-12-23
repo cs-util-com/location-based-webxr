@@ -151,6 +151,10 @@ export interface ArEntryDom {
 const SCAN_CARD_TITLE = "Scan the code again so the tour can start";
 const SCAN_CARD_FOUND_TITLE = "Code found - placing the tour…";
 
+/** Said in AR when a frame could not be drawn. */
+const CONTENT_NOT_DRAWN =
+  "The tour's content cannot be drawn right now. If it stays away, leave AR and start it again.";
+
 /** Properties, not methods: they are handed to the hooks object unbound. */
 export interface ArEntry {
   renderArStatus: () => void;
@@ -654,6 +658,18 @@ export function wireArEntry(deps: {
     renderArStatus();
   }
 
+  /** Said over the camera, where each mode looks in AR: the error box is
+   *  outside the AR overlay. */
+  function onRenderError(): void {
+    if (authorMode) {
+      ctx.placementNote = CONTENT_NOT_DRAWN;
+      hooks.renderAuthorReadout();
+      return;
+    }
+    deps.walk?.toast.say([CONTENT_NOT_DRAWN]);
+    deps.walk?.toast.announce(CONTENT_NOT_DRAWN);
+  }
+
   function onSessionEnd(): void {
     // FIRST, while the visit is still the current one and the store still
     // holds its alignment: the creator's settle reads both, and the
@@ -959,6 +975,7 @@ export function wireArEntry(deps: {
           }
         },
         onSessionEnd,
+        onRenderError,
         onGpsPosition: (position) => {
           gpsHandler(position);
         },
