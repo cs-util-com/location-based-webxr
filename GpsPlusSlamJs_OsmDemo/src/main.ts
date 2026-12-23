@@ -3387,8 +3387,11 @@ async function main(): Promise<void> {
     outer: OUTER_RING,
     onFailed: reportFailed("terrain"),
     onUpgradeFailed: reportFailed("loading the finer ground"),
-    onHeightsMissing: () =>
-      store.dispatch(actions.nonFatalError(HEIGHTS_MISSING_NOTICE)),
+    onHeightsMissing: () => {
+      // Also in the AR view: a session composites nothing else of the page.
+      if (arSession !== undefined) arToast.show(HEIGHTS_MISSING_NOTICE);
+      store.dispatch(actions.nonFatalError(HEIGHTS_MISSING_NOTICE));
+    },
     apply: ({
       field,
       note,

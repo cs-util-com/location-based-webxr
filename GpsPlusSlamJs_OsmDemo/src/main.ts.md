@@ -340,7 +340,8 @@ None. Entry point only, loaded by `index.html`.
     the only one. A failed terrain upgrade says that the finer ground is
     missing, because the ground on screen stays. Ground heights that did not
     come after the last further try are told once
-    (`HEIGHTS_MISSING_NOTICE`).
+    (`HEIGHTS_MISSING_NOTICE`), during an AR session in its own toast too, as
+    the page's is not visible there.
   - **AR always builds its own scheme**: the refresh cycle's
     `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
