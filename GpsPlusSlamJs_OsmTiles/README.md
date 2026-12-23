@@ -133,6 +133,19 @@ bash scripts/region-overpass.sh remove                      # and its database
   sea).
 - A cell on the region's border is skipped and filled on demand as before.
 - An upload never replaces an object whose data is as new or newer.
+- **A dry run costs one Worker request per tile:** it sends a `HEAD` for each
+  through the live Worker, which counts against the 100,000 requests a day of
+  the Free plan ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/)).
+  Once they are used up, viewers are refused until midnight UTC.
+  - Switzerland: 7874 tiles x 1 request = 7874, 8 % of a day.
+  - Germany, estimated: 357,600 km2 / 4.66 km2 per cell x 0.95 (the share of
+    cells not on the border, as in Switzerland) = about 73,000 tiles, so 73 %
+    of a day. **Two dry runs in one day are 146,000 requests and lock viewers
+    out.** With cells of 4.3 to 5.0 km2, the range over that country, it is
+    136,000 to 158,000. A region of more than 100,000 tiles does it in one run.
+  - `--limit <n>` ends a dry run once `n` tiles would be put: on a region of
+    which little is stored, that is about `n` requests.
+  - With `--go` the look goes to the bucket itself, not through this Worker.
 - A client keeps a tile it holds already; new tiles reach new clients, and
   all of them only with a raised `OVERPASS_SCHEMA_VERSION`.
 - Cells built this way say nothing about where a viewer was, but the privacy

@@ -14,7 +14,10 @@ pnpm run region:upload --tiles <folder>
 pnpm run region:upload --tiles <folder> --limit 5 --go
 ```
 
-- `--limit <n>` - at most `n` puts; required with `--go`.
+- A dry run sends one `HEAD` per tile through the live Worker, and those count
+  against its daily requests: see the README before one of a large region.
+- `--limit <n>` - at most `n` puts; required with `--go`. A dry run ends there
+  too.
 - `--parallel <n>` - objects at a time, 8 by default.
 - `--every-build-had-the-right-database` - the person's word for a folder that
   is refused without it (below).
