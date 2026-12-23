@@ -6626,6 +6626,58 @@ describe(
         },
       );
 
+      // Why: a settle that failed after it knew its alignment can still
+      // correct what lands later. Left out as settled already, a Move of an
+      // item it had listed kept the position of its tap, unsaid; and the
+      // visit's other items are still uncorrected, which has to be said
+      // again.
+      it.each(["a pin that waited", "a Move that waited", "a photo"])(
+        "corrects what lands later when it failed as it wrote, and says the rest again: %s",
+        async (what) => {
+          const a = await visit();
+          await a.placePin("Mill", [6, 0, 3]);
+          const end = yawAlignment(20, [15, 401, -8]);
+          const { id } = a.ctx.tourDocument.entries()[0]!.object;
+          if (what === "a photo") {
+            a.encodes.hold = true;
+            a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+          } else {
+            a.ctx.store.draftGate.hold(() => undefined);
+          }
+          if (what === "a pin that waited") await a.placePin("Yard", [4, 0, 1]);
+          if (what === "a Move that waited") {
+            a.setReticle([9, 0, 4]);
+            a.dom.objectList.listHandlers!.move(id);
+          }
+          a.setAlignment(end);
+          const broken = breakSettle(a, "settleBatch");
+          expect(a.endVisit).toThrow("broken");
+          broken.mockRestore();
+          a.ctx.placementNote = null;
+          a.setAlignment(yawAlignment(90, [50, 400, 50]));
+          a.ctx.store.draftGate.release();
+          for (const land of a.encodes.waiting.splice(0)) land();
+          await flush();
+          const landed =
+            what === "a Move that waited"
+              ? itemOf(a, id)
+              : a.ctx.tourDocument.entries().at(-1)!.object;
+          const local = {
+            "a pin that waited": [4, 0, 1],
+            "a Move that waited": [9, 0, 4],
+            "a photo": [2, 1.4, 1],
+          }[what]!;
+          expect(
+            worldOf(landed.geo).distanceTo(
+              new Vector3()
+                .fromArray(local)
+                .applyMatrix4(new Matrix4().fromArray(end)),
+            ),
+          ).toBeLessThan(1e-2);
+          expect(a.dom.status.textContent).toMatch(TEXT);
+        },
+      );
+
       // Why: the item's own settle runs behind the answer on the page. An
       // error there would leave the item's row locked, its work unsaid.
       it.each(["pin", "Move"])(

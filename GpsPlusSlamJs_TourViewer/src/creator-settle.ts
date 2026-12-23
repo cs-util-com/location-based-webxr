@@ -305,8 +305,9 @@ export interface CreatorSettle {
    *  that only now (it waited for the draft question). When its visit
    *  settled without it, it and the station it started are put where that
    *  settle's record puts them, and logged as its late arrival. When its
-   *  visit's settle threw, there is no record, and that is said again.
-   *  Never throws. */
+   *  visit's settle threw, it may have left no record to settle through,
+   *  and while an item of that visit stands uncorrected, that is said
+   *  again. Never throws. */
   settleLate(visit: number, id: string): void;
   /** Forget the running visit's settle (a Finish that wrote nothing). */
   unsettle(visit: number | null): void;
@@ -764,7 +765,8 @@ export function wireCreatorSettle(deps: {
    * Recorded even for a visit with nothing to settle yet, for that photo.
    */
   const visitSettles = new Map<number, VisitSettleRecord>();
-  /** The visits whose end threw before it settled anything. */
+  /** The visits whose end threw: it settled nothing, with or without a
+   *  record left. */
   const uncorrectedVisits = new Set<number>();
 
   /**
@@ -1155,11 +1157,7 @@ export function wireCreatorSettle(deps: {
       sighting: choice.basis === "code-corrected" ? choice.sighting : null,
       referenceLevel: choice.level,
       refused: choice.refused,
-      settled: new Set(
-        input.placed.flatMap(({ placement }) =>
-          placement === undefined ? [] : [placement],
-        ),
-      ),
+      settled: new Set(),
     };
     visitSettles.set(visit, record);
     const logged = decisions.map((d) => ({
@@ -1291,6 +1289,9 @@ export function wireCreatorSettle(deps: {
       "the settle of this visit",
     );
     decided();
+    for (const { placement } of input.placed) {
+      if (placement !== undefined) record.settled.add(placement);
+    }
     noteUnlanded(taken);
     if (taken !== null) {
       // The step's codes, each named by the automatic decision that
@@ -1431,6 +1432,9 @@ export function wireCreatorSettle(deps: {
   function settleLate(visit: number, id: string): void {
     try {
       settleLanded(visit, id);
+      if (uncorrectedVisits.has(visit) && standsUncorrected(visit)) {
+        sayOnce(VISIT_UNCORRECTED);
+      }
     } catch (err) {
       // Not thrown on: whoever landed the item still has its row to free.
       log.error("The late settle of an item threw:", err);
@@ -1438,13 +1442,21 @@ export function wireCreatorSettle(deps: {
     }
   }
 
+  /** An item placed in `visit` was not settled in it. */
+  function standsUncorrected(visit: number): boolean {
+    const settled = visitSettles.get(visit)?.settled;
+    return ctx.tourDocument
+      .entries()
+      .some(
+        ({ placement }) =>
+          placement?.visit === visit && settled?.has(placement) !== true,
+      );
+  }
+
   function settleLanded(visit: number, id: string): void {
     const record = visitSettles.get(visit);
-    if (record === undefined) {
-      // Not settled yet: the visit's own settle takes it, unless it threw.
-      if (uncorrectedVisits.has(visit)) sayOnce(VISIT_UNCORRECTED);
-      return;
-    }
+    // Not settled yet: the visit's own settle takes it, unless it threw.
+    if (record === undefined) return;
     const placed = ctx.tourDocument
       .entries()
       .filter(

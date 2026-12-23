@@ -132,18 +132,19 @@ the book, not only the one in hand.
     stand where the tap put them, which can be metres off, and the creator
     would publish them unaware. A throw comes before the visit's record or
     after it. Without a record what lands later (`settleLate`) cannot be
-    settled either, so the note is said again for it
-    (`uncorrectedVisits`). An error of `settleLate` itself is said the
+    settled either; with one it is, and the visit's other items still
+    stand uncorrected. The note is said again for what lands while any
+    item of the visit does (`uncorrectedVisits`). An error of `settleLate` itself is said the
     same way and logged, not thrown on: its caller still has the item's
     busy row to free. At a Finish the visit still runs: the record, if
     any, is forgotten, the Finish writes nothing (`creator-finish.ts`), and
     the visit's end settles everything.
   - **An item is settled once per placement.** The record keeps the
-    placements its settle took (`settled`, by identity), and
-    `settleLate` leaves those alone. A new item that waited was not among
-    the page's entries at the settle, and neither was an item of the opened
-    file whose first change is a Move that waited: both are settled as they
-    land. The waiting Move of an item that was an entry already is not: its
+    placements its settle took (`settled`, by identity, filled once the
+    document took the settle's step), and `settleLate` leaves those alone.
+    A new item that waited was not among the page's entries at the settle,
+    and neither was an item of the opened file whose first change is a Move
+    that waited: both are settled as they land. The waiting Move of an item that was an entry already is not: its
     new placement stands from the tap, so the visit's settle took it, and
     that settle lands after the Move.
   - The mint records its measurement (its raw inputs and visit) with the
