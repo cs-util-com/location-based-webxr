@@ -82,6 +82,15 @@ const TRIES_BEFORE_RACE = 2;
  */
 const LAST_ASK_PAUSE_MS = 60_000;
 
+/**
+ * How long after a tile's own request to the host its last ask is worth making.
+ * The public servers can fail in no time (their client has no slot free, or the
+ * phone no network), and asking again at once would repeat what was just learnt:
+ * a third quiet limit at a dead host, or a second 404. 10 s is the soonest a
+ * caller retries a failed tile, so no ask comes earlier than a retry would.
+ */
+const LAST_ASK_MIN_GAP_MS = 10_000;
+
 const DEFAULT_NO_ANSWER_MEMORY_MS = 10 * 60_000;
 
 /**
@@ -308,10 +317,15 @@ export class StaticTileSource implements OsmDataSource {
     };
     const stored = await this.askHost(tile, options ?? {}, spent);
     if (stored !== undefined) return stored;
+    const raceStartedAt = this.monotonicNow();
     try {
       return await this.fallback.fetchTile(tile, options);
     } catch (error) {
       if (callerStopped(signal)) throw error;
+      const askedJustNow =
+        spent.attempts > 0 &&
+        this.monotonicNow() - raceStartedAt < LAST_ASK_MIN_GAP_MS;
+      if (askedJustNow) throw error;
       spent.attempts++;
       const late = await this.askOnceMore(tile, signal, spent);
       if (late !== undefined) return late;

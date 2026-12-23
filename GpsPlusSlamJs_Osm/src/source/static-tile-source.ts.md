@@ -101,10 +101,17 @@ copy judged>`. The host checks the stored bytes itself before deleting
     after its last answer runs out.
 
 - **The `fallback` failed too**: the host is asked **a last time**, one
-  request, also within `noAnswerMemoryMs`. The race took half a minute or more
-  and fails most often under load; the line or the host is often back by then,
+  request, also within `noAnswerMemoryMs`. The race mostly took half a minute or
+  more and fails most often under load; the line or the host is often back by then,
   and a missing tile may have been stored. If the host still has nothing, the
   caller gets the fallback's own error (a `RateLimitedError` stays one).
+  - A tile that asked the host itself gets none when the fallback failed within
+    10 s: a fallback without a free slot refuses in 0 ms, and the same request
+    again would cost a dead host's third quiet limit or bring a second 404. 10 s
+    is the soonest a caller retries (below); that retry finds a dead host left
+    alone, has not asked it, and so gets its last ask however fast the fallback
+    fails. A gap of a few seconds would serve the 0 ms case as well; one above
+    30 s would drop the last ask after an ordinary failed race.
   - Until the host answers, only one last ask runs at a time. Tiles loaded side
     by side fail side by side: the others wait for that one. No answer to it
     ends them all with their fallback's error; an answer lets the next one ask,
@@ -217,7 +224,7 @@ const source = new CachingSource(
   overtook (or did not) before a second try that failed at once, a silent second
   try after a body that stopped, a dead host met by tiles one
   after another, side by side and late, the last ask with its pause, its aborts, the
-  fallback's error, and several tiles that reach it at once.
+  fallback's error, several tiles that reach it at once, and a fallback that fails at once.
 - `static-tile-source.routes.test.ts`: every request URL (read, re-read,
   report) built from the paths of `osm-tiles-routes.ts`.
 - `GpsPlusSlamJs_OsmTiles/src/client-contract.test.ts`: this source against

@@ -136,8 +136,8 @@ function hostOf(courses: readonly Course[]) {
   return { fetchImpl, asked, givenUp };
 }
 
-/** The public servers: `outcome` after 30 s, and when they were asked. */
-function publicServers(outcome: "serve" | Error) {
+/** The public servers: `outcome` after `tookMs`, and when they were asked. */
+function publicServers(outcome: "serve" | Error, tookMs: number) {
   const asked: number[] = [];
   const source: OsmDataSource = {
     attribution: "public",
@@ -147,7 +147,7 @@ function publicServers(outcome: "serve" | Error) {
       options?: FetchTileOptions,
     ): Promise<OsmTileResult> => {
       asked.push(Date.now());
-      await wait(30 * S, options?.signal);
+      await wait(tookMs, options?.signal);
       if (outcome !== "serve") throw outcome;
       return {
         tile,
@@ -166,9 +166,10 @@ function page(
   courses: readonly Course[],
   outcome: "serve" | Error = "serve",
   extra: { readonly noAnswerMemoryMs?: number } = {},
+  raceMs = 30 * S,
 ) {
   const host = hostOf(courses);
-  const race = publicServers(outcome);
+  const race = publicServers(outcome, raceMs);
   const source = new StaticTileSource({
     baseUrl: "https://tiles.example.dev",
     fallback: race.source,
@@ -534,5 +535,42 @@ describe("when the public servers fail too", () => {
       });
       expect(host.asked.slice(6)).toEqual([70 * S, 75 * S]);
     });
+  });
+
+  // Why these tests matter: with its slots spent, the client of the public
+  // servers refuses in 0 ms. The host was asked a moment ago, so asking again
+  // costs a third wait of 20 s, or a second 404, and learns nothing new.
+  it.each<[string, readonly Course[], number, number]>([
+    ["was silent", [DEAD, DEAD, QUICK], 0, 2],
+    ["was silent, just below the gap", [DEAD, DEAD, QUICK], 10 * S - 1, 2],
+    ["has no such tile", [{ headersAfterMs: 0, status: 404 }, QUICK], 0, 1],
+    ["failed", [{ headersAfterMs: 0, status: 503 }, QUICK], 0, 1],
+  ])(
+    "makes no last ask when they refuse right after the host %s",
+    async (_name, courses, raceMs, asked) => {
+      const { source, host } = page(courses, failed, {}, raceMs);
+      const load = source.fetchTile(TILE).catch((error: unknown) => error);
+      expect((await play(load)).value).toBe(failed);
+      expect(host.asked).toHaveLength(asked);
+    },
+  );
+
+  it("makes the last ask once 10 s have passed since the host was asked", async () => {
+    // The other side of that gap: a line has had time to come back.
+    const { source } = page([DEAD, DEAD, QUICK], failed, {}, 10 * S);
+    const { value } = await play(source.fetchTile(TILE));
+    expect(value.sourceId).toBe(HOST);
+  });
+
+  it("makes the last ask after a refusal in 0 ms for a tile that never asked the host", async () => {
+    // Why this test matters: that tile found the host left alone, so nothing
+    // was asked a moment ago, and this ask is the only way back to the host.
+    const { source, host } = page([NO_NETWORK, QUICK], failed, {}, 0);
+    const load = async () => {
+      await source.fetchTile(TILE).catch(() => undefined);
+      return source.fetchTile(TILE2);
+    };
+    expect((await play(load())).value.sourceId).toBe(HOST);
+    expect(host.asked).toHaveLength(2);
   });
 });

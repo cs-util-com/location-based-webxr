@@ -813,14 +813,18 @@ describe("StaticTileSource", () => {
 
   it("counts a re-read that found no tile when the last ask brings it", async () => {
     // The read, the re-read, the failed race and the last ask.
-    const { source, fallback } = setup({
+    const { source, fallback, advance } = setup({
       [`GET ${TILE_URL}`]: [
         new Response("<html>", { status: 200 }),
         new Response(null, { status: 404 }),
         new Response(PAYLOAD, { status: 200 }),
       ],
     });
-    vi.spyOn(fallback, "fetchTile").mockRejectedValue(new Error("race failed"));
+    vi.spyOn(fallback, "fetchTile").mockImplementation(() => {
+      // As long as a race takes: after one that failed at once there is none.
+      advance(30_000);
+      return Promise.reject(new Error("race failed"));
+    });
     const result = await source.fetchTile(TILE);
     expect(result.timings?.attempts).toBe(4);
   });
