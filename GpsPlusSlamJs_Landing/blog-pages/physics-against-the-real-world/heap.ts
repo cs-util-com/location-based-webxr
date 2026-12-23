@@ -1,5 +1,7 @@
 // A heap of balls in a box, seen from the side. Pixels, without a browser.
 
+import { Rest } from "./rest";
+
 export interface HeapBall {
   x: number;
   y: number;
@@ -14,6 +16,7 @@ const MOST = 60;
 export class Heap {
   readonly balls: HeapBall[] = [];
   readonly r: number;
+  private readonly rest = new Rest(1, 0.5);
 
   /** An empty box, open at the top. */
   constructor(
@@ -51,14 +54,16 @@ export class Heap {
       b.vx += (dx / (d + 8)) * 420 * s;
       b.vy -= 820 * s;
     }
+    this.rest.wake();
   }
 
   /** Moves on by `dt` seconds; true while something still moves. */
   advance(dt: number): boolean {
-    for (let left = Math.min(dt, 0.05); left > 0; left -= 1 / 120) {
+    const time = Math.min(dt, 0.05);
+    for (let left = time; left > 0; left -= 1 / 120) {
       this.step(Math.min(left, 1 / 120));
     }
-    return this.balls.some((b) => Math.hypot(b.vx, b.vy) > 9);
+    return !this.rest.after(time, this.balls);
   }
 
   private step(dt: number): void {

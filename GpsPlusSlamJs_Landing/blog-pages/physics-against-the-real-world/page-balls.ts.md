@@ -7,13 +7,17 @@ words of the headline.
 
 - `PageBalls(headline)`: `add(ball)` with window pixels and pixels per second.
   **Throws** where there is no 2D canvas.
-- `fall(ball, dt, words)`: one moment of such a ball, without a browser.
+- `pageBall(ball)`: such a ball in page pixels.
+- `drop(ball, dt, words)`: one moment of it, without a browser.
+- `fall(ball, dt, words)`: the same, but the words can hold the ball for ever.
 - `drawBall(g, x, y, r, turn)`.
 
 ## Invariants & assumptions
 
 - The canvas takes no clicks and is hidden from screen readers.
-- Every landing nudges a ball on, so that the drawing comes to an end.
+- **Every ball leaves the page,** so that the drawing comes to an end. Every
+  landing nudges it on. One that lies in the gap between two words, for a second
+  or for 8 seconds after it left the picture, falls through them.
 
 ## Example
 

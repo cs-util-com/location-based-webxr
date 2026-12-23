@@ -5,7 +5,7 @@
 ## Public API
 
 - `Heap(w, h)` in pixels: `fill(n, atOnce)`, `kick(x, y)`, `advance(dt)` (false
-  once all lie still), `balls`, `r`.
+  once all have hardly moved for half a second), `balls`, `r`.
 
 ## Invariants & assumptions
 

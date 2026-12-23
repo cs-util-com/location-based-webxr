@@ -2,6 +2,7 @@
 // the words of the headline.
 
 import { context2d } from "./dom";
+import { Rest } from "./rest";
 
 export function drawBall(
   g: CanvasRenderingContext2D,
@@ -42,10 +43,31 @@ export interface FallingBall {
 }
 
 /** The same ball in page pixels. */
-type PageBall = { -readonly [K in keyof FallingBall]: number } & {
+export type PageBall = { -readonly [K in keyof FallingBall]: number } & {
   turn: number;
   spin: number;
+  /** seconds since it left the picture */
+  age: number;
+  readonly rest: Rest;
+  /** the words hold it no longer */
+  loose: boolean;
 };
+
+/** After this many seconds no word holds a ball any more. */
+const LONG_ENOUGH = 8;
+
+export const pageBall = ({ x, y, vx, vy, r }: FallingBall): PageBall => ({
+  x,
+  y,
+  vx,
+  vy,
+  r,
+  turn: 0.5,
+  spin: vx / r,
+  age: 0,
+  rest: new Rest(3, 1),
+  loose: false,
+});
 
 export interface Box {
   readonly x0: number;
@@ -84,6 +106,13 @@ export function fall(b: PageBall, dt: number, words: readonly Box[]): void {
     }
     b.spin = b.vx / b.r;
   }
+}
+
+/** Like `fall`, but a ball that the words caught falls through them. */
+export function drop(b: PageBall, dt: number, words: readonly Box[]): void {
+  fall(b, dt, b.loose ? [] : words);
+  b.age += dt;
+  b.loose ||= b.rest.after(dt, [b]) || b.age > LONG_ENOUGH;
 }
 
 export class PageBalls {
@@ -131,15 +160,9 @@ export class PageBalls {
       const g = context2d(canvas);
       requestAnimationFrame((now) => this.tick(g, now));
     }
-    this.balls.push({
-      x,
-      y: y + scrollY,
-      vx,
-      vy: Math.min(vy, 900),
-      r,
-      turn: 0.5,
-      spin: vx / r,
-    });
+    this.balls.push(
+      pageBall({ x, y: y + scrollY, vx, vy: Math.min(vy, 900), r }),
+    );
   }
 
   private tick(g: CanvasRenderingContext2D, now: number): void {
@@ -147,7 +170,7 @@ export class PageBalls {
     this.last = now;
     for (; left > 0; left -= 1 / 120) {
       for (const ball of this.balls) {
-        fall(ball, Math.min(left, 1 / 120), this.words);
+        drop(ball, Math.min(left, 1 / 120), this.words);
       }
     }
     g.setTransform(this.density, 0, 0, this.density, 0, 0);
