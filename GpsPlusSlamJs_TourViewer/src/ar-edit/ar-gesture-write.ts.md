@@ -11,7 +11,7 @@ The one way from a gesture's edit into the tour. `ar-gesture.ts` says where a fi
   - `asking`: a move into another station's circle. Nothing is written until the creator answered in the object list; the item is shown at its new place meanwhile.
   - `refused`: nothing was written, the page said why, and the item stands where it stood.
   - `unchanged`: nothing was written and nothing is said. The finger changed nothing, or something the item does not have.
-- `ArGestureWriteHost`: what it needs of the creator's page. `CreatorSetup.gestures` is one.
+- `host` is an `ArGestureWriteHost` (`../ar-gesture-host.ts`): what it needs of the creator's page. `CreatorSetup.gestures` is one.
 
 ## Invariants and assumptions
 

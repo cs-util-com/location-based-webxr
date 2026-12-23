@@ -158,10 +158,10 @@ were here. What stays is the Finish's side:
     `selection-mark.ts`, re-applied on every readout render, and the place
     buttons step aside while it is selected),
     `gestures` (`CreatorGestures`: what the fingers' edits in AR read and
-    write. `item(id)`, `refuses` and `editPose` are the host of
-    `ar-edit/ar-gesture-write.ts`; `changed`, `pictureKept` and
-    `offerUndo` are what `ar-edit/ar-edit-commands.ts` takes. `item` is
-    null outside a session and for an item with nothing to hold;
+    write. `drawn(id)`, `refuses` and `editPose` are the host of
+    `ar-edit/ar-gesture-write.ts`, by the types of `ar-gesture-host.ts`; `changed`, `pictureKept` and
+    `offerUndo` are what `ar-edit/ar-edit-commands.ts` takes. `drawn` is
+    null outside a session and for an item that is gone;
     `surfaceAt(ndc)` is the scanned mesh under a screen point in the
     gestures' coordinates, for `ar-edit/ar-ground.ts`),
     and `measuredCodeIds()` (code book plan M4d: every code the book holds,

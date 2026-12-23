@@ -31,13 +31,11 @@ import {
   type Before,
   type Room,
 } from "../test-support/ar-pose-cases.js";
+import type { ArGestureWriteHost } from "../ar-gesture-host.js";
 import { throughAlignment } from "../visit-anchoring.js";
 import type { VisitPlacement } from "../visit-settle.js";
 import { editedPose, type ArEdit, type ArItemPose } from "./ar-gesture.js";
-import {
-  createArGestureWriter,
-  type ArGestureWriteHost,
-} from "./ar-gesture-write.js";
+import { createArGestureWriter } from "./ar-gesture-write.js";
 import { arItemOf, overGround } from "./ar-item.js";
 
 /** A tour of one item, written by the rules the page writes by. */
@@ -52,9 +50,10 @@ function page(r: Room, b: Before) {
   };
   let placement: VisitPlacement | undefined = start.placement;
   let writes = 0;
-  const item = () => arItemOf({ ...r.settle, object, placement });
+  const drawn = () => ({ ...r.settle, object, placement });
+  const item = () => arItemOf(drawn());
   const host: ArGestureWriteHost = {
-    item,
+    drawn,
     refuses: () => false,
     editPose: (_id, change) => {
       const written = writeArPose({ ...r.settle, object, placement, change });

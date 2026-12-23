@@ -7,25 +7,13 @@
  *
  * @see ar-gesture-write.ts.md
  */
+import type { ArGestureWriteHost } from "../ar-gesture-host.js";
 import type { ArPoseChange } from "../ar-pose-write.js";
 import { angleDiffDeg } from "../editor3d/gizmo-maths.js";
-import type { GesturePoseKind, PoseEditOutcome } from "../object-editing.js";
+import type { PoseEditOutcome } from "../object-editing.js";
 import type { ArEditCommands } from "./ar-edit-commands.js";
 import { changesPose, type ArEdit } from "./ar-gesture.js";
-import { overGround, type ArItem } from "./ar-item.js";
-
-/** What the writer needs of the creator's page (`CreatorSetup.gestures`). */
-export interface ArGestureWriteHost {
-  /** The item as it is drawn now, or null with nothing to hold. */
-  readonly item: (id: string) => ArItem | null;
-  /** Whether a finger's edit of the item is refused now; says why. */
-  readonly refuses: (id: string, kind: ArEdit["kind"]) => boolean;
-  readonly editPose: (
-    id: string,
-    change: ArPoseChange,
-    kind: GesturePoseKind,
-  ) => PoseEditOutcome;
-}
+import { arItemOf, overGround, type ArItem } from "./ar-item.js";
 
 /** `unchanged`: nothing was written and nothing is said, the finger having
  *  changed nothing, or something the item does not have. */
@@ -75,7 +63,8 @@ export function createArGestureWriter(deps: {
 }): (id: string, edit: ArEdit, groundY: number) => ArGestureWritten {
   const { host, commands } = deps;
   return (id, edit, groundY) => {
-    const item = host.item(id);
+    const drawn = host.drawn(id);
+    const item = drawn === null ? null : arItemOf(drawn);
     if (
       item !== null &&
       !(has(item, edit.kind) && changesPose(overGround(item, groundY), edit))

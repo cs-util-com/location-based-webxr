@@ -85,9 +85,7 @@ import { draftObjectWrites } from "./draft-actions.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { createVisitLog } from "./visit-log.js";
 import { wireObjectEditing } from "./object-editing.js";
-import { arItemOf } from "./ar-edit/ar-item.js";
-import type { ArGestureWriteHost } from "./ar-edit/ar-gesture-write.js";
-import type { SurfaceAt } from "./ar-edit/ar-ground.js";
+import type { ArGestureWriteHost, SurfaceAt } from "./ar-gesture-host.js";
 import { selectCreatorSelected } from "./creator-selection-slice.js";
 import { createSelectionMark } from "./selection-mark.js";
 import type { ObjectListView } from "./object-list.js";
@@ -253,7 +251,7 @@ export interface CreatorSetupDom {
 
 /** The creator's page as the gestures' writer and the AR edit commands take
  *  it: handed to both as it is. */
-export interface CreatorGestures extends ArGestureWriteHost {
+interface CreatorGestures extends ArGestureWriteHost {
   /** The scanned mesh under a screen point, in the gestures' coordinates:
    *  what `ar-edit/ar-ground.ts` asks. Null where there is none. */
   readonly surfaceAt: SurfaceAt;
@@ -1288,11 +1286,11 @@ export function wireCreatorSetup(deps: {
       draft.present(tourUrl);
     },
     gestures: {
-      item: (id) => {
+      drawn: (id) => {
         const entry = editing.shownObjects().find((o) => o.object.id === id);
         if (entry === undefined || !sessionLive()) return null;
         const state = arStore.getState();
-        return arItemOf({
+        return {
           ...settleInputs(),
           visit: ctx.arSessionGeneration,
           alignment: selectAlignmentMatrix(state),
@@ -1300,7 +1298,7 @@ export function wireCreatorSetup(deps: {
           object: entry.object,
           placement: entry.placed?.placement,
           drawnThrough: previews.drawnThrough(entry.object.geo),
-        });
+        };
       },
       surfaceAt: (ndc) => {
         const hit = ctx.surfacePick?.(ndc) ?? null;

@@ -21,7 +21,7 @@ import {
   type ArEdit,
   type ArItemPose,
 } from "./ar-edit/ar-gesture.js";
-import { overGround } from "./ar-edit/ar-item.js";
+import { arItemOf, overGround } from "./ar-edit/ar-item.js";
 import { angleDiffDeg } from "./editor3d/gizmo-maths.js";
 import { headingOfGeo, turnedGeo } from "./placement/geo-pose-rules.js";
 import { DRAFT_EDIT_MAKE_AGAIN } from "./draft-edit-gate.js";
@@ -1482,6 +1482,11 @@ function hostInstead(
   a.ctx.tourDocument.close();
   for (const e of keep) a.ctx.tourDocument.place(e.object, e, "kept");
   a.ctx.tourDocument.open(manifest);
+}
+
+/** The item as the gestures see it, from what the page hands them. */
+function itemIn(a: Pick<ReturnType<typeof authoring>, "setup">, id: string) {
+  return arItemOf(a.setup.gestures.drawn(id)!)!;
 }
 
 type WithViewpoint = Extract<TourObject, { kind: "picture" | "video" }>;
@@ -4702,7 +4707,7 @@ describe(
         a.ctx.tourDocument.objects().find((o) => o.object.id === id)!;
       const note = (a: Authoring) => a.dom.objectList.lastModel?.note;
       const poseOf = (a: Authoring, id: string) =>
-        overGround(a.setup.gestures.item(id)!, GROUND_Y);
+        overGround(itemIn(a, id), GROUND_Y);
 
       /** The page's own wiring of the writer, as short as it gets. */
       function writerOf(a: Authoring) {
@@ -4811,7 +4816,7 @@ describe(
           const at = new Vector3();
           const turn = new Quaternion();
           drawn.decompose(at, turn, new Vector3());
-          const item = a.setup.gestures.item("photo")!;
+          const item = itemIn(a, "photo");
           expect(
             Math.hypot(
               item.foot.x - at.z,
@@ -4931,7 +4936,7 @@ describe(
       it("asks the mesh in the gestures' own frame, and gets nothing without one", async () => {
         const a = await withPhoto({ placed: true });
         expect(a.setup.gestures.surfaceAt({ x: 0, y: 0 })).toBeNull();
-        const { foot } = a.setup.gestures.item("photo")!;
+        const { foot } = itemIn(a, "photo");
         a.scene.updateMatrixWorld(true);
         const asked: unknown[] = [];
         a.ctx.surfacePick = (ndc) => {
@@ -5314,7 +5319,7 @@ describe(
     // Why these tests matter: the measure and replace buttons are gone, so
     // the settle alone decides whether this visit's view of a STORED code
     // replaces its saved position. A wrong replace turns the whole tour for
-    // every visitor placed by GPS (the r778 field recording: a standing
+    // every visitor placed by GPS (seen in a field recording: a standing
     // re-measure turned it 41 degrees); a replace that leaves the nearby
     // pins behind shifts them against the poster; a real move must leave
     // the pins at their landmarks (D19).
@@ -5481,7 +5486,7 @@ describe(
           .find(
             (p) => p.object.kind === "shortText" && p.object.caption === label,
           )!.object;
-        const { foot } = a.setup.gestures.item(id)!;
+        const { foot } = itemIn(a, id);
         const drawn = a.inWorldGroup(label);
         expect(
           Math.hypot(foot.x - drawn.z, foot.y - drawn.y, foot.z + drawn.x),

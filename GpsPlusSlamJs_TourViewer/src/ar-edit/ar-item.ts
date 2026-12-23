@@ -11,8 +11,7 @@
  *
  * @see ar-item.ts.md
  */
-import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";
-
+import type { DrawnItemInput } from "../ar-gesture-host.js";
 import { objectPoseNue } from "../content-placement.js";
 import type { DotBounds, WorldPoint } from "../editor3d/gizmo-maths.js";
 import { headingOfGeo } from "../placement/geo-pose-rules.js";
@@ -24,11 +23,7 @@ import {
   writesBlockNumber,
 } from "../placement/placement-rows.js";
 import { intoOdometry, type NuePose } from "../visit-anchoring.js";
-import {
-  settleAlignment,
-  type SettleAlignmentInput,
-  type VisitPlacement,
-} from "../visit-settle.js";
+import { settleAlignment } from "../visit-settle.js";
 import type { ArItemPose } from "./ar-gesture.js";
 
 /** The size the ring is laid out for where an item has none of its own. */
@@ -53,7 +48,7 @@ export interface ArItem {
 
 /** Where the item is drawn in odometry; null when it stands at its geo and
  *  there is nothing to draw it through. */
-function drawnPose(input: ArItemInput): NuePose | null {
+function drawnPose(input: DrawnItemInput): NuePose | null {
   const { object, placement, zero } = input;
   if (placement?.visit === input.visit) return placement.local;
   const through =
@@ -66,22 +61,12 @@ function drawnPose(input: ArItemInput): NuePose | null {
   );
 }
 
-export interface ArItemInput extends SettleAlignmentInput {
-  readonly object: TourObject;
-  /** Its AR placement; one of an earlier visit counts as none. */
-  readonly placement?: VisitPlacement | undefined;
-  /** The alignment an item standing at its geo is drawn through now
-   *  (`CreatorPreviews.drawnThrough`); absent or null: the one the settle
-   *  would choose. */
-  readonly drawnThrough?: readonly number[] | null;
-}
-
 /**
  * The item as the gestures see it, or null for one they have nothing to
  * hold of: a view whose drawing does not follow its pose, or an item that
  * stands at its geo while there is no alignment or zero to draw it through.
  */
-export function arItemOf(input: ArItemInput): ArItem | null {
+export function arItemOf(input: DrawnItemInput): ArItem | null {
   const { object } = input;
   const row = blockPlacement(object.kind, object.view);
   if (row === null || !movesWithPose(object)) return null;

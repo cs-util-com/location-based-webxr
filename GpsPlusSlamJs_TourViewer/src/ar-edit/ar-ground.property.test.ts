@@ -20,7 +20,8 @@ import {
 } from "three";
 import { describe, expect, it } from "vitest";
 
-import { AR_GROUND, groundBelow, type SurfaceAt } from "./ar-ground.js";
+import type { SurfaceAt } from "../ar-gesture-host.js";
+import { AR_GROUND, groundBelow } from "./ar-ground.js";
 import { phoneView, type PhoneStand } from "./ar-test-view.js";
 import type { ArView } from "./ar-view.js";
 

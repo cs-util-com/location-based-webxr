@@ -5,21 +5,9 @@
  *
  * @see ar-ground.ts.md
  */
+import type { SurfaceAt } from "../ar-gesture-host.js";
 import type { WorldPoint } from "../editor3d/gizmo-maths.js";
 import { projectToScreen, type ArView } from "./ar-view.js";
-
-/** What the scanned mesh shows at a screen point, in the coordinates of the
- *  gestures; `up` is how far its surface faces upwards (1: level). */
-export interface SurfaceHit extends WorldPoint {
-  readonly up: number;
-}
-
-/** The mesh under a screen point (x and y from -1 to 1, y up); null with
- *  none there. */
-export type SurfaceAt = (ndc: {
-  readonly x: number;
-  readonly y: number;
-}) => SurfaceHit | null;
 
 export const AR_GROUND = Object.freeze({
   /** The mesh passes through a point when it is seen this close to it (m). */
@@ -38,7 +26,7 @@ type GroundParams = Readonly<Record<keyof typeof AR_GROUND, number>>;
 
 /** A height on the item's vertical, against what the mesh shows there. */
 interface Probe {
-  readonly hit: SurfaceHit | null;
+  readonly hit: ReturnType<SurfaceAt>;
   /** `over`: the mesh is seen behind that point, is a wall there, or is not
    *  seen; `under`: it is seen in front, or the point is below the screen;
    *  `on`: it passes through. */
