@@ -477,3 +477,100 @@ describe("startReplayPhysics", () => {
     expect(h.occupancyView.setDebugStyle).toHaveBeenCalledWith("wireframe");
   });
 });
+
+/** The listeners `el` added and never removed. */
+function leftListeners(el: {
+  addEventListener: ReturnType<typeof vi.fn>;
+  removeEventListener: ReturnType<typeof vi.fn>;
+}) {
+  const removed = el.removeEventListener.mock.calls;
+  return el.addEventListener.mock.calls.filter(
+    ([type, fn]) => !removed.some(([t, f]) => t === type && f === fn),
+  );
+}
+
+// Why these tests matter: the page takes a recording again after a failed
+// start, so whatever a failed start leaves behind stacks up with every retry:
+// another occluder in the scene, another physics world, another listener.
+describe("startReplayPhysics when a step throws", () => {
+  const start = (h: ReturnType<typeof harness>) => () =>
+    startReplayPhysics(h.session, h.controls, h.scheduler, h.factories);
+
+  function expectNothingLeft(h: ReturnType<typeof harness>): void {
+    expect(h.occupancyView.dispose).toHaveBeenCalledTimes(1);
+    for (const el of [
+      h.meshStyleSelect,
+      h.meshShaderSelect,
+      h.shadowToggle,
+      h.canvas,
+    ]) {
+      expect(leftListeners(el)).toEqual([]);
+    }
+  }
+
+  it("releases the view and the dropdowns when the runtime cannot be created", () => {
+    const h = harness();
+    const error = new Error("no physics world");
+    vi.mocked(h.factories.createPhysicsRuntime).mockImplementation(() => {
+      throw error;
+    });
+
+    expect(start(h)).toThrow(error);
+    expect(h.meshStyleSelect.addEventListener).toHaveBeenCalledTimes(1);
+    expectNothingLeft(h);
+    expect(h.runtime.dispose).not.toHaveBeenCalled();
+    expect(h.scheduler.request).not.toHaveBeenCalled();
+  });
+
+  it("releases the runtime too, before the view it reads, when the shadows cannot start", () => {
+    const h = harness();
+    const error = new Error("no shadow map");
+    vi.mocked(h.factories.startDemoShadows).mockImplementation(() => {
+      throw error;
+    });
+
+    expect(start(h)).toThrow(error);
+    expectNothingLeft(h);
+    expect(h.runtime.dispose).toHaveBeenCalledTimes(1);
+    expect(h.runtime.dispose.mock.invocationCallOrder[0]!).toBeLessThan(
+      h.occupancyView.dispose.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  // The last step: by then the frame loop runs and everything is wired.
+  it("stops the frame loop and releases everything when the canvas cannot be wired", () => {
+    const h = harness();
+    const error = new Error("no canvas");
+    h.canvas.addEventListener.mockImplementation((type: string) => {
+      if (type === "pointerup") throw error;
+    });
+
+    expect(start(h)).toThrow(error);
+    expect(h.scheduler.cancel).toHaveBeenCalledWith(1);
+    h.scheduled[0]!(16);
+    expect(h.runtime.step).not.toHaveBeenCalled();
+    expect(h.shadows.dispose).toHaveBeenCalledTimes(1);
+    expect(h.runtime.dispose).toHaveBeenCalledTimes(1);
+    expect(h.occupancyView.dispose).toHaveBeenCalledTimes(1);
+    expect(leftListeners(h.shadowToggle)).toEqual([]);
+    expect(
+      leftListeners(h.canvas).map(([type]) => type as string),
+    ).not.toContain("pointerdown");
+  });
+
+  // The visitor reads the cause of the failure, not a consequence of it, and
+  // one failing release must not keep the ones after it from running.
+  it("reports the original error, and releases the rest, when a release throws as well", () => {
+    const h = harness();
+    const error = new Error("no shadow map");
+    vi.mocked(h.factories.startDemoShadows).mockImplementation(() => {
+      throw error;
+    });
+    h.runtime.dispose.mockImplementation(() => {
+      throw new Error("already freed");
+    });
+
+    expect(start(h)).toThrow(error);
+    expect(h.occupancyView.dispose).toHaveBeenCalledTimes(1);
+  });
+});
