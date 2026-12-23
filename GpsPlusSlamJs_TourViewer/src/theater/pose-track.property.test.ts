@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodePoseTrack,
   encodePoseTrack,
+  type PoseTrack,
   interpolatePose,
   recordTrack,
 } from "./pose-track";
@@ -120,16 +121,17 @@ describe("a track in files", () => {
       fc.property(recordings, (track) => {
         const read = decodePoseTrack([encodePoseTrack(track)]);
         expect(read.times).toHaveLength(track.times.length);
+        const numbersOf = (some: PoseTrack, i: number): number[] => {
+          const pose = some.poses[i];
+          return pose ? [...pose.position, ...pose.rotation] : [];
+        };
         read.times.forEach((t, i) => {
           expect(Math.abs(t - track.times[i]!)).toBeLessThan(1e-4);
-          const was = track.poses[i];
-          const is = read.poses[i];
-          if (!was || !is) return expect(is).toEqual(was);
-          [...was.position, ...was.rotation].forEach((v, k) =>
-            expect(
-              Math.abs([...is.position, ...is.rotation][k]! - v),
-            ).toBeLessThan(1e-4),
-          );
+          const was = numbersOf(track, i);
+          const is = numbersOf(read, i);
+          expect(is).toHaveLength(was.length);
+          const off = was.map((v, k) => Math.abs(is[k]! - v));
+          expect(Math.max(0, ...off)).toBeLessThan(1e-4);
         });
       }),
     );

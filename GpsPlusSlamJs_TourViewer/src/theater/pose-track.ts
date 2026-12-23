@@ -91,10 +91,14 @@ export function interpolatePose(
   const to = times[next]!;
   if (a && b && to - from <= PAUSE_S)
     return between(a, b, (t - from) / (to - from));
-  if (!hold) return null;
-  const known = (pose: Pose | null): boolean => pose !== null;
-  const before = next < 0 ? poses : poses.slice(0, next);
-  return before.findLast(known) ?? poses.find(known) ?? null;
+  return hold ? heldPose(poses, next < 0 ? poses.length : next) : null;
+}
+
+/** The last known pose before the one at `end`, or else the first known. */
+function heldPose(poses: PoseTrack["poses"], end: number): Pose | null {
+  const known = (some: PoseTrack["poses"]): Pose[] =>
+    some.filter((pose) => pose !== null);
+  return known(poses.slice(0, end)).at(-1) ?? known(poses)[0] ?? null;
 }
 
 function between(a: Pose, b: Pose, k: number): Pose {
@@ -145,14 +149,16 @@ export function decodePoseTrack(files: readonly ArrayBuffer[]): PoseTrack {
       };
       const row = numbers.slice(i, i + NUMBERS);
       if (!row.every(Number.isFinite)) fail("a value is not a finite number");
-      const [t, x, y, z, ...q] = row as [number, number, number, number];
+      const [t, x, y, z, ...q] = row as [
+        number,
+        ...Pose["position"],
+        ...Pose["rotation"],
+      ];
       if (t <= (times.at(-1) ?? -Infinity)) fail("time does not run forwards");
       const isGap = row.slice(1).every((v) => v === 0);
       if (!isGap && !isRotation(q)) fail("its rotation is none");
       times.push(t);
-      poses.push(
-        isGap ? null : { position: [x, y, z], rotation: q as Pose["rotation"] },
-      );
+      poses.push(isGap ? null : { position: [x, y, z], rotation: q });
     }
   });
   return { times, poses };

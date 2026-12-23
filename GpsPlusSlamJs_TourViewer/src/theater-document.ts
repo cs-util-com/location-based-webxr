@@ -110,11 +110,10 @@ export const lastDropped = (
   { takes }: TheaterScene,
   actorId?: string,
 ): TheaterTake | undefined =>
-  takes.findLast(
-    (take) =>
-      take.status === "dropped" &&
-      (actorId === undefined || take.actorId === actorId),
-  );
+  takes
+    .filter((take) => take.status === "dropped")
+    .filter((take) => actorId === undefined || take.actorId === actorId)
+    .at(-1);
 
 /** The first moment from `t` on at which the actor is not in the scene. */
 export function freeFrom(
@@ -226,13 +225,6 @@ type Doc = Draft<TheaterDocumentState>;
 const takeOf = (s: Doc, takeId: string): Draft<TheaterTake> | undefined =>
   s.scene.takes.find((take) => take.takeId === takeId);
 
-const isRecordable = ({ scene }: Doc, take: NewTake): boolean =>
-  isId(take.takeId) &&
-  !scene.takes.some((o) => o.takeId === take.takeId) &&
-  hasActor(scene, take.actorId) &&
-  isStart(take.startS) &&
-  isLength(take.lengthS);
-
 function setStatuses(s: Doc, step: SceneStep, side: "from" | "to"): void {
   for (const change of step.changes) {
     takeOf(s, change.takeId)!.status = change[side];
@@ -245,6 +237,19 @@ function doStep(s: Doc, step: Draft<SceneStep>): void {
   s.past.push(step);
   s.future = [];
 }
+
+/** Whether `take` may wait for its decision: none waits yet, its actor is
+ *  there, and its id is new and names a folder. */
+export const isRecordable = (
+  { scene, draft }: TheaterDocumentState,
+  take: NewTake,
+): boolean =>
+  draft === null &&
+  isId(take.takeId) &&
+  !scene.takes.some((o) => o.takeId === take.takeId) &&
+  hasActor(scene, take.actorId) &&
+  isStart(take.startS) &&
+  isLength(take.lengthS);
 
 const initialState: TheaterDocumentState = {
   scene: NEW_SCENE,
@@ -267,7 +272,7 @@ const theaterDocumentSlice = createSlice({
     /** A take ended, or an interrupted one was found. It never takes the
      *  place of another that waits. */
     takeRecorded(s, { payload }: PayloadAction<NewTake>) {
-      if (s.draft === null && isRecordable(s, payload)) s.draft = payload;
+      if (isRecordable(s, payload)) s.draft = payload;
     },
     /** Named by its id, so that a late answer keeps no other take. */
     takeKept(s, { payload }: PayloadAction<{ takeId: string }>) {
@@ -353,10 +358,10 @@ const theaterDocumentSlice = createSlice({
       s.past = s.past.filter((step) => step.changes.length > 0);
       // A redo would take out what a purged take had replaced and put nothing
       // in its place, and the steps after it build on it.
-      const last = s.future.findLastIndex((step) =>
+      const broken = s.future.map((step) =>
         step.changes.some((c) => gone.has(c.takeId)),
       );
-      s.future = s.future.slice(last + 1);
+      s.future = s.future.slice(broken.lastIndexOf(true) + 1);
     },
   },
 });

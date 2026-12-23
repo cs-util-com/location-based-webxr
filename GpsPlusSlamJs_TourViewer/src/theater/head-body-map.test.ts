@@ -64,39 +64,47 @@ describe("the mapping from a head to a figure", () => {
       { bodyShare: 0.8 },
       { bobHalfLifeS: 0 },
     ].map((change) => ({ ...DEFAULT_MAPPING, ...change }));
-    for (const figure of [KING, SQUIRREL]) {
-      for (const [pace, stepOf] of Object.entries(PACES)) {
-        for (const mapping of mappings) {
-          const map = createHeadBodyMap(figure);
-          const old = prototype.createPoseMapper({
-            size: figure.sizeM,
-            headY: figure.headM,
-          });
-          const { bobHalfLifeS: bobHalfLife, ...params } = mapping;
-          let t = 0;
-          for (let i = 0; t < 6; i++) {
-            const dt = i === 0 ? 0 : stepOf(i);
-            t += dt;
-            const pose =
-              poses[Math.min(times.length - 1, Math.round(t * 240))]!;
-            const was = old.update(
-              {
-                position: new Vector3(...pose.position),
-                quaternion: new Quaternion(...pose.rotation),
-              },
-              dt,
-              { ...params, bobHalfLife },
-            );
-            const is: Channels = { ...map(pose, dt, mapping) };
-            expect(Object.keys(is).sort()).toEqual(Object.keys(was).sort());
-            for (const [channel, value] of Object.entries(was)) {
-              if (Math.abs(is[channel]! - value) > 1e-12) {
-                expect(is[channel], `${pace}, ${t} s, ${channel}`).toBe(value);
-              }
-            }
-          }
+    /** Every number in which the two differ, over six seconds. */
+    const differences = (
+      figure: typeof KING,
+      stepOf: (i: number) => number,
+      mapping: typeof DEFAULT_MAPPING,
+    ): string[] => {
+      const map = createHeadBodyMap(figure);
+      const old = prototype.createPoseMapper({
+        size: figure.sizeM,
+        headY: figure.headM,
+      });
+      const { bobHalfLifeS: bobHalfLife, ...params } = mapping;
+      const found: string[] = [];
+      let t = 0;
+      for (let i = 0; t < 6; i++) {
+        const dt = i === 0 ? 0 : stepOf(i);
+        t += dt;
+        const pose = poses[Math.min(times.length - 1, Math.round(t * 240))]!;
+        const position = new Vector3(...pose.position);
+        const quaternion = new Quaternion(...pose.rotation);
+        const was = old.update({ position, quaternion }, dt, {
+          ...params,
+          bobHalfLife,
+        });
+        const is: Channels = { ...map(pose, dt, mapping) };
+        for (const name of new Set([...Object.keys(is), ...Object.keys(was)])) {
+          // A channel only one of them has is no number away from the other.
+          const isSame = Math.abs(is[name]! - was[name]!) <= 1e-12;
+          if (!isSame) found.push(`${t} s, ${name}: ${is[name]}, ${was[name]}`);
         }
       }
+      return found;
+    };
+    const cases = [KING, SQUIRREL].flatMap((figure) =>
+      Object.entries(PACES).flatMap(([pace, stepOf]) =>
+        mappings.map((mapping) => ({ figure, pace, stepOf, mapping })),
+      ),
+    );
+    for (const { figure, pace, stepOf, mapping } of cases) {
+      const found = differences(figure, stepOf, mapping);
+      expect(found, `${figure.sizeM} m, ${pace}`).toEqual([]);
     }
   });
 

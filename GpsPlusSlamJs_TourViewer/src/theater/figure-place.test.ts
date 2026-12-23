@@ -29,10 +29,8 @@ const phoneAt = (
   );
   return { position, rotation: [q.x, q.y, q.z, q.w] };
 };
-const near = (seen: readonly number[], wanted: readonly number[]): void => {
-  expect(seen).toHaveLength(wanted.length);
-  wanted.forEach((w, i) => expect(seen[i]).toBeCloseTo(w, 9));
-};
+const near = (wanted: readonly number[]): unknown[] =>
+  wanted.map((w): unknown => expect.closeTo(w, 9));
 
 describe("a figure of a person's size", () => {
   // The heights at which a person holds a phone, from the belly to the eyes.
@@ -43,16 +41,16 @@ describe("a figure of a person's size", () => {
   )("is the same %s with the phone held at %s m", (name, h) => {
     const figure = FIGURES[name];
     const first = phoneAt([2, h, -3], 30, -20);
-    near(startPoint(first, figure.sizeM), [2, -3]);
+    expect(startPoint(first, figure.sizeM)).toEqual(near([2, -3]));
     const at = placeFigure(first, figure, 0);
     // It stands on the floor under the phone, its head at its own height.
     const begun = at(first);
-    near(begun.feet, [2, 0, -3]);
-    near(begun.head.position, [0, figure.headM, 0]);
+    expect(begun.feet).toEqual(near([2, 0, -3]));
+    expect(begun.head.position).toEqual(near([0, figure.headM, 0]));
     // Then it moves as the phone does, however high that is held.
     const later = at(phoneAt([2.5, h - 0.05, -4], 90));
-    near(later.feet, [2.5, 0, -4]);
-    near(later.head.position, [0, figure.headM - 0.05, 0]);
+    expect(later.feet).toEqual(near([2.5, 0, -4]));
+    expect(later.head.position).toEqual(near([0, figure.headM - 0.05, 0]));
   });
 
   it("turns its head as the phone turns", () => {
@@ -66,8 +64,8 @@ describe("a figure of a person's size", () => {
   it("keeps its feet on the floor when the phone goes down", () => {
     const at = placeFigure(phoneAt([0, 1.4, 0]), FIGURES.king, 0.2);
     const { feet, head } = at(phoneAt([0, 0.9, 0]));
-    near(feet, [0, 0.2, 0]);
-    near(head.position, [0, FIGURES.king.headM - 0.5, 0]);
+    expect(feet).toEqual(near([0, 0.2, 0]));
+    expect(head.position).toEqual(near([0, FIGURES.king.headM - 0.5, 0]));
   });
 });
 
@@ -82,10 +80,10 @@ describe("a small figure", () => {
     "stands 0.4 m in front of a phone at %s m, on a surface at %s m",
     (h, surface) => {
       const first = phoneAt([1, h, 1], 90, -35);
-      near(startPoint(first, squirrel.sizeM), [0.6, 1]);
+      expect(startPoint(first, squirrel.sizeM)).toEqual(near([0.6, 1]));
       const at = placeFigure(first, squirrel, surface);
-      near(at(first).feet, [0.6, surface, 1]);
-      near(at(first).head.position, [0, squirrel.headM, 0]);
+      expect(at(first).feet).toEqual(near([0.6, surface, 1]));
+      expect(at(first).head.position).toEqual(near([0, squirrel.headM, 0]));
     },
   );
 
@@ -95,17 +93,17 @@ describe("a small figure", () => {
   it("moves one to one with the phone and turns on the spot", () => {
     const first = phoneAt([0, 1.2, 0]);
     const at = placeFigure(first, squirrel, 0.45);
-    near(at(phoneAt([0.3, 1.2, -0.2])).feet, [0.3, 0.45, -0.6]);
+    expect(at(phoneAt([0.3, 1.2, -0.2])).feet).toEqual(near([0.3, 0.45, -0.6]));
     const turned = at(phoneAt([0, 1.2, 0], 90));
-    near(turned.feet, [0, 0.45, -0.4]);
-    near(turned.head.rotation, phoneAt([0, 0, 0], 90).rotation);
+    expect(turned.feet).toEqual(near([0, 0.45, -0.4]));
+    expect(turned.head.rotation).toEqual(near(phoneAt([0, 0, 0], 90).rotation));
   });
 
   it("is lifted by a hop", () => {
     const at = placeFigure(phoneAt([0, 1.2, 0]), squirrel, 0.45);
     const { feet, head } = at(phoneAt([0, 1.3, 0]));
-    near(feet, [0, 0.45, -0.4]);
-    near(head.position, [0, squirrel.headM + 0.1, 0]);
+    expect(feet).toEqual(near([0, 0.45, -0.4]));
+    expect(head.position).toEqual(near([0, squirrel.headM + 0.1, 0]));
     const { bob, lift } = createHeadBodyMap(squirrel)(head, 0);
     expect(bob + lift).toBeCloseTo(0.1, 9);
     expect(lift).toBeGreaterThan(0.08);
@@ -117,8 +115,8 @@ describe("a small figure", () => {
   it("comes down whole from a bench", () => {
     const at = placeFigure(phoneAt([0, 1.2, 0]), squirrel, 0.45);
     const { feet, head } = at(phoneAt([0, 0.75, -0.3]));
-    near(feet, [0, 0, -0.7]);
-    near(head.position, [0, squirrel.headM, 0]);
+    expect(feet).toEqual(near([0, 0, -0.7]));
+    expect(head.position).toEqual(near([0, squirrel.headM, 0]));
   });
 
   // Why this test matters: a person who acts a squirrel looks down at it. In
@@ -132,10 +130,9 @@ describe("a small figure", () => {
     ["ahead, held sideways", 0, 90],
   ])("is in front of a phone that looks %s", (_name, pitch, roll) => {
     for (const yaw of [0, 60, -150]) {
-      near(startPoint(phoneAt([0, 1.2, 0], yaw, pitch, roll), squirrel.sizeM), [
-        -0.4 * Math.sin(yaw * RAD),
-        -0.4 * Math.cos(yaw * RAD),
-      ]);
+      expect(
+        startPoint(phoneAt([0, 1.2, 0], yaw, pitch, roll), squirrel.sizeM),
+      ).toEqual(near([-0.4 * Math.sin(yaw * RAD), -0.4 * Math.cos(yaw * RAD)]));
     }
   });
 });
