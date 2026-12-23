@@ -280,7 +280,7 @@ describe("litTerrainMaterial", () => {
     const template = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     const order: string[] = [];
     template.onBeforeCompile = () => order.push("globe");
-    const own = await libraryTileMaterial();
+    const own = await libraryTileMaterial(vi);
 
     const libraryHook = own.onBeforeCompile;
     own.onBeforeCompile = function (shader, renderer) {
@@ -495,7 +495,7 @@ describe("bathymetry clamped at the surface", () => {
       .length - 1;
 
   it("displaces and shades with heights clamped at 0", async () => {
-    const own = await libraryTileMaterial();
+    const own = await libraryTileMaterial(vi);
     const unpatched = standardShader();
     own.onBeforeCompile(unpatched, {} as THREE.WebGLRenderer);
     expect(bareReads(unpatched.fragmentShader)).toBe(4);
@@ -534,7 +534,7 @@ describe("bathymetry clamped at the surface", () => {
   ])(
     "fails naming the library when its bump code %s",
     async (_, pattern, instead) => {
-      const own = await libraryTileMaterial();
+      const own = await libraryTileMaterial(vi);
 
       const libraryHook = own.onBeforeCompile;
       own.onBeforeCompile = function (shader, renderer) {
@@ -584,7 +584,9 @@ describe("the library's terrain plugin (a guard)", () => {
 
 describe("createGlobeTerrain", () => {
   // These tests never draw a height tile.
-  beforeEach(stubOffscreenCanvas);
+  beforeEach(() => {
+    stubOffscreenCanvas(vi);
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
   });

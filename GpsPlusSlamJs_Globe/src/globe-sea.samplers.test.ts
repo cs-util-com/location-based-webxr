@@ -13,7 +13,7 @@ import * as THREE from "three";
 import * as plugins from "3d-tiles-renderer/plugins";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-shadow";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { CLOUD_VOLUME_COVERAGE_GLSL } from "./globe-cloud-volume.js";
 import { createGlobeDetailUniforms } from "./globe-detail.js";
@@ -72,7 +72,7 @@ function globeTile(page: Page): THREE.MeshStandardMaterial {
 async function reliefTile(
   page: Page & { readonly streetMap: boolean },
 ): Promise<THREE.MeshStandardMaterial> {
-  const own = await libraryTileMaterial();
+  const own = await libraryTileMaterial(vi);
   own.map = page.imagery ? new THREE.Texture() : null;
   if (page.streetMap) {
     const model = new THREE.Group();

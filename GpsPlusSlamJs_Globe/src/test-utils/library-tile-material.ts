@@ -5,12 +5,15 @@
  * Test support only: production never imports it.
  */
 import * as THREE from "three";
-import { vi } from "vitest";
+// Types only: the no-build lab must be able to serve every file of this
+// package's src, and a type import never reaches the browser. The caller
+// passes vitest's `vi` in.
+import type { VitestUtils } from "vitest";
 
 import { createGlobeTerrain } from "../globe-terrain.js";
 
 /** The plugin draws height tiles on an OffscreenCanvas; Node has none. */
-export function stubOffscreenCanvas(): void {
+export function stubOffscreenCanvas(vi: VitestUtils): void {
   vi.stubGlobal(
     "OffscreenCanvas",
     class {
@@ -27,8 +30,10 @@ export function stubOffscreenCanvas(): void {
  * class, so its plugin builds one tile here, with only the height download
  * and the tile's bounding volume replaced.
  */
-export async function libraryTileMaterial(): Promise<THREE.MeshLambertMaterial> {
-  stubOffscreenCanvas();
+export async function libraryTileMaterial(
+  vi: VitestUtils,
+): Promise<THREE.MeshLambertMaterial> {
+  stubOffscreenCanvas(vi);
   // The library resolves its tileset's base path against the page.
   vi.stubGlobal("window", { location: { href: "http://127.0.0.1/" } });
   try {
