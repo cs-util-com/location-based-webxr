@@ -115,9 +115,10 @@ files beside this one that hold the package's own texts, word for word: its
 licence and, where it has them, its NOTICE and the notices it passes on.`;
 
 const FOOTER = `The build tools (Vite and Rolldown, both MIT License) emit a few lines of
-their own into the bundle: a module runtime, a dynamic-import preload helper
-and a modulepreload polyfill, for example. That generated glue is neither a copy nor a
-substantial portion of either tool, so no licence file is served for it.`;
+their own into the bundle, for example a module runtime, a dynamic-import
+preload helper and a modulepreload polyfill. That generated glue is neither a
+copy nor a substantial portion of either tool, so no licence file is served
+for it.`;
 
 /**
  * The virtual modules a bundle may hold without a licence: the build tools'
