@@ -735,5 +735,11 @@ export default defineConfig({
       // consumer's fast-check, never a private copy.
       'fast-check',
     ],
+    // Apps consume this package through dist, where an inlined package is no
+    // longer under node_modules: its licence would be missing on every page and
+    // nothing would say so (scripts/third-party-licences.mjs.md). So a package
+    // whose code would be inlined fails the build. Declare it as a dependency or
+    // a peer; do not list it here.
+    onlyBundle: [],
   },
 });
