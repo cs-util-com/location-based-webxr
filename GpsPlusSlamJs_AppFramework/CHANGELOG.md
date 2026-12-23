@@ -18,6 +18,9 @@
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.
   Off by default.
+- **`SkyAtmosphereOptions.environment`** (`visualization/atmosphere`): `false`
+  bakes no environment map and leaves `scene.environment` alone, for a sky in a
+  scene where no material would read it. On by default.
 - **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
   `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
   feed as one unit. It carves and meshes at the same confidence floor,

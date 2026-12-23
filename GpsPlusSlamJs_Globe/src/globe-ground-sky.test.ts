@@ -131,6 +131,27 @@ describe("createGlobeGroundSky", () => {
     expect(state.observerKm).not.toBe(GLOBE_SKY_HAND_OVER.observerCeilingKm);
   });
 
+  // Why this test matters: nothing in the sky's scene takes light from an
+  // environment map, so baking one with every rebuild of a descent was
+  // work for nobody. A lit material added there would need it back.
+  it("rebuilds without baking an environment that nothing would read", () => {
+    const sky = createGlobeGroundSky(fakeRenderer(true).renderer);
+    for (let i = 0; i < 6; i++) sky.update({ ...FRAME, altitudeKm: 30 });
+    expect(sky.state()).toMatchObject({
+      rebuildPending: false,
+      rebuilds: { luts: 1, read: 1 },
+    });
+    expect(sky.scene.environment).toBeNull();
+    for (const cloudMode of ["dome", "sheet", "slab"] as const) {
+      sky.atmosphere?.configure({ cloudMode });
+      sky.scene.traverse((object) => {
+        const { material } = object as Partial<THREE.Mesh>;
+        if (material === undefined) return;
+        expect(material, object.name).toBeInstanceOf(THREE.ShaderMaterial);
+      });
+    }
+  });
+
   // The draw: the sky into its own target with the cloud slab hidden (it
   // draws after the Earth), the slab's visibility restored, the composite
   // to the canvas with the weight; nothing at weight 0.

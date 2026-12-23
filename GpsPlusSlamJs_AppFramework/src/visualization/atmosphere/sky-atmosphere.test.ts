@@ -146,7 +146,13 @@ class FakeDevice implements AtmosphereDevice {
 const UP = { x: 0, y: 1, z: 0 };
 const LOW = { x: Math.cos(0.05), y: Math.sin(0.05), z: 0 };
 
-function setup(options: { sunIntensity?: number; trueHorizon?: boolean } = {}) {
+function setup(
+  options: {
+    sunIntensity?: number;
+    trueHorizon?: boolean;
+    environment?: boolean;
+  } = {}
+) {
   const scene = new THREE.Scene();
   const device = new FakeDevice();
   const atmosphere = new SkyAtmosphere({ scene, device, ...options });
@@ -1266,6 +1272,65 @@ describe('SkyAtmosphere.setObserverAltitudeKm', () => {
       );
     }
   );
+});
+
+describe('SkyAtmosphere without an environment', () => {
+  // A sky in a scene of its own lights nothing there: each rebuild would
+  // still filter a whole environment map that no material reads. Off, no
+  // rebuild bakes, and the scene's environment stays its owner's.
+  it.each(['immediate', 'staged'] as const)(
+    'never bakes nor touches the scene (%s)',
+    (rebuild) => {
+      const scene = new THREE.Scene();
+      const own = new THREE.Texture();
+      scene.environment = own;
+      scene.environmentIntensity = 0.7;
+      const device = new FakeDevice();
+      const atmosphere = new SkyAtmosphere({
+        scene,
+        device,
+        rebuild,
+        environment: false,
+      });
+      const steps = () => {
+        const stages: string[] = [];
+        for (let s = atmosphere.stepRebuild(); s !== 'idle';) {
+          stages.push(s);
+          s = atmosphere.stepRebuild();
+        }
+        expect(atmosphere.rebuildPending).toBe(false);
+        return stages;
+      };
+      const pass = rebuild === 'staged' ? ['luts', 'waiting', 'read'] : [];
+      atmosphere.setSun(LOW);
+      expect(steps()).toEqual(pass);
+      atmosphere.setObserverAltitudeKm(20);
+      expect(steps()).toEqual(pass);
+      // What only the bake would follow leaves nothing to do.
+      atmosphere.configure({ cloudCover: 0.6 });
+      atmosphere.setSkyBalance([0.8, 1, 1.3]);
+      expect(steps()).toEqual([]);
+      expect(device.bakes + device.reusedBakes).toBe(0);
+      expect(scene.environment).toBe(own);
+      expect(scene.environmentIntensity).toBe(0.7);
+      // Its owner's own change outlives the sky.
+      scene.environmentIntensity = 0.4;
+      atmosphere.dispose();
+      expect(scene.environment).toBe(own);
+      expect(scene.environmentIntensity).toBe(0.4);
+    }
+  );
+
+  // The bake is all that goes: the sky, its light and its exposure are what
+  // they are with it.
+  it('draws and measures the same sky', () => {
+    const { atmosphere: baking } = setup();
+    const { atmosphere } = setup({ environment: false });
+    for (const sky of [baking, atmosphere]) sky.setSun(LOW);
+    expect(atmosphere.exposure).toBe(baking.exposure);
+    expect(atmosphere.radianceToScene).toBe(baking.radianceToScene);
+    expect(atmosphere.horizonColour()).toEqual(baking.horizonColour());
+  });
 });
 
 describe('SkyAtmosphere staged rebuild', () => {
