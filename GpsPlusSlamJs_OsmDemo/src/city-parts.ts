@@ -8,6 +8,7 @@
  * @see city-parts.ts.md
  */
 
+import { chainShaderPatch } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import * as THREE from "three";
 import type { FurniturePlacement, PoiMarker, TreePlacement } from "osm-h3";
 import type { LookMix } from "osm-h3/three";
@@ -37,6 +38,8 @@ interface CityDrawOptions {
 interface Drawn {
   /** What they were built from; drawn again only when one of these changed. */
   readonly inputs: readonly unknown[];
+  /** Whose spare its materials may become (`CityParts.retire`). */
+  readonly kind: string;
   readonly objects: readonly {
     readonly object: THREE.Object3D;
     /** Where the layer table put it (a road's lift), before any shift. */
@@ -77,6 +80,10 @@ const NO_MESH: TransferableMesh = {
 /** The drawn parts under one root (see the file header). */
 export class CityParts {
   private drawn = new Map<string, Map<unknown, Drawn>>();
+  /** The one retired material kept per kind, undisposed (see `retire`). */
+  private readonly spares = new Map<string, THREE.Material>();
+  /** The materials a renderer has given a shader program. */
+  private readonly compiled = new WeakSet<THREE.Material>();
 
   constructor(private readonly root: THREE.Object3D) {}
 
@@ -142,12 +149,14 @@ export class CityParts {
     };
   }
 
-  /** Removes and disposes everything. */
+  /** Removes and disposes everything, the spare materials included. */
   clear(): void {
     for (const layer of this.drawn.values()) {
       for (const drawn of layer.values()) this.remove(drawn);
     }
     this.drawn.clear();
+    for (const spare of this.spares.values()) spare.dispose();
+    this.spares.clear();
   }
 
   private add(
@@ -163,10 +172,14 @@ export class CityParts {
       want.looks,
       [row],
     );
-    for (const object of objects) this.root.add(object);
+    for (const object of objects) {
+      this.root.add(object);
+      for (const material of ownMaterials(object)) this.watch(material);
+    }
     added.push(...objects);
     return {
       inputs: want.inputs,
+      kind: want.looks === undefined ? row.layer : `${row.layer} in looks`,
       objects: objects.map((object) => ({
         object,
         base: object.position.clone(),
@@ -177,8 +190,42 @@ export class CityParts {
   private remove(drawn: Drawn): void {
     for (const { object } of drawn.objects) {
       this.root.remove(object);
-      disposeObject(object);
+      disposeGeometry(object);
+      for (const material of ownMaterials(object)) {
+        this.retire(drawn.kind, material);
+      }
     }
+  }
+
+  /** Notes when a renderer compiles `material`; its shader stays as it is. */
+  private watch(material: THREE.Material): void {
+    chainShaderPatch(
+      material,
+      () => {
+        this.compiled.add(material);
+      },
+      "city-part",
+    );
+  }
+
+  /**
+   * Disposes `material`, or keeps it as its kind's spare in place of the one
+   * before.
+   *
+   * A REDRAW MUST NOT LINK A PROGRAM AGAIN. three deletes a program with its
+   * last material, and a redraw removes the old materials before the next
+   * frame compiles the new ones, so a kind drawn by this redraw alone would
+   * link the same text again and block the page for it. A material that was
+   * never compiled (out of view, or replaced before a frame) holds no program
+   * and must not push out a spare that does.
+   */
+  private retire(kind: string, material: THREE.Material): void {
+    if (!this.compiled.has(material)) {
+      material.dispose();
+      return;
+    }
+    this.spares.get(kind)?.dispose();
+    this.spares.set(kind, material);
   }
 }
 
@@ -306,25 +353,35 @@ function place(drawn: Drawn, shift: PartShift): void {
 }
 
 /**
- * Frees what an object owns on the GPU.
+ * The materials an object owns.
  *
- * BORROWED RESOURCES STAY: trees, furniture and markers share geometry and
- * materials across every draw (`sharedResources`), and three.js does not
- * throw for a disposed geometry, it silently draws nothing. The AR shell is
- * borrowed too: a building wearing it keeps its own material in
- * `desktopMaterial`, and that one is disposed.
+ * BORROWED RESOURCES ARE LEFT OUT: trees, furniture and markers share
+ * geometry and materials across every draw (`sharedResources`), and three.js
+ * does not throw for a disposed geometry, it silently draws nothing. The AR
+ * shell is borrowed too: a building wearing it keeps its own material in
+ * `desktopMaterial`, and that one is returned.
  */
-function disposeObject(object: THREE.Object3D): void {
-  if (object instanceof THREE.InstancedMesh) object.dispose();
-  if (!(object instanceof THREE.Mesh)) return;
-  if (object.userData["sharedResources"] === true) return;
-  const mesh = object as THREE.Mesh<
-    THREE.BufferGeometry,
-    THREE.Material | THREE.Material[]
-  >;
-  mesh.geometry.dispose();
+function ownMaterials(object: THREE.Object3D): readonly THREE.Material[] {
+  if (!ownsResources(object)) return [];
   const own =
-    (mesh.userData["desktopMaterial"] as THREE.Material | undefined) ??
-    mesh.material;
-  for (const material of Array.isArray(own) ? own : [own]) material.dispose();
+    (object.userData["desktopMaterial"] as THREE.Material | undefined) ??
+    object.material;
+  return Array.isArray(own) ? own : [own];
+}
+
+/** Frees an object's own geometry, and an instanced mesh's own buffers. */
+function disposeGeometry(object: THREE.Object3D): void {
+  if (object instanceof THREE.InstancedMesh) object.dispose();
+  if (ownsResources(object)) object.geometry.dispose();
+}
+
+function ownsResources(
+  object: THREE.Object3D,
+): object is THREE.Mesh<
+  THREE.BufferGeometry,
+  THREE.Material | THREE.Material[]
+> {
+  return (
+    object instanceof THREE.Mesh && object.userData["sharedResources"] !== true
+  );
 }
