@@ -46,12 +46,21 @@ export function walkedLine(
           atM: toHundredth(atM),
           position: rounded(capture.position),
           // A WebXR camera looks along its own -z.
-          look: rounded(rotateVectorByQuaternion(capture.rotation, [0, 0, -1])),
+          look: rounded(
+            rotateVectorByQuaternion(unit(capture.rotation), [0, 0, -1]),
+          ),
         },
       ];
     });
   });
 }
+
+/** Of length 1, as the rotation below takes it; the recording's may be off.
+ *  One of length 0 stays, and turns nothing. */
+const unit = ([x, y, z, w]: Quaternion): Quaternion => {
+  const length = Math.hypot(x, y, z, w) || 1;
+  return [x / length, y / length, z / length, w / length];
+};
 
 const rounded = ([x, y, z]: readonly [number, number, number]) =>
   [toHundredth(x), toHundredth(y), toHundredth(z)] as const;

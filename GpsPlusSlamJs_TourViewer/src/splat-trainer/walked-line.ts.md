@@ -32,6 +32,9 @@ so the saved file says where they are.
   two pieces.
 - `position` and `atM` are rounded to a centimetre and `look` to a
   hundredth, so `look` has a length of 1 only to about a hundredth.
+- A rotation that is not of length 1 is brought to it first: the recording
+  reader does not check that, and a reader of the file calls a line with
+  other lengths of `look` damaged. One of length 0 counts as no turn.
 - Stretches that failed or were left out are on the line like all others.
 - About 65 bytes per point as JSON: 6.6 kB for a made-up walk of 100 m.
 - One point per metre is one pick: a finer line makes a larger file, a
@@ -47,5 +50,5 @@ line[0]?.[0]; // { atM: 0, position: [0, 1.5, 0], look: [0, 0, -1] }
 ## Tests
 
 `walked-line.test.ts`: the points of made-up walks, a jump, one photo, none,
-several in one place, the direction, and a property over random walks.
+several in one place, the direction, rotations of other lengths, and a property over random walks.
 `save-package.test.ts`: the line against the splats of the saved file.

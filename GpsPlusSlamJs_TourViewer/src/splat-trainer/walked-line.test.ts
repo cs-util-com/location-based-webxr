@@ -67,6 +67,25 @@ describe("the walked line", () => {
     ).toEqual([[{ atM: 0, position: [3.14, 1.5, -7], look: [0, 0, 1] }]]);
   });
 
+  // Why: the recording is not checked for unit rotations, and a reader calls
+  // a line damaged whose directions are too long or too short.
+  it.each([0.5, 1.3, 0])(
+    "has directions of length 1 for a rotation scaled by %d",
+    (by) => {
+      const half = Math.SQRT1_2 * by;
+      const captures = at([0, 0, 0]).map((c) => ({
+        ...c,
+        // A quarter turn to the left, about y.
+        rotation: [0, half, 0, half] as Quaternion,
+      }));
+      const pieces = line(captures);
+      expect(isWalkedLine(pieces)).toBe(true);
+      const look = pieces[0]?.[0]?.look ?? [];
+      expect(look[0]).toBeCloseTo(by === 0 ? 0 : -1, 2);
+      expect(look[2]).toBeCloseTo(by === 0 ? -1 : 0, 2);
+    },
+  );
+
   it("is made of the walk's own photos, close together, for any walk (property)", () => {
     const step = fc.record({
       by: fc.double({ min: 0, max: 2.5, noNaN: true }),
