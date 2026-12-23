@@ -8,7 +8,11 @@ import {
   part,
   splitTowerObjects,
 } from "../test-utils/box-buildings.js";
-import { basesOfFloating, type StandingVolume } from "./floating-parts.js";
+import {
+  basesOfFloating,
+  touchingBoxes,
+  type StandingVolume,
+} from "./floating-parts.js";
 
 /** Tenths of a metre, so that a base survives the trip through the tags. */
 const tenths = (min: number, max: number) =>
@@ -147,6 +151,75 @@ describe("any heap of volumes", () => {
         expect(back).toEqual(basesOfFloating(volumes));
       }),
       { numRuns: 300 },
+    );
+  });
+});
+
+describe("the neighbour search", () => {
+  // Quarters of a metre around the first bands' edges, both signs: gaps of
+  // exactly the reach of 0.5 m, and pairs that only meet across an edge, come
+  // up often.
+  const quarters = (min: number, max: number) =>
+    fc.integer({ min: min * 4, max: max * 4 }).map((n) => n / 4);
+  const south = fc.oneof(
+    quarters(-150, 150),
+    fc
+      .tuple(fc.constantFrom(-64, 0, 64), quarters(-2, 2))
+      .map(([edge, off]) => edge + off),
+  );
+  const box = fc
+    .record({
+      minX: quarters(0, 60),
+      minY: south,
+      width: quarters(0, 40),
+      depth: fc.oneof(quarters(0, 4), quarters(0, 150)),
+    })
+    .map(({ minX, minY, width, depth }) => ({
+      minX,
+      maxX: minX + width,
+      minY,
+      maxY: minY + depth,
+    }));
+  type SpecBox = typeof box extends fc.Arbitrary<infer T> ? T : never;
+
+  /** Every pair in reach, each way, by looking at all of them. */
+  const allPairs = (
+    items: readonly { readonly box: SpecBox; readonly raised: boolean }[],
+  ): string[] =>
+    items.flatMap((a, i) =>
+      items.flatMap((b, j) =>
+        i !== j &&
+        (a.raised || b.raised) &&
+        a.box.minX <= b.box.maxX + 0.5 &&
+        b.box.minX <= a.box.maxX + 0.5 &&
+        a.box.minY <= b.box.maxY + 0.5 &&
+        b.box.minY <= a.box.maxY + 0.5
+          ? [`${i}-${j}`]
+          : [],
+      ),
+    );
+
+  it("finds the pairs a loop over all of them finds, each once", () => {
+    // Why this test matters: the search is the one part of the rule that is
+    // fast rather than plain. A pair lost at a band's edge drops a block that
+    // is held, one found twice makes one house both ends of a skyway, and a
+    // comparison of the search with itself at another place shows neither when
+    // it is wrong at both.
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ box, raised: fc.boolean() }), { maxLength: 14 }),
+        (items) => {
+          const near = touchingBoxes(
+            items.map((item) => item.box),
+            items.map((item) => item.raised),
+          );
+          const found = [...near].flatMap(([i, list]) =>
+            list.map((j) => `${i}-${j}`),
+          );
+          expect(found.sort()).toEqual(allPairs(items).sort());
+        },
+      ),
+      { numRuns: 500 },
     );
   });
 });

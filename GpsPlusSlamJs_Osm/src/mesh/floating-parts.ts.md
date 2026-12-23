@@ -12,6 +12,9 @@ how far down each has to reach, so a tower is never its top alone in the air.
   keeps its base. Never throws. Does not depend on the input's order.
 - `gapIsMeant(tags): boolean` - true when the tags say that the air under a
   volume is meant (the list is below).
+- `touchingBoxes(boxes, raised)` - the neighbour search alone: per box the
+  others within `CONTACT_PLAN_M`, each once, without the pairs in which neither
+  is raised. Exported for its property spec only.
 - `StandingVolume` - outer rings in METRES, `baseM` and `topM` over the
   building's base, `topIsGuess` (no `height` tag gives the top), `floorM` (the
   outline's own `min_height`, no new base lies below it), `anchored` (it
@@ -204,4 +207,5 @@ lowered.get(0); // 0: nothing below it, so it reaches the ground
 - `floating-parts.property.test.ts` - a building standing on the ground keeps
   every base, over gaps, offsets and input orders, with and without its
   outline; a new base is a roof, the floor or the ground; the answer depends
-  neither on order nor on place; no view culls half of a tower.
+  neither on order nor on place; the neighbour search finds the pairs that a
+  loop over all of them finds; no view culls half of a tower.

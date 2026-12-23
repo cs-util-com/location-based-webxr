@@ -100,7 +100,10 @@ export function basesOfFloating(
   if (volumes.every(stands)) return lowered;
 
   const plans = volumes.map(planOf);
-  const near = touchingBoxes(volumes, plans);
+  const near = touchingBoxes(
+    plans.map(({ bounds }) => bounds),
+    volumes.map((v) => !isSupport(v)),
+  );
   const held = heldVolumes(volumes, plans, near);
   for (const [i, v] of volumes.entries()) {
     if (stands(v) || held.has(i)) continue;
@@ -223,13 +226,14 @@ function planOf({ outers }: StandingVolume): Plan {
 const BAND_M = 64;
 
 /**
- * Every pair whose boxes come within `CONTACT_PLAN_M`, both ways, leaving out the pairs
- * in which both volumes are supports. A sweep along x in each band of
- * y, so a volume meets its surroundings and never the rest of the city.
+ * Every pair whose boxes come within `CONTACT_PLAN_M`, both ways and once each,
+ * leaving out the pairs in which neither is `raised`. A sweep along x in each
+ * band of y, so a volume meets its surroundings and never the rest of the city.
+ * Exported for its spec, which compares it with a loop over all pairs.
  */
-function touchingBoxes(
-  volumes: readonly StandingVolume[],
-  plans: readonly Plan[],
+export function touchingBoxes(
+  boxes: readonly Bounds[],
+  raised: readonly boolean[],
 ): Map<number, number[]> {
   const near = new Map<number, number[]>();
   const link = (from: number, to: number): void => {
@@ -237,12 +241,8 @@ function touchingBoxes(
     if (list === undefined) near.set(from, [to]);
     else list.push(to);
   };
-  const order = plans
-    .map(({ bounds }, i) => ({
-      i,
-      b: bounds,
-      raised: !isSupport(volumes[i] as StandingVolume),
-    }))
+  const order = boxes
+    .map((b, i) => ({ i, b, raised: raised[i] === true }))
     .sort((a, b) => a.b.minX - b.b.minX);
   type Item = (typeof order)[number];
   /** The volumes the sweep has not left behind yet, by band. */
