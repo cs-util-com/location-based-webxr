@@ -36,6 +36,9 @@ may it be used, may it be replaced, or must it be left alone. Pure.
 - An optional field added without a new version survives an older page: the
   readers hand on fields they do not know.
 - Every field is checked, since a stored file may be torn or edited.
+- One field may be missing: `census.otherSizeFrames`, which joined the census
+  after the first jobs were kept. The reader fills in 0, so those jobs keep
+  their finished stretches; a wrong value is still `damaged`.
 
 ## Example
 
@@ -48,4 +51,5 @@ if (read.kind === "ok") show(read.record.metrics);
 
 `kept-records.test.ts`: the order of the judgement, a newer record that
 holds none of today's fields, an older version by its own rules, every
-field missing or wrong, the fields that may be null, and the line.
+field missing or wrong, the fields that may be null, a job
+without the count of photos of another size, and the line.

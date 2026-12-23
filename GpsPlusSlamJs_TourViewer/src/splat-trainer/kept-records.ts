@@ -180,9 +180,19 @@ const isStretch = shaped<StretchRecord>({
   madeBy: shaped<StretchFacts["madeBy"]>({ page: isText, settings: isObject }),
 });
 
+/** A job kept before photos of another size were counted has no such count:
+ *  0 is filled in, so the job stays readable. */
+const withSizeCount = (raw: Json): Json =>
+  isObject(raw.census)
+    ? { ...raw, census: { otherSizeFrames: 0, ...raw.census } }
+    : raw;
+
 /** The readers of the job's record, by version. */
 export const JOB_READERS: Readers<JobRecord> = {
-  1: (raw) => (isJob(raw) ? (raw as unknown as JobRecord) : null),
+  1: (raw) => {
+    const job = withSizeCount(raw);
+    return isJob(job) ? (job as unknown as JobRecord) : null;
+  },
 };
 
 /** The readers of a stretch's record, by version. */
