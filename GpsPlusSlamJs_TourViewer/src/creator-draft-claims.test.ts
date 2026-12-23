@@ -2705,6 +2705,60 @@ describe("codes that did not read when the tour was opened", () => {
   });
 });
 
+describe("a code measured again while the draft's own is undecided", () => {
+  const drafted = { id: "old", json: '{"code":"drafted"}' };
+  /** A draft with that code, opened; the first `times` reads of it fail. */
+  async function openedWithDrafted(times: number) {
+    const disk = await diskWithDraft();
+    filesOf(disk, TOUR).set(
+      CODES_KEY,
+      JSON.stringify({ level: drafted, levels: [drafted] }),
+    );
+    const broken = failing(disk);
+    const page = newPage(broken);
+    broken.faults.reads = { of: /^codes$/, times };
+    page.open(TOUR);
+    await flush();
+    const levels = (url: string) =>
+      (
+        JSON.parse(filesOf(disk, url).get(CODES_KEY) as string) as {
+          levels: Code[];
+        }
+      ).levels;
+    return { levels, page, broken };
+  }
+
+  // Why this matters: the draft's measurement was not offered, or not answered.
+  // An undo takes the page's newer one back, and then the draft's is the only
+  // one there is: it must be offered at the next open, whether or not the
+  // open could read it.
+  it.each([
+    ["read", 0],
+    ["did not read", 1],
+  ])("leaves the draft's once undone: it %s", async (_how, times) => {
+    const { levels, page } = await openedWithDrafted(times);
+    expect(await page.saveCode("old")).toBe(true);
+    expect(levels(TOUR)).toEqual([code("old")]);
+    page.codes.kept.clear();
+    expect(await page.saveCode("new")).toBe(true);
+    expect(levels(TOUR)).toEqual([code("new"), drafted]);
+  });
+
+  // Why this matters: a Finish moves the unread version along, and in the new
+  // folder it must not pass for an older one the draft was moved beside.
+  it("leaves the draft's once undone: it moved before it was read", async () => {
+    const { levels, page, broken } = await openedWithDrafted(Infinity);
+    expect(await page.saveCode("old"), "it still does not read").toBe(false);
+    broken.mend();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(await page.saveCode("old")).toBe(true);
+    expect(levels(SAVED)).toEqual([code("old")]);
+    page.codes.kept.clear();
+    expect(await page.saveCode("new")).toBe(true);
+    expect(levels(SAVED)).toEqual([code("new"), drafted]);
+  });
+});
+
 describe("a move that breaks off, into a folder with a draft of its own", () => {
   // Why this matters: the saved file was opened before and has work of its
   // own waiting. The move may replace it by the moved version, but where that
@@ -3435,6 +3489,71 @@ describe("a move between two folders that both hold codes", () => {
     page.codes.kept.clear();
     expect(await page.saveCode("new")).toBe(true);
     expect(savedCodes(disk)).toEqual([code("new"), code("saved")]);
+  });
+
+  const stale = { id: "old", json: '{"code":"stale"}' };
+  /** The opened tour's draft, and one in the saved file's folder that holds
+   *  an older version of the same code. */
+  async function besideAStaleOne() {
+    const disk = await diskWithTwoDrafts();
+    filesOf(disk, SAVED).set(
+      CODES_KEY,
+      JSON.stringify({ level: stale, levels: [stale, code("saved")] }),
+    );
+    const broken = failing(disk);
+    const page = newPage(broken);
+    page.open(TOUR);
+    await flush();
+    return { disk, page, broken };
+  }
+
+  // Why this matters: the same where the codes of the move did not land. The
+  // page's next write brings the two together then, and the version it wrote
+  // over must not come back once the page no longer keeps that code.
+  it.each([
+    ["the read of the codes", "before", "reads", /^codes$/],
+    ["the write of the codes", "before", "writes", /^codes$/],
+    ["the listing", "before", "reads", /^the listing$/],
+    ["the read of the codes", "after", "reads", /^codes$/],
+  ] as const)(
+    "keeps the page's version for good: %s fails, restored %s the move",
+    async (_what, restored, op, of) => {
+      const { disk, page, broken } = await besideAStaleOne();
+      if (restored === "before") page.dom.draftRestore.click();
+      await flush();
+      broken.faults[op] = { of, times: 1 };
+      expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+      expect(savedCodes(disk)).toEqual([stale, code("saved")]);
+      if (restored === "after") page.dom.draftRestore.click();
+      await flush();
+      expect(await page.saveCode("new")).toBe(true);
+      expect(savedCodes(disk)).toEqual([
+        code("old"),
+        code("new"),
+        code("saved"),
+      ]);
+      page.codes.kept.clear();
+      expect(await page.saveCode("newer")).toBe(true);
+      expect(savedCodes(disk)).toEqual([code("newer"), code("saved")]);
+    },
+  );
+
+  // Why this matters: a code first measured after such a move is no version
+  // the draft moved with. The one in the saved file's folder was never
+  // offered, and once the page's is undone it is the only one there is.
+  it("keeps the other version of a code measured only after such a move", async () => {
+    const { disk, page, broken } = await besideAStaleOne();
+    page.dom.draftRestore.click();
+    await flush();
+    const other = { id: "saved", json: '{"code":"saved"}' };
+    broken.faults.reads = { of: /^codes$/, times: 1 };
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    page.codes.kept.set("saved", { id: "saved", json: '{"code":"again"}' });
+    expect(await page.saveCode("new")).toBe(true);
+    expect(savedCodes(disk)).not.toContainEqual(other);
+    page.codes.kept.delete("saved");
+    expect(await page.saveCode("newer")).toBe(true);
+    expect(savedCodes(disk)).toContainEqual(other);
   });
 
   // Why this matters: the same loss by another way. Codes that cannot be read

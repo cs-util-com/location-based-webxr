@@ -255,6 +255,9 @@ interface DraftOpen {
    *  or the draft moved into a folder that had its own. An object: a file of
    *  it did not read. A write replaces such an entry only after it looked. */
   readonly unread: Set<string>;
+  /** The codes this open knew when its draft moved to another folder: of a
+   *  code among them, that folder's own version is the older one. */
+  carried: DraftCodes["levels"];
   /** While the draft as a whole has not read - its meta or its list failed,
    *  so nobody can say which objects it holds - the objects this open wrote:
    *  any other that has a file may be work nobody was offered. Null once it
@@ -272,6 +275,7 @@ const newOpen = (shownSizeM: number): DraftOpen => ({
   shownSizeM,
   sizeStated: false,
   codes: NO_CODES,
+  carried: [],
   unread: new Set([SETTINGS_REJECTED, CODES_REJECTED]),
   written: new Set(),
 });
@@ -595,7 +599,10 @@ export function wireCreatorDraft(deps: {
   /** The codes record's write: `codes`, with the waiting draft's
    *  (`DraftOpen.codes`) re-stated as they stand when it RUNS. Codes on
    *  disk that this open did not read are read first; while they cannot be,
-   *  nothing is written. */
+   *  nothing is written. They are kept as well, but for the older version of
+   *  a code the draft moved with (`DraftOpen.carried`, as in `moveCodes`). A
+   *  version whose read failed at the open is no such one: nobody was offered
+   *  it, so it is there again once the page no longer keeps that code. */
   function writeCodes(
     store: DraftFileStore,
     tourUrl: string,
@@ -604,7 +611,8 @@ export function wireCreatorDraft(deps: {
   ): Promise<boolean> {
     return writeEntry(store, tourUrl, CODES_REJECTED, async (s) => {
       if (open.unread.has(CODES_REJECTED)) {
-        open.codes = withStoredCodes(open.codes, await readDraftCodes(s));
+        const stored = withoutCodes(await readDraftCodes(s), open.carried);
+        open.codes = withStoredCodes(open.codes, stored);
         open.unread.delete(CODES_REJECTED);
       }
       return writeDraftCodes(s, withStoredCodes(codes, open.codes));
@@ -930,12 +938,13 @@ export function wireCreatorDraft(deps: {
     // another one's.
     const fresh = { tourUrl, sizeM: printedSizeM() };
     const keepSize = keepsDraftSize(open);
+    const carried = withStoredCodes(pageCodes(), open.codes).levels;
     // Alone in the queue: the writes of both folders issued before land
     // first, and one issued from here on waits for the copy, so the old copy
     // of a file never lands over it.
     moving += 1;
     const copied = await folders
-      .exclusive(() => copyDraft(from, to, fresh, keepSize, open))
+      .exclusive(() => copyDraft(from, to, fresh, keepSize, open, carried))
       .catch(() => false);
     moving -= 1;
     if (!copied && !ended()) settingsUnsaved = true;
@@ -958,6 +967,7 @@ export function wireCreatorDraft(deps: {
     fresh: DraftMeta,
     keepSize: boolean,
     open: DraftOpen,
+    carried: DraftOpen["carried"],
   ): Promise<boolean> {
     // Before anything is awaited: the page writes to `to` already, and its
     // settings and codes there are `to`'s own, which nobody was offered,
@@ -966,6 +976,9 @@ export function wireCreatorDraft(deps: {
     const wholeRecords = [SETTINGS_REJECTED, CODES_REJECTED];
     const known = wholeRecords.filter((id) => !open.unread.has(id));
     for (const id of known) open.unread.add(id);
+    // Not where this open never read its own draft's codes: a version of them
+    // nobody was offered would pass for the other folder's older one.
+    if (known.includes(CODES_REJECTED)) open.carried = carried;
     const old = await storedMeta(from);
     const gone = new Set(rejectedIdsOf(old?.rejected));
     const rejectedThere = await metaRejectedIds(to);

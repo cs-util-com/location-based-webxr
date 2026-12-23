@@ -377,9 +377,13 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   (`DraftOpen.unread`): its read failed, or a move switched to a folder
   that may hold a whole record and brought none of this open's over it.
   Codes are read and merged at the first write; while they cannot be read,
-  nothing is written. A settings record holds the whole of the settings and
-  cannot be merged, so it stays, the write reads as not saved, and the older
-  record is offered at the next open.
+  nothing is written. After a move that did not bring the codes along, the
+  folder's own version of a code the draft had when it moved is the older one
+  and is not re-stated, as in a move that landed (`DraftOpen.carried`). Any
+  other version found there was never offered, so it is re-stated and is
+  offered again once the page no longer keeps that code. A settings record
+  holds the whole of the settings and cannot be merged, so it stays, the
+  write reads as not saved, and the older record is offered at the next open.
   - An object follows the settings' rule. The page shows the file's version
     of it, so an edit, a deletion or an undo of that one says nothing about
     the older change that did not read: it stays, and the write reads as not
@@ -587,8 +591,10 @@ notice), plus the draft e2e specs.
   finds it; reads and writes that fail; another tab's deletion or edit; a
   move during a "Delete it", during the open's read, and into a folder that
   has a draft of its own; the codes of both folders after a move, and after
-  the page's next write of them; which printed size an undecided draft keeps:
-  typed, typed back, set by the page, or an emptied field.
+  the page's next write of them, and which version of a code counts when the
+  codes of a move did not land or a read failed; which printed size a draft
+  keeps: undecided, typed, typed back, set by the page, or an emptied field,
+  that one also once the draft is decided.
   - Its last test is a property over any order of opening, closing,
     answering, editing (written by hand and by the document's listener, as
     Restore does), moving and reopening the saved file, with reads and
