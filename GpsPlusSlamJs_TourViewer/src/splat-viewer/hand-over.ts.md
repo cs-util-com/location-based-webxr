@@ -13,6 +13,9 @@ a file and without a second copy of the stretches.
 - `askForWalk({ from, stretch }, waitMs?) -> Promise<SplatParts | null>` - the
   viewer: null when nobody answers within 10 s. It asks again every 2 s.
 - `viewerLink(ask)` - the viewer's address as a link on the trainer page.
+- `canHandOver()` - false in a browser without `BroadcastChannel`. There
+  `offerWalk` does nothing, `askForWalk` gives null at once, and the trainer
+  page offers no link.
 - `pageName()` - a random name for one opened page.
 
 ## Invariants & assumptions

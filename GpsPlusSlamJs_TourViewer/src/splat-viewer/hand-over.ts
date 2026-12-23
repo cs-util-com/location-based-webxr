@@ -53,6 +53,11 @@ const isAnswer = (v: unknown): v is Answer =>
     ([number, ply]) => Number.isInteger(number) && ply instanceof Blob,
   );
 
+/** Whether two tabs can hand over a walk here: a few browsers lack the
+ *  channel, and the other functions then do nothing. */
+export const canHandOver = (): boolean =>
+  typeof BroadcastChannel !== "undefined";
+
 /** A name for one opened page, for the link to its walk. */
 export const pageName = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
@@ -70,6 +75,7 @@ export function offerWalk(
   from: string,
   parts: (stretch: number | null) => SplatParts | null,
 ): () => void {
+  if (!canHandOver()) return () => {};
   const channel = new BroadcastChannel(CHANNEL);
   channel.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
     if (!isQuestion(data) || data.from !== from) return;
@@ -90,6 +96,7 @@ export function askForWalk(
   ask: HandOverAsk,
   waitMs = WAIT_MS,
 ): Promise<SplatParts | null> {
+  if (!canHandOver()) return Promise.resolve(null);
   return new Promise((resolve) => {
     const channel = new BroadcastChannel(CHANNEL);
     const question: Question = { ...ask, kind: "ask", nonce: pageName() };
