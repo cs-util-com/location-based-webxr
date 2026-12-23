@@ -131,15 +131,13 @@ class NoAnswer extends Error {
 
 /**
  * What one `fetchTile` has spent so far: when it began, and how many attempts
- * it made. The tries at the host count one each, and the whole race counts as
- * one: what it did inside is lost with its error. `rereads` counts the reads
- * past the browser cache apart: the result reports them as attempts too, but
- * they are no try of their own, and `attempts` decides about the second try.
+ * it made. The tries at the host and the read past the browser cache count one
+ * each, and the whole race counts as one: what it did inside is lost with its
+ * error.
  */
 interface Spent {
   readonly startedAt: number;
   attempts: number;
-  rereads: number;
 }
 
 /** Releases a body nobody reads; a rejected cancel() changes nothing. */
@@ -276,7 +274,6 @@ export class StaticTileSource implements OsmDataSource {
     const spent: Spent = {
       startedAt: this.monotonicNow(),
       attempts: 0,
-      rereads: 0,
     };
     const stored = await this.askHost(tile, options ?? {}, spent);
     if (stored !== undefined) return stored;
@@ -327,24 +324,35 @@ export class StaticTileSource implements OsmDataSource {
     { signal, speculative }: FetchTileOptions,
     spent: Spent,
   ): Promise<OsmTileResult | undefined> {
-    // The last silence met, kept as the error itself: it carries the answer
-    // count of its own request, and a second try sent after another tile's
-    // answer would vouch for a silence that answer overtook.
-    let silence: NoAnswer | undefined;
+    const failures: unknown[] = [];
     while (!this.leftAlone()) {
       try {
         return await this.read(tile, signal, spent);
       } catch (error) {
         if (callerStopped(signal)) throw error;
-        if (metSilence(error)) silence = error;
-        const tries = spent.attempts;
-        if (connectionDied(error) && tries < TRIES_BEFORE_RACE) continue;
-        if (silence !== undefined) this.noteSilence(silence);
-        else if (tries === 1 && speculative !== true) this.noteSilence(error);
+        failures.push(error);
+        if (connectionDied(error) && failures.length < TRIES_BEFORE_RACE) {
+          continue;
+        }
+        this.noteFailures(failures, speculative === true);
         return undefined;
       }
     }
     return undefined;
+  }
+
+  /** What the failed tries of one tile say about the host. */
+  private noteFailures(failures: readonly unknown[], speculative: boolean) {
+    // A host that sent headers to one of them is there; the line failed.
+    if (failures.some((failure) => failure instanceof BodyStopped)) return;
+    // The last silence, kept as the error itself: it carries the answer count
+    // of its own request, and a second try sent after another tile's answer
+    // would vouch for a silence that answer overtook.
+    const silence = failures.filter(metSilence).at(-1);
+    if (silence !== undefined) this.noteSilence(silence);
+    else if (failures.length === 1 && !speculative) {
+      this.noteSilence(failures[0]);
+    }
   }
 
   /** Whether the host gave no answer a while ago and is not asked yet. */
@@ -356,7 +364,7 @@ export class StaticTileSource implements OsmDataSource {
    * Leaves the host alone for a while when it did not answer, and no later
    * answer overtook that silence. Says whether it did.
    *
-   * `askHost` calls it after the silence of a whole quiet limit, whoever
+   * `noteFailures` calls it after the silence of a whole quiet limit, whoever
    * asked: the next visible tile would wait as long for the same silence. It
    * passes that silence, not a later failure of the second try. A
    * request that failed at once counts only as a visible tile's first one. A
@@ -465,7 +473,7 @@ export class StaticTileSource implements OsmDataSource {
         transportMs,
         decodeMs,
         parseMs: elapsedMs(parseStart, this.monotonicNow()),
-        attempts: spent.attempts + spent.rereads,
+        attempts: spent.attempts,
       },
     };
   }
@@ -500,7 +508,7 @@ export class StaticTileSource implements OsmDataSource {
     // shares one read per tile, keeps that rare.
     if (!(judged.checked instanceof BadStoredTile)) return judged;
     if (this.rereadPastCache.has(tile)) return judged;
-    spent.rereads++;
+    spent.attempts++;
     let fresh: typeof first | undefined;
     try {
       fresh = await this.readStored(tile, signal, "no-cache");

@@ -66,10 +66,11 @@ copy judged>`. The host checks the stored bytes itself before deleting
   `fallback` is the slow way for exactly the large tiles that meet it. The
   second try is skipped when another tile found the host dead meanwhile, so
   tiles loaded side by side wait at the same time. The re-read of a bad file
-  gets none. If it fails too, the tile goes to `fallback`; after a body that
-  failed twice nothing is remembered.
+  gets none. If it fails too, the tile goes to `fallback`. When a body stopped
+  in either try nothing is remembered, also when the other try was silent: a
+  host that sent headers a moment ago is there.
 - **No answer** (a network error at once, or no headers in the first try and
-  no answer in the second):
+  none in the second):
   the tile goes to `fallback`, and the host is not asked anything for
   `noAnswerMemoryMs`. A network error that comes at once gets no second try:
   going on costs no wait. This is the one memory left: without it a silent host
@@ -209,7 +210,8 @@ const source = new CachingSource(
 - `static-tile-source.weak-line.test.ts`: whole courses of a weak line in fake
   time, with the requests to the host and to the public servers counted: a slow
   download, a dead connection and its second try, a silence that an answer
-  overtook (or did not) before a second try that failed at once, a dead host met by tiles one
+  overtook (or did not) before a second try that failed at once, a silent second
+  try after a body that stopped, a dead host met by tiles one
   after another, side by side and late, the last ask with its pause, its aborts and the
   fallback's error.
 - `static-tile-source.routes.test.ts`: every request URL (read, re-read,

@@ -315,6 +315,24 @@ describe("a tile over a weak line", () => {
     expect(host.asked).toEqual([0, 20 * S]);
     expect(race.asked).toEqual([20 * S, 21 * S]);
   });
+
+  // Why this test matters: a host that sent headers a moment ago is there; the
+  // line is what fails. Left alone after that, it would lose every tile of the
+  // next 10 min to the slower public servers.
+  it.each<["break" | "silence"]>([["break"], ["silence"]])(
+    "stays open when the second try is silent after a body that ended in a %s",
+    async (then) => {
+      const cut: Course = { headersAfterMs: S, pieces: [S], then };
+      const { source, host, race } = page([cut, DEAD, QUICK]);
+      const load = async () => {
+        await source.fetchTile(TILE);
+        return source.fetchTile(TILE2);
+      };
+      expect((await play(load())).value.sourceId).toBe(HOST);
+      expect(host.asked).toHaveLength(3);
+      expect(race.asked).toHaveLength(1);
+    },
+  );
 });
 
 // Why these tests matter: the public servers fail most often under load, and
