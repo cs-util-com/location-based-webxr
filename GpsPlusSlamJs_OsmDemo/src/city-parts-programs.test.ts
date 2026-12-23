@@ -16,12 +16,13 @@ import { createLookMix } from "osm-h3/three";
 import { cityPart, FIXTURE_ORIGIN } from "./city-part-fixture.js";
 import { CityParts } from "./city-parts.js";
 import { applyCityUpdate, EMPTY_CITY, placedCity } from "./held-city.js";
+import type * as MeshLayersModule from "./mesh-layers.js";
 import { drawMeshLayers, type MeshLayers } from "./mesh-layers.js";
 import type { CityPart, RegionSlabs } from "./worker/protocol.js";
 
 // The real layer table, except where a test replaces one draw of it.
 vi.mock("./mesh-layers.js", async (importActual) => {
-  const actual = await importActual<typeof import("./mesh-layers.js")>();
+  const actual = await importActual<typeof MeshLayersModule>();
   return { ...actual, drawMeshLayers: vi.fn(actual.drawMeshLayers) };
 });
 
