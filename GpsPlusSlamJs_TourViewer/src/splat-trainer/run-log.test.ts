@@ -145,6 +145,19 @@ describe("createRunLog", () => {
     expect(open().previous).toBe("0:00 its next run");
   });
 
+  // Why: the log of a crash from before the page was updated is as much wanted
+  // as any other. It has no page of its own, so the next run ends it.
+  it("offers a log stored in the older format until the next run", () => {
+    const storage = fakeStorage();
+    storage.setItem(RUN_LOG_KEY, '{"lines":["0:00 training","0:09 step 10"]}');
+    const { log, open } = setup(storage);
+    expect(log.kept).toEqual(["0:00 training\n0:09 step 10"]);
+    expect(open().previous).toBe("0:00 training\n0:09 step 10");
+    log.begin();
+    log.line("another run");
+    expect(open().kept).toEqual(["0:00 another run"]);
+  });
+
   // Why: the storage is small, and the page's other data lives there too.
   it("keeps five logs at most", () => {
     const { open } = setup();
@@ -187,6 +200,8 @@ describe("createRunLog", () => {
     '{"logs":[{"id":"a","lines":[]}]}',
     '{"logs":[{"id":"a","lines":[1,null]}]}',
     '{"logs":[{"lines":["no id"]}]}',
+    '{"lines":"x"}',
+    '{"lines":[1,null]}',
   ])("ignores a stored value that is no log: %s", (raw) => {
     const storage = fakeStorage();
     storage.setItem(RUN_LOG_KEY, raw);

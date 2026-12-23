@@ -138,7 +138,7 @@ export function createViewerLog(log: RunLog): ViewerLog {
     frame(at, goesOn) {
       if (!row.frame(at, goesOn)) return;
       const text = `frames a second each half minute: ${row.text()}`;
-      if (rowLine === null) rowLine = log.line(text);
+      if (rowLine === null) rowLine = log.line(text, true);
       else rowLine.set(text);
     },
     hidden(hidden) {

@@ -103,6 +103,21 @@ it("tells a visit from the file to what went wrong", () => {
   expect([...items.keys()]).toEqual([VIEWER_LOG_KEY]);
 });
 
+// Why: a long walk goes over many stretches, and each writes lines. How fast it
+// was drawn is what a log from a phone is wanted for most.
+it("keeps the rate when the log is cut", () => {
+  const { log, viewer } = setup();
+  viewer.opening(5);
+  viewer.frame(0, true);
+  viewer.frame(30_000, true);
+  for (let number = 0; number < 250; number++) {
+    viewer.stretch({ kind: "let-go", number });
+  }
+  viewer.frame(60_000, true);
+  expect(log.text()).toContain("frames a second each half minute: 0 (");
+  expect(log.text().match(/longest/g)).toHaveLength(2);
+});
+
 it("keeps the rate on one line, a new one for each file", () => {
   const { log, viewer } = setup();
   viewer.opening(null);

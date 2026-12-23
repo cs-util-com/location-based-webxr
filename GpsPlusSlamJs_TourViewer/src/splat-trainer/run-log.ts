@@ -11,7 +11,8 @@
 
 /** The trainer page's storage key. */
 export const RUN_LOG_KEY = "splat-trainer.run-log";
-/** The most lines a log keeps; past it the oldest go, but never a fact. */
+/** The most lines a log keeps; past it the oldest go, but never a fact
+ *  nor a line that is to be kept. */
 export const RUN_LOG_LINES = 200;
 /** The most logs stored: a tab for each stretch of a usual walk. */
 const LOGS_KEPT = 5;
@@ -35,7 +36,9 @@ export interface RunLog {
   /** Starts a run: the log is emptied but for the facts, and with it this
    *  page's stored log. Those of other pages stay. */
   begin(): void;
-  line(text: string): LogLine;
+  /** `keep`: it stays when the log is cut, as a fact does, but is of this run
+   *  only. */
+  line(text: string, keep?: boolean): LogLine;
   /** Whether a run has begun since the page opened. */
   hasRun(): boolean;
   text(): string;
@@ -58,13 +61,19 @@ interface StoredLog {
   readonly lines: readonly string[];
 }
 
+const linesOf = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((l): l is string => typeof l === "string")
+    : [];
+
 /** One stored log; none for anything that is not one. */
 function storedLog(value: unknown): StoredLog[] {
   if (typeof value !== "object" || value === null) return [];
   const { id, lines } = value as { id?: unknown; lines?: unknown };
-  if (typeof id !== "string" || !Array.isArray(lines)) return [];
-  const kept = lines.filter((l): l is string => typeof l === "string");
-  return kept.length === 0 ? [] : [{ id, lines: kept }];
+  const kept = linesOf(lines);
+  return typeof id !== "string" || kept.length === 0
+    ? []
+    : [{ id, lines: kept }];
 }
 
 /** The stored logs, the last one written first. */
@@ -75,6 +84,18 @@ function storedLogs(raw: string | null): StoredLog[] {
     return Array.isArray(logs) ? logs.flatMap(storedLog) : [];
   } catch {
     // Not JSON, or JSON's null.
+    return [];
+  }
+}
+
+/** The one log of the format before each page had its own, `{ lines }`. Read
+ *  when a page opens only, so its next run ends it, as it did then. */
+function olderLog(raw: string | null): string[][] {
+  try {
+    const value = JSON.parse(raw ?? "null") as { lines?: unknown } | null;
+    const lines = linesOf(value?.lines);
+    return lines.length === 0 ? [] : [lines];
+  } catch {
     return [];
   }
 }
@@ -104,8 +125,9 @@ export function createRunLog(deps: {
   const id = Math.random().toString(36).slice(2);
   let kept: readonly string[] = [];
   try {
-    kept = storedLogs(storage?.getItem(key) ?? null).map((l) =>
-      l.lines.join("\n"),
+    const raw = storage?.getItem(key) ?? null;
+    kept = [...storedLogs(raw).map((l) => l.lines), ...olderLog(raw)].map((l) =>
+      l.join("\n"),
     );
   } catch {
     storage = null;
@@ -163,8 +185,8 @@ export function createRunLog(deps: {
       if (storage === null) pushNoCopy();
       store();
     },
-    line(text) {
-      const line = push(text);
+    line(text, keep) {
+      const line = push(text, keep);
       store();
       return {
         set(next) {

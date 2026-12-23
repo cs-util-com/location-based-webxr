@@ -18,7 +18,8 @@ that a person copies with one tap when something is wrong on their device.
   reader's kinds of refusal only.
 - **The rate counts only frames that followed another at once.** The page draws
   nothing while nothing moves. A half minute with less than a second of
-  movement is `-`. The longest frame stands beside each figure.
+  movement is `-`. The longest frame stands beside each figure. Its line stays
+  when the log is cut to its limit.
 - The log itself, its limit of lines and its copy in the browser's storage, one
   for each open tab, are
   `src/splat-trainer/run-log.ts`'s.
