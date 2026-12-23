@@ -64,7 +64,6 @@ const LOOKING: ReadonlySet<string> = new Set([
   "session.moveWalkOut",
   // The answer.
   "session.restore",
-  "session.takeBackRestore",
   // Only the session itself calls these, after an edit that was let through.
   "shelf.add",
   "shelf.addAsMade",

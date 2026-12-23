@@ -533,21 +533,6 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 
 - `find()` never throws: an id the tour no
   longer carries - a card outliving its object - is refused in words.
-- **`takeBackRestore()` undoes a `restore` that threw** (or several in a
-  row), for "Delete it": null when nothing was left, else
-  `{ smallerKept }`. It goes back to where the tour stood before the first
-  of them. The steps leave the history, so neither undo nor redo brings
-  the deleted work back. The files the draft brought leave the table and
-  the shelf. A `restore` that completes ends it: from then on its work is
-  the creator's.
-  - A save in between wrote the restored part into the file. The way back
-    is then unsaved work like any undo after a save, and the next save
-    writes it; a photo that save dropped comes back with its picture.
-  - A smaller file such a save wrote stays: the file holds no other bytes.
-    `smallerKept` says so.
-  - It waits for a running save and for the pictures it needs, and throws
-    before it changes anything when one of those does not read.
-  - Tests: `editor-session-delete-it.test.ts`.
 - **While the draft question is open no edit is taken** (`HELD_SESSION`,
   `HELD_SHELF`, `HELD_IMPORTS`, put in front of the methods with
   `edit-lock.ts`'s `askFirst`): each method that changes the tour, reads a
@@ -556,7 +541,7 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
   `swapAsset` write to the draft before they dispatch. Undo and redo are
   held too: a `restore` that threw half way leaves its step in the history,
   and undoing it would take the earlier work out of the draft. Reading,
-  saving, `restore` and `takeBackRestore` run. A method added to one of the three interfaces does not
+  saving and `restore` run. A method added to one of the three interfaces does not
   compile before its table names it.
 - A restore is one step to undo, the deletions it applied with it.
 - **An undo is an edit** (W2): a step is a snapshot of the edits' effect

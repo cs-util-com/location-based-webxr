@@ -475,9 +475,6 @@ describe("swapAsset with a draft, and a restore of a swap", () => {
         return { count: put.changed, line: `${String(put.changed)} back` };
       },
       discard: () => Promise.resolve(true),
-      takeBack: () => Promise.resolve(null),
-      takenBack: () => "",
-      takeBackFailed: "",
       discardFailed: "",
       restoreFailed: "",
       changed: () => undefined,

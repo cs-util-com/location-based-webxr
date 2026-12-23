@@ -528,10 +528,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   "N earlier changes are back - not saved yet", or why nothing came back in
   the offer's own terms - notes, the setting, or both), Just look (asked
   again at the first try to change something, and by the next open),
-  Delete it (`draft.discard`, then `session.takeBackRestore`: after a
-  Restore that broke off the tour is as it was opened again, and a toast
-  says so; the answers disabled and its label `DRAFT_DELETING` while it
-  runs; a failure re-enables them and is said in
+  Delete it (`draft.discard`; the answers disabled and its label
+  `DRAFT_DELETING` while it runs; a failure re-enables them and is said in
   the dialog). The answers' logic is `createDraftOffer`
   (`editor/draft-offer.ts`).
   It starts the store's draft question (`tourDraftActions.readStarted`)

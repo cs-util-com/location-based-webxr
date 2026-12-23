@@ -342,9 +342,6 @@ const openDesktop: OpenPage = async (browser, options = {}) => {
             };
           },
           discard: () => draft.discard(),
-          takeBack: () => Promise.resolve(null),
-          takenBack: () => "",
-          takeBackFailed: "",
           discardFailed: "Could not delete the saved draft.",
           restoreFailed: "",
           changed: () => undefined,

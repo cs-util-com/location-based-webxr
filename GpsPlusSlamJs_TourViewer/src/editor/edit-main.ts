@@ -412,19 +412,6 @@ const DISCARD_FAILED =
 const RESTORE_FAILED =
   "The earlier work could not be restored completely. All of it is still on this device: choose again.";
 
-/** Said when "Delete it" took what a Restore had left out of the tour. */
-const TAKEN_BACK =
-  "The earlier work is deleted, and the tour is as you opened it.";
-
-/** The same when a save had written a file made smaller there. */
-const TAKEN_BACK_BUT_SMALLER =
-  "The earlier work is deleted, and the tour is as you opened it. Files already saved smaller stay smaller.";
-
-/** Said when that failed: the draft is gone, the part Restore put back is
- *  not. */
-const TAKE_BACK_FAILED =
-  "The earlier work is deleted from this device, but part of it may still be in this tour. Look through the tour before you save it.";
-
 /** Said once per opened tour when its edits are not backed up in this
  *  browser. */
 const NO_BACKUP: Readonly<Record<NoBackupReason, string>> = {
@@ -3937,19 +3924,11 @@ function offerDraft(
     discard: () => draft.discard(),
     discardFailed: DISCARD_FAILED,
     restoreFailed: RESTORE_FAILED,
-    takeBack: () => mine.takeBackRestore(),
-    takenBack: ({ smallerKept }) =>
-      smallerKept ? TAKEN_BACK_BUT_SMALLER : TAKEN_BACK,
-    takeBackFailed: TAKE_BACK_FAILED,
     changed: (count) => {
       if (count > 0) endUndo();
       refresh();
-      if (count === 0) return;
-      // Restored work is pending work: saved by itself like any edit. What
-      // was taken back may be in the file already (a save while the
-      // question was open): written again, as after an undo.
-      tourChanged();
-      void resaveIfDue();
+      // Restored work is pending work: saved by itself like any edit.
+      if (count > 0) tourChanged();
     },
   });
 }

@@ -17,7 +17,6 @@ import {
   tourDraftActions,
   type TourDraftState,
 } from "../tour-draft-slice.js";
-import type { RestoreTakenBack } from "./editor-session.js";
 
 /** What the offer shows; null: hidden. */
 export interface DraftOfferView {
@@ -70,15 +69,7 @@ export function createDraftOffer(deps: {
   discardFailed: string;
   /** Said when `restore` threw. */
   restoreFailed: string;
-  /** After "Delete it" landed: takes what a Restore that broke off left out
-   *  of the tour again; null when nothing was left. */
-  takeBack(): Promise<RestoreTakenBack | null>;
-  /** The line saying the tour is back as it was opened. */
-  takenBack(back: RestoreTakenBack): string;
-  /** Said when `takeBack` threw. */
-  takeBackFailed: string;
-  /** The tour changed by an answer: a Restore put `count` changes back, or
-   *  what one had left was taken back (1). */
+  /** A Restore put `count` changes back. */
   changed(count: number): void;
 }): DraftOfferAnswers {
   const { store, question: generation } = deps;
@@ -185,31 +176,10 @@ export function createDraftOffer(deps: {
       store.dispatch(tourDraftActions.deleteStarted({ generation }));
       const ok = await deps.discard();
       // Only this question's gate: another tour may hold it by now.
-      const ours = (): boolean =>
-        deps.current() && draft().generation === generation;
-      // The gate still holds, so no edit comes between the steps taken back.
-      let back: RestoreTakenBack | null = null;
-      let failed = false;
-      if (ok && ours()) {
-        try {
-          back = await deps.takeBack();
-        } catch (error) {
-          console.error("A broken-off Restore was not taken back:", error);
-          failed = true;
-        }
+      if (ok && deps.current() && draft().generation === generation) {
+        gate.release();
       }
-      if (ok && ours()) gate.release();
       store.dispatch(tourDraftActions.deleteEnded({ generation, landed: ok }));
-      if (!ours()) return;
-      if (back !== null) {
-        deps.changed(1);
-        deps.say(deps.takenBack(back));
-      } else if (failed) {
-        // The draft is gone, so the question cannot stay: the tour opens,
-        // and the page shows what is still in it.
-        deps.changed(0);
-        deps.say(deps.takeBackFailed);
-      }
     },
   };
 }
