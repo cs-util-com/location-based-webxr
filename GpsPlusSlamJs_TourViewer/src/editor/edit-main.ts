@@ -91,6 +91,7 @@ import {
 import {
   debugLayerActions,
   debugLayerReducer,
+  selectDebugCardShown,
   selectDebugLayer,
 } from "./debug-layer-slice.js";
 import { createDebugThumbs } from "./debug-thumbs.js";
@@ -598,8 +599,9 @@ const unsavedMark = element("unsaved-mark");
 const shellBar = element("shell-bar");
 /** "Keep the debug data in the tour file", a checkbox item of File. */
 const keepWalk = element<HTMLButtonElement>("file-keep-walk");
-/** The debug layer's switch (View's "Show debug data") and its line
- *  (`debug-capture-layer.ts`). */
+/** The debug layer's card over the 3D view, shown while the layer has
+ *  something to say (`selectDebugCardShown`), and its switch (View's
+ *  "Show debug data"). */
 const debugPanel = element("debug-panel");
 const debugSwitch = element<HTMLButtonElement>("view-debug");
 /** The View menu's Real time: the globe view's clock (the globe view only). */
@@ -3193,7 +3195,6 @@ function leaveFile(): void {
   debugLayer = null;
   tourWalk = null;
   forgetAddedDebug();
-  debugPanel.hidden = true;
   debugSwitch.hidden = true;
   store.dispatch(debugLayerActions.statusSaid({ line: "" }));
 }
@@ -3262,7 +3263,7 @@ function forgetAddedDebug(): void {
  * opened: the join replays the walk once (`debugCapturesOf`), then a
  * thumbnail per capture is decoded, one at a time. Shown by default; the
  * switch hides them. A tour closed meanwhile, or a source replaced, stops
- * it. With no source the panel offers only "Add debug data…".
+ * it. With no source the debug card is not shown (`selectDebugCardShown`).
  */
 function startDebugLayer(): void {
   debugLayer?.stop();
@@ -3336,7 +3337,8 @@ const scanOffer = createScanOfferSlot();
 async function addDebugData(file: File): Promise<AddScanOutcome | null> {
   const mine = editor;
   if (mine === null) return null;
-  return debugAdd.run(async (): Promise<AddScanOutcome | null> => {
+  store.dispatch(debugLayerActions.addingChanged({ on: true }));
+  const add = debugAdd.run(async (): Promise<AddScanOutcome | null> => {
     const added = await readAddedDebug(
       file,
       mine.debugTour(),
@@ -3359,6 +3361,9 @@ async function addDebugData(file: File): Promise<AddScanOutcome | null> {
     scanOffer.withdraw();
     rememberScan(mine, file);
     return { kind: "added" };
+  });
+  return add.finally(() => {
+    store.dispatch(debugLayerActions.addingChanged({ on: false }));
   });
 }
 
@@ -3896,7 +3901,6 @@ async function openFile(
   if (handle !== null) void attachTarget(editor, handle, file);
   // After the open, never before it: the replay must not hold up the tour.
   tourWalk = carriesWalk ? opened : null;
-  debugPanel.hidden = false;
   startDebugLayer();
   // The 3D view is the default (its load is said in the bottom bar; a
   // failure is said on its own page, `view3d-failed-page.ts`).
@@ -5020,11 +5024,12 @@ setChecked(debugSwitch, debugShownDrawn);
 store.subscribe(() => {
   const { shown, status } = selectDebugLayer(store.getState());
   if (debugStatus.textContent !== status) debugStatus.textContent = status;
+  debugPanel.hidden = !selectDebugCardShown(store.getState());
   if (shown === debugShownDrawn) return;
   debugShownDrawn = shown;
   setChecked(debugSwitch, shown);
 });
-// "Add debug data…": its file input, or a file dropped on the panel. The
+// "Add debug data…": its file input, or a file dropped on the card. The
 // document's own drop guard keeps the browser from opening the file.
 for (const button of [debugAddButton, fileDebugAdd]) {
   button.addEventListener("click", () => {

@@ -3046,9 +3046,6 @@ describe("docked folds and counts", () => {
     shell.hide();
   });
 
-  // Why: the shelf hands its count to the shell before the docking has
-  // loaded; a count dropped then would leave the Files tab silent about
-  // files that failed until the next change.
   // Why: docked, a folded rail shows the tour's problem count on the
   // Problems tab it holds; the count must follow the tour as it changes
   // and go when the problems are fixed.
@@ -3121,6 +3118,9 @@ describe("docked folds and counts", () => {
     made.shell.hide();
   });
 
+  // Why: the shelf hands its count to the shell before the docking has
+  // loaded; a count dropped then would leave the Files tab silent about
+  // files that failed until the next change.
   it("keeps a tab's count for when the panels dock", async () => {
     const made = await setUp();
     const dock = sharedGroupDock();
@@ -3185,16 +3185,107 @@ describe("panels that cannot be docked", () => {
     shell.hide();
   });
 
+  /** A docking whose `method` throws once the layout stands. */
+  function brokenAfterMount(method: "badge" | "folded") {
+    const { host, load } = fakeDocking();
+    const broken = {
+      ...host,
+      [method]: () => {
+        throw new Error("broken host");
+      },
+    } satisfies DockHost;
+    return {
+      host,
+      load: async () => {
+        const { mountDockHost: mount } = await load();
+        return {
+          mountDockHost: ((deps) => {
+            mount(deps);
+            return broken;
+          }) satisfies typeof mountDockHost,
+        };
+      },
+    };
+  }
+
+  // Why: a step after the layout stands (a tab's count, a fold) can throw
+  // too. The notice then says there are no panels, so the panels must not
+  // stay half set up under it: a live layout would cover the notice's
+  // place, and the shell would go on driving a host nobody sees.
+  it.each(["badge", "folded"] as const)(
+    "take the whole layout down when a step after the mount throws (%s)",
+    async (method) => {
+      const dock = brokenAfterMount(method);
+      const made = await setUp();
+      made.shell.hide();
+      made.shell.badge("files", { count: 1, bad: false, label: "1 file" });
+      Object.assign(made.deps, { dock: dock.load });
+      dock.host.dispose.mockClear();
+      made.shell.show(made.view);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notice()).not.toBeNull();
+      expect(dock.host.dispose).toHaveBeenCalledTimes(1);
+      expect(document.querySelector(".dock-empty")).toBeNull();
+      // Nothing drives the dead host any more.
+      dock.host.fold.mockClear();
+      dock.host.reveal.mockClear();
+      made.store.dispatch(
+        editorViewActions.dockFolded({ dock: "tree", folded: true }),
+      );
+      made.shell.reveal("details");
+      expect(dock.host.fold).not.toHaveBeenCalled();
+      expect(dock.host.reveal).not.toHaveBeenCalled();
+      made.shell.hide();
+      expect(dock.host.dispose).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // Why: the bar's switches show and hide the panels. With no panels to
+  // come they would take a press and do nothing, so they are off and say
+  // why; Assets shows a docked panel as the four others do.
+  it("turn the bar's panel switches off, and say why on them", async () => {
+    const { shell } = await shownWith(() =>
+      Promise.reject(new Error("offline")),
+    );
+    const switches = document.querySelectorAll<HTMLButtonElement>(
+      "#shell-toggles button, #shelf-toggle",
+    );
+    expect(switches).toHaveLength(5);
+    for (const button of switches) {
+      expect(button.disabled, button.textContent ?? "").toBe(true);
+      expect(button.title).toContain("could not be loaded");
+    }
+    shell.hide();
+  });
+
+  const placeLeft = () =>
+    document.getElementById("view3d")?.style.getPropertyValue("--s-place-left");
+
+  // Why: the flight to the tour folds the list and unfolds it as it lands,
+  // often while the panels still load. The place kept free must follow, or
+  // the view jumps aside when the panels appear.
+  it("have their place follow a fold made while the docking still loads", async () => {
+    const { shell, store } = await shownWith(
+      () => new Promise(() => undefined),
+    );
+    expect(placeLeft()).toBe("210px");
+    store.dispatch(
+      editorViewActions.dockFolded({ dock: "tree", folded: true }),
+    );
+    expect(placeLeft()).toBe("34px");
+    store.dispatch(
+      editorViewActions.dockFolded({ dock: "tree", folded: false }),
+    );
+    expect(placeLeft()).toBe("210px");
+    shell.hide();
+  });
+
   // Why: until the library is there the creator sees no notice, only the
   // panels' empty place.
   it("say nothing while the docking still loads", async () => {
     const { shell } = await shownWith(() => new Promise(() => undefined));
     expect(notice()).toBeNull();
-    expect(
-      document
-        .getElementById("view3d")
-        ?.style.getPropertyValue("--s-place-left"),
-    ).toBe("210px");
+    expect(placeLeft()).toBe("210px");
     shell.hide();
   });
 });

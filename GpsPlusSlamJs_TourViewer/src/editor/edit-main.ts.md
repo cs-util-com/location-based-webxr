@@ -288,8 +288,8 @@ browser, offered back by the next open (`editor-draft.ts`).
     will): debug data added beside the tour wins - the creator chose it -
     else the opened file when it carries a walk (`tourWalk`, its
     pictures from the copy the page reads now), else none.
-- **Add debug data…** (`addDebugData`; the panel shows it for every open tour;
-  the browser's read-only
+- **Add debug data…** (`addDebugData`; File's for every open tour, the
+  debug card's button while the card shows; the browser's read-only
   picker through `chooseScan`, else its file input, or a file dropped on
   the panel): a debug bundle or a plain Recorder zip, opened
   as any zip is (`openTourFile`: the archive caps; the picture cap for
@@ -313,10 +313,12 @@ browser, offered back by the next open (`editor-draft.ts`).
   (`createAddDebugButton`). File's "Add debug data…" (`#file-debug-add`)
   is the same entry (the panel stands in the view box, `edit.html`, where
   the docking takes it into the view's pane with the map controls, at its
-  foot on the left and never wider than the pane; hidden on a phone,
-  whose docks are sheets over the canvas's foot): both run the one
+  foot on the left and never wider than the pane; hidden in a window at
+  most 700 px wide, where the view is too narrow for it): both run the one
   `chooseScan` (else `#debug-add-input`) and `createAddDebugButton` drives
-  both. The panel in the 3D view is an interim place, until the 3D view's
+  both. The card shows while the layer has a source and is switched on,
+  or while an add runs (`selectDebugCardShown`): a tour without debug data
+  has none over its 3D view. The panel in the 3D view is an interim place, until the 3D view's
   bottom panel takes it.
   Never saved, never drafted, closed with the tour and not shown again
   by itself after a reload (Q-H; only its handle may be remembered, see

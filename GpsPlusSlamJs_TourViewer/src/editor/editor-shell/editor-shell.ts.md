@@ -185,7 +185,11 @@ to a station, a story's name in the head takes the focus, selected.
   - a docking that failed to load, or to lay the panels out, is not tried
     again until a reload: the panels' place says so with a button that
     calls `deps.reload` (`dock-place.ts`, which also keeps that place free
-    while the docking loads); the error goes to the console;
+    while the docking loads, for the folds as they are then); the error
+    goes to the console. A step after the mount that throws (a count, a
+    fold, the inspector's draw) ends the same way: the layout is taken
+    down first, as when the view closes. The bar's switches for the panels
+    (the bottom panel's `fail()`, and Assets) are disabled and say why;
   - `deps.stations` (`ShellStationCommands`) - the page's commands:
     `add(place, "centre" | "here")`, `reorder(order)`, `split(itemId)`,
     `duplicate(selection)`, `remove(selection)`;
@@ -442,7 +446,8 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   it (`--s-dock-top`, no gap). It takes no pointer.
 - **Dialogs and toasts** wear the shell's dark dress in both views
   (`editor-shell.css`, "Dialogs and toasts"): the paper tokens of
-  `editor.css` are redefined on `.backdrop` and `#toasts`, and the few
+  `editor.css` are redefined on `.backdrop`, `#toasts` and, until the 3D
+  view shows, `#topbar`, and the few
   hardcoded white fields (buttons, the drop zone, inputs, the cover
   choices, the done dialog's host list) get the dark field colour.
 - **An editable name says so at rest**: the inspector head's `.ttlin`
@@ -644,7 +649,10 @@ The rules it applies are unit-tested in their own files
 (`shell-tree.test.ts`, `shell-inspector.test.ts`,
 `shell-pictures.test.ts`, `shell-icons.test.ts`). The phone's
 widths and keyboard: `phone-layout.test.ts`, `phone-keyboard.test.ts`, and
-`playwright-tests/editor3d-phone.spec.js`. The docked layout:
+`playwright-tests/editor3d-phone.spec.js`. A docking that fails to load,
+throws as it mounts or throws after it, the switches off then, and the
+place following a fold while the docking loads: `editor-shell.test.ts`
+("panels that cannot be docked"). The docked layout:
 `playwright-tests/editor3d-docking.spec.js`. The page is covered
 by `playwright-tests/editor3d-shell.spec.js`: the layout at 390x844,
 844x390, 820x1180 and 1440x900 (bars, docks, the map controls at the

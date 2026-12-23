@@ -11,6 +11,7 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
+import { TOUR_GROUND_MAX_BEND_DEG } from "gps-plus-slam-app-framework/ar/tour-short-text";
 
 import {
   CONTAINER_PLACEMENT,
@@ -21,15 +22,14 @@ import {
 import type { PlaceRef } from "../placement/placeables.js";
 import { createTourViewerStore } from "../tour-viewer-session.js";
 import type { ScreenPoint } from "./gizmo-maths.js";
-import {
-  poseLocked,
-  startGesture,
-  startKeyGesture,
-  type GestureTarget,
-  type GestureWorld,
-  type GroundUnder,
-} from "./gesture.js";
+import { poseLocked, type GroundUnder } from "./gesture.js";
 import { liftedGeo, nudgedGeo, turnedGeo } from "./pose-edits.js";
+import {
+  startTourGesture as startGesture,
+  startTourKeyGesture as startKeyGesture,
+  type TourWorld as GestureWorld,
+} from "./test-support/tour-gestures.js";
+import type { TourTarget as GestureTarget } from "./tour-gesture.js";
 
 // The geodesy is licence-gated; the store activates it (as the page does).
 beforeAll(() => {
@@ -70,7 +70,7 @@ function dots(spec: ExtentSpec | undefined, value: number) {
 /** A pin, as its row has it: it lifts, it does not turn, no dots. */
 const PIN: GestureTarget = {
   ref: block("pin"),
-  geo: { lat: 0, lon: 0, alt: 101.5, headingDeg: 0 },
+  pose: { lat: 0, lon: 0, alt: 101.5, headingDeg: 0 },
   turns: false,
   lifts: true,
   extent: null,
@@ -98,7 +98,7 @@ function station(
 ): GestureTarget {
   return {
     ref: STATION_REF,
-    geo,
+    pose: geo,
     turns: STATION_PLACEMENT.turns,
     lifts: STATION_PLACEMENT.lifts,
     extent: dots(STATION_PLACEMENT.extent, foundRadiusM),
@@ -113,7 +113,7 @@ function arrow(scale: number, bendDeg = 0): GestureTarget {
     ...LECTERN,
     ref: block("arrow"),
     extent: dots(blockPlacement("shortText", "ground")?.extent, scale),
-    bendDeg,
+    bend: { deg: bendDeg, maxDeg: TOUR_GROUND_MAX_BEND_DEG },
   };
 }
 
@@ -129,7 +129,7 @@ describe("a move", () => {
     expect(g).not.toBeNull();
     g?.move(at(12, -5), false);
     // Grabbed 2 m east of the pin: the pin goes 10 m east, 5 m north.
-    const geo = g?.preview().geo as QrGeoPose;
+    const geo = g?.preview().pose as QrGeoPose;
     expect(geo.lon).toBeCloseTo(10, 9);
     expect(geo.lat).toBeCloseTo(5, 9);
     expect(geo.alt - heights(geo)).toBeCloseTo(1.5, 9);
@@ -140,8 +140,8 @@ describe("a move", () => {
     const { world } = flatWorld();
     const g = startGesture("move", PIN, at(0, 0), world);
     g?.move(at(3.3, -1.1), true);
-    expect(g?.preview().geo.lon).toBeCloseTo(3.5, 9);
-    expect(g?.preview().geo.lat).toBeCloseTo(1, 9);
+    expect(g?.preview().pose.lon).toBeCloseTo(3.5, 9);
+    expect(g?.preview().pose.lat).toBeCloseTo(1, 9);
   });
 
   it("waits on ground not loaded and tries again each frame until it loads", () => {
@@ -157,7 +157,7 @@ describe("a move", () => {
     expect(g).not.toBeNull();
     g?.move(at(4, 0), false);
     expect(g?.waiting()).toBe(true);
-    expect(g?.preview().geo).toEqual(PIN.geo);
+    expect(g?.preview().pose).toEqual(PIN.pose);
     const before = calls.under;
     g?.retry();
     expect(calls.under).toBe(before + 1);
@@ -165,7 +165,7 @@ describe("a move", () => {
     loaded = true;
     g?.retry();
     expect(g?.waiting()).toBe(false);
-    expect(g?.preview().geo.lon).toBeCloseTo(4, 9);
+    expect(g?.preview().pose.lon).toBeCloseTo(4, 9);
   });
 
   it("does not retry a pointer over the sky or under the ground", () => {
@@ -182,7 +182,7 @@ describe("a move", () => {
       g?.retry();
       expect(calls.under).toBe(before);
       // The last spot the ground was found at stays.
-      expect(g?.preview().geo.lon).toBeCloseTo(1, 9);
+      expect(g?.preview().pose.lon).toBeCloseTo(1, 9);
     }
   });
 
@@ -194,7 +194,7 @@ describe("a move", () => {
     expect(g?.waiting()).toBe(true);
     known = true;
     g?.retry();
-    expect(g?.preview().geo.lon).toBeCloseTo(8, 9);
+    expect(g?.preview().pose.lon).toBeCloseTo(8, 9);
   });
 
   it("starts on the level plane when the ground under the grab is missing, and not at all with neither", () => {
@@ -428,7 +428,7 @@ describe("a key gesture", () => {
     const { world } = flatWorld(ground);
     const lectern: GestureTarget = {
       ...LECTERN,
-      geo: { ...LECTERN.geo, lat: 48, lon: 11 },
+      pose: { ...LECTERN.pose, lat: 48, lon: 11 },
     };
     const g = startKeyGesture(lectern, world);
     g.press({ kind: "nudge", eastM: 0.1, northM: 0 });
@@ -437,12 +437,12 @@ describe("a key gesture", () => {
     g.press({ kind: "lift", m: 1 });
     const want = liftedGeo(
       turnedGeo(
-        nudgedGeo(nudgedGeo(lectern.geo, 0.1, 0, ground), 0.1, 0, ground),
+        nudgedGeo(nudgedGeo(lectern.pose, 0.1, 0, ground), 0.1, 0, ground),
         5,
       ),
       1,
     );
-    expect(g.preview().geo).toEqual(want);
+    expect(g.preview().pose).toEqual(want);
     expect(g.edit()).toEqual({
       kind: "pose",
       ref: block("lectern"),
@@ -461,7 +461,7 @@ describe("a key gesture", () => {
     expect(g.edit()).toEqual({
       kind: "pose",
       ref: STATION_REF,
-      geo: { ...STATION.geo, headingDeg: 345 },
+      geo: { ...STATION.pose, headingDeg: 345 },
     });
   });
 
@@ -476,7 +476,7 @@ describe("a key gesture", () => {
     expect(g.edit()).toEqual({
       kind: "pose",
       ref: block("pin"),
-      geo: liftedGeo(PIN.geo, 1),
+      geo: liftedGeo(PIN.pose, 1),
     });
   });
 

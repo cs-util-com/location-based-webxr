@@ -4,7 +4,7 @@
  * around the scene, the map controls and a 24 px bottom bar, drawn after the studio
  * prototype (`public/prototypes/editor3d-1-studio-r3/`). Applied while
  * `body[data-view="3d"]`: before the view shows (its load, its cannot-open
- * page) the page keeps its own look (`editor.css`), and the shell's own
+ * page) the page keeps its own layout (`editor.css`), and the shell's own
  * parts are hidden - except the File and View menus and the bottom bar's
  * save status.
  */
@@ -345,7 +345,12 @@ body[data-view="3d"] #topbar .tour-name:hover {
   background: var(--s-accent);
 }
 
-/* Before the 3D view shows the bar is paper: the menu buttons in its ink. */
+/* Before the 3D view shows the bar is a card in the same dark
+ * (`--panel`, below): the menu buttons in its ink. */
+body:not([data-view="3d"]) #topbar {
+  color: var(--ink);
+}
+
 body:not([data-view="3d"]) #topbar .tbtn {
   color: var(--ink);
   font-size: 14px;
@@ -2076,6 +2081,14 @@ button.thumb:focus-visible {
 .tog:hover {
   background: var(--s-bg2);
   color: var(--s-text);
+}
+
+.tog:disabled,
+.tog:disabled:hover {
+  background: transparent;
+  color: var(--s-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .tog svg.i {
@@ -4268,13 +4281,14 @@ body[data-view="3d"] #shell-tree.unfolding {
 
 /* --- dialogs and toasts ----------------------------------------------------
  * The page's dialogs (open, Tour details, Share and publish), their fields,
- * the toasts and the page where the 3D view cannot open wear the shell's
- * dark dress in both views: the paper tokens of `editor.css` are redefined
- * inside them, and the few fields it paints white get the dark field
+ * the toasts, the page where the 3D view cannot open and the top bar until
+ * the 3D view shows wear the shell's dark dress: the paper tokens of
+ * `editor.css` are redefined inside them, and the few fields it paints white get the dark field
  * colour. */
 .backdrop,
 #toasts,
 #view3d-failed,
+body:not([data-view="3d"]) #topbar,
 body[data-view="3d"] .debug-panel {
   --ink: var(--s-text);
   --ink-dim: var(--s-muted);
@@ -5145,6 +5159,33 @@ body:has(.dock-host.dock-phone) .dv-context-menu-item {
   inset: var(--s-dock-top) 0 0;
   z-index: 5;
   pointer-events: none;
+}
+
+/* A slow load's quiet line: over the view's edge where the place is only a
+ * rail, so it wears the panels' ground. */
+.dock-loading {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--s-bg1);
+  color: var(--s-muted);
+  white-space: nowrap;
+}
+
+.dock-loading:empty {
+  display: none;
+}
+
+.dock-loading[data-at="right"] {
+  right: 12px;
+  left: auto;
+}
+
+.dock-loading[data-at="bottom"] {
+  top: calc(100% - var(--s-place-bottom, 0px) + 12px);
 }
 
 .dock-failed {

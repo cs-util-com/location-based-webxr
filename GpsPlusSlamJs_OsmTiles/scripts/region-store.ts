@@ -1,6 +1,7 @@
 /**
  * The built tiles on disk: one file per tile under its storage key, and a
- * manifest line per tile with the metadata the upload needs.
+ * manifest line per tile with the metadata the upload needs, and per cell
+ * whose answer had no elements and was not kept.
  *
  * @see region-store.ts.md
  */
@@ -27,7 +28,22 @@ export interface ManifestEntry {
   /** Wall time of the query, the checks and the gzip. */
   readonly ms: number;
   readonly sha256: string;
+  /** The answer had no elements. Absent in a line of an older build. */
+  readonly empty?: boolean;
   readonly options: TilePutOptions;
+}
+
+/** The manifest's line for a cell without elements that was not kept. */
+interface NotKeptLine {
+  readonly notKept: string;
+}
+
+/** What speaks against the database a folder was built from. */
+export interface FolderDoubts {
+  /** Cells that any build of the folder got without elements, kept or not. */
+  readonly withoutElements: ReadonlySet<string>;
+  /** Tiles of an older build, which did not record whether they were empty. */
+  readonly unrecorded: number;
 }
 
 const MANIFEST = "manifest.jsonl";
@@ -50,23 +66,58 @@ export function trimCutLine(folder: string): void {
 }
 
 /**
- * The tiles built so far, by cell. Changes nothing, so it is safe while a
- * build runs: a last line without its end is ignored. A damaged line
- * elsewhere throws.
+ * Every line of the manifest. Changes nothing, so it is safe while a build
+ * runs: a last line without its end is ignored. A damaged line elsewhere
+ * throws.
  */
-export function readManifest(folder: string): Map<string, ManifestEntry> {
+function readLines(folder: string): (ManifestEntry | NotKeptLine)[] {
   const file = path.join(folder, MANIFEST);
-  const entries = new Map<string, ManifestEntry>();
-  if (!existsSync(file)) return entries;
+  if (!existsSync(file)) return [];
   // What follows the last newline is empty, or a line without its end.
-  for (const line of readFileSync(file, "utf8").split("\n").slice(0, -1)) {
-    const entry = JSON.parse(line) as ManifestEntry;
-    if (parseTileCell(entry.cell) === undefined) {
-      throw new Error(`${file}: not a tile cell: ${entry.cell}`);
+  const whole = readFileSync(file, "utf8").split("\n").slice(0, -1);
+  return whole.map((text) => {
+    const line = JSON.parse(text) as ManifestEntry | NotKeptLine;
+    const cell = "notKept" in line ? line.notKept : line.cell;
+    if (parseTileCell(cell) === undefined) {
+      throw new Error(`${file}: not a tile cell: ${cell}`);
     }
-    entries.set(entry.cell, entry);
+    return line;
+  });
+}
+
+/** The tiles built so far, by cell. Safe while a build runs. */
+export function readManifest(folder: string): Map<string, ManifestEntry> {
+  const entries = new Map<string, ManifestEntry>();
+  for (const line of readLines(folder)) {
+    if (!("notKept" in line)) entries.set(line.cell, line);
   }
   return entries;
+}
+
+/**
+ * What the folder's builds, all of them and not only the last, recorded
+ * against their database: a later build with the right one skips the tiles
+ * an earlier one cut, so it must not clear the record.
+ */
+export function readDoubts(folder: string): FolderDoubts {
+  const withoutElements = new Set<string>();
+  let unrecorded = 0;
+  for (const line of readLines(folder)) {
+    if ("notKept" in line) withoutElements.add(line.notKept);
+    else if (line.empty === undefined) unrecorded++;
+    else if (line.empty) withoutElements.add(line.cell);
+  }
+  return { withoutElements, unrecorded };
+}
+
+function appendLine(folder: string, line: ManifestEntry | NotKeptLine): void {
+  appendFileSync(path.join(folder, MANIFEST), `${JSON.stringify(line)}\n`);
+}
+
+/** Records that `cell` came back without elements and was not kept. */
+export function saveNotKept(folder: string, cell: string): void {
+  mkdirSync(folder, { recursive: true });
+  appendLine(folder, { notKept: cell });
 }
 
 /** Writes the file first and its manifest line second, so a line is proof. */
@@ -86,9 +137,10 @@ export function saveTile(
     rawBytes: tile.rawBytes,
     ms,
     sha256: sha256(tile.bytes),
+    empty: tile.empty,
     options: tile.options,
   };
-  appendFileSync(path.join(folder, MANIFEST), `${JSON.stringify(entry)}\n`);
+  appendLine(folder, entry);
   return entry;
 }
 

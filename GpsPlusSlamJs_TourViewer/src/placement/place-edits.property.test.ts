@@ -25,10 +25,10 @@ import { manifestToWrite } from "../tour-document.js";
 import { editorStore } from "../test-support/editor-store.js";
 import { stationIdOf, tourOf } from "../test-support/tour-of.js";
 import {
-  startGesture,
-  type GestureTarget,
-  type GestureWorld,
-} from "../editor3d/gesture.js";
+  startTourGesture as startGesture,
+  type TourWorld as GestureWorld,
+} from "../editor3d/test-support/tour-gestures.js";
+import type { TourTarget as GestureTarget } from "../editor3d/tour-gesture.js";
 import { createEditorSession } from "../editor/editor-session.js";
 import { angleDiffDeg } from "../editor3d/gizmo-maths.js";
 import { headingOfGeo, turnedGeo } from "../editor3d/pose-edits.js";
@@ -151,7 +151,7 @@ describe("a dragged item over any ground", () => {
               };
               const target: GestureTarget = {
                 ref: { kind: "block", id: "p" },
-                geo,
+                pose: geo,
                 turns: false,
                 lifts: true,
                 extent: null,
@@ -163,7 +163,7 @@ describe("a dragged item over any ground", () => {
               for (const [x, z] of path) {
                 g?.move({ x, y: z }, false);
                 g?.retry();
-                const shown = g?.preview().geo ?? geo;
+                const shown = g?.preview().pose ?? geo;
                 expect(shown.alt - ground(shown)).toBeCloseTo(above, 6);
               }
             },
@@ -226,7 +226,7 @@ describe("a gesture and its undo", () => {
             const target: GestureTarget = what.startsWith("item")
               ? {
                   ref: { kind: "block", id: "a" },
-                  geo: objects[0]!.geo,
+                  pose: objects[0]!.geo,
                   turns: true,
                   lifts: true,
                   extent: null,
@@ -235,7 +235,7 @@ describe("a gesture and its undo", () => {
                 }
               : {
                   ref: { kind: "station", id: station.id },
-                  geo: station.geo,
+                  pose: station.geo,
                   turns: STATION_PLACEMENT.turns,
                   lifts: STATION_PLACEMENT.lifts,
                   extent:

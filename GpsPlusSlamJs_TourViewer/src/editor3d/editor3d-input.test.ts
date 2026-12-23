@@ -11,6 +11,7 @@
  */
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 
 import { editorViewActions, STATION_LOCKED } from "../editor/editor-view.js";
 import { createTourViewerStore } from "../tour-viewer-session.js";
@@ -18,16 +19,22 @@ import {
   INPUT,
   TWO_FINGER_CANCEL,
   createSceneInput,
-  type InputPage,
   type InputScene,
 } from "./editor3d-input.js";
 import type { PlaceEdit } from "../placement/place-edits.js";
+import type { PlaceRef } from "../placement/placeables.js";
 import { STATION_PLACEMENT } from "../placement/placement-rows.js";
-import type { GestureTarget, GestureWorld } from "./gesture.js";
 import type { GizmoHandle, ScreenPoint } from "./gizmo-maths.js";
 import { GLOBE_GESTURES, routeGlobeInput } from "./globe-gestures.js";
 import { LONG_PRESS } from "../editor/long-press.js";
 import { liftedGeo, nudgedGeo, turnedGeo } from "./pose-edits.js";
+import type { TourWorld as GestureWorld } from "./test-support/tour-gestures.js";
+import {
+  geoPoseSpace,
+  inputPageOf,
+  type TourInputPage,
+  type TourTarget as GestureTarget,
+} from "./tour-gesture.js";
 
 // The geodesy is licence-gated; the store activates it (as the page does).
 beforeAll(() => {
@@ -39,7 +46,7 @@ beforeAll(() => {
 // shares; what does not turn is the gesture's (`gesture.test.ts`).
 const PIN: GestureTarget = {
   ref: { kind: "block", id: "pin" },
-  geo: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 0 },
+  pose: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 0 },
   turns: true,
   lifts: true,
   extent: null,
@@ -54,8 +61,8 @@ const WORLD: GestureWorld = {
   groundUnder: (p) => ({ at: { x: p.x, y: 0, z: p.y } }),
   planeUnder: (p, y) => ({ x: p.x, y, z: p.y }),
   placeOf: (at) => ({
-    lat: PIN.geo.lat - at.z / 111_000,
-    lon: PIN.geo.lon + at.x / 74_000,
+    lat: PIN.pose.lat - at.z / 111_000,
+    lon: PIN.pose.lon + at.x / 74_000,
   }),
   groundAt: () => 518.5,
 };
@@ -78,12 +85,14 @@ function setup(
   const dispatched: UnknownAction[] = [];
   const commits: PlaceEdit[] = [];
   let selected = options.selected === undefined ? "pin" : options.selected;
-  const scene: InputScene = {
+  const world = options.world ?? WORLD;
+  const scene: InputScene<QrGeoPose, PlaceRef> = {
     target: (id) => (id === "pin" ? PIN : (options.targets?.[id] ?? null)),
     handleAt: vi.fn(() => options.handle ?? null),
     pickAt: () => options.pick ?? null,
     objectAt: () => options.object ?? null,
-    world: options.world ?? WORLD,
+    world,
+    space: geoPoseSpace(world),
     preview: vi.fn((_t, p) => {
       log.push(p === null ? "preview:clear" : "preview");
     }),
@@ -93,7 +102,7 @@ function setup(
     }),
     frame: vi.fn(),
   };
-  const page: InputPage = {
+  const page: TourInputPage = {
     dispatch: (action) => {
       dispatched.push(action);
       log.push(`dispatch:${action.type.split("/")[1] ?? action.type}`);
@@ -124,7 +133,7 @@ function setup(
     element: box,
     surface: element,
     scene,
-    page,
+    page: inputPageOf(page, world),
     ...(options.clickPx === undefined ? {} : { clickPx: options.clickPx }),
   });
   return {
@@ -422,8 +431,8 @@ describe("the keys", () => {
     tap("ArrowRight");
     tap("ArrowUp", { shift: true });
     expect(t.commits).toEqual([
-      { kind: "pose", ref: PIN_REF, geo: nudgedGeo(PIN.geo, 0.1, 0, ground) },
-      { kind: "pose", ref: PIN_REF, geo: nudgedGeo(PIN.geo, 0, 1, ground) },
+      { kind: "pose", ref: PIN_REF, geo: nudgedGeo(PIN.pose, 0.1, 0, ground) },
+      { kind: "pose", ref: PIN_REF, geo: nudgedGeo(PIN.pose, 0, 1, ground) },
     ]);
     t.input.dispose();
   });
@@ -434,9 +443,9 @@ describe("the keys", () => {
     tap("KeyQ", { shift: true });
     tap("ArrowLeft", { alt: true });
     expect(t.commits.map((c) => (c.kind === "pose" ? c.geo : null))).toEqual([
-      turnedGeo(PIN.geo, 5),
-      turnedGeo(PIN.geo, -15),
-      turnedGeo(PIN.geo, -5),
+      turnedGeo(PIN.pose, 5),
+      turnedGeo(PIN.pose, -15),
+      turnedGeo(PIN.pose, -5),
     ]);
     t.input.dispose();
   });
@@ -446,8 +455,8 @@ describe("the keys", () => {
     tap("PageUp");
     tap("PageDown", { shift: true });
     expect(t.commits.map((c) => (c.kind === "pose" ? c.geo : null))).toEqual([
-      liftedGeo(PIN.geo, 0.1),
-      liftedGeo(PIN.geo, -1),
+      liftedGeo(PIN.pose, 0.1),
+      liftedGeo(PIN.pose, -1),
     ]);
     t.input.dispose();
   });
@@ -461,7 +470,7 @@ describe("the keys", () => {
     expect(t.commits).toHaveLength(0);
     key("keyup", "ArrowRight");
     expect(t.dispatched.at(-1)).toEqual(editorViewActions.gestureEnded());
-    let want = PIN.geo;
+    let want = PIN.pose;
     for (let i = 0; i < 5; i++) want = nudgedGeo(want, 0.1, 0, ground);
     expect(t.commits).toEqual([{ kind: "pose", ref: PIN_REF, geo: want }]);
     t.input.dispose();
@@ -606,7 +615,7 @@ describe("a gesture's other ends", () => {
         kind: "pose",
         ref: PIN_REF,
         geo: nudgedGeo(
-          nudgedGeo(PIN.geo, 0.1, 0, WORLD.groundAt),
+          nudgedGeo(PIN.pose, 0.1, 0, WORLD.groundAt),
           0.1,
           0,
           WORLD.groundAt,
@@ -630,7 +639,7 @@ describe("a gesture's other ends", () => {
       {
         kind: "pose",
         ref: PIN_REF,
-        geo: nudgedGeo(PIN.geo, 0.1, 0, WORLD.groundAt),
+        geo: nudgedGeo(PIN.pose, 0.1, 0, WORLD.groundAt),
       },
     ]);
     key("keyup", "ArrowRight");
@@ -725,7 +734,7 @@ describe("the keys with nothing selected", () => {
 describe("the keys on a locked station", () => {
   const LOCKED: GestureTarget = {
     ref: { kind: "station", id: "st" },
-    geo: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 0 },
+    pose: { lat: 48.1, lon: 11.5, alt: 520, headingDeg: 0 },
     turns: STATION_PLACEMENT.turns,
     lifts: STATION_PLACEMENT.lifts,
     extent: {
@@ -793,8 +802,8 @@ describe("the ground menu", () => {
     expect(t.page.groundMenu).toHaveBeenCalledWith(
       { x: 30, y: 40 },
       {
-        lat: PIN.geo.lat - 40 / 111_000,
-        lon: PIN.geo.lon + 30 / 74_000,
+        lat: PIN.pose.lat - 40 / 111_000,
+        lon: PIN.pose.lon + 30 / 74_000,
         alt: 518.5,
       },
       null,

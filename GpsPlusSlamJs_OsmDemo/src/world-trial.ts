@@ -78,6 +78,11 @@ export interface WorldDrawer {
 export interface WorldTrial extends WorldDrawer {
   /** The first load is done: `on` may start, and the run. */
   start(): void;
+  /**
+   * The page's first refresh has ended, with a city or without one. Without
+   * one no `start()` follows, so the globe stops waiting for it.
+   */
+  bootEnded(): void;
   /** Runs `run` once the globe is drawn, or has failed. */
   whenDrawn(run: () => void): void;
   /** The link's distance while the camera is still to go there. */
@@ -163,6 +168,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   };
   let stage: Stage = "city";
   let started = false;
+  /** The first load needs the line no more: it is done, or brought nothing. */
+  let loadOver = false;
   let globe: WorldGlobe | undefined;
   let fetching = false;
   /** Counts releases, so a load that one overtook is dropped. */
@@ -191,7 +198,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   const early =
     (runQueued || mode === "on") && options.globe.savesData !== true;
   /** The first load goes first: the globe takes little until it is over. */
-  const besideLoad = () => early && !started;
+  const besideLoad = () => early && !loadOver;
   let paceTimer: ReturnType<typeof setTimeout> | undefined;
   /** The early load is still to be finished. */
   let ahead = early;
@@ -228,7 +235,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
    * is shown: before, the coarse land would wait for the fine one.
    */
   const refineWhenShown = () => {
-    if (early && started && stage === "globe") globe?.setCoarse(false);
+    if (early && loadOver && stage === "globe") globe?.setCoarse(false);
   };
 
   /** Calls those that waited for the globe or its failure. */
@@ -294,10 +301,18 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     requestFrame();
   };
 
+  const cityIsEmpty = () => parts.city.children.length === 0;
+
   let endFirstLoad = () => {};
   const firstLoad = new Promise<void>((resolve) => {
     endFirstLoad = resolve;
   });
+  const loadIsOver = () => {
+    loadOver = true;
+    endFirstLoad();
+    refineWhenShown();
+    requestFrame();
+  };
   /** The globe's code; its time limit starts when the first load is over. */
   const globeCode = async () => {
     const code = options.loadGlobe();
@@ -313,7 +328,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       .then((create) => {
         if (mine !== generation) return;
         globe = create({ ...options.globe, parts, groundBase });
-        if (unseen) globe.setCoarse(true);
+        if (unseen || besideLoad()) globe.setCoarse(true);
         fresh = true;
         firstShown = true;
         compiling = createCompileAhead(renderer);
@@ -432,7 +447,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     loadingSince ??= atMs;
     const passedMs = atMs - loadingSince;
     // Beside the first load it has no longest wait: the line is shared.
-    if (!ahead || started) lateFrom ??= atMs;
+    if (!besideLoad()) lateFrom ??= atMs;
     const late =
       lateFrom !== undefined && atMs - lateFrom >= WORLD_TRIAL.maxLoadMs;
     if (fresh) {
@@ -470,7 +485,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       if (stage === "failed") return false;
       // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
-      const allowed = mode === "zoom" || started || early;
+      const allowed = mode === "zoom" || loadOver || early;
       // An early load has no way out to wait for: the nearer distance counts.
       const wanted =
         allowed && wantsGlobe(mode, m, stage === "globe" || unseen);
@@ -481,7 +496,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         return false;
       }
       // The city comes first; its first houses ask for a frame.
-      if (ahead && !started && parts.city.children.length === 0) return false;
+      if (besideLoad() && stage !== "globe" && cityIsEmpty()) return false;
       if (globe === undefined) {
         showLoading(wanted, atMs);
         fetchGlobe();
@@ -576,9 +591,11 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     },
     start() {
       started = true;
-      endFirstLoad();
-      refineWhenShown();
-      requestFrame();
+      loadIsOver();
+    },
+    bootEnded() {
+      // With houses the load goes on: the cells around them, the forests.
+      if (!loadOver && cityIsEmpty()) loadIsOver();
     },
     linkDistanceM: () => linkM,
     whenDrawn(after) {

@@ -101,6 +101,58 @@ describe("the ground without land use", () => {
   });
 });
 
+describe("the ground before any map data", () => {
+  const COMING = 0x7d8a55;
+
+  // WHY: the scheme is known at the start, the city only seconds later. A
+  // ground (and the globe's land, which takes this neutral) that waits for
+  // the city stands grey-blue until then, and jumps.
+  it.each(["plain", "slope", "painted"] as const)(
+    "has the coming city's neutral in the %s ground",
+    (appearance) => {
+      const material = groundMaterial();
+      const control = landUseTint(material, { appearance });
+      control.expectGround(COMING);
+      expect(control.neutral()).toBe(COMING);
+      expect(material.color.getHex()).toBe(COMING);
+      control.setGroundColour(COMING);
+      control.setTint(tintOf(COMING));
+      expect(control.neutral()).toBe(COMING);
+    },
+  );
+
+  // WHY: the analysis grounds are read against their own grey, so what the
+  // city will wear must not reach them, whichever is set first.
+  it("keeps its own colour with the tint off and under the height ramp", () => {
+    const material = groundMaterial();
+    const control = landUseTint(material);
+    const expectNeutral = (rgb: number): void => {
+      expect(control.neutral()).toBe(rgb);
+      expect(material.color.getHex()).toBe(rgb);
+    };
+    control.setWanted(false);
+    control.expectGround(COMING);
+    expectNeutral(GROUND_COLOUR);
+    control.setWanted(true);
+    expectNeutral(COMING);
+    control.setAppearance("ramp");
+    expectNeutral(GROUND_COLOUR);
+    control.setAppearance("plain");
+    expectNeutral(COMING);
+  });
+
+  // WHY: the city that came decides from then on (AR builds its own scheme).
+  it("gives way to the ground of the city that came", () => {
+    const material = groundMaterial();
+    const control = landUseTint(material);
+    control.expectGround(COMING);
+    control.setGroundColour(0x405060);
+    expect(control.neutral()).toBe(0x405060);
+    expect(material.color.getHex()).toBe(0x405060);
+    expect(() => control.expectGround(-1)).toThrow(RangeError);
+  });
+});
+
 describe("landUseTint", () => {
   it("applies a build's tint, white material, shown by default", () => {
     // WHY: the default look (owner Q6) is the tint on in the plain and slope

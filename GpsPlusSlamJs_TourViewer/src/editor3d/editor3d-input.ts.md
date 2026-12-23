@@ -20,12 +20,17 @@ move the camera only, and a second finger during a drag cancels it.
   - `surface` - the canvas: only a press on it is the scene's (the docks
     over the view keep theirs), and pointer positions are read against it;
   - `scene: InputScene` - `target(selection)`, `handleAt(pointer)`,
-    `objectAt(pointer)`, `pickAt(pointer)`, `world`, `preview(target, preview | null)`,
+    `objectAt(pointer)`, `pickAt(pointer)`, `world`, `space` (the
+    `PoseSpace` of the targets' poses), `preview(target, preview | null)`,
     `hover(handle)`, `lockCamera(on)`, `frame(selection)` (two
     fingers are the camera controls' own; see below);
-  - `page: InputPage` - `dispatch`, `selected()`, `select(id)`,
-    `commit(edit)` (false: the page refused it), `remove(selection)`, `duplicate(selection)`,
-    `say(text)`, `groundMenu(point, place | null, station | null)`,
+  - `page: InputPage` - `gestureStarted(id, handle)`, `gestureEnded()`,
+    `selected()`, `select(id)`, `commit(edit)` (a `GestureEdit`; false: the
+    page refused it),
+    `remove(selection)`, `duplicate(selection)`,
+    `editedWhole(selection)` (removed and duplicated though it has no
+    target), `say(text)`, `sayLocked()` (a pose key was refused),
+    `groundMenu(point, at: WorldPoint | null, station | null)`,
     `objectMenu(point, id)`, `keysFree(event)`.
   - Returns `frame()` (each frame: a drag waiting for its ground tries
     again; a gesture whose selection changed meanwhile is cancelled),
@@ -54,6 +59,11 @@ move the camera only, and a second finger during a drag cancels it.
 
 ## Invariants & assumptions
 
+- **It knows no latitude and longitude,** no store and no tour, and
+  imports nothing that does (held by `drag-maths-plain-pose.test.ts`). The
+  tour's page is wrapped by `inputPageOf` (`tour-gesture.ts`), which gives
+  a gesture's start and end to the store, words the refusal and turns the
+  ground menu's point into a ground place.
 - **A click on a group's member picks it alone.** A press on a grip of a
   group (a folder: its members' bodies are grips) starts the group's drag
   at once; when it is released before it went the click distance (a
@@ -69,9 +79,8 @@ move the camera only, and a second finger during a drag cancels it.
   the page's object menu (`objectMenu`) for that object; elsewhere the
   page's ground menu (`groundMenu`) with the station whose found circle
   holds the point (`pickAt`; null: none, for its Paste here) and the
-  ground's place under the pointer (`GestureWorld`: the sampled ground's
-  point, its place and the ground's ellipsoidal height there; null where
-  none has loaded) - unless the press moved (a right drag pans: the
+  sampled ground's point under the pointer (null where none has
+  loaded) - unless the press moved (a right drag pans: the
   browser sends its `contextmenu` after the release, so the last ended
   press is kept until the next) or was part of two fingers. A
   `contextmenu` sent while a mouse button is still down (some systems do)
@@ -130,10 +139,10 @@ move the camera only, and a second finger during a drag cancels it.
   E, PageUp and PageDown then are not).
 - A code has no target: no handles, no Del, no Ctrl+D (read-only in the
   3D view, as on the map).
-- A plain folder (`folder:<id>`) has no target in the scene, yet Del
-  and Ctrl+D on it go to the page's `remove` and `duplicate` (the page
+- A selection the page edits as a whole (`editedWhole`: a plain folder)
+  needs no target in the scene: Del and Ctrl+D on it go to the page's `remove` and `duplicate` (the page
   deletes or copies it whole), with the browser's own keys kept off.
-- A locked station (`poseLocked`) takes no nudge, turn or lift key: the press is refused and said once (`STATION_LOCKED`; a held key's repeats say nothing more). Delete and copy keys still work on it.
+- A locked station (`poseLocked`) takes no nudge, turn or lift key: the press is refused and said once (`sayLocked`; a held key's repeats say nothing more). Delete and copy keys still work on it.
 
 ## Examples
 

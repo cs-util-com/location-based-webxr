@@ -5,7 +5,9 @@
 Editing in the 3D view: the gizmo on the selection (`editor3d-gizmo.ts`)
 and the pointer, touch and keys (`editor3d-input.ts`), wired to the
 scene's camera, its ground and its tour layer. It builds the world the
-pure gesture maths reads (`GestureWorld`).
+pure gesture maths reads (`GestureWorld`) and the ground the tour's poses
+read (`GeoGround`), and joins the two through `tour-gesture.ts`
+(`geoPoseSpace`, `inputPageOf`).
 
 ## Public API
 
@@ -15,7 +17,7 @@ pure gesture maths reads (`GestureWorld`).
     `worldFromEcef` and `ecefFromWorld` (read live: the globe's world
     frame moves), `layerToWorld?` (the layer's frame to the world, read
     live; the identity when absent), the geoid's N, `tour()` (the tour as
-    drawn), `page` (the input's page: the store's dispatch and selection,
+    drawn), `page` (`TourInputPage`: the store's dispatch and selection,
     and the page's edits), `frame(selection)`, and the globe's optional
     `stepCamera`, `zoomTowards` and `clickPx` (passed to the input).
   - `update()` - each frame before the drawing: the input's retries, then
@@ -31,14 +33,14 @@ pure gesture maths reads (`GestureWorld`).
     the ground's ellipsoidal height there, or the camera's own height
     plus the geoid's N where no ground has loaded (the tree's "+").
   - `turn(selection, deg)` - the selection turned `deg` clockwise about
-    up where it stands (`turnedGeo`), written as one placement edit
+    up where it stands, written as one placement edit
     (`../placement/place-edits.ts`) through the page (a locked station's
     is refused there); false when the page refused it, and for one with no
     pose here (a code). It is the
     inspector's typed heading, so it turns also what shows no turn; only
     the knob and the keys read `turns`.
   - `groundAt(place)` - the ground's ellipsoidal height at a place
-    (`world.groundAt`), null where none has loaded.
+    (`GeoGround.groundAt`), null where none has loaded.
   - `screenOf(selection)`, `handleScreen("middle" | "knob" | "dot")`,
     `underAt(pointer)` (what a press there picks, and whether it meets
     the move disc),
@@ -82,7 +84,7 @@ pure gesture maths reads (`GestureWorld`).
 - **Heights.** The relief's heights are drawn as if ellipsoidal and every
   tour pose is drawn N lower than its file's ellipsoidal height, so the
   ground at a place in the tour's terms is the drawn ground plus N
-  (`world.groundAt`), and a pose's world point is its height less N.
+  (`GeoGround.groundAt`), and a pose's world point is its height less N.
 - **The ground under a pointer** is the globe's `groundHit` over the
   SAMPLED heights (not the drawn mesh), its misses passed on as they are
   (`not-loaded` is what the gesture waits on).
