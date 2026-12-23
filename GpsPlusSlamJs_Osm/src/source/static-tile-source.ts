@@ -132,11 +132,14 @@ class NoAnswer extends Error {
 /**
  * What one `fetchTile` has spent so far: when it began, and how many attempts
  * it made. The tries at the host count one each, and the whole race counts as
- * one: what it did inside is lost with its error.
+ * one: what it did inside is lost with its error. `rereads` counts the reads
+ * past the browser cache apart: the result reports them as attempts too, but
+ * they are no try of their own, and `attempts` decides about the second try.
  */
 interface Spent {
   readonly startedAt: number;
   attempts: number;
+  rereads: number;
 }
 
 /** Releases a body nobody reads; a rejected cancel() changes nothing. */
@@ -270,7 +273,11 @@ export class StaticTileSource implements OsmDataSource {
   ): Promise<OsmTileResult> {
     const signal = options?.signal;
     if (signal?.aborted === true) throw abortError();
-    const spent: Spent = { startedAt: this.monotonicNow(), attempts: 0 };
+    const spent: Spent = {
+      startedAt: this.monotonicNow(),
+      attempts: 0,
+      rereads: 0,
+    };
     const stored = await this.askHost(tile, options ?? {}, spent);
     if (stored !== undefined) return stored;
     try {
@@ -425,7 +432,7 @@ export class StaticTileSource implements OsmDataSource {
     spent: Spent,
   ): Promise<OsmTileResult | undefined> {
     spent.attempts++;
-    const judged = await this.readAndJudge(tile, signal, spent.startedAt);
+    const judged = await this.readAndJudge(tile, signal, spent);
     if (judged === undefined) return undefined;
     const { stored, transportMs, decodeStart, checked } = judged;
     if (checked instanceof BadStoredTile) {
@@ -458,7 +465,7 @@ export class StaticTileSource implements OsmDataSource {
         transportMs,
         decodeMs,
         parseMs: elapsedMs(parseStart, this.monotonicNow()),
-        attempts: spent.attempts,
+        attempts: spent.attempts + spent.rereads,
       },
     };
   }
@@ -471,13 +478,13 @@ export class StaticTileSource implements OsmDataSource {
   private async readAndJudge(
     tile: string,
     signal: AbortSignal | undefined,
-    readStart: number,
+    spent: Spent,
   ) {
     const first = await this.readStored(tile, signal);
     if (first === undefined) return undefined;
     const judged = {
       stored: first,
-      transportMs: elapsedMs(readStart, this.monotonicNow()),
+      transportMs: elapsedMs(spent.startedAt, this.monotonicNow()),
       decodeStart: this.monotonicNow(),
       checked: checkStored(first.text, tile),
     };
@@ -493,6 +500,7 @@ export class StaticTileSource implements OsmDataSource {
     // shares one read per tile, keeps that rare.
     if (!(judged.checked instanceof BadStoredTile)) return judged;
     if (this.rereadPastCache.has(tile)) return judged;
+    spent.rereads++;
     let fresh: typeof first | undefined;
     try {
       fresh = await this.readStored(tile, signal, "no-cache");
@@ -505,7 +513,7 @@ export class StaticTileSource implements OsmDataSource {
     if (fresh === undefined) return undefined;
     return {
       stored: fresh,
-      transportMs: elapsedMs(readStart, this.monotonicNow()),
+      transportMs: elapsedMs(spent.startedAt, this.monotonicNow()),
       decodeStart: this.monotonicNow(),
       checked: checkStored(fresh.text, tile),
     };

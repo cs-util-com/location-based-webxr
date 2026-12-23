@@ -798,6 +798,33 @@ describe("StaticTileSource", () => {
     ]);
   });
 
+  // Why these tests matter: a re-read is a second full download inside
+  // `transportMs`. Reported as one attempt, it reads as a slow host.
+  it("counts the re-read of a bad copy as an attempt of the tile", async () => {
+    const { source } = setup({
+      [`GET ${TILE_URL}`]: [
+        new Response("<html>", { status: 200 }),
+        new Response(PAYLOAD, { status: 200 }),
+      ],
+    });
+    const result = await source.fetchTile(TILE);
+    expect(result.timings?.attempts).toBe(2);
+  });
+
+  it("counts a re-read that found no tile when the last ask brings it", async () => {
+    // The read, the re-read, the failed race and the last ask.
+    const { source, fallback } = setup({
+      [`GET ${TILE_URL}`]: [
+        new Response("<html>", { status: 200 }),
+        new Response(null, { status: 404 }),
+        new Response(PAYLOAD, { status: 200 }),
+      ],
+    });
+    vi.spyOn(fallback, "fetchTile").mockRejectedValue(new Error("race failed"));
+    const result = await source.fetchTile(TILE);
+    expect(result.timings?.attempts).toBe(4);
+  });
+
   it("a speculative read of a bad tile reports it once, and a later foreground read sends no second report", async () => {
     // Why this test matters: a ring warm often reaches a tile first, and the
     // cache in front keeps that read's result, so no foreground read may

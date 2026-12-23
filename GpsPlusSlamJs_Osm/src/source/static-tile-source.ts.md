@@ -115,8 +115,9 @@ copy judged>`. The host checks the stored bytes itself before deleting
 
 **Timings.** `transportMs` runs from the first request for the tile to its
 last byte, a lost try, a failed race and a re-read included. `attempts` counts
-the tries at the host and one for the failed race: 1 for a tile that came at
-once, 2 after a lost try, 4 when the last ask brought it after two lost tries
+the tries at the host, the re-read of a bad copy and one for the failed race:
+1 for a tile that came at once, 2 after a lost try or when the re-read brought
+it, 4 when the last ask brought it after two lost tries
 and the race, 2 when it did so for a tile that found the host left alone.
 `slotWaitMs` is 0. All durations are measured on `monotonicNow`; the wall clock
 (`now`) is only the `fetchedAt` of an answer without a data time.
@@ -194,8 +195,8 @@ const source = new CachingSource(
   error, skipped for a body that failed, cleared by a later answer, not set
   by an overtaken request, also within one millisecond, nor by a speculative
   one that failed at once or was stopped, but by one that timed out, and expiring, also across a clock jump), bad
-  files (not JSON, no `elements`, a remark) with their re-read, warning and
-  report once per tile, the quiet limit in both tries, aborts at every stage, the
+  files (not JSON, no `elements`, a remark) with their re-read (also as an
+  attempt in the timings), warning and report once per tile, the quiet limit in both tries, aborts at every stage, the
   base URL check, and the property test.
 - `static-tile-source.weak-line.test.ts`: whole courses of a weak line in fake
   time, with the requests to the host and to the public servers counted: a slow
