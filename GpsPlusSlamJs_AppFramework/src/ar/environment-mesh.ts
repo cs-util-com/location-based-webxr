@@ -37,6 +37,12 @@ import type { MeshMode } from './occupancy-mesher.js';
 /** How the mesh is built and drawn; its confidence floor is the grid's. */
 export type EnvironmentMeshLook = Omit<OccluderSinkOptions, 'minConfidence'>;
 
+/**
+ * What `feed` returns: call it to stop. `reset`, when the feed has one, drops
+ * what it remembers of the frame so far (a pose, a refresh that waits).
+ */
+export type EnvironmentFeed = (() => void) & { readonly reset?: () => void };
+
 export interface EnvironmentMeshOptions {
   /** The world group the mesh hangs under (it rides the alignment). */
   readonly parent: Object3D;
@@ -56,7 +62,7 @@ export interface EnvironmentMeshOptions {
    * Start feeding `grid` and refreshing `sink`; returns what stops it. Called
    * once, after the mesh exists, so it may refresh at once.
    */
-  readonly feed: (grid: OccupancyGrid, sink: OccluderSink) => () => void;
+  readonly feed: (grid: OccupancyGrid, sink: OccluderSink) => EnvironmentFeed;
   /** Injectable for tests. */
   readonly createSink?: typeof createOccluderSink | undefined;
 }
@@ -64,7 +70,7 @@ export interface EnvironmentMeshOptions {
 /** The part that exists with or without a mesh. */
 export interface EnvironmentGrid {
   readonly grid: OccupancyGrid;
-  /** Start again from nothing: empties the grid and the mesh. */
+  /** Start again from nothing: empties the grid and the mesh, resets the feed. */
   readonly clear: () => void;
   /** Stop the feed, then release the mesh and its worker (idempotent). */
   readonly dispose: () => void;
@@ -106,7 +112,14 @@ export function createEnvironmentMesh(
   });
   if (options.mesh === null) {
     const stop = options.feed(grid, NO_MESH);
-    return { grid, clear: () => grid.clear(), dispose: once(stop) };
+    return {
+      grid,
+      clear() {
+        stop.reset?.();
+        grid.clear();
+      },
+      dispose: once(stop),
+    };
   }
 
   let look = options.mesh;
@@ -135,7 +148,7 @@ export function createEnvironmentMesh(
       current.sink.clear();
     },
   };
-  let stop: () => void;
+  let stop: EnvironmentFeed;
   try {
     stop = options.feed(grid, sink);
   } catch (err) {
@@ -166,6 +179,8 @@ export function createEnvironmentMesh(
     },
     remesh,
     clear() {
+      // First, so that no refresh with a pose from before follows.
+      stop.reset?.();
       grid.clear();
       sink.clear();
     },

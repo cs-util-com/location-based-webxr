@@ -19,9 +19,13 @@ Part A follow-up.
 
 ## Public API
 
-- **`subscribeReplayOccupancy(options): () => void`** — attaches the
+- **`subscribeReplayOccupancy(options): ReplayOccupancyFeed`** — attaches the
   subscription; the returned function detaches it and cancels any pending
   trailing refresh.
+  - Its `reset()` drops the pending refresh and the remembered pose, for a
+    tracking restart that ends the frame they belong to. The grid is the
+    caller's to clear. The subscription and the throttle go on: the next sample
+    refreshes at once or after the rest of the interval.
   - `options.store: DepthSampleStore` — the single replay store (structural type:
     `getState().recording.latestDepthSample` + `subscribe`). Satisfied by both
     `SlamAppStore` and `RecorderStore`.
@@ -71,5 +75,7 @@ dispose();
 - `replay-occupancy-subscriber.test.ts` — leading-edge refresh on the first
   sample (with pose); a burst folds every sample but coalesces to one trailing
   refresh (newest pose); seed sample folded on subscribe; dispose cancels the
-  pending refresh and detaches; a throwing `addSample` routes to `onError` while
+  pending refresh and detaches; a usable pose survives a broken one in the same
+  burst (intervals 100 ms to 5 s); `reset()` drops the pending refresh and the
+  pose and keeps feeding; a throwing `addSample` routes to `onError` while
   the subscription survives. Uses vitest fake timers to pin the throttle.

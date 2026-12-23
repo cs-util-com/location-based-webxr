@@ -216,4 +216,35 @@ describe('subscribeReplayOccupancy', () => {
       });
     }
   );
+
+  // Why this test matters: a reset means the poses so far are in a frame that
+  // no longer exists. A refresh still pending would hand one of them on, and
+  // so would the next refresh while no usable position has come since.
+  it('reset() drops the pending refresh and the pose, and keeps feeding', () => {
+    const store = makeFakeStore();
+    const onRefresh = vi.fn();
+    const feed = subscribeReplayOccupancy({
+      store,
+      grid: { addSample: vi.fn(() => 1), clear: vi.fn() },
+      onRefresh,
+      refreshIntervalMs: 250,
+    });
+    store.push(makeSample(1)); // leading refresh
+    store.push(makeSample(2)); // schedules a trailing refresh
+
+    feed.reset();
+    vi.advanceTimersByTime(1000);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    store.push(makeSample(NaN));
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+    expect(onRefresh).toHaveBeenLastCalledWith(undefined);
+    store.push(makeSample(3));
+    vi.advanceTimersByTime(250);
+    expect(onRefresh).toHaveBeenLastCalledWith({
+      cameraPos: [3, 0, 0],
+      cameraRot: [0, 0, 0, 1],
+    });
+    feed();
+  });
 });

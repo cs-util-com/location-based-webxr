@@ -423,6 +423,38 @@ describe('createMeshSurface, composed for real', () => {
     }
   });
 
+  // Why: an origin reset ends the frame every earlier pose is in. A refresh
+  // still waiting for the throttle would put the window back at the old place,
+  // and with it the first mesh of the new frame.
+  it('reset() drops the refresh that waits with a pose of the old frame', () => {
+    const refresh = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const s = fedSurface({
+        createSink: () => ({
+          sink: { refresh, clear: vi.fn() },
+          mesh: () => new Group(),
+          triangleCount: () => 0,
+          occlusionMesh: noOcclusionMesh,
+          dispose: vi.fn(),
+        }),
+      });
+      s.push([40, 1.6, 0], []);
+      s.push([41, 1.6, 0], []); // waits for the throttle
+      refresh.mockClear();
+      s.surface.reset();
+      vi.advanceTimersByTime(5000);
+      expect(refresh).not.toHaveBeenCalled();
+      // No usable position in the new frame yet: no window, not the old one.
+      s.push([NaN, 1.6, 0], []);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(refresh.mock.calls[0]![1]).toBeUndefined();
+      s.surface.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // The worker is a thread: one per surface, posted to instead of meshing
   // here, and ended with the surface.
   it('meshes on the worker it is given and ends it on dispose', () => {

@@ -12,7 +12,10 @@ import {
   type Intersection,
   type Object3D,
 } from 'three';
-import { createEnvironmentMesh } from './environment-mesh.js';
+import {
+  createEnvironmentMesh,
+  type EnvironmentFeed,
+} from './environment-mesh.js';
 import {
   DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE,
   DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS,
@@ -21,6 +24,7 @@ import {
 import {
   subscribeReplayOccupancy,
   type DepthSampleStore,
+  type ReplayOccupancySubscriberOptions,
 } from '../state/replay-occupancy-subscriber.js';
 import { raycastPointer, type Ndc } from '../visualization/pointer-picking.js';
 import type { OccluderSinkHandle } from '../visualization/occluder-sink.js';
@@ -95,8 +99,9 @@ export interface MeshSurface {
   stats(): MeshSurfaceStats;
   /** Start again from nothing: the grid and the mesh are cleared (a
    *  tracking origin reset left their cells in a frame that no longer
-   *  exists), and the ring's smoothing forgets where it
-   *  was; the next samples build it anew. */
+   *  exists), a refresh still waiting with a pose of that frame is dropped,
+   *  and the ring's smoothing forgets where it was; the next samples build
+   *  it anew. */
   reset(): void;
   /** Stop feeding, free the mesh and the worker (idempotent). */
   dispose(): void;
@@ -115,7 +120,7 @@ export function createMeshSurface(deps: {
   occlude?: boolean;
   /** Injectable for tests. */
   createSink?: (parent: Object3D) => OccluderSinkHandle;
-  subscribe?: typeof subscribeReplayOccupancy;
+  subscribe?: (options: ReplayOccupancySubscriberOptions) => EnvironmentFeed;
   now?: () => number;
 }): MeshSurface {
   const { createWorker } = deps;

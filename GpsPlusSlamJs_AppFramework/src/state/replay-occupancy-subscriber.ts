@@ -69,9 +69,21 @@ export interface ReplayOccupancySubscriberOptions {
   readonly onError?: (err: unknown) => void;
 }
 
+/** Stops the feed when called. */
+export interface ReplayOccupancyFeed {
+  /** Detaches the store subscription and cancels a pending refresh. */
+  (): void;
+  /**
+   * Forget the pose and drop a pending refresh: the frame they belong to is
+   * gone. The caller empties the grid; the next sample feeds on, at the same
+   * throttle.
+   */
+  readonly reset: () => void;
+}
+
 /**
  * Attach the subscription. Returns a dispose function that detaches the store
- * subscription and cancels any pending trailing refresh.
+ * subscription and cancels any pending trailing refresh; it carries `reset()`.
  *
  * Leading + trailing throttle: the first sample after a quiet period refreshes
  * immediately; a burst coalesces into a single trailing refresh per interval so
@@ -79,7 +91,7 @@ export interface ReplayOccupancySubscriberOptions {
  */
 export function subscribeReplayOccupancy(
   options: ReplayOccupancySubscriberOptions
-): () => void {
+): ReplayOccupancyFeed {
   const {
     store,
     grid,
@@ -175,11 +187,17 @@ export function subscribeReplayOccupancy(
     }
   });
 
-  return () => {
+  const dispose = (): void => {
     disposed = true;
     cancelPendingRefresh();
     unsubscribe();
   };
+  return Object.assign(dispose, {
+    reset(): void {
+      cancelPendingRefresh();
+      lastViewerPose = undefined;
+    },
+  });
 }
 
 /**
