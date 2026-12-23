@@ -26,9 +26,11 @@ passes stay compiles, and a canvas draw is drawn again every frame anyway.
     (`isReady()`: `COMPLETION_STATUS` under `KHR_parallel_shader_compile`,
     true at once without it).
   - `failure()`: the name and log of the first program that did not link
-    (`firstUnlinkedProgram`), or null. Programs that a pass checks itself
-    (`hasOwnProgramCheck`) are not among them: the live clouds keep the fixed
-    map when their shader fails, and the globe must not go with them.
+    (`firstUnlinkedProgram`), or null. Programs whose own pass answers for a
+    failed link (`hasOwnProgramCheck`) are not among them, nor waited for:
+    the live clouds keep the fixed map when their shader fails, and the globe
+    must not go with them. The city's programs count, also after the shadow
+    switch checked them.
   - `seen()`: how many materials it saw.
   - `dispose()`: forgets them.
 

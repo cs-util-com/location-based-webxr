@@ -159,16 +159,17 @@ function timeout(ms: number): { done: Promise<true>; clear(): void } {
   return { done, clear: () => clearTimeout(handle) };
 }
 
-/** The materials a caller has had checked, see `hasOwnProgramCheck`. */
-const checked = new WeakSet<object>();
+/** The materials checked with `ownsFailure`, see `hasOwnProgramCheck`. */
+const owned = new WeakSet<object>();
 
 /**
- * Whether `compileAndCheckPrograms` checks, or has checked, this material's
- * program: its caller knows of a failed link and acts on it, so another
- * watcher of the same renderer need not.
+ * Whether a `compileAndCheckPrograms` with `ownsFailure` checks, or has
+ * checked, this material's program: its caller answers for a failed link
+ * whenever the material is drawn, so another watcher of the same renderer
+ * need not.
  */
 export function hasOwnProgramCheck(material: object): boolean {
-  return checked.has(material);
+  return owned.has(material);
 }
 
 /**
@@ -176,20 +177,25 @@ export function hasOwnProgramCheck(material: object): boolean {
  * program its materials now use linked, otherwise a message naming the
  * failure (a compile past `timeoutMs` is one). Never rejects. The
  * renderer's debug settings are its own again once the last overlapping
- * check on it has resolved.
+ * check on it has resolved. `ownsFailure` is for a pass that is the only one
+ * to draw these materials and has its own way out when they do not link; a
+ * check of a scene that others draw too leaves it off.
  */
 export async function compileAndCheckPrograms(
   renderer: CheckedRenderer,
   scene: THREE.Object3D,
   camera: THREE.Camera,
-  { timeoutMs = COMPILE_TIMEOUT_MS }: { readonly timeoutMs?: number } = {}
+  {
+    timeoutMs = COMPILE_TIMEOUT_MS,
+    ownsFailure = false,
+  }: { readonly timeoutMs?: number; readonly ownsFailure?: boolean } = {}
 ): Promise<string | null> {
   let shaderError = false;
   const release = borrowDebug(renderer.debug, () => {
     shaderError = true;
   });
   const limit = timeout(timeoutMs);
-  for (const m of materialsOf(scene)) checked.add(m);
+  if (ownsFailure) for (const m of materialsOf(scene)) owned.add(m);
   try {
     const late = await Promise.race([
       renderer.compileAsync(scene, camera).then(() => false as const),

@@ -11,8 +11,8 @@ what "the state before" is), so the helper stays generic.
 
 ## Public API
 
-- `compileAndCheckPrograms(renderer, scene, camera, { timeoutMs? }) ->
-Promise<string | null>`: `null` when every current program linked;
+- `compileAndCheckPrograms(renderer, scene, camera, { timeoutMs?,
+ownsFailure? }) -> Promise<string | null>`: `null` when every current program linked;
   otherwise a message naming the first program that did not link (with
   its program log), a shader error reported during the compile, a compile
   that threw, or a compile that did not finish within `timeoutMs`. Never
@@ -31,11 +31,14 @@ Promise<string | null>`: `null` when every current program linked;
   it back as found; a program still compiling blocks until it is done,
   so a caller asks only once its programs report ready.
   `compileAndCheckPrograms` uses it for the scene's materials.
-- `hasOwnProgramCheck(material) -> boolean`: whether a call of
-  `compileAndCheckPrograms` has checked, or is checking, this material. A
-  caller that collects materials to judge them itself (the demo's globe
-  switch) leaves these out: their pass already has a way out of a failed
-  link, and one failure must not be answered twice.
+- `ownsFailure` (off by default): the caller is the only one to draw these
+  materials and has its own way out when they do not link (the globe's live
+  clouds keep the fixed map). A check of a scene that others draw too (the
+  demo's shadow switch checks the whole city) leaves it off.
+- `hasOwnProgramCheck(material) -> boolean`: whether a call with
+  `ownsFailure` has checked, or is checking, this material. A caller that
+  collects materials to judge them itself (the demo's globe switch) leaves
+  these out, as one failure must not be answered twice.
 - `CheckedRenderer`: the parts of a `WebGLRenderer` it reads (`debug`,
   `properties`, `compileAsync`), so unit tests pass a fake. The program it
   finds through `properties` needs `name`, `diagnostics` and `getUniforms`
@@ -95,8 +98,8 @@ the settings come back once; a compile that never finishes fails after
 `timeoutMs`; no drawable material is no failure; `firstUnlinkedProgram`
 names the unlinked program of the given materials, is `null` when all
 linked or a material has none, and leaves the debug settings as found;
-`hasOwnProgramCheck` is true for a scene's material from before its compile
-starts, and false for one nobody checks.
+`hasOwnProgramCheck` is true for a scene's material from before a compile
+with `ownsFailure` starts, and false after a check without it.
 `program-compile-check.property.test.ts`: for any mix of linked and
 unlinked programs, shader errors and starting `checkShaderErrors`, the
 verdict is `null` exactly when nothing failed and the debug settings come

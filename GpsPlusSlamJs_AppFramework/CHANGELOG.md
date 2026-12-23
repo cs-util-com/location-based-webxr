@@ -4,6 +4,10 @@
 
 ### Added
 
+- **`hasOwnProgramCheck`** (`visualization/program-compile-check`): whether a
+  material belongs to a `compileAndCheckPrograms` called with the new
+  `ownsFailure` option, so that a second watcher of the renderer leaves its
+  failed link to that caller.
 - **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.

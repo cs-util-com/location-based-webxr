@@ -62,8 +62,8 @@ export function createCompileAhead(
   const built = new Set<unknown>();
   const take = (materials: Iterable<THREE.Material>) => {
     for (const m of materials) {
-      // A pass that checks its own program (the live clouds' compose) has its
-      // own way out of a failed link: it must not fail the globe.
+      // A pass that owns its program's failure (the live clouds' compose) has
+      // its own way out of a failed link: it must not fail the globe.
       if (all.has(m) || hasOwnProgramCheck(m)) continue;
       all.add(m);
       waiting.add(m);

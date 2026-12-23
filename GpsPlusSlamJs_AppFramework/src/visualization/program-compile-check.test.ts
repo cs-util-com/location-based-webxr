@@ -90,7 +90,7 @@ describe('compileAndCheckPrograms', () => {
   // Why: a second watcher on the same renderer (the map demo's globe, which
   // fails as a whole on a program that did not link) must be able to leave
   // a program to the caller that checks it and has its own way out.
-  it('marks the materials it checks before their compile starts', async () => {
+  it('marks the materials of a caller that owns their failure before the compile starts', async () => {
     const { r, scene } = fakeRenderer((self) => program(() => self, 'ok'));
     withMeshes(scene, 1);
     const [mesh] = scene.children as THREE.Mesh[];
@@ -106,7 +106,14 @@ describe('compileAndCheckPrograms', () => {
         return compileAsync(s, c);
       },
     };
+    // The city's shadow switch checks its whole scene too, but answers for
+    // that one switch only: its materials stay everybody's business.
     await compileAndCheckPrograms(watched, scene, camera);
+    expect(during).toBe(false);
+    expect(hasOwnProgramCheck(material)).toBe(false);
+    await compileAndCheckPrograms(watched, scene, camera, {
+      ownsFailure: true,
+    });
     expect(during).toBe(true);
     expect(hasOwnProgramCheck(new THREE.Material())).toBe(false);
   });

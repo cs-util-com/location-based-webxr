@@ -262,6 +262,7 @@ describe("createCompileAhead", () => {
           },
           live,
           camera,
+          { ownsFailure: true },
         ),
       );
     });
@@ -269,6 +270,31 @@ describe("createCompileAhead", () => {
     expect(ahead.done()).toBe(true);
     expect(ahead.failure()).toBeNull();
     expect(ahead.seen()).toBe(1);
+  });
+
+  // Why this test matters: the city's shadow switch checks every material of
+  // the city. Left out here from then on, the globe would no longer wait for
+  // the city's programs in its own light and would freeze where it draws them.
+  it("still waits for a program that the shadow switch checked", async () => {
+    const { r } = fakeRenderer({ readyAfter: 2 });
+    const renderer = r as unknown as CompileAheadRenderer;
+    const city = sceneOf("city");
+    await compileAndCheckPrograms(
+      {
+        debug: r.debug,
+        properties: r.properties,
+        compileAsync: (scene, from) =>
+          Promise.resolve(renderer.compile(scene, from)),
+      },
+      city,
+      camera,
+    );
+    const ahead = createCompileAhead(renderer);
+    ahead.frame(() => {
+      renderer.render(city, camera);
+    });
+    expect(ahead.seen()).toBe(1);
+    expect(ahead.done()).toBe(false);
   });
 
   // Why this test matters: the count is the measure the switch reports
