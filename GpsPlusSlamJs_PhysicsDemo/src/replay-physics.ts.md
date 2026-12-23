@@ -32,7 +32,7 @@ createPhysicsRuntime }` (defaults to the real ones); the seam that keeps the
     probe's standing view once it has one: the shadow square follows it and
     the status line measures "fell through" from it. Never the orbit camera,
     which hangs 5-200 m above the room (the square would miss the floor and
-    every resting ball read "fell through"; M1 review).
+    every resting ball read "fell through").
   - **The diagnostics line** (`controls.diagnosticsEl`, first-visit
     reports): `diagnosticsText` with depth, mesh and collider age, the
     receiver's program flags and the light's shadow state (no XR, no start

@@ -45,10 +45,18 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 
 /** The cleaned folders, repo-relative, each ending in `/`. */
 export const CLEANED = [
+  'GpsPlusSlamJs_AnchorStarter/',
   'GpsPlusSlamJs_AppFramework/src/ar/',
   'GpsPlusSlamJs_AppFramework/src/utils/qr-payload/',
   'GpsPlusSlamJs_DesignSystem/',
+  'GpsPlusSlamJs_EditorKit/',
+  'GpsPlusSlamJs_Landing/',
+  'GpsPlusSlamJs_MinimalExample/',
+  'GpsPlusSlamJs_PhysicsDemo/',
+  'GpsPlusSlamJs_QrTrackingDemo/',
+  'GpsPlusSlamJs_SiteWorker/',
   'GpsPlusSlamJs_TourViewer/src/editor/',
+  'GpsPlusSlamJs_WayfindingHudDemo/',
 ];
 
 const LABEL = new RegExp(

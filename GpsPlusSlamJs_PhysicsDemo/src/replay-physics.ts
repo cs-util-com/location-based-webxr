@@ -131,7 +131,7 @@ export function startReplayPhysics(
    * The viewer, AR's phone: the recorded phone pose (`arpose`), or the
    * probe's standing view once it has one. Never the orbit camera, which
    * hangs 5-200 m above the room: the shadow square follows the viewer 1.4 m
-   * below it, and resting balls would read as fallen through (M1 review).
+   * below it, and resting balls would read as fallen through.
    */
   const viewerOf = (): THREE.Object3D => probe?.viewCamera() ?? scene.arpose;
   const ballStatus = createBallStatus();
