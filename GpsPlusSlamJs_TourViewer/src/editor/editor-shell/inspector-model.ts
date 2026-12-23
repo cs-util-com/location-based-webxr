@@ -196,6 +196,21 @@ interface StationInspector {
   readonly contents: readonly StationContent[];
 }
 
+/** A station's words and its radius alone, for a page that edits nothing
+ *  else of it there (`ar-edit/ar-inspector-model.ts` makes it from a
+ *  `StationInspector`; `buildInspector` never does). */
+export interface StationTextsInspector {
+  readonly kind: "stationTexts";
+  readonly title: string;
+  readonly name: string;
+  readonly sub: string;
+  /** Its place in the tour (1-based), which its stand-in name says. */
+  readonly number: number;
+  readonly description: string | null;
+  readonly foundRadiusM: number;
+  readonly activateRadiusM: number;
+}
+
 /** Where a station's item or story may move within its station: one
  *  place earlier or later in its list (`step`; null for a free item, as
  *  the free items have no order), and the lists it may go into (`targets`:
@@ -562,7 +577,7 @@ function textPictures(
     }));
 }
 
-interface ItemInspector {
+export interface ItemInspector {
   readonly kind: "item";
   readonly itemKind: TourBlockKind;
   readonly title: string;
@@ -616,6 +631,10 @@ interface ItemInspector {
   readonly groundOffM: number | null;
   /** A picture's view, tag and image; absent for any other item. */
   readonly picture?: InspectorPicture;
+  /** It is placed by other means than this inspector (by hand in AR):
+   *  drawn without its position and the commands that change it, with its
+   *  size. `buildInspector` never says so. */
+  readonly placedElsewhere?: true;
 }
 
 /** The plain folder `id` of `station` with its name, or null (none, or
@@ -681,6 +700,7 @@ interface CodeInspector {
 
 export type InspectorModel = (
   | StationInspector
+  | StationTextsInspector
   | ItemInspector
   | FolderInspector
   | CodeInspector

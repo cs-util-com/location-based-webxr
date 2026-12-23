@@ -102,5 +102,7 @@ commands.block("wall", "title", "The tower"); // "written"
   edits refused; the log; two edits
   whose backups end in the other order; an edit undone, or its item gone,
   before its backup ended.
+- `ar-inspector-model.property.test.ts` - each button and field the AR
+  inspector draws is taken by its command here.
 - `../tour-document-parity.test.ts` - against the desktop editor's
   session: the same tour and the same refusals.
