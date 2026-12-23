@@ -241,7 +241,7 @@ export interface WoodsMeter {
    * One drawn frame at `atMs` (the rAF timestamp); `chained` when it was
    * requested from within the previous frame's callback. `globes` when the
    * globe took part in the frame before, whose time this one measures: the
-   * forests are not judged by it, and only the recorder gets it as chained.
+   * forests are not judged by it; the recorder gets it as chained and unjudged.
    * Returns the rung when the governor just moved it, otherwise undefined.
    */
   frame(atMs: number, chained: boolean, globes?: boolean): number | undefined;
@@ -285,7 +285,7 @@ export function createWoodsMeter(
       const judged = chained && !globes;
       if (judged && lastMs !== undefined) intervals.add(atMs, atMs - lastMs);
       if (Number.isFinite(atMs)) lastMs = atMs;
-      recorder?.frame(atMs, chained);
+      recorder?.frame(atMs, chained, !globes);
       governor.frame(atMs, judged);
       const state = governor.state();
       const next = state.rung;

@@ -862,7 +862,8 @@ field ask that raised the default was literally about zooming further out.
   measures nothing; without this every phone would read its pauses as slow
   frames and thin its forests. With `?world` a frame after one the globe took
   part in (`globeTookPart`) measures nothing for the governor either: a slow
-  globe must not cost the city its trees. The perf log gets the real flag.
+  globe must not cost the city its trees. The perf log gets the real flag and
+  counts the frame as unjudged.
   `building-view-woods-meter.test.ts` runs the real methods.
 - **Order in the frame:** the governor is fed BEFORE the render, and a rung
   it just moved is handed to the forest renderer then (`setRung`), so the

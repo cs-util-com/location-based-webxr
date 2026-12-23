@@ -128,6 +128,11 @@ export interface PerfTimeline {
   /** The sum of every chained interval since load (for the raw mean). */
   readonly intervalSumMs: number;
   /**
+   * The intervals since load the governor was kept from judging, kept or
+   * dropped (`frame` with `judged` false). The intervals do not say which.
+   */
+  readonly unjudgedIntervals: number;
+  /**
    * The intervals since load the governor leaves out, kept or dropped: one
    * longer than `gapMs` after one that was not.
    */
@@ -151,8 +156,13 @@ export interface PerfTimeline {
 }
 
 export interface PerfRecorder {
-  /** One frame at `atMs`, before it is drawn; `chained` as the governor reads it. */
-  frame(atMs: number, chained: boolean): void;
+  /**
+   * One frame at `atMs`, before it is drawn; `chained` when it was requested
+   * from within the frame before. `judged` (default true) is false when the
+   * governor does not get this interval, as something else than what it
+   * governs took part in the frame: it is recorded, and counted as unjudged.
+   */
+  frame(atMs: number, chained: boolean, judged?: boolean): void;
   /** What the frame just drawn cost (`renderer.info.render` after the render). */
   drawn(cost: DrawCost): void;
   rungChange(change: RungChange): void;
@@ -193,6 +203,7 @@ export function createPerfRecorder(
   let current: OpenBurst | undefined;
   let count = 0;
   let sum = 0;
+  let unjudged = 0;
   let longGaps = 0;
   let gapBefore = false;
 
@@ -211,7 +222,7 @@ export function createPerfRecorder(
   };
 
   return {
-    frame(atMs, chained) {
+    frame(atMs, chained, judged = true) {
       if (!Number.isFinite(atMs)) return;
       // A frame not after the last is ignored whole, so the next interval is
       // measured from the same frame as the governor uses.
@@ -225,6 +236,7 @@ export function createPerfRecorder(
         bursts.push(current);
       } else {
         interval(atMs, atMs - before);
+        if (!judged) unjudged += 1;
       }
       // The cost read above was the frame before this one. Cleared, so a
       // render that throws before `drawn()` leaves no older frame's cost
@@ -251,6 +263,7 @@ export function createPerfRecorder(
       droppedIntervals: intervals.dropped(),
       intervalCount: count,
       intervalSumMs: sum,
+      unjudgedIntervals: unjudged,
       longGapCount: longGaps,
       gapMs,
       bursts: bursts.items().map(copyBurst),
@@ -296,9 +309,11 @@ export interface FrameSummary {
   readonly p99Ms: number | undefined;
   /**
    * Whether the timeline is whole since load, so replaying it through the
-   * governor gives its rung changes: false after any ring dropped one, and
-   * false when a frame time is finer than the report's 0.1 ms, since the
-   * replay reads the rounded times and could then differ.
+   * governor gives its rung changes: false after any ring dropped one,
+   * false when the governor was on and kept from judging an interval, which
+   * the replay would judge, and false when a frame time is finer than the
+   * report's 0.1 ms, since the replay reads the rounded times and could then
+   * differ.
    */
   readonly replayable: boolean;
 }
@@ -306,7 +321,19 @@ export interface FrameSummary {
 /** Whether the report's 0.1 ms rounding leaves a time exactly as it was. */
 const onGrid = (atMs: number): boolean => Math.round(atMs * 10) / 10 === atMs;
 
-export function summarizeFrames(timeline: PerfTimeline): FrameSummary {
+/** Whether a ring dropped an entry, so the timeline misses its beginning. */
+const droppedAny = (timeline: PerfTimeline): boolean =>
+  timeline.droppedIntervals +
+    timeline.droppedBursts +
+    timeline.droppedRungChanges +
+    timeline.droppedStartOvers >
+  0;
+
+/** The summary; `governorOn`: whether the governor judged the frames. */
+export function summarizeFrames(
+  timeline: PerfTimeline,
+  governorOn = true
+): FrameSummary {
   const sorted = timeline.intervals.map(([, ms]) => ms).sort((a, b) => a - b);
   return {
     frames: timeline.intervalCount,
@@ -320,10 +347,8 @@ export function summarizeFrames(timeline: PerfTimeline): FrameSummary {
     p95Ms: sortedPercentile(sorted, 0.95),
     p99Ms: sortedPercentile(sorted, 0.99),
     replayable:
-      timeline.droppedIntervals === 0 &&
-      timeline.droppedBursts === 0 &&
-      timeline.droppedRungChanges === 0 &&
-      timeline.droppedStartOvers === 0 &&
+      !droppedAny(timeline) &&
+      !(governorOn && timeline.unjudgedIntervals > 0) &&
       timeline.intervals.every(([atMs]) => onGrid(atMs)) &&
       timeline.bursts.every((burst) => onGrid(burst.atMs)),
   };
@@ -433,6 +458,21 @@ const burstJson = (burst: PerfBurst): unknown => ({
         },
 });
 
+/** Whether the log replays through the governor, and if not, why. */
+function replayLine(input: PerfReportInput, summary: FrameSummary): string {
+  const { timeline, settings } = input;
+  if (summary.replayable) {
+    return 'replayable yes (the timeline is whole since load)';
+  }
+  if (droppedAny(timeline)) {
+    return 'replayable no (a ring dropped its oldest entries)';
+  }
+  if (settings.governorOn && timeline.unjudgedIntervals > 0) {
+    return `replayable no (${timeline.unjudgedIntervals} frame times were kept from the governor, a replay would judge them)`;
+  }
+  return 'replayable no (frame times are finer than 0.1 ms, so a replay is within the rounding)';
+}
+
 function summaryLines(input: PerfReportInput, summary: FrameSummary): string[] {
   const { timeline, now } = input;
   return [
@@ -443,15 +483,7 @@ function summaryLines(input: PerfReportInput, summary: FrameSummary): string[] {
       ` · p50 ${ms(summary.p50Ms)} ms · p95 ${ms(summary.p95Ms)} ms · p99 ${ms(summary.p99Ms)} ms`,
     `bursts ${timeline.bursts.length + timeline.droppedBursts}` +
       ` · rung changes ${timeline.rungChanges.length + timeline.droppedRungChanges}`,
-    summary.replayable
-      ? 'replayable yes (the timeline is whole since load)'
-      : timeline.droppedIntervals +
-            timeline.droppedBursts +
-            timeline.droppedRungChanges +
-            timeline.droppedStartOvers >
-          0
-        ? 'replayable no (a ring dropped its oldest entries)'
-        : 'replayable no (frame times are finer than 0.1 ms, so a replay is within the rounding)',
+    replayLine(input, summary),
     `forests rung ${now.rung} (${now.mode}) · ${settingText(now.setting)} · governor average ${ms(now.averageMs)} ms`,
     ...(now.shadows === undefined
       ? []
@@ -519,7 +551,7 @@ const queryText = (query: Readonly<Record<string, string | null>>): string =>
  */
 export function buildPerfReport(input: PerfReportInput): string {
   const { device, settings, timeline, now } = input;
-  const summary = summarizeFrames(timeline);
+  const summary = summarizeFrames(timeline, settings.governorOn);
   const cost = costText(now.drawCost);
   const json = {
     format: input.format,
@@ -565,6 +597,7 @@ export function buildPerfReport(input: PerfReportInput): string {
         tenth(interval),
       ]),
       droppedIntervals: timeline.droppedIntervals,
+      unjudgedIntervals: timeline.unjudgedIntervals,
       bursts: timeline.bursts.map(burstJson),
       droppedBursts: timeline.droppedBursts,
       rungChanges: timeline.rungChanges.map((change) => ({
