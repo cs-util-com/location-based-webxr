@@ -39,7 +39,7 @@ import { drawnInVisit } from "./visit-drawn-pose.js";
 import {
   planMove,
   settleAlignment,
-  type FacingSource,
+  type PoseSource,
   type SettleAlignmentInput,
   type SettleChoice,
   type VisitPlacement,
@@ -142,13 +142,8 @@ export function writeArPose(
   const pointsStay =
     placement === undefined ? hasStationPoints(object) : placement.pointsStay;
 
-  const written = (
-    local: NuePose,
-    facing: FacingSource,
-    place?: "geo",
-  ): ArPoseWrite | null => {
-    const at = place === undefined ? {} : { place };
-    const planned = planMove({ ...input, object, local, facing, ...at });
+  const written = (local: NuePose, source: PoseSource): ArPoseWrite | null => {
+    const planned = planMove({ ...input, object, local, ...source });
     if (planned === null) return null;
     const { object: after, ...choice } = planned;
     return {
@@ -156,8 +151,7 @@ export function writeArPose(
       placement: {
         visit,
         local,
-        facing,
-        ...at,
+        ...source,
         ...(pointsStay === true ? { pointsStay } : {}),
       },
       choice,
@@ -168,7 +162,7 @@ export function writeArPose(
     const { position } = change.to;
     if (placement?.facing === "room") {
       const { rotation } = placement.local;
-      return written({ position, rotation }, "room");
+      return written({ position, rotation }, { facing: "room" });
     }
     const choice = settleAlignment(input);
     if (choice === null) return null;
@@ -179,7 +173,7 @@ export function writeArPose(
     const facing =
       geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
     const rotation = drawnFacing(facing, position, choice.alignment);
-    return written({ position, rotation }, "geo");
+    return written({ position, rotation }, { facing: "geo" });
   }
   if ("turnDeg" in change) {
     const { turnDeg } = change;
@@ -193,8 +187,9 @@ export function writeArPose(
     const { position, rotation } = drawn;
     return written(
       { position, rotation: turnedAboutUp(rotation, turnDeg) },
-      "room",
-      placement === undefined ? "geo" : placement.place,
+      placement === undefined || placement.place === "geo"
+        ? { facing: "room", place: "geo" }
+        : { facing: "room" },
     );
   }
   const { liftM } = change;
@@ -206,6 +201,6 @@ export function writeArPose(
   const [north, up, east] = placement.local.position;
   return written(
     { ...placement.local, position: [north, up + liftM, east] },
-    placement.facing,
+    { facing: placement.facing },
   );
 }

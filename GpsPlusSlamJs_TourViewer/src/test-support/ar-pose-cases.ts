@@ -256,8 +256,11 @@ export function itemOf(b: Before): {
         : {
             visit: b.placed === "earlier visit" ? VISIT - 1 : VISIT,
             local,
-            facing: b.placed === "geo" ? "geo" : "room",
-            ...(b.placed === "turned" ? { place: "geo" } : {}),
+            ...(b.placed === "geo"
+              ? { facing: "geo" }
+              : b.placed === "turned"
+                ? { facing: "room", place: "geo" }
+                : { facing: "room" }),
           },
   };
 }

@@ -104,13 +104,16 @@ draft and logs `tourAuthoring/settled`.
     `code-corrected`. Whether this visit's view REPLACES a stored pose is decided at the settle (UI round 1, U3: `code-position-settle.ts`, which hands `planVisitSettle` a measurement of the code when it changes) - never a side effect of measuring.
 - `VisitPlacement` - where an object stands in one AR visit: `visit`,
   `local` (its odometry pose, NUE, what its preview is drawn at) and
-  `facing: FacingSource`, where the item's facing comes from at the
+  `facing`, where the item's facing comes from at the
   settle: `"room"` (`local`'s rotation) or `"geo"` (the object's own
   compass heading). See "One turning rule". A `VisitStation`'s placement is
   its `visit` and `local` only: an anchor is a point.
   - `place: "geo"` - this visit only turned the item (`ar-pose-write.ts`): the
     mirror of `facing: "geo"`. The settle takes the heading from `local`'s
     rotation and keeps the object's own place and height, to the bit.
+    `PoseSource`, the type of the two, has no pair of `facing: "geo"` and
+    `place: "geo"`: such an item was not touched by the visit, and a settle
+    that had to choose could move an item that was only turned.
   - `pointsStay` - how the settle tells a viewpoint it moves from one it
     leaves (`station-points.ts`; an aim point goes by the same rule). It is
     asked once, when the visit first places the item (`ar-pose-write.ts`):
