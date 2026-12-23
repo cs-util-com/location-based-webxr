@@ -52,6 +52,9 @@ describe("cloudCoverShareAt", () => {
     expect(cloudCoverShareAt(Number.NaN)).toBe(1);
   });
 
+  // Why this test matters: the law eases between neighbouring heights by the
+  // logarithm of their ratio. Two that are equal or swapped give a jump or a
+  // share that runs backwards, and a retuned number is how that would happen.
   it("has its heights in order", () => {
     expect(baseM).toBeLessThan(clearFromM);
     expect(clearFromM).toBeLessThan(clearToM);
