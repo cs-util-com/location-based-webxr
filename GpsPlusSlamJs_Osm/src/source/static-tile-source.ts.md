@@ -219,14 +219,17 @@ const source = new CachingSource(
   one that failed at once or was stopped, but by one that timed out, and expiring, also across a clock jump), bad
   files (not JSON, no `elements`, a remark) with their re-read (also as an
   attempt in the timings), warning and report once per tile, the quiet limit in both tries, aborts at every stage, the
-  base URL check, and the property test.
+  checks of the base URL and of both durations, and the property test.
 - `static-tile-source.weak-line.test.ts`: whole courses of a weak line in fake
-  time, with the requests to the host and to the public servers counted: a slow
-  download, a dead connection and its second try, a silence that an answer
-  overtook (or did not) before a second try that failed at once, a silent second
-  try after a body that stopped, a dead host met by tiles one
-  after another, side by side and late, the last ask with its pause, its aborts, the
-  fallback's error, several tiles that reach it at once, and a fallback that fails at once.
+  time, with the requests to the host and to the public servers counted: a
+  slow download, a dead connection and its second try, a silence that an
+  answer overtook (or did not) before a second try that failed at once, a
+  silent second try after a body that stopped, a dead host met by tiles one
+  after another, side by side and late, the last ask with its pause, its
+  aborts, the fallback's error, several tiles that reach it at once, and a
+  fallback that fails at once; every pair of failed tries and what it says
+  about the host; no timer left when a load settles; a property test over
+  random courses of both sides.
 - `static-tile-source.routes.test.ts`: every request URL (read, re-read,
   report) built from the paths of `osm-tiles-routes.ts`.
 - `GpsPlusSlamJs_OsmTiles/src/client-contract.test.ts`: this source against

@@ -22,6 +22,10 @@
   connection went dead is asked for once more before the public servers are,
   and once more after they failed too. In Chromium the old limit ended the load
   without asking anyone when it ran out during the body; that is gone as well.
+  Tiles that fail side by side share one such last request until the host
+  answers, and a tile makes none within 10 s of its own request to the host.
+  A stopped load always ends in an `AbortError`, whatever reason the caller
+  gave.
 - **A corrected wall clock no longer bends durations and waits**
   (`source`, `elevation`): the `timings` of a tile from the tile host, the
   penalties of `OverpassSlotBudget` and the pause between two OpenTopoData

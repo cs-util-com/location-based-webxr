@@ -238,6 +238,8 @@ describe("StaticTileSource", () => {
   });
 
   it("dates a stored tile without an osm_base by the time it was read", async () => {
+    // Why this test matters: without any date the cache could not tell when to
+    // refresh the tile.
     const bare = JSON.stringify({ version: 0.6, elements: [] });
     const { source } = setup({
       [`GET ${TILE_URL}`]: [new Response(bare, { status: 200 })],
@@ -246,6 +248,8 @@ describe("StaticTileSource", () => {
   });
 
   it("a speculative fetch serves a stored tile from the host", async () => {
+    // Why this test matters: a background fetch that went to the public servers
+    // would spend their few slots on tiles nobody waits for.
     const { source, fallback } = setup({
       [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
     });
@@ -336,6 +340,7 @@ describe("StaticTileSource", () => {
     });
 
     it("after a network error, speculative reads skip the host too", async () => {
+      // Why this test matters: the memory is the host's, whoever asks next.
       const { source, fallback, calls } = setup({
         [`GET ${TILE_URL}`]: [new TypeError("Failed to fetch")],
       });
@@ -426,6 +431,8 @@ describe("StaticTileSource", () => {
     });
 
     it("reads the host again once the no-answer memory has passed", async () => {
+      // Why this test matters: a memory that never ended would keep a page on
+      // the slower race for its whole life after one lost request.
       const { source, calls, advance } = setup(
         {
           [`GET ${TILE_URL}`]: [
@@ -649,6 +656,8 @@ describe("StaticTileSource", () => {
   });
 
   it("falls back when a stored file is not valid JSON", async () => {
+    // Why this test matters: an error page stored in a tile's place must cost
+    // the visitor a race, not the tile.
     const { source, fallback } = setup({
       [`GET ${TILE_URL}`]: [new Response("<html>", { status: 200 })],
     });
@@ -938,6 +947,8 @@ describe("StaticTileSource", () => {
   });
 
   it("keeps the caller's abort a hard abort under the time limit", async () => {
+    // Why this test matters: a request that followed only its limit would run
+    // on for up to 20 s after the page moved away.
     const controller = new AbortController();
     const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
@@ -1103,6 +1114,7 @@ describe("StaticTileSource", () => {
   });
 
   it("rethrows an abort instead of falling back", async () => {
+    // Why this test matters: the race would fetch a tile nobody wants.
     const controller = new AbortController();
     controller.abort();
     const { source, fallback } = setup({});
@@ -1152,7 +1164,26 @@ describe("StaticTileSource", () => {
     expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
   });
 
+  // Why this test matters: a limit of 0 or NaN gives every request up at once
+  // and Infinity never does. Refused when built, not as a city without tiles.
+  it.each([
+    ["quietLimitMs", 0],
+    ["quietLimitMs", -1],
+    ["quietLimitMs", Number.NaN],
+    ["quietLimitMs", Number.POSITIVE_INFINITY],
+    ["noAnswerMemoryMs", -1],
+    ["noAnswerMemoryMs", Number.NaN],
+    ["noAnswerMemoryMs", Number.POSITIVE_INFINITY],
+  ])("refuses the option %s = %s", (name, value) => {
+    const options = { baseUrl: BASE, fallback: new FallbackSpy() };
+    const build = () => new StaticTileSource({ ...options, [name]: value });
+    expect(build).toThrow(RangeError);
+    expect(build).toThrow(name);
+  });
+
   it("refuses a base URL that is not http(s)", () => {
+    // Why this test matters: a typo would else show only as a slow city, since
+    // every tile silently goes to the race.
     expect(
       () =>
         new StaticTileSource({
@@ -1163,6 +1194,8 @@ describe("StaticTileSource", () => {
   });
 
   it("property: whatever the host answers, the tile is served exactly once and the race runs at most once", async () => {
+    // Why this test matters: two sources for one tile is the load on the public
+    // servers this class exists to avoid.
     const reply = fc.oneof(
       fc.constantFrom(200, 202, 404, 429, 500, 503).map((s) => ({ s })),
       fc.constant({ s: -1 }),

@@ -77,8 +77,8 @@ const TRIES_BEFORE_RACE = 2;
  * How long no tile makes its last ask after one met only silence. The last ask
  * goes to a host that is left alone, so without this every tile of a load
  * would wait for a dead host once the race fails too. It is much shorter than
- * the default no-answer memory, and never outlasts a shorter one: a tile that got nothing anywhere needs the host more
- * than one the race can still serve.
+ * the default no-answer memory, and never outlasts a shorter one: a tile that
+ * got nothing anywhere needs the host more than one the race can still serve.
  */
 const LAST_ASK_PAUSE_MS = 60_000;
 

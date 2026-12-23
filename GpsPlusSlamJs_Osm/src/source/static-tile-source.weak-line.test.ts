@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fc from "fast-check";
 import { latLngToCell } from "h3-js";
 import { StaticTileSource } from "./static-tile-source.js";
 import type {
@@ -217,6 +218,24 @@ describe("a tile over a weak line", () => {
     expect(race.asked).toHaveLength(0);
   });
 
+  it("counts the wait for the body from the headers on", async () => {
+    // Why this test matters: headers after 15 s and the first bytes 10 s later
+    // are a slow line with a sign of life in each limit. Counted from the
+    // request on, that download would be cut at 20 s.
+    const late: Course = {
+      headersAfterMs: 15 * S,
+      pieces: [10 * S],
+      then: "end",
+    };
+    const { source, host } = page([late]);
+    const { value, atMs } = await play(source.fetchTile(TILE));
+    expect(value.sourceId).toBe(HOST);
+    expect(atMs).toBe(25 * S);
+    expect(host.asked).toHaveLength(1);
+  });
+
+  // Why this test matters: too early cuts a line that only paused, too late
+  // leaves the visitor in front of an empty city.
   it.each<[string, Course, number]>([
     ["no headers come", DEAD, 20 * S],
     [
@@ -278,6 +297,7 @@ describe("a tile over a weak line", () => {
   });
 
   it("tiles loaded side by side wait for a dead host at the same time", async () => {
+    // Why this test matters: one after another they would add 40 s per tile.
     const { source, host, race } = page([]);
     await play(Promise.all(TILES.map((tile) => source.fetchTile(tile))));
     expect(host.asked).toHaveLength(2 * TILES.length);
@@ -323,6 +343,19 @@ describe("a tile over a weak line", () => {
     expect(race.asked).toEqual([20 * S, 21 * S]);
   });
 
+  it("is left alone when the second try was silent too, after an answer in between", async () => {
+    // Why this test matters: that answer is older than the second silence. Kept
+    // open for it, a host that died in the middle of a load would cost the next
+    // tile another 40 s.
+    const missing: Course = { headersAfterMs: 100, status: 404 };
+    const { source, host } = page([DEAD, missing, DEAD, QUICK]);
+    const first = source.fetchTile(TILES[0]!);
+    const second = wait(5 * S).then(() => source.fetchTile(TILES[1]!));
+    const third = wait(41 * S).then(() => source.fetchTile(TILES[2]!));
+    await play(Promise.all([first, second, third]));
+    expect(host.asked).toEqual([0, 5 * S, 20 * S]);
+  });
+
   // Why this test matters: a host that sent headers a moment ago is there; the
   // line is what fails. Left alone after that, it would lose every tile of the
   // next 10 min to the slower public servers.
@@ -349,6 +382,8 @@ describe("when the public servers fail too", () => {
   const failed = new Error("all public servers failed");
 
   it("asks the host a last time, although it was silent before", async () => {
+    // Why this test matters: a last ask that obeyed the no-answer memory would
+    // never happen in the case it is made for.
     const { source, host, race } = page([DEAD, DEAD, QUICK], failed);
     const { value, atMs } = await play(source.fetchTile(TILE));
     expect(value.sourceId).toBe(HOST);
@@ -410,19 +445,22 @@ describe("when the public servers fail too", () => {
 
   // Why this test matters: a host that answered one tile is back for all, also
   // when that answer came while another tile's last ask was still silent.
-  it.each<[string, number]>([
-    ["ends that pause", 90 * S],
-    ["during a silent last ask lets none begin", 75 * S],
-  ])("an answer of the host %s", async (_name, nextAtMs) => {
-    const missing: Course = { headersAfterMs: 100, status: 404 };
+  // The memory of 34 s has ended at 75 s, so the second tile asks the host, and
+  // a pause from 90 s to 124 s would still refuse its last ask.
+  it.each<[string, number, number]>([
+    ["ends that pause", 17 * S, 122 * S],
+    ["during a silent last ask lets none begin", 100, 105 * S + 100],
+  ])("an answer of the host %s", async (_name, headersAfterMs, lastAskAt) => {
+    const missing: Course = { headersAfterMs, status: 404 };
     const { source, host } = page([DEAD, DEAD, DEAD, missing, QUICK], failed, {
-      noAnswerMemoryMs: 0,
+      noAnswerMemoryMs: 34 * S,
     });
-    const next = wait(nextAtMs).then(() => source.fetchTile(TILE2));
+    const next = wait(75 * S).then(() => source.fetchTile(TILE2));
     const first = source.fetchTile(TILE).catch(() => undefined);
     const { value } = await play(Promise.all([next, first]));
     expect(value[0].sourceId).toBe(HOST);
     expect(host.asked).toHaveLength(5);
+    expect(host.asked.at(-1)).toBe(lastAskAt);
   });
 
   it("asks a last time when a public server's body ran into its time limit", async () => {
@@ -613,5 +651,116 @@ describe("when the public servers fail too", () => {
       );
       expect(value[0]).toMatchObject({ name: "AbortError" });
     },
+  );
+});
+
+// Why these tests matter: the two tries can fail in three ways each, and what
+// is remembered of the host depends on both. One wrong pair sends every tile of
+// the next 10 min to the slower public servers, or lets each wait for a dead
+// host.
+describe("what two failed tries say about the host", () => {
+  const CUT: Course = { headersAfterMs: S, pieces: [S], then: "break" };
+  it.each<[string, Course, Course, number, "open" | "left alone"]>([
+    ["a cut body, a cut body", CUT, CUT, 2, "open"],
+    ["a cut body, silence", CUT, DEAD, 2, "open"],
+    ["a cut body, a network error", CUT, NO_NETWORK, 2, "open"],
+    ["silence, a cut body", DEAD, CUT, 2, "open"],
+    ["silence, silence", DEAD, DEAD, 2, "left alone"],
+    ["silence, a network error", DEAD, NO_NETWORK, 2, "left alone"],
+    // No second try after an error at once, whatever it would have met.
+    ["a network error, (a cut body)", NO_NETWORK, CUT, 1, "left alone"],
+    ["a network error, (silence)", NO_NETWORK, DEAD, 1, "left alone"],
+    ["a network error, (the same)", NO_NETWORK, NO_NETWORK, 1, "left alone"],
+  ])("%s", async (_name, first, second, tries, host_) => {
+    const { source, host, race } = page([first, second]);
+    const load = async () => {
+      await source.fetchTile(TILE);
+      const asked = host.asked.length;
+      await source.fetchTile(TILE2);
+      return asked;
+    };
+    expect((await play(load())).value).toBe(tries);
+    expect(race.asked).toHaveLength(2);
+    expect(host.asked.length > tries).toBe(host_ === "open");
+  });
+});
+
+it.each<[string, readonly Course[], "serve" | Error]>([
+  ["the host's tile", [QUICK], "serve"],
+  ["a tile after a dead connection", [DEAD, QUICK], "serve"],
+  ["a missing tile", [{ headersAfterMs: 0, status: 404 }], "serve"],
+  ["a tile that nobody had", [], new Error("all public servers failed")],
+])(
+  "leaves no timer behind the moment it settles: %s",
+  async (_name, courses, outcome) => {
+    // Why this test matters: a quiet limit that nobody stopped ends itself
+    // after 20 s, so a look at the end of a course cannot see it. Until then it
+    // wakes the worker every 2 s, once per request.
+    const { source } = page(courses, outcome);
+    const timers = source
+      .fetchTile(TILE)
+      .catch(() => undefined)
+      .then(() => vi.getTimerCount());
+    expect((await play(timers)).value).toBe(0);
+  },
+);
+
+it("property: any courses of the host and the public servers keep the bounds", async () => {
+  // Why this test matters: the rules for tries, memory and last ask meet in
+  // orders no single course above plays. Whatever the order, a tile ends once,
+  // the public servers are asked once per tile at most and only for a tile the
+  // host did not bring, and the host three times at most.
+  const failed = new Error("all public servers failed");
+  const course = fc.constantFrom<Course>(
+    QUICK,
+    DEAD,
+    NO_NETWORK,
+    { refusedAfterMs: 3 * S },
+    { headersAfterMs: 100, status: 404 },
+    { headersAfterMs: 100, status: 503 },
+    { headersAfterMs: S, pieces: [S], then: "break" },
+    { headersAfterMs: S, pieces: [S], then: "silence" },
+    { headersAfterMs: 19 * S, pieces: [19 * S, 19 * S], then: "end" },
+  );
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(course, { maxLength: 9 }),
+      fc.constantFrom<"serve" | Error>("serve", failed),
+      fc.constantFrom(0, 5 * S, 10 * S, 30 * S),
+      fc.constantFrom(0, 5 * S, 60 * S, 600 * S),
+      fc.array(fc.nat(60 * S), { minLength: 1, maxLength: TILES.length }),
+      async (courses, outcome, raceMs, noAnswerMemoryMs, startsMs) => {
+        const { source, host, race } = page(
+          courses,
+          outcome,
+          { noAnswerMemoryMs },
+          raceMs,
+        );
+        const loads = startsMs.map(async (ms, i) => {
+          await wait(ms);
+          return source.fetchTile(TILES[i]!).catch((error: unknown) => error);
+        });
+        const { value } = await play(Promise.all(loads));
+        const tiles = value.length;
+        const isStored = (v: unknown): v is OsmTileResult =>
+          (v as OsmTileResult).sourceId === HOST;
+        const byHost = value.filter(isStored);
+        const notByHost = value.filter((v) => !isStored(v));
+        const endOf = (v: unknown) =>
+          v === failed ? "failed" : (v as OsmTileResult).sourceId;
+        const other = outcome === "serve" ? PUBLIC : "failed";
+        expect(notByHost.map(endOf)).toEqual(notByHost.map(() => other));
+        expect(race.asked.length).toBeLessThanOrEqual(tiles);
+        expect(race.asked.length).toBeGreaterThanOrEqual(tiles - byHost.length);
+        expect(host.asked.length).toBeLessThanOrEqual(
+          (outcome === "serve" ? 2 : 3) * tiles,
+        );
+        // One tile alone: its attempts are its requests and the failed race.
+        const alone = tiles === 1 ? byHost : [];
+        expect(alone.map((v) => v.timings?.attempts)).toEqual(
+          alone.map(() => host.asked.length + race.asked.length),
+        );
+      },
+    ),
   );
 });

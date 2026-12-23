@@ -34,6 +34,8 @@ coming, and it notices a dead connection only at its very end.
   timer. It is one part only (2 s of 20 s): in a hidden tab every timer comes
   late, and a dead connection must still end. A thread held up for less than
   50 ms at that point gets none.
+- Timers count whole milliseconds, so a limit that is no multiple of 10 ms ends up
+  to 9 ms early.
 - The request itself must use `signal`: that is what makes the body's read end.
 
 ## Example
@@ -52,6 +54,7 @@ try {
 ## Tests
 
 - `quiet-limit.test.ts`: the limit running out as a `TimeoutError`, starting
-  anew with every piece, the text compared with split letters and a byte order
+  anew with every piece (also as a property over random limits and gaps), the
+  text compared with split letters and a byte order
   mark, a thread busy for longer than the limit or just as it runs out, timers
   that all come late, no timer left behind.

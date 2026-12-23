@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fc from "fast-check";
 import { QuietLimit } from "./quiet-limit.js";
 
 // Why these tests matter: the limit decides between "this download is slow"
@@ -32,6 +33,7 @@ describe("QuietLimit", () => {
     vi.useFakeTimers();
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -48,6 +50,8 @@ describe("QuietLimit", () => {
   });
 
   it("starts anew with every piece of the body, however long the whole takes", async () => {
+    // Why this test matters: a limit on the whole would cut the largest tiles on
+    // the slowest lines, nearly complete.
     const limit = new QuietLimit(20_000);
     const { response, send, end } = handBody();
     const text = limit.readText(response);
@@ -60,6 +64,54 @@ describe("QuietLimit", () => {
     expect(await text).toBe("x".repeat(10));
     expect(limit.signal.aborted).toBe(false);
     limit.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("property: any spacing below the limit never ends it, a gap of the limit always does", async () => {
+    // Why this test matters: the limit is counted in parts, and a count that is
+    // off by one part at some spacing would cut a healthy line or miss a dead
+    // one there only.
+    await fc.assert(
+      fc.asyncProperty(
+        // Whole milliseconds per part: timers know no smaller ones.
+        fc.integer({ min: 1, max: 6_000 }).map((part) => part * 10),
+        fc.array(
+          fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
+          {
+            maxLength: 20,
+          },
+        ),
+        fc.nat(100_000),
+        async (limitMs, gaps, beyond) => {
+          const limit = new QuietLimit(limitMs);
+          const { response, send } = handBody();
+          const text = limit.readText(response);
+          text.catch(() => undefined);
+          for (const gap of gaps) {
+            await vi.advanceTimersByTimeAsync(Math.floor(gap * limitMs));
+            expect(limit.signal.aborted).toBe(false);
+            send(bytes("x"));
+            await vi.advanceTimersByTimeAsync(0);
+          }
+          await vi.advanceTimersByTimeAsync(limitMs - 1);
+          expect(limit.signal.aborted).toBe(false);
+          await vi.advanceTimersByTimeAsync(1 + beyond);
+          expect(limit.signal.aborted).toBe(true);
+          expect(vi.getTimerCount()).toBe(0);
+        },
+      ),
+    );
+  });
+
+  it("ends a dead connection one part later when every timer comes late", async () => {
+    // Why this test matters: a hidden tab holds every timer up. If each late one
+    // put the end off, a dead connection would never be given up there.
+    vi.spyOn(performance, "now").mockImplementation(() => Date.now() * 10);
+    const limit = new QuietLimit(20_000);
+    await vi.advanceTimersByTimeAsync(21_999);
+    expect(limit.signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(limit.signal.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
 
