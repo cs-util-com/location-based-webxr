@@ -230,13 +230,12 @@ describe("flyInStart", () => {
   });
 });
 
-// Why (r764's Globe gate, 2026-10-02): fast-check found directions so
-// close to parallel (or antipodal) that the perpendicular the great-circle
-// interpolation builds rounded to the zero vector and threw "a
-// perpendicular must be a non-zero finite vector": in the lab that would
-// abort the intro. Found by a search over near-parallel pairs; earlier
-// runs passed by seed luck. The interpolation must take ANY perpendicular
-// for opposite directions and return the start for equal ones.
+// Why: fast-check found directions so close to parallel (or antipodal) that
+// the perpendicular the great-circle interpolation builds rounded to the zero
+// vector and threw "a perpendicular must be a non-zero finite vector": in the
+// lab that would abort the intro. Found by a search over near-parallel pairs;
+// earlier runs passed by seed luck. The interpolation must take ANY
+// perpendicular for opposite directions and return the start for equal ones.
 describe("the great-circle interpolation at degenerate pairs", () => {
   // A pair the search found (both normalised again on entry, as every
   // public function does): 3e-16 apart.

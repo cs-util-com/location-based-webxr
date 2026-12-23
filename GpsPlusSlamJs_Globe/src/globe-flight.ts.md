@@ -75,7 +75,7 @@
   - the landing: a landing 150 m over its target at beta 30 stands about
     260 m back from it, and is lifted only where the ground there rises
     by more than (150 - clearance): a slope of about 0.19 at 100 m (0.29
-    at 75 m, 0.10 at 125 m). Swept 75 / 100 / 125 in the R4b record.
+    at 75 m, 0.10 at 125 m). Swept over 75 / 100 / 125.
 - Example:
 
   ```ts

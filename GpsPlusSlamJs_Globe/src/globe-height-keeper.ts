@@ -1,12 +1,12 @@
 /**
- * Keeps the relief's decoded heights past their tiles (owner decision
- * 2026-10-04, DEC-N1). The library's terrain plugin locks one decoded
- * elevation grid per source tile in a reference-counted cache and frees it
- * when its last tile is disposed, so leaving the band (which drains the
- * relief) and coming back fetched and decoded every height tile again. This
- * holds one extra lock on each grid its tiles released, newest first, within
- * `maxBytes`, so a return finds the grid in the library's own cache; only
- * the imagery and the meshes are built again.
+ * Keeps the relief's decoded heights past their tiles. The library's terrain
+ * plugin locks one decoded elevation grid per source tile in a
+ * reference-counted cache and frees it when its last tile is disposed, so
+ * leaving the band (which drains the relief) and coming back fetched and
+ * decoded every height tile again. This holds one extra lock on each grid its
+ * tiles released, newest first, within `maxBytes`, so a return finds the grid
+ * in the library's own cache; only the imagery and the meshes are built
+ * again.
  *
  * @see globe-height-keeper.ts.md
  */

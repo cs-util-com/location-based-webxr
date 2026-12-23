@@ -51,9 +51,8 @@ export const GLOBE_SURFACE_TUNING = {
   /** How far a full cloud whitens the ground. */
   cloudOpacity: 0.8,
   /**
-   * The sky fill's share of the diffuse light (DEC-GL5-11): 1 - the
-   * relief's direct share, the terrain lab's 0.8 (DEC-GL5-5). The rest is
-   * the sun's direct diffuse.
+   * The sky fill's share of the diffuse light: 1 - the relief's direct share,
+   * the terrain lab's 0.8. The rest is the sun's direct diffuse.
    */
   skyShare: 1 - 0.8,
 } as const;
@@ -97,9 +96,9 @@ export interface GlobeSurfaceUniforms
   readonly uGrade: { value: number };
   readonly uTwilight: { value: number };
   /**
-   * The sky fill (DEC-GL5-11): its floor (`SKY_FILL.floor`; 0 is the look
-   * before, the fill then being the flat globe's own direct term) and its
-   * share of the diffuse light (`GLOBE_SURFACE_TUNING.skyShare`).
+   * The sky fill: its floor (`SKY_FILL.floor`; 0 is the look before, the fill
+   * then being the flat globe's own direct term) and its share of the diffuse
+   * light (`GLOBE_SURFACE_TUNING.skyShare`).
    */
   readonly uSkyFloor: { value: number };
   readonly uSkyShare: { value: number };
@@ -138,9 +137,8 @@ export interface GlobeSurfaceUniforms
   readonly uDayEast: { value: THREE.Texture };
   readonly uDayReady: { value: number };
   /**
-   * The soft cloud shadow on the ground (DEC-G6-4), 0 (none) to 1: the
-   * share of the diffuse colour a full cloud on the shell toward the sun
-   * takes away.
+   * The soft cloud shadow on the ground, 0 (none) to 1: the share of the
+   * diffuse colour a full cloud on the shell toward the sun takes away.
    */
   readonly uCloudShadow: { value: number };
   /** The cloud shell's height above the ground (m), for the shadow's offset. */
@@ -294,8 +292,8 @@ varying vec3 vGeoNormal;`;
 /**
  * The OBJECT-space normal: GeneratedSurfacePlugin writes the geodetic
  * ellipsoid normal there and gives a tile only a translation, so it is an
- * ECEF direction whatever tiles.group's placement in the world (phase 5
- * re-centres it; a world normal would then misplace the maps).
+ * ECEF direction whatever tiles.group's placement in the world (an app may
+ * re-centre it; a world normal would then misplace the maps).
  */
 const VERTEX_NORMAL = /* glsl */ `
 vGeoNormal = objectNormal;`;
@@ -395,7 +393,7 @@ diffuseColor.a = 1.0;
 ${GLOBE_CLOUD_GLSL}
 #ifndef USE_MAP
 // No imagery on this tile yet: the first look, by longitude, with the
-// longitude's own gradients so the halves meet without a seam (DEC-FR2-6).
+// longitude's own gradients so the halves meet without a seam.
 vec2 globeDayUv = vec2( fract( globeU * 2.0 ), globeV );
 vec4 globeDay = globeU < 0.5
   ? textureGrad( uDayWest, globeDayUv, globeDx * 2.0, globeDy * 2.0 )
@@ -431,19 +429,19 @@ const FRAGMENT_GLINT = /* glsl */ `
 roughnessFactor = mix( roughnessFactor, uWaterRoughness, globeWater * ( 1.0 - globeCloud * uCloudFlat ) );`;
 
 /**
- * The twilight look (DEC-GL4-8 item 3) on a diffuse colour, by the sun's
- * height `globeNdl` (the cosine of its zenith angle at the normal): a faint
- * blue-grey night side and a soft band just past the terminator. Shared by
- * the surface and the cloud shell.
+ * The twilight look on a diffuse colour, by the sun's height `globeNdl` (the
+ * cosine of its zenith angle at the normal): a faint blue-grey night side and
+ * a soft band just past the terminator. Shared by the surface and the cloud
+ * shell.
  */
 export const GLOBE_TWILIGHT_GLSL = /* glsl */ `
 totalEmissiveRadiance += uTwilight * diffuseColor.rgb * ( vec3( 0.06, 0.09, 0.16 ) * ( 1.0 - smoothstep( -0.25, 0.05, globeNdl ) ) + vec3( 0.35, 0.3, 0.3 ) * smoothstep( -0.12, 0.0, globeNdl ) * ( 1.0 - smoothstep( 0.0, 0.12, globeNdl ) ) );`;
 
 /**
  * The lights fade in across the terminator (sun 4.6° above to 6.9° below
- * the horizon) and dim under cloud; the twilight look (DEC-GL4-8 item 3)
- * warms them, lights the night side faintly blue-grey (from the ground's
- * own colour) and adds a soft band just past the terminator.
+ * the horizon) and dim under cloud; the twilight look warms them, lights the
+ * night side faintly blue-grey (from the ground's own colour) and adds a soft
+ * band just past the terminator.
  */
 
 const FRAGMENT_NIGHT = /* glsl */ `
@@ -452,15 +450,15 @@ totalEmissiveRadiance += globeNight * mix( vec3( 1.0 ), GLOBE_WARM_LIGHTS, uTwil
 ${GLOBE_TWILIGHT_GLSL}`;
 
 /**
- * The sky fill (DEC-GL5-11), the relief's light: the direct diffuse keeps
- * `1 - share` and the sky gives `share` x the shared sky level at the
- * geodetic sun height, in the sun's radiance, through three's Lambert. On
- * flat ground with the sun above the floor that is the direct term again;
- * below it the sky holds the floor and fades through the twilight. The
- * specular (the water's glint) is untouched. The relief's tiles take the
- * full `uSkyShare`; the globe's own tiles take it only as far as the
- * relief has the pixels (`uCarrierShare`), so the globe's look above the
- * band is the approved one and the two agree where they meet.
+ * The sky fill, the relief's light: the direct diffuse keeps `1 - share` and
+ * the sky gives `share` x the shared sky level at the geodetic sun height, in
+ * the sun's radiance, through three's Lambert. On flat ground with the sun
+ * above the floor that is the direct term again; below it the sky holds the
+ * floor and fades through the twilight. The specular (the water's glint) is
+ * untouched. The relief's tiles take the full `uSkyShare`; the globe's own
+ * tiles take it only as far as the relief has the pixels (`uCarrierShare`),
+ * so the globe's look above the band is unchanged and the two agree where
+ * they meet.
  */
 const FRAGMENT_SKY_FILL = /* glsl */ `
 ${BAND_GUARD}

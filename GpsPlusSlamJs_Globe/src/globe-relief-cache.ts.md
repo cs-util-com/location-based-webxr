@@ -10,11 +10,10 @@
   heights stayed right. Nothing on the page said so.
 - Public API:
   - `RELIEF_CACHE`: `bytes256` (the budget for 256 px tiles: phone 64 MiB,
-    the globe's F1 budget unchanged; desktop 256 MiB, from the sweep
-    below), `floorShare` 0.75
-    (the floor the library evicts down to, 48 of 64), `otherBytesPerTile`
-    (the imagery's 256 x 256 RGBA and the 32 x 32 skirted mesh),
-    `stallWindowMs` 2,000 (refusals closer than that are one run),
+    the globe's own budget; desktop 256 MiB, from the sweep below),
+    `floorShare` 0.75 (the floor the library evicts down to, 48 of 64),
+    `otherBytesPerTile` (the imagery's 256 x 256 RGBA and the 32 x 32 skirted
+    mesh), `stallWindowMs` 2,000 (refusals closer than that are one run),
     `sustainedMs` 1,000 (a run that long reads stalled).
   - `ReliefDeviceClass`: `"phone" | "desktop"`; the app picks it (a lab
     setting, a device probe), this module never guesses.
@@ -137,8 +136,7 @@
       (130 MiB, AWS at the default mesh, oblique), and Mapterhorn's 151
       MiB below its 186-242. A phone canvas is smaller (fewer tiles in
       view) and a phone has less memory; nothing has been measured on a
-      phone, so the phone budget is an open question for the owner, not
-      a measured one.
+      phone, so the phone budget is an open question, not a measured one.
   - The watch reads the cache's live `maxBytesSize`, so a cap changed later
     (the globe lab's `reliefCacheMiB`) is what `state()` reports.
 - Example:

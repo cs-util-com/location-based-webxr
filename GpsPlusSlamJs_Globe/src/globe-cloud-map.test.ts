@@ -207,9 +207,9 @@ describe("createGlobeCloudMap", () => {
     map.dispose();
   });
 
-  // DEC-R3-15: the first look waits for the preview only; the pieces come
-  // after it, in the background, not beside it (they would compete with
-  // the first look's own images).
+  // The first look waits for the preview only; the pieces come after it, in
+  // the background, not beside it (they would compete with the first look's
+  // own images).
   it("asks for the pieces only once the preview has settled and a renderer is known", () => {
     for (const ending of ["finish", "fail"] as const) {
       const loader = stubLoader();
@@ -443,9 +443,9 @@ describe("createGlobeCloudMap", () => {
     map.dispose();
   });
 
-  // DEC-R3-16: three re-uploads a texture from its image after a context
-  // loss, but the full map has no image (it was drawn from the pieces,
-  // since freed): left alone it would come back empty, a cloudless Earth.
+  // Three re-uploads a texture from its image after a context loss, but the
+  // full map has no image (it was drawn from the pieces, since freed): left
+  // alone it would come back empty, a cloudless Earth.
   it("shows the preview on a context loss and rebuilds the full map once restored", () => {
     const { loader, created, map, renderer, canvas } = started();
     streamAll(map, loader, renderer);

@@ -5,10 +5,10 @@
 The spherical cloud volume's drawing pass: ONE full-screen
 ray march through a cloud shell around the Earth, from about 700 km down
 to the slab's ceiling, so the clouds the flat layer drew between 700 and
-30 km (the owner: "almost gone" there) are volumes; mixed with the slab
-below its ceiling. Behind `cloudShellVolume=1`, off by default until the
-owner has looked. Moved out of the globe lab (`labs/globe/globe-cloud-shell-volume.js`)
-as a pure refactor, typed, its shaders verbatim; its arithmetic is
+30 km ("almost gone" there) are volumes; mixed with the slab below its ceiling.
+Behind `cloudShellVolume=1`, off by default until its look has been judged.
+Moved out of the globe lab (`labs/globe/globe-cloud-shell-volume.js`) as a pure
+refactor, typed, its shaders verbatim; its arithmetic is
 `globe-cloud-shell-volume.ts`, the lab's per-frame wiring of it
 `globe-cloud-step.ts`.
 
@@ -71,14 +71,14 @@ radiusM }` from its state, the centre null on the camera, where its flat
   (the map at the point's geodetic latitude and longitude, B-spline at level
   0 handing over to the mips by the footprint, times the opacity, the
   volume's gain and the shell's fade-in) through the live field's threshold
-  table, and N1's live field on the chart (`globeShellChartKm`; it and the
-  slab's disc mask take the chunk's `globeShellAsin`, never the GPU's
-  built-in asin, which drew every cloud twice, 0.8 km apart, on a real GPU):
-  the two
-  stations' fields, each at its own fixed cell scale, mixed by
-  `cloudShellFieldWeights(cellMix)` (one field at a station), its octaves capped at the law's fractional count (the
-  last one in part, so the cap never jumps), each faded by the footprint
-  (the larger of the pixel's and the step's horizontal reach, as the slab).
+  table, and the live field on the chart (`globeShellChartKm`; it and the slab's
+  disc mask take the chunk's `globeShellAsin`, never the GPU's built-in asin,
+  which drew every cloud twice, 0.8 km apart, on a real GPU): the two stations'
+  fields, each at its own fixed cell scale, mixed by
+  `cloudShellFieldWeights(cellMix)` (one field at a station), its octaves capped
+  at the law's fractional count (the last one in part, so the cap never jumps),
+  each faded by the footprint (the larger of the pixel's and the step's
+  horizontal reach, as the slab).
 - The column of the slab (`cloud-slab.ts`): thickness `T0 + H (n - th)`,
   times `thicknessScale`, the extinction divided by it (a vertical column's
   optical depth, and so the cover, unchanged); the secant step; the exact
@@ -132,16 +132,15 @@ radiusM }` from its state, the centre null on the camera, where its flat
   0.2), faded as the sun sets. The ground is the drawn relief where the
   scene's depth is given (the ground-sky hand-over's `uSceneDepth`), the
   model sphere otherwise: 1.3 km of relief seen at 20 degrees moved a
-  sphere-placed shadow 3.6 km off its cloud (M1).
+  sphere-placed shadow 3.6 km off its cloud.
   - The shell's shadow is drawn by a second, shadow-only pass of the same
     shader (`uShadowPass`: the march skipped, `shellShadow` written as
     black at its alpha) into its own `shadowTarget`, at the march's
     resolution, only while its strength is above 0. The composite lays it
-    over the ground before both cloud layers (M1). In the shell's alpha,
-    as before, the slab's per-pixel share took it away below the slab's
-    ceiling: 0.12 of the target's points shaded at 5 km, none of them on
-    the screen (measured 2026-10-14), the owner's "do the shadows vanish
-    when I zoom in?".
+    over the ground before both cloud layers. In the shell's alpha, as before,
+    the slab's per-pixel share took it away below the slab's ceiling: 0.12 of
+    the target's points shaded at 5 km, none of them on the screen (measured
+    2026-10-14): the shadows seemed to vanish on zooming in.
   - The high layer's stays in its own target (its march), kept by the
     march's early exits (a ray from below a deck never crosses it, its
     case seen from the ground).
@@ -207,13 +206,13 @@ The high layer takes `thinLight`, the brighter of the top's light and the light 
   framework's CPU twin; the plain average it replaces fails it).
 - The lab's `globe-cloud-shell-volume.smoke.spec.mjs`: compiles and draws
   at 700 / 200 / 50 km and nothing with the switch off or with the tile
-  noise; the seam; far clouds at the owner's oblique pose; the descent
-  and the cost (see the spec's header). The look is these smokes and the
-  lab's shell-on reference capture (`GLOBE_SHOTS_SHELL=1` on
+  noise; the seam; far clouds at an oblique pose; the descent and the cost
+  (see the spec's header). The look is these smokes and the lab's shell-on
+  reference capture (`GLOBE_SHOTS_SHELL=1` on
   `globe-reference-shots.smoke.spec.mjs`, adding
-  `cloudShellVolume=1&cloudHigh=1&cloudShellShadow=0.5`): the default
-  capture never draws the shell, since `cloudShellVolume` defaults to 0.
-  The unit tests pin the uniforms (the view's included: rays, camera,
-  sun, disc, pixel angle, target size, chart radius), never the pixels.
+  `cloudShellVolume=1&cloudHigh=1&cloudShellShadow=0.5`): the default capture
+  never draws the shell, since `cloudShellVolume` defaults to 0. The unit
+  tests pin the uniforms (the view's included: rays, camera, sun, disc, pixel
+  angle, target size, chart radius), never the pixels.
 - The arithmetic: `globe-cloud-shell-volume.test.ts` and
   `.property.test.ts`.

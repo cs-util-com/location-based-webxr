@@ -101,10 +101,10 @@ describe("cloudVolumeMapUv", () => {
 
 // Why: the slab's noise is tiled in world metres, and the lab's world frame
 // is centred on the target, so with a fixed offset every place on Earth put
-// the SAME patch of noise under the target - a clear one: every link the
-// owner zoomed into looked straight down into the same hole (2026-10-06,
-// 0 % cover at 11 km over a place the map has overcast). The offset makes
-// the noise belong to the ground, and drift east with the map's clouds.
+// the SAME patch of noise under the target - a clear one: every link zoomed
+// into looked straight down into the same hole (0 % cover at 11 km over a
+// place the map has overcast). The offset makes the noise belong to the
+// ground, and drift east with the map's clouds.
 describe("cloudVolumeNoiseOffset", () => {
   const TILE_M = 24_000;
   // The noise repeats at 13 tiles (the hex-tiled octave): wrapped at

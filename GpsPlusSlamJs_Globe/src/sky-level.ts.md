@@ -1,11 +1,11 @@
 # sky-level.ts - the sky's level for the fill light
 
-- Purpose: the one implementation of the sky fill's level
-  (DEC-GL5-11), the light the sky gives a face the sun does not reach. The
-  globe's surface patch (`globe-surface-material.ts`, and through it the
-  relief's tiles in `globe-terrain.ts`) and the terrain lab
-  (`labs/terrain/terrain-sun.js`, which re-exports it) both read it, so at
-  a low sun the relief and the globe's flat ground get the same fill.
+- Purpose: the one implementation of the sky fill's level, the light the sky
+  gives a face the sun does not reach. The globe's surface patch
+  (`globe-surface-material.ts`, and through it the relief's tiles in
+  `globe-terrain.ts`) and the terrain lab (`labs/terrain/terrain-sun.js`,
+  which re-exports it) both read it, so at a low sun the relief and the
+  globe's flat ground get the same fill.
 - Public API:
   - `SKY_FILL` - frozen `{ floor: 0.5, twilightDeg: 6 }`. `floor` is in
     the units of open flat ground under a zenith sun (the terrain lab's
