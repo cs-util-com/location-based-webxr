@@ -497,6 +497,17 @@ describe("saving", () => {
     return h;
   }
 
+  it("says that the file holds the place and the way walked", () => {
+    // Why: the walked line shows where somebody went. Who gives the file on
+    // must know that before saving, not find it out from the receiver.
+    const { q } = atSave();
+    const said = q(".modal .modal-privacy").textContent;
+    expect(said).toContain(
+      "The file contains where it was recorded and the way that was walked.",
+    );
+    expect(said).toContain("Anyone you give it to can see both.");
+  });
+
   it("cannot be cancelled while it saves", () => {
     // Why: closing the dialog mid-save left the page with no sign of the
     // save still running, and a second Save could start beside it.

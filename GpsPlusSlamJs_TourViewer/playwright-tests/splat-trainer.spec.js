@@ -114,7 +114,9 @@ test("a practice run reads, trains, retries and saves a placeholder", async ({
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByText("The file contains where it was recorded."),
+    dialog.getByText(
+      "The file contains where it was recorded and the way that was walked.",
+    ),
   ).toBeVisible();
   await expect(dialog.getByText("placeholder")).toBeVisible();
   await dialog.getByRole("button", { name: "Save to disk" }).click();

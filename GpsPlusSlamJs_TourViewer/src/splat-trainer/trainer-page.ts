@@ -940,7 +940,7 @@ export function mountSplatTrainerPage(
       els.modal.innerHTML = `
         <h2 id="splat-modal-head">Save the splat</h2>
         <p class="prose" data-ref="saveContents"></p>
-        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded.</strong> Anyone you give it to can see the place. It is saved to your disk only; nothing is uploaded.</p></div>
+        <div class="modal-privacy">${LOCK}<p class="prose"><strong>The file contains where it was recorded and the way that was walked.</strong> Anyone you give it to can see both. It is saved to your disk only; nothing is uploaded.</p></div>
         <p class="prose hint hint--dim" data-ref="savePractice" hidden>This practice run saves a placeholder file: it holds no splat yet.</p>
         <p class="save-error prose" role="alert" hidden></p>
         <div class="modal-actions">
