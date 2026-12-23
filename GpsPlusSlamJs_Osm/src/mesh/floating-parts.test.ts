@@ -75,6 +75,44 @@ describe("an outline hidden by parts of which none reaches the ground", () => {
     expect(drawn).toEqual({ "way/2": 0, "way/3": 0 });
   });
 
+  // Why these tests matter: a roof or a balcony may hang at any height, but it
+  // hangs on its tower. Taken for a support it kept the whole top in the air
+  // above a shaft that nobody drew.
+  it.each<[string, number, number, Box, string]>([
+    ["a roof on top", 200, 210, PLOT, "roof"],
+    ["a canopy a storey over it", 202, 203, PLOT, "canopy"],
+    ["a balcony on its side", 170, 171, [40, 10, 42, 30], "balcony"],
+    ["a balcony at its foot", 150, 151, [40, 10, 42, 30], "balcony"],
+    ["a balcony just below its foot", 149, 150, [40, 10, 42, 30], "balcony"],
+  ])("is not held in the air by %s", (_what, base, top, where, kind) => {
+    const drawn = bases([
+      OUTLINE,
+      part(2, 150, 200, PLOT),
+      part(3, base, top, where, { "building:part": kind }),
+    ]);
+    expect(drawn).toEqual({ "way/2": 0, "way/3": base });
+  });
+
+  it("is not held by its roof or balcony when it is as thin as a deck", () => {
+    // Why this test matters: such a part may carry a thin volume, and only
+    // where that one starts keeps it from holding the top it hangs on. The
+    // plant room (way/4) stands on the roof part and touches the top too: a
+    // hold handed on downwards would float the top by that detour.
+    const drawn = bases([
+      OUTLINE,
+      part(2, 190, 200, PLOT),
+      part(3, 200, 205, [0, 0, 20, 40], { "building:part": "roof" }),
+      part(4, 202, 206, [20, 0, 30, 40]),
+      part(5, 195, 196, [40, 10, 42, 30], { "building:part": "balcony" }),
+    ]);
+    expect(drawn).toEqual({
+      "way/2": 0,
+      "way/3": 200,
+      "way/4": 202,
+      "way/5": 195,
+    });
+  });
+
   it("does the same for a man_made=tower area hidden by its parts", () => {
     const drawn = bases([
       box(1, { man_made: "tower", height: "200" }, PLOT),
@@ -258,6 +296,45 @@ describe("a gap the map means", () => {
 
   it.each(LEGITIMATE)("%j keeps its gap", (tags) => {
     expect(bases([part(2, 20, 30, PLOT, tags)])).toEqual({ "way/2": 20 });
+  });
+
+  it("keeps a canopy over a raised walkway, and what the walkway carries", () => {
+    // Why this test matters: a part with a meant gap holds nothing below it,
+    // but it still stands itself and still carries. An untagged piece of the
+    // same deck and a kiosk on it must not become walls down to the street.
+    const drawn = bases([
+      part(2, 20, 21, [0, 0, 40, 5], { bridge: "yes" }),
+      part(3, 20, 21, [40, 0, 60, 5]),
+      part(4, 21, 23, [50, 0, 55, 5]),
+      part(5, 24, 25, [0, 0, 60, 5], { "building:part": "canopy" }),
+    ]);
+    expect(drawn).toEqual({
+      "way/2": 20,
+      "way/3": 20,
+      "way/4": 21,
+      "way/5": 24,
+    });
+  });
+
+  it("keeps a tower on a bridge at the bridge", () => {
+    // Why this test matters: the tower is far thicker than a deck, and it still
+    // stands on the bridge and not in the river.
+    const drawn = bases([
+      part(2, 20, 24, PLOT, { "building:part": "bridge" }),
+      part(3, 24, 70, [10, 10, 30, 30]),
+    ]);
+    expect(drawn).toEqual({ "way/2": 20, "way/3": 24 });
+  });
+
+  it("lets a part with a meant gap pass on the hold of a tower", () => {
+    // Why this test matters: the corridor hangs on a tower that stands, so it
+    // is a link of a chain from the ground and holds the lower stair too.
+    const drawn = bases([
+      part(2, 0, 60, [0, 0, 10, 40]),
+      part(3, 30, 33, [10, 10, 30, 20], { "building:part": "corridor" }),
+      part(4, 28, 32, [30, 10, 40, 20]),
+    ]);
+    expect(drawn).toEqual({ "way/2": 0, "way/3": 30, "way/4": 28 });
   });
 
   it("bridge=no is no bridge", () => {

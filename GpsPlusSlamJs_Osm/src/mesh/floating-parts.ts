@@ -10,11 +10,13 @@
  * leaves the same picture.
  *
  * THE RULE IS CONTACT, NOT AN AREA OR A GAP SIZE. A raised volume is held when
- * a chain of touching volumes leads from it to the ground. That keeps every
- * gap a building really has: a bridge between two towers, an arch on its legs,
- * a cornice, a pod on a thin shaft. Only what touches nothing that stands is
- * brought down, and never where the tags say the air is meant or where it
- * starts low enough to be a gate, an arcade or a house on stilts.
+ * a chain of touching volumes leads from it to one that needs no support. That
+ * keeps every gap a building really has: a bridge between two towers, an arch
+ * on its legs, a cornice, a pod on a thin shaft. Only what no such chain holds
+ * is brought down, and never where the tags say the air is meant or where it
+ * starts low enough to be a gate, an arcade or a house on stilts. A roof or a
+ * balcony with air under it carries, but nothing hangs from it: it hangs on
+ * the tower itself.
  *
  * @see floating-parts.ts.md
  */
@@ -35,10 +37,14 @@ export interface StandingVolume {
   readonly floorM: number;
   /**
    * True when it stands wherever it starts: an outline or a tall structure,
-   * whose own `min_height` is the map's word for the whole building, and a
-   * part with a gap the map means.
+   * whose own `min_height` is the map's word for the whole building.
    */
   readonly anchored: boolean;
+  /**
+   * True for a part with a gap the map means (`gapIsMeant`). It keeps its base
+   * at any height, but does not hold up the tower it may hang on.
+   */
+  readonly gapMeant: boolean;
 }
 
 /** Two volumes this far apart in height still touch: one storey, metres. */
@@ -107,49 +113,80 @@ export function basesOfFloating(
     if (roofs.highest >= v.baseM - CONTACT_HEIGHT_M) continue;
     // On a support that only ends too low the block keeps its overhang. A low
     // roof is no support: down to the lowest, so nothing hangs beside it.
-    const isSupport = roofs.highest >= v.baseM * SUPPORT_SHARE;
+    const onSupport = roofs.highest >= v.baseM * SUPPORT_SHARE;
     lowered.set(
       i,
-      Math.max(v.floorM, isSupport ? roofs.highest : roofs.lowest),
+      Math.max(v.floorM, onSupport ? roofs.highest : roofs.lowest),
     );
   }
   return lowered;
 }
 
-/** Whether a volume needs nothing below it. */
+/** Whether a volume keeps its base, whatever is around it. */
 function stands(v: StandingVolume): boolean {
+  return v.gapMeant || isSupport(v);
+}
+
+/** Whether a volume needs nothing below it and holds whatever touches it. */
+function isSupport(v: StandingVolume): boolean {
   return v.anchored || v.baseM <= Math.max(GATE_M, v.floorM);
 }
 
 /**
- * The volumes a chain of touching ones leads to from one that stands. A skyway
- * needs two held neighbours that may reach it: with one, the thin top of a
- * tower would hang on any house beside it that has no height.
+ * The volumes a chain of touching ones leads to from a support, and then those
+ * that parts with a meant gap carry. A skyway needs two held neighbours that
+ * may reach it: with one, the thin top of a tower would hang on any house
+ * beside it that has no height.
  */
 function heldVolumes(
   volumes: readonly StandingVolume[],
   plans: readonly Plan[],
   near: ReadonlyMap<number, readonly number[]>,
 ): Set<number> {
-  const queue = [...near.keys()].filter((i) =>
-    stands(volumes[i] as StandingVolume),
-  );
-  const held = new Set(queue);
+  const held = new Set<number>();
   const ends = new Map<number, number>();
-  for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
-    for (const j of near.get(i) ?? []) {
-      if (held.has(j)) continue;
-      if (!touch(i, j, volumes, plans)) {
-        if (!mayCarrySkyway(i, j, volumes, plans)) continue;
-        const count = (ends.get(j) ?? 0) + 1;
-        ends.set(j, count);
-        if (count < 2) continue;
+  const spread = (
+    from: (v: StandingVolume) => boolean,
+    mayHold: (i: number, j: number) => boolean,
+  ): void => {
+    const queue = [...near.keys()].filter(
+      (i) => !held.has(i) && from(volumes[i] as StandingVolume),
+    );
+    for (const i of queue) held.add(i);
+    for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
+      for (const j of near.get(i) ?? []) {
+        if (held.has(j) || !mayHold(i, j)) continue;
+        if (!touch(i, j, volumes, plans)) {
+          if (!mayCarrySkyway(i, j, volumes, plans)) continue;
+          const count = (ends.get(j) ?? 0) + 1;
+          ends.set(j, count);
+          if (count < 2) continue;
+        }
+        held.add(j);
+        queue.push(j);
       }
-      held.add(j);
-      queue.push(j);
     }
-  }
+  };
+  spread(isSupport, () => true);
+  // SUPPORTS FIRST: a part with a meant gap that a tower holds is a link of
+  // that chain like any other. The rest only carry, link by link upwards.
+  spread(stands, (i, j) =>
+    mayCarry(volumes[i] as StandingVolume, volumes[j] as StandingVolume),
+  );
   return held;
+}
+
+/**
+ * Whether a volume that hangs in the air itself may hold `other`: never one
+ * that starts below it, and only one as thin as a deck. A balcony at the foot
+ * of a tower top starts as high as the top and is no support for it. A thick
+ * volume ON a bridge needs no hold: it already rests on the roof under it.
+ */
+function mayCarry(hanging: StandingVolume, other: StandingVolume): boolean {
+  return (
+    other.baseM >= hanging.baseM &&
+    other.topM - other.baseM <= SKYWAY_THICKNESS_M
+  );
 }
 
 interface Bounds {
@@ -187,7 +224,7 @@ const BAND_M = 64;
 
 /**
  * Every pair whose boxes come within `CONTACT_PLAN_M`, both ways, leaving out the pairs
- * in which both volumes stand by themselves. A sweep along x in each band of
+ * in which both volumes are supports. A sweep along x in each band of
  * y, so a volume meets its surroundings and never the rest of the city.
  */
 function touchingBoxes(
@@ -204,7 +241,7 @@ function touchingBoxes(
     .map(({ bounds }, i) => ({
       i,
       b: bounds,
-      raised: !stands(volumes[i] as StandingVolume),
+      raised: !isSupport(volumes[i] as StandingVolume),
     }))
     .sort((a, b) => a.b.minX - b.b.minX);
   type Item = (typeof order)[number];

@@ -85,6 +85,7 @@ describe("any heap of volumes", () => {
       topIsGuess: fc.boolean(),
       floorM: fc.oneof(fc.constant(0), quarters(0, 40)),
       anchored: fc.boolean(),
+      gapMeant: fc.boolean(),
     })
     .map(({ x, y, width, depth, baseM, height, ...rest }) => ({
       outers: [
@@ -109,7 +110,7 @@ describe("any heap of volumes", () => {
         const landings = new Set([0, ...volumes.map((v) => v.topM)]);
         for (const [i, base] of basesOfFloating(volumes)) {
           const v = volumes[i] as StandingVolume;
-          expect(v.anchored).toBe(false);
+          expect(v.anchored || v.gapMeant).toBe(false);
           expect(base).toBeLessThan(v.baseM);
           expect(base).toBeGreaterThanOrEqual(v.floorM);
           expect(base === v.floorM || landings.has(base)).toBe(true);

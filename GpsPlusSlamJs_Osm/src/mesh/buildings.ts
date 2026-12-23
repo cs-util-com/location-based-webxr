@@ -466,8 +466,14 @@ function loweredBases<F extends PlanarFootprint>(
   }
   const standing = (
     { feature, polygons }: PlanarFootprint,
-    anchored: boolean,
-    { heightM, floorM = 0 }: { heightM?: number; floorM?: number } = {},
+    {
+      heightM,
+      floorM = 0,
+      ...holds
+    }: Pick<StandingVolume, "anchored" | "gapMeant"> & {
+      heightM?: number;
+      floorM?: number;
+    },
   ): StandingVolume => {
     const heights = resolveHeights(feature.tags);
     return {
@@ -478,24 +484,26 @@ function loweredBases<F extends PlanarFootprint>(
         heightM === undefined &&
         (parseLengthMetres(feature.tags["height"]) ?? 0) <= 0,
       floorM,
-      anchored,
+      ...holds,
     };
   };
   const standingPart = (part: F): StandingVolume => {
     const outline = outlineOf.get(part)?.feature.tags ?? {};
-    return standing(
-      part,
-      gapIsMeant(part.feature.tags) || gapIsMeant(outline),
-      { floorM: resolveHeights(outline).minHeightM },
-    );
+    return standing(part, {
+      anchored: false,
+      gapMeant: gapIsMeant(part.feature.tags) || gapIsMeant(outline),
+      floorM: resolveHeights(outline).minHeightM,
+    });
   };
+  /** An outline or a tall structure: its own tags speak for all of it. */
+  const WHOLE = { anchored: true, gapMeant: false };
   // PARTS FIRST, so an index into the answer is an index into `parts`.
   const lowered = basesOfFloating([
     ...parts.map(standingPart),
     ...outlines
       .filter((outline) => !claimed.has(featureKey(outline.feature)))
-      .map((outline) => standing(outline, true)),
-    ...tall.map((t) => standing(t, true, t)),
+      .map((outline) => standing(outline, WHOLE)),
+    ...tall.map((t) => standing(t, { ...WHOLE, heightM: t.heightM })),
   ]);
   return new Map([...lowered].map(([i, base]) => [parts[i] as F, base]));
 }

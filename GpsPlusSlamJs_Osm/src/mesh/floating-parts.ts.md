@@ -14,20 +14,30 @@ how far down each has to reach, so a tower is never its top alone in the air.
   volume is meant (the list is below).
 - `StandingVolume` - outer rings in METRES, `baseM` and `topM` over the
   building's base, `topIsGuess` (no `height` tag gives the top), `floorM` (the
-  outline's own `min_height`, no new base lies below it) and `anchored` (it
-  stands wherever it starts).
+  outline's own `min_height`, no new base lies below it), `anchored` (it
+  stands wherever it starts and holds what touches it) and `gapMeant` (it
+  stands wherever it starts, but the tower it may hang on does not hang on it).
 - Module constants, not options: `CONTACT_HEIGHT_M` 3, `CONTACT_PLAN_M` 0.5,
   `GATE_M` 15, `SUPPORT_SHARE` 0.5, `SKYWAY_THICKNESS_M` 12.
 
 ## The rule
 
 - **Held means touching.** A raised volume is held when a chain of touching
-  volumes leads from it to one that stands. Two volumes touch when they come
+  volumes leads from it to one that needs no support. Two volumes touch when they come
   within `CONTACT_HEIGHT_M` in height and within `CONTACT_PLAN_M` in plan, side by side or one on
   another.
-- **What stands by itself:** every outline and tall structure (their own
-  `min_height` speaks for the whole building), a part that starts at or below
-  `GATE_M`, and a part with a gap the map means.
+- **What needs no support:** every outline and tall structure (their own
+  `min_height` speaks for the whole building) and a part that starts at or below
+  `GATE_M`.
+- **A part with a gap the map means keeps its base and only carries.** A roof on
+  a tower top or a balcony on its side hangs on that top, so it is no reason to
+  leave the top in the air. By itself it holds only volumes that start at its
+  own base or above and are no thicker than `SKYWAY_THICKNESS_M`: the next
+  piece of a deck, a kiosk on it. What it holds passes the hold on by the same
+  terms, never downwards. A balcony at the foot of a tower top starts as high
+  as the top, and the thickness tells the two apart. A thick volume on a bridge
+  needs no hold, because it rests on the roof under it. When a chain from the
+  ground reaches such a part, it is a link of that chain like any other.
 - **A skyway between guessed towers is held too.** A volume no thicker than
   `SKYWAY_THICKNESS_M` with two held neighbours beside it (not under it) keeps
   its base when their tops are only guessed: 10 storeys or no tag at all say
@@ -89,6 +99,12 @@ how far down each has to reach, so a tower is never its top alone in the air.
 
 ## Known limits
 
+- **A roof or a balcony still holds a thin tower top that starts no lower.** A
+  top of `SKYWAY_THICKNESS_M` or less with a balcony at its foot stays in the
+  air, and so does a top of any thickness that rests on a floating part tagged
+  as a roof or a balcony.
+- **An untagged walkway under a canopy is not held by it.** With nothing else
+  that touches it and above `GATE_M` it is drawn down to the street.
 - **Contact beside a block that is itself brought down does not count.** A fin
   on the side of a lowered crown sees only the ground under it and becomes a
   long blade down to the street. A pod mapped as several pieces around a shaft
@@ -132,7 +148,9 @@ how far down each has to reach, so a tower is never its top alone in the air.
 Over the 21 saved map files of this package and the six of the city-look lab
 (some places occur in both):
 
-- **No building changes.** Each raised part in them is held.
+- **No building changes.** Each raised part in them is held: 819 volumes above
+  15 m, 37 of them roofs, balconies and the like. None needs the hold of a part
+  with a meant gap.
 - `CONTACT_HEIGHT_M` 0 to 0.5: parts of two buildings would come down by 1 to 2 m (a sign
   on a hotel roof in Berlin, two roof structures on one house in New York); at
   1 m only the Berlin one; from 2 m none. 3 m, one storey, leaves room above
@@ -143,11 +161,13 @@ Over the 21 saved map files of this package and the six of the city-look lab
   gates; a higher one would leave a missing podium of that height open.
 - Cutting every file at nine places, as a cell's edge would: none.
 - `SUPPORT_SHARE` 0.2 to 0.8 and `SKYWAY_THICKNESS_M` 0 to 50 m: none at any
-  value. With every part that starts at or below `GATE_M` taken out of the
-  eight city sites, 120 of 290 raised parts come down: the same at every
-  share, 122 at a thickness of 0 or 6 m and 118 at 50 m.
+  value. With every part that starts at or below 15 m taken out of the
+  eight city sites, 126 of 295 raised parts come down: the same number at every
+  share, 128 at a thickness of 0 or 6 m and 124 at 50 m. If roofs and balconies
+  held what they hang on, it would be 120: the six more are pieces of one clock
+  tower that only its roof parts would hold up.
 - With every part on the ground taken out of the buildings that have parts
-  above 15 m, 28 of 45 have parts to bring down. The others are held by
+  above 15 m, 24 of 47 have parts to bring down. The others are held by
   an outline that is drawn, a neighbour or a part that starts low.
 - Cost: about 14 ms of a 130 ms build of the densest site (1 100 volumes),
   nothing measurable where no part starts above `GATE_M`. Finding the
@@ -166,6 +186,7 @@ const lowered = basesOfFloating([
     topIsGuess: false,
     floorM: 0,
     anchored: false,
+    gapMeant: false,
   },
 ]);
 lowered.get(0); // 0: nothing below it, so it reaches the ground
@@ -173,7 +194,8 @@ lowered.get(0); // 0: nothing below it, so it reaches the ground
 
 ## Tests
 
-- `floating-parts.test.ts` - each source of a floating top above, a support
+- `floating-parts.test.ts` - each source of a floating top above, a roof or a
+  balcony on one, what a part with a meant gap carries, a support
   that ends too low (pod, mast, ring roof, podium), each tag that makes a gap
   legitimate, the outline's floor, what holds a volume (bridge, skyway between
   guessed towers, arch, pod, chain), where contact ends, neighbours at a band's

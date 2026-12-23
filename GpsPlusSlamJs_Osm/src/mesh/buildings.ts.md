@@ -183,7 +183,7 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
   volumes holds is extruded from the roof below it, or from the ground, never
   from below its outline's own `min_height`, and its `heights.minHeightM` is
   that base. Tags for a roof, a bridge or the like
-  keep the gap. `solidBuildingFootprints` asks the same function, so a part
+  keep the part's own gap, not that of the block it hangs on. `solidBuildingFootprints` asks the same function, so a part
   drawn down to the street also blocks it. No building in the captured cities
   changes.
 - **A tall structure its parts fill is not drawn either**. The Südturm area
