@@ -1,6 +1,8 @@
 # Manual QR size is promised but not implemented - followup
 
-Status: open. Filed 2026-12-09.
+Status: done (the first option below: the message now says that the demo
+cannot measure the code). Filed 2026-12-09. Still open: the message never shows
+on a real phone, see [the follow-up](2026-12-23-1025-missing-depth-notice-followup.md).
 
 The demo sizes the QR code only from the depth map. Without depth sensing
 `demo-controller.ts` never gets a size (`estimate.estimateM` stays null), so
