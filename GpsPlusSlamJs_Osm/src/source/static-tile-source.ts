@@ -77,7 +77,7 @@ const TRIES_BEFORE_RACE = 2;
  * How long no tile makes its last ask after one met only silence. The last ask
  * goes to a host that is left alone, so without this every tile of a load
  * would wait for a dead host once the race fails too. It is much shorter than
- * the no-answer memory: a tile that got nothing anywhere needs the host more
+ * the default no-answer memory, and never outlasts a shorter one: a tile that got nothing anywhere needs the host more
  * than one the race can still serve.
  */
 const LAST_ASK_PAUSE_MS = 60_000;
@@ -364,7 +364,9 @@ export class StaticTileSource implements OsmDataSource {
       if (callerStopped(signal)) throw error;
       ask.end(error instanceof NoAnswer);
       if (metSilence(error) && this.noteSilence(error)) {
-        this.noLastAskUntil = this.monotonicNow() + LAST_ASK_PAUSE_MS;
+        this.noLastAskUntil =
+          this.monotonicNow() +
+          Math.min(LAST_ASK_PAUSE_MS, this.noAnswerMemoryMs);
       }
       return undefined;
     } finally {

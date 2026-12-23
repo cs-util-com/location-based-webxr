@@ -117,7 +117,8 @@ copy judged>`. The host checks the stored bytes itself before deleting
     ends them all with their fallback's error; an answer lets the next one ask,
     and so does a caller that stopped it.
   - A last ask that met only silence stops the last asks of all tiles for one
-    minute, or until the host answers anything. Without that pause every tile
+    minute (for `noAnswerMemoryMs` when that is shorter), or until the host
+    answers anything. Without that pause every tile
     of a load would wait another 20 s for a host that is gone.
   - A tile whose stored file was bad gets none: it would be the same download
     again.

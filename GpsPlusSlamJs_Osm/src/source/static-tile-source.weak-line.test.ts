@@ -573,4 +573,22 @@ describe("when the public servers fail too", () => {
     expect((await play(load())).value.sourceId).toBe(HOST);
     expect(host.asked).toHaveLength(2);
   });
+
+  it("the pause of the last asks ends with a shorter memory of the silence", async () => {
+    // Why this test matters: a caller that sets a short memory wants the host
+    // asked again soon. A longer pause would refuse the last ask to a tile that
+    // the memory already lets ask twice.
+    const { source, host } = page(
+      [DEAD, DEAD, DEAD, NO_NETWORK, QUICK],
+      failed,
+      { noAnswerMemoryMs: 5 * S },
+    );
+    const load = async () => {
+      await source.fetchTile(TILE).catch(() => undefined);
+      await wait(6 * S);
+      return source.fetchTile(TILE2);
+    };
+    expect((await play(load())).value.sourceId).toBe(HOST);
+    expect(host.asked).toEqual([0, 20, 70, 96, 126].map((s) => s * S));
+  });
 });
