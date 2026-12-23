@@ -49,6 +49,7 @@ import type { TourPictureViewpoint } from "gps-plus-slam-app-framework/ar/tour-b
 import type { UnknownAction } from "@reduxjs/toolkit";
 
 import type { Editor3dView } from "../../editor3d/editor3d-view.js";
+import { withWaiting, type DraftEditGate } from "../../draft-edit-gate.js";
 import type { PlaceEdit } from "../../placement/place-edits.js";
 import { createLongPress, LONG_PRESS } from "../long-press.js";
 import {
@@ -141,6 +142,7 @@ import {
   inspectorHint,
   sceneHint,
   type InspectorCode,
+  type InspectorLongText,
   type InspectorModel,
 } from "./inspector-model.js";
 import { inspectorFileOf, REPLACE_FILE_ACT } from "./inspector-file.js";
@@ -239,10 +241,11 @@ interface ShellStationCommands {
   remove(selection: string): void;
 }
 
-/** Whether the page wrote a typed edit or refused it (a text over the
- *  format's cap, said by the page): a refused one keeps its text in the
- *  field. */
-export type TypedEditOutcome = "written" | "refused";
+/** What became of a typed edit: written; taken, but waiting for the draft
+ *  question (`draft-edit-gate.ts`), which may still drop it; or refused (a
+ *  text over the format's cap, said by the page), which keeps its text in
+ *  the field. */
+export type TypedEditOutcome = "written" | "waits" | "refused";
 
 /** The page's edits the inspector gives: each one undo step, a refusal
  *  said by the page. */
@@ -332,6 +335,9 @@ interface ShellStore {
   };
   subscribe(listener: () => void): () => void;
   dispatch(action: UnknownAction): unknown;
+  /** The edits that wait for the draft question: the inspector shows the
+   *  tour with them made. */
+  readonly draftGate: Pick<DraftEditGate, "steps" | "waiting" | "holding">;
 }
 
 export interface EditorShellDeps {
@@ -904,6 +910,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   /** What was drawn from: the shell draws again only when it changed. */
   let drawn: {
     doc: TourDocumentState;
+    inspected: TourDocumentState;
     ui: EditorViewState;
     positionOpen: boolean;
     contentsOpen: boolean;
@@ -918,11 +925,17 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   const groundAt = (place: { readonly lat: number; readonly lon: number }) =>
     view?.groundAt(place) ?? null;
 
-  const inspectorModel = (ui: EditorViewState) => {
+  /** The tour as the inspector shows it: with the edits made that wait for
+   *  the draft question, so that a field is typed on from what was typed
+   *  into it, and not from the text before. The tree and the 3D view show
+   *  the tour without them. */
+  const inspected = () => withWaiting(store.draftGate, state().tourDocument);
+  const inspectedManifest = () => manifestToWrite(inspected());
+  const inspectorModel = (ui: EditorViewState): InspectorModel | null => {
     // Nothing to show: no tour built for it (the readout asks 5 times a
     // second).
     if (ui.selected === null) return null;
-    const tour = manifest();
+    const tour = inspectedManifest();
     const built = buildInspector({
       selected: ui.selected,
       stations: tour?.stations ?? [],
@@ -934,8 +947,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       modelFocus: ui.modelFocus,
       modelPick: ui.modelPick,
       pointPick: ui.pointPick,
-      timingsStamp: timingsStampOf(state().tourDocument.timings),
-      selectedFileUnsaved: freeItemUnsaved(state().tourDocument, ui.selected),
+      timingsStamp: timingsStampOf(inspected().timings),
+      selectedFileUnsaved: freeItemUnsaved(inspected(), ui.selected),
       // On a phone a card goes to its step: none opens in place.
       openCards: drillsNow() ? [] : [...openCards],
     });
@@ -945,8 +958,19 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       tour?.assets ?? [],
       deps.fileNameOf,
     );
-    return built === null || file === null ? built : { ...built, file };
+    const model =
+      built?.kind === "item" && built.longText !== null
+        ? { ...built, longText: { ...built.longText, ...draftOf() } }
+        : built;
+    return model === null || file === null ? model : { ...model, file };
   };
+  /** The draft question as a long text's writer reads it. */
+  const draftOf = (): Pick<InspectorLongText, "draft"> =>
+    store.draftGate.waiting()
+      ? { draft: "waits" }
+      : store.draftGate.holding()
+        ? { draft: "asked" }
+        : {};
 
   /** `model` as the details show it: none on a phone for a selection with
    *  no details there (`detailsOnPhone`), whose tap keeps the list. */
@@ -981,7 +1005,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
           : {
               crumb: inspectorCrumb({
                 selected: state().editorView.selected,
-                stations: manifest()?.stations ?? [],
+                stations: inspectedManifest()?.stations ?? [],
                 codes: deps.codes(),
               }),
             }),
@@ -989,6 +1013,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       pictures,
       panels.sync(model),
     );
+    showKept();
     inspector.root.hidden = detailsOf(model) === null;
     // A selection shows its details over the files beside them.
     // Where the list shares their group (a phone's) and is in front, a
@@ -1220,6 +1245,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (
       drawn !== null &&
       drawn.doc === doc &&
+      drawn.inspected === inspected() &&
       drawn.ui === ui &&
       drawn.positionOpen === positionOpen &&
       drawn.contentsOpen === contentsOpen &&
@@ -1233,6 +1259,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     const before = drawn?.ui ?? null;
     drawn = {
       doc,
+      inspected: inspected(),
       ui,
       positionOpen,
       contentsOpen,
@@ -1270,7 +1297,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       const selected = state().editorView.selected;
       if (selected?.startsWith(STATION_PREFIX) !== true) return null;
       const id = selected.slice(STATION_PREFIX.length);
-      const station = manifest()?.stations.find((s) => s.id === id);
+      const station = inspectedManifest()?.stations.find((s) => s.id === id);
       return station === undefined
         ? null
         : { id, radiusM: station.foundRadiusM };
@@ -1320,6 +1347,54 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       : null;
   };
 
+  /** The texts typed into the inspector's fields that the tour does not
+   *  hold, by `keptKey`. One that waits for the draft question shows as the
+   *  tour's own (`inspected`) and is kept for "Not now": dropped by it, it
+   *  stands in its field again, not entered, over the value it was typed
+   *  over (`base`, read once it shows). */
+  const kept = new Map<
+    string,
+    {
+      readonly value: string;
+      readonly state: "waits" | "dropped";
+      readonly base: string | null;
+    }
+  >();
+  const keptKey = (selected: string | null, field: string): string =>
+    JSON.stringify([state().tourDocument.generation, selected, field]);
+  /** The question was answered: what waited has landed or the earlier work
+   *  came back (forgotten), or it was put off (dropped). */
+  const settleKept = () => {
+    if (kept.size === 0 || store.draftGate.waiting()) return;
+    const undecided = store.draftGate.holding();
+    for (const [key, text] of kept) {
+      if (text.state === "waits" && undecided) {
+        kept.set(key, { ...text, state: "dropped" });
+      } else if (!undecided && text.base === null) kept.delete(key);
+    }
+  };
+  /** The kept texts put into the fields drawn for them; never into the one
+   *  being typed in. A field whose value is another one by now shows that. */
+  const showKept = () => {
+    if (kept.size === 0) return;
+    for (const input of inspector.root.querySelectorAll("[data-field]")) {
+      if (!isTyped(input) || input === document.activeElement) continue;
+      const key = keptKey(
+        answersFor(input).selected,
+        input.dataset["field"] ?? "",
+      );
+      const text = kept.get(key);
+      if (text === undefined || text.state === "waits") continue;
+      if (text.base === null) {
+        kept.set(key, { ...text, base: input.defaultValue });
+      } else if (text.base !== input.defaultValue) {
+        kept.delete(key);
+        continue;
+      }
+      if (input.value === input.defaultValue) input.value = text.value;
+    }
+  };
+
   /** `input`'s text written as the edit it types for `selected`: one
    *  undo step. The field shows the tour's value again first, so a draw
    *  the edit causes carries nothing over, and a value that is no number
@@ -1331,17 +1406,23 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   let lastRefused: string | null = null;
   const commitField = (input: TypedField, selected: string | null) => {
     const value = input.value;
+    const field = input.dataset["field"] ?? "";
+    const key = keptKey(selected, field);
+    if (value === input.defaultValue && kept.get(key)?.state !== "waits") {
+      // Typed back to the tour's value: nothing is left to enter.
+      kept.delete(key);
+    }
     if (selected === null || value === input.defaultValue || input.readOnly) {
       return;
     }
-    const field = input.dataset["field"] ?? "";
     const typing = JSON.stringify([selected, field, value]);
     if (typing === lastRefused) return;
     lastRefused = null;
+    kept.delete(key);
     input.value = input.defaultValue;
     const edit = inspectorEdit({
       selected,
-      stations: manifest()?.stations ?? [],
+      stations: inspectedManifest()?.stations ?? [],
       origin: view?.origin() ?? null,
       field,
       value,
@@ -1373,6 +1454,12 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (outcome === "refused") {
       input.value = value;
       lastRefused = typing;
+    } else if (outcome === "waits") {
+      kept.set(key, {
+        value,
+        state: "waits",
+        base: null,
+      });
     }
   };
 
@@ -1434,6 +1521,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
    *  off. */
   let lastSelected: string | null = null;
   const onStore = () => {
+    settleKept();
     const { selected } = state().editorView;
     if (selected !== lastSelected) {
       const was = lastSelected;
@@ -2534,6 +2622,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       event.preventDefault();
       event.stopPropagation();
       input.value = input.defaultValue;
+      kept.delete(keptKey(answersFor(input).selected, input.dataset["field"]));
     }
   });
 

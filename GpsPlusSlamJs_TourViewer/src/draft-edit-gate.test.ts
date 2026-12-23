@@ -21,6 +21,7 @@ import {
   draftEditsMakeAgain,
   isHeldEdit,
   waitsForTheDraft,
+  withWaiting,
 } from "./draft-edit-gate.js";
 import { tourOf } from "./test-support/tour-of.js";
 import {
@@ -120,6 +121,30 @@ describe("draft edit gate", () => {
     expect(captions()).toEqual(["pin a", "The mill"]);
     store.draftGate.release();
     expect(captions()).toEqual(["The mill"]);
+  });
+
+  // Why: the desktop's inspector shows the tour with what waits. A release
+  // that showed it without the later edits for a moment, while the first
+  // ones land, would put an older text over words being typed.
+  it("shows one and the same tour through a release (`withWaiting`)", () => {
+    const store = openStore();
+    const shown = () => {
+      const object = documentObjects(
+        withWaiting(store.draftGate, selectTourDocument(store.getState())),
+      ).find((o) => o.object.id === "a")?.object;
+      return object?.kind === "shortText" ? object.caption : null;
+    };
+    const document = selectTourDocument(store.getState());
+    expect(withWaiting(store.draftGate, document)).toBe(document);
+    store.draftGate.hold(() => undefined);
+    store.dispatch(editA("The gate"));
+    store.dispatch(editA("The well"));
+    expect(shown()).toBe("The well");
+    const seen = new Set<string | null>();
+    const stop = store.subscribe(() => seen.add(shown()));
+    store.draftGate.release();
+    stop();
+    expect([...seen]).toEqual(["The well"]);
   });
 
   // Why: the answer's own steps (a Restore) and steps that change no

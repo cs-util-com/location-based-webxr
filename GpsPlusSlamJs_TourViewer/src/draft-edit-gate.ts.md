@@ -35,7 +35,10 @@ is the page's own.
     of waiting edits reached the store; it shows the question and must
     not dispatch an edit of the document.
   - `release(): number` - the answer was given: holding stops and the
-    waiting edits are dispatched in their order. Returns how many.
+    waiting edits are dispatched in their order. Returns how many. Each
+    is taken off as it is dispatched, so the last of `steps` stays the same
+    tour all the while (a view of it never shows an older text for a
+    moment); the count in the store is 0 from the start.
   - `drop(): number` - the waiting edits are dropped (none applied, each
     `landed` settles `null`); still holding, so the next edit asks
     again. Returns how many, so the page can say a change was lost.
@@ -45,6 +48,10 @@ is the page's own.
     edit, folded through the document's reducer in their order. The last
     one is what the next edit is worked out from. The same array until the
     document or what waits changes; `[document]` while nothing waits.
+- `withWaiting(gate, document)` - the last of `steps`: `document` with
+  every waiting edit made. The desktop's session works its next edit out
+  from it, and its inspector shows it, so a field is typed on from what
+  was typed into it.
 - `HeldEdit { kind: "held", landed }` and `isHeldEdit(value)` - `landed`
   resolves with `{ before }` (the root state just before the edit's own
   dispatch) once it is let through, or `null` once dropped.
@@ -142,7 +149,8 @@ gate.drop(); // nothing applied; DRAFT_EDIT_NOT_APPLIED; the next edit asks agai
   order), and the count of waiting edits reaching the store's
   `tourDraft` before the question is asked.
   Also `steps`: the document after each waiting edit, in order, without
-  what was dropped or has landed.
+  what was dropped or has landed; and `withWaiting` showing one tour
+  through a whole release.
 - `editor/editor-session-waiting-edits.test.ts` - the desktop's edits that
   wait together: pairs and random runs of them land as they do with no
   question asked, or the later one is refused when it is made.

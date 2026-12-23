@@ -27,7 +27,10 @@ import type { EditorSession } from "./editor-session.js";
 const SESSION = {} as unknown as EditorSession;
 
 /** Steps that log what ran, in order. */
-function loggedSteps(open = true): { steps: TypedEditSteps; log: string[] } {
+function loggedSteps(
+  open = true,
+  waits = false,
+): { steps: TypedEditSteps; log: string[] } {
   const log: string[] = [];
   return {
     log,
@@ -37,6 +40,7 @@ function loggedSteps(open = true): { steps: TypedEditSteps; log: string[] } {
       refresh: () => log.push("refresh"),
       say: (text) => log.push(`say ${text}`),
       changed: () => log.push("changed"),
+      waits: () => waits,
     },
   };
 }
@@ -81,6 +85,23 @@ describe("writeTypedEdit: the steps around one typed edit", () => {
       "written",
     );
     expect(log).toEqual(["endUndo", "write", "refresh"]);
+  });
+
+  // While the draft question is open the edit is only taken: a caller that
+  // read "written" would drop the typed text, or say the edit was made,
+  // though a Restore or "Not now" still drops it. A refusal stays one.
+  it("answers that an edit waits, and still refuses, while the question is open", () => {
+    const { steps, log } = loggedSteps(true, true);
+    expect(writeTypedEdit(steps, loggedWrite(log, { kind: "edited" }))).toBe(
+      "waits",
+    );
+    expect(log).toEqual(["endUndo", "write", "refresh", "changed"]);
+    expect(
+      writeTypedEdit(
+        steps,
+        loggedWrite(log, { kind: "refused", reason: "Choose first." }),
+      ),
+    ).toBe("refused");
   });
 
   // The page refreshes before it says the refusal: the toast reads over a

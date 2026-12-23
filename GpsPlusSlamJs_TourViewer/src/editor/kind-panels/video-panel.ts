@@ -163,7 +163,7 @@ export function createVideoPanel(deps: VideoPanelDeps): KindPanel {
     const shown = videoPreview(document, video.clipPath, video.posterPath, {
       load: deps.load,
       usePoster: async (image) =>
-        (await deps.writePoster(blockId, image)) === "written",
+        (await deps.writePoster(blockId, image)) !== "refused",
     });
     preview = { key, shown };
     return shown.root;

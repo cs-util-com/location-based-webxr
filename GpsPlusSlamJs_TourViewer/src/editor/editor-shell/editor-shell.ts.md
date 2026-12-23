@@ -491,7 +491,16 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   until it changes (the shell remembers the last refusal, so a draw in
   between does not forget it): Enter and then leaving the field say the
   refusal once.
-  That text lasts only until the inspector is drawn again: a refusal on
+- **While the draft question is open the inspector shows the tour with the
+  waiting edits made** (`withWaiting`): a field and the long text's writer
+  are typed on from what was typed into them. Put back to the tour's old
+  text, the second typing was written over the first. The tree and the 3D
+  view show the tour without them, as the save does. A typed edit that
+  waits answers `"waits"`; "Not now" drops it, and its text stands in its
+  field again, not entered, until it is entered, Escape takes it off or
+  the tour's value changes. After Restore the field shows the earlier
+  work.
+- A refused text (above) lasts only until the inspector is drawn again: a refusal on
   Enter keeps the focus in the field, and a draw carries focused, typed
   text over; a refusal when the field is left lets the focus go where it
   was going, and the next draw (any store change, an autosave's status
@@ -630,6 +639,10 @@ deselecting and folding, the folds and a layer kept across a trip to the
 map, Top view from View and by T, the zoom steps and the Performance
 tab's view and draw calls, the bottom panel's toggles and panel at a
 phone, a phone in landscape and a desktop (positions and gaps, Ctrl+J).
+
+Typing while the first text waits for the draft question, through "Delete
+it", Restore and "Not now", with a real session and the real edit gate:
+`editor-shell-waiting.test.ts`.
 
 The shell itself under jsdom, on `edit.html`'s markup and a real store
 with the page's commands as spies (`editor-shell.test.ts`): text typed

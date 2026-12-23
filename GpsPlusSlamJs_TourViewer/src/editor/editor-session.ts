@@ -72,6 +72,7 @@ import type { TourSession } from "../tour-session.js";
 import { DETAIL_FIELDS, type DetailsForm } from "../tour-details-form.js";
 import {
   DRAFT_ANSWER_FIRST,
+  withWaiting,
   type HeldEdit,
   isHeldEdit,
 } from "../draft-edit-gate.js";
@@ -1500,7 +1501,7 @@ export function createEditorSession(input: {
   function mine(): TourDocumentState | null {
     const state = doc();
     return state.generation === generation
-      ? (store.draftGate.steps(state).at(-1) ?? state)
+      ? withWaiting(store.draftGate, state)
       : null;
   }
 

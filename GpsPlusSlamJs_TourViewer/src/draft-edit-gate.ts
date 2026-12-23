@@ -110,7 +110,8 @@ export interface DraftEditGate {
    *  not dispatch an edit of the document. */
   hold(ask: () => void): void;
   /** Holding stops, and the waiting edits are dispatched in the order
-   *  they were made ("Delete it"). Their number. */
+   *  they were made ("Delete it"), each taken off as it lands: the last of
+   *  `steps` stays the same tour all the while. Their number. */
   release(): number;
   /** The waiting edits are dropped, none applied (Restore, "Not now");
    *  still holding, so the next edit asks again. Their number. */
@@ -125,6 +126,16 @@ export interface DraftEditGate {
   steps(
     document: TourDocumentState,
   ): readonly [TourDocumentState, ...TourDocumentState[]];
+}
+
+/** `document` with every edit that waits made: what the next edit is worked
+ *  out from, and what the desktop's inspector shows. The same state until
+ *  either changes. */
+export function withWaiting(
+  gate: Pick<DraftEditGate, "steps">,
+  document: TourDocumentState,
+): TourDocumentState {
+  return gate.steps(document).at(-1) ?? document;
 }
 
 /** The document's actions that do NOT wait, each for its reason; every
@@ -216,10 +227,8 @@ export function createDraftEditGate(): DraftEditGate {
   /** The count in the store's draft question (`tourDraft`): the pages
    *  say an edit waits from there. The held actions and their promises
    *  stay here - resources, not state. */
-  function report(): void {
-    dispatchOne?.(
-      tourDraftActions.editsWaitingChanged({ count: waiting.length }),
-    );
+  function report(count = waiting.length): void {
+    dispatchOne?.(tourDraftActions.editsWaitingChanged({ count }));
   }
 
   function dropAll(): number {
@@ -263,10 +272,10 @@ export function createDraftEditGate(): DraftEditGate {
     release() {
       ask = null;
       const replay = waiting;
-      waiting = [];
-      if (replay.length > 0) report();
-      for (const w of replay) {
+      if (replay.length > 0) report(0);
+      for (const [i, w] of replay.entries()) {
         const before = stateNow?.();
+        waiting = replay.slice(i + 1);
         dispatchOne?.(w.action);
         w.settle({ before });
       }

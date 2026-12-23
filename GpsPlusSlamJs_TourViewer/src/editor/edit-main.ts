@@ -42,7 +42,7 @@ import {
   selectEditorView,
   type EditorViewState,
 } from "./editor-view.js";
-import { DRAFT_DELETING } from "../draft-edit-gate.js";
+import { DRAFT_DELETING, withWaiting } from "../draft-edit-gate.js";
 import { createDraftOffer, type DraftOfferView } from "./draft-offer.js";
 import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import {
@@ -1926,7 +1926,7 @@ function commitSceneEdit(edit: PlaceEdit): boolean {
 /** An edit the 3D inspector typed or pressed, written through `write`:
  *  one step; a refusal is said, a change counted. Its outcome tells the
  *  inspector whether to keep the typed text (`refused`, no tour open
- *  included: nothing was written). */
+ *  included: nothing was written; `waits`: for the draft question). */
 function writeInspectorEdit(write: SessionWrite): TypedEditOutcome {
   return writeTypedEdit(
     {
@@ -1937,6 +1937,7 @@ function writeInspectorEdit(write: SessionWrite): TypedEditOutcome {
         toast(text);
       },
       changed: tourChanged,
+      waits: () => store.draftGate.waiting(),
     },
     write,
   );
@@ -5709,10 +5710,7 @@ const shell = createEditorShell({
   folders: createFolderCommands({
     // The tour the next edit lands on: what waits for the draft question
     // is made in it, so an edit that waits counts as taken.
-    getState: () => {
-      const { tourDocument } = store.getState();
-      return store.draftGate.steps(tourDocument).at(-1) ?? tourDocument;
-    },
+    getState: () => withWaiting(store.draftGate, store.getState().tourDocument),
     dispatch: (action) => store.dispatch(action),
     before: endUndo,
     changed: () => {
@@ -5842,7 +5840,7 @@ const view3d = createView3dOpener({
           shell.objectMenu(point, id);
         },
         model: (id, edit) =>
-          writeInspectorEdit((e) => e.editModel(id, edit)) === "written",
+          writeInspectorEdit((e) => e.editModel(id, edit)) !== "refused",
         keysFree: editKeysFree,
       },
     });
