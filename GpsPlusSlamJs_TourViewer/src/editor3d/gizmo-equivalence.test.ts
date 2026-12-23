@@ -14,9 +14,10 @@ import {
   BLOCK_PLACEMENT,
   CONTAINER_PLACEMENT,
   STATION_PLACEMENT,
+  type PlaceExtent,
   type ViewPlacement,
 } from "../placement/placement-rows.js";
-import type { Placeable, PlaceExtent } from "../placement/placeables.js";
+import type { Placeable } from "../placement/placeables.js";
 import { gestureTargetOf, gizmoSubjectOf } from "./gesture.js";
 import {
   GIZMO,
