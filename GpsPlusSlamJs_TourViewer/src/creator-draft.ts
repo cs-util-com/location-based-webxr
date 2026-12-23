@@ -243,7 +243,8 @@ export async function hostedLevelJson(
 interface DraftOpen {
   /** The stored draft's codes while nobody decided on them: from the
    *  open's read until Restore brings in those it offered or a rejection of
-   *  the draft lands. A write of the codes meanwhile (a measurement, a settle)
+   *  the draft lands, and those of the folder the draft moved into. A write
+   *  of the codes meanwhile (a measurement, a settle)
    *  re-states them after the page's own, or the draft's measured code
    *  would be gone from disk at the next read. The codes are no edits of
    *  the tour document, so the draft question's gate does not hold them
@@ -930,8 +931,9 @@ export function wireCreatorDraft(deps: {
    * Copy the draft in `from` over the one in `to`, `meta` last; whether all
    * of it landed. `to` may hold a draft of its own (the saved file was
    * opened before): an entry both have becomes the moved one, whatever `to`
-   * said about it, and the rest of it stays as it was - its rejections, and
-   * the whole records only it has, which this open never read. An entry
+   * said about it, but the codes, which are kept from both (`moveCodes`).
+   * The rest of it stays as it was - its rejections, and the whole records
+   * only it has, which this open never read. An entry
    * that cannot be read or written stays as it was in `to` too, its
    * rejection included (`copyDraftEntry`): `from` has the other version.
    */
@@ -958,7 +960,11 @@ export function wireCreatorDraft(deps: {
     let ok = true;
     for (const id of ids) {
       if (gone.has(id)) continue;
-      if (await copyDraftEntry(from, to, id, files)) moved.add(id);
+      const landed =
+        id === CODES_REJECTED
+          ? await moveCodes(from, to, files, open).catch(() => false)
+          : await copyDraftEntry(from, to, id, files);
+      if (landed) moved.add(id);
       else ok = false;
     }
     for (const id of known) if (moved.has(id)) open.unread.delete(id);
@@ -968,6 +974,33 @@ export function wireCreatorDraft(deps: {
       rejected: rejectedThere.filter((id) => !moved.has(id)),
     });
     return stated && ok;
+  }
+
+  /**
+   * The codes' part of `copyDraft`: `to`'s own codes stay beside the moved
+   * ones, in the one record all of them share. Nobody was offered them in this
+   * visit, so they join the codes every later write re-states
+   * (`DraftOpen.codes`), and the next open offers them. A code both have is
+   * the moved one, the version the creator worked with; `to`'s is older and is
+   * not re-stated, or it would be back once the page no longer keeps that code.
+   * Codes in `to` that cannot be read are not replaced: this rejects.
+   */
+  async function moveCodes(
+    from: DraftFileStore,
+    to: DraftFileStore,
+    files: readonly string[],
+    open: DraftOpen,
+  ): Promise<boolean> {
+    const there = await readDraftCodes(to);
+    if (there.level === null && there.levels.length === 0) {
+      return copyDraftEntry(from, to, CODES_REJECTED, files);
+    }
+    const mine = await readDraftCodes(from);
+    if (!(await writeDraftCodes(to, withStoredCodes(mine, there)))) {
+      return false;
+    }
+    open.codes = withStoredCodes(open.codes, withoutCodes(there, mine.levels));
+    return true;
   }
 
   function forgetRefused(tourUrl: string): Promise<boolean> {
@@ -1096,8 +1129,8 @@ export function wireCreatorDraft(deps: {
     const waiting = offered;
     if (waiting === null || !answerable()) return;
     // Decided: the codes offered become this page's below
-    // (`restoreLevels`). One the offer did not name - its read had failed,
-    // and a later write found it - is still the draft's alone.
+    // (`restoreLevels`). One the offer did not name - its read had failed
+    // and a later write found it, or a move did - is still the draft's alone.
     // In the queue: a write of the codes issued before names the draft's
     // only through this field.
     const open = held;

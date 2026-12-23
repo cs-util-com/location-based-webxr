@@ -93,7 +93,8 @@ are the framework's.
   entry go only once the copied ones are there, so an unreadable file, a full
   disk or a tab closed in between leaves one of the two versions. `to`'s base
   goes first and the copied one comes last: no base is never superseded, a
-  wrong one could be.
+  wrong one could be. The codes come this way only into a folder that has
+  none (`moveCodes` in `creator-draft.ts`).
 - `writeDraftDeletion(store, id) -> Promise<boolean>` (authoring plan
   2026-09-28-0953 §3.4, M4) - records that `id` was deleted (a tombstone,
   `deleted:<id>`), THEN removes its record and bytes. The tombstone is the

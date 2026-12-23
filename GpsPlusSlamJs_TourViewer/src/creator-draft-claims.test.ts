@@ -27,6 +27,7 @@ import { wireCreatorDraft } from "./creator-draft.js";
 import { draftObjectWrites } from "./draft-actions.js";
 import {
   CODES_KEY,
+  CODES_REJECTED,
   draftEntryOf,
   META_KEY,
   metaRejectedIds,
@@ -1430,8 +1431,9 @@ function failing(disk: Pick<MemoryDraftStores, "open">) {
  * takes the place of a record it neither read since the tour was opened nor
  * wrote. The creator was never offered what goes, and no later open can show
  * it. A move brings the other folder's version of a record, so a file that is
- * the same there may take the place of one; and what stands there too is not
- * gone (a move that broke off leaves such copies).
+ * the same there may take the place of one, but for the codes, which a move
+ * adds to; and what stands there too is not gone (a move that broke off leaves
+ * such copies).
  *
  * In a folder a move leads to, only the two whole records are watched. "Delete
  * it" takes them wherever it is tapped, so they are not watched after it.
@@ -1504,7 +1506,7 @@ function watching(disk: MemoryDraftStores) {
           const brought = (k: string) => (k === key ? data : textOf(k));
           if (
             isUnseen(key) &&
-            !isElsewhere(key, brought) &&
+            (key === CODES_KEY || !isElsewhere(key, brought)) &&
             !isElsewhere(key, textOf)
           ) {
             unseen.push(`${folder}: ${key} was replaced unseen`);
@@ -1631,17 +1633,15 @@ function codesDeleted(
     : { may: before.may, must: unlike([...before.must, ...left]) };
 }
 
-/** What a move of `from` beside `to` leaves: the moved record where there is
- *  one, whole, else the other. */
+/** What a move of `from` beside `to` leaves: the codes of both. The ones that
+ *  were there are never the price of a move, however it ends. */
 function codesMoved(from: Codes, to: Codes, said: boolean | null): Codes {
-  const surely = from.must.every((all) => all.size > 0);
-  const moved = from.must.filter((all) => all.size > 0);
-  // Codes that only may be there, moved alone.
-  const maybe = surely ? [] : [...from.may].map((id) => new Set([id]));
-  const stays = said === true && surely ? [] : to.must;
+  const both = to.must.flatMap((there) =>
+    from.must.map((all) => new Set([...there, ...all])),
+  );
   return {
-    may: said === true && surely ? from.may : new Set([...from.may, ...to.may]),
-    must: unlike([...moved, ...maybe, ...stays]),
+    may: new Set([...from.may, ...to.may]),
+    must: unlike(said === true ? both : [...to.must, ...both]),
   };
 }
 
@@ -2714,6 +2714,7 @@ describe("a move that breaks off, into a folder with a draft of its own", () => 
       ...OLD_WORK,
       objects: { ...OLD_WORK.objects, a: "a saved", ph: "ph saved" },
       photo: "JPEG saved",
+      codes: ["old", "saved"],
     });
   });
 
@@ -2775,7 +2776,7 @@ describe("a move that breaks off, into a folder with a draft of its own", () => 
       const bare = ph === "ph old" && after.photo !== "JPEG old";
       expect(bare, where).toBe(false);
       expect(["Old title", "Saved title"], where).toContain(after.title);
-      expect(["old", "saved"], where).toContain(after.codes.join());
+      expect(["saved", "old,saved"], where).toContain(after.codes.join());
       const kept = after.deleted.includes("hosted") ? "deleted" : hosted;
       expect(["hosted old", "deleted"], where).toContain(kept);
       outcomes.add(JSON.stringify(after));
@@ -3204,6 +3205,162 @@ describe("a Finish while a Delete it is being written", () => {
   });
 });
 
+describe("a move between two folders that both hold codes", () => {
+  const savedCodes = (disk: MemoryDraftStores) =>
+    (
+      JSON.parse(filesOf(disk, SAVED).get(CODES_KEY) as string) as {
+        levels: Code[];
+      }
+    ).levels;
+  /** The opened tour's draft moved beside another one, as a Finish does. */
+  async function movedBeside(answer: "restored" | "undecided") {
+    const disk = await diskWithTwoDrafts();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    if (answer === "restored") page.dom.draftRestore.click();
+    await flush();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    await flush();
+    return { disk, page };
+  }
+
+  // Why this matters: a code is measured by standing at the poster again.
+  // Both drafts hold one that no file has, and the codes are one record: the
+  // moved one must not take the place of the one nobody was offered.
+  it.each(["restored", "undecided"] as const)(
+    "keeps the codes of both: the moved draft %s",
+    async (answer) => {
+      const { disk } = await movedBeside(answer);
+      expect(await firstOpen(disk, SAVED)).toEqual({
+        ...OLD_WORK,
+        codes: ["old", "saved"],
+      });
+    },
+  );
+
+  // Why this matters: the page writes its codes as a whole record after the
+  // move too, and it knows only those it measured or was offered.
+  it.each(["restored", "undecided"] as const)(
+    "keeps them through the next measured code: the moved draft %s",
+    async (answer) => {
+      const { disk, page } = await movedBeside(answer);
+      expect(await page.saveCode("new")).toBe(true);
+      page.close();
+      await flush();
+      expect((await firstOpen(disk, SAVED)).codes).toEqual([
+        "new",
+        "old",
+        "saved",
+      ]);
+    },
+  );
+
+  // Why this matters: a Restore after the move brings back what the offer
+  // named, and it named nothing of the other draft.
+  it("keeps them through a Restore after the move", async () => {
+    const { disk, page } = await movedBeside("undecided");
+    expect((await found(page)).codes, "offered").toEqual(["old"]);
+    await flush();
+    expect(await page.saveCode("new")).toBe(true);
+    page.close();
+    await flush();
+    expect((await firstOpen(disk, SAVED)).codes).toEqual([
+      "new",
+      "old",
+      "saved",
+    ]);
+  });
+
+  // Why this matters: a poster measured again has the same id. The moved
+  // measurement is the one the creator worked with, and once the page no
+  // longer keeps it (the hosted file holds it), the other one is stale.
+  it("keeps the moved version of a code both have, for good", async () => {
+    const disk = await diskWithTwoDrafts();
+    const stale = { id: "old", json: '{"code":"stale"}' };
+    filesOf(disk, SAVED).set(
+      CODES_KEY,
+      JSON.stringify({ level: stale, levels: [stale, code("saved")] }),
+    );
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(savedCodes(disk)).toEqual([code("old"), code("saved")]);
+    page.codes.kept.clear();
+    expect(await page.saveCode("new")).toBe(true);
+    expect(savedCodes(disk)).toEqual([code("new"), code("saved")]);
+  });
+
+  // Why this matters: the same loss by another way. Codes that cannot be read
+  // cannot be kept in a new record, so the old record has to stay.
+  it("replaces no codes it cannot read, and says so", async () => {
+    const disk = await diskWithTwoDrafts();
+    // The saved file's record only: the opened tour's reads.
+    let failsThere = true;
+    const page = newPage({
+      open: async (key) => {
+        const store = await disk.open(key);
+        return {
+          ...store,
+          getText: (k: string) =>
+            failsThere && k === CODES_KEY && key === draftKeyForTour(SAVED)
+              ? Promise.reject(new DOMException("no", "NotReadableError"))
+              : store.getText(k),
+        };
+      },
+    });
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    expect((await firstOpen(disk, SAVED)).codes).toEqual(["saved"]);
+    expect(await page.saveCode("new")).toBe(false);
+    failsThere = false;
+    expect(await page.saveCode("newer")).toBe(true);
+    page.close();
+    await flush();
+    expect((await firstOpen(disk, SAVED)).codes).toEqual([
+      "new",
+      "newer",
+      "old",
+      "saved",
+    ]);
+  });
+
+  it("leaves the other draft its codes when the merged record does not land", async () => {
+    const disk = await diskWithTwoDrafts();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    disk.failPutsOf = new RegExp(`^${CODES_KEY}$`);
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    disk.failPutsOf = null;
+    expect((await firstOpen(disk, SAVED)).codes).toEqual(["saved"]);
+    expect(await page.saveCode("new")).toBe(true);
+    expect((await firstOpen(disk, SAVED)).codes).toEqual([
+      "new",
+      "old",
+      "saved",
+    ]);
+  });
+
+  // Why this matters: codes the creator deleted there, not swept yet, must
+  // not come back because another draft moved in.
+  it("does not bring back codes that were deleted there", async () => {
+    const disk = await diskWithTwoDrafts();
+    await otherTab(disk, { rejects: CODES_REJECTED }, SAVED);
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect((await firstOpen(disk, SAVED)).codes).toEqual(["old"]);
+  });
+});
+
 describe("a move into a folder that has a draft of its own", () => {
   // Why this matters: what the saved tour's folder had deleted is a matter of
   // that folder. A late write there must not mark the moved work as deleted.
@@ -3258,7 +3415,8 @@ describe("any order of opening, answering, editing, moving and failing", () => {
   //
   // The seeds are not any four: with each of these defects put back, they
   // fail - codes that did not read at first taken for offered (27, 29), the
-  // saved file's version removed before the moved one is read (all four),
+  // saved file's version removed before the moved one is read (all four), its
+  // codes replaced by the moved ones (all four),
   // its settings and codes not marked as unread before the copy (5, 8).
   const SEEDS = [5, 8, 27, 29];
 

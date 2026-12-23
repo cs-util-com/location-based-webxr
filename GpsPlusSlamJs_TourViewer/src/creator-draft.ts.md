@@ -97,6 +97,12 @@ Split out of `creator-setup.ts` unchanged.
       there (`copyDraftEntry`), whatever the new folder's meta said about it.
       An entry is what a record names (`draftRecordOf`): a photo's bytes that
       a failed write left alone replace nothing.
+      The codes are the exception, being one record for all of them: the new
+      folder's own stay beside the moved ones (`moveCodes`), since nobody was
+      offered them in this visit. Of a code both have, the moved version
+      counts. The new folder's join `DraftOpen.codes`, so later writes keep
+      them and a Restore does not take them for its own. When they cannot be
+      read, the record stays as it is and the move says false.
       What stays in the new folder is the rest of that draft, its rejections,
       and every entry whose moved version could not be read or written. The
       whole records there (settings, codes) were never read by this open, so
@@ -385,8 +391,8 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
   LANDS; "Not now" keeps them. The offer and this field come from ONE read
   (`readDraft`'s): codes it failed to read are in neither, stay in
   `DraftOpen.unread`, and the next write reads and keeps them. Restore takes
-  out only the codes the offer named, so ones a write found later stay the
-  draft's, and it does so in the folder's queue: a write of the codes issued
+  out only the codes the offer named, so ones a write or a move found later
+  stay the draft's, and it does so in the folder's queue: a write of the codes issued
   before it still names the draft's. Each write names the `DraftOpen` it belongs
   to, so one still queued when the tour closes carries its own tour's codes.
 - **Restore puts the whole draft back** (`restoreWork`): every edit
@@ -573,7 +579,8 @@ notice), plus the draft e2e specs.
   write and Finish between the edit and its write, read as the next open
   finds it; reads and writes that fail; another tab's deletion or edit; a
   move during a "Delete it", during the open's read, and into a folder that
-  has a draft of its own.
+  has a draft of its own; the codes of both folders after a move, and after
+  the page's next write of them.
   - Its last test is a property over any order of opening, closing,
     answering, editing (written by hand and by the document's listener, as
     Restore does), moving and reopening the saved file, with reads and
@@ -581,7 +588,8 @@ notice), plus the draft e2e specs.
     saved file's folder. It compares what the next open finds with what the
     creator was told: work said to be saved is there, every code of it;
     deleted work stays deleted; a move said to have failed leaves each entry
-    as the one or the other folder had it.
+    as the one or the other folder had it; no move costs the saved file's
+    folder a code.
   - It also watches the disk: no record goes that the open neither read nor
     wrote.
   - Its four seeds are named in the test with the defects each finds. After
