@@ -165,6 +165,16 @@ describe('thirdPartyLicences', () => {
     expect((await served()).has('styles-LICENSE.txt')).toBe(true);
   }, BUILD_TIMEOUT_MS);
 
+  // Why this test matters: two style sheets may import each other; following
+  // them without end would crash the build with a stack overflow.
+  it('follows style sheets that import each other only once', async () => {
+    putPackage('styles', { files: { 'look.css': '.a { color: red; }' } });
+    put('main.js', 'import "./one.css";');
+    put('one.css', '@import "./two.css"; .one { color: red; }');
+    put('two.css', '@import "./one.css"; @import "styles/look.css";');
+    expect((await served()).has('styles-LICENSE.txt')).toBe(true);
+  }, BUILD_TIMEOUT_MS);
+
   // Why this test matters: a file fetched by address (a WASM binary) is a
   // copy of the package even when none of its code is in a chunk.
   it('serves the licence of a package only a file is taken from', async () => {
@@ -196,6 +206,32 @@ describe('thirdPartyLicences', () => {
       load: (id) => (id === '\0inliner/library.js' ? 'globalThis.log(1);' : null),
     };
     await expect(served([inlined])).rejects.toThrow(/inliner\/library\.js/);
+  }, BUILD_TIMEOUT_MS);
+
+  // Why this test matters: the build tools add these two for an import with a
+  // variable in its path and for a WebAssembly module. They are their own
+  // glue; failing on them would send someone looking for a licence that is
+  // not missing.
+  it.each([
+    ['rolldown_dynamic_import_helper.js', 'const name = location.hash; import(`./parts/${name}.js`);'],
+    ['vite/wasm-helper.js', 'import init from "./code.wasm?init"; init();'],
+  ])('takes %s for the glue of the build tools', async (helper, code) => {
+    put('parts/one.js', 'globalThis.log(1);');
+    put('parts/two.js', 'globalThis.log(2);');
+    put('code.wasm', '\0asm');
+    put('main.js', code);
+    /** @type {string[]} */
+    const ids = [];
+    const spy = {
+      name: 'spy',
+      /** @param {unknown} _options @param {Record<string, any>} bundle */
+      generateBundle(_options, bundle) {
+        for (const file of Object.values(bundle)) ids.push(...(file.moduleIds ?? []));
+      },
+    };
+    expect((await served([spy])).size).toBe(0);
+    // The build holds the helper at all, under the id the list names.
+    expect(ids).toContain(`\0${helper}`);
   }, BUILD_TIMEOUT_MS);
 
   // Why this test matters: a notice for code that is not there is wrong too,
@@ -260,6 +296,28 @@ describe('thirdPartyLicences', () => {
     const files = await served();
     expect(files.get('twice-1.2.3-LICENSE.txt')).toBe('Text one');
     expect(files.get('twice-2.0.0-LICENSE.txt')).toBe('Text two');
+  }, BUILD_TIMEOUT_MS);
+
+  // Why this test matters: one version can lie in two folders (two sets of
+  // peers). Listing it twice is wrong, and the version in its file name would
+  // move the licence to another address whenever a second folder appears.
+  it('lists one version once, however many folders hold it', async () => {
+    putPackage('same', { files: { NOTICE: 'Notice of same' } });
+    putPackage('outer');
+    put('node_modules/outer/index.js', 'import "same"; globalThis.log(2);');
+    for (const file of ['package.json', 'index.js', 'LICENSE', 'NOTICE']) {
+      put(
+        `node_modules/outer/node_modules/same/${file}`,
+        readFileSync(join(root, 'node_modules', 'same', file), 'utf8')
+      );
+    }
+    put('main.js', 'import "same"; import "outer";');
+    const files = await served();
+    expect([...files.keys()].filter((name) => name.startsWith('same')).sort()).toEqual([
+      'same-LICENSE.txt',
+      'same-NOTICE.txt',
+    ]);
+    expect(files.get('NOTICE.txt')?.match(/^- same /gm)).toHaveLength(1);
   }, BUILD_TIMEOUT_MS);
 
   // Why this test matters: tools keep folders of their own in `node_modules`

@@ -109,7 +109,7 @@ file, where it has one, as <name>-NOTICE.txt; <name> is the npm name with
 
 const FOOTER = `The build tools (Vite and Rolldown, both MIT License) emit a few lines of
 their own into the bundle: a module runtime, a dynamic-import preload helper
-and a modulepreload polyfill. That generated glue is neither a copy nor a
+and a modulepreload polyfill, for example. That generated glue is neither a copy nor a
 substantial portion of either tool, so no licence file is served for it.`;
 
 /**
@@ -120,6 +120,11 @@ substantial portion of either tool, so no licence file is served for it.`;
 const KNOWN_VIRTUAL_MODULES = new Set([
   '\0vite/preload-helper.js',
   '\0vite/modulepreload-polyfill.js',
+  '\0vite/wasm-helper.js',
+  // An import with a variable in its path: Rolldown's helper in a build,
+  // where Vite puts it in the place of its own.
+  '\0vite/dynamic-import-helper.js',
+  '\0rolldown_dynamic_import_helper.js',
   '\0rolldown/runtime.js',
 ]);
 
@@ -146,9 +151,11 @@ function packageDir(file) {
  *
  * @param {string} css
  * @param {string} dir the style sheet's folder
+ * @param {Set<string>} [visited] the style sheets already followed: two may
+ *   import each other
  * @returns {string[]}
  */
-function importedPackageFiles(css, dir) {
+function importedPackageFiles(css, dir, visited = new Set()) {
   const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const files = [];
   for (const [, spec] of code.matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/g)) {
@@ -157,8 +164,11 @@ function importedPackageFiles(css, dir) {
       ? join(dir, spec)
       : installedFile(spec, dir);
     if (packageDir(file) !== null) files.push(file);
-    if (/\.css$/.test(file) && existsSync(file)) {
-      files.push(...importedPackageFiles(readFileSync(file, 'utf8'), dirname(file)));
+    if (/\.css$/.test(file) && !visited.has(file) && existsSync(file)) {
+      visited.add(file);
+      files.push(
+        ...importedPackageFiles(readFileSync(file, 'utf8'), dirname(file), visited)
+      );
     }
   }
   return files;
@@ -233,8 +243,11 @@ function ownText(dir, pattern) {
  * @throws Error naming every third-party package without a licence file
  */
 function licenceFiles(dirs, appNotice) {
-  const packages = [...dirs]
-    .map(readPackage)
+  // One version may lie in several folders (one per set of peers).
+  const byVersion = new Map(
+    [...dirs].map(readPackage).map((p) => [`${p.name}@${p.version}`, p])
+  );
+  const packages = [...byVersion.values()]
     .sort((a, b) => (`${a.name}@${a.version}` < `${b.name}@${b.version}` ? -1 : 1));
   const patched = patchedPackages();
   /** @type {Map<string, string>} */

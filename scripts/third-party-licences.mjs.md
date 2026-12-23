@@ -30,7 +30,8 @@ It writes to `third-party-licenses/` in the output:
   packages.
 
 A build without third-party code gets no such folder. When one package is
-bundled in two versions, both files carry the version.
+bundled in two versions, both files carry the version. Two folders of the
+same version count once.
 
 The build **fails** when
 
