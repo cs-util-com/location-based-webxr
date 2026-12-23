@@ -530,7 +530,9 @@ wired into its logic: every interaction is faked.
   `theater-rig-b-warped-sprite/`, `theater-rig-c-split-sheet/` - how a flat
   cut-out character moves when a person acts it out with the phone: a separate
   head with drawn views, one warped picture, and a head cut from the character
-  maker's sheet, plus a page that plays all three at once. They share
+  maker's sheet, plus a page that plays all three at once. All start with a
+  head that turns the whole figure; the separate head reads best when it may
+  turn alone up to 40 degrees (the first slider under Adjust). They share
   `theater-rig-shared/`, whose `README.md` has the contract a figure follows.
   Its `index.html` and `stand-in-rig.js` are for checking the stage only.
 

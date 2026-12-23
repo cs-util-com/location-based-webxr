@@ -184,7 +184,8 @@ function paintBody(ctx, pose) {
  */
 export function paintKingSheet() {
   const canvas = makeCanvas(CELL_W * POSES.length, CELL_H);
-  const ctx = canvas.getContext("2d");
+  // A rig may read the pixels to find where to cut.
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   const mouth = { idle: 0, "talk-a": 0.45, "talk-b": 1, beckon: 0.2 };
   POSES.forEach((pose, i) => {
     ctx.save();

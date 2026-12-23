@@ -45,7 +45,7 @@ const radios = (name, entries, chosen) =>
     )
     .join("");
 
-function markup(title, back, rigs, state) {
+function markup({ title, back, rigs, note }, state) {
   return `
     <header><h1>${title}</h1>${back ? `<a href="${back.href}">${back.label}</a>` : ""}</header>
     <main>
@@ -54,6 +54,7 @@ function markup(title, back, rigs, state) {
       <p class="status" role="status"></p>
     </main>
     <section class="drawer" id="drawer" aria-label="Adjust" hidden>
+      ${note ? `<p>${note}</p>` : ""}
     ${SLIDERS.map(([key, label, min, max, step]) => `<label>${label}<output></output><input type="range" name="${key}" min="${min}" max="${max}" step="${step}"></label>`).join("")}
     <label class="check"><input type="checkbox" name="arrow"> Show on the ground where the head looks</label>
     <button type="button" class="reset">Starting values</button>
@@ -133,13 +134,15 @@ function buildScene() {
 /**
  * Builds the page's stage and starts it.
  * @param {{ title: string, back?: { href: string, label: string },
+ *   note?: string, a line above the sliders,
  *   rigs: { label: string, short?: string,
  *     load: () => Promise<{ createRig: Function }> }[] }} options
  * The address may set the start: `?track=nods&view=side&size=squirrel&rig=1`.
  * `window.__theaterRig` drives the page in checks: `seek(seconds)` plays the
  * track from its start and stops there.
  */
-export async function mountStage({ title, back, rigs }) {
+export async function mountStage(options) {
+  const { rigs } = options;
   const query = new URLSearchParams(location.search);
   const pick = (name, entries, fallback) =>
     entries.some(([v]) => v === query.get(name)) ? query.get(name) : fallback;
@@ -158,7 +161,7 @@ export async function mountStage({ title, back, rigs }) {
   const params = { ...DEFAULT_PARAMS, viewer: new THREE.Vector3() };
 
   document.body.classList.toggle("many", rigs.length > 1);
-  document.body.innerHTML = markup(title, back, rigs, state);
+  document.body.innerHTML = markup(options, state);
   const $ = (s) => document.querySelector(s);
   const main = $("main");
   const canvas = $("canvas");

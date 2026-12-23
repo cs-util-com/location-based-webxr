@@ -74,6 +74,7 @@ body.aside .which { display: none; }
   display: grid; align-content: start; gap: 0.7rem;
 }
 .drawer[hidden] { display: none; }
+.drawer p { margin: 0; color: var(--dim); }
 .drawer label { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 1rem; }
 .drawer output { color: var(--accent); font-variant-numeric: tabular-nums; }
 .drawer input[type="range"] { grid-column: 1 / -1; width: 100%; height: 1.75rem; margin: 0; accent-color: var(--accent); }

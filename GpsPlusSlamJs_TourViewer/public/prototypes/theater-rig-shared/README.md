@@ -4,7 +4,7 @@ What the three `theater-rig-*` variants and `theater-rig-compare/` have in commo
 
 ## Files
 
-- `stage.js`, `stage.css` - the stage and its controls: `mountStage({ title, back?, rigs })`.
+- `stage.js`, `stage.css` - the stage and its controls: `mountStage({ title, back?, note?, rigs })`; `note` is a line above the sliders.
 - `tracks.js` - the five head motions, a port of `src/theater/synthetic-head-motion.ts` held to it by `tracks.test.js`, and the phone's own tilt.
 - `pose-mapper.js` - the meaning of the four sliders, so that the variants differ in how they draw a pose and not in how they read it.
 - `king-sheet.js` - the four-pose sheet, `dieCut`, and the king's colours and painters for a variant that draws more of him.
