@@ -681,8 +681,8 @@ export class BuildingView {
   private readonly undergroundInk = undergroundMaterial();
   // DEPTH TEST OFF, and it is not decoration. The route is lifted one rung
   // above the affordance ladder (`ROUTE_LIFT_M`), which keeps it off the
-  // ground — but a line crossing behind a building would still be occluded
-  // by it, and half a route is worse than none for the one thing this stage
+  // ground, but a line crossing behind a building would still be occluded
+  // by it, and half a route is worse than none for the one thing the route
   // exists to show. The render order puts it last so it composites on top.
   //
   // **AND TRANSPARENT, WHICH IS WHAT MAKES `RENDER_ORDER.route` MEAN
