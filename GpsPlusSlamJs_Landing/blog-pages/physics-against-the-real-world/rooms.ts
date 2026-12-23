@@ -1,7 +1,7 @@
 // Builds the scenes, one after the other, so that the page stays smooth.
 
 import { Desk } from "./desk-figure";
-import { keepWhileScrolling, part, splitWords } from "./dom";
+import { part, splitWords } from "./dom";
 import { Duel } from "./duel-figure";
 import { Lost } from "./lost";
 import { PageBalls } from "./page-balls";
@@ -33,11 +33,6 @@ export async function buildRooms(
 ): Promise<void> {
   startRenderer(onLost);
   onReady();
-  for (const slider of document.querySelectorAll<HTMLInputElement>(
-    'input[type="range"]',
-  )) {
-    keepWhileScrolling(slider);
-  }
   const lost = make("lost", (root) => new Lost(root));
   const words = splitWords(part(document, "#headline"));
   make(

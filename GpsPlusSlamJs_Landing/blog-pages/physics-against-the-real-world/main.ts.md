@@ -21,6 +21,9 @@ None: the blog build bundles it as the page's module script.
   text. The bundler drops the notice of three.js; its licence is served as
   `assets/three-LICENSE.txt`.
 
+- A finger that scrolls past a slider never moves it: `guardSlidersIn(document)`
+  runs here, once for the page.
+
 ## Example
 
 `pnpm run preview:blog --wiki <wiki clone>` and open the page.

@@ -9,8 +9,6 @@
 - `context2d(canvas)`: **throws** where there is no 2D canvas.
 - `isPlain(event)`: no Alt, Ctrl or Meta is held.
 - `onTap(canvas, act)`: click, Enter and Space.
-- `keepWhileScrolling(slider)`: puts the slider back when the touch turns out to
-  be a scroll.
 - `splitWords(heading)`: one `span` per word, for the balls that bounce on them.
 
 ## Invariants & assumptions

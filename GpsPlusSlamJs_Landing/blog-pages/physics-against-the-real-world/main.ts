@@ -1,6 +1,8 @@
 // The text and the still pictures come first; the rooms are loaded and built
 // after them. Whatever goes wrong leaves the stills in place.
 
+import { guardSlidersIn } from "../../src/slider-scroll-guard";
+
 const page = document.documentElement;
 
 function showStills(reason: unknown): void {
@@ -21,6 +23,8 @@ async function start(): Promise<void> {
     showStills(error);
   }
 }
+
+guardSlidersIn(document);
 
 const later = (): void => {
   setTimeout(() => void start(), 60);

@@ -32,18 +32,6 @@ export function onTap(canvas: HTMLCanvasElement, act: () => void): void {
   });
 }
 
-/** Scrolling that starts on a slider must not move the slider. */
-export function keepWhileScrolling(slider: HTMLInputElement): void {
-  let before = slider.value;
-  slider.addEventListener("pointerdown", () => (before = slider.value));
-  slider.addEventListener("pointercancel", () => {
-    if (slider.value !== before) {
-      slider.value = before;
-      slider.dispatchEvent(new Event("input"));
-    }
-  });
-}
-
 /** Puts every word of a heading into a span of its own and returns the spans. */
 export function splitWords(heading: HTMLElement): HTMLElement[] {
   const words = heading.textContent.split(/\s+/).filter(Boolean);
