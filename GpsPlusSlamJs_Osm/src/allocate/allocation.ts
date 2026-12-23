@@ -6,6 +6,7 @@
 
 import type { LatLng } from "../model/osm-feature.js";
 import type { PlanarPoint } from "../spatial/point-in-ring.js";
+import { compareText } from "../utils/compare-text.js";
 import { flatFrameAt } from "./flat-frame.js";
 import {
   type Ground,
@@ -19,6 +20,7 @@ import type { Spot } from "./spot.js";
 import {
   type AllocationSetup,
   type FieldSpots,
+  checkSeed,
   drawOf,
   wantedKinds,
 } from "./wishes.js";
@@ -58,10 +60,10 @@ export interface PromiseAnswer {
 
 export interface Allocation {
   /**
-   * Takes the spots of a field. What is held about it already stays.
+   * Takes a copy of the spots of a field. What is held about it already stays.
    *
-   * @throws RangeError for a value that is neither a spot nor `null`; nothing
-   * of the field is taken then.
+   * @throws RangeError for no field with spots, or a value among them that is
+   * neither a spot nor `null`; nothing of the field is taken then.
    */
   learn(spots: FieldSpots): void;
   /** What stands in a field, or what has to be known first. */
@@ -104,9 +106,7 @@ interface Question {
 }
 
 export function createAllocation(setup: AllocationSetup): Allocation {
-  if (!Number.isFinite(setup.seed)) {
-    throw new RangeError(`The seed is ${setup.seed}; it has to be a number`);
-  }
+  checkSeed(setup);
   return new Decider(setup);
 }
 
@@ -153,16 +153,21 @@ class Decider implements Allocation {
     );
   }
 
-  learn({ field, spots }: FieldSpots): void {
-    for (const [kind, spot] of Object.entries(spots)) {
+  learn(given: FieldSpots): void {
+    if (!isFieldWithSpots(given)) {
+      throw new RangeError("What is learned has to be a field and its spots");
+    }
+    const { field } = given;
+    const spots = Object.entries(given.spots);
+    for (const [kind, spot] of spots) {
       if (spot === null || isWholeSpot(spot)) continue;
       throw new RangeError(
         `The spot of ${kind} in ${field} is no spot or null`,
       );
     }
     const held = this.spots.get(field) ?? new Map<string, Spot | null>();
-    for (const [kind, spot] of Object.entries(spots)) {
-      if (!held.has(kind)) held.set(kind, spot);
+    for (const [kind, spot] of spots) {
+      if (!held.has(kind)) held.set(kind, spot && ownCopyOf(spot));
     }
     this.spots.set(field, held);
   }
@@ -589,6 +594,38 @@ class Decider implements Allocation {
   }
 }
 
+/**
+ * The parts of a spot and nothing else that came with it. Answers hand them
+ * out, so nobody may change them: a final answer would change with them.
+ */
+function ownCopyOf(spot: Spot): Spot {
+  const { position, directionDeg, ground, ratingHundredths } = spot;
+  return Object.freeze({
+    position: Object.freeze({ lat: position.lat, lng: position.lng }),
+    directionDeg,
+    ground: Object.freeze({
+      corners: Object.freeze(
+        ground.corners.map(({ x, y }) => Object.freeze({ x, y })),
+      ),
+      roundM: ground.roundM,
+    }),
+    ratingHundredths,
+  });
+}
+
+/** Whether a value that may come from a worker or a store is of a field. */
+function isFieldWithSpots(value: unknown): value is FieldSpots {
+  if (typeof value !== "object" || value === null) return false;
+  const { field, spots } = value as Partial<FieldSpots>;
+  return (
+    typeof field === "string" &&
+    field !== "" &&
+    typeof spots === "object" &&
+    spots !== null &&
+    !Array.isArray(spots)
+  );
+}
+
 /** Whether a value that may come from a worker or a store is a spot. */
 function isWholeSpot(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
@@ -626,9 +663,16 @@ const put = ({ at, ground }: Located): Ground => ({
 const reachOf = ({ corners, roundM }: Ground): number =>
   radiusOf(corners) + roundM;
 
+/**
+ * So little counts as nothing missing: a hundredth of a millimetre. The way
+ * through latitude and longitude moves a distance by less than that, and one
+ * that is kept exactly would otherwise miss a whole centimetre.
+ */
+const UNSEEN_CM = 0.001;
+
 /** Whole centimetres, upwards: 0 is only said when nothing is missing. */
 function shortfallCm(wanted: number, distance: number): number {
-  return Math.max(0, Math.ceil((wanted - distance) * 100 - 0.001));
+  return Math.max(0, Math.ceil((wanted - distance) * 100 - UNSEEN_CM));
 }
 
 function newQuestion(): Question {
@@ -657,7 +701,19 @@ function placed(
   promised: boolean,
   missingM: number,
 ): Placed {
-  return { state: "placed", field, kind, ...spot, promised, missingM };
+  // Part by part: a spot has no say in what the answer calls its own.
+  const { position, directionDeg, ground, ratingHundredths } = spot;
+  return {
+    state: "placed",
+    field,
+    kind,
+    position,
+    directionDeg,
+    ground,
+    ratingHundredths,
+    promised,
+    missingM,
+  };
 }
 
 const placedByPromise = ({ kind, field, spot, missingCm }: Standing): Placed =>
@@ -671,7 +727,9 @@ function byMissingThenDraw(
   b: Standing & { readonly draw: number },
 ): number {
   return (
-    a.missingCm - b.missingCm || a.draw - b.draw || (a.field < b.field ? -1 : 1)
+    a.missingCm - b.missingCm ||
+    a.draw - b.draw ||
+    compareText(a.field, b.field)
   );
 }
 

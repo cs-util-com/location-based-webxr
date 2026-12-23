@@ -15,10 +15,11 @@ field by field.
 
 - `createAllocation(setup)`: an empty allocation. Throws `RangeError` for a seed
   that is no finite number.
-- `learn(spots)`: takes the spots of a field. Kinds it already holds for that
-  field stay as they are. Throws `RangeError` for a value that is neither a
-  whole spot nor `null`, and takes nothing of that field: it would be held for
-  ever and keep the field undecided.
+- `learn(spots)`: takes a copy of the spots of a field. Kinds it already holds
+  for that field stay as they are. Throws `RangeError` for a value that is no
+  field with spots, and for a spot that is neither whole nor `null`, and takes
+  nothing of that field: it would be held for ever and keep the field undecided.
+  Of a spot only its own four parts are kept, whatever else it carries.
 - `decide(field)`: one of
   - `placed`: the kind, the spot, whether it was `promised`, and `missingM`, the
     metres it stands too near to another promise (or to the border, see below);
@@ -60,8 +61,12 @@ field by field.
   slopes and missing metres are rounded, which leaves values that lie within
   about a millionth of a millimetre of a limit. There two devices could differ.
   Rounding positions as well would only move that limit. Not measured.
+- **An answer cannot be changed from outside.** The position and the ground in it
+  are frozen, because the allocation goes on working with them.
 - `missingM` is counted in whole centimetres, upwards, so 0 means that nothing is
-  missing. Both places of a pair are measured in the flat plane of the lower
+  missing. Less than a hundredth of a millimetre counts as nothing (`UNSEEN_CM`):
+  the way through latitude and longitude moves a distance by less, and one that
+  is kept exactly would otherwise miss a centimetre. Both places of a pair are measured in the flat plane of the lower
   field, so that both get the same number.
 - Between two regions the halves are each measured in a plane of their own, and
   two planes disagree (`flat-frame.ts.md`). That much can be missing without
@@ -91,7 +96,8 @@ if (answer.state === "undecided") {
 
 - `allocation.test.ts`: pinned places, what is asked for, no room, distances that
   cannot be kept, equal draws, who blocks whom, borders read once, broken
-  spots.
+  spots, spots that carry more or are changed later, how little counts as
+  missing.
 - `allocation.property.test.ts`: any order, all distances, all promises, a higher
   share, other names, and a comparison with the whole map solved at once.
 - `split.test.ts`: this folder imports no package and names no kind of an app.
