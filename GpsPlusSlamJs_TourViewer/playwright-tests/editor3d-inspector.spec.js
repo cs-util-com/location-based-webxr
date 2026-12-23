@@ -541,9 +541,12 @@ test("a short text's caption and Description are typed in the inspector: one ste
   const description = inspector.getByLabel("Description", { exact: true });
   await expect(description).toHaveAttribute("data-field", "description");
   // The count the field names (its ids are drawn afresh with the
-  // inspector, so read the name each time).
-  const countOf = async () =>
-    inspector.locator(`#${await description.getAttribute("aria-describedby")}`);
+  // inspector, so read the name each time). The count comes first; a field
+  // whose text was refused names its "Not saved" mark after it.
+  const countOf = async () => {
+    const ids = await description.getAttribute("aria-describedby");
+    return inspector.locator(`#${(ids ?? "").split(" ")[0]}`);
+  };
   await expect(await countOf()).toHaveText("0 / 160");
   const start = await revision(page);
   const blockNow = async () =>
@@ -596,6 +599,7 @@ test("a short text's caption and Description are typed in the inspector: one ste
   expect((await blockNow())?.description).toBe("Under the arch");
   await expect(description).toHaveValue("x".repeat(161));
   await expect(await countOf()).toHaveText("161 / 160");
+  await expect(description).toHaveAccessibleDescription(/Not saved/);
 
   // Saved, and opened again in a new page: as typed.
   const download = page.waitForEvent("download");
