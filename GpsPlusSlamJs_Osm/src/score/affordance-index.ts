@@ -38,6 +38,7 @@ import {
   cellToBoundary,
   cellToChildren,
   cellToParent,
+  gridDisk,
   gridDistance,
   latLngToCell,
 } from "h3-js";
@@ -198,6 +199,18 @@ export type CellState =
     }
   | { readonly state: "empty" }
   | { readonly state: "unknown" };
+
+/** The ratings of some cells, as far as no further tile can change them. */
+export interface SettledRatings {
+  /** The tiles to accept first. Empty when every cell is final. */
+  readonly missingTiles: readonly string[];
+  /**
+   * The final rating of a cell that was asked for, 1 where nothing says
+   * anything; `undefined` while a tile is missing. Throws for a category this
+   * index does not score.
+   */
+  ratingOf(cell: string, category: string): number | undefined;
+}
 
 export interface UpdateResult {
   /** The 19 chunks now covering the user. */
@@ -711,6 +724,46 @@ export class AffordanceIndex {
       for (const chunk of pinned) this.pinned.delete(chunk);
       this.stats.chunksPinned = this.pinned.size;
     }
+  }
+
+  /**
+   * The ratings of these cells, but only where they are final.
+   *
+   * A tile holds everything that touches it, so a cell is final once every tile
+   * that touches its surroundings is here. `ensureScored` asks for the one tile
+   * a chunk belongs to, which is enough for a picture that is drawn again when
+   * the next tile comes. A decision that has to be the same for everyone cannot
+   * be taken back.
+   *
+   * Nothing is retained: a region is looked at once, and its ratings would push
+   * out those that are on the screen.
+   */
+  settledRatings(cells: Iterable<string>): SettledRatings {
+    const wanted = new Set<string>();
+    for (const cell of cells) wanted.add(cellToParent(cell, SCORE_CHUNK_RES));
+
+    const missing = new Set<string>();
+    const final = new Map<string, ScoredChunk>();
+    const targets: string[] = [];
+    for (const chunk of wanted) {
+      const around = tilesAround(chunk);
+      const absent = around.filter((tile) => !this.tiles.has(tile));
+      for (const tile of absent) missing.add(tile);
+      if (absent.length > 0) continue;
+
+      // `acceptTile` drops a held chunk when the tile meets the chunk itself.
+      // One that only meets the margin leaves it, and it may be out of date.
+      const held = this.chunks.get(chunk);
+      const dropsWithEach = around.every((tile) =>
+        bboxesIntersect(tileBbox(tile), chunkBbox(chunk)),
+      );
+      if (held !== undefined && dropsWithEach) final.set(chunk, held);
+      else targets.push(chunk);
+    }
+    for (const [chunk, scored] of this.scoreChunks(targets)) {
+      final.set(chunk, scored);
+    }
+    return settledRatingsOf([...missing], final, new Set(this.categories));
   }
 
   /** A scored chunk, if it is currently held. */
@@ -1399,6 +1452,36 @@ function cellBbox(cell: string): Bbox {
  */
 function chunkBbox(chunk: string): Bbox {
   return cellBbox(chunk);
+}
+
+/** The tiles that touch a chunk or the margin its features are taken from. */
+function tilesAround(chunk: string): string[] {
+  const surroundings = padBbox(chunkBbox(chunk), CHUNK_MARGIN_DEG);
+  // The box of a tile two rings away ends before the tile in the middle.
+  return gridDisk(toFetchTile(chunk), 1).filter((tile) =>
+    bboxesIntersect(tileBbox(tile), surroundings),
+  );
+}
+
+function settledRatingsOf(
+  missingTiles: readonly string[],
+  chunks: ReadonlyMap<string, ScoredChunk>,
+  categories: ReadonlySet<string>,
+): SettledRatings {
+  const scores = new Map<string, CellScore["scores"]>();
+  for (const { cells } of chunks.values()) {
+    for (const cell of cells) scores.set(cell.cell, cell.scores);
+  }
+  return {
+    missingTiles,
+    ratingOf(cell, category) {
+      if (!categories.has(category)) {
+        throw new RangeError(`"${category}" is not scored by this index`);
+      }
+      if (!chunks.has(cellToParent(cell, SCORE_CHUNK_RES))) return undefined;
+      return scores.get(cell)?.[category] ?? 1;
+    },
+  };
 }
 
 function tileBbox(tile: string): Bbox {

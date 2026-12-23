@@ -128,6 +128,28 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     once without releasing, which is a bug, and counting makes it visible rather
     than silent.
 
+### `settledRatings(cells)` — only what is final
+
+Returns `{ missingTiles, ratingOf(cell, category) }`. A rating is given once
+every tile that touches the chunk of a cell or its margin is held; until then it
+is `undefined` and the tiles are listed.
+
+- **Why `ensureScored` is not enough.** It asks for the one tile a chunk belongs
+  to. Near the rim of a tile a feature can be missing there until the next one
+  comes. A picture is simply drawn again; places that were given to someone
+  cannot be taken back.
+- **It retains nothing**, evicts nothing and does not notify. It uses a held
+  chunk only when each of those tiles would have dropped it on arrival.
+- **"Final" is meant for the same map data.** A refetch with an edited feature
+  still changes ratings.
+- **It asks for more than it strictly needs.** The boxes of neighbour tiles
+  overlap widely, and one tile whose box holds the whole surroundings knows every
+  feature there. Asking for all keeps the answer the same when two tiles were
+  fetched at different times.
+- `ratingOf` gives 1 where nothing says anything, `undefined` for a cell that was
+  not asked for, and throws `RangeError` for a category the index does not score:
+  a misspelt one would read as 1 everywhere.
+
 ## Invariants & assumptions
 
 - **A move inside the current res-11 chunk does nothing at all.** This is the C#
@@ -297,6 +319,8 @@ const regions = buildRegions(
     feature exactly once now, the "`geometryBuilt` did not grow" assertions
     would pass vacuously on their own — deleting the cache entirely would not
     trip them.
+- `affordance-index.settled.test.ts` — which tiles are missing near a rim, a held
+  chunk that is out of date, nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
   as the reference point.
