@@ -473,7 +473,10 @@ async function main(): Promise<void> {
         return;
       }
       if (notice.notice === "ownCellArrived") {
-        // A running refresh asks for the missing cells itself.
+        // A running refresh still has a pass to come, which asks for the
+        // missing cells itself: the worker posts this after a pass's reply,
+        // and the last reply ends the refresh before the next message is read
+        // (`refresh-cycle.ts.md`).
         if (!refresh.busy) void refresh();
         return;
       }
