@@ -860,7 +860,10 @@ field ask that raised the default was literally about zooming further out.
   damping through the controls' `change`, a walk), and only such a frame's
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
-  frames and thin its forests.
+  frames and thin its forests. With `?world` a frame after one the globe took
+  part in (`globeTookPart`) measures nothing for the governor either: a slow
+  globe must not cost the city its trees. The perf log gets the real flag.
+  `building-view-woods-meter.test.ts` runs the real methods.
 - **Order in the frame:** the governor is fed BEFORE the render, and a rung
   it just moved is handed to the forest renderer then (`setRung`), so the
   frame that crossed the line already draws fewer trees; an unchanged rung

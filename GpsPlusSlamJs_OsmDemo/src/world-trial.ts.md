@@ -15,8 +15,10 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 - `WorldDrawer`: what `BuildingView` calls: `driveCamera(atMs)` before the
   controls' update, `draw(atMs)` (false: the view draws its own frame),
   `wantsFrame()`, `tookCamera()`, `drawsAlone()` (the next frame has none of
-  the city in it, so the city's own shaders are not waited for), `showsCity()`
-  (the last one had), `perfSection(firstBuildingAtMs)`, `release()`, and
+  the city in it, so the city's own shaders are not waited for), `globeTookPart()` (the globe
+  was drawn, loaded under the city or failed in the last frame, so its time says
+  nothing about the city's forests), `showsCity()`
+  (the last one had the city), `perfSection(firstBuildingAtMs)`, `release()`, and
   `afterFrame(atMs)` once the frame is drawn, whoever drew it (the fade below).
 - `WorldTrial` adds `start()` (the first load is done), `bootEnded()` (the
   page's first refresh has ended, with a city or without one), `whenDrawn(run)` (once
@@ -217,7 +219,7 @@ world.start(); // once the first load is done
   throwing frame and the way back over the city; the run's hold,
   its turning point and its end at the view it began with, with slow frames
   too, and a gesture that ends it; the link's distance after the first frame,
-  and not after a gesture; the city's cloud shadows, whole until the globe
+  and not after a gesture; the globe's part in a frame, for the forests' governor; the city's cloud shadows, whole until the globe
   draws, after its release and after its failure; the ground's colours on the way and their return;
   the land that comes after the globe's own programs, built ahead too, and the
   longest wait without it; the switch: no draw waits on an unbuilt program and the first shown globe

@@ -354,6 +354,36 @@ describe("createWoodsMeter", () => {
     expect(meter.state()).toMatchObject({ rung: 1, mode: "thinned" });
   });
 
+  // WHY THIS TEST MATTERS. A slow globe says nothing about the trees: judged
+  // by its frames the city's forests were thinned, or the governor rested
+  // for minutes when that bought nothing. The perf log still wants every
+  // frame as it was, or the globe's slowness would be missing from it.
+  it("judges no frame of the globe's, and records it as it was", () => {
+    const recorder = createPerfRecorder();
+    const meter = createWoodsMeter(true, recorder);
+    let t = 0;
+    meter.frame(t, false);
+    while (t < 20_000) {
+      expect(meter.frame((t += 100), true, true)).toBeUndefined();
+    }
+    expect(meter.state()).toEqual({
+      rung: 0,
+      mode: "full",
+      averageMs: undefined,
+    });
+    expect(meter.describe(0, undefined)).toContain("p95 - ms");
+    expect(recorder.snapshot()).toMatchObject({
+      intervalCount: 200,
+      bursts: [{ atMs: 0 }],
+    });
+    // The city by itself again: its slow frames count from the first.
+    const cityFrom = t;
+    while (meter.rung() === 0 && t < cityFrom + 10_000) {
+      meter.frame((t += 100), true);
+    }
+    expect(meter.rung()).toBe(1);
+  });
+
   // WHY: a page's loading frames are slow on every phone. The view applies a
   // rung only when `frame` returns it, so the fresh start has to come back
   // through the next frame, also an unchained one: the page may be at rest.

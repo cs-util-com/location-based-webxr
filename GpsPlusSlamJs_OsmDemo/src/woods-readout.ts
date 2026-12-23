@@ -239,10 +239,12 @@ export function describeWoodsReadout(readout: WoodsReadout): string {
 export interface WoodsMeter {
   /**
    * One drawn frame at `atMs` (the rAF timestamp); `chained` when it was
-   * requested from within the previous frame's callback. Returns the rung
-   * when the governor just moved it, otherwise undefined.
+   * requested from within the previous frame's callback. `globes` when the
+   * globe took part in the frame before, whose time this one measures: the
+   * forests are not judged by it, and only the recorder gets it as chained.
+   * Returns the rung when the governor just moved it, otherwise undefined.
    */
-  frame(atMs: number, chained: boolean): number | undefined;
+  frame(atMs: number, chained: boolean, globes?: boolean): number | undefined;
   /**
    * The page's first load has settled: the governor forgets what it judged
    * from the load's frames. The next `frame` returns rung 0 if it had moved;
@@ -277,13 +279,14 @@ export function createWoodsMeter(
   let lastMs: number | undefined;
   let rung = governor.state().rung;
   return {
-    frame(atMs, chained) {
+    frame(atMs, chained, globes = false) {
       // The same rule as the governor's: only a chained frame's interval is
       // a frame time; the first frame of a burst follows an idle pause.
-      if (chained && lastMs !== undefined) intervals.add(atMs, atMs - lastMs);
+      const judged = chained && !globes;
+      if (judged && lastMs !== undefined) intervals.add(atMs, atMs - lastMs);
       if (Number.isFinite(atMs)) lastMs = atMs;
       recorder?.frame(atMs, chained);
-      governor.frame(atMs, chained);
+      governor.frame(atMs, judged);
       const state = governor.state();
       const next = state.rung;
       if (next === rung) return undefined;
