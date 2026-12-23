@@ -25,6 +25,8 @@
  *     wayfinding/       ← WayfindingHudDemo, base=/wayfinding/
  *     osm/              ← OsmDemo, base=/osm/
  *     tour/             ← TourViewer, base=/tour/
+ *     third-party-licenses/ ← the licences of the Landing's libraries; every
+ *                         app folder above has its own (third-party-licences.mjs)
  *     blog/             ← rendered from the project WIKI repo (not a Vite app)
  *     lookdev/          ← the design system's 3D look-dev page (not a Vite app)
  *     globe-assets/     ← the Globe's imagery, ONE copy for every page that
@@ -202,6 +204,23 @@ function assertLandingHtml(htmlPath) {
   }
 }
 
+/**
+ * The base of every app built below. Each serves the licences of the
+ * libraries it bundles from its own `third-party-licenses/` folder
+ * (`third-party-licences.mjs`), so the tree check asks each for it.
+ */
+const LICENCE_SERVING_APPS = [
+  '/',
+  '/recorder/',
+  '/starter/',
+  '/minimal/',
+  '/qr-demo/',
+  '/physics/',
+  '/wayfinding/',
+  '/osm/',
+  '/tour/',
+];
+
 /** Assert the combined deploy tree matches the documented target layout. */
 function assertSiteTree() {
   const required = [
@@ -232,6 +251,9 @@ function assertSiteTree() {
     'sitemap.xml',
     'llms.txt',
     'favicon.ico',
+    ...LICENCE_SERVING_APPS.map(
+      (base) => `${base.slice(1)}third-party-licenses/NOTICE.txt`
+    ),
   ];
   const missing = required.filter((rel) => !existsSync(join(distSite, rel)));
   if (missing.length > 0) {

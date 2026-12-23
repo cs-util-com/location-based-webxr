@@ -79,7 +79,11 @@ sub-build fails or any post-build assertion fails.
 8. Assert the combined tree contains the required files (`assertSiteTree`),
    among them `sitemap.xml`, `robots.txt`, `llms.txt` and `favicon.ico`:
    a crawler file lost from `public/` or a sitemap step that did not run
-   fails the deploy instead of 404-ing.
+   fails the deploy instead of 404-ing. Also the `third-party-licenses/NOTICE.txt`
+   of every app it built (`LICENCE_SERVING_APPS`): the licences of the bundled
+   libraries, written by each app's own Vite build
+   (`scripts/third-party-licences.mjs`), at the root for the Landing and under
+   `/<app>/` for the others.
 9. Assert, as the last step, that `sitemap.xml` still matches the tree
    (`assertSitemapCurrent`): a step added after the sitemap would ship a
    page the sitemap leaves out.
