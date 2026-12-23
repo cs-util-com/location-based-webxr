@@ -2430,6 +2430,74 @@ describe("codes that did not read when the tour was opened", () => {
   });
 });
 
+describe("a move that breaks off, into a folder with a draft of its own", () => {
+  // Why this matters: the saved file was opened before and has work of its
+  // own waiting. The move may replace it by the moved version, but where that
+  // version never arrives, the creator must not be left with neither.
+  it("leaves the other draft its version of what cannot be read", async () => {
+    const disk = await diskWithTwoDrafts();
+    const broken = failing(disk);
+    const page = newPage(broken);
+    page.open(TOUR);
+    await flush();
+    broken.faults.reads = { of: /^(object:a|photo:ph)$/, times: 2 };
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual({
+      ...OLD_WORK,
+      objects: { ...OLD_WORK.objects, a: "a saved", ph: "ph saved" },
+      photo: "JPEG saved",
+    });
+  });
+
+  it("leaves the other draft as it was when the disk is full", async () => {
+    const disk = await diskWithTwoDrafts();
+    const page = newPage(disk);
+    page.open(TOUR);
+    await flush();
+    disk.failPutsOf = NOT_META;
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    await flush();
+    expect(await firstOpen(disk, SAVED)).toEqual(SAVED_WORK);
+  });
+
+  // Why this matters: the tab can close between any two changes. The files of
+  // both drafts are of different kinds: a pin where the other has a photo, and
+  // an object where the other has its deletion.
+  it("leaves one of the two versions wherever the tab closes", async () => {
+    const start = await diskWithTwoDrafts();
+    await otherTabWrites(start, "ph", "ph saved", SAVED);
+    const saved = await start.open(draftKeyForTour(SAVED));
+    await writeDraftDeletion(saved, "hosted");
+    const outcomes = new Set<string>();
+    let whole = false;
+    for (let changes = 0; !whole; changes += 1) {
+      expect(changes, "a move that never ends").toBeLessThan(60);
+      const disk = copyOf(start);
+      const page = newPage(disk);
+      page.open(TOUR);
+      await flush();
+      disk.crashAfter = changes;
+      whole = await within(page.draft.follow(SAVED), "the move");
+      await flush();
+      disk.crashAfter = null;
+      const after = await firstOpen(disk, SAVED);
+      const { a, b, ph, hosted } = after.objects;
+      const where = `closed after ${changes} changes`;
+      expect(["a old", "a saved"], where).toContain(a);
+      expect(["b old", "b saved"], where).toContain(b);
+      expect(["ph old", "ph saved"], where).toContain(ph);
+      if (ph === "ph old") expect(after.photo, where).toBe("JPEG old");
+      expect(["Old title", "Saved title"], where).toContain(after.title);
+      expect(["old", "saved"], where).toContain(after.codes.join());
+      const kept = after.deleted.includes("hosted") ? "deleted" : hosted;
+      expect(["hosted old", "deleted"], where).toContain(kept);
+      outcomes.add(JSON.stringify(after));
+    }
+    expect(outcomes.size, "it was closed midway").toBeGreaterThan(3);
+  });
+});
+
 describe("an edit that lands after the tour was opened again", () => {
   // Why this matters: the reopened page reads the older text and offers it.
   // Its Restore writes what it restores, so a read that did not wait for the

@@ -35,6 +35,7 @@ import {
 import {
   CODES_REJECTED,
   META_KEY,
+  copyDraftEntry,
   draftEntryOf,
   metaRejectedIds,
   NO_CODES,
@@ -857,8 +858,9 @@ export function wireCreatorDraft(deps: {
    * of it landed. `to` may hold a draft of its own (the saved file was
    * opened before): an entry both have becomes the moved one, whatever `to`
    * said about it, and the rest of it stays as it was - its rejections, and
-   * the whole records only it has, which this open never read. A file
-   * listed but unreadable is not copied: `from` has it.
+   * the whole records only it has, which this open never read. An entry
+   * that cannot be read or written stays as it was in `to` too, its
+   * rejection included (`copyDraftEntry`): `from` has the other version.
    */
   async function copyDraft(
     from: DraftFileStore,
@@ -866,25 +868,19 @@ export function wireCreatorDraft(deps: {
     meta: { readonly tourUrl: string; readonly sizeM: number },
     open: DraftOpen,
   ): Promise<boolean> {
-    const gone = new Set<string | undefined>(await metaRejectedIds(from));
+    const gone = new Set(await metaRejectedIds(from));
     const rejectedThere = await metaRejectedIds(to);
-    const files = (await from.keys())
-      .map((key) => ({ key, id: draftEntryOf(key) }))
-      .filter(({ key, id }) => key !== META_KEY && !gone.has(id));
-    const moved = new Set(files.map(({ id }) => id));
-    for (const id of moved) {
-      if (id !== undefined) await removeDraftEntry(to, id);
+    const files = await from.keys();
+    const ids = new Set(files.flatMap((key) => draftEntryOf(key) ?? []));
+    const moved = new Set<string>();
+    let ok = true;
+    for (const id of ids) {
+      if (gone.has(id)) continue;
+      if (await copyDraftEntry(from, to, id, files)) moved.add(id);
+      else ok = false;
     }
     for (const id of [SETTINGS_REJECTED, CODES_REJECTED]) {
       if (!moved.has(id)) open.unread.add(id);
-    }
-    let ok = true;
-    for (const { key } of files) {
-      const data = await (
-        key.startsWith(photoKey("")) ? from.getBlob(key) : from.getText(key)
-      ).catch(() => undefined);
-      const landed = data !== undefined && (await to.put(key, data));
-      ok = landed && ok;
     }
     const stated = await writeDraftMeta(to, {
       ...meta,

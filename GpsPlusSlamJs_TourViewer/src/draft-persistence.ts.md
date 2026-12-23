@@ -83,6 +83,14 @@ are the framework's.
   record's one, or `removeDraftObject`'s. The two are each other's inverse
   (tested), so what a rejection covers and what its sweep deletes cannot
   drift apart.
+- `copyDraftEntry(from, to, id, listed) -> Promise<boolean>` - make entry
+  `id` of the folder `to` the one `from` holds in its files `listed` (a
+  draft that moves into a folder with a draft of its own); whether it landed.
+  Everything is read before `to` changes, and `to`'s other files of the
+  entry go only once the copied ones are there, so an unreadable file, a full
+  disk or a tab closed in between leaves one of the two versions. `to`'s base
+  goes first and the copied one comes last: no base is never superseded, a
+  wrong one could be.
 - `writeDraftDeletion(store, id) -> Promise<boolean>` (authoring plan
   2026-09-28-0953 §3.4, M4) - records that `id` was deleted (a tombstone,
   `deleted:<id>`), THEN removes its record and bytes. The tombstone is the
@@ -334,7 +342,10 @@ after a rejection to be ignored pinned the defect it caused. And
 that is no meta gives nothing. And a file that cannot be read: a record, a
 photo or the codes cost only themselves and are named in `unread`, an
 unreadable base is removed at its next update, and a missing or damaged file
-names nothing. And the entries: for every entry, `removeDraftEntry` takes
+names nothing. And `copyDraftEntry`: each kind of entry copied over each
+other kind, ended after every possible number of changes, leaves one of the two
+versions and never a mixture; an unreadable file leaves the target alone; and
+a photo record without bytes keeps the target's. And the entries: for every entry, `removeDraftEntry` takes
 exactly the files `draftEntryOf` gives it.
 And the visits (M3b): they come back on a new read (a reload), a corrupt
 visit file costs itself and stays a stored id, a rejected visit is hidden

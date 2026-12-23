@@ -191,6 +191,61 @@ export async function removeDraftEntry(
   return removeDraftObject(store, id);
 }
 
+/** The files entry `id` may have, without its base, in the order
+ *  `copyDraftEntry` writes them. */
+function entryFiles(id: string): string[] {
+  if (id === SETTINGS_REJECTED) return [SETTINGS_KEY];
+  if (id === CODES_REJECTED) return [CODES_KEY];
+  return [photoKey(id), deletedKey(id), objectKey(id), visitKey(id)];
+}
+
+/**
+ * Make entry `id` of `to` the one `from` holds in its files `listed`;
+ * whether that landed. `to` may hold a version of its own, which must be
+ * there until the copied one is: a read that fails, a full disk and a tab
+ * closed at any point leave one of the two, whole.
+ *   1. everything is read; what does not read leaves `to` alone;
+ *   2. `to`'s own base goes: beside the copied record it could call that
+ *      one replaced, and no base is never superseded;
+ *   3. the files are written, a photo's bytes before the record that needs
+ *      them (one id is one capture, so they fit `to`'s record too) and a
+ *      tombstone before the record it outranks;
+ *   4. what else `to` had for the entry goes. Not a photo's bytes under a
+ *      copied record: `from` may lack its own, and an unused file costs only
+ *      its space;
+ *   5. the copied base is written. One that does not land is as good as none,
+ *      so it does not count.
+ */
+export async function copyDraftEntry(
+  from: DraftFileStore,
+  to: DraftFileStore,
+  id: string,
+  listed: readonly string[],
+): Promise<boolean> {
+  const files: [string, string | Blob][] = [];
+  for (const key of entryFiles(id).filter((k) => listed.includes(k))) {
+    const data = await (
+      key === photoKey(id) ? from.getBlob(key) : from.getText(key)
+    ).catch(() => undefined);
+    if (data === undefined) return false;
+    files.push([key, data]);
+  }
+  await to.remove(baseKey(id));
+  for (const [key, data] of files) {
+    if (!(await to.put(key, data))) return false;
+  }
+  const copied = new Set(files.map(([key]) => key));
+  if (copied.has(objectKey(id))) copied.add(photoKey(id));
+  for (const key of entryFiles(id)) {
+    if (!copied.has(key)) await to.remove(key);
+  }
+  if (listed.includes(baseKey(id))) {
+    const base = await from.getText(baseKey(id)).catch(() => undefined);
+    if (base !== undefined) await to.put(baseKey(id), base);
+  }
+  return true;
+}
+
 /**
  * Record a placement or an edit, and - when `seen` is given - that this
  * device saw that version of the object hosted (M6 E2p): the tour as the

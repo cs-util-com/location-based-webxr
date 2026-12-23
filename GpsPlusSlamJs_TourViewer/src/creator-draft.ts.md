@@ -93,9 +93,10 @@ Split out of `creator-setup.ts` unchanged.
     - What the old meta rejects is not copied. While that meta cannot be
       read nothing moves, and it says false.
     - The new folder may hold a draft of its own (the saved file was opened
-      before). An entry both have becomes the moved one, whatever the new
-      folder's meta said about it; the rest of that draft and its rejections
-      stay. A whole record only it has (settings, codes) was never read by
+      before). An entry both have becomes the moved one once the moved one is
+      there (`copyDraftEntry`), whatever the new folder's meta said about it.
+      What stays in the new folder is the rest of that draft, its rejections,
+      and every entry whose moved version could not be read or written. A whole record only it has (settings, codes) was never read by
       this open, so later writes treat it as unread (below).
     - True once the draft is under `tourUrl` (or none is open), also when
       another move took it there while this one waited, and also when the

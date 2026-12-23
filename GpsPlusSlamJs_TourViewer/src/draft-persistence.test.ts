@@ -25,6 +25,7 @@ import { tourObjects } from "gps-plus-slam-app-framework/ar/tour-station-pose";
 
 import {
   CODES_REJECTED,
+  copyDraftEntry,
   deletedKey,
   discardOlderFormatDraft,
   draftEntryOf,
@@ -1029,6 +1030,145 @@ describe("a draft file that cannot be read", () => {
     await store.remove(photoKey("b"));
     await store.put(objectKey("a"), "{ not json");
     expect((await readDraft(store))?.unread).toEqual([]);
+  });
+});
+
+describe("copyDraftEntry", () => {
+  // Why: the folder an entry is copied into may hold the creator's other
+  // version of it. A read that fails, a full disk and a tab closed between
+  // any two changes must leave one of the two, never neither and never a
+  // mixture: an old base beside the copied record could call it replaced.
+  const FILLS: Record<
+    string,
+    (s: DraftFileStore, whose: string) => Promise<unknown>
+  > = {
+    nothing: () => Promise.resolve(),
+    "a pin": (s, whose) =>
+      writeDraftEdit(s, { ...pin("x"), caption: whose }, undefined, whose),
+    "a photo": (s, whose) =>
+      writeDraftEdit(
+        s,
+        { ...photo("x"), caption: whose },
+        // One capture's bytes: the same in every version of its record.
+        new Blob(["bytes"]),
+        whose,
+      ),
+    "a deletion": async (s, whose) => {
+      await writeDraftDeletion(s, "x");
+      await addDraftBaseKey(s, "x", "seen", whose);
+    },
+  };
+  const { nothing: _nothing, ...SOURCES } = FILLS;
+
+  async function holding(kind: string, whose: string): Promise<DraftFileStore> {
+    const store = memoryDraftStore();
+    await writeDraftMeta(store, META);
+    await FILLS[kind]!(store, whose);
+    return store;
+  }
+
+  /** The entry as the next open reads it, and the version its base names. */
+  async function read(store: DraftFileStore) {
+    const { draft, photos } = (await readDraft(store))!;
+    const version = [
+      ...draft.objects.map((o) => o.caption),
+      ...draft.deleted.map((id) => `deleted ${id}`),
+      ...(await Promise.all([...photos.values()].map((b) => b.text()))),
+    ].join();
+    return { version, base: draft.bases?.get("x")?.seen.join() };
+  }
+
+  /** `store` whose changes stop taking effect after the first `count`. */
+  function endsAfter(store: DraftFileStore, count: number) {
+    let left = count;
+    const counts = () => left-- > 0;
+    return {
+      ...store,
+      /** Whether a change was refused or lost. */
+      ended: () => left < 0,
+      put: (key: string, data: string | Blob) =>
+        counts() ? store.put(key, data) : Promise.resolve(false),
+      remove: (key: string) =>
+        counts() ? store.remove(key) : Promise.resolve(),
+    };
+  }
+
+  it("is told apart by the fixture", async () => {
+    const versions = async (kind: string) => [
+      await read(await holding(kind, "own")),
+      await read(await holding(kind, "copied")),
+    ];
+    expect(await versions("a pin")).toEqual([
+      { version: "own", base: "own" },
+      { version: "copied", base: "copied" },
+    ]);
+    expect(await versions("a photo")).toEqual([
+      { version: "own,bytes", base: "own" },
+      { version: "copied,bytes", base: "copied" },
+    ]);
+    expect(await versions("a deletion")).toEqual([
+      { version: "deleted x", base: "own" },
+      { version: "deleted x", base: "copied" },
+    ]);
+  });
+
+  describe.each(Object.keys(SOURCES))("of %s", (source) => {
+    it.each(Object.keys(FILLS))(
+      "leaves one of the two versions wherever it ends, over %s",
+      async (target) => {
+        const from = await holding(source, "copied");
+        const files = await from.keys();
+        const copied = await read(from);
+        const own = await read(await holding(target, "own"));
+        // Nothing more is refused or lost once a copy took fewer changes.
+        let ended = false;
+        for (let changes = 0; !ended; changes += 1) {
+          expect(changes, "a copy that never ends").toBeLessThan(20);
+          const to = await holding(target, "own");
+          const ending = endsAfter(to, changes);
+          const landed = await copyDraftEntry(from, ending, "x", files);
+          const after = await read(to);
+          expect(
+            [
+              { ...own },
+              { ...own, base: undefined },
+              copied,
+              { ...copied, base: undefined },
+            ],
+            `ended after ${changes} changes`,
+          ).toContainEqual(after);
+          ended = !ending.ended();
+          if (ended) expect([landed, after]).toEqual([true, copied]);
+        }
+      },
+    );
+
+    it("leaves the other version alone when a file does not read", async () => {
+      const from = await holding(source, "copied");
+      const files = await from.keys();
+      for (const key of files) {
+        if (draftEntryOf(key) !== "x" || key.startsWith("base:")) continue;
+        const to = await holding("a photo", "own");
+        const own = await read(to);
+        expect(await copyDraftEntry(readsFail(from, key), to, "x", files)).toBe(
+          false,
+        );
+        expect(await read(to), key).toEqual(own);
+      }
+    });
+  });
+
+  // Why: a photo whose bytes never reached the disk has a record alone. The
+  // bytes the other folder has for the same capture are what can still show
+  // it; removed, neither version could be offered.
+  it("keeps the other version's picture where its own has none", async () => {
+    const from = await holding("a photo", "copied");
+    await from.remove(photoKey("x"));
+    const to = await holding("a photo", "own");
+    expect(await copyDraftEntry(from, to, "x", await from.keys())).toBe(true);
+    const { draft, photos } = (await readDraft(to))!;
+    expect(draft.objects.map((o) => o.id)).toEqual(["x"]);
+    expect(await photos.get("x")?.text()).toBe("bytes");
   });
 });
 
