@@ -4,6 +4,17 @@
  * jumps makes them pop in or out between two turns of the wheel.
  */
 import fc from "fast-check";
+import { cloudThresholdForCover } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-coverage";
+import {
+  cloudLiveBasis,
+  cloudLiveSample,
+  CLOUD_LIVE_NOISE,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-live-noise";
+import {
+  CLOUD_SLAB,
+  cloudSlabMarch,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-slab";
+import { GLOBE_VIEW_CLOUDS } from "gps-plus-slam-globe/view";
 import { describe, expect, it } from "vitest";
 
 import { cloudCoverShareAt, WORLD_CLOUD_VEIL } from "./world-cloud-veil.js";
@@ -84,6 +95,105 @@ describe("the clouds' cover share at any height", () => {
       fc.property(fc.oneof(anywhereM, ends), (m) => {
         const step = cloudCoverShareAt(m + 0.01) - cloudCoverShareAt(m - 0.01);
         expect(Math.abs(step)).toBeLessThan(1e-4);
+      }),
+    );
+  });
+});
+
+/** The camera's tilt in the measured views, and half of "the middle". */
+const TILT_DEG = 50;
+const MIDDLE_DEG = 5;
+const DEG = Math.PI / 180;
+/** The opacity the globe draws its cloud map with (`cloudOpacity`). */
+const MAP_OPACITY = 0.8;
+/** The framework's slab is drawn this much higher, at the globe's deck. */
+const LIFT_M =
+  GLOBE_VIEW_CLOUDS.cloudShellKm * 1000 -
+  (CLOUD_SLAB.baseM + CLOUD_SLAB.topM) / 2;
+const DISC_M = GLOBE_VIEW_CLOUDS.cloudVolumeKm * 1000;
+const NOISE = {
+  fineGain: GLOBE_VIEW_CLOUDS.cloudFineGain,
+  octaveLimit: CLOUD_LIVE_NOISE.marchOctaves,
+};
+type Place = readonly [xKm: number, yKm: number];
+
+/**
+ * The drawn opacity over the middle of the picture at `altitudeM`, under a
+ * closed sky (a cloud map of 1 everywhere): the clouds' march on the CPU, a
+ * mean over nine rays, looking at `place` on the clouds' noise.
+ */
+function veilAt(altitudeM: number, [xKm, yKm]: Place): number {
+  const cover = MAP_OPACITY * cloudCoverShareAt(altitudeM);
+  const threshold = cloudThresholdForCover(cover, "live");
+  const basis = cloudLiveBasis({ originKm: [xKm, yKm], rotationRad: 0 });
+  const back = altitudeM / Math.tan(TILT_DEG * DEG);
+  let sum = 0;
+  for (const aside of [-MIDDLE_DEG, 0, MIDDLE_DEG]) {
+    for (const above of [-MIDDLE_DEG, 0, MIDDLE_DEG]) {
+      const turn = aside * DEG;
+      const down = (above - TILT_DEG) * DEG;
+      sum += cloudSlabMarch({
+        camera: [0, altitudeM - LIFT_M, back],
+        dir: [
+          Math.cos(down) * Math.sin(turn),
+          Math.sin(down),
+          -Math.cos(down) * Math.cos(turn),
+        ],
+        steps: 8,
+        threshold,
+        reach: { farStartM: (2 / 3) * DISC_M, farEndM: DISC_M },
+        sample: (x, z) => cloudLiveSample(basis, x / 1000, z / 1000, 0, NOISE),
+      }).alpha;
+    }
+  }
+  return sum / 9;
+}
+
+/** The height after one turn of the wheel outwards. */
+const afterTurn = (altitudeM: number) =>
+  altitudeM *
+  (altitudeM / Math.sin(TILT_DEG * DEG) > 4000 ? FAR_ZOOM_STEP : ZOOM_STEP);
+
+/**
+ * Why these tests matter: the share is not what one sees. A cloud is nearly
+ * opaque or not there, so a small change of the share can take a whole cloud
+ * out of the picture.
+ */
+describe("the drawn veil under a closed sky, from one zoom step to the next", () => {
+  const placeKm = fc.double({ min: 0, max: 9000, noNaN: true });
+
+  // More than half of the picture in one turn of the wheel reads as a cut,
+  // not as clouds that thin out. Measured: at most 0.40.
+  it("changes by less than half once the few clouds are left", () => {
+    fc.assert(
+      fc.property(
+        between(clearFromM, wholeFromM),
+        fc.tuple(placeKm, placeKm),
+        (m, place) => {
+          const change = veilAt(afterTurn(m), place) - veilAt(m, place);
+          expect(Math.abs(change)).toBeLessThan(0.5);
+        },
+      ),
+      { numRuns: 1000 },
+    );
+  });
+
+  // Inside the deck one place does not keep that half: the camera leaves the
+  // cloud it is in within a turn or two, for any near end of the law tried
+  // (3.2 to 4 km). So this holds the mean over many places at what was
+  // measured (0.41), not at what looks right: whether the fall is too quick is
+  // for the eye on a real GPU, and a law that is gentler there lowers it.
+  it("falls through the deck by the measured part, in the mean over places", () => {
+    const places = Array.from({ length: 100 }, (_, i): Place => [
+      (i * 1373.7) % 9000,
+      (i * 2411.3) % 9000,
+    ]);
+    const mean = (m: number) =>
+      places.reduce((sum, place) => sum + veilAt(m, place), 0) / places.length;
+    fc.assert(
+      fc.property(between(baseM, clearFromM), (m) => {
+        const fall = mean(m) - mean(afterTurn(m));
+        expect(fall).toBeLessThan(0.45);
       }),
     );
   });
