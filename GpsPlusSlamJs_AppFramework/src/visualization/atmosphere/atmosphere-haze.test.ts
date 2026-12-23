@@ -576,7 +576,7 @@ describe('AtmosphereHaze.setVeil (a haze colour of its own)', () => {
   });
 
   // WHY: an app that names no rise has a sky without a veil, and its ground
-  // must still fade to the full veil, as before the rise existed.
+  // must still fade to the full veil at every height.
   it('keeps the full veil at every height without a rise', () => {
     const h = haze();
     const material = new THREE.MeshStandardMaterial();
