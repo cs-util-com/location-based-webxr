@@ -242,17 +242,24 @@ describe('picture memory of a replay', () => {
   });
 
   // Why: the plain case. The bound must hold all the way, not only at the
-  // end, and the newest part of the walk must be what stays.
+  // end, and the newest part of the walk must be what stays. A bound of 30
+  // is replaced three times over on a walk of 120 images; at the default of
+  // 100 the same takes 400 images and about three times as long.
   it('from start to end never holds more than "Max frame tiles"', async () => {
-    const replay = await openReplay(walk(400, line, true));
+    const maxTiles = 30;
+    saveRecordingOptions({
+      ...DEFAULT_RECORDING_OPTIONS,
+      frameTileDisplay: { divisor: 2, maxTiles },
+    });
+    const replay = await openReplay(walk(120, line, true));
     void replay.controller.play(1);
-    for (let second = 0; second < 400; second += 20) {
-      await passSeconds(replay, 20);
-      expect(replay.gpu.textures()).toBeLessThanOrEqual(CAP);
+    for (let second = 0; second < 120; second += 10) {
+      await passSeconds(replay, 10);
+      expect(replay.gpu.textures()).toBeLessThanOrEqual(maxTiles);
     }
-    expect(drawn(replay.scene)).toEqual(range(300, 400));
+    expect(drawn(replay.scene)).toEqual(range(90, 120));
     // One more than the bound is on its way while it is decoded.
-    expect(page.peakHeld).toBeLessThanOrEqual(CAP + 1);
+    expect(page.peakHeld).toBeLessThanOrEqual(maxTiles + 1);
     replay.controller.dispose();
   });
 
