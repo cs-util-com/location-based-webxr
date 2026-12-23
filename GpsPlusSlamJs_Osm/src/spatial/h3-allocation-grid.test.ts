@@ -1,4 +1,4 @@
-import { gridDisk, latLngToCell } from "h3-js";
+import { getPentagons, gridDisk, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 
 import { flatFrameAt } from "../allocate/flat-frame.js";
@@ -13,6 +13,7 @@ import {
   type RegionSize,
 } from "../allocate/rules.js";
 import { flatFieldOf, spotIn } from "../allocate/spot.js";
+import { cellCentre } from "./cell-coverage.js";
 import { FIELD_RES, createH3AllocationGrid } from "./h3-allocation-grid.js";
 
 const grid = createH3AllocationGrid();
@@ -37,6 +38,12 @@ const KIOSK: CheckedKind = {
   maxSlopePercent: undefined,
   bestGroundFirst: false,
 };
+
+/** A pentagon, and fields so many rings from it: distances look across it. */
+const PENTAGON = getPentagons(FIELD_RES)[3] ?? "";
+const NEAR_PENTAGON = [0, 1, 4, 15, 26].map(
+  (ring) => gridDisk(PENTAGON, ring).at(-1) ?? "",
+);
 
 describe("createH3AllocationGrid", () => {
   // Why this test matters: a promise counts inside its region, and a promise
@@ -65,7 +72,12 @@ describe("createH3AllocationGrid", () => {
     }
     const cells = (Math.abs(twice) / 2 / flat.cell.sideM ** 2).toFixed(0);
     expect(Number(cells)).toBe(343);
-    expect(Math.abs(flat.cells.length - 343)).toBeLessThan(8);
+    // Every one whose middle lies inside, looked for much farther out.
+    const { cells: listed } = grid.cellsOf(field);
+    const inside = gridDisk(listed[0]?.cell ?? "", 20).filter(
+      (cell) => depthIn(flat.sides, flat.frame.toEnu(cellCentre(cell))) >= 0,
+    );
+    expect(flat.cells.map(({ cell }) => cell)).toEqual(inside.sort());
   });
 
   // Why this test matters: a ground of a centimetre on the line between two
@@ -103,22 +115,29 @@ describe("createH3AllocationGrid", () => {
 
   // Why this test matters: a neighbour that is left out is not asked for, and
   // two places could stand nearer than the rules allow.
-  it.each(FIELDS)("finds every field near %s", (field) => {
-    const frame = flatFrameAt(grid.middleOf(field));
-    const ground = (id: string) => ({
-      corners: grid.borderOf(id).map(frame.toEnu),
-      roundM: 0,
-    });
-    const around = gridDisk(field, 9).filter((other) => other !== field);
-    for (const metres of [0, 30, 150, 300, 600]) {
-      const found = new Set(grid.fieldsWithin(field, metres));
-      const near = around.filter(
-        (other) => groundDistance(ground(field), ground(other)) <= metres,
-      );
-      expect(near.length).toBeGreaterThan(0);
-      expect(near.filter((other) => !found.has(other))).toEqual([]);
-      // Too many cost map data, so it may not be far too many either.
-      expect(found.size).toBeLessThan(near.length * 2.2 + 13);
-    }
-  });
+  it.each([...FIELDS, ...NEAR_PENTAGON])(
+    "finds every field near %s",
+    (field) => {
+      const frame = flatFrameAt(grid.middleOf(field));
+      const ground = (id: string) => ({
+        corners: grid.borderOf(id).map(frame.toEnu),
+        roundM: 0,
+      });
+      const own = ground(field);
+      // 3,000 m is the longest distance that rules may ask for.
+      const ways = gridDisk(field, 42)
+        .filter((other) => other !== field)
+        .map((other) => ({ other, way: groundDistance(own, ground(other)) }));
+      for (const metres of [0, 30, 150, 300, 600, 1500, 3000]) {
+        const found = new Set(grid.fieldsWithin(field, metres));
+        const near = ways.flatMap(({ other, way }) =>
+          way <= metres ? [other] : [],
+        );
+        expect(near.length).toBeGreaterThan(0);
+        expect(near.filter((other) => !found.has(other))).toEqual([]);
+        // Too many cost map data, so it may not be far too many either.
+        expect(found.size).toBeLessThan(near.length * 2.2 + 13);
+      }
+    },
+  );
 });

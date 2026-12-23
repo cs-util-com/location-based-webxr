@@ -218,8 +218,9 @@ describe("settledRatings", () => {
   });
 
   // Why this test matters: a misspelt column would read as 1 everywhere, so a
-  // kind could stand on any ground, and nobody would be told.
-  it("refuses a category it does not score, and a cell nobody asked for", () => {
+  // kind could stand on any ground, and nobody would be told. A cell far from
+  // all that were asked for is not known and must not read as 1 either.
+  it("refuses a category it does not score, and knows whole chunks only", () => {
     const { chunk } = chunkBelowARim();
     const [cell = "", ...others] = cellsOf(chunk);
     const index = newIndex();

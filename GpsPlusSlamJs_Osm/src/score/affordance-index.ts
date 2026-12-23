@@ -221,8 +221,9 @@ export interface SettledRatings {
   /** The tiles to accept first. Empty when every cell is final. */
   readonly missingTiles: readonly string[];
   /**
-   * The final rating of a cell that was asked for, 1 where nothing says
-   * anything; `undefined` while a tile is missing. Throws for a category this
+   * The final rating of a cell, 1 where nothing says anything. Known are all
+   * cells of the chunks of those that were asked for; `undefined` for any other
+   * cell and while a tile is missing. Throws for a category this
    * index does not score.
    */
   ratingOf(cell: string, category: string): number | undefined;

@@ -179,8 +179,10 @@ is `undefined` and the tiles are listed.
   overlap widely, and one tile whose box holds the whole surroundings knows every
   feature there. Asking for all keeps the answer the same when two tiles were
   fetched at different times.
-- `ratingOf` gives 1 where nothing says anything, `undefined` for a cell that was
-  not asked for, and throws `RangeError` for a category the index does not score:
+- **Whole chunks are rated.** `ratingOf` knows all 49 cells of the level 11 chunk
+  of every cell that was asked for, and gives `undefined` for a cell of any other
+  chunk.
+- `ratingOf` gives 1 where nothing says anything and throws `RangeError` for a category the index does not score:
   a misspelt one would read as 1 everywhere.
 
 ## Invariants & assumptions
@@ -351,8 +353,11 @@ const regions = buildRegions(
     feature exactly once now, the "`geometryBuilt` did not grow" assertions
     would pass vacuously on their own — deleting the cache entirely would not
     trip them.
-- `affordance-index.settled.test.ts`: which tiles are missing near a rim, a held
-  chunk that is out of date, nothing retained, and the errors.
+- `affordance-index.settled.test.ts`: which tiles are missing near a rim, an area
+  that only a far tile brought, a held chunk that is out of date, one area in two
+  states, any order of features and tags, chunks asked for alone and together,
+  the farthest cells of a chunk up to 89.9 degrees, both sides of 180 degrees,
+  nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
   as the reference point.
