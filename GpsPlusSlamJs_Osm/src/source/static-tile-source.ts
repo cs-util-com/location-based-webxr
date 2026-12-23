@@ -129,6 +129,16 @@ class NoAnswer extends Error {
   }
 }
 
+/**
+ * What one `fetchTile` has spent so far: when it began, and how many attempts
+ * it made. The tries at the host count one each, and the whole race counts as
+ * one: what it did inside is lost with its error.
+ */
+interface Spent {
+  readonly startedAt: number;
+  attempts: number;
+}
+
 /** Releases a body nobody reads; a rejected cancel() changes nothing. */
 async function discardBody(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
@@ -260,14 +270,15 @@ export class StaticTileSource implements OsmDataSource {
   ): Promise<OsmTileResult> {
     const signal = options?.signal;
     if (signal?.aborted === true) throw abortError();
-    const startedAt = this.monotonicNow();
-    const stored = await this.askHost(tile, options ?? {}, startedAt);
+    const spent: Spent = { startedAt: this.monotonicNow(), attempts: 0 };
+    const stored = await this.askHost(tile, options ?? {}, spent);
     if (stored !== undefined) return stored;
     try {
       return await this.fallback.fetchTile(tile, options);
     } catch (error) {
       if (callerStopped(signal)) throw error;
-      const late = await this.askOnceMore(tile, signal, startedAt);
+      spent.attempts++;
+      const late = await this.askOnceMore(tile, signal, spent);
       if (late !== undefined) return late;
       throw error;
     }
@@ -283,12 +294,12 @@ export class StaticTileSource implements OsmDataSource {
   private async askOnceMore(
     tile: string,
     signal: AbortSignal | undefined,
-    startedAt: number,
+    spent: Spent,
   ): Promise<OsmTileResult | undefined> {
     if (this.monotonicNow() < this.noLastAskUntil) return undefined;
     if (this.warned.has(tile)) return undefined;
     try {
-      return await this.read(tile, signal, { startedAt, sent: 1 });
+      return await this.read(tile, signal, spent);
     } catch (error) {
       if (callerStopped(signal)) throw error;
       if (metSilence(error) && this.noteSilence(error)) {
@@ -307,17 +318,18 @@ export class StaticTileSource implements OsmDataSource {
   private async askHost(
     tile: string,
     { signal, speculative }: FetchTileOptions,
-    startedAt: number,
+    spent: Spent,
   ): Promise<OsmTileResult | undefined> {
     let silent = false;
-    for (let sent = 1; !this.leftAlone(); sent++) {
+    while (!this.leftAlone()) {
       try {
-        return await this.read(tile, signal, { startedAt, sent });
+        return await this.read(tile, signal, spent);
       } catch (error) {
         if (callerStopped(signal)) throw error;
         silent ||= metSilence(error);
-        if (connectionDied(error) && sent < TRIES_BEFORE_RACE) continue;
-        const counts = silent || (sent === 1 && speculative !== true);
+        const tries = spent.attempts;
+        if (connectionDied(error) && tries < TRIES_BEFORE_RACE) continue;
+        const counts = silent || (tries === 1 && speculative !== true);
         if (counts) this.noteSilence(error);
         return undefined;
       }
@@ -406,9 +418,10 @@ export class StaticTileSource implements OsmDataSource {
   private async read(
     tile: string,
     signal: AbortSignal | undefined,
-    asked: { readonly startedAt: number; readonly sent: number },
+    spent: Spent,
   ): Promise<OsmTileResult | undefined> {
-    const judged = await this.readAndJudge(tile, signal, asked.startedAt);
+    spent.attempts++;
+    const judged = await this.readAndJudge(tile, signal, spent.startedAt);
     if (judged === undefined) return undefined;
     const { stored, transportMs, decodeStart, checked } = judged;
     if (checked instanceof BadStoredTile) {
@@ -441,7 +454,7 @@ export class StaticTileSource implements OsmDataSource {
         transportMs,
         decodeMs,
         parseMs: elapsedMs(parseStart, this.monotonicNow()),
-        attempts: asked.sent,
+        attempts: spent.attempts,
       },
     };
   }

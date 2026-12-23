@@ -10,9 +10,9 @@ import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 
 // Why these tests matter: on a weak line the tile host is the fast way to a
 // city and the public servers are the slow one, shared by everybody. The page
-// used to throw a running download away after 45 s, ask the public servers
-// and stay without a city for minutes. Each test plays one kind of line in
-// fake time and counts the requests to both sides.
+// that throws a running download away, or takes one lost connection for a
+// dead host, stays without a city for minutes. Each test plays one kind of
+// line in fake time and counts the requests to both sides.
 
 const TILE = latLngToCell(50.9384, 6.9598, 7);
 const TILE2 = latLngToCell(50.95, 7.0, 7);
@@ -177,8 +177,8 @@ afterEach(() => {
 
 describe("a tile over a weak line", () => {
   it("keeps a download that still brings bytes, however long it takes", async () => {
-    // 100 s with pauses of up to 15 s; the page used to cut it at 45 s and
-    // send two or more requests to the public servers.
+    // 100 s with pauses of up to 15 s: a limit on the whole download would cut
+    // it and send two or more requests to the public servers.
     const slow: Course = {
       headersAfterMs: 5 * S,
       pieces: Array.from({ length: 12 }, (_, i) => (i % 3 === 2 ? 15 : 6) * S),
@@ -241,8 +241,8 @@ describe("a tile over a weak line", () => {
   );
 
   it("a host that stays dead costs one wait of 40 s, not one per tile", async () => {
-    // Why this test matters: the second try must not make a dead host dearer
-    // than the 45 s it cost before, nor cost every tile of a load again.
+    // Why this test matters: the second try must not make every tile of a
+    // load wait for a dead host again.
     const { source, host, race } = page([]);
     const load = async () => {
       for (const tile of TILES) await source.fetchTile(tile);
@@ -274,8 +274,8 @@ describe("a tile over a weak line", () => {
 });
 
 // Why these tests matter: the public servers fail most often under load, and
-// by then the line or the host may long be back. The page used to end without
-// a city although the host would have answered at once.
+// by then the line or the host may long be back. Without a last ask the page
+// ends without a city although the host would answer at once.
 describe("when the public servers fail too", () => {
   const failed = new Error("all public servers failed");
 
@@ -286,6 +286,29 @@ describe("when the public servers fail too", () => {
     expect(host.asked).toEqual([0, 20 * S, 70 * S]);
     expect(race.asked).toEqual([40 * S]);
     expect(atMs).toBe(70 * S + 300);
+    // Two silent tries, the failed race and this ask. One attempt with a
+    // transport of over a minute would read as a slow host.
+    expect(value.timings).toMatchObject({
+      attempts: 4,
+      transportMs: 70 * S + 300,
+    });
+  });
+
+  it("counts the failed race for a tile that found the host left alone", async () => {
+    // Why this test matters: the last ask is that tile's first request to the
+    // host, so counting requests to the host alone would say nothing failed.
+    const { source, host } = page([DEAD, DEAD, DEAD, QUICK], failed);
+    const load = async () => {
+      await source.fetchTile(TILE).catch(() => undefined);
+      await wait(60 * S);
+      return source.fetchTile(TILE2);
+    };
+    const { value } = await play(load());
+    expect(host.asked).toHaveLength(4);
+    expect(value.timings).toMatchObject({
+      attempts: 2,
+      transportMs: 30 * S + 300,
+    });
   });
 
   it("ends with the public servers' own error when the host is still silent", async () => {

@@ -110,8 +110,10 @@ copy judged>`. The host checks the stored bytes itself before deleting
     a retry reach the host.
 
 **Timings.** `transportMs` runs from the first request for the tile to its
-last byte, a lost try and a re-read included; `attempts` is 2 after a lost try. After a last ask it is 1 and `transportMs`
-includes the failed race;
+last byte, a lost try, a failed race and a re-read included. `attempts` counts
+the tries at the host and one for the failed race: 1 for a tile that came at
+once, 2 after a lost try, 4 when the last ask brought it after two lost tries
+and the race, 2 when it did so for a tile that found the host left alone.
 `slotWaitMs` is 0. All durations are measured on `monotonicNow`; the wall clock
 (`now`) is only the `fetchedAt` of an answer without a data time.
 
@@ -129,10 +131,10 @@ includes the failed race;
   Chromium fails a body with an `AbortError` also when a time limit ran out.
 - **Every request to the host has a quiet limit**, body included, composed with
   the caller's signal. **No request has a limit on its whole length**: a
-  download that still brings bytes is not cut, however slow. Until 2026-12-23
-  one limit of 45 s covered headers and body, and one 3.5 MB cell took between
-  9 and 42 s in five downloads on the same lossy line: a little slower, and the
-  page threw it away nearly whole and asked slower servers for the same bytes.
+  download that still brings bytes is not cut, however slow. One 3.5 MB cell took between 9 and
+  42 s in five downloads on the same lossy line: a limit on the whole length
+  would throw it away nearly complete on a slightly slower one, and ask slower
+  servers for the same bytes.
 - A body that fails while it is read (the stream dropped, or it went quiet) is
   an answer, not a silence: taking it for one would send every tile of a load
   to the race on exactly the slow links where the host is the faster path.
@@ -142,7 +144,7 @@ includes the failed race;
 ## Why 20 s
 
 Swept over simulated lines (2000 runs each, a 3.5 MB tile, two tries, then the
-public servers), against the old limit of 45 s on the whole download. It is a
+public servers), against one limit of 45 s on the whole download. It is a
 model, not a measurement. Mean requests to the public servers per tile:
 
 | line                         | 45 s, whole | 5 s   | 10 s  | 15 s  | 20 s  |
@@ -157,13 +159,15 @@ model, not a measurement. Mean requests to the public servers per tile:
 | dead host                    | 3.200       | 3.200 | 3.200 | 3.200 | 3.200 |
 
 - 20 s is the smallest of the values that never asks the public servers more
-  than the old limit did on any of these lines.
-- Two tries must stay below the old 45 s, or a dead host gets dearer: 22 s is
-  the upper bound, and 30 s would cost 60 s.
+  than the 45 s limit does on any of these lines.
+- Two tries should stay below 45 s, or a dead host gets dearer than with that
+  limit: 22 s is the upper bound, and 30 s would cost 60 s.
 - **15 s would be right** if a dead host (30 s instead of 40 s) mattered more
   than a line that is out for its first 15 to 25 s.
-- Not covered: a line that is out for its first 40 to 45 s asks the public
-  servers now and did not before.
+- Not covered: headers that come later than 20 s after each of the two
+  requests. A line that is out for its first 40 to 45 s is one such case, a
+  host that needs longer than 20 s to its first byte is another. Such a tile
+  goes to the public servers, where the 45 s limit would have waited it out.
 
 ## Example
 

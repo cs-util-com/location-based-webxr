@@ -277,8 +277,9 @@ export function cityDataPlan(
  * library's endpoints (`OverpassSource`) behind the persistent store. ONE
  * construction for every consumer; `userAgent` is each app's own (the OSM
  * convention), `fetchImpl` the network seam. `staticTiles` puts a static
- * tile host (`StaticTileSource`) in front of the race; it is off unless given,
- * and a tile the host has not stored, or any error, goes to the race at once.
+ * tile host (`StaticTileSource`) in front of the race; it is off unless given.
+ * A tile the host has not stored goes to the race at once, one whose connection
+ * went dead after a second try.
  *
  * It also sets how long stored cells count as current and how much room they
  * may take (`stored-cells.ts`), so every app has the same policy. The age works
