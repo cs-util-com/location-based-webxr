@@ -108,7 +108,7 @@ export function createFirstDrawCompile(options: {
       console.warn("The shaders were not compiled ahead:", error);
       return () => true;
     }
-    return ahead.done;
+    return () => ahead.done();
   };
 
   return {
