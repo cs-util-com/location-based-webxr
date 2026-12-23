@@ -1015,11 +1015,10 @@ describe("an object edited after Delete it claims its id wherever its write runs
   });
 
   // Why: two objects edited after "Delete it", both writes running once
-  // the tour closed, claim their ids by the same namespace's meta from
-  // their own queues. Each read the meta and rewrote it without its own
-  // id, at the same time, so the later rewrite put the other id back:
-  // that write reported true, its record stayed on disk, and the next
-  // open hid it and swept it.
+  // the tour closed, claim their ids by the same namespace's meta. Two
+  // claims at once would each write back the id the other one took out:
+  // that write says true, its record stays on disk, and the next open
+  // hides it and sweeps it.
   it("two edits that run after the tour closed both claim their ids, and both are offered", async () => {
     const ns = namespaces();
     const first = await wired(ns);
