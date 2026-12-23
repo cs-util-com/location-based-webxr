@@ -70,6 +70,9 @@ describe("the files the pages wait for", () => {
     expect(library).toBeLessThan(code.indexOf("--hud-bar-h"));
   });
 
+  // Why this test matters: the "all come from us" check sees only what
+  // `neededFiles` finds. A way of quoting that it cannot read would let an
+  // outside file pass unseen, and the page would wait for another host.
   it.each([
     `<link rel="stylesheet" href="https://a.test/x">`,
     `<link href='https://a.test/x' rel='stylesheet'>`,
