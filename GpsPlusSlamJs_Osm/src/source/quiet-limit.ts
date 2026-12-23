@@ -9,8 +9,16 @@
  * @see quiet-limit.ts.md
  */
 
+import { monotonicNow } from "../utils/monotonic-now.js";
+
 /** Into how many parts the limit is cut; see `begin`. */
 const PARTS = 10;
+
+/**
+ * How late a part may end before the thread counts as busy: the length from
+ * which browsers call a task long. Ordinary timer jitter stays below it.
+ */
+const BUSY_MS = 50;
 
 export class QuietLimit {
   private readonly controller = new AbortController();
@@ -59,12 +67,26 @@ export class QuietLimit {
    * being built) or the device slept for longer than the limit, one timer would
    * be due at once and end a download whose bytes are waiting in the queue. An
    * interval that was held up fires once, so such a pause counts as one part.
+   *
+   * A LAST PART THAT WAS HELD UP decides nothing, for the same reason: an answer
+   * may wait behind it. One more part lets it in. Only one, or a hidden tab,
+   * whose timers all come late, would never give a dead connection up.
    */
   private begin(): void {
+    const partMs = this.limitMs / PARTS;
     let quiet = 0;
+    let extended = false;
+    let partBeganAt = monotonicNow();
     this.timer = setInterval(() => {
+      const now = monotonicNow();
+      const heldUp = now - partBeganAt > partMs + BUSY_MS;
+      partBeganAt = now;
       quiet++;
       if (quiet < PARTS) return;
+      if (heldUp && !extended) {
+        extended = true;
+        return;
+      }
       this.stop();
       this.controller.abort(
         new DOMException(
@@ -72,6 +94,6 @@ export class QuietLimit {
           "TimeoutError",
         ),
       );
-    }, this.limitMs / PARTS);
+    }, partMs);
   }
 }

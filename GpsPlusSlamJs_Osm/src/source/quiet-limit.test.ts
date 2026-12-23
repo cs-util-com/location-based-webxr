@@ -96,3 +96,28 @@ it("a thread that was busy for longer than the limit does not take the wait for 
   expect(limit.signal.aborted).toBe(false);
   limit.stop();
 });
+
+it("an answer that waits behind a busy thread at the very end of the limit is not a silence", async () => {
+  // Why this test matters: a build step that starts just before the limit runs
+  // out holds up the last tick and the answer alike, and the tick is due
+  // first: Node runs due timers before messages.
+  const limit = new QuietLimit(600);
+  const { port1, port2 } = new MessageChannel();
+  const answered = new Promise<void>((resolve) => {
+    port1.onmessage = () => {
+      limit.heard();
+      resolve();
+    };
+  });
+  const busy = () => {
+    port2.postMessage("the answer, before the limit ran out");
+    const until = performance.now() + 200;
+    while (performance.now() < until);
+  };
+  // Not busy inside a timer: Node puts the next timer off after such a one.
+  setTimeout(() => setImmediate(busy), 580);
+  await answered;
+  expect(limit.signal.aborted).toBe(false);
+  limit.stop();
+  port1.close();
+});
