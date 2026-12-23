@@ -148,6 +148,7 @@ interface Fakes {
   };
   /** What the relief was made with. */
   terrainInput: null | {
+    device?: string;
     imagery?: unknown;
     template?: unknown;
     osmGain?: number;
@@ -445,7 +446,6 @@ vi.mock("./editor3d-terrain.js", async () => {
   const { WGS84_ELLIPSOID } =
     await import("gps-plus-slam-globe/test-utils/view-pose");
   return {
-    reliefDeviceClass: () => "desktop",
     createEditorTerrain: (input: Fakes["terrainInput"]) => {
       fakes.terrainInput = input;
       return {
@@ -738,6 +738,27 @@ describe("openGlobeEditor's wiring", () => {
     expect(fakes.colourGrade).toBe("aces");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("nope"));
     warn.mockRestore();
+  });
+
+  // Why this test matters: a phone held sideways is wider than a small
+  // tablet. Judged by that width it took the desktop's 604 MiB of tiles.
+  it("gives a phone held sideways the phone's relief budget", async () => {
+    const { innerWidth, screen } = window;
+    vi.stubGlobal("innerWidth", 844);
+    try {
+      for (const [width, height, device] of [
+        [844, 390, "phone"],
+        [1024, 768, "desktop"],
+      ] as const) {
+        vi.stubGlobal("screen", { width, height });
+        await openAt(0);
+        expect(fakes.terrainInput?.device, `${width} px`).toBe(device);
+        open?.dispose();
+      }
+    } finally {
+      vi.stubGlobal("screen", screen);
+      vi.stubGlobal("innerWidth", innerWidth);
+    }
   });
 
   it("holds the world frame still while a gesture runs", async () => {

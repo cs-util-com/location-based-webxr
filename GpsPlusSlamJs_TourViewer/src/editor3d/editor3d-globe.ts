@@ -101,6 +101,7 @@ import {
 import {
   ellipsoidPointOfRay,
   groundPointOfRay,
+  reliefDeviceClass,
 } from "gps-plus-slam-globe/editor";
 
 import { manifestToWrite } from "../tour-document.js";
@@ -136,7 +137,7 @@ import {
 } from "./editor3d-stations.js";
 import { editorDrawings } from "./editor3d-drawings.js";
 import { createLensHold } from "./editor3d-lens.js";
-import { createEditorTerrain, reliefDeviceClass } from "./editor3d-terrain.js";
+import { createEditorTerrain } from "./editor3d-terrain.js";
 import { mountEditorCity, type EditorCity } from "./editor3d-globe-city.js";
 import { mountCredits } from "./editor3d-credits.js";
 import {
@@ -616,7 +617,7 @@ export async function openGlobeEditor(
 
     const ground = createEditorTerrain({
       renderer,
-      device: reliefDeviceClass(window.innerWidth),
+      device: reliefDeviceClass(window.screen),
       // The globe's own ground and look (as the globe lab's relief), so
       // the ground keeps its colour where the relief takes over.
       imagery: createGlobeImagery(),

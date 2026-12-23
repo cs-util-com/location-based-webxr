@@ -83,21 +83,6 @@ export const EDITOR_OSM_FADE_START_SHARE = 0.2;
 const EDITOR_OSM_KEEP: Readonly<Record<ReliefDeviceClass, number>> =
   Object.freeze({ phone: 64, desktop: 64 });
 
-/** Wider than this (CSS px) the editor takes the desktop's relief budget. */
-export const DESKTOP_MIN_WIDTH_PX = 768;
-
-/**
- * The relief's device class for a viewport `widthPx` wide: the desktop's
- * (its 256 MiB cache) wider than 768 px, which the editor's tablets are
- * too; the phone's otherwise. A width that is not finite and > 0 is the
- * phone's: the smaller budget is the safe one.
- */
-export function reliefDeviceClass(widthPx: number): ReliefDeviceClass {
-  return Number.isFinite(widthPx) && widthPx > DESKTOP_MIN_WIDTH_PX
-    ? "desktop"
-    : "phone";
-}
-
 /** One credit line: its short name, its full text and its link (the
  *  globe's credit shape). */
 export type EditorCredit = ReturnType<typeof reliefCredits>[number];

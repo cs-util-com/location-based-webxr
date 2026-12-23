@@ -27,8 +27,8 @@ The package exports TypeScript SOURCE; there is no build.
 Each block has its sidecar.
 
 - **The relief** (`globe-relief-*.ts`): a tile size, and a cache budget per tile
-  format and device class (the app names the class; there is no default) that
-  reports a stall. Mapterhorn is a source that draws its own nearest ancestor where
+  format and device class (the app names the class, `reliefDeviceClass` reads it
+  from the screen; there is no default) that reports a stall. Mapterhorn is a source that draws its own nearest ancestor where
   it answers 404, credited with Copernicus GLO-30.
 - **Heights** (`globe-heights.ts`): GPS heights to drawn heights through a geoid
   passed in.

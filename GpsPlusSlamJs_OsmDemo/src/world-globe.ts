@@ -33,6 +33,7 @@ import {
   ecefFromCityAt,
   mapterhornRelief,
   reliefCredits,
+  reliefDeviceClass,
   reliefTerrainOptions,
   worldFromEcefAt,
 } from "gps-plus-slam-globe/editor";
@@ -152,7 +153,6 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
-const DESKTOP_MIN_WIDTH_PX = 768;
 /** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
 const DEMO_SKIES = ["atmosphere-sky", "fallback-sky-dome"];
@@ -349,10 +349,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       url: MAPTERHORN_URL_TEMPLATE,
       attribution: MAPTERHORN_ATTRIBUTION,
     });
-    const device =
-      window.innerWidth > DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone";
     const terrain = createGlobeTerrain({
-      ...reliefTerrainOptions(source, device),
+      ...reliefTerrainOptions(source, reliefDeviceClass(window.screen)),
       imagery: createGlobeImagery(),
       template: globe.template,
       heightScale: 1,

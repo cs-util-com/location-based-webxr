@@ -10,6 +10,8 @@ import {
   mieExtinctionForVisibility,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
+import type * as GlobeEditor from "gps-plus-slam-globe/editor";
+
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
 
 /** The camera's height in these frames, metres. */
@@ -21,6 +23,8 @@ const HEIGHT_M = 900;
  * was made with until a step names another, as the real one does.
  */
 const air = vi.hoisted(() => ({ visibilityKm: 60 }));
+/** The device class the relief was last made for. */
+const relief = vi.hoisted(() => ({ device: "" }));
 
 vi.mock("gps-plus-slam-globe/view", async () => {
   const three = await import("three");
@@ -94,7 +98,8 @@ vi.mock("gps-plus-slam-globe/view", async () => {
   };
 });
 
-vi.mock("gps-plus-slam-globe/editor", async () => {
+vi.mock("gps-plus-slam-globe/editor", async (importOriginal) => {
+  const { reliefDeviceClass } = await importOriginal<typeof GlobeEditor>();
   const three = await import("three");
   const nothing = () => undefined;
   const unmoved = (_e: unknown, _at: unknown, out: THREE.Matrix4) =>
@@ -104,7 +109,11 @@ vi.mock("gps-plus-slam-globe/editor", async () => {
     worldFromEcefAt: unmoved,
     mapterhornRelief: nothing,
     reliefCredits: () => [],
-    reliefTerrainOptions: () => ({}),
+    reliefDeviceClass,
+    reliefTerrainOptions: (_source: unknown, device: string) => {
+      relief.device = device;
+      return {};
+    },
     createGlobeTerrain: () => ({
       tiles: {
         group: new three.Group(),
@@ -141,6 +150,22 @@ function skyOf(visibilityKm: number): HazeSource {
     },
   };
 }
+
+/** A globe around `parts`, on a ground that takes any colour. */
+const worldOf = (parts: WorldParts) =>
+  createWorldGlobe({
+    parts,
+    anchor: () => ({ lat: 0, lng: 0 }),
+    sunMs: () => 0,
+    coarsePointer: false,
+    groundBase: {
+      follow: () => undefined,
+      setExtent: () => undefined,
+      setCut: () => undefined,
+      paintBare: () => undefined,
+      near: new THREE.Vector3(),
+    },
+  });
 
 /** The demo's side of the frame, its draws handed to `onRender`. */
 function demo(visibilityKm: number, onRender: () => void) {
@@ -180,7 +205,10 @@ function demo(visibilityKm: number, onRender: () => void) {
 describe("createWorldGlobe", () => {
   beforeEach(() => {
     air.visibilityKm = 60;
-    vi.stubGlobal("window", { innerWidth: 1200 });
+    vi.stubGlobal("window", {
+      innerWidth: 1200,
+      screen: { width: 1920, height: 1080 },
+    });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -198,19 +226,7 @@ describe("createWorldGlobe", () => {
         city: atmosphere.haze.uniforms.atmHazeExtinction.value.toArray(),
       });
     });
-    const globe = createWorldGlobe({
-      parts,
-      anchor: () => ({ lat: 0, lng: 0 }),
-      sunMs: () => 0,
-      coarsePointer: false,
-      groundBase: {
-        follow: () => undefined,
-        setExtent: () => undefined,
-        setCut: () => undefined,
-        paintBare: () => undefined,
-        near: new THREE.Vector3(),
-      },
-    });
+    const globe = worldOf(parts);
     // The hour's weather changes while the page is open.
     for (const visibilityKm of [9, 20, 45]) {
       atmosphere.hazeVisibilityKm = visibilityKm;
@@ -224,5 +240,19 @@ describe("createWorldGlobe", () => {
       );
     }
     globe.dispose();
+  });
+
+  // Why this test matters: a phone held sideways is wider than a small
+  // tablet. Judged by that width it took the desktop's 604 MiB of tiles.
+  it("gives a phone held sideways the phone's relief budget", () => {
+    const { parts } = demo(60, () => undefined);
+    worldOf(parts).dispose();
+    expect(relief.device).toBe("desktop");
+    vi.stubGlobal("window", {
+      innerWidth: 844,
+      screen: { width: 844, height: 390 },
+    });
+    worldOf(parts).dispose();
+    expect(relief.device).toBe("phone");
   });
 });

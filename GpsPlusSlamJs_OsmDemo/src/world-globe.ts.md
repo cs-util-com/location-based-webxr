@@ -92,6 +92,9 @@ the globe is wanted or a link will want it for certain.
 - The ambient occlusion is not drawn while the globe draws.
 - A failure while building frees what was built and throws.
 
+- **The relief's memory** follows the screen's smaller side (the globe's
+  `reliefDeviceClass`), so a phone held sideways keeps the phone's budget.
+
 ## Examples
 
 ```ts
@@ -112,6 +115,7 @@ globe.dispose();
 - `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
   that air's haze.
+- There too: the relief is a phone's on a phone held sideways.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
   whole Earth") draws it in a browser, to the whole Earth and back. When
   its land counts as loaded and how coarse it may be is in
