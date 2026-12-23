@@ -58,14 +58,18 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   - **2, with the city in it**, once it has houses and its ground, and the
     land under them is drawn whole. Houses in the globe before their land
     would float over it; after 5 s without the land, or
-    without the city's own heights, they come all the same. Houses that were on
+    without the city's own heights, they come all the same. The 5 s count only
+    where the camera is low enough for the city to be shown, and begin again
+    when it comes back. Houses that were on
     screen first wait there for their heights as long.
 
   Each step is compiled ahead under the frames that show the level before it
   (two frames at least, for both of the near scene's orders) and fades in. With
   the city's houses on screen before the globe is ready, nothing is built up:
   the globe comes whole, as on an ordinary way out. Near the ground with `zoom`
-  that load is then silent: the stage stays `city`, with no label.
+  that load is then silent: the stage stays `city`, with no label. A step whose
+  programs never report ready comes after 20 s (`maxLoadMs`), as the first
+  picture does; the driver then finishes them in that frame.
 
 - **Until the Earth's first picture the page is empty** apart from the label: the
   canvas is cleared and the city's own frame, a grey plain, is not drawn.
@@ -124,7 +128,12 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   Both ways. `wantsFrame()` holds while it fades; a failure and `release()`
   free the picture.
 - Back under 1500 m (`zoom`) the city draws alone; the globe stays in memory,
-  gets no updates and returns without a load.
+  gets no updates and returns without a load. Where the page never drew the
+  city by itself (the Earth came first), its own frame's shaders were never
+  asked for: the globe then draws one frame more, with `drawsAlone()` false, so
+  that the view waits for them under that picture. No frame stops for them.
+- **The 6 km limit has a metre of play**: a camera held at the limit measures a
+  hair more than 6 km, and must not lose the houses on screen for it.
 - **The link's distance** is applied once more by the globe, since the controls
   hold the camera at 6 km until then: where the globe comes first, before its
   first frame, so that it loads what is looked at (the controls then reach that
@@ -196,8 +205,10 @@ world.start(); // once the first load is done
   before the city: nothing but the label before the first picture, the three
   levels in order from far out with no draw waiting on a program, the city
   without a land that never comes, the first picture without the land or without
-  a base picture, a step's program that does not link, AR in the middle, the
-  zoom-out's limit; the perf section's times and counts; the city drawn until the terrain is there, and the longest wait; the
+  a base picture, a step's program that does not link and one that is never ready, the city's
+  wait for the land counted only where the city can be shown, AR in the middle,
+  the zoom-out's limit and the houses kept at it; the page's wait for the shaders
+  of a city it never drew, and a camera that turns back out meanwhile; the perf section's times and counts; the city drawn until the terrain is there, and the longest wait; the
   controls lent and given back; the way back with the globe kept; the release,
   the dropped load and the run it ends; a failed load, one that hangs, a
   throwing frame and the way back over the city; the run's hold,

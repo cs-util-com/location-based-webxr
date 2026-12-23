@@ -128,7 +128,11 @@ function fakeRenderer(opts: { readyAfter: number; failing?: string }) {
   const linkAll = () => {
     opts.readyAfter = 0;
   };
-  return { renderer, made, fades, linkAll, stalls: () => stalls };
+  /** And from here on none that is not ready yet ever is. */
+  const linkNoMore = () => {
+    opts.readyAfter = Number.POSITIVE_INFINITY;
+  };
+  return { renderer, made, fades, linkAll, linkNoMore, stalls: () => stalls };
 }
 
 /** The globe's own scene: what its frames draw. */
@@ -1377,8 +1381,108 @@ describe("the Earth before the city", () => {
     framesFor(t, 700, 200);
     expect(t.levelsShown()).toEqual([1, 2]);
     t.trial.start();
-    expect(t.frame(1000)).toBe(false);
+    // One more frame of the globe: the city's own programs are asked for first.
+    expect(t.frame(1000)).toBe(true);
+    expect(t.frame(1016)).toBe(false);
     expect(t.container.dataset["world"]).toBe("city");
+  });
+
+  // WHY: whether the city's shaders are waited for is asked before a frame,
+  // and the globe's frames do not ask. A city drawn for the first time in the
+  // very frame that leaves the globe made the page stand still on its links.
+  it("lets the page wait for the shaders of a city that was never drawn", async () => {
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    // The step to the city is not done when the camera comes back.
+    t.addHouses();
+    t.trial.start();
+    t.standAt(1000);
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.frame(600)).toBe(true);
+    expect(t.trial.wantsFrame()).toBe(true);
+    expect(t.trial.drawsAlone()).toBe(false);
+    expect(t.frame(616)).toBe(false);
+    // Once it was drawn it goes back at once, as its programs are there.
+    framesFor(t, 632, 500);
+    t.standAt(3000);
+    expect(framesUntilShown(t, 1200)).toBeDefined();
+    framesFor(t, 6200, 500);
+    t.standAt(1000);
+    expect(t.frame(7000)).toBe(false);
+  });
+
+  it("goes on with the globe when the camera turns back out meanwhile", async () => {
+    const t = setup("zoom", { bare: true, fromM: 1800, runSeconds: 600 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    t.addHouses();
+    t.trial.start();
+    t.standAt(1000);
+    t.frame(600);
+    t.standAt(1800);
+    expect(t.frame(616)).toBe(true);
+    expect(t.trial.drawsAlone()).toBe(true);
+    expect(t.container.dataset["world"]).toBe("globe");
+  });
+
+  // WHY: beyond 100 km the city cannot be shown, so it waits for nothing there.
+  // A run that went out so far came back with the wait over, and the houses
+  // stood over the bare globe.
+  it("counts the city's wait for the land only where the city can be shown", async () => {
+    const t = setup("zoom", { bare: true, fromM: 4800, standAtM: 30_000 });
+    t.world.ready = true;
+    t.world.land = t.world.landDrawn = false;
+    await flush();
+    framesFor(t, 0, 500);
+    t.trial.tookCamera();
+    t.addHouses();
+    framesFor(t, 500, 1000);
+    t.standAt(200_000);
+    framesFor(t, 1500, WORLD_TRIAL.maxCityWaitMs);
+    t.standAt(30_000);
+    const backAt = 1500 + WORLD_TRIAL.maxCityWaitMs;
+    framesFor(t, backAt, WORLD_TRIAL.maxCityWaitMs - 100);
+    expect(t.levelsShown()).toEqual([0]);
+    framesFor(t, backAt + WORLD_TRIAL.maxCityWaitMs, 200);
+    expect(t.levelsShown()).toEqual([0, 2]);
+  });
+
+  // WHY: a program that never reports ready kept the step going for ever:
+  // twice the work in each frame, and the city never in the globe.
+  it("ends a step whose programs are never ready after the longest wait", async () => {
+    const t = setup("on", { bare: true, fromM: 1800 });
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 0, 500);
+    expect(t.levelsShown()).toEqual([1]);
+    t.gpu.linkNoMore();
+    t.addHouses();
+    framesFor(t, 500, WORLD_TRIAL.maxLoadMs - 100);
+    expect(t.levelsShown()).toEqual([1]);
+    const failuresAsked = vi.spyOn(t.gpu.made.at(-1)!, "getUniforms");
+    framesFor(t, 500 + WORLD_TRIAL.maxLoadMs, 200);
+    expect(t.levelsShown()).toEqual([1, 2]);
+    // Asked whether it linked, a program still compiling blocks the page.
+    expect(failuresAsked).not.toHaveBeenCalled();
+    expect(t.container.dataset["world"]).toBe("globe");
+  });
+
+  // WHY: the controls hold the camera at exactly this limit until the globe
+  // is made. A distance rounded up there took houses off the screen.
+  it("keeps the houses at the zoom limit though the distance is rounded up", async () => {
+    const t = setup("on", { fromM: WORLD_TRIAL.waitAtM + 1e-6 });
+    expect(t.trial.drawsAlone()).toBe(false);
+    expect(t.frame(0)).toBe(false);
+    expect(t.renderer.clear).not.toHaveBeenCalled();
+    t.world.ready = true;
+    await flush();
+    framesFor(t, 16, 1000);
+    expect(t.levelsShown()).toEqual([2]);
   });
 
   it("lets nobody zoom out beyond the link's distance while nothing is drawn", async () => {
