@@ -522,10 +522,7 @@ export class BuildingView {
    */
   private loadMarks: LoadMarks = { ring: false };
   /** The next frame's time and cost are the centre's or the ring's draw. */
-  private loadCostDue: { centre: boolean; ring: boolean } = {
-    centre: false,
-    ring: false,
-  };
+  private loadCostDue = { centre: false, ring: false, building: false };
   /**
    * The link asked for an orbit that has not started yet
    * ({@link markOrbitWaiting}); a drag, a map zoom or a recentre clears it, and so does the start.
@@ -2107,7 +2104,8 @@ export class BuildingView {
     this.frame = requestAnimationFrame((atMs) => {
       // A held frame draws nothing and leaves its queued task to the frame
       // the hold ends with.
-      if (this.firstDraw.holds()) {
+      // A frame with none of the city in it needs none of its shaders.
+      if (this.world?.drawsAlone() !== true && this.firstDraw.holds()) {
         this.frame = undefined;
         return;
       }
@@ -2412,7 +2410,9 @@ export class BuildingView {
           : { orbit: orbitPerfSection(this.orbitMarks) }),
         ...(this.world === undefined
           ? {}
-          : { world: this.world.perfSection() }),
+          : {
+              world: this.world.perfSection(this.loadMarks.firstBuildingAtMs),
+            }),
         ...(this.forests === undefined
           ? {}
           : {
@@ -2472,6 +2472,9 @@ export class BuildingView {
     // arrive at factor 1; the lesson of the AR shell material below).
     const stats = this.cityLook.draw(city, layers, context);
     if (city.parts.length > 0) this.firstDraw.cityArrived();
+    if (stats.volumes > 0 && this.loadMarks.firstBuildingAtMs === undefined) {
+      this.loadCostDue.building = true;
+    }
     // RE-APPLIED AFTER EVERY DRAW. The added objects carry the desktop
     // material; without this a part arriving mid-session would stand in the
     // desktop look. Idempotent, and nothing when no session is running.
@@ -2517,8 +2520,15 @@ export class BuildingView {
 
   /** Files the frame's time and cost under the marks that asked for them. */
   private takeLoadCost(cost: DrawCost): void {
-    if (!this.loadCostDue.centre && !this.loadCostDue.ring) return;
+    // Not in a frame that showed the globe without the city.
+    if (this.world?.showsCity() === false) return;
+    const due = this.loadCostDue;
+    if (!due.centre && !due.ring && !due.building) return;
     const atMs = performance.now();
+    if (due.building) {
+      this.loadMarks = { ...this.loadMarks, firstBuildingAtMs: atMs };
+      due.building = false;
+    }
     if (this.loadCostDue.centre) {
       this.loadMarks = {
         ...this.loadMarks,
