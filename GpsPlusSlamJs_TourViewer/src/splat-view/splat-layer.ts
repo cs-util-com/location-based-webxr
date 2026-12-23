@@ -82,6 +82,9 @@ interface Entry {
   readonly settleDrawn: (drawn: boolean) => void;
 }
 
+/** The smallest WebAssembly module there is: its magic number and version. */
+const EMPTY_WASM = Uint8Array.of(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0);
+
 const around = (a: SplatBounds, b: SplatBounds): SplatBounds => ({
   min: [
     Math.min(a.min[0], b.min[0]),
@@ -106,7 +109,9 @@ export function createSplatLayer({
   let spark: SparkRenderer | null = null;
   let library: Promise<Spark> | null = null;
   /** Ends when the stretch loading now is loaded: one at a time, because
-   *  each parallel load costs a worker that keeps its memory. */
+   *  each parallel load costs a worker that keeps its memory. The layer's
+   *  own: a load of Spark's may never end, and must not hold up the next
+   *  layer. */
   let queue: Promise<unknown> = Promise.resolve();
 
   const entryOf = (number: number): Entry => {
@@ -128,6 +133,9 @@ export function createSplatLayer({
   };
 
   const startSpark = async (): Promise<Spark> => {
+    // Spark compiles its own module unasked and tells nobody when that is
+    // refused: every load then waits for ever. This one rejects.
+    await WebAssembly.compile(EMPTY_WASM);
     const loaded = await loadSpark();
     if (!disposed) {
       spark = new loaded.SparkRenderer({

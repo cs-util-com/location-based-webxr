@@ -7,7 +7,7 @@
  * a real browser draws is `playwright-tests/splat-view-check.spec.js`'s.
  */
 import { Object3D, type WebGLRenderer } from "three";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StretchSplat } from "./read-splat-package.js";
 import { createSplatLayer, type Spark } from "./splat-layer.js";
@@ -52,6 +52,9 @@ let meshes: FakeMesh[];
 beforeEach(() => {
   renderers = [];
   meshes = [];
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const FAKE = {
@@ -248,6 +251,34 @@ describe("the splat layer", () => {
     });
     await loaded(layer, 1);
     expect(loadSpark).toHaveBeenCalledTimes(2);
+  });
+
+  // Why: Spark compiles its WebAssembly by itself while its script loads.
+  // Where a page's policy refuses that, no load of Spark's ever ends, so
+  // the layer has to find out before.
+  it("reports a browser that refuses WebAssembly, and fetches nothing", async () => {
+    const compile = vi
+      .spyOn(WebAssembly, "compile")
+      .mockRejectedValueOnce(new WebAssembly.CompileError("refused by policy"));
+    const { layer, loadSpark } = layerWith();
+    expect(await layer.add(1, stretch(5))).toEqual({
+      kind: "failed",
+      reason: "refused by policy",
+    });
+    expect(loadSpark).not.toHaveBeenCalled();
+    await loaded(layer, 1);
+    expect(compile).toHaveBeenCalledTimes(2);
+  });
+
+  // Why: a load of Spark's may never end (its worker did not start, or
+  // died). Closing the file and opening it again makes a new layer, which
+  // must not wait behind it.
+  it("loads beside a load of a disposed layer that never ends", async () => {
+    const { layer } = layerWith();
+    void layer.add(1, stretch(5));
+    await meshAt(1);
+    layer.dispose();
+    await loaded(layerWith().layer, 1);
   });
 
   it("refuses a number that is there already, or not there", async () => {

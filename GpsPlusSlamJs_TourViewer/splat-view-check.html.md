@@ -23,7 +23,8 @@ The page carries what a page with Spark needs, tried in Chromium: beside
   own script (no request for a `.wasm` file);
 - `worker-src blob:`: it starts its workers from its own script too.
 
-Without either one a stretch stays loading for ever. No other host and no
+Without the first the page says that a stretch could not be drawn; without
+the second a stretch stays loading for ever. No other host and no
 `'unsafe-eval'` is needed. `style-src 'unsafe-inline'` is for this page's own
 styles, not for Spark. The splat trainer page's policy has the workers but
 not `'wasm-unsafe-eval'`, so it cannot draw a splat with Spark as it is.
@@ -32,4 +33,4 @@ not `'wasm-unsafe-eval'`, so it cannot draw a splat with Spark as it is.
 
 `src/checks/splat-view/splat-view-check.ts`;
 `playwright-tests/splat-view-check.spec.js` opens it under this policy and
-fails on any refusal.
+fails on any refusal, and once under a policy without WebAssembly.
