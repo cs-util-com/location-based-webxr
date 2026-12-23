@@ -4,6 +4,10 @@
 
 ### Added
 
+- **`checkedVeilRiseDeg`** (`visualization/atmosphere/horizon-veil`, a deep
+  import): the range check of a veil's rise (0 to 90 degrees) that
+  `horizonVeilRise` makes, for an app that must refuse a bad rise before it
+  changes anything.
 - **`hasOwnProgramCheck`** (`visualization/program-compile-check`): whether a
   material belongs to a `compileAndCheckPrograms` called with the new
   `ownsFailure` option, so that a second watcher of the renderer leaves its
