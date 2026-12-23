@@ -111,3 +111,32 @@ it.each([1, 3])("names who is played now in a countdown of %i s", async (countdo
   expect(page.state()).toBe("countdown");
   expect(says()).toBe(`${countdownS}You are the Jester`);
 });
+
+it("says what plays along from the scene's end when it has played there", async () => {
+  // Why this test matters: a take starts at the play head; words left over from
+  // the moment before promise a partner who has already finished.
+  const page = await openAsKing();
+  const act = async () => {
+    await page.press("Record");
+    await pass(6);
+    page.finger("down");
+    await pass(0.8);
+    page.finger("up");
+    await pass(0.5);
+  };
+  await act();
+  await page.press("Keep");
+  await pass(1.5);
+  await page.press("Next character", "Jester");
+  for (const state of ["ready", "retake"]) {
+    expect([page.state(), words(page)]).toEqual([state, "From 0:00, while the King plays."]);
+    await page.press("Play the scene");
+    await pass(6);
+    expect(words(page), state).toMatch(/^From 0:0[1-9]\.$/);
+    if (state === "retake") break;
+    // A take of the Jester from near the scene's start, dropped again.
+    await page.press("Play the scene", "Pause");
+    await act();
+    await page.press("Retake");
+  }
+});

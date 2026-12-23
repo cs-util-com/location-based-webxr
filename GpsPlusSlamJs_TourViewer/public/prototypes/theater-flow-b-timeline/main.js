@@ -525,9 +525,9 @@ let arrive = () => (stage ? stepBack() : room.watch({ x: 0, y: -0.5, z: -0.8, ya
 room.onFrame((dt) => {
   arrive?.();
   arrive = null;
-  player.tick(dt);
+  const ended = player.tick(dt);
   RUN[flow.state]?.(dt);
-  if (["ready", "retake"].includes(flow.state) && player.playing) renderDock();
+  if (["ready", "retake"].includes(flow.state) && (player.playing || ended)) renderDock();
   cast.show(player.on(), player.time, dt, room.camera.position);
   strip.frame(player.time, player.playing);
 });
