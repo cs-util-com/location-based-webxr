@@ -257,6 +257,93 @@ describe('the workflow stays inside the free plan and never hangs', () => {
   });
 });
 
+// Why: runs share about 20 concurrent job slots, so a run whose result nobody
+// reads any more must end when a newer one replaces it, and a run somebody
+// waits for must never be ended by one that checks less. Both follow from two
+// expressions, and a wrong one shows only as a run cancelled later on. So the
+// expressions are evaluated here, one row per kind of run.
+describe('the concurrency group: a newer run ends only the run it replaces', () => {
+  const { group, 'cancel-in-progress': cancel } = workflow.concurrency;
+  const RUN_ID = 4242;
+  const defaultTier = workflow.on.workflow_dispatch.inputs.tier.default;
+
+  /**
+   * Evaluates the `${{ }}` parts of a workflow value. The operators used here
+   * mean the same in JavaScript; a missing property reads as empty in both
+   * once every access is optional.
+   * @param {string} text
+   * @param {{ github: object, inputs: object }} context
+   */
+  const evaluate = (text, context) => {
+    const format = (template, ...args) => template.replace(/\{(\d+)\}/g, (_, i) => String(args[i] ?? ''));
+    const value = (expression) =>
+      new Function('github', 'inputs', 'format', `return (${expression.replaceAll('.', '?.')});`)(
+        context.github,
+        context.inputs,
+        format,
+      );
+    const whole = /^\$\{\{((?:(?!\}\}).)*)\}\}$/.exec(text);
+    if (whole) return value(whole[1]);
+    return text.replace(/\$\{\{(.*?)\}\}/g, (_, expression) => String(value(expression) ?? ''));
+  };
+
+  /** @param {{ event: string, ref: string, action?: string, label?: string, inputs?: object }} run */
+  const concurrencyOf = ({ event, ref, action, label, inputs = {} }) => {
+    const context = {
+      github: { event_name: event, ref, run_id: RUN_ID, event: { action, label: label && { name: label } } },
+      inputs,
+    };
+    return { group: evaluate(group, context), cancels: Boolean(evaluate(String(cancel), context)) };
+  };
+  /** A dispatch as GitHub starts it: an input left out has its default. */
+  const dispatch = (branch, inputs = {}) =>
+    concurrencyOf({ event: 'workflow_dispatch', ref: `refs/heads/${branch}`, inputs: { tier: defaultTier, ...inputs } });
+
+  // Why: a pull request, the full-ci label and a push to main rest on these
+  // exact values, so a change made for another kind of run must not move them.
+  const PR = 'refs/pull/7/merge';
+  it.each([
+    ['a push to main', { event: 'push', ref: 'refs/heads/main' }, 'ci-push-main', true],
+    ['an opened pull request', { event: 'pull_request', ref: PR, action: 'opened' }, `ci-${PR}`, false],
+    ['a new commit on a pull request', { event: 'pull_request', ref: PR, action: 'synchronize' }, `ci-${PR}`, true],
+    ['a reopened pull request', { event: 'pull_request', ref: PR, action: 'reopened' }, `ci-${PR}`, true],
+    ['the full-ci label', { event: 'pull_request', ref: PR, action: 'labeled', label: 'full-ci' }, `ci-${PR}`, true],
+    ['another label', { event: 'pull_request', ref: PR, action: 'labeled', label: 'docs' }, `ci-${PR}`, false],
+  ])('keeps the group and the cancel value of %s', (_name, run, expectedGroup, cancels) => {
+    expect(concurrencyOf(run)).toEqual({ group: expectedGroup, cancels });
+  });
+
+  // Why: with a group per run id, every push of a branch left the dispatched
+  // run of the older state holding its job slots to the end.
+  it.each(['pr', 'full'])('lets a newer dispatch of a branch cancel the older one of tier %s', (tier) => {
+    const run = dispatch('topic', { tier });
+    expect(run).toEqual({ group: `ci-dispatch-${tier}-refs/heads/topic`, cancels: true });
+  });
+
+  // Why: the full set checks more than the tier, so a tier run may not end it;
+  // and one branch's run says nothing about another branch, main included.
+  it('keeps the tiers, the branches, the pull requests and the push to main apart', () => {
+    const groups = [
+      dispatch('topic', { tier: 'pr' }),
+      dispatch('topic', { tier: 'full' }),
+      dispatch('other', { tier: 'pr' }),
+      dispatch('other', { tier: 'full' }),
+      dispatch('main', { tier: 'pr' }),
+      dispatch('main', { tier: 'full' }),
+      concurrencyOf({ event: 'push', ref: 'refs/heads/main' }),
+      concurrencyOf({ event: 'pull_request', ref: PR, action: 'synchronize' }),
+    ].map((run) => run.group);
+    expect(new Set(groups).size).toBe(groups.length);
+  });
+
+  // Why: a dispatch without a tier runs the default one, so it replaces, and
+  // is replaced by, a run that names that tier.
+  it('puts a dispatch without a tier into the group of the default tier', () => {
+    expect(defaultTier).toBe('full');
+    expect(dispatch('topic')).toEqual(dispatch('topic', { tier: 'full' }));
+  });
+});
+
 // Why: a run on main is the only run that may produce timing numbers, and no
 // run may write them back: a commit from CI onto main is what the gitignored
 // tables exist to avoid.
