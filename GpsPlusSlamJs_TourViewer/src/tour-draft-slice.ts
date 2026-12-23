@@ -35,7 +35,7 @@ import { tourDocumentActions } from "./tour-document.js";
 type TourDraftStatus = "none" | "reading" | "offered" | "declined" | "restored";
 
 /** An answer that can fail: Restore broke off, "Delete it" did not land. */
-export type DraftAnswerFailed = "restore" | "delete";
+type DraftAnswerFailed = "restore" | "delete";
 
 export interface TourDraftState {
   readonly status: TourDraftStatus;
