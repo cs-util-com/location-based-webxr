@@ -24,8 +24,9 @@
 
   Scope is `location-based-webxr` only — the primary repo’s projects have
   no equivalent and keep their own full gate.
+
 - Public API (CLI): `pnpm run test:changed [--all] [--ref <git-ref>]
-  [--dry-run]`. `--all` = full-cascade escape hatch (mandatory after
+[--dry-run]`. `--all` = full-cascade escape hatch (mandatory after
   changing the link-overridden sibling library, which this repo's git cannot
   see). `--ref` overrides the main-line merge base described in
   [select.mjs](select.mjs.md). Without either base the CLI exits 2 before
@@ -64,7 +65,7 @@
     whole everywhere, the dependents included.
     The dependents are the packages the cross-package graph reaches
     ([graph-dependents.mjs](graph-dependents.mjs.md), one `the import graph
-    reaches ...` line), not pnpm's whole closure, and each runs only the
+reaches ...` line), not pnpm's whole closure, and each runs only the
     unit tests the change reaches (or its full suite when a graph fallback
     says so). The graph is built once per run: its reached set goes to a
     temporary cache file named in `GATE_IMPACT_FILE`, which every unit stage
@@ -97,7 +98,7 @@
     it saw and everything it runs, so a run that covers less than the full
     gate says so.
   - It writes its watchdog limit (`watchLine`, e.g. `stage watchdog: 20
-    min (...)`) right after taking the slot, dry run included, for the waiter
+min (...)`) right after taking the slot, dry run included, for the waiter
     on its log ([wait-gate.mjs](../test-timing/wait-gate.mjs.md)); pinned by
     `test-changed.test.mjs`. With stdout a terminal no stage is watched, and
     the line says the watch is off. After a stalled package gate it prints a
