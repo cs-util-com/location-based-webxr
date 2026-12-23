@@ -49,8 +49,12 @@ modules; this file is glue.
   for Rapier's WASM, calls `startReplayPhysics` (`replay-physics.ts`: the
   occupancy view, the physics runtime, the rAF step loop, the dropdown wiring and
   click-to-shoot behind one disposer), and only then plays, so no depth sample is
-  replayed before the occupancy view listens. A **reload** releases the previous
-  replay first, also while the engine still loads.
+  replayed before the occupancy view listens.
+- The page plays **one recording per visit**: the file input stays disabled once
+  a recording is chosen and is enabled again only by a failure, and the
+  framework allows one replay scene at a time (a second one throws). The guard
+  for a replay that replaces another belongs to `replay-playback.ts`, not to
+  this page.
 
 ## Invariants & assumptions
 

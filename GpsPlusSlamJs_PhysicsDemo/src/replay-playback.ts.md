@@ -32,9 +32,11 @@ the occupancy view listens would leave a hole in the reconstructed room.
 - A controller that was replaced while its engine loaded is never wired or
   played, and its late failure is not reported.
 - At most one replay is active; the previous one is disposed before the next
-  starts.
-- The phase is held here, not in a store: only the play/pause button shows it,
-  and it belongs to the controller, an imperative resource.
+  starts. This guard is a property of the module: the demo's page offers no
+  second recording while a replay is active.
+- The phase is held here, not in a store: only the play/pause button and the
+  status line show it, both from the one `onPhase` call, and it belongs to the
+  controller, an imperative resource.
 
 ## Example
 
@@ -54,6 +56,7 @@ void playback.start(controller);
 - `replay-playback.test.ts`: with the real replay engine, store and occupancy
   view and an engine promise settled by hand, every depth sample reaches the
   grid however late the engine is ready; the button does nothing while loading;
+  a speed changed while loading is the one played;
   a replaced replay is neither wired, played nor reported; a failed load or
   wiring is reported, released, and the next recording starts; a new start
   releases the previous replay.

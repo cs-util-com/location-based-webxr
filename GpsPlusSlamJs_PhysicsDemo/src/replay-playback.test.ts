@@ -25,7 +25,10 @@ import {
 
 const SAMPLE_COUNT = 5;
 
-/** Samples 1 ms apart, so a replay of all of them takes a few ms. */
+/**
+ * The engine reads no timestamp from a depth sample, so nothing paces these:
+ * `play()` dispatches all of them synchronously.
+ */
 const samples: DepthSample[] = Array.from({ length: SAMPLE_COUNT }, (_, i) => ({
   timestamp: 1_000 + i,
   cameraPos: [i, 1.5, 0],
@@ -81,6 +84,7 @@ function harness() {
     return disposePhysics;
   });
   const onStartFailed = vi.fn<(message: string) => void>();
+  const speed = vi.fn(() => 2);
   const playback = createReplayPlayback({
     loadEngine: () => {
       const load = pendingLoad();
@@ -88,7 +92,7 @@ function harness() {
       return load.promise;
     },
     wirePhysics,
-    speed: () => 2,
+    speed,
     onPhase: (phase) => phases.push(phase),
     onStartFailed,
   });
@@ -100,6 +104,7 @@ function harness() {
     wirePhysics,
     disposePhysics,
     onStartFailed,
+    speed,
   };
 }
 
@@ -152,6 +157,19 @@ describe("createReplayPlayback", () => {
     expect(h.phases).toEqual(["loading", "playing", "paused", "playing"]);
     expect(session.pause).toHaveBeenCalledTimes(1);
     expect(session.resume).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: the slider works while the engine loads. A speed read at the start
+  // of the load would play the walk at the old speed under a new readout.
+  it("plays at the speed that is set when the engine is ready", async () => {
+    const h = harness();
+    const session = replaySession();
+
+    const started = h.playback.start(session);
+    h.speed.mockReturnValue(4);
+    h.loads[0]!.resolve();
+    await started;
+    expect(session.play).toHaveBeenCalledExactlyOnceWith(4);
   });
 
   // Why: wiring a disposed session would leak a physics world and a frame

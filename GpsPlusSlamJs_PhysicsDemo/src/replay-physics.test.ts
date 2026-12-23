@@ -553,9 +553,9 @@ describe("startReplayPhysics when a step throws", () => {
     expect(h.runtime.dispose).toHaveBeenCalledTimes(1);
     expect(h.occupancyView.dispose).toHaveBeenCalledTimes(1);
     expect(leftListeners(h.shadowToggle)).toEqual([]);
-    expect(leftListeners(h.canvas).map(([type]) => type as string)).not.toContain(
-      "pointerdown",
-    );
+    expect(
+      leftListeners(h.canvas).map(([type]) => type as string),
+    ).not.toContain("pointerdown");
   });
 
   // The visitor reads the cause of the failure, not a consequence of it, and
