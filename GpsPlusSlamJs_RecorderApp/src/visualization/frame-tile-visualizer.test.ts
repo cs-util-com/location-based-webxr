@@ -15,7 +15,7 @@
  * identity fixtures hide a missing basis change.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as THREE from 'three';
 import { FrameTileVisualizer } from './frame-tile-visualizer';
 import type { ArImageCapture } from 'gps-plus-slam-app-framework/core';
@@ -324,6 +324,27 @@ describe('FrameTileVisualizer', () => {
     const basis = findBasisNode(arSpaceNode);
     expect(basis.children).toHaveLength(1);
     expect(viz.getCount()).toBe(1);
+  });
+
+  // Why: the caller hands the texture over and keeps no reference, so a
+  // texture that gets no tile stays on the graphics card for good unless
+  // addTile frees it. A decode can end just after the scene was left.
+  it.each([
+    [
+      'the frame has a tile already',
+      (viz: FrameTileVisualizer) =>
+        viz.addTile(makeFrame(), new THREE.Texture()),
+    ],
+    ['the visualizer is disposed', (viz: FrameTileVisualizer) => viz.dispose()],
+  ])('addTile disposes a texture it cannot use: %s', (_when, prepare) => {
+    const viz = new FrameTileVisualizer(arSpaceNode);
+    prepare(viz);
+    const count = viz.getCount();
+    const onDispose = vi.fn();
+    texture.addEventListener('dispose', onDispose);
+    viz.addTile(makeFrame(), texture);
+    expect(onDispose).toHaveBeenCalledTimes(1);
+    expect(viz.getCount()).toBe(count);
   });
 
   // Why: replay restart clears the slice and the visualizer needs to

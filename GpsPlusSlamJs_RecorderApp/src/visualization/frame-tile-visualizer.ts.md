@@ -24,6 +24,8 @@ class FrameTileVisualizer {
   );
   // `FrameTile` is a local alias for the framework's `ArImageCapture`
   // (the shape `selectFrameTilesInWebXR` produces).
+  // Takes the texture over: disposes it when the frame has a tile already or
+  // the visualizer is disposed.
   addTile(frame: FrameTile, texture: THREE.Texture): void;
   clear(): void; // remove all tiles, keep the basis node (reused for the next recording)
   dispose(): void; // clear() + detach the basis node from arSpaceNode
@@ -37,7 +39,8 @@ class FrameTileVisualizer {
 }
 ```
 
-- Option `onPlaced?(tile, capturedAt)`: called once per added or placed tile, after its raw capture pose and aspect scale were written and the tile was parented and registered; `capturedAt` is the tile's own capture time (epoch-ms XR clock) or `undefined`. The RecorderApp passes the AR-space correction hook here (`ar/wire-ar-space-correction.ts`), so a tile placed after a relocalization from an image captured before it takes that jump.
+- Option `onPlaced?(tile, capturedAt)`: called once per added or placed tile, after its raw capture pose was written and the tile was parented and registered. Its aspect scale is written by then only when the frame has stored dimensions or came through `addTile`; `capturedAt` is the tile's own capture time (epoch-ms XR clock) or `undefined`. The RecorderApp passes the AR-space correction hook here (`ar/wire-ar-space-correction.ts`), so a tile placed after a relocalization from an image captured before it takes that jump.
+- **Known limit: a frame without stored `width`/`height` in a capped replay can end up square.** `placeFrame` reports the tile while its scale is still the square one, and `showTile` corrects the scale once the picture gives the dimensions. The framework's revisit correction registry stores the scale it saw when the tile was reported and writes it back with every later revisit correction, so the picture is stretched from then on, until it is dropped and loaded again. It takes a frame with a capture time but no dimensions, and a recording with revisit corrections.
 
 ## Design notes
 
@@ -89,11 +92,11 @@ class FrameTileVisualizer {
   Materials and textures are disposed when a tile is dropped and by
   `clear()` / `dispose()`.
 - **Texture decoding lives outside this class.** `addTile` accepts a
-  pre-built `THREE.Texture` so the class is jsdom-testable. F3.4's
+  pre-built `THREE.Texture` so the class is jsdom-testable.
   `wireFrameTileSubscribers` owns the `Blob → Texture` decode plus
   any broken-frame filtering.
 - **Append-only by `imageFile` key.** A second `addTile` call with
-  the same `imageFile` is a no-op, mirroring the slice's append-only
+  the same `imageFile` changes nothing in the scene, mirroring the slice's append-only
   semantics; frames are never re-published.
 - **Coordinate space.** `selectFrameTilesInWebXR` emits **raw WebXR**
   poses (it runs `nueToWebXR` over the NUE-stored `odometryPath`). Those
@@ -126,7 +129,7 @@ bytes with mipmaps. The less common 1199 x 1080 camera gives 300 x 270, about a
 fifth less. While a tile is shown, its decoded bitmap (about 0.4 MB) is held as
 well, outside this count.
 
-- **Without a cap** ("Max live tiles" at 0), the most held at once is every
+- **Without a cap** ("Max frame tiles" at 0), the most held at once is every
   image, on a line and on a loop, for a replay from start to end, a jump to the
   end and a live session alike:
   - 1800 images: 1800 textures, 948 MB

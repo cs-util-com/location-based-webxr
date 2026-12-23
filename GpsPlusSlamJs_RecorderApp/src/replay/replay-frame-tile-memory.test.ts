@@ -243,7 +243,7 @@ describe('picture memory of a replay', () => {
 
   // Why: the plain case. The bound must hold all the way, not only at the
   // end, and the newest part of the walk must be what stays.
-  it('from start to end never holds more than "Max live tiles"', async () => {
+  it('from start to end never holds more than "Max frame tiles"', async () => {
     const replay = await openReplay(walk(400, line, true));
     void replay.controller.play(1);
     for (let second = 0; second < 400; second += 20) {
@@ -357,7 +357,7 @@ describe('picture memory of a replay', () => {
   it.each([
     [30, 30],
     [0, 250],
-  ])('"Max live tiles" at %i shows %i of 250', async (maxTiles, expected) => {
+  ])('"Max frame tiles" at %i shows %i of 250', async (maxTiles, expected) => {
     saveRecordingOptions({
       ...DEFAULT_RECORDING_OPTIONS,
       frameTileDisplay: { divisor: 2, maxTiles },

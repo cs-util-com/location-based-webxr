@@ -206,7 +206,7 @@ All permissions are asked for in SETUP, so that no prompt interrupts the user af
 - **GPS and AR pose:** every GPS fix is recorded together with the AR pose of that moment as one action, plus the reading of the absolute orientation sensor (compass) where the browser has one.
 - **Images:** downsized JPEGs from the camera image, by default one a second at half the camera's size and quality 0.7 (250 ms to 10 s in Settings). Filters for motion, blur and black images are on by default. Each capture is also an action that links the image to its time and pose, so a replay can place it.
   - _Why one a second:_ the revisit correction (see [below](#trying-the-revisit-correction)) takes at most one capture a second, so a 2 s interval would leave every other check unused. The price is about twice as many photos as at 2 s (bigger zips, more frame tiles), also while the correction is off.
-  - _Gaussian splatting:_ the "Capture for Gaussian splatting" button sets 250 ms, a third of the camera's size and quality 0.7; "Default image capture" sets these three back. The recording and the frame tiles grow with the rate, about four times as many images at a smaller size. With the limit of 100 tiles ("Max live tiles"), the tiles then cover about 25 s of walking instead of 100 s, also in a replay. The revisit correction still takes only about one image a second.
+  - _Gaussian splatting:_ the "Capture for Gaussian splatting" button sets 250 ms, a third of the camera's size and quality 0.7; "Default image capture" sets these three back. The recording and the frame tiles grow with the rate, about four times as many images at a smaller size. With the limit of 100 tiles ("Max frame tiles"), the tiles then cover about 25 s of walking instead of 100 s, also in a replay. The revisit correction still takes only about one image a second.
 - **Depth:** 3D points from the AR depth system with their color, by default a 24 x 24 grid every 200 ms. The points are stored inside the actions, not in separate files, so a replay or an integration test can process them as in a live session.
 - **QR codes** (off by default): poses of printed codes in view, see [`src/qr/wire-qr-recording.ts`](src/qr/wire-qr-recording.ts.md).
 - **Session data:** device, start time, scenario, notes and the recording options are part of the first action, so a recording explains itself.
@@ -328,10 +328,10 @@ Without WebXR AR the app shows the replay screen instead of a dead end. A notice
 | Camera         | inside `arWorldGroup`, moved by WebXR | in the `scene` root, moved by the user    |
 | Storage        | OPFS                                  | none (`NullStorageBackend`)               |
 | Actions        | from the sensors                      | from the zip, in their recorded timing    |
-| Frame tiles    | the newest 100 ("Max live tiles")     | the 100 nearest to its position           |
+| Frame tiles    | the newest 100 ("Max frame tiles")    | the 100 nearest to its position           |
 | Compass, drift | by the settings                       | by the recorded actions, not the settings |
 
-"Max live tiles" in Settings bounds the frame tiles in both modes, because each holds a texture: an hour at one image a second would take about 1.9 GB. A replay drops the tiles farthest from its current position and brings them back when the walk returns to them. Set it to 0 (unlimited) before the replay to see every image of a recording at once.
+"Max frame tiles" in Settings bounds the frame tiles in both modes, because each holds a texture: an hour at one image a second would take about 1.9 GB. A replay drops the tiles farthest from its current position and brings them back when the walk returns to them. Set it to 0 (unlimited) before the replay to see every image of a recording at once.
 
 The camera is in the `scene` root in a replay so that its controls work in a frame that does not move with the alignment.
 
@@ -402,7 +402,7 @@ This experimental setting is off by default. It corrects the drift of the captur
    - set the image Interval to 1.0s and Resolution to ÷2 (half); a setting saved earlier keeps its old interval and resolution ("Reset to Defaults" restores them)
    - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the tile check below needs them
    - keep "Sample depth points" on: the worker scales what it recognizes with depth, and a capture without depth gives no correction
-   - set "Max live tiles" to 0 (unlimited), or tiles older than about 100 s (100 tiles at one a second) are removed before you come back to them
+   - set "Max frame tiles" to 0 (unlimited), or tiles older than about 100 s (100 tiles at one a second) are removed before you come back to them
    - optionally tick "Performance stats (FPS / ms / MB)": with the correction on, the panels get a line "revisit: switch G, jump J m", the number of the latest stored correction and how far it moved the camera
    - tick "Correct drift on revisits" and save
 2. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it. A correction that arrives before that fix is not stored (the log says so).

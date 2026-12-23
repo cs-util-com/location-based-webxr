@@ -811,7 +811,7 @@ describe('replay-mode', () => {
     expect(opts.store).toBe(controller.getStore());
   });
 
-  it('bounds the replay frame tiles by the "Max live tiles" setting and keeps the nearest', async () => {
+  it('bounds the replay frame tiles by the "Max frame tiles" setting and keeps the nearest', async () => {
     // Why: a replay of an hour holds 3600 pictures (1.9 GB) unless the
     // live setting bounds it too; what it holds is counted in
     // replay-frame-tile-memory.test.ts.

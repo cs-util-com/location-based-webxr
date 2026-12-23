@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Builds the frame-tile stack — a `FrameTileVisualizer` under the alignment-riding parent plus the `wire-frame-tile-subscribers.ts` feed that decodes each captured frame into a textured plane — once, for both the live AR scene (`ar/wire-ar-scene.ts`) and the replay scene (`replay/replay-mode.ts`).
+Builds the frame-tile stack (a `FrameTileVisualizer` under the alignment-riding parent plus the `wire-frame-tile-subscribers.ts` feed that decodes each captured frame into a textured plane) once, for both the live AR scene (`ar/wire-ar-scene.ts`) and the replay scene (`replay/replay-mode.ts`).
 
 ## Public API
 
@@ -37,5 +37,5 @@ const dispose = wireFrameTileStack({
 
 ## Tests
 
-- `frame-tile-stack.test.ts` — the visualizer's parent and cap, which tiles stay, the decode divisor, the error log, the disposal on a wiring throw, and the teardown order.
+- `frame-tile-stack.test.ts`: the visualizer's parent and cap, which tiles stay, the decode divisor, the error log, the disposal on a wiring throw, and the teardown order.
 - The call sites are pinned by `main.visualization-toggles-wiring.test.ts` (live) and `replay/replay-mode.test.ts` (replay).

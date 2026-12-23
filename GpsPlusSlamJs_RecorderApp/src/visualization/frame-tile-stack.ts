@@ -81,9 +81,9 @@ export function wireFrameTileStack({
     });
   } catch (err) {
     // Both call sites treat a wiring failure as best-effort (log and go on),
-    // and the disposer is only returned on success — so without this the
-    // already-constructed visualizer and its GPU resources were unreachable
-    // (PR #412 review).
+    // and the disposer is only returned on success, so without this the
+    // already-constructed visualizer and its GPU resources would be
+    // unreachable.
     visualizer.dispose();
     throw err;
   }

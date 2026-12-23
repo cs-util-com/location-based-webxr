@@ -490,7 +490,7 @@ function wireReplayRevisitRegistry(
  * Frame tiles for add2dImage actions, so the 2D camera frames recorded
  * during the original session reappear as textured planes in the replay
  * scene (visualization/frame-tile-stack.ts, the same stack as live). "Max
- * live tiles" and the display divisor are re-read per replay, so an old
+ * frame tiles" and the display divisor are re-read per replay, so an old
  * recording renders at the current setting. The tiles nearest the replay's
  * position stay, and dropped ones come back when it returns to them.
  * Best-effort: returns null when there is no frame source or wiring fails.

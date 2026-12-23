@@ -153,11 +153,14 @@ export class FrameTileVisualizer {
    * second call with the same `imageFile` is a no-op (append-only
    * mirror of the slice — frames are never re-published). The pose is
    * applied as the tile's *local* transform under the basis node; the
-   * basis node supplies the WebXR→NUE conversion.
+   * basis node supplies the WebXR→NUE conversion. A `texture` that gets no
+   * tile is disposed.
    */
   addTile(frame: FrameTile, texture: THREE.Texture): void {
-    if (this.disposed) return;
-    if (this.tiles.has(frame.imageFile)) return;
+    if (this.disposed || this.tiles.has(frame.imageFile)) {
+      texture.dispose();
+      return;
+    }
     const tile = this.createTile(frame);
     this.setPicture(tile, texture);
     this.register(tile);
