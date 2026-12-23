@@ -87,7 +87,7 @@ export interface BuildingVolume {
    */
   readonly roofIsApproximate: boolean;
   /**
-   * The roof's vertices in `mesh`, one range per polygon (review finding 3).
+   * The roof's vertices in `mesh`, one range per polygon.
    *
    * Carried so `chunkMeshes` paints the roof colour on what the roof builder
    * drew, not on whatever faces up; see `ExtrudedBuilding.roofVertices`.
@@ -96,7 +96,7 @@ export interface BuildingVolume {
   /**
    * The ladder step that drew each polygon's roof, in the order of
    * `roofVertexRanges`. A pitched tag drawn as a flat lid ("flat", "prism")
-   * takes a flat roof colour under the seeded palette (M7 review MINOR 4).
+   * takes a flat roof colour under the seeded palette.
    */
   readonly roofMethods: readonly RoofMethod[];
   /**
@@ -113,13 +113,13 @@ export interface BuildingVolume {
    * EVERY polygon's outer ring in ENU metres: `footprint` is the first of
    * them, and a multipolygon building has one per part.
    *
-   * `buildCity` keeps the invented trees out of all of them (r1158 review
-   * MINOR 4: excluding `footprint` alone grew woods inside every other part).
+   * `buildCity` keeps the invented trees out of all of them (excluding
+   * `footprint` alone grew woods inside every other part).
    */
   readonly outerRings: readonly (readonly EnuPoint[])[];
   /**
-   * The volume's highest point, in the SAME frame as a marker's ground height
-   * (DEC-S2, stage 1).
+   * The volume's highest point, in the SAME frame as a marker's ground
+   * height.
    *
    * WHY IT HAS TO BE CARRIED RATHER THAN DERIVED BY A CONSUMER. `heights` is
    * measured from the building's OWN base, and the base is `ground.lowest` —
@@ -209,9 +209,9 @@ function outlineVolumes(
     // A building whose parts FILL it is not extruded itself — the parts replace
     // it. `claimed` holds only those; a half-filled outline falls through and
     // is drawn on the same ground as its parts.
-    // Drawing both is the most visible S3DB mistake there is, and since R5-7 it
-    // is also what fixes the NESTED case: `assignPartsToOutlines` gives each part
-    // to the smallest outline containing it, so Cologne Cathedral's
+    // Drawing both is the most visible S3DB mistake there is, and leaving the
+    // outline out also fixes the NESTED case: `assignPartsToOutlines` gives
+    // each part to the smallest outline containing it, so Cologne Cathedral's
     // `way/645732604` (`building=tower`, height 157, "Nordturm") now owns
     // `way/207377042` and is suppressed right here.
     //
@@ -224,10 +224,10 @@ function outlineVolumes(
     // `kiosk`s in Heidelberg. Nesting inside a modelled building simply does not
     // imply duplicating it: a kiosk in a station concourse is a real building.
     //
-    // WHAT DOES COUNT NOW (review finding 2): a nested outline's ground, and its
-    // parts, toward the coverage of an outline that HAS parts somewhere (see
-    // `filledOutlines`). That is the 90 % rule measured honestly, not the rule
-    // above: an outline with no parts anywhere is never hidden.
+    // WHAT DOES COUNT: a nested outline's ground, and its parts, toward the
+    // coverage of an outline that HAS parts somewhere (see `filledOutlines`).
+    // That is the 90 % rule measured honestly, not the rule above: an outline
+    // with no parts anywhere is never hidden.
     if (claimed.has(key)) continue;
     const ground = groundUnder(
       [outline, ...(partsByOutline.get(key) ?? [])],
@@ -356,8 +356,8 @@ export function buildBuildings(
   }
 
   for (const [outlineKey, list] of partsByOutline) {
-    // ONE GROUND FOR THE WHOLE BUILDING (W5, finding R3-1), sampled over the
-    // outline AND every part, and handed to each of them unchanged.
+    // ONE GROUND FOR THE WHOLE BUILDING, sampled over the outline AND every
+    // part, and handed to each of them unchanged.
     //
     // `min_height` is measured from the BUILDING's base, not from the terrain
     // under one part — so a per-part base displaces the parts of one building
@@ -541,11 +541,10 @@ export interface SolidFootprint {
  * would drift, and the drift would show as an agent walking through a building
  * that is plainly drawn on screen.
  *
- * **NO AREA CAP, and that is a measured deviation from DEC-R11-9.** The decision
- * asked for a footprint-area threshold above which an outline stops being
- * solid, to stop a castle-sized outline sealing its own courtyard, and asked
- * for the value to be measured against `testdata/sites/` rather than guessed.
- * The measurement says there is no such threshold to find:
+ * **NO AREA CAP, and that is measured.** A footprint-area threshold above which
+ * an outline stops being solid would stop a castle-sized outline sealing its
+ * own courtyard. Measured against `testdata/sites/`, there is no such threshold
+ * to find:
  *
  * - **The hazard is not in the corpus.** Heidelberg's defensive castle
  *   (`way/254154168`, `historic=castle`, `castle_type=defensive`) carries **no
@@ -708,15 +707,14 @@ function toPlanarPolygons(feature: OsmFeature): PlanarPolygon[] | undefined {
  * Cologne's Südturm is the case that named it — `man_made=tower` with no
  * `building` tag, a 157 m landmark that rendered as nothing.
  *
- * **A TOWER ITS PARTS FILL IS NOT DRAWN** (2026-11-07, bug 3 of the geometry
- * findings). The same S3DB rule as for an outline: the Südturm's spire is
- * `building:part`s up to 155 m inside its area, and a prism over them hid the
- * spire. Since review finding 9 it is the outline's coverage rule too: the
- * parts whose representative point lies inside the area must cover
- * `partCoverageToHideOutline` of it. "Any part inside" hid a whole shaft for
- * one small canopy at its foot; the Südturm is 100 % covered and still goes.
- * The parts are NOT reassigned to the tower, so their ground and parent stay
- * what the outline pass gave them.
+ * **A TOWER ITS PARTS FILL IS NOT DRAWN**. The same S3DB rule as for an
+ * outline: the Südturm's spire is `building:part`s up to 155 m inside its
+ * area, and a prism over them hid the spire. It is the outline's coverage
+ * rule too: the parts whose representative point lies inside the area must
+ * cover `partCoverageToHideOutline` of it. "Any part inside" hid a whole
+ * shaft for one small canopy at its foot; the Südturm is 100 % covered and
+ * still goes. The parts are NOT reassigned to the tower, so their ground and
+ * parent stay what the outline pass gave them.
  */
 function tallStructures<P extends readonly PlanarPolygon[]>(
   features: Iterable<OsmFeature>,
@@ -813,17 +811,17 @@ function collectFootprints(
  * parts routinely share an edge with their outline, so an all-vertices test
  * would reject the common case on a floating-point tie.
  *
- * SMALLEST, NOT FIRST (R5-7, DEC-R5-2). This was `outlines.find(...)`, and with
- * NESTED outlines that made the answer depend on the order Overpass happened to
- * serialise the payload in. Cologne Cathedral has `way/645732604` (the Nordturm,
+ * SMALLEST, NOT FIRST. This was `outlines.find(...)`, and with NESTED outlines
+ * that made the answer depend on the order Overpass happened to serialise the
+ * payload in. Cologne Cathedral has `way/645732604` (the Nordturm,
  * `building=tower`) inside `way/4532022` (`building=cathedral`); the cathedral
  * sorts first, so it claimed the tower's own `building:part` volumes and the
  * tower was left owning nothing to suppress it with. Area expresses what is
  * actually meant — "the most specific claim about this piece of ground" — where
  * "first" expresses nothing at all.
  *
- * ORDER-INDEPENDENCE IS PART OF THE CONTRACT (N3), not a side effect: equal
- * areas break the tie on the feature key, so the same tile builds identically
+ * ORDER-INDEPENDENCE IS PART OF THE CONTRACT, not a side effect: equal areas
+ * break the tie on the feature key, so the same tile builds identically
  * whatever order its elements arrived in. Without that, a smallest-area rule is
  * still a coin flip wherever two containing outlines are the same size.
  *
@@ -847,8 +845,8 @@ function collectFootprints(
  * faster than the code this round started from. Two float comparisons discard
  * the overwhelming majority of (part, outline) pairs on a city tile.
  *
- * `claimed` HOLDS ONLY THE OUTLINES ITS PARTS FILL (2026-11-07, bug 5): those
- * whose parts cover at least `hideAtCoverage` of them (`part-coverage.ts`).
+ * `claimed` HOLDS ONLY THE OUTLINES ITS PARTS FILL (2026-11-07): those whose
+ * parts cover at least `hideAtCoverage` of them (`part-coverage.ts`).
  * `partsByOutline` still holds every assignment, filled or not, so a
  * half-filled outline and its parts share one ground.
  *
@@ -952,12 +950,12 @@ function enclosingOutlines<F extends PlanarFootprint>(
 /**
  * The keys of the outlines whose parts cover `hideAtCoverage` of them.
  *
- * NESTED OUTLINES COUNT (2026-11-07, review finding 2). A part goes to the
- * SMALLEST containing outline, so a cathedral whose tower is its own nested
- * outline never saw the tower's parts: with the nave modelled and the tower
- * at 15 %, the 157 m cathedral outline was drawn as a box through the model.
- * So an outline's covered ground is its own parts, plus every outline nested
- * in it (at any depth) by its own polygon, plus their parts.
+ * NESTED OUTLINES COUNT (2026-11-07). A part goes to the SMALLEST containing
+ * outline, so a cathedral whose tower is its own nested outline never saw the
+ * tower's parts: with the nave modelled and the tower at 15 %, the 157 m
+ * cathedral outline was drawn as a box through the model. So an outline's
+ * covered ground is its own parts, plus every outline nested in it (at any
+ * depth) by its own polygon, plus their parts.
  *
  * ONLY AN OUTLINE WITH PARTS SOMEWHERE IS A CANDIDATE, its own or a nested
  * outline's. Nesting alone hides nothing: the removed nesting rule deleted
@@ -1111,19 +1109,19 @@ function ringArea(ring: readonly PlanarPoint[]): number {
 /**
  * The terrain under a BUILDING: where its base sits, and how far the ground rises.
  *
- * SAMPLED AT EVERY OUTER-RING VERTEX, not once at an anchor (DEC-R2-19). One sample
- * was the original behaviour and it is only correct on flat ground: on a slope it
- * leaves the building cut into the hill at one end and floating at the other. That
- * was documented as a known seam and was tolerable while consumers rendered a
- * near-flat 600 m terrain square; once terrain covers a whole city with real relief
- * it goes from rare to routine.
+ * SAMPLED AT EVERY OUTER-RING VERTEX, not once at an anchor. One sample was the
+ * original behaviour and it is only correct on flat ground: on a slope it leaves
+ * the building cut into the hill at one end and floating at the other. That was
+ * documented as a known seam and was tolerable while consumers rendered a near-flat
+ * 600 m terrain square; once terrain covers a whole city with real relief it goes
+ * from rare to routine.
  *
- * TAKES THE WHOLE BUILDING, NOT ONE FOOTPRINT (W5, finding R3-1). Every volume of
- * one building has to share a base, because `min_height` is measured from the
- * building's base rather than from the terrain under one part — so sampling per
- * part displaces the parts of one building relative to each other by the relief
- * between them. On Cologne Cathedral that is metres, and it is what made the spires
- * read as separate low-polygon objects stuck on top of the model.
+ * TAKES THE WHOLE BUILDING, NOT ONE FOOTPRINT. Every volume of one building has to
+ * share a base, because `min_height` is measured from the building's base rather
+ * than from the terrain under one part — so sampling per part displaces the parts
+ * of one building relative to each other by the relief between them. On Cologne
+ * Cathedral that is metres, and it is what made the spires read as separate
+ * low-polygon objects stuck on top of the model.
  *
  * Only the OUTER ring of each footprint is sampled. Inner rings are holes —
  * courtyards — and are by definition inside the outer ring's extent, so they cannot
@@ -1171,7 +1169,7 @@ function volumeFor(
   parentFeature: OsmFeatureKey | undefined,
   options: BuildBuildingsOptions,
   /**
-   * The ground for the whole BUILDING this volume belongs to (W5).
+   * The ground for the whole BUILDING this volume belongs to.
    *
    * Passed in rather than computed here, which is the entire change: computing
    * it here is what made it per-footprint, and per-footprint is what displaced
@@ -1431,7 +1429,7 @@ function extrudeOne(
     // The tagged height is measured from the building's OWN base, not from the
     // lowest point of the terrain under it, so on steep ground the wall is
     // legitimately taller than `height=`. That is the accepted consequence of
-    // DEC-R2-19 and it changes existing output deliberately.
+    // one base per building.
     eaveHeightM: heights.eaveHeightM + ground.rise,
     totalHeightM: heights.totalHeightM + ground.rise,
     roofShape: heights.roofShape,
@@ -1460,12 +1458,11 @@ function toEnuPolygons(
 /**
  * The polygons of an areal geometry, each outer ring first, then its holes.
  *
- * EVERY POLYGON OF A MULTIPOLYGON (2026-11-07, bug 12). This used to keep only
- * the first, on the belief that several outers are a data error. They are not:
- * the multipolygon wiki page draws one building in separate pieces this way
- * (a building over a road, two wings joined underground), and the tags,
- * heights included, apply to every outer. Dropping all but one erased real
- * walls.
+ * EVERY POLYGON OF A MULTIPOLYGON (2026-11-07). This used to keep only the
+ * first, on the belief that several outers are a data error. They are not: the
+ * multipolygon wiki page draws one building in separate pieces this way (a
+ * building over a road, two wings joined underground), and the tags, heights
+ * included, apply to every outer. Dropping all but one erased real walls.
  */
 function polygonsOf(
   geometry: OsmGeometry,

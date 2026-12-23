@@ -39,9 +39,8 @@ export interface RacingProviderStats {
    * Batches that published nothing: neither source had usable data, **or**
    * the publish deadline expired before either answered. The second kind — a
    * source whose usable answer simply arrived late — usually turns into an
-   * `upgrades` shortly afterwards, and the AR readout and milestone docs are
-   * read against these counters, so the distinction is stated rather than
-   * folded in (PR #329 review).
+   * `upgrades` shortly afterwards, and the AR readout is read against these
+   * counters, so the distinction is stated rather than folded in.
    */
   emptyBatches: number;
 }
@@ -75,8 +74,7 @@ export interface RacingProviderOptions {
    * built flat, and the user sees no elevation.
    *
    * The first version of this file shipped without it and asserted the
-   * opposite in four places, including `lessons-learned.md`. Caught by the
-   * milestone review.
+   * opposite in four places, including `lessons-learned.md`.
    *
    * On expiry the batch publishes whatever the fast arm managed (or nothing)
    * and **still registers the upgrade**, so the preferred source's late answer
@@ -173,12 +171,12 @@ async function withPublishDeadline(
 /**
  * Races `preferred` against `fast`.
  *
- * WHY A RACE AND NOT A DEADLINE. A deadline on the preferred source (round
- * one's M1) makes the fallback reachable but pays for it permanently: measured
- * from one machine, every Mapterhorn tile exceeded the 3 s deadline, so the
- * LiDAR-derived heights were never served at all. A larger deadline only moves
- * the trade. Racing removes it — the user waits for the FASTER source and
- * receives the BETTER one.
+ * WHY A RACE AND NOT A DEADLINE. A deadline on the preferred source makes the
+ * fallback reachable but pays for it permanently: measured from one machine,
+ * every Mapterhorn tile exceeded the 3 s deadline, so the LiDAR-derived
+ * heights were never served at all. A larger deadline only moves the trade.
+ * Racing removes it — the user waits for the FASTER source and receives the
+ * BETTER one.
  *
  * WHY NOT {@link consensusProvider}. A median of two samples is their average,
  * which blends a LiDAR height with a coarse global one and throws the
@@ -235,7 +233,7 @@ export function racingProvider(
    * interface doc promises, "which source the current heights came from".
    *
    * Same class as the stale attribution the `won === undefined` branch below
-   * was fixed for: a stale id reads as working. Found in review of PR #334.
+   * was fixed for: a stale id reads as working.
    */
   let latestBatch = 0;
 
@@ -285,12 +283,11 @@ export function racingProvider(
 
       /**
        * `servedBy` describes what is ON SCREEN, so only the newest batch may
-       * write it. Every write goes through here — the PR #334 fix guarded the
-       * upgrade continuation only, and left the two publish-path writes
-       * unconditional, so the same defect stayed open through the other door
-       * (found in review of PR #336). Two `elevationAt` calls are not forced
-       * to resolve in dispatch order, and the worker's terrain-upgrade path
-       * deliberately overlaps them.
+       * write it. Every write goes through here — guarding the upgrade
+       * continuation only would leave the two publish-path writes
+       * unconditional, and the same defect open through the other door. Two
+       * `elevationAt` calls are not forced to resolve in dispatch order, and
+       * the worker's terrain-upgrade path deliberately overlaps them.
        *
        * The COUNTERS stay unconditional on purpose: `upgrades`,
        * `emptyBatches`, `preferredWins` and `fastWins` count batches, which is
@@ -340,15 +337,15 @@ export function racingProvider(
             if (signal?.aborted === true) return;
             stats.upgrades += 1;
             // THE SINK IS CONSULTED FIRST, and the attribution follows its
-            // verdict (PR #332 review). `replacePosts`' refusal of a batch
-            // that would leave the window on two DEMs is ORDINARY under the
-            // demo's all-or-nothing rule, and a `servedBy` committed before
-            // the refusal named a source the field is not standing on — the
-            // stale attribution this interface argues against most
-            // explicitly. A sink that returns nothing keeps the old
-            // behaviour: only an explicit `false` withholds the claim.
-            // `upgrades` above stays unconditional, like every counter here —
-            // it counts batches, not what is on screen.
+            // verdict. `replacePosts`' refusal of a batch that would leave
+            // the window on two DEMs is ORDINARY under the demo's
+            // all-or-nothing rule, and a `servedBy` committed before the
+            // refusal named a source the field is not standing on — the stale
+            // attribution this interface argues against most explicitly. A
+            // sink that returns nothing keeps the old behaviour: only an
+            // explicit `false` withholds the claim. `upgrades` above stays
+            // unconditional, like every counter here — it counts batches, not
+            // what is on screen.
             const applied = sink(positions, better);
             if (applied !== false) publishServedBy(preferred.sourceId);
           }),

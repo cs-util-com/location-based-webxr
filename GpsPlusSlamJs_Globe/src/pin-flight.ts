@@ -3,17 +3,17 @@
  * (the press, the fix or its failure, the data's progress, a touch) and
  * frames.
  *
- * - DEC-CF-4b: the flight starts at the press. Without a target it holds
- *   above `holdM`, over where the camera already looks (no sideways guess:
- *   the intro's fallback target is New York); a fix flies on (a CF2 replan
- *   above the band); a failure ends at the hold.
- * - DEC-CF-3b: with a target the flight flies its final path at once, and
- *   its own clock is GATED: it never carries the camera down through
- *   `commitM` before the data is ready; the data releases it (the rate
- *   climbs to 1 with `rateLagMs`, so a camera stretched slow crosses the
- *   gate still accelerating). Once released, nothing changes the speed with
- *   data. One path and no replan for the data: a replan from a commit point
- *   cross-faded two geodesics and dipped the speed (measured).
+ * - The flight starts at the press. Without a target it holds above `holdM`,
+ *   over where the camera already looks (no sideways guess: the intro's
+ *   fallback target is New York); a fix flies on (a replan above the band); a
+ *   failure ends at the hold.
+ * - With a target the flight flies its final path at once, and its own clock
+ *   is GATED: it never carries the camera down through `commitM` before the
+ *   data is ready; the data releases it (the rate climbs to 1 with
+ *   `rateLagMs`, so a camera stretched slow crosses the gate still
+ *   accelerating). Once released, nothing changes the speed with data. One
+ *   path and no replan for the data: a replan from a commit point cross-faded
+ *   two geodesics and dipped the speed (measured).
  * - Predict and stretch (a stop was measured at about 110 km on cold
  *   data). The data's time left (`assumedDataMs` less the time passed)
  *   sets the high stretch's rate, so the camera reaches the gate's ease
@@ -23,12 +23,12 @@
  *   starts where it will stay and never falls while approaching
  *   (`paceFloor`), except into the gate; partial progress is not
  *   extrapolated (it is lumpy).
- * - DEC-CF-5: `safetyCapMs` after the press the gate opens regardless.
+ * - `safetyCapMs` after the press the gate opens regardless.
  * - A touch cancels in every moving phase, a failed hold included (the
  *   camera is the controls'). A press already below `commitM` has no gate.
  *
- * The flight clock (`clockMs`) is the CF2 `Flight`'s time axis; the pace
- * scales how fast it runs against the page's clock.
+ * The flight clock (`clockMs`) is the `Flight`'s time axis; the pace scales
+ * how fast it runs against the page's clock.
  *
  * @see pin-flight.ts.md
  */
@@ -54,11 +54,11 @@ import {
 } from "./flight-travel.js";
 
 export const PIN_FLIGHT = Object.freeze({
-  /** DEC-CF-4b: without a target, the flight holds above this, m. */
+  /** Without a target, the flight holds above this, m. */
   holdM: 2_000_000,
-  /** DEC-CF-3b: before its data, the flight goes no lower than this, m. */
+  /** Before its data, the flight goes no lower than this, m. */
   commitM: 100_000,
-  /** DEC-CF-5: after this from the press the gate opens regardless, ms. */
+  /** After this from the press the gate opens regardless, ms. */
   safetyCapMs: 60_000,
   /**
    * The hold's pace, before a target: about the stretch a fix then sets,
@@ -116,7 +116,7 @@ export const METEOR_PACE = Object.freeze({
 type PinFlightPhase =
   "holding" | "approaching" | "descending" | "landed" | "failed" | "cancelled";
 
-/** The pin's flight: its phase, its CF2 flight, its gate and its clock. */
+/** The pin's flight: its phase, its `Flight`, its gate and its clock. */
 export interface PinFlight {
   readonly ellipsoid: Ellipsoid;
   readonly phase: PinFlightPhase;
@@ -145,8 +145,8 @@ export interface PinFlight {
   /**
    * The rate's lag behind its target, ms, and its stages: 1 a first-order
    * lag (it starts at its steepest), 2 two critically damped stages of half
-   * the lag each (an S-curve that starts with no acceleration: the owner,
-   * "a meteor, not a spaceship"). `rateLead` is the first stage's value.
+   * the lag each (an S-curve that starts with no acceleration). `rateLead` is
+   * the first stage's value.
    */
   readonly rateLagMs: number;
   readonly rateStages: 1 | 2;
@@ -162,8 +162,8 @@ export interface PinFlight {
   readonly paceFloor: number;
   /**
    * The meteor: the beta asked for, and the beta the flight to the
-   * current target flies (90, R1, before a target and in the hold,
-   * which keeps its vertical law).
+   * current target flies (90, the vertical law, before a target and in the
+   * hold, which keeps its vertical law).
    */
   readonly meteorAskedDeg: number;
   readonly meteorDeg: number;
@@ -288,10 +288,10 @@ function towardTarget(pin: PinFlight, target: OrbitPose): PinFlight {
  * The first flight to a target and its beta: the asked meteor when its
  * arc has room for the line's sweep (a link started on the line), else the
  * flattest beta, no flatter than asked, that fits the arc (a press over its
- * own place: no back-off beyond R1's own dive). Chosen once; replans keep
- * it. (A "full meteor" over its own place was tried and removed: the curve
- * absorbed the back-off above the bend and then dove 20-40 degrees steeper
- * than the line.)
+ * own place: no back-off beyond the vertical law's own dive). Chosen once;
+ * replans keep it. (A "full meteor" over its own place was tried and removed:
+ * the curve absorbed the back-off above the bend and then dove 20-40 degrees
+ * steeper than the line.)
  *
  * `fromDeg` (default the asked beta) is the flattest it may keep: a
  * revised ground (`pinGround`) keeps the flight's own beta unless the
@@ -362,25 +362,24 @@ function lookedAt(ellipsoid: Ellipsoid, start: FlightStart): THREE.Vector3 {
 }
 
 /**
- * Where a link starts (F1, F1b): ON its meteor's straight line,
- * `fromAltitudeM` up, on the side of `target` that `from` (the camera's
- * direction from the centre) is on (north when it is right overhead), and
- * looking along the line (for beta under 90; at 90, R1, the look-back
- * here is beta's while R1 lands at 45, a harmless back-off: the lab never
- * calls it at 90): the path's own view there, so the flight never
- * turns the camera to its line ("never bending abruptly"). Placed by its
- * arc: the line's sweep from that altitude (0.01 % more, so the asked beta
- * fits) plus the landing's own look-back at beta, from the target (the
- * path's arc runs between the camera's nadirs, and the landing's camera
- * stands back from its target), each look-back by the ground's radius
- * where it applies (the start's own radius put it 0.2-0.5 degrees off its
- * line on WGS84). The result is a flight start with its position.
- * `groundM` (default 0) is the target's ground: the line lands `landingM`
- * above it and the start stands over the ellipsoid lifted to it, as the
- * flight that follows measures. `landDeg` is the angle the line lands at
- * (`pressPin`'s `meteorLandDeg`; default the law's own): a line that
- * enters shallow and lands steep stands back by its landing's look-back
- * and sweeps its own arc.
+ * Where a link starts: ON its meteor's straight line, `fromAltitudeM` up, on
+ * the side of `target` that `from` (the camera's direction from the centre)
+ * is on (north when it is right overhead), and looking along the line (for
+ * beta under 90; at 90, the vertical law, the look-back here is beta's while
+ * that law lands at 45, a harmless back-off: the lab never calls it at 90):
+ * the path's own view there, so the flight never turns the camera to its line
+ * ("never bending abruptly"). Placed by its arc: the line's sweep from that
+ * altitude (0.01 % more, so the asked beta fits) plus the landing's own
+ * look-back at beta, from the target (the path's arc runs between the
+ * camera's nadirs, and the landing's camera stands back from its target),
+ * each look-back by the ground's radius where it applies (the start's own
+ * radius put it 0.2-0.5 degrees off its line on WGS84). The result is a
+ * flight start with its position. `groundM` (default 0) is the target's
+ * ground: the line lands `landingM` above it and the start stands over the
+ * ellipsoid lifted to it, as the flight that follows measures. `landDeg` is
+ * the angle the line lands at (`pressPin`'s `meteorLandDeg`; default the
+ * law's own): a line that enters shallow and lands steep stands back by its
+ * landing's look-back and sweeps its own arc.
  */
 export function meteorLinkStart(
   base: Ellipsoid,
@@ -512,7 +511,7 @@ export function pressPin(
      */
     readonly groundM?: number;
     readonly progress: number;
-    /** The meteor's beta (F1; 90, the default, is R1). */
+    /** The meteor's beta (90, the default, is the vertical law). */
     readonly meteorDeg?: number;
     /**
      * The angle every flight lands at, degrees in (0, 90] (default: the

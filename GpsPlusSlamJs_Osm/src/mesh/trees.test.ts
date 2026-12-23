@@ -64,8 +64,8 @@ describe("treeClass", () => {
   });
 
   it("leaves an untagged or unreadable tree unknown, with source none", () => {
-    // WHY THIS MATTERS. An untagged tree is drawn in the neutral form
-    // (DEC-R4-10); any guess here would draw a confident wrong shape.
+    // WHY THIS MATTERS. An untagged tree is drawn in the neutral form; any
+    // guess here would draw a confident wrong shape.
     const cases: OsmTags[] = [
       {},
       { wood: "yes" },
@@ -155,8 +155,8 @@ describe("treeClass", () => {
 
 describe("treeColour", () => {
   it("gives each class its own muted base colour at zero jitter", () => {
-    // WHY THIS MATTERS. The palette is the O1 look the owner chose; a slip
-    // here changes every tree in every city.
+    // WHY THIS MATTERS. The palette is the chosen O1 look; a slip here
+    // changes every tree in every city.
     const at = (leafType: string, leafCycle: string) =>
       treeColour(
         { leafType, leafCycle } as Parameters<typeof treeColour>[0],

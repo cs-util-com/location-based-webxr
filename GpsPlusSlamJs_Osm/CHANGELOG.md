@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
+  dropped as "no rule" and now reads as 0.7. In the bundled table this gives
+  `landuse=quarry` its factor 0.7, so scores on quarries go down.
 - **A line covers exactly the cells it crosses**: `coverCells` left out about
   a fifth of the cells along a road and took neighbours the road never
   touches. Scores along roads change accordingly; the rule table does not.

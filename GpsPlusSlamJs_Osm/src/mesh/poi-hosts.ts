@@ -1,18 +1,13 @@
 /**
- * Where a POI marker actually goes when the thing it names is already drawn
- * (DEC-S1, DEC-S2, DEC-S6, DEC-S7 — stage 1).
+ * Where a POI marker actually goes when the thing it names is already drawn.
  *
- * THE PROBLEM, IN THE OWNER'S WORDS. _"Wenn jetzt hier eh schon eine Geometrie
- * ist, die das gleiche Label hat … dann ist es ja viel sinnvoller, dass diese
- * geschlossene Fläche entsprechend eingefärbt wird und der POI überhaupt nicht
- * als 3D-Modell angezeigt wird."_ A restaurant node inside a restaurant building
- * is the same fact twice; drawing both puts a marker inside a wall.
+ * THE PROBLEM. A restaurant node inside a restaurant building is the same fact
+ * twice; drawing both puts a marker inside a wall.
  *
- * AND THE BETTER HALF OF THE SAME IDEA, which is what this is really for:
- * _"…wo man dann auf dem Restaurant oben drauf so ein Symbol machen würde, was
- * über dem Restaurant fliegt … dadurch versteht derjenige sofort: ah okay, das
- * Gebäude ist ein Restaurant."_ The marker does not vanish — it moves onto the
- * roof, and the building gains the label it was missing.
+ * AND THE BETTER HALF OF THE SAME IDEA, which is what this is really for: a
+ * symbol floating over the roof says at once what the building is. The marker
+ * does not vanish — it moves onto the roof, and the building gains the label
+ * it was missing.
  *
  * WHY THIS IS A PURE FUNCTION OVER PRE-RESOLVED HOSTS, and not a lookup. Two
  * facts about the pipeline force it, and both were found by reading the code
@@ -26,8 +21,8 @@
  *    "A pool way exists in the features" and "a pool plate is drawn" are
  *    different claims: a pool near the tile edge is clipped away entirely. A
  *    resolver matching against features rather than against drawn geometry would
- *    delete the marker and draw nothing — exactly the data loss DEC-S1 exists to
- *    prevent, arriving through the back door.
+ *    delete the marker and draw nothing — exactly the data loss this rule exists
+ *    to prevent, arriving through the back door.
  *
  * So the worker resolves candidate hosts ONCE PER HOST LAYER and annotates each
  * marker; this function picks between them given the layers actually enabled.
@@ -95,11 +90,10 @@ export type PoiPlacement =
   | { readonly at: "suppressed"; readonly host: PoiHostAnchor };
 
 /**
- * Kinds whose host geometry says everything the marker would (DEC-S1).
+ * Kinds whose host geometry says everything the marker would.
  *
  * A pool, a pitch, a car park: the drawn AREA is the thing. A symbol floating
- * over it would be a second statement of one fact, and the owner said so
- * directly — _"das wäre ja quasi doppelt"_.
+ * over it would be a second statement of one fact.
  *
  * **These are AREA kinds only.** A building-shaped host never suppresses,
  * because a building is not self-describing: a grey box does not say
@@ -116,7 +110,7 @@ const AREA_KINDS: ReadonlySet<string> = new Set([
 export const HOST_CLEARANCE_M = 0.6;
 
 /**
- * How far a symbol may grow over a large host (DEC-S6).
+ * How far a symbol may grow over a large host.
  *
  * A 0.9 m symbol on a 60 m hospital roof is invisible from the orbit camera,
  * which defeats the whole point. The scale is derived from the host's span
@@ -124,15 +118,13 @@ export const HOST_CLEARANCE_M = 0.6;
  * tripled. Unclamped, a stadium would carry a ten-metre knife and fork.
  *
  * **The bounds are a guess and are the item most likely to look wrong first.**
- * They are cheap to change and worth looking at specifically in the first
- * review.
+ * They are cheap to change and worth looking at specifically when rendered.
  */
 const REFERENCE_SPAN_M = 24;
 const MAX_HOST_SCALE = 3;
 
 /**
- * Whether a host's kind is close enough to the marker's to be the same thing
- * (DEC-S7).
+ * Whether a host's kind is close enough to the marker's to be the same thing.
  *
  * **THE ASYMMETRY IS THE DECISION.** Strict tag equality for area kinds, where a
  * wrong match DELETES a marker; any building for symbol kinds, where a wrong
@@ -176,8 +168,8 @@ export function hostMatches(
  *
  * `enabledLayers` is what the CALLER is actually drawing. A host on a disabled
  * layer is not a host: suppressing against geometry nobody can see is the data
- * loss DEC-S1 was written to avoid, and it is why the plates default being off
- * (DEC-R7b-5) turned this from a tidy rule into a real problem.
+ * loss this rule avoids, and it is why the plates default being off turned
+ * this from a tidy rule into a real problem.
  */
 export function resolvePoiPlacement(
   marker: HostableMarker,
@@ -434,13 +426,12 @@ export function annotatePoiHosts<T extends PlacedMarker>(
 }
 
 /**
- * Markers for the places that are ONLY drawn as geometry (DEC-S2, stage 2).
+ * Markers for the places that are ONLY drawn as geometry.
  *
- * THE CASE STAGE 1 CANNOT REACH. A restaurant mapped only as a building way has
- * no node, so `poi.ts` never makes a marker for it and there is nothing to
- * re-anchor. The owner's headline example — _"das Gebäude ist also ein
- * Restaurant"_ — is mostly this case, because tagging the building and not
- * placing a separate node is ordinary practice.
+ * THE CASE RE-ANCHORING CANNOT REACH. A restaurant mapped only as a building
+ * way has no node, so `poi.ts` never makes a marker for it and there is nothing
+ * to re-anchor. A building that is a restaurant is mostly this case, because
+ * tagging the building and not placing a separate node is ordinary practice.
  *
  * **`poi.ts` IS NOT MODIFIED, and that is deliberate.** Its node-ness rule is
  * correct for what it builds, and the reason it exists — _"selecting on the tag

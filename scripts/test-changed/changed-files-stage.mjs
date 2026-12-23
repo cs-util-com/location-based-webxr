@@ -65,7 +65,7 @@ function narrowedBin(tool) {
 
 const p = plan();
 if (p.mode === 'skip') {
-  console.log(`changed-files: ${p.reason}, so it does not run (the whole package is checked at the milestone and in CI)`);
+  console.log(`changed-files: ${p.reason}, so it does not run (the whole package is checked in the browser run and in CI)`);
   process.exit(0);
 }
 if (p.mode === 'full') {
@@ -79,6 +79,6 @@ if ('reason' in resolved) {
   process.exit(runFull());
 }
 console.log(
-  `changed-files: only the ${p.files.length} changed file(s) (the whole package is checked at the milestone and in CI)`
+  `changed-files: only the ${p.files.length} changed file(s) (the whole package is checked in the browser run and in CI)`
 );
 process.exit(spawnSync(process.execPath, [resolved.bin, ...args], { stdio: 'inherit', cwd: pkgDir }).status ?? 1);

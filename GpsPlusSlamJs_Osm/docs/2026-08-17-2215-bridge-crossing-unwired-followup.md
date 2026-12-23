@@ -2,12 +2,12 @@
 
 **Filed:** 2026-08-17.
 
-> ## ✅ RESOLVED the same day — owner chose "wire it now"
+> ## ✅ RESOLVED the same day by wiring it
 >
-> This file was written recommending **Option B** (leave red, document it). The
-> owner overrode that and chose to wire it, which was the better call: the
-> mechanism turned out to be one the codebase already had, so none of the three
-> "unanswered questions" below actually needed answering.
+> This file was written recommending **Option B** (leave red, document it).
+> Wiring it was the better call: the mechanism turned out to be one the
+> codebase already had, so none of the three "unanswered questions" below
+> actually needed answering.
 >
 > **What shipped:** `bridgeDeckLines()` in
 > [`nav/obstacles.ts`](../src/nav/obstacles.ts) collects every ground-level deck
@@ -23,10 +23,10 @@
 > `blockedDespitePassages`'s own docstring had recorded since 2026-08-10.
 >
 > **The lesson worth keeping: this file over-estimated the work because it
-> reasoned from the reviewer's suggested mechanism ("cut the bank rings, the way
+> reasoned from a suggested mechanism ("cut the bank rings, the way
 > `barrier-gates.ts` cuts a barrier centreline") instead of from the codebase.**
-> The reviewer's finding was right and its proposed fix was wrong, and those are
-> separate judgements.
+> The finding was right and the proposed fix was wrong, and those are separate
+> judgements.
 >
 > **Tests:** three in `obstacles.test.ts` — a step across the bank at the deck is
 > admitted, the same bank away from the deck still blocks, and a non-ground-level
@@ -62,10 +62,10 @@ Its **only importers are `mesh/index.ts` and two test files.** There is no
 production consumer. Verified 2026-08-17 against the workspace, four branches
 after the PR that added it — so this is not a mid-PR snapshot.
 
-A predicate whose entire justification is *"the opener for a water bank
-(DEC-R1)"*, sitting beside a warning that nothing opens a bank, reads to the
-next person as if it were live. That is the actual hazard here: not the missing
-feature, but the **appearance of a shipped one**.
+A predicate whose entire justification is _"the opener for a water bank"_,
+sitting beside a warning that nothing opens a bank, reads to the next person as
+if it were live. That is the actual hazard here: not the missing feature, but
+the **appearance of a shipped one**.
 
 ## What the wiring would involve
 

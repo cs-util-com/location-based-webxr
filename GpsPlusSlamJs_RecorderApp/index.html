@@ -1286,23 +1286,26 @@ No errors</pre>
                   by “Resolution” above.
                 </p>
               </div>
-              <!-- Live frame-tile cap (Step 4, 2026-07-03 long-session fps    -->
-              <!-- plan): FIFO bound on live tiles; replay is never capped.    -->
+              <!-- Frame-tile cap: bounds the tiles' picture memory while      -->
+              <!-- recording and in a replay.                                  -->
               <div class="space-y-1">
                 <div class="flex justify-between text-xs text-gray-400">
-                  <span>Max live tiles (0 = unlimited)</span>
+                  <span>Max frame tiles (0 = unlimited)</span>
                   <span id="frame-tile-max-tiles-value">100</span>
                 </div>
                 <input
                   type="range"
                   id="frame-tile-max-tiles"
-                  aria-label="Max live tiles"
+                  aria-label="Max frame tiles"
                   class="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-blue-500"
                 />
                 <p class="text-xs text-gray-500">
                   During recording, only the newest tiles stay in the scene
-                  (oldest are removed) so long walks keep a steady framerate.
-                  Replay always shows every captured frame.
+                  (oldest are removed) so long walks keep a steady framerate. A
+                  replay has the same limit: it shows the tiles nearest to its
+                  current position, and removed ones come back when it returns
+                  to them. At 0 every captured frame stays, which can take
+                  gigabytes of memory on a long recording.
                 </p>
               </div>
             </div>

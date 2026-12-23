@@ -17,14 +17,6 @@
     fast gate includes `CI=1 VITEST_MAX_WORKERS=4 GATE_SKIP_BROWSER_STAGES=1`.
   - Align the `README.md` snippet and description with `AGENTS.md` so both
     places describe the same command and browser-stage behaviour.
-- Remaining "milestone run" wording in `scripts/`:
-  - Untouched files under `scripts/` (including console output and comments in
-    `scripts/test-changed/related-unit.mjs` and
-    `scripts/test-changed/changed-files-stage.mjs`) still refer to a
-    "milestone run" or "at the milestone".
-  - Replace those mentions with the concrete command or stage behaviour (for
-    example a `test:changed` run without `GATE_SKIP_BROWSER_STAGES=1`, or
-    `pnpm test`), updating any matching unit tests.
 - Historical incident phrasing in `tests/repo-config/retracted-osm-figures.test.js`:
   - Line 13 (and the numbered history block above it) narrates past
     retraction incidents rather than stating only the invariant the guard
@@ -36,23 +28,24 @@
     phrasing in allowlist reasons.
   - Rewrite each entry to state only the current technical justification for
     why the file stays in or out of the wall-clock guard.
-- Process, milestone, branch, and review labels left in root scripts and tests:
+- Process, milestone, branch, and review labels left in root tests:
   - The shapes are the ones `tests/repo-config/process-labels.test.js`
     defines: a pull request by number, a numbered review finding, a step tag
-    before "review", a work-branch number, and the word "milestone". A sweep
-    over `scripts/` and `tests/` finds them across about 25 files, including
-    `scripts/test-timing/projects.mjs`, `scripts/test-timing/budget.mjs`,
-    `scripts/test-timing/chain-guard.mjs.md`,
-    `scripts/test-timing/machine-slot.test.mjs`,
-    `scripts/test-timing/gate-lock*`, `scripts/test-changed/`,
-    `scripts/e2e/playwright-global-setup.mjs.md`, and in `tests/repo-config/`
-    the wall-clock, design-accent, deep-imports, qr-quiet-zone, hud-overlay,
-    changelog-covers-version, retracted-behaviour, design-token-check,
-    sidecar-title, and escape-html guards.
+    before "review", and the word "milestone"; a work-branch number is one more
+    to look for. `scripts/` is clean and held there by `CLEANED`; a sweep over
+    `tests/` finds the rest.
   - The literal examples in `tests/repo-config/process-labels.test.js` and
     `tests/repo-config/internal-references.test.js` are those guards' own
     witnesses and stay.
   - Rewrite or remove each label so the surrounding comment states the
-    technical reason directly, then extend `CLEANED` in
-    `tests/repo-config/process-labels.test.js` to `scripts/` and `tests/` to
-    keep the sweep at zero.
+    technical reason directly, then extend `CLEANED` to `tests/` to keep the
+    sweep at zero.
+- Label shapes `tests/repo-config/process-labels.test.js` does not know yet:
+  - A numbered round followed by a stream letter, a step or milestone code
+    alone in brackets, a letter with a number before a colon at the start of a
+    comment or list item, a numbered note in brackets (`Note <n>`), a
+    workstream letter (`WS-<letter>`), and a decision code (`<letter>-D<n>`).
+    Such a label passes the guard even in a cleaned folder.
+  - Reword the ones that remain, then add each shape to the guard with a test
+    for the ordinary text it must leave alone (key names, game rounds,
+    library releases, an annotation titled "Note 1").

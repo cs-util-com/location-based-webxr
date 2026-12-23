@@ -108,7 +108,7 @@ function buildChrome(state, capture) {
     })),
     state.view,
   );
-  // The owner's words for the toggle (M7 review MINOR 3): the seeded palette
+  // The toggle's two words: the seeded palette
   // against the class colours it replaced, same building, same camera.
   const colourNames = { seeded: "Palette", class: "Klassen" };
   const colours = linkRow(

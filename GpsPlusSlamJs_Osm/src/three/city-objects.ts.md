@@ -73,8 +73,8 @@ three-free; three.js is an optional peer, loaded only by this entry.
   click; filed in OsmDemo).
 - **`userData.cityLayer`** names the layer: `"buildings"` on a building
   chunk, `"roads"` on a road. A consumer keys a layer-only treatment on it,
-  never on `solid` (the globe's building light, `globe-city.ts`; #905
-  review): the picking marker may change for picking's sake.
+  never on `solid` (the globe's building light, `globe-city.ts`): the picking
+  marker may change for picking's sake.
 - **Tree resources are shared and made on first use**, not at import, so
   importing the entry costs nothing. Three.js does not throw for a disposed
   geometry, it silently draws nothing, which is why they are flagged and

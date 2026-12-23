@@ -82,7 +82,7 @@ export const DEFAULT_GROUND_RGB: Rgb = 0x6b7280;
 /**
  * O2's muted class colours, sRGB. All sit near the neutral ground in
  * lightness with a chroma (max minus min channel) under 45, so the heat ramp
- * stays the loudest colour (DEC-R4-5).
+ * stays the loudest colour.
  */
 export const DEFAULT_LAND_USE_RGB: ReadonlyMap<GroundClass, Rgb> = new Map<
   GroundClass,

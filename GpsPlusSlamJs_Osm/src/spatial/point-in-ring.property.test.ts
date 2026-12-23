@@ -11,7 +11,7 @@
  * quietly wrong everywhere — and the example suite backed it with a single
  * 10⁻⁴° square. A property over random rings, random points and random
  * invertible affine maps asserts the claim itself rather than one instance of
- * it. Raised in review on #259.
+ * it.
  *
  * @see point-in-ring.ts.md
  */

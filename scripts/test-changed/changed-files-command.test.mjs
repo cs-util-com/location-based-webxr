@@ -60,7 +60,7 @@ describe('narrowCommand: prettier', () => {
 // Why: ESLint's typed rules read across files, so a change in one file can
 // raise an error in another the commit did not touch, and a --max-warnings
 // budget counts the whole package. A lint of the changed files alone missed
-// both (the r1125 review), so lint is never narrowed.
+// both, so lint is never narrowed.
 describe('narrowCommand: eslint', () => {
   it('never narrows a lint command', () => {
     expect(narrowCommand(ESLINT, ['src/a.ts'])).toEqual({ mode: 'full', reason: 'not a prettier command' });
@@ -90,7 +90,7 @@ describe('narrowCommand: fallbacks', () => {
 
 // Why: the file names come from git and were interpolated into a
 // double-quoted shell word run with `shell: true`, where `$`, backticks and a
-// `"` in a name are still interpreted (r1136 review). The narrowed command is
+// `"` in a name are still interpreted. The narrowed command is
 // now an argv, run without a shell, so a name reaches the tool verbatim.
 describe('narrowCommand: argv', () => {
   it('returns the tool, its options and the files as argv, a name kept verbatim', () => {

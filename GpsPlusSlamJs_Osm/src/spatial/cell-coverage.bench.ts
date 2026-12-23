@@ -14,13 +14,11 @@ import type { OsmGeometry } from "../model/osm-geometry.js";
 /**
  * DOES THE HOLE-FREE FAST PATH EVER LOSE?
  *
- * WHY THIS EXISTS. A testing session reported that scoring "feels slower since
- * the optimisation". Two documents asserted the perf round had not touched the
- * scoring path, and both were wrong: `cell-coverage.ts`'s `addPolygon` now
- * routes every hole-free ring through `overlappingCells` (`c388484`), and
- * `coverCells` -> `addPolygon` is exactly what `AffordanceIndex.scoreChunks`
- * calls. So the scoring path DID change, and the claim it had not was read from
- * a memory of the round rather than from the diff.
+ * WHY THIS EXISTS. Scoring was reported to feel slower after an optimisation,
+ * and that optimisation does touch the scoring path: `cell-coverage.ts`'s
+ * `addPolygon` now routes every hole-free ring through `overlappingCells`
+ * (`c388484`), and `coverCells` -> `addPolygon` is exactly what
+ * `AffordanceIndex.scoreChunks` calls.
  *
  * THE SUSPECTED MECHANISM, and it is specific rather than a vague worry.
  * `overlappingCells` can DECLINE, and a decline is not free:
@@ -34,13 +32,11 @@ import type { OsmGeometry } from "../model/osm-geometry.js";
  * decline often enough, the "optimisation" is a regression there while remaining
  * a large win on the obstacle sweep it was measured against.
  *
- * WHAT THIS MEASURES, and why it needs no r497 worktree. r497's `addPolygon` had
- * no fast path at all — it always called h3. `alwaysH3` below is exactly that
- * code, so benching it against `coverCells` over identical geometry IS the
- * r497 -> HEAD A/B for this function, with both sides on one machine in one run.
- * That is a stronger comparison than the doc lookup originally planned, which
- * could not have worked anyway: `perf-loop-state.md` records percentages for
- * this round, not absolute affordance figures.
+ * WHAT THIS MEASURES, and why it needs no old build. `addPolygon` once had no
+ * fast path at all — it always called h3. `alwaysH3` below is exactly that code,
+ * so benching it against `coverCells` over identical geometry IS the
+ * before/after comparison for this function, with both sides on one machine in
+ * one run.
  *
  * THE DECLINE RATE IS REPORTED IN THE BENCH NAMES, so a run that shows no
  * difference still says why — the same rule `spatial-query.bench.ts` adopted
@@ -147,7 +143,9 @@ function corpusLines(): (readonly LatLng[])[] {
 const RINGS = holeFreeRings();
 const LINES = corpusLines();
 
-/** r497's `addPolygon`, verbatim in behaviour: no fast path, h3 every time. */
+/**
+ * The former `addPolygon`, verbatim in behaviour: no fast path, h3 every time.
+ */
 function alwaysH3(ring: readonly LatLng[], res: number): Set<string> {
   const cells = new Set<string>();
   const polygon = [ring.map((p) => [p.lat, p.lng] as [number, number])];
@@ -177,7 +175,7 @@ const DECLINED = RINGS.filter(
 
 const DECLINE_PCT = ((DECLINED / RINGS.length) * 100).toFixed(1);
 
-describe("hole-free ring cover — fast path against r497's always-h3", () => {
+describe("hole-free ring cover — fast path against always-h3", () => {
   test(`coverCells, fast path (${RINGS.length} rings, ${DECLINED} decline = ${DECLINE_PCT} %)`, async ({
     bench,
   }) => {
@@ -191,8 +189,8 @@ describe("hole-free ring cover — fast path against r497's always-h3", () => {
     ).run();
   });
 
-  test(`alwaysH3, i.e. r497 (${RINGS.length} rings)`, async ({ bench }) => {
-    await bench(`alwaysH3, i.e. r497 (${RINGS.length} rings)`, () => {
+  test(`alwaysH3 (${RINGS.length} rings)`, async ({ bench }) => {
+    await bench(`alwaysH3 (${RINGS.length} rings)`, () => {
       for (const ring of RINGS) alwaysH3(ring, AFFORDANCE_RES);
     }).run();
   });

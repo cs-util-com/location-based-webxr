@@ -22,14 +22,14 @@
  * from the start's speed to rest.
  *
  * THE VIEW looks from the camera at a centre ahead of it along its course, at
- * the curve's pitch: for R1 straight down above the bend and the camera's own
- * direction of travel below it (never shallower than the dive's own angle); for
- * a meteor its line, looked along at every altitude. It ends looking at the
- * target at the law's landing angle (45 for R1, the asked angle for a meteor).
- * The course runs along the great circle to the target; a target nearer than
- * one landing keeps the start's heading. The start's own pitch, heading (one
- * roll, fixed when planned) and tilt blend out over the first fifth, so the
- * press never snaps the view.
+ * the curve's pitch: for the vertical law (beta 90) straight down above the
+ * bend and the camera's own direction of travel below it (never shallower than
+ * the dive's own angle); for a meteor its line, looked along at every altitude.
+ * It ends looking at the target at the law's landing angle (45 for the vertical
+ * law, the asked angle for a meteor). The course runs along the great circle to
+ * the target; a target nearer than one landing keeps the start's heading. The
+ * start's own pitch, heading (one roll, fixed when planned) and tilt blend out
+ * over the first fifth, so the press never snaps the view.
  *
  * @see flight-path.ts.md
  */
@@ -288,11 +288,11 @@ export interface FlightPath {
   /** The landing the view's law refers to, and the view's pitch at the end. */
   readonly viewLandingM: number;
   readonly endPitchDeg: number;
-  /** The meteor's beta the path flies (90: R1). */
+  /** The meteor's beta the path flies (90: the vertical law). */
   readonly meteorDeg: number;
   /**
    * The angle it lands at, when not its law's default (a press that fitted
-   * a steeper line than asked lands at the asked angle: DEC-R3-12).
+   * a steeper line than asked lands at the asked angle).
    */
   readonly meteorLandDeg: number | undefined;
   /** The target's direction, a unit vector. */
@@ -314,7 +314,7 @@ export interface FlightPath {
   readonly planeStart: THREE.Vector3;
   readonly offPlaneRad: number;
   readonly cameraArcRad: number;
-  /** The travel curve's length (the name is CF1's, when it was a geodesic). */
+  /** The travel curve's length (the name dates from when it was a geodesic). */
   readonly geodesicLength: number;
   /** The path length travelled by a time after the press. */
   readonly travelledAt: (tMs: number) => number;
@@ -486,11 +486,11 @@ function startRoll(
 
 /**
  * A flight from `start` to `landingM` above `target`'s ground (its surface
- * point lifted by `groundM`, DEC-R4-1). `startSpeed` is the path's speed at the press (path length per ms; 0,
- * the default, starts from rest). RangeError for a landing or a duration
- * that is not a positive number, a pitch outside (0, 90], a negative start
- * speed, a settle factor not above 1, a start distance that is not a
- * positive number, or a start whose up is parallel to its direction.
+ * point lifted by `groundM`). `startSpeed` is the path's speed at the press
+ * (path length per ms; 0, the default, starts from rest). RangeError for a
+ * landing or a duration that is not a positive number, a pitch outside (0, 90],
+ * a negative start speed, a settle factor not above 1, a start distance that is
+ * not a positive number, or a start whose up is parallel to its direction.
  */
 export function planFlight(
   base: Ellipsoid,
@@ -503,8 +503,8 @@ export function planFlight(
     readonly settleFactor?: number;
     /**
      * The landing the view's law refers to (default: `landingM`). A path
-     * that stops short of the real landing (CF3's hold) passes the
-     * real one, so it looks there as the whole flight would.
+     * that stops short of the real landing (the pin's hold) passes the real
+     * one, so it looks there as the whole flight would.
      */
     readonly viewLandingM?: number;
     /**
@@ -534,13 +534,13 @@ export function planFlight(
     /**
      * The meteor's entry angle beta: the travel law is the straight line
      * meeting the landing at beta, landing at `meteorLandDeg` (beta by
-     * default). 90 (the default) is R1.
+     * default). 90 (the default) is the vertical law.
      */
     readonly meteorDeg?: number;
     /**
-     * The angle it lands at (DEC-R3-12): absent, the law's default (beta
-     * for a line, 45 for R1); a press that fitted a steeper line than
-     * asked passes the asked angle, and eases to it below the bend.
+     * The angle it lands at: absent, the law's default (beta for a line, 45
+     * for the vertical law); a press that fitted a steeper line than asked
+     * passes the asked angle, and eases to it below the bend.
      */
     readonly meteorLandDeg?: number | undefined;
     /**
@@ -554,7 +554,7 @@ export function planFlight(
 ): FlightPath {
   const o = flightOptions(start, options);
   const { landingM } = o;
-  // Everything below measures from the target's ground (DEC-R4-1).
+  // Everything below measures from the target's ground.
   const ellipsoid = liftedEllipsoid(base, target.direction, o.groundM);
   // The view at the end: the travel law of the landing the view refers to
   // (45 degrees at a real landing; straight down at a hold above the bend).
@@ -674,9 +674,9 @@ export function planFlight(
  * the ground point it looks at, ahead along the heading (over the surface
  * under that point, as `obliqueCamera` measures it), and the screen's up
  * there. The flight builds its view from its camera with it, and so does a
- * replan's join (which moves the camera, never the view: CF3 found that
- * moving the view and placing the camera behind it at a corrected altitude
- * slid the camera sideways).
+ * replan's join (which moves the camera, never the view: moving the view and
+ * placing the camera behind it at a corrected altitude slid the camera
+ * sideways).
  */
 export function viewFromCamera(
   ellipsoid: Ellipsoid,

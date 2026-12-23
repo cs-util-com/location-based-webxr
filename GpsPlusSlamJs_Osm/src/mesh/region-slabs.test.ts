@@ -1,5 +1,5 @@
 /**
- * Merged-region slabs (W14, DEC-R2-11).
+ * Merged-region slabs.
  *
  * WHY A HOLE IS THE TEST THAT MATTERS. A region is a flood fill over affordance
  * cells, and a building standing inside a park is a hole in it — that is not an
@@ -8,12 +8,11 @@
  * looks deliberate: a solid coloured surface reads as "this whole area scores",
  * which is a confidently wrong claim rather than a visible glitch.
  *
- * WHY THERE IS NO LONGER A WALL. DEC-R2-11 asked for a slab rather than a flat
- * overlay so a region reads as a body at a shallow camera angle. DEC-R7b-7a
- * reversed that in round 8 — a region is an overlay on the ground, not an object
- * standing on it — and the height assertion below is what stops "drop the walls"
- * being read as a pure deletion, which it is not: the wall height was also the
- * top surface's lift.
+ * WHY THERE IS NO LONGER A WALL. A slab reads as a body at a shallow camera
+ * angle, but a region is an overlay on the ground, not an object standing on it,
+ * and the height assertion below is what stops "drop the walls" being read as a
+ * pure deletion, which it is not: the wall height was also the top surface's
+ * lift.
  *
  * The colour is deliberately NOT this module's business — see the sidecar.
  */
@@ -135,10 +134,9 @@ describe("buildRegionSlabs", () => {
   });
 
   it("lies flat ON the ground, with no extrusion and no lift of its own", () => {
-    // REVERSES DEC-R2-11 (DEC-R7b-7a). A region used to be a body: a 0.5 m
-    // boundary wall, so it did not vanish edge-on. The owner asked for the
-    // extrusion to go — a region is an overlay on the ground, not an object
-    // standing on it.
+    // A region has no 0.5 m boundary wall, which would keep it from vanishing
+    // edge-on: a region is an overlay on the ground, not an object standing
+    // on it.
     //
     // WHY THIS IS ASSERTED AT ALL, when "the walls are gone" sounds like it
     // needs no test. The wall height was doing DOUBLE DUTY: `addTopSurface`
@@ -201,7 +199,7 @@ describe("buildRegionSlabs", () => {
   });
 
   it("winds every TOP triangle so its face normal points up", () => {
-    // Same trap W13's ribbons fell into: `flatShading` recomputes the normal
+    // Same trap the road ribbons fell into: `flatShading` recomputes the normal
     // from the winding and ignores the supplied ones, so an inverted top is lit
     // from beneath and culled while every counter still reports it.
     const slabs = buildRegionSlabs([region([[square(100)]])], options);
@@ -220,11 +218,11 @@ describe("buildRegionSlabs", () => {
 });
 
 /**
- * WHY THIS TEST MATTERS (DEC-R7b-3a). A slab is what a user clicks to select a
- * region in the 3D scene, and a click resolves to a REGION only if the slab
- * carries its id. Dropping the id would leave the picking code with a mesh it
- * cannot name — and the failure is silent: every slab still renders, and every
- * click just selects nothing.
+ * WHY THIS TEST MATTERS. A slab is what a user clicks to select a region in
+ * the 3D scene, and a click resolves to a REGION only if the slab carries its
+ * id. Dropping the id would leave the picking code with a mesh it cannot name
+ * — and the failure is silent: every slab still renders, and every click just
+ * selects nothing.
  */
 describe("buildRegionSlabs carries the region id", () => {
   it("puts each region's id on its own slab, in input order", () => {

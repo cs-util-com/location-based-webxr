@@ -22,7 +22,7 @@ const chroma = (rgb: number): number => {
  * green 0x80875f at chroma 40 and broadleaved/unknown 0x77845f at 37, and the
  * plus 8 percent lightness spread lifts the larch to 43. 45 is O1's own
  * measured ceiling (its report, the tint sweep) and stays far below today's
- * tree green at 62 (DEC-R4-5), which is what "muted" is measured against.
+ * tree green at 62, which is what "muted" is measured against.
  */
 const MAX_TREE_CHROMA = 45;
 

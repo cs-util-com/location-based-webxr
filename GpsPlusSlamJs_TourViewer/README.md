@@ -200,18 +200,55 @@ saves: a walk as Gaussian splats, cut into stretches.
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
   its verdict and its file.
+- `line`, in the manifest: where the camera went and which way it looked,
+  about a point per metre, in unbroken pieces (a tracking jump ends one). A
+  splat looks right only from near this line. **It tells where somebody
+  walked**, so a package is as personal as the walk itself; it holds no
+  place on the earth, only metres in the recording's own frame.
 - `stretches/01.ply`, `02.ply`, ...: one splat per stretch, in the common
   binary PLY layout. Positions are metres in the recording's own frame, y
   up.
 - A practice run saves the same zip without splats; it says so
   (`placeholder: true`) and a viewer refuses it.
-- The format is provisional (`version: 0`).
+- The format is `version: 1`. A file of version 0 opens too; it has no line.
 
 `src/splat-view/read-splat-package.ts` is the one module that reads it;
 `src/splat-view/splat-package-format.ts` holds the names and types it shares
 with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
 Spark (`@sparkjsdev/spark`), loaded only when the first one is added. No page
 for people opens a package yet; `splat-view-check.html` is a test page.
+
+## The splat trainer page (`/tour/splat/`)
+
+It turns a recording from the recorder app into Gaussian splats, one per
+stretch of the walk, on the device's own graphics card; the recording is
+never uploaded. Nothing links to the page yet. It runs in Chrome or Edge on
+a desktop computer and refuses phones, tablets, headsets and narrow windows.
+
+- **Try it on a phone:** `/tour/splat/?trainer=phone` lifts that refusal and
+  trains with smaller settings. Added to that address, these change them
+  (a value outside its range counts as not given):
+  - `steps`, training steps per stretch: 500 to 30000, default 3000;
+  - `splats`, most splats per stretch: 50000 to 400000, default 250000.
+    With fewer than about 3400 steps a stretch gets no splats beyond those
+    it starts with, so this only limits the start;
+  - `photomb`, memory for the photos in MB: 100 to 700, default 400;
+  - `metres`, length of a stretch: 10 to 30, default 30;
+  - `photos`, most training photos per stretch: 40 to 300, default 100. A
+    stretch with more is thinned evenly, where a computer cuts it into
+    several. Many photos need memory: `photos=300` with `photomb=100` leaves
+    too little for each, and a stretch with that many is refused.
+- **What a trial brings back:** "Copy log" at the top of the page copies
+  what the run did as text: the settings, the graphics card, the times, the
+  speed for each half minute, the sharpness, the saving and why anything
+  stopped. It names no file, photo or place. The log of the last run stays
+  after the page is closed or crashed: open it again and use "Copy the last
+  run's log" before starting a new run, which overwrites it. Use one tab;
+  two share the stored log.
+- **Without a graphics card:** `/tour/splat/?trainer=practice` runs a
+  scripted practice trainer that draws pictures instead.
+- The code is in `src/splat-trainer/`; the settings and what each rests on
+  are in `src/splat-trainer/trainer-defaults.ts.md`.
 
 ## What the transport does
 

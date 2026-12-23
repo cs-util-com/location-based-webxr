@@ -123,7 +123,7 @@ describe('spawnAtPriority', () => {
   });
 
   it('never raises a parent that already runs lower, and the child still counts as lowered', () => {
-    // Review finding 4: a gate started at IDLE would otherwise have its
+    // A gate started at IDLE would otherwise have its
     // stage RAISED to below-normal. The child inherits the lower class anyway.
     const f = fakeOs(IDLE);
     let told;

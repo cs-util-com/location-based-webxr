@@ -17,6 +17,7 @@ import {
   type DraftStoreNavigator,
   openDraftStore,
 } from "../draft-store-root.js";
+import { isContentKey } from "./kept-keys.js";
 
 /** The parts of `navigator` the kept stretches need. */
 export interface KeptNavigator extends DraftStoreNavigator {
@@ -47,8 +48,8 @@ export type TakenJob =
       /** Resolves once the job can be taken again. */
       readonly letGo: () => Promise<void>;
     }
-  /** `held`: somebody has it. `unavailable`: nothing can be kept here, or
-   *  the browser refused to say who has it. */
+  /** `held`: somebody has it. `unavailable`: nothing can be kept here or
+   *  under this content key, or the browser refused to say who has it. */
   | { readonly kind: "held" | "unavailable" };
 
 /** Take one recording's job, never waiting for another holder. */
@@ -56,6 +57,7 @@ export async function takeJob(
   nav: KeptNavigator,
   contentKey: string,
 ): Promise<TakenJob> {
+  if (!isContentKey(contentKey)) return { kind: "unavailable" };
   const store = await openKeptStore(nav);
   if (store === undefined) return { kind: "unavailable" };
   const hold = await holdLock(nav.locks, contentKey, {

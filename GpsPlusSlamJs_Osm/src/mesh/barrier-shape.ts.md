@@ -34,12 +34,11 @@ walls and harmless for a point-in-polygon test that asks "any of them".
 - `barrierFootprints(line, thicknessM) => EnuPoint[][]` — one 4-point ring per
   non-degenerate segment.
 
-**No area helper is exported.** An earlier draft exported a `ringArea`, which
-review on #259 rejected on two counts: `signedArea2` in
-[`enu.ts`](./enu.ts.md) already has the identical convention, and
-`buildings.ts` has a **private `ringArea` that returns the UNSIGNED value** — so
-a second exported `ringArea` with opposite semantics was a name collision
-waiting to hand a caller a sign it did not expect. The tests use
+**No area helper is exported.** An exported `ringArea` would be wrong on two
+counts: `signedArea2` in [`enu.ts`](./enu.ts.md) already has the identical
+convention, and `buildings.ts` has a **private `ringArea` that returns the
+UNSIGNED value** — so a second exported `ringArea` with opposite semantics was a
+name collision waiting to hand a caller a sign it did not expect. The tests use
 `signedArea2(ring) / 2`.
 
 ## Invariants
@@ -85,8 +84,8 @@ length segments, degenerate ways, thickness validation, and winding consistency.
 arbitrary polylines** rather than one hairpin (which is the shape of evidence a
 mitred implementation would also pass), per-quad area against segment length ×
 thickness, winding consistency across arbitrary segment directions, and
-finiteness. Added after review on #259 noted the package applies property tests
-consistently and this module had none.
+finiteness. The package applies property tests consistently and this module had
+none.
 
 **Mutation-checked**, all seven caught: offsetting to one side, using the full
 thickness as the half-offset, dropping the zero-length guard, accepting a

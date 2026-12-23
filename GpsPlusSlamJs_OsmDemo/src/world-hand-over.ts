@@ -10,6 +10,13 @@ import { smoothstep } from "./easing.js";
 
 export type WorldMode = "zoom" | "on";
 
+/**
+ * How much of the world a globe frame shows: 0 the globe's own picture
+ * (sky, sea and land without heights, clouds), 1 with the land's relief,
+ * 2 with the city in it.
+ */
+export type WorldLevel = 0 | 1 | 2;
+
 export const WORLD_HAND_OVER = Object.freeze({
   /** Camera to target, metres: beyond it the globe is loaded and drawn. */
   outM: 2000,
@@ -32,6 +39,8 @@ export const WORLD_HAND_OVER = Object.freeze({
   cloudsAboveM: 2000,
   /** The globe's cloud shadow is whole from this height over the ground. */
   shadowWholeFromM: 4000,
+  /** Under this height the globe's relief is worth loading. */
+  reliefFromM: 2_000_000,
   minNearM: 0.5,
   centreFromM: 1e6,
   centreToM: 1e7,
@@ -54,6 +63,74 @@ export function wantsGlobe(
 ): boolean {
   if (mode === "on") return true;
   return distanceM > (drawn ? WORLD_HAND_OVER.backM : WORLD_HAND_OVER.outM);
+}
+
+/**
+ * Whether the page's link shows the globe for certain, so that it loads at
+ * once and comes before the city. Never with the browser's data saver on.
+ */
+export function globeIsSure(link: {
+  readonly mode: WorldMode;
+  readonly runSeconds: number | undefined;
+  readonly standAtM: number | undefined;
+  readonly savesData: boolean;
+}): boolean {
+  if (link.savesData) return false;
+  return (
+    link.mode === "on" ||
+    link.runSeconds !== undefined ||
+    (link.standAtM ?? 0) > WORLD_HAND_OVER.outM
+  );
+}
+
+/**
+ * The level a globe that comes before the city starts with. From far out
+ * the globe's own picture is the whole view. Near the ground it is one
+ * blurred colour at the wrong height, so there the land comes with it.
+ */
+export function firstLevel(distanceM: number): WorldLevel {
+  return distanceM > WORLD_HAND_OVER.blendToM ? 0 : 1;
+}
+
+/** What of the world has loaded, for {@link nextLevel}, {@link globeReady}. */
+export interface WorldLoaded {
+  /** The globe's coarsest pictures cover the view. */
+  readonly baseIn: boolean;
+  /** The land around the place has loaded. */
+  readonly landIn: boolean;
+  /** And has taken the pixels it is meant to have. */
+  readonly landDrawn: boolean;
+}
+
+/**
+ * The level to go to from the one shown; the same one: nothing to add yet.
+ * The city comes only into land that is drawn, or it would float over the
+ * bare globe; `late` (the longest wait is over) shows it all the same.
+ */
+export function nextLevel(
+  level: WorldLevel,
+  now: WorldLoaded & {
+    readonly distanceM: number;
+    readonly cityIn: boolean;
+    readonly late: boolean;
+  },
+): WorldLevel {
+  if (level === 2) return 2;
+  const cityWanted = now.cityIn && nearSceneShown(now.distanceM);
+  if (cityWanted && (now.late || (level === 1 && now.landDrawn))) return 2;
+  return level === 0 && now.landIn ? 1 : level;
+}
+
+/**
+ * Whether a globe at `level` can be shown without a hole. `skyPending`: the
+ * ground sky's tables are being drawn again, over a few frames.
+ */
+export function globeReady(
+  level: WorldLevel,
+  now: WorldLoaded & { readonly skyPending: boolean },
+): boolean {
+  if (now.skyPending) return false;
+  return level === 0 ? now.baseIn : now.landIn && now.landDrawn;
 }
 
 /** 0 with the city's look, 1 with the globe's. */

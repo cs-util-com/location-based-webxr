@@ -140,8 +140,8 @@ describe("racingProvider, over arbitrary answers and arrival orders", () => {
     // was predicted and found. `delivered` is empty on every run where the
     // preferred arm won, failed, or answered with holes, and nothing below
     // required it to be non-empty on ANY run — so deleting the whole upgrade
-    // feature from the provider left this property green. It is the only new
-    // loop in the milestone that lacked the guard the plan mandates.
+    // feature from the provider left this property green. A loop that can
+    // pass without entering its body needs this guard.
     let everDelivered = 0;
     // The direction matters more than the count: an upgrade that fires with the
     // fast source's heights, or with a batch of holes, silently makes the field

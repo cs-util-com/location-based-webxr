@@ -44,12 +44,11 @@ fallbackBuildings }`. `fallbackBuildings` counts the
 - `buildCity(features, ground, { withinM })` keeps only volumes, barriers
   and trees whose own position (a mesh's centroid, a tree's placement) lies
   within `withinM` metres of the origin in both directions. **A building is
-  kept or dropped WHOLE** (2026-11-07, bug 10): its parts share one verdict,
-  taken at the mean of their mesh centroids, so the window's edge no longer cuts
-  a modelled cathedral in half. The reason for the window: a height field
-  covers a window and clamps its edge heights outward beyond it, so a
-  building outside would stand on made-up ground.
-  RangeError for a `withinM` that is not a
+  kept or dropped WHOLE** (2026-11-07): its parts share one verdict, taken at
+  the mean of their mesh centroids, so the window's edge no longer cuts a
+  modelled cathedral in half. The reason for the window: a height field covers a
+  window and clamps its edge heights outward beyond it, so a building outside
+  would stand on made-up ground. RangeError for a `withinM` that is not a
   positive number.
   - **Buildings outside `withinM` are still planned**, then dropped. This is
     deliberate: their walls are the shared walls and the neighbourhood of
@@ -98,9 +97,9 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   ways and highway areas left out; paths included) within the window, merged
   per chunk with a colour per vertex (`roadColour`: class and surface), and
   `roadCount`. Without it `roads` is empty and `roadCount` 0: a consumer
-  that draws no roads builds none; `null` reads as `false` (r1164 review
-  NIT 4: it threw a TypeError). OsmDemo chunked and coloured them inline
-  in its worker until 2026-10-11.
+  that draws no roads builds none; `null` reads as `false` (it once threw a
+  TypeError). OsmDemo chunked and coloured them inline in its worker until
+  2026-10-11.
 - `roads` may instead be a `CityRoadOptions` object, `{ rankStepM?,
 mitreLimit? }`:
   roads are built, with `buildRoads`'s look options passed through, so an
@@ -130,12 +129,11 @@ mitreLimit? }`:
   the building's key (a part: its outline's), the roof from the clay and
   slate tones when the ladder DREW a sloped roof and the greys when it drew
   a flat lid (`BuildingVolume.roofMethods`: "flat" or "prism", also for a
-  pitched tag the ladder could not build; M7 review MINOR 4);
-  `"class"` the class colours (`buildingColour`, `roofColour`) as before M7.
-  Under `"seeded"` each building also passes its height to the palette's
-  tower rule: the tallest `totalHeightM` among the volumes sharing its key
-  (a part: its outline's), so a podium and its tower stay one colour.
-  RangeError for any other value.
+  pitched tag the ladder could not build); `"class"` the class colours
+  (`buildingColour`, `roofColour`). Under `"seeded"` each building also passes
+  its height to the palette's tower rule: the tallest `totalHeightM` among the
+  volumes sharing its key (a part: its outline's), so a podium and its tower
+  stay one colour. RangeError for any other value.
 - No other error modes: a feature that cannot be built is skipped, as in
   every builder, and a building whose build throws is counted in
   `fallbackBuildings` instead of failing the city.
@@ -143,17 +141,16 @@ mitreLimit? }`:
 ## Invariants & assumptions
 
 - **Under the default seeded palette** colour tags still win (the part's,
-  then the outline's), `building:material` is not read (owner Q3), and every
-  volume's roof block gets a roof colour, tagged or seeded. The paragraphs
-  below describe the `"class"` palette, and the tag precedence both share.
+  then the outline's), `building:material` is not read, and every volume's
+  roof block gets a roof colour, tagged or seeded. The paragraphs below
+  describe the `"class"` palette, and the tag precedence both share.
 - **A `building:part` is coloured by its own `building:colour` or
   `building:material` first, and by its parent's colour when it has neither**
-  (bug 8, `buildingColour(tags, outline)`), so a mapped copper spire is copper
-  and an untagged cathedral is still one colour. A part without its parent in
-  the set keeps its own. **Roofs take `roof:colour`** (the part's, then the
-  parent's) through `chunkMeshes`'s `roofOf`, on each volume's `roofVertexRanges` (the
-  roof block, not the upward faces; review finding 3). A barrier has no roof
-  block.
+  (`buildingColour(tags, outline)`), so a mapped copper spire is copper and an
+  untagged cathedral is still one colour. A part without its parent in the set
+  keeps its own. **Roofs take `roof:colour`** (the part's, then the parent's)
+  through `chunkMeshes`'s `roofOf`, on each volume's `roofVertexRanges` (the
+  roof block, not the upward faces). A barrier has no roof block.
 - **A barrier takes `barrierColour`**, its kind's muted colour, a tagged
   material's, and a tagged colour mixed in at half; a building takes `buildingColour`.
 - **Building chunk colours are linear, road chunk colours raw**:
@@ -239,8 +236,8 @@ use.
   `landUse` colours over its `ground`, its farmland by parcel in its
   `fieldTones` and `fieldBoundary`, its meadows in its `meadowTones`
   (`tintLook` passes the same five fields for each look). Absent unless asked, so the Globe and
-  the Tour Editor (no tint, owner) build no raster. Tested in
-  `ground-tint.test.ts` ("buildCity's ground tint").
+  the Tour Editor (no tint) build no raster. Tested in `ground-tint.test.ts`
+  ("buildCity's ground tint").
 - `CityOptions.builtUpGround?: boolean` (default false): passed to
   `buildGroundTint` when given; read only with `groundTint: true`. OsmDemo
   asks for it in its painted scheme.
@@ -250,16 +247,15 @@ use.
   paints with `parcels: false`. Read only with `groundTint: true`. OsmDemo
   passes false until its painted look ships. Tested in `ground-tint.test.ts`
   ("passes parcels through to the tint, on by default").
-- `CityOptions.inventedRoofs?: boolean` (default true, the owner's default
-  look): passed to `buildBuildings`, so every building the map says nothing
-  about takes an invented roof or lid ([`invented-roofs.ts`](invented-roofs.ts.md)).
-  An invented roof is drawn by the skeleton, so `drawsPitchedRoof` colours
-  it from the pitched tones; a lid takes a flat tone. The colour identity
-  test passes `false`: an invented roof is new geometry and moves the
-  buildings digest by construction. Tested in `city.test.ts` (Heidelberg:
-  pitched tones or the tagged `roof:colour` on every invented roof, and the
-  AR shell attributes one value per vertex) and
-  `site-invented-roofs.test.ts`.
+- `CityOptions.inventedRoofs?: boolean` (default true): passed to
+  `buildBuildings`, so every building the map says nothing about takes an
+  invented roof or lid ([`invented-roofs.ts`](invented-roofs.ts.md)). An
+  invented roof is drawn by the skeleton, so `drawsPitchedRoof` colours it from
+  the pitched tones; a lid takes a flat tone. The colour identity test passes
+  `false`: an invented roof is new geometry and moves the buildings digest by
+  construction. Tested in `city.test.ts` (Heidelberg: pitched tones or the
+  tagged `roof:colour` on every invented roof, and the AR shell attributes one
+  value per vertex) and `site-invented-roofs.test.ts`.
 
 ## Height and material aware walls (city look exploration 2026-11-15, direction B)
 

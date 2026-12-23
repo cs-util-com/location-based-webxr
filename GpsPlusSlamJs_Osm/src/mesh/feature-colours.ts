@@ -1,12 +1,12 @@
 /**
- * What colour a building or a road is (W22/W23, R4-6/R4-10, DEC-R4-5).
+ * What colour a building or a road is.
  *
  * THE COMPLAINT. _"Die Gebäude sind halt gerade so ein hässliches Hellgrau"_ —
  * every building was `0xc8ccd8` and every road `0x8b909c`, one constant each for
  * the whole world.
  *
- * THE AXIS, and it was a real choice between three (DEC-R4-5). **Semantic class
- * as the base, appearance tags as an override.**
+ * THE AXIS, and it was a real choice between three. **Semantic class as the
+ * base, appearance tags as an override.**
  *
  * - `building=*` and `highway=*` are present by definition — they are what makes
  *   the feature a building or a road at all — so every feature gets a colour
@@ -25,10 +25,10 @@
  * ramp stays the loudest thing on screen.** These are desaturated material
  * tones, not category codes.
  *
- * ROADS KEEP THEIR MEASURED CONTRAST. DEC-R2-13 lightened the road material to
- * `0x8b909c` after measuring that a darker asphalt grey landed within a few
- * levels of the ground and moved 77 pixels out of 460 800. Every road colour here
- * is checked against the ground in `feature-colours.test.ts` rather than trusted.
+ * ROADS KEEP THEIR MEASURED CONTRAST. The road material is `0x8b909c` because
+ * measuring showed that a darker asphalt grey landed within a few levels of the
+ * ground and moved 77 pixels out of 460 800. Every road colour here is checked
+ * against the ground in `feature-colours.test.ts` rather than trusted.
  *
  * @see feature-colours.ts.md
  */
@@ -62,10 +62,10 @@ export const DEFAULT_ROAD_RGB: Rgb = 0x8b909c;
  * industry drab, civic and religious buildings stony. Everything stays within a
  * narrow lightness band so the skyline does not turn into a chart.
  *
- * EVERY TABLE IN THIS FILE IS A MAP, not a plain object (review finding 5,
- * 2026-11-07). Tag values are free text, and on an object `constructor` or
- * `toString` finds an inherited function: `building:colour=constructor` drew a
- * building in NaN. A map holds only what is written here.
+ * EVERY TABLE IN THIS FILE IS A MAP, not a plain object. Tag values are free
+ * text, and on an object `constructor` or `toString` finds an inherited
+ * function: `building:colour=constructor` drew a building in NaN. A map holds
+ * only what is written here.
  */
 const BUILDING_CLASS_RGB: ReadonlyMap<string, Rgb> = new Map(
   Object.entries({
@@ -153,10 +153,10 @@ const BUILDING_MATERIAL_RGB: ReadonlyMap<string, Rgb> = new Map(
  */
 const ROAD_CLASS_RGB: ReadonlyMap<string, Rgb> = new Map(
   Object.entries({
-    // CAR CLASSES ARE NEAR-ACHROMATIC (DEC-R7b-4a). They used to be warm beiges,
-    // which put them in the same hue family as the paths and left the two
-    // separated only by ~2 levels of lightness. Grey has no hue to confuse, which
-    // is what makes the asymmetry work: the paths carry all the colour.
+    // CAR CLASSES ARE NEAR-ACHROMATIC. They used to be warm beiges, which put
+    // them in the same hue family as the paths and left the two separated only by
+    // ~2 levels of lightness. Grey has no hue to confuse, which is what makes the
+    // asymmetry work: the paths carry all the colour.
     motorway: 0xc2c4c6,
     motorway_link: 0xc2c4c6,
     trunk: 0xbcbec1,
@@ -172,7 +172,7 @@ const ROAD_CLASS_RGB: ReadonlyMap<string, Rgb> = new Map(
     living_street: 0x9fa1a6,
     // Five hex digits here (0x969aa) parsed as a dark blue and the lightness
     // band caught it — a service road would have rendered near-black against the
-    // ground, which is precisely the failure DEC-R2-13 measured.
+    // ground, which is precisely the failure measured before.
     service: 0x9699a4,
     busway: 0x9aa4b0,
 
@@ -187,14 +187,13 @@ const ROAD_CLASS_RGB: ReadonlyMap<string, Rgb> = new Map(
     steps: 0xc09b6e,
     cycleway: 0xb08d5f,
     // A bus or tram platform mapped as a way: a paved pedestrian surface, so
-    // the pedestrian zone's tone (#909 review: it had no entry and fell to
-    // `surface` first, then the car-road default).
+    // the pedestrian zone's tone (it had no entry and fell to `surface`
+    // first, then the car-road default).
     platform: 0xbfa079,
 
     // NOT pedestrian classes, and left alone. A track is an unpaved rural way and
     // a bridleway is for horses; both already sit in this brown and neither was
-    // what the session asked about. Folding them in would answer a question
-    // nobody put.
+    // the problem, so folding them in would change them for no reason.
     track: 0x9d8f78,
     bridleway: 0x9d8f78,
   }),
@@ -351,14 +350,14 @@ const PEDESTRIAN = new Set<string>(PEDESTRIAN_CLASSES);
  * The colour of one road.
  *
  * Precedence: `surface`, then `highway=*`, then the default — EXCEPT for the
- * pedestrian classes, where the class wins (DEC-R7b-4).
+ * pedestrian classes, where the class wins.
  *
- * WHY THE EXCEPTION, and it is the actual defect the session reported. A surface
- * is what a road is made of and is the stronger claim about its appearance; a
- * class is what it is FOR. Those agree for car roads and disagree for paths:
- * `highway=footway, surface=asphalt` and `highway=residential, surface=asphalt`
- * rendered byte-identical, so in a well-mapped city centre — where `surface` is
- * tagged often — a footpath was simply a narrow road.
+ * WHY THE EXCEPTION. A surface is what a road is made of and is the stronger
+ * claim about its appearance; a class is what it is FOR. Those agree for car
+ * roads and disagree for paths: `highway=footway, surface=asphalt` and
+ * `highway=residential, surface=asphalt` rendered byte-identical, so in a
+ * well-mapped city centre — where `surface` is tagged often — a footpath was
+ * simply a narrow road.
  *
  * **The trade is explicit**: a gravel path and a paved path now look the same.
  * Being able to see which ways you can walk on was judged worth more than the
@@ -462,11 +461,11 @@ export function luma(colour: Rgb): number {
 /**
  * How much colour a value has, 0 (grey) to 1 (fully saturated) — HSL's S.
  *
- * THE AXIS THE ROAD PALETTE SEPARATES ON (DEC-R7b-4a). Lightness was already
- * spent: `allRoadColours` must stay inside a 120–215 band so nothing competes
- * with the buildings, and the car greys occupy most of it. Hue angle is
- * meaningless on a near-grey. What actually distinguishes a path from a lane is
- * that one HAS colour and the other does not, and that is this number.
+ * THE AXIS THE ROAD PALETTE SEPARATES ON. Lightness was already spent:
+ * `allRoadColours` must stay inside a 120–215 band so nothing competes with the
+ * buildings, and the car greys occupy most of it. Hue angle is meaningless on a
+ * near-grey. What actually distinguishes a path from a lane is that one HAS
+ * colour and the other does not, and that is this number.
  */
 export function saturation(colour: Rgb): number {
   const r = ((colour >> 16) & 0xff) / 255;

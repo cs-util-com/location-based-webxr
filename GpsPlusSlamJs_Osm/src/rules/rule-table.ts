@@ -177,10 +177,10 @@ function applyRow(
 
   const values = readValues(row, categories);
   if (Object.keys(values).length === 0) {
-    // 254 such rows exist on the live sheet: they carry a Key, a Value and a
+    // 253 such rows exist on the live sheet: they carry a Key, a Value and a
     // Description but no scores. They are DOCUMENTATION, not rules — the
     // "721 rules" figure quoted throughout this project's docs is really
-    // 467 scoring rules plus 254 documented-but-unscored tags. Counted here so
+    // 468 scoring rules plus 253 documented-but-unscored tags. Counted here so
     // the discrepancy is visible instead of looking like a parser bug.
     skipped.push({ id, reason: "documented but scores nothing" });
     return;
@@ -257,12 +257,16 @@ function discoverCategories(
  *
  * Deliberately not `Number(x)`: that maps `""` to `0` and `" "` to `0`, which
  * would turn every blank cell into a hard veto.
+ *
+ * One comma between digits is a decimal comma (`0,7` is 0.7), because a
+ * spreadsheet with a German number format exports it that way. It is never a
+ * thousands separator: the table holds small multipliers.
  */
 function toNumber(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
   const text = raw.trim();
   if (text === "") return undefined;
-  const value = Number(text);
+  const value = Number(text.replace(/^([+-]?\d+),(\d+)$/, "$1.$2"));
   return Number.isFinite(value) ? value : undefined;
 }
 
@@ -289,14 +293,14 @@ export function thresholdFor(table: RuleTable, category: string): number {
 /**
  * Every distinct OSM key the table scores on — the candidate Overpass filter.
  *
- * **Read from the sheet's `Key` column, not derived from the rule id.** The
- * plan originally specified "split the id on the first underscore", reasoning
- * that an OSM *value* may contain underscores (`surface_fine_gravel`). True, but
- * incomplete: an OSM *key* may too (`man_made`, `public_transport`, `leaf_type`,
- * `drinking_water`, `recycling_type`, `artwork_type`), and a first-underscore
- * split turns those into `man`, `public`, `leaf`, `drinking` — keys that match
- * nothing in Overpass and drop their elements silently. There is no split that
- * gets both cases right, which is why the explicit column wins.
+ * **Read from the sheet's `Key` column, not derived from the rule id.** "Split
+ * the id on the first underscore" would assume that an OSM *value* may contain
+ * underscores (`surface_fine_gravel`). True, but incomplete: an OSM *key* may
+ * too (`man_made`, `public_transport`, `leaf_type`, `drinking_water`,
+ * `recycling_type`, `artwork_type`), and a first-underscore split turns those
+ * into `man`, `public`, `leaf`, `drinking` — keys that match nothing in Overpass
+ * and drop their elements silently. There is no split that gets both cases
+ * right, which is why the explicit column wins.
  */
 export function ruleTableKeys(table: RuleTable): readonly string[] {
   return table.keys;

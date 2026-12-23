@@ -10,11 +10,11 @@
  * for positions the primary returned `undefined` for — a SLOW primary leaves no
  * gap, so the fallback was unreachable rather than broken.
  *
- * The deadline shipped in round one fixed the stall by cutting the primary off
- * at 3 s. On that connection every Mapterhorn tile exceeds 3 s, so the fix
- * traded the good heights away permanently. This is the composition that
- * removes the trade instead of moving it: publish whatever arrives first, and
- * upgrade in place when the better source lands.
+ * A plain deadline fixed the stall by cutting the primary off at 3 s. On that
+ * connection every Mapterhorn tile exceeds 3 s, so the fix traded the good
+ * heights away permanently. This is the composition that removes the trade
+ * instead of moving it: publish whatever arrives first, and upgrade in place
+ * when the better source lands.
  *
  * The failure mode being guarded is silence. An upgrade that never fires, or
  * fires with nothing, looks exactly like a working race — the map still shows
@@ -132,11 +132,11 @@ describe("the upgrade — the half that silently does nothing if it is wrong", (
   });
 
   it("does not claim servedBy when the sink REFUSES the upgrade", async () => {
-    // WHY THIS TEST MATTERS (PR #332 review). `replacePosts`' return value is
-    // load-bearing — the demo's sink refuses a batch that would leave the
-    // window standing on two DEMs at once, and the all-or-nothing rule makes
-    // that refusal ordinary. `servedBy` used to be committed BEFORE the sink
-    // was consulted, so the AR readout named Mapterhorn for a field that was
+    // WHY THIS TEST MATTERS. `replacePosts`' return value is load-bearing —
+    // the demo's sink refuses a batch that would leave the window standing on
+    // two DEMs at once, and the all-or-nothing rule makes that refusal
+    // ordinary. `servedBy` used to be committed BEFORE the sink was
+    // consulted, so the AR readout named Mapterhorn for a field that was
     // entirely the fast source's — the exact "stale attribution reads as
     // working" this interface argues against. The counters stay unconditional
     // (they count batches); only the attribution follows the sink's verdict.
@@ -295,7 +295,7 @@ describe("stats say which source the CURRENT field came from", () => {
     // heights are current, or `none`", and the empty path used to leave the
     // PREVIOUS batch's id in place. The AR readout then named a DEM for a field
     // it had no data from — a stale attribution, which is worse than an absent
-    // one because it reads as working. Found in review of PR #330.
+    // one because it reads as working.
     const preferred = deferredProvider("mapterhorn");
     const fast = deferredProvider("aws");
     const provider = racingProvider(preferred, fast, { onUpgrade: () => {} });
@@ -321,7 +321,7 @@ describe("stats say which source the CURRENT field came from", () => {
   });
 });
 
-describe("the publish deadline — the bound the composition needs (F2)", () => {
+describe("the publish deadline — the bound the composition needs", () => {
   /**
    * WHY THIS EXISTS. The per-source deadlines do not bound the composition.
    * `firstUsable` waits for a usable answer from EITHER arm and gives up only
@@ -441,7 +441,6 @@ describe("distinct sourceIds are a precondition, not a convention", () => {
    * caller repeating it, and neither this file nor the property spec ever
    * constructed a same-id pair.
    *
-   * Found by a PR review bot on #329 and fixed as its own commit.
    */
   it("throws at construction when both arms carry the same sourceId", () => {
     const arm = (sourceId: string): ElevationProvider => ({
@@ -472,7 +471,7 @@ describe("distinct sourceIds are a precondition, not a convention", () => {
   });
 });
 
-describe("servedBy across overlapping batches (PR #334 review)", () => {
+describe("servedBy across overlapping batches", () => {
   /**
    * A provider that hands out a FRESH controllable answer per call, so two
    * `elevationAt` batches can be in flight at once. `deferredProvider` above
@@ -495,10 +494,9 @@ describe("servedBy across overlapping batches (PR #334 review)", () => {
   }
 
   it("does not let an OLD batch's late PUBLISH claim a newer batch's readout", async () => {
-    // WHY THIS TEST MATTERS. The PR #334 fix guarded the UPGRADE continuation
-    // and left the two publish-path writes unconditional, so the same defect
-    // stayed open through the other door — found in review of PR #336. No
-    // upgrade is involved here at all:
+    // WHY THIS TEST MATTERS. Guarding only the UPGRADE continuation leaves
+    // the two publish-path writes unconditional, so the same defect stays
+    // open through the other door. No upgrade is involved here at all:
     //
     //   1. batch A dispatched, then batch B dispatched
     //   2. B's preferred arm wins first  -> servedBy = mapterhorn, B's heights
@@ -552,9 +550,8 @@ describe("servedBy across overlapping batches (PR #334 review)", () => {
   it("does not let an OLD batch's late upgrade claim a newer batch's readout", async () => {
     // WHY THIS TEST MATTERS. `trackUpgrade`'s continuation outlives its own
     // call by design -- it is waiting for a source still in flight -- and it
-    // used to write `servedBy` unconditionally. The interleaving below is the
-    // one the PR #334 review described, and it is reachable with the current
-    // wiring:
+    // used to write `servedBy` unconditionally. The interleaving below is
+    // reachable with the current wiring:
     //
     //   1. batch A: fast wins        -> servedBy = aws, upgrade tracked
     //   2. batch B: fast wins        -> servedBy = aws

@@ -27,15 +27,15 @@ key of every element in the bbox. A **union of exact-key statements** over the
 same 32 keys returns a whole res-7 tile at all.
 
 That run also reported 21,847 elements and 28.31 MB, and **both figures are
-retracted** (2026-08-09, N2/W2 — see `src/spatial/resolutions.ts` `FETCH_RES`).
-The current figure is **~21 MB, and ~15–90 s**, under the areal-only query
-form adopted 2026-08-03.
+retracted** (see `src/spatial/resolutions.ts` `FETCH_RES`). The current figure
+is **~21 MB, and ~15–90 s**, under the areal-only query form adopted
+2026-08-03.
 
 Everything that reading produced is withdrawn: that instances are globally
 saturated, that a self-hosted instance is required, and that latency is an
-immovable constraint. `FETCH_RES` is now **7** (owner decision — over-fetch
-rather than under-fetch, one request per move instead of seven), and the
-production query in `src/source/overpass-query.ts` is the union form.
+immovable constraint. `FETCH_RES` is now **7** (over-fetch rather than
+under-fetch, one request per move instead of seven), and the production query
+in `src/source/overpass-query.ts` is the union form.
 
 So a full-size capture is now possible, and what stops it is size: a res-7 tile
 is ~21 MB, the merge tests want a **second overlapping one**, and this corpus is
@@ -95,8 +95,8 @@ one trailing `out`, which returns each element exactly once.
 **The 32-key list is the only Overpass filter in this repo that has ever fetched
 real data.** An earlier draft once printed a 24-key subset of it and the "67.7 %
 of rule-table rows" figure was computed for a 23-key list — both narrower than
-what ships. Measured against the shipped 32 keys: **75.2 %** of the rule table's
-467 scoring rules are reachable, and **zero elements dropped by the filter across
+what ships. Measured against the shipped 32 keys: **75.6 %** of the rule table's
+468 scoring rules are reachable, and **zero elements dropped by the filter across
 all four fixtures would have scored anything but the identity**, because the
 uncovered keys co-occur with covered ones on the same element
 (`src/rules/key-filter-coverage.test.ts` reports both). **Widening is free
@@ -132,10 +132,10 @@ element. A building matched on `building` still arrives with its
     Any assumption that payload scales with tile area is wrong near coastlines,
     administrative boundaries or large forests.
   - **Caveat:** it therefore does **not** contain the `surface=sand` +
-    `natural=beach` pair the plan wanted as the C# oracle. That oracle is
-    covered by explicit unit tests in the scoring iteration instead, which is
-    where it belongs — an oracle needs exact known inputs, not whatever a real
-    tile happens to hold.
+    `natural=beach` pair wanted as the C# oracle. That oracle is covered by
+    explicit unit tests in the scoring iteration instead, which is where it
+    belongs — an oracle needs exact known inputs, not whatever a real tile
+    happens to hold.
 - **`building-block`** — Cologne Altstadt, dense block.
   - 242 elements (114 nodes, 124 ways, 4 relations), 1.70 MB.
   - **This is the S3DB census behind the 3D work.**
@@ -144,17 +144,17 @@ element. A building matched on `building` still arrives with its
 
 > **The gate was retired, not triggered**. The
 > numbers below did come in low, and the 3D work — roofs and the straight
-> skeleton included — **stays in the plan** regardless: low current tag coverage
-> is an argument about how much of today's map benefits, not about whether the
+> skeleton included — **stays** regardless: low current tag coverage is an
+> argument about how much of today's map benefits, not about whether the
 > capability is worth building, and a renderer with no pitched-roof path cannot
 > start using the data when mappers add it. What the census does decide is the
 > **ordering** of the 3D iterations: `building:part` + `min_height` first (24 %,
 > best quality/effort ratio), flat extrusion next, cheap roof shapes after,
 > straight skeleton last.
 
-The plan originally made this a decision gate: _"If the third and fourth counts
-are near zero in the areas we actually target, the entire roof-geometry pipeline
-is dead weight."_
+This was once a decision gate: _"If the third and fourth counts are near zero in
+the areas we actually target, the entire roof-geometry pipeline is dead
+weight."_
 
 - **`building-block`** (Cologne Altstadt — one of the best-mapped areas in
   Germany, i.e. close to a best case):
@@ -180,16 +180,15 @@ buildings**, small enough that one unusual block moves every ratio; and Cologne
 Altstadt is close to a German best case, so it bounds the good end rather than
 describing the average.
 
-`building:part` at 24 % confirms the plan's other claim: honouring
-`building:part` and `min_height` is where the quality/effort ratio is best, and
-it is worth doing from day one.
+`building:part` at 24 % confirms another claim: honouring `building:part` and
+`min_height` is where the quality/effort ratio is best, and it is worth doing
+from day one.
 
 ## The six-site corpus (`sites/`)
 
 **Separate from the four fixtures above, and captured differently.** Added
-2026-07-31 for round 4 (DEC-R4-1/R4-2): the demo had been looked at in exactly
-one place for three rounds, which is the condition that let a fix ship for a
-defect that was not the reported one.
+2026-07-31: the demo had been looked at in exactly one place, which is the
+condition that let a fix ship for a defect that was not the reported one.
 
 - **The sites come from `src/places/sites.ts`**, which the demo's location picker
   also reads — one table, so the places a human can reach are the places the
@@ -211,8 +210,8 @@ defect that was not the reported one.
 
 What the corpus found on its first run: `roof:shape=pyramidal` with no tagged
 roof height produced a ZERO-height roof — a flat cap over the full footprint.
-That is the Cologne Cathedral finding (R3-1/R4-7) that three rounds of reading
-the source did not settle. See `src/mesh/building-heights.ts`.
+That is the Cologne Cathedral finding that three rounds of reading the source
+did not settle. See `src/mesh/building-heights.ts`.
 
 ## `sites/cologne-cathedral.non-areal.json` — the companion, not a site
 
@@ -271,9 +270,8 @@ differential rather than argued about. Its only consumer is
   Brooklyn's brownstone blocks, 640 x 640 m around 40.6725 N, 73.9790 W, same
   query form, nothing removed.
 - **Not in `CORPUS_SITES`**: together with Heidelberg they are the three scenes
-  the owner judged the O3 street lab on, so they pin the road mesh's triangle
-  counts (`site-roads.test.ts`), loaded by
-  `loadSite` directly.
+  the O3 street lab was judged on, so they pin the road mesh's triangle counts
+  (`site-roads.test.ts`), loaded by `loadSite` directly.
 
 ## `sites/lucerne-reuss.json` - the water scene of the land-use tint
 

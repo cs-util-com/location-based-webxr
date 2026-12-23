@@ -1,0 +1,27 @@
+<figure class="fig" id="desk">
+  <div class="monitor">
+    <div class="stage">
+      <img
+        class="still"
+        src="assets/still-desk.webp"
+        loading="lazy"
+        alt="The recorded room in cubes on a screen. A row of beads marks the path of a ball that bounced from the coffee table to the floor."
+      />
+      <canvas
+        role="img"
+        aria-label="A screen that replays the recorded walk: the room fills with cubes, then a ball is thrown and leaves a trail of beads. Every run with the same bounce puts its beads in exactly the same places."
+      ></canvas>
+      <div class="reel live" aria-hidden="true"><i></i></div>
+    </div>
+  </div>
+  <div class="controls live">
+    <button class="block" type="button">Replay and throw</button>
+    <label class="slide ball" for="desk-b">
+      <span>Bounciness of the ball</span>
+      <input id="desk-b" type="range" min="0" max="6" step="1" value="2" />
+    </label>
+  </div>
+  <figcaption role="status">
+    Same recording, same launch: the ball takes the same path every time.
+  </figcaption>
+</figure>

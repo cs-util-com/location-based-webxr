@@ -170,7 +170,7 @@ export class OpenTopoDataProvider implements ElevationProvider {
    * computed the same wait, slept it in parallel and fired together: N
    * concurrent `elevationAt` calls meant N requests inside one second, against a
    * documented 1 req/s limit on donated infrastructure. `maxPointsPerRun` cannot
-   * catch that — each call is independently under the cap. Raised on #270.
+   * catch that — each call is independently under the cap.
    *
    * `nextSlotAt` is a monotonic chain rather than a "last request" timestamp, so
    * a slot is consumed by the caller that claimed it whether or not the request

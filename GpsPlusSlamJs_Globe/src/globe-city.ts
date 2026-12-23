@@ -3,9 +3,9 @@
  * Osm library alone (the lab's `globe-city-worker.js`), drawn through the
  * library's `osm-h3/three`, and placed on the globe's Earth-centred group by
  * `ecefFromCityAt` (the frame at the target, scaled from the library's ruler
- * to the true ellipsoid), so a frame recentre moves nothing. Moved
- * out of the globe lab as a pure refactor for the editor on the full globe;
- * the caller hands in the worker and the library's three.js entry, so this
+ * to the true ellipsoid), so a frame recentre moves nothing. Moved out of
+ * the globe lab as a pure refactor for the editor on the full globe; the
+ * caller hands in the worker and the library's three.js entry, so this
  * package needs neither the lab's served routes nor the Osm library.
  *
  * ONE LOAD IS THE WARM-UP AND THE BUILD: `load(target)` starts the library's
@@ -14,7 +14,7 @@
  * pin paces its flight on the city's own data; the city is drawn after the
  * first ring and replaced as the rest arrives.
  *
- * It appears by a DITHERED fade (`alphaHash`, R17): a transparent fade would
+ * It appears by a DITHERED fade (`alphaHash`): a transparent fade would
  * reorder the city against the relief and the clouds; dithering keeps it
  * opaque, in the depth pass, with a share of its pixels drawn.
  *
@@ -43,21 +43,19 @@ export const CITY_ARRIVAL_FADE_MS = 1500;
  * nothing else; the grade's exposure would also lift the relief, the sea and
  * the sky.
  *
- * WHY ABOVE 1 (owner 2026-11-09, "Korrekt lassen, Licht anheben"): the
- * building chunks carry LINEAR colours since r1158 (`linearChunkColours`),
- * which darkened the globe's buildings by about 40 % (changed-pixel luma
- * p50 109 against main's 181, r1158 probe); the conversion stays and each
- * consumer's light is raised so the city looks as before.
+ * WHY ABOVE 1: the building chunks carry LINEAR colours
+ * (`linearChunkColours`), which darkened the globe's buildings by about 40 %
+ * (changed-pixel luma p50 109 against 181 before); the conversion is correct
+ * and stays, and each consumer's light is raised so the city looks as before.
  *
- * WHY 3 (r1162 sweep, the same probe, building pixels in the TourViewer
- * editor's globe; main p50 180.9 / mean 177.6): 1.4 gives p50 120 / mean
+ * WHY 3 (a sweep over building pixels in the TourViewer editor's globe;
+ * before the conversion p50 180.9 / mean 177.6): 1.4 gives p50 120 / mean
  * 136, 1.9 143 / 157, 2.5 162 / 169, 3 175 / 179, 3.5 185 / 187. 3 is the
- * closest on the mean and 6 below on the median; 3.5 would win on the
- * median alone (4 above) but overshoots the mean by 10. The shape cannot
- * match exactly (a gain on linear colour is not main's sRGB curve: p10 138
- * against 86), and the palette change of r1158 alone accounts for main 181
- * -> 153 (seeded palette, no linear conversion), which about 2.2 would
- * restore instead.
+ * closest on the mean and 6 below on the median; 3.5 would win on the median
+ * alone (4 above) but overshoots the mean by 10. The shape cannot match
+ * exactly (a gain on linear colour is not the sRGB curve: p10 138 against
+ * 86), and the seeded palette alone accounts for 181 -> 153 (no linear
+ * conversion), which about 2.2 would restore instead.
  */
 export const GLOBE_BUILDING_LIGHT = 3;
 
@@ -115,8 +113,8 @@ export interface GlobeCityOptions {
   roadOffset?: number;
   /**
    * The relief's height source (a `{z}/{x}/{y}` template), so the city
-   * stands on the heights the ground is drawn from (G1 1d); the worker
-   * reads AWS Terrarium without it. RangeError for one it cannot read.
+   * stands on the heights the ground is drawn from; the worker reads AWS
+   * Terrarium without it. RangeError for one it cannot read.
    */
   heightsUrl?: string;
   /**
@@ -477,8 +475,8 @@ export function createGlobeCity({
   /** A progress reply: the counts and the share the flight paces on. */
   const onProgress = (reply: CityReply, load: CityLoad) => {
     load.counts = reply.counts as CityLoadCounts;
-    // The flight paces on the first delivery's jobs (DEC-AW-1): the outer
-    // rings keep loading after the landing.
+    // The flight paces on the first delivery's jobs: the outer rings keep
+    // loading after the landing.
     load.progress = (reply.landing ?? reply.progress) as number;
     load.fullProgress = reply.progress;
   };

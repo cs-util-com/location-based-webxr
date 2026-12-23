@@ -7,10 +7,10 @@
  * checks the status nor knows what else to draw, so the tile failed to
  * decode. The fallback draws the same source's nearest ancestor, cropped
  * to the tile and upsampled: one pyramid, so no step where the level of
- * detail changes (a first version asked AWS for the same tile, which G0
- * measured +5 to +12 m off Mapterhorn in towns). The crop is done on
- * DECODED heights: interpolating the encoded bytes would mix a height's
- * high and low bytes into nonsense (a step of 1 in red is 256 m).
+ * detail changes (a first version asked AWS for the same tile, which measured
+ * +5 to +12 m off Mapterhorn in towns). The crop is done on DECODED heights:
+ * interpolating the encoded bytes would mix a height's high and low bytes
+ * into nonsense (a step of 1 in red is 256 m).
  */
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
@@ -113,10 +113,10 @@ describe("resampleTerrarium", () => {
     );
   });
 
-  // Why (M2): a tile drawn from its ancestor `depth` levels up is the
-  // ancestor's quarter (or sixteenth...) at column `col`, row `row` (north
-  // first, as the XYZ tiling counts), sampled at the tile's own pixel
-  // centres. Pinned by hand: a 4 px ancestor whose height is 10 x column
+  // Why: a tile drawn from its ancestor `depth` levels up is the ancestor's
+  // quarter (or sixteenth...) at column `col`, row `row` (north first, as the
+  // XYZ tiling counts), sampled at the tile's own pixel centres. Pinned by
+  // hand: a 4 px ancestor whose height is 10 x column
   // + row, its north-east quarter (col 1, row 0) at 4 px. The centre of
   // the child's pixel 0 lies at ancestor pixel x (1 + 0.5/4) / 2 x 4 - 0.5
   // = 1.75 and y (0 + 0.5/4) / 2 x 4 - 0.5 = -0.25, clamped to 0.
@@ -132,16 +132,16 @@ describe("resampleTerrarium", () => {
     expect(heightAt(out, 4, 0, 3)).toBeCloseTo(17.5 + 1.25, 2);
   });
 
-  // Why (M2): the children of an ancestor, cropped and upsampled one by
-  // one, are exactly the ancestor upsampled whole and cut into tiles, so
-  // adjacent fallback tiles meet without a seam. What this guards is the
-  // crop's OFFSET (column, row, depth): both sides run the same sampling
-  // arithmetic, so it cannot catch an error in the sampling itself (the
-  // hand-pinned crop above and the plane property do that). It does NOT
-  // show that a fallback tile matches the ancestor drawn as it is: within
-  // half an ancestor pixel of the ancestor's edge the sampling clamps to
-  // the outer pixel centres, a flat strip (see the sidecar for its size),
-  // and nothing here runs the library's own grid decode.
+  // Why: the children of an ancestor, cropped and upsampled one by one, are
+  // exactly the ancestor upsampled whole and cut into tiles, so adjacent
+  // fallback tiles meet without a seam. What this guards is the crop's OFFSET
+  // (column, row, depth): both sides run the same sampling arithmetic, so it
+  // cannot catch an error in the sampling itself (the hand-pinned crop above
+  // and the plane property do that). It does NOT show that a fallback tile
+  // matches the ancestor drawn as it is: within half an ancestor pixel of the
+  // ancestor's edge the sampling clamps to the outer pixel centres, a flat
+  // strip (see the sidecar for its size), and nothing here runs the library's
+  // own grid decode.
   it("tiles: each child equals its part of the whole ancestor upsampled", () => {
     fc.assert(
       fc.property(

@@ -1048,9 +1048,9 @@ describe('createFolderManager', () => {
       vi.mocked(loadAllRefPoints).mockResolvedValue([]);
 
       const { manager, deps } = createFolderManagerWithDefaults();
-      await manager.handleScenarioChange('Aachen');
+      await manager.handleScenarioChange('Harbour');
 
-      expect(ensureScenarioDirectory).toHaveBeenCalledWith('Aachen');
+      expect(ensureScenarioDirectory).toHaveBeenCalledWith('Harbour');
       // Should not show error since recovery path was taken
       expect(deps.showError).not.toHaveBeenCalled();
     });

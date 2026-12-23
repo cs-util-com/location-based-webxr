@@ -3,10 +3,10 @@
 ## Purpose
 
 The seeded palette every building without a colour tag takes by default
-(the maintainers
-chose the V2 "closed roofscape" city look, `GpsPlusSlamJs_DesignSystem/labs/city-look/v2-closed-roofscape/`).
-`buildCity` draws it unless asked for `palette: "class"`, the class colours
-of `feature-colours.ts`.
+(the V2 "closed roofscape" city look,
+`GpsPlusSlamJs_DesignSystem/labs/city-look/v2-closed-roofscape/`). `buildCity`
+draws it unless asked for `palette: "class"`, the class colours of
+`feature-colours.ts`.
 
 ## Public API
 
@@ -32,25 +32,24 @@ of `feature-colours.ts`.
   and `lid`, so the same house has the same colour on every device and reload.
 - **Wall and roof picks are independent**: without the finaliser (plain
   `unit`) they were correlated over sequential ids (chi-square 140-230
-  against the p = 0.001 bound 74.7, M7 review NIT 6); with it at most 59.2
-  (pitched) and 29.8 (flat) over the property test's nine id ranges. The V2 prototype
-  picked with its own `seededRandom`, so the tones match V2 but which house
-  gets which tone does not.
-- **`building:material` is not read under the default palette** (Q3 of
-  that plan); a scheme opts in with `honourMaterialTags`, and the class
-  palette still reads it.
+  against the p = 0.001 bound 74.7); with it at most 59.2 (pitched) and 29.8
+  (flat) over the property test's nine id ranges. The V2 prototype picked with
+  its own `seededRandom`, so the tones match V2 but which house gets which tone
+  does not.
+- **`building:material` is not read under the default palette**; a scheme opts
+  in with `honourMaterialTags`, and the class palette still reads it.
 - **Every tone is muted**: chroma (max minus min channel, 0-255) at most 58,
-  the first clay, against the affordance heat ramp's floor of 80 (DEC-R4-5).
-  The tones are sRGB; `buildCity` converts building chunks to linear light.
+  the first clay, against the affordance heat ramp's floor of 80. The tones
+  are sRGB; `buildCity` converts building chunks to linear light.
 - Kept out of `allBuildingColours()`: that list's luma band (120-215) is for
   the class wall colours, and the darker roofs would leave it on purpose.
 
-## Brightness (r1155 sweep, 2026-11-08)
+## Brightness (measured 2026-11-08)
 
-The owner asked for the palette "etwas heller", with the June-noon lit-surface
-floor (61.47 = 0.95 x 64.7, `scene-3d.spec.js`) as the bar. Every tone was
-lifted in OKLab, L' = L + f(1 - L), chroma unchanged (all stay below 80). The
-heat grid's margins do not depend on the palette (identical for every f).
+A slightly lighter palette was tried, with the June-noon lit-surface floor
+(61.47 = 0.95 x 64.7, `scene-3d.spec.js`) as the bar. Every tone was lifted in
+OKLab, L' = L + f(1 - L), chroma unchanged (all stay below 80). The heat
+grid's margins do not depend on the palette (identical for every f).
 
 - June-noon lit luma by lift f (e2e, Cologne fixture), then Heidelberg
   2026-11-08 13:00 at 1440x900:
@@ -68,7 +67,7 @@ heat grid's margins do not depend on the palette (identical for every f).
   conversion of building chunks (`linearChunkColours` in `city.ts`): with
   that conversion bypassed, June noon reads 62.6 with these tones and 64.3
   with the class palette, both above the floor. Whether the floor or the
-  conversion is re-judged is the owner's call.
+  conversion is re-judged is open.
 
 ## Examples
 
@@ -80,7 +79,7 @@ const { wall, roof } = seededBuildingColours(
   true,
 );
 buildCity(features, ground); // seeded, the default
-buildCity(features, ground, { palette: "class" }); // the colours before M7
+buildCity(features, ground, { palette: "class" }); // the class colours
 ```
 
 ## Tests
@@ -103,7 +102,7 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   take an optional `PaletteColours`; absent, `DEFAULT_PALETTE_COLOURS` (the
   three tone lists above, which stay exported for `ar-building-material.test.ts`).
 - `honourColourTags` false ignores `building:colour` and `roof:colour`, so a
-  stylised scheme paints every building from its own tones (owner D7).
+  stylised scheme paints every building from its own tones.
 - Tested in `colour-scheme.test.ts` and `colour-scheme.property.test.ts`.
 
 ## Height, use and material aware walls (city look exploration 2026-11-15, direction B)
@@ -133,8 +132,8 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   jitter of 0 returns the tone itself without the Lab round trip.
 - **The default stays byte-identical**: with the rules off the pick is the
   one before them; the golden digests of `colour-identity.test.ts` hold.
-- Q3 (material tags do not steer the default palette) still holds for the
-  default; a scheme opts in, like the colour-tag flag.
+- Material tags do not steer the default palette; a scheme opts in, like the
+  colour-tag flag.
 - Tests: `building-palette.test.ts` ("under scheme rules": the default's
   values and its indifference to height and material, the tower boundary at
   exactly `towerFromM`, a missing or unreadable height, material over height

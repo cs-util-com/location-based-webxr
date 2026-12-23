@@ -353,12 +353,11 @@ const MIN_DOUBLE_AREA = 1e-9;
 /**
  * Appends a triangle unless it has collapsed to a line or a point.
  *
- * WHY THIS FILTER EXISTS (DEC-R7b-5). A zero-area triangle has no defined face
- * normal. Under `flatShading` — which `plates.ts`, `region-slabs.ts` and the road
- * ribbons all use — three derives the shading FROM that normal, so a collapsed
- * face renders as a black sliver beside its correctly-lit neighbours. That is the
- * mechanism behind a testing session's report of the Thames going black once
- * landuse was switched on.
+ * WHY THIS FILTER EXISTS. A zero-area triangle has no defined face normal. Under
+ * `flatShading` — which `plates.ts`, `region-slabs.ts` and the road ribbons all
+ * use — three derives the shading FROM that normal, so a collapsed face renders
+ * as a black sliver beside its correctly-lit neighbours. That is the mechanism
+ * behind the Thames going black once landuse was switched on.
  *
  * WHERE THEY COME FROM. `spatial/clip.ts` warns that Sutherland–Hodgman "can
  * produce degenerate 'seams' for concave subjects", and since `2262e6a`
