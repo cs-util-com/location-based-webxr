@@ -63,7 +63,7 @@ function minimalView(
 ) {
   const tiers: ShadowTier[] = [];
   const heldAtFrame: boolean[] = [];
-  const material = new THREE.MeshStandardMaterial();
+  let material = new THREE.MeshStandardMaterial();
   let current: FakeProgram | undefined;
   let ready = false;
   let disposed = false;
@@ -129,6 +129,12 @@ function minimalView(
       disposed = true;
       scene.clear();
     },
+    replaceMaterial: () => {
+      material = new THREE.MeshStandardMaterial();
+      current = undefined;
+      scene.clear();
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    },
     switchTo,
   };
 }
@@ -178,6 +184,27 @@ describe("BuildingView.switchCityShadows, the switch's recompile", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     await expect(done).resolves.toBeNull();
     expect(tiers).toEqual(["high"]);
+  });
+
+  // Why: the part that came instead brings materials nothing has compiled
+  // yet. Unless the switch compiles and checks them too, they link in the
+  // next frame, and a tier they cannot draw is kept as if it worked.
+  it("waits for the part that came during the compile, and checks it", async () => {
+    vi.useFakeTimers();
+    let replaced = false;
+    const { view, tiers, finish, replaceMaterial, switchTo } = minimalView(
+      (tier) => (replaced ? unlinked("Replacement") : linked(tier)),
+    );
+    const done = switchTo("high");
+    replaced = true;
+    replaceMaterial();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(view.framesHeld).toBe(true);
+    finish();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(view.framesHeld).toBe(false);
+    await expect(done).resolves.toContain("Replacement");
+    expect(tiers).toEqual(["high", "off"]);
   });
 
   // Why: the boot path sets the link's tier with no check, and three keeps

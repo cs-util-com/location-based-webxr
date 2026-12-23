@@ -61,8 +61,8 @@ export function compileOnly<T>(
 /**
  * three's `compileAsync` for a scene whose materials may be disposed while
  * it compiles: three's own reads such a material's program in a timer, throws
- * there and never settles. Rejects when the compile throws or passes the
- * hold's limit.
+ * there and never settles. What comes in their place is compiled and waited
+ * for too. Rejects when a compile throws or passes the hold's limit.
  */
 export async function compileUntilReady(
   renderer: CompileAheadRenderer,
@@ -70,12 +70,17 @@ export async function compileUntilReady(
   camera: THREE.Camera,
 ): Promise<void> {
   const ahead = createCompileAhead(renderer);
-  ahead.frame(() => renderer.compile(scene, camera));
   const endsAt = performance.now() + HOLD_LIMIT_MS;
-  while (!ahead.done()) {
-    if (performance.now() >= endsAt) throw new Error("not ready in time");
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
+  let known: number;
+  do {
+    known = ahead.seen();
+    ahead.frame(() => renderer.compile(scene, camera));
+    while (!ahead.done()) {
+      if (performance.now() >= endsAt) throw new Error("not ready in time");
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+    // Once more after a wait: the scene may hold new materials by now.
+  } while (ahead.seen() !== known);
 }
 
 export function createFirstDrawCompile(options: {
