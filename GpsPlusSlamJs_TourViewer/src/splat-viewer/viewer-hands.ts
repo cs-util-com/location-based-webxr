@@ -9,6 +9,7 @@
 import {
   goesByItself,
   phaseOf,
+  runsOf,
   SIDE_STEP_M,
   viewerActions as A,
   type ViewerState,
@@ -156,7 +157,10 @@ export function attachHands(deps: HandsDeps): Hands {
         ring.hidden = false;
       }, HOLD_MS);
       gesture = { kind: "none", ...at, timer };
-    } else gesture = { kind: "over" };
+    } else {
+      if (gesture?.kind === "two") dispatch(A.steppedAside(0));
+      gesture = { kind: "over" };
+    }
     onChange();
   };
 
@@ -309,19 +313,26 @@ export function attachHands(deps: HandsDeps): Hands {
     "keydown",
     (event) => {
       if (!inView()) return;
-      const { atM, stretches } = store.getState();
-      const starts = stretches.map((s) => s.fromM);
-      // Without a line the arrows go from stretch to stretch.
-      const step = hasLine() ? 1 : 30;
+      const s = store.getState();
+      const { atM } = s;
+      // Without a line each stretch is one place, its middle, and every key
+      // goes from one to the next.
+      const places = hasLine()
+        ? s.stretches.map((x) => x.fromM)
+        : runsOf(s).map((x) => x.fromM);
+      const near = hasLine() ? 0.5 : 0;
+      const next = places.find((m) => m > atM) ?? Infinity;
+      const last = places.filter((m) => m < atM - near).at(-1) ?? -Infinity;
+      const [on, back] = hasLine() ? [atM + 1, atM - 1] : [next, last];
       const to = new Map([
-        ["ArrowRight", atM + step],
-        ["ArrowUp", atM + step],
-        ["ArrowLeft", atM - step],
-        ["ArrowDown", atM - step],
+        ["ArrowRight", on],
+        ["ArrowUp", on],
+        ["ArrowLeft", back],
+        ["ArrowDown", back],
         ["Home", -Infinity],
         ["End", Infinity],
-        ["PageUp", starts.find((m) => m > atM) ?? Infinity],
-        ["PageDown", starts.filter((m) => m < atM - 0.5).at(-1) ?? -Infinity],
+        ["PageUp", next],
+        ["PageDown", last],
       ]).get(event.key);
       if (to === undefined) return;
       event.preventDefault();

@@ -6,7 +6,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { viewerStore } from "../test-support/splat-viewer-fixtures.js";
+import {
+  viewerStore,
+  walkStretch,
+} from "../test-support/splat-viewer-fixtures.js";
 import { attachHands, type Hands } from "./viewer-hands.js";
 import { viewerActions } from "./viewer-slice.js";
 
@@ -135,6 +138,20 @@ describe("two fingers", () => {
   });
 });
 
+// Why: a hand laid on the picture is often three fingers. The view must not
+// stay a step aside once they are lifted, with nothing that says why.
+it("springs back from a step aside when a third finger comes down", () => {
+  const { on, state } = setup();
+  on("down", 400, 400, 1);
+  on("down", 500, 400, 2);
+  on("move", 300, 400, 2);
+  expect(state().aside.side).toBeGreaterThan(0);
+  on("down", 450, 500, 3);
+  expect(state().aside.side).toBe(0);
+  for (const id of [1, 2, 3]) on("up", 400, 400, id);
+  expect(state().aside.side).toBe(0);
+});
+
 describe("the line", () => {
   it("goes where it is tapped", () => {
     const { onLine, state } = setup();
@@ -242,6 +259,38 @@ describe("a file without a line", () => {
     expect(state().aside.pitch).toBeGreaterThan(0);
     vi.advanceTimersByTime(400);
     expect(state().lift).toBe(0);
+  });
+
+  // Why: only from the middle of a stretch is it looked at. A step of so many
+  // metres skips short stretches and never leaves a long one.
+  it("goes from one stretch to the next by the line's keys, whatever their lengths", () => {
+    const lengths = [4, 3, 200, 0, 90];
+    let end = 0;
+    const stretches = lengths.map((l, i) => {
+      const fromM = end;
+      end += l;
+      // The second cannot be shown: it is passed over.
+      const splat = i === 1 ? { splat: null } : {};
+      return walkStretch(i + 1, { fromM, toM: end, ...splat });
+    });
+    const { line, key, store, state } = setup({ pieces: null, stretches });
+    const press = (name: string): number => {
+      key("keydown", name, line);
+      store.dispatch(viewerActions.leapCovered());
+      store.dispatch(viewerActions.leapEnded());
+      return state().atM;
+    };
+    for (const [on, back] of [
+      ["ArrowRight", "ArrowLeft"],
+      ["ArrowUp", "ArrowDown"],
+      ["PageUp", "PageDown"],
+    ] as const) {
+      expect(state().atM).toBe(2);
+      expect([on, on, on, on].map(press)).toEqual([107, 207, 252, 252]);
+      expect([back, back, back, back].map(press)).toEqual([207, 107, 2, 2]);
+    }
+    expect(press("End")).toBe(252);
+    expect(press("Home")).toBe(2);
   });
 
   it("comes nearer with the wheel, and goes to the stretch that is tapped", () => {
