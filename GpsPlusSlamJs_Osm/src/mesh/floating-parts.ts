@@ -29,6 +29,10 @@ export interface StandingVolume {
   readonly outers: readonly (readonly PlanarPoint[])[];
   readonly baseM: number;
   readonly topM: number;
+  /** True when no `height` tag gives `topM`, so the real top may be higher. */
+  readonly topIsGuess: boolean;
+  /** Where the map starts the whole building: no new base lies below it. */
+  readonly floorM: number;
   /**
    * True when it stands wherever it starts: an outline or a tall structure,
    * whose own `min_height` is the map's word for the whole building, and a
@@ -46,6 +50,13 @@ const CONTACT_PLAN_M = 0.5;
  * sweep behind the three values is in the sidecar.
  */
 const GATE_M = 15;
+/** The thickest volume taken for a skyway, metres: four storeys. */
+const SKYWAY_THICKNESS_M = 12;
+/**
+ * A roof at this share of a block's base is what is left of its support. Half,
+ * because a storey is guessed at 3 m and is hardly ever more than 6 m high.
+ */
+const SUPPORT_SHARE = 0.5;
 
 /** `building` and `building:part` values of a volume with air under it. */
 const RAISED_KINDS: ReadonlySet<string> = new Set([
@@ -55,6 +66,7 @@ const RAISED_KINDS: ReadonlySet<string> = new Set([
   "bridge",
   "arch",
   "balcony",
+  "corridor",
 ]);
 
 /** True when the tags say that the air under the volume is meant. */
@@ -70,8 +82,9 @@ export function gapIsMeant(tags: OsmTags): boolean {
 
 /**
  * The new base of every volume that has to be brought down, by its index in
- * `volumes`: the lowest top found under it, or 0. A volume that is not in the
- * map keeps its own base. Never throws; independent of the input's order.
+ * `volumes`: the top of the support that ends too low, else the lowest top found
+ * under it or the ground, and never below its `floorM`. A volume that is not in
+ * the map keeps its own base. Never throws; independent of the input's order.
  */
 export function basesOfFloating(
   volumes: readonly StandingVolume[],
@@ -91,19 +104,28 @@ export function basesOfFloating(
     const roofs = roofsUnder(i, below, volumes, plans);
     // A part on another part of the same floating block stays on it, also
     // where it is the wider of the two.
-    if (roofs.highest < v.baseM - CONTACT_HEIGHT_M) {
-      lowered.set(i, roofs.lowest);
-    }
+    if (roofs.highest >= v.baseM - CONTACT_HEIGHT_M) continue;
+    // On a support that only ends too low the block keeps its overhang. A low
+    // roof is no support: down to the lowest, so nothing hangs beside it.
+    const isSupport = roofs.highest >= v.baseM * SUPPORT_SHARE;
+    lowered.set(
+      i,
+      Math.max(v.floorM, isSupport ? roofs.highest : roofs.lowest),
+    );
   }
   return lowered;
 }
 
 /** Whether a volume needs nothing below it. */
 function stands(v: StandingVolume): boolean {
-  return v.anchored || v.baseM <= GATE_M;
+  return v.anchored || v.baseM <= Math.max(GATE_M, v.floorM);
 }
 
-/** The volumes a chain of touching ones leads to from one that stands. */
+/**
+ * The volumes a chain of touching ones leads to from one that stands. A skyway
+ * needs two held neighbours that may reach it: with one, the thin top of a
+ * tower would hang on any house beside it that has no height.
+ */
 function heldVolumes(
   volumes: readonly StandingVolume[],
   plans: readonly Plan[],
@@ -113,9 +135,16 @@ function heldVolumes(
     stands(volumes[i] as StandingVolume),
   );
   const held = new Set(queue);
+  const ends = new Map<number, number>();
   for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
     for (const j of near.get(i) ?? []) {
-      if (held.has(j) || !touch(i, j, volumes, plans)) continue;
+      if (held.has(j)) continue;
+      if (!touch(i, j, volumes, plans)) {
+        if (!mayCarrySkyway(i, j, volumes, plans)) continue;
+        const count = (ends.get(j) ?? 0) + 1;
+        ends.set(j, count);
+        if (count < 2) continue;
+      }
       held.add(j);
       queue.push(j);
     }
@@ -202,9 +231,35 @@ function touch(
   const b = volumes[j] as StandingVolume;
   if (a.baseM > b.topM + CONTACT_HEIGHT_M) return false;
   if (b.baseM > a.topM + CONTACT_HEIGHT_M) return false;
+  return meetInPlan(plans[i] as Plan, plans[j] as Plan);
+}
+
+function meetInPlan(p: Plan, q: Plan): boolean {
+  return cornerNear(p, q) || cornerNear(q, p) || sharedSamples(p, q).length > 0;
+}
+
+/**
+ * Whether volume `j` is as thin as a skyway and ends beside volume `i`, whose
+ * guessed top is too low to reach it but may be wrong. Beside, not over: under
+ * a block its shaft's guessed top is what the block has to come down to.
+ */
+function mayCarrySkyway(
+  i: number,
+  j: number,
+  volumes: readonly StandingVolume[],
+  plans: readonly Plan[],
+): boolean {
+  const tower = volumes[i] as StandingVolume;
+  const deck = volumes[j] as StandingVolume;
+  if (!tower.topIsGuess || tower.topM > deck.baseM) return false;
+  if (deck.topM - deck.baseM > SKYWAY_THICKNESS_M) return false;
   const p = plans[i] as Plan;
   const q = plans[j] as Plan;
-  return cornerNear(p, q) || cornerNear(q, p) || overlap(p, q);
+  const atEdge = (point: PlanarPoint): boolean =>
+    [...p.outers, ...q.outers].some((ring) =>
+      nearEdge(ring, point, CONTACT_PLAN_M),
+    );
+  return meetInPlan(p, q) && sharedSamples(p, q).every(atEdge);
 }
 
 /** Whether a corner of `a` lies in `b` or within `CONTACT_PLAN_M` of its edge. */
@@ -222,22 +277,26 @@ function cornerNear(a: Plan, b: Plan): boolean {
 /** Samples per axis where two plans are compared or one is looked under. */
 const SAMPLES_PER_AXIS = 16;
 
-/** Two plans crossing without a corner in each other: a cross of two slabs. */
-function overlap(a: Plan, b: Plan): boolean {
+/**
+ * Samples in both plans. They also find two plans crossing without a corner in
+ * each other: a cross of two slabs.
+ */
+function sharedSamples(a: Plan, b: Plan): PlanarPoint[] {
   const shared = {
     minX: Math.max(a.bounds.minX, b.bounds.minX),
     maxX: Math.min(a.bounds.maxX, b.bounds.maxX),
     minY: Math.max(a.bounds.minY, b.bounds.minY),
     maxY: Math.min(a.bounds.maxY, b.bounds.maxY),
   };
-  if (shared.minX >= shared.maxX || shared.minY >= shared.maxY) return false;
-  return samplesOf(shared).some((p) => inPlan(a, p) && inPlan(b, p));
+  if (shared.minX >= shared.maxX || shared.minY >= shared.maxY) return [];
+  return samplesOf(shared).filter((p) => inPlan(a, p) && inPlan(b, p));
 }
 
 /**
  * What is seen from the underside of volume `i`: over its samples, the least
  * and the greatest of the highest tops below. A sample that sees the ground
- * counts 0, so nothing is left hanging over a low part at its foot.
+ * counts 0, so nothing is left hanging over a low part at its foot. The middle
+ * of each volume below is a sample too: a mast can stand between the others.
  */
 function roofsUnder(
   i: number,
@@ -246,7 +305,11 @@ function roofsUnder(
   plans: readonly Plan[],
 ): { readonly lowest: number; readonly highest: number } {
   const plan = plans[i] as Plan;
-  const tops = samplesOf(plan.bounds)
+  const middles = below.map((j) => {
+    const { minX, maxX, minY, maxY } = (plans[j] as Plan).bounds;
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  });
+  const tops = [...samplesOf(plan.bounds), ...middles]
     .filter((p) => inPlan(plan, p))
     .map((p) =>
       below

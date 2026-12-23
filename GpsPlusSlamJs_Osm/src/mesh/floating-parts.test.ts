@@ -1,5 +1,4 @@
-import fc from "fast-check";
-import * as THREE from "three";
+import type * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,16 +8,21 @@ import {
 } from "../model/osm-feature.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { CORPUS_SITES } from "../places/sites.js";
-import { loadSite } from "../test-utils/load-fixtures.js";
-import { buildingObjects } from "../three/city-objects.js";
 import {
-  buildBuildings,
-  solidBuildingFootprints,
-  type BuildingVolume,
-} from "./buildings.js";
+  bases,
+  box,
+  DEG_PER_METRE,
+  OUTLINE,
+  part,
+  PLOT,
+  splitTowerObjects,
+  type Box,
+  type Tags,
+} from "../test-utils/box-buildings.js";
+import { loadSite } from "../test-utils/load-fixtures.js";
+import { buildBuildings, solidBuildingFootprints } from "./buildings.js";
 import { resolveHeights } from "./building-heights.js";
-import { buildCity } from "./city.js";
-import { ENU_METRES_PER_DEG_LAT, enuFrameAt } from "./enu.js";
+import { enuFrameAt } from "./enu.js";
 
 /**
  * A tower must not be drawn as its top alone, floating over the roofs.
@@ -31,70 +35,6 @@ import { ENU_METRES_PER_DEG_LAT, enuFrameAt } from "./enu.js";
  * much: a bridge, a canopy, an arch and a cornice have air under them on
  * purpose and must keep it.
  */
-
-const FRAME = enuFrameAt({ lat: 0, lng: 0 });
-const DEG_PER_METRE = 1 / ENU_METRES_PER_DEG_LAT;
-const WINDOW = { south: -0.05, west: -0.05, north: 0.05, east: 0.05 };
-
-type Box = readonly [west: number, south: number, east: number, north: number];
-type Tags = Record<string, string>;
-
-function box(id: number, tags: Tags, [w, s, e, n]: Box): OsmFeature {
-  const ring: [number, number][] = [
-    [w, s],
-    [e, s],
-    [e, n],
-    [w, n],
-    [w, s],
-  ];
-  return {
-    type: "way",
-    id,
-    tags,
-    geometry: ring.map(([east, north]) => ({
-      lat: north * DEG_PER_METRE,
-      lng: east * DEG_PER_METRE,
-    })),
-  };
-}
-
-const part = (
-  id: number,
-  minHeight: number,
-  height: number,
-  where: Box,
-  tags: Tags = {},
-): OsmFeature =>
-  box(
-    id,
-    {
-      "building:part": "yes",
-      height: String(height),
-      ...(minHeight > 0 ? { min_height: String(minHeight) } : {}),
-      ...tags,
-    },
-    where,
-  );
-
-/** The lowest vertex of each drawn volume, metres over the ground, by key. */
-function bases(features: readonly OsmFeature[]): Record<string, number> {
-  return basesOf(buildBuildings(features, { frame: FRAME }));
-}
-
-function basesOf(volumes: readonly BuildingVolume[]): Record<string, number> {
-  return Object.fromEntries(
-    volumes.map((v) => {
-      let low = Infinity;
-      for (let i = 1; i < v.mesh.positions.length; i += 3) {
-        low = Math.min(low, v.mesh.positions[i] as number);
-      }
-      return [v.feature, Math.round(low * 100) / 100];
-    }),
-  );
-}
-
-const PLOT: Box = [0, 0, 40, 40];
-const OUTLINE = box(1, { building: "office", height: "200" }, PLOT);
 
 describe("an outline hidden by parts of which none reaches the ground", () => {
   // Why these tests matter: the outline is hidden when its parts cover 90 % of
@@ -178,6 +118,74 @@ describe("a block whose lower part is not there", () => {
     expect(drawn).toEqual({ "way/3": 0, "way/2": 120 });
   });
 
+  // Why the next tests matter: a top wider than what is left of its support
+  // sees the ground past it. Drawn down to that ground it becomes a drum as
+  // wide as the pod, or a wall around the pitch, and hides the shaft.
+  it.each([
+    ["on the shaft's middle", [18, 18, 22, 22]],
+    ["on a mast thinner than the grid", [19.8, 19.8, 20.8, 20.8]],
+  ] as const)("keeps a pod over a too short shaft %s", (_where, shaftBox) => {
+    const shaft = box(
+      3,
+      { "building:part": "yes", "building:levels": "40" },
+      shaftBox,
+    );
+    const drawn = bases([shaft, part(2, 150, 160, PLOT)]);
+    expect(drawn).toEqual({ "way/3": 0, "way/2": 120 });
+  });
+
+  it("puts a ring roof on the stands under it, not on the pitch", () => {
+    const ring = (
+      id: number,
+      tags: Tags,
+      outer: Box,
+      inner: Box,
+    ): OsmFeature => {
+      const ringOf = (b: Box) => {
+        const way = box(0, {}, b);
+        return way.type === "way" ? way.geometry : [];
+      };
+      return {
+        type: "relation",
+        id,
+        tags: { type: "multipolygon", "building:part": "yes", ...tags },
+        members: [
+          { type: "way", ref: 91, role: "outer", geometry: ringOf(outer) },
+          { type: "way", ref: 92, role: "inner", geometry: ringOf(inner) },
+        ],
+      };
+    };
+    const drawn = bases([
+      part(2, 0, 20, [0, 0, 100, 20]),
+      part(3, 0, 20, [0, 80, 100, 100]),
+      part(4, 0, 20, [0, 20, 20, 80]),
+      part(5, 0, 20, [80, 20, 100, 80]),
+      ring(
+        6,
+        { min_height: "25", height: "28" },
+        [0, 0, 100, 100],
+        [20, 20, 80, 80],
+      ),
+    ]);
+    expect(drawn["relation/6"]).toBe(20);
+  });
+
+  it.each([
+    [74, 0],
+    [75, 75],
+  ])(
+    "takes a roof %d m up as the rest of a support at 150 m: base %d",
+    (podium, base) => {
+      // A podium beside the missing shaft is no shaft: resting the block on it
+      // leaves the tower hanging over the street next to it.
+      const drawn = bases([
+        part(3, 0, podium, [0, 0, 40, 20]),
+        part(2, 150, 200, PLOT),
+      ]);
+      expect(drawn["way/2"]).toBe(base);
+    },
+  );
+
   it.each([
     [2.9, 0.4, 52.9],
     [3.1, 0.4, 50],
@@ -240,6 +248,7 @@ describe("a gap the map means", () => {
     { "building:part": "bridge" },
     { "building:part": "arch" },
     { "building:part": "balcony" },
+    { "building:part": "corridor" },
     { bridge: "yes" },
     { man_made: "bridge" },
   ];
@@ -264,6 +273,19 @@ describe("a gap the map means", () => {
     expect(drawn).toEqual({ "way/2": 20 });
   });
 
+  it("brings a part down to its outline's own min_height, not past it", () => {
+    // The outline says where the building starts. Its part starts higher than
+    // that, and sealing the passage below would close a mapped route.
+    const outline = box(
+      1,
+      { building: "yes", min_height: "20", height: "60" },
+      PLOT,
+    );
+    const features = [outline, part(2, 24, 60, PLOT)];
+    expect(bases(features)).toEqual({ "way/2": 20 });
+    expect(solidBuildingFootprints(features)).toEqual([]);
+  });
+
   it("a building with its own min_height keeps it", () => {
     const tags = { building: "yes", height: "30", min_height: "20" };
     expect(bases([box(1, tags, PLOT)])).toEqual({ "way/1": 20 });
@@ -284,6 +306,76 @@ describe("a gap the map means", () => {
       part(4, 30, 40, [10, 10, 30, 30]),
     ]);
     expect(drawn).toEqual({ "way/2": 0, "way/3": 0, "way/4": 30 });
+  });
+
+  describe("a skyway between towers whose height is only a guess", () => {
+    // Why these tests matter: a guessed top says nothing about how high the
+    // tower goes, so a skyway above it is no sign of a missing part. Brought
+    // down it is a solid wall across the street, also for an agent.
+    const LEFT: Box = [0, 0, 10, 40];
+    const RIGHT: Box = [30, 0, 40, 40];
+    const between = (tags: Tags, right: Tags = tags, reach = 0) => [
+      box(2, tags, LEFT),
+      box(3, right, RIGHT),
+      part(4, 36, 40, [10 - reach, 15, 30 + reach, 20]),
+    ];
+
+    it.each<Tags>([
+      { building: "yes", "building:levels": "10" },
+      { building: "yes" },
+      { "building:part": "yes", "building:levels": "10" },
+      { building: "yes", height: "tall" },
+    ])("keeps its gap between %j", (tags) => {
+      expect(bases(between(tags))["way/4"]).toBe(36);
+      expect(bases(between(tags, tags, 0.4))["way/4"]).toBe(36);
+      expect(
+        solidBuildingFootprints(between(tags)).map((s) => s.feature.id),
+      ).toEqual([2, 3]);
+    });
+
+    it("comes down where the towers' heights are mapped and end below", () => {
+      const tags = { building: "yes", height: "30" };
+      expect(bases(between(tags))["way/4"]).toBe(0);
+      expect(bases(between(tags, { building: "yes" }))["way/4"]).toBe(0);
+    });
+
+    it("does not let guessed neighbours hold the top of a tower", () => {
+      // In a closed row nearly every tower touches houses without a height.
+      // The block is far thicker than a skyway, or has a house on one side.
+      const house = { building: "yes" };
+      const row = (top: number, ...houses: Box[]) => [
+        ...houses.map((where, i) => box(10 + i, house, where)),
+        part(4, 150, top, [10, 0, 30, 40]),
+      ];
+      expect(bases(row(200, LEFT, RIGHT))["way/4"]).toBe(0);
+      expect(bases(row(155, LEFT))["way/4"]).toBe(0);
+    });
+
+    it("does not lean on towers that start above it", () => {
+      const upper = {
+        "building:part": "yes",
+        min_height: "44",
+        "building:levels": "20",
+      };
+      const drawn = bases([
+        part(5, 0, 44, [-20, 0, -5, 40]),
+        part(6, 0, 44, [45, 0, 60, 40]),
+        box(2, upper, [-20, 0, 10, 40]),
+        box(3, upper, [30, 0, 60, 40]),
+        part(4, 30, 34, [10, 15, 30, 20]),
+      ]);
+      expect(drawn).toMatchObject({ "way/2": 44, "way/3": 44, "way/4": 0 });
+    });
+
+    it("does not take a block over a guessed shaft for a skyway", () => {
+      const shaft = { "building:part": "yes", "building:levels": "40" };
+      const drawn = bases([
+        box(2, shaft, [0, 0, 20, 40]),
+        box(3, shaft, [20, 0, 40, 40]),
+        part(4, 160, 164, PLOT),
+      ]);
+      expect(drawn["way/4"]).toBe(120);
+    });
   });
 
   it("an arch is held by its legs, a roof by its columns", () => {
@@ -352,65 +444,13 @@ describe("the obstacles agree with the picture", () => {
   });
 });
 
-describe("a building whose parts reach the ground", () => {
-  // Why this property matters: the rule may only ever touch what floats. Every
-  // raised part here stands on or against something that reaches the ground, so
-  // each keeps its mapped base, whatever order the map lists them in.
-  const stack = fc
-    .array(fc.integer({ min: 3, max: 40 }), { minLength: 1, maxLength: 6 })
-    .chain((storeys) =>
-      fc.record({
-        storeys: fc.constant(storeys),
-        insets: fc.array(fc.double({ min: 0, max: 2.5, noNaN: true }), {
-          minLength: storeys.length,
-          maxLength: storeys.length,
-        }),
-        seed: fc.integer(),
-      }),
-    );
-
-  it("keeps every part's own base, in any input order", () => {
-    fc.assert(
-      fc.property(stack, ({ storeys, insets, seed }) => {
-        let base = 0;
-        let inset = 0;
-        const parts = storeys.map((h, i) => {
-          inset += insets[i] ?? 0;
-          const p = part(i + 2, base, base + h, [
-            inset,
-            inset,
-            40 - inset,
-            40 - inset,
-          ]);
-          base += h;
-          return p;
-        });
-        const expected = Object.fromEntries(
-          parts.map((p) => [`way/${p.id}`, Number(p.tags["min_height"] ?? 0)]),
-        );
-        const features = [OUTLINE, ...parts].sort(
-          (a, b) => ((a.id * 31) ^ seed) - ((b.id * 31) ^ seed),
-        );
-        const { "way/1": _outline, ...drawn } = bases(features);
-        expect(drawn).toEqual(expected);
-      }),
-    );
-  });
-});
-
 describe("a tower split over two chunks", () => {
   // Why these tests matter: buildings are drawn in chunks of 920 m, a volume in
   // the chunk of its own centre, so a tower on a chunk border is two objects.
   // If one could be culled while its part of the tower is in view, the top
-  // would float. Neither can: the chunks hold every vertex, nothing culls by
-  // distance, and each object's sphere holds all of its own vertices.
-  const shaft = part(2, 0, 150, [870, 0, 930, 40]);
-  const crown = part(3, 150, 200, [920, 0, 936, 40]);
-  const outline = box(1, { building: "office" }, [870, 0, 936, 40]);
-  const objects = buildingObjects(
-    buildCity([outline, shaft, crown], { frame: FRAME }, { window: WINDOW })
-      .buildings,
-  );
+  // would float. The chunks hold every vertex and nothing culls by distance;
+  // that no view culls one is in floating-parts.property.test.ts.
+  const objects = splitTowerObjects();
 
   it("is two objects that together hold the tower from ground to top", () => {
     expect(objects.length).toBe(2);
@@ -425,42 +465,6 @@ describe("a tower split over two chunks", () => {
       [0, 150],
       [150, 200],
     ]);
-  });
-
-  it("culls no object with a vertex in view, from any side or distance", () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: 0, max: 2 * Math.PI, noNaN: true }),
-        fc.double({ min: 60, max: 9000, noNaN: true }),
-        fc.double({ min: 2, max: 1500, noNaN: true }),
-        fc.double({ min: -300, max: 300, noNaN: true }),
-        (yaw, distance, up, aside) => {
-          const camera = new THREE.PerspectiveCamera(50, 0.5, 1, 20_000);
-          camera.position.set(
-            920 + distance * Math.sin(yaw),
-            up,
-            distance * Math.cos(yaw),
-          );
-          camera.lookAt(920 + aside, 100, aside);
-          camera.updateMatrixWorld();
-          const frustum = new THREE.Frustum().setFromProjectionMatrix(
-            new THREE.Matrix4().multiplyMatrices(
-              camera.projectionMatrix,
-              camera.matrixWorldInverse,
-            ),
-          );
-          for (const object of objects) {
-            const at = object.geometry.getAttribute("position");
-            const p = new THREE.Vector3();
-            let inView = false;
-            for (let i = 0; i < at.count && !inView; i += 1) {
-              inView = frustum.containsPoint(p.fromBufferAttribute(at, i));
-            }
-            expect(!inView || frustum.intersectsObject(object)).toBe(true);
-          }
-        },
-      ),
-    );
   });
 });
 

@@ -47,6 +47,7 @@ import { isTallStructure, tallStructureHeightM } from "./tall-structures.js";
 import {
   isBuilding,
   isBuildingPart,
+  parseLengthMetres,
   resolveHeights,
 } from "./building-heights.js";
 import type { BuildingHeights } from "./building-heights.js";
@@ -466,34 +467,35 @@ function loweredBases<F extends PlanarFootprint>(
   const standing = (
     { feature, polygons }: PlanarFootprint,
     anchored: boolean,
-    heightM?: number,
+    { heightM, floorM = 0 }: { heightM?: number; floorM?: number } = {},
   ): StandingVolume => {
     const heights = resolveHeights(feature.tags);
     return {
       outers: polygons.map((rings) => (rings[0] ?? []).map(toMetres)),
       baseM: heights.minHeightM,
       topM: heightM ?? heights.totalHeightM,
+      topIsGuess:
+        heightM === undefined &&
+        (parseLengthMetres(feature.tags["height"]) ?? 0) <= 0,
+      floorM,
       anchored,
     };
   };
-  const partMayHang = (part: F): boolean => {
-    if (gapIsMeant(part.feature.tags)) return true;
-    const outline = outlineOf.get(part)?.feature.tags;
-    if (outline === undefined) return false;
-    return (
-      gapIsMeant(outline) ||
-      (resolveHeights(outline).minHeightM > 0 &&
-        resolveHeights(part.feature.tags).minHeightM <=
-          resolveHeights(outline).minHeightM)
+  const standingPart = (part: F): StandingVolume => {
+    const outline = outlineOf.get(part)?.feature.tags ?? {};
+    return standing(
+      part,
+      gapIsMeant(part.feature.tags) || gapIsMeant(outline),
+      { floorM: resolveHeights(outline).minHeightM },
     );
   };
   // PARTS FIRST, so an index into the answer is an index into `parts`.
   const lowered = basesOfFloating([
-    ...parts.map((part) => standing(part, partMayHang(part))),
+    ...parts.map(standingPart),
     ...outlines
       .filter((outline) => !claimed.has(featureKey(outline.feature)))
       .map((outline) => standing(outline, true)),
-    ...tall.map((t) => standing(t, true, t.heightM)),
+    ...tall.map((t) => standing(t, true, t)),
   ]);
   return new Map([...lowered].map(([i, base]) => [parts[i] as F, base]));
 }

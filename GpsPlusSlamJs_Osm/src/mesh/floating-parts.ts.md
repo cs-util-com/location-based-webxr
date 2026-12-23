@@ -13,9 +13,11 @@ how far down each has to reach, so a tower is never its top alone in the air.
 - `gapIsMeant(tags): boolean` - true when the tags say that the air under a
   volume is meant (the list is below).
 - `StandingVolume` - outer rings in METRES, `baseM` and `topM` over the
-  building's base, and `anchored` (it stands wherever it starts).
+  building's base, `topIsGuess` (no `height` tag gives the top), `floorM` (the
+  outline's own `min_height`, no new base lies below it) and `anchored` (it
+  stands wherever it starts).
 - Module constants, not options: `CONTACT_HEIGHT_M` 3, `CONTACT_PLAN_M` 0.5,
-  `GATE_M` 15.
+  `GATE_M` 15, `SUPPORT_SHARE` 0.5, `SKYWAY_THICKNESS_M` 12.
 
 ## The rule
 
@@ -26,21 +28,33 @@ how far down each has to reach, so a tower is never its top alone in the air.
 - **What stands by itself:** every outline and tall structure (their own
   `min_height` speaks for the whole building), a part that starts at or below
   `GATE_M`, and a part with a gap the map means.
-- **What is not held is brought down** to the lowest roof seen from its
-  underside, or to the ground where any of it sees the ground. A part resting
-  anywhere on another part of the same floating block stays on it, so a crown
-  wider than its shaft does not become a box around it.
+- **A skyway between guessed towers is held too.** A volume no thicker than
+  `SKYWAY_THICKNESS_M` with two held neighbours beside it (not under it) keeps
+  its base when their tops are only guessed: 10 storeys or no tag at all say
+  nothing against a skyway at 36 m. One such neighbour is not enough, or the
+  thin top of a tower would hang on any house next door without a height.
+- **What is not held is brought down.**
+  - **To the highest roof under it,** when that reaches `SUPPORT_SHARE` of its
+    base: a support that only ends too low, such as a shaft guessed from its
+    storeys. The block keeps its overhang, so a pod does not become a drum and
+    a ring roof does not wall in its pitch.
+  - **Otherwise to the lowest,** or to the ground where any of it sees the
+    ground. An entrance canopy or a podium beside the missing shaft is no
+    support, and resting on it would leave the tower hanging over the street.
+  - **Never below `floorM`,** so the passage under a raised building stays.
+  - A part resting anywhere on another part of the same floating block stays
+    on it.
 - **The part is lengthened, the outline is not drawn.** The outline may enclose
   grounded wings that a box up to the block would swallow, it is absent for an
   orphan part, and the part's own walls and colour go on downwards.
 
 ## Gaps the map means
 
-- `building:part` or `building` = `roof`, `canopy`, `carport`, `bridge`, `arch`
-  or `balcony`; `bridge` with any value but `no`; `man_made=bridge`. On the
+- `building:part` or `building` = `roof`, `canopy`, `carport`, `bridge`, `arch`,
+  `balcony` or `corridor`; `bridge` with any value but `no`; `man_made=bridge`. On the
   part, or on the outline it belongs to.
 - An outline with its own `min_height` or `building:min_level`: its parts may
-  start as high as it does.
+  start as high as it does, and one that starts higher comes down to it.
 - A base at or below `GATE_M`: a gate, an arcade, a house on stilts whose
   supports nobody mapped. `nav/obstacles.ts` lets an agent walk under one.
 
@@ -71,6 +85,25 @@ how far down each has to reach, so a tower is never its top alone in the air.
 - Plans are compared by corners and a 16 x 16 grid: a crossing narrower than a
   grid step, with no corner near, can be missed.
 
+## Known limits
+
+- **Contact beside a block that is itself brought down does not count.** A fin
+  on the side of a lowered crown sees only the ground under it and becomes a
+  long blade down to the street.
+- **Drawing and navigation can differ at a cell's edge.** Drawing works on one
+  map cell at a time and navigation on all loaded features, so a part whose
+  support lies in the neighbour cell is brought down in the picture and stays
+  up for an agent.
+- **`CONTACT_PLAN_M`, `GATE_M` and `SAMPLES_PER_AXIS` rest on few buildings:**
+  no saved map file holds a building that turns on them.
+- **`SUPPORT_SHARE` and `SKYWAY_THICKNESS_M` rest on made-up buildings** and on
+  the size of a storey and of a skyway. The sweep below does not settle them.
+- **A skyway ends as a wall** when a neighbour's height is mapped and ends more
+  than a storey below it, or when it is tagged into a building without a
+  height by more than `CONTACT_PLAN_M`.
+- **Two parts of one untagged house count as two neighbours,** so a thin tower
+  top beside such a house can stay in the air.
+
 ## The count and the sweep
 
 Over the 21 saved map files of this package and the six of the city-look lab
@@ -86,25 +119,40 @@ Over the 21 saved map files of this package and the six of the city-look lab
   `buildings.test.ts` keeps for a part mapped so. A lower value would fill
   gates; a higher one would leave a missing podium of that height open.
 - Cutting every file at nine places, as a cell's edge would: none.
+- `SUPPORT_SHARE` 0.2 to 0.8 and `SKYWAY_THICKNESS_M` 0 to 50 m: none at any
+  value. With every part that starts at or below `GATE_M` taken out of the
+  eight city sites, 120 of 290 raised parts come down: the same at every
+  share, 122 at a thickness of 0 or 6 m and 118 at 50 m.
 - With every part on the ground taken out of the buildings that have parts
   above 15 m, 28 of 45 have parts to bring down. The others are held by
   an outline that is drawn, a neighbour or a part that starts low.
-- Cost: about 13 ms more on an 80 ms build of the densest site
-  (1 100 volumes), nothing measurable where no part starts above `GATE_M`.
+- Cost: about 14 ms of a 130 ms build of the densest site (1 100 volumes),
+  nothing measurable where no part starts above `GATE_M`.
 
 ## Examples
 
 ```ts
 const lowered = basesOfFloating([
-  { outers: [ring], baseM: 150, topM: 200, anchored: false },
+  {
+    outers: [ring],
+    baseM: 150,
+    topM: 200,
+    topIsGuess: false,
+    floorM: 0,
+    anchored: false,
+  },
 ]);
 lowered.get(0); // 0: nothing below it, so it reaches the ground
 ```
 
 ## Tests
 
-- `floating-parts.test.ts` - each source of a floating top above, each tag that
-  makes a gap legitimate, what holds a volume (bridge, arch, pod, chain), where
-  contact ends, the agreement with `solidBuildingFootprints`, a property that a
-  building standing on the ground keeps every base in any input order, the
-  chunk border, and the count over the captured cities.
+- `floating-parts.test.ts` - each source of a floating top above, a support
+  that ends too low (pod, mast, ring roof, podium), each tag that makes a gap
+  legitimate, the outline's floor, what holds a volume (bridge, skyway between
+  guessed towers, arch, pod, chain), where contact ends, the agreement with `solidBuildingFootprints`, the chunk border, and the
+  count over the captured cities.
+- `floating-parts.property.test.ts` - a building standing on the ground keeps
+  every base, over gaps, offsets and input orders, with and without its
+  outline; a new base is a roof, the floor or the ground; the answer depends
+  neither on order nor on place; no view culls half of a tower.
