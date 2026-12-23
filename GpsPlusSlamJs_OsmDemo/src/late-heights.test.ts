@@ -43,10 +43,9 @@ type Delay = (url: string, atMs: number) => number;
 
 /** A network that answers late, and stops with the request's signal. */
 function lateNetwork(delayOf: Delay) {
-  const start = Date.now();
   const askedAtS: number[] = [];
   const fetchImpl = ((url: string, init?: RequestInit) => {
-    const atMs = Date.now() - start;
+    const atMs = Date.now();
     askedAtS.push(Math.round(atMs / 1000));
     const delayMs = delayOf(url, atMs);
     return new Promise<Response>((resolve, reject) => {
@@ -62,7 +61,6 @@ function lateNetwork(delayOf: Delay) {
 
 /** The page's cycle over the worker's load. */
 function openPage(delayOf: Delay) {
-  const start = Date.now();
   const network = lateNetwork(delayOf);
   const store = new MemoryBlobStore();
   const shared = { store, decodePng, fetchImpl: network.fetchImpl };
@@ -99,15 +97,14 @@ function openPage(delayOf: Delay) {
     spacingM: 12,
     outer: { extentM: FAR_M, spacingM: 48 },
     apply: (state) => {
-      const atS = Math.round((Date.now() - start) / 1000);
+      const atS = Math.round(Date.now() / 1000);
       applied.push({ atS, state });
       // The city stands on whatever ground there is.
       held.meshBuilt(PLACE);
     },
     onFailed: (error) => failures.push(error),
     onUpgradeFailed: (error) => failures.push(error),
-    onHeightsMissing: () =>
-      missing.push(Math.round((Date.now() - start) / 1000)),
+    onHeightsMissing: () => missing.push(Math.round(Date.now() / 1000)),
   });
   return {
     go: (centre: LatLng) => load({ centre, frameOrigin: PLACE }),
@@ -131,7 +128,8 @@ function openPage(delayOf: Delay) {
 const seconds = (s: number) => vi.advanceTimersByTimeAsync(s * 1000);
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  // The page opens at 0, so the fake clock's time is the page's age.
+  vi.useFakeTimers({ now: 0 });
   // The platform's own runs on real time, which the fake clock does not move.
   vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
     const limit = new AbortController();
