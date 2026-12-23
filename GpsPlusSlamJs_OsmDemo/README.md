@@ -301,7 +301,8 @@ Read-only link keys, read once at boot and never written back:
     the cell the target lies in, and its neighbours are not downloaded, so the
     city ends at that cell's border; the status line says so. The exception is
     a neighbour the scoring needs: near a border it reaches into the next cell,
-    which is then downloaded and drawn too. A link that names `ring` wins:
+    which is then downloaded and drawn too; a quest search likewise downloads
+    the cells its reach needs. A link that names `ring` wins:
     `ring=1` loads and draws the neighbours. `ring=off` with the data saver
     downloads no more than the data saver alone.
   - A neighbour cell the map server refused is asked for again after 30, 60
