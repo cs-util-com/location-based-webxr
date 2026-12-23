@@ -26,10 +26,8 @@ guard inside the framework's frame loop can reach it.
   read and for every unguarded step of `onXRFrame` alike (the scene's render
   is guarded, `renderScene`), so the one-way
   failure is a property of the loop, not of `getViewerPose`.
-  - `src/ar/xr-frame-loop.ts` says this correctly: a throwing app callback
-    must not "kill the scene render for the whole session".
-    `src/ar/frame-loop.ts` says the same of `runFrameUpdates` but ends "for
-    the whole frame", which understates it; that wording is left to fix.
+  - `src/ar/xr-frame-loop.ts` and `src/ar/frame-loop.ts` say this of the app
+    callbacks they isolate.
 - The WebXR spec allows `InvalidStateError` from `getViewerPose` only for a
   frame that is not active or not animating, or a reference space from
   another session. The frame's own callback should see none of the three
