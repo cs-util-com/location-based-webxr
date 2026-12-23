@@ -118,6 +118,8 @@ bash scripts/region-overpass.sh remove                      # and its database
 - Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
   addressed by OpenStreetMap's ids. They hardly grow for a larger country.
   See `scripts/region-overpass.sh.md` for a smaller form.
+- `start` returns once the server answers. After a restart of the computer run
+  it again: the database is kept.
 - Build and upload can be stopped and started again at any time. A raised
   `OVERPASS_SCHEMA_VERSION` needs a new folder: the old one counts its cells
   as built, under the old keys.
