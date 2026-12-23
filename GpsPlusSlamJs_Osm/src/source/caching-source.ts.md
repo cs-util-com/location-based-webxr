@@ -137,7 +137,8 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     second request downloads nothing. A request whose store read was running
     when the tile arrived looks there again before it asks the source.
   - A failed write costs the cache entry only: it is counted
-    (`storeFailures`) and warned about once per source.
+    (`storeFailures`) and warned about once per source. A store that hides the
+    failure (`osm-blob-store.ts.md`) makes it count in `stores` instead.
   - A page closed before the write loses that entry and downloads it again.
   - `listCachedTiles` names what the store holds, so not a tile still waiting.
     `evictTile` drops a waiting write, or waits for one in progress, and calls

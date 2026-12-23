@@ -28,6 +28,13 @@ room all of them may take, and the clean-up that deletes the oldest ones.
 - **In doubt it deletes nothing**: a store without `listEntries`, a failing
   listing, a limit that is no number, an `inUse` that throws. A failing
   deletion ends the clean-up.
+- **A deletion counts as done when the store does not throw.** The framework's
+  browser store hides a failed one, so `removed` and `freedBytes` can say too
+  much, and the clean-up can stop too early. The cells then stay above the limit
+  by no more than those that could not be deleted, and the next visit lists what
+  is really there and tries again. The adapter does not report success, because
+  that would change its contract for every store to correct a number nobody
+  decides anything on.
 - **An entry without a usable size or time stays and is not counted**; the
   others are cleaned up as usual. One damaged file must not end the limit for
   good.
@@ -57,6 +64,7 @@ void source.trimStoredCells();
 `caching-source.test.ts` ("two tabs over one store"): what a clean-up costs
 another tab. `stored-cells.test.ts`: which cells go (oldest first, the limit, cells in use,
 older versions), a list of foreign names that must survive, the same as a
-property over random mixes, and every "in doubt" case. The real browser store
+property over random mixes, every "in doubt" case,
+and a store that hides a failed deletion. The real browser store
 is exercised by `opfs-osm-blob-store.test.ts` in the AppFramework and
 `osm-tile-cache.test.ts` in OsmDemo.
