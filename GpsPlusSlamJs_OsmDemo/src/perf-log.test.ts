@@ -978,6 +978,7 @@ describe("loadPerfSection", () => {
       {
         ring: true,
         centreDrawnAtMs: 812.34,
+        firstBuildingAtMs: 700.12,
         centreDrawCost: { calls: 40, triangles: 120000 },
         ringSettledAtMs: 3456.78,
         ringDrawCost: { calls: 52, triangles: 610000 },
@@ -988,6 +989,7 @@ describe("loadPerfSection", () => {
     );
     expect(section.lines).toEqual([
       "centre drawn at 812.3 ms · 40 draws, 120,000 triangles",
+      "first building drawn at 700.1 ms",
       "ring settled at 3456.8 ms · 5/6 cells held, 1 failed · 52 draws, 610,000 triangles",
       "page JS heap 100.0 MB used of 150.0 MB (performance.memory: this thread's JS heap only, no GPU)",
       "worker JS heap - (not offered in the worker) · features 9000 index, 41000 ring",
@@ -995,6 +997,7 @@ describe("loadPerfSection", () => {
     expect(section.json).toEqual({
       ring: true,
       centreDrawnAtMs: 812.3,
+      firstBuildingAtMs: 700.1,
       centreDrawCost: { calls: 40, triangles: 120000 },
       ringSettledAtMs: 3456.8,
       ringDrawCost: { calls: 52, triangles: 610000 },
@@ -1011,6 +1014,7 @@ describe("loadPerfSection", () => {
   it("says ring off, not drawn yet and not reported", () => {
     expect(loadPerfSection({ ring: false }, undefined).lines).toEqual([
       "centre not drawn yet",
+      "no building drawn yet",
       "ring off",
       "page JS heap - (performance.memory: this thread's JS heap only, no GPU)",
       "worker memory - (not reported)",
@@ -1028,7 +1032,7 @@ describe("loadPerfSection", () => {
         },
         undefined,
       )
-        .lines.slice(0, 2)
+        .lines.slice(0, 3)
         .concat(
           loadPerfSection(
             {
@@ -1040,10 +1044,11 @@ describe("loadPerfSection", () => {
               },
             },
             undefined,
-          ).lines[3] ?? "",
+          ).lines[4] ?? "",
         ),
     ).toEqual([
       "centre drawn at 500 ms · draws -",
+      "no building drawn yet",
       "ring loading · no cells yet",
       "worker JS heap 20.0 MB used of 30.0 MB · features 10 index, 0 ring",
     ]);
@@ -1064,7 +1069,7 @@ describe("loadPerfSection", () => {
           },
         },
         undefined,
-      ).lines.slice(4);
+      ).lines.slice(5);
     const note =
       "these miss the peak inside a build; Chrome rounds performance.memory and refreshes it rarely unless started with --enable-precise-memory-info; the reply counts its buffers only";
     expect(

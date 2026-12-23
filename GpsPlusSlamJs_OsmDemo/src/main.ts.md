@@ -443,8 +443,9 @@ and the failure message it shows when a tile cannot be fetched.
   saver on, or without the key, it is not made.
 - **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
   `world-trial.ts`, beside the worker's start; when that file does not
-  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted, at
-  once with `world=on` or a `zoomrun`; the view's
+  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted; when the
+  link is sure to show it (`globeIsSure`), `loadWorldCode` fetches the globe's
+  code already beside the worker's start; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
   zoom finer, and the view's haze is built able to take the mean air density
   along the line of sight (`hazeAlongView`, `building-view.ts`). Without it

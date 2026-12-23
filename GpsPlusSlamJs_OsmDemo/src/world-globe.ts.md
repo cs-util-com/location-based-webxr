@@ -17,9 +17,11 @@ the globe is wanted or a link will want it for certain.
   (`liveClouds`, `clouds=live`: the globe fetches the picture once per page;
   its credit joins `credits` with the switch; with `savesData`, the
   browser's data saver, at half size).
-- `WorldGlobe`: `frame(distanceM, shown)`, `landIn()` (the terrain under the
-  place is there and at rest), `ready()` (that, and the ground sky's tables are
-  rebuilt),
+- `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without
+  heights, with the land, with the city), `loaded()` (the globe's coarsest
+  pictures cover the view; the terrain under the place is there and at rest; it
+  is drawn whole), `ready(level)` (what the level shows is there, and the
+  ground sky's tables are rebuilt),
   `redrawTables()` (the atmosphere's one-shot tables are drawn again, after
   compile-only frames took their draw: through the globe's air
   (`GlobeViewAir.redrawTables`), so the space pass and the ground sky
@@ -82,6 +84,11 @@ the globe is wanted or a link will want it for certain.
 - **The brightness lift** multiplies both exposures (1.5 between 15 and 30 km,
   1 under 8 km and from 60 km on), so the edge does not see it
   ([`world-ground.ts`](./world-ground.ts.md)).
+- **Below level 2 the demo's scene is left out** and no hole is cut. The place
+  stands on the ground that is drawn, on the globe's own without heights at
+  level 0, so the camera's height over it is right. At level 0 the relief's
+  tiles are asked for though none is drawn (under 2,000 km), so that level 1
+  can follow.
 - The ambient occlusion is not drawn while the globe draws.
 - A failure while building frees what was built and throws.
 
@@ -95,8 +102,8 @@ const globe = createWorldGlobe({
   coarsePointer,
   groundBase,
 });
-globe.frame(camera.position.distanceTo(controls.target), false);
-if (globe.ready()) showIt();
+globe.frame(camera.position.distanceTo(controls.target), false, 1);
+if (globe.ready(1)) showIt();
 globe.dispose();
 ```
 
