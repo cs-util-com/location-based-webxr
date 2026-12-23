@@ -6750,6 +6750,35 @@ describe(
         },
       );
 
+      // Why: the AR line shows only its start. A photo that lands while the
+      // zip is rebuilt leaves a note older than the failure, and that one
+      // pushed the failure out of sight; what is noted after it is news.
+      it("leaves the error of a failed Finish first when the note is older, and follows a newer one", async () => {
+        const a = await visit();
+        a.encodes.hold = true;
+        a.tapPhoto({ position: [1, 1.4, -2], rotation: yawQ(25) });
+        let fail: (err: Error) => void = () => undefined;
+        vi.spyOn(a.ctx.session!, "readWholeArchive").mockReturnValue(
+          new Promise((_, reject) => {
+            fail = reject;
+          }),
+        );
+        a.dom.finishButton.click();
+        await flush();
+        for (const land of a.encodes.waiting.splice(0)) land();
+        await flush();
+        const older = a.ctx.placementNote;
+        expect(older).toMatch(/^Photo placed/);
+        fail(new Error("offline"));
+        await finished(a.ctx);
+        const error = finishErrorLine(a.ctx.tourDocument.state())!;
+        expect(a.dom.status.textContent).toBe(`${error} · ${older}`);
+        await a.placePin("Mill", [4, 0, 1]);
+        const newer = a.ctx.placementNote;
+        expect(newer).toMatch(/^Pin "Mill" placed/);
+        expect(a.dom.status.textContent).toBe(`${newer} · ${error}`);
+      });
+
       // Why: a Finish that went on would write the uncorrected positions
       // into the zip. It writes nothing and says so, and the visit's end
       // still gets to settle them.

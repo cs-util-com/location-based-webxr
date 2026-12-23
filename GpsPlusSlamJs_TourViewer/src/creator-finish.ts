@@ -62,6 +62,9 @@ export interface CreatorFinish {
   /** Start a Finish now if `canStart()`; whether one started (the
    *  creator's Done in AR, polish round M3). */
   start(): boolean;
+  /** The placement note that stood when the last Finish ended: older than
+   *  its error. Null without one. */
+  noteAtEnd(): string | null;
   /** Show the keep-the-walk switch only for a tour with something
    *  visitors never read, on the page, with no rebuilt file waiting. */
   renderKeepScan(): void;
@@ -98,6 +101,8 @@ export function wireCreatorFinish(deps: {
   beforeStart?: () => void;
 }): CreatorFinish {
   const { ctx, arStore, dom } = deps;
+  /** See {@link CreatorFinish.noteAtEnd}. */
+  let noteAtEnd: string | null = null;
   /** The open tour's entries a visitor never reads, kept for the tour and
    *  manifest it was computed for: the readout renders on every dispatch,
    *  and a scan can hold thousands of entries. */
@@ -449,6 +454,7 @@ export function wireCreatorFinish(deps: {
         // the rest of the visit at its end, through one alignment - the
         // tap's settle is redone then.
         if (!visitOver) deps.settle.unsettle(settledAtTap);
+        noteAtEnd = ctx.placementNote;
         tour.finishReleased(said);
         deps.render();
         // The AR button reads the finish (Saving…, Close AR after a
@@ -467,5 +473,11 @@ export function wireCreatorFinish(deps: {
     start();
   });
 
-  return { renderKeepScan, readiness, canStart, start };
+  return {
+    renderKeepScan,
+    readiness,
+    canStart,
+    start,
+    noteAtEnd: () => noteAtEnd,
+  };
 }

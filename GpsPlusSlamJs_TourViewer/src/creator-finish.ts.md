@@ -76,6 +76,9 @@ module's sidecar states them as its contract.
   readiness is read: the page commits what is still in a field (the tour
   name, whose "change" a tap may not fire; the r880 milestone review
   LOW-3), so a name that is the only change still has its Finish.
+- `CreatorFinish.noteAtEnd()` - the placement note that stood when the
+  last Finish ended, or null: the readout puts it after the Finish's
+  error, and a note made since before it.
 - `CreatorFinish.readiness()` / `canStart()` - whether a Finish could run
   (the readout's hint), and whether a tap starts one now: ready, no
   measurement in flight, none running. The ONE rule the button's state and
