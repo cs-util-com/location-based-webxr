@@ -1371,8 +1371,8 @@ const FIRST_RENDER_PAUSE_MS = 250;
 /**
  * The longest pause: how long the picture can stay away after the cause of the
  * failures is gone. 15 s is a wait a user standing in front of the camera
- * picture still sits out, and it keeps an hour of failures at about 250
- * attempts (at 10 s about 370, at 30 s about 130).
+ * picture still sits out, and it keeps an hour of failures in a row at
+ * about 250 attempts (at 10 s about 370, at 30 s about 130).
  */
 const MAX_RENDER_PAUSE_MS = 15_000;
 
@@ -1385,8 +1385,10 @@ const MAX_RENDER_PAUSE_MS = 15_000;
  * three.js's internal render stack, and each later render builds its lists one
  * level deeper, so 60 failures a second would eat the memory of a session that
  * tracking and recording could still use. The pause doubles up to
- * {@link MAX_RENDER_PAUSE_MS}, which makes an hour of failures about 250
- * attempts; a success ends it.
+ * {@link MAX_RENDER_PAUSE_MS}, which makes an hour of failures in a row about
+ * 250 attempts. A success ends the pause and its growth, so an object that
+ * moves in and out of view, failing whenever it is drawn, allows up to about 4
+ * logged failures a second.
  */
 function renderScene(
   time: number,
