@@ -16,7 +16,10 @@
  *
  * @see picture-panel.ts.md
  */
-import type { TourPictureViewpoint } from "gps-plus-slam-app-framework/ar/tour-blocks";
+import {
+  tourSeenFromViewpoint,
+  type TourPictureViewpoint,
+} from "gps-plus-slam-app-framework/ar/tour-blocks";
 import type { TypedEditOutcome } from "../editor-shell/editor-shell.js";
 import { chipGroup, el } from "../editor-shell/inspector-fields.js";
 import type { KindPanel, KindPanelDraw, PanelItem } from "./kind-panel.js";
@@ -66,14 +69,9 @@ export const PICTURE_VIEW_CHOICES: readonly {
   },
 ];
 
-/** The views drawn from a viewpoint: their panel types it. */
-const VIEWPOINT_VIEWS: ReadonlySet<string> = new Set([
-  "thenNow",
-  "sharpen",
-  "viewer",
-  "finder",
-  "window",
-]);
+/** Whether `view` is drawn from a viewpoint: the panel types it then. */
+const seenFrom = (view: string): boolean =>
+  tourSeenFromViewpoint("picture", view);
 
 /** Where the visitor meets each of a picture's dock fields in each view
  *  the chips offer, in a few words; null: the view does not show it. The
@@ -196,7 +194,7 @@ export function createPicturePanel(deps: PicturePanelDeps): KindPanel {
         current: picture.view,
         hasViewpoint: picture.viewpoint !== null,
         canSet: deps.setViewpoint !== undefined,
-        seenFrom: (view) => VIEWPOINT_VIEWS.has(view),
+        seenFrom,
       },
     );
 
@@ -233,7 +231,7 @@ export function createPicturePanel(deps: PicturePanelDeps): KindPanel {
         box.append(warn);
       }
     }
-    if (deps.setViewpoint !== undefined && VIEWPOINT_VIEWS.has(picture.view)) {
+    if (deps.setViewpoint !== undefined && seenFrom(picture.view)) {
       return [
         box,
         viewpointPart({

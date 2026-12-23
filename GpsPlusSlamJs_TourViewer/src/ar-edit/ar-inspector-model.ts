@@ -37,77 +37,171 @@ export type ArAnswer =
   | "delete"
   /** The inspector's own frame: Back, fold, close. */
   | "frame"
+  /** The long text's writer: it changes the text being typed, which is
+   *  written as the text's body, or shows a part of its own. */
+  | "writer"
   /** A slider beside a number: its release types that number's field. */
   | "slider";
+
+/** Names with what answers each. A name's last part may stand for many:
+ *  `:#` for a row's number, `:*` for a tour file's id. */
+type ArNames = Readonly<Record<string, ArAnswer>>;
 
 /** What AR edits of one kind. */
 interface ArKind {
   /** Its text and number fields (`KIND_EDIT` `fields`). */
   readonly fields: readonly string[];
-  /** Its choices, set by chips (`KIND_EDIT` `fields` with a `choice`). */
-  readonly choices: readonly string[];
-  /** Its panel's buttons, by the act's name before its first colon. */
-  readonly acts: Readonly<Record<string, ArAnswer>>;
-  /** Its panel's own fields, by the name before the first colon. */
+  /** Its choices, set by chips (`KIND_EDIT` `fields` with a `choice`), and
+   *  the values each offers. */
+  readonly choices: Readonly<Record<string, readonly string[]>>;
+  /** Its panel's buttons (`data-act`). */
+  readonly acts: ArNames;
+  /** Its panel's own fields (`data-field`). */
   readonly panelFields: readonly string[];
 }
+
+/** The buttons `<act>:<value>` for each of `values`. */
+function each(
+  act: string,
+  values: readonly string[],
+  answer: ArAnswer,
+): ArNames {
+  return Object.fromEntries(values.map((v) => [`${act}:${v}`, answer]));
+}
+
+const SHORT_TEXT_CHOICES = {
+  role: ["instruction", "label", "warning"],
+  orientation: ["world", "upright", "face"],
+  style: ["ribbon", "vanes", "footprints", "lights", "floor"],
+  floorPlacement: ["lying", "hovering", "upright"],
+} as const;
+
+const VIDEO_CHOICES = {
+  start: ["enter", "near", "look", "tap"],
+  sound: ["off", "on"],
+  loop: ["off", "on"],
+  alpha: ["none", "stacked"],
+} as const;
 
 /** THE list, per kind. */
 const AR_KINDS: Readonly<Record<TourBlockKind, ArKind>> = {
   shortText: {
     fields: ["description", "readAtM", "lang", "bendDeg"],
-    choices: ["role", "orientation", "style", "floorPlacement"],
+    choices: SHORT_TEXT_CHOICES,
     acts: {
-      "short-view": "view",
-      "short-role": "block",
-      "short-turn": "block",
-      "short-style": "block",
-      "short-floor": "block",
-      "short-colours": "block",
+      ...each("short-view", ["pin", "sign", "edgeHint", "ground"], "view"),
+      ...each("short-role", SHORT_TEXT_CHOICES.role, "block"),
+      ...each("short-turn", SHORT_TEXT_CHOICES.orientation, "block"),
+      ...each("short-style", SHORT_TEXT_CHOICES.style, "block"),
+      ...each("short-floor", SHORT_TEXT_CHOICES.floorPlacement, "block"),
+      "short-colours:reset": "block",
     },
     panelFields: [],
   },
-  longText: { fields: ["title"], choices: [], acts: {}, panelFields: [] },
+  longText: { fields: ["title"], choices: {}, acts: {}, panelFields: [] },
   picture: {
     fields: ["title", "caption", "alt", "credit", "year"],
-    choices: [],
-    acts: { "picture-view": "view", "picture-tag": "pictureTag" },
+    choices: {},
+    acts: {
+      ...each(
+        "picture-view",
+        [
+          "plane",
+          "framed",
+          "cutout",
+          "thenNow",
+          "sharpen",
+          "viewer",
+          "finder",
+          "window",
+        ],
+        "view",
+      ),
+      "picture-tag": "pictureTag",
+    },
     panelFields: [],
   },
   video: {
     fields: ["title", "transcript", "captions", "withinM"],
-    choices: ["start", "sound", "loop", "alpha"],
-    acts: { "video-view": "view", "video-set": "block" },
+    choices: VIDEO_CHOICES,
+    acts: {
+      ...each(
+        "video-view",
+        ["screen", "cutout", "porthole", "window", "standHere"],
+        "view",
+      ),
+      ...each("video-set:start", VIDEO_CHOICES.start, "block"),
+      ...each("video-set:sound", VIDEO_CHOICES.sound, "block"),
+      ...each("video-set:loop", VIDEO_CHOICES.loop, "block"),
+      ...each("video-set:alpha", VIDEO_CHOICES.alpha, "block"),
+    },
     panelFields: [],
   },
   audio: {
     fields: ["title", "transcript", "radiusM", "maxM", "minM", "volume"],
-    choices: [],
+    choices: {},
     acts: {},
     panelFields: [],
   },
   model: {
     fields: ["title"],
-    choices: [],
+    choices: {},
     acts: {
-      view: "model",
+      ...each(
+        "view",
+        ["placed", "ghost", "hotspots", "cutaway", "toy"],
+        "model",
+      ),
       "anim-autoplay": "model",
-      "note-delete": "model",
-      "section-flip": "model",
-      "section-delete": "model",
+      "note-delete:#": "model",
+      "section-flip:#": "model",
+      "section-delete:#": "model",
     },
-    panelFields: ["anim-name", "note-title", "note-text", "section-name"],
+    panelFields: ["anim-name", "note-title:#", "note-text:#", "section-name:#"],
   },
   character: {
     fields: ["name", "caption"],
-    choices: [],
+    choices: {},
     acts: {},
     panelFields: [],
   },
 };
 
+/** The buttons of the long text's writer (`data-lw`). */
+const WRITER: ArNames = {
+  "view:reading": "view",
+  // These two say why a tour cannot set them.
+  "view:silent": "writer",
+  "view:captions": "writer",
+  h2: "writer",
+  h3: "writer",
+  bold: "writer",
+  italic: "writer",
+  ul: "writer",
+  ol: "writer",
+  outdent: "writer",
+  indent: "writer",
+  link: "writer",
+  "link-add": "writer",
+  "link-cancel": "writer",
+  picture: "writer",
+  "pic:*": "writer",
+  "pic-cancel": "writer",
+  help: "writer",
+  parts: "writer",
+  "part:#": "writer",
+  "unkeep:#": "writer",
+  "part-prev": "writer",
+  "part-next": "writer",
+  "part-fix": "writer",
+  "part-picture": "writer",
+  "part-keep": "writer",
+};
+
 /** The buttons of the inspector's frame. */
 const FRAME_ACTS: ReadonlySet<string> = new Set(["back", "fold", "close"]);
+/** The slider beside a number field is named after it. */
+const FIELD_SLIDER = "field-slider:";
 /** A station's fields. */
 const STATION_FIELDS: ReadonlySet<string> = new Set([
   "title",
@@ -115,10 +209,19 @@ const STATION_FIELDS: ReadonlySet<string> = new Set([
   "radius",
 ]);
 
-/** `name` before its first colon, and what follows it ("" for none). */
-function split(name: string): readonly [head: string, rest: string] {
+/** `name`, and what it may stand under in a list: its number as `:#`, its
+ *  last part as `:*`. */
+function under(name: string): readonly string[] {
   const at = name.indexOf(":");
-  return at < 0 ? [name, ""] : [name.slice(0, at), name.slice(at + 1)];
+  return at < 0
+    ? [name]
+    : [name, name.replace(/:\d+$/, ":#"), `${name.slice(0, at)}:*`];
+}
+
+/** What answers `name` by `list`; null for one that is not on it. */
+function answerIn(list: ArNames, name: string): ArAnswer | null {
+  const on = under(name).find((known) => Object.hasOwn(list, known));
+  return on === undefined ? null : (list[on] ?? null);
 }
 
 /**
@@ -136,12 +239,25 @@ export function arActAnswer(
   if (act === "delete") return "delete";
   if (act === "extent-slider") return "slider";
   const row = AR_KINDS[model.itemKind];
-  const [name, rest] = split(act);
-  if (name === "field-slider")
-    return row.fields.includes(rest) ? "slider" : null;
-  if (name === "video-set" && !row.choices.includes(split(rest)[0]))
-    return null;
-  return Object.hasOwn(row.acts, name) ? (row.acts[name] ?? null) : null;
+  if (act.startsWith(FIELD_SLIDER)) {
+    return row.fields.includes(act.slice(FIELD_SLIDER.length))
+      ? "slider"
+      : null;
+  }
+  return answerIn(row.acts, act);
+}
+
+/**
+ * What answers the button `name` (`data-lw`) of the long text's writer in
+ * AR; null for one that is not on the list, and for any other item.
+ */
+export function arWriterAnswer(
+  model: ArInspectorModel,
+  name: string,
+): ArAnswer | null {
+  return model.kind === "item" && model.itemKind === "longText"
+    ? answerIn(WRITER, name)
+    : null;
 }
 
 /**
@@ -160,14 +276,33 @@ export function arFieldAnswer(
   // A pin's text is typed under this name (`pinTextParts`).
   if (field === "title" && model.itemKind === "shortText") return "text";
   if (row.fields.includes(field)) return "block";
-  return row.panelFields.includes(split(field)[0]) ? "model" : null;
+  return under(field).some((known) => row.panelFields.includes(known))
+    ? "model"
+    : null;
 }
 
-function named<T extends BlockField | BlockChoice>(
-  all: readonly T[],
+function named(
+  all: readonly BlockField[],
   names: readonly string[],
-): T[] {
+): BlockField[] {
   return all.filter((one) => names.includes(one.name));
+}
+
+/** The choices of `all` that are on the list, with the values that are. */
+function choicesOf(
+  all: readonly BlockChoice[],
+  allowed: ArKind["choices"],
+): BlockChoice[] {
+  return all.flatMap((choice) => {
+    if (!Object.hasOwn(allowed, choice.name)) return [];
+    const values = allowed[choice.name] ?? [];
+    return [
+      {
+        ...choice,
+        values: choice.values.filter((v) => values.includes(v.value)),
+      },
+    ];
+  });
 }
 
 function arItem(item: ItemInspector): ArInspectorModel {
@@ -194,7 +329,7 @@ function arItem(item: ItemInspector): ArInspectorModel {
       : {
           shortText: {
             view: shortText.view,
-            choices: named(shortText.choices, row.choices),
+            choices: choicesOf(shortText.choices, row.choices),
             ...(shortText.ground === undefined
               ? {}
               : {
@@ -253,7 +388,7 @@ function arItem(item: ItemInspector): ArInspectorModel {
             view: longText.view,
             title: longText.title,
             body: longText.body,
-            // Says whether the Captions view can be chosen.
+            // Says what the views' line says of a voice.
             hasNarration: longText.hasNarration,
             narrationKey: "",
             over: longText.over,
@@ -265,7 +400,7 @@ function arItem(item: ItemInspector): ArInspectorModel {
         : {
             blockId: video.blockId,
             view: video.view,
-            choices: named(video.choices, row.choices),
+            choices: choicesOf(video.choices, row.choices),
             captions: video.captions,
             // Its preview is not drawn, so neither file is read.
             clipPath: null,

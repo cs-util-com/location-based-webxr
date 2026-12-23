@@ -23,6 +23,10 @@ No page wires it yet.
   `delete` (the page's own Delete of the item), `frame` (Back, fold,
   close), `slider` (it moves the number beside it, whose field is typed);
   null for a button that is not on the list.
+- `arWriterAnswer(model, name)` - the same for a button of the long text's
+  writer (`data-lw`): `view`, or `writer` for one that changes the text
+  being typed (written as the body) or only shows something; null for a
+  button that is not on the list and for any item but a long text.
 - `arFieldAnswer(model, field)` - the command that writes the field `field`
   (`data-field`); null for one that is not on the list.
 
@@ -30,18 +34,24 @@ None of them throws.
 
 ## Invariants & assumptions
 
-- **What is new stays out.** Each value is copied by its name and each
-  field, choice and button is named per kind (`AR_KINDS`), so what the
-  inspector gains later is not drawn in AR, or turns the property test red,
-  until it is added here. A kind the format gains is a compile error.
+- **What is new stays out or is noticed.** Every field, choice, choice
+  value, view and button is named per kind (`AR_KINDS`, `WRITER`), a button
+  with its value (`picture-view:plane`). A field, a choice or a value the
+  inspector gains is not in AR's model until it is added here. A view, or a
+  button a panel or the writer draws by itself, is drawn all the same: the
+  answer for it is null, and the property test turns red. A kind the format
+  gains is a compile error.
 - **What is on the list is taken** by its command in `ar-edit-commands.ts`
   for that kind. Delete is the one exception: it has no command there; the
   page deletes the item through its tour document.
 - An item's place is never typed: it is set by hand in AR.
 - `viewpoint` and `hasNarration` are passed on although neither is drawn
-  or edited: they say which views can be chosen. A picture or a video
-  without a viewpoint is offered no view seen from one
-  (`../editor/kind-panels/viewpoint-part.ts` `viewsOffered`).
+  or edited. The viewpoint says which views are offered: a picture or a
+  video without one is offered no view seen from one
+  (`../editor/kind-panels/viewpoint-part.ts` `viewsOffered`); one that has
+  it may be switched between all its views, and keeps it as it is. The
+  narration's flag only words the line under a long text's views; it opens
+  no view.
 - A video's clip and poster are null, so its panel draws no preview and
   reads no file.
 - Imports only types, so it loads nothing.
@@ -60,6 +70,9 @@ if (model !== null) arActAnswer(model, "delete"); // "delete"
 - `ar-inspector-model.property.test.ts` - every kind in every view and a
   station, over generated items, drawn by the real inspector with the AR
   panels: each drawn button and field is on the list, and pressed or typed
-  it reaches its command, which does not refuse it; no control without a
-  name is left out of that; a station draws its three fields alone; a story,
+  it reaches its command, which does not refuse it and moves neither the
+  item, its viewpoint nor a station; the writer's buttons too, those that
+  come up on a press among them; no control without a name is left out of
+  that; the item could move to a story and a station and has a file, and
+  neither shows; a station draws its three fields alone; a story,
   its parts and no selection give null.

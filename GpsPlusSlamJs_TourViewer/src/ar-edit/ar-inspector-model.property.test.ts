@@ -36,6 +36,7 @@ import { KIND_EDIT, type FieldSpec } from "../kinds/edit-kinds.js";
 import { editorStore } from "../test-support/editor-store.js";
 import { STORY_KINDS } from "../test-support/inspector-edits.js";
 import { inspectorTour } from "../test-support/inspector-tour.js";
+import { stationContent, storyOf } from "../test-support/station-content.js";
 import { stationIdOf, tourOf } from "../test-support/tour-of.js";
 import { createTourViewerSession } from "../tour-viewer-session.js";
 import {
@@ -46,6 +47,7 @@ import {
   arActAnswer,
   arFieldAnswer,
   arInspectorModel,
+  arWriterAnswer,
   type ArInspectorModel,
 } from "./ar-inspector-model.js";
 import { createArPanels } from "./ar-panels.js";
@@ -68,7 +70,9 @@ const LOOKS = (Object.keys(TOUR_FREE_BLOCK_VIEWS) as TourBlockKind[]).flatMap(
 /** What an item cannot be without, by kind. */
 const BASE: Readonly<Record<TourBlockKind, object>> = {
   shortText: { caption: "The gate" },
-  longText: { title: "The wall", body: "Old.\n\nAnd *high*." },
+  // With a part the writer shows as typed, which its callout and its list
+  // are about.
+  longText: { title: "The wall", body: "Old.\n\nAnd `high`." },
   picture: {
     image: "shot",
     imageAsset: { id: "shot", path: "content/shot.png", kind: "image" },
@@ -163,6 +167,32 @@ function more(kind: TourBlockKind): fc.Arbitrary<object> {
   return fc.tuple(VIEWPOINT, TAG).map(([a, b]) => ({ ...a, ...b }));
 }
 
+/** The item of `kind` in `view` with `rest`. */
+function itemOf(kind: TourBlockKind, view: string, rest: object): TourObject {
+  return {
+    ...BASE[kind],
+    ...rest,
+    id: ITEM,
+    kind,
+    view,
+    geo: { lat: 48.52, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
+  } as unknown as TourObject;
+}
+
+/** The states the generated items reach seldom or never, by kind: each is
+ *  checked on every run. */
+function always(kind: TourBlockKind, view: string): [TourObject][] {
+  const one = (rest: object): [TourObject][] => [[itemOf(kind, view, rest)]];
+  if (kind === "longText") {
+    return one({ narration: { audio: "sound", synthetic: false } });
+  }
+  if (kind === "shortText" && view === "ground") return one({ style: "floor" });
+  if (kind === "video" && view !== "standHere") {
+    return one({ start: "near", withinM: 5 });
+  }
+  return [];
+}
+
 /** A free item of `kind` in `view` as a file may hold it. */
 function itemIn(kind: TourBlockKind, view: string): fc.Arbitrary<TourObject> {
   const specs = (KIND_EDIT[kind].fields as readonly FieldSpec[]).filter(
@@ -176,32 +206,61 @@ function itemIn(kind: TourBlockKind, view: string): fc.Arbitrary<TourObject> {
           values[i] === undefined ? [] : [[spec.name, values[i]]],
         ),
       );
-      return {
-        ...BASE[kind],
-        ...typed,
-        ...rest,
-        id: ITEM,
-        kind,
-        view,
-        geo: { lat: 48.52, lon: 9.05, alt: 340, rotation: [0, 0, 0, 1] },
-      } as unknown as TourObject;
+      return itemOf(kind, view, { ...typed, ...rest });
     });
 }
 
-/** A tour with `item` alone, read by the format's own reader. */
+/** A tour with `item` free at its station, beside a story it could move
+ *  into and another station it could move to, read by the format's own
+ *  reader. */
 function tourWith(item: TourObject): TourManifest {
+  const story = storyOf("tale", [
+    {
+      id: "word",
+      kind: "shortText",
+      view: "card",
+      caption: "Hello",
+      pose: { position: [2, 0, 1], rotation: [0, 0, 0, 1] },
+    },
+  ] as unknown as Parameters<typeof storyOf>[1]);
+  const withStory = (tour: TourManifest): TourManifest => ({
+    ...tour,
+    stations: tour.stations.map((s) =>
+      s.id === stationIdOf(ITEM)
+        ? { ...s, children: [...s.children, story] }
+        : s,
+    ),
+  });
   return parseTourManifest(
     JSON.parse(
       serializeTourManifest(
-        tourOf([item], {
-          tourId: "0123456789abcdef".repeat(2),
-          assets: [
-            { id: "clip", path: "content/clip.mp4", kind: "video" },
-            { id: "sound", path: "content/sound.mp3", kind: "audio" },
-            { id: "mesh", path: "content/mesh.glb", kind: "model" },
-            { id: "cut", path: "content/cut.png", kind: "image" },
-          ],
-        }),
+        withStory(
+          tourOf([item], {
+            stations: [
+              {
+                id: "other",
+                title: "The mill",
+                geo: {
+                  lat: 48.521,
+                  lon: 9.05,
+                  alt: 340,
+                  rotation: [0, 0, 0, 1],
+                },
+                activateRadiusM: 50,
+                foundRadiusM: 25,
+                hint: "arrow",
+                ...stationContent([]),
+              },
+            ],
+            tourId: "0123456789abcdef".repeat(2),
+            assets: [
+              { id: "clip", path: "content/clip.mp4", kind: "video" },
+              { id: "sound", path: "content/sound.mp3", kind: "audio" },
+              { id: "mesh", path: "content/mesh.glb", kind: "model" },
+              { id: "cut", path: "content/cut.png", kind: "image" },
+            ],
+          }),
+        ),
       ),
     ),
   );
@@ -219,6 +278,9 @@ interface Page {
   readonly asked: { readonly command: Command; readonly refused: boolean }[];
   /** The tour as it was, nothing asked yet: what is drawn stays. */
   again(): void;
+  /** Where everything stands now: each station, and the item with what it
+   *  is seen from. */
+  places(): unknown;
 }
 
 let dock: { root: HTMLElement; head: HTMLElement; body: HTMLElement };
@@ -257,7 +319,16 @@ function open(tour: TourManifest, selected: string): Page {
       },
     ]),
   ) as unknown as ArEditCommands;
-  const model = arInspectorModel(modelOf(tour, selected));
+  const desktop = modelOf(tour, selected);
+  const model = arInspectorModel(
+    desktop === null
+      ? null
+      : {
+          ...desktop,
+          // As the editor's shell adds it to an item made from a file.
+          file: { blockId: ITEM, name: "a.png" },
+        },
+  );
   if (model === null) throw new Error(`AR shows nothing of ${selected}`);
   const panels = createArPanels({
     document,
@@ -284,7 +355,17 @@ function open(tour: TourManifest, selected: string): Page {
     ctx.tourDocument.open(tour);
     asked.length = 0;
   };
-  return { model, panels, commands, tour, asked, again };
+  const places = () => ({
+    stations: ctx.tourDocument.state().stations.map(({ id, geo }) => [id, geo]),
+    items: ctx.tourDocument
+      .objects()
+      .map(({ object }) => [
+        object.id,
+        object.geo,
+        "viewpoint" in object ? object.viewpoint : undefined,
+      ]),
+  });
+  return { model, panels, commands, tour, asked, again, places };
 }
 
 const all = (selector: string): HTMLElement[] => [
@@ -357,6 +438,9 @@ function holds(tour: TourManifest, selected: string): void {
       el.getAttribute("aria-checked") === "true",
   }));
   const typed = fields().map((el) => nameOf(el, "field"));
+  page.again();
+  const stood = page.places();
+  writerHolds(page);
   namelessHold(page);
 
   for (const { act } of pressed) {
@@ -378,6 +462,7 @@ function holds(tour: TourManifest, selected: string): void {
     for (const call of calls) {
       expect(call).toEqual({ act, command: answer, refused: false });
     }
+    expect(page.places(), act).toEqual(stood);
   }
   for (const field of typed) {
     page.again();
@@ -388,6 +473,33 @@ function holds(tour: TourManifest, selected: string): void {
     ).toEqual([
       { field, command: arFieldAnswer(model, field), refused: false },
     ]);
+    expect(page.places(), field).toEqual(stood);
+  }
+}
+
+/** The long text's writer: each of its buttons, those that come up on a
+ *  press too, is on the list, and a press writes the text or the view at
+ *  most. What was pressed, by name, beside those `pressed` before. */
+function writerHolds(page: Page, pressed = new Set<string>()): Set<string> {
+  const { model } = page;
+  for (;;) {
+    const names = all("[data-lw]").map((el) => el.dataset["lw"] ?? "");
+    for (const name of names) {
+      expect(arWriterAnswer(model, name), `"${name}"`).not.toBeNull();
+    }
+    const next = all("[data-lw]").find(
+      (el) => !pressed.has(el.dataset["lw"] ?? ""),
+    );
+    if (next === undefined) return pressed;
+    const name = next.dataset["lw"] ?? "";
+    pressed.add(name);
+    page.again();
+    next.click();
+    page.panels.flush();
+    const command = arWriterAnswer(model, name) === "view" ? "view" : "block";
+    for (const call of page.asked) {
+      expect({ name, ...call }).toEqual({ name, command, refused: false });
+    }
   }
 }
 
@@ -441,15 +553,20 @@ describe("what the inspector draws in AR", () => {
       fc.assert(
         fc.property(itemIn(kind, view), (item) => {
           const tour = tourWith(item);
-          // The control: the reader took the item in its view.
+          // The control: the reader took the item in its view, and
+          // the desktop could move it into a story and to a station.
           expect(modelOf(tour, ITEM)).toMatchObject({
             kind: "item",
             itemKind: kind,
+            moves: {
+              targets: [expect.anything()],
+              stations: [expect.anything()],
+            },
           });
           holds(tour, ITEM);
           expect(all('[data-act="delete"]')).toHaveLength(1);
         }),
-        { numRuns: RUNS },
+        { numRuns: RUNS, examples: always(kind, view) },
       );
     },
     SLOW_MS,
@@ -493,6 +610,64 @@ describe("what the inspector draws in AR", () => {
     },
     SLOW_MS,
   );
+
+  it("a long text's writer: every button it can bring up is pressed", () => {
+    // Why: the check above presses what it finds; this says that it finds
+    // the buttons that show only after another press.
+    // A text with parts the page shows as typed, which are listed by number.
+    const body = "One `a`\n\nTwo `b`\n\nThree `c`\n\nFour `d`\n\nFive `e`";
+    const item = itemOf("longText", "lectern", { body });
+    const page = open(tourWith(item), ITEM);
+    const pressed = writerHolds(page);
+    // A part kept as typed is listed with the button that marks it again.
+    for (const name of ["part:0", "part-keep"]) {
+      all(`[data-lw="${name}"]`)[0]?.click();
+    }
+    writerHolds(page, pressed);
+    expect([...pressed]).toEqual(
+      expect.arrayContaining([
+        "view:reading",
+        "view:captions",
+        "bold",
+        "link-add",
+        "pic:cut",
+        "part:0",
+        "part-fix",
+        expect.stringMatching(/^unkeep:\d$/),
+      ]),
+    );
+  });
+
+  it("a long text with a narration: nothing points to a section AR has not", () => {
+    const [[item] = []] = always("longText", "reading");
+    if (item === undefined) throw new Error("no text");
+    const page = open(tourWith(item), ITEM);
+    expect(page.model).toMatchObject({ longText: { hasNarration: true } });
+    all('[data-lw="view:captions"]')[0]?.click();
+    expect(dock.root.textContent).toMatch(/Captions are each visitor/);
+    expect(dock.root.textContent).not.toMatch(/Narration section|below/);
+  });
+
+  it("a picture with a viewpoint: to another view and back, the viewpoint kept", () => {
+    // Why: AR draws no viewpoint, so one lost by a chip would be lost
+    // unseen, and AR could not put it back.
+    const [item] = fc.sample(
+      itemIn("picture", "thenNow").filter((i) => "viewpoint" in i),
+      1,
+    );
+    if (item === undefined) throw new Error("no picture");
+    const page = open(tourWith(item), ITEM);
+    page.again();
+    const stood = page.places();
+    for (const view of ["plane", "thenNow"]) {
+      page.panels.act(`picture-view:${view}`, page.model, ITEM);
+      expect(page.places()).toEqual(stood);
+    }
+    expect(page.asked).toEqual([
+      { command: "view", refused: false },
+      { command: "view", refused: false },
+    ]);
+  });
 
   it("nothing of a place, a file, a story or a narration", () => {
     // Why: these are what AR leaves to the hand, to the editor or to a
@@ -550,10 +725,15 @@ describe("the list itself", () => {
       "note-place:0",
       "section-add",
       "video-set:loop:on",
+      "view",
+      "view:exploded",
+      "note-delete",
+      "note-delete:x",
       "",
     ]) {
       expect(arActAnswer(model, name), name).toBeNull();
       expect(arFieldAnswer(model, name), name).toBeNull();
+      expect(arWriterAnswer(model, name), name).toBeNull();
     }
   });
 });
