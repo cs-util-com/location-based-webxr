@@ -208,5 +208,7 @@ add after a surprise.
   sometimes never ends (9 of 24 fresh browsers on a busy PC), and neither a
   second rendering nor a reload got the page out of it.
 - Rule: a spec that renders with an HRTF panner first waits until a live
-  graph plays something different to each ear (`directionsLoaded` in
-  `playwright-tests/voice-in-place.spec.js`).
+  graph at the same sample rate plays something different to each ear, and
+  keeps that graph until the renderings are done (`directionsLoaded` in
+  `playwright-tests/voice-in-place.spec.js`). The browser keeps the data per
+  sample rate, and only while something uses it.
