@@ -1,0 +1,640 @@
+/* One field of colour behind everything. It changes with the chapter, and the
+   isometric world stands directly on it. */
+
+/* Archivo, SIL Open Font License 1.1, see assets/archivo-OFL.txt */
+@font-face {
+  font-family: Archivo;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url("assets/archivo.woff2") format("woff2");
+}
+
+@property --field {
+  syntax: "<color>";
+  inherits: true;
+  /* stylelint-disable-next-line csstree/validator -- a colour is valid here; the bundled css-tree grammar rejects it (false positive). */
+  initial-value: #4fd0a0;
+}
+
+@property --text {
+  syntax: "<color>";
+  inherits: true;
+  /* stylelint-disable-next-line csstree/validator -- a colour is valid here; the bundled css-tree grammar rejects it (false positive). */
+  initial-value: #101c3f;
+}
+
+:root {
+  --ink: #101c3f;
+  --gps: #dc3412;
+  --ar: #ffc91f;
+  --goal: #4fd0a0;
+  --field: var(--goal);
+  --text: var(--ink);
+  --stage-h: 46svh;
+  --side: 1.25rem;
+
+  transition:
+    --field 0.9s cubic-bezier(0.3, 0, 0.2, 1),
+    --text 0.45s 0.15s;
+}
+
+/* the chapters */
+:root:is([data-now="glass"], [data-now="samples"]) {
+  --goal: #7cc4fb;
+}
+
+:root:is(
+  [data-now="frames"],
+  [data-now="align"],
+  [data-now="still"],
+  [data-now="walk"],
+  [data-now="first"],
+  [data-now="code"]
+) {
+  --goal: #2f5fe8;
+  --text: #fff;
+}
+
+:root:is(
+  [data-now="bench"],
+  [data-now="solid"],
+  [data-now="snap"],
+  [data-now="median"],
+  [data-now="relative"]
+) {
+  --goal: #ffc3b0;
+}
+
+:root[data-now="end"] {
+  --goal: #ffc91f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--field);
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari still needs the prefix. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--field);
+  color: var(--text);
+  font:
+    450 1.0625rem/1.55 Archivo,
+    system-ui,
+    sans-serif;
+  overflow-wrap: break-word;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 3px;
+}
+
+strong {
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+}
+
+.skip:focus {
+  left: 1rem;
+  top: 0.5rem;
+  z-index: 9;
+  background: var(--field);
+}
+
+/* the site's shared header and footer */
+.site .wrap {
+  padding: 0 var(--side);
+}
+
+footer.site {
+  position: relative;
+  z-index: 3;
+  padding-block: 1.25rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.9375rem;
+  line-height: 2;
+}
+
+footer.site a {
+  font-weight: 700;
+}
+
+header.site .wrap {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+header.site a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+header.site a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+/* the stage */
+.stage {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--stage-h);
+  min-height: 270px;
+  background: var(--field);
+  user-select: none;
+}
+
+.poster {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 18px;
+  background: linear-gradient(var(--field), transparent);
+  pointer-events: none;
+}
+
+#map {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  /* a swipe on the picture scrolls the page; only the grips take a drag */
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.grip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font: inherit;
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.grip:active {
+  cursor: grabbing;
+}
+
+#code {
+  cursor: pointer;
+}
+
+#hint {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-top: -2px;
+  transform: translateX(-50%);
+  padding: 0.2rem 0.65rem 0.24rem;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+html:not(.touched):is([data-now="hero"], [data-now="still"]) #hint {
+  opacity: 1;
+}
+
+.bar {
+  position: absolute;
+  inset: auto var(--side) 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 40px;
+  pointer-events: none;
+}
+
+#status {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#snap,
+#replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#status:empty,
+#snap[hidden],
+#replay[hidden] {
+  display: none;
+}
+
+#snap {
+  padding: 0;
+}
+
+#snap i {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
+  background: #6d7690;
+  transition: background 0.2s;
+}
+
+#snap i::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+
+#snap[aria-checked="true"] i {
+  background: var(--gps);
+}
+
+#snap[aria-checked="true"] i::after {
+  transform: translateX(20px);
+}
+
+#replay {
+  position: absolute;
+  right: 0.75rem;
+  top: 0.25rem;
+  padding: 0 0.7rem;
+  border-radius: 4px;
+  background: var(--field);
+}
+
+#replay svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+}
+
+/* the text */
+article {
+  position: relative;
+  padding: 0 var(--side);
+}
+
+section {
+  min-height: 48svh;
+  padding-block: 6svh 9svh;
+}
+
+.hero {
+  padding-top: 1.4rem;
+}
+
+h1,
+h2,
+h3 {
+  font-stretch: 108%;
+  /* stylelint-disable-next-line csstree/validator -- valid CSS; the bundled css-tree grammar predates text-wrap (false positive). */
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 0 0 0.9rem;
+  /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+  font-size: clamp(2.2rem, 10.2vw, 2.8rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+
+h2 {
+  margin: 0 0 1.1rem;
+  font-size: 1.95rem;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+h3 {
+  margin: 1.8rem 0 0.5rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+}
+
+section > h3:first-child {
+  margin-top: 0;
+}
+
+p,
+ul {
+  margin: 0 0 1rem;
+}
+
+section > :last-child,
+section > :has(+ [hidden]:last-child) {
+  margin-bottom: 0;
+}
+
+ul {
+  padding-left: 1.1rem;
+}
+
+li {
+  margin-bottom: 0.5rem;
+}
+
+/* the lead, and the paragraphs that begin with a coloured name */
+h1 + p,
+section:has(> [data-scene="still"], > [data-scene="walk"])
+  > p:has(> em:first-child) {
+  font-stretch: 108%;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.015em;
+  /* stylelint-disable-next-line csstree/validator -- valid CSS; the bundled css-tree grammar predates text-wrap (false positive). */
+  text-wrap: balance;
+}
+
+code {
+  font:
+    0.9em/1 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    Menlo,
+    monospace;
+}
+
+.note {
+  margin-top: 1.5rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--text);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+/* The words that name something in the picture carry its colour. In the wiki:
+   *x* is the red of GPS, **_x_** the white of the phone's own frame. Where the
+   label stands on the map, *x* is its yellow. */
+em {
+  padding: 0 0.22em 0.04em;
+  border-radius: 3px;
+  background: var(--gps);
+  color: #fff;
+  font-style: normal;
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari still needs the prefix. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+strong em {
+  background: #fff;
+  color: var(--ink);
+}
+
+strong:has(> em) {
+  font-weight: inherit;
+}
+
+section:has(> [data-scene="bench"], > [data-scene="solid"]) em {
+  background: var(--ar);
+  color: var(--ink);
+}
+
+/* the way out */
+section:has(> [data-scene="end"]) {
+  padding-bottom: 14svh;
+}
+
+section:has(+ section > [data-scene="end"]) {
+  min-height: 40svh;
+}
+
+section:has(> [data-scene="end"]) h2 {
+  margin-bottom: 0.7rem;
+  font-size: 2.5rem;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+
+section:has(> [data-scene="end"]) a:only-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  margin-top: 0.4rem;
+  padding: 0 1.6rem;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+section:has(> [data-scene="end"]) a:only-child:hover {
+  background: #26376f;
+}
+
+/* wide: the world fills the page, the text runs down its left side */
+@media (width >= 900px) {
+  :root {
+    --col: clamp(25rem, 34vw, 33rem);
+    --side: clamp(2rem, 5vw, 6rem);
+  }
+
+  header.site {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 4;
+    padding-block: 0.75rem;
+  }
+
+  header.site .wrap {
+    justify-content: flex-start;
+    gap: 2rem;
+  }
+
+  main {
+    display: grid;
+  }
+
+  .stage {
+    grid-area: 1 / 1;
+    align-self: start;
+    height: 100vh;
+    z-index: 0;
+  }
+
+  .stage::after {
+    display: none;
+  }
+
+  article {
+    grid-area: 1 / 1;
+    z-index: 1;
+    width: calc(var(--col) + var(--side));
+    padding: 0 0 0 var(--side);
+    font-size: 1.125rem;
+  }
+
+  section {
+    padding-block: 20vh;
+  }
+
+  .hero,
+  section:has(> [data-scene="end"]) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding-block: 5rem 3rem;
+  }
+
+  h1 {
+    margin-bottom: 1.5rem;
+    /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+    font-size: clamp(3.1rem, 4.6vw, 4.6rem);
+    line-height: 0.96;
+  }
+
+  h2 {
+    margin-bottom: 1.5rem;
+    /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+    font-size: clamp(2.4rem, 3.2vw, 3.2rem);
+    line-height: 0.98;
+  }
+
+  h3 {
+    font-size: 1.7rem;
+  }
+
+  h1 + p,
+  section:has(> [data-scene="still"], > [data-scene="walk"])
+    > p:has(> em:first-child) {
+    font-size: 1.65rem;
+    line-height: 1.16;
+  }
+
+  section:has(> [data-scene="end"]) h2 {
+    /* stylelint-disable-next-line csstree/validator -- clamp() is valid CSS; the bundled css-tree grammar rejects math functions (false positive). */
+    font-size: clamp(3.1rem, 4.6vw, 4.6rem);
+    line-height: 0.94;
+  }
+
+  .note {
+    font-size: 1rem;
+  }
+
+  .bar {
+    inset: auto var(--side) 1.5rem calc(var(--col) + var(--side) + 4rem);
+  }
+
+  #status {
+    font-size: 1.5rem;
+    font-weight: 800;
+    font-stretch: 108%;
+    letter-spacing: -0.02em;
+  }
+
+  #snap,
+  #replay {
+    font-size: 1.0625rem;
+  }
+
+  #replay {
+    right: var(--side);
+    top: 0.75rem;
+  }
+}
+
+/* Without scripts the first picture stands for the map. */
+@media (scripting: none) {
+  .stage,
+  .live {
+    display: none;
+  }
+
+  main {
+    display: block;
+  }
+
+  header.site {
+    position: static;
+  }
+
+  article {
+    max-width: 40rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  :root {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,68 @@
+<a class="skip" href="#text">Skip to the article</a>
+<div class="stage" id="stage">
+  <canvas
+    id="map"
+    role="img"
+    aria-label="An isometric park with a pond, a glass hall and a bench. A person with a phone walks through it. The scene changes with the paragraph you are reading; the notes in the text say what the map shows."
+  ></canvas>
+  <button
+    id="walker"
+    type="button"
+    class="grip"
+    aria-label="The person on the map. Drag, or use the arrow keys, to walk."
+  >
+    <span id="hint">Drag me</span>
+  </button>
+  <button
+    id="stray"
+    type="button"
+    class="grip"
+    hidden
+    aria-label="The stray reading. Drag, or use the arrow keys, to move it."
+  ></button>
+  <button
+    id="code"
+    type="button"
+    class="grip"
+    hidden
+    aria-label="Scan the printed code"
+  ></button>
+  <div class="bar">
+    <p id="status"></p>
+    <button id="snap" type="button" role="switch" aria-checked="true" hidden>
+      <i></i>Snap to readings
+    </button>
+  </div>
+  <button id="replay" type="button" hidden>
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <path d="M3.2 5.2A5.6 5.6 0 1 1 2.4 8M3 1.8v3.6h3.6" />
+    </svg>
+    Replay
+  </button>
+</div>
+<noscript>
+  <img
+    class="poster"
+    src="assets/poster.webp"
+    width="960"
+    height="600"
+    alt="An isometric park. The phone reports one point; around it stands a field of small red pins, one for each place where the phone may really be. The person stands inside the field, some metres from the point."
+  />
+</noscript>
+
+<article id="text">
+  <section class="hero">
+    <h1>{{title}}</h1>
+    {{intro}}
+    <p class="note" data-scene="hero">
+      The map is a simplified illustration with made-up readings, not the
+      library's solver and not measured data. It is not to scale: a real fit
+      takes minutes.
+      <span class="live"
+        >Drag the person at any time, or tap a place on the map to walk
+        there.</span
+      >
+    </p>
+  </section>
+  {{content}}
+</article>
