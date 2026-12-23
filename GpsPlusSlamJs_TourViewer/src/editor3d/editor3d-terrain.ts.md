@@ -141,7 +141,7 @@ the credits both need.
 ```ts
 const ground = createEditorTerrain({
   renderer,
-  device: reliefDeviceClass(window.screen),
+  device: reliefDeviceClass(window.screen, coarsePointer),
   imagery: createGlobeImagery(),
   template: globe.template,
 });

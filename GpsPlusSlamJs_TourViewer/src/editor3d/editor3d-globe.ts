@@ -610,7 +610,7 @@ export async function openGlobeEditor(
 
     const ground = createEditorTerrain({
       renderer,
-      device: reliefDeviceClass(window.screen),
+      device: reliefDeviceClass(window.screen, coarsePointer),
       // The globe's own ground and look (as the globe lab's relief), so
       // the ground keeps its colour where the relief takes over.
       imagery: createGlobeImagery(),

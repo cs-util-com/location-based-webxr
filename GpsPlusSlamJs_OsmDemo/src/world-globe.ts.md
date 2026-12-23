@@ -12,7 +12,8 @@ the globe is wanted or a link will want it for certain.
 
 - `createWorldGlobe(options): WorldGlobe`: `parts` of the demo's view
   (`WorldParts`), the place (`anchor`), the demo's instant (`sunMs`, so both
-  suns agree), whether the pointer is coarse (the globe's quality), the
+  suns agree), whether the pointer is coarse (the globe's quality and the
+  relief's memory), the
   ground's base colour (`groundBase`) and today's satellite clouds
   (`liveClouds`, `clouds=live`: the globe fetches the picture once per page;
   its credit joins `credits` with the switch; with `savesData`, the
@@ -93,8 +94,9 @@ the globe is wanted or a link will want it for certain.
 - A failure while building frees what was built and throws. `dispose()` never
   throws: a clean-up step that fails is warned about and the rest still run.
 
-- **The relief's memory** follows the screen's smaller side (the globe's
-  `reliefDeviceClass`), so a phone held sideways keeps the phone's budget.
+- **The relief's memory** follows the pointer and the screen's smaller side (the
+  globe's `reliefDeviceClass`), so a phone held sideways keeps the phone's
+  budget and a computer with a scaled display the desktop's.
 
 ## Examples
 
@@ -116,7 +118,7 @@ globe.dispose();
 - `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
   that air's haze.
-- There too: the globe's view borrows the demo's renderer; the relief is a phone's on a phone held sideways; a clean-up step
+- There too: the globe's view borrows the demo's renderer; the relief is a phone's on a phone held sideways and a desktop's on a scaled laptop; a clean-up step
   that throws is warned about and everything else is freed.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
   whole Earth") draws it in a browser, to the whole Earth and back. When

@@ -16,7 +16,7 @@
   - Its source: `mapterhornRelief`, `reliefCredits`,
     `reliefTerrainOptions` (`globe-relief-source.ts`), the device
     class type `ReliefDeviceClass` (`globe-relief-cache.ts`) and the
-    screen's class, `reliefDeviceClass` (`globe-relief-device.ts`).
+    device's class, `reliefDeviceClass` (`globe-relief-device.ts`).
   - Heights: `drawnHeightM` (`globe-heights.ts`; pass the Osm
     library's `egm96Geoid()`).
   - Picking: `groundHit`, `terrainAboveGround`, `groundReachM`,

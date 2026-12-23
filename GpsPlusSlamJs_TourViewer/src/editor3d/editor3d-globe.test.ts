@@ -746,21 +746,27 @@ describe("openGlobeEditor's wiring", () => {
   });
 
   // Why this test matters: a phone held sideways is wider than a small
-  // tablet. Judged by that width it took the desktop's 604 MiB of tiles.
-  it("gives a phone held sideways the phone's relief budget", async () => {
-    const { innerWidth, screen } = window;
-    vi.stubGlobal("innerWidth", 844);
+  // tablet, and a laptop scaled to 150 % has a screen as low as one. Judged
+  // by the size alone, one of them gets the other's budget of tiles.
+  it("gives the relief a phone's budget on a phone, not on a scaled laptop", async () => {
+    const { innerWidth, matchMedia, screen } = window;
     try {
-      for (const [width, height, device] of [
-        [844, 390, "phone"],
-        [1024, 768, "desktop"],
+      for (const [width, height, coarse, device] of [
+        [1280, 720, false, "desktop"],
+        [844, 390, true, "phone"],
+        [1024, 768, true, "desktop"],
       ] as const) {
+        vi.stubGlobal("innerWidth", width);
         vi.stubGlobal("screen", { width, height });
+        vi.stubGlobal("matchMedia", (query: string) => ({
+          matches: coarse && query === "(pointer: coarse)",
+        }));
         await openAt(0);
         expect(fakes.terrainInput?.device, `${width} px`).toBe(device);
         open?.dispose();
       }
     } finally {
+      vi.stubGlobal("matchMedia", matchMedia);
       vi.stubGlobal("screen", screen);
       vi.stubGlobal("innerWidth", innerWidth);
     }

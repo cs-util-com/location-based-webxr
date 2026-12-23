@@ -343,7 +343,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       attribution: MAPTERHORN_ATTRIBUTION,
     });
     const terrain = createGlobeTerrain({
-      ...reliefTerrainOptions(source, reliefDeviceClass(window.screen)),
+      ...reliefTerrainOptions(
+        source,
+        reliefDeviceClass(window.screen, coarsePointer),
+      ),
       imagery: createGlobeImagery(),
       template: globe.template,
       heightScale: 1,

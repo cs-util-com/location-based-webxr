@@ -165,12 +165,12 @@ function skyOf(visibilityKm: number): HazeSource {
 }
 
 /** A globe around `parts`, on a ground that takes any colour. */
-const worldOf = (parts: WorldParts) =>
+const worldOf = (parts: WorldParts, coarsePointer = false) =>
   createWorldGlobe({
     parts,
     anchor: () => ({ lat: 0, lng: 0 }),
     sunMs: () => 0,
-    coarsePointer: false,
+    coarsePointer,
     groundBase: {
       follow: () => undefined,
       setExtent: () => undefined,
@@ -258,17 +258,20 @@ describe("createWorldGlobe", () => {
   });
 
   // Why this test matters: a phone held sideways is wider than a small
-  // tablet. Judged by that width it took the desktop's 604 MiB of tiles.
-  it("gives a phone held sideways the phone's relief budget", () => {
+  // tablet, and a laptop scaled to 150 % has a screen as low as one. Judged
+  // by the size alone, one of them gets the other's budget of tiles.
+  it("gives the relief a phone's budget on a phone, not on a scaled laptop", () => {
     const { parts } = demo(60, () => undefined);
-    worldOf(parts).dispose();
-    expect(relief.device).toBe("desktop");
-    vi.stubGlobal("window", {
-      innerWidth: 844,
-      screen: { width: 844, height: 390 },
-    });
-    worldOf(parts).dispose();
-    expect(relief.device).toBe("phone");
+    for (const [width, height, coarse, device] of [
+      [1920, 1080, false, "desktop"],
+      [1280, 720, false, "desktop"],
+      [844, 390, true, "phone"],
+      [1024, 768, true, "desktop"],
+    ] as const) {
+      vi.stubGlobal("window", { innerWidth: width, screen: { width, height } });
+      worldOf(parts, coarse).dispose();
+      expect(relief.device, `${width} x ${height}`).toBe(device);
+    }
   });
 
   // Why this test matters: the renderer goes on drawing the city, also after

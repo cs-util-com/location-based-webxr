@@ -6,24 +6,28 @@
  */
 import type { ReliefDeviceClass } from "./globe-relief-cache.js";
 
-/** From this smaller side on (CSS px) a screen is a tablet's or a desktop's. */
-const DESKTOP_MIN_SIDE_PX = 768;
+/** From this smaller side on (CSS px) a touch screen is a tablet's. */
+const TABLET_MIN_SIDE_PX = 768;
+
+const isSize = (side: number): boolean => Number.isFinite(side) && side > 0;
 
 /**
- * The relief's device class for a `screen` (`window.screen`): the phone's
- * when its smaller side is below 768 px, whichever way it is held; the
- * desktop's otherwise, which tablets are too. The screen and not the window:
- * a browser's bars and a small window say nothing about the memory. A side
- * that is not finite and > 0 is the phone's: the smaller budget is the safe
- * one.
+ * The relief's device class for a `screen` (`window.screen`) and whether the
+ * primary pointer is coarse (`matchMedia("(pointer: coarse)")`): the phone's
+ * when it is and the screen's smaller side is below 768 px, whichever way it
+ * is held; else the desktop's, which tablets are too. A fine pointer is a
+ * computer's, whose screen can be as small in CSS px where its display is
+ * scaled. The screen and not the window: a browser's bars and a small window
+ * say nothing about the memory. A side that is not finite and > 0 is the
+ * phone's: the smaller budget is the safe one.
  */
 export function reliefDeviceClass(
   screen: Readonly<Pick<Screen, "width" | "height">>,
+  coarsePointer: boolean,
 ): ReliefDeviceClass {
-  const side = Math.min(screen.width, screen.height);
-  return side >= DESKTOP_MIN_SIDE_PX &&
-    Number.isFinite(screen.width) &&
-    Number.isFinite(screen.height)
-    ? "desktop"
-    : "phone";
+  const { width, height } = screen;
+  if (!isSize(width) || !isSize(height)) return "phone";
+  return coarsePointer && Math.min(width, height) < TABLET_MIN_SIDE_PX
+    ? "phone"
+    : "desktop";
 }
