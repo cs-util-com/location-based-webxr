@@ -92,10 +92,10 @@ describe("CORPUS_SITES", () => {
     expect(siteById("nowhere-at-all")).toBeUndefined();
   });
 
-  it("keeps the cathedral, because it is the open defect", () => {
-    // The flat-topped towers cannot be diagnosed without this site's real
-    // tags. If it ever leaves the table, the defect silently stops being
-    // reproducible.
+  it("keeps the cathedral, the only site that reproduces the flat-topped towers", () => {
+    // The towers were drawn with flat tops, and the cause could not be found
+    // without this site's real tags. If it left the table, a return of the
+    // defect would go unseen.
     const cathedral = siteById("cologne-cathedral");
     expect(cathedral).toBeDefined();
     expect(cathedral?.trait).toBe("landmark-parts");

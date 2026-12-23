@@ -698,8 +698,8 @@ function highestY(mesh: { positions: Float32Array }): number {
 
 describe("buildBuildings — one base per BUILDING, not per part", () => {
   /**
-   * Why these tests matter: Giving every volume its own terrain base — the
-   * minimum under ITS OWN footprint — is right for a plain building. For a
+   * Why these tests matter: Giving every volume its own terrain base, the
+   * minimum under ITS OWN footprint, is right for a plain building. For a
    * building mapped under Simple 3D Buildings it is wrong, because `min_height`
    * is measured from the BUILDING's base, not from the ground under one part:
    * two parts of one building over ground differing by `d` metres end up

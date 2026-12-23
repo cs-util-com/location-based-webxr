@@ -18,7 +18,7 @@ import type { OsmTileResult } from "../source/osm-data-source.js";
  * Why this bench matters (2026-07-29). Profiling the whole pipeline over the
  * four captured fixtures ranked the stages unambiguously, and `update` is not
  * merely first — it is an order of magnitude clear of everything else (medians
- * of 5, devbox-win11):
+ * of 5, one Windows 11 machine):
  *
  * - `AffordanceIndex.update` (cold chunk) — 72 / 226 / 445 / 742 ms
  * - `buildFeatureIndex` with `restrictTo` — 23 / 52 / 53 / 114 ms

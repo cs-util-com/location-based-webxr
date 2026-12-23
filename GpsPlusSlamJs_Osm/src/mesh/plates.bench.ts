@@ -13,7 +13,7 @@ import type { EnuPoint } from "./enu.js";
  *
  * Why this bench matters (2026-07-31). Profiling the mesh path — an area never
  * ranked before — found a cost about **25× larger than the entire
- * `buildFeatureIndex` path**. Medians, devbox-win11:
+ * `buildFeatureIndex` path**. Medians, one Windows 11 machine:
  *
  * - `buildAreaPlates` — 0.54 / 0.24 / **2881** ms for park / street-corner /
  *   building-block.

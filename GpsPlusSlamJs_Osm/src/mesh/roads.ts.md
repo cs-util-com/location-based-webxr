@@ -366,8 +366,8 @@ Single runs came first (Heidelberg 11.2 to 7.5 ms, Meggen 10.7 to 13.1, Park
 Slope 6.8 to 11.1, the lab 4.9 to 8.2), too noisy to call a speed-up or a
 slow-down. Measured again: `buildRoads` alone, the three O3 scenes, variants
 interleaved in one Node 24 process with a GC before each run, 10 warm-up
-rounds then the median (min-max) of 30, on devbox-win11 under the machine
-slot:
+rounds then the median (min-max) of 30, on one Windows 11 machine under the
+machine slot:
 
 - Heidelberg: disc per vertex 4.85 ms (3.7-7.2), strip with junction breaks
   5.47 (4.5-10.5), this strip 4.19 (3.5-6.4)
