@@ -31,9 +31,9 @@ pnpm run region:upload --tiles <folder> --limit 5 --go
 ## Invariants & assumptions
 
 - **A folder in doubt is refused, in a dry run too, before any request:** when
-  any build of it got a cell without elements, kept or not. That is how a
-  database shows that does not hold the whole region, and the same database
-  cuts tiles that look whole. A region with open sea has such cells rightly
+  any build of it got a cell without elements, kept or not. A database
+  that does not hold the whole region shows itself that way, and it also cuts
+  tiles that look whole. A region with open sea has such cells rightly
   and goes through with the flag.
 - **A folder built before empty cells were recorded is refused the same way,**
   because nobody can tell from it; the flag lets it through. Its tiles stay
@@ -57,5 +57,5 @@ pnpm run region:upload --tiles <folder> --limit 5 --go
 
 ## Tests
 
-`upload-region.test.ts`, the refusal also through the command itself; the put conditions also run against wrangler's own
-local bucket.
+`upload-region.test.ts`: the refusal also runs through the command itself, and
+the put conditions against wrangler's own local bucket.
