@@ -3,7 +3,8 @@
  * when the globe (`world-globe.ts`) is loaded, drawn and put to rest, how far
  * the controls reach meanwhile, and the hands-off run out and back
  * (`zoomrun=<seconds>`). Where the link is sure to show the globe, the globe
- * comes first: its own picture, then the land, then the city in it. The
+ * comes first: its own picture, then the land, then the city in it. Near the
+ * ground the city comes first and the globe is loaded after it. The
  * programs of each step are compiled ahead under the picture before it, and
  * every step cross-fades that picture. Light: it imports no globe code; the
  * page itself imports it only with the switch.
@@ -28,6 +29,7 @@ import {
 import { createWorldFade } from "./world-fade.js";
 import { readDownloads } from "./world-cost.js";
 import {
+  cityComesFirst,
   firstLevel,
   globeIsSure,
   nearSceneShown,
@@ -42,7 +44,7 @@ import {
 } from "./world-hand-over.js";
 
 /** For the page, which must not import the rules before the switch asks. */
-export { globeIsSure } from "./world-hand-over.js";
+export { cityComesFirst, globeIsSure } from "./world-hand-over.js";
 
 export const WORLD_TRIAL = Object.freeze({
   /** The city alone has nothing to show farther out than this. */
@@ -265,6 +267,12 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     events.push({ atMs: Math.round(atMs * 10) / 10, what });
   };
   const distanceM = () => camera.position.distanceTo(controls.target);
+  const housesIn = () => parts.city.children.length > 0;
+  /**
+   * The page opened near the ground: until its first houses are drawn, or the
+   * camera goes out, nothing of the globe is asked for.
+   */
+  let cityFirst = early && !housesIn() && cityComesFirst(distanceM());
 
   const show = (next: Stage, atMs: number) => {
     if (stage === next) return;
@@ -333,7 +341,6 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     if (m > distanceM()) standAt(m);
   };
 
-  const housesIn = () => parts.city.children.length > 0;
   /**
    * Beside the first load a globe that is shown, or comes before the first
    * houses, is wanted at every distance.
@@ -349,6 +356,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
    */
   const blank = () =>
     ahead &&
+    !cityFirst &&
     stage !== "globe" &&
     stage !== "failed" &&
     (distanceM() > WORLD_TRIAL.waitAtM || !cityThere());
@@ -642,7 +650,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   container.dataset["world"] = stage;
   if (runQueued) container.dataset["zoomrun"] = "waiting";
   steer();
-  if (early) fetchGlobe();
+  if (early && !cityFirst) fetchGlobe();
 
   return {
     driveCamera(atMs) {
@@ -659,6 +667,11 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       if (stage === "failed") return false;
       // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
+      if (cityFirst) {
+        if (!cityThere() && cityComesFirst(m)) return false;
+        // This frame draws the houses; the globe's code comes after it.
+        cityFirst = false;
+      }
       const allowed = mode === "zoom" || loadOver || early;
       // An early load has no way out to wait for: the nearer distance counts.
       const wanted =

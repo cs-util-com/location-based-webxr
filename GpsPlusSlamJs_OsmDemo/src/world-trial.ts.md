@@ -24,8 +24,9 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   with a far link, whose address is written then) and `linkDistanceM()` (the
   link's distance while the camera is still to go there, which the page keeps in
   the address; undefined after a failure).
-- `globeIsSure`: the rule of [`world-hand-over.ts`](./world-hand-over.ts.md),
-  handed on for the page, which must not import that file without the switch.
+- `globeIsSure`, `cityComesFirst`: rules of
+  [`world-hand-over.ts`](./world-hand-over.ts.md), handed on for the page, which
+  must not import that file without the switch.
 - `WORLD_TRIAL`: the waiting distance, the load's shortest and longest time,
   how long the first picture and the city wait for the land, the time between
   two frames beside the first load, the run's turning point and hold.
@@ -34,10 +35,18 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 
 - **Nothing of the globe is asked for before it is wanted**: with `zoom` and no
   run not before the camera is 2 km from its target.
-- **The Earth comes before the city** where the link is sure to show the globe
-  (`globeIsSure`: `on`, a `zoomrun`, or a link's camera beyond the 2 km of the
-  switch). The page showed nothing for as long as half a minute when the globe
-  waited for the first houses. It is built up in three levels:
+- **Near the ground the city comes first.** A page that opens at 1500 m or
+  nearer (`cityComesFirst`) draws the city's own frames, as without the switch,
+  and asks for nothing of the globe, not even its code, until its first houses
+  are drawn: the globe's programs would stand in the driver's queue before the
+  city's. The houses' own frame asks for the globe, which then comes whole under
+  them, coarse and paced. Three things end the wait sooner: the camera
+  goes beyond 1500 m (then the Earth comes first, as below), a start that brings
+  no city, and AR, after which nobody waits for the globe.
+- **From farther out the Earth comes before the city** where the link is sure to
+  show the globe (`globeIsSure`: `on`, a `zoomrun`, or a link's camera beyond
+  the 2 km of the switch): the city's data takes longest of all to come, and
+  from there the Earth is the view. It is built up in three levels:
   - **0, the globe's own picture**, land without heights: the first picture
     from beyond 4 km, where it is the whole view. It is shown once the bundled
     first look (over 2,000 km up) or the coarsest satellite tiles in view are
@@ -58,10 +67,10 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   the globe comes whole, as on an ordinary way out. Near the ground with `zoom`
   that load is then silent: the stage stays `city`, with no label.
 
-- **Until its first picture the page is empty** apart from the label: the
+- **Until the Earth's first picture the page is empty** apart from the label: the
   canvas is cleared and the city's own frame, a grey plain, is not drawn.
-- **What goes first on the line, and why.** The globe's code is fetched beside
-  the worker's start (`main.ts`), its few coarse pictures and the coarse land
+- **What goes first on the line, and why.** Where the Earth comes first, the
+  globe's code is fetched beside the worker's start (`main.ts`), its few coarse pictures and the coarse land
   (`setCoarse`) as soon as it is made: together they are small, and they are the
   first thing to look at. The city's own data is asked for by the worker at the
   same moment as without the globe and waits for none of it. Fine land and full
@@ -180,7 +189,10 @@ world.start(); // once the first load is done
   need the globe: at once, the run with it, coarse and paced until the load is
   over, also under a moving camera, but every frame of a shown Earth; silent under a city near the ground, the longest wait from the load's
   end, nothing early with data saver on, nothing again after AR; AR in and out before the first load's
-  end; a start without a city, far out and near the ground; the Earth
+  end; a start without a city, far out and near the ground; a page that opens near
+  the ground: the city's own frames and nothing of the globe before the first
+  houses, the globe whole under them, the Earth first from 1501 m on, the camera
+  that goes out before the houses, no city at all, and AR; the Earth
   before the city: nothing but the label before the first picture, the three
   levels in order from far out with no draw waiting on a program, the city
   without a land that never comes, the first picture without the land or without
