@@ -30,7 +30,10 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
     (a segment of hold-outs alone), which get no window;
   - `train` - its core's non-hold-outs plus its segment's non-hold-outs
     within `overlapFraction * windowM` along the walk of the core's first
-    and last frame;
+    and last frame; with `denseStretch: "thin"` at most `maxFrames` of
+    them (below);
+  - `leftOut` - how many training frames the thinning left out; absent when
+    none;
   - `holdouts` - its core's hold-outs, topped up while fewer than
     `minHoldouts` with the segment's other hold-outs nearest the core
     along the walk (from either side; on a tie the earlier frame), so a
@@ -54,6 +57,15 @@ along, windows }`. `along[i]` is frame `i`'s distance along its
   `maxFrames >= 2 * minFrames` (validated) no split part is under the
   minimum, so a core under `minFrames` exists only for a segment that
   short as a whole (`tooFewFrames`).
+- **A dense window can be thinned instead of split**
+  (`denseStretch: "thin"`): the windows are then the ones a plan without
+  `maxFrames` makes, with the same cores and hold-outs, and a window with
+  more than `maxFrames` training frames, overlap included, trains on
+  `maxFrames` of them spread evenly in walking order (`evenlySpaced`: the
+  first and last kept, so both seams keep their photos). The hold-outs are
+  chosen before that, so none is trained on; they are not thinned, and a
+  very dense walk scores, and loads, many. The spread is by place in the
+  list, not by metres: where the walker stood still, more photos stay.
 - **Hold-outs are global.** Chosen over the whole walk before any cut, so
   no hold-out is in any training set, overlap included, and a frame's
   role never depends on the window length.
@@ -82,11 +94,13 @@ for (const w of plan.windows) train(w.train, w.holdouts);
   hold-out rule, window cutting, the overlap's frames, merging a short
   tail, splitting a dense window, hold-out borrowing nearest-first and its
   shortfall, the distance along the walk, a window with nothing to train
-  dropped, no window across a jump, settings rejected.
+  dropped, no window across a jump, settings rejected; a dense walk thinned
+  (as many stretches as a sparse one, evenly spread, hold-outs untouched,
+  nothing changed for a walk that is not dense).
 - `walk-windows.property.test.ts` - over random walks (turns, jumps,
   untimed frames) and settings over the swept ranges: every frame of a
   segment with something to train in exactly one core, and every window
   with a training frame; the distance along the walk exact; no hold-out
   trained on; everything inside one
   segment; core training counts within the limits; hold-out borrowing
-  exact.
+  exact; thinning changing nothing but the training frames.

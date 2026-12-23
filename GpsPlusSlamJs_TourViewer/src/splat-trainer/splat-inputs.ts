@@ -18,7 +18,7 @@ import type { PinholeIntrinsics } from "gps-plus-slam-app-framework/utils/pinhol
 
 import type { SplatInputs } from "./recording-reader.js";
 import type { SeedPoint, SplatCameraEntry } from "./splat-js.js";
-import { requirePositive } from "./splat-math.js";
+import { evenlySpaced, requirePositive } from "./splat-math.js";
 import type { TrainerSettings } from "./trainer-defaults.js";
 import { iterationBudget } from "./training-budget.js";
 import type { PlannedWindow } from "./window-plan.js";
@@ -66,6 +66,10 @@ export interface WindowJob {
   /** The card's photo memory budget (bytes), which the library shrinks
    *  the photos to; absent when the card's limits are unknown. */
   readonly photoBudgetBytes?: number;
+  /** Most splats the model grows to; absent, the library decides. */
+  readonly maxSplats?: number;
+  /** The library lets go of its photo copies once the card has them. */
+  readonly lowMem?: true;
   /** The shell crop keeps splats within this distance of a training
    *  camera (m). */
   readonly keepM: number;
@@ -233,6 +237,24 @@ export function voxelThin(
   }));
 }
 
+/** Splats Splat.js starts with per seed, at least. */
+const SPLATS_PER_SEED = 3;
+
+/**
+ * The seeds a model of at most `maxSplats` splats can start from. Splat.js
+ * starts at least three splats per seed and drops what is over its limit
+ * from the end of the list, which is the background shell; so past the
+ * limit the seeds are thinned evenly instead. All of them without a limit.
+ */
+export function seedsWithin(
+  seeds: readonly SeedPoint[],
+  maxSplats: number | undefined,
+): SeedPoint[] {
+  return maxSplats === undefined
+    ? [...seeds]
+    : evenlySpaced(seeds, Math.max(1, maxSplats / SPLATS_PER_SEED));
+}
+
 /** The samples taken within `maxDtMs` of `capturedAt`; none for an
  *  untimed photo. */
 export function depthNear(
@@ -308,5 +330,9 @@ export function planWindowJob(
     shellDistanceM: settings.shellDistanceM,
     shellGridPx: settings.shellGridPx,
     etaMinIterations: settings.etaMinIterations,
+    ...(settings.maxSplats === undefined
+      ? {}
+      : { maxSplats: settings.maxSplats }),
+    ...(settings.lowMem === true ? { lowMem: true as const } : {}),
   };
 }

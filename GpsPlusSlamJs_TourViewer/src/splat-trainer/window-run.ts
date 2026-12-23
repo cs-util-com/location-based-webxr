@@ -26,6 +26,7 @@ import type {
 } from "./splat-js.js";
 import { shellCrop } from "./splat-ownership.js";
 import type {
+  RunNote,
   TrainOutcome,
   TrainStage,
   WindowMetrics,
@@ -53,6 +54,10 @@ export interface RunInput {
   /** The photo memory budget (bytes) the library shrinks the photos to;
    *  absent, it keeps its own. */
   readonly photoBudgetBytes?: number;
+  /** Most splats the model grows to; absent, the library decides. */
+  readonly maxSplats?: number;
+  /** The library lets go of its photo copies once the card has them. */
+  readonly lowMem?: true;
   /** The shell crop keeps splats within this distance of a training
    *  camera (m). */
   readonly keepM: number;
@@ -109,8 +114,10 @@ export interface RunClock {
 type Ending = "finished" | "deadline" | "gpu-lost" | "cancelled";
 
 /** The run's own early endings: the outcomes, plus a preparation that
- *  outlasted its cap (which ends as `failed`). */
-type StopReason = Exclude<Ending, "finished"> | "prepare-timeout";
+ *  outlasted its cap and a training loop that ended (both end as
+ *  `failed`). */
+type StopReason =
+  Exclude<Ending, "finished"> | "prepare-timeout" | "loop-ended";
 
 /** Thrown inside the run when it must end before the stage finished. */
 class Stop extends Error {
@@ -125,8 +132,10 @@ const evalEvery = (maxIters: number): number =>
   Math.max(1000, Math.round(maxIters / 4));
 
 /**
- * Trains `input` with `mod`. Never rejects: a thrown error ends as
- * `failed` with its message in `detail`; an abort through `signal` ends
+ * Trains `input` with `mod`, telling `note` what it did as it happens (the
+ * photo size, the steps, the card's first error, why it was lost). Never
+ * rejects: a thrown error ends as `failed` with its message in `detail`, a
+ * training loop that ended with the library's line about it; an abort through `signal` ends
  * as `cancelled`; a lost device as `gpu-lost`, neither with a splat; a
  * preparation longer than `prepareCapMs` (counted from
  * `prepareStartedAt` when given) as `failed`, saying so. A
@@ -140,6 +149,7 @@ export async function runWindow<P = unknown>(
   signal: AbortSignal,
   clock: RunClock,
   preview?: RunPreview<P>,
+  note: (n: RunNote) => void = () => {},
 ): Promise<RunResult> {
   const t0 = clock.now();
   const end = (
@@ -158,7 +168,7 @@ export async function runWindow<P = unknown>(
   let session: SplatSessionLike | null = null;
   let timer: unknown = null;
   // Resolves once with the first reason to stop early (abort, lost
-  // device, a preparation past its cap).
+  // device, a preparation past its cap, an ended training loop).
   let stopNow: (e: StopReason) => void = () => {};
   const stopped = new Promise<StopReason>((resolve) => (stopNow = resolve));
   const onAbort = (): void => stopNow("cancelled");
@@ -171,7 +181,26 @@ export async function runWindow<P = unknown>(
     if ("e" in r) throw new Stop(r.e);
     return r.v;
   };
+  // The library's line about its ended training loop, and the wait for the
+  // lost device that may explain it.
+  let loopLine: string | null = null;
+  let loopTimer: unknown = null;
+  const unwatch = new AbortController();
   let fraction = 0;
+  // Set while it trains; the steps are noted once when that ends.
+  let trainingFrom: number | null = null;
+  const noteTrained = (): void => {
+    if (trainingFrom === null || session === null) return;
+    const from = trainingFrom;
+    trainingFrom = null;
+    note({
+      kind: "trained",
+      seconds: (clock.now() - from) / 1000,
+      done: session.trainer?.iter ?? 0,
+      planned: input.maxIters,
+      splats: session.trainer?.n ?? null,
+    });
+  };
   try {
     onProgress({
       stage: "preparing",
@@ -191,10 +220,17 @@ export async function runWindow<P = unknown>(
       maxIters: input.maxIters,
       holdout: -1,
       evalHoldEvery: evalEvery(input.maxIters),
-      trainer: { camOpt: false, expComp: false },
+      trainer: {
+        camOpt: false,
+        expComp: false,
+        ...(input.maxSplats === undefined
+          ? {}
+          : { maxSplats: input.maxSplats }),
+      },
       ...(input.photoBudgetBytes === undefined
         ? {}
         : { frames: { targetBudgetBytes: input.photoBudgetBytes } }),
+      ...(input.lowMem === true ? { lowMem: true as const } : {}),
     });
     session = s;
     let complete: () => void = () => {};
@@ -204,6 +240,32 @@ export async function runWindow<P = unknown>(
     s.on("event", (e) => {
       if (e.kind === "train-complete") complete();
       else if (e.kind === "device-lost") stopNow("gpu-lost");
+    });
+    let watched = false;
+    const watch = (): void => {
+      watched ||= watchDevice(s, unwatch.signal, (reason) =>
+        note({ kind: "gpu-error", reason }),
+      );
+    };
+    s.on("log", (line) => {
+      // The library names the card in its first line after it has it,
+      // before the photos and the splats take their memory.
+      watch();
+      // The event of a lost device says nothing; the line before it does.
+      if (line.startsWith(DEVICE_LOST))
+        note({ kind: "gpu-lost", reason: line });
+      // After the training there is nothing left for the loop to do.
+      if (
+        line.startsWith(LOOP_ENDED) &&
+        trainingFrom !== null &&
+        loopLine === null
+      ) {
+        loopLine = line;
+        loopTimer = clock.setTimeout(
+          () => stopNow("loop-ended"),
+          LOST_DEVICE_WAIT_MS,
+        );
+      }
     });
     // The rate is measured from the first report on, so shader
     // compilation and the first upload do not count against it.
@@ -215,6 +277,12 @@ export async function runWindow<P = unknown>(
     s.on("metrics", (m) => {
       if (!Number.isFinite(m.iter)) return;
       const at = clock.now();
+      note({
+        kind: "steps",
+        done: m.iter,
+        planned: input.maxIters,
+        splats: s.trainer?.n ?? null,
+      });
       mark ??= { iter: m.iter, at };
       const ms = liveEta(
         {
@@ -252,8 +320,20 @@ export async function runWindow<P = unknown>(
     await guard(s.seed({ evalFrames: [...input.evalFrames] }));
     clock.clearTimeout(timer);
     timer = null;
+    watch();
+    if (input.lowMem === true) {
+      // `lowMem` frees these only after a search for unknown cameras.
+      for (const f of s.frames ?? []) f.gray = null;
+    }
 
-    deadlineAt = clock.now() + input.deadlineMs;
+    note({
+      kind: "prepared",
+      seconds: (clock.now() - t0) / 1000,
+      photo: photoSizeOf(s),
+      splats: s.trainer?.n ?? null,
+    });
+    trainingFrom = clock.now();
+    deadlineAt = trainingFrom + input.deadlineMs;
     const deadline = new Promise<"deadline">((resolve) => {
       timer = clock.setTimeout(() => resolve("deadline"), input.deadlineMs);
     });
@@ -262,6 +342,8 @@ export async function runWindow<P = unknown>(
     s.pause();
     clock.clearTimeout(timer);
     timer = null;
+    clock.clearTimeout(loopTimer);
+    noteTrained();
     onProgress({
       stage: "checking",
       fraction,
@@ -280,19 +362,24 @@ export async function runWindow<P = unknown>(
     });
     return end(ending, { metrics, ply });
   } catch (err) {
+    noteTrained();
     if (err instanceof Stop) {
       return err.ending === "prepare-timeout"
         ? end("failed", {
             detail: `Preparing the graphics card took more than ${durationWords(input.prepareCapMs)}.`,
           })
-        : end(err.ending);
+        : err.ending === "loop-ended"
+          ? end("failed", { detail: loopLine ?? LOOP_ENDED })
+          : end(err.ending);
     }
     return end("failed", {
       detail: err instanceof Error ? err.message : String(err),
     });
   } finally {
     signal.removeEventListener("abort", onAbort);
+    unwatch.abort();
     if (timer !== null) clock.clearTimeout(timer);
+    if (loopTimer !== null) clock.clearTimeout(loopTimer);
     if (session !== null) {
       try {
         session.pause();
@@ -302,6 +389,54 @@ export async function runWindow<P = unknown>(
       }
     }
   }
+}
+
+/** How Splat.js starts its line about a lost device (`_deviceLost` in
+ *  `src/session.js` at the pinned commit). */
+const DEVICE_LOST = "GPU device lost";
+/** How it starts its line about a training loop that threw; the loop never
+ *  runs again, and no event says so (the same file). */
+const LOOP_ENDED = "frame loop:";
+/** A lost device can break the loop before it is announced, so the run
+ *  waits this long for the announcement, which names the cause (ms).
+ *  Picked, not measured. */
+const LOST_DEVICE_WAIT_MS = 1000;
+/** The most of a graphics card's error text that is told (characters). */
+const ERROR_TEXT_MAX = 300;
+
+/**
+ * Tells `report` the first error `s`'s graphics device raises that nobody
+ * caught, until `signal` ends it. False while the device is not there yet.
+ */
+function watchDevice(
+  s: SplatSessionLike,
+  signal: AbortSignal,
+  report: (reason: string) => void,
+): boolean {
+  const device = s.trainer?.device as Partial<EventTarget> | undefined;
+  if (typeof device?.addEventListener !== "function") return false;
+  device.addEventListener(
+    "uncapturederror",
+    (e) => {
+      const { error } = e as Event & { readonly error?: Partial<Error> };
+      const kind = error?.constructor?.name ?? "unknown error";
+      const text = String(error?.message ?? "").replace(/\s+/g, " ");
+      report(`${kind}: ${text}`.slice(0, ERROR_TEXT_MAX));
+    },
+    { once: true, signal },
+  );
+  return true;
+}
+
+/** The size the photos train at, or null when the model does not say. */
+function photoSizeOf(
+  s: SplatSessionLike,
+): { readonly width: number; readonly height: number } | null {
+  const meta = s.trainer?.camMeta[0] as
+    { w?: unknown; h?: unknown } | undefined;
+  return typeof meta?.w === "number" && typeof meta.h === "number"
+    ? { width: meta.w, height: meta.h }
+    : null;
 }
 
 /** A duration in words: whole minutes from a minute on, else seconds. */
