@@ -9,7 +9,8 @@ leaps behind the cover, the fading of the stretches and their loading.
 
 - `startShow(deps) -> Show` - runs until `dispose()`. Throws where the stage
   cannot be made. `path` is null for a file without a line, whose stretches are
-  shown from outside.
+  shown from outside. It counts as null from the moment the store drops the
+  line (`pieces: null`).
   - `wake()` - something changed that a frame should show.
   - `repaint()` - the window or its colours changed.
   - `stage` - for the log.
@@ -24,6 +25,8 @@ leaps behind the cover, the fading of the stretches and their loading.
   are sorted for the old place.
 - A stretch that is loaded and does not come into the picture within the load
   limit of seen time stops the page (`stuck`).
+- **The camera never glides across a gap:** once the cover is closed for a leap
+  it is at the new place at once.
 - A frame moves the camera by at most a quarter of a second, however long it
   took.
 - With reduced motion nothing glides: a new view every 2.5 m, every 2.2 s.

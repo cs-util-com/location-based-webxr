@@ -499,6 +499,25 @@ describe("a file without a line", () => {
   });
 });
 
+// Why: with room for one stretch each is read again when the person comes
+// back. A walk by itself that lost its line meanwhile would go nowhere.
+it("ends a walk by itself when the last stretch on the line is refused", () => {
+  const pieces = [{ fromM: 0, toM: 59 }];
+  const store = viewerStore({ keep: 1, loaded: [1], pieces });
+  const refuse = (number: number): void => {
+    store.dispatch(V.stretchLoading({ file: FILE, number }));
+    store.dispatch(V.stretchRefused({ file: FILE, number, sentence: "No." }));
+  };
+  store.dispatch(A.walkStarted());
+  store.dispatch(A.walkedBy(40));
+  store.dispatch(A.leapCovered());
+  store.dispatch(V.stretchLetGo({ file: FILE, number: 1 }));
+  refuse(2);
+  refuse(1);
+  store.dispatch(A.leapEnded());
+  expect(store.getState()).toMatchObject({ pieces: null, walking: false });
+});
+
 describe("a picture that was lost", () => {
   it("is made again where the person was", () => {
     const store = viewerStore({ loaded: [1, 2] });

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plyOf, tinyPackage } from "../checks/splat-view/tiny-package.js";
 import { createRunLog } from "../splat-trainer/run-log.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
+import type { ViewerOptions } from "./viewer-options.js";
 import { type MountedViewer, mountSplatViewer } from "./viewer-page.js";
 import type { ViewerStage } from "./viewer-stage.js";
 import { TROUBLES } from "./viewer-words.js";
@@ -36,15 +37,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+type Add = ViewerStage["layer"]["add"];
+
 /** A stage that has everything in the picture at once. */
-function fakeStage() {
+function fakeStage(add: Add = () => Promise.resolve({ kind: "loaded" })) {
   const held = new Map<number, { shown: number }>();
   const stage: ViewerStage = {
     layer: {
       group: new Group(),
-      add: (number) => {
-        held.set(number, { shown: 1 });
-        return Promise.resolve({ kind: "loaded" });
+      add: async (number, stretch) => {
+        const added = await add(number, stretch);
+        if (added.kind === "loaded") held.set(number, { shown: 1 });
+        return added;
       },
       setShown: () => undefined,
       setOpacity: (number, shown) => void held.set(number, { shown }),
@@ -66,7 +70,7 @@ function fakeStage() {
     graphics: "a stand-in",
     resize: () => undefined,
     narrowFov: () => 1,
-    paint: () => undefined,
+    paint: vi.fn(),
     above: () => ({ position: [0, 30, 0], yaw: 0, pitch: -1 }),
     draw: vi.fn(),
     dispose: vi.fn(),
@@ -74,7 +78,15 @@ function fakeStage() {
   return stage;
 }
 
-function setup(canDraw = true) {
+function setup({
+  canDraw = true,
+  handOver = null,
+  add,
+}: {
+  canDraw?: boolean;
+  handOver?: ViewerOptions["handOver"];
+  add?: Add;
+} = {}) {
   const root = document.createElement("div");
   document.body.append(root);
   const stages: ViewerStage[] = [];
@@ -82,13 +94,13 @@ function setup(canDraw = true) {
   const log = createRunLog({ storage: null, now: () => 0 });
   mounted = mountSplatViewer(root, {
     win: window,
-    options: { keep: 2, handOver: null },
+    options: { keep: 2, handOver },
     log,
     canDraw: () => canDraw,
     touch: true,
     makeStage: (_host, hooks) => {
       lose = hooks.onLost;
-      const stage = fakeStage();
+      const stage = fakeStage(add);
       stages.push(stage);
       return stage;
     },
@@ -212,7 +224,7 @@ describe("a file that is refused", () => {
 
 describe("a browser that cannot", () => {
   it("is told before anything is read", async () => {
-    const { q, choose, phase, stages } = setup(false);
+    const { q, choose, phase, stages } = setup({ canDraw: false });
     choose(await walk());
     await phase("trouble");
     expect(q("#trouble-title").textContent).toBe(TROUBLES["no-webgl"].title);
@@ -238,20 +250,139 @@ describe("a browser that cannot", () => {
     expect(page.q("#metres").textContent).toBe("1 m of 60 m");
   });
 
-  // Why: without it a person waits a whole minute before a cover, as the
-  // renderer itself says nothing.
-  it("is told at once when the page's policy refuses the workers", async () => {
-    const { q, choose, phase, log } = setup();
-    choose(await walk());
-    await phase("view");
-    document.dispatchEvent(
+  /** What a browser says when the page's policy refused something. */
+  const refused = (violatedDirective: string, blockedURI: string): void =>
+    void document.dispatchEvent(
       Object.assign(new Event("securitypolicyviolation"), {
-        violatedDirective: "worker-src",
-        blockedURI: "blob",
+        ...{ violatedDirective, blockedURI },
       }),
     );
-    await phase("trouble");
-    expect(q("#trouble-title").textContent).toBe(TROUBLES.stuck.title);
-    expect(log.text()).toContain("policy refused worker-src");
+  /** A picture that never comes. */
+  const never: Add = () => new Promise(() => undefined);
+
+  // Why: without it a person waits a whole minute before a cover, as the
+  // renderer itself says nothing.
+  it.each([
+    ["the workers", "worker-src", "blob"],
+    ["the WebAssembly", "script-src", "wasm-eval"],
+  ])(
+    "is told at once when the page's policy refuses %s",
+    async (_what, ...of) => {
+      const { q, choose, phase, log } = setup({ add: never });
+      choose(await walk());
+      await vi.waitFor(() => expect(log.text()).toContain("graphics card"));
+      refused(...of);
+      await phase("trouble");
+      expect(q("#trouble-title").textContent).toBe(TROUBLES.stuck.title);
+      expect(log.text()).toContain(`policy refused ${of[0]}`);
+    },
+  );
+
+  // Why: an extension's script or a picture that is refused says nothing of
+  // the renderer, and a view that is there works whatever is refused later.
+  it("is not stopped by a refusal the picture does not need", async () => {
+    const waiting = setup({ add: never });
+    waiting.choose(await walk());
+    await vi.waitFor(() =>
+      expect(waiting.log.text()).toContain("graphics card"),
+    );
+    refused("script-src-elem", "https://example.com/x.js");
+    refused("script-src", "inline");
+    refused("worker-src", "https://example.com/x.js");
+    refused("img-src", "blob");
+    expect(waiting.root.dataset.phase).toBe("opening");
+    expect(waiting.log.text()).toContain("policy refused img-src");
+    mounted?.dispose();
+
+    const working = setup();
+    working.choose(await walk());
+    await working.phase("view");
+    refused("worker-src", "blob");
+    refused("script-src", "wasm-eval");
+    expect(working.root.dataset.phase).toBe("view");
+    expect(working.log.text()).toContain("policy refused worker-src");
   });
+});
+
+describe("the picture of a walk", () => {
+  /** Where the camera stood in each frame so far. */
+  const places = (stage: ViewerStage | undefined) =>
+    vi
+      .mocked(stage!.draw)
+      .mock.calls.map(([{ position }]) => position.map((x) => +x.toFixed(3)));
+
+  // Why: between two pieces nobody knows how the walk went. The person is
+  // there at once behind the cover; a camera that glides there instead rushes
+  // past places they left, or through a wall.
+  it("never glides across a gap between two pieces of the line", async () => {
+    const piece = (fromM: number, toM: number, x: number) =>
+      Array.from({ length: toM - fromM + 1 }, (_, i) => ({
+        atM: fromM + i,
+        position: [x, 1.5, -fromM - i] as const,
+        look: [0, 0, -1] as const,
+      }));
+    const line = [piece(0, 10, 0), piece(20, 60, 40)];
+    const { q, choose, phase, stages } = setup();
+    choose(await tinyPackage([PLY, PLY], "gpu", line));
+    await phase("view");
+    const press = (key: string) =>
+      q("#line").dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    for (let i = 0; i < 4; i++) press("ArrowRight");
+    const left = [0, 1.5, -4];
+    await vi.waitFor(() => expect(places(stages[0]).at(-1)).toEqual(left), {
+      timeout: 4000,
+    });
+    const before = places(stages[0]).length;
+    press("End");
+    // The cover closes for the leap and opens again.
+    for (const closed of ["1", "0"]) {
+      await vi.waitFor(() => expect(q("#veil").style.opacity).toBe(closed), {
+        timeout: 2000,
+        interval: 5,
+      });
+    }
+    const seen = new Set(places(stages[0]).slice(before).map(String));
+    expect([...seen]).toEqual([String(left), String([40, 1.5, -60])]);
+  });
+
+  // Why: once the last stretch the line passes turns out to be damaged,
+  // nobody stands on the line any more. A camera that stays on it looks from
+  // there into nothing.
+  it("leaves the line when what is left lies beside it", async () => {
+    const line = [LINE[0]!.slice(0, 21)];
+    const { q, choose, phase, stages } = setup();
+    choose(await tinyPackage([PLY.slice(0, -4), PLY], "gpu", line));
+    await phase("view");
+    expect(q("#say").textContent).toMatch(/^The way you walked is damaged/);
+    // The one that is left stands round 0, 0, 0 and is seen from before it.
+    await vi.waitFor(() =>
+      expect(places(stages[0]).at(-1)?.[2]).toBeGreaterThan(1),
+    );
+    expect(vi.mocked(stages[0]!.paint).mock.lastCall?.[0]).toEqual([]);
+  });
+});
+
+// Why: on a phone nothing can be dropped, so without a button the saved file
+// could not be opened from here.
+it("offers the saved file when the page that made the walk is gone", async () => {
+  vi.stubGlobal("BroadcastChannel", undefined);
+  const { root, q, choose, phase } = setup({
+    handOver: { from: "ab", stretch: null },
+  });
+  await phase("trouble");
+  expect(q("#trouble-title").textContent).toBe(TROUBLES.gone.title);
+  expect(q("#trouble-action").textContent).toBe("Try again");
+  const dialog = vi.fn();
+  q("#file").addEventListener("click", dialog);
+  expect(q("#trouble-other").hidden).toBe(false);
+  q("#trouble-other").click();
+  expect(dialog).toHaveBeenCalledOnce();
+  choose(new Blob(["no zip"]));
+  await vi.waitFor(() =>
+    expect(q("#trouble-title").textContent).toBe(TROUBLES["not-a-walk"].title),
+  );
+  expect(q("#trouble-other").hidden).toBe(true);
+  expect(root.dataset.phase).toBe("trouble");
 });

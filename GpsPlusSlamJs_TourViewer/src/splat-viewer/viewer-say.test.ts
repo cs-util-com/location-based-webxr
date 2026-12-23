@@ -5,13 +5,15 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { splatViewActions as V } from "../splat-view/splat-view-slice.js";
 import {
+  FILE,
   viewerStore,
   walkStretch,
   type WalkSetup,
 } from "../test-support/splat-viewer-fixtures.js";
 import { noLineWords, sayOf } from "./viewer-say.js";
-import { viewerActions as A } from "./viewer-slice.js";
+import { stripOf, viewerActions as A } from "./viewer-slice.js";
 
 const HAND = { touch: true, quiet: true };
 
@@ -58,6 +60,37 @@ describe("what is said on the walk", () => {
   ])("at %d m: %s", (atM, words, setup) => {
     expect(saidAt(atM, setup)).toBe(words);
   });
+
+  // Why: "not in the file" sends a person looking for a fault in a file that is
+  // whole, when this device only had no room for a stretch of it.
+  it.each<[string, WalkSetup, string]>([
+    ["alone", {}, "The next 30 m could not be opened on this device."],
+    [
+      "beside one that is missing",
+      {
+        stretches: [
+          walkStretch(1),
+          walkStretch(2),
+          walkStretch(3, { splat: null }),
+          walkStretch(4),
+        ],
+      },
+      "The next 60 m cannot be shown. Some could not be opened on this device, the others are not in the file.",
+    ],
+  ])(
+    "tells a refused stretch from a missing one: %s",
+    (_what, setup, words) => {
+      const store = viewerStore({ ...setup, loaded: [1] });
+      store.dispatch(V.stretchLoading({ file: FILE, number: 2 }));
+      store.dispatch(V.stretchRefused({ file: FILE, number: 2, sentence: "" }));
+      store.dispatch(A.movedBy(40));
+      expect(sayOf(store.getState(), HAND)).toBe(words);
+      expect(stripOf(store.getState())[1]).toMatchObject({
+        look: "refused",
+        status: "refused",
+      });
+    },
+  );
 
   it("says how to move until somebody does, then how to rise", () => {
     const store = viewerStore();

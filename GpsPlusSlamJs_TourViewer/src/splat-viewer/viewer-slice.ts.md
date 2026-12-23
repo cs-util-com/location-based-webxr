@@ -14,7 +14,8 @@ aside, and the leap under way.
     file goes through `opening`, `opened` and `stopped` here.
 - Read with: `phaseOf` (`empty`, `opening`, `trouble`, `view`), `hereOf` (the
   stretch stood in), `runsOf` (where one can stand), `reachOf` (how far one can
-  walk now), `beyond` (what lies past the end of the piece), `isAtEnd`,
+  walk now), `beyond` (what lies past the end of the piece, and how much
+  of it was refused here), `isAtEnd`,
   `mainActionOf`, `stripOf` (the walk in parts, holes included),
   `shownStretches`, `lookAt`, `goesByItself` (walks, or will after the leap),
   `heldAt` (the stretches to hold now), `isComing` (whether the next one that
@@ -40,7 +41,8 @@ aside, and the leap under way.
   state (`camera-ease.ts`).
 - **Without a line nobody walks** (`pieces: null`): `atM` is the middle of a
   stretch, which is looked at from outside. A line that passes none of the
-  file's stretches counts as damaged.
+  file's stretches counts as damaged, also when the last one it passes is
+  refused later: a walk by itself then ends.
 - A leap takes no other action until it ends, except a stop: a walk by itself
   then ends where the leap goes.
 - **A seam is waited at only while the next stretch is on its way**

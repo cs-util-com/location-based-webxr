@@ -30,7 +30,7 @@ import {
   viewerActions as A,
   viewerReducer,
 } from "./viewer-slice.js";
-import { type TroubleKind, TROUBLE_OF_FILE, TROUBLES } from "./viewer-words.js";
+import { type TroubleKind, TROUBLE_OF_FILE } from "./viewer-words.js";
 import { walkPath } from "./walk-path.js";
 
 export interface ViewerEnvironment {
@@ -51,6 +51,16 @@ export interface ViewerEnvironment {
 export interface MountedViewer {
   dispose(): void;
 }
+
+/** Whether the page's policy refused what the splat renderer cannot do
+ *  without: its `blob:` workers or its WebAssembly. */
+const stopsRenderer = (event: SecurityPolicyViolationEvent): boolean => {
+  const { violatedDirective: rule, blockedURI: what } = event;
+  return (
+    (rule.startsWith("worker-src") && what.startsWith("blob")) ||
+    (rule.startsWith("script-src") && what === "wasm-eval")
+  );
+};
 
 const carriesFile = (event: DragEvent): boolean =>
   [...(event.dataTransfer?.types ?? [])].includes("Files");
@@ -78,8 +88,7 @@ export function mountSplatViewer(
   const hud = mountHud(root, {
     choose: () => hud.pick(),
     file: (file) => void openFile(file),
-    troubleAction: (kind) => {
-      const does = TROUBLES[kind].action?.does;
+    troubleAction: (does) => {
       if (does === "reload") win.location.reload();
       else if (does === "again") {
         dispatch(A.resumed());
@@ -135,6 +144,7 @@ export function mountSplatViewer(
       weak: css("--weak"),
       poor: css("--poor"),
       missing: css("--none"),
+      refused: css("--none"),
     },
   });
 
@@ -182,8 +192,7 @@ export function mountSplatViewer(
         show = startShow({
           ...{ store, file, readStretch, colours, hands, hud, log },
           ...{ calm, touch, win },
-          // The store may have found that the line passes no stretch.
-          path: store.getState().pieces === null ? null : path,
+          path,
           makeStage: (hooks) => env.makeStage(hud.view, hooks),
         });
       } catch {
@@ -271,13 +280,12 @@ export function mountSplatViewer(
       log.line(
         `the page's policy refused ${event.violatedDirective}: ${event.blockedURI}`,
       );
-      const file = store.getState().view.file?.id;
-      if (
-        file === undefined ||
-        !/^(?:worker|script)/.test(event.violatedDirective)
-      )
-        return;
-      dispatch(A.stopped({ file, kind: "stuck" }));
+      const { file, stretches } = store.getState().view;
+      // Once a stretch is loaded the renderer has all it needs.
+      if (file === null || stretches.some((x) => x.status === "loaded")) return;
+      if (stopsRenderer(event)) {
+        dispatch(A.stopped({ file: file.id, kind: "stuck" }));
+      }
     },
     { signal },
   );

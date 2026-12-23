@@ -22,9 +22,13 @@ const stretch = (reasons: string[] = []) => ({
 
 describe("what a stretch is called", () => {
   it("never passes a stretch nobody judged for a good one", () => {
-    expect(lookOf({ verdict: null, reasons: [] }, true)).toBe("weak");
-    expect(lookOf({ verdict: "good", reasons: [] }, true)).toBe("good");
-    expect(lookOf({ verdict: "good", reasons: [] }, false)).toBe("missing");
+    const inFile = { reasons: [], splat: "a.ply" };
+    expect(lookOf({ ...inFile, verdict: null }, true)).toBe("weak");
+    expect(lookOf({ ...inFile, verdict: "good" }, true)).toBe("good");
+    expect(lookOf({ ...inFile, verdict: "good" }, false)).toBe("refused");
+    expect(lookOf({ ...inFile, verdict: "good", splat: null }, false)).toBe(
+      "missing",
+    );
   });
 
   it("gives the reasons in plain words, and one this page does not know as it is", () => {

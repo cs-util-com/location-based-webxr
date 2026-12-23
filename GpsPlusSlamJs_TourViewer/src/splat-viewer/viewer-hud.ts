@@ -22,6 +22,7 @@ import {
   longOf,
   reasonsOf,
   tipOf,
+  type TroubleAction,
   type TroubleKind,
   TROUBLES,
   wordOf,
@@ -49,6 +50,7 @@ const HUD_HTML = `
   <h1 id="trouble-title"></h1>
   <p id="trouble-text"></p>
   <button class="main" id="trouble-action" type="button"></button>
+  <button class="text" id="trouble-other" type="button"></button>
 </section>
 
 <div id="hud">
@@ -103,8 +105,8 @@ const UP =
 export interface HudEvents {
   readonly choose: () => void;
   readonly file: (file: File) => void;
-  /** What the button on the trouble page does for this trouble. */
-  readonly troubleAction: (kind: TroubleKind) => void;
+  /** A button on the trouble page. */
+  readonly troubleAction: (does: TroubleAction) => void;
   readonly mainAction: () => void;
   readonly card: (shown: boolean) => void;
   readonly copyLog: (button: HTMLButtonElement) => void;
@@ -159,9 +161,12 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     if (file !== undefined) events.file(file);
   });
   let shownTrouble: TroubleKind | null = null;
-  el("trouble-action").addEventListener("click", () => {
-    if (shownTrouble !== null) events.troubleAction(shownTrouble);
-  });
+  for (const which of ["action", "other"] as const) {
+    el(`trouble-${which}`).addEventListener("click", () => {
+      const does = shownTrouble && TROUBLES[shownTrouble][which]?.does;
+      if (does) events.troubleAction(does);
+    });
+  }
   el("act").addEventListener("click", events.mainAction);
   el("here").addEventListener("click", () =>
     events.card(Boolean(el("card").hidden)),
@@ -188,8 +193,11 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
     text("trouble-file", s.fileName);
     text("trouble-title", words.title);
     text("trouble-text", words.text);
-    el("trouble-action").hidden = words.action === null;
-    text("trouble-action", words.action?.label ?? "");
+    for (const which of ["action", "other"] as const) {
+      const button = words[which];
+      el(`trouble-${which}`).hidden = !button;
+      text(`trouble-${which}`, button?.label ?? "");
+    }
   }
 
   /** The line falls apart as the stretch does: whole, dashed, dotted. So the

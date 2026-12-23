@@ -253,6 +253,8 @@ export interface Beyond {
   readonly toM: number;
   /** Metres that cannot be shown on the way; 0 when the walk only jumps. */
   readonly missingM: number;
+  /** How many of them are in the file, but could not be opened here. */
+  readonly refusedM: number;
 }
 
 export function beyond(s: ViewerState, direction: 1 | -1): Beyond | null {
@@ -264,15 +266,17 @@ export function beyond(s: ViewerState, direction: 1 | -1): Beyond | null {
     direction === 1 ? [here.toM, next.fromM] : [next.toM, here.fromM];
   // A stretch that was left out of the file is not even listed, so what
   // counts is what the ones that can be shown do not cover.
-  const covered = shownStretches(s).reduce(
-    (sum, x) =>
-      sum + Math.max(0, Math.min(x.toM, high) - Math.max(x.fromM, low)),
-    0,
-  );
-  const missing = high - low - covered;
+  const within = (stretches: readonly Span[]): number =>
+    stretches.reduce(
+      (sum, x) =>
+        sum + Math.max(0, Math.min(x.toM, high) - Math.max(x.fromM, low)),
+      0,
+    );
+  const missing = high - low - within(shownStretches(s));
   return {
     toM: direction === 1 ? next.fromM : next.toM,
     missingM: missing < SAME_M ? 0 : missing,
+    refusedM: within(s.stretches.filter((x) => lookAt(s, x) === "refused")),
   };
 }
 
@@ -384,6 +388,7 @@ function settle(s: S): void {
     // The line passes none of what is left, so it leads nowhere.
     s.pieces = null;
     s.lineDamaged = true;
+    stand(s);
     runs = runsOf(s);
   }
   s.atM = nearestPlace(runs, s.atM) ?? s.atM;

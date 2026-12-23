@@ -87,10 +87,14 @@ const ABOVE_POINTS = 200;
 
 /** Throws where the stage cannot be made. */
 export function startShow(deps: ShowDeps): Show {
-  const { store, path, hands, hud, log } = deps;
+  const { store, hands, hud, log } = deps;
   const dispatch: ShowDeps["store"]["dispatch"] = (action: never) =>
     store.dispatch(action);
   const state = (): ViewerState => store.getState();
+  /** The way as long as the store walks it: once every stretch it passes is
+   *  refused, what is left is looked at from outside. */
+  const pathNow = (): WalkPath | null =>
+    state().pieces === null ? null : deps.path;
   let disposed = false;
   let asked: number | null = null;
   let lastAt: number | null = null;
@@ -121,12 +125,13 @@ export function startShow(deps: ShowDeps): Show {
 
   /* ----- what is drawn beside the splats ----- */
 
-  const points = path?.pieces.flatMap((p) => p.points) ?? [];
+  const points = deps.path?.pieces.flatMap((p) => p.points) ?? [];
   const few = points
     .filter((_, i) => i % Math.ceil(points.length / ABOVE_POINTS) === 0)
     .map((p) => p.position);
 
   function groundLines(): GroundLine[] {
+    const path = pathNow();
     if (path === null) return [];
     const { looks } = deps.colours();
     const s = state();
@@ -137,7 +142,7 @@ export function startShow(deps: ShowDeps): Show {
           .filter((p) => p.atM >= stretch.fromM && p.atM <= stretch.toM)
           .map((p) => p.position),
         colour: looks[look],
-        dashed: look === "missing",
+        dashed: look === "missing" || look === "refused",
       }));
     });
   }
@@ -162,6 +167,7 @@ export function startShow(deps: ShowDeps): Show {
 
   function walkOn(dt: number): void {
     const s = state();
+    const path = pathNow();
     if (!s.walking || path === null) {
       speed = 0;
       stood = 0;
@@ -196,6 +202,7 @@ export function startShow(deps: ShowDeps): Show {
   function fade(): void {
     const s = state();
     const here = hereOf(s);
+    const path = pathNow();
     for (const { number } of layer.stats().stretches) {
       const stretch = s.stretches.find((x) => x.number === number);
       if (stretch === undefined) continue;
@@ -208,6 +215,7 @@ export function startShow(deps: ShowDeps): Show {
   }
 
   function draw(): void {
+    const path = pathNow();
     if (path !== null) {
       const above = (): PathPose => (top ??= stage.above(few));
       const { position } = poseAt(path, camera.atM);

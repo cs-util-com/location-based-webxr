@@ -394,7 +394,7 @@ button {
     transparent 5px 11px
   );
 }
-.stretch[data-look="missing"] {
+.stretch:is([data-look="missing"], [data-look="refused"]) {
   height: 14px;
   background: none;
   border: 2px dotted var(--look);
@@ -431,7 +431,8 @@ button {
 [data-look="poor"] {
   --look: var(--poor);
 }
-[data-look="missing"] {
+[data-look="missing"],
+[data-look="refused"] {
   --look: var(--none);
 }
 #dot {

@@ -9,8 +9,9 @@
 import type { SplatPackageRead } from "../splat-view/read-splat-package.js";
 import type { PackageStretch } from "../splat-view/splat-package-format.js";
 
-/** How a stretch turned out, or that it cannot be shown. */
-export type Look = "good" | "weak" | "poor" | "missing";
+/** How a stretch turned out, or why it cannot be shown: it is not in the file,
+ *  or it is and could not be opened here. */
+export type Look = "good" | "weak" | "poor" | "missing" | "refused";
 
 type Judged = Pick<PackageStretch, "verdict" | "reasons">;
 
@@ -22,6 +23,10 @@ const LOOKS: Readonly<Record<Look, { word: string; long: string }>> = {
     long: "This stretch did not turn out: it is mostly fog.",
   },
   missing: { word: "Missing", long: "This stretch is not in the file." },
+  refused: {
+    word: "Not opened",
+    long: "This stretch could not be opened on this device.",
+  },
 };
 
 /** The trainer's reasons as somebody would say them; null where the look's
@@ -44,8 +49,13 @@ const TIPS = new Map([
 ]);
 
 /** A stretch nobody judged counts as weak: it must not pass for good. */
-export const lookOf = (s: Judged, canShow: boolean): Look =>
-  canShow ? (s.verdict ?? "weak") : "missing";
+export function lookOf(
+  s: Judged & Pick<PackageStretch, "splat">,
+  canShow: boolean,
+): Look {
+  if (canShow) return s.verdict ?? "weak";
+  return s.splat === null ? "missing" : "refused";
+}
 export const wordOf = (look: Look): string => LOOKS[look].word;
 export const longOf = (look: Look): string => LOOKS[look].long;
 
@@ -93,16 +103,21 @@ export type TroubleKind =
   | "lost"
   | "stuck";
 
-/** What the one button does; null when nothing on this page would help. */
-type TroubleAction = "choose" | "reload" | "again";
+/** What a button does. */
+export type TroubleAction = "choose" | "reload" | "again";
+
+interface TroubleButton {
+  readonly does: TroubleAction;
+  readonly label: string;
+}
 
 interface TroubleWords {
   readonly title: string;
   readonly text: string;
-  readonly action: {
-    readonly does: TroubleAction;
-    readonly label: string;
-  } | null;
+  /** The main button; null when nothing on this page would help. */
+  readonly action: TroubleButton | null;
+  /** A second way on, where there is one. */
+  readonly other?: TroubleButton;
 }
 
 const CHOOSE = { does: "choose", label: "Choose another file" } as const;
@@ -154,6 +169,7 @@ export const TROUBLES: Readonly<Record<TroubleKind, TroubleWords>> = {
     title: "The page that made this walk does not answer",
     text: "Look whether it is still open and try again. If you saved the walk, you can also open the file here.",
     action: { does: "reload", label: "Try again" },
+    other: { does: "choose", label: "Open a saved walk" },
   },
   "no-webgl": {
     title: "This browser cannot show your walk",

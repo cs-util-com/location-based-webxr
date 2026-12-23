@@ -6,6 +6,7 @@
  */
 
 import {
+  type Beyond,
   beyond,
   hereOf,
   isAtEnd,
@@ -34,14 +35,27 @@ export function noLineWords(s: ViewerState): string {
     : "This file does not say where you walked, so you see each stretch from outside.";
 }
 
+/** Why the walk goes on only after a gap. */
+function gapWords({ missingM, refusedM }: Beyond): string {
+  if (missingM === 0) {
+    return "Your phone lost its place here. The walk goes on a little further.";
+  }
+  const metres = String(Math.round(missingM));
+  if (refusedM === 0) {
+    return `${metres} m are missing here. They are not in the file.`;
+  }
+  // The gap starts a little before its first stretch, hence not exactly.
+  return missingM - refusedM < 1
+    ? `The next ${metres} m could not be opened on this device.`
+    : `The next ${metres} m cannot be shown. Some could not be opened on this device, the others are not in the file.`;
+}
+
 /** What is said on the walk about the place itself. */
 function placeWords(s: ViewerState): string {
   if (isAtEnd(s)) return "Your walk ends here.";
   const next = beyond(s, 1);
   if (mainActionOf(s) === "cross" && next !== null) {
-    return next.missingM > 0
-      ? `${String(Math.round(next.missingM))} m are missing here. They are not in the file.`
-      : "Your phone lost its place here. The walk goes on a little further.";
+    return gapWords(next);
   }
   const here = hereOf(s);
   const usable = shownStretches(s);
