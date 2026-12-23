@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater flow: the shared parts</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="stylesheet" href="../theater-flow-shared/flow.css" />
+  </head>
+  <body>
+    <script type="module">
+      // The shared parts without a flow: a scene of three takes on repeat, or
+      // with ?interrupt=1 the kept take and the one that was cut off.
+      import { createCast } from "./cast.js";
+      import { createPlayer, createTake, startingScene, takeFrame } from "./fake-takes.js";
+      import { BENCH, EYES, mountRoom } from "./fake-room.js";
+      import { createFlowLog } from "./flow-log.js";
+
+      const start = startingScene();
+      const takes = start.interrupted
+        ? [...start.takes, start.interrupted.take]
+        : [
+            createTake({ character: "king", lengthS: 9, place: { x: -0.6, z: -0.6, yaw: -2.2 } }),
+            createTake({ character: "jester", startS: 2, lengthS: 8, place: { x: 1, z: -0.9, yaw: 2.6 } }),
+            createTake({ character: "squirrel", startS: 1, lengthS: 9, place: { ...BENCH, yaw: 2.6 } }),
+          ];
+      const flow = createFlowLog({ variant: "shared", start: "playing" });
+      const room = mountRoom();
+      const cast = createCast(room.scene);
+      const player = createPlayer(takes);
+      cast.prepare(takes.map((take) => take.character));
+      room.setStage(start.stage ?? { x: 0, z: -0.6 });
+      room.onTap((point) => {
+        room.setReticle(point);
+        flow.go("playing", "tap room", point ? `ground at ${point.y} m` : "no ground");
+      });
+      // Keys for a desktop: s watches the last take from its front, p stands up.
+      addEventListener("keydown", (e) => {
+        if (e.key === "s") room.watch(takeFrame(takes.at(-1)));
+        if (e.key === "p") room.setEye(EYES.stand);
+      });
+      room.onFrame((dt) => {
+        if (player.tick(dt)) flow.go("playing", "scene end");
+        if (!player.playing) player.play(0);
+        cast.show(player.on(), player.time, dt, room.camera.position);
+      });
+      window.__theaterDemo = { player, room, start, watch: (i) => room.watch(takeFrame(takes[i])) };
+    </script>
+  </body>
+</html>
