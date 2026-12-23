@@ -15,6 +15,8 @@ a file and without a second copy of the stretches.
 - `askForWalk({ from, stretch }, waitMs?) -> Promise<SplatParts | null>` - the
   viewer: null when nobody answers within 10 s. It asks again every 2 s.
 - `viewerLink(ask)` - the viewer's address as a link on the trainer page.
+- `viewerLinks(from)` - the same for each stretch of one page, or undefined where
+  `canHandOver()` is false.
 - `canHandOver()` - false in a browser without `BroadcastChannel`. There
   `offerWalk` does nothing, `askForWalk` gives null at once, and the trainer
   page offers no link.
@@ -41,6 +43,7 @@ link.href = viewerLink({ from: name, stretch: 3 });
 
 ## Tests
 
-`hand-over.test.ts`; between two tabs in
+`hand-over.test.ts`; that the trainer page offers no link without the channel in
+`src/splat-trainer/trainer-page.test.ts`; between two tabs in
 `playwright-tests/splat-viewer.spec.js`, and from the trainer page by its own
 link in `playwright-tests/splat-trainer-gpu.spec.js`.

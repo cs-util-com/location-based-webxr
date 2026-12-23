@@ -69,6 +69,13 @@ export const pageName = (): string =>
 export const viewerLink = ({ from, stretch }: HandOverAsk): string =>
   `view/?from=${from}${stretch === null ? "" : `&stretch=${String(stretch)}`}`;
 
+/** The links the page `from` offers to its walk, by stretch; none where two tabs
+ *  cannot hand it over. */
+export const viewerLinks = (
+  from: string,
+): ((stretch: number | null) => string) | undefined =>
+  canHandOver() ? (stretch) => viewerLink({ from, stretch }) : undefined;
+
 /** Answers viewers that ask for the walk of the page `from`, until the
  *  result is called. `parts` gives null when there is nothing to show. */
 export function offerWalk(

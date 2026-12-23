@@ -19,6 +19,7 @@ import {
   plan,
   storeAt,
 } from "../test-support/splat-trainer-fixtures.js";
+import { viewerLinks } from "../splat-viewer/hand-over.js";
 import type { TrainProgress } from "./trainer-adapter.js";
 import {
   initialTrainerPageState,
@@ -44,6 +45,7 @@ afterEach(() => {
   // A canvas spy restored here, not at the end of its test, cannot leak
   // into the next test when an assertion fails first.
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function mount(
@@ -105,6 +107,33 @@ describe("looking at what was made", () => {
     store.dispatch(A.decided({ id: "w0", decision: "discard" }));
     expect(link(1)?.hidden).toBe(true);
   });
+
+  // Why: where the browser has no channel between tabs the viewer would wait for
+  // a walk that never comes. No link is better than one that leads there.
+  it.each([true, false])(
+    "links to the viewer only where a walk can be handed over: %s",
+    (channel) => {
+      vi.stubGlobal("BroadcastChannel", channel ? class {} : undefined);
+      const store = storeAt(2, "gpu");
+      const { root, q, controller } = mount(
+        store,
+        ...([false, undefined, undefined] as const),
+        viewerLinks("ab"),
+      );
+      store.dispatch(A.trainingStarted());
+      controller.sides.splats.set("w0", new Blob(["a"]));
+      finishCurrent(store);
+      finishCurrent(store);
+      store.dispatch(A.saveStarted());
+      store.dispatch(A.saveSucceeded({ count: 2 }));
+      const link = printOf(root, 1)?.querySelector<HTMLElement>(".print-look");
+      expect(link?.hidden).toBe(!channel);
+      expect(link?.getAttribute("href")).toBe(
+        channel ? "view/?from=ab&stretch=1" : null,
+      );
+      expect(q('[data-ref="lookLink"]').hidden).toBe(!channel);
+    },
+  );
 
   it("links the whole walk once it is saved", () => {
     const store = storeAt(1, "gpu");

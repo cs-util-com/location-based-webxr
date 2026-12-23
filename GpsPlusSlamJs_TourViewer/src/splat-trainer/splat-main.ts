@@ -44,12 +44,7 @@ import { refusesDevice } from "./trainer-device.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
-import {
-  canHandOver,
-  offerWalk,
-  pageName,
-  viewerLink,
-} from "../splat-viewer/hand-over.js";
+import { offerWalk, pageName, viewerLinks } from "../splat-viewer/hand-over.js";
 import { partsToLookAt } from "./save-package.js";
 import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
@@ -148,6 +143,7 @@ if (root !== null) {
   });
   // The finished stretches are shown by the viewer page in a tab of its own.
   const from = pageName();
+  const viewer = viewerLinks(from);
   const stopOffering = offerWalk(from, (stretch) =>
     partsToLookAt(
       controller.store.getState(),
@@ -170,9 +166,7 @@ if (root !== null) {
       ? {
           log,
           // No link where the viewer could not get the walk.
-          ...(canHandOver()
-            ? { viewer: (stretch) => viewerLink({ from, stretch }) }
-            : {}),
+          ...(viewer === undefined ? {} : { viewer }),
         }
       : {}),
   });
