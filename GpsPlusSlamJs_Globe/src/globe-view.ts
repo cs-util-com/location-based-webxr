@@ -244,8 +244,8 @@ export interface GlobeView {
   /**
    * Frees what the view created: the surface (out of the scene first),
    * the sky pass and the renderer, unless it is borrowed. The page stops
-   * its animation loop first; the view is unusable afterwards: `frame()` throws and a second
-   * dispose does nothing. The WebGL context is not released (three's
+   * its animation loop first; the view is unusable afterwards: `frame()`
+   * throws and a second dispose does nothing. The WebGL context is not released (three's
    * `dispose` keeps it), so a caller reusing the canvas keeps its context.
    */
   dispose(): void;

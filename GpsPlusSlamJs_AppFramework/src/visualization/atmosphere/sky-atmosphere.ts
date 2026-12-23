@@ -899,8 +899,7 @@ export class SkyAtmosphere {
    * horizon and the exposure follow), then bakes the environment, where
    * there is one, into one reused target. A change during a pass is applied
    * by ONE further pass after it, so a change every frame never starves the
-   * bake. Immediate
-   * mode never has work: always `'idle'`.
+   * bake. Immediate mode never has work: always `'idle'`.
    */
   stepRebuild(): RebuildStage {
     if (this.stage === 'read') {
