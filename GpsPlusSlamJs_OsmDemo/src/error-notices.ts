@@ -12,7 +12,11 @@ export interface ErrorNotices {
   readonly startOver: () => void;
   /** Whether `message` is new since the last start; notes that it was told. */
   readonly isNew: (message: string) => boolean;
-  /** The worker died. From here on `message` is the only one to show. */
+  /**
+   * The worker died. From here on `message` is the only one to show, also in
+   * place of a failure with another cause (a refused location): no map can be
+   * drawn until the page is loaded again.
+   */
   readonly workerDied: (message: string) => void;
   /** What to show for `message`: itself, or why the worker died. */
   readonly toShow: (message: string) => string;

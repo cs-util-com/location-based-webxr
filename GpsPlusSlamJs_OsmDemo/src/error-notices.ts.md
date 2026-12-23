@@ -24,8 +24,11 @@ message the user needs.
 - **A notice the user asked for is not filtered by `isNew`.** A second press
   on a button that fails again must answer again.
 - **After the worker died a later failure shows the worker's message again**
-  and not nothing: the pressed button still gets an answer, and the answer is
-  the cause.
+  and not nothing: the pressed button still gets an answer.
+- **That holds for a failure with a cause of its own too**, such as a refused
+  location. Without the worker no map can be drawn at any location, so the
+  only useful step is to load the page again. The toast holds one text, and
+  the other failure would hide why. After the reload it is told as usual.
 - Only a new page has a new worker, so `startOver()` does not clear the death.
 - It keeps texts, not state: what is loading or failed stays in the store.
 
@@ -41,6 +44,6 @@ if (loading.phase === "error") toast.show(notices.toShow(loading.message));
 
 `error-notices.test.ts`: once per run and again in the next, another message in
 the same run, and the dead worker's message in place of any later one, also
-after a new run and a second death.
+of one with another cause, after a new run and after a second death.
 
 No test data required.

@@ -30,7 +30,8 @@ describe("createErrorNotices", () => {
   // Why this test matters: a dead worker rejects every open call, so the
   // terrain, the grid and the refresh report their own failures right after
   // it. The toast holds one text: the last of them would hide the only
-  // message that says why nothing works any more.
+  // message that says why nothing works any more. A refused location has its
+  // own cause, but no location helps a page that can draw no map.
   it("shows the dead worker's message in place of any later one", () => {
     const notices = createErrorNotices();
     expect(notices.toShow("terrain failed: offline")).toBe(
@@ -41,6 +42,9 @@ describe("createErrorNotices", () => {
       "the worker failed: out of memory",
     );
     expect(notices.toShow("terrain failed: worker died")).toBe(
+      "the worker failed: out of memory",
+    );
+    expect(notices.toShow("location denied")).toBe(
       "the worker failed: out of memory",
     );
     // A new run asks the dead worker again and changes nothing.
