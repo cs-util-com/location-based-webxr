@@ -8,6 +8,7 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Quaternion, Vector3 } from "three";
+import { knownPose } from "../../theater/pose-track";
 import { segmentAt, type ScriptPosition, type Segment } from "./ar-script";
 import type { PoseSample } from "./pose-measures";
 
@@ -81,13 +82,6 @@ export interface ArRunDeps {
   readonly onSegment: (segment: Segment | null) => void;
   /** Every frame; `null` while AR looks for the floor. */
   readonly onTick: (position: ScriptPosition | null) => void;
-}
-
-function viewerPose(frame: XrFrameLike, space: unknown): Pose | null {
-  const viewer = frame.getViewerPose(space);
-  if (!viewer || viewer.emulatedPosition) return null;
-  const { position: p, orientation: q } = viewer.transform;
-  return { position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] };
 }
 
 /**
@@ -174,7 +168,7 @@ export async function runArScript(deps: ArRunDeps): Promise<ArRun> {
   }, FLOOR_SEARCH_MS);
 
   const frameBody = (t: number, frame: XrFrameLike, space: unknown): void => {
-    const pose = viewerPose(frame, space);
+    const pose = knownPose(frame.getViewerPose(space));
     if (startedAt === null) {
       if (pose === null) {
         deps.onTick(null);

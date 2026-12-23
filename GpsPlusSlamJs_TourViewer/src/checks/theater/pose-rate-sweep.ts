@@ -7,8 +7,8 @@
  * Sidecar: `pose-rate-sweep.ts.md`.
  */
 
-import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Quaternion, Vector3 } from "three";
+import { interpolatePose } from "../../theater/pose-track";
 import {
   HEAD_MOTIONS,
   sampleHeadMotion,
@@ -41,25 +41,6 @@ export const POSE_BOUNDS: readonly PoseBound[] = [
 export interface PoseError {
   readonly cm: number;
   readonly deg: number;
-}
-
-/** The track at `t`; `null` outside it. */
-export function interpolatePose(track: HeadTrack, t: number): Pose | null {
-  const { times, poses } = track;
-  const next = times.findIndex((x) => x >= t);
-  if (next < 0) return null;
-  const b = poses[next]!;
-  if (times[next] === t) return b;
-  if (next === 0) return null;
-  const a = poses[next - 1]!;
-  const from = times[next - 1]!;
-  const k = (t - from) / (times[next]! - from);
-  const p = new Vector3(...a.position).lerp(new Vector3(...b.position), k);
-  const q = new Quaternion(...a.rotation).slerp(
-    new Quaternion(...b.rotation),
-    k,
-  );
-  return { position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] };
 }
 
 /** The largest position and angle error of `track` against `original`. */

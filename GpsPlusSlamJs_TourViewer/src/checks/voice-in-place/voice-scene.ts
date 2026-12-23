@@ -7,6 +7,7 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import * as THREE from "three";
+import { knownPose } from "../../theater/pose-track";
 import { createKing } from "./king-figure";
 import { paintKing } from "./king-pictures";
 
@@ -25,13 +26,6 @@ export interface VoiceScene {
   /** The rings light up with the voice, 0 to 1. */
   pulse(loudness: number): void;
   stop(): void;
-}
-
-function poseIn(frame: XRFrame, space: XRReferenceSpace): Pose | null {
-  const viewer = frame.getViewerPose(space);
-  if (!viewer || viewer.emulatedPosition) return null;
-  const { position: p, orientation: q } = viewer.transform;
-  return { position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] };
 }
 
 /** Like a funnel drawn in outline: it reads from every side. */
@@ -67,7 +61,8 @@ export function createVoiceScene(): VoiceScene {
       await renderer.xr.setSession(session);
       const space = renderer.xr.getReferenceSpace()!;
       renderer.setAnimationLoop((timeMs, frame) => {
-        if (frame !== undefined) onFrame(timeMs, poseIn(frame, space));
+        if (frame !== undefined)
+          onFrame(timeMs, knownPose(frame.getViewerPose(space)));
         renderer.render(scene, camera);
       });
     },

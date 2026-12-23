@@ -5,29 +5,12 @@ import {
 } from "../../theater/synthetic-head-motion";
 import {
   errorAtRate,
-  interpolatePose,
   neededRateForAll,
   neededRateHz,
   POSE_BOUNDS,
   SWEPT_RATES_HZ,
   worstError,
 } from "./pose-rate-sweep";
-
-describe("interpolatePose", () => {
-  const track = sampleHeadMotion("look", { rateHz: 10, durationS: 1 });
-
-  // Why this test matters: an exact sample must come back untouched, or the
-  // sweep would report an error at a rate that has none.
-  it("returns a recorded sample as it is", () => {
-    expect(interpolatePose(track, track.times[3]!)).toEqual(track.poses[3]);
-  });
-
-  // Why this test matters: guessing beyond the ends would count as error.
-  it("has no pose outside the track", () => {
-    expect(interpolatePose(track, -0.01)).toBeNull();
-    expect(interpolatePose(track, 1.01)).toBeNull();
-  });
-});
 
 describe("the pose rate a recording needs", () => {
   // Why this test matters: this table IS the result the phone's measured

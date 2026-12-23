@@ -18,7 +18,7 @@ A small AR page to judge one thing by ear: does a recorded voice sound as if it 
 
 ## Code
 
-- `src/checks/voice-in-place/voice-in-place.ts` (the page), `pose-track.ts` (the movement), `hearing.ts` and `voice-sound.ts` (the sound), `voice-scene.ts`, `king-figure.ts` and `king-pictures.ts` (what is seen).
+- `src/checks/voice-in-place/voice-in-place.ts` (the page), `hearing.ts` and `voice-sound.ts` (the sound), `voice-scene.ts`, `king-figure.ts` and `king-pictures.ts` (what is seen); `src/theater/pose-track.ts` (the movement).
 
 ## Tests
 

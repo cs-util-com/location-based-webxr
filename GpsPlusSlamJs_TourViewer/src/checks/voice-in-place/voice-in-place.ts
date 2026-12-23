@@ -6,9 +6,13 @@
  */
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import {
+  interpolatePose,
+  recordTrack,
+  type TrackRecorder,
+} from "../../theater/pose-track";
 import { decodeChunks, openMic, startRecording } from "../theater/mic-recorder";
 import { soundSettingOf, type SoundSetting } from "./hearing";
-import { recordTrack, type PoseAt, type TrackRecorder } from "./pose-track";
 import { createVoiceScene, type VoiceScene } from "./voice-scene";
 import {
   placeOf,
@@ -138,7 +142,7 @@ async function runSession(
   let track: TrackRecorder | null = null;
   let voice: PlayingVoice | null = null;
   /** Where the speaker was, by the seconds of the recording. */
-  let speakerAt: PoseAt = () => pose!;
+  let speakerAt = (_seconds: number): Pose => pose!;
   let closeMic = (): void => {};
   let over = false;
 
@@ -188,7 +192,10 @@ async function runSession(
           await playSweep(context);
           if (over) return;
         }
-        speakerAt = begun.from(recorded.startedMs);
+        const moved = begun.from(recorded.startedMs);
+        // It began with a pose, so there is always a last known one.
+        speakerAt = (seconds) =>
+          interpolatePose(moved, seconds, { hold: true })!;
         const first = speakerAt(0);
         voice =
           sound && playVoice(context, sound, setting, placeOf(first), pose!);

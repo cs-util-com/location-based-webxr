@@ -2,12 +2,11 @@
 
 ## Purpose
 
-How many poses a second a recorded head motion needs. Each synthetic motion is sampled at a lower rate, played back as a recording would be (positions on a straight line, orientations on a slerp) and compared with a 120 Hz original.
+How many poses a second a recorded head motion needs. Each synthetic motion is sampled at a lower rate, played back as a recording would be (positions on a straight line, orientations on a slerp: `theater/pose-track.ts`) and compared with a 120 Hz original.
 
 ## Public API
 
 - `SWEPT_RATES_HZ` (15, 20, 25, 30, 60) and `POSE_BOUNDS` (0.5 cm and 1 degree, 1 cm and 2 degrees, 2 cm and 4 degrees).
-- `interpolatePose(track, t) -> Pose | null` - `null` outside the track.
 - `worstError(original, track)`, `errorAtRate(motion, rateHz, params?) -> PoseError`.
 - `neededRateHz(motion, bound, params?)`, `neededRateForAll(bound, params?) -> number | null` - the lowest swept rate within the bound; `null` when none is.
 
@@ -20,4 +19,4 @@ How many poses a second a recorded head motion needs. Each synthetic motion is s
 
 ## Tests
 
-- `pose-rate-sweep.test.ts` - interpolation, the result per motion and bound, the sensitivity, and no error of a track against itself.
+- `pose-rate-sweep.test.ts` - the result per motion and bound, the sensitivity, and no error of a track against itself.
