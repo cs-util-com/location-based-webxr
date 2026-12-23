@@ -427,12 +427,16 @@ and the failure message it shows when a tile cannot be fetched.
 
 - `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
   `ring=off` every ring path below is skipped.
+- With the browser's data saver on a link without the `ring` key has no ring
+  either, init sends `skipNeighbours: true` so the worker fetches no neighbour
+  except one the scoring near the border needs, and the status line says that only this part of the map is
+  loaded.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
   the refresh's busy state, so a ring cell waits for the refresh in flight
   instead of aborting it, and a failed cell asks for nothing. It then wakes the
-  city loop. Only when no place is shown, or the cell the user stands in is
-  among the snapshot's missing tiles, does it start an ordinary refresh,
-  because then the map lacks that data too. `setRefreshBusy` is `busyThen`,
+  city loop. Only when no place is shown does it start an ordinary refresh.
+  A missing cell the place needs is the worker's to ask for again, after a wait; its
+  notice `ownCellArrived` starts a refresh unless one runs. `setRefreshBusy` is `busyThen`,
   which tells the followers after the busy marks, so a refresh one of them
   starts is the one left showing.
 - `showRing` (after each drawn reply, and at once for a failed cell) writes `data-ring`, `data-ring-cells` and

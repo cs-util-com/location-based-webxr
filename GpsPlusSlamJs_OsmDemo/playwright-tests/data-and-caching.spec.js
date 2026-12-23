@@ -19,6 +19,7 @@ import {
   recordWorkerTraffic,
   stubNetwork,
   waitForRefresh,
+  workerClock,
   enableCellLayer,
   REPAINT,
   setting,
@@ -635,6 +636,53 @@ test.describe("the neighbour ring", () => {
     await expect
       .poll(() => counts.overpassQuery, { timeout: 60000 })
       .toBeGreaterThan(asked);
+  });
+});
+
+test.describe("the data saver", () => {
+  test("draws the user's own cell once a refused one is asked for again, and asks for no neighbour", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The wait for a refused cell, its request in the
+    // worker, the notice to the page and the page's refresh are each tested
+    // alone, but only the running page shows that they are joined: with one of
+    // them unwired, a user who stays in place looks at an empty city for good.
+    // And a neighbour's download has no mark on the page at all, so with the
+    // data saver on only the requests can show that none went out.
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "connection", {
+        get: () => ({ saveData: true }),
+      });
+    });
+    const counts = await stubNetwork(page, { refuseOverpass: true });
+    // Held, so that the wait after the refusal starts on the test's clock.
+    counts.holdOverpass();
+    const clock = workerClock(page);
+    await page.goto(AT_FIXTURE);
+    await clock.ready;
+    counts.releaseOverpass();
+    await waitForRefresh(page);
+    const status = page.locator("#status");
+    await expect(status).toContainText("data saver on");
+    await expect(status).toContainText("1 tile(s) unavailable");
+
+    // The first wait: 30 s and up to a fifth of it on top.
+    const firstWait = async () =>
+      (await clock.waits()).find((ms) => ms >= 30_000 && ms <= 36_000);
+    await expect.poll(firstWait, REPAINT).toBeDefined();
+    const asked = counts.overpassQuery;
+    counts.acceptOverpass();
+    await clock.advance((await firstWait()) ?? 0);
+
+    await expect(status).toContainText(`${PARK_VOLUMES} volumes`, {
+      timeout: 60000,
+    });
+    await expect(status).not.toContainText("unavailable");
+    expect(counts.overpassQuery).toBeGreaterThan(asked);
+    await waitForRefresh(page);
+    // The neighbours' download would start after the visible work.
+    await prefetchQuiet(counts);
+    expect(counts.tilesQueried.size).toBe(1);
   });
 });
 

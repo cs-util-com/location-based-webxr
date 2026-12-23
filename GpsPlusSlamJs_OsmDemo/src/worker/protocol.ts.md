@@ -57,12 +57,16 @@ target }`.
   and out of the RPC client; `failedBuildOf(error)` reads it back.
 - `isWorkerReply(value)`, `isWorkerEnvelope(value)` — guards for the two
   `message` handlers.
-- `WorkerNotice` - `{ notice: "downloadStarted" }` or
+- `WorkerNotice` - `{ notice: "downloadStarted" }`,
+  `{ notice: "ownCellArrived" }` or
   `{ notice: "ringChanged", ring: RingStatus }`, the
   worker's unsolicited messages. `ringChanged` (never with `ring=off`):
   a neighbour ring cell's data arrived or failed; from the ring's state it
   carries the page knows whether there is a new cell to draw
   (`ring-follow-up.ts`), and the guard refuses the notice without it.
+  `ownCellArrived`: a cell the user's place needs, the one they stand in or the
+  next one near a border, was missing and can be had now
+  ([`own-cell-retry.ts`](own-cell-retry.ts.md)); the page refreshes.
   `downloadStarted`: a tile fetch someone waits on went past the OPFS cache.
   Never posted for a cache hit or a ring warm. It has no `id`, so
   `isWorkerReply` rejects it; `isWorkerNotice(value)` guards it and rejects
@@ -221,7 +225,11 @@ Asks for one more cell of the city, between two updates.
 
 - `init` takes `ring?: boolean`; only `true` builds the ring
   (`worker/ring-cells.ts`), and without it no reply carries a `ring`. The
-  page sends `true` unless the link says `ring=off` (`ringAtBoot`).
+  page sends `true` unless the link says `ring=off` or the browser's data saver
+  is on (`ringAtBoot`).
+- `init` takes `skipNeighbours?: boolean`: the neighbour cells are not fetched
+  into the cache either, except one the scoring near the border needs. The page sends it with the data saver on, unless the
+  link asks for the ring.
 - `update` takes `reportMemory?: boolean` (the page sends it with `perf=1`).
 - `UpdateResult.ring?: RingStatus` (and a `cityPart` reply's) is the ring read
   in the same turn as the plan, so with `city.owed` it says whether all its held
