@@ -7,8 +7,7 @@
  * dispatched at all. A new one turns red here before it can write past the
  * question.
  */
-import { globSync, readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { DRAFT_GATE_PASSES } from "../draft-edit-gate.js";
@@ -33,23 +32,28 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
 const read = (path: string): string =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 
-/** The desktop's production files by name, comments cut. */
+/** The desktop's production files by name, comments cut: every module of
+ *  this package its page loads, at once or later, the shared ones too. */
 function desktopSources(): Map<string, string> {
-  const root = new URL("..", import.meta.url);
-  const files = ["editor", "editor3d", "characters", "narration"].flatMap(
-    (dir) => globSync(`${dir}/**/*.ts`, { cwd: root }),
-  );
-  return new Map(
-    files
-      .filter((f) => !/\.test\.ts$/.test(f))
-      .map((f) => [
-        basename(f),
-        readFileSync(new URL(f.replaceAll("\\", "/"), root), "utf8").replace(
-          /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
-          "",
-        ),
-      ]),
-  );
+  const sources = new Map<string, string>();
+  const paths = new Set<string>();
+  const visit = (url: URL): void => {
+    if (paths.has(url.href)) return;
+    paths.add(url.href);
+    const source = readFileSync(url, "utf8").replace(
+      /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+      "",
+    );
+    const name = url.href.replace(/^.*\/src\//, "");
+    sources.set(name, source);
+    for (const [, path] of source.matchAll(
+      /(?:from|import)\s*\(?\s*"(\.[^"]+)\.js"/g,
+    )) {
+      visit(new URL(`${path ?? ""}.ts`, url));
+    }
+  };
+  visit(new URL("edit-main.ts", import.meta.url));
+  return sources;
 }
 
 describe("the commands of the desktop's page while the question is open", () => {
@@ -123,7 +127,20 @@ describe("where the desktop writes to the tour", () => {
   // after its work: a file read, a job run, a field closed.
   it("every gated action is dispatched by the session or the folder commands", () => {
     const by: Record<string, string[]> = {};
-    for (const [file, source] of desktopSources()) {
+    const sources = desktopSources();
+    // The shared modules and the 3D view, loaded later, are among them.
+    expect(sources.has("tour-document-save.ts")).toBe(true);
+    expect([...sources.keys()].some((f) => f.startsWith("editor3d/"))).toBe(
+      true,
+    );
+    // The document itself names its actions in its own rules.
+    sources.delete("tour-document.ts");
+    // The phone page's modules: the desktop shares rules of theirs, and
+    // their commands are only made on that page.
+    for (const file of [...sources.keys()]) {
+      if (file.startsWith("creator-")) sources.delete(file);
+    }
+    for (const [file, source] of sources) {
       for (const [, name] of source.matchAll(
         /tourDocumentActions\s*\.(\w+)/g,
       )) {
@@ -134,12 +151,12 @@ describe("where the desktop writes to the tour", () => {
     // The delete question counts what would go with a dry run of the
     // reducer; it dispatches nothing.
     expect(by["storyDeleted"]?.sort()).toEqual([
-      "delete-questions.ts",
-      "editor-session.ts",
+      "editor/delete-questions.ts",
+      "editor/editor-session.ts",
     ]);
-    by["storyDeleted"] = ["editor-session.ts"];
+    by["storyDeleted"] = ["editor/editor-session.ts"];
     const folderCommands = Object.keys(by)
-      .filter((name) => by[name]?.includes("folder-commands.ts"))
+      .filter((name) => by[name]?.includes("editor/folder-commands.ts"))
       .sort();
     expect(folderCommands).toEqual([
       "folderGrouped",
@@ -152,8 +169,8 @@ describe("where the desktop writes to the tour", () => {
     for (const [name, files] of Object.entries(by)) {
       expect(files, name).toEqual([
         folderCommands.includes(name)
-          ? "folder-commands.ts"
-          : "editor-session.ts",
+          ? "editor/folder-commands.ts"
+          : "editor/editor-session.ts",
       ]);
     }
     // The desktop makes neither: a station's copy is a paste there, and the
@@ -183,6 +200,6 @@ describe("the parts of the page that never ask", () => {
     const marked = [...desktopSources()]
       .filter(([, source]) => source.includes("setAttribute(LOOK_ONLY_ATTR"))
       .map(([file]) => file);
-    expect(marked).toEqual(["video-preview.ts"]);
+    expect(marked).toEqual(["editor/kind-panels/video-preview.ts"]);
   });
 });

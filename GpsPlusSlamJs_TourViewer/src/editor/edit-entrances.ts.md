@@ -32,7 +32,8 @@ const folders = askFirst(mayEdit, createFolderCommands(deps), HELD_FOLDERS);
 
 `edit-entrances.test.ts`: which commands pass, each other one asking once and
 not running, the page putting every table in front, every gated action
-dispatched only by the session or the folder commands, and the parts of the
+dispatched only by the session or the folder commands (in every module the
+page loads, the shared ones too), and the parts of the
 page marked as looking only.
 
 **What it cannot see:** a new listener in `edit-main.ts` that does work of its
