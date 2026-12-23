@@ -85,6 +85,23 @@ function stepBranch(
   return true;
 }
 
+/** The preprocessor's word on a line and what follows it; empty for code. */
+function directiveOf(line: string): { word: string; rest: string } {
+  const [, word, rest] = /^\s*#\s*(\w+)\s*(.*?)\s*$/.exec(line) ?? ["", "", ""];
+  return { word: word!, rest: rest! };
+}
+
+/** Takes a #define or an #undef into `defines`. */
+function stepDefine(
+  defines: Map<string, string>,
+  word: string,
+  rest: string,
+): void {
+  const name = /^\w*/.exec(rest)![0];
+  if (word === "define") defines.set(name, rest.slice(name.length).trim());
+  if (word === "undef") defines.delete(name);
+}
+
 /** `text` without the branches that `given` and its own defines leave out. */
 function preprocessed(
   text: string,
@@ -96,15 +113,10 @@ function preprocessed(
   const code: string[] = [];
   const open: Branch[] = [];
   for (const line of text.split("\n")) {
-    const [, word = "", rest = ""] =
-      /^\s*#\s*(\w+)\s*(.*?)\s*$/.exec(line) ?? [];
+    const { word, rest } = directiveOf(line);
     if (stepBranch(open, word, rest, defines)) continue;
     if (!open.every(({ on }) => on)) continue;
-    if (word === "define") {
-      const [, name = "", value = ""] = /^(\w+)\s*(.*)$/.exec(rest) ?? [];
-      defines.set(name, value);
-    }
-    if (word === "undef") defines.delete(rest);
+    stepDefine(defines, word, rest);
     code.push(line);
   }
   if (open.length > 0) throw new Error("the shader has an #if left open");
