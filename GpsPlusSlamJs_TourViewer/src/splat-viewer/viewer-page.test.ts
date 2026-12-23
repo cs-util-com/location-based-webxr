@@ -359,6 +359,27 @@ it("does not count the time in which the tab is hidden as waiting", async () => 
   expect(root.dataset.phase).toBe("trouble");
 });
 
+// Why: the camera takes seconds for a long swipe. Words about the place it has
+// not reached yet call a sharp picture foggy, or end a walk that still goes on.
+it("speaks of the place in the picture, not of the one it is on its way to", async () => {
+  const { q, choose, phase } = setup();
+  choose(await walk());
+  await phase("view");
+  // As far as the walk goes, at once.
+  q("#view").dispatchEvent(
+    new WheelEvent("wheel", { deltaY: 9000, bubbles: true }),
+  );
+  const metre = (): number => parseInt(q("#metres").textContent, 10);
+  await vi.waitFor(() => expect(metre()).toBeGreaterThan(0), {
+    timeout: 2000,
+    interval: 5,
+  });
+  expect(metre()).toBeLessThan(20);
+  expect(q("#here").textContent).toBe("Stretch 1 of 2: sharp");
+  expect(q("#line").getAttribute("aria-valuetext")).toContain("Stretch 1 of 2");
+  expect(q("#say").textContent).toBe("");
+});
+
 describe("the picture of a walk", () => {
   /** Where the camera stood in each frame so far. */
   const places = (stage: ViewerStage | undefined) =>

@@ -13,7 +13,7 @@ button that copies the log.
   `events`. Throws when its own markup lacks a part.
   - `view`, `line`, `track`, `ring` - the elements the hands and the stage use.
   - `render(state, moment)` - shows the store; `moment` is what only the page
-    knows (touch, stillness, a hand on it).
+    knows (touch, stillness, a hand on it, where the camera is).
   - `place(state, atM)` - where the camera is, for the dot and the metres.
   - `cover(closed)`, `edges(soft)` - 0 to 1.
   - `pick()` - the browser's file dialog, inside a click only.
@@ -25,6 +25,10 @@ button that copies the log.
 - It holds no state of the walk, only what it drew last.
 - **What comes from a file is set as text**, never as markup: its name, the
   reasons of a stretch.
+- **What is said of the place follows the camera** (`moment.atM`), as the metres
+  do: the stretch's name, its card and the line of words. After a long swipe the
+  camera takes seconds to get there. The main button goes by where the person
+  wants to be, which is what its action starts from.
 - One main button at a time, and none while something moves.
 - A stretch's verdict never rests on colour alone: the line is whole, dashed or
   dotted, and the word stands beside it. A stretch that is not loaded is pale.

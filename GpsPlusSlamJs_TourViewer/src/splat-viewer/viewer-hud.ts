@@ -120,6 +120,8 @@ export interface HudMoment {
   /** A hand is on the picture or the line. */
   readonly busy: boolean;
   readonly dragged: boolean;
+  /** Where the camera is; if absent, where the person wants to be. */
+  readonly atM?: number;
 }
 
 const db = (x: number | null): string =>
@@ -131,6 +133,10 @@ const numbersOf = (s: PackageStretch): [string, string][] => [
   ["Match with its own photos", db(s.atCameraDb)],
   ["Match with photos it never saw", db(s.heldOutDb)],
 ];
+
+/** The state as of where the camera is. */
+const seenFrom = (s: ViewerState, atM: number): ViewerState =>
+  atM === s.atM ? s : { ...s, atM };
 
 export function mountHud(root: HTMLElement, events: HudEvents) {
   const doc = root.ownerDocument;
@@ -323,16 +329,20 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
       log.hidden = !offered;
     },
     render: (s: ViewerState, moment: HudMoment) => {
+      // Words about the place are about what is in the picture. The camera
+      // may still be on its way to where the person wants to be, which is
+      // what the action starts from.
+      const inPicture = seenFrom(s, moment.atM ?? s.atM);
       root.dataset.phase = phaseOf(s);
       root.classList.toggle("moving", !moment.quiet);
       root.classList.toggle("scrubbing", moment.dragged);
       renderTrouble(s);
       renderCoverWords(s);
       renderStrip(s);
-      renderHere(s);
-      renderCard(s);
+      renderHere(inPicture);
+      renderCard(inPicture);
       renderAction(s, moment);
-      text("say", sayOf(s, moment));
+      text("say", sayOf(inPicture, moment));
     },
     /** Where the camera is, on the line and in metres. */
     place: (s: ViewerState, atM: number) => {
@@ -347,13 +357,14 @@ export function mountHud(root: HTMLElement, events: HudEvents) {
       line.setAttribute("aria-valuemax", all);
       const metre = String(Math.round(share * length));
       line.setAttribute("aria-valuenow", metre);
-      const here = hereOf(s);
+      const inPicture = seenFrom(s, atM);
+      const here = hereOf(inPicture);
       const look = here === undefined ? "" : wordOf(lookAt(s, here));
       const walked = s.pieces !== null;
       const words = `${metre} m of ${all} m`;
       line.setAttribute(
         "aria-valuetext",
-        [...(walked ? [words] : []), number(s), look].join(", "),
+        [...(walked ? [words] : []), number(inPicture), look].join(", "),
       );
       const dot = el("dot");
       dot.hidden = !walked;

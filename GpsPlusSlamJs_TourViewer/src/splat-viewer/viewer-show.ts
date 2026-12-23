@@ -301,6 +301,7 @@ export function startShow(deps: ShowDeps): Show {
       quiet,
       busy,
       dragged: hands.dragged(),
+      atM: camera.atM,
     });
 
     const here = hereOf(s);

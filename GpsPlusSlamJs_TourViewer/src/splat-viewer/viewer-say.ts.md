@@ -15,6 +15,8 @@ place and moment.
 
 ## Invariants & assumptions
 
+- `state.atM` is the place that is spoken of. Pass the state with the camera's
+  place in it (`viewer-hud.ts` does), not with the one it is on its way to.
 - One thing at a time, the most urgent first: what the person does now, what
   is at this place, how to move, how to rise. What was done once is not
   explained again (`knows` in the store).
