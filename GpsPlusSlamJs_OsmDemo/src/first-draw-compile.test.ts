@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 
-import { createFirstDrawCompile } from "./first-draw-compile.js";
+import { compileOnly, createFirstDrawCompile } from "./first-draw-compile.js";
 import type { CompileAheadRenderer } from "./world-compile-ahead.js";
 
 /**
@@ -44,6 +44,7 @@ function setup(options: { timeoutMs?: number } = {}) {
     ...options,
   });
   return {
+    renderer,
     first,
     compile,
     render,
@@ -61,6 +62,29 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("compileOnly", () => {
+  // Why: the sky's tables are drawn many times before the first frame, and
+  // each real draw would wait for its shader's link. A renderer left turned
+  // into a compiler would never draw again, not even after a throw.
+  it("compiles instead of drawing, waits for nothing and puts the renderer back", () => {
+    const { renderer, compile, render, scene, camera } = setup();
+    const result = compileOnly(renderer, () => {
+      renderer.render(scene, camera);
+      return 7;
+    });
+    expect(result).toBe(7);
+    expect(compile).toHaveBeenCalledExactlyOnceWith(scene, camera);
+    expect(render).not.toHaveBeenCalled();
+    expect(() =>
+      compileOnly(renderer, () => {
+        throw new Error("no context");
+      }),
+    ).toThrow("no context");
+    renderer.render(scene, camera);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("createFirstDrawCompile", () => {

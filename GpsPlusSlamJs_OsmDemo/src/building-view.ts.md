@@ -366,6 +366,16 @@ map scored.
   draws nothing while the compile runs, and a queued `atNextFrame` task stays
   queued for the frame the hold ends with. The pane keeps its last picture.
   `measureLight` draws the canvas itself and ends a running hold.
+- **Until the view draws, a change of the sky only compiles** (`changeSky`).
+  The sky's tables and the environment bake each waited for their own shader
+  in the constructor, one after another, before anything was on screen. The
+  constructor's aim, a weather or a sun step now start all those compiles at
+  once, the hold above waits for them too, and `drawDueSky` draws the sky
+  as last set just before the first frame (or `measureLight`, or a
+  `suspend` for an AR session). Until then the exposure, the sun light and
+  the fog colour are those of empty tables: nothing may read them before the
+  first draw. **A new call that changes the sky must go through
+  `changeSky`.**
   `building-view-first-draw.test.ts` runs the real methods.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.

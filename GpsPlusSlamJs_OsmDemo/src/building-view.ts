@@ -129,6 +129,7 @@ import {
 import { SceneContent, type ContentFrame } from "./scene-content.js";
 import type { WorldParts } from "./world-globe.js";
 import {
+  compileOnly,
   createFirstDrawCompile,
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
@@ -1022,6 +1023,7 @@ export class BuildingView {
     this.firstDraw = createFirstDrawCompile({
       renderer: this.renderer,
       draw: () => {
+        if (this.skyDue) this.atmosphere.redraw();
         this.prepareFrame();
         this.renderer.render(this.scene, this.camera);
         // Nothing while the ambient occlusion is off.
@@ -1045,7 +1047,8 @@ export class BuildingView {
     // the azimuth was derived from the camera; the sun is physical since
     // DEC-R6-3, so it only moves when the time does. It must still run before
     // the first frame, or the scene has no environment map and every PBR
-    // surface renders unlit.
+    // surface renders unlit. Compiled only (`changeSky`): the first frame
+    // draws it.
     this.aimSun();
 
     this.fitSize();
@@ -1486,7 +1489,7 @@ export class BuildingView {
    * Draws one frame, as the view draws on demand.
    */
   setWeather(look: WeatherLook | null): void {
-    this.atmosphere.setWeather(look);
+    this.changeSky(() => this.atmosphere.setWeather(look));
     this.requestFrame();
   }
 
@@ -1843,7 +1846,9 @@ export class BuildingView {
     const gpuWaitMs = recorder === undefined ? 0 : this.waitForGpu();
     const startedAt = performance.now();
     const allTables = this.atmosphere.rebuildsAirFor(light.haze.visibilityKm);
-    const direction = this.atmosphere.setLight(light, angles);
+    const direction = this.changeSky(() =>
+      this.atmosphere.setLight(light, angles),
+    );
     recorder?.sunStep({
       atMs: startedAt,
       gpuWaitMs,
@@ -1883,6 +1888,7 @@ export class BuildingView {
     // back must not be held.
     this.firstDraw.drawnOutside();
     this.fitDueSize();
+    this.drawDueSky();
     return measureLightReadouts({
       grid: [this.cellMesh, this.cellOutlines],
       withMargin,
@@ -1934,7 +1940,31 @@ export class BuildingView {
 
   /** Points the sun at `this.sunAngles` on its own (the constructor's first aim). */
   private aimSun(): void {
-    this.finishSunStep(this.atmosphere.setSun(this.sunAngles));
+    this.finishSunStep(
+      this.changeSky(() => this.atmosphere.setSun(this.sunAngles)),
+    );
+  }
+
+  /** Whether the sky was only compiled so far (`changeSky`). */
+  private skyDue = true;
+
+  /**
+   * Every change of the sky goes through here. A change draws the sky's
+   * tables and bakes the environment, and the first of those draws waits
+   * for each of their shaders in turn, a second or more of standstill. So
+   * until the view draws, a change only starts the compiles, all at once;
+   * the hold before the first frame waits for them (`first-draw-compile.ts`)
+   * and `drawDueSky` draws the sky as last set.
+   */
+  private changeSky<T>(change: () => T): T {
+    return this.skyDue ? compileOnly(this.renderer, change) : change();
+  }
+
+  /** Before a draw: the sky's own, if it was only compiled so far. */
+  private drawDueSky(): void {
+    if (!this.skyDue) return;
+    this.skyDue = false;
+    this.atmosphere.redraw();
   }
 
   /**
@@ -2023,6 +2053,8 @@ export class BuildingView {
     if (this.suspended) return;
     this.suspended = true;
     this.world?.release();
+    // The session draws the scene without this view's frames.
+    this.drawDueSky();
     this.atmosphere.setCloudShadows(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
@@ -2111,6 +2143,7 @@ export class BuildingView {
         // BEFORE `frame` is cleared, so a task that requests a frame (a sun
         // step does) is drawn in this one rather than chaining another.
         this.runFrameTask();
+        this.drawDueSky();
       } finally {
         this.frame = undefined;
         this.inFrame = true;

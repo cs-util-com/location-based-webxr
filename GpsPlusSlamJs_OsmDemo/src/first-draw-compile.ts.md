@@ -24,8 +24,12 @@ once they are ready.
     objects) then link in the next frame, as they would without the hold.
   - `dispose()`: ends the hold without calling `released`.
 - `draw` runs once per compile, through `world-compile-ahead.ts`: every draw
-  in it becomes a compile. It is the frame's own drawing: the haze patch, the
+  in it becomes a compile. It is the frame's own drawing: the sky's tables and
+  the environment bake while they were never drawn, the haze patch, the
   scene, the ambient occlusion.
+- `compileOnly(renderer, draw)`: runs `draw` with every draw in it turned
+  into a compile, waits for nothing and returns what `draw` returns. The view
+  uses it for every change of the sky before its first draw.
 - `released` is called once per hold, when the programs are ready, the time
   limit (15 s) has passed or `drawnOutside` was called. The view asks for a
   frame there. The compile call itself counts against the limit; when it
@@ -50,17 +54,16 @@ once they are ready.
   by three when the frame uses it, as without this module.
 - A warm shader cache can have every program ready at once: then no frame is
   held.
-- The scene's own materials and the ambient occlusion's passes are covered.
-  The sky's lookup tables and the environment bake (drawn in the view's
-  constructor) and the shadow maps' depth programs still link when they are
-  first drawn.
+- The scene's own materials, the ambient occlusion's passes, the sky's
+  lookup tables and the environment bake are covered. The shadow maps' depth
+  programs still link when they are first drawn.
 - Materials that a later part brings for the first time (the forests, the
   ring's other layers) are not covered either.
 
 ## Tests
 
 - `first-draw-compile.test.ts`: the hold, its ends (ready, time limit,
-  disposed material, thrown compile, draw outside a frame, dispose) and the second compile.
+  disposed material, thrown compile, draw outside a frame, dispose), the second compile, and `compileOnly`.
 - `first-draw-compile.property.test.ts`: every hold ends with one release and
   nothing happens after dispose, and no frame is held after a draw outside a
   frame until a new city, for random orders of events.

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BuildingView } from "./building-view.js";
@@ -35,6 +37,100 @@ function minimalView(holds: () => boolean) {
   };
   return { view, callbacks, drawFrame, task, requestFrame };
 }
+
+/** A sky whose every change draws, on the view's renderer. */
+function viewWithSky(skyDue: boolean) {
+  const order: string[] = [];
+  const renderer = {
+    render: () => order.push("drawn"),
+    compile: () => {
+      order.push("compiled");
+      return new Set();
+    },
+    properties: { get: () => ({}) },
+    getRenderTarget: () => null,
+    debug: { checkShaderErrors: false, onShaderError: null },
+  };
+  const draws = (name: string) => () => {
+    order.push(name);
+    (renderer.render as (scene: object) => void)({});
+    return { x: 0, y: 1, z: 0 };
+  };
+  const { view, callbacks, requestFrame } = minimalView(() => false);
+  Object.assign(view, {
+    skyDue,
+    renderer,
+    atmosphere: {
+      setSun: draws("sun"),
+      setWeather: draws("weather"),
+      redraw: draws("sky again"),
+      setCloudShadows: vi.fn(),
+    },
+    finishSunStep: vi.fn(),
+    drawFrame: () => order.push("frame"),
+  });
+  const aimSun = () => {
+    (BuildingView.prototype as unknown as { aimSun(): void }).aimSun.call(view);
+  };
+  return { view, order, callbacks, requestFrame, aimSun };
+}
+
+/**
+ * WHY THESE TESTS MATTER. The sky's tables and the environment bake drew in
+ * the view's constructor, and each waited for its own shader: one to three
+ * seconds in which the page stood still, before the first picture.
+ */
+describe("BuildingView's sky before the first frame", () => {
+  it("compiles the sky's shaders without waiting, then draws it for the first frame", () => {
+    const { view, order, callbacks, requestFrame, aimSun } = viewWithSky(true);
+    aimSun();
+    // The live weather can land before the first frame as well.
+    BuildingView.prototype.setWeather.call(view, null);
+    expect(order).toEqual(["sun", "compiled", "weather", "compiled"]);
+    order.length = 0;
+    // The weather asked for a frame already; the queued task runs first, so
+    // a sun step in it is part of the one draw.
+    Object.assign(view, { frameTask: aimSun });
+    callbacks.shift()?.(16);
+    // Without the second draw the scene would keep empty tables: a black
+    // sky and no light on any surface.
+    expect(order).toEqual(["sun", "compiled", "sky again", "drawn", "frame"]);
+    order.length = 0;
+    requestFrame();
+    callbacks.shift()?.(32);
+    expect(order).toEqual(["frame"]);
+  });
+
+  it("draws the sky at once after the first frame", () => {
+    const { order, aimSun } = viewWithSky(false);
+    aimSun();
+    expect(order).toEqual(["sun", "drawn"]);
+  });
+
+  // Why: an AR session borrows the scene and draws it without this view's
+  // frames; it must not get the lights of a sky that was never drawn.
+  it("draws the sky before an AR session takes the scene", () => {
+    const { view, order } = viewWithSky(true);
+    Object.assign(view, {
+      cityShadows: { suspend: vi.fn() },
+      container: { style: {} },
+      frameTask: undefined,
+    });
+    BuildingView.prototype.suspend.call(view);
+    expect(order).toEqual(["sky again", "drawn"]);
+  });
+
+  // Why: the hold waits only for the shaders its own draw uses; without the
+  // sky in it, the first frame would wait for the sky's.
+  it("has the sky in the draw that is compiled before the first frame", () => {
+    const hold = /createFirstDrawCompile\(\{[\s\S]*?\n {4}\}\);/.exec(
+      readFileSync(new URL("./building-view.ts", import.meta.url), "utf8"),
+    );
+    expect(hold?.[0]).toMatch(
+      /if \(this\.skyDue\) this\.atmosphere\.redraw\(\);[\s\S]*this\.renderer\.render\(/,
+    );
+  });
+});
 
 describe("BuildingView's frames while the first draw compiles", () => {
   it("draws nothing while held, then draws with the queued task", () => {
@@ -100,6 +196,8 @@ describe("BuildingView's frames while the first draw compiles", () => {
       {
         cellMesh: grid,
         sizeDue: true,
+        skyDue: true,
+        atmosphere: { redraw: () => order.push("sky drawn") },
         container: { clientWidth: 300, clientHeight: 200 },
         camera: { updateProjectionMatrix: vi.fn() },
         firstDraw: { drawnOutside: () => order.push("hold ended") },
@@ -121,6 +219,7 @@ describe("BuildingView's frames while the first draw compiles", () => {
     expect(order).toEqual([
       "hold ended",
       "size set",
+      "sky drawn",
       "drawn",
       "frame asked for",
     ]);

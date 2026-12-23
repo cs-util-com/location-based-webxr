@@ -38,6 +38,21 @@ const POLL_MS = 10;
  */
 const HOLD_LIMIT_MS = 15_000;
 
+/**
+ * Runs `draw` with every draw in it turned into a compile, and does not wait
+ * for the compiles; returns what `draw` returns.
+ */
+export function compileOnly<T>(
+  renderer: CompileAheadRenderer,
+  draw: () => T,
+): T {
+  let result: T | undefined;
+  createCompileAhead(renderer, { drawsReadyPasses: false }).frame(() => {
+    result = draw();
+  });
+  return result as T;
+}
+
 export function createFirstDrawCompile(options: {
   readonly renderer: CompileAheadRenderer;
   /**
