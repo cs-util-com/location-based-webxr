@@ -1,0 +1,20 @@
+/* The room fills the screen; a variant lays its own controls over it. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+body { background: #25222b; color: #f5f0e6; font: 15px/1.35 system-ui, "Segoe UI", Roboto, sans-serif; }
+canvas.room { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+/* The log of states: top left, away from the thumb, and gone during a take. */
+.flow-log { position: fixed; inset: calc(8px + env(safe-area-inset-top)) auto auto 8px; z-index: 50; }
+.flow-log button {
+  min-width: 44px; min-height: 44px; padding: 0 0.75rem; border: 0; border-radius: 12px;
+  background: rgb(37 34 43 / 60%); color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.flow-log button:focus-visible { outline: 3px solid #eeb63c; outline-offset: 2px; }
+.flow-log-panel {
+  width: min(24rem, calc(100vw - 16px)); max-height: 60dvh; margin-top: 6px; padding: 8px; overflow: auto;
+  border-radius: 12px; background: rgb(37 34 43 / 94%);
+}
+.flow-log-panel[hidden] { display: none; }
+.flow-log pre { margin: 8px 0 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; }
+body:is([data-flow="countdown"], [data-flow="recording"]) .flow-log { display: none; }
