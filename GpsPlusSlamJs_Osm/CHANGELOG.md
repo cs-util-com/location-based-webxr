@@ -14,6 +14,11 @@
   oversize feature**: `buildFeatureIndex` without `restrictTo` took it for
   nothing and covered all of it.
 
+- **A tile from the tile host is no longer cut while its bytes still come**
+  (`source`): `StaticTileSource` gave up on every download after 45 s, also on
+  one that was nearly there. It now gives up after 20 s in which nothing
+  arrived, however long the whole takes. **Breaking:** the option
+  `requestTimeoutMs` is now `quietLimitMs`, with that meaning.
 - **A corrected wall clock no longer bends durations and waits**
   (`source`, `elevation`): the `timings` of a tile from the tile host, the
   penalties of `OverpassSlotBudget` and the pause between two OpenTopoData

@@ -5,8 +5,8 @@
  * the answer; when it has not, the host stores the cell itself, in its own
  * time, and this source hands the tile to the `fallback` source (the race)
  * at once. It does the same on any error. A host that gave no answer at all
- * (a network error, or no headers within the time limit) is not asked for a
- * while, so it costs one time limit and not one per tile. The two never run
+ * (a network error, or silence for the whole quiet limit) is not asked for a
+ * while, so it costs one such wait and not one per tile. The two never run
  * for one tile at the same time. A stored file that is not a complete
  * Overpass answer goes to the race too, and is reported to the host once.
  *
@@ -28,11 +28,9 @@ import {
 } from "./osm-tiles-routes.js";
 import { abortError } from "./backoff.js";
 import { composeSignals } from "./compose-signals.js";
+import { QuietLimit } from "./quiet-limit.js";
 import { monotonicNow } from "../utils/monotonic-now.js";
-import {
-  DEFAULT_REQUEST_TIMEOUT_MS,
-  partialOverpassRemark,
-} from "./overpass-source.js";
+import { partialOverpassRemark } from "./overpass-source.js";
 
 export interface StaticTileSourceOptions {
   /** The host's origin, e.g. `https://osm-tiles.example.workers.dev`. */
@@ -49,18 +47,23 @@ export interface StaticTileSourceOptions {
   readonly monotonicNow?: () => number;
   /**
    * How long the host is not asked anything after it gave no answer (a
-   * network error, or no headers within the request limit) and answered no
+   * network error, or no headers within the quiet limit) and answered no
    * other request meanwhile. Default 10 min.
    */
   readonly noAnswerMemoryMs?: number;
   /**
-   * The longest one request to the host may take, body included, before the
-   * tile goes to the race. Default: the race's own per-request deadline
-   * (`DEFAULT_REQUEST_TIMEOUT_MS`, 45 s), so the host never gives up on a
-   * download the race would still be waiting for.
+   * How long a request to the host may bring nothing new (no headers, no
+   * further piece of the body) before it is given up. Not a limit on the
+   * whole download: one that still brings bytes is never cut. Default 20 s.
    */
-  readonly requestTimeoutMs?: number;
+  readonly quietLimitMs?: number;
 }
+
+/**
+ * Chosen by a sweep over simulated lines; the sidecar has it, and what would
+ * change it.
+ */
+const DEFAULT_QUIET_LIMIT_MS = 20_000;
 
 const DEFAULT_NO_ANSWER_MEMORY_MS = 10 * 60_000;
 
@@ -83,10 +86,10 @@ class BadStoredTile extends Error {
 
 /**
  * A request that got no HTTP answer at all (a network error, or no headers
- * within the request limit). `answersAtSend` is how many HTTP answers the
+ * within the quiet limit). `answersAtSend` is how many HTTP answers the
  * host had given when it was sent: only a silence that no later answer
  * overtook says the host is gone. `timedOut` tells the silence of a whole
- * request limit from a request that failed before it.
+ * quiet limit from a request that failed before it.
  */
 class NoAnswer extends Error {
   override readonly name = "NoAnswer";
@@ -168,12 +171,12 @@ export class StaticTileSource implements OsmDataSource {
   private readonly now: () => number;
   private readonly monotonicNow: () => number;
   private readonly noAnswerMemoryMs: number;
-  private readonly requestTimeoutMs: number;
+  private readonly quietLimitMs: number;
   /**
    * Until when the host is not asked at all (`monotonicNow`): set when a request
-   * got no HTTP answer (a network error, or no headers within the request
-   * limit), so a host that does not answer costs one request limit per
-   * such while, not one per tile.
+   * got no HTTP answer (a network error, or no headers within the quiet
+   * limit), so a host that does not answer costs one such wait per while,
+   * not one per tile.
    */
   private unreachableUntil = Number.NEGATIVE_INFINITY;
   /**
@@ -203,9 +206,9 @@ export class StaticTileSource implements OsmDataSource {
       "noAnswerMemoryMs",
       options.noAnswerMemoryMs ?? DEFAULT_NO_ANSWER_MEMORY_MS,
     );
-    this.requestTimeoutMs = requirePositiveMs(
-      "requestTimeoutMs",
-      options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    this.quietLimitMs = requirePositiveMs(
+      "quietLimitMs",
+      options.quietLimitMs ?? DEFAULT_QUIET_LIMIT_MS,
     );
   }
 
@@ -239,7 +242,7 @@ export class StaticTileSource implements OsmDataSource {
    * answer overtook that silence. A background request that failed at once
    * does not count: it often meets a moment without a network, and its silence
    * would send the visible tiles after it to the slower race. One that ran
-   * into the time limit does: the next visible tile would wait as long for the
+   * into the quiet limit does: the next visible tile would wait as long for the
    * same silence.
    */
   private noteSilence(error: unknown, speculative: boolean): void {
@@ -258,24 +261,39 @@ export class StaticTileSource implements OsmDataSource {
   }
 
   /**
-   * One request to the host under the per-request limit, which covers the
-   * body read too; the caller's signal, when given, still aborts it. A
-   * failure with no HTTP answer, other than a caller abort, is rethrown as a
-   * `NoAnswer` stamped with the host's answer count when it was sent.
+   * One request to the host, read by `use`, both under one quiet limit; the
+   * caller's signal, when given, still aborts it. A failure with no HTTP
+   * answer, other than a caller abort, is rethrown as a `NoAnswer` stamped
+   * with the host's answer count when it was sent.
    */
-  private async request(
+  private async request<T>(
     url: string,
     signal: AbortSignal | undefined,
-    init: { readonly method?: "POST"; readonly cache?: RequestCache } = {},
+    init: { readonly method?: "POST"; readonly cache?: RequestCache },
+    use: (response: Response, limit: QuietLimit) => Promise<T>,
+  ): Promise<T> {
+    const limit = new QuietLimit(this.quietLimitMs);
+    try {
+      return await use(await this.send(url, signal, init, limit), limit);
+    } finally {
+      limit.stop();
+    }
+  }
+
+  private async send(
+    url: string,
+    signal: AbortSignal | undefined,
+    init: { readonly method?: "POST"; readonly cache?: RequestCache },
+    limit: QuietLimit,
   ): Promise<Response> {
-    const limit = AbortSignal.timeout(this.requestTimeoutMs);
-    const limited = composeSignals(signal, limit);
+    const limited = composeSignals(signal, limit.signal);
     const answersAtSend = this.answers;
     try {
       const response = await this.fetchImpl(url, {
         ...init,
         ...(limited === undefined ? {} : { signal: limited }),
       });
+      limit.heard();
       // An HTTP answer, whatever its status: the host is there, even if a
       // request running beside this one got none and marked it unreachable.
       this.unreachableUntil = Number.NEGATIVE_INFINITY;
@@ -283,7 +301,7 @@ export class StaticTileSource implements OsmDataSource {
       return response;
     } catch (error) {
       if (isAbort(error) || signal?.aborted === true) throw error;
-      throw new NoAnswer(answersAtSend, limit.aborted, error);
+      throw new NoAnswer(answersAtSend, limit.signal.aborted, error);
     }
   }
 
@@ -377,44 +395,45 @@ export class StaticTileSource implements OsmDataSource {
 
   /**
    * The stored file's text and ETag, `undefined` on a 404, a throw on any
-   * other status. A body that fails after a 200 (it ran past the request
-   * limit on a slow link, or the stream dropped) is a `HostDeclined`: the
+   * other status. A body that fails after a 200 (it stayed quiet for the
+   * whole limit, or the stream dropped) is a `HostDeclined`: the
    * host answered, so it is not taken for unreachable. A caller abort stays
    * an abort.
    */
-  private async readStored(
+  private readStored(
     tile: string,
     signal: AbortSignal | undefined,
     cache?: RequestCache,
   ): Promise<
     { readonly text: string; readonly etag: string | null } | undefined
   > {
-    const response = await this.request(
+    return this.request(
       this.tileUrl(tile),
       signal,
       cache === undefined ? {} : { cache },
+      async (response, limit) => {
+        if (response.status === 404) {
+          await discardBody(response);
+          return undefined;
+        }
+        if (response.status !== 200) {
+          await discardBody(response);
+          throw new HostDeclined(`tile answered ${response.status}`);
+        }
+        // The host sends `Content-Encoding` (gzip from the operator, or the
+        // edge's own compression of a raw file), so the browser has already
+        // decoded it: the text is the Overpass answer as sent.
+        try {
+          const text = await limit.readText(response);
+          return { text, etag: response.headers.get("etag") };
+        } catch (error) {
+          if (isAbort(error) || signal?.aborted === true) throw error;
+          throw new HostDeclined(
+            `tile ${tile} body failed: ${error instanceof Error ? error.name : "unknown"}`,
+          );
+        }
+      },
     );
-    if (response.status === 404) {
-      await discardBody(response);
-      return undefined;
-    }
-    if (response.status !== 200) {
-      await discardBody(response);
-      throw new HostDeclined(`tile answered ${response.status}`);
-    }
-    // The host sends `Content-Encoding` (gzip from the operator, or the
-    // edge's own compression of a raw file), so the browser has already
-    // decoded it: the text is the Overpass answer as sent.
-    let text: string;
-    try {
-      text = await response.text();
-    } catch (error) {
-      if (isAbort(error) || signal?.aborted === true) throw error;
-      throw new HostDeclined(
-        `tile ${tile} body failed: ${error instanceof Error ? error.name : "unknown"}`,
-      );
-    }
-    return { text, etag: response.headers.get("etag") };
   }
 
   /**
@@ -437,8 +456,11 @@ export class StaticTileSource implements OsmDataSource {
   private reportBad(tile: string, etag: string | null): void {
     if (etag === null || etag === "" || this.reported.has(tile)) return;
     this.reported.add(tile);
-    this.request(this.reportUrl(tile, etag), undefined, {
-      method: "POST",
-    }).then(discardBody, () => undefined);
+    this.request(
+      this.reportUrl(tile, etag),
+      undefined,
+      { method: "POST" },
+      discardBody,
+    ).catch(() => undefined);
   }
 }

@@ -2,7 +2,6 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import fc from "fast-check";
 import { latLngToCell } from "h3-js";
 import { StaticTileSource } from "./static-tile-source.js";
-import { DEFAULT_REQUEST_TIMEOUT_MS } from "./overpass-source.js";
 import type {
   FetchTileOptions,
   OsmDataSource,
@@ -121,7 +120,7 @@ function setup(
   script: Record<string, Reply[]>,
   extra: {
     noAnswerMemoryMs?: number;
-    requestTimeoutMs?: number;
+    quietLimitMs?: number;
   } = {},
 ) {
   let clock = 1_000_000;
@@ -135,9 +134,9 @@ function setup(
     now: () => clock,
     monotonicNow: () => elapsed,
     noAnswerMemoryMs: extra.noAnswerMemoryMs ?? 600_000,
-    ...(extra.requestTimeoutMs === undefined
+    ...(extra.quietLimitMs === undefined
       ? {}
-      : { requestTimeoutMs: extra.requestTimeoutMs }),
+      : { quietLimitMs: extra.quietLimitMs }),
   });
   return {
     source,
@@ -320,7 +319,7 @@ describe("StaticTileSource", () => {
     it("after one read times out, the next tile goes to the race without asking the host", async () => {
       const { source, fallback, calls } = setup(
         { [`GET ${TILE_URL}`]: [stalled()], [`GET ${TILE2_URL}`]: [stalled()] },
-        { requestTimeoutMs: 20 },
+        { quietLimitMs: 20 },
       );
       await source.fetchTile(TILE);
       expect(calls).toHaveLength(1);
@@ -358,34 +357,18 @@ describe("StaticTileSource", () => {
       expect(fallback.calls).toHaveLength(1);
     });
 
-    /** Request limits the test ends itself, so no test waits for one. */
-    const heldLimits = () => {
-      const limits: AbortController[] = [];
-      vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
-        const limit = new AbortController();
-        limits.push(limit);
-        return limit.signal;
-      });
-      onTestFinished(() => {
-        vi.restoreAllMocks();
-      });
-      return {
-        expire: (index: number) =>
-          limits[index]?.abort(new DOMException("too late", "TimeoutError")),
-      };
-    };
-
     it("a background request that ran into the time limit closes the host for the next visible tile", async () => {
       // Why this test matters: a host that stays silent for the whole limit is
       // gone, whoever asked. Without this memory the visible tile after a
       // prefetch waits the full limit again for what is already known.
-      const limits = heldLimits();
-      const { source, fallback, calls } = setup({
-        [`GET ${TILE_URL}`]: [stalled()],
-        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
-      });
+      const { source, fallback, calls } = setup(
+        {
+          [`GET ${TILE_URL}`]: [stalled()],
+          [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+        },
+        { quietLimitMs: 20 },
+      );
       const background = source.fetchTile(TILE, { speculative: true });
-      limits.expire(0);
       expect((await background).sourceId).toBe("overpass:test");
       const visible = await source.fetchTile(TILE2);
       expect(visible.sourceId).toBe("overpass:test");
@@ -396,7 +379,6 @@ describe("StaticTileSource", () => {
     it("a background request that its caller stopped leaves the host open", async () => {
       // Why this test matters: a refresh is stopped as soon as a visible tile
       // needs its place. That silence is ours, not the host's.
-      heldLimits();
       const { source, calls } = setup({
         [`GET ${TILE_URL}`]: [stalled()],
         [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
@@ -833,7 +815,7 @@ describe("StaticTileSource", () => {
     const source = new StaticTileSource({
       baseUrl: BASE,
       fallback,
-      requestTimeoutMs: 20,
+      quietLimitMs: 20,
       fetchImpl: (_input: RequestInfo | URL, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
           const signal = init?.signal;
@@ -860,7 +842,7 @@ describe("StaticTileSource", () => {
     const source = new StaticTileSource({
       baseUrl: BASE,
       fallback,
-      requestTimeoutMs: 20,
+      quietLimitMs: 20,
       fetchImpl: (_input: RequestInfo | URL, init?: RequestInit) => {
         const body = new ReadableStream<Uint8Array>({
           start(controller) {
@@ -891,21 +873,6 @@ describe("StaticTileSource", () => {
     controller.abort();
     expect(signal?.aborted).toBe(true);
     expect(fallback.calls).toEqual([]);
-  });
-
-  it("uses the direct race's per-request deadline as its default time limit", async () => {
-    // The host must never give up sooner than the race would at any
-    // bandwidth: both fetch the same compressed bytes under one deadline.
-    const timeout = vi.spyOn(AbortSignal, "timeout");
-    try {
-      const { source } = setup({
-        [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
-      });
-      await source.fetchTile(TILE);
-      expect(timeout.mock.calls).toEqual([[DEFAULT_REQUEST_TIMEOUT_MS]]);
-    } finally {
-      timeout.mockRestore();
-    }
   });
 
   it("a caller abort during the re-read of a bad tile stays an abort: no report, no race", async () => {
@@ -978,7 +945,7 @@ describe("StaticTileSource", () => {
         try {
           const { source, fallback, calls } = setup(
             { [`GET ${TILE_URL}`]: [bad(), reread(), bad()] },
-            { requestTimeoutMs: 30 },
+            { quietLimitMs: 30 },
           );
           await source.fetchTile(TILE);
           expect(calls.map((c) => c.cache ?? "")).toEqual(["", "no-cache"]);

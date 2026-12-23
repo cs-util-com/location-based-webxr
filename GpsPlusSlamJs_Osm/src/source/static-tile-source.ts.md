@@ -19,8 +19,8 @@ library default is off.
   - `fetchImpl?`, `now?`, `monotonicNow?` - seams for tests.
   - `noAnswerMemoryMs?` (10 min) - how long the host is left alone after it
     gave no answer at all. RangeError when negative or not finite.
-  - `requestTimeoutMs?` - the limit on each request to the host, body
-    included; default the race's `DEFAULT_REQUEST_TIMEOUT_MS` (45 s).
+  - `quietLimitMs?` (20 s) - how long a request to the host may bring nothing
+    new, headers and body alike, before it is given up (`quiet-limit.ts`).
     RangeError unless positive and finite.
 - `fetchTile(tile, { signal?, speculative? })` - `OsmDataSource`.
   A `speculative` tile takes the same route, but a request of it that failed at
@@ -60,10 +60,10 @@ copy judged>`. The host checks the stored bytes itself before deleting
 - **404, any other status, or a body that breaks off**: this tile goes to
   `fallback` with the caller's options, at once. Nothing is remembered: the
   next tile asks the host again, which costs one short request.
-- **No answer** (a network error, or no headers within `requestTimeoutMs`):
+- **No answer** (a network error, or no headers within `quietLimitMs`):
   the tile goes to `fallback`, and the host is not asked anything for
   `noAnswerMemoryMs`. This is the one memory left: without it a silent host
-  would cost every tile the full time limit. Any HTTP answer arriving
+  would cost every tile the full quiet limit. Any HTTP answer arriving
   meanwhile clears it, and a request whose silence was overtaken by another
   request's answer does not set it (the source counts the host's `answers`,
   and each request keeps the count it was sent at; a count, because a clock
@@ -71,13 +71,13 @@ copy judged>`. The host checks the stored bytes itself before deleting
   - A `speculative` request that failed at once does not set it either: a
     background refresh often meets a moment without a network, and the visible
     tiles after it would all go to the slower race. One that ran into
-    `requestTimeoutMs` does set it: the host was silent for the whole limit, and
+    `quietLimitMs` does set it: the host was silent for the whole limit, and
     the next visible tile would wait as long to learn the same. Both obey the
     memory, and an answer to either clears it.
   - The memory is measured on `monotonicNow`, so a corrected wall clock
     neither extends nor ends it, and it may start at any number. That clock may stand still while the device
     sleeps, which leaves the rest of the memory for after the sleep.
-  - A host that never answers costs one time limit (45 s) per memory. The
+  - A host that never answers costs one quiet limit per memory. The
     memory is per `StaticTileSource`, so a consumer that builds one per load
     pays it once per load.
   - A host that goes silent in the middle of a load costs about two limits at
@@ -96,23 +96,15 @@ copy judged>`. The host checks the stored bytes itself before deleting
   exactly one of the two (property test over random host answers).
 - **An abort is rethrown**, never turned into a fallback, and says nothing
   about the host; also during the body read and the re-read.
-- **Every request to the host has a time limit**, body included, composed with
-  the caller's signal.
-  - **Why the read keeps 45 s and has no shorter limit of its own**
-    (checked 2026-11-16): the limit covers the body, and the only numbers
-    at hand are body sizes and bandwidths: a stored tile of 4.3 MB was read
-    in 2.3 s on a good connection, and 3.1 MB at 2 Mbps takes about 12 s,
-    so 4.3 MB at 1 Mbps takes about 34 s. A shorter limit would cut dense
-    tiles on slow phone links and send them to the race, which then
-    downloads the same bytes from a slower operator. Nothing measured
-    supports a lower value, and the no-answer memory above already bounds
-    the black-holed case to one limit per memory. A separate, shorter limit
-    on the headers alone would be the safer cut, but needs a measurement of
-    the host's header latency on phones first.
-- A body that fails while it is read (the stream dropped, or a dense tile ran
-  past the limit on a slow link) is an answer, not a silence: taking it for
-  one would send every tile of a load to the race on exactly the slow links
-  where the host is the faster path.
+- **Every request to the host has a quiet limit**, body included, composed with
+  the caller's signal. **No request has a limit on its whole length**: a
+  download that still brings bytes is not cut, however slow. Until 2026-12-23
+  one limit of 45 s covered headers and body, and one 3.5 MB cell took between
+  9 and 42 s in five downloads on the same lossy line: a little slower, and the
+  page threw it away nearly whole and asked slower servers for the same bytes.
+- A body that fails while it is read (the stream dropped, or it went quiet) is
+  an answer, not a silence: taking it for one would send every tile of a load
+  to the race on exactly the slow links where the host is the faster path.
 - The bodies of answers nobody reads are cancelled, and a rejected `cancel()`
   is ignored.
 
@@ -138,8 +130,10 @@ const source = new CachingSource(
   by an overtaken request, also within one millisecond, nor by a speculative
   one that failed at once or was stopped, but by one that timed out, and expiring, also across a clock jump), bad
   files (not JSON, no `elements`, a remark) with their re-read, warning and
-  report once per tile, the request time limit, aborts at every stage, the
+  report once per tile, the quiet limit, aborts at every stage, the
   base URL check, and the property test.
+- `static-tile-source.weak-line.test.ts`: whole courses of a weak line in fake
+  time, with the requests to the host and to the public servers counted.
 - `static-tile-source.routes.test.ts`: every request URL (read, re-read,
   report) built from the paths of `osm-tiles-routes.ts`.
 - `GpsPlusSlamJs_OsmTiles/src/client-contract.test.ts`: this source against
