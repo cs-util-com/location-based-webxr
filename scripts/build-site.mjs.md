@@ -172,6 +172,10 @@ out, a missing or empty source refused) and the guard (red for a chunk naming
 the folder without it, or with it empty; green with it, or with no chunk
 naming it), on temp folders.
 
+`tests/repo-config/third-party-licences-everywhere.test.js` - the script asks
+every app it builds for its licence files and calls the check of the hand-kept
+list of code inside packages.
+
 `tests/repo-config/build-site-wiring.test.js` — **a wiring test, not a build**
 It pins the six things that exist only in this script and fail only in
 production:

@@ -43,7 +43,9 @@ The build **fails** when
 - a bundled package with an entry in `EMBEDDED` has another version than the
   entry was checked against (the error says what to check);
 - the bundle holds a virtual module (`\0...`) that is not on the short list of
-  the build tools' own: a plugin may inline a library under one.
+  the build tools' own: a plugin may inline a library under one. An import with
+  a variable in its path has two ids there: Vite's own, and Rolldown's, which
+  is the one a build holds.
 
 ## Where the list comes from
 
