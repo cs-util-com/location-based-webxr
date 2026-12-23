@@ -61,6 +61,12 @@ module's sidecar states them as its contract.
     throws is said (`creator-settle.ts`) and logged here, and no Finish
     starts: its zip would carry uncorrected positions. `start` answers
     false, so the creator's Done ends the session, whose end settles again.
+    **Known limit:** after an error between the zip and the session's end,
+    the visit's end also mints a code measured in this visit again, perhaps
+    through another alignment, while the items the zip holds keep the
+    Finish's positions. That code can then be out of step with them by the
+    drift between the two. What such a code should count as (measured here
+    and minted anew, or stored and only corrected through) is not decided.
 - `CreatorFinish.start()` - start a Finish now if `canStart()`; whether
   one started. The panel's Finish button and the creator's Done in AR
   (polish round M3, Q-Done, through `creator-setup.ts`'s `finishNow`)
