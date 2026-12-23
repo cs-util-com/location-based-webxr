@@ -12,6 +12,7 @@ import {
 
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
+import { cloudShadowShares } from "./world-hand-over.js";
 
 /** The camera's height in these frames, metres. */
 const HEIGHT_M = 900;
@@ -264,6 +265,39 @@ describe("createWorldGlobe", () => {
       globe.frame(heightM, true, 2);
       expect(clouds.steppedShare, `${heightM} m`).toBe(
         cloudCoverShareAt(heightM),
+      );
+    }
+    globe.dispose();
+  });
+
+  // Why this test matters: with the city's own cloud shadows on, they stay
+  // until 4 km over the ground, where the globe already draws a fifth of its
+  // cover. Whole shadows of clouds that are not in the picture would darken
+  // the streets; the share has to be the clouds' and the hand-over's at once.
+  it("thins the city's cloud shadows with the globe's clouds", () => {
+    const { parts, atmosphere } = demo(60, () => undefined);
+    const setCloudShadowShare = vi.fn<(share: number) => void>();
+    Object.assign(atmosphere, { castsCloudShadows: true, setCloudShadowShare });
+    const globe = createWorldGlobe({
+      parts,
+      anchor: () => ({ lat: 0, lng: 0 }),
+      sunMs: () => 0,
+      coarsePointer: false,
+      groundBase: {
+        follow: () => undefined,
+        setExtent: () => undefined,
+        setCut: () => undefined,
+        paintBare: () => undefined,
+        near: new THREE.Vector3(),
+      },
+    });
+    // Under the deck, in it, above it with some of the city's shadow left,
+    // and where the globe's shadows have taken over.
+    for (const heightM of [HEIGHT_M, 3000, 3700, 5000]) {
+      parts.camera.position.y = heightM;
+      globe.frame(heightM, true, 2);
+      expect(setCloudShadowShare.mock.lastCall?.[0], `${heightM} m`).toBe(
+        cloudShadowShares(heightM).city * cloudCoverShareAt(heightM),
       );
     }
     globe.dispose();

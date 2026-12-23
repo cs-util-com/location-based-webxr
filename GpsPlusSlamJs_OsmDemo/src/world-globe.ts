@@ -560,7 +560,12 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         field?.datum ?? 0,
         atmosphere.castsCloudShadows,
       );
-      if (seen) atmosphere.setCloudShadowShare(cloudShadowShares(heightM).city);
+      // Thinned with the globe's clouds, or a shadow stays without its cloud.
+      if (seen) {
+        atmosphere.setCloudShadowShare(
+          cloudShadowShares(heightM).city * cloudCoverShareAt(altitudeM),
+        );
+      }
       if (!seen) unseenLast = !unseenLast;
       nearLast = seen ? nearOverClouds(altitudeM) : unseenLast;
       if (nearDrawn() && !nearLast) blockers.follow(parts);

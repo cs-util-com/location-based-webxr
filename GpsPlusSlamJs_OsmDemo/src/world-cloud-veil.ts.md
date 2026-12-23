@@ -32,8 +32,9 @@ and the same on the way in. Pure numbers;
   Both ways go by equal factors of the height and are eased. A place that
   itself lies above 2.8 km has the thin clouds around it.
 - **One share for everything drawn from the deck:** the slab, the shell mixed
-  with it, and the shell's ground shadow. The high layer at 9 km keeps its
-  cover: its veil was 0.01 at most in the measured views.
+  with it, and the shell's ground shadow; with `cloudshadow` the city's own
+  cloud shadows take it too, as a share of their strength. The high layer at
+  9 km keeps its cover: its veil was 0.01 at most in the measured views.
 - The share scales the map's cover, not the opacity: clouds get smaller and
   fewer, and those that are left stay whole clouds. It is a uniform, so no
   shader is built and no pass is added.
