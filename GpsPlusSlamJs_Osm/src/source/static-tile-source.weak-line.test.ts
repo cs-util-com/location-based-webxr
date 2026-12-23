@@ -578,9 +578,7 @@ describe("when the public servers fail too", () => {
       expect(value.map((v) => v.atMs)).toEqual(
         [85, 100, 100, 100].map((s) => s * S + 100),
       );
-      expect(value).toEqual(
-        FOUR.map(() => expect.objectContaining({ outcome: hostTile })),
-      );
+      expect(value.map((v) => v.outcome)).toEqual(FOUR.map(() => hostTile));
     });
 
     it("a silence after that answer costs its own tile only", async () => {

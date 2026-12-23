@@ -387,25 +387,31 @@ export class StaticTileSource implements OsmDataSource {
       released = how === "answered";
     }
     if (this.monotonicNow() < this.noLastAskUntil) return undefined;
-    const ask = released ? undefined : this.beginLastAsk();
+    // In one step with the end of the wait: of several tiles that wake after a
+    // stop, the next one must see this ask.
+    const ask = this.beginLastAsk(!released);
     try {
       return await this.read(tile, signal, spent);
     } catch (error) {
       if (callerStopped(signal)) throw error;
-      if (error instanceof NoAnswer) ask?.end("unanswered");
-      if (metSilence(error) && this.noteSilence(error)) {
-        this.noLastAskUntil =
-          this.monotonicNow() +
-          Math.min(LAST_ASK_PAUSE_MS, this.noAnswerMemoryMs);
-      }
+      if (error instanceof NoAnswer) ask.end("unanswered");
+      if (metSilence(error)) this.noteLastAskSilence(error);
       return undefined;
     } finally {
       // Without effect after an answer or a silence: only a stop is left.
-      ask?.end("stopped");
+      ask.end("stopped");
     }
   }
 
-  private beginLastAsk(): LastAsk {
+  /** Leaves the host alone and pauses the last asks, unless overtaken. */
+  private noteLastAskSilence(silence: NoAnswer): void {
+    if (!this.noteSilence(silence)) return;
+    this.noLastAskUntil =
+      this.monotonicNow() + Math.min(LAST_ASK_PAUSE_MS, this.noAnswerMemoryMs);
+  }
+
+  /** With `othersWait`, the tiles that fail meanwhile wait for its end. */
+  private beginLastAsk(othersWait: boolean): LastAsk {
     let settle: (how: LastAskEnd) => void = () => undefined;
     const ask: LastAsk = {
       ended: new Promise((resolve) => {
@@ -416,7 +422,7 @@ export class StaticTileSource implements OsmDataSource {
         settle(how);
       },
     };
-    this.lastAsk = ask;
+    if (othersWait) this.lastAsk = ask;
     return ask;
   }
 
