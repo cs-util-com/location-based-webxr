@@ -3106,6 +3106,71 @@ describe("the printed size of a draft nobody decided on", () => {
   });
 });
 
+describe("the printed size once nothing is left to decide", () => {
+  /** What the opened tour's folder and the saved file's say after a Finish. */
+  async function sizesAfterFinish(disk: MemoryDraftStores, page: Page) {
+    expect(await page.draft.saveMeta()).toBe(true);
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    return [metaOf(disk, TOUR).sizeM, metaOf(disk, SAVED).sizeM];
+  }
+
+  async function restoredAt31() {
+    const disk = await diskWithDraft();
+    const page = newPage(disk);
+    page.open(TOUR, FILE, "16");
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    expect(page.dom.sizeInput.value).toBe("31");
+    return { disk, page };
+  }
+
+  // Why this matters: only the start of AR refuses a field without a size, so
+  // a creator who emptied it can still finish at the desk. The page's default
+  // stored then is a size nobody stated, and every pose of the next visit to
+  // the 31 cm poster is scaled by it.
+  it.each(["", "0", "-"])(
+    "stays the restored one with the field at %j",
+    async (text) => {
+      const { disk, page } = await restoredAt31();
+      page.dom.sizeInput.type(text);
+      expect(await sizesAfterFinish(disk, page)).toEqual([0.31, 0.31]);
+    },
+  );
+
+  // Why this matters: the move states the size on its own, so it must not
+  // depend on a write of the meta just before it.
+  it("stays the restored one through a move alone", async () => {
+    const { disk, page } = await restoredAt31();
+    page.dom.sizeInput.type("");
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(true);
+    expect(metaOf(disk, SAVED).sizeM).toBe(0.31);
+  });
+
+  // Why this matters: the same loss with no older draft. The size recorded
+  // with a measured code is the one its pose was solved at.
+  it("stays the typed one that was recorded, with the field emptied", async () => {
+    const disk = memoryDraftStores();
+    const page = newPage(disk);
+    page.open(TOUR, FILE, "16");
+    await flush();
+    expect(page.offers()).toBe(false);
+    page.dom.sizeInput.type("17");
+    expect(await page.draft.saveMeta()).toBe(true);
+    page.dom.sizeInput.type("");
+    expect(await sizesAfterFinish(disk, page)).toEqual([0.17, 0.17]);
+  });
+
+  // Why this matters: the kept size must not outlive the next one stated.
+  it("gives way to the next size typed after the field was emptied", async () => {
+    const { disk, page } = await restoredAt31();
+    page.dom.sizeInput.type("");
+    expect(await page.draft.saveMeta()).toBe(true);
+    page.dom.sizeInput.type("16");
+    expect(await sizesAfterFinish(disk, page)).toEqual([0.16, 0.16]);
+  });
+});
+
 describe("an edit that lands after the tour was opened again", () => {
   // Why this matters: the reopened page reads the older text and offers it.
   // Its Restore writes what it restores, so a read that did not wait for the

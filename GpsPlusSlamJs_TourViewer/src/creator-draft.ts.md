@@ -179,10 +179,14 @@ Split out of `creator-setup.ts` unchanged.
     meta an open and a move write follow the same rule. A size typed since
     counts (`DraftOpen.sizeStated`), also the first one typed again, and so
     does a measured one the page set, seen as another than the first at a meta
-    write. A field that holds no size (emptied, half typed) states none. Once
-    the draft is deleted the field counts. Resolves true with no tour open
-    (nothing to write, nothing failed), false where the tour has no store or
-    the write did not land; never rejects.
+    write. A field that holds no size (emptied, half typed) states none, so
+    the stored size stays, whether or not the draft is decided: the restored
+    one, or the last one recorded. Only where none is stored does the page's
+    default (`AUTHOR_DEFAULT_SIZE_M`) stand in. A size typed and taken out
+    again before any meta write is not remembered. Once the draft is deleted
+    the field counts, and with no size in it the default. Resolves true with
+    no tour open (nothing to write, nothing failed), false where the tour has
+    no store or the write did not land; never rejects.
   - `saveCodes(codes)` (plan M3b) - write the codes record
     (`draft-persistence.ts`'s `CODES_KEY`: the code in hand and every
     code the hosted zip does not hold yet), the waiting draft's codes

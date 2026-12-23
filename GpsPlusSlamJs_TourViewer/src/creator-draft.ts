@@ -789,19 +789,19 @@ export function wireCreatorDraft(deps: {
     return Number.isFinite(sizeM) && sizeM > 0 ? sizeM : AUTHOR_DEFAULT_SIZE_M;
   }
 
-  /** Whether the draft's own size outranks the field's: it holds work nobody
-   *  decided on, and nobody stated a size since the open
+  /** Whether the draft's own size outranks the field's: the field holds none
+   *  at the moment (emptied, half typed), or the draft holds work nobody
+   *  decided on and nobody stated a size since the open
    *  (`DraftOpen.sizeStated`), so the field shows the page's default or
-   *  another tour's size, or it holds none at the moment (emptied, half
-   *  typed). A Restore writes the draft's size into the field, and poses
-   *  solved with another would be scaled. Asked while the field is still
-   *  `open`'s tour's. */
+   *  another tour's size. A Restore writes the draft's size into the field,
+   *  and poses solved with another would be scaled. Asked while the field is
+   *  still `open`'s tour's. */
   function keepsDraftSize(open: DraftOpen): boolean {
-    const undecided =
-      gate.holding() || open.unread.size > 0 || open.written !== null;
-    if (Number.isNaN(readSideM(dom.sizeInput))) return undecided;
+    if (Number.isNaN(readSideM(dom.sizeInput))) return true;
     // A measured size the creator took is set without an input event.
     if (printedSizeM() !== open.shownSizeM) open.sizeStated = true;
+    const undecided =
+      gate.holding() || open.unread.size > 0 || open.written !== null;
     return undecided && !open.sizeStated;
   }
 
