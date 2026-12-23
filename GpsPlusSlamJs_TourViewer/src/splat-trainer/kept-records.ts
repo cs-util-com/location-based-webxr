@@ -142,6 +142,7 @@ const isJob = shaped<JobRecord>({
   census: shaped<Census>({
     frames: isNumber,
     skippedFrames: isNumber,
+    otherSizeFrames: isNumber,
     pathM: isNumber,
     medianSpacingM: orNull(isNumber),
     frameWidth: isNumber,
