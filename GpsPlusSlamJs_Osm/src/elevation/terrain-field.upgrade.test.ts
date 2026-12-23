@@ -495,4 +495,45 @@ describe("replacePosts - heights later than the first answer's limit", () => {
     );
     expect(field.meanFilledCount).toBe(0);
   });
+
+  it("keeps a late measured height when a newer batch has a gap there", async () => {
+    // Why this test matters: a load asks again for posts whose first batch is
+    // still on its way. That one can fill them before the new batch is there,
+    // and the new one can lack a tile. Its mean is made up from other ground
+    // and must not replace a height that was measured.
+    const batches: {
+      positions: readonly { lat: number; lng: number }[];
+      answer: (heights: readonly (number | undefined)[]) => void;
+    }[] = [];
+    const field = createTerrainField({
+      provider: {
+        ...flatProvider(undefined),
+        elevationAt: (positions) =>
+          new Promise((answer) => {
+            batches.push({ positions, answer });
+          }),
+      },
+    });
+    const first = field.ensureAround(CENTRE, RADIUS_M);
+    const { positions = [], answer: answerFirst } = batches[0] ?? {};
+    answerFirst?.(positions.map(() => undefined));
+    await first;
+
+    const second = field.ensureAround(CENTRE, RADIUS_M);
+    expect(
+      field.replacePosts(
+        positions,
+        positions.map(() => 200),
+      ),
+    ).toBe(true);
+    // The first half of the batch is the northern half of the window.
+    const half = positions.length / 2;
+    batches[1]?.answer(
+      positions.map((_, index) => (index < half ? undefined : 100)),
+    );
+    await second;
+
+    expect(new Set(heightsOf(field))).toContain(200);
+    expect(field.meanFilledCount).toBe(0);
+  });
 });

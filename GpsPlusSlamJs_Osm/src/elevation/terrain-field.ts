@@ -421,6 +421,9 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
   /**
    * Stores a batch's heights; a gap takes the batch's mean and is marked so
    * a later load replaces it. False when the batch measured nothing.
+   *
+   * NEVER THE MEAN OVER A MEASURED HEIGHT: an earlier batch's late answer can
+   * fill a post while this batch, which asked for it too, is on its way.
    */
   function storePosts(
     missing: readonly { x: number; y: number }[],
@@ -441,6 +444,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       const height = heights[index];
       const postKey = key(pixel.x, pixel.y);
       const measured = height !== undefined && Number.isFinite(height);
+      if (!measured && holdsMeasured(postKey)) return;
       posts.set(postKey, measured ? height : mean);
       // Provenance recorded at the ONE place a post is written, so the two sets
       // cannot drift from the map they describe. A post that was invented and

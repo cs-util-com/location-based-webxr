@@ -144,6 +144,9 @@ did not before.
   - `ensureAround` now treats a mean-filled post as MISSING, so a later pass
     re-requests it. A post that becomes measured leaves the set; if it is
     invented again it stays.
+  - The mean never replaces a measured height. A late answer can fill a post
+    while a newer batch that asked for it too is on its way, and that batch
+    can have a gap there.
   - The all-`undefined` case is unchanged and was always safe: nothing is
     written and the next load retries.
 - **`replacePosts(positions, heights)`** — the DEM race's upgrade path, and the
