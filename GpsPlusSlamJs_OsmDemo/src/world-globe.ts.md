@@ -13,23 +13,21 @@ the globe is wanted or a link will want it for certain.
 - `createWorldGlobe(options): WorldGlobe`: `parts` of the demo's view
   (`WorldParts`), the place (`anchor`), the demo's instant (`sunMs`, so both
   suns agree), whether the pointer is coarse (the globe's quality and the
-  relief's memory), the
-  ground's base colour (`groundBase`) and today's satellite clouds
-  (`liveClouds`, `clouds=live`: the globe fetches the picture once per page;
-  its credit joins `credits` with the switch; with `savesData`, the
-  browser's data saver, at half size).
-- `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without
-  heights, with the land, with the city), `loaded()` (the globe's coarsest
-  pictures cover the view; the terrain under the place is there and at rest; it
-  is drawn whole), `ready(level)` (what the level shows is there, and the
-  ground sky's tables are rebuilt),
-  `redrawTables()` (the atmosphere's one-shot tables are drawn again, after
-  compile-only frames took their draw: through the globe's air
-  (`GlobeViewAir.redrawTables`), so the space pass and the ground sky
-  redraw theirs and the city's sky, whose tables these frames never
-  touched, is left alone), `setCoarse(coarse)` (the relief asks for a few
-  coarse tiles only, or for its full detail as created), `farthestM()` (the whole Earth fits), `credits`, `note`,
-  `dispose()`.
+  relief's memory), the ground's base colour (`groundBase`) and today's
+  satellite clouds (`liveClouds`, `clouds=live`: the globe fetches the picture
+  once per page; its credit joins `credits` with the switch; with `savesData`,
+  the browser's data saver, at half size).
+- `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without heights,
+  with the land, with the city), `loaded()` (the globe's coarsest pictures cover
+  the view; the terrain under the place is there and at rest; it is drawn
+  whole), `ready(level)` (what the level shows is there, and the ground sky's
+  tables are rebuilt), `redrawTables()` (the atmosphere's one-shot tables are
+  drawn again, after compile-only frames took their draw: through the globe's
+  air (`GlobeViewAir.redrawTables`), so the space pass and the ground sky redraw
+  theirs and the city's sky, whose tables these frames never touched, is left
+  alone), `setCoarse(coarse)` (the relief asks for a few coarse tiles only, or
+  for its full detail as created), `farthestM()` (the whole Earth fits),
+  `credits`, `note`, `dispose()`.
 
 ## Invariants & assumptions
 
@@ -40,9 +38,9 @@ the globe is wanted or a link will want it for certain.
 - The demo's renderer comes back as it was after each frame and after
   `dispose()`; the globe's view borrows it (`borrowedRenderer`) and never
   disposes it.
-- **The hole** ([`world-hole.ts`](./world-hole.ts.md)) is one uniform shared
-  by every globe tile's material, so a change compiles no shader. It closes when the near
-  ground is hidden, missing or beyond 100 km.
+- **The hole** ([`world-hole.ts`](./world-hole.ts.md)) is one uniform shared by
+  every globe tile's material, so a change compiles no shader. It closes when
+  the near ground is hidden, missing or beyond 100 km.
 - **The wall** hangs 120 m from the ground's edge and covers the steps
   between both grounds that are left. The ground reads its outer heights at
   zoom 12 with the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
@@ -53,28 +51,27 @@ the globe is wanted or a link will want it for certain.
   the globe's mesh is coarser than its heights. It has the ground's base
   colour and is lit as flat ground, so it does not stand out as a line.
 - **The clouds** must not cover the city: the ground and every shadow-casting
-  mesh stand in the clouds' depth as copies that share their geometry.
-  Instanced trees cannot, so below 2000 m the near scene is
-  drawn after the clouds instead (`world-hand-over.ts`), counted from the sea.
-  The two heights between which the globe's shadows take over from the
-  city's count from the place's ground with `cloudshadow`, from the sea
-  without it.
+  mesh stand in the clouds' depth as copies that share their geometry. Instanced
+  trees cannot, so below 2000 m the near scene is drawn after the clouds instead
+  (`world-hand-over.ts`), counted from the sea. The two heights between which
+  the globe's shadows take over from the city's count from the place's ground
+  with `cloudshadow`, from the sea without it.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built in the middle of the zoom-out,
   they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).
-- **The air**: the demo's skies are hidden and its fog is out of reach while
-  the globe draws, so there is one sky. Its materials take the globe's haze, whole
+- **The air**: the demo's skies are hidden and its fog is out of reach while the
+  globe draws, so there is one sky. Its materials take the globe's haze, whole
   at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's air
   takes the demo's visibility each frame (the look's, or the hour's with
-  `weather=live`), and the city takes its haze from that same air, so the
-  land behind the city is never clearer than the city. Both hazes take
-  the mean air density along the line of sight and the light scattered along
-  it (`hazeAlongView`), not the thin air and the sky's colour at the camera's
-  height: that sky's colour makes the land as blue as water from about
-  12 km out. The ground sky meets the haze at the true horizon. Both start that mean at the camera's true
-  height above the ellipsoid (`altitudeM`, handed to `takeGlobeHaze`), so the
-  city's way and the globe's end at the same ground. The globe's own
-  ground carries the same haze from its first visible frame on
+  `weather=live`), and the city takes its haze from that same air, so the land
+  behind the city is never clearer than the city. Both hazes take the mean air
+  density along the line of sight and the light scattered along it
+  (`hazeAlongView`), not the thin air and the sky's colour at the camera's
+  height: that sky's colour makes the land as blue as water from about 12 km
+  out. The ground sky meets the haze at the true horizon. Both start that mean
+  at the camera's true height above the ellipsoid (`altitudeM`, handed to
+  `takeGlobeHaze`), so the city's way and the globe's end at the same ground.
+  The globe's own ground carries the same haze from its first visible frame on
   (`mountedAir.hazeFill`), so the city's square does not stand out while the
   relief is still loading, or when a relief tile fails.
 - **One ground colour.** The satellite picture under the city's square is cut
@@ -118,13 +115,13 @@ globe.dispose();
 - `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
   that air's haze.
-- There too: the globe's view borrows the demo's renderer; the relief is a phone's on a phone held sideways and a desktop's on a scaled laptop; a clean-up step
-  that throws is warned about and everything else is freed.
-- The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
-  whole Earth") draws it in a browser, to the whole Earth and back. When
-  its land counts as loaded and how coarse it may be is in
-  `world-relief.test.ts`, its
-  numbers are in `world-hand-over.test.ts`, its life in
+- There too: the globe's view borrows the demo's renderer; the relief is a
+  phone's on a phone held sideways and a desktop's on a scaled laptop; a
+  clean-up step that throws is warned about and everything else is freed.
+- The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to
+  the whole Earth") draws it in a browser, to the whole Earth and back. When its
+  land counts as loaded and how coarse it may be is in `world-relief.test.ts`,
+  its numbers are in `world-hand-over.test.ts`, its life in
   `world-trial.test.ts`.
 
 Test data: the suite's fixture answers the tiles (`playwright-tests/fixtures.js`).
