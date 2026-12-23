@@ -118,13 +118,34 @@ bash scripts/region-overpass.sh remove                      # and its database
 - Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
   addressed by OpenStreetMap's ids. They hardly grow for a larger country.
   See `scripts/region-overpass.sh.md` for a smaller form.
+- `start` returns once the server answers. After a restart of the computer run
+  it again: the database is kept.
 - Build and upload can be stopped and started again at any time. A raised
   `OVERPASS_SCHEMA_VERSION` needs a new folder: the old one counts its cells
   as built, under the old keys.
 - A cell that comes back without elements is not kept and fails the build:
   the server may hold another region. `--allow-empty` keeps such cells.
+- **After a wrong database use a new folder.** Cells it covers in part look
+  whole and are kept, and a build with the right one skips them. An upload
+  therefore refuses a folder in which any build got a cell without elements,
+  and one built before this was recorded, unless you confirm with
+  `--every-build-had-the-right-database` (for example for a region with open
+  sea).
 - A cell on the region's border is skipped and filled on demand as before.
 - An upload never replaces an object whose data is as new or newer.
+- **A dry run costs one Worker request per tile:** it sends a `HEAD` for each
+  through the live Worker, which counts against the 100,000 requests a day of
+  the Free plan ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/)).
+  Once they are used up, viewers are refused until midnight UTC.
+  - Switzerland: 7874 tiles x 1 request = 7874, 8 % of a day.
+  - Germany, estimated: 357,600 km2 / 4.66 km2 per cell x 0.95 (the share of
+    cells not on the border, as in Switzerland) = about 73,000 tiles, so 73 %
+    of a day. **Two dry runs in one day are 146,000 requests and lock viewers
+    out.** With cells of 4.3 to 5.0 km2, the range over that country, it is
+    136,000 to 158,000. A region of more than 100,000 tiles does it in one run.
+  - `--limit <n>` ends a dry run once `n` tiles would be put: on a region of
+    which little is stored, that is about `n` requests.
+  - With `--go` the look goes to the bucket itself, not through this Worker.
 - A client keeps a tile it holds already; new tiles reach new clients, and
   all of them only with a raised `OVERPASS_SCHEMA_VERSION`.
 - Cells built this way say nothing about where a viewer was, but the privacy
