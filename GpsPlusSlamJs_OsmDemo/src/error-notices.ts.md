@@ -1,0 +1,46 @@
+# `error-notices.ts`
+
+## Purpose
+
+Decides which error notices the page still shows. The toast holds one text, so
+a repeated notice, or one that only follows from a dead worker, hides the
+message the user needs.
+
+## Public API
+
+`createErrorNotices() -> ErrorNotices`. Nothing here throws.
+
+- `isNew(message)`: whether the message is new since the last `startOver()`,
+  and notes it as told. The filter of the draws that repeat at every pass of
+  a widening run (`renderSafely`) and of the grid's build.
+- `startOver()`: all messages are news again. `main.ts` calls it when a refresh
+  starts and when the user changes what is drawn.
+- `workerDied(message)`: from here on this message is the only one. The first
+  call wins.
+- `toShow(message)`: the message itself, or the dead worker's.
+
+## Invariants & assumptions
+
+- **A notice the user asked for is not filtered by `isNew`.** A second press
+  on a button that fails again must answer again.
+- **After the worker died a later failure shows the worker's message again**
+  and not nothing: the pressed button still gets an answer, and the answer is
+  the cause.
+- Only a new page has a new worker, so `startOver()` does not clear the death.
+- It keeps texts, not state: what is loading or failed stays in the store.
+
+## Examples
+
+```ts
+const notices = createErrorNotices();
+renderSafely(access, "3D view", draw, notices.isNew);
+if (loading.phase === "error") toast.show(notices.toShow(loading.message));
+```
+
+## Tests
+
+`error-notices.test.ts`: once per run and again in the next, another message in
+the same run, and the dead worker's message in place of any later one, also
+after a new run and a second death.
+
+No test data required.

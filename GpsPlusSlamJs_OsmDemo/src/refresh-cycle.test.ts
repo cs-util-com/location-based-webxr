@@ -421,6 +421,38 @@ describe("renderSafely — a view failure", () => {
     expect(view.loading.message).toContain("WebGL context lost");
   });
 
+  // Why this test matters: the views are drawn once per pass of a widening
+  // run. Without the filter a broken one raises the same toast at each.
+  it("reports only what the caller's filter calls new", () => {
+    const { store, actions } = setup(() =>
+      Promise.resolve(snapshot("walkable")),
+    );
+    const heard: string[] = [];
+    const seen = new Set<string>();
+    const isNew = (message: string) => {
+      heard.push(message);
+      return !seen.has(message) && seen.add(message).size > 0;
+    };
+    const draw = () => {
+      throw new Error("WebGL context lost");
+    };
+
+    renderSafely({ store, actions }, "3D view", draw, isNew);
+    expect(selectOsmView(store.getState()).loading).toMatchObject({
+      phase: "error",
+      message: "3D view: WebGL context lost",
+    });
+    store.dispatch(actions.snapshotReady(snapshot("walkable")));
+    const before = store.getState();
+    renderSafely({ store, actions }, "3D view", draw, isNew);
+
+    expect(store.getState()).toBe(before);
+    expect(heard).toEqual([
+      "3D view: WebGL context lost",
+      "3D view: WebGL context lost",
+    ]);
+  });
+
   it("does not touch the store when the render succeeds", () => {
     const { store, actions } = setup(() =>
       Promise.resolve(snapshot("walkable")),
