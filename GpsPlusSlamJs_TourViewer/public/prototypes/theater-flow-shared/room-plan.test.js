@@ -1,4 +1,4 @@
-// Tests for where the phone goes to review a take: they look through a real
+// Tests for the spot a take is watched from: they look through a real
 // camera at that spot, so they do not repeat the module's own geometry.
 import { Box3, PerspectiveCamera, Ray, Vector3 } from "three";
 import { describe, expect, it } from "vitest";

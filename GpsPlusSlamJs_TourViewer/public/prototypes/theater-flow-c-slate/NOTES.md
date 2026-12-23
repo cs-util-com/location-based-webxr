@@ -109,7 +109,7 @@ The whole flow with `?fail=save`, and `?interrupt=1&fail=export`, at each size. 
   - The scene list is the tallest card, about half of the screen.
   - After the recovered take is kept, the king stands with his back close to the phone, because that is where the review left the phone.
 - **412x915**
-  - The same, with more air: figures and their shadows stand clear of the slate in review.
+  - The same, with more air: figures and their shadows stand clear of the slate while a take is watched.
 - **800x360**
   - The slate stands at the right. The king, seen from the front, is clear of it, but as his walk leads to the right the slate covers his lower half.
   - Tall figures lose the crown's tip or the feet at the edges of the low picture in some moments.
