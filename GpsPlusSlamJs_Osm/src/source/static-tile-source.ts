@@ -28,9 +28,9 @@ import {
 } from "./osm-tiles-routes.js";
 import { abortError } from "./backoff.js";
 import { composeSignals } from "./compose-signals.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
-  defaultMonotonicNow,
   partialOverpassRemark,
 } from "./overpass-source.js";
 
@@ -198,7 +198,7 @@ export class StaticTileSource implements OsmDataSource {
     this.fetchImpl =
       options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     this.now = options.now ?? (() => Date.now());
-    this.monotonicNow = options.monotonicNow ?? defaultMonotonicNow;
+    this.monotonicNow = options.monotonicNow ?? monotonicNow;
     this.noAnswerMemoryMs = requireMs(
       "noAnswerMemoryMs",
       options.noAnswerMemoryMs ?? DEFAULT_NO_ANSWER_MEMORY_MS,

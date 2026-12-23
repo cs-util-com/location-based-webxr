@@ -51,6 +51,7 @@ import {
 } from "./operator-health.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { composeSignals } from "./compose-signals.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 /**
  * What a NON-OK status says about the operator that returned it.
@@ -1568,19 +1569,6 @@ function validateOptions(options: OverpassSourceOptions): void {
 }
 
 /**
- * A monotonic millisecond clock, falling back where there is no `performance`.
- *
- * The fallback is for a runtime that has not defined the global — some test
- * environments, and older embedded ones. Durations are reported in whole
- * milliseconds, so the two clocks agree to well within the reporting
- * resolution; what matters is that a missing global cannot throw inside the
- * fetch path.
- */
-export function defaultMonotonicNow(): number {
-  return typeof performance === "undefined" ? Date.now() : performance.now();
-}
-
-/**
  * Every default in one place, so the constructor is an assignment list rather
  * than a wall of `??` — which is both easier to read and easier to keep in step
  * with the sidecar's documented defaults.
@@ -1595,7 +1583,7 @@ function defaultOptions() {
     backoff: {} as BackoffOptions,
     random: Math.random,
     now: Date.now,
-    monotonicNow: defaultMonotonicNow,
+    monotonicNow,
     sleepImpl: sleep,
     maxAttemptLog: DEFAULT_MAX_ATTEMPT_LOG,
     operatorWeights: DEFAULT_OPERATOR_WEIGHTS,

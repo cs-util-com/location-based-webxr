@@ -16,8 +16,6 @@ assumptions" below.
 - `DEFAULT_REQUEST_TIMEOUT_MS` (45 s) - the per-attempt deadline; also the
   static tile host's per-request limit (`static-tile-source.ts`), so the host
   never gives up on a download the race would still wait for.
-- `defaultMonotonicNow()` - `performance.now()`, or the wall clock in a runtime
-  without it; also the default clock of `static-tile-source.ts`.
 - `DEFAULT_OVERPASS_ENDPOINTS`.
 - `PermanentOverpassError`.
 - `partialOverpassRemark(payload)` - the top-level `remark` of a partial

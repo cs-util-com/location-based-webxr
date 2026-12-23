@@ -17,10 +17,11 @@ import type {
 import { elapsedMs, joinedTimings, osmBaseMs } from "./osm-data-source.js";
 import type { OsmBlobStore } from "./osm-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
-import { defaultMonotonicNow, RateLimitedError } from "./overpass-source.js";
+import { RateLimitedError } from "./overpass-source.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { DeferredWrites } from "./deferred-writes.js";
 import { trimStoredCells, type TrimReport } from "./stored-cells.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 /**
  * How long a source with a `maxAgeMs` waits between two refreshes of one old
@@ -189,7 +190,7 @@ export class CachingSource implements OsmDataSource {
     this.sourceId = `cached(${inner.sourceId})`;
     this.schemaVersion = options.schemaVersion ?? OVERPASS_SCHEMA_VERSION;
     this.now = options.now ?? Date.now;
-    this.monotonicNow = options.monotonicNow ?? defaultMonotonicNow;
+    this.monotonicNow = options.monotonicNow ?? monotonicNow;
     this.onCacheMiss = options.onCacheMiss;
     this.maxAgeMs = options.maxAgeMs;
     this.maxStoredBytes = options.maxStoredBytes;
