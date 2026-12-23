@@ -50,9 +50,10 @@ function materialsOf(scene: THREE.Object3D): object[] {
     const material = (object as { material?: object | object[] | null })
       .material;
     if (material === undefined || material === null) return;
-    for (const m of Array.isArray(material) ? material : [material]) {
-      materials.push(m);
-    }
+    const list: readonly object[] = Array.isArray(material)
+      ? (material as readonly object[])
+      : [material];
+    materials.push(...list);
   });
   return materials;
 }
