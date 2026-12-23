@@ -104,9 +104,12 @@ camera, so `installTourViewerArFakes(page)` installs
   `audioElements`; `loadGlbModel` is NOT faked (the real GLTF loader
   parses the fixture's minimal `.glb`). The troubleshooting recording's depth: `initARCalls` records `hasDepth`,
   `depthCaptureCalls` / `stopDepthCalls` count the depth seams (and, for
-  the mesh cursor of polish round M5, `meshSurfaces` /
+  the mesh cursor, `meshSurfaces` /
   `meshSurfaceDisposals` count the stand-in mesh surfaces and
-  `reticleSurfacePick` says whether the ring was given a pick), and
+  `reticleSurfacePick` says whether the ring was given a pick;
+  `meshPointAt`, null until a spec sets it, gives the stand-in's answer for
+  a screen point as `{ position, normal? }` in GPS-world NUE, so a drag can
+  follow a surface), and
   `emitDepthSample()` feeds one sample through the initAR depth callback
   (`depthCallback`). The fake world group's `matrixWorld` and `worldToLocal`
   follow the store's alignment (the identity before one exists), as the real

@@ -166,6 +166,13 @@ export async function installTourViewerArFakes(page, options = {}) {
         reticleSurfacePick: false,
         /** The mesh surfaces started, and how many were disposed. */
         meshSurfaces: 0,
+        /** What the mesh shows at a screen point (x and y from -1 to 1, y up;
+         *  no argument: the centre), in GPS-world NUE: a spec sets it to drag
+         *  along a surface. Null: no mesh anywhere. */
+        meshPointAt:
+          /** @type {null | ((ndc: { x: number, y: number }) => { position: number[], normal?: number[] } | null)} */ (
+            null
+          ),
         meshSurfaceDisposals: 0,
         /** A tap in AR: the XR select
          *  listener the app handed the reticle, what the fake camera ray
@@ -288,6 +295,25 @@ export async function installTourViewerArFakes(page, options = {}) {
         return m != null && m.length === 16
           ? Array.from(m)
           : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+      }
+      /**
+       * As much of a three vector as the app asks of a mesh point.
+       *
+       * @param {number[]} xyz
+       * @returns {any}
+       */
+      function vectorOf([x, y, z]) {
+        return {
+          x,
+          y,
+          z,
+          clone() {
+            return vectorOf(this.toArray());
+          },
+          toArray() {
+            return [this.x, this.y, this.z];
+          },
+        };
       }
       /**
        * A stub group's add and remove, parenting as three does: a held
@@ -672,11 +698,17 @@ export async function installTourViewerArFakes(page, options = {}) {
         stopCameraFrameCapture: () => {
           test.stopCaptureCalls += 1;
         },
-        // The e2e scene has no depth to mesh: a stand-in that counts.
+        // The e2e scene has no depth to mesh: a stand-in that counts, and
+        // shows what a spec says (`meshPointAt`).
         startMeshSurface: () => {
           test.meshSurfaces += 1;
           return {
-            pick: () => null,
+            pick: (ndc = { x: 0, y: 0 }) => {
+              const seen = test.meshPointAt?.(ndc) ?? null;
+              if (seen === null) return null;
+              const { position, normal = [0, 1, 0] } = seen;
+              return { position: vectorOf(position), normal: vectorOf(normal) };
+            },
             stats: () => ({ frame: null, triangles: 0 }),
             reset: () => undefined,
             dispose: () => {
