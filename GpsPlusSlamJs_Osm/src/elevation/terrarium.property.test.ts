@@ -3,9 +3,7 @@
  *
  * WHY THIS FILE EXISTS. `fromWorldPixel`'s docstring claims it is "the inverse
  * rather than an approximation" of `toWorldPixel`, and cites this file as what
- * pins that — but the file did not exist. Raised in review on PR #231, which is
- * the right call twice over: a doc pointing at a missing test is a claim with no
- * evidence, and "exact inverse" is precisely the kind of statement an
+ * pins that. "Exact inverse" is precisely the kind of statement an
  * example-based test cannot make. `terrarium.test.ts` pins one round trip; a
  * property pins the class.
  *

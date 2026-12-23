@@ -4,29 +4,26 @@ import { CORPUS_SITES, siteById, type CorpusSite } from "./sites.js";
 
 /**
  * WHY THESE TESTS MATTER. This table has two consumers that must never drift
- * apart (DEC-R4-11): the offline fixture suite captures an extract per entry,
- * and the demo's location picker offers the same entries to a human. A site
- * that exists in one and not the other reproduces exactly the condition that
- * produced the round-3 cathedral finding — the demo was only ever looked at in
- * one place, and that place was the only place the tests covered.
+ * apart: the offline fixture suite captures an extract per entry, and the
+ * demo's location picker offers the same entries to a human. A site that
+ * exists in one and not the other reproduces exactly the condition that
+ * produced the cathedral's undetected defect — the demo was only ever looked
+ * at in one place, and that place was the only place the tests covered.
  *
  * So the assertions here are about the table being *usable as a key*: unique
  * ids, real coordinates, and a stated reason, because "why is this place in the
  * corpus" is the thing that gets lost first and is unrecoverable afterwards.
  */
 describe("CORPUS_SITES", () => {
-  it("has the eight sites DEC-R4-2 and DEC-R12-9 asked for", () => {
-    // SIX, not three. The owner widened this deliberately: the demo had been
-    // tested at exactly one spot for three rounds, which is the condition that
-    // produced the cathedral finding. A shrinking table is a decision being
-    // quietly reversed, so the count is asserted rather than implied.
+  it("has the eight sites", () => {
+    // MORE THAN ONE, deliberately: the demo had been tested at exactly one
+    // spot, which is the condition that let the cathedral's defect stand. A
+    // shrinking table is a decision being quietly reversed, so the count is
+    // asserted rather than implied.
     //
-    // EIGHT SINCE DEC-R12-9, and the two additions are the reason this assertion
-    // is worth having. The eighth testing session was run at London, which was
-    // reachable from the picker and had no fixture — so every number measured
-    // for that session's findings came from somewhere the user had not been
-    // looking. The notes did not say WHICH London, and the two picker entries
-    // are different shapes, so both were captured rather than one guessed.
+    // EIGHT, because London is reachable from the picker: without a fixture
+    // there, every number for what is seen there comes from somewhere else. The
+    // two London picker entries are different shapes, so both are captured.
     expect(CORPUS_SITES).toHaveLength(8);
   });
 
@@ -95,9 +92,10 @@ describe("CORPUS_SITES", () => {
     expect(siteById("nowhere-at-all")).toBeUndefined();
   });
 
-  it("keeps the cathedral, because it is the open finding", () => {
-    // R3-1/R4-7 cannot be diagnosed without this site's real tags. If it ever
-    // leaves the table, the finding silently stops being reproducible.
+  it("keeps the cathedral, because it is the open defect", () => {
+    // The flat-topped towers cannot be diagnosed without this site's real
+    // tags. If it ever leaves the table, the defect silently stops being
+    // reproducible.
     const cathedral = siteById("cologne-cathedral");
     expect(cathedral).toBeDefined();
     expect(cathedral?.trait).toBe("landmark-parts");

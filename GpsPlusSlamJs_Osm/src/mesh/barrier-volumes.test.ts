@@ -1,13 +1,12 @@
 /**
- * Barrier volumes — the drawn half of DEC-R11-2.
+ * Barrier volumes — the drawn half of `barriers.ts`.
  *
  * Why these tests matter:
- * `mesh/barriers.ts` and `mesh/barrier-shape.ts` have been able to say how tall
- * a wall is and what ground it covers since #259, and `nav/obstacles.ts` has
- * been blocking agents with that answer ever since — **invisibly**. DEC-R7b-14
- * and DEC-R11-2 both require the walls to be DRAWN, on the explicit grounds
- * that an NPC pathing around geometry the viewer cannot see demonstrates
- * nothing. These tests are what make "drawn" a fact rather than an intention.
+ * `mesh/barriers.ts` and `mesh/barrier-shape.ts` say how tall a wall is and
+ * what ground it covers, and `nav/obstacles.ts` blocks agents with that answer.
+ * The walls must therefore be DRAWN: an NPC pathing around geometry the viewer
+ * cannot see demonstrates nothing. These tests are what make "drawn" a fact
+ * rather than an intention.
  *
  * The two invariants that are easy to get wrong and silent when wrong:
  *
@@ -16,8 +15,8 @@
  *   which reads as a terrain bug in a different file.
  * - **Ground is sampled PER SEGMENT.** A curtain wall is hundreds of metres
  *   long; one sample for the whole way is exactly the artefact that tore
- *   Cologne Cathedral's spires off the model (`buildings.ts`, W5/R3-1), and a
- *   wall is longer than a cathedral is wide.
+ *   Cologne Cathedral's spires off the model (`buildings.ts`), and a wall is
+ *   longer than a cathedral is wide.
  *
  * @see barrier-volumes.ts.md
  */
@@ -70,8 +69,8 @@ describe("buildBarriers", () => {
   });
 
   it("ignores everything that is not a solid barrier", () => {
-    // A gate is a HOLE in a wall (DEC-R11-4) — drawing it solid would seal the
-    // one route the demo exists to show an agent taking.
+    // A gate is a HOLE in a wall — drawing it solid would seal the one route
+    // the demo exists to show an agent taking.
     const volumes = buildBarriers(
       [
         wall({ barrier: "gate" }),
@@ -93,8 +92,8 @@ describe("buildBarriers", () => {
   });
 
   it("gives a city wall its own taller default", () => {
-    // DEC-R11-4: a 2 m city wall is wrong in the exact case the feature exists
-    // for, since the design's motivating example is an 8 m curtain wall.
+    // A 2 m city wall is wrong in the exact case the feature exists for, since
+    // the design's motivating example is an 8 m curtain wall.
     const volumes = buildBarriers([wall({ barrier: "city_wall" })], {
       frame: FRAME,
     });
@@ -167,9 +166,9 @@ describe("buildBarriers", () => {
   });
 
   it("carries the feature key, so a consumer can colour it by its tags", () => {
-    // The demo looks the tags up by this key to colour the chunk (DEC-R11-11
-    // draws barriers with the buildings, so they go through `buildingColour`
-    // like everything else).
+    // The demo looks the tags up by this key to colour the chunk (barriers
+    // are drawn with the buildings, so they go through `buildingColour` like
+    // everything else).
     const volumes = buildBarriers([wall()], { frame: FRAME });
 
     expect(volumes[0]!.feature).toBe("way/1");

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The trunk-and-crown trees, an option beside the crown-only default (the owner chose crown-only as the default): the woodland prototype's crown lifted onto a trunk, drawn in two levels by distance from the eye.
+The trunk-and-crown trees, an option beside the crown-only default: the woodland prototype's crown lifted onto a trunk, drawn in two levels by distance from the eye.
 
 ## Public API
 

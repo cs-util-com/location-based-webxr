@@ -10,8 +10,8 @@
  *    full share. Measured 4.2x slower than the fastest host on identical work.
  * 2. **Strict preference order** (2026-07-28 → 2026-08-19) — the fastest host
  *    always first, and the cost was named at the time: "the cost is herding:
- *    every client now tries `endpoints[0]` first". The twelfth testing session
- *    is that cost arriving — a 429 on entry 0, every time.
+ *    every client now tries `endpoints[0]` first". That cost arrived — a 429
+ *    on entry 0, every time.
  * 3. **This.** Weighted draw, so the measured-best host is most likely but not
  *    certain, and the herd spreads without the pool order becoming decorative.
  *

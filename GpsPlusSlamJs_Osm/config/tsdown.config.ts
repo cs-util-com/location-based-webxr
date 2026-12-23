@@ -42,8 +42,8 @@ const entryFiles = [
   // The tile host and its paths, imported by the osm-tiles Worker too.
   "src/source/osm-tiles-routes.ts",
 
-  // spatial/ — H3 indexing (named `spatial/`, not the plan's `index/`, to avoid
-  // colliding with the `src/index.ts` barrel — see the plan's deviation log)
+  // spatial/ — H3 indexing (named `spatial/`, not `index/`, to avoid colliding
+  // with the `src/index.ts` barrel)
   "src/spatial/index.ts",
   "src/spatial/resolutions.ts",
   "src/spatial/merge-tiles.ts",

@@ -1,13 +1,12 @@
 /**
  * Caching-decorator tests.
  *
- * Why these tests matter:
- * The plan singles out one caching decision as the one that determines whether
- * the cache ever works at all: **key by the fixed H3 grid cell, never by the
- * query bbox.** A walking user generates a slightly different bbox every
- * second, so a bbox-keyed cache hits zero percent of the time while looking
- * entirely healthy — unbounded network cost with no error to notice. The first
- * describe block below is that guarantee.
+ * Why these tests matter: One caching decision determines whether the cache
+ * ever works at all: **key by the fixed H3 grid cell, never by the query
+ * bbox.** A walking user generates a slightly different bbox every second, so
+ * a bbox-keyed cache hits zero percent of the time while looking entirely
+ * healthy — unbounded network cost with no error to notice. The first describe
+ * block below is that guarantee.
  *
  * The rest cover the failure modes that turn a cache from a saving into a
  * liability: a corrupt entry that poisons a tile forever, a schema change that
@@ -1633,11 +1632,11 @@ describe("decorator transparency", () => {
   });
 
   it("does not let one caller's abort cancel another's tile", async () => {
-    // The scenario from the review: a prefetch and the movement trigger ask for
-    // the same tile, the user cancels the prefetch, and the movement trigger's
-    // whole working-set load fails with an AbortError for a signal it never
-    // owned — with no `deferred`/`failed` entry to explain it, because
-    // `loadTiles` rethrows aborts.
+    // The scenario: a prefetch and the movement trigger ask for the same tile,
+    // the user cancels the prefetch, and the movement trigger's whole
+    // working-set load fails with an AbortError for a signal it never owned —
+    // with no `deferred`/`failed` entry to explain it, because `loadTiles`
+    // rethrows aborts.
     const inner = new CountingSource();
     let resolveFetch!: (result: OsmTileResult) => void;
     vi.spyOn(inner, "fetchTile").mockImplementation(

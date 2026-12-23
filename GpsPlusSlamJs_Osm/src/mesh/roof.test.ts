@@ -108,8 +108,8 @@ describe("buildRoof: the exact rungs", () => {
     // the eave UP by more than the closure check's 1e-6 (from |eave| >= 32 m,
     // and eaves are frame-relative, so relief puts real roofs there) every eave
     // vertex read as raised, the closure check failed and the roof fell to the
-    // prism (M2 review finding 1, 2026-11-08: both corpus prisms). 40.3 m rounds
-    // down and always passed; 40.4 m and -250.9 m round up and did not.
+    // prism (both corpus prisms). 40.3 m rounds down and always passed; 40.4 m
+    // and -250.9 m round up and did not.
     for (const eave of [40.3, 40.4, 123.45, -250.9, 499.9, -0.7]) {
       for (const shape of ["gabled", "hipped"] as const) {
         const roof = roofOf([L_SHAPE], shape, {
@@ -144,18 +144,17 @@ describe("buildRoof: the exact rungs", () => {
     }
   });
   it("takes the box roof only within maxOverhangM, never below a zero limit", () => {
-    // Why: the box test stops at the first sample too far out (a cost cut,
-    // M2 review finding 2); it must still say what the measured overhang
-    // said. A rectangle overhangs by nothing, so a limit of 0 takes the box
-    // and any limit below zero, or not a number, does not.
-    // This axis-aligned rectangle does NOT need `boxFitsWithin`'s `limit >= 0`
-    // guard (delta review NIT 4): the grid includes the box's own corners,
-    // which lie on the outline, and for them `d <= limit` is false at any
-    // negative or NaN limit. A ROTATED rectangle can need it: rounding in the
-    // sample positions can put every sample strictly inside the outline, and
-    // then only the guard refuses a negative limit (M7 review, corrected
-    // 2026-11-08; the last case below, found by a search with the guard
-    // removed: 7 of 20 000 rotated rectangles returned "box" at -0.5).
+    // Why: the box test stops at the first sample too far out (a cost cut); it
+    // must still say what the measured overhang said. A rectangle overhangs by
+    // nothing, so a limit of 0 takes the box and any limit below zero, or not
+    // a number, does not. This axis-aligned rectangle does NOT need
+    // `boxFitsWithin`'s `limit >= 0` guard: the grid includes the box's own
+    // corners, which lie on the outline, and for them `d <= limit` is false at
+    // any negative or NaN limit. A ROTATED rectangle can need it: rounding in
+    // the sample positions can put every sample strictly inside the outline,
+    // and then only the guard refuses a negative limit (corrected 2026-11-08;
+    // the last case below, found by a search with the guard removed: 7 of 20
+    // 000 rotated rectangles returned "box" at -0.5).
     const rectangle: EnuPoint[] = [
       { x: 0, y: 0 },
       { x: 12, y: 0 },

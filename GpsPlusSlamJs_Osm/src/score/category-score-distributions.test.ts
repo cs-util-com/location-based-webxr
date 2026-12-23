@@ -34,7 +34,8 @@
  * | questGiver | 4.0e9 | 28.0 | 18.4 | 8.4 | 3.9 |
  * | **walkable** | 3.0e17 | 32.9 | 29.8 | 22.8 | **13.9** |
  *
- * Three things fall out, and together they settle DEC-H9's open question:
+ * Three things fall out, and together they say whether one cap fits every
+ * category:
  *
  * - **The five non-walkable categories are not five distributions, they are one
  *   distribution repeated.** At each site their bands sit within a few points of
@@ -44,9 +45,9 @@
  *   category ever earns its own cap it is this one, and 1e4 is the number that
  *   was chosen FOR it.
  * - **1e4 clips ≤ 3.9 % of every other category.** That is a smaller cost than
- *   the 9.8–13.9 % already accepted for `walkable` in DEC-H5.
+ *   the 9.8–13.9 % already accepted for `walkable`.
  *
- * ## And it refutes a worry the plan carried
+ * ## And it refutes a worry about a fixed scale
  *
  * `heat-colours.ts` argues a fixed scale "would make most categories look
  * uniformly dark and hide precisely the variation being judged". **Not at 1e4.**
@@ -80,7 +81,7 @@ const TABLE = parseRuleTable(DEFAULT_RULE_TABLE_CSV, {
 /** Every category the shipped rule table declares. */
 const CATEGORIES = TABLE.categories;
 
-/** The cap DEC-H5 chose, and the thing under test here. */
+/** The shipped cap, and the thing under test here. */
 const CAP = 1e4;
 
 /** Every cell's scores at one corpus site, per category, sorted ascending. */
@@ -155,9 +156,9 @@ describe("every category, not just walkable", () => {
   });
 
   it("clips at most a few per cent of every category except walkable", () => {
-    // THE MEASUREMENT DEC-H9 ASKED FOR. 1e4 was chosen from `walkable`, and the
-    // open question was whether it is wrong for the others. It is not: it costs
-    // them less than it costs the category it was chosen for.
+    // THE MEASUREMENT. 1e4 was chosen from `walkable`, and the open question
+    // was whether it is wrong for the others. It is not: it costs them less
+    // than it costs the category it was chosen for.
     for (const [, site] of SITES) {
       for (const category of OTHERS) {
         expect(above(scoresFor(site, category), CAP)).toBeLessThan(0.05);

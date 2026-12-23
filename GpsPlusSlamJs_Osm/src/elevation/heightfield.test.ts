@@ -3,9 +3,9 @@
  *
  * Why these tests matter:
  * The status line reported "guessed heights" and the ground was a flat plane at
- * y = 0, which read as "it knows the elevation and just is not drawing it"
- * (finding M13). It does not — no elevation provider was wired at all. Wiring
- * one has three ways to go quietly wrong, and each is asserted here.
+ * y = 0, which read as "it knows the elevation and just is not drawing it". It
+ * does not — no elevation provider was wired at all. Wiring one has three ways
+ * to go quietly wrong, and each is asserted here.
  *
  * 1. **`undefined` is not `0`.** A DEM tile that fails to load must never drop
  *    the ground to sea level under the buildings. That is the one failure that
@@ -230,16 +230,16 @@ describe("buildHeightfield — the fetch", () => {
   });
 });
 
-describe("buildHeightfieldData — nearReliefM is the NEAR field (PR #231)", () => {
+describe("buildHeightfieldData — nearReliefM is the NEAR field", () => {
   it("reports less relief near the origin than across the whole grid", async () => {
-    // RAISED IN REVIEW ON PR #231 and confirmed: `nearReliefM` was
-    // `peakToTrough(known)` — byte-identical to `reliefM` — and `NEAR_FIELD_M`
-    // appeared nowhere in this file except its own declaration.
+    // `nearReliefM` was once `peakToTrough(known)` — byte-identical to
+    // `reliefM` — and `NEAR_FIELD_M` appeared nowhere in this file except its
+    // own declaration.
     //
-    // DEC-R2-22 added the second number precisely because they must differ:
-    // over a 2.8 km square the whole-field relief can be tens of metres while
-    // the ground under the user is flat, and a status line showing one number
-    // for both cannot tell "this place is hilly" from "somewhere in view is".
+    // The second number exists precisely because they must differ: over a 2.8
+    // km square the whole-field relief can be tens of metres while the ground
+    // under the user is flat, and a status line showing one number for both
+    // cannot tell "this place is hilly" from "somewhere in view is".
     //
     // This path has no production consumer today — the demo goes through
     // `terrainField.sampleGrid`, which does restrict correctly — so it is a trap
@@ -295,7 +295,7 @@ describe("buildHeightfieldData — nearReliefM is the NEAR field (PR #231)", () 
   });
 });
 
-describe("createHeightfieldCache — one sampler per terrain (PR #239)", () => {
+describe("createHeightfieldCache — one sampler per terrain", () => {
   /** Minimal real data: a 2×2 field, so `hasData` takes the sampling branch. */
   function dataOf(datum: number) {
     return {
@@ -396,8 +396,8 @@ describe("buildHeightfieldData — a window that is NOT at the frame origin", ()
   });
 
   it("measures nearReliefM around centreEnu, so 'relief around you' stays true", async () => {
-    // DEC-R11-10. The status line says "around you"; measured around the scene
-    // anchor it would describe somewhere the user may have left long ago.
+    // The status line says "around you"; measured around the scene anchor it
+    // would describe somewhere the user may have left long ago.
     //
     // The ramp makes this checkable in closed form: near relief is the ramp
     // across the near field, whole-field relief the ramp across the extent.

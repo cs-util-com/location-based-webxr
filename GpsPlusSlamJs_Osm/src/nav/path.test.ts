@@ -46,12 +46,12 @@ const WALLED = new Set(
 const OUTSIDE = gridRingUnsafe(ORIGIN, 5)[8]!;
 
 describe("the fixture itself", () => {
-  // THE PLAN'S NAMED TRAP, GUARDED DIRECTLY: "a synthetic field fixture that
-  // makes the thing under test constant". Every barrier assertion below is
-  // worthless if the wall does not actually enclose the origin or the gate is
-  // not actually the only way through. These check the fixture, so a future
-  // edit that quietly defangs it fails HERE rather than leaving a suite that
-  // passes for the wrong reason.
+  // THE TRAP, GUARDED DIRECTLY: a synthetic field fixture that makes the
+  // thing under test constant. Every barrier assertion below is worthless if
+  // the wall does not actually enclose the origin or the gate is not actually
+  // the only way through. These check the fixture, so a future edit that
+  // quietly defangs it fails HERE rather than leaving a suite that passes for
+  // the wrong reason.
   it("encloses the origin with a wall that has exactly one opening", () => {
     expect(RING_3).toHaveLength(18);
     expect(WALLED.has(GATE)).toBe(true);
@@ -165,10 +165,9 @@ describe("findPath", () => {
     });
 
     it("routes around a SINGLE-VALUED height field", () => {
-      // NOT "the column model" — that is what this test used to claim, and
-      // review on #257 was right to reject the claim. `canStep` receives cell
-      // strings, so `heightAt` below resolves ONE height per cell: a
-      // heightfield with a step filter, which is a strictly weaker thing.
+      // NOT "the column model". `canStep` receives cell strings, so
+      // `heightAt` below resolves ONE height per cell: a heightfield with a
+      // step filter, which is a strictly weaker thing.
       //
       // The genuine two-states-in-one-cell case lives in
       // `column-space.test.ts`, over a search keyed by `(cell, heightM)`.
@@ -200,7 +199,7 @@ describe("findPath", () => {
       //
       // Harmless while the predicate is a set lookup; pass B's does
       // point-in-polygon and a height lookup per call, so it stops being
-      // harmless exactly when stage 3 lands. Raised in review on #257.
+      // harmless exactly when such a predicate is passed.
       const asked: string[] = [];
       findPath(ORIGIN, OUTSIDE, FIELD, {
         canStep: (_from, to) => {
@@ -258,7 +257,6 @@ describe("findPath", () => {
       // the safeguard is off — with no error and no way to notice except a tab
       // that stops responding. `Infinity` removes the ceiling outright. A
       // safeguard a caller can switch off by accident is not a safeguard.
-      // CodeRabbit raised this as Major on #257.
       for (const cap of [NaN, Infinity, 0, -1]) {
         expect(
           () => findPath(ORIGIN, OUTSIDE, FIELD, { maxExpansions: cap }),

@@ -26,16 +26,16 @@ the derived fetch-coverage function the movement trigger uses.
   what the movement trigger calls.** `radius` defaults to
   `SCORE_DISK_MAX_RADIUS` — the widest disk anything scores — so a caller that
   knows nothing about progressive passes cannot be handed a gap. **A caller that
-  scores ring by ring must pass its own ring** (W4): the default would make the
+  scores ring by ring must pass its own ring**: the default would make the
   first, user-visible ring wait on a tile only the outer rings need.
 - `fetchWorkingSet(fetchTile)` → 7 res-7 cells. Fixed-radius; for the explicit
   "download this area" prefetch API only.
 - `MIN_PICK_SEPARATION_STEPS = 4` — how close, in res-13 steps, two quest picks
   must be to count as ONE spot (~28 m: 4 × 7.09 m centre-to-centre, a
-  `gridDisk` reaching 27.65 m). Owner report 2026-09-04: two adjacent event
-  tiles climbed onto one plateau from two sides and reported it twice, a few
-  metres apart. To a player that is one place; a genuine second quest in a
-  ~1 km tile is far outside it.
+  `gridDisk` reaching 27.65 m). Without it, two adjacent event tiles climbed
+  onto one plateau from two sides and reported it twice, a few metres apart. To
+  a player that is one place; a genuine second quest in a ~1 km tile is far
+  outside it.
 - `isSameQuestSpot(a, b)` → `boolean`. `b` lies within
   `MIN_PICK_SEPARATION_STEPS` of `a` (`a === b` included). `gridDisk`
   membership rather than `gridDistance`, which throws across pentagons and at
@@ -58,13 +58,13 @@ the derived fetch-coverage function the movement trigger uses.
   The invariant, pinned by property test **at every radius**: **every chunk in
   `scoreWorkingSet(chunk, radius)` maps to a tile in the result**, and therefore
   so does the user's own affordance cell.
-  - **At EVERY radius is the part that was missing (W4, finding N1).** The
-    property was written when scoring reached exactly `SCORE_DISK_RADIUS`, and it
-    kept passing when W16 made scoring progressive out to
-    `SCORE_DISK_MAX_RADIUS` — because it only ever asked about the default. Rings
-    3 and 4 were therefore scored against tiles nobody had fetched, and an
-    unfetched cell scores as the identity: indistinguishable on screen from "no
-    rule has ever mentioned this ground", within ~250 m of any res-7 boundary.
+  - **At EVERY radius is the part that was missing.** The property was written
+    when scoring reached exactly `SCORE_DISK_RADIUS`, and it kept passing when
+    scoring became progressive out to `SCORE_DISK_MAX_RADIUS` — because it only
+    ever asked about the default. Rings 3 and 4 were therefore scored against
+    tiles nobody had fetched, and an unfetched cell scores as the identity:
+    indistinguishable on screen from "no rule has ever mentioned this ground",
+    within ~250 m of any res-7 boundary.
   - A fixed `gridDisk(tile, 1)` ring cannot state that. It over-fetches ~150 MB (7 tiles x ~21 MB)
     in the tile interior while remaining only heuristically sufficient at a
     boundary — and at `FETCH_RES = 7` a boundary position is ~20 % of the tile's

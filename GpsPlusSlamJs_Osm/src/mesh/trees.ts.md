@@ -42,9 +42,9 @@ colour, plus what a tree is from its tags (`treeClass`). No geometry.
   look like clones while still being reproducible.
 - **`packInstances` groups by variant**, because one `InstancedMesh` draws one
   geometry; a single mixed buffer would force the consumer to un-mix it.
-  - **It had no production caller until W6 (2026-07-31).** The demo allocated a
-    fresh `ConeGeometry` and material per tree instead, so the design's whole
-    point — a forest in a handful of draw calls — was written, tested and never
+  - **It once had no production caller.** The demo allocated a fresh
+    `ConeGeometry` and material per tree instead, so the design's whole point —
+    a forest in a handful of draw calls — was written, tested and never
     reached. Worth recording because "the function exists" and "the function is
     used" looked identical from inside this package.
 - **Leaf type comes from `leaf_type` OR `wood`, and `leaf_type` wins.** `wood`
@@ -69,8 +69,8 @@ colour, plus what a tree is from its tags (`treeClass`). No geometry.
     `leaf_cycle=deciduous` keeps the cycle and stays of unknown type, because
     deciduous does not mean broadleaved (a larch is both).
   - This matters more than it looks: `variant` is the only thing standing
-    between the renderer and drawing every tree as the same fir (R4-3), so every
-    tree left at `unknown` is a tree that cannot be drawn correctly.
+    between the renderer and drawing every tree as the same fir, so every tree
+    left at `unknown` is a tree that cannot be drawn correctly.
 - **Two frames, and the boundary between them is `packInstances`.**
   `TreePlacement.position` is ENU (`+y` north) because a placement is not a
   buffer; `packInstances` emits the RENDER frame (`+x` east, `+y` up, `−z`

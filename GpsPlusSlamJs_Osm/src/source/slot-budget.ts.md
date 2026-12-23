@@ -31,7 +31,8 @@ whether a request may be dispatched **right now**.
 - `sync(status: OverpassStatus, operator?): void` — correct from
   `/api/status`. Any penalty it derives is attributed to `operator`, because
   the CALLER must name: a status page describes exactly one instance, so
-  applying its recovery time to the whole pool would re-create the F2c bug.
+  applying its recovery time to the whole pool would re-create the global
+  block.
 
 ## Invariants & assumptions
 
@@ -63,10 +64,10 @@ whether a request may be dispatched **right now**.
 - **`tryAcquire` runs once per TILE, before an endpoint is drawn**, which is
   why it has to be told the pool. Getting this wrong in either direction
   breaks something shipped: refusing whenever _any_ operator is blocked is the
-  F2c defect, and never refusing removes the `RateLimitedError` that
+  global block, and never refusing removes the `RateLimitedError` that
   `CachingSource`'s stale-serve and `area-loader`'s prefetch back-off both
-  branch on.
-  With two 429s in flight, a short second penalty must not cancel a long first.
+  branch on. With two 429s in flight, a short second penalty must not cancel a
+  long first.
 - **Penalties are clamped** to `maxPenaltyMs` (default 120 s) and floored at 0.
   `Retry-After` is third-party input: an absurd value must not brick the client
   for a day, and a negative one must not unblock it. Under-waiting costs one

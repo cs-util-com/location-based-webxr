@@ -294,14 +294,14 @@ function expectOuterWedgeCovered(
   }
 }
 
-describe("road ribbons - properties (M4a mitre strip)", () => {
-  // WHY THIS MATTERS: the strip replaces DEC-R2-13's disc at every vertex,
-  // whose one promise was "no gap at any angle, with no special cases". The
-  // strip has special cases (mitre, bevel, fallback), so the
-  // promise must hold for every polyline rather than for the handful the
-  // unit tests draw: nothing folds, every segment's half-width rectangle and
-  // every mitred outer wedge is covered, the triangle count is exactly its
-  // parts, and the ends keep their discs.
+describe("road ribbons - properties (the mitre strip)", () => {
+  // WHY THIS MATTERS: the strip replaces a disc at every vertex, whose one
+  // promise was "no gap at any angle, with no special cases". The strip has
+  // special cases (mitre, bevel, fallback), so the promise must hold for
+  // every polyline rather than for the handful the unit tests draw: nothing
+  // folds, every segment's half-width rectangle and every mitred outer wedge
+  // is covered, the triangle count is exactly its parts, and the ends keep
+  // their discs.
   it("never folds, leaves no gap, and counts exactly its parts", () => {
     fc.assert(
       fc.property(
@@ -340,7 +340,7 @@ describe("road ribbons - properties (M4a mitre strip)", () => {
             else expectOuterWedgeCovered(tris, enu, k, half);
           }
           expect(tris.length).toBe(2 * (enu.length - 1) + bevels + 8 * discs);
-          // Never more than a disc at every vertex cost (DEC-R2-13).
+          // Never more than a disc at every vertex cost.
           expect(tris.length).toBeLessThanOrEqual(
             2 * (enu.length - 1) + 8 * enu.length,
           );
@@ -350,14 +350,13 @@ describe("road ribbons - properties (M4a mitre strip)", () => {
     );
   });
 
-  // WHY (M4a review MINOR 3 and NIT 7): ways share nodes in every real
-  // city, and since a junction is no longer a break the strip must stay
-  // whole through a shared node as through any other: every way's own
-  // segments covered (which covers every node it passes, shared or not:
-  // `expectSegmentsCovered` samples each segment's ends on its centre line),
-  // nothing folded, and each way's ribbon exactly what it is when built
-  // alone, positions and indices (the property that makes roads buildable
-  // over a delta).
+  // WHY: ways share nodes in every real city, and since a junction is no
+  // longer a break the strip must stay whole through a shared node as through
+  // any other: every way's own segments covered (which covers every node it
+  // passes, shared or not: `expectSegmentsCovered` samples each segment's
+  // ends on its centre line), nothing folded, and each way's ribbon exactly
+  // what it is when built alone, positions and indices (the property that
+  // makes roads buildable over a delta).
   it("keeps every junction of a random network covered, unfolded and per way", () => {
     fc.assert(
       fc.property(network, mitreLimit, ({ nodes, ways }, limit) => {
@@ -393,12 +392,11 @@ describe("road ribbons - properties (M4a mitre strip)", () => {
     );
   });
 
-  // WHY (owner decision 2026-11-09, city objects plan section 27): the class
-  // order rests on millimetres, so every vertex of a way, the strip's and
-  // every disc's (ends, hairpins, too-short segments), must sit at ONE lift
-  // above the ground under it, `step * (rank + 0.4 f)` with f in [0, 1). A
-  // disc lower than its strip shrinks the gap to the class below it (the
-  // 0.5 mm end disc that fought at 226 m); a disc higher pokes through.
+  // WHY: the class order rests on millimetres, so every vertex of a way, the
+  // strip's and every disc's (ends, hairpins, too-short segments), must sit
+  // at ONE lift above the ground under it, `step * (rank + 0.4 f)` with f in
+  // [0, 1). A disc lower than its strip shrinks the gap to the class below it
+  // (the 0.5 mm end disc that fought at 226 m); a disc higher pokes through.
   // Sampled on a sloped, rippled ground, so the drape cannot hide an offset.
   it("lifts every disc and strip vertex of a way by one lift, its rank's", () => {
     fc.assert(

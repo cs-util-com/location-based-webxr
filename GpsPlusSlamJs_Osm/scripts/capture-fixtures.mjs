@@ -6,31 +6,31 @@
  *
  *   pnpm run capture:fixtures            # the four everyday fixtures
  *   pnpm run capture:fixtures beach      # one, by slug
- *   pnpm run capture:sites               # the six corpus sites (W2/DEC-R4-2)
- *   pnpm run capture:sites tokyo-shinjuku
+ *   pnpm run capture:sites               # the six corpus sites pnpm run
+ *   capture:sites tokyo-shinjuku
  *
- * Each capture writes a JSON file containing the raw payload plus the
- * provenance the plan requires (bbox, query, capture date, the exact command to
- * regenerate) and the S3DB census of roof and height tags.
+ * Each capture writes a JSON file containing the raw payload plus its
+ * provenance (bbox, query, capture date, the exact command to regenerate) and
+ * the S3DB census of roof and height tags.
  *
  * Deliberately a plain `.mjs` script rather than a test: fixtures are captured
  * a handful of times in the package's life, and a test that touches the network
  * is a test that fails when a public server is down.
  *
  * TWO CORPORA, ONE SCRIPT, and that is the point rather than convenience. The
- * six-site corpus (W2) needed the same bbox arithmetic, the same key filter and
- * the same union query as the four everyday fixtures, and a second script would
+ * six-site corpus needed the same bbox arithmetic, the same key filter and the
+ * same union query as the four everyday fixtures, and a second script would
  * have been a THIRD copy of the key list — which is precisely the duplication
  * `src/source/capture-script-query.test.ts` exists to catch, and precisely the
  * mistake that cost this project a day. So the spec grew a `res` and an
  * `outDir` and the query path stayed single.
  *
  * THE SITE LIST IS IMPORTED, NOT COPIED. `src/places/sites.ts` is the one table
- * the demo's picker and this script both read (DEC-R4-11); duplicating six
- * coordinates here would rebuild the drift that table exists to prevent. Node
- * strips the types at import (`--experimental-strip-types`, hence the flag in
- * the `capture:sites` script), so this needs no build step and cannot read a
- * stale `dist` — the failure mode the key-list test rejects `dist` imports for.
+ * the demo's picker and this script both read; duplicating six coordinates here
+ * would rebuild the drift that table exists to prevent. Node strips the types
+ * at import (`--experimental-strip-types`, hence the flag in the
+ * `capture:sites` script), so this needs no build step and cannot read a stale
+ * `dist` — the failure mode the key-list test rejects `dist` imports for.
  */
 
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -52,7 +52,7 @@ const SITES_OUT_DIR = join(OUT_DIR, "sites");
  * and full-size tiles uncapturable. That was an artefact of the key REGEX this
  * script used to build; a union of exact-key statements over the same 32 keys
  * returns a whole res-7 tile at all.
- * That run's "21,847 elements, 28.31 MB" is retracted (2026-08-09, N2/W2 — see
+ * That run's "21,847 elements, 28.31 MB" is retracted (see
  * `src/spatial/resolutions.ts` FETCH_RES); it is ~21 MB under today's query.
  *
  * So a full-size capture is possible. What stops it now is repo weight: a res-7
@@ -78,7 +78,7 @@ const ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
 ];
 
-/** The four locations the plan asks for, each chosen for what it exercises. */
+/** The four locations, each chosen for what it exercises. */
 const FIXTURES = [
   {
     slug: "park",
@@ -115,7 +115,7 @@ const FIXTURES = [
 ];
 
 /**
- * The six corpus sites (W2, DEC-R4-2), derived from the shared table.
+ * The six corpus sites, derived from the shared table.
  *
  * `captureRes` is per site and comes from the table rather than from this
  * script, because the reason it varies is a property of the PLACE: Cologne

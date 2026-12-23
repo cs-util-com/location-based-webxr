@@ -160,8 +160,8 @@ function tagImpliesArea(key: string, value: string): boolean {
  * Relation types this package treats as areal.
  *
  * `type=boundary` is included because the C# reference's `IsMultiPolygon`
- * recognised only the literal `multipolygon`, which the plan flags as a gap:
- * boundaries use the identical outer/inner member structure.
+ * recognised only the literal `multipolygon`, which is a gap: boundaries use
+ * the identical outer/inner member structure.
  */
 const AREAL_RELATION_TYPES: ReadonlySet<string> = new Set([
   "multipolygon",

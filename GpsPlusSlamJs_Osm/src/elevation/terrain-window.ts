@@ -17,13 +17,13 @@
  * Welding the two together is what made the whole scene move on every publish.
  * Separating them is the entire fix.
  *
- * WHAT THIS FIXED, CONCRETELY. Round 5A moved the buildings into the fixed frame
- * and left the heightfield in a frame anchored on the user, while `meshOptions`
- * kept reading building ground heights as `field.heightAt(frame.toEnu(position))`
- * — fixed-frame ENU against a user-frame field. The two disagreed by exactly the
+ * WHAT THIS FIXED, CONCRETELY. The buildings were moved into the fixed frame and
+ * the heightfield left in a frame anchored on the user, while `meshOptions` kept
+ * reading building ground heights as `field.heightAt(frame.toEnu(position))` —
+ * fixed-frame ENU against a user-frame field. The two disagreed by exactly the
  * user's offset from the anchor, so the relief slid under the city by the step
- * distance on every step. Nothing detected it: the round-5A walk test asserts on
- * the frame origin that is SENT, not on the frames the subsystems then use.
+ * distance on every step. Nothing detected it: the walk test asserts on the frame
+ * origin that is SENT, not on the frames the subsystems then use.
  *
  * @see terrain-window.ts.md
  */

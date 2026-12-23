@@ -18,23 +18,22 @@
  * THREE DELIBERATE DIVERGENCES FROM THE C#, each recorded because a later reader
  * comparing the two files will otherwise assume a mistake:
  *
- * - **Determinism is within TypeScript only** (DEC-R6-14e). The C# seeds
- *   `new Random((int)(globalSeed + nr + unixMinutes))`, which is .NET's
- *   subtractive generator — not reproducible in JS without porting a runtime's
- *   internals, and .NET has changed it between versions. Same seed and time give
- *   the same positions here, forever; they will NOT match the C#.
+ * - **Determinism is within TypeScript only**. The C# seeds `new
+ *   Random((int)(globalSeed + nr + unixMinutes))`, which is .NET's subtractive
+ *   generator — not reproducible in JS without porting a runtime's internals,
+ *   and .NET has changed it between versions. Same seed and time give the same
+ *   positions here, forever; they will NOT match the C#.
  * - **The heat lookup may answer "no data"**, and that is not the same as low
  *   heat. See {@link climbToLocalMaximum}.
- * - **The `heat > 9` quality gate IS ported, TRANSLATED rather than copied**
- *   (DEC-R9-3, round 9). An earlier version of this header said it was not
- *   ported, on the grounds that the C# "summed counts" where this package
- *   multiplies rule factors. THAT WAS WRONG: `HeatMapTile.Heat` starts at 1 as
- *   the multiplication identity and accumulates with `Heat *= elemHeat` — the
- *   same product over the same kind of rule table. So `> 9` is 9 cells at
- *   identity, i.e. structural rather than field-tuned, and the faithful form is
- *   `heat > neighbours(cell).length * threshold`. Derived from `neighbours()`
- *   rather than written down, which also keeps it correct at H3`s twelve
- *   pentagons.
+ * - **The `heat > 9` quality gate IS ported, TRANSLATED rather than copied**.
+ *   An earlier version of this header said it was not ported, on the grounds
+ *   that the C# "summed counts" where this package multiplies rule factors.
+ *   THAT WAS WRONG: `HeatMapTile.Heat` starts at 1 as the multiplication
+ *   identity and accumulates with `Heat *= elemHeat` — the same product over
+ *   the same kind of rule table. So `> 9` is 9 cells at identity, i.e.
+ *   structural rather than field-tuned, and the faithful form is `heat >
+ *   neighbours(cell).length * threshold`. Derived from `neighbours()` rather
+ *   than written down, which also keeps it correct at H3`s twelve pentagons.
  *   - It read `.length + 1` until 2026-08-05, which was an off-by-one:
  *     `gridDisk(cell, 1)` returns seven cells INCLUDING the centre and the sum
  *     is over exactly those seven, so the `+ 1` -- which assumed `neighbours()`
@@ -81,8 +80,8 @@ export interface GeoBounds {
  * which is what the test named "idempotent on an exact boundary" passes. An
  * earlier version of this paragraph claimed the idempotence unconditionally,
  * which reads as a promise the function does not keep — and it matters now that
- * a user can PICK a time (W6): a picker must pass `overlapMinutes: 0`, because
- * "show me 18:00" is a request for that slot, not a statement about arriving.
+ * a user can PICK a time: a picker must pass `overlapMinutes: 0`, because "show
+ * me 18:00" is a request for that slot, not a statement about arriving.
  */
 export function nextEventTime(
   now: number,
@@ -155,13 +154,13 @@ export interface ClimbResult {
  * broad warm area rather than an isolated spike — the difference between "a good
  * district" and "one lucky hexagon".
  *
- * **"NO DATA" IS NOT "LOW HEAT", AND THIS IS THE TRAP THE PLAN NAMES**
- * (DEC-R6-14f). An unfetched cell scores as the identity, which is a perfectly
- * plausible low number, so a climb that treated a missing lookup as a cold cell
- * would settle on the rim of the scored disk every single time — placing every
- * event at the edge of whatever happened to be loaded, with nothing reporting
- * it. When any cell in the neighbourhood under consideration is unscored, the
- * climb stops and says so.
+ * **"NO DATA" IS NOT "LOW HEAT", AND THIS IS THE TRAP HERE**. An unfetched
+ * cell scores as the identity, which is a perfectly plausible low number, so a
+ * climb that treated a missing lookup as a cold cell would settle on the rim
+ * of the scored disk every single time — placing every event at the edge of
+ * whatever happened to be loaded, with nothing reporting it. When any cell in
+ * the neighbourhood under consideration is unscored, the climb stops and says
+ * so.
  *
  * BOUNDED BY `steps`, because this runs inside the worker and an ever-rising
  * field would otherwise walk until the process died.
@@ -185,9 +184,9 @@ export function climbToLocalMaximum({
    * is still usable for comparison, it just cannot prove a peak.
    *
    * THE FIRST VERSION RETURNED EARLY ON ANY UNSCORED NEIGHBOUR, which sounds
-   * like the cautious reading of DEC-R6-14f and is useless: the scored field is
-   * finite, so a climb anywhere near its boundary would abandon immediately and
-   * report nothing. The trap the decision names is settling ON the rim, not
+   * like the cautious reading of "no data is not low heat" and is useless: the
+   * scored field is finite, so a climb anywhere near its boundary would abandon
+   * immediately and report nothing. The trap is settling ON the rim, not
    * touching it.
    */
   const neighbourhood = (
@@ -239,8 +238,8 @@ export function climbToLocalMaximum({
   // THE PEAK IS ONLY A PEAK IF IT COULD BE VERIFIED. Stopping at a cell whose
   // own neighbourhood reaches unscored ground means the climb may simply have
   // run out of map — which is precisely how every event ends up on the rim of
-  // whatever was loaded, with nothing reporting it (DEC-R6-14f). The caller
-  // must treat this as "no answer", not as a weaker one.
+  // whatever was loaded, with nothing reporting it. The caller must treat
+  // this as "no answer", not as a weaker one.
   return {
     cell: current,
     left: !currentAt.complete,
@@ -279,8 +278,7 @@ const MAX_BATCHES = 10;
  * inconsistent comparator hands the permutation to the engine, and the
  * engine's tie falls back on input order, which is the caller's tile order —
  * the user's tile first. The survivor's `cell`, `position` and `heat` would
- * be identical either way; `candidate` and `evaluated` would not (milestone
- * review, 2026-09-05).
+ * be identical either way; `candidate` and `evaluated` would not.
  */
 function byHeatThenCell(
   a: { heat: number; cell: string },
@@ -319,9 +317,9 @@ export interface BestPick {
    * The candidates of the DECIDING batch — the ones this pick beat.
    *
    * Exposed because the demo draws the deciding batch rather than all 100
-   * candidates (DEC-R9-8) — the honest picture of what the algorithm did, and
-   * ~11 markers instead of 400 on a map that had its cell layer defaulted off
-   * for exactly that cost.
+   * candidates — the honest picture of what the algorithm did, and ~11
+   * markers instead of 400 on a map that had its cell layer defaulted off for
+   * exactly that cost.
    *
    * THE BATCH ITSELF IS NOT REPORTED, and this docstring used to say it was:
    * it opened "the batch this was chosen from, in seeded order", describing a
@@ -354,13 +352,13 @@ export interface BestPick {
  * hard-coded 7 would reject good ground there, rarely enough never to be noticed
  * and wrongly every time.
  *
- * **The gate is deliberately permissive**, as the C#'s is: F44 measured this
- * threshold selecting ~45 % of ground at Cologne. Rejecting unmapped and vetoed
+ * **The gate is deliberately permissive**, as the C#'s is: this threshold was
+ * measured selecting ~45 % of ground at Cologne. Rejecting unmapped and vetoed
  * ground is its whole job — finding the *good* spot is the climb's.
  *
  * **A climb that `left` the scored field is never a candidate.** `left` means
  * "no answer", not "a weak answer"; taking it would place the event on the rim
- * of whatever happened to be loaded, which is the failure DEC-R6-14f names.
+ * of whatever happened to be loaded, which is the trap above.
  *
  * Pure, like everything else here: scoring, fetching and pinning are the
  * caller's, which is what keeps this testable with a plain object as the field.
@@ -475,14 +473,14 @@ export interface GeoEvent {
    */
   readonly picks: readonly BestPick[];
   /**
-   * How many tiles were SEARCHED, which is not how many yielded a pick (F57).
+   * How many tiles were SEARCHED, which is not how many yielded a pick.
    *
-   * DEC-R9-15 means the tile set is your own plus any neighbour whose ground is
-   * already downloaded, so two people standing together can legitimately see a
+   * The tile set is your own plus any neighbour whose ground is already
+   * downloaded, so two people standing together can legitimately see a
    * different NUMBER of events. Each individual event is identical for both --
    * the divergence is coverage, never disagreement -- but without this the UI
-   * cannot say which it is, and a missing event reads as "broken" rather than as
-   * "not loaded yet". (One bounded exception since the `sameSpot` merge: a
+   * cannot say which it is, and a missing event reads as "broken" rather than
+   * as "not loaded yet". (One bounded exception since the `sameSpot` merge: a
    * device that searched only one of two tiles sharing a plateau can show the
    * other cell of that plateau — within the caller's separation, the same
    * place.)
@@ -503,17 +501,17 @@ export interface GeoEvent {
  * one of them, which reads as the event jumping about.
  *
  * **WHICH TILES IS THE CALLER'S CHOICE, deliberately.** The C# always takes the
- * centre tile plus its three nearest neighbours, which under DEC-R9-4's
- * fetch-on-demand could mean four Overpass fetches — minutes of waiting for one
- * event. Taking the tile list as an argument lets the worker start with the
- * centre alone, whose data is by definition already loaded because the user is
- * standing in it, and widen later without changing this function.
+ * centre tile plus its three nearest neighbours, which with fetch-on-demand
+ * could mean four Overpass fetches — minutes of waiting for one event. Taking
+ * the tile list as an argument lets the worker start with the centre alone,
+ * whose data is by definition already loaded because the user is standing in
+ * it, and widen later without changing this function.
  *
  * **A TILE WITH NO VALID POSITION IS SKIPPED, NOT FATAL.** The C# throws when
  * the centre tile yields nothing (`GeoEvent.cs:83`) and logs a warning plus a
  * `Debugger.Break()` for a neighbour. Neither survives the port: a tile that is
  * all water genuinely has no event, and an exception would take the other tiles
- * down with it. DEC-R6-14f already reversed the equivalent assertion.
+ * down with it.
  */
 export function newGeoEventFor({
   user,
@@ -559,12 +557,12 @@ export function newGeoEventFor({
    * Candidates are seeded in each tile's bounding box, which overlaps the
    * neighbours, and the climb stops on flat ground wherever it entered — so
    * two tiles can climb onto one plateau from two sides and report adjacent
-   * cells with the same heat (the owner's second marker "a few metres from
-   * the first", 2026-09-04). Picks the predicate relates are merged: the
-   * higher heat survives, an exact tie the smaller cell id. Nothing about the
-   * user enters the rule, so the surviving cell is the same on every device
-   * that searched both tiles. Injected, like `neighbours`, because this half
-   * does not know about H3; the caller decides what "the same spot" means.
+   * cells with the same heat (a second marker a few metres from the first).
+   * Picks the predicate relates are merged: the higher heat survives, an
+   * exact tie the smaller cell id. Nothing about the user enters the rule, so
+   * the surviving cell is the same on every device that searched both tiles.
+   * Injected, like `neighbours`, because this half does not know about H3;
+   * the caller decides what "the same spot" means.
    *
    * Absent means no merging — every tile's pick is reported, as before.
    */
@@ -648,7 +646,7 @@ export interface RankedPeak {
 
 /**
  * The best SEPARATED places in a field, ranked — an exhaustive alternative to
- * climbing (DEC-A5).
+ * climbing.
  *
  * WHY THIS EXISTS. `climbToLocalMaximum` samples: it drops candidates at random
  * and walks each a little way uphill, so it finds a peak only when a candidate

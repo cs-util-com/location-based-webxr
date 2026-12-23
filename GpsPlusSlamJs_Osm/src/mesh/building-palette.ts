@@ -10,7 +10,7 @@
  *
  * Colour tags win: `building:colour` (the part's, then its outline's) for the
  * walls, `roof:colour` (the same order) for the roof. `building:material` is
- * not read under the default palette (Q3 of that plan). The class colours of
+ * not read under the default palette. The class colours of
  * `feature-colours.ts` are what `buildCity`'s `palette: "class"` draws.
  *
  * A colour scheme may add three wall rules (city look exploration
@@ -27,7 +27,7 @@
  *
  * Every tone is muted: the loudest, the first clay, has a chroma of 58 (max
  * minus min channel, 0-255), under the heat ramp's floor of 80, so the ramp
- * stays the loudest thing on screen (DEC-R4-5).
+ * stays the loudest thing on screen.
  *
  * @see building-palette.ts.md
  */

@@ -3,7 +3,7 @@
 ## Purpose
 
 Geometry for the ten kinds whose winner came from source C — eight symbols and
-two real-world props (stage 0c, batch C).
+two real-world props.
 
 The most self-documenting of the five: every variant carries a `note` giving its
 own design intent, and those are quoted in the code where they say something a
@@ -25,11 +25,10 @@ reader would otherwise have to guess.
   the sort of per-entry judgement that eventually gets one wrong.
 - **`amenity=fast_food` is a symbol and the other two references are props.**
   C draws the burger on a column and it is the exemplar the whole family is
-  calibrated against; a bench on a 1.6 m column would be absurd. DEC-S3 keeps
-  family L at real-world scale.
-  - **This discharges DEC-S8 rather than cancelling it.** That decision asked
-    for the shipped 4.3 m burger to be re-scaled to 2.5 m; adopting a
-    symbol-scale drawing does the same job.
+  calibrated against; a bench on a 1.6 m column would be absurd. Family L
+  stays at real-world scale.
+  - A symbol-scale drawing needs no re-scaling: the former burger was 4.3 m
+    tall and would have had to shrink to 2.5 m.
 
 ### C's conventions, and how they differ from A's
 
@@ -59,7 +58,7 @@ over the church bell is the only place a curved outline is needed.
 is invisible in a gallery that draws them on a pad and half a centimetre of
 buried leg in the scene. `propFrom` grounds every port for exactly this reason.
 It is the same defect the previous round met with D's picnic-table A-frames, and
-it was caught the same way: by the registry-wide contract test, not by review.
+it was caught the same way: by the registry-wide contract test.
 
 ## Examples
 

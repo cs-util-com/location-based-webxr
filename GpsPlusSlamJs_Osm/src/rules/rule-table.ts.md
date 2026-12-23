@@ -33,13 +33,13 @@ scoring engine consumes; contains no scoring logic itself.
   `toNumber` is therefore strict, not `Number(x)` (which maps `""` and `" "` to
   `0`).
 - **`keys` comes from the sheet's own `Key` column, never from splitting the rule
-  id.** The plan originally specified "split on the first underscore", reasoning
-  that an OSM _value_ may contain underscores (`surface_fine_gravel`). True but
-  incomplete: an OSM _key_ may too — `man_made`, `public_transport`, `leaf_type`,
-  `drinking_water`, `recycling_type`, `artwork_type` — and a first-underscore
-  split turns those into `man`, `public`, `leaf`, `drinking`, which match nothing
-  in Overpass and drop their elements silently. **No split gets both cases
-  right**, which is why the explicit column wins.
+  id.** "Split on the first underscore" would assume that an OSM _value_ may
+  contain underscores (`surface_fine_gravel`). True but incomplete: an OSM _key_
+  may too — `man_made`, `public_transport`, `leaf_type`, `drinking_water`,
+  `recycling_type`, `artwork_type` — and a first-underscore split turns those
+  into `man`, `public`, `leaf`, `drinking`, which match nothing in Overpass and
+  drop their elements silently. **No split gets both cases right**, which is why
+  the explicit column wins.
 - **Refused rows are counted, never dropped.** Three kinds, all visible in
   `skipped`: empty ids (8 on the live sheet — spacers and notes), rows that score
   nothing anywhere (**254** on the live sheet), and rows whose field count

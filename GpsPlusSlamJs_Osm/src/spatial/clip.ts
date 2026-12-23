@@ -107,8 +107,8 @@ const METRES_PER_DEGREE_LAT = 111_320;
  * ONE DEFINITION, because there were two. `cellPaddingDegrees` in
  * `resolutions.ts` and the demo worker's plate-clip box both derived this
  * independently, each with its own `111_320` — the "two computations that agree
- * today with nothing asserting they always will" shape that the same PR moved
- * `TERRAIN_EXTENT_M` to avoid. Raised on PR #236.
+ * today with nothing asserting they always will" shape that `TERRAIN_EXTENT_M`
+ * avoids too.
  *
  * Longitude degrees shorten with latitude, so the same distance is MORE degrees
  * the further from the equator; pass the latitude furthest from the equator that
@@ -120,13 +120,13 @@ const METRES_PER_DEGREE_LAT = 111_320;
  * costs time; under-keeping would silently lose geometry, which is the failure
  * this exists to prevent.
  *
- * PAST THE POLE IT IS CLAMPED, and that is not hypothetical (PR #237). Asking
- * for the poleward edge means callers compute `|centre| + halfWidth`, which
- * crosses 90° for any box near the pole — and beyond 90° `cos` goes NEGATIVE,
- * so the margin inverts and the "box" it builds has `west` east of `east`. A
- * clip against that keeps nothing, and an empty result near the pole reads as
- * "no OSM data here", which is exactly plausible enough to never be
- * investigated. Clamping keeps the contract above true for every input.
+ * PAST THE POLE IT IS CLAMPED, and that is not hypothetical. Asking for the
+ * poleward edge means callers compute `|centre| + halfWidth`, which crosses
+ * 90° for any box near the pole — and beyond 90° `cos` goes NEGATIVE, so the
+ * margin inverts and the "box" it builds has `west` east of `east`. A clip
+ * against that keeps nothing, and an empty result near the pole reads as "no
+ * OSM data here", which is exactly plausible enough to never be investigated.
+ * Clamping keeps the contract above true for every input.
  */
 export function metresToDegrees(
   latitudeDeg: number,
@@ -164,8 +164,8 @@ export function bboxesIntersect(a: Bbox, b: Bbox): boolean {
  *
  * The sharpest form of that, where the two consumers genuinely disagreed, is
  * handled in `clipRings`: independently clipped outer and inner rings can come
- * back coincident, which rasterises to nothing but TRIANGULATES to a solid fill.
- * Reported on PR #236.
+ * back coincident, which rasterises to nothing but TRIANGULATES to a solid
+ * fill.
  */
 export function clipToBbox(
   geometry: OsmGeometry,
@@ -390,16 +390,16 @@ function clipEndpointToEdge(
  * Since `hole ⊆ outer` before clipping and clipping is an intersection, it
  * still holds after, so `Σ area(holes) ≤ area(outer)` **for disjoint holes**.
  * Equality is exactly the "holes swallow the outer" case, and that is what this
- * rejects. Reported on PR #236 against the rendering path; it is fixed here
- * rather than in `plates.ts` because the coverage path clips through the same
- * function and would mis-index the same feature.
+ * rejects. It shows in the rendering path; it is fixed here rather than in
+ * `plates.ts` because the coverage path clips through the same function and
+ * would mis-index the same feature.
  *
- * **RESIDUAL, on invalid input (PR #237).** The bound assumes the holes do not
- * overlap EACH OTHER, which nothing enforces: `groupRingsIntoPolygons` assigns a
- * hole to its smallest containing outer by a single probe vertex and never
- * rejects two overlapping inner rings. On such data — invalid, but real — the
- * sum can exceed the outer's area while a non-empty remainder genuinely exists,
- * and this drops the whole polygon from BOTH the render and the coverage path,
+ * **RESIDUAL, on invalid input.** The bound assumes the holes do not overlap
+ * EACH OTHER, which nothing enforces: `groupRingsIntoPolygons` assigns a hole
+ * to its smallest containing outer by a single probe vertex and never rejects
+ * two overlapping inner rings. On such data — invalid, but real — the sum can
+ * exceed the outer's area while a non-empty remainder genuinely exists, and
+ * this drops the whole polygon from BOTH the render and the coverage path,
  * where before it rendered wrongly but visibly. Accepted deliberately: dropping
  * a malformed multipolygon is the same call `groupRingsIntoPolygons` already
  * makes when it discards a hole contained by nothing, and the alternative is a

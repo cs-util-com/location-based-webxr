@@ -15,11 +15,11 @@ table.
 
 ## Invariants & assumptions
 
-- **The separator is `_`, not `=`.** The plan's prose says `key=value`; the
-  published rule sheet and the C# reference both use `key_value`. The sheet
-  wins, because it is the actual data: verified on 2026-07-28, 721 of its 729
-  rows carry `_` in the `seperator` (sic) column, and its `id` column is built
-  as `Key + seperator + Value`. This is recorded as a deviation in the plan.
+- **The separator is `_`, not `=`.** The published rule sheet and the C#
+  reference both use `key_value`. The sheet decides, because it is the actual
+  data: verified on 2026-07-28, 721 of its 729 rows carry `_` in the
+  `seperator` (sic) column, and its `id` column is built as `Key + seperator +
+Value`.
 - **The failure mode is silent**, which is why it is pinned by tests. A wrong
   separator makes every lookup miss; every feature then scores 1 (the
   multiplicative identity) and the index looks like "nothing mapped here"
