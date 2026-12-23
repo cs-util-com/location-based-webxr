@@ -74,7 +74,7 @@ describe("the walked line", () => {
       jump: fc.integer({ min: 0, max: 20 }).map((n) => n === 0),
     });
     fc.assert(
-      fc.property(fc.array(step, { maxLength: 80 }), (steps) => {
+      fc.property(fc.array(step, { maxLength: 80, size: "max" }), (steps) => {
         let x = 0;
         let z = 0;
         const captures = at(
@@ -105,10 +105,8 @@ describe("the walked line", () => {
             );
             expect(next).toBeGreaterThanOrEqual(0);
             // A step is at most 2.5 m, so no gap is longer than 1 + 2.5.
-            const before = piece[k - 1];
-            if (before !== undefined) {
-              expect(point.atM - before.atM).toBeLessThanOrEqual(3.52);
-            }
+            const before = piece[k - 1] ?? point;
+            expect(point.atM - before.atM).toBeLessThanOrEqual(3.52);
           });
         }
       }),

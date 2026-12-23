@@ -54,7 +54,10 @@ describe("the frames per second", () => {
   it("have a lowest that is never above the last (property)", () => {
     fc.assert(
       fc.property(
-        fc.array(fc.integer({ min: 1, max: 3000 }), { maxLength: 80 }),
+        fc.array(fc.integer({ min: 1, max: 3000 }), {
+          maxLength: 80,
+          size: "max",
+        }),
         (gaps) => {
           const rate = frameRate();
           let now = 0;

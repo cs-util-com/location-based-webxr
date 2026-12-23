@@ -36,10 +36,11 @@ const stepOf = (file: string): fc.Arbitrary<Action> =>
       .map(([number, shown]) => A.stretchShown({ file, number, shown })),
   );
 /** Steps of one file, which half of the time is open from the start: else
- *  most stretches would never get as far as loaded. */
+ *  most stretches would never get as far as loaded. "max": left to itself
+ *  the list has about five steps, too few for a stretch to go back. */
 const stepsOf = (file: string): fc.Arbitrary<Action[]> =>
   fc
-    .tuple(fc.boolean(), fc.array(stepOf(file), { maxLength: 40 }))
+    .tuple(fc.boolean(), fc.array(stepOf(file), { maxLength: 40, size: "max" }))
     .map(([open, steps]) =>
       open ? [A.fileOpened({ file, stretches: [1, 2] }), ...steps] : steps,
     );
@@ -47,7 +48,14 @@ const stepsOf = (file: string): fc.Arbitrary<Action[]> =>
 const after = (from: SplatViewState, actions: readonly Action[]) =>
   actions.reduce<SplatViewState>(splatViewReducer, from);
 
-/** What each status may become. */
+/** What the file's status may become. */
+const FILE_NEXT = {
+  none: [],
+  reading: ["open", "refused"],
+  open: [],
+  refused: [],
+} as const;
+/** What each stretch's status may become. */
 const NEXT = {
   waiting: ["loading"],
   loading: ["loaded", "refused"],
@@ -84,9 +92,8 @@ describe("the splat view's state, for any order of steps", () => {
         let state = after(START, [A.fileOpening({ file: "a" })]);
         for (const step of steps) {
           const next = splatViewReducer(state, step);
-          if (next.file?.status !== state.file?.status) {
-            expect(state.file?.status).toBe("reading");
-          }
+          const from = state.file?.status ?? "none";
+          expect([from, ...FILE_NEXT[from]]).toContain(next.file?.status);
           for (const { number, status } of state.stretches) {
             const later = next.stretches.find((s) => s.number === number);
             expect([status, ...NEXT[status]]).toContain(later?.status);

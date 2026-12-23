@@ -95,6 +95,29 @@ const manifestArb: fc.Arbitrary<unknown> = fc.oneof(
 const isTriple = (v: readonly number[]): boolean =>
   v.length === 3 && v.every(Number.isFinite);
 
+/** What no answer of the reader may say, in words; none for a right one. */
+function wrongIn(read: SplatPackageRead): string[] {
+  if (read.kind === "refused") {
+    const { kind, sentence } = read.refusal;
+    return [
+      ...(KINDS[kind] ? [] : [`refused as ${kind}`]),
+      ...(/^[A-Z].*\.$/.test(sentence) ? [] : [`no sentence: ${sentence}`]),
+    ];
+  }
+  const { line, version } = read.manifest;
+  const points = (line ?? []).flat();
+  const finite = points.every(
+    ({ atM, position, look }) =>
+      Number.isFinite(atM) && isTriple(position) && isTriple(look),
+  );
+  return [
+    ...([0, 1].includes(version) ? [] : [`version ${String(version)}`]),
+    ...(line === null || version === 1 ? [] : ["a line in an old version"]),
+    ...(line === null || !read.lineDamaged ? [] : ["a damaged line"]),
+    ...(finite ? [] : ["a line that is not finite"]),
+  ];
+}
+
 describe("reading a package with any manifest", () => {
   it("never rejects, refuses with a declared kind, and hands out finite lines only", async () => {
     await fc.assert(
@@ -104,25 +127,9 @@ describe("reading a package with any manifest", () => {
           { path: "stretches/01.ply", data: new Uint8Array(PLY) },
         ]);
         const read = await readSplatPackage(file);
-        if (read.kind === "refused") {
-          expect([read.refusal, KINDS[read.refusal.kind]]).toEqual([
-            read.refusal,
-            true,
-          ]);
-          expect(read.refusal.sentence).toMatch(/^[A-Z].*\.$/);
-          return;
-        }
-        const { line, version, stretches } = read.manifest;
-        expect([0, 1]).toContain(version);
-        if (line !== null) {
-          expect(version).toBe(1);
-          expect(read.lineDamaged).toBe(false);
-        }
-        for (const { atM, position, look } of (line ?? []).flat()) {
-          expect(Number.isFinite(atM)).toBe(true);
-          expect(isTriple(position) && isTriple(look)).toBe(true);
-        }
-        for (const { number } of stretches) {
+        expect(wrongIn(read)).toEqual([]);
+        if (read.kind === "refused") return;
+        for (const { number } of read.manifest.stretches) {
           expect(["read", "refused"]).toContain(
             (await read.readStretch(number)).kind,
           );
