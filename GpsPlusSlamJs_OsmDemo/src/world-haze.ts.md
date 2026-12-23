@@ -17,7 +17,8 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
   sky's visibility at the camera's height times `strength` (and `strength`
   as the scale of the mean along the view), and no veil and no rim of its own. A haze built with the mean
   density along the view (`AtmosphereRigOptions.hazeAlongView`) has it
-  switched on for the frame, as the globe's haze has it. `cameraHeightM`,
+  switched on for the frame, as the globe's haze has it, and reads the light
+  along the view from the globe sky's two tables. `cameraHeightM`,
   the camera's true height over the ellipsoid, is the city's ground for the
   frame (its y up; none at 0 m or below). The returned function puts every
   value back. Does not throw.
@@ -74,7 +75,8 @@ is at that frame, with the cloud shell's share; never less haze behind the city'
 demo's own), the veil's colour out and back, the same brightness with
 two unequal exposures, the globe's sky and its whole strength, the mean
 density along the view on for the frame and back off after it (and left
-absent on a haze without the option), and the camera's true height as the
+absent on a haze without the option), the globe sky's two light tables for the
+frame and its own after it, and the camera's true height as the
 ground for the frame and the old ground back after it.
 
 No test data required.

@@ -43,6 +43,8 @@ export const WORLD_TRIAL = Object.freeze({
   minLoadMs: 500,
   /** And shown after this long, complete or not. */
   maxLoadMs: 20_000,
+  /** Beside the first load the globe draws a frame each so many ms. */
+  besideLoadFrameMs: 200,
   /** The hands-off run turns back at this distance: the whole Earth. */
   runToM: 25_000_000,
   /** The run holds here until the globe draws. */
@@ -166,6 +168,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   /** Counts releases, so a load that one overtook is dropped. */
   let generation = 0;
   let loadingSince: number | undefined;
+  /** From here its longest wait counts. */
+  let lateFrom: number | undefined;
   /** The frame after the globe was made: its making filled that frame. */
   let fresh = false;
   /** Until its programs are ready, the globe's frames only compile. */
@@ -180,6 +184,19 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   let run: RunState | undefined;
   let runQueued = runSeconds !== undefined;
   let linkM = runQueued ? undefined : options.standAtM;
+  /**
+   * The link will show the globe for certain: it loads beside the first
+   * load, not after it. Not with the browser's data saver on.
+   */
+  const early =
+    (runQueued || mode === "on") && options.globe.savesData !== true;
+  /** The first load goes first: the globe takes little until it is over. */
+  const besideLoad = () => early && !started;
+  let paceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The early load is still to be finished. */
+  let ahead = early;
+  /** Loaded early and not shown yet: nobody zoomed out for it. */
+  let unseen = early;
 
   const note = (atMs: number, what: string) => {
     events.push({ atMs: Math.round(atMs * 10) / 10, what });
@@ -191,6 +208,10 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     stage = next;
     note(atMs, next);
     container.dataset["world"] = next;
+    if (next === "globe") {
+      unseen = false;
+      refineWhenShown();
+    }
     overlay?.remove();
     const label = LABELS[next];
     if (next === "globe" && globe !== undefined) {
@@ -200,6 +221,14 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       renderer.info.autoReset = true;
     }
     if (overlay !== undefined) container.append(overlay);
+  };
+
+  /**
+   * An early globe asks for coarse land until the first load is over and it
+   * is shown: before, the coarse land would wait for the fine one.
+   */
+  const refineWhenShown = () => {
+    if (early && started && stage === "globe") globe?.setCoarse(false);
   };
 
   /** Calls those that waited for the globe or its failure. */
@@ -265,14 +294,26 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     requestFrame();
   };
 
+  let endFirstLoad = () => {};
+  const firstLoad = new Promise<void>((resolve) => {
+    endFirstLoad = resolve;
+  });
+  /** The globe's code; its time limit starts when the first load is over. */
+  const globeCode = async () => {
+    const code = options.loadGlobe();
+    if (besideLoad()) await Promise.race([code, firstLoad]);
+    return arrivesWithin(code, WORLD_TRIAL.maxFetchMs);
+  };
+
   const fetchGlobe = () => {
     if (fetching) return;
     fetching = true;
     const mine = generation;
-    arrivesWithin(options.loadGlobe(), WORLD_TRIAL.maxFetchMs)
+    globeCode()
       .then((create) => {
         if (mine !== generation) return;
         globe = create({ ...options.globe, parts, groundBase });
+        if (unseen) globe.setCoarse(true);
         fresh = true;
         firstShown = true;
         compiling = createCompileAhead(renderer);
@@ -353,8 +394,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   };
 
   /**
-   * The globe's programs: its frames compile, not draw, until all are
-   * ready; a program that did not link fails the globe. Then the tables
+   * The globe's programs: its frames compile, not draw, until the land has
+   * come and all are ready; a program that did not link fails the globe. Then the tables
    * those frames left empty are drawn again. True once done.
    */
   const compileUnder = (
@@ -368,9 +409,11 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       ready.frame(m, false);
       fade.prepare();
     });
-    const done = compiling.done();
-    if (!done && !late) return false;
-    const failure = done ? compiling.failure() : null;
+    // The land's tiles bring materials of their own, seconds after the
+    // globe's sky and clouds.
+    const linked = compiling.done();
+    if (!(linked && ready.landIn()) && !late) return false;
+    const failure = linked ? compiling.failure() : null;
     note(atMs, `${String(compiling.seen())} programs compiled ahead`);
     compiling.dispose();
     compiling = undefined;
@@ -379,12 +422,19 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     return false;
   };
 
+  /** Near the ground nobody waits for the globe: it loads in silence. */
+  const showLoading = (wanted: boolean, atMs: number) => {
+    show(wanted ? "loading" : "city", atMs);
+  };
+
   /** True once the globe may be shown; until then it draws unseen. */
   const loadUnder = (ready: WorldGlobe, m: number, atMs: number): boolean => {
-    show("loading", atMs);
     loadingSince ??= atMs;
     const passedMs = atMs - loadingSince;
-    const late = passedMs >= WORLD_TRIAL.maxLoadMs;
+    // Beside the first load it has no longest wait: the line is shared.
+    if (!ahead || started) lateFrom ??= atMs;
+    const late =
+      lateFrom !== undefined && atMs - lateFrom >= WORLD_TRIAL.maxLoadMs;
     if (fresh) {
       fresh = false;
       return false;
@@ -393,15 +443,19 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     ready.frame(m, false);
     const settled = passedMs >= WORLD_TRIAL.minLoadMs && ready.ready();
     if (!settled && !late) return false;
-    loadingSince = undefined;
-    show("globe", atMs);
-    if (!fade.fading()) fade.start(atMs);
+    loadingSince = lateFrom = undefined;
+    ahead = false;
     return true;
   };
+
+  /** Drawn under the city, in silence too. */
+  const drawsUnder = () => globe !== undefined && loadingSince !== undefined;
+  const drawsGlobe = () => stage === "globe" || drawsUnder();
 
   container.dataset["world"] = stage;
   if (runQueued) container.dataset["zoomrun"] = "waiting";
   steer();
+  if (early) fetchGlobe();
 
   return {
     driveCamera(atMs) {
@@ -416,20 +470,31 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       if (stage === "failed") return false;
       // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
-      const allowed = mode === "zoom" || started;
-      if (!allowed || !wantsGlobe(mode, m, stage === "globe")) {
+      const allowed = mode === "zoom" || started || early;
+      // An early load has no way out to wait for: the nearer distance counts.
+      const wanted =
+        allowed && wantsGlobe(mode, m, stage === "globe" || unseen);
+      if (!wanted && !ahead) {
         if (stage === "globe" && !fade.fading()) fade.start(atMs);
         show("city", atMs);
-        loadingSince = undefined;
+        loadingSince = lateFrom = undefined;
         return false;
       }
+      // The city comes first; its first houses ask for a frame.
+      if (ahead && !started && parts.city.children.length === 0) return false;
       if (globe === undefined) {
-        show("loading", atMs);
+        showLoading(wanted, atMs);
         fetchGlobe();
         return false;
       }
       try {
-        if (stage !== "globe" && !loadUnder(globe, m, atMs)) return false;
+        if (stage !== "globe") {
+          showLoading(wanted, atMs);
+          if (!loadUnder(globe, m, atMs)) return false;
+          show(wanted ? "globe" : "city", atMs);
+          if (!wanted) return false;
+          if (!fade.fading()) fade.start(atMs);
+        }
         // One frame's passes are counted together.
         renderer.info.autoReset = false;
         renderer.info.reset();
@@ -453,6 +518,10 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       }
     },
     afterFrame(atMs) {
+      clearTimeout(paceTimer);
+      if (besideLoad() && drawsGlobe()) {
+        paceTimer = setTimeout(requestFrame, WORLD_TRIAL.besideLoadFrameMs);
+      }
       if (fade.fading()) {
         fade.draw(atMs);
         return;
@@ -460,13 +529,12 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       // The picture a switch fades out: the city's while the globe gets
       // ready, the globe's while the camera is low enough to go back.
       const keeping =
-        (stage === "loading" && globe !== undefined) ||
+        drawsUnder() ||
         (stage === "globe" && distanceM() < WORLD_HAND_OVER.blendToM);
       if (keeping) fade.keep();
     },
     wantsFrame: () =>
-      stage === "globe" ||
-      (stage === "loading" && globe !== undefined) ||
+      (drawsGlobe() && !besideLoad()) ||
       fade.fading() ||
       run !== undefined ||
       (runQueued && started),
@@ -488,10 +556,12 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     }),
     release() {
       stopRun();
+      clearTimeout(paceTimer);
       linkM = undefined;
       generation += 1;
       fetching = false;
-      loadingSince = undefined;
+      loadingSince = lateFrom = undefined;
+      ahead = unseen = false;
       fresh = false;
       compiling?.dispose();
       compiling = undefined;
@@ -506,6 +576,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     },
     start() {
       started = true;
+      endFirstLoad();
+      refineWhenShown();
       requestFrame();
     },
     linkDistanceM: () => linkM,

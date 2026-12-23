@@ -17,8 +17,10 @@
     a test seam (default: the real three, made for the view's renderer
     and scene; the haze sets `scene.fog` once), called with the view and
     `{ hazeAlongView }`. `hazeAlongView` (off by default) builds the haze
-    with the mean air density along the line of sight
-    (`createGlobeHaze`'s `alongView`); the editor's globe leaves it off.
+    with the mean air density and the light along the line of sight
+    (`createGlobeHaze`'s `alongView`) and the ground sky with its clamp at
+    the true horizon (`createGlobeGroundSky`'s `trueHorizon`), so the far
+    land and the sky meet in one colour; the editor's globe leaves it off.
     - `afterSky()`: call from the view's `afterSky` seam. The ground sky
       over the space sky, before the Earth (nothing above the edge).
     - `step({ shareClouds?, visibilityKm? })`: once a frame after the camera is placed
@@ -119,7 +121,8 @@
   depth; the look by pointer; the haze's tiles and sync, the globe's own tiles
   hazed alone, the ground under the camera each frame; dispose once and
   nothing after; nothing before the first step; the redraw request reaching
-  both of its skies; the clouds stepped,
+  both of its skies; the real ground sky's clamp with and without the haze
+  along the view; the clouds stepped,
   drawn and patched in the lab's order, their switch and state; the
   flat share of 1 without clouds; the frame's visibility given to the ground
   sky before its step, and the haze source, null without a ground sky). The drawing itself is

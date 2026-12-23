@@ -161,6 +161,7 @@ export interface GlobeGroundSky {
 function createSky(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
+  trueHorizon: boolean,
 ): SkyAtmosphere | null {
   try {
     return new SkyAtmosphere({
@@ -168,6 +169,7 @@ function createSky(
       renderer,
       rebuild: "staged",
       observerAltitudeKm: GLOBE_SKY_HAND_OVER.observerCeilingKm,
+      trueHorizon,
     });
   } catch (e) {
     if (!(e instanceof SkyAtmosphereUnsupportedError)) throw e;
@@ -180,12 +182,15 @@ function createSky(
  * of 1, so its scene scale is its exposure). `supported` is false where the
  * framework sky cannot run (no float targets): the lab keeps the space sky
  * all the way down. Any other error of the framework sky is thrown.
+ * `trueHorizon` (off by default) shows the sky just over the true horizon
+ * below it, not the one just over level (`SkyAtmosphereOptions`).
  */
 export function createGlobeGroundSky(
   renderer: THREE.WebGLRenderer,
+  options: { readonly trueHorizon?: boolean } = {},
 ): GlobeGroundSky {
   const scene = new THREE.Scene();
-  const atmosphere = createSky(scene, renderer);
+  const atmosphere = createSky(scene, renderer, options.trueHorizon === true);
   const target = halfFloatTarget();
   const uniforms = {
     tSky: { value: target.texture },

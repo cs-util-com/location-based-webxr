@@ -42,7 +42,6 @@ import { parseStartPosition } from "./start-position.js";
 import {
   orbitBesideGlobe,
   startOrbitAfterBoot,
-  afterFirstLoad,
   startWorldAfterLoad,
   startWoodsOverAfterLoad,
   type BootOrbit,
@@ -1702,6 +1701,9 @@ async function main(): Promise<void> {
     if (!centreDrawnNoted) {
       centreDrawnNoted = true;
       buildingView.loadDrawn("centre");
+      // Not after the ring and the forests: until it comes, the houses stand
+      // on a plate.
+      farLand?.cityStands();
     }
   };
   /** What a reply says beside its city: the worker's report and the ring. */
@@ -4323,9 +4325,6 @@ async function main(): Promise<void> {
   // Filled before any reply can land: `onCity` runs after the worker's await.
   // The governor first, so the orbit's frames are judged afresh.
   afterLoad.push(startWoodsOverAfterLoad({ ...firstLoad, view: buildingView }));
-  if (farLand !== undefined) {
-    afterLoad.push(afterFirstLoad(firstLoad, () => farLand.cityStands()));
-  }
   if (world !== undefined) {
     afterLoad.push(startWorldAfterLoad({ ...firstLoad, world }));
   }

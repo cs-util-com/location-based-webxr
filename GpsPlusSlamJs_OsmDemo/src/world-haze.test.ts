@@ -172,6 +172,32 @@ describe("takeGlobeHaze", () => {
     expect("atmHazeAlongView" in plain.uniforms).toBe(false);
   });
 
+  // Why this test matters: the light along the view is read from two tables
+  // of the sky. With the city's own tables under the globe's sun, the land
+  // takes another colour at the square's edge; left behind after the frame,
+  // the city's own haze would read another sky's.
+  it("reads the light along the view from the globe sky's tables, and puts its own back", () => {
+    const haze = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    haze.sync(sky(0.002, 45));
+    const before = values(haze);
+    const globeSky = sky(0.004);
+    const tables = () => [
+      haze.uniforms.atmHazeTransmittanceLut?.value as unknown,
+      haze.uniforms.atmHazeMultiScatteringLut?.value as unknown,
+    ];
+    const own = tables();
+    const putBack = takeGlobeHaze(haze, globeSky, 1, 1, 0);
+    const { atmTransmittanceLut, atmMultiScatteringLut } =
+      globeSky.sharedUniforms;
+    expect(tables()[0]).toBe(atmTransmittanceLut.value);
+    expect(tables()[1]).toBe(atmMultiScatteringLut.value);
+    expect(tables()[0]).not.toBe(own[0]);
+    putBack();
+    expect(tables()[0]).toBe(own[0]);
+    expect(tables()[1]).toBe(own[1]);
+    expect(values(haze)).toEqual(before);
+  });
+
   // Why this test matters: the globe's haze starts the mean along the view
   // at the camera's true height (its ground), not at the sky's rounded
   // observer. The city under it must start at the same height, or the
