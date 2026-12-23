@@ -154,8 +154,23 @@ is `undefined` and the tiles are listed.
   between two clearings could count in one request and not in the next. The cells
   of a chunk reach up to 3.9 m out of its outline (measured from 0 to 89.9
   degrees). The margin is in metres, because 0.0005 degrees of longitude are
-  less than those 3.9 m above 86 degrees. It takes about a quarter longer than
-  one box for all: 206 instead of 166 ms for 7 fields on one computer.
+  less than those 3.9 m above 86 degrees.
+- **It costs chunks times nearby features,** where one box for all goes through
+  the features once. For a call of 79 chunks (7 fields) it took 36 % and 41 %
+  longer than one box on two stored sites. That is no bound: on 15 stored pieces
+  of map the same call took between as long and 3.2 times as long, half of them
+  under 30 % longer (122 to 500 ms on the larger ones, one computer). It grows
+  with:
+  - **A whole region in one call.** Every chunk looks at the box of every feature
+    near the call, not near the chunk. 2,647 chunks (343 fields) took 1.7 to 4.2 s
+    on three sites that are mapped in their middle only. Ask in groups of
+    neighbouring fields, as the README does.
+  - **A very large outline.** It is clipped once per chunk instead of once. One
+    sea that covers everything made 79 chunks 3.2 times as slow as one box.
+  - **An element in two states.** The geometry is held for the merged copy only,
+    so the other one is converted anew for each chunk. With every element in two
+    states, the worst case, 79 chunks took 1.2 to 1.6 times as long as with one,
+    and 2,647 chunks up to 5 times.
 - **Known limit: an area around all these tiles stays unseen**, for everyone. The
   middle of a large lake rates as open ground until the query asks for the areas
   around a box as well. `ensureScored` and `update` show the lake once a tile

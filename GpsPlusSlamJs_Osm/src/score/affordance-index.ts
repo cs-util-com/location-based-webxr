@@ -801,7 +801,8 @@ export class AffordanceIndex {
     const final = new Map<string, ScoredChunk>();
     for (const { tiles, chunks } of groups.values()) {
       const near = this.inFixedOrder(this.featuresOf(tiles), chunks);
-      // One by one, each against its own box. An area can be clipped away whole
+      // One by one, each against its own box, though that costs chunks times
+      // features (numbers in the sidecar). An area can be clipped away whole
       // in a small box and stay in a larger one, so in the box around all of
       // them a rating would hang on what else was asked for.
       for (const chunk of chunks) {
