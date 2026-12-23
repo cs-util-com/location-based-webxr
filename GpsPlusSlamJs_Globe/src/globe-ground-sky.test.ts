@@ -132,7 +132,7 @@ describe("createGlobeGroundSky", () => {
   });
 
   // Why this test matters: nothing in the sky's scene takes light from an
-  // environment map, so baking one with every rebuild of a descent was
+  // environment map, so baking one with every rebuild of a descent would be
   // work for nobody. A lit material added there would need it back.
   it("rebuilds without baking an environment that nothing would read", () => {
     const sky = createGlobeGroundSky(fakeRenderer(true).renderer);

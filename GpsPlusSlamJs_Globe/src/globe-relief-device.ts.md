@@ -11,7 +11,7 @@
 - Invariants & assumptions:
   - A phone has a coarse pointer AND a smaller side below 768 px; everything
     else is a desktop. A phone held sideways is wider than a small tablet, so a
-    width alone gave it the desktop's budget.
+    width alone would give it the desktop's budget.
   - A fine pointer is a desktop whatever its size: display scaling shrinks a
     computer's screen in CSS px (1920 x 1080 at 150 % is 1280 x 720), not its
     memory, and the phone's budget is below what Mapterhorn needs on a desktop
