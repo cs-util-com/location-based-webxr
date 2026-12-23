@@ -21,10 +21,15 @@ export function onHold(area, down, up, look) {
     if (!finger) return;
     const { from, last, slides } = finger;
     finger.last = e;
-    finger.slides ||= Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > SLIDE_PX;
-    if (!finger.slides) return;
-    if (!slides) up();
-    look(e.clientX - last.clientX, e.clientY - last.clientY);
+    if (slides) return look(e.clientX - last.clientX, e.clientY - last.clientY);
+    const [dx, dy] = [e.clientX - from.clientX, e.clientY - from.clientY];
+    const far = Math.hypot(dx, dy);
+    if (far <= SLIDE_PX) return;
+    finger.slides = true;
+    up();
+    // Only the way beyond the limit, or a fast finger's first step would jump.
+    const beyond = 1 - SLIDE_PX / far;
+    look(dx * beyond, dy * beyond);
   });
   for (const type of ["pointerup", "pointercancel"]) {
     area.addEventListener(type, (e) => {

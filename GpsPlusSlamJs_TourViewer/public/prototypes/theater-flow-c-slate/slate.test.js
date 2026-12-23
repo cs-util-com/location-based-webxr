@@ -23,8 +23,9 @@ it("ends a take with a finger that rests, not with one that slides", async () =>
   };
   for (const { slid, turned, rested, holdS } of await pages.checkHold(page, [0.2, 0.6, 1.5], again)) {
     expect([slid, rested], `hold ${holdS} s`).toEqual(["recording", "reviewing"]);
-    // 100 px at 0.005 radians each: the look the room's own drag gives.
-    expect(turned, `hold ${holdS} s`).toBeCloseTo(0.5);
+    // 100 px, less the 40 that tell it from a hold, at the 0.005 radians each
+    // of the room's own drag.
+    expect(turned, `hold ${holdS} s`).toBeCloseTo(0.3);
   }
 });
 

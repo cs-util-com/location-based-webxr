@@ -39,7 +39,7 @@ The page needs the import map for three.js and `flow.css`.
   - `saveTake(take)`, `exportScene(takes)` - wait 1.2 s and write nothing. `?fail=save` or `?fail=export` makes the first try fail with a sentence to show.
   - `startingScene()` - `{ stage, takes, interrupted }`. With `?interrupt=1` the king's take is kept and `interrupted` is `{ take, reason }`, the jester's take as far as it got.
 - `cast.js` - `createCast(scene)`: `prepare(characters)` before the countdown, since making a figure can stutter; `show(takes, time, dt, viewer)` every frame.
-- `thumb.js` - `onHold(area, down, up, look)`: a finger that rests on the stop area; one that slides more than 40 px is up, and its further steps go to `look`, the room's. `SETTLE_MS`: how long after a change of state taps are ignored.
+- `thumb.js` - `onHold(area, down, up, look)`: a finger that rests on the stop area; one that slides more than 40 px is up, and the way beyond them goes to `look`, the room's. `SETTLE_MS`: how long after a change of state taps are ignored.
 - `page.test-helper.js` - for the tests only: opens a variant's page without its picture.
 - `flow-log.js` - `createFlowLog({ variant, start })`: `go(to, event, detail?)` reports every change of state. The state is also on `<body data-flow>`.
 
