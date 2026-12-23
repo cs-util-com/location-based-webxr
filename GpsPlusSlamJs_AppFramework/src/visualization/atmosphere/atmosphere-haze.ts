@@ -41,6 +41,7 @@ import * as THREE from 'three';
 
 import { ATMOSPHERE_COMMON_GLSL } from './atmosphere-glsl.js';
 import type { AtmosphereUniforms } from './atmosphere-luts.js';
+import { miePhase, rayleighPhase } from './atmosphere-scattering.js';
 import {
   EARTH_ATMOSPHERE,
   mediumAt,
@@ -53,7 +54,11 @@ import {
   chainShaderPatch,
   type ShaderPatch,
 } from '../../utils/chain-shader-patch.js';
-import { checkedVeilStrength } from './horizon-veil.js';
+import {
+  checkedVeilStrength,
+  HORIZON_VEIL_GLSL,
+  horizonVeilRise,
+} from './horizon-veil.js';
 
 /** Thrown when three's shader no longer contains a chunk the patch hooks. */
 export class HazeAnchorError extends Error {
@@ -171,39 +176,33 @@ export function hazeMeanOzone(fromKm: number, toKm: number): number {
   return (ozoneArea(toKm) - ozoneArea(fromKm)) / rise;
 }
 
-/** The mean extinction (per km) along a straight way between two heights. */
-function meanExtinction(fromKm: number, toKm: number, mie: number): Rgb {
+/**
+ * The mean extinction (per km) along a straight way from `fromKm` (the
+ * camera) to `toKm` (the point seen), per channel. The height is taken as
+ * running evenly along the way. Over the round earth it does not quite: a
+ * long way near the horizon sags into thicker air, so its haze comes out too
+ * thin. The share of haze is then off by at most 2 % of the whole for ways up
+ * to 100 km. Within a fifth of the horizon's angle below the horizon it is
+ * off by up to 5 % from 10 km up, 9 % from 20 km and 16 % from 45 km (red,
+ * 60 km of visibility, ways of 200 to 700 km). The GLSL twin is
+ * `atmHazeMeanExtinction`.
+ */
+export function hazeMeanExtinction(
+  fromKm: number,
+  toKm: number,
+  mieExtinctionPerKm: number
+): Rgb {
   const a = EARTH_ATMOSPHERE;
   const rayleigh = hazeMeanDensity(fromKm, toKm, a.rayleighScaleHeightKm);
-  const mieMean = mie * hazeMeanDensity(fromKm, toKm, a.mieScaleHeightKm);
+  const mie =
+    mieExtinctionPerKm * hazeMeanDensity(fromKm, toKm, a.mieScaleHeightKm);
   const ozone = hazeMeanOzone(fromKm, toKm);
   return [0, 1, 2].map(
     (c) =>
       a.rayleighScatteringPerKm[c]! * rayleigh +
-      mieMean +
+      mie +
       a.ozoneAbsorptionPerKm[c]! * ozone
   ) as unknown as Rgb;
-}
-
-/**
- * The mean extinction along a straight way from `fromKm` (the camera) to
- * `toKm` (the point seen), over the extinction at `baseKm`, per channel: the
- * factor that turns the base extinction, built at `baseKm`, into the mean air
- * along the view. `baseKm` is the sky's observer, rounded in steps, and
- * `fromKm` the true height; the base must cancel, or the haze jumps with each
- * step. Exactly 1 for a level way at the base height. The height is taken as
- * running evenly along the way, which holds for a straight ray over a few
- * hundred km. The GLSL twin is `atmHazeAlongRatio`.
- */
-export function hazeAlongViewRatio(
-  fromKm: number,
-  toKm: number,
-  mieExtinctionPerKm: number,
-  baseKm: number = fromKm
-): Rgb {
-  const mean = meanExtinction(fromKm, toKm, mieExtinctionPerKm);
-  const base = meanExtinction(baseKm, baseKm, mieExtinctionPerKm);
-  return [mean[0] / base[0], mean[1] / base[1], mean[2] / base[2]];
 }
 
 /**
@@ -240,6 +239,113 @@ export function hazeRiseM(
   return gain === 0 ? 0 : gain / (r0 + r1);
 }
 
+/** The pieces the way is cut into for {@link hazeAlongViewLight}. */
+const HAZE_LIGHT_STEPS = 4;
+
+/**
+ * The haze's colour stays that of a very thin air or a very short way when
+ * there is none: the far fade and the rim still turn the ground into it. So the
+ * colour counts at least this density, and each piece hides at least this share.
+ */
+const HAZE_LIGHT_LEAST_DENSITY = 1e-3;
+const HAZE_LIGHT_LEAST_SHARE = 1e-6;
+/** Per km; far above the air the densities are 0 in 32 bits: no 0 / 0. */
+const HAZE_LIGHT_LEAST_EXTINCTION = 1e-20;
+
+/** One line of sight for {@link hazeAlongViewLight}. */
+export interface HazeLightRay {
+  /** The part of the unit ray that points up at the camera, -1 to 1. */
+  readonly up: number;
+  /** The part of the sun's direction that points up at the camera. */
+  readonly sunUp: number;
+  /** The cosine between the ray and the sun's direction. */
+  readonly sunCos: number;
+  /** The camera's height (km), `hazeAlongViewStartKm`. */
+  readonly fromKm: number;
+  readonly wayKm: number;
+}
+
+/** The air for {@link hazeAlongViewLight}; the tables take a radius (km) and
+ *  the cosine between the local up and the sun, for a sun of illuminance 1. */
+export interface HazeLightAir {
+  readonly mieExtinctionPerKm: number;
+  /** Multiplier on the physical density. */
+  readonly densityScale: number;
+  /** The share of the sun that reaches a point. */
+  readonly sun: (radiusKm: number, sunCosZenith: number) => Rgb;
+  /** The light scattered more than once there. */
+  readonly multiple: (radiusKm: number, sunCosZenith: number) => Rgb;
+}
+
+/** Where on the way (0 to 1) the piece `k` (may be a half) begins: finer
+ *  toward the far end, which lies in the thick air when looking down. */
+function hazeLightPlace(k: number): number {
+  const left = Math.max(0, 1 - k / HAZE_LIGHT_STEPS);
+  return 1 - left * Math.sqrt(left);
+}
+
+/**
+ * The colour of the haze along a line of sight: the light the air on the way
+ * scatters toward the camera, over the share of the ground it hides. Each
+ * piece of the way has the mean density between its two heights and the
+ * light at its middle. The sky seen from the camera is no stand-in for it:
+ * from high up that sky is thin blue air, while the way down ends in the
+ * dense air near the ground. Against a 300-step sum, looking down with the
+ * sun 5 degrees up or more: within 0.05 stops for 95 of 100 rays, 0.44 at
+ * worst (the sidecar has the lower suns). The GLSL twin is `atmHazeLight`.
+ */
+export function hazeAlongViewLight(ray: HazeLightRay, air: HazeLightAir): Rgb {
+  const a = EARTH_ATMOSPHERE;
+  const r0 = a.groundRadiusKm + ray.fromKm;
+  const rayleighToEye = rayleighPhase(ray.sunCos);
+  const mieToEye = miePhase(ray.sunCos, a.miePhaseG);
+  const heightAt = (km: number) =>
+    Math.max(
+      0,
+      ray.fromKm + hazeRiseM(ray.up, km, ray.fromKm, a.groundRadiusKm)
+    );
+  const light = [0, 0, 0];
+  const share = [0, 0, 0];
+  const through = [1, 1, 1];
+  const density = Math.max(air.densityScale, HAZE_LIGHT_LEAST_DENSITY);
+  for (let k = 0; k < HAZE_LIGHT_STEPS; k++) {
+    const from = ray.wayKm * hazeLightPlace(k);
+    const to = ray.wayKm * hazeLightPlace(k + 1);
+    const middle = ray.wayKm * hazeLightPlace(k + 0.5);
+    const low = heightAt(from);
+    const high = heightAt(to);
+    // A hair above the ground: on it, the tables' horizon has no digits.
+    const height = Math.max(0.001, heightAt(middle));
+    const sunCosZenith =
+      (r0 * ray.sunUp + middle * ray.sunCos) / (a.groundRadiusKm + height);
+    const radius = a.groundRadiusKm + height;
+    const sun = air.sun(radius, sunCosZenith);
+    const multiple = air.multiple(radius, sunCosZenith);
+    const extinction = hazeMeanExtinction(low, high, air.mieExtinctionPerKm);
+    const rayleighDensity = hazeMeanDensity(low, high, a.rayleighScaleHeightKm);
+    const mie =
+      a.mieAlbedo *
+      air.mieExtinctionPerKm *
+      hazeMeanDensity(low, high, a.mieScaleHeightKm);
+    for (let c = 0; c < 3; c++) {
+      const rayleigh = a.rayleighScatteringPerKm[c]! * rayleighDensity;
+      const source =
+        (sun[c]! * (rayleigh * rayleighToEye + mie * mieToEye) +
+          multiple[c]! * (rayleigh + mie)) /
+        Math.max(extinction[c]!, HAZE_LIGHT_LEAST_EXTINCTION);
+      const kept = Math.min(
+        Math.exp(-density * extinction[c]! * (to - from)),
+        1 - HAZE_LIGHT_LEAST_SHARE
+      );
+      const weight = through[c]! * (1 - kept);
+      light[c]! += weight * source;
+      share[c]! += weight;
+      through[c]! *= kept;
+    }
+  }
+  return light.map((l, c) => l / share[c]!) as unknown as Rgb;
+}
+
 const VERTEX_PARS = /* glsl */ `#include <fog_pars_vertex>
 #ifdef USE_FOG
 varying vec3 vAtmViewPosition;
@@ -261,12 +367,14 @@ uniform float atmObserverRadius;
 uniform float atmRadianceToScene;
 uniform vec3 atmHazeVeil;
 uniform float atmHazeVeilOn;
+uniform float atmHazeVeilRise;
 uniform vec3 atmHazeSkyBalance;
 uniform vec4 atmHazeRim;
 uniform float atmHazeRimOn;
 uniform vec4 atmHazeGround;
 uniform float atmHazeGroundRadius;
 ${ATMOSPHERE_COMMON_GLSL}
+${HORIZON_VEIL_GLSL}
 #endif`;
 
 const FRAGMENT_HAZE = /* glsl */ `#ifdef USE_FOG
@@ -284,7 +392,10 @@ if (atmHazeMode > 0.5) {
   // veil alone, strength 0 (black) the sky colour unchanged.
   // The sky balance first (SkyAtmosphere.setSkyBalance), so the haze fades
   // toward the sky on screen; a veil replaces the balanced sky.
-  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn) + atmHazeVeil;
+  // With a rise the veil falls off above the horizon exactly as the visible
+  // sky's does, so what is fully hazed there is the sky behind it.
+  float atmVeilWeight = atmHazeVeilRise > 0.0 ? atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise) : 1.0;
+  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;
   #ifdef FOG_EXP2
     float atmBoundary = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   #else
@@ -320,12 +431,16 @@ if (atmHazeMode > 0.5) {
 const KEEP_AT_CAMERA = /* glsl */ `  vec3 atmHazeKeep = exp(-atmHazeExtinction * atmHazeWay) * (1.0 - atmBoundary);`;
 
 /**
- * The option's declarations: its switch and the closed forms of the mean
- * medium between two heights (the TypeScript twins `hazeMeanDensity`,
- * `hazeMeanOzone`, `hazeAlongViewRatio`).
+ * The option's declarations: its switch, its scale, the two light tables, the
+ * closed forms of the mean medium between two heights and the light along the
+ * way (the TypeScript twins `hazeMeanDensity`, `hazeMeanOzone`,
+ * `hazeMeanExtinction`, `hazeRiseM`, `hazeAlongViewLight`).
  */
 const ALONG_VIEW_PARS = /* glsl */ `
 uniform float atmHazeAlongView;
+uniform float atmHazeAlongScale;
+uniform sampler2D atmHazeTransmittanceLut;
+uniform sampler2D atmHazeMultiScatteringLut;
 const float ATM_HAZE_LEVEL_KM = ${glslFloat(HAZE_LEVEL_KM)};
 float atmHazeMeanExp(float a, float b, float scale) {
   if (abs(b - a) < ATM_HAZE_LEVEL_KM) return exp(-a / scale);
@@ -344,30 +459,69 @@ vec3 atmHazeMeanExtinction(float a, float b) {
     + vec3(atmMieExtinction * atmHazeMeanExp(a, b, ATM_MIE_SCALE_HEIGHT))
     + ATM_OZONE_ABSORPTION * atmHazeMeanOzone(a, b);
 }
-vec3 atmHazeExtinctionAt(float a) {
-  return ATM_RAYLEIGH_SCATTERING * exp(-a / ATM_RAYLEIGH_SCALE_HEIGHT)
-    + vec3(atmMieExtinction * exp(-a / ATM_MIE_SCALE_HEIGHT))
-    + ATM_OZONE_ABSORPTION * max(0.0, 1.0 - abs(a - ATM_OZONE_CENTRE) / ATM_OZONE_HALF_WIDTH);
+// The height gained along the way; way, radius and result in one unit.
+float atmHazeRise(float up, float way, float r0) {
+  float gain = way * (2.0 * r0 * up + way);
+  return gain / (r0 + sqrt(max(0.0, r0 * r0 + gain)));
 }
-// Over the medium atmHazeExtinction was built at: the sky's rounded observer.
-vec3 atmHazeAlongRatio(float a, float b) {
-  return atmHazeMeanExtinction(a, b) / atmHazeExtinctionAt(max(0.0, atmObserverRadius - ATM_GROUND_RADIUS));
-}`;
+const float ATM_HAZE_LIGHT_STEPS = ${glslFloat(HAZE_LIGHT_STEPS)};
+float atmHazeLightPlace(float k) {
+  float left = max(0.0, 1.0 - k / ATM_HAZE_LIGHT_STEPS);
+  return 1.0 - left * sqrt(left);
+}
+// The haze's colour along a way of way km from the height h0 (km), in the
+// tables' units: the light its air scatters here over the share it hides.
+vec3 atmHazeLight(float up, float sunUp, float sunCos, float h0, float way) {
+  float r0 = ATM_GROUND_RADIUS + h0;
+  float rayleighToEye = atmRayleighPhase(sunCos);
+  float mieToEye = atmMiePhase(sunCos);
+  vec3 light = vec3(0.0);
+  vec3 share = vec3(0.0);
+  vec3 through = vec3(1.0);
+  float density = max(atmHazeAlongScale, ${glslFloat(HAZE_LIGHT_LEAST_DENSITY)});
+  float from = 0.0;
+  float low = h0;
+  for (float k = 0.0; k < ATM_HAZE_LIGHT_STEPS; k += 1.0) {
+    float to = way * atmHazeLightPlace(k + 1.0);
+    float middle = way * atmHazeLightPlace(k + 0.5);
+    float high = max(0.0, h0 + atmHazeRise(up, to, r0));
+    float radius = ATM_GROUND_RADIUS + max(0.001, h0 + atmHazeRise(up, middle, r0));
+    float sunCosZenith = (r0 * sunUp + middle * sunCos) / radius;
+    vec3 sun = ATM_RADIANCE_SCALE * atmSampleTransmittance(atmHazeTransmittanceLut, radius, sunCosZenith);
+    vec3 multiple = atmSampleMultiScattering(atmHazeMultiScatteringLut, radius, sunCosZenith);
+    vec3 rayleigh = ATM_RAYLEIGH_SCATTERING * atmHazeMeanExp(low, high, ATM_RAYLEIGH_SCALE_HEIGHT);
+    float mieExtinction = atmMieExtinction * atmHazeMeanExp(low, high, ATM_MIE_SCALE_HEIGHT);
+    float mie = ATM_MIE_ALBEDO * mieExtinction;
+    vec3 extinction = rayleigh + vec3(mieExtinction) + ATM_OZONE_ABSORPTION * atmHazeMeanOzone(low, high);
+    vec3 source = (sun * (rayleigh * rayleighToEye + vec3(mie * mieToEye)) + multiple * (rayleigh + vec3(mie))) / max(extinction, vec3(${HAZE_LIGHT_LEAST_EXTINCTION.toExponential(1)}));
+    vec3 kept = min(exp(-density * extinction * (to - from)), vec3(1.0 - ${HAZE_LIGHT_LEAST_SHARE.toExponential(1)}));
+    vec3 weight = through * (1.0 - kept);
+    light += weight * source;
+    share += weight;
+    through *= kept;
+    from = to;
+    low = high;
+  }
+  return light / share;
+}
+`;
 
 /**
  * With the option the extinction is the mean along the way: from the
  * camera's height (the ground's, when one is set) to the height of the point
- * the way ends at, over the round
- * ground (atmHazeGround's up and atmHazeGroundRadius, also when no ground
- * cuts the way).
+ * the way ends at. The heights count over the round ground (atmHazeGround's
+ * up and atmHazeGroundRadius), also when no ground cuts the way. The colour is
+ * then the light along that same way (atmHazeLight), not the sky seen from the
+ * camera's height; the veil lies over it as over the sky.
  */
 const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
   if (atmHazeAlongView > 0.5) {
     float atmH0 = atmHazeGround.w > 0.0 ? atmHazeGround.w / 1000.0 : max(0.0, atmObserverRadius - ATM_GROUND_RADIUS);
-    float atmR0 = atmHazeGroundRadius + atmH0 * 1000.0;
-    float atmGain = atmHazeWay * (2.0 * atmR0 * dot(atmViewDir, atmHazeGround.xyz) + atmHazeWay);
-    float atmRise = atmGain / (atmR0 + sqrt(max(0.0, atmR0 * atmR0 + atmGain)));
-    atmHazeSigma *= atmHazeAlongRatio(atmH0, max(0.0, atmH0 + atmRise / 1000.0));
+    float atmUp = dot(atmViewDir, atmHazeGround.xyz);
+    float atmRise = atmHazeRise(atmUp, atmHazeWay, atmHazeGroundRadius + atmH0 * 1000.0);
+    atmHazeSigma = atmHazeAlongScale / 1000.0 * atmHazeMeanExtinction(atmH0, max(0.0, atmH0 + atmRise / 1000.0));
+    atmHazeSky = atmHazeLight(atmUp, dot(atmSunDirection, atmHazeGround.xyz), dot(atmViewDir, atmSunDirection), atmH0, atmHazeWay / 1000.0)
+      * atmRadianceToScene * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;
   }
   vec3 atmHazeKeep = exp(-atmHazeSigma * atmHazeWay) * (1.0 - atmBoundary);`;
 
@@ -414,6 +568,8 @@ export interface HazeUniforms {
   atmHazeVeil: THREE.IUniform<THREE.Vector3>;
   /** 1 while a veil is set, else 0. */
   atmHazeVeilOn: THREE.IUniform<number>;
+  /** The veil's rise (`horizonVeilRise`); 0 = the full veil at every height. */
+  atmHazeVeilRise: THREE.IUniform<number>;
   /** The sky balance's gain on the sky colour, (1, 1, 1) for none. */
   atmHazeSkyBalance: THREE.IUniform<THREE.Vector3>;
   /** The rim: centre x, centre z, inner and outer radius, metres. */
@@ -422,10 +578,15 @@ export interface HazeUniforms {
   atmHazeRimOn: THREE.IUniform<number>;
   /** The ground below: its up at the camera (world), and the height (m). */
   atmHazeGround: THREE.IUniform<THREE.Vector4>;
+  /** The ground's radius, metres; the Earth's until `setGround`, for the
+   *  mean along the view needs a round ground also where none is set. */
   atmHazeGroundRadius: THREE.IUniform<number>;
   // Only with the `alongView` option, through the index signature (an
   // optional member does not fit it): `atmHazeAlongView`, 1 for the mean
-  // along the view, 0 for the density at the camera's height.
+  // along the view, 0 for the density at the camera's height, and
+  // `atmHazeAlongScale`, the multiplier on that mean (the density scale), and
+  // `atmHazeTransmittanceLut` and `atmHazeMultiScatteringLut`, the tables the
+  // light along the way is read from.
 }
 
 /** A round ground under the camera (`AtmosphereHaze.setGround`). */
@@ -461,8 +622,9 @@ export interface AtmosphereHazeOptions {
   /** Multiplier on the physical extinction; 1 = physical. */
   readonly densityScale?: number;
   /**
-   * Compile in the mean density along the line of sight in place of the
-   * density at the camera's height (`setAlongView` switches it, on at
+   * Compile in the mean density along the line of sight, and the light
+   * scattered along it, in place of the density at the camera's height and
+   * the sky's colour there (`setAlongView` switches it, on at
    * first). Off by default: the shader is then exactly the one without it.
    */
   readonly alongView?: boolean;
@@ -522,6 +684,8 @@ export class AtmosphereHaze {
   private densityScale: number;
   private requested: 'atmosphere' | 'fog' = 'atmosphere';
   private skyView: THREE.Texture | undefined;
+  private transmittance: THREE.Texture | undefined;
+  private multiScattering: THREE.Texture | undefined;
   private veilColour: Rgb | null = null;
   private veilWeight = 0;
   private skyBalanceGain: Rgb | null = null;
@@ -550,6 +714,7 @@ export class AtmosphereHaze {
       atmRadianceToScene: { value: 0 },
       atmHazeVeil: { value: new THREE.Vector3() },
       atmHazeVeilOn: { value: 0 },
+      atmHazeVeilRise: { value: 0 },
       atmHazeSkyBalance: { value: new THREE.Vector3(1, 1, 1) },
       // Rising edges even while off (setRim keeps them rising).
       atmHazeRim: { value: new THREE.Vector4(0, 0, 0, 1) },
@@ -557,7 +722,12 @@ export class AtmosphereHaze {
       atmHazeGround: { value: new THREE.Vector4(0, 1, 0, 0) },
       atmHazeGroundRadius: { value: EARTH_ATMOSPHERE.groundRadiusKm * 1000 },
     };
-    if (this.alongView) this.uniforms.atmHazeAlongView = { value: 1 };
+    if (this.alongView) {
+      this.uniforms.atmHazeAlongView = { value: 1 };
+      this.uniforms.atmHazeAlongScale = { value: this.densityScale };
+      this.uniforms.atmHazeTransmittanceLut = { value: this.neutral };
+      this.uniforms.atmHazeMultiScatteringLut = { value: this.neutral };
+    }
     this.updateExtinction();
   }
 
@@ -572,6 +742,10 @@ export class AtmosphereHaze {
     this.uniforms.atmObserverRadius.value = shared.atmObserverRadius.value;
     this.uniforms.atmRadianceToScene.value = shared.atmRadianceToScene.value;
     this.skyView = shared.atmSkyViewLut.value;
+    if (this.alongView) {
+      this.transmittance = shared.atmTransmittanceLut.value;
+      this.multiScattering = shared.atmMultiScatteringLut.value;
+    }
     // The observer's altitude comes from the atmosphere, like everything
     // else: the Mie term is ~3× thicker at 0.2 km than at 1.5 km.
     const altitude = validAltitude(
@@ -611,6 +785,13 @@ export class AtmosphereHaze {
     this.uniforms.atmHazeSkyView.value = atmosphere
       ? this.skyView!
       : this.neutral;
+    const {
+      atmHazeTransmittanceLut: sun,
+      atmHazeMultiScatteringLut: multiple,
+    } = this.uniforms;
+    if (sun === undefined || multiple === undefined) return;
+    sun.value = atmosphere ? this.transmittance : this.neutral;
+    multiple.value = atmosphere ? this.multiScattering : this.neutral;
   }
 
   /**
@@ -627,10 +808,16 @@ export class AtmosphereHaze {
    * strength 1, the default, is the veil alone, strength 0 with a black
    * colour the sky alone, and a blend never divides by a strength sum.
    *
+   * `riseDeg` lets the veil fall off above the horizon as the visible sky's
+   * does (the rise given to `SkyAtmosphere.setHorizonVeil`): a tower that
+   * stands before the sky then fades toward the sky behind it. 0, the
+   * default, keeps the full veil at every height.
+   *
    * @throws RangeError for a colour that is not three finite values of at
-   *   least 0, or a strength outside [0, 1] (nothing changes).
+   *   least 0, a strength outside [0, 1], or a rise `horizonVeilRise`
+   *   refuses (nothing changes).
    */
-  setVeil(colour: Rgb | null, strength = 1): void {
+  setVeil(colour: Rgb | null, strength = 1, riseDeg = 0): void {
     if (colour !== null && !colour.every((c) => Number.isFinite(c) && c >= 0)) {
       throw new RangeError(
         `haze veil must be three finite values of at least 0, got ${colour.join(', ')}`
@@ -638,10 +825,12 @@ export class AtmosphereHaze {
     }
     const weight =
       colour === null ? 0 : checkedVeilStrength(strength, 'haze veil');
+    const rise = colour === null ? 0 : horizonVeilRise(riseDeg);
     this.veilColour =
       colour === null ? null : [colour[0], colour[1], colour[2]];
     this.veilWeight = weight;
     this.uniforms.atmHazeVeilOn.value = weight;
+    this.uniforms.atmHazeVeilRise.value = rise;
     this.uniforms.atmHazeVeil.value.set(...(colour ?? [0, 0, 0]));
   }
 
@@ -755,8 +944,9 @@ export class AtmosphereHaze {
   }
 
   /**
-   * With the `alongView` option: the mean density along the line of sight
-   * (on) or the density at the camera's height (off, as without the option).
+   * With the `alongView` option: the mean density and the light along the
+   * line of sight (on) or the density at the camera's height and the sky's
+   * colour there (off, as without the option).
    * One program serves both, so a frame can switch it without a recompile.
    *
    * @throws Error on a haze built without the option (it has no switch).
@@ -787,6 +977,8 @@ export class AtmosphereHaze {
     this.uniforms.atmHazeExtinction.value
       .set(e[0], e[1], e[2])
       .multiplyScalar(this.densityScale);
+    const along = this.uniforms.atmHazeAlongScale;
+    if (along !== undefined) along.value = this.densityScale;
   }
 
   /**

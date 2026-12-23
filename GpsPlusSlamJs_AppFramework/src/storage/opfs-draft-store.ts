@@ -22,6 +22,9 @@
  * A READ THAT FAILS REJECTS. Only a file that is not there reads as
  * undefined: a caller that took "could not read it" for "there is none"
  * would write over work nobody has seen.
+ *
+ * `CheckedDraftFileStore` adds a read and a listing that say "failed" as an
+ * answer, for a caller that would rather not catch.
  */
 
 import { createLogger } from '../utils/logger.js';
@@ -87,6 +90,20 @@ export interface DraftFileStore {
   clear(firstKey?: string): Promise<void>;
 }
 
+/** The store with a read and a listing that answer "could not be read"
+ *  instead of rejecting. Every store opened here is one. */
+export interface CheckedDraftFileStore extends DraftFileStore {
+  /**
+   * One file, or why there is none. `absent` only when the browser says so
+   * (`NotFoundError`); any other trouble is `failed`, and the file may well
+   * be there. The file's bytes are read later, by the caller, and that read
+   * can still reject.
+   */
+  read(key: string): Promise<File | 'absent' | 'failed'>;
+  /** Every key, or undefined when the listing failed, also half-way. */
+  listKeys(): Promise<readonly string[] | undefined>;
+}
+
 /**
  * Open (creating if needed) one namespace's directory under `root`.
  *
@@ -100,7 +117,7 @@ export interface DraftFileStore {
 export async function openDraftNamespace(
   root: FileSystemDirectoryHandle,
   namespace: string
-): Promise<DraftFileStore | undefined> {
+): Promise<CheckedDraftFileStore | undefined> {
   try {
     const drafts = await root.getDirectoryHandle(DRAFT_STORE_DIR, {
       create: true,
@@ -128,7 +145,7 @@ export async function openDraftNamespace(
  */
 export function createDraftFileStore(
   directory: FileSystemDirectoryHandle
-): DraftFileStore {
+): CheckedDraftFileStore {
   return {
     async put(key, data) {
       try {
@@ -150,13 +167,22 @@ export function createDraftFileStore(
       return (await readFile(directory, key))?.text();
     },
     getBlob: (key) => readFile(directory, key),
-    async keys() {
-      const out: string[] = [];
-      for await (const name of directory.keys()) {
-        const key = keyForFileName(name);
-        if (key !== undefined) out.push(key);
+    async read(key) {
+      try {
+        return (await readFile(directory, key)) ?? 'absent';
+      } catch (err) {
+        log.warn('draft read failed:', err);
+        return 'failed';
       }
-      return out;
+    },
+    keys: () => listDirectory(directory),
+    async listKeys() {
+      try {
+        return await listDirectory(directory);
+      } catch (err) {
+        log.warn('draft listing failed:', err);
+        return undefined;
+      }
     },
     async remove(key) {
       // `removeEntry` rejects with NotFoundError for a key that is not
@@ -207,8 +233,19 @@ export function createDraftFileStore(
 }
 
 /** The file is not there: for a draft the normal state, never an error. */
-function isNotFound(err: unknown): boolean {
-  return (err as { name?: string } | undefined)?.name === 'NotFoundError';
+const isNotFound = (err: unknown): boolean =>
+  (err as { name?: string } | undefined)?.name === 'NotFoundError';
+
+/** Every key a directory lists. Rejects when the listing breaks off. */
+async function listDirectory(
+  directory: FileSystemDirectoryHandle
+): Promise<readonly string[]> {
+  const keys: string[] = [];
+  for await (const name of directory.keys()) {
+    const key = keyForFileName(name);
+    if (key !== undefined) keys.push(key);
+  }
+  return keys;
 }
 
 async function readFile(

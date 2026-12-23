@@ -41,7 +41,10 @@
   ['GpsPlusSlamJs_RecorderApp'] }`.
 - Tests: `select.test.mjs` (one case per guard rail),
   `select.property.test.mjs` (never invents packages; any non-package path
-  forces 'all'; order-insensitive). Run in the root repo-config gate.
+  forces 'all'; order-insensitive). Run in the root repo-config gate. They
+  start no process, so a new case goes here rather than into
+  `test-changed.test.mjs`, whose every case starts several and gets slow on a
+  busy machine.
 
 ## `gateCommands(names, { skipBrowserEnv, rootChecks, docOnlyNames, ref, relatedUnitEnv, dependentTrimEnv, dependents })`
 
@@ -50,10 +53,8 @@ The command SPLIT, kept pure so the dependent browser-skip rule is testable. Emi
 1. `FRAMEWORK_BUILD_IF_STALE`, whenever any package gate or root check
    runs: the framework's `dist` is built unless it is already newer than
    every input (`scripts/build-workspace-package-if-stale.mjs`). The demo
-   apps resolve the framework through `dist` and their own
-   `build:framework` stage comes after `typecheck` and `test:unit`, so
-   without it a dependent checked itself against a stale `dist` on a
-   framework change. Not narrowed to selections containing a framework
+   apps build it first in their own gates, but the repo-config tests and
+   `check:deadcode` read `dist` before any package gate runs. Not narrowed to selections containing a framework
    consumer: a fresh dist costs one mtime walk, and the selections it could
    skip are rare. FIRST, before the repo-config tests, because one of them
    (`framework-dts-portability.test.js`) reads `dist` when present;
@@ -223,6 +224,11 @@ the gate tooling (21) and `package.json` (9).
 - `cleanMergeRefusal({ refGiven, selection, headIsMerge, headOnMain })`
   is why the run refuses to start, or null: a committed merge off main with no
   uncommitted changes and no `--ref`. See `test-changed.mjs.md`.
+- `chooseBase({ explicitRef, runAll, dryRun, mergeBase, headAndParents,
+  selectionVsHead })` is the run's diff base, or the message and exit code it
+  stops with before it queues: no main line (2), or the refusal above (2, on a
+  dry run 0). The readers are callbacks, so git is asked only for what is
+  needed.
 - `describeRun` prints ONE line naming what was seen and everything that
   runs, e.g. `test-changed: vs HEAD - changed GpsPlusSlamJs_TourViewer; root
   files (1): tests/repo-config/x.test.js => runs: the framework build if

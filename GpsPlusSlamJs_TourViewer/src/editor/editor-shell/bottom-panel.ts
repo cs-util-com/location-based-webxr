@@ -1,18 +1,14 @@
 /**
- * The 3D view's bottom panel: one collapsible, resizable panel at the
- * view's foot with four tabs - Problems, History, Map loading and
- * Performance - opened by the bottom bar's named toggles, each with a
+ * The 3D view's bottom panel: four panes - Problems, History, Map loading
+ * and Performance - each a docked panel of its own (`dock-host.ts`), and
+ * the bottom bar's named toggles that show and hide them, each with a
  * badge only while there is something to see. The panel's rules are
- * `bottom-panel-model.ts`; this draws them and takes the clicks, the
- * grip's drag and the keys (Ctrl+J, Ctrl+Shift+M, Escape inside it).
+ * `bottom-panel-model.ts`; this draws them and takes the clicks and the
+ * keys (Ctrl+J, Ctrl+Shift+M, Escape inside a pane).
  *
- * It sits between the docks (or spans under them), and tells the page its
- * height in `--s-panel-h` on the page's body: the 3D view's canvas ends at
- * its top (the panel pushes the view up, the docks keep their height), and
- * the map controls, the toasts and, on a narrow window, the docks keep
- * clear of it. Its height and last tab are kept in the browser
- * (`localStorage`, when it allows). A redraw keeps the keyboard focus on
- * the control that had it (found again by its data attribute).
+ * The last pane shown is kept in the browser (`localStorage`, when it
+ * allows). A redraw keeps the keyboard focus on the control that had it
+ * (found again by its data attribute).
  *
  * @see bottom-panel.ts.md
  */
@@ -25,18 +21,14 @@ import type {
 
 import type { Editor3dReadout } from "../../editor3d/editor3d-view.js";
 import {
-  PANEL_HEIGHT,
   PANEL_TABS,
-  clampHeight,
   countdown,
-  dragged,
   historyBadge,
   historyRows,
   minutesAgo,
   perfBadge,
   problemsBadge,
-  readSaved,
-  startHeight,
+  savedTab,
   tilesBadge,
   toggled,
   withNewFrames,
@@ -53,7 +45,7 @@ import {
   type ProblemSeverity,
 } from "./tour-problems.js";
 
-/** Where the browser keeps the panel's height and last tab. */
+/** Where the browser keeps the last tab. */
 export const PANEL_STORAGE_KEY = "editor-bottom-panel";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -66,9 +58,6 @@ const ICON = {
   warning: '<path d="M8 2.2 14.2 13H1.8z"/><path d="M8 6.4v3.2M8 11.4v.1"/>',
   note: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.9v.1"/>',
   ok: '<circle cx="8" cy="8" r="6"/><path d="m5.3 8.2 1.9 1.9 3.6-3.8"/>',
-  up: '<path d="M4 10l4-4 4 4"/>',
-  down: '<path d="M4 6l4 4 4-4"/>',
-  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   slow: '<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2 1.2"/>',
   retry: '<path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.8"/><path d="M13.2 2.6v3h-3"/>',
 } as const;
@@ -95,7 +84,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** A chip of the panel's head (a filter, Undo, Redo). */
+/** A chip of a pane's tools (a filter, Undo, Redo). */
 function chip(label: string, title: string): HTMLButtonElement {
   const button = el("button", "chip");
   button.type = "button";
@@ -166,13 +155,10 @@ const plural = (n: number, one: string) =>
   `${String(n)} ${n === 1 ? one : `${one}s`}`;
 
 export interface BottomPanelDeps {
-  /** The panel (`#shell-panel`) and the bar's toggles
-   *  (`#shell-toggles`). */
-  readonly panel: HTMLElement;
+  /** Where the panes wait while they are not docked (`#shell-panes`, out
+   *  of sight), and the bar's toggles (`#shell-toggles`). */
+  readonly home: HTMLElement;
   readonly toggles: HTMLElement;
-  /** The view's box (`#view3d`): its height bounds the panel's. The
-   *  panel's height goes in `--s-panel-h` on the page's body. */
-  readonly box: HTMLElement;
   /** A problem's row clicked: select its object (and fly to it). */
   readonly choose: (selection: string) => void;
   /** A problem's fix link clicked: its object selected, the fix written
@@ -187,13 +173,11 @@ export interface BottomPanelDeps {
   readonly now?: () => number;
   /** One step of the edit history (a History row takes several). */
   readonly step: (which: "undo" | "redo") => void;
-  /** Where the panel's height and tab are kept; null where the browser
-   *  keeps nothing. */
+  /** Where the last tab is kept; null where the browser keeps nothing. */
   readonly storage: Pick<Storage, "getItem" | "setItem"> | null;
 }
 
-/** The docked layout's side of a docked panel (`dock-host.ts`): each
- *  tab's pane is a panel of its own there. */
+/** The docked layout's side of the panel (`dock-host.ts`). */
 interface PanelDock {
   /** Shows the tab's panel (its group shown, it the shown tab). */
   show(tab: PanelTab): void;
@@ -212,35 +196,38 @@ export interface BottomPanel {
   /** A key while the view shows: true when the panel took it. */
   key(event: KeyboardEvent): boolean;
   /** Where things stand, for the page's checks. */
-  state(): PanelState & { readonly heightPx: number };
+  state(): PanelState;
   /** The view hides: the panel closes, its toggles go with the bar. */
   hide(): void;
-  /** Docked: the panes are docked panels, shown and hidden through
-   *  `dock`, and the panel itself stays hidden; null: the panel again. */
+  /** The panes are docked panels now, shown and hidden through `dock`
+   *  (the one asked for before, at once); null: they are home again. */
   dock(dock: PanelDock | null): void;
+  /** The panes will never dock (the docking did not load or broke): the
+   *  toggles are off, their counts kept, and the keys open nothing. */
+  fail(): void;
   /** Docked: the panes in sight now (several, once dragged apart into
    *  other groups), as the docking's own controls left them. */
   docked(state: { readonly shown: readonly PanelTab[] }): void;
 }
 
-/** The panel; its markup is the page's (`edit.html`), its contents its
- *  own. */
+/** The panel; its toggles' and panes' boxes are the page's (`edit.html`). */
 export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
-  const { panel, toggles, box } = deps;
+  const { home, toggles } = deps;
   const clock = deps.now ?? Date.now;
-  const saved = (() => {
-    try {
-      return readSaved(deps.storage?.getItem(PANEL_STORAGE_KEY) ?? null);
-    } catch {
-      return readSaved(null);
-    }
-  })();
-  let ui: PanelState = { open: false, tab: saved.tab, max: false };
+  let ui: PanelState = {
+    open: false,
+    tab: (() => {
+      try {
+        return savedTab(deps.storage?.getItem(PANEL_STORAGE_KEY) ?? null);
+      } catch {
+        return savedTab(null);
+      }
+    })(),
+  };
   let dock: PanelDock | null = null;
+  let failed = false;
   /** Docked: the panes in sight, in the tabs' order. */
   let docksShown: readonly PanelTab[] = [];
-  let heightPx: number | null = saved.heightPx;
-  let started = false;
   let groups: readonly ProblemGroup[] = [];
   let selected: string | null = null;
   let history: PanelHistory = {
@@ -274,87 +261,44 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
 
   const remember = () => {
     try {
-      deps.storage?.setItem(
-        PANEL_STORAGE_KEY,
-        JSON.stringify({ h: heightPx, tab: ui.tab }),
-      );
+      deps.storage?.setItem(PANEL_STORAGE_KEY, JSON.stringify({ tab: ui.tab }));
     } catch {
-      // A browser that keeps nothing opens the panel at its defaults.
+      // A browser that keeps nothing opens the panel on the problems.
     }
   };
 
   // --- the markup ----------------------------------------------------------
-  const grip = el("div", "bp-grip");
-  grip.setAttribute("role", "separator");
-  grip.setAttribute("aria-orientation", "horizontal");
-  grip.setAttribute("aria-label", "Panel height");
-  grip.tabIndex = 0;
-  grip.title = "Drag to resize, double-click to maximise";
-  const head = el("div", "bp-head");
-  const tabs = el("div", "bp-tabs");
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "Panel");
-  const tools = el("div", "bp-tools");
-  const tabTools = el("div", "tools");
-  /** Docked, each pane's own tools, above it in its panel. */
+  /** Each pane's own tools, above it in its panel. */
   const paneTools = new Map<PanelTab, HTMLElement>(
     PANEL_TABS.map((t) => [t.id, el("div", "tools")]),
   );
-  const headButton = (name: PanelIcon, title: string, cls: string) => {
-    const button = el("button", `ib ${cls}`);
-    button.type = "button";
-    button.title = title;
-    button.setAttribute("aria-label", title);
-    button.append(icon(name));
-    return button;
+  const toolsOf = (tab: PanelTab): HTMLElement => {
+    const row = paneTools.get(tab);
+    if (row === undefined) throw new Error(`No pane "${tab}"`);
+    return row;
   };
-  const maxButton = headButton("up", "Maximise the panel", "bp-max");
-  const closeButton = headButton(
-    "close",
-    "Close the panel (Escape)",
-    "bp-close",
-  );
-  tools.append(tabTools, el("span", "sep"), maxButton, closeButton);
-  head.append(tabs, tools);
-  const body = el("div", "bp-body");
   const panes = new Map<PanelTab, HTMLElement>();
-  const tabButtons = new Map<PanelTab, HTMLButtonElement>();
   const toggleButtons = new Map<PanelTab, HTMLButtonElement>();
   const badge = () => el("span", "badge");
-  /** Inside the panel, its tools or a pane (docked, they stand apart). */
+  /** Inside a pane or its tools. */
   const inside = (node: Node | null): boolean =>
     node !== null &&
-    (panel.contains(node) ||
-      tabTools.contains(node) ||
-      [...paneTools.values()].some((row) => row.contains(node)) ||
-      [...panes.values()].some((pane) => pane.contains(node)));
+    [...paneTools.values(), ...panes.values()].some((part) =>
+      part.contains(node),
+    );
   for (const tab of PANEL_TABS) {
     const pane = el("div", "pane");
     pane.id = `shell-pane-${tab.id}`;
     pane.setAttribute("role", "tabpanel");
-    // Docked, the keys return to the shown pane when a redraw takes the
-    // focused control (its tab is the docking's).
+    // The keys return to the shown pane when a redraw takes the focused
+    // control (its tab is the docking's).
     pane.tabIndex = -1;
     pane.setAttribute("aria-label", tab.label);
     panes.set(tab.id, pane);
-    body.append(pane);
-    const tabButton = el("button", "tab");
-    tabButton.type = "button";
-    tabButton.dataset["tab"] = tab.id;
-    tabButton.setAttribute("role", "tab");
-    tabButton.setAttribute("aria-controls", pane.id);
-    tabButton.title = tab.label;
-    tabButton.append(
-      shellIcon(dockPanel(tab.id).icon),
-      el("span", "tl", tab.label),
-      badge(),
-    );
-    tabButtons.set(tab.id, tabButton);
-    tabs.append(tabButton);
     const toggle = el("button", "tog");
     toggle.type = "button";
     toggle.dataset["tab"] = tab.id;
-    toggle.setAttribute("aria-controls", panel.id);
+    toggle.setAttribute("aria-controls", pane.id);
     toggle.setAttribute("aria-label", tab.label);
     toggle.append(
       shellIcon(dockPanel(tab.id).icon),
@@ -364,12 +308,11 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
     toggleButtons.set(tab.id, toggle);
   }
   toggles.replaceChildren(...toggleButtons.values());
-  panel.replaceChildren(grip, head, body);
+  home.replaceChildren(...panes.values());
 
   // --- drawing -------------------------------------------------------------
-  const mainPx = () => box.clientHeight;
-  /** The tabs whose pane is in sight: undocked the shown tab while open,
-   *  docked each pane its group shows. */
+  /** The tabs whose pane is in sight: each pane its group shows; before
+   *  the panes dock, the one asked for. */
   const inSight = (): readonly PanelTab[] =>
     dock !== null ? docksShown : ui.open ? [ui.tab] : [];
   const live = (tab: PanelTab) => inSight().includes(tab);
@@ -389,77 +332,32 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
   const drawBadges = () => {
     for (const tab of PANEL_TABS) {
       const found = badgeOf(tab.id);
-      for (const button of [
-        toggleButtons.get(tab.id),
-        tabButtons.get(tab.id),
-      ]) {
-        const slot = button?.querySelector<HTMLElement>(".badge");
-        if (button === undefined || slot === null || slot === undefined) {
-          continue;
-        }
-        const text = found?.text ?? "";
-        const cls = `badge ${found?.tone ?? ""}`.trim();
-        if (slot.className !== cls) slot.className = cls;
-        if (slot.dataset["text"] !== text) {
-          slot.dataset["text"] = text;
-          slot.replaceChildren();
-          if (found?.tone === "busy") slot.append(el("span", "spin"));
-          if (text !== "") slot.append(text);
-        }
-        if (button.classList.contains("tog")) {
-          const pressed = live(tab.id);
-          button.setAttribute("aria-pressed", String(pressed));
-          const key = TAB_KEY[tab.id];
-          button.title = `${tab.label}${found === null ? "" : `: ${found.title}`} - click to ${pressed ? "close" : "open"}${key === undefined ? "" : ` (${key})`}`;
-        } else {
-          button.setAttribute("aria-selected", String(ui.tab === tab.id));
-          button.tabIndex = ui.tab === tab.id ? 0 : -1;
-        }
+      const button = toggleButtons.get(tab.id);
+      const slot = button?.querySelector<HTMLElement>(".badge");
+      if (button === undefined || slot === null || slot === undefined) continue;
+      const text = found?.text ?? "";
+      const cls = `badge ${found?.tone ?? ""}`.trim();
+      if (slot.className !== cls) slot.className = cls;
+      if (slot.dataset["text"] !== text) {
+        slot.dataset["text"] = text;
+        slot.replaceChildren();
+        if (found?.tone === "busy") slot.append(el("span", "spin"));
+        if (text !== "") slot.append(text);
       }
+      const pressed = live(tab.id);
+      button.setAttribute("aria-pressed", String(pressed));
+      button.disabled = failed;
+      if (failed) {
+        button.title = `${tab.label}: the panels could not be loaded`;
+        continue;
+      }
+      const key = TAB_KEY[tab.id];
+      button.title = `${tab.label}${found === null ? "" : `: ${found.title}`} - click to ${pressed ? "close" : "open"}${key === undefined ? "" : ` (${key})`}`;
     }
   };
 
-  const layout = () => {
-    if (dock !== null) {
-      // Docked, the panes stand in the layout and push nothing.
-      panel.hidden = true;
-      document.body.style.setProperty("--s-panel-h", "0px");
-      return;
-    }
-    panel.hidden = !ui.open;
-    if (!ui.open) {
-      document.body.style.setProperty("--s-panel-h", "0px");
-      return;
-    }
-    const main = mainPx();
-    // The first open of a visit starts at what was kept, at most about
-    // half the view; later ones keep the height the grip left.
-    if (!started && main > 0) {
-      heightPx = startHeight(heightPx, main);
-      started = true;
-    }
-    const h = ui.max
-      ? main
-      : clampHeight(heightPx ?? PANEL_HEIGHT.default, main);
-    panel.style.height = `${String(h)}px`;
-    document.body.style.setProperty("--s-panel-h", `${String(h)}px`);
-    grip.setAttribute("aria-valuemin", String(PANEL_HEIGHT.min));
-    grip.setAttribute(
-      "aria-valuemax",
-      String(Math.max(PANEL_HEIGHT.min, main)),
-    );
-    grip.setAttribute("aria-valuenow", String(Math.round(h)));
-    maxButton.replaceChildren(icon(ui.max ? "down" : "up"));
-    const maxTitle = ui.max ? "Restore the panel's size" : "Maximise the panel";
-    maxButton.title = maxTitle;
-    maxButton.setAttribute("aria-label", maxTitle);
-    maxButton.setAttribute("aria-pressed", String(ui.max));
-  };
-
-  /** A tab's tools: undocked in the panel's head (the shown tab's),
-   *  docked above its pane. */
   const drawToolsOf = (tab: PanelTab) => {
-    const into = dock === null ? tabTools : (paneTools.get(tab) ?? tabTools);
+    const into = toolsOf(tab);
     into.replaceChildren();
     if (tab === "problems") {
       const counts = problemCounts(groups);
@@ -497,11 +395,6 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
       into.append(retry, note);
     }
   };
-  const drawTools = () => {
-    if (dock === null) drawToolsOf(ui.tab);
-    else for (const tab of docksShown) drawToolsOf(tab);
-  };
-
   /** The retry's state said: under way, or what it came to. */
   const sayRetry = (text: string) => {
     retryNote = text;
@@ -939,14 +832,11 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
   };
 
   const drawPane = () => {
-    for (const [tab, pane] of panes) {
-      pane.hidden = dock === null && tab !== ui.tab;
-    }
     // Docked, each pane's tools stand at the top of its panel.
     if (dock !== null) {
       for (const [tab, pane] of panes) {
-        const row = paneTools.get(tab);
-        if (row !== undefined && row.nextSibling !== pane) pane.before(row);
+        const row = toolsOf(tab);
+        if (row.nextSibling !== pane) pane.before(row);
       }
     }
     for (const tab of inSight()) {
@@ -960,7 +850,7 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
   /**
    * Runs `redraw` keeping the keyboard focus inside the open panel: a
    * control the redraw replaced is found again by its data attribute
-   * (`FOCUS_KEYS`), else the focus goes to the shown tab, never to the
+   * (`FOCUS_KEYS`), else the focus goes to the shown pane, never to the
    * page's body (where Escape and the panel's keys would no longer reach
    * the panel).
    */
@@ -979,7 +869,7 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
     const match =
       key === undefined || value === undefined
         ? null
-        : ([panel, tabTools, ...paneTools.values(), ...panes.values()]
+        : ([...paneTools.values(), ...panes.values()]
             .flatMap((part) => [
               ...part.querySelectorAll<HTMLElement>(`[data-${key}]`),
             ])
@@ -991,16 +881,14 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
       match.focus();
     }
     if (!inside(document.activeElement)) {
-      if (dock === null) tabButtons.get(ui.tab)?.focus();
-      else panes.get(ui.tab)?.focus();
+      panes.get(ui.tab)?.focus();
     }
   };
 
   const draw = () => {
     keepingFocus(() => {
-      layout();
       drawBadges();
-      drawTools();
+      for (const tab of inSight()) drawToolsOf(tab);
       drawPane();
     });
   };
@@ -1036,43 +924,6 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
     }
     setState(toggled(ui, known.id));
   });
-  tabs.addEventListener("click", (event) => {
-    const tab = (event.target as Element).closest<HTMLElement>("[data-tab]")
-      ?.dataset["tab"];
-    const known = PANEL_TABS.find((t) => t.id === tab);
-    if (known !== undefined) setState({ ...ui, open: true, tab: known.id });
-  });
-  tabs.addEventListener("keydown", (event) => {
-    // A row of tabs: Left and Right step round, Home and End go to the
-    // ends; Up and Down are no tab's (and not the page's either here).
-    const at = PANEL_TABS.findIndex((t) => t.id === ui.tab);
-    const last = PANEL_TABS.length - 1;
-    const to: Partial<Record<string, number>> = {
-      ArrowLeft: at === 0 ? last : at - 1,
-      ArrowRight: at === last ? 0 : at + 1,
-      Home: 0,
-      End: last,
-    };
-    const index = to[event.key];
-    if (index === undefined) return;
-    event.preventDefault();
-    const next = PANEL_TABS[index];
-    if (next === undefined) return;
-    setState({ ...ui, tab: next.id });
-    tabButtons.get(next.id)?.focus();
-  });
-  closeButton.addEventListener("click", () => {
-    setState({ ...ui, open: false, max: false });
-  });
-  const toggleMax = () => {
-    setState({ ...ui, max: !ui.max });
-  };
-  maxButton.addEventListener("click", toggleMax);
-  head.addEventListener("dblclick", (event) => {
-    if ((event.target as Element).closest("button") !== null) return;
-    toggleMax();
-  });
-  grip.addEventListener("dblclick", toggleMax);
   const onToolClick = (event: MouseEvent) => {
     const target = (event.target as Element).closest<HTMLButtonElement>(
       "button",
@@ -1090,11 +941,11 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
     const which = target?.dataset["step"];
     if (which === "undo" || which === "redo") deps.step(which);
   };
-  for (const row of [tabTools, ...paneTools.values()]) {
+  for (const row of paneTools.values()) {
     row.addEventListener("click", onToolClick);
   }
-  // The rows' clicks and keys are heard on the panes themselves: docked,
-  // each pane sits in its docked panel, out of the panel's body.
+  // The rows' clicks and keys are heard on the panes themselves: each
+  // sits in its docked panel.
   const onPaneClick = (event: MouseEvent) => {
     const target = event.target as Element;
     const fold = target.closest<HTMLElement>("[data-fold]")?.dataset["fold"];
@@ -1143,73 +994,6 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
     pane.addEventListener("keydown", onPaneKey);
   }
 
-  // --- the grip ------------------------------------------------------------
-  let drag: { readonly pointer: number } | null = null;
-  const heightAt = (clientY: number) =>
-    box.getBoundingClientRect().bottom - clientY;
-  grip.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    drag = { pointer: event.pointerId };
-    grip.setPointerCapture?.(event.pointerId);
-    grip.classList.add("drag");
-  });
-  /** The animation frame that writes the dragged height, while one is
-   *  asked for, and the pointer's latest place. The view's canvas follows
-   *  `--s-panel-h` (each resize reallocates its buffers), so a drag writes
-   *  it once a frame, not on each of the frame's pointer moves. */
-  let dragFrame: number | null = null;
-  let dragY = 0;
-  const cancelDragFrame = () => {
-    if (dragFrame !== null) cancelAnimationFrame(dragFrame);
-    dragFrame = null;
-  };
-  grip.addEventListener("pointermove", (event) => {
-    if (drag === null || drag.pointer !== event.pointerId) return;
-    dragY = event.clientY;
-    if (dragFrame !== null) return;
-    dragFrame = requestAnimationFrame(() => {
-      dragFrame = null;
-      if (drag === null) return;
-      const h = Math.max(0, heightAt(dragY));
-      panel.style.height = `${String(Math.min(h, mainPx()))}px`;
-      document.body.style.setProperty("--s-panel-h", panel.style.height);
-    });
-  });
-  const endDrag = (event: PointerEvent) => {
-    if (drag === null || drag.pointer !== event.pointerId) return;
-    drag = null;
-    cancelDragFrame();
-    grip.classList.remove("drag");
-    const out = dragged(heightAt(event.clientY), mainPx());
-    if (out.kind === "close") {
-      setState({ ...ui, open: false, max: false });
-    } else if (out.kind === "max") {
-      setState({ ...ui, max: true });
-    } else {
-      heightPx = out.heightPx;
-      setState({ ...ui, max: false });
-    }
-  };
-  grip.addEventListener("pointerup", endDrag);
-  grip.addEventListener("pointercancel", (event) => {
-    if (drag === null || drag.pointer !== event.pointerId) return;
-    drag = null;
-    cancelDragFrame();
-    grip.classList.remove("drag");
-    draw();
-  });
-  grip.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    const main = mainPx();
-    const now = ui.max
-      ? main
-      : clampHeight(heightPx ?? PANEL_HEIGHT.default, main);
-    heightPx = clampHeight(now + (event.key === "ArrowUp" ? 20 : -20), main);
-    setState({ ...ui, max: false });
-  });
-
   draw();
 
   return {
@@ -1253,12 +1037,12 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
       const ctrl = event.ctrlKey || event.metaKey;
       if (ctrl && !event.altKey && !event.shiftKey && event.code === "KeyJ") {
         event.preventDefault();
-        setState(toggled(ui));
+        if (!failed) setState(toggled(ui));
         return true;
       }
       if (ctrl && event.shiftKey && !event.altKey && event.code === "KeyM") {
         event.preventDefault();
-        setState(toggled(ui, "problems"));
+        if (!failed) setState(toggled(ui, "problems"));
         return true;
       }
       if (
@@ -1267,24 +1051,16 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
         inside(event.target as Node | null)
       ) {
         event.preventDefault();
-        setState({ ...ui, open: false, max: false });
+        setState({ ...ui, open: false });
         return true;
       }
       return false;
     },
     state() {
-      return {
-        ...ui,
-        heightPx: !ui.open
-          ? 0
-          : dock === null
-            ? panel.getBoundingClientRect().height
-            : (panes.get(ui.tab)?.parentElement?.getBoundingClientRect()
-                .height ?? 0),
-      };
+      return ui;
     },
     hide() {
-      if (ui.open) setState({ ...ui, open: false, max: false });
+      if (ui.open) setState({ ...ui, open: false });
       frames = [];
       seenFrames = 0;
       readout = null;
@@ -1299,6 +1075,11 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
       draw();
       if (dock !== null && ui.open) dock.show(ui.tab);
       else dock?.hide(ui.tab);
+    },
+    fail() {
+      failed = true;
+      ui = { ...ui, open: false };
+      draw();
     },
     docked(state) {
       if (dock === null) return;
@@ -1318,9 +1099,7 @@ export function createBottomPanel(deps: BottomPanelDeps): BottomPanel {
         (inSightNow.includes(ui.tab) ? ui.tab : inSightNow[0]);
       docksShown = inSightNow;
       ui =
-        tab === undefined
-          ? { ...ui, open: false, max: false }
-          : { ...ui, open: true, tab };
+        tab === undefined ? { ...ui, open: false } : { ...ui, open: true, tab };
       remember();
       draw();
     },

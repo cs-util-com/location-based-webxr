@@ -191,12 +191,11 @@ export function docOnlyDirs(docsOnly) {
  * Builds the framework's `dist` unless it is already newer than every input.
  *
  * The demo apps (Tour Viewer, AnchorStarter, ...) resolve the framework
- * through its package `exports`, i.e. through `dist`, and their own
- * `build:framework` stage sits AFTER `typecheck` and `test:unit`. The
- * framework's own gate builds nothing. So on a framework change a dependent
- * type-checked and unit-tested against whatever `dist` was on disk: a false
- * green whenever the source had removed an export the old `dist` still had.
- * CI is safe because it builds first; this makes the local order agree.
+ * through its package `exports`, i.e. through `dist`, and each builds it
+ * first in its own gate. What runs before any package gate reads it too: the
+ * repo-config tests and `check:deadcode`. The framework's own gate builds
+ * nothing. Against an old `dist` those pass on an export the source no longer
+ * has.
  *
  * Run for EVERY package selection, not only one that contains a framework
  * consumer: on a fresh dist it costs one mtime walk, and the only selections
@@ -299,6 +298,46 @@ export function cleanMergeRefusal({ refGiven, selection, headIsMerge, headOnMain
     '  for what this branch changes on top of main, `--ref HEAD~1` for what the merge brought in,\n' +
     '  or `--all` for the whole cascade.'
   );
+}
+
+/**
+ * The diff base of a run, or why it stops before it queues for the machine
+ * slot. A named base and `--all` are taken as they are; otherwise the base is
+ * the merge base with the main line, and a clean merge off main is refused
+ * (`cleanMergeRefusal`). The three readers ask git, so each is called only
+ * when its answer is needed.
+ *
+ * @param {{
+ *   explicitRef: string | null,
+ *   runAll: boolean,
+ *   dryRun: boolean,
+ *   mergeBase: () => string | null,
+ *   headAndParents: () => string[],
+ *   selectionVsHead: () => Selection,
+ * }} input - `headAndParents` is HEAD's commit id, then its parents'
+ * @returns {{ ref: string | null, stop?: { message: string, exit: number } }}
+ *   `ref` is null for `--all` without a base; with `stop` the run prints the
+ *   message and exits. A refused dry run exits 0: it says what the run would do
+ */
+export function chooseBase({ explicitRef, runAll, dryRun, mergeBase, headAndParents, selectionVsHead }) {
+  if (runAll || explicitRef) return { ref: explicitRef };
+  const ref = mergeBase();
+  if (!ref) {
+    const message = `test-changed: no merge base with any of ${MAIN_LINES.join(', ')}. Supply --ref <base> or --all.`;
+    return { ref, stop: { message, exit: 2 } };
+  }
+  const [head, ...parents] = headAndParents();
+  if (parents.length > 1) {
+    // Only the merge guard asks whether the working tree itself is clean.
+    const message = cleanMergeRefusal({
+      refGiven: false,
+      selection: selectionVsHead(),
+      headIsMerge: true,
+      headOnMain: head === ref,
+    });
+    if (message !== null) return { ref, stop: { message, exit: dryRun ? 0 : 2 } };
+  }
+  return { ref };
 }
 
 /**

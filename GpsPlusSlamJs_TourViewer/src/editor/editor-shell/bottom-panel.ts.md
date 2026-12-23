@@ -2,18 +2,18 @@
 
 ## Purpose
 
-The 3D view's bottom panel: one collapsible, resizable panel at the view's
-foot with four tabs - Problems, History, Map loading and Performance -
-opened by the bottom bar's named toggles, each toggle with a badge only
+The 3D view's bottom panel: four panes - Problems, History, Map loading
+and Performance - each a docked panel of its own (`dock-host.ts`), and the
+bottom bar's named toggles that show and hide them, each with a badge only
 while there is something to see. Its rules are `bottom-panel-model.ts`;
-this draws them and takes the clicks, the grip's drag and the keys.
+this draws them and takes the clicks and the keys.
 
 ## Public API
 
 - `createBottomPanel(deps)` -> `BottomPanel`. `deps`:
-  - `panel` (`#shell-panel`) and `toggles` (`#shell-toggles`): the page's
+  - `home` (`#shell-panes`, out of sight): where the panes are made and
+    wait until they dock; `toggles` (`#shell-toggles`): both the page's
     empty boxes, filled here;
-  - `box` (`#view3d`): its height bounds the panel's;
   - `choose(selection)` - a problem's row clicked, or Enter or Space on
     it (the shell selects and flies to it);
   - `fix(selection, fix)` - a problem's fix link clicked (`ProblemFix`,
@@ -27,7 +27,7 @@ this draws them and takes the clicks, the grip's drag and the keys.
   - `stepTime(step)` - when a history step was made (ms), or undefined;
   - `now()` - the clock (default `Date.now`);
   - `step(which)` - one undo or redo (a History row takes several);
-  - `storage` - where the height and the last tab are kept, or null.
+  - `storage` - where the last tab is kept, or null.
 - `BottomPanel`:
   - `problems(groups, selected)` - the tour's problems (`tour-problems.ts`)
     and the selection, marked on its row;
@@ -38,45 +38,39 @@ this draws them and takes the clicks, the grip's drag and the keys.
   - `key(event)` - true when it took the key: Ctrl+J (open or close, the
     last tab), Ctrl+Shift+M (the problems), Escape with the focus inside
     it (closes it, the focus back on its toggle);
-  - `state()` - `{ open, tab, max, heightPx }`, for checks;
+  - `state()` - `{ open, tab }`, for checks;
   - `hide()` - the view hides: closes it and forgets the frames.
   - `dock(dock)` - docked (`PanelDock`: `show(tab)`, `hide(tab)`, the
-    shell's bridge to `dock-host.ts`): each tab's pane is a docked panel
-    of its own with its own tools row above it, `#shell-panel` stays
-    hidden and `--s-panel-h` 0, and every open, close and tab change (the
-    toggles, Ctrl+J, Ctrl+Shift+M, Escape) goes through `dock`. Panes
-    dragged into other groups show side by side, so docked, a toggle is
-    pressed while ITS pane shows and a click hides only that pane;
-    `dock(null)` is the panel again.
+    shell's bridge to `dock-host.ts`): every open, close and tab change
+    (the toggles, Ctrl+J, Ctrl+Shift+M, Escape) goes through `dock`, each
+    pane's tools row standing above it. Panes dragged into other groups
+    show side by side, so a toggle is pressed while ITS pane shows and a
+    click hides only that pane. Before it is called the panel only
+    remembers what was asked for, its toggle pressed, and shows it at
+    once here; `dock(null)`: the panes are home again.
   - `docked({ shown })` - docked, the panes in sight now (in the tabs'
     order), whatever the docking's own controls did: each one is drawn
     and kept live (the tiles, frame times and history tick), the current
     tab being the one just come into sight; none shown is closed. No call
     back into `dock`.
+  - `fail()` - the panes will never dock (the docking did not load or
+    broke): the toggles are disabled, none pressed, their counts kept and
+    their titles saying why; Ctrl+J and Ctrl+Shift+M are still taken (the
+    browser's own must not run) and open nothing. For the page's life.
 - `PanelMap` (internal, not exported) - the `map` dependency's shape.
-- `PANEL_STORAGE_KEY` - `"editor-bottom-panel"`, its kept JSON `{ h, tab }`.
+- `PANEL_STORAGE_KEY` - `"editor-bottom-panel"`, its kept JSON `{ tab }`.
 
 ## Invariants & assumptions
 
-- **The page's variable:** `--s-panel-h` on `document.body` (not on the
-  view's box) is the open panel's height (0px closed). The panel **pushes
-  the 3D view up**: the view's canvas ends at its top
-  (`editor-shell.css`), and both views read their size from the canvas;
-  the docks keep their height. The map controls (inside the view) and the
-  toasts (outside it) stand above it.
-- **The head:** the tab strip (`role="tablist"`: ArrowLeft and ArrowRight
-  step round the tabs, Home and End go to the first and the last; ArrowUp
-  and ArrowDown do nothing there, the page standing back from them too,
-  `GpsPlusSlamJs_EditorKit/src/chrome/key-target.ts`), the tab's tools (Problems: the Errors, Warnings and Notes
-  filters, each with its count; History: Undo and Redo, disabled without
-  a step; Map loading: "Retry failed" and its status line), then
-  maximise and close.
+- **The tools** of a pane stand in a row above it: Problems the Errors,
+  Warnings and Notes filters, each with its count; History Undo and Redo,
+  disabled without a step; Map loading "Retry failed" and its status line.
 - **The panes:** Problems groups by station (a group folds), an empty
   state, and "N hidden by the filters above." when the filters hide all.
   A problem's row is a focusable `div.prow` (Enter or Space selects; a
   button could not hold the fix link) with its fix link, `button.lnk.fix`,
   where the problem has one. The rows' clicks and keys are heard on each
-  pane, not on the panel's body: docked, a pane sits in its docked panel.
+  pane, which sits in its docked panel.
   History is a timeline, newest on top, "now"
   and "saved" tags, and each step's age ("just now", "N min ago",
   `minutesAgo`) kept current on the tick; the base row ("Opened the tour")
@@ -104,28 +98,15 @@ this draws them and takes the clicks, the grip's drag and the keys.
   (`keepingFocus`) finds the focused control again by its data attribute
   (`fix`, `select`, `fold`, `row`, `filter`, `step`, `retry`) and focuses
   the new one; when it is gone or disabled the focus goes to the shown
-  tab, never to the page's body. This holds when the shell redraws the
+  pane, never to the page's body. This holds when the shell redraws the
   problems from inside `choose` (the selection marked).
-- **The grip** is a `role="separator"` with `aria-valuenow`,
-  `aria-valuemin` (90) and `aria-valuemax` (the view's height), set by
-  every layout.
-- **Height:** the first open of a visit starts at the kept height, at most
-  about half the view, at least 120 px (`startHeight`; so a phone in
-  landscape starts at half the view); later opens keep what the grip
-  left. The grip drags (pointer capture; the height, and `--s-panel-h`
-  that the view's canvas resizes to, written at most once per animation
-  frame while dragging, the final one at once on release), closes under
-  70 px, maximises
-  near the top; a double click on it or the head maximises; ArrowUp and
-  ArrowDown on the focused grip step 20 px. Maximised, it takes the view's
-  whole height and the view above keeps none.
 - **Intended, kept as they are:** Escape closes the panel only with the
   focus inside it (elsewhere Escape is the view's: it deselects); while
   the 3D view does not show the bottom bar keeps its empty strip (the
   toggles are the view's).
-- **Defensive:** the kept values are read through `readSaved`; storage
+- **Defensive:** the kept values are read through `savedTab`; storage
   that throws (a private window) is caught both ways and the panel opens
-  at its defaults. A drag ends only for the pointer that began it. A
+  on the problems. A
   retry that throws is said, never left busy.
 - **No awaited work but the retry:** every other action (a tab, a filter,
   a row, Undo, a fix) is synchronous, so no in-progress state is drawn
@@ -137,9 +118,8 @@ this draws them and takes the clicks, the grip's drag and the keys.
 
 ```ts
 const panel = createBottomPanel({
-  panel,
+  home,
   toggles,
-  box,
   choose,
   fix,
   map: { tiles, retry, lastRetry },
@@ -154,8 +134,7 @@ panel.tick(view.readout());
 ## Tests
 
 `bottom-panel.test.ts` (jsdom): the named toggles with no badge at rest;
-open, switch and close, the page's height variable, the grip's separator
-values; Ctrl+J, Ctrl+Shift+M and Escape only from inside (the focus
+show, switch and hide, and a pane asked for before the panes dock; Ctrl+J, Ctrl+Shift+M and Escape only from inside (the focus
 returned); the problems' badge, rows (the selected marked, a click or
 Enter choosing), the fix link, the focus kept when the problems redraw
 inside the choice and kept inside when its control is gone, filters,
@@ -165,8 +144,8 @@ enabled only with a step; Map loading's badge order, the one live
 banner, the tile table and counts, Retry busy until loaded, failed
 again, an outcome from before the ask ignored, the map off said,
 nothing to retry, a throw and the 30 s watch; Performance's badge
-and numbers; the kept tab and height, a dragged height kept, a drag
-resizing the view once a frame, a low drag closing, storage that throws, maximise and restore, and `hide()`. The
+and numbers; the kept tab, storage that throws, `hide()`, and panes
+dragged apart. The
 wiring is `editor-shell.test.ts`'s; the layout at three sizes, the
 push-up, the landscape start and the keyboard walk are
 `editor3d-shell.spec.js`'s.

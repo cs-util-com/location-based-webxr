@@ -109,6 +109,17 @@ describe("parsePost — the publication gate", () => {
     expect(post.slug).toBe("original-url");
   });
 
+  // Why this test matters: a designed post often starts with a figure marker,
+  // which would otherwise become the subtitle of its search result.
+  it("does not take a comment for the first paragraph", () => {
+    const post = parsePost(
+      "A-page.md",
+      `${META("status: published\ndate: 2026-08-20")}# A page\n\n<!-- figure: map -->\nReal text.\n`,
+    );
+
+    expect(post.description).toBe("Real text.");
+  });
+
   it("derives a description from the first paragraph when none is given", () => {
     const post = parsePost(
       "A-page.md",

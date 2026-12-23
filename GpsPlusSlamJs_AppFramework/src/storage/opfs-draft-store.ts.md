@@ -8,12 +8,12 @@ so the recorder can use it when it grows authoring of its own.
 
 ## Public API
 
-- `openDraftNamespace(root, namespace) -> Promise<DraftFileStore | undefined>`
+- `openDraftNamespace(root, namespace) -> Promise<CheckedDraftFileStore | undefined>`
   - Creates `drafts/<escaped namespace>/` under `root`.
   - **`undefined` means "no persistence"**, never an error: a browser
     without OPFS, blocked site data, a quota wall. The caller carries on
     with the work in memory.
-- `createDraftFileStore(directory) -> DraftFileStore` -
+- `createDraftFileStore(directory) -> CheckedDraftFileStore` -
   the store over an already-resolved handle. Exported so tests pass a fake
   and stay in node, as the OSM tile store's do.
 - `DraftFileStore`: `put(key, data) -> Promise<boolean>`, `getText(key)`,
@@ -39,6 +39,15 @@ so the recorder can use it when it grows authoring of its own.
     written back, so the window below does not arise). The two earlier
     callers, a spent and a discarded draft, delete the ids they read
     instead since 2026-09-10.
+- `CheckedDraftFileStore` - `DraftFileStore` plus two calls that answer where
+  the others reject, for a caller that deletes or replaces a file because of
+  what it read:
+  - `read(key) -> File | 'absent' | 'failed'`: `absent` only for the
+    browser's `NotFoundError`.
+  - `listKeys() -> keys | undefined`: `undefined` when the listing failed,
+    also half-way.
+  - The bytes of a `File` are read when the caller uses it, and that read
+    can still reject.
 - `DRAFT_STORE_DIR`.
 
 ## Invariants & assumptions
@@ -56,6 +65,8 @@ so the recorder can use it when it grows authoring of its own.
   caller decides what an unreadable file means for it (the Tour Viewer's
   `draft-persistence.ts`, `creator-draft.ts`, `editor/editor-draft.ts` and
   `recording-folders.ts`).
+  - `read` and `listKeys` do not reject: they answer `failed` and
+    `undefined`.
 - **A failed write leaves the previous content intact.** It uses
   `writeFileOrAbort` rather than a hand-rolled `createWritable`/`write`/
   `close`: `close()` is what COMMITS, so closing on a failure path swaps a
@@ -106,6 +117,10 @@ a file that is there and cannot be read (rejects), a listing that fails
 (rejects), foreign files, and `clear()`: that it empties EVERY entry (the fake's enumerator
 models a real directory's, where removing during iteration skips the next
 name), and that the store still works afterwards.
+
+`read` and `listKeys` have one each: a missing name against a file that
+does not open and a directory that does not answer, and a listing that breaks
+half-way; the older calls keep answering alike for both.
 
 `remove` has three: it takes ONE key and leaves its neighbours, a key that
 was never written resolves rather than throwing, and a removal refused for

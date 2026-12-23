@@ -9,6 +9,7 @@
  * and the old drag rules are frozen here as they were, as the oracle.
  */
 import { describe, expect, it } from "vitest";
+import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 
 import {
   BLOCK_PLACEMENT,
@@ -17,7 +18,7 @@ import {
   type ViewPlacement,
 } from "../placement/placement-rows.js";
 import type { Placeable, PlaceExtent } from "../placement/placeables.js";
-import { gestureTargetOf, gizmoSubjectOf } from "./gesture.js";
+import { gizmoSubjectOf as subjectOf, type GesturePreview } from "./gesture.js";
 import {
   GIZMO,
   draggedRadiusM,
@@ -28,6 +29,8 @@ import {
   type GroundSpot,
   type WorldPoint,
 } from "./gizmo-maths.js";
+import { headingOfGeo } from "./pose-edits.js";
+import { gestureTargetOf, type TourTarget } from "./tour-gesture.js";
 
 // --- the frozen oracle: the layout and drag rules before the rows -------
 
@@ -148,10 +151,18 @@ function placeable(
   };
 }
 
+/** The gizmo's subject for a target whose pose is the tour's. */
+const gizmoSubjectOf = (
+  target: TourTarget,
+  now: GesturePreview<QrGeoPose>,
+  centre: WorldPoint,
+  spanM?: number,
+) => subjectOf(target, now, centre, { headingOf: headingOfGeo }, spanM);
+
 /** The new layout, as the editing builds it at rest. */
 function newLayout(p: Placeable, metresPerPx: number): GizmoLayout {
   const target = gestureTargetOf(p, CENTRE);
-  const now = { geo: target.geo, value: target.extent?.value ?? null };
+  const now = { pose: target.pose, value: target.extent?.value ?? null };
   return gizmoLayout(gizmoSubjectOf(target, now, CENTRE), metresPerPx);
 }
 
@@ -350,7 +361,7 @@ describe("a group's gizmo, from its placeable", () => {
   it("carries its members to the gesture and rings them in the gizmo", () => {
     const target = gestureTargetOf(folder, CENTRE);
     expect(target.members).toEqual(["a", "b"]);
-    const now = { geo: target.geo, value: 1 };
+    const now = { pose: target.pose, value: 1 };
     const l = gizmoLayout(gizmoSubjectOf(target, now, CENTRE, 4), 0.01);
     expect(l.ringM).toBeCloseTo(4.2, 9);
     expect(l.bodyGrips).toBe(true);
@@ -370,7 +381,7 @@ describe("a group's gizmo, from its placeable", () => {
     );
     const target = gestureTargetOf(item, CENTRE);
     expect(target.members).toBeUndefined();
-    const now = { geo: target.geo, value: null };
+    const now = { pose: target.pose, value: null };
     expect(gizmoLayout(gizmoSubjectOf(target, now, CENTRE, 4), 0.01)).toEqual(
       gizmoLayout(gizmoSubjectOf(target, now, CENTRE), 0.01),
     );

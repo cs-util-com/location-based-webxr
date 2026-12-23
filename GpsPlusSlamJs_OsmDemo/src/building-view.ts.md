@@ -186,8 +186,8 @@ map scored.
   second height (`terrain ±N m`) right next to it. The two numbers answer
   different questions: how many footprints had no `height` tag, and how much
   relief the DEM found.
-- **`clearScene()` clears AND repaints.** The view renders on demand, so a clear
-  without a repaint would leave the last frame in the drawing buffer with
+- **`clearScene()` clears AND repaints**, with a requested frame. The view
+  renders on demand, so a clear without a repaint would leave the last frame in the drawing buffer with
   nothing to ever overwrite it — the pane would keep showing buildings that are
   no longer anywhere in the app's state.
 - **`resize()` repaints too, for the same reason (finding R2-3).** `setSize`
@@ -358,6 +358,12 @@ map scored.
   so the hold always ends, with one requested frame.
   `building-view-city-shadows.test.ts` runs the real methods on a minimal
   view.
+- **The first frame, and the first with a city, wait for their shaders**
+  ([`first-draw-compile.ts`](./first-draw-compile.ts.md)): the frame callback
+  draws nothing while the compile runs, and a queued `atNextFrame` task stays
+  queued for the frame the hold ends with. The pane keeps its last picture.
+  `measureLight` draws the canvas itself and ends a running hold.
+  `building-view-first-draw.test.ts` runs the real methods.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.
 - `data-city-shadow-sun-steps`: the sun steps the maps have caught up with,
@@ -588,7 +594,7 @@ location; `building-view-content.test.ts` pins the four invariants above.
   `measureLight`'s reads, so the brightness readout measures the view as
   seen. In the frame it runs AFTER `lastDrawCost` is captured, because
   its own renders reset `renderer.info`, and the cost reported is the
-  scene's. `clearScene` draws the empty scene without it.
+  scene's.
 - **Off is today's frame exactly**: no pass runs and nothing is built; the
   pass is built on the first enabled frame. On, the factor is exactly 1
   past the fade window (`AO_FADE`, 700-1400 m of view depth), which ends

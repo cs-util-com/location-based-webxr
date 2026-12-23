@@ -228,9 +228,18 @@ export function mapLookOf(scheme: string): MapLook | undefined {
 }
 
 /**
+ * How far up the sky a map look's veil reaches, degrees. Without a rise the
+ * hazed ground ends near white against the sky's own dark horizon band, and
+ * the city seems to stand before an empty grey background. Compared by eye at
+ * 0, 3, 5 and 8 over a dense city and over wooded hills: 3 closes the edge
+ * and keeps the most blue above.
+ */
+export const MAP_LOOK_VEIL_RISE_DEG = 3;
+
+/**
  * A map look by day as light settings: today's exposure plus the look's
- * offset, its veil (from the horizon down, no rise up the sky) and its haze
- * start.
+ * offset, its veil (from a little above the horizon down,
+ * {@link MAP_LOOK_VEIL_RISE_DEG}) and its haze start.
  */
 export function mapLookDefaults(look: MapLook): LightSettings {
   return {
@@ -238,7 +247,7 @@ export function mapLookDefaults(look: MapLook): LightSettings {
     exposureEv: NATURAL_LIGHT_COMPENSATION_EV + look.exposureOffsetEv.neutral,
     hazeStartRatio: look.haze.startRatio,
     ...veilFieldsOf(look.haze.veilColour),
-    hazeVeilRiseDeg: 0,
+    hazeVeilRiseDeg: MAP_LOOK_VEIL_RISE_DEG,
   };
 }
 

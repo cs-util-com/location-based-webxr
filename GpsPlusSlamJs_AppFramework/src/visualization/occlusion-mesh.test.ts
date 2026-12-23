@@ -139,6 +139,38 @@ describe('OcclusionMesh', () => {
     occluder.dispose();
   });
 
+  // A physics collider is built from these arrays: they must be the drawn
+  // surface, follow every way it changes, and be null rather than an empty
+  // or a disposed mesh an engine would choke on.
+  it('hands out its triangles, and null while there are none', () => {
+    const occluder = new OcclusionMesh(new THREE.Group());
+    expect(occluder.getTriangles()).toBeNull();
+
+    occluder.update([[0, 0, 0]], 0.15);
+    const { positions, indices } = occluder.getTriangles()!;
+    const geometry = occluder.getMesh().geometry;
+    expect(indices).toHaveLength(36);
+    expect(positions).toBe(geometry.getAttribute('position').array);
+    expect(indices).toBe(geometry.getIndex()!.array);
+
+    const applied = {
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint32Array([0, 1, 2]),
+    };
+    occluder.applyMeshData(applied.positions, applied.indices);
+    expect(occluder.getTriangles()).toEqual(applied);
+
+    // Cells gone (carved away): meshed, but nothing there.
+    occluder.update([], 0.15);
+    expect(occluder.getTriangles()).toBeNull();
+    occluder.update([[0, 0, 0]], 0.15);
+    occluder.clear();
+    expect(occluder.getTriangles()).toBeNull();
+    occluder.update([[0, 0, 0]], 0.15);
+    occluder.dispose();
+    expect(occluder.getTriangles()).toBeNull();
+  });
+
   it('greedy-merges a flat slab (the default mode) to fewer triangles', () => {
     const cells: GridCell[] = [];
     for (let x = 0; x < 5; x++)

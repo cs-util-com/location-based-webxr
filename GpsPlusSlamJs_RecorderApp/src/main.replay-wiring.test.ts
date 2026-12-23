@@ -50,6 +50,8 @@ vi.mock('./replay/replay-mode', () => ({
   startReplayMode: vi.fn(() => Promise.resolve(controller)),
 }));
 vi.mock('./ui/hud-overflow-menu', () => ({
+  // Read by the `keepOut` that main.ts hands over; a missing export throws.
+  HUD_MENU_KEEP_OUT_IDS: [],
   createHudOverflowMenu: vi.fn((deps: { isRecording: () => boolean }) => {
     wired.menu = deps;
     return {};

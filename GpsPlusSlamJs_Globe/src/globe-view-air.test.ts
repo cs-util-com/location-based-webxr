@@ -3,7 +3,7 @@
  *
  * Why this file matters: the view core draws only the sun's disc, the stars
  * and navy space, so an app that mounts the view without the air sees a
- * black sky at noon (the 3D editor on the globe did). This mount is how an
+ * black sky at noon. This mount is how an
  * app gets the lab's blue sky with one call; these tests pin what it tells
  * the drawers and when: the ground sky over the space sky, the hand-over
  * at the lab's edges in the view's local frame, the globe's sun at the
@@ -220,18 +220,62 @@ describe("mountGlobeViewAir", () => {
     );
     air.step();
     expect(skies).toEqual([atmosphere.sharedUniforms]);
-    // Another scene in the same frame hazes with the same live tables.
-    expect(air.skyUniforms()).toBe(atmosphere.sharedUniforms);
+    // Another scene in the same frame hazes with the same live air.
+    expect(air.hazeSource()).toBe(atmosphere);
   });
 
-  it("has no sky uniforms where the device draws no ground sky", () => {
+  // Why this test matters: an app's scene in the globe's frame hazes with
+  // the weather's visibility. An air that never hears of it keeps its 60 km,
+  // and the land behind a hazy city stands clear.
+  it("gives its ground sky the frame's visibility before the sky's step", () => {
+    const fakes = fakeDrawers();
+    const calls: unknown[] = [];
+    const { groundSky } = fakes.drawers;
+    const update = groundSky.update.bind(groundSky);
+    Object.assign(groundSky, {
+      atmosphere: {
+        sharedUniforms: {},
+        visibilityKm: 60,
+        configure: (change: unknown) => calls.push(change),
+      },
+      update(frame: Parameters<typeof update>[0]) {
+        calls.push("update");
+        return update(frame);
+      },
+    });
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    air.step({ visibilityKm: 9 });
+    // A page that names none keeps the air it has.
+    air.step();
+    expect(calls).toEqual([{ visibilityKm: 9 }, "update", "update"]);
+  });
+
+  it("has no haze source where the device draws no ground sky", () => {
     const fakes = fakeDrawers();
     (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = null;
     const air = mountGlobeViewAir(fakeView(2), {
       coarsePointer: false,
       drawers: () => fakes.drawers,
     });
-    expect(air.skyUniforms()).toBeNull();
+    air.step({ visibilityKm: 9 });
+    expect(air.hazeSource()).toBeNull();
+  });
+
+  // Why this test matters: a bad visibility must not pass on the devices
+  // that draw no ground sky and throw on all others.
+  it("refuses a bad visibility without a ground sky too", () => {
+    const fakes = fakeDrawers();
+    (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = null;
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    for (const visibilityKm of [0, -9, Number.NaN, Infinity]) {
+      expect(() => air.step({ visibilityKm })).toThrow(RangeError);
+    }
   });
 
   it("tells the ground sky when the view has no local frame", () => {
@@ -274,12 +318,11 @@ describe("mountGlobeViewAir", () => {
     expect(high.renders[0]).toMatchObject({ skyShare: 1, groundShare: 1 });
   });
 
-  // Why: the veil over the ground is what the globe's blue is made of. Faded
-  // out over the hand-over, the ground went from blue to olive and lost
-  // nearly half its light between 80 and 40 km (measured on the editor,
-  // luma 60 to 35): with the depth of the clouds its rays end at the relief
-  // and it stays, as in the lab.
-  it("fades the veil with its sky under the clouds, as it always did", () => {
+  // Why: the veil over the ground is what the globe's blue is made of. With
+  // the depth of the clouds its rays end at the relief, so it can stay; faded
+  // out over the hand-over, the ground turns from blue to olive and loses
+  // nearly half its light between 80 and 40 km (luma 60 to 35).
+  it("fades the veil with its sky under the clouds without a scene depth", () => {
     const fakes = fakeDrawers({ weight: 1, exposure: 3.5 });
     const air = mountGlobeViewAir(fakeView(2), {
       coarsePointer: false,
@@ -486,9 +529,9 @@ describe("mountGlobeViewAir", () => {
   });
 
   // Why: without the clouds the flat layer is whole, so the page's cloud
-  // shell share is asked for a flat share of 1, as the editor did before.
+  // shell share is asked for a flat share of 1.
   // The heavy clouds set the shell's height each frame; without them (a
-  // device whose ground sky is unsupported) the shell stayed at height 0,
+  // device whose ground sky is unsupported) the shell would stay at height 0,
   // under the terrain, so the air sets the clouds' height itself.
   it("gives the cloud shell its share and height at a whole flat layer without clouds", () => {
     const fakes = fakeDrawers();
@@ -521,10 +564,10 @@ describe("mountGlobeViewAir", () => {
     expect(fakes.log).toEqual([]);
   });
 
-  // Why this test matters: frames that only compiled (the demo's globe
-  // switch) left the air's one-shot tables empty. The redraw must reach
+  // Why this test matters: frames that only compile (the demo's globe
+  // switch) leave the air's one-shot tables empty. The redraw must reach
   // both of the globe's own skies, and only them: a request on the shared
-  // canvas also rebuilt the city's sky, synchronously, in the switch frame.
+  // canvas also rebuilds the city's sky, synchronously, in the switch frame.
   it("asks its own two skies to redraw their tables", () => {
     const fakes = fakeDrawers();
     const air = mountGlobeViewAir(fakeView(2), {
@@ -575,5 +618,34 @@ describe("mountGlobeViewAir", () => {
       air.dispose();
     }
     expect(asked).toEqual([true, false]);
+  });
+
+  // Why this test matters: with the option the far land takes the light of
+  // the low air, so the sky must meet it at the true horizon; without it the
+  // other pages' sky keeps its clamp at level. One without the other shows
+  // as a step along the whole horizon.
+  it("clamps the real ground sky at the true horizon with the option only", () => {
+    const skyText = (hazeAlongView: boolean) => {
+      const view = fakeView(5000);
+      view.renderer = {
+        extensions: { has: () => true },
+        domElement: {
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        },
+        getRenderTarget: () => null,
+        setRenderTarget: () => undefined,
+      } as unknown as THREE.WebGLRenderer;
+      const air = mountGlobeViewAir(view, {
+        coarsePointer: false,
+        hazeAlongView,
+      });
+      const sky = air.hazeSource() as unknown as { sky: THREE.Mesh };
+      const text = (sky.sky.material as THREE.ShaderMaterial).fragmentShader;
+      air.dispose();
+      return text;
+    };
+    expect(skyText(true)).toContain("atmHorizonMu(r) + ATM_HORIZON_CLAMP");
+    expect(skyText(false)).not.toContain("atmHorizonMu(r) + ATM_HORIZON_CLAMP");
   });
 });

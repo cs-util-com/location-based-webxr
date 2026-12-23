@@ -43,6 +43,10 @@ replaced and whether that asks for a rebuild of the city. Outside
 - **An outer answer that brings nothing asks for no rebuild.** The stamp of the
   heights moves only when the ground now reaches farther or less far than the
   held one. A refused near upgrade does not cost the outer part.
+- **A load that brings the held heights again asks for no rebuild** either
+  ([`held-terrain.ts`](./held-terrain.ts.md) compares the two grids). With an
+  outer part that is a step that stays at the same point of the lattice below,
+  about half of all steps of 25 m and none of 100 m.
 - **A new load drops the outer answer of the load before it** and stops its
   downloads; an upgrade that waited for it rejects with `AbortError`.
 - **With an outer part the square is centred on a lattice** of the outer
@@ -87,7 +91,8 @@ if (reply.upgradePending) await terrainLoads.upgrade(request, signal);
 `terrain-loads.test.ts`, on a clock of its own: outer heights 0.2 s late come
 with the first reply; 2 s late they come as one upgrade; with a near upgrade
 due they are there from the first reply, also when it is refused; on a walk over
-two places the reach stays and the stamp moves once per place; a stalled far
+two places the reach stays and the stamp moves once per place, because each has
+a grid of its own; a second load at the same point of the lattice moves nothing; a stalled far
 tile does not hold back a near upgrade; failed or unfitting ones ask for
 no rebuild; a move drops them; an abandoned load stops and writes nothing; the
 lattice; a request without an outer part. Beside the globe: the held grid's rim

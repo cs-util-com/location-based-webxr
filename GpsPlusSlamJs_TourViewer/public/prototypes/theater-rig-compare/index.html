@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater rig: three ways side by side</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="stylesheet" href="../theater-rig-shared/stage.css" />
+  </head>
+  <body>
+    <script type="module">
+      import { mountStage } from "../theater-rig-shared/stage.js";
+
+      // `?demo=1` shows the plain card in all three places, to check the page.
+      const demo = new URLSearchParams(location.search).has("demo");
+      const rig = (short, label, folder) => ({
+        short,
+        label,
+        load: () => import(demo ? "../theater-rig-shared/stand-in-rig.js" : `../${folder}/rig.js`),
+      });
+      mountStage({
+        title: "Theater rig: three ways side by side",
+        note: "Best “Head turns alone”: A about 40°, B 0 to 20°, C 0°",
+        rigs: [
+          rig("A Head views", "A: separate head, drawn views", "theater-rig-a-head-views"),
+          rig("B Warp", "B: one warped picture", "theater-rig-b-warped-sprite"),
+          rig("C Split", "C: head cut from the sheet", "theater-rig-c-split-sheet"),
+        ],
+      });
+    </script>
+  </body>
+</html>

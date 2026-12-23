@@ -21,8 +21,8 @@ import {
 
 describe("where the panels dock", () => {
   // Why: the panels dock at every width, a phone held upright (390 px)
-  // included: its sheets are only the fallback while the docking loads
-  // or when it failed to. A window without a width yet docks nothing.
+  // included: no other layout shows them. A window without a width yet
+  // docks nothing.
   it("docks at every window width, a phone's included", () => {
     expect(docksAt(390)).toBe(true);
     expect(docksAt(700)).toBe(true);
@@ -114,7 +114,7 @@ describe("the default layout", () => {
   });
 
   // Why: the side panels narrow in steps so a smaller window keeps a
-  // usable 3D view (the same steps as the undocked shell's).
+  // usable 3D view.
   it("narrows the side panels on smaller windows", () => {
     expect(dockWidths(1920)).toEqual({ list: 248, column: 300 });
     expect(dockWidths(1100)).toEqual({ list: 210, column: 300 });
@@ -123,7 +123,7 @@ describe("the default layout", () => {
   });
 
   // Why: on a phone held sideways the bottom panel must not take the 3D
-  // view; on a desktop it starts at the undocked panel's 220 px.
+  // view; on a desktop it need not grow past 220 px.
   it("starts the bottom group at a third of the height, 90 to 220 px", () => {
     expect(bottomStartPx(900)).toBe(220);
     expect(bottomStartPx(326)).toBe(108);
@@ -146,8 +146,8 @@ describe("the phone's default layout", () => {
   // Why: on a phone the 3D view keeps the screen's width or height and
   // every other panel is a tab of ONE group (the prototype's phone
   // preset, with all seven panels): below the view held upright, beside
-  // it held sideways. The list is the shown tab, as the phone's sheets
-  // opened the list first; a selection shows its details.
+  // it held sideways. The list is the shown tab; a selection shows its
+  // details.
   it("puts every panel in one group below the view, held upright", () => {
     const steps = phoneDockLayout("upright", 390, 800);
     expect(steps[0]).toEqual({ id: "view" });
@@ -226,8 +226,7 @@ describe("a group's tab strip", () => {
 });
 
 // Why: the long text's writer widens the details while it is shown (the
-// writer's prototype); docked, the details' group takes that width, so it
-// must be the undocked writer's: 360 px, 340 px from 1100 px down, and
+// writer's prototype), and their group takes that width: 360 px, 340 px from 1100 px down, and
 // "Wider" up to 540 px and about half the window.
 describe("the details' width while they hold a writer", () => {
   it("is 360 px on a desktop and 340 px from 1100 px down", () => {

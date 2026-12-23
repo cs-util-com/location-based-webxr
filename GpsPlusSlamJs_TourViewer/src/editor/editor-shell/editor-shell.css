@@ -1,10 +1,10 @@
 /*
  * The 3D view's shell (`editor-shell.ts`): a dark 40 px top bar that
- * folds its controls in steps as the window narrows, the docks over the
- * scene, the map controls and a 24 px bottom bar, drawn after the studio
+ * folds its controls in steps as the window narrows, the panels docked
+ * around the scene, the map controls and a 24 px bottom bar, drawn after the studio
  * prototype (`public/prototypes/editor3d-1-studio-r3/`). Applied while
  * `body[data-view="3d"]`: before the view shows (its load, its cannot-open
- * page) the page keeps its own look (`editor.css`), and the shell's own
+ * page) the page keeps its own layout (`editor.css`), and the shell's own
  * parts are hidden - except the File and View menus and the bottom bar's
  * save status.
  */
@@ -40,11 +40,6 @@
    * directly from it: no gap. */
   --s-load-h: 3px;
   --s-dock-top: var(--s-load-h);
-  /* The inspector's width, which the map controls keep clear of. */
-  --s-insp-w: 290px;
-  /* The tree dock: 248 px, 210 px from 1100 px down (a small laptop,
-   * a tablet in landscape), about half a phone. */
-  --s-tree-w: 248px;
   /* The bottom panel's severities and its all-clear. */
   --s-warn: #e9b86b;
   --s-info: #8fa6c0;
@@ -64,35 +59,27 @@ body:not([data-view="3d"]) #shell-bar > :not(#save-status, #view-loading) {
 
 /* The debug panel stands in the 3D view itself (`edit.html`), at its
  * foot on the left, across from the map controls.
- * Docked it is in the view's pane (`dock-host.ts`), so whatever the docks
- * around the view do (a bottom group open, a splitter moved, a phone's
- * group beside the view) it stays inside the view. Undocked (while the
- * docking loads, or where it failed) it stands right of an open tree and
- * clear of the docks on the right, over the bottom panel while it is
- * open. On a phone the docks are sheets over the canvas's foot: the panel
- * is not shown there, File's "Add debug data" and View's switch reach the
- * same layer. */
+ * It is in the view's pane (`dock-host.ts`), so whatever the docks around
+ * the view do (a bottom group open, a splitter moved, a phone's group
+ * beside the view) it stays inside the view. The map controls stand at the
+ * pane's other foot corner: the panel leaves their width free (122 px
+ * measured, with a 12 px gap), or on a narrow pane (a phone held sideways,
+ * just above the width that hides the panel) a long status line widens it
+ * over them (`editor3d-docking.spec.js` measures both). On a phone held
+ * upright the panel is not shown, File's "Add debug data" and View's
+ * switch reach the same layer. */
 #view3d .debug-panel {
   position: absolute;
   right: auto;
-  bottom: calc(14px + var(--s-panel-h, 0px));
-  left: calc(var(--s-view-left, 0px) + 12px);
+  bottom: calc(14px + var(--s-place-bottom, 0px));
+  left: calc(12px + var(--s-place-left, 0px));
   z-index: 4;
   max-width: min(
     320px,
-    calc(100% - var(--s-view-left, 0px) - var(--s-view-right, 0px) - 24px)
+    calc(
+      100% - var(--s-place-left, 0px) - var(--s-place-right, 0px) - 24px - 134px
+    )
   );
-}
-
-/* Docked, the map controls stand at the pane's other foot corner: the
- * panel leaves their width free (122 px measured, with a 12 px gap), or
- * on a narrow pane (a phone held sideways, just above the width that
- * hides the panel) a long status line widens it over them
- * (`editor3d-docking.spec.js` measures both). */
-#view3d.docked .dock-pane-view .debug-panel {
-  bottom: 14px;
-  left: 12px;
-  max-width: min(320px, calc(100% - 24px - 134px));
 }
 
 @media (width <= 700px) {
@@ -358,7 +345,12 @@ body[data-view="3d"] #topbar .tour-name:hover {
   background: var(--s-accent);
 }
 
-/* Before the 3D view shows the bar is paper: the menu buttons in its ink. */
+/* Before the 3D view shows the bar is a card in the same dark
+ * (`--panel`, below): the menu buttons in its ink. */
+body:not([data-view="3d"]) #topbar {
+  color: var(--ink);
+}
+
 body:not([data-view="3d"]) #topbar .tbtn {
   color: var(--ink);
   font-size: 14px;
@@ -389,54 +381,23 @@ body[data-view="3d"] #view3d {
   color-scheme: dark;
 }
 
-/* What the on-screen keyboard covers of the view (`phone-keyboard.ts`): a
- * panel stands on it, so its scroller ends in sight. */
+/* What the on-screen keyboard covers of the view (`phone-keyboard.ts`): the
+ * docked layout stands on it, so a panel's scroller ends in sight. */
 body {
   --s-keyboard-foot: max(0px, var(--s-keyboard-h, 0px) - var(--s-bar-h));
 }
 
+/* The list, the details and the asset shelf: each fills its docked panel
+ * (`dock-host.ts`), its head above its scroller. */
 .dock {
-  position: absolute;
-  top: var(--s-dock-top);
-  z-index: 5;
   display: flex;
   flex-direction: column;
-  max-height: calc(100% - var(--s-dock-top) - var(--s-keyboard-foot));
-  border: 1px solid var(--s-line);
+  width: 100%;
+  height: 100%;
   background: rgb(31 32 35 / 97%);
-  box-shadow: 0 8px 22px rgb(0 0 0 / 35%);
 }
 
-/* Open, a dock runs from the accent line down to the bottom bar; folded,
- * it is its head alone (38 px), square where it meets the line. */
-.dock:not(.collapsed) {
-  bottom: var(--s-keyboard-foot);
-  border-bottom: 0;
-}
-
-#shell-tree {
-  left: 0;
-  width: var(--s-tree-w);
-  border-left: 0;
-}
-
-#shell-inspector {
-  /* Left of the asset shelf (`--s-shelf-cur`, asset-shelf/shelf-panel.css). */
-  right: var(--s-shelf-cur, 0px);
-  width: var(--s-insp-w);
-  border-right: 0;
-}
-
-#shell-tree.collapsed {
-  border-radius: 0 0 8px;
-}
-
-#shell-inspector.collapsed {
-  border-radius: 0 0 0 8px;
-}
-
-/* A sheet's grip and the way back from a sheet are a phone's. */
-.sheet-grip,
+/* The way back to the list is a phone's. */
 #inspector-head [data-act="back"],
 #studio-list {
   display: none;
@@ -470,14 +431,11 @@ body {
   gap: 6px;
   height: 36px;
   padding: 0 5px 0 12px;
+  border-bottom: 1px solid var(--s-line);
 }
 
 #inspector-head {
   padding-left: 8px;
-}
-
-.dock:not(.collapsed) .dhead {
-  border-bottom: 1px solid var(--s-line);
 }
 
 .dhead .sp {
@@ -495,12 +453,8 @@ body {
   scroll-padding-bottom: 8px;
 }
 
-.dock.collapsed .dbody {
-  display: none;
-}
-
 /* The tree's keys in words, under its list at the dock's foot (the
- * explorer's footer); not on a phone, which has no keyboard, nor folded. */
+ * explorer's footer); not on a phone, which has no keyboard. */
 #tree-body {
   flex: 1 1 auto;
 }
@@ -530,10 +484,6 @@ body {
   background: none;
   color: var(--s-muted);
   font: 10px var(--s-mono);
-}
-
-.dock.collapsed .treefoot {
-  display: none;
 }
 
 /* The Ctrl+K palette: a field over the view, its rows under it. */
@@ -690,11 +640,6 @@ body {
   flex: none;
   padding: 6px 8px;
   border-bottom: 1px solid var(--s-line);
-}
-
-.dock.collapsed .tsearch,
-#shell-tree.collapsed #tree-collapse {
-  display: none;
 }
 
 .tsearch input {
@@ -1937,22 +1882,16 @@ button.thumb:focus-visible {
 }
 
 /* --- the map controls: white pills, 38 px buttons ------------------------- */
-/* One row at the view's foot: at the right edge, or directly left of the
- * inspector while it shows (the docks run down to the bottom bar), over
- * the bottom panel while it is open. */
+/* One row at the right of the view's foot. */
 #map-controls {
   position: absolute;
-  right: calc(var(--s-shelf-cur, 0px) + 12px);
-  bottom: calc(14px + var(--s-panel-h, 0px));
+  right: calc(12px + var(--s-place-right, 0px));
+  bottom: calc(14px + var(--s-place-bottom, 0px));
   z-index: 4;
   display: flex;
   flex-direction: row;
   align-items: flex-end;
   gap: 8px;
-}
-
-#shell-inspector:not([hidden], .collapsed) ~ #map-controls {
-  right: calc(var(--s-insp-w) + var(--s-shelf-cur, 0px) + 12px);
 }
 
 .pill {
@@ -2144,6 +2083,14 @@ button.thumb:focus-visible {
   color: var(--s-text);
 }
 
+.tog:disabled,
+.tog:disabled:hover {
+  background: transparent;
+  color: var(--s-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .tog svg.i {
   width: 14px;
   height: 14px;
@@ -2167,44 +2114,21 @@ button.thumb:focus-visible {
 }
 
 /* --- the bottom panel ----------------------------------------------------- */
-/* The 3D view's canvas covers only the part of the view no dock covers:
- * right of an open tree, left of an open inspector and of the asset shelf
- * (its panel or its rail). The view centres what it frames on its canvas,
- * so a selection lands in sight, between the docks; a folded dock's head
- * leaves the canvas under it. On a phone the docks are sheets under the
- * canvas, which keeps the width (below). */
-body[data-view="3d"] #view3d {
-  --s-view-left: 0px;
-  --s-view-right: var(--s-shelf-cur, 0px);
-}
-
-body[data-view="3d"] #view3d:has(#shell-tree:not([hidden], .collapsed)) {
-  --s-view-left: var(--s-tree-w);
-}
-
-body[data-view="3d"] #view3d:has(#shell-inspector:not([hidden], .collapsed)) {
-  --s-view-right: calc(var(--s-insp-w) + var(--s-shelf-cur, 0px));
-}
-
-body[data-view="3d"] #view3d .view3d-canvas {
-  width: calc(100% - var(--s-view-left) - var(--s-view-right));
-  margin-left: var(--s-view-left);
-}
-
 /* The line over the scene for the selection (a folder's: its items move
- * together), centred on the canvas between the open docks; a picture of
- * words, so a press goes through to the scene. */
+ * together), centred over the 3D view; a picture of words, so a press goes
+ * through to the scene. */
 .scene-hint {
   position: absolute;
-  top: 12px;
+  top: calc(12px + var(--s-place-top, 0px));
   left: calc(
-    var(--s-view-left, 0px) +
-      (100% - var(--s-view-left, 0px) - var(--s-view-right, 0px)) / 2
+    var(--s-place-left, 0px) +
+      (100% - var(--s-place-left, 0px) - var(--s-place-right, 0px)) / 2
   );
   z-index: 3;
+  width: max-content;
   max-width: min(
     560px,
-    calc(100% - var(--s-view-left, 0px) - var(--s-view-right, 0px) - 32px)
+    calc(100% - var(--s-place-left, 0px) - var(--s-place-right, 0px) - 32px)
   );
   margin: 0;
   padding: 6px 14px;
@@ -2222,127 +2146,6 @@ body[data-view="3d"] #view3d .view3d-canvas {
   display: none;
 }
 
-/* At the view's foot between the open docks (each runs down to the bottom
- * bar beside it). Its height is `--s-panel-h` on the page, which the
- * map controls and the toasts keep clear of. It pushes the view up: the
- * view's canvas ends at its top (the view reads its size from the canvas),
- * while the docks keep their height. */
-body[data-view="3d"] #view3d .view3d-canvas {
-  height: calc(100% - var(--s-panel-h, 0px));
-}
-
-#shell-panel {
-  position: absolute;
-  right: var(--s-shelf-cur, 0px);
-  bottom: 0;
-  left: 0;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  border-top: 1px solid var(--s-line2);
-  background: var(--s-bg1);
-  color: var(--s-text);
-  font: 12px/1.4 var(--s-sans);
-  container-type: inline-size;
-}
-
-#shell-panel[hidden] {
-  display: none;
-}
-
-#shell-tree:not([hidden], .collapsed) ~ #shell-panel {
-  left: var(--s-tree-w);
-}
-
-#shell-inspector:not([hidden], .collapsed) ~ #shell-panel {
-  right: calc(var(--s-insp-w) + var(--s-shelf-cur, 0px));
-}
-
-.bp-grip {
-  position: absolute;
-  inset: -4px 0 auto;
-  z-index: 3;
-  height: 8px;
-  cursor: ns-resize;
-  touch-action: none;
-}
-
-.bp-grip::after {
-  position: absolute;
-  inset: 3px 0 auto;
-  height: 2px;
-  background: transparent;
-  content: "";
-  transition: background 0.1s 0.15s;
-}
-
-.bp-grip:hover::after,
-.bp-grip:focus-visible::after,
-.bp-grip.drag::after {
-  background: var(--s-accent);
-}
-
-.bp-grip:focus-visible {
-  outline: none;
-}
-
-.bp-head {
-  display: flex;
-  flex: none;
-  align-items: stretch;
-  min-width: 0;
-  height: 30px;
-  padding: 0 4px 0 0;
-  border-bottom: 1px solid var(--s-line);
-}
-
-.bp-tabs {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.bp-tabs .tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 11px;
-  border: 0;
-  background: transparent;
-  color: var(--s-muted);
-  font: 11px var(--s-sans);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.bp-tabs .tab svg.i {
-  width: 14px;
-  height: 14px;
-}
-
-.bp-tabs .tab:hover,
-.bp-tabs .tab[aria-selected="true"] {
-  color: var(--s-text);
-}
-
-.bp-tabs .tab[aria-selected="true"]::after {
-  position: absolute;
-  right: 8px;
-  bottom: -1px;
-  left: 8px;
-  height: 2px;
-  background: var(--s-accent);
-  content: "";
-}
-
-:is(#shell-panel, .dock-group-bottom) .badge,
 #shell-toggles .badge {
   display: inline-flex;
   align-items: center;
@@ -2358,26 +2161,22 @@ body[data-view="3d"] #view3d .view3d-canvas {
   text-transform: none;
 }
 
-:is(#shell-panel, .dock-group-bottom) .badge.error,
 #shell-toggles .badge.error {
   background: rgb(217 125 121 / 22%);
   color: #f0b0ad;
 }
 
-:is(#shell-panel, .dock-group-bottom) .badge.warning,
 #shell-toggles .badge.warning {
   background: rgb(233 184 107 / 20%);
   color: #f1cf96;
 }
 
-:is(#shell-panel, .dock-group-bottom) .badge.busy,
 #shell-toggles .badge.busy {
   padding: 0 2px;
   background: transparent;
   color: var(--s-muted);
 }
 
-:is(#shell-panel, .dock-group-bottom) .badge:empty,
 #shell-toggles .badge:empty {
   display: none;
 }
@@ -2399,37 +2198,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   }
 }
 
-.bp-tools {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  min-width: 0;
-  padding-left: 8px;
-}
-
-.bp-tools .tools {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.bp-tools .sep {
-  flex: none;
-  width: 1px;
-  height: 16px;
-  margin: 0 2px;
-  background: var(--s-line2);
-}
-
-.bp-tools .ib[aria-pressed="true"] {
-  color: var(--s-accent-text);
-}
-
-:is(#shell-panel, .dock-group-bottom) .chip {
+#view3d .dock-group-bottom .chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2444,51 +2213,41 @@ body[data-view="3d"] #view3d .view3d-canvas {
   cursor: pointer;
 }
 
-:is(#shell-panel, .dock-group-bottom) .chip:hover:not(:disabled),
-:is(#shell-panel, .dock-group-bottom) .chip[aria-pressed="true"] {
+#view3d .dock-group-bottom .chip:hover:not(:disabled),
+#view3d .dock-group-bottom .chip[aria-pressed="true"] {
   background: var(--s-bg3);
   color: var(--s-text);
 }
 
-:is(#shell-panel, .dock-group-bottom) .chip[aria-pressed="false"] {
+#view3d .dock-group-bottom .chip[aria-pressed="false"] {
   opacity: 0.55;
 }
 
-:is(#shell-panel, .dock-group-bottom) .chip:disabled {
+#view3d .dock-group-bottom .chip:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-:is(#shell-panel, .dock-group-bottom) .chip svg.i {
+#view3d .dock-group-bottom .chip svg.i {
   width: 13px;
   height: 13px;
 }
 
-.bp-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.bp-body .pane[hidden] {
-  display: none;
-}
-
-:is(#shell-panel, .dock-group-bottom) .sev-error {
+#view3d .dock-group-bottom .sev-error {
   color: var(--s-danger);
 }
 
-:is(#shell-panel, .dock-group-bottom) .sev-warning {
+#view3d .dock-group-bottom .sev-warning {
   color: var(--s-warn);
 }
 
-:is(#shell-panel, .dock-group-bottom) .sev-note {
+#view3d .dock-group-bottom .sev-note {
   color: var(--s-info);
 }
 
 /* The group heads and History rows are buttons (a row's look, a button's
  * keys); a problem's row is a focusable row holding its fix link. */
-:is(#shell-panel, .dock-group-bottom) :is(.ghead, .prow, .hrow) {
+#view3d .dock-group-bottom :is(.ghead, .prow, .hrow) {
   width: 100%;
   border: 0;
   background: transparent;
@@ -2498,7 +2257,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   cursor: pointer;
 }
 
-:is(#shell-panel, .dock-group-bottom) .ghead {
+#view3d .dock-group-bottom .ghead {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2508,7 +2267,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   white-space: nowrap;
 }
 
-:is(#shell-panel, .dock-group-bottom) :is(.ghead, .prow, .hrow):hover {
+#view3d .dock-group-bottom :is(.ghead, .prow, .hrow):hover {
   background: var(--s-bg2);
 }
 
@@ -2547,7 +2306,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   font-size: 11px;
 }
 
-:is(#shell-panel, .dock-group-bottom) .prow {
+#view3d .dock-group-bottom .prow {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2555,18 +2314,18 @@ body[data-view="3d"] #view3d .view3d-canvas {
   padding: 2px 10px 2px 32px;
 }
 
-:is(#shell-panel, .dock-group-bottom) .prow.sel {
+#view3d .dock-group-bottom .prow.sel {
   background: var(--s-accent-bg);
 }
 
-:is(#shell-panel, .dock-group-bottom) .prow:focus-visible {
+#view3d .dock-group-bottom .prow:focus-visible {
   outline: 2px solid var(--s-accent);
   outline-offset: -2px;
 }
 
 /* A row's link (a problem's fix): shown on hover, on the selected row and
  * while the row or the link has the focus. */
-:is(#shell-panel, .dock-group-bottom) .lnk {
+#view3d .dock-group-bottom .lnk {
   flex: none;
   padding: 0 4px;
   border: 0;
@@ -2577,17 +2336,15 @@ body[data-view="3d"] #view3d .view3d-canvas {
   cursor: pointer;
 }
 
-:is(#shell-panel, .dock-group-bottom) .lnk:hover {
+#view3d .dock-group-bottom .lnk:hover {
   text-decoration: underline;
 }
 
-:is(#shell-panel, .dock-group-bottom) .prow .fix {
+#view3d .dock-group-bottom .prow .fix {
   visibility: hidden;
 }
 
-:is(#shell-panel, .dock-group-bottom)
-  .prow:is(:hover, .sel, :focus-within)
-  .fix {
+#view3d .dock-group-bottom .prow:is(:hover, .sel, :focus-within) .fix {
   visibility: visible;
 }
 
@@ -2610,7 +2367,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   font-style: normal;
 }
 
-:is(#shell-panel, .dock-group-bottom) .empty-state {
+#view3d .dock-group-bottom .empty-state {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2618,13 +2375,13 @@ body[data-view="3d"] #view3d .view3d-canvas {
   color: var(--s-muted);
 }
 
-:is(#shell-panel, .dock-group-bottom) .empty-state svg.i {
+#view3d .dock-group-bottom .empty-state svg.i {
   width: 14px;
   height: 14px;
   color: var(--s-ok);
 }
 
-:is(#shell-panel, .dock-group-bottom) .hrow {
+#view3d .dock-group-bottom .hrow {
   position: relative;
   display: flex;
   align-items: center;
@@ -2674,11 +2431,11 @@ body[data-view="3d"] #view3d .view3d-canvas {
   box-shadow: 0 0 0 3px var(--s-accent-bg);
 }
 
-:is(#shell-panel, .dock-group-bottom) .hrow.cur {
+#view3d .dock-group-bottom .hrow.cur {
   background: var(--s-accent-bg);
 }
 
-:is(#shell-panel, .dock-group-bottom) .hrow.undone {
+#view3d .dock-group-bottom .hrow.undone {
   color: var(--s-dim);
 }
 
@@ -2714,13 +2471,13 @@ body[data-view="3d"] #view3d .view3d-canvas {
   white-space: nowrap;
 }
 
-:is(#shell-panel, .dock-group-bottom) .hnote {
+#view3d .dock-group-bottom .hnote {
   padding: 6px 12px 8px;
   color: var(--s-dim);
   font-size: 11px;
 }
 
-:is(#shell-panel, .dock-group-bottom) .sumrow {
+#view3d .dock-group-bottom .sumrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2750,7 +2507,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   color: var(--s-muted);
 }
 
-:is(#shell-panel, .dock-group-bottom) .rl {
+#view3d .dock-group-bottom .rl {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2762,7 +2519,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   background: rgb(233 184 107 / 8%);
 }
 
-:is(#shell-panel, .dock-group-bottom) .rl[hidden] {
+#view3d .dock-group-bottom .rl[hidden] {
   display: none;
 }
 
@@ -2802,12 +2559,12 @@ body[data-view="3d"] #view3d .view3d-canvas {
 }
 
 /* The near tiles: one row each, failed first; the head stays in view. */
-:is(#shell-panel, .dock-group-bottom) table.tiles {
+#view3d .dock-group-bottom table.tiles {
   width: 100%;
   border-collapse: collapse;
 }
 
-:is(#shell-panel, .dock-group-bottom) table.tiles th {
+#view3d .dock-group-bottom table.tiles th {
   position: sticky;
   top: 0;
   padding: 4px 12px;
@@ -2818,50 +2575,50 @@ body[data-view="3d"] #view3d .view3d-canvas {
   text-align: left;
 }
 
-:is(#shell-panel, .dock-group-bottom) table.tiles td {
+#view3d .dock-group-bottom table.tiles td {
   padding: 3px 12px;
   white-space: nowrap;
 }
 
-:is(#shell-panel, .dock-group-bottom) table.tiles :is(td.k, td.ms) {
+#view3d .dock-group-bottom table.tiles :is(td.k, td.ms) {
   font-family: var(--s-mono);
 }
 
-:is(#shell-panel, .dock-group-bottom) table.tiles .ms {
+#view3d .dock-group-bottom table.tiles .ms {
   text-align: right;
 }
 
-:is(#shell-panel, .dock-group-bottom) .stt {
+#view3d .dock-group-bottom .stt {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-:is(#shell-panel, .dock-group-bottom) .stt i {
+#view3d .dock-group-bottom .stt i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: currentcolor;
 }
 
-:is(#shell-panel, .dock-group-bottom) .stt.failed {
+#view3d .dock-group-bottom .stt.failed {
   color: var(--s-danger);
 }
 
-:is(#shell-panel, .dock-group-bottom) .stt.loaded {
+#view3d .dock-group-bottom .stt.loaded {
   color: var(--s-muted);
 }
 
-:is(#shell-panel, .dock-group-bottom) .stt.waiting {
+#view3d .dock-group-bottom .stt.waiting {
   color: var(--s-text);
 }
 
-:is(#shell-panel, .dock-group-bottom) .stt.loading {
+#view3d .dock-group-bottom .stt.loading {
   color: var(--s-accent-text);
 }
 
 /* Retry's status line, beside its chip. */
-:is(#shell-panel, .dock-group-bottom) .retry-note {
+#view3d .dock-group-bottom .retry-note {
   min-width: 0;
   overflow: hidden;
   color: var(--s-muted);
@@ -2874,7 +2631,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
   height: 100%;
 }
 
-:is(#shell-panel, .dock-group-bottom) .perf {
+#view3d .dock-group-bottom .perf {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) 260px;
@@ -2956,115 +2713,14 @@ body[data-view="3d"] #view3d .view3d-canvas {
 }
 
 @media (width <= 1100px) {
-  :root {
-    --s-tree-w: 210px;
-  }
-
-  :is(#shell-panel, .dock-group-bottom) .perf {
+  #view3d .dock-group-bottom .perf {
     grid-template-columns: minmax(0, 1fr) 210px;
   }
 }
 
-/* A phone: the panel takes the width (the tree, open, lies over it; the
- * inspector ends at its top), the toggles keep their icons and badges. */
+/* A phone: the way back to the list, the toggles' icons and badges
+ * without their words. */
 @media (width <= 700px) {
-  #shell-panel,
-  #shell-tree:not([hidden], .collapsed) ~ #shell-panel,
-  #shell-inspector:not([hidden], .collapsed) ~ #shell-panel {
-    right: 0;
-    left: 0;
-  }
-
-  /* The panels are sheets over the map, the prototype's: the list or an
-   * element's details, the map above them. The sheet and the canvas share
-   * the height over the bottom panel, by `--s-sheet-share`
-   * (`phone-sheet.ts`), so the canvas ends at the sheet's top and what is
-   * flown to stays in sight. The canvas keeps the whole width. */
-  body[data-view="3d"] #view3d,
-  body[data-view="3d"] #view3d:has(#shell-tree:not([hidden], .collapsed)),
-  body[data-view="3d"] #view3d:has(#shell-inspector:not([hidden], .collapsed)) {
-    --s-view-left: 0px;
-    --s-view-right: 0px;
-  }
-
-  body[data-view="3d"] #view3d .view3d-canvas {
-    height: calc(
-      (100% - var(--s-panel-h, 0px)) * (1 - var(--s-sheet-share, 0))
-    );
-  }
-
-  #shell-tree,
-  #shell-inspector,
-  #shell-tree:not(.collapsed),
-  #shell-inspector:not(.collapsed) {
-    top: auto;
-    right: 0;
-    bottom: max(var(--s-panel-h, 0px), var(--s-keyboard-foot));
-    left: 0;
-    width: auto;
-    height: min(
-      (100% - var(--s-panel-h, 0px)) * var(--s-sheet-share, 0),
-      100% - max(var(--s-panel-h, 0px), var(--s-keyboard-foot))
-    );
-    max-height: none;
-    border: 0;
-    border-top: 1px solid var(--s-line2);
-    border-radius: 10px 10px 0 0;
-    box-shadow: 0 -10px 26px rgb(0 0 0 / 45%);
-  }
-
-  #shell-tree {
-    z-index: 6;
-  }
-
-  #shell-inspector {
-    z-index: 7;
-  }
-
-  /* A keyboard up: the sheet takes all the room above it, whatever its
-   * share, and its grip goes (no drag while typing), so the field in use
-   * and its row fit in the least a keyboard leaves. */
-  body[data-keyboard] #shell-tree:not(.collapsed),
-  body[data-keyboard] #shell-inspector:not(.collapsed) {
-    height: calc(100% - max(var(--s-panel-h, 0px), var(--s-keyboard-foot)));
-  }
-
-  body[data-keyboard] .sheet-grip {
-    display: none;
-  }
-
-  #shell-tree.collapsed {
-    display: none;
-  }
-
-  .sheet-grip {
-    position: relative;
-    display: block;
-    flex: none;
-    height: 14px;
-    touch-action: none;
-    cursor: ns-resize;
-  }
-
-  .sheet-grip::before {
-    content: "";
-    position: absolute;
-    top: 4px;
-    left: 50%;
-    width: 34px;
-    height: 3px;
-    border-radius: 2px;
-    background: #4a4f57;
-    transform: translateX(-50%);
-  }
-
-  /* A finger's hold reaches over the sheet's edge. */
-  .sheet-grip::after {
-    content: "";
-    position: absolute;
-    inset: -10px 0 0;
-  }
-
   #inspector-head [data-act="back"] {
     display: inline-flex;
   }
@@ -3073,30 +2729,12 @@ body[data-view="3d"] #view3d .view3d-canvas {
     display: none;
   }
 
-  #map-controls,
-  #shell-inspector:not([hidden], .collapsed) ~ #map-controls {
-    top: 12px;
-    right: 12px;
-    bottom: auto;
-  }
-
-  /* At the view's top left, beside the map controls at its top right
-   * (a compass and two zoom buttons of 38 px, 8 px apart): the gizmo in
-   * the short view below stays clear. */
-  .scene-hint {
-    left: 12px;
-    max-width: calc(100% - 24px - 3 * 38px - 1px - 8px - 8px);
-    text-align: left;
-    transform: none;
-  }
-
   #studio-list {
     display: inline-flex;
   }
 
   .tog .tl,
-  .bp-tabs .tab .tl,
-  :is(#shell-panel, .dock-group-bottom) .chip .cl {
+  #view3d .dock-group-bottom .chip .cl {
     display: none;
   }
 
@@ -3105,11 +2743,7 @@ body[data-view="3d"] #view3d .view3d-canvas {
     padding: 0 8px;
   }
 
-  .bp-tabs .tab {
-    padding: 0 9px;
-  }
-
-  :is(#shell-panel, .dock-group-bottom) .perf {
+  #view3d .dock-group-bottom .perf {
     grid-template-rows: 120px auto;
     grid-template-columns: minmax(0, 1fr);
     height: auto;
@@ -3119,43 +2753,6 @@ body[data-view="3d"] #view3d .view3d-canvas {
     min-height: 110px;
     border-right: 0;
     border-bottom: 1px solid var(--s-line);
-  }
-}
-
-/* The panel's head folds its words when the panel itself is narrow. */
-@container (width <= 760px) {
-  .bp-tabs .tab .tl {
-    display: none;
-  }
-
-  .bp-tabs .tab {
-    padding: 0 9px;
-  }
-}
-
-@container (width <= 540px) {
-  :is(#shell-panel, .dock-group-bottom) .chip .cl {
-    display: none;
-  }
-}
-
-@container (width <= 420px) {
-  :is(#shell-panel, .dock-group-bottom) .chip {
-    gap: 3px;
-    padding: 0 4px;
-  }
-
-  .bp-tools,
-  .bp-tools .tools {
-    gap: 2px;
-  }
-
-  .bp-tools {
-    padding-left: 4px;
-  }
-
-  .bp-tabs .tab {
-    padding: 0 7px;
   }
 }
 
@@ -3440,33 +3037,11 @@ body[data-view="3d"] #view3d .view3d-canvas {
 }
 
 /* --- narrow windows ------------------------------------------------------- */
-/* A tablet in portrait: the docks take at most about half the width each
- * (one is open at a time, `dock-rule.ts`). */
 @media (width <= 820px) {
   /* The bar's actions keep their icons and their names (their titles and
    * labels), as the prototype's. */
   .sact .lbl {
     display: none;
-  }
-
-  /* A folded tree's head is as narrow as a phone allows: its "+" waits
-   * for the tree to open. */
-  #shell-tree.collapsed #tree-add {
-    display: none;
-  }
-
-  /* Folded, the tree's head ends where the inspector begins: on a phone
-   * the two would overlap, and the inspector would cover the fold arrow. */
-  #shell-tree.collapsed {
-    width: min(var(--s-tree-w), 100vw - var(--s-insp-w));
-  }
-}
-
-/* A phone on its side and a small tablet: both panels, the map between. */
-@media (width > 700px) and (width <= 900px) {
-  :root {
-    --s-tree-w: 226px;
-    --s-insp-w: 268px;
   }
 }
 
@@ -4607,8 +4182,8 @@ body[data-view="3d"] #edit-menu-wrap {
  * (`editor3d-model-parts.ts`), placed by a transform each frame. */
 .model-notes {
   position: absolute;
-  /* Over the canvas, which leaves the docks' sides (above). */
-  inset: 0 var(--s-view-right, 0px) 0 var(--s-view-left, 0px);
+  /* Over the canvas. */
+  inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
@@ -4676,25 +4251,26 @@ body[data-view="3d"] #edit-menu-wrap {
   }
 }
 
-body[data-view="3d"] #shell-tree.unfolding:not(.collapsed) {
+body[data-view="3d"] #shell-tree.unfolding {
   animation: dock-unfold 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body[data-view="3d"] #shell-tree.unfolding:not(.collapsed) {
+  body[data-view="3d"] #shell-tree.unfolding {
     animation: none;
   }
 }
 
 /* --- dialogs and toasts ----------------------------------------------------
  * The page's dialogs (open, Tour details, Share and publish), their fields,
- * the toasts and the page where the 3D view cannot open wear the shell's
- * dark dress in both views: the paper tokens of `editor.css` are redefined
- * inside them, and the few fields it paints white get the dark field
+ * the toasts, the page where the 3D view cannot open and the top bar until
+ * the 3D view shows wear the shell's dark dress: the paper tokens of
+ * `editor.css` are redefined inside them, and the few fields it paints white get the dark field
  * colour. */
 .backdrop,
 #toasts,
 #view3d-failed,
+body:not([data-view="3d"]) #topbar,
 body[data-view="3d"] .debug-panel {
   --ink: var(--s-text);
   --ink-dim: var(--s-muted);
@@ -4728,10 +4304,9 @@ body[data-view="3d"] .debug-panel {
 }
 
 /* In the 3D view the toasts stand over the map controls row (14 px over
- * the bottom bar or the open bottom panel, 38 px high), 12 px clear of it,
- * never covering it. */
+ * the bottom bar, 38 px high), 12 px clear of it, never covering it. */
 body[data-view="3d"] #toasts {
-  bottom: calc(var(--s-bar-h) + var(--s-panel-h, 0px) + 64px);
+  bottom: calc(var(--s-bar-h) + 64px);
 }
 
 /* In a short window (a phone held sideways) that place is the view's
@@ -5194,8 +4769,7 @@ body[data-view="3d"] #toasts {
   background: rgb(233 162 59 / 6%);
 }
 
-.selbar[hidden],
-.dock.collapsed .selbar {
+.selbar[hidden] {
   display: none;
 }
 
@@ -5267,7 +4841,7 @@ body[data-view="3d"] #toasts {
  * panel's four tabs below the view; on a phone all of them in one group
  * below the view (upright) or beside it (sideways). The layout fills the view below its accent
  * line; each adopted dock fills its panel, and the canvas fills the 3D
- * view's (the inset framing above is for the undocked docks). The docking
+ * view's. The docking
  * library's look comes from its own variables, set to the shell's tokens
  * on its theme class. */
 .dockview-theme-tour {
@@ -5544,6 +5118,89 @@ body:has(.dock-host.dock-phone) .dv-context-menu-item {
   font-size: 14px;
 }
 
+/* Until the panels dock (`dock-place.ts`): the 3D view and what lies over
+ * it stand where they will stand docked, the panels' place beside them
+ * (`--s-place-*`, unset once docked) empty, so only the panels appear.
+ * Where the docking did not load, the place holds the notice. */
+#view3d:not(.docked) > .dock {
+  display: none;
+}
+
+#view3d:not(.docked) > :is(.view3d-canvas, .model-notes) {
+  width: calc(100% - var(--s-place-left, 0px) - var(--s-place-right, 0px));
+  height: calc(
+    100% - var(--s-dock-top) - var(--s-place-top, 0px) -
+      var(--s-place-bottom, 0px)
+  );
+  margin: calc(var(--s-dock-top) + var(--s-place-top, 0px)) 0 0
+    var(--s-place-left, 0px);
+}
+
+.dock-place {
+  position: absolute;
+  inset: var(--s-dock-top) 0 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* A slow load's quiet line: over the view's edge where the place is only a
+ * rail, so it wears the panels' ground. */
+.dock-loading {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--s-bg1);
+  color: var(--s-muted);
+  white-space: nowrap;
+}
+
+.dock-loading:empty {
+  display: none;
+}
+
+.dock-loading[data-at="right"] {
+  right: 12px;
+  left: auto;
+}
+
+.dock-loading[data-at="bottom"] {
+  top: calc(100% - var(--s-place-bottom, 0px) + 12px);
+}
+
+.dock-failed {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 14px;
+  overflow: auto;
+  background: var(--s-bg1);
+  pointer-events: auto;
+}
+
+.dock-failed p {
+  margin: 0;
+}
+
+.dock-failed[data-at="left"] {
+  inset: 0 auto 0 0;
+  width: var(--s-place-left);
+}
+
+.dock-failed[data-at="right"] {
+  inset: 0 0 0 auto;
+  width: var(--s-place-right);
+}
+
+.dock-failed[data-at="bottom"] {
+  inset: auto 0 0;
+  height: var(--s-place-bottom);
+}
+
 #view3d.docked .dock-host {
   position: absolute;
   inset: var(--s-dock-top) 0 var(--s-keyboard-foot);
@@ -5593,58 +5250,6 @@ body:has(.dock-host.dock-phone) .dv-context-menu-item {
   width: 100%;
   height: 100%;
   overflow: clip;
-}
-
-/* The asset shelf is a tab there, not a dock at the window's right edge:
- * nothing at home keeps clear of it (a folded side's head, the view's
- * framing). */
-#view3d.docked,
-body.shelf-folded #view3d.docked {
-  --s-shelf-cur: 0px;
-}
-
-#view3d.docked .dock-pane-view .view3d-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-
-#view3d.docked .dock-pane-view .model-notes {
-  inset: 0;
-}
-
-#view3d.docked .dock-pane-view #map-controls {
-  top: auto;
-  right: 12px;
-  bottom: 14px;
-}
-
-#view3d.docked .dock-pane > .dock {
-  position: static;
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-/* A phone's sheet grip is the sheets' (`phone-sheet.ts`): docked, the
- * splitters size the panels. */
-#view3d.docked .dock-pane > .dock > .sheet-grip {
-  display: none;
-}
-
-/* Docked on a phone the shelf is a tab like any other, not the undocked
- * phone's sheet that shows only while open (`shelf-panel.css`). */
-#view3d.docked .dock-pane > #shell-shelf {
-  display: flex;
-}
-
-/* The asset shelf is a tab there: no fold of its own. */
-#view3d.docked .dock-pane > #shell-shelf [data-act="fold"] {
-  display: none;
 }
 
 /* Nothing selected: the details' panel says how to fill it. */

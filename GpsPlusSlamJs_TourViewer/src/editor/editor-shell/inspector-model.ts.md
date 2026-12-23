@@ -58,7 +58,7 @@ origin?, groundAt? })` ->
     (`InspectorScale`: its placement row's label, meaning and bounds and
     the tour's value, 1 for none), `offset` and `headingDeg` (its origin
     in its station's frame, its holders composed in), `groundOffM`,
-    `phoneDetails: false` (a phone shows no details sheet for it: a tap
+    `phoneDetails: false` (a phone shows no details for it: a tap
     keeps the list and the folder's band, and the 3D handles move, turn
     and scale it; its typed fields are for a wider window), `items`
     (its items at any depth as `StationContent` rows, in the station's
@@ -137,8 +137,8 @@ view, advance, facingDeg }`), `advance { mode, afterS }` and `placed`
   a rotation that is not finite, and null for one that turns the forward
   straight up or down (no bearing then: its north and east parts are
   both under 1e-9).
-- `detailsOnPhone(model)` - whether a phone shows `model` as its details
-  sheet: true unless the model says `phoneDetails: false` (a folder). The
+- `detailsOnPhone(model)` - whether a phone shows details for `model`:
+  true unless the model says `phoneDetails: false` (a folder). The
   shell asks this, never the selection's kind.
 - `sceneHint(model | null)` - the line over the 3D view for a selected
   folder: `<name> - N items move, turn and scale together. Click one to

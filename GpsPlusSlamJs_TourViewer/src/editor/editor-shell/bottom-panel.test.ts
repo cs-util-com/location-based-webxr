@@ -12,9 +12,10 @@ import type {
   OsmRetryAsk,
   OsmRetryOutcome,
 } from "gps-plus-slam-globe/editor";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Editor3dReadout } from "../../editor3d/editor3d-view.js";
+import type { PanelTab } from "./bottom-panel-model.js";
 import { PANEL_STORAGE_KEY, createBottomPanel } from "./bottom-panel.js";
 import type { ProblemFix, ProblemGroup } from "./tour-problems.js";
 
@@ -95,16 +96,11 @@ function fakeMap() {
   return map;
 }
 
-function setUp(storage: ReturnType<typeof memoryStorage> | null = null) {
+/** The panel's own parts, its panes still home (not docked yet). */
+function make(storage: ReturnType<typeof memoryStorage> | null = null) {
   document.body.innerHTML = `
-    <div id="view3d">
-      <section id="shell-panel" hidden></section>
-    </div>
+    <div id="view3d"><div id="shell-panes" hidden></div></div>
     <footer><div id="shell-toggles"></div></footer>`;
-  const box = document.getElementById("view3d") as HTMLElement;
-  Object.defineProperty(box, "clientHeight", { value: 800 });
-  box.getBoundingClientRect = () =>
-    ({ top: 0, bottom: 800, left: 0, right: 1000, height: 800 }) as DOMRect;
   const choose = vi.fn();
   const fix = vi.fn();
   const step = vi.fn();
@@ -112,9 +108,8 @@ function setUp(storage: ReturnType<typeof memoryStorage> | null = null) {
   const clock = { now: 1_000_000 };
   const stepTimes = new Map<object, number>();
   const panel = createBottomPanel({
-    panel: document.getElementById("shell-panel") as HTMLElement,
+    home: document.getElementById("shell-panes") as HTMLElement,
     toggles: document.getElementById("shell-toggles") as HTMLElement,
-    box,
     choose,
     fix,
     map,
@@ -123,8 +118,43 @@ function setUp(storage: ReturnType<typeof memoryStorage> | null = null) {
     step,
     storage,
   });
-  const el = document.getElementById("shell-panel") as HTMLElement;
-  return { panel, el, choose, fix, step, map, clock, stepTimes };
+  return { panel, choose, fix, step, map, clock, stepTimes };
+}
+
+const paneOf = (id: string) =>
+  document.getElementById(`shell-pane-${id}`) as HTMLElement;
+
+/** Each pane moved into a docked panel of its own, as the docking moves
+ *  it; `el` holds them all. */
+function dockPanes(): HTMLElement {
+  const el = document.createElement("div");
+  for (const id of ["problems", "history", "tiles", "perf"]) {
+    const host = document.createElement("div");
+    host.className = `docked-${id}`;
+    host.append(paneOf(id));
+    el.append(host);
+  }
+  document.getElementById("view3d")?.append(el);
+  return el;
+}
+
+/** The panel docked, its four panes tabs of one group: `dock` shows and
+ *  hides them and says so, as the docking does. */
+function setUp(storage: ReturnType<typeof memoryStorage> | null = null) {
+  const made = make(storage);
+  const el = dockPanes();
+  const { panel } = made;
+  const dock = {
+    show: vi.fn((tab: PanelTab) => {
+      panel.docked({ shown: [tab] });
+    }),
+    hide: vi.fn(() => {
+      panel.docked({ shown: [] });
+    }),
+  };
+  panel.dock(dock);
+  dock.hide.mockClear();
+  return { ...made, el, dock };
 }
 
 const tile = (
@@ -142,10 +172,6 @@ const badgeText = (tab: string) =>
   toggle(tab).querySelector(".badge")?.textContent ?? "";
 const key = (init: KeyboardEventInit) =>
   new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
-
-beforeEach(() => {
-  document.body.style.removeProperty("--s-panel-h");
-});
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -169,41 +195,34 @@ describe("the toggles", () => {
     }
   });
 
-  it("open the panel on their tab, switch tabs, and close it on their own", () => {
-    const { el, panel } = setUp();
+  it("show their pane, switch panes, and hide it on their own", () => {
+    const { panel, dock } = setUp();
     toggle("history").click();
-    expect(el.hidden).toBe(false);
-    expect(panel.state()).toMatchObject({ open: true, tab: "history" });
+    expect(dock.show).toHaveBeenLastCalledWith("history");
+    expect(panel.state()).toEqual({ open: true, tab: "history" });
     expect(toggle("history").getAttribute("aria-pressed")).toBe("true");
-    expect(document.getElementById("shell-pane-history")?.hidden).toBe(false);
-    expect(document.getElementById("shell-pane-problems")?.hidden).toBe(true);
     toggle("perf").click();
-    expect(panel.state()).toMatchObject({ open: true, tab: "perf" });
+    expect(panel.state()).toEqual({ open: true, tab: "perf" });
     expect(toggle("history").getAttribute("aria-pressed")).toBe("false");
     toggle("perf").click();
-    expect(el.hidden).toBe(true);
-    expect(document.body.style.getPropertyValue("--s-panel-h")).toBe("0px");
+    expect(dock.hide).toHaveBeenLastCalledWith("perf");
+    expect(panel.state().open).toBe(false);
+    expect(toggle("perf").getAttribute("aria-controls")).toBe(
+      paneOf("perf").id,
+    );
   });
 
-  it("tell the page the open panel's height", () => {
-    const { el } = setUp();
-    toggle("problems").click();
-    expect(el.style.height).toBe("220px");
-    expect(document.body.style.getPropertyValue("--s-panel-h")).toBe("220px");
-  });
-
-  // Why: the grip is a separator a keyboard moves; a screen reader says
-  // where it is only from its values, which must follow every height.
-  it("give the grip its height as a separator's values", () => {
-    const { el } = setUp();
-    toggle("problems").click();
-    const grip = el.querySelector(".bp-grip") as HTMLElement;
-    expect(grip.getAttribute("role")).toBe("separator");
-    expect(grip.getAttribute("aria-valuenow")).toBe("220");
-    expect(grip.getAttribute("aria-valuemin")).toBe("90");
-    expect(grip.getAttribute("aria-valuemax")).toBe("800");
-    el.querySelector<HTMLButtonElement>(".bp-max")?.click();
-    expect(grip.getAttribute("aria-valuenow")).toBe("800");
+  // Why: the bar is there before the docking has loaded; a toggle pressed
+  // then must not be a silent no-op.
+  it("show the pane asked for before the panes dock, once they do", () => {
+    const { panel } = make();
+    toggle("tiles").click();
+    expect(toggle("tiles").getAttribute("aria-pressed")).toBe("true");
+    dockPanes();
+    const dock = { show: vi.fn(), hide: vi.fn() };
+    panel.dock(dock);
+    expect(dock.show).toHaveBeenCalledExactlyOnceWith("tiles");
+    expect(dock.hide).not.toHaveBeenCalled();
   });
 });
 
@@ -229,44 +248,16 @@ describe("the keys", () => {
   // Why: Escape deselects in the view; only inside the panel is it the
   // panel's, and the focus must not be lost with the panel.
   it("close on Escape only from inside, the focus back on the toggle", () => {
-    const { panel, el } = setUp();
+    const { panel, dock } = setUp();
     toggle("history").click();
     expect(panel.key(key({ key: "Escape" }))).toBe(false);
-    const tab = el.querySelector<HTMLButtonElement>(".tab[data-tab='history']");
-    tab?.focus();
+    const pane = paneOf("history");
+    pane.focus();
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
-    Object.defineProperty(esc, "target", { value: tab });
+    Object.defineProperty(esc, "target", { value: pane });
     expect(panel.key(esc)).toBe(true);
-    expect(el.hidden).toBe(true);
+    expect(dock.hide).toHaveBeenLastCalledWith("history");
     expect(document.activeElement).toBe(toggle("history"));
-  });
-
-  // Why: inside the tablist the page stands back from the arrows, Home
-  // and End (key-target.ts), so the tablist must answer them itself or
-  // they do nothing at all there.
-  it("move between the panel's tabs by the arrows, Home and End", () => {
-    const { panel, el } = setUp();
-    toggle("history").click();
-    const tab = (id: string) =>
-      el.querySelector<HTMLButtonElement>(`.tab[data-tab='${id}']`);
-    const press = (k: string) => {
-      const event = key({ key: k });
-      (document.activeElement ?? el).dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    tab("history")?.focus();
-    expect(press("End")).toBe(true);
-    expect(panel.state().tab).toBe("perf");
-    expect(document.activeElement).toBe(tab("perf"));
-    expect(press("Home")).toBe(true);
-    expect(panel.state().tab).toBe("problems");
-    expect(document.activeElement).toBe(tab("problems"));
-    expect(press("ArrowLeft")).toBe(true);
-    expect(panel.state().tab).toBe("perf");
-    expect(press("ArrowRight")).toBe(true);
-    expect(panel.state().tab).toBe("problems");
-    expect(press("ArrowDown")).toBe(false);
-    expect(panel.state().tab).toBe("problems");
   });
 });
 
@@ -368,38 +359,13 @@ describe("the Problems tab", () => {
     expect(document.activeElement).toBe(now);
   });
 
-  // Why: docked, each pane is moved out of the panel into its docked
-  // panel; a row's click and Enter were heard by the panel's body only, so
-  // a docked row selected nothing.
-  it("selects a docked problem's row by click and by Enter", () => {
-    const { panel, choose } = setUp();
-    panel.dock({ show: () => undefined, hide: () => undefined });
-    const docked = document.createElement("div");
-    document.body.append(docked);
-    const pane = document.getElementById("shell-pane-problems");
-    if (pane === null) throw new Error("no Problems pane");
-    docked.append(pane);
-    toggle("problems").click();
-    // The docking shows it and says so.
-    panel.docked({ shown: ["problems"] });
-    panel.problems(GROUPS, null);
-    const row = pane.querySelector<HTMLElement>('.prow[data-select="far"]');
-    row?.dispatchEvent(key({ key: "Enter" }));
-    expect(choose).toHaveBeenCalledWith("far");
-    choose.mockClear();
-    pane.querySelector<HTMLElement>('.prow[data-select="far"] .what')?.click();
-    expect(choose).toHaveBeenCalledWith("far");
-  });
-
   it("keeps the focus inside when its control is gone after a redraw", () => {
     const { panel, el } = setUp();
     panel.problems(GROUPS, null);
     toggle("problems").click();
     el.querySelector<HTMLElement>('.prow[data-select="station:b"]')?.focus();
     panel.problems([GROUPS[0]!], null);
-    expect(document.activeElement).toBe(
-      el.querySelector(".tab[data-tab='problems']"),
-    );
+    expect(document.activeElement).toBe(paneOf("problems"));
   });
 
   it("hides a severity by its chip, and says how many the filters hide", () => {
@@ -744,70 +710,22 @@ describe("the Performance tab", () => {
   });
 });
 
-describe("the height and what the browser keeps", () => {
-  it("reopens on the tab and height kept, and keeps a dragged height", () => {
+describe("what the browser keeps", () => {
+  // Why: Ctrl+J opens the panel on the tab the creator last had there.
+  it("is the last tab, opened by Ctrl+J at the next visit", () => {
     const storage = memoryStorage({
       [PANEL_STORAGE_KEY]: JSON.stringify({ h: 300, tab: "perf" }),
     });
-    const { el, panel } = setUp(storage);
-    expect(panel.state().tab).toBe("perf");
+    const { panel, dock } = setUp(storage);
     expect(panel.key(key({ code: "KeyJ", ctrlKey: true }))).toBe(true);
-    expect(el.style.height).toBe("300px");
-    const grip = el.querySelector(".bp-grip") as HTMLElement;
-    grip.dispatchEvent(
-      new MouseEvent("pointerdown", { button: 0, clientY: 500 }),
-    );
-    grip.dispatchEvent(new MouseEvent("pointerup", { clientY: 450 }));
-    expect(el.style.height).toBe("350px");
+    expect(dock.show).toHaveBeenLastCalledWith("perf");
+    toggle("history").click();
     expect(JSON.parse(storage.kept.get(PANEL_STORAGE_KEY) ?? "")).toEqual({
-      h: 350,
-      tab: "perf",
+      tab: "history",
     });
   });
 
-  // Why: the view's canvas follows `--s-panel-h` through a resize
-  // observer, and each resize reallocates its buffers (at a phone's pixel
-  // ratio of 2, megabytes). Written on every pointer move, a drag resized
-  // the canvas many times a frame; it is written once per animation frame
-  // while dragging, and the release writes the final height at once.
-  it("resizes the view at most once a frame while the grip is dragged", () => {
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
-      frames.push(run);
-      return frames.length;
-    });
-    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
-      frames[id - 1] = () => undefined;
-    });
-    try {
-      const { el } = setUp();
-      toggle("problems").click();
-      const viewH = () => document.body.style.getPropertyValue("--s-panel-h");
-      const before = viewH();
-      const grip = el.querySelector(".bp-grip") as HTMLElement;
-      grip.dispatchEvent(
-        new MouseEvent("pointerdown", { button: 0, clientY: 500 }),
-      );
-      for (const y of [480, 470, 460]) {
-        grip.dispatchEvent(new MouseEvent("pointermove", { clientY: y }));
-      }
-      expect(viewH()).toBe(before);
-      expect(frames).toHaveLength(1);
-      frames[0]!(0);
-      expect(viewH()).toBe("340px");
-      expect(el.style.height).toBe("340px");
-      grip.dispatchEvent(new MouseEvent("pointermove", { clientY: 455 }));
-      grip.dispatchEvent(new MouseEvent("pointerup", { clientY: 450 }));
-      expect(viewH()).toBe("350px");
-      // The frame asked for before the release writes nothing after it.
-      for (const run of frames.slice(1)) run(0);
-      expect(viewH()).toBe("350px");
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("closes when dragged low, and works where the browser keeps nothing", () => {
+  it("is nothing where the storage throws, the panel working all the same", () => {
     const storage = memoryStorage();
     storage.getItem.mockImplementation(() => {
       throw new Error("blocked");
@@ -815,52 +733,31 @@ describe("the height and what the browser keeps", () => {
     storage.setItem.mockImplementation(() => {
       throw new Error("blocked");
     });
-    const { el, panel } = setUp(storage);
-    toggle("problems").click();
-    const grip = el.querySelector(".bp-grip") as HTMLElement;
-    grip.dispatchEvent(
-      new MouseEvent("pointerdown", { button: 0, clientY: 600 }),
-    );
-    grip.dispatchEvent(new MouseEvent("pointerup", { clientY: 760 }));
-    expect(panel.state().open).toBe(false);
+    const { panel } = setUp(storage);
+    toggle("perf").click();
+    expect(panel.state()).toEqual({ open: true, tab: "perf" });
   });
+});
 
-  it("maximises and restores", () => {
-    const { el } = setUp();
-    toggle("problems").click();
-    el.querySelector<HTMLButtonElement>(".bp-max")?.click();
-    expect(el.style.height).toBe("800px");
-    el.querySelector<HTMLButtonElement>(".bp-max")?.click();
-    expect(el.style.height).toBe("220px");
-  });
-
-  it("closes, and forgets the frames, when the view hides", () => {
-    const { el, panel } = setUp();
+describe("the view hiding", () => {
+  it("hides the panes", () => {
+    const { panel, dock } = setUp();
     toggle("perf").click();
     panel.hide();
-    expect(el.hidden).toBe(true);
+    expect(dock.hide).toHaveBeenLastCalledWith("perf");
     expect(panel.state().open).toBe(false);
   });
 });
 
-describe("docked, panes dragged apart", () => {
-  /** Docked, with each pane in a docked panel of its own. */
+describe("panes dragged apart", () => {
+  /** Docked, the panes' places the test's to say (`panel.docked`). */
   function docked() {
-    const made = setUp();
+    const made = make();
+    dockPanes();
     const dock = { show: vi.fn(), hide: vi.fn() };
     made.panel.dock(dock);
-    for (const id of ["problems", "history", "tiles", "perf"]) {
-      const host = document.createElement("div");
-      host.className = `docked-${id}`;
-      document.body.append(host);
-      const pane = document.getElementById(`shell-pane-${id}`);
-      if (pane === null) throw new Error(`no ${id} pane`);
-      host.append(pane);
-    }
     return { ...made, dock };
   }
-  const paneOf = (id: string) =>
-    document.getElementById(`shell-pane-${id}`) as HTMLElement;
 
   // Why: a creator who drags Problems into the details' group sees it
   // there and Performance in the bottom group, both at once; a panel that
@@ -905,5 +802,35 @@ describe("docked, panes dragged apart", () => {
     expect(panel.state()).toMatchObject({ open: true, tab: "problems" });
     panel.docked({ shown: [] });
     expect(panel.state()).toMatchObject({ open: false });
+  });
+});
+
+describe("the panel when the panels cannot dock", () => {
+  // Why: no pane will ever show, so a switch that still takes a press, or
+  // reads as pressed for a pane asked for before, promises what will not
+  // come; the same for the keys. The counts stay: they are still true.
+  it("turns its switches and keys off, keeping their counts", () => {
+    const { panel } = make();
+    panel.problems(GROUPS, null);
+    const button = document.querySelector<HTMLButtonElement>(
+      '#shell-toggles [data-tab="problems"]',
+    );
+    button?.click();
+    expect(button?.getAttribute("aria-pressed")).toBe("true");
+    panel.fail();
+    expect(button?.disabled).toBe(true);
+    expect(button?.getAttribute("aria-pressed")).toBe("false");
+    expect(button?.title).toContain("could not be loaded");
+    expect(button?.querySelector(".badge")?.textContent).not.toBe("");
+    const ctrlJ = new KeyboardEvent("keydown", {
+      code: "KeyJ",
+      key: "j",
+      ctrlKey: true,
+      cancelable: true,
+    });
+    // Still the editor's key (the browser's own Ctrl+J opens downloads).
+    expect(panel.key(ctrlJ)).toBe(true);
+    expect(ctrlJ.defaultPrevented).toBe(true);
+    expect(panel.state().open).toBe(false);
   });
 });

@@ -288,8 +288,8 @@ browser, offered back by the next open (`editor-draft.ts`).
     will): debug data added beside the tour wins - the creator chose it -
     else the opened file when it carries a walk (`tourWalk`, its
     pictures from the copy the page reads now), else none.
-- **Add debug data…** (`addDebugData`; the panel shows it for every open tour;
-  the browser's read-only
+- **Add debug data…** (`addDebugData`; File's for every open tour, the
+  debug card's button while the card shows; the browser's read-only
   picker through `chooseScan`, else its file input, or a file dropped on
   the panel): a debug bundle or a plain Recorder zip, opened
   as any zip is (`openTourFile`: the archive caps; the picture cap for
@@ -313,10 +313,12 @@ browser, offered back by the next open (`editor-draft.ts`).
   (`createAddDebugButton`). File's "Add debug data…" (`#file-debug-add`)
   is the same entry (the panel stands in the view box, `edit.html`, where
   the docking takes it into the view's pane with the map controls, at its
-  foot on the left and never wider than the pane; hidden on a phone,
-  whose docks are sheets over the canvas's foot): both run the one
+  foot on the left and never wider than the pane; hidden in a window at
+  most 700 px wide, where the view is too narrow for it): both run the one
   `chooseScan` (else `#debug-add-input`) and `createAddDebugButton` drives
-  both. The panel in the 3D view is an interim place, until the 3D view's
+  both. The card shows while the layer has a source and is switched on,
+  or while an add runs (`selectDebugCardShown`): a tour without debug data
+  has none over its 3D view. The panel in the 3D view is an interim place, until the 3D view's
   bottom panel takes it.
   Never saved, never drafted, closed with the tour and not shown again
   by itself after a reload (Q-H; only its handle may be remembered, see
@@ -1043,11 +1045,6 @@ longer lead to it. Every delete shares `deleted`, the toast and its Undo.
 
 ### The asset shelf's panel
 
-The shelf is squeezed to its rail while the details panel is open on a
-window up to 900 px wide (`shelfSqueezed`); a MutationObserver on
-`#shell-inspector` and the window's resize redraw the panel, and opening
-the shelf while squeezed folds the details panel (`dockFolded`).
-
 Once a tour is open, `openShelfPanel` builds the shelf's panel
 (`asset-shelf/shelf-panel.ts`) in `#shell-shelf`, with the bar's
 `#shelf-toggle` and the phone's `#shelf-pill`, on that session's shelf; it
@@ -1055,9 +1052,11 @@ is destroyed when the tour goes (`dropTour`). It reads
 `selectShelfRows(store.getState())` and redraws on the store's changes; its
 places come from `assetPlaces` over the manifest to write and the row's
 uses (`shelfRowUses`: a character's entry lists where his files are used), and a place's
-button selects it with a pan (`select(selection, true)`). A phone is
-`(width <= 700px)`, the width at which shelf-panel.css makes it a sheet;
-a change of it redraws the panel. "Add files..." opens the picker for
+button selects it with a pan (`select(selection, true)`). It is the docked
+Files panel: opening it asks the shell to `reveal` it, its toggle pressed
+again to `conceal` it, and the shell's `onFilesShown` redraws the toggle.
+On a phone, `(width <= 700px)`, its pill shows while there is work; a
+change of that width redraws the panel. "Add files..." opens the picker for
 several files of every kind (`filePicker.pickMany`) and the shelf page
 actions' `addToShelf` (`asset-shelf/shelf-page-actions.ts`) read each one onto the shelf through the session's `addFile`, used
 nowhere yet (a save leaves out what nothing uses): a busy toast
@@ -1165,7 +1164,7 @@ on a desktop.
   shelf, its toast counts the notes its card carries ("with 2 notes on
   its card"). A part dropped alone (.bin,
   .mtl, .tga, .bmp) is refused in words. "Add files..." goes through the
-  same drop, on no row. Docked, only
+  same drop, on no row. Only
   the loose files (the shelf's add, a drop on the page) show the Files
   tab; an add that makes or changes an item keeps its Details in sight
   (the shelf toggle's badge carries the processing).

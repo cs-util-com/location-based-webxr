@@ -22,12 +22,21 @@ import {
   Vector3,
 } from 'three';
 
-import { makeWorldPointSample } from '../test-utils/synthetic-depth-samples.js';
+import { DEFAULT_OCCUPANCY_CELL_SIZE_M } from './occupancy-grid.js';
+import {
+  makeWorldPointSample,
+  surfacePatch,
+} from '../test-utils/synthetic-depth-samples.js';
 import {
   createMeshSurface,
   MESH_DEPTH,
   surfacePointFromHit,
 } from './mesh-surface.js';
+
+/** The fake sinks stand in with a plain mesh; the cursor reads nothing else. */
+const noOcclusionMesh = (): never => {
+  throw new Error('the mesh surface reads mesh() only');
+};
 
 /** A 4 x 4 m floor at y = 0 (two triangles), facing up. */
 function floor(): Mesh {
@@ -112,6 +121,7 @@ describe('createMeshSurface', () => {
       sink: { refresh: vi.fn(), clear: vi.fn() },
       mesh: () => mesh ?? new Group(),
       triangleCount: () => 12,
+      occlusionMesh: noOcclusionMesh,
       dispose: vi.fn(),
     };
     const unsubscribe = vi.fn();
@@ -309,6 +319,160 @@ describe('createMeshSurface, composed for real', () => {
     return { face: face / count, ring: ring / count, count };
   }
 
+  /** A surface over a store a test pushes samples into, with fake timers. */
+  function fedSurface(
+    options: Partial<
+      Pick<
+        Parameters<typeof createMeshSurface>[0],
+        'createWorker' | 'createSink'
+      >
+    > = {}
+  ) {
+    const listeners = new Set<() => void>();
+    let latest: ReturnType<typeof makeWorldPointSample> | null = null;
+    const parent = new Group();
+    const camera = downCamera();
+    const surface = createMeshSurface({
+      parent,
+      store: {
+        getState: () => ({ recording: { latestDepthSample: latest } }),
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+      getCamera: () => camera,
+      ...options,
+    });
+    return {
+      surface,
+      push(
+        cameraPos: [number, number, number],
+        points: Parameters<typeof makeWorldPointSample>[1]
+      ) {
+        latest = makeWorldPointSample(cameraPos, points);
+        for (const listener of [...listeners]) listener();
+      },
+      listeners: () => listeners.size,
+    };
+  }
+  /** 1.9 x 1.9 m of floor, a point at each cell centre: one sample is exactly
+   *  one observation of each. */
+  const floorPatch: [number, number, number][] = [];
+  for (let i = -6; i < 6; i += 1) {
+    for (let j = -6; j < 6; j += 1) {
+      const c = DEFAULT_OCCUPANCY_CELL_SIZE_M;
+      floorPatch.push([i * c, 0, j * c]);
+    }
+  }
+
+  // Every frame casts against the whole mesh, so the mesh holds only the
+  // surroundings: what the camera left behind is dropped, and one glimpse of
+  // a cell (a noisy reading) is not a surface yet.
+  it('meshes cells seen twice, within 6 m of the camera, once a second', () => {
+    vi.useFakeTimers();
+    try {
+      const s = fedSurface();
+      s.push([0, 1.6, 0], floorPatch);
+      vi.advanceTimersByTime(1000);
+      expect(s.surface.stats().triangles).toBe(0);
+      s.push([0, 1.6, 0], floorPatch);
+      const near = s.surface.stats().triangles;
+      expect(near).toBeGreaterThan(0);
+      // From 4 m away the patch's far edge is 5.3 m off: all still inside.
+      s.push([4, 1.6, 0], []);
+      vi.advanceTimersByTime(1000);
+      expect(s.surface.stats().triangles).toBe(near);
+      // The next re-mesh waits for the full second.
+      s.push([9, 1.6, 0], []);
+      vi.advanceTimersByTime(999);
+      expect(s.surface.stats().triangles).toBe(near);
+      vi.advanceTimersByTime(1);
+      expect(s.surface.stats().triangles).toBe(0);
+      s.surface.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why: the pose passes the feed's throttle and then the mesh, and each keeps
+  // the last one. A broken sample that comes after the usable one, but before
+  // the refresh, must not mesh what lies beyond the window.
+  it('keeps to the window when a broken position ends the first burst', () => {
+    const wide = surfacePatch(() => 0, 9, DEFAULT_OCCUPANCY_CELL_SIZE_M);
+    const trianglesAfter = (last: [number, number, number]): number => {
+      const s = fedSurface();
+      s.push([NaN, 1.6, 0], []); // opens the throttle without a pose
+      // From high up, so that the whole floor is in the frustum.
+      s.push([0, 8, 0], wide);
+      s.push([0, 8, 0], wide);
+      s.push([0, 1.6, 0], []);
+      s.push(last, []);
+      vi.advanceTimersByTime(1000);
+      const { triangles } = s.surface.stats();
+      s.surface.dispose();
+      return triangles;
+    };
+    vi.useFakeTimers();
+    try {
+      const inWindow = trianglesAfter([0, 1.6, 0]);
+      expect(inWindow).toBeGreaterThan(0);
+      expect(trianglesAfter([NaN, 1.6, 0])).toBe(inWindow);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why: an origin reset ends the frame every earlier pose is in. A refresh
+  // still waiting for the throttle would put the window back at the old place,
+  // and with it the first mesh of the new frame.
+  it('reset() drops the refresh that waits with a pose of the old frame', () => {
+    const refresh = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const s = fedSurface({
+        createSink: () => ({
+          sink: { refresh, clear: vi.fn() },
+          mesh: () => new Group(),
+          triangleCount: () => 0,
+          occlusionMesh: noOcclusionMesh,
+          dispose: vi.fn(),
+        }),
+      });
+      s.push([40, 1.6, 0], []);
+      s.push([41, 1.6, 0], []); // waits for the throttle
+      refresh.mockClear();
+      s.surface.reset();
+      vi.advanceTimersByTime(5000);
+      expect(refresh).not.toHaveBeenCalled();
+      // No usable position in the new frame yet: no window, not the old one.
+      s.push([NaN, 1.6, 0], []);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(refresh.mock.calls[0]![1]).toBeUndefined();
+      s.surface.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // The worker is a thread: one per surface, posted to instead of meshing
+  // here, and ended with the surface.
+  it('meshes on the worker it is given and ends it on dispose', () => {
+    const worker = { postMessage: vi.fn(), terminate: vi.fn() };
+    const createWorker = vi.fn(() => worker as unknown as Worker);
+    const s = fedSurface({ createWorker });
+    s.push([0, 1.6, 0], floorPatch);
+    expect(createWorker).toHaveBeenCalledTimes(1);
+    expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    expect(worker.postMessage.mock.calls[0]![0]).toMatchObject({
+      mode: 'smooth',
+    });
+    expect(s.listeners()).toBe(1);
+    s.surface.dispose();
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    expect(s.listeners()).toBe(0);
+  });
+
   // A hidden depth material cannot hide virtual objects behind the surface.
   it('writes depth without colour when occlusion is enabled', () => {
     const parent = new Group();
@@ -447,6 +611,7 @@ describe('createMeshSurface smooths the ring', () => {
         sink: { refresh: vi.fn(), clear: vi.fn() },
         mesh: () => mesh,
         triangleCount: () => 0,
+        occlusionMesh: noOcclusionMesh,
         dispose: vi.fn(),
       }),
       subscribe: vi.fn(() => () => undefined),
@@ -626,6 +791,7 @@ describe('createMeshSurface smooths the ring', () => {
         sink: { refresh: vi.fn(), clear: vi.fn() },
         mesh: () => floorMesh,
         triangleCount: () => 0,
+        occlusionMesh: noOcclusionMesh,
         dispose: vi.fn(),
       }),
       subscribe: vi.fn(() => () => undefined),

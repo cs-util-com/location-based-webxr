@@ -26,6 +26,7 @@ import type { Vector3 } from 'gps-plus-slam-js';
 import type { DepthSample, RgbTuple } from '../types/ar-types';
 import { createDepthUnprojector } from './depth-unprojection';
 import { bresenham3d, type GridCell } from './bresenham3d';
+import { isFiniteTriple } from '../utils/finite-triple';
 import {
   CELL_KEY_LIMIT,
   CELL_KEY_STRIDE_X,
@@ -969,10 +970,4 @@ function validateCarveConfidenceThreshold(
     );
   }
   return threshold;
-}
-
-function isFiniteTriple(v: Vector3): boolean {
-  return (
-    Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2])
-  );
 }

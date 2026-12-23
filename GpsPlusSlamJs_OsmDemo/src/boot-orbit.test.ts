@@ -33,9 +33,9 @@ import {
 } from "./forest-settled.js";
 
 function deferred() {
-  let resolve!: () => void;
+  let resolve!: (value?: unknown) => void;
   let reject!: (error: unknown) => void;
-  const promise = new Promise<void>((done, fail) => {
+  const promise = new Promise<unknown>((done, fail) => {
     resolve = done;
     reject = fail;
   });
@@ -76,7 +76,7 @@ describe("startWorldAfterLoad", () => {
   it("starts the world once, after the boot, the city and the forests", async () => {
     const boot = deferred();
     const forests = createForestSettledQueue();
-    const world = { start: vi.fn() };
+    const world = { start: vi.fn(), bootEnded: vi.fn() };
     const waiting = startWorldAfterLoad({
       boot: boot.promise,
       forests,
@@ -91,6 +91,28 @@ describe("startWorldAfterLoad", () => {
     waiting.cityDrawn();
     expect(world.start).toHaveBeenCalledTimes(1);
   });
+
+  // WHY: the boot resolves after a failed fetch too, and no city follows it.
+  // The world's own wait for the first load would then never end.
+  it.each(["resolve", "reject"] as const)(
+    "tells the world of the boot's end without a city (%s), and starts nothing",
+    async (how) => {
+      const boot = deferred();
+      const world = { start: vi.fn(), bootEnded: vi.fn() };
+      startWorldAfterLoad({
+        boot: boot.promise,
+        forests: createForestSettledQueue(),
+        progress: () => OFF,
+        world,
+      });
+      await flush();
+      expect(world.bootEnded).not.toHaveBeenCalled();
+      boot[how](new Error("offline"));
+      await flush();
+      expect(world.bootEnded).toHaveBeenCalledTimes(1);
+      expect(world.start).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("startOrbitAfterBoot", () => {

@@ -86,7 +86,8 @@ Promise<SaveTarget>` - the baseline (size, modified time, fingerprint)
   another holder has it. Without Web Locks, or when the request fails, the
   answer is the caller's policy: `'grant'` (nothing to coordinate with;
   the Tour Viewer's editor) or `'refuse'` (nothing is held; the Tour
-  Viewer's recording folders). `released` settles once the hold let go: a
+  Viewer's recording folders), and the hold is marked `unanswered`, so a
+  caller can tell "held elsewhere" from "no answer". `released` settles once the hold let go: a
   request for the same name made before that is refused.
 - Types: `WritableFileHandle`, `PickerWindow`, `SavePickerWindow`,
   `PickOutcome`, `SaveFilePick`, `SaveTarget`,
@@ -141,7 +142,7 @@ pick's sentence; both checks writing, refusing a changed file, accepting a
 touched one, a gone file, a failed write keeping the baseline; the hash
 catching a change outside the tail; the size limit with the caller's and
 the default sentence, no limit by default, bad options; `isSameFile`;
-`holdLock` with its prefix, release and both policies.
+`holdLock` with its prefix, release, both policies and `unanswered`.
 `save-target.property.test.ts`: for any content, any edit and either check,
 `check()` is `'same'` exactly when what the check reads is unchanged.
 The Tour Viewer's `editor/save-target.test.ts` pins the tour's use of

@@ -869,6 +869,20 @@ describe("AtmosphereRig.setHazeVeil (city look, a bright bluish veil)", () => {
 });
 
 describe("AtmosphereRig: the veil up the sky and at the ground's rim", () => {
+  // WHY: a far tower stands before the sky above the horizon, where the veil
+  // has already fallen off. The haze must fall off by the very same rise, or
+  // the tower stands near white before a dark sky.
+  it("hands the haze the rise it hands the sky", () => {
+    const { view, sky } = rig();
+    view.setSun(sunAt(25, 200));
+    view.setHazeVeil({ lightness: 72, tint: -4, riseDeg: 3 });
+    expect(sky.horizonVeil?.riseDeg).toBe(3);
+    expect(view.haze.uniforms.atmHazeVeilRise.value).toBeCloseTo(
+      Math.sin((3 * Math.PI) / 180),
+      12,
+    );
+  });
+
   // WHY: the far ground is hazed toward the veil; the sky right above it
   // must take the same colour at the horizon, or the two meet in a step.
   // The sky gets the very scene colour the haze gets, and the veil's rise.
@@ -1033,6 +1047,7 @@ describe("AtmosphereRig.setLight (one combined update)", () => {
         ...light(20),
         veil: { ...light(20).veil!, colour: [-1, 0, 0] as const },
       },
+      { ...light(20), veil: { ...light(20).veil!, riseDeg: -1 } },
     ];
     for (const setting of bad) {
       expect(() => view.setLight(setting)).toThrow(RangeError);

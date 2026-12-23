@@ -76,7 +76,11 @@ colour that matched the sky at one time of day.
 riseDeg)`): full at and below the horizon, falling off over a few
       degrees above it (`horizon-veil.ts` in the framework). The sky model
       itself is unchanged; higher up the sky keeps its own colour. A veil
-      without `riseDeg` (or 0) leaves the sky as it was.
+      without `riseDeg` (or 0) leaves the sky as it was. The haze gets the
+      same rise, so a fully hazed tower or ridge above the horizon is the sky
+      behind it; with the full veil at every height it stood near white
+      before a darker sky. Without a rise it still does: the haze then keeps
+      the full veil at every height.
     - **The ground's rim fades into the veil too.** The ground plane is
       finite, and with the draw distance past its edge its rim showed as a
       floating tile against the void. `setGroundRim(centre, extentM)`

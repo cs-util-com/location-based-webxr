@@ -85,7 +85,7 @@ describe("paintedLight", () => {
     full.colour.forEach((c, i) =>
       expect(half.colour[i]).toBeCloseTo(c / 2, 12),
     );
-    expect(half.riseDeg).toBe(0);
+    expect(half.riseDeg).toBeCloseTo(full.riseDeg, 12);
     expect(at(0.5).light.haze.startRatio).toBeCloseTo((0.66 + 0.55) / 2, 12);
   });
 

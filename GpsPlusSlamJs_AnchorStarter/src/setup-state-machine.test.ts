@@ -195,10 +195,9 @@ describe("setupReducer — cache-hit relocalise branch", () => {
   // Why this matters: the cache-hit branch must be symmetric on tracking loss,
   // mirroring the cache-miss `ready-to-place ⇄ awaiting-tracking` revert. If
   // `anchor-shown` stayed put when tracking is lost, the placement banner would
-  // keep claiming "Your saved anchor is shown at its real-world spot." while the
-  // guidance meter (driven by the live tracking report) shows the loss — a
-  // contradictory UI, and an internally inconsistent {anchor-shown,
-  // trackingReady:false} state.
+  // keep claiming "Here is your saved anchor" while the guidance meter (driven
+  // by the live tracking report) shows the loss: a contradictory UI, and an
+  // internally inconsistent {anchor-shown, trackingReady:false} state.
   it("reverts anchor-shown → relocalising when tracking is lost, then re-advances", () => {
     const shown = setupReducer(boot(true), {
       type: "TRACKING_READY_CHANGED",
