@@ -12,7 +12,7 @@ import type { OsmFeature } from "../model/osm-feature.js";
 import { buildingObjects } from "../three/city-objects.js";
 
 /** On the equator a degree is as long both ways, so metres convert by one factor. */
-export const FRAME = enuFrameAt({ lat: 0, lng: 0 });
+const FRAME = enuFrameAt({ lat: 0, lng: 0 });
 export const DEG_PER_METRE = 1 / ENU_METRES_PER_DEG_LAT;
 
 export type Box = readonly [
@@ -65,7 +65,7 @@ export function bases(features: readonly OsmFeature[]): Record<string, number> {
   return basesOf(buildBuildings(features, { frame: FRAME }));
 }
 
-export function basesOf(
+function basesOf(
   volumes: readonly BuildingVolume[],
 ): Record<string, number> {
   return Object.fromEntries(
