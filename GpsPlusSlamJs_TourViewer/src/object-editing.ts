@@ -559,10 +559,20 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return true;
   }
 
+  /** A second move would take the place of the question about the first,
+   *  which then is neither written nor withdrawn. Said in the note. */
+  function refusedWhileAsking(): boolean {
+    if (asking === null) return false;
+    say(`Answer the question about ${nameOf(asking.move.before)} first.`);
+    return true;
+  }
+
   function refusesGesture(id: string, kind: GesturePoseKind | "size"): boolean {
-    if (refusedDuringFinish() || refusedWhileDraftWaits()) return true;
-    if (asking !== null) {
-      say(`Answer the question about ${nameOf(asking.move.before)} first.`);
+    if (
+      refusedDuringFinish() ||
+      refusedWhileDraftWaits() ||
+      refusedWhileAsking()
+    ) {
       return true;
     }
     if (find(id) === undefined) {
@@ -603,7 +613,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
 
   /** The list's "Move to the ring". */
   function move(id: string): void {
-    if (refusedDuringFinish()) return;
+    if (refusedDuringFinish() || refusedWhileAsking()) return;
     const found = find(id);
     // A new pose of a card shows nothing, so the list offers it no Move.
     if (found === undefined || !movesWithPose(found.object)) return;

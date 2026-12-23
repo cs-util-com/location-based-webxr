@@ -5376,6 +5376,34 @@ describe(
           expect(list.lastModel?.question).not.toBeNull();
         });
 
+        // Why: the list's own Move would replace the question. The item then
+        // stays drawn where the finger let it go, though the tour never got
+        // that move, and nothing is left that would take it back.
+        it.each(["Tower", "Gate"])(
+          'holds the ring\'s Move of "%s" off until it is answered',
+          async (label) => {
+            const { a, revision, list } = await asked();
+            const { id } = a.ctx.tourDocument
+              .objects()
+              .find(
+                ({ object: o }) =>
+                  o.kind === "shortText" && o.caption === label,
+              )!.object;
+            const question = list.lastModel?.question;
+            a.setReticle([5, 0, 5]);
+            list.listHandlers!.move(id);
+            await flush();
+            expect(note(a)).toBe('Answer the question about "Gate" first.');
+            expect(a.ctx.tourDocument.revision()).toBe(revision);
+            expect(list.lastModel?.question).toEqual(question);
+            expect(drawn(a).x).toBeCloseTo(102, 3);
+            list.listHandlers!.answer(false);
+            await flush();
+            expect(a.ctx.tourDocument.revision()).toBe(revision + 1);
+            expect(poseOf(a, "h1")).toMatchObject({ x: 2, z: -102 });
+          },
+        );
+
         it.each([true, false])(
           "stands at its new place after the answer (yes: %s), one step, one Undo",
           async (yes) => {

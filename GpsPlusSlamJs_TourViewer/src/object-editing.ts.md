@@ -155,6 +155,10 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - **A finger's move that asks is shown where the finger put it** until the
   answer. Withdrawn (a selection, a change of the tour, the draft question,
   the visit's end), the item is drawn at its stored place again.
+- **One question at a time.** While one is open, a finger's edit and the
+  list's Move are both refused with "Answer the question about … first.": a
+  second one would take its place, and an item shown at its new place would
+  stay there though the tour never got the move.
 - **A move takes the settle's alignment** (`writeArPose`,
   `ar-pose-write.ts`): corrected through the code when this visit saw a
   stored code, so
