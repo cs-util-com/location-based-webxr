@@ -339,8 +339,8 @@ async function main(): Promise<void> {
   renderHud();
 
   const support = await getSeams().checkSupport();
-  // Depth-less but WebXR-capable browsers still run (manual-size fallback), so
-  // only a hard WebXR gap blocks; the message is informational otherwise.
+  // Only a hard WebXR gap blocks. A WebXR-capable browser without depth still
+  // starts; the message then says that no code can be measured.
   const message = capabilityMessage(support);
   if (!isDemoSupported(support)) {
     dom.startButton.disabled = true;
