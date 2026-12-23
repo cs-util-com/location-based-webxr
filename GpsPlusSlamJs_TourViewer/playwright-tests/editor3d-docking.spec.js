@@ -995,6 +995,15 @@ test("panels that cannot be loaded are said in their place, and the notice's rel
     if (edge === "bottom")
       expect(seen.y + seen.height, at).toBeLessThanOrEqual(said.y + 0.5);
     await expect(page.locator("#shell-tree"), at).toBeHidden();
+    // The debug panel stands in the view, not in the notice's place (a
+    // phone held upright shows none).
+    if (width > 700) {
+      const debug = await box(page.locator("#view3d > #debug-panel"));
+      expect(
+        inside(debug, seen),
+        `${at}: ${JSON.stringify({ debug, seen })}`,
+      ).toBe(true);
+    }
     // The map controls keep their corner of the view, not of the window.
     expect(inside(await box(page.locator("#map-controls")), seen), at).toBe(
       true,
