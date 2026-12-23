@@ -1,0 +1,202 @@
+/**
+ * A render that throws inside a live AR session.
+ *
+ * Why these tests matter: three.js asks the XR session for the next frame only
+ * after the frame callback has returned, so one throw that leaves the callback
+ * ends the loop: the AR view freezes, tracking and recording stop with it, and
+ * nothing tells the user. A material patch whose three.js chunk is gone throws
+ * in every render, so this is the usual shape of such an error, not a rare one.
+ *
+ * Isolated like webxr-session.camera-frame.test.ts: WebGLRenderer is mocked and
+ * `onXRFrame` is taken from `renderer.setAnimationLoop`. The frames are run by
+ * a copy of three.js's rule (`WebGLAnimation`): the next one is requested only
+ * after the callback returned.
+ *
+ * @vitest-environment jsdom
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type * as THREE from 'three';
+
+interface FakeRenderer {
+  render: ReturnType<typeof vi.fn>;
+  setAnimationLoop: { mock: { calls: unknown[][] } };
+}
+
+const hoisted = vi.hoisted(() => ({
+  renderers: [] as unknown[],
+}));
+
+vi.mock('three', async (importOriginal) => {
+  const actual = await importOriginal<typeof THREE>();
+  class MockWebGLRenderer {
+    domElement = document.createElement('canvas');
+    setPixelRatio = vi.fn();
+    setSize = vi.fn();
+    render = vi.fn();
+    dispose = vi.fn();
+    setAnimationLoop = vi.fn();
+    xr = {
+      enabled: false,
+      setSession: vi.fn().mockResolvedValue(undefined),
+      getReferenceSpace: vi.fn(() => ({ kind: 'local-floor' })),
+    };
+    constructor() {
+      hoisted.renderers.push(this);
+    }
+  }
+  return { ...actual, WebGLRenderer: MockWebGLRenderer };
+});
+
+import { registerFrameUpdate } from './frame-loop.js';
+import {
+  getCurrentArPose,
+  initAR,
+  resetWebXRState,
+  type ArSessionCallbacks,
+} from './webxr-session.js';
+
+/** An XR frame with the camera at x = `x`. */
+const xrFrame = (x: number) => ({
+  getViewerPose: () => ({
+    views: [
+      {
+        transform: {
+          position: { x, y: 1.5, z: -2 },
+          orientation: { x: 0, y: 0, z: 0, w: 1 },
+        },
+      },
+    ],
+  }),
+});
+
+const FRAME_MS = 1000 / 60;
+
+describe('a render error in a live AR session', () => {
+  let container: HTMLDivElement;
+  let renderer: FakeRenderer;
+
+  /** Starts a session; returns a runner of `seconds` of frames at 60 Hz. */
+  async function start(callbacks: ArSessionCallbacks = {}) {
+    await initAR(
+      container,
+      {
+        enableDomOverlay: false,
+        enableCameraAccess: false,
+        enableDepthSensingFeature: false,
+        enableCss3dRenderer: false,
+        enableCameraTextureAcquisition: false,
+        applyChromiumProjectionLayerWorkaround: false,
+      },
+      {},
+      callbacks
+    );
+    renderer = hoisted.renderers.at(-1) as FakeRenderer;
+    const loop = renderer.setAnimationLoop.mock.calls[0]![0] as (
+      time: number,
+      frame: unknown
+    ) => void;
+    let time = 1000;
+    let frames = 0;
+    let requested = true;
+    return (seconds: number) => {
+      const until = time + seconds * 1000;
+      while (requested && time < until) {
+        requested = false;
+        frames += 1;
+        try {
+          loop(time, xrFrame(frames));
+          requested = true;
+        } catch {
+          // As in three.js: no request, so the loop is over.
+        }
+        time += FRAME_MS;
+      }
+      return frames;
+    };
+  }
+
+  beforeEach(() => {
+    resetWebXRState();
+    hoisted.renderers.length = 0;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    vi.stubGlobal('navigator', {
+      xr: {
+        requestSession: vi.fn().mockResolvedValue({
+          addEventListener: vi.fn(),
+          end: vi.fn().mockResolvedValue(undefined),
+        }),
+      },
+    });
+  });
+
+  afterEach(() => {
+    resetWebXRState();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    container.remove();
+  });
+
+  // Why this test matters: this is the freeze. Tracking and the per-frame
+  // callbacks (a recording) must go on while the picture cannot be drawn.
+  it('keeps the frame loop, the pose and the frame callbacks alive', async () => {
+    const run = await start();
+    const ticks = vi.fn();
+    registerFrameUpdate(ticks);
+    renderer.render.mockImplementation(() => {
+      throw new Error('no "#include <common>" to patch after');
+    });
+    const frames = run(2);
+    expect(frames).toBeGreaterThan(100);
+    expect(ticks).toHaveBeenCalledTimes(frames);
+    expect(getCurrentArPose()?.position.x).toBe(frames);
+  });
+
+  // Why this test matters: a frozen or empty view without a word is what the
+  // user could not explain. The app must hear of it once, not 60 times a
+  // second, and an app whose own handler throws must not bring the freeze back.
+  it('tells the host once, with the error, however long it lasts', async () => {
+    const error = new Error('broken shader');
+    const onRenderError = vi.fn(() => {
+      throw new Error('the toast is gone too');
+    });
+    const run = await start({ onRenderError });
+    renderer.render.mockImplementation(() => {
+      throw error;
+    });
+    const frames = run(30);
+    expect(frames).toBeGreaterThan(1700);
+    expect(onRenderError).toHaveBeenCalledTimes(1);
+    expect(onRenderError).toHaveBeenCalledWith(error);
+  });
+
+  // Why this test matters: a render that throws leaves an entry on three.js's
+  // internal render stack, and the next one allocates its lists one level
+  // deeper. Tried again in every frame, that grows without end.
+  it('tries again ever more rarely', async () => {
+    const run = await start();
+    renderer.render.mockImplementation(() => {
+      throw new Error('broken shader');
+    });
+    run(60);
+    expect(renderer.render.mock.calls.length).toBeGreaterThan(3);
+    expect(renderer.render.mock.calls.length).toBeLessThan(12);
+  });
+
+  // Why this test matters: an error that passes (a part removed, a texture
+  // replaced) must cost a moment, not the rest of the session's picture.
+  it('draws every frame again once a render succeeds', async () => {
+    const onRenderError = vi.fn();
+    const run = await start({ onRenderError });
+    renderer.render.mockImplementationOnce(() => {
+      throw new Error('once');
+    });
+    run(1);
+    renderer.render.mockClear();
+    const before = run(0);
+    const after = run(1);
+    expect(renderer.render).toHaveBeenCalledTimes(after - before);
+    expect(onRenderError).toHaveBeenCalledTimes(1);
+  });
+});
