@@ -4,6 +4,10 @@
 
 ### Added
 
+- **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
+  below the horizon repeats the sky just above the true horizon, which dips
+  below level with the observer's height, so it meets an `alongView` haze.
+  Off by default.
 - **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
   `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
   feed as one unit. It carves and meshes at the same confidence floor,
@@ -22,6 +26,11 @@
 
 ### Changed
 
+- **A haze with `alongView` takes its colour from the light along the line of
+  sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
+  at the camera's height, whose thin blue air turned land seen from 10 km up
+  as blue as water. It samples two more textures. A haze without the option
+  is unchanged.
 - **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
   (`visualization/occluder-sink`): a hand-written handle (a test double) must
   add it.

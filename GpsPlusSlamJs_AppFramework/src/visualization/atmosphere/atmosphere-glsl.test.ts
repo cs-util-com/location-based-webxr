@@ -18,10 +18,11 @@ import {
   ATMOSPHERE_MAX_SCENE_RADIANCE,
   MULTI_SCATTERING_LUT_FRAGMENT_GLSL,
   SKY_FRAGMENT_GLSL,
+  SKY_TRUE_HORIZON_FRAGMENT_GLSL,
   SKY_VIEW_LUT_FRAGMENT_GLSL,
   TRANSMITTANCE_LUT_FRAGMENT_GLSL,
 } from './atmosphere-glsl.js';
-import { EARTH_ATMOSPHERE } from './atmosphere-model.js';
+import { EARTH_ATMOSPHERE, horizonCosZenith } from './atmosphere-model.js';
 import { CLOUD_SHEET_FRAGMENT_GLSL } from './cloud-sheet.js';
 import { CLOUD_SLAB_FRAGMENT_GLSL } from './cloud-slab.js';
 import { glslFloat } from '../../utils/glsl-float.js';
@@ -33,6 +34,7 @@ describe('generated shaders', () => {
     multiScattering: MULTI_SCATTERING_LUT_FRAGMENT_GLSL,
     skyView: SKY_VIEW_LUT_FRAGMENT_GLSL,
     sky: SKY_FRAGMENT_GLSL,
+    skyTrueHorizon: SKY_TRUE_HORIZON_FRAGMENT_GLSL,
     // The cloud chunk the dome and the fly-through sheet share, and the sheet.
     clouds: ATMOSPHERE_CLOUD_GLSL,
     cloudSheet: CLOUD_SHEET_FRAGMENT_GLSL,
@@ -270,5 +272,82 @@ describe('the cloud chunk’s live noise', () => {
     expect(body('float atmCloudNoiseMode(')).toContain(
       'return atmCloudLive > 0.5 ? 2.0 : atmCloudHex;'
     );
+  });
+});
+
+describe('the sky below the true horizon', () => {
+  type Dir = { x: number; y: number; z: number };
+  const vec = (x: number, y: number, z: number) => ({ x, y, z, xz: { x, z } });
+
+  /** The direction the shader's own text looks up, run as JavaScript. */
+  const lookup = (() => {
+    const text = SKY_TRUE_HORIZON_FRAGMENT_GLSL;
+    const functions =
+      text.match(/^(?:float|vec3) atm\w*Horizon(?:Mu|\w*Dir)\([^]*?^\}/gm) ??
+      [];
+    const from = text.indexOf('vec3 lookup =');
+    const js = [
+      ...text.match(
+        /^const float ATM_(?:GROUND_RADIUS|HORIZON_CLAMP) = .*;$/gm
+      )!,
+      ...functions.map((f) =>
+        f.replace(
+          /^\w+ (\w+)\(([^)]*)\)/,
+          (_, name: string, args: string) =>
+            `function ${name}(${args.replace(/\w+ (?=\w)/g, '')})`
+        )
+      ),
+      text.slice(from, text.indexOf(';', from) + 1),
+      'return lookup;',
+    ]
+      .join('\n')
+      .replace(/const float /g, 'const ')
+      .replace(/^(\s*)(?:float|vec3) (?=\w+ =)/gm, '$1let ');
+    return (dir: Dir, r: number): Dir => {
+      const scope = {
+        dir: vec(dir.x, dir.y, dir.z),
+        r,
+        atmClampHorizon: 1,
+        vec3: vec,
+        length: (v: { x: number; z: number }) => Math.hypot(v.x, v.z),
+        normalize: (v: Dir) => {
+          const l = Math.hypot(v.x, v.y, v.z);
+          return vec(v.x / l, v.y / l, v.z / l);
+        },
+        max: Math.max,
+        sqrt: Math.sqrt,
+      };
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call -- the shader's own text, its types taken off above
+      return new Function(...Object.keys(scope), js)(
+        ...Object.values(scope)
+      ) as Dir;
+    };
+  })();
+
+  // Why this test matters: the floor lies below level here. Raising the
+  // height of a steep view and normalising after it pushed the lookup back
+  // under the horizon, into the half of the table that holds the ground: 20 km
+  // up, every view more than 42 degrees down took the ground's colour.
+  it('never looks up the ground, however steep the view and high the camera', () => {
+    for (const km of [0.001, 1, 8.5, 20, 60, 99]) {
+      const r = EARTH_ATMOSPHERE.groundRadiusKm + km;
+      const floor = horizonCosZenith(r) + EARTH_ATMOSPHERE.horizonClampDirY;
+      for (let deg = -90; deg <= 90; deg += 2.5) {
+        for (const azimuth of [0, 1, 4]) {
+          const a = (deg * Math.PI) / 180;
+          const dir = {
+            x: Math.cos(a) * Math.cos(azimuth),
+            y: Math.sin(a),
+            z: Math.cos(a) * Math.sin(azimuth),
+          };
+          const at = `${km} km up, ${deg} degrees`;
+          const seen = lookup(dir, r);
+          expect(seen.y, at).toBeCloseTo(Math.max(dir.y, floor), 9);
+          // The same compass direction as the view.
+          expect(seen.x * dir.z - seen.z * dir.x, at).toBeCloseTo(0, 9);
+          expect(seen.x * dir.x + seen.z * dir.z, at).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
   });
 });
