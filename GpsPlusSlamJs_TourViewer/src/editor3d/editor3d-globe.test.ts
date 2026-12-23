@@ -1892,7 +1892,8 @@ describe("openGlobeEditor's wiring", () => {
         if (at === null || camera === undefined) throw new Error("no place");
         return camera.position.distanceTo(new THREE.Vector3(...at));
       };
-      if (!flown) expect(awayM()).toBeLessThan(50);
+      // Placed there at once when it is not flown to.
+      expect(awayM() < 50).toBe(!flown);
       for (const end = now + 12_000; now < end; now += 1000 / 60) frameAt(now);
       // The landing's distance for a flight, the aimed view's for a cut.
       expect(awayM()).toBeLessThan(flown ? 210 : 50);

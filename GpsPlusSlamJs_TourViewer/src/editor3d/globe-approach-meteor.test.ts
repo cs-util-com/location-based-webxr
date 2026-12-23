@@ -660,9 +660,9 @@ describe("the editor's meteor approach", () => {
       const end = frames.at(-1)?.position ?? new THREE.Vector3();
       const to = taken ? pointOf(station, GROUND_M + higherM) : pointOf(MUNICH);
       expect(end.distanceTo(to), what).toBeLessThan(reachOf(DEFAULTS) * 1.05);
-      if (!taken) {
-        expect(end.distanceTo(plain ?? new THREE.Vector3()), what).toBe(0);
-      }
+      // Not taken, it lands exactly where the plain flight does.
+      const offPlainM = end.distanceTo(plain ?? new THREE.Vector3());
+      expect(offPlainM === 0, what).toBe(!taken);
     }
   });
 
