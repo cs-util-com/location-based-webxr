@@ -137,8 +137,15 @@ function hostOf(courses: readonly Course[]) {
   return { fetchImpl, asked, givenUp };
 }
 
-/** The public servers: `outcome` after `tookMs`, and when they were asked. */
-function publicServers(outcome: "serve" | Error, tookMs: number) {
+/**
+ * The public servers: `outcome` after `tookMs`, and when they were asked.
+ * Without `hearStop` a stop does not end their wait.
+ */
+function publicServers(
+  outcome: "serve" | Error,
+  tookMs: number,
+  hearStop = true,
+) {
   const asked: number[] = [];
   const source: OsmDataSource = {
     attribution: "public",
@@ -148,7 +155,7 @@ function publicServers(outcome: "serve" | Error, tookMs: number) {
       options?: FetchTileOptions,
     ): Promise<OsmTileResult> => {
       asked.push(Date.now());
-      await wait(tookMs, options?.signal);
+      await wait(tookMs, hearStop ? options?.signal : undefined);
       if (outcome !== "serve") throw outcome;
       return {
         tile,
@@ -168,9 +175,10 @@ function page(
   outcome: "serve" | Error = "serve",
   extra: { readonly noAnswerMemoryMs?: number } = {},
   raceMs = 30 * S,
+  raceHearsStop = true,
 ) {
   const host = hostOf(courses);
-  const race = publicServers(outcome, raceMs);
+  const race = publicServers(outcome, raceMs, raceHearsStop);
   const source = new StaticTileSource({
     baseUrl: "https://tiles.example.dev",
     fallback: race.source,
@@ -680,14 +688,16 @@ describe("when the public servers fail too", () => {
   // Why this test matters: callers tell "stopped" from "failed" by the name
   // AbortError. A stop with a reason of its own, or a server whose failure
   // comes in the same moment, would else be shown as an error and retried.
-  it.each<[string, number]>([
-    ["the host is asked", 10 * S],
-    ["the public servers are asked", 50 * S],
-    ["the last ask runs", 75 * S],
+  it.each<[string, number, boolean]>([
+    ["the host is asked", 10 * S, true],
+    ["the public servers are asked", 50 * S, true],
+    // They fail at 70 s with their own error, not with the reason of the stop.
+    ["the public servers fail", 70 * S, false],
+    ["the last ask runs", 75 * S, true],
   ])(
     "a stop while %s is an AbortError whatever failed with it",
-    async (_name, stopAtMs) => {
-      const { source } = page([], failed);
+    async (_name, stopAtMs, raceHearsStop) => {
+      const { source } = page([], failed, {}, 30 * S, raceHearsStop);
       const caller = new AbortController();
       const load = source.fetchTile(TILE, { signal: caller.signal });
       const stop = wait(stopAtMs).then(() => {
