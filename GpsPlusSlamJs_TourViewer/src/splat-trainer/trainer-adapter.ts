@@ -62,7 +62,7 @@ export type RunNote =
   /** The starting points were made from depth readings and background. */
   | { readonly kind: "seeds"; readonly seconds: number; readonly count: number }
   /** The graphics card holds the photos, at this size (null: unknown), and
-   *  the first splats; training starts. */
+   *  the first splats, this many (null: unknown); training starts. */
   | {
       readonly kind: "prepared";
       readonly seconds: number;
@@ -70,6 +70,7 @@ export type RunNote =
         readonly width: number;
         readonly height: number;
       } | null;
+      readonly splats: number | null;
     }
   /** The steps done so far, and once more when the training ended. */
   | StepsNote
@@ -77,6 +78,9 @@ export type RunNote =
       readonly kind: "trained";
       readonly seconds: number;
     })
+  /** The first error the graphics card reported to nobody in particular
+   *  (out of memory, a refused command). The training goes on. */
+  | { readonly kind: "gpu-error"; readonly reason: string }
   /** Why the graphics card was lost, in the library's words. */
   | { readonly kind: "gpu-lost"; readonly reason: string };
 

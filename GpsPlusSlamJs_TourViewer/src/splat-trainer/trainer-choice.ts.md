@@ -28,6 +28,9 @@ practice trainer is never a silent default.
     - `photomb`, photo memory target in MB: 100 to 700, default 400;
     - `metres`, length of a stretch: 10 to 30, default 30;
     - `photos`, most training photos per stretch: 40 to 300, default 100.
+  - Values that do not fit each other are not refused here: `photos=300`
+    with `photomb=100` leaves too little for each photo, so every stretch
+    with that many is refused as too large (`trainer-defaults.ts.md`).
 
 ## Examples
 

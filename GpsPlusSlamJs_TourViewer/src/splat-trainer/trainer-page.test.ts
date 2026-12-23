@@ -134,10 +134,45 @@ describe("census and the trainer", () => {
     // Why: tablets are refused by the same words, so they must be true
     // for a tablet too.
     expect(q('[data-ref="refusalBody"]').textContent).toContain(
-      "A phone or tablet cannot do that",
+      "A phone, tablet or headset cannot do that",
     );
     expect(q('[data-ref="refusalBody"]').textContent).not.toContain(
       "from your phone",
+    );
+  });
+});
+
+describe("words that hold on a phone and on a computer", () => {
+  // Why: the page also runs on a phone, where "on this computer" is false
+  // and a recording was not saved "on your phone" but on this one.
+  it("name neither device", () => {
+    const { root, store } = mount(storeAt(2, "gpu"));
+    const said = () => root.textContent ?? "";
+    expect(said()).toContain("Everything happens on this device.");
+    expect(said()).not.toMatch(/on this computer|your phone/);
+    store.dispatch(A.trainingStarted());
+    store.dispatch(
+      A.progressed({
+        id: "w0",
+        attempt: 1,
+        stage: "training",
+        fraction: 0,
+        secondsLeft: null,
+        previewEveryS: null,
+      }),
+    );
+    expect(said()).toContain("Measuring how fast this device is...");
+    root.querySelector<HTMLElement>('[data-ref="stopBtn"]')?.click();
+    expect(said()).toContain("finished stretches stay on this device.");
+    expect(said()).not.toMatch(/on this computer|this computer is/);
+  });
+
+  // Why: Windows and some file managers call a zip by its older type name;
+  // the picker then greys the recording out.
+  it("offers a zip under both of its type names", () => {
+    const { q } = mount();
+    expect(q<HTMLInputElement>('[data-ref="fileInput"]').accept).toBe(
+      ".zip,application/zip,application/x-zip-compressed",
     );
   });
 });
@@ -580,12 +615,10 @@ describe("reading a recording, as the page shows it", () => {
     expect(bar.value).toBe(0);
     expect(choose.disabled).toBe(true);
     expect(choose.dataset.busy).toBe("true");
-    expect(line.textContent).toBe("Reading the recording on this computer...");
+    expect(line.textContent).toBe("Reading the recording on this device...");
     store.dispatch(A.readProgressed({ id: "r1", done: 30, total: 120 }));
     expect(bar.value).toBeCloseTo(0.25);
-    expect(line.textContent).toBe(
-      "Reading the recording on this computer: 25 %",
-    );
+    expect(line.textContent).toBe("Reading the recording on this device: 25 %");
     store.dispatch(
       A.readFinished({ id: "r1", census: CENSUS, windows: plan(2) }),
     );
@@ -724,6 +757,8 @@ describe("the run's log", () => {
   };
   afterEach(() => vi.unstubAllGlobals());
 
+  const RAN = { hasRun: () => true };
+
   it("is not offered without a log, nor before there is a run", () => {
     const { q } = mount(storeAt(2, "gpu"));
     expect(q(LOG).hidden).toBe(true);
@@ -736,6 +771,7 @@ describe("the run's log", () => {
     const start = mount(fresh, false, undefined, {
       text: () => "0:00 a fact",
       previous: null,
+      hasRun: () => false,
     });
     expect(start.q(LOG).hidden).toBe(true);
     fresh.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
@@ -746,6 +782,7 @@ describe("the run's log", () => {
     const writeText = clipboard();
     let text = "0:00 reading";
     const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
       text: () => text,
       previous: null,
     });
@@ -756,9 +793,24 @@ describe("the run's log", () => {
     expect(writeText).toHaveBeenCalledWith(text);
   });
 
-  it("offers the last run's log beside it when that run was cut off", async () => {
+  // Why: a run is over when the next recording is chosen, and its log was
+  // out of reach from then on until that recording was read, which empties
+  // the log.
+  it("stays offered while another recording is chosen", () => {
+    const { q, store } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
+      text: () => "0:00 stretch 1 failed",
+      previous: null,
+    });
+    store.dispatch(A.anotherRecordingChosen());
+    expect(store.getState().phase).toBe("start");
+    expect(q(LOG).hidden).toBe(false);
+  });
+
+  it("offers the last run's log beside it", async () => {
     const writeText = clipboard();
     const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      ...RAN,
       text: () => "now",
       previous: "0:00 the run that died",
     });
@@ -770,7 +822,11 @@ describe("the run's log", () => {
   });
 
   it("is offered where the browser has no WebGPU, not on a refused phone", () => {
-    const log = { text: () => "a fact", previous: "old" };
+    const log = {
+      text: () => "a fact",
+      previous: "old",
+      hasRun: () => false,
+    };
     const noGpu = configureStore({
       reducer: trainerPageReducer,
       preloadedState: initialTrainerPageState("gpu"),

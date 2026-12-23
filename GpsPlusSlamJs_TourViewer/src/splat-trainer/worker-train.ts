@@ -232,6 +232,7 @@ export async function trainInWorker<P = unknown>(
         ? {}
         : { photoBudgetBytes: job.photoBudgetBytes }),
       ...(job.maxSplats === undefined ? {} : { maxSplats: job.maxSplats }),
+      ...(job.lowMem === true ? { lowMem: true as const } : {}),
     },
     onProgress,
     signal,

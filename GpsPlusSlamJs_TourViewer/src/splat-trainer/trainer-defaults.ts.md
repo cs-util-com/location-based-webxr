@@ -124,7 +124,19 @@ two results can be compared.
   the address): every stretch trains the same steps, whatever its number
   of photos. A current phone was measured at about 12 steps a second
   (250,000 splats, photos of 411 x 960) after four minutes.
-- `maxSplats` `splats` (250,000; 50,000 to 400,000).
+- `maxSplats` `splats` (250,000; 50,000 to 400,000). **At 3000 steps it only
+  caps the splats a stretch starts with; none are added.** Splat.js adds
+  splats only from step 2500 on and before three quarters of the planned
+  steps (`src/gs/trainer.js` at the pinned commit), and three quarters of
+  3000 is 2250. Growth starts above about 3334 planned steps, a little later
+  when its steps run in large batches (up to about 3420). The log's line at
+  the end of a stretch gives the splats at the start and at the end.
+- `lowMem` true: Splat.js lets go of its copies of the photos once the
+  graphics card has them (`window-run.ts.md`). A computer keeps them.
+- `prepareCapS` 900, not measured on a phone: a real stretch took 18 to 39 s
+  to prepare on a laptop, and a phone may be ten times slower (assumed). A
+  phone that needs longer would raise it; a stuck print standing for a
+  quarter of an hour would lower it.
 - `targetMemoryBytes` `photomb` (400e6; 100e6 to 700e6): a phone's graphics
   card shares its memory with everything else. A lost card or a tab that
   dies would lower it, blurry photos in the splat raise it.
@@ -135,6 +147,15 @@ two results can be compared.
 - `deadlineS` one second per 3 steps, at least 1200: 3000 steps keep 1200 s,
   30,000 get 10,000 s. A phone slower than 3 steps a second at more than
   3600 steps (2.5 at 3000) runs out of time.
+- `photos` and `photomb` pull against each other: `photos=300` with
+  `photomb=100` leaves about 27,800 pixels a photo, under the 320 px
+  Splat.js never goes below (76,800 pixels at 4:3), so every stretch that
+  has that many photos is refused as too large. At `photomb=100` a stretch
+  holds about 108 photos of 4:3, or 190 of a tall phone screen's shape.
+- Left at the library's own values, as the speed on a phone was measured
+  with them: `fenceRing` (4) and `gpuChunkMs` (400), how much work it hands
+  the graphics card at once. They are the next thing to try when the page
+  reacts badly while it trains.
 
 ## Invariants & assumptions
 
@@ -152,6 +173,7 @@ const plan = planWindows(captures, { ...TRAINER_DEFAULTS, windowM: 15 });
 
 `trainer-defaults.test.ts`: the phone's settings differ from the computer's
 in the named values only, the same steps for any number of photos, the time
-limit at 3000, 3600, 3601 and 30,000 steps, the address's values carried,
+limit at 3000, 3600, 3601 and 30,000 steps, the preparation's limit and the
+saved memory, the address's values carried,
 and the computer's values unchanged. The consumers' property tests draw the
 settings over the swept ranges above.

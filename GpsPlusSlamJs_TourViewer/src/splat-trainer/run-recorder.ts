@@ -13,7 +13,11 @@ import { formatFileSize } from "gps-plus-slam-app-framework/utils/format-file-si
 
 import type { RunGuardNote } from "../run-guard.js";
 import type { TrainingEnd } from "./during-training.js";
-import type { ReadProgress, SplatInputsRead } from "./recording-reader.js";
+import {
+  type ReadProgress,
+  SEVERAL_RECORDINGS,
+  type SplatInputsRead,
+} from "./recording-reader.js";
 import type { LogLine, RunLog } from "./run-log.js";
 import type {
   RunNote,
@@ -25,6 +29,7 @@ import type {
   WindowTrainResult,
 } from "./trainer-adapter.js";
 import type { TrainerSettings } from "./trainer-defaults.js";
+import type { SaveNote } from "./trainer-page-store.js";
 import type { WindowPlanner } from "./window-plan.js";
 
 const errorText = (err: unknown): string =>
@@ -46,17 +51,25 @@ export function settingsText(
 
 const FILE_LIKE = /\.(?:jpe?g|png|webp|avif|zip|json|txt|bin|ply)\b/i;
 
+const isAddress = (word: string): boolean => /^(?:https?|blob):/.test(word);
+const looksLikeName = (word: string): boolean =>
+  !isAddress(word) && (word.includes("/") || FILE_LIKE.test(word));
+
 /**
  * `text` without the names in `names` and without anything that looks like
- * a file or a folder path; web addresses stay (the library's is one).
+ * a file or a folder path, spaces included where it stands in double
+ * quotes; web addresses stay (the library's is one).
  */
 export function withoutNames(text: string, names: readonly string[]): string {
   let out = text;
   for (const n of names) if (n !== "") out = out.split(n).join("[file]");
-  return out.replace(/[^\s"'()<>,;]+/g, (word) => {
-    if (/^(?:https?|blob):/.test(word)) return word;
-    return word.includes("/") || FILE_LIKE.test(word) ? "[file]" : word;
-  });
+  return out
+    .replace(/"([^"\n]*)"/g, (quoted, inside: string) =>
+      looksLikeName(inside) ? '"[file]"' : quoted,
+    )
+    .replace(/[^\s"'()<>,;]+/g, (word) =>
+      looksLikeName(word) ? "[file]" : word,
+    );
 }
 
 /** How long one figure of the speed row covers, at least (ms). */
@@ -133,13 +146,22 @@ function recordStretch(
   let speed: ReturnType<typeof speedRow> | null = null;
   let done = 0;
   let planned: number | null = null;
+  let splatsAtStart: number | null = null;
   let splats: number | null = null;
   let trainedS: number | null = null;
   let trainedAt: number | null = null;
   let lostWhy: string | null = null;
 
+  const plain = (text: string): string =>
+    withoutNames(
+      text,
+      request.inputs.captures.map((c) => c.entry),
+    );
+  const orUnknown = (n: number | null): string =>
+    n === null ? "?" : String(n);
+
   const showSpeed = (): void => {
-    const text = `${name}: ${String(done)} of ${String(planned ?? "?")} steps${speed === null ? "" : ` after ${String(speed.forS())} s`}, ${splats === null ? "?" : String(splats)} splats; steps a second each half minute: ${speed?.text() ?? "-"}`;
+    const text = `${name}: ${String(done)} of ${orUnknown(planned)} steps${speed === null ? "" : ` after ${String(speed.forS())} s`}, ${orUnknown(splats)} splats; steps a second each half minute: ${speed?.text() ?? "-"}`;
     if (speedLine === null) speedLine = log.line(text);
     else speedLine.set(text);
   };
@@ -168,6 +190,7 @@ function recordStretch(
           `graphics card prepared ${seconds(n.seconds)}`,
           `photos trained at ${n.photo === null ? "an unknown size" : `${String(n.photo.width)} x ${String(n.photo.height)}`}`,
         );
+        splatsAtStart = n.splats;
         speed = speedRow(now());
         return showWay();
       case "steps":
@@ -181,6 +204,11 @@ function recordStretch(
         speed?.add(trainedAt, n.done);
         speed?.end();
         return showSpeed();
+      case "gpu-error":
+        log.line(
+          `${name}: the graphics card reported an error: ${plain(n.reason)}`,
+        );
+        return;
       case "gpu-lost":
         lostWhy = n.reason;
         return;
@@ -198,8 +226,8 @@ function recordStretch(
       stage = null;
       showWay();
       const parts = [
-        `${name} ${ENDED[r.outcome]}: ${String(done)} of ${String(planned ?? "?")} steps${trainedS === null ? "" : ` in ${seconds(trainedS)}`}`,
-        `${splats === null ? "?" : String(splats)} splats`,
+        `${name} ${ENDED[r.outcome]}: ${String(done)} of ${orUnknown(planned)} steps${trainedS === null ? "" : ` in ${seconds(trainedS)}`}`,
+        `${orUnknown(splatsAtStart)} splats at the start and ${orUnknown(splats)} at the end`,
       ];
       if (r.metrics !== null) {
         if (trainedAt !== null)
@@ -210,13 +238,7 @@ function recordStretch(
         );
       }
       const why = r.detail ?? lostWhy;
-      if (why !== null)
-        parts.push(
-          `reason: ${withoutNames(
-            why,
-            request.inputs.captures.map((c) => c.entry),
-          )}`,
-        );
+      if (why !== null) parts.push(`reason: ${plain(why)}`);
       log.line(parts.join(", "));
     },
   };
@@ -260,6 +282,9 @@ export function createRunRecorder(deps: RunRecorderDeps) {
     log.line(`${text ?? "battery unknown"} at the ${when}`);
   };
 
+  /** The size of the file being saved, once it is made. */
+  let saveSize: string | null = null;
+
   return {
     /** `read`, with its size, time and outcome; a new log for each. */
     reader:
@@ -276,12 +301,14 @@ export function createRunRecorder(deps: RunRecorderDeps) {
         const t0 = now();
         const names = file instanceof File ? [file.name] : [];
         log.begin();
-        log.running(true);
         log.line(`reading a zip of ${formatFileSize(file.size)}`);
-        // Up to the first bracket: a refusal names files and folders there.
         const refused = (reason: string): void => {
+          // This one lists the zip's folders, which can name places.
+          const said = reason.startsWith(SEVERAL_RECORDINGS)
+            ? SEVERAL_RECORDINGS
+            : withoutNames(reason, names);
           log.line(
-            `recording refused after ${seconds((now() - t0) / 1000)}: ${withoutNames(reason.split("(")[0] ?? "", names).trim()}`,
+            `recording refused after ${seconds((now() - t0) / 1000)}: ${said}`,
           );
         };
         try {
@@ -297,15 +324,22 @@ export function createRunRecorder(deps: RunRecorderDeps) {
         } catch (err) {
           refused(errorText(err));
           throw err;
-        } finally {
-          log.running(false);
         }
       },
 
+    /** `plan`, with what it made of the walk or why it could not. */
     planner:
       (plan: WindowPlanner): WindowPlanner =>
       (input) => {
-        const planned = plan(input);
+        let planned: ReturnType<WindowPlanner>;
+        try {
+          planned = plan(input);
+        } catch (err) {
+          log.line(
+            `planning the stretches failed: ${withoutNames(errorText(err), [])}`,
+          );
+          throw err;
+        }
         const left = planned.reduce((n, p) => n + (p.window.leftOut ?? 0), 0);
         log.line(
           `stretches planned: ${String(planned.length)}, photos left out of training: ${String(left)}`,
@@ -346,9 +380,32 @@ export function createRunRecorder(deps: RunRecorderDeps) {
       },
     }),
 
+    /** The store's `onSave`: that a save begins, its size, how it ended. */
+    saving(note: SaveNote): void {
+      switch (note.kind) {
+        case "started":
+          saveSize = null;
+          log.line("saving begins");
+          return;
+        case "packed":
+          saveSize = formatFileSize(note.bytes);
+          log.line(`the file to save is ${saveSize}`);
+          return;
+        case "saved":
+          log.line(`saved, ${saveSize ?? "size unknown"}`);
+          return;
+        case "cancelled":
+          log.line("saving cancelled");
+          return;
+        case "failed":
+          log.line(
+            `saving failed${saveSize === null ? " before the file was made" : `, ${saveSize}`}: ${withoutNames(note.message, note.names)}`,
+          );
+      }
+    },
+
     /** The start of `duringTraining`: the guard and the battery. */
     training(): (why: TrainingEnd) => void {
-      log.running(true);
       log.line("training starts");
       void batteryLine("start");
       let held = false;
@@ -367,8 +424,6 @@ export function createRunRecorder(deps: RunRecorderDeps) {
         );
         guard.end();
         void batteryLine("end");
-        // A page left while it trains did not end its run.
-        if (why !== "left") log.running(false);
       };
     },
   };

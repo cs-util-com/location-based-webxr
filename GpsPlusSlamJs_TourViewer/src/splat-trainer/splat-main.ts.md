@@ -25,8 +25,8 @@ graphics card.
 - Saving writes through the framework's `writeFileOrAbort`, or downloads
   with `downloadBlob` where there is no save dialog.
 - The real trainer's runs are logged on every device: `createRunRecorder`
-  stands around the reader, the plan and the trainer, and the page offers
-  the log. Its facts (settings, browser, window, graphics card) are read
+  stands around the reader, the plan and the trainer and hears each save
+  (`onSave`), and the page offers the log. Its facts (settings, browser, window, graphics card) are read
   once when the page opens, not on a device it refuses; the WebGL context
   the card's name comes from is given back at once.
 - While the real trainer trains, on every device, the screen wake lock is
@@ -47,5 +47,6 @@ graphics card.
 No unit test of its own: it only wires tested modules (the sizes and the
 browser tools are `kept-look.test.ts`'s). The e2e
 `playwright-tests/splat-trainer.spec.js` loads the page through it in
-every mode; `playwright-tests/splat-trainer-gpu.spec.js` runs the
+every mode, and with a coarse and a fine pointer on a Linux computer with
+a touch screen; `playwright-tests/splat-trainer-gpu.spec.js` runs the
 default GPU trainer with a stand-in Splat.js and reads its stored log.

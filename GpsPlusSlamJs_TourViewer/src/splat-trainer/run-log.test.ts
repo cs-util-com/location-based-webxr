@@ -63,6 +63,25 @@ describe("createRunLog", () => {
     expect(log.text()).toBe("");
   });
 
+  // Why: the settings and the device's limits decide what a long run's log
+  // means; losing them to the 200-line cut made the rest unreadable.
+  it("keeps the facts when it is cut, and drops the oldest lines after them", () => {
+    const { log } = setup();
+    log.fact("settings: phone");
+    log.begin();
+    log.line("reading");
+    log.fact("graphics card: x");
+    for (let i = 0; i < RUN_LOG_LINES; i++) log.line(`line ${String(i)}`);
+    const lines = log.text().split("\n");
+    expect(lines).toHaveLength(200);
+    expect(lines.slice(0, 3)).toEqual([
+      "0:00 settings: phone",
+      "0:00 graphics card: x",
+      "0:00 line 2",
+    ]);
+    expect(lines.at(-1)).toBe("0:00 line 199");
+  });
+
   it("keeps the last 200 lines", () => {
     const { log, storage } = setup();
     log.begin();
@@ -80,7 +99,6 @@ describe("createRunLog", () => {
   it("offers the log of a run that was cut off, with its last change", () => {
     const { log, open } = setup();
     log.begin();
-    log.running(true);
     const steps = log.line("steps 10");
     steps.set("steps 1480 of 3000");
     // The tab dies here: nothing else is written.
@@ -89,18 +107,29 @@ describe("createRunLog", () => {
     expect(open().previous).toBe("0:00 steps 1480 of 3000");
   });
 
-  it("offers nothing after a run that ended, before any run, or once a new one began", () => {
+  // Why: a run that ended by itself is the one whose log is wanted most, and
+  // a page closed before "Copy log" was tapped must not cost it.
+  it("offers the log of the last run however it ended, and nothing before any run", () => {
     const { log, open } = setup();
     expect(log.previous).toBeNull();
     log.begin();
-    log.running(true);
-    log.line("training");
+    log.line("stretch 1 finished");
+    log.line("training ended: every stretch is through");
     const next = open();
-    expect(next.previous).not.toBeNull();
+    expect(next.previous).toBe(log.text());
     next.begin();
     next.line("another run");
-    next.running(false);
-    expect(open().previous).toBeNull();
+    expect(open().previous).toBe("0:00 another run");
+  });
+
+  // Why: the page offers "Copy log" from the first run on, also while the
+  // next recording is being chosen.
+  it("says whether a run has begun", () => {
+    const { log } = setup();
+    log.fact("device: a phone");
+    expect(log.hasRun()).toBe(false);
+    log.begin();
+    expect(log.hasRun()).toBe(true);
   });
 
   // Why: the facts of a page just opened must not replace the one copy of
@@ -108,7 +137,6 @@ describe("createRunLog", () => {
   it("leaves the stored log alone until a run begins", () => {
     const { log, open } = setup();
     log.begin();
-    log.running(true);
     log.line("training");
     open().fact("device: a phone");
     expect(open().previous).toBe("0:00 training");
@@ -118,11 +146,11 @@ describe("createRunLog", () => {
     "not json",
     "null",
     "[]",
-    '{"ended":false}',
-    '{"ended":false,"lines":[]}',
-    '{"ended":false,"lines":[1,null]}',
-    '{"lines":["x"]}',
-  ])("ignores a stored value that is no cut-off log: %s", (raw) => {
+    "{}",
+    '{"lines":"x"}',
+    '{"lines":[]}',
+    '{"lines":[1,null]}',
+  ])("ignores a stored value that is no log: %s", (raw) => {
     const storage = fakeStorage();
     storage.setItem(RUN_LOG_KEY, raw);
     expect(setup(storage).log.previous).toBeNull();

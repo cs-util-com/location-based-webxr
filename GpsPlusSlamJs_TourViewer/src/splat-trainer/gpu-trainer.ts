@@ -104,7 +104,7 @@ function cardFit(
     tooLarge:
       fit.kind === "fits"
         ? null
-        : `The stretch's ${String(photos)} photos need ${megabytes(fit.neededBytes)} MB of graphics memory even at their smallest, and this graphics card allows ${megabytes(fit.budgetBytes)} MB, so it cannot be trained on this computer.`,
+        : `The stretch's ${String(photos)} photos need ${megabytes(fit.neededBytes)} MB of graphics memory even at their smallest, and this graphics card allows ${megabytes(fit.budgetBytes)} MB, so it cannot be trained on this device.`,
   };
 }
 

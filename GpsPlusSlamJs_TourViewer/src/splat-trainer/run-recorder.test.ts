@@ -4,7 +4,7 @@ import { guardRun } from "../run-guard.js";
 import { fakeGuardEnv } from "../test-support/fake-guard-env.js";
 import { plan } from "../test-support/splat-trainer-fixtures.js";
 import type { SplatInputs, SplatInputsRead } from "./recording-reader.js";
-import { createRunLog, RUN_LOG_KEY } from "./run-log.js";
+import { createRunLog } from "./run-log.js";
 import {
   createRunRecorder,
   settingsText,
@@ -69,9 +69,7 @@ function setup(over: { noWakeLock?: boolean; refuse?: boolean } = {}) {
     guard: (hooks) => guardRun({ ...page.e, ...hooks }),
     hasWakeLock: over.noWakeLock !== true,
   });
-  const ended = () =>
-    (JSON.parse(items.get(RUN_LOG_KEY) ?? "{}") as { ended?: boolean }).ended;
-  return { log, recorder, page, ended, at: (s: number) => (t = s * 1000) };
+  return { log, recorder, page, at: (s: number) => (t = s * 1000) };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -159,6 +157,10 @@ describe("withoutNames", () => {
     expect(withoutNames("walk.zip, then frame.JPEG", [])).toBe(
       "[file], then [file]",
     );
+    // A folder's name can hold spaces; in quotes, the name is all of it.
+    expect(
+      withoutNames('Action file "my street 5/actions/1.json" (12 bytes)', []),
+    ).toBe('Action file "[file]" (12 bytes)');
   });
 
   it("keeps the words and the library's address", () => {
@@ -173,7 +175,6 @@ describe("the recording's lines", () => {
     const t = setup();
     const file = new File([new Uint8Array(2048)], SECRET);
     const read = t.recorder.reader(() => {
-      expect(t.ended()).toBe(false);
       t.at(12.3);
       return Promise.resolve({ kind: "read", inputs } as SplatInputsRead);
     });
@@ -181,7 +182,6 @@ describe("the recording's lines", () => {
     expect(t.log.text()).toBe(
       "0:00 reading a zip of 2.0 KB\n0:12 zip read in 12.3 s: 812 photos of 640 x 1496 over 234 m (3 missing, 2 of another size), 900 depth readings",
     );
-    expect(t.ended()).toBe(true);
   });
 
   it("say why it was refused, without the names in it", async () => {
@@ -190,20 +190,38 @@ describe("the recording's lines", () => {
     const refuse = t.recorder.reader(() =>
       Promise.resolve({
         kind: "refused",
-        reason: `The recording ${SECRET} could not be read (private street/, home/).`,
+        reason:
+          "This zip holds more than one recording (private street/, home/). Give the trainer one recording at a time.",
       }),
     );
     await refuse(file, () => {});
     expect(t.log.text()).toContain(
-      "recording refused after 0.0 s: The recording [file] could not be read",
+      "recording refused after 0.0 s: This zip holds more than one recording",
     );
+    expect(t.log.text()).not.toContain("home");
     const broken = t.recorder.reader(() =>
       Promise.reject(new Error(`${SECRET} is gone`)),
     );
     await expect(broken(file, () => {})).rejects.toThrow("is gone");
     expect(t.log.text()).toContain("[file] is gone");
     expect(t.log.text()).not.toMatch(/private/);
-    expect(t.ended()).toBe(true);
+  });
+
+  // Why: a damaged zip and one too large to unpack in memory end in the same
+  // sentence; only what stands in its brackets tells them apart.
+  it("keep the reason a zip could not be read, without the names in it", async () => {
+    const t = setup();
+    const refuse = t.recorder.reader(() =>
+      Promise.resolve({
+        kind: "refused",
+        reason: `The recording could not be read (Array buffer allocation failed at "${ENTRY}" of ${SECRET}).`,
+      }),
+    );
+    await refuse(new File(["x"], SECRET), () => {});
+    expect(t.log.text()).toContain(
+      'The recording could not be read (Array buffer allocation failed at "[file]" of [file]).',
+    );
+    expect(t.log.text()).not.toMatch(/private/);
   });
 
   it("say how many stretches there are and how many photos were left out", () => {
@@ -215,6 +233,19 @@ describe("the recording's lines", () => {
     expect(t.recorder.planner(() => planned)({ captures: [] })).toBe(planned);
     expect(t.log.text()).toContain(
       "stretches planned: 3, photos left out of training: 261",
+    );
+  });
+
+  // Why: the page refuses the recording with the planner's words, so the
+  // error must still reach it; without a line the log would end at the read.
+  it("say why the stretches could not be planned, and pass the error on", () => {
+    const t = setup();
+    const broken = t.recorder.planner(() => {
+      throw new RangeError("maxFrames must be at least 40");
+    });
+    expect(() => broken({ captures: [] })).toThrow("at least 40");
+    expect(t.log.text()).toContain(
+      "planning the stretches failed: maxFrames must be at least 40",
     );
   });
 });
@@ -235,6 +266,7 @@ describe("a stretch's lines", () => {
           kind: "prepared",
           seconds: 10.8,
           photo: { width: 411, height: 960 },
+          splats: 123_600,
         });
         stage("training");
         t.at(50);
@@ -260,7 +292,7 @@ describe("a stretch's lines", () => {
       "0:00 stretch 1, try 1: 30 m, 4 photos to train on, 1 held out, 87 left out; time limit 1200 s",
       "0:00 stretch 1: photos read 0.4 s, library loaded 2.9 s, 41200 seeds 3.1 s, graphics card prepared 10.8 s, photos trained at 411 x 960",
       "0:50 stretch 1: 3000 of 3000 steps after 70 s, 250000 splats; steps a second each half minute: 12.0 8.0 240.0",
-      "1:36 stretch 1 finished: 3000 of 3000 steps in 70.0 s, 250000 splats, checked in 6.0 s, held out 19.1 dB, at the camera 24.8 dB",
+      "1:36 stretch 1 finished: 3000 of 3000 steps in 70.0 s, 123600 splats at the start and 250000 at the end, checked in 6.0 s, held out 19.1 dB, at the camera 24.8 dB",
     ]);
   });
 
@@ -274,7 +306,7 @@ describe("a stretch's lines", () => {
       expect(t.log.text()).toContain(
         "stretch 1: library loaded 2.0 s, now preparing the graphics card",
       );
-      note({ kind: "prepared", seconds: 5, photo: null });
+      note({ kind: "prepared", seconds: 5, photo: null, splats: null });
       stage("training");
       // The line keeps the time it began at, so it says itself how long
       // it had trained when nothing came any more.
@@ -291,7 +323,7 @@ describe("a stretch's lines", () => {
   it("say how long a figure covers when reports stayed away", async () => {
     const t = setup();
     await train(t, (note) => {
-      note({ kind: "prepared", seconds: 1, photo: null });
+      note({ kind: "prepared", seconds: 1, photo: null, splats: null });
       t.at(300);
       note(steps(600));
       return FINISHED;
@@ -307,7 +339,20 @@ describe("a stretch's lines", () => {
       return { outcome: "gpu-lost", metrics: null, trainingS: 9, ply: null };
     });
     expect(t.log.text()).toContain(
-      "stretch 1 lost the graphics card: 900 of 3000 steps, 240000 splats, reason: GPU device lost (unknown): memory",
+      "stretch 1 lost the graphics card: 900 of 3000 steps, ? splats at the start and 240000 at the end, reason: GPU device lost (unknown): memory",
+    );
+  });
+
+  // Why: a card out of memory often reports it and trains on with broken
+  // pictures; without the report the poor result has no reason.
+  it("say what the graphics card reported while it went on", async () => {
+    const t = setup();
+    await train(t, (note) => {
+      note({ kind: "gpu-error", reason: "GPUOutOfMemoryError: a/b.wgsl" });
+      return FINISHED;
+    });
+    expect(t.log.text()).toContain(
+      "stretch 1: the graphics card reported an error: GPUOutOfMemoryError: [file]\n",
     );
   });
 
@@ -321,7 +366,7 @@ describe("a stretch's lines", () => {
       detail: `The photo ${ENTRY} could not be read.`,
     }));
     expect(t.log.text()).toContain(
-      "stretch 1 failed: 0 of ? steps, ? splats, reason: The photo [file] could not be read.",
+      "stretch 1 failed: 0 of ? steps, ? splats at the start and ? at the end, reason: The photo [file] could not be read.",
     );
     await expect(
       train(t, () => Promise.reject(new Error(`no ${ENTRY}`))),
@@ -337,11 +382,9 @@ describe("the training's lines", () => {
     t.log.begin();
     const end = t.recorder.training();
     await settle();
-    expect(t.ended()).toBe(false);
     end("done");
     await settle();
     expect(t.page.held()).toBe(0);
-    expect(t.ended()).toBe(true);
     const text = t.log.text();
     expect(text).toContain("battery 83 %, not charging at the start");
     expect(text).toContain("wake lock held\n");
@@ -361,7 +404,6 @@ describe("the training's lines", () => {
     expect(t.log.text()).toMatch(
       /wake lock let go by the browser\n.*page hidden\n.*stopped by hand; page hidden while training: yes; wake lock held at the end: no/,
     );
-    expect(t.ended()).toBe(true);
   });
 
   it.each([
@@ -375,23 +417,40 @@ describe("the training's lines", () => {
     end("done");
     expect(t.log.text()).toContain("wake lock held at the end: no");
   });
+});
 
-  // Why: a page closed or reloaded while it trains did not end its run, and
-  // its log must be on offer at the next visit. With the stop question open
-  // nothing trains any more, whatever the answer will be.
-  it.each([
-    ["left", false],
-    ["waiting", true],
-    ["stopped", true],
-  ] as const)(
-    "count the run as ended when it ends as %s: %s",
-    async (why, by) => {
-      const t = setup();
-      t.log.begin();
-      const end = t.recorder.training();
-      end(why);
-      await settle();
-      expect(t.ended()).toBe(by);
-    },
-  );
+/** Why: packing and writing the file is the last step that can run out of
+ *  memory; a tab that dies there must leave a log that says so. */
+describe("the save's lines", () => {
+  it("say that it began, the size of the file, and that it was saved", () => {
+    const t = setup();
+    t.recorder.saving({ kind: "started" });
+    expect(t.log.text()).toBe("0:00 saving begins");
+    t.at(2);
+    t.recorder.saving({ kind: "packed", bytes: 3 * 1024 * 1024 });
+    t.recorder.saving({ kind: "saved" });
+    expect(t.log.text().split("\n").slice(1)).toEqual([
+      "0:02 the file to save is 3.0 MB",
+      "0:02 saved, 3.0 MB",
+    ]);
+  });
+
+  it("say why it failed, without the names in it, and that it was cancelled", () => {
+    const t = setup();
+    t.recorder.saving({ kind: "started" });
+    t.recorder.saving({
+      kind: "failed",
+      message: "no room for my walk-splat.zip",
+      names: ["my walk-splat.zip"],
+    });
+    expect(t.log.text()).toContain(
+      "saving failed before the file was made: no room for [file]",
+    );
+    t.recorder.saving({ kind: "started" });
+    t.recorder.saving({ kind: "packed", bytes: 2048 });
+    t.recorder.saving({ kind: "failed", message: "disk full", names: [] });
+    expect(t.log.text()).toContain("saving failed, 2.0 KB: disk full");
+    t.recorder.saving({ kind: "cancelled" });
+    expect(t.log.text()).toContain("saving cancelled");
+  });
 });

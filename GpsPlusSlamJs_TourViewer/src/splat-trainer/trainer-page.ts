@@ -77,16 +77,16 @@ const PAGE_HTML = `
       <button type="button" class="btn btn--small btn--quiet" data-ref="logBtn" hidden>Copy log</button>
       <button type="button" class="btn btn--small btn--quiet" data-ref="lastLogBtn" hidden>Copy the last run's log</button>
     </div>
-    <p class="top-local">${LOCK} Everything happens on this computer. Nothing is uploaded.</p>
+    <p class="top-local">${LOCK} Everything happens on this device. Nothing is uploaded.</p>
   </header>
   <main class="main">
     <section class="drop" data-ref="drop" hidden>
       <div class="drop-sheet" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
       <div class="drop-card">
         <h2 class="drop-head">Drop a recording here</h2>
-        <p class="prose">The zip file the recorder app saved on your phone. It is read here, on this computer, and never uploaded.</p>
+        <p class="prose">The zip file the recorder app saved. It is read here, in this browser, and never uploaded.</p>
         <button type="button" class="btn btn--accent" data-ref="chooseBtn">Choose recording</button>
-        <input type="file" accept=".zip,application/zip" data-ref="fileInput" hidden />
+        <input type="file" accept=".zip,application/zip,application/x-zip-compressed" data-ref="fileInput" hidden />
         <progress class="read-bar" data-ref="readBar" max="1" aria-label="Recording read" hidden></progress>
         <p class="hint hint--dim" data-ref="readLine" role="status" hidden></p>
       </div>
@@ -108,7 +108,7 @@ const PAGE_HTML = `
       </div>
       <article class="census-card">
         <div data-ref="censusLead"></div>
-        <p class="census-local">${LOCK} The recording is read here, on this computer. Nothing is uploaded.</p>
+        <p class="census-local">${LOCK} The recording is read here, on this device. Nothing is uploaded.</p>
         <div class="census-actions">
           <button type="button" class="btn btn--accent" data-ref="startBtn">Make the splat</button>
           <button type="button" class="btn btn--quiet" data-ref="otherBtn">Choose another recording</button>
@@ -159,7 +159,7 @@ function refusalOf(s: TrainerPageState): Refusal | null {
       art: "phone",
       head: "Use a desktop computer",
       body: [
-        "Making a splat keeps a graphics card busy for a long time. A phone or tablet cannot do that, so this page only works on a desktop computer with Chrome or Edge.",
+        "Making a splat keeps a graphics card busy for a long time. A phone, tablet or headset cannot do that, so this page only works on a desktop computer with Chrome or Edge.",
         "Copy the recording to the computer, then open this page there.",
       ],
       action: "copy",
@@ -304,13 +304,13 @@ function liveNextText(w: WindowState): string {
   return parts.join(", ");
 }
 
-/** "Reading the recording on this computer", with the percent once the
+/** "Reading the recording on this device", with the percent once the
  *  reader knows its total. */
 function readText(s: TrainerPageState): string {
   const r = s.read;
   if (r === null || !(r.total > 0))
-    return "Reading the recording on this computer...";
-  return `Reading the recording on this computer: ${Math.floor((r.done / r.total) * 100)} %`;
+    return "Reading the recording on this device...";
+  return `Reading the recording on this device: ${Math.floor((r.done / r.total) * 100)} %`;
 }
 
 /** Bar sentences for a phase; null hides the bar. */
@@ -329,7 +329,7 @@ export function barText(s: TrainerPageState): [string, string] | null {
       stage !== "training"
         ? `${STAGE_WORDS[stage]}...`
         : leftText === ""
-          ? "Measuring how fast this computer is..."
+          ? "Measuring how fast this device is..."
           : `${leftText} left.`;
     return [
       line,
@@ -398,7 +398,7 @@ function saveContentsLine(s: TrainerPageState): string {
 function stopDialogText(s: TrainerPageState): string {
   const w = s.windows.find((x) => x.id === s.stopDialog);
   const kept = finishedWindows(s).length;
-  const keptText = `The ${kept} finished ${kept === 1 ? "stretch stays" : "stretches stay"} on this computer.`;
+  const keptText = `The ${kept} finished ${kept === 1 ? "stretch stays" : "stretches stay"} on this device.`;
   if (w === undefined) return keptText;
   if (w.status === "done") {
     return `${keptText} Stretch ${stretchNo(w)} has just finished and is kept. The next stretch waits until you choose.`;
@@ -448,16 +448,16 @@ function ringPath(seed: number): string {
 export interface PageEnvironment {
   /** The window the page lives in (clipboard, save dialog, location). */
   readonly win: Window & SavePickerWindow;
-  /** True on a device the page turns away (a phone, a tablet or a narrow
-   *  window): the page refuses. */
+  /** True on a device the page turns away (a phone, a tablet, a headset or
+   *  a narrow window): the page refuses. */
   readonly isPhone: boolean;
   /** Turns a finished stretch's sharp copy back into a picture for the
    *  loupe. Absent, the loupe shows the tile's small picture. */
   readonly decode?: (blob: Blob) => Promise<CanvasImageSource>;
   /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
-   *  log of a run that was cut off, offered beside it. Absent, neither
+   *  log of the last run before the page opened, offered beside it. Absent, neither
    *  button shows. */
-  readonly log?: Pick<RunLog, "text" | "previous">;
+  readonly log?: Pick<RunLog, "text" | "previous" | "hasRun">;
 }
 
 /** What the page needs of its store (`createTrainerPageStore` provides it). */
@@ -1157,7 +1157,8 @@ export function mountSplatTrainerPage(
 
     // A device the page turned away ran nothing.
     const logs = s.refusal?.kind === "phone" ? undefined : env.log;
-    els.logBtn.hidden = logs === undefined || phase === "start";
+    els.logBtn.hidden =
+      logs === undefined || (phase === "start" && !logs.hasRun());
     els.lastLogBtn.hidden = (logs?.previous ?? null) === null;
 
     const reading = phase === "reading";

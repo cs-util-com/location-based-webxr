@@ -68,6 +68,8 @@ export interface WindowJob {
   readonly photoBudgetBytes?: number;
   /** Most splats the model grows to; absent, the library decides. */
   readonly maxSplats?: number;
+  /** The library lets go of its photo copies once the card has them. */
+  readonly lowMem?: true;
   /** The shell crop keeps splats within this distance of a training
    *  camera (m). */
   readonly keepM: number;
@@ -331,5 +333,6 @@ export function planWindowJob(
     ...(settings.maxSplats === undefined
       ? {}
       : { maxSplats: settings.maxSplats }),
+    ...(settings.lowMem === true ? { lowMem: true as const } : {}),
   };
 }

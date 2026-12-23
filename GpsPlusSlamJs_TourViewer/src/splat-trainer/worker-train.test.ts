@@ -474,11 +474,13 @@ describe("the splat limit", () => {
   it("reaches the library, and thins the seeds to fit under it", async () => {
     const lib = finishing();
     const opts: unknown[] = [];
+    const lowMem: unknown[] = [];
     const create = lib.mod.createSession;
     const mod: SplatJsModule = {
       ...lib.mod,
       createSession: (o) => {
         opts.push(o.trainer);
+        lowMem.push(o.lowMem);
         return create(o);
       },
     };
@@ -491,7 +493,8 @@ describe("the splat limit", () => {
         deps({ load: () => Promise.resolve(mod) }),
       );
     await run(shell);
-    await run({ ...shell, maxSplats: 6 });
+    await run({ ...shell, maxSplats: 6, lowMem: true });
+    expect(lowMem).toEqual([undefined, true]);
     expect(opts).toEqual([
       { camOpt: false, expComp: false },
       { camOpt: false, expComp: false, maxSplats: 6 },

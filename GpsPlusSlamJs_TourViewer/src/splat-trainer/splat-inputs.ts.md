@@ -19,8 +19,8 @@ colours come in through a sampler built by the worker.
   `prepareCapMs`, `keepM`, `trainPositions`, `seedVoxelM`, `shellVoxelM`,
   `shellDistanceM`, `shellGridPx`, `etaMinIterations`, and
   `photoBudgetBytes` when the card's limits are known (set by the GPU
-  trainer, not by `planWindowJob`), and `maxSplats` when the settings have
-  one.
+  trainer, not by `planWindowJob`), and `maxSplats` and `lowMem` when the
+  settings have them.
 - `splatCamera(image, pose, K, width, height) -> SplatCameraEntry` -
   `R = diag(1, -1, -1) * R_c2w^T`, `t = -R * position`.
 - `depthSeeds(samples, width, height, colourAt) -> SeedPoint[]` - each
@@ -68,5 +68,5 @@ shellDistanceM`.
 projects to its pixel), depth seeds at their unprojected positions and
 colours, the shell's grid, distance and refusals, thinning, the time
 window, and the job's photos, names, hold-outs, shell flags, budget,
-deadline scale and crop distance; the splat limit passed on only when set,
+deadline scale and crop distance; the splat limit and `lowMem` passed on only when set,
 and the seeds thinned evenly under it.

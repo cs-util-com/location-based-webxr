@@ -143,6 +143,7 @@ if (root !== null) {
     write: (handle, blob) => writeFileOrAbort(handle, blob),
     download: (blob, name) => downloadBlob(blob, name, ZIP_FILE_TYPE),
     keepLook: lookKeeper(browserLookTools),
+    ...(real ? { onSave: (note) => recorder.saving(note) } : {}),
   });
   const isPhone = refusesDevice(choice.trainer, {
     narrow: window.matchMedia("(max-width: 700px)").matches,

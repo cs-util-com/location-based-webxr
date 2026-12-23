@@ -197,23 +197,28 @@ its stations to your first GPS fix, in memory only
 It turns a recording from the recorder app into Gaussian splats, one per
 stretch of the walk, on the device's own graphics card; the recording is
 never uploaded. Nothing links to the page yet. It runs in Chrome or Edge on
-a desktop computer and refuses phones, tablets and narrow windows.
+a desktop computer and refuses phones, tablets, headsets and narrow windows.
 
 - **Try it on a phone:** `/tour/splat/?trainer=phone` lifts that refusal and
   trains with smaller settings. Added to that address, these change them
   (a value outside its range counts as not given):
   - `steps`, training steps per stretch: 500 to 30000, default 3000;
-  - `splats`, most splats per stretch: 50000 to 400000, default 250000;
+  - `splats`, most splats per stretch: 50000 to 400000, default 250000.
+    With fewer than about 3400 steps a stretch gets no splats beyond those
+    it starts with, so this only limits the start;
   - `photomb`, memory for the photos in MB: 100 to 700, default 400;
   - `metres`, length of a stretch: 10 to 30, default 30;
   - `photos`, most training photos per stretch: 40 to 300, default 100. A
     stretch with more is thinned evenly, where a computer cuts it into
-    several.
+    several. Many photos need memory: `photos=300` with `photomb=100` leaves
+    too little for each, and a stretch with that many is refused.
 - **What a trial brings back:** "Copy log" at the top of the page copies
   what the run did as text: the settings, the graphics card, the times, the
-  speed for each half minute, the sharpness and why anything stopped. It
-  names no file, photo or place. After a crash, open the page again and use
-  "Copy the last run's log" before starting a new run, which overwrites it.
+  speed for each half minute, the sharpness, the saving and why anything
+  stopped. It names no file, photo or place. The log of the last run stays
+  after the page is closed or crashed: open it again and use "Copy the last
+  run's log" before starting a new run, which overwrites it. Use one tab;
+  two share the stored log.
 - **Without a graphics card:** `/tour/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead.
 - The code is in `src/splat-trainer/`; the settings and what each rests on

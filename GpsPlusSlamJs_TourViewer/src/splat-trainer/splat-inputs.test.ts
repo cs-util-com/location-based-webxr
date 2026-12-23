@@ -306,6 +306,16 @@ describe("planWindowJob", () => {
       planWindowJob(inputs, planned, 1, TRAINER_DEFAULTS),
     ).not.toHaveProperty("maxSplats");
   });
+
+  it("carries the memory saving only when the settings ask for it", () => {
+    expect(
+      planWindowJob(inputs, planned, 1, { ...TRAINER_DEFAULTS, lowMem: true })
+        .lowMem,
+    ).toBe(true);
+    expect(
+      planWindowJob(inputs, planned, 1, TRAINER_DEFAULTS),
+    ).not.toHaveProperty("lowMem");
+  });
 });
 
 describe("seedsWithin", () => {

@@ -16,8 +16,8 @@ mirror, never bundled or vendored.
   `parseCameras`: OpenCV world-to-camera `R_w2c_rowmajor`, `t_w2c`, pixel
   intrinsics of a `width` x `height` photo), `SeedPoint` (`X`, `rgb` in
   0..1), `SplatMetrics`, `SplatEvent`, `SplatSessionLike` (with the
-  session's `testCams`), `SplatTrainerLike` (its model: `iter`,
-  `camMeta`, `excluded`, and for looks `device`, `canvasFormat` and
+  session's `testCams` and `frames`), `SplatTrainerLike` (its model: `iter`,
+  `n`, `camMeta`, `excluded`, and for looks `device`, `canvasFormat` and
   `renderTrainCam(ci, ctx)`),
   `SplatJsModule` (and, unexported, the `createSession` options it takes).
 - `SPLAT_JS_MIN_TRAIN_DIM` - 320, the longer side (px) below which
@@ -53,7 +53,10 @@ mirror, never bundled or vendored.
   not such numbers: Splat.js starts at least three splats per seed and cuts
   what is over `maxSplats` from the end (`splat-inputs.ts`), it writes
   "GPU device lost" to its `log` event just before `device-lost`
-  (`window-run.ts`), and `src/gpu/context.js` requests the adapter's storage
+  and "frame loop:" when its training loop threw, its first line after it has
+  the device comes before the photos go to the card, `lowMem` frees nothing
+  that is read later (all `window-run.ts`), it adds splats only in a part of
+  the steps (`trainer-defaults.ts.md`), and `src/gpu/context.js` requests the adapter's storage
   binding and buffer limits (up to 4 GiB) for the device it trains on, so
   the budget computed from the adapter's limits is the device's.
 - The session options name Splat.js's own switches: `camOpt` (camera

@@ -3,7 +3,7 @@
  * began, copied by hand after a trial on a device nobody can look into. A
  * tab that dies takes its memory along, so every change is also written to
  * the browser's storage, under one key that the next run overwrites; the
- * log of a run that did not end by itself is offered at the next visit. A
+ * log of the last run is offered at the next visit, however it ended. A
  * diagnostic buffer, not app state: it lives beside the store.
  *
  * @see run-log.ts.md
@@ -11,7 +11,7 @@
 
 /** The one storage key. */
 export const RUN_LOG_KEY = "splat-trainer.run-log";
-/** The most lines a log keeps; the oldest go first. */
+/** The most lines a log keeps; past it the oldest go, but never a fact. */
 export const RUN_LOG_LINES = 200;
 
 /** The parts of `localStorage` the log uses. Either may throw. */
@@ -34,11 +34,11 @@ export interface RunLog {
    *  log of the run before is overwritten. */
   begin(): void;
   line(text: string): LogLine;
-  /** Whether a run is under way: a log last stored with `true` is one that
-   *  did not end by itself. */
-  running(on: boolean): void;
+  /** Whether a run has begun since the page opened. */
+  hasRun(): boolean;
   text(): string;
-  /** The stored log of a run that did not end by itself, or null. */
+  /** The stored log of the last run, as it was when the page opened, or
+   *  null. */
   readonly previous: string | null;
 }
 
@@ -48,9 +48,8 @@ function clock(ms: number): string {
   return `${String(Math.floor(s / 60))}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The lines of a stored log that did not end by itself; null for none, an
- *  ended one, or anything that is not a log. */
-function cutOffLog(raw: string | null): string | null {
+/** The lines of a stored log; null for none or anything that is not one. */
+function storedLog(raw: string | null): string | null {
   if (raw === null) return null;
   let stored: unknown;
   try {
@@ -59,12 +58,16 @@ function cutOffLog(raw: string | null): string | null {
     return null;
   }
   if (typeof stored !== "object" || stored === null) return null;
-  const { ended, lines } = stored as { ended?: unknown; lines?: unknown };
-  if (ended !== false || !Array.isArray(lines)) return null;
-  const kept = lines
-    .filter((l): l is string => typeof l === "string")
-    .slice(-RUN_LOG_LINES);
+  const { lines } = stored as { lines?: unknown };
+  if (!Array.isArray(lines)) return null;
+  const kept = lines.filter((l): l is string => typeof l === "string");
   return kept.length === 0 ? null : kept.join("\n");
+}
+
+interface StoredLine {
+  text: string;
+  /** Stays when the log is cut. */
+  readonly keep: boolean;
 }
 
 export function createRunLog(deps: {
@@ -74,24 +77,34 @@ export function createRunLog(deps: {
   readonly now: () => number;
 }): RunLog {
   const facts: string[] = [];
-  let lines: { text: string }[] = [];
+  let lines: StoredLine[] = [];
   let startedAt = deps.now();
   let begun = false;
-  let ended = true;
   let storage = deps.storage;
 
   let previous: string | null = null;
   try {
-    previous = cutOffLog(storage?.getItem(RUN_LOG_KEY) ?? null);
+    previous = storedLog(storage?.getItem(RUN_LOG_KEY) ?? null);
   } catch {
     storage = null;
   }
 
-  const push = (text: string): { text: string } => {
-    const line = { text: `${clock(deps.now() - startedAt)} ${text}` };
+  const push = (text: string, keep = false): StoredLine => {
+    const line = { text: `${clock(deps.now() - startedAt)} ${text}`, keep };
     lines.push(line);
-    if (lines.length > RUN_LOG_LINES) lines = lines.slice(-RUN_LOG_LINES);
+    if (lines.length > RUN_LOG_LINES) {
+      lines.splice(
+        Math.max(
+          0,
+          lines.findIndex((l) => !l.keep),
+        ),
+        1,
+      );
+    }
     return line;
+  };
+  const pushNoCopy = (): void => {
+    push("log: this browser keeps no copy, a crash of the tab loses it", true);
   };
 
   /** Writes the log; before the first run nothing is, so that the log of
@@ -101,11 +114,11 @@ export function createRunLog(deps: {
     try {
       storage.setItem(
         RUN_LOG_KEY,
-        JSON.stringify({ ended, lines: lines.map((l) => l.text) }),
+        JSON.stringify({ lines: lines.map((l) => l.text) }),
       );
     } catch {
       storage = null;
-      push("log: this browser keeps no copy, a crash of the tab loses it");
+      pushNoCopy();
     }
   };
 
@@ -113,17 +126,15 @@ export function createRunLog(deps: {
     previous,
     fact(text) {
       facts.push(text);
-      push(text);
+      push(text, true);
       store();
     },
     begin() {
       startedAt = deps.now();
       begun = true;
       lines = [];
-      for (const f of facts) push(f);
-      if (storage === null) {
-        push("log: this browser keeps no copy, a crash of the tab loses it");
-      }
+      for (const f of facts) push(f, true);
+      if (storage === null) pushNoCopy();
       store();
     },
     line(text) {
@@ -137,10 +148,7 @@ export function createRunLog(deps: {
         },
       };
     },
-    running(on) {
-      ended = !on;
-      store();
-    },
+    hasRun: () => begun,
     text: () => lines.map((l) => l.text).join("\n"),
   };
 }

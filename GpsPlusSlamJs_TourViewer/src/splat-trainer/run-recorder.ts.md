@@ -15,17 +15,20 @@ stopped it and what came out.
     size, the time it took, the photos and depth readings, or why the
     recording was refused.
   - `planner(plan)` - a planner that writes how many stretches there are and
-    how many photos the thinning left out.
+    how many photos the thinning left out, or why planning failed (the error
+    goes on to the caller).
   - `trainer(adapter)` - a `TrainerAdapter` that writes the stretch's lines
     (below).
   - `training()` - the start function for `duringTraining`: the battery, the
     screen's wake lock (`guard`, which is `guardRun`), whether the page was
     hidden, and why the training ended.
+  - `saving(note)` - the store's `onSave`: a save begun, the size of the
+    file once it is made, and saved, cancelled or failed with the reason.
 - `settingsText(profile, settings)` - the profile (`phone` or `computer`)
   and the values a run trains with, under the names the address uses.
 - `withoutNames(text, names)` - `text` with the given names, and every word
-  that looks like a file or a path, replaced by `[file]`; web addresses
-  stay.
+  or double-quoted passage that looks like a file or a path, replaced by
+  `[file]`; web addresses stay.
 - `RunRecorderDeps`.
 
 ## A stretch's lines
@@ -38,9 +41,12 @@ stopped it and what came out.
 3. The steps done of those planned, the seconds trained, the splats, and
    steps a second for each half minute, growing in place. A phone that gets
    hot shows as a falling row.
-4. How it ended: steps, seconds, splats, sharpness at the held-out photos
-   and at the camera, and the reason when it failed or the graphics card
-   was lost.
+4. How it ended: steps, seconds, the splats at the start and at the end,
+   sharpness at the held-out photos and at the camera, and the reason when
+   it failed or the graphics card was lost.
+
+Between them stands the first error the graphics card reported on its own
+(out of memory, a refused command), when there was one. The stretch goes on.
 
 Lines 2 and 3 change as it goes and are stored each time, so the log of a
 tab that died shows the stage and the last step. They keep the time they
@@ -50,16 +56,12 @@ began at.
 
 - **No name of a file, a photo or a place.** The recording's name is never
   written. Error texts can carry one: a stretch's reason loses the
-  recording's photo entries and whatever looks like a file or a path; a
-  refused recording's reason also ends at its first bracket, where the
-  reader names files and folders. A name without an ending or a slash that
-  is neither the recording's nor an entry's would get through.
-- **A run is under way** while the zip is read and while it trains. It ends
-  by itself when the zip is read or refused, when every stretch is through,
-  when the person stops it, and while the stop question holds the next
-  stretch. Leaving the page while it trains leaves it open, and so does a
-  tab that dies. A tab that dies between the read and the start is not
-  noticed.
+  recording's photo entries and whatever looks like a file or a path. A
+  refused recording keeps its whole reason, the bracket with the cause of an
+  unreadable zip included; only the refusal of a zip with several recordings
+  ends before its bracket, which lists the folders. A name without an ending
+  or a slash that is neither the recording's nor an entry's would get
+  through.
 - A figure of the speed row ends at the first report past 30 s (Splat.js
   reports every 2 to 8 s), so it covers 30 to 38 s; one over more than 45 s
   says how long. A rest of 5 s or more at the end gets a figure of its own.
@@ -83,9 +85,11 @@ duringTraining(store, () => recorder.training());
 
 `run-recorder.test.ts`: the settings of both profiles; names taken out and
 words kept; the recording's lines, read, refused and thrown, without its
-name; a whole stretch line by line; the stage and last step at every
-moment; a gap in the reports; a lost card and a failure with their reasons;
+name; the cause in brackets kept and the folders left out; a planner that
+throws; a whole stretch line by line; the stage and last step at every
+moment; a gap in the reports; a lost card, a failure and a graphics card's
+error with their reasons; a save begun, saved, cancelled and failed;
 the battery, the wake lock (held, lost, missing, refused) and the hidden
-page; and which endings leave the run open. The browser test
+page. The browser test
 `playwright-tests/splat-trainer-gpu.spec.js` reads the stored log of a run
 with a stand-in library.

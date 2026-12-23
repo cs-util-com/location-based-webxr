@@ -17,6 +17,7 @@ import { readSplatInputs } from "./recording-reader.js";
 import type { TrainerAdapter } from "./trainer-adapter.js";
 import {
   createTrainerPageStore,
+  type SaveNote,
   type TrainerPageDeps,
 } from "./trainer-page-store.js";
 import { trainerPageActions as A } from "./trainer-page-slice.js";
@@ -386,8 +387,8 @@ async function settleAll(c: ReturnType<typeof setup>["c"]) {
   await settle(() => [c.store.getState()]);
 }
 
-async function doneRun() {
-  const h = await atCensus();
+async function doneRun(over: Partial<TrainerPageDeps> = {}) {
+  const h = await atCensus(over);
   h.c.store.dispatch(A.trainingStarted());
   for (let i = 0; i < WINDOWS; i++) {
     h.timer.advance(PRACTICE_STRETCH_MS);
@@ -465,6 +466,41 @@ describe("saving", () => {
     expect(h.c.store.getState().save.left).toBe(
       'The file "walk-splat.zip" you picked was not written, and may now be empty.',
     );
+  });
+
+  // Why: the run's log is all that comes back from a phone; a save that ran
+  // out of memory or was refused must be in it, with the file's size.
+  it("tells its listener each step of a save", async () => {
+    const onSave = vi.fn();
+    const h = await doneRun({ onSave });
+    const handle = { name: "my walk.zip" } as FileSystemFileHandle;
+    await h.c.save(Promise.resolve({ kind: "picked", handle }));
+    const blob = (h.deps.write as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[1] as Blob;
+    expect(onSave.mock.calls.map(([n]) => n as SaveNote)).toEqual([
+      { kind: "started" },
+      { kind: "packed", bytes: blob.size },
+      { kind: "saved" },
+    ]);
+    onSave.mockClear();
+    (h.deps.write as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("disk full"),
+    );
+    await h.c.save(Promise.resolve({ kind: "picked", handle }));
+    expect(onSave.mock.calls.at(-1)).toEqual([
+      {
+        kind: "failed",
+        message: "disk full",
+        names: [
+          "synthetic-recording.zip",
+          "synthetic-recording-splat.zip",
+          "my walk.zip",
+        ],
+      },
+    ]);
+    onSave.mockClear();
+    await h.c.save(Promise.resolve({ kind: "cancelled" }));
+    expect(onSave.mock.calls.at(-1)).toEqual([{ kind: "cancelled" }]);
   });
 
   it("reports a failed write and stays ready to try again", async () => {

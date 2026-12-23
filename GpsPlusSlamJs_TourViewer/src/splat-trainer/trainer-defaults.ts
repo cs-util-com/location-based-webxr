@@ -55,6 +55,9 @@ export interface TrainerSettings {
   /** Most splats a window grows to. Absent, Splat.js decides: four times
    *  what it starts with, at most 600,000. */
   readonly maxSplats?: number;
+  /** Splat.js lets go of its own copies of the photos once the graphics
+   *  card has them. Absent, it keeps them. */
+  readonly lowMem?: true;
   /** The trainer's photo memory target (bytes), before the adapter's own
    *  limits cap it further. Splat.js shrinks its photos at its own
    *  700e6-byte budget, so the default plans with the same number. */
@@ -175,6 +178,10 @@ export const PHONE_VALUES: PhoneValues = Object.freeze({
  *  not finish a stretch in time. */
 const PHONE_STEPS_PER_S = 3;
 
+/** A phone's `prepareCapS`. PROVISIONAL: a real stretch took 18 to 39 s to
+ *  prepare on a laptop, and a phone may be ten times slower (assumed). */
+const PHONE_PREPARE_CAP_S = 900;
+
 /**
  * The settings a phone trains with: {@link TRAINER_DEFAULTS} with only
  * what differs. The steps are the same for every stretch, a dense stretch
@@ -189,10 +196,12 @@ export function phoneSettings(values: PhoneValues): TrainerSettings {
     minIterations: values.steps,
     maxIterations: values.steps,
     maxSplats: values.splats,
+    lowMem: true,
     targetMemoryBytes: values.photomb * 1e6,
     deadlineS: Math.max(
       TRAINER_DEFAULTS.deadlineS,
       Math.ceil(values.steps / PHONE_STEPS_PER_S),
     ),
+    prepareCapS: PHONE_PREPARE_CAP_S,
   };
 }

@@ -21,6 +21,8 @@ describe("phoneSettings", () => {
       maxSplats: 250_000,
       targetMemoryBytes: 400e6,
       denseStretch: "thin",
+      prepareCapS: 900,
+      lowMem: true,
     });
   });
 
@@ -76,5 +78,7 @@ describe("TRAINER_DEFAULTS", () => {
     });
     expect(TRAINER_DEFAULTS).not.toHaveProperty("maxSplats");
     expect(TRAINER_DEFAULTS).not.toHaveProperty("denseStretch");
+    expect(TRAINER_DEFAULTS).not.toHaveProperty("lowMem");
+    expect(TRAINER_DEFAULTS.prepareCapS).toBe(300);
   });
 });
