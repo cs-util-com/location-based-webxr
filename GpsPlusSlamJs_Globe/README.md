@@ -57,19 +57,15 @@ consumer's own compiler options. The consumer must keep:
 - **One three in the bundle.** pnpm links both packages' `three` to the same
   installed copy while their versions match, which the repo-config test
   `globe-three-version.test.js` checks for the framework.
-- **The licence of every third-party package the build pulls in:** each named in the
-  consumer's `NOTICE` (3d-tiles-renderer is Apache-2.0, Copyright 2020 California
-  Institute of Technology), and its licence file shipped with the app, verbatim
-  (Apache 2.0 section 4(a)), with its NOTICE file where it has one (4(d)).
-- **The modification notice:** the `NOTICE` says of every bundled package the
-  workspace patches (`patchedDependencies` in `pnpm-workspace.yaml`) that it is
-  modified, naming its patch (section 4(b)). The bundled 3d-tiles-renderer is 0.5.3
-  with `patches/3d-tiles-renderer@0.5.3.patch` applied.
+- **The licences of the third-party packages the build pulls in**
+  (3d-tiles-renderer is Apache-2.0, Copyright 2020 California Institute of
+  Technology): their texts and NOTICE files served with the app (Apache 2.0,
+  sections 4(a) and 4(d)), and the statement that the workspace's copy is modified
+  by `patches/3d-tiles-renderer@0.5.3.patch` (4(b)). The plugin
+  `thirdPartyLicences` (`scripts/third-party-licences.mjs` at the repository root)
+  does all of it from the bundle; the consumer's Vite config lists it.
 
-The Tour Viewer is the example: its `src/app-bundle.test.ts` checks all three, the
-last two for every package the app bundles, and it keeps the licence files in
-`public/third-party-licenses/<package>-LICENSE.txt`, which its build copies into the
-site.
+The Tour Viewer is the example: its `src/app-bundle.test.ts` checks both.
 
 ## How it is served without a build
 

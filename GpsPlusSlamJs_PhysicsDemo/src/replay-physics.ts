@@ -21,6 +21,7 @@ import { pointerToNdc } from "gps-plus-slam-app-framework/visualization/pointer-
 import type { OccluderDebugStyle } from "gps-plus-slam-app-framework/visualization/occlusion-mesh";
 import type { MeshMode } from "gps-plus-slam-app-framework/ar/occupancy-mesher";
 import type { ReplaySessionController } from "gps-plus-slam-app-framework/state/replay-session";
+import { runAllThenThrow } from "gps-plus-slam-app-framework/utils/run-all-then-throw";
 import {
   bindShadowSwitch,
   shadowsLabel,
@@ -97,6 +98,9 @@ const defaultFactories: ReplayPhysicsFactories = {
  * no-op), disposes the runtime + occupancy view, and removes the pointer + mesh
  * dropdown listeners. It is idempotent — safe to call before starting the next
  * replay AND on final teardown.
+ *
+ * When a step throws, everything created before it is released and the step's
+ * error is rethrown: the caller gets no disposer then.
  */
 export function startReplayPhysics(
   session: ReplaySessionController,
@@ -104,6 +108,37 @@ export function startReplayPhysics(
   scheduler: FrameScheduler = defaultScheduler,
   factories: ReplayPhysicsFactories = defaultFactories,
 ): () => void {
+  const releases: (() => void)[] = [];
+  // Newest first: a resource goes before the ones it was built on. Emptied
+  // before it runs, so a second call finds nothing to release.
+  const takeReleases = (): (() => void)[] => releases.splice(0).reverse();
+  try {
+    wireReplayPhysics(session, controls, scheduler, factories, (release) =>
+      releases.push(release),
+    );
+  } catch (error) {
+    // The first error wins, so a failing release never hides the cause.
+    runAllThenThrow([
+      () => {
+        throw error;
+      },
+      ...takeReleases(),
+    ]);
+  }
+  return () => runAllThenThrow(takeReleases());
+}
+
+/**
+ * Create and wire everything of one replay. Each resource hands its release
+ * to `onRelease` as soon as it exists, so a later throw leaves nothing behind.
+ */
+function wireReplayPhysics(
+  session: ReplaySessionController,
+  controls: ReplayPhysicsControls,
+  scheduler: FrameScheduler,
+  factories: ReplayPhysicsFactories,
+  onRelease: (release: () => void) => void,
+): void {
   const scene = session.getScene();
 
   // The demo owns its occupancy view (one occluder for occlusion AND physics),
@@ -116,6 +151,7 @@ export function startReplayPhysics(
       debugStyle: controls.meshShaderSelect.value as OccluderDebugStyle,
     },
   );
+  onRelease(() => occupancyView.dispose());
   const onMeshStyleChange = (): void =>
     occupancyView.setMeshMode(controls.meshStyleSelect.value as MeshMode);
   const onMeshShaderChange = (): void =>
@@ -123,7 +159,13 @@ export function startReplayPhysics(
       controls.meshShaderSelect.value as OccluderDebugStyle,
     );
   controls.meshStyleSelect.addEventListener("change", onMeshStyleChange);
+  onRelease(() =>
+    controls.meshStyleSelect.removeEventListener("change", onMeshStyleChange),
+  );
   controls.meshShaderSelect.addEventListener("change", onMeshShaderChange);
+  onRelease(() =>
+    controls.meshShaderSelect.removeEventListener("change", onMeshShaderChange),
+  );
 
   let shadows: DemoShadows | null = null;
   let probe: ReturnType<typeof createShadowProbe> | null = null;
@@ -162,12 +204,13 @@ export function startReplayPhysics(
       },
     },
   );
+  onRelease(() => runtime.dispose());
   // The replay renderer's own loop draws a frame later than this tick, so a
   // flying ball's shadow can trail it by one frame on the desktop (AR has no
   // such lag: there the update runs before the render).
   // Started even with ?shadows=0 (then switched off): enabling the shadow
   // map later would recompile every lit material mid-session.
-  shadows = factories.startDemoShadows({
+  const startedShadows = factories.startDemoShadows({
     renderer: scene.renderer,
     scene: scene.scene,
     arWorldGroup: scene.arWorldGroup,
@@ -176,10 +219,14 @@ export function startReplayPhysics(
     // The shadow square follows the viewer (see viewerOf).
     getCamera: viewerOf,
   });
-  const releaseSwitch = bindShadowSwitch(
-    shadows,
-    controls.shadows ?? true,
-    controls.shadowToggle,
+  shadows = startedShadows;
+  onRelease(() => startedShadows.dispose());
+  onRelease(
+    bindShadowSwitch(
+      startedShadows,
+      controls.shadows ?? true,
+      controls.shadowToggle,
+    ),
   );
 
   if (controls.shadowProbe) {
@@ -189,19 +236,19 @@ export function startReplayPhysics(
       scene: scene.scene,
       runtime,
       getFloorMesh: () => occupancyView.getMesh(),
-      shadows,
+      shadows: startedShadows,
       remesh: () => occupancyView.remesh(),
       now: () => performance.now(),
     });
-  }
-  const removeProbe = probe
-    ? installShadowProbe(
+    onRelease(
+      installShadowProbe(
         window as {
           __physicsShadowProbe?: ReturnType<typeof createShadowProbe>;
         },
         probe,
-      )
-    : () => {};
+      ),
+    );
+  }
 
   // Desktop replay is driven by window rAF. `active` guards the straggler frame
   // that can still fire after the pending handle is cancelled.
@@ -236,6 +283,10 @@ export function startReplayPhysics(
     frameHandle = scheduler.request(tick);
   };
   frameHandle = scheduler.request(tick);
+  onRelease(() => {
+    active = false;
+    scheduler.cancel(frameHandle);
+  });
 
   // Placement (desktop): click → shoot a ball FROM the camera toward where you
   // clicked, so it flies out, hits the reconstructed mesh and bounces. The
@@ -276,22 +327,7 @@ export function startReplayPhysics(
     );
   };
   canvas.addEventListener("pointerdown", onPointerDown);
+  onRelease(() => canvas.removeEventListener("pointerdown", onPointerDown));
   canvas.addEventListener("pointerup", onPointerUp);
-
-  let disposed = false;
-  return (): void => {
-    if (disposed) return;
-    disposed = true;
-    active = false;
-    scheduler.cancel(frameHandle);
-    canvas.removeEventListener("pointerdown", onPointerDown);
-    canvas.removeEventListener("pointerup", onPointerUp);
-    controls.meshStyleSelect.removeEventListener("change", onMeshStyleChange);
-    controls.meshShaderSelect.removeEventListener("change", onMeshShaderChange);
-    removeProbe();
-    releaseSwitch();
-    shadows?.dispose();
-    runtime.dispose();
-    occupancyView.dispose();
-  };
+  onRelease(() => canvas.removeEventListener("pointerup", onPointerUp));
 }
