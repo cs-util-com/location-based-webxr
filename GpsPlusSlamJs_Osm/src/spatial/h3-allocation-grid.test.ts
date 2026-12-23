@@ -81,8 +81,8 @@ describe("createH3AllocationGrid", () => {
   });
 
   // Why this test matters: a ground of a centimetre on the line between two
-  // small cells lies on none of them. Nobody asked whether it is good ground
-  // there, and it was placed with a rating of 0, also beside forbidden cells.
+  // small cells lies on none of them. No rating says that it is good ground
+  // there, so a place on it could stand beside forbidden cells.
   it.each([0.001, 0.005, 0.009, 0.01])(
     "places no ground of %d m that lies on no small cell",
     (radiusM) => {

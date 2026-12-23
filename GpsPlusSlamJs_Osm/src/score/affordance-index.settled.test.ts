@@ -293,6 +293,9 @@ describe("settledRatings, to the last bit", () => {
     return ratings;
   };
 
+  // Why this test matters: the two tests below show something only as long as the
+  // order of these factors decides. With factors that round alike in any order
+  // they would pass without a fixed order.
   it("knows factors whose order moves a rating over a limit", () => {
     expect(hundredthsOf(1.5 * 1.5 * 0.44222222)).toBe(100);
     expect(hundredthsOf(0.44222222 * 1.5 * 1.5)).toBe(99);
@@ -330,8 +333,8 @@ describe("settledRatings, to the last bit", () => {
 
 describe("settledRatings, whatever else is asked for", () => {
   // Why this test matters: two clearings that share a side fill an area whole
-  // around one chunk and not around a larger piece of map. The seam between
-  // them was ground or not, by which other cells were asked for.
+  // around one chunk and not around a larger piece of map. Whether the seam
+  // between them is ground must not follow from which other cells are asked for.
   it.each([-54.8, 0.3, 50.1, 69.6])(
     "rates a chunk between two clearings alike alone and with others, at %d degrees",
     (lat) => {
@@ -381,8 +384,8 @@ describe("settledRatings, whatever else is asked for", () => {
 
   // Why this test matters: a small cell can lie outside of the chunk it belongs
   // to, by up to 3.9 m. Near a pole a fixed margin in degrees of longitude is
-  // less than that, so what stands there was seen only when the next chunk was
-  // asked for too. Everywhere else this holds the margin above those metres.
+  // less than that, and what stands there would be seen only when the next chunk
+  // is asked for too. Everywhere else this holds the margin above those metres.
   it.each([0.3, 30, 50.1, 69.6, 80, 86, 88, 89.9])(
     "sees what stands at the farthest corners of a chunk, at %d degrees",
     (lat) => {

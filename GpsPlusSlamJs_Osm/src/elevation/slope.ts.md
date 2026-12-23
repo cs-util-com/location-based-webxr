@@ -33,4 +33,4 @@ if (percent === undefined) waitForHeights();
 
 ## Tests
 
-- `slope.test.ts`: hills of a known slope in three directions, flat ground, missing heights, all four rims of a height tile, three corners and 180 degrees, tiles of another size, the fixed source, one request per tile.
+- `slope.test.ts`: hills of a known slope in three directions, flat ground, missing heights, all four rims and corners of a height tile and 180 degrees, tiles of another size, the fixed source, one request per tile.

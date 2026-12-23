@@ -200,8 +200,8 @@ is `undefined` and the tiles are listed.
 - **Whole chunks are rated.** `ratingOf` knows all 49 cells of the level 11 chunk
   of every cell that was asked for, and gives `undefined` for a cell of any other
   chunk.
-- `ratingOf` gives 1 where nothing says anything and throws `RangeError` for a category the index does not score:
-  a misspelt one would read as 1 everywhere.
+- `ratingOf` gives 1 where nothing says anything and throws `RangeError` for a
+  category the index does not score: a misspelt one would read as 1 everywhere.
 
 ## Invariants & assumptions
 

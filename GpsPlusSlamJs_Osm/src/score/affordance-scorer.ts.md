@@ -101,6 +101,6 @@ the short-circuit proved by lookup counting, provenance including the
 multiply-back invariant and the JSON boundary, category independence, unmapped
 diagnostics, thresholding, and the unbounded-value flaw.
 
-`affordance-scorer.property.test.ts` — the same score in any order of
+`affordance-scorer.property.test.ts`: the same score in any order of
 features and of tags, up to rounding, `0` absorbing, monotonicity, provenance
 reconstruction, unknown-tag identity, and never producing NaN.

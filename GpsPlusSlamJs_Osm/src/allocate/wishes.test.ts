@@ -254,8 +254,8 @@ describe("findSpots, on what an app hands over", () => {
   const field = fieldAt(0, 0);
 
   // Why this test matters: an app that divides by 0 somewhere gets such a
-  // number. Infinity passed every lowest rating, a slope below 0 every limit,
-  // and NaN emptied the field, each without a word.
+  // number. Infinity is above every lowest rating and NaN above none, so the
+  // field would be all good ground or none, without a word.
   it.each([Number.NaN, Infinity, -Infinity, null, "1"])(
     "refuses the rating %s",
     (rating) => {
@@ -266,6 +266,9 @@ describe("findSpots, on what an app hands over", () => {
     },
   );
 
+  // Why this test matters: a slope below 0 is under every limit, so a cliff with
+  // a wrong sign would count as flat ground. Taken for "not known yet", a wrong
+  // number would keep the field open for ever.
   it.each([Number.NaN, Infinity, -Infinity, -0.1, -20, null, "1"])(
     "refuses the slope %s",
     (slope) => {
@@ -285,8 +288,8 @@ describe("findSpots, on what an app hands over", () => {
   });
 
   // Why this test matters: a row of the app that gives 1 picks past the end of
-  // every list, and the search then began in the middle of the field without
-  // anyone being told.
+  // every list. The search would begin in the middle of the field each time, and
+  // nobody would be told.
   it.each([1, 1.5, -0.01, Number.NaN, Infinity])(
     "refuses a row that gives %s",
     (number) => {

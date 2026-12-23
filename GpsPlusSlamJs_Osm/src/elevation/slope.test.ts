@@ -115,6 +115,7 @@ describe("the slope of the ground", () => {
     ["north-western corner of the", HERE, (p) => inTile(p, p)],
     ["north-eastern corner of the", HERE, (p) => inTile(256 + p, -p)],
     ["south-western corner of the", HERE, (p) => inTile(-p, 256 + p)],
+    ["south-eastern corner of the", HERE, (p) => inTile(256 + p, 256 + p)],
     ["180 degrees, the last", EDGE, (p) => inTile(p, 100, EDGE)],
   ])(
     "is the same at the %s rim of a height tile, whatever was loaded before",
@@ -138,7 +139,7 @@ describe("the slope of the ground", () => {
 
   // Why this test matters: which points need the next tile is counted in the
   // pixels of the fixed source. In a coarser tile a point farther from the rim
-  // needs it as well, and the slope hung on what was loaded before.
+  // needs it as well, and the slope must not hang on what was loaded before.
   it.each([64, 128, 255, 512])(
     "is not known from a tile of %d pixels, whatever was loaded before",
     async (size) => {

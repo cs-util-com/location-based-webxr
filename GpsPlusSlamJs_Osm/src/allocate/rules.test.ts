@@ -180,8 +180,8 @@ describe("checkRules", () => {
     ]);
   });
 
-  // Why this test matters: "pair" for "pairs" dropped every distance between
-  // two kinds, and the rules were accepted without a word.
+  // Why this test matters: "pair" for "pairs" looks right to whoever wrote it.
+  // Passed over in silence, it takes away every distance between two kinds.
   it("refuses a list that does not exist", () => {
     const pair = [{ kinds: ["kiosk", "stage"], rule: 30 }];
     expect(mistakesOf({ kinds: [kiosk, stage], pair })).toEqual([".pair"]);
@@ -189,8 +189,8 @@ describe("checkRules", () => {
   });
 
   // Why this test matters: a list with a gap comes from code that fills it by
-  // number. Every loop in here passes over the gap, and the last step then
-  // failed on it, though this check promises never to throw.
+  // number. `filter` and `forEach` pass over a gap and `map` keeps it, so it can
+  // get through a check and fail afterwards. This check promises never to throw.
   it("names the gaps in a list", () => {
     const gappy = <T>(...rows: T[]) => {
       const list = new Array<T>(rows.length + 1);
@@ -290,8 +290,8 @@ describe("checkRules, on how far a rule set reaches", () => {
     expect(mistakesOf({ kinds: kindsOf(33) })).toEqual([".kinds"]);
   });
 
-  // Why this test matters: rules come from links too. Each kind was compared
-  // with every other one, so a refused list of 100,000 held up the page.
+  // Why this test matters: rules come from links too. If each kind is compared
+  // with every other one, a list of 100,000 holds up the page to be refused.
   it("reads a list that is far too long only a few times", () => {
     let reads = 0;
     const kinds = kindsOf(2000).map((row) => ({
