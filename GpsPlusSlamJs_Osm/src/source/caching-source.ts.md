@@ -55,36 +55,72 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     while the network is dead, or while the tile host still answers with old
     data (it refreshes a tile only after someone asked for it). It is measured
     on `monotonicNow`, so a corrected wall clock neither ends nor extends it.
+  - A refresh that brings older map data changes nothing (next point). The kept
+    tile is still too old, so it is asked for again after the pause, or on the
+    next visit: at most one background request per tile and hour.
   - A failure changes nothing for anybody: the old tile stays, and only
     `stats.refreshFailures` tells.
   - It never calls `onCacheMiss`, and no caller's abort reaches it.
+- **Newer map data is never given up for older.** Servers lag behind each other,
+  so any download could undo a change of the map. One rule for every way past
+  the cache (a missing tile, a call with its own `maxAgeMs`, a refresh, a caller
+  that joins one of them): an answer whose `osmBaseTimestamp` is before the
+  stored tile's is not stored, and a caller that holds the newer tile gets that
+  one, because it is what the next read returns.
+  - The same time replaces the stored tile: the server confirmed the data, so
+    its age counts from now.
+  - So does an answer when one of the two times is missing or unreadable, and
+    when the stored time is still ahead of the clock: believed, it would keep
+    every later answer out.
+  - The caller's `timings` stay those of the download it waited for
+    (`servedBy: "network"` or `"joined"`), whichever copy it gets.
+  - The kept tile is as old as before, so a call with its own `maxAgeMs`
+    downloads again each time until a server has caught up.
+  - Any answer calls off a refresh of the tile that still waits: it was planned
+    for a copy that is replaced now, or would ask for the same older data again.
+  - **Two tabs over one store.** The stored tile is compared twice: the copy this
+    source read, when the answer arrives, and the store's own copy, read again
+    right before the write. So what another tab stored during the download stays.
+    The caller still gets its answer, which is newer than what it held; the next
+    read after the write returns the store's.
+    - This narrows the gap between two tabs and does not close it, because
+      `OsmBlobStore` has no transaction. The gap is the time from that second
+      read to the end of `put`: decoding the stored tile (about 120 ms for
+      18 MB on a fast machine, several times that on a phone) and writing the
+      new one. With nothing stored it is the write alone.
+    - Lost in it is one newer copy of public map data, nothing of the user's. The
+      older copy stays until a refresh replaces it: at the latest once it is
+      older than `maxAgeMs`, and in a source without that limit until a caller
+      brings its own.
 - **A visible download does not wait behind a refresh.** Four things see to it:
   - The refresh passes `speculative: true`. For the Overpass client that means
     one request per tile and not a race of two, so the second place and the
     second rate-limit slot stay free; the rate limit applies as to any
-    request. For the tile host it means that a refresh without an answer does
-    not close the host for the visible tiles after it.
+    request. For the tile host it means that a refresh that fails at once
+    does not close the host for the visible tiles after it.
   - Refreshes run one at a time. The client has two places
     (`maxConcurrent`), which two speculative tiles would fill.
   - The flag does not give back the one place a refresh holds, for minutes when
     all operators are slow. So a refresh does not start while a caller that is
     not `speculative` waits for a download; it takes a new turn afterwards.
   - The running refresh is aborted when such a caller begins to wait, also when
-    it joins a background download that is already queued. Its try for this
-    hour is spent; the tiles still waiting get theirs.
+    it joins a background download that is already queued. The Overpass client
+    frees the refresh's place in the abort itself, so the download is raced as if
+    there had been no refresh. The refresh's try for this hour is spent; the
+    tiles still waiting get theirs.
 - **`fetchedAt` is preserved through the cache**, so provenance describes when
   the data was retrieved rather than when it was last read.
 - **A refetch that a caller waits for (its own `maxAgeMs`) and that fails serves
-  the old tile, whatever the reason**: no network, a server error, a refused slot. Rethrowing would make `loadTiles`
-  report the tile as missing and the caller draw nothing while a usable copy
-  sits in the store. A refusal is counted as `staleOnRateLimit`, anything else
+  the old tile, whatever the reason**: no network, a server error, a refused
+  slot. Rethrowing would make `loadTiles` report the tile as missing and the
+  caller draw nothing while a usable copy sits in the store. A refusal is counted as `staleOnRateLimit`, anything else
   as `staleOnError`, and `servedBy` names the same two.
   - With an EMPTY cache the error still propagates: "not fetched yet" is an
     answer a caller must be able to tell from "no data here".
   - A caller's own abort still propagates to that caller.
   - Each caller gets the old tile it read itself. So a refresh needs to keep
-    only the names of the waiting tiles, not their data, and a caller that
-    joins it still has something to fall back to.
+    only the names and data times of the waiting tiles, not their features, and a
+    caller that joins it still has something to fall back to.
   - The old tile comes after the inner source has given up, with its retries.
 - **A corrupt entry is a miss, never a throw.** Truncated writes, quota eviction
   mid-write and lying backends all happen. The cost of being wrong is one
@@ -124,7 +160,8 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
     second request downloads nothing. A request whose store read was running
     when the tile arrived looks there again before it asks the source.
   - A failed write costs the cache entry only: it is counted
-    (`storeFailures`) and warned about once per source.
+    (`storeFailures`) and warned about once per source. A store that hides the
+    failure (`osm-blob-store.ts.md`) makes it count in `stores` instead.
   - A page closed before the write loses that entry and downloads it again.
   - `listCachedTiles` names what the store holds, so not a tile still waiting.
     `evictTile` drops a waiting write, or waits for one in progress, and calls
@@ -142,9 +179,13 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
 regression and both schema-version guards), cache-first behaviour, staleness
 policy per call (the old tile served when the refetch is refused or fails, with
 the empty-cache and abort cases), the refresh of an old tile (no wait with a dead
-network, the hold, new data for the next read, one try an hour, clock jumps, silence on
-failure, one at a time, giving way to a visible download), the later write (held,
-slow, failing, evicted, and a second request in each gap), the clean-up, five
+network, the hold, new data for the next read, older map data not kept, one try an hour, clock jumps, silence on
+failure, one at a time, giving way to a visible download), the newer map data on
+every other way past the cache (each case of the rule, the timings, a shared
+download, a refresh that still waits), the later write (held,
+slow, failing, evicted, and a second request in each gap), the clean-up, two tabs
+over one store (the clean-up, and a download that ends after the other tab
+stored), five
 corrupt-entry shapes plus a throwing store, eviction, decorator transparency, and
 `onCacheMiss` (hit silent, miss before the inner call, the speculative flag, a
 foreground joiner, a stale refetch, a caller aborted during the probe, a

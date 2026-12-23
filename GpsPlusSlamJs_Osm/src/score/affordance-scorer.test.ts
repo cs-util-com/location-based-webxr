@@ -26,6 +26,7 @@ import {
   cellsAboveThreshold,
   debugUrlForKey,
 } from "./affordance-scorer.js";
+import { DEFAULT_RULE_TABLE_CSV } from "../rules/default-rules.js";
 import { parseRuleTable } from "../rules/rule-table.js";
 import { buildFeatureIndex } from "../spatial/h3-feature-index.js";
 import { AFFORDANCE_RES } from "../spatial/resolutions.js";
@@ -433,6 +434,27 @@ describe("the known flaw, asserted so it stays known", () => {
     expect(sparse).toBe(5);
     expect(dense).toBe(5 * 7 * 3 * 9);
     expect(dense).toBeGreaterThan(sparse * 100);
+  });
+});
+
+describe("the bundled table's decimal commas reach the score", () => {
+  // Why this test matters: the bundled quarry row is written "0,7". Read as
+  // "no rule" it scores the identity, so a quarry looks like unmapped ground
+  // and one positive tag on it is enough to pass the threshold.
+  it("scores a cell with only landuse=quarry 0.7 in every category", () => {
+    const table = parseRuleTable(DEFAULT_RULE_TABLE_CSV, {
+      source: "snapshot",
+      fetchedAt: 0,
+    });
+    const result = scoreCells(
+      buildFeatureIndex([at(1, { landuse: "quarry" })]),
+      table,
+    );
+    const cell = result.cells.find((c) => c.cell === HERE)!;
+    expect(table.categories.length).toBeGreaterThan(0);
+    expect(cell.scores).toEqual(
+      Object.fromEntries(table.categories.map((name) => [name, 0.7])),
+    );
   });
 });
 

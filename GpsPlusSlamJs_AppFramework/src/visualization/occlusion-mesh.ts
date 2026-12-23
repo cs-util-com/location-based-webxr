@@ -265,6 +265,14 @@ export interface OcclusionMeshOptions {
   readonly shadowReceiver?: ShadowReceiverOptions;
 }
 
+/** The surface's triangles ({@link OcclusionMesh.getTriangles}). */
+export interface OcclusionMeshTriangles {
+  /** `[x0,y0,z0, …]` in raw WebXR coordinates. */
+  readonly positions: Float32Array;
+  /** Three vertex numbers per triangle. */
+  readonly indices: Uint32Array;
+}
+
 /**
  * A depth-only occlusion mesh that rebuilds from an occupancy-grid snapshot.
  * Mirrors {@link OccupancyCubesVisualizer}'s lifecycle (inject parent, `update`,
@@ -345,6 +353,23 @@ export class OcclusionMesh {
   /** The AABB list from the most recent {@link update} (physics export hook). */
   getAabbs(): readonly Aabb[] {
     return this.lastAabbs;
+  }
+
+  /**
+   * The surface as drawn, for a consumer that is not a renderer (a physics
+   * collider): raw-WebXR positions, three indices per triangle. Null while
+   * nothing is meshed and after {@link dispose}. The arrays are the mesh's own,
+   * not copies, and a re-mesh replaces them: read them, never write them.
+   */
+  getTriangles(): OcclusionMeshTriangles | null {
+    const position = this.geometry.getAttribute('position');
+    const index = this.geometry.getIndex();
+    if (this.disposed || !index || index.count === 0) return null;
+    // `swapGeometry` is the only writer and takes exactly these types.
+    return {
+      positions: position.array as Float32Array,
+      indices: index.array as Uint32Array,
+    };
   }
 
   /**

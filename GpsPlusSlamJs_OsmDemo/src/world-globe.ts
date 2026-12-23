@@ -2,8 +2,8 @@
  * The globe around the demo's city, for the trial `?world`: the globe
  * package's view, relief, air and clouds on the demo's own renderer, with the
  * demo's scene drawn into the same frame and a hole in the globe's terrain
- * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, and
- * only once the globe is wanted.
+ * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, once
+ * the globe is wanted or a link will want it for certain.
  *
  * @see world-globe.ts.md
  */
@@ -60,7 +60,9 @@ import {
   skirtPositions,
   WORLD_HAND_OVER,
 } from "./world-hand-over.js";
-import { takeGlobeHaze } from "./world-haze.js";
+import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
+import { createWorldHole } from "./world-hole.js";
+import { createWorldRelief } from "./world-relief.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
 export interface WorldParts {
@@ -97,13 +99,17 @@ export interface WorldGlobe {
    * clouds, so that both orders' shaders are there when the camera rises.
    */
   frame(distanceM: number, shown: boolean): void;
-  /** Whether the terrain around the place is there to be shown. */
+  /** Whether the relief around the place has loaded. */
+  landIn(): boolean;
+  /** Whether that is so and the frames can be shown whole. */
   ready(): boolean;
   /**
    * Draws the atmosphere's tables again at the next frames: frames that
    * only compiled (`world-compile-ahead.ts`) left them empty.
    */
   redrawTables(): void;
+  /** The relief's few coarse tiles only, or its full detail (as created). */
+  setCoarse(coarse: boolean): void;
   /** How far the controls may zoom out (camera to place, metres). */
   farthestM(): number;
   readonly credits: readonly WorldCredit[];
@@ -140,45 +146,9 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
 const DESKTOP_MIN_WIDTH_PX = 768;
-/** Out of every view: no plane clips, no fog covers. */
+/** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
 const DEMO_SKIES = ["atmosphere-sky", "fallback-sky-dome"];
-
-/**
- * The four sides of the square hole, shared by every tile's material: a
- * fragment is dropped where it lies inside all four. Moved in place, so a
- * change compiles nothing.
- */
-function createHole() {
-  const planes = [
-    new THREE.Plane(new THREE.Vector3(1, 0, 0), NOWHERE_M),
-    new THREE.Plane(new THREE.Vector3(-1, 0, 0), NOWHERE_M),
-    new THREE.Plane(new THREE.Vector3(0, 0, 1), NOWHERE_M),
-    new THREE.Plane(new THREE.Vector3(0, 0, -1), NOWHERE_M),
-  ] as const;
-  const onLoad = (event: unknown) => {
-    const { scene } = event as { scene?: THREE.Object3D };
-    scene?.traverse((o) => {
-      const material = (o as Partial<THREE.Mesh>).material;
-      for (const m of material === undefined ? [] : [material].flat()) {
-        m.clippingPlanes = [...planes];
-        m.clipIntersection = true;
-      }
-    });
-  };
-  return {
-    onLoad,
-    close() {
-      for (const plane of planes) plane.constant = NOWHERE_M;
-    },
-    open(min: THREE.Vector3, max: THREE.Vector3) {
-      planes[0].constant = -max.x;
-      planes[1].constant = min.x;
-      planes[2].constant = -max.z;
-      planes[3].constant = min.z;
-    },
-  };
-}
 
 /** The demo's large solid parts again, placed in the globe's world. */
 function createCloudBlockers(worldFromNear: THREE.Matrix4) {
@@ -277,15 +247,13 @@ function createSkirt(ground: THREE.Mesh, base: GroundBase) {
 
 /** What the globe's view sets on the shared renderer, put back after it. */
 function keepRenderer(renderer: THREE.WebGLRenderer): () => void {
-  const { autoClear, toneMapping, toneMappingExposure, localClippingEnabled } =
-    renderer;
+  const { autoClear, toneMapping, toneMappingExposure } = renderer;
   const colour = renderer.getClearColor(new THREE.Color());
   const alpha = renderer.getClearAlpha();
   return () => {
     renderer.autoClear = autoClear;
     renderer.toneMapping = toneMapping;
     renderer.toneMappingExposure = toneMappingExposure;
-    renderer.localClippingEnabled = localClippingEnabled;
     renderer.setClearColor(colour, alpha);
   };
 }
@@ -419,7 +387,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     mountedAir.hazeFill(globe.tiles);
 
     // After every listener that gives a tile its material.
-    const hole = createHole();
+    const hole = createWorldHole();
     for (const tiles of [terrain.tiles, globe.tiles]) {
       tiles.addEventListener("load-model", hole.onLoad);
       undo.push(() => {
@@ -576,9 +544,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         },
       });
       camera.updateMatrixWorld();
-      mountedAir.step({
-        shareClouds: (flat) => relief.shareClouds(true, flat),
-      });
+      mountedAir.step(globeAirFrame(atmosphere, relief));
     };
 
     /** The demo's scene without its own sky and air. */
@@ -601,14 +567,14 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       for (const sky of skies) sky.visible = false;
       fog.near = NOWHERE_M;
       fog.far = 2 * NOWHERE_M;
-      const groundSky = mountedAir.skyUniforms();
+      const globeSky = mountedAir.hazeSource();
       const gain = worldBrightnessAt(distanceM);
       const ownHaze =
-        groundSky === null
+        globeSky === null
           ? undefined
           : takeGlobeHaze(
-              atmosphere,
-              groundSky,
+              atmosphere.haze,
+              globeSky,
               mountedAir.state().weight,
               globeExposure / demoExposure,
               altitudeM,
@@ -627,6 +593,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       }
     };
 
+    const land = createWorldRelief({ terrain, relief, anchor });
+
     let clockMs = Number.NaN;
     putBack();
     return {
@@ -640,7 +608,6 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         }
         const restore = keepRenderer(renderer);
         renderer.autoClear = false;
-        renderer.localClippingEnabled = true;
         renderer.toneMappingExposure =
           globeExposure * worldBrightnessAt(distanceM);
         try {
@@ -649,12 +616,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
           restore();
         }
       },
+      landIn: () => land.landIn(),
       ready() {
-        const { lat, lng } = anchor();
         return (
-          terrain.plugin.sampleCartographicElevation(lat * DEG, lng * DEG) !==
-            null &&
-          relief.reliefSettled() &&
+          land.landIn() &&
           // The ground sky's tables, drawn again after the compile-only
           // frames, over a few frames (its rebuild is staged).
           mountedAir.state().groundSky["rebuildPending"] !== true
@@ -663,6 +628,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       redrawTables() {
         mountedAir.redrawTables();
       },
+      setCoarse: (coarse) => land.setCoarse(coarse),
       farthestM() {
         const { clientWidth, clientHeight } = container;
         return globeZoomOutLimitM({

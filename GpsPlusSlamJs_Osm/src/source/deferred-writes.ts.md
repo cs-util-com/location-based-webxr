@@ -22,8 +22,9 @@ milliseconds; nobody should wait for that to see the city.
 - **One write at a time, each after its own turn**, so two dense cells do not
   hold a worker back to back.
 - **`CachingSource` queues its refreshes of old tiles here too**: they need the
-  same order, one at a time and each after its turn. Their value is only a mark;
-  a refresh that finds a visible download running queues itself again.
+  same order, one at a time and each after its turn. Their value is only the
+  data time of the old tile; a refresh that finds a visible download running
+  queues itself again.
 - **A value is held until its write has ended**, so a reader in between gets it
   from here and downloads nothing.
 - **The newest value wins.** One that arrives during the write of an older one

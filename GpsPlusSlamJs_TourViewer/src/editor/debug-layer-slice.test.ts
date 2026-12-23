@@ -13,6 +13,7 @@ import {
   debugLayerReducer as reduce,
   debugPlacesOf,
   initialDebugLayerState,
+  selectDebugCardShown,
   selectDebugLayer,
 } from "./debug-layer-slice.js";
 import { createTourViewerStore } from "../tour-viewer-session.js";
@@ -119,5 +120,49 @@ describe("debugPlacesOf", () => {
         B,
       ]),
     ).toEqual([A, B]);
+  });
+});
+
+describe("whether the debug card shows", () => {
+  const card = (...actions: Parameters<typeof reduce>[1][]) =>
+    selectDebugCardShown({
+      debugLayer: actions.reduce(reduce, initialDebugLayerState),
+    });
+
+  // Why: a tour without debug data is what a first-time visitor opens; the
+  // card would offer a tool over the 3D view that shows them nothing.
+  it("stays away from a tour without debug data", () => {
+    expect(card()).toBe(false);
+    expect(
+      card(act.started({ source: "walk" }), act.cleared()),
+      "the tour with the walk closed",
+    ).toBe(false);
+  });
+
+  // Why: the card says what the layer came to, also that a walk places
+  // nothing: that must be readable while the layer has a source.
+  it.each(["walk", "added"] as const)("shows for the %s's layer", (source) => {
+    expect(card(act.started({ source }))).toBe(true);
+    expect(card(act.started({ source }), act.drawn({ captures: [A] }))).toBe(
+      true,
+    );
+  });
+
+  // Why: "Show debug data" switched off takes everything of the layer out
+  // of the view; the switch, in the View menu, brings it back.
+  it("goes and comes with the switch", () => {
+    const started = act.started({ source: "walk" });
+    const off = act.shownChanged({ on: false });
+    expect(card(started, off)).toBe(false);
+    expect(card(started, off, act.shownChanged({ on: true }))).toBe(true);
+  });
+
+  // Why: the first add comes from the File menu, which closes as it is
+  // chosen; reading a long recording would then show nothing anywhere.
+  it("shows while a file is being added, and goes when it was refused", () => {
+    expect(card(act.addingChanged({ on: true }))).toBe(true);
+    expect(
+      card(act.addingChanged({ on: true }), act.addingChanged({ on: false })),
+    ).toBe(false);
   });
 });

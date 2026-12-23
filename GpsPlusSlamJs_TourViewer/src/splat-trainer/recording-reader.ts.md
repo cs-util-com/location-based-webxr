@@ -42,7 +42,8 @@ creator can read. Nothing decodes a photo here.
   it, for an entry the zip lacks. The GPU trainer reads a stretch's photos
   with it.
 - `SplatInputs`
-  - `captures: SplatCapture[]` - one per photo the zip carries, in
+  - `captures: SplatCapture[]` - one per photo the zip carries in the
+    frame size, in
     capture-time order when every kept capture carries a time, else in
     recorded order: `entry` (the photo's archive entry), `position` and
     `rotation` (raw WebXR, metres, the recording's AR origin, exactly as
@@ -54,7 +55,9 @@ frameHeight)` from the framework, unchanged: it already is the
   - `depthSamples` - every depth sample with a well-formed projection
     matrix, pose and point list, packed samples unpacked by the
     framework's action reader.
-  - `census` - `frames`, `skippedFrames`, `pathM`, `medianSpacingM`,
+  - `census` - `frames`, `skippedFrames` (photo not in the zip),
+    `otherSizeFrames` (photo of another or no recorded size, left out),
+    `pathM`, `medianSpacingM`,
     `medianSpacingS`, `frameWidth`, `frameHeight`, `depthSamples`,
     `projectionSpread`, `era`.
   - `fingerprint` - `size`, `lastModified` (null for a plain Blob),
@@ -66,6 +69,7 @@ frameHeight)` from the framework, unchanged: it already is the
     recording under it share the key, and a re-zip that adds or drops a
     wrapping folder keeps it.
 - `PROJ_TOL` - 1e-4, the lens tolerance (below).
+- `DOMINANT_SIZE_SHARE` - 0.8, the share of photos one size needs (below).
 - `ASPECT_TOL` - 0.02, the lens-to-photo shape tolerance (below).
 
 ## Refusals
@@ -93,9 +97,11 @@ frameHeight)` from the framework, unchanged: it already is the
 - A capture whose photo the zip carries, with a pose that is not finite
   numbers. A capture whose photo is missing is skipped before its pose is
   looked at, broken or not.
-- A kept capture without `width`/`height`, or two kept captures of
-  different sizes (one lens fits one size). The size judged is the kept
-  capture's: a capture another one replaced has no say.
+- No photo size that at least `DOMINANT_SIZE_SHARE` of the photos in the
+  zip recorded: "The recording's photos are not all the same size." when
+  two or more sizes are recorded, and "The recording does not say how
+  large its photos are, ..." when at most one is. The size judged is the
+  kept capture's: a capture another one replaced has no say.
 - No depth sample at all: "This recording has no depth data, so the
   camera's lens is unknown. Record with depth on." (code `no-depth`)
 - Depth samples, none with a projection matrix: "This recording's depth
@@ -133,6 +139,24 @@ frameHeight)` from the framework, unchanged: it already is the
   counted in `census.skippedFrames`, never silently dropped. A file
   captured twice keeps its last pose, time and size, once, at the last
   capture's place, as the zip keeps its last write.
+- **Photos of another size.** One lens fits one photo size. When one size
+  dominates (`DOMINANT_SIZE_SHARE`), captures of any other size, or
+  without a recorded one, are left out and counted in
+  `census.otherSizeFrames`, apart from the skipped ones. They leave
+  `captures` before anything else is made of it, so the order, the path,
+  the window plan, the lens and the training lists all speak of the same
+  photos, and a run of them is only a longer step of the walk. Photos taken
+  with the phone turned are left out too, but if the camera's projection
+  turned with the screen, the lens check below still refuses the walk,
+  because it reads every depth sample. The depth
+  samples stay: each carries its own pose, and seeds only a training photo
+  taken at its time.
+- **`DOMINANT_SIZE_SHARE`.** A starting value, not measured: about one in
+  160 of the recordings looked at mixes sizes, and how large the odd share
+  is there is unknown. At 0.6 a walk that loses up to four photos in ten
+  would also be read; at 0.95 a walk of 100 photos would be refused for
+  six odd ones, even scattered ones that leave no gap. The measured odd
+  share of recordings that mix sizes would settle it.
 - **Order.** `capturedAt` is the XR frame time, monotonic within a
   session, while the order the captures were written in can differ (the
   photo encoding is asynchronous); so the captures are sorted by it
@@ -180,7 +204,11 @@ else console.log(read.inputs.census.frames, read.inputs.intrinsics);
   frame's centre, census exact, packed and unpacked depth read, the
   fingerprint stable and sensitive (also to a same-size change of
   content); capture-time order and the untimed fallback; skipped
-  captures (one with a broken pose among them), a re-captured file (its
+  captures (one with a broken pose among them); photos of another or no
+  recorded size left out and counted (the first photo among them, an
+  untimed one, exactly at the share and one below it, and a run of 20
+  checked through the window plan and the training jobs); a re-captured
+  file (its
   size judged by the kept capture) and a wrapping folder; clip-plane
   changes accepted; every refusal above with its words; each archive cap
   (the directory cap included); the read's progress from 0 to its total;
@@ -188,7 +216,8 @@ else console.log(read.inputs.census.frames, read.inputs.intrinsics);
   with its photos, and a directory past the recording directory cap
   refused naming that cap.
 - `recording-reader.property.test.ts` - over walk length, spacing,
-  timing, folder and missing photos (poses, counts, path); over eras and
+  timing, folder and missing photos (poses, counts, path); over any mix
+  of photo sizes (exactly the dominant size kept, or refused); over eras and
   segmenting actions (exactly eras 4 and 5 without one are read); over
   lens jitter (accepted up to `PROJ_TOL` with the spread reported,
   refused beyond); over the non-lens elements (never a spread); over the

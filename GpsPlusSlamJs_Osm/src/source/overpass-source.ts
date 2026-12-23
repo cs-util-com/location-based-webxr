@@ -51,6 +51,7 @@ import {
 } from "./operator-health.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { composeSignals } from "./compose-signals.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 /**
  * What a NON-OK status says about the operator that returned it.
@@ -180,7 +181,8 @@ export interface OverpassSourceOptions {
   readonly random?: () => number;
   readonly now?: () => number;
   /**
-   * MONOTONIC clock for durations, deliberately separate from {@link now}.
+   * MONOTONIC clock for durations and the slot budget's penalties, deliberately
+   * separate from {@link now}.
    *
    * `now` is epoch milliseconds and is user-visible provenance — `fetchedAt`
    * renders as "OSM data from March 2026" — so it cannot be swapped for a
@@ -600,7 +602,8 @@ export class OverpassSource implements OsmDataSource {
     this.maxAttemptLog = resolved.maxAttemptLog;
     this.operatorWeights = resolved.operatorWeights;
     this.budget =
-      resolved.budget ?? new OverpassSlotBudget({ now: () => this.now() });
+      resolved.budget ??
+      new OverpassSlotBudget({ now: () => this.monotonicNow() });
     this.poolOperators = [...new Set(this.endpoints.map(operatorForUrl))];
   }
 
@@ -621,8 +624,10 @@ export class OverpassSource implements OsmDataSource {
     const result = await this.inFlight.join(
       tile,
       (dedupSignal) =>
-        this.withConcurrencyLimit((slotWaitMs) =>
-          this.fetchTileUncached(tile, slotWaitMs, dedupSignal, speculative),
+        this.withConcurrencyLimit(
+          (slotWaitMs) =>
+            this.fetchTileUncached(tile, slotWaitMs, dedupSignal, speculative),
+          dedupSignal,
         ),
       signal,
     );
@@ -657,6 +662,7 @@ export class OverpassSource implements OsmDataSource {
         this.budget.msUntilAvailable(this.poolOperators),
       );
     }
+    const release = heldUntilAborted(signal, () => this.budget.release());
     try {
       return await this.fetchTileWithSlot(
         tile,
@@ -665,7 +671,7 @@ export class OverpassSource implements OsmDataSource {
         speculative,
       );
     } finally {
-      this.budget.release();
+      release();
     }
   }
 
@@ -683,6 +689,9 @@ export class OverpassSource implements OsmDataSource {
 
     let lastError: unknown;
     const permits = this.acquireRacePermits(speculative);
+    const releasePermits = heldUntilAborted(signal, () =>
+      this.releaseRacePermits(permits),
+    );
     const raceSlot = permits.slot;
     try {
       // TRANSPORT IS CLOCKED AROUND THE WHOLE LOOP, backoff sleeps included, and
@@ -786,7 +795,7 @@ export class OverpassSource implements OsmDataSource {
         `Overpass fetch failed for tile ${tile} after ${this.maxRetries + 1} attempt(s): ${describe(lastError)}`,
       );
     } finally {
-      this.releaseRacePermits(permits);
+      releasePermits();
     }
   }
 
@@ -837,7 +846,7 @@ export class OverpassSource implements OsmDataSource {
   /** Returns whatever {@link acquireRacePermits} took, and nothing else. */
   private releaseRacePermits(permits: RacePermits): void {
     if (permits.slot) this.budget.release();
-    if (permits.concurrency) this.releaseExtraSlot();
+    if (permits.concurrency) this.releaseSlot();
   }
 
   /**
@@ -1448,7 +1457,7 @@ export class OverpassSource implements OsmDataSource {
    * behaviour a politeness budget should have.
    *
    * Never waits. Every `true` must be paired with one
-   * {@link releaseExtraSlot}.
+   * {@link releaseSlot}.
    */
   private tryTakeExtraSlot(): boolean {
     if (this.active >= this.maxConcurrent) return false;
@@ -1457,15 +1466,16 @@ export class OverpassSource implements OsmDataSource {
   }
 
   /**
-   * Returns a unit taken by {@link tryTakeExtraSlot}.
+   * Returns a unit taken by {@link tryTakeExtraSlot} or
+   * {@link withConcurrencyLimit}.
    *
-   * HANDS THE UNIT OVER rather than decrementing when someone is queued, for
-   * exactly the reason {@link withConcurrencyLimit} does: a waiter resumes one
+   * HANDS THE UNIT OVER rather than decrementing when someone is queued: a
+   * waiter resumes one
    * microtask after being woken, and a decrement-then-wake leaves a window in
    * which the count reads below the cap while a woken waiter is already
    * committed to running.
    */
-  private releaseExtraSlot(): void {
+  private releaseSlot(): void {
     const next = this.queue.shift();
     if (next === undefined) this.active--;
     else next();
@@ -1489,11 +1499,13 @@ export class OverpassSource implements OsmDataSource {
    *   **Passed down rather than measured inside** because the wait is a real
    *   stage of the click the user is waiting through: folded into
    *   `transportMs` it reads as a slow server, and dropped it reads as time
-   *   that never happened. The plan found it the same way it found the terrain
-   *   join — by reading the handler, not from the stage list.
+   *   that never happened.
+   * @param signal stops the task. Its slot is free from that moment, see
+   *   {@link heldUntilAborted}.
    */
   private async withConcurrencyLimit<T>(
     task: (slotWaitMs: number) => Promise<T>,
+    signal: AbortSignal,
   ): Promise<T> {
     const queuedAt = this.monotonicNow();
     let slotWaitMs = 0;
@@ -1504,14 +1516,36 @@ export class OverpassSource implements OsmDataSource {
     } else {
       this.active++;
     }
+    const release = heldUntilAborted(signal, () => this.releaseSlot());
     try {
       return await task(slotWaitMs);
     } finally {
-      const next = this.queue.shift();
-      if (next === undefined) this.active--;
-      else next();
+      release();
     }
   }
+}
+
+/**
+ * A `release` that runs once: when the holder calls it, or already when
+ * `signal` aborts.
+ *
+ * A stopped request ends only some steps after its abort, and a caller that
+ * stops one to make room asks for the next tile before that. That tile must
+ * find the places free, or it asks one operator instead of two.
+ */
+function heldUntilAborted(
+  signal: AbortSignal | undefined,
+  release: () => void,
+): () => void {
+  let held = true;
+  const releaseOnce = (): void => {
+    if (!held) return;
+    held = false;
+    signal?.removeEventListener("abort", releaseOnce);
+    release();
+  };
+  signal?.addEventListener("abort", releaseOnce);
+  return releaseOnce;
 }
 
 /**
@@ -1537,19 +1571,6 @@ function validateOptions(options: OverpassSourceOptions): void {
 }
 
 /**
- * A monotonic millisecond clock, falling back where there is no `performance`.
- *
- * The fallback is for a runtime that has not defined the global — some test
- * environments, and older embedded ones. Durations are reported in whole
- * milliseconds, so the two clocks agree to well within the reporting
- * resolution; what matters is that a missing global cannot throw inside the
- * fetch path.
- */
-function defaultMonotonicNow(): number {
-  return typeof performance === "undefined" ? Date.now() : performance.now();
-}
-
-/**
  * Every default in one place, so the constructor is an assignment list rather
  * than a wall of `??` — which is both easier to read and easier to keep in step
  * with the sidecar's documented defaults.
@@ -1564,7 +1585,7 @@ function defaultOptions() {
     backoff: {} as BackoffOptions,
     random: Math.random,
     now: Date.now,
-    monotonicNow: defaultMonotonicNow,
+    monotonicNow,
     sleepImpl: sleep,
     maxAttemptLog: DEFAULT_MAX_ATTEMPT_LOG,
     operatorWeights: DEFAULT_OPERATOR_WEIGHTS,

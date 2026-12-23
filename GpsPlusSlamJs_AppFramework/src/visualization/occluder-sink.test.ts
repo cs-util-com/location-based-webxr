@@ -13,6 +13,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { Group } from 'three';
 import { createOccluderSink, type OccluderSinkOptions } from './occluder-sink';
 
 function makeOccupancy(
@@ -203,6 +204,22 @@ describe('createOccluderSink', () => {
       createWorker: d.createWorker,
     });
     expect(handle.mesh()).toEqual({ name: 'the-occluder-mesh' });
+  });
+
+  // An app without a worker file gets the same mesh, built inside the
+  // refresh; a mesh that cannot be built costs that refresh, not the feed.
+  it('meshes on the main thread when no worker is given', () => {
+    const handle = createOccluderSink(new Group(), makeOccupancy({}));
+    const grid = makeGrid();
+    handle.sink.refresh(grid as never);
+    expect(handle.triangleCount()).toBe(12);
+    expect(handle.occlusionMesh().getTriangles()!.indices).toHaveLength(36);
+    grid.getOccupiedCellsFlat.mockReturnValueOnce(new Int32Array(2));
+    expect(() => handle.sink.refresh(grid as never)).not.toThrow();
+    expect(handle.triangleCount()).toBe(12);
+    handle.dispose();
+    handle.sink.refresh(grid as never);
+    expect(handle.triangleCount()).toBe(0);
   });
 
   // Why (PR #599 review, F17): the Tour Viewer's mesh readout counted the

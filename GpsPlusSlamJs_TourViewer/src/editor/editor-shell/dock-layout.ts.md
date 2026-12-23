@@ -8,10 +8,9 @@ library: `dock-host.ts` applies it.
 
 ## Public API
 
-- `docksAt(widthPx)` - the panels dock at every window width, a phone's
-  included; a width that is not a positive number never docks (the
-  phone's sheets, `phone-sheet.ts`, then show the panels, as while the
-  docking loads or when it failed to).
+- `docksAt(widthPx)` - true for every positive width: the panels dock at
+  every window width, a phone's included. False for no width yet (a tab
+  opened in the background): they dock on the resize that gives it one.
 - `BOTTOM_PANEL_IDS` (`problems`, `history`, `tiles`, `perf`), the bottom
   panel's tabs in its order (`bottom-panel-model.ts`'s `PANEL_TABS`), and
   `isBottomPanelId(x)`.
@@ -34,7 +33,7 @@ group, icon }`, the 3D view first. `element` is the adopted page element's id
   from 1100 px down, the right column 268 from 900 px down.
 - `writerWidthPx(widthPx, wide)` - the details' width while they hold the
   long text's writer: 360 px, 340 px from 1100 px down; wider, up to 540
-  px and at most 52 % of the window (`long-text-editor.css`'s widths).
+  px and at most 52 % of the window.
 - `bottomStartPx(heightPx)` - the bottom group's first height: a third of
   the height below the top bar, between 90 and 220 px.
 - `KEYBOARD_ROOM_PX` (390) and `keyboardMaximizes(heightPx, keyboardPx, belowTopPx?)` -

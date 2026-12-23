@@ -37,6 +37,7 @@ type Decision = "keep" | "discard";
 interface CensusSummary {
   readonly frames: number;
   readonly skippedFrames: number;
+  readonly otherSizeFrames: number;
   readonly pathM: number;
   readonly medianSpacingM: number | null;
   readonly frameWidth: number;

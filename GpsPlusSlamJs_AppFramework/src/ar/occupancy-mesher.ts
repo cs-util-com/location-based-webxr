@@ -39,6 +39,7 @@ import {
   packCellKey as cellKey,
 } from './cell-key.js';
 import { PackedKeyHash } from './packed-key-hash.js';
+import { isFiniteTriple } from '../utils/finite-triple.js';
 
 /**
  * An axis-aligned bounding box for one occupied cell (or, after greedy merge, a
@@ -265,18 +266,6 @@ function isPackableCell(cell: GridCell): boolean {
   return true;
 }
 
-/** True iff all three components are finite. A non-finite measured centroid
- *  from `getCellPoint` (an upstream tracking/accumulation glitch) must degrade
- *  to the geometric fallback exactly like a `null` one — otherwise it poisons
- *  every welded vertex / shared corner that averages it, and it also breaks
- *  `runMeshRequest`'s byte-identical parity with a direct mesh (the worker wire
- *  protocol packs "no centroid" as NaN, so NaN already falls back off-thread). */
-function isFiniteVector3(v: Vector3): boolean {
-  return (
-    Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2])
-  );
-}
-
 /**
  * Mesh a snapshot of occupied cells into a face-culled surface + AABB list.
  *
@@ -480,7 +469,13 @@ function resolveCellPoints(
       scratch[1] = y;
       scratch[2] = z;
       const cp = getCellPoint(scratch);
-      if (cp && isFiniteVector3(cp)) {
+      // A non-finite measured centroid (an upstream tracking/accumulation
+      // glitch) must degrade to the geometric fallback exactly like a `null`
+      // one - otherwise it poisons every welded vertex / shared corner that
+      // averages it, and it also breaks `runMeshRequest`'s byte-identical
+      // parity with a direct mesh (the worker wire protocol packs "no
+      // centroid" as NaN, so NaN already falls back off-thread).
+      if (cp && isFiniteTriple(cp)) {
         wx = cp[0];
         wy = cp[1];
         wz = cp[2];
@@ -783,7 +778,7 @@ function buildCornerFit(
   };
   for (const cell of uniqueCells) {
     const cp = getCellPoint ? getCellPoint(cell) : null;
-    if (!cp || !isFiniteVector3(cp)) {
+    if (!cp || !isFiniteTriple(cp)) {
       continue;
     }
     // Offset of the measured centroid from this cell's geometric centre.

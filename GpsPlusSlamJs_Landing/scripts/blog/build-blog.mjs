@@ -30,6 +30,8 @@
 
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -41,11 +43,26 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildCatalog, buildSitemap } from "./catalog.mjs";
+import { bundlePageScript, loadDesignedPages } from "./designed-page.mjs";
 import { parsePost } from "./post-meta.mjs";
-import { renderIndex, renderPost } from "./render.mjs";
+import {
+  externalImages,
+  renderDesignedContent,
+  renderIndex,
+  renderPost,
+} from "./render.mjs";
 import { resolveWikiDir } from "./wiki-source.mjs";
 
+/** @typedef {import('./post-meta.mjs').Post} Post */
+/** @typedef {import('./designed-page.mjs').DesignedPage} DesignedPage */
+
 const DEFAULT_ORIGIN = "https://gps.csutil.com";
+
+/** The folders of the posts that have their own page. */
+export const BLOG_PAGES_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../blog-pages",
+);
 
 /**
  * Wiki pages that are navigation rather than content, and are therefore not
@@ -69,14 +86,86 @@ function isWikiMetaPage(fileName) {
 }
 
 /**
+ * Write one post's folder: its page, and the files its page folder adds.
+ *
+ * @param {Post} post
+ * @param {DesignedPage | undefined} page
+ * @param {object} options
+ * @param {string} options.postDir
+ * @param {string} options.origin
+ * @param {(line: string) => void} options.warn
+ */
+async function writePost(post, page, { postDir, origin, warn }) {
+  mkdirSync(postDir, { recursive: true });
+  // Also run for a post without a page, so its stray markers are reported.
+  const content = renderDesignedContent(
+    post,
+    page ?? { figures: new Map(), requires: [] },
+    warn,
+  );
+  /** @type {import('./render.mjs').Design | undefined} */
+  let design;
+  if (page && content === null) {
+    warn(
+      `post ${JSON.stringify(post.slug)}: A REQUIRED FIGURE IS MISSING from ` +
+        `the wiki text (required: ${page.requires.join(", ")}), so the post ` +
+        `is published WITHOUT its designed page`,
+    );
+  } else if (page?.designed && content !== null) {
+    for (const url of externalImages(
+      post.body,
+      `${origin}/blog/${post.slug}/`,
+    )) {
+      warn(
+        `post ${JSON.stringify(post.slug)}: THE PAGE BLOCKS the image ` +
+          `${JSON.stringify(url)}: a post with its own page shows images of ` +
+          `this site only`,
+      );
+    }
+    const assetsDir = join(page.dir, "assets");
+    if (existsSync(assetsDir)) {
+      cpSync(assetsDir, join(postDir, "assets"), { recursive: true });
+    }
+    design = {
+      content,
+      template: page.template,
+      css: page.css,
+      style: page.style,
+      ...(page.hasScript ? await bundlePageScript(page, postDir) : {}),
+    };
+  }
+  if (page?.card) {
+    copyFileSync(join(page.dir, "og-card.png"), join(postDir, "og-card.png"));
+  }
+  writeFileSync(
+    join(postDir, "index.html"),
+    renderPost(post, { origin, card: page?.card, design }),
+    "utf8",
+  );
+}
+
+/**
  * @param {object} options
  * @param {string} options.wikiDir checkout of the wiki repository
  * @param {string} options.outDir deploy tree root; `blog/` is created inside
  * @param {string} options.origin absolute origin for canonical URLs
+ * @param {string} [options.pagesDir] the page folders; none when absent
  * @param {(line: string) => void} [options.log]
- * @returns {{ published: number, drafts: number }}
+ * @param {(line: string) => void} [options.warn] mistakes in the wiki that
+ *   changed a page without failing the build
+ * @param {(posts: Post[]) => Post[]} [options.preparePosts] for the local
+ *   preview, which shows drafts. The command line below cannot set it.
+ * @returns {Promise<{ published: number, drafts: number }>}
  */
-export function buildBlog({ wikiDir, outDir, origin, log = () => {} }) {
+export async function buildBlog({
+  wikiDir,
+  outDir,
+  origin,
+  pagesDir,
+  log = () => {},
+  warn = log,
+  preparePosts = (posts) => posts,
+}) {
   if (!existsSync(wikiDir)) {
     throw new Error(
       `build-blog: wiki checkout not found at ${wikiDir}. Refusing to build ` +
@@ -99,13 +188,17 @@ export function buildBlog({ wikiDir, outDir, origin, log = () => {} }) {
   const posts = fileNames.map((fileName) =>
     parsePost(fileName, readFileSync(join(wikiDir, fileName), "utf8")),
   );
-  const { published, drafts } = buildCatalog(posts);
+  const { published, drafts } = buildCatalog(preparePosts(posts));
+  const pages = loadDesignedPages(pagesDir);
 
   const blogDir = join(outDir, "blog");
   mkdirSync(blogDir, { recursive: true });
   writeFileSync(
     join(blogDir, "index.html"),
-    renderIndex(published, { origin }),
+    renderIndex(published, {
+      origin,
+      cards: new Set([...pages.keys()].filter((slug) => pages.get(slug)?.card)),
+    }),
     "utf8",
   );
   writeFileSync(
@@ -114,17 +207,20 @@ export function buildBlog({ wikiDir, outDir, origin, log = () => {} }) {
     "utf8",
   );
   for (const post of published) {
-    const postDir = join(blogDir, post.slug);
-    mkdirSync(postDir, { recursive: true });
-    writeFileSync(
-      join(postDir, "index.html"),
-      renderPost(post, { origin }),
-      "utf8",
-    );
+    await writePost(post, pages.get(post.slug), {
+      postDir: join(blogDir, post.slug),
+      origin,
+      warn,
+    });
+    pages.delete(post.slug);
     log(`  published: ${post.slug} (${post.date})`);
   }
   for (const post of drafts) {
     log(`  draft:     ${post.slug} — ${post.draftReason ?? "unknown reason"}`);
+  }
+
+  for (const slug of pages.keys()) {
+    log(`  unused:    blog-pages/${slug} (no published post has this slug)`);
   }
 
   return { published: published.length, drafts: drafts.length };
@@ -165,11 +261,13 @@ if (
   const origin = flag(argv, "--origin") ?? DEFAULT_ORIGIN;
 
   console.log(`• Building blog from ${wikiDir}`);
-  const result = buildBlog({
+  const result = await buildBlog({
     wikiDir,
     outDir,
     origin,
+    pagesDir: BLOG_PAGES_DIR,
     log: (line) => console.log(line),
+    warn: (line) => console.warn(`  WARNING: ${line}`),
   });
   console.log(
     `• Blog: ${result.published} published, ${result.drafts} draft(s) withheld`,

@@ -117,6 +117,10 @@ entirely after confirming they were only transitively pulled in.
     local publishing run. Without the matching `project` glob, knip does not
     look inside the directory at all and reported `marked` — the build-time
     markdown renderer — as an unused devDependency.
+  - **Plus `blog-pages/*/main.ts`**, the scripts of blog posts with their own
+    page: `designed-page.mjs` hands each one to Vite by its path, which no
+    static analysis can follow. The pattern may match nothing; that is no
+    error.
 - **GpsPlusSlamJs_DesignSystem** - **`ignoreUnresolved`** for page paths,
   for the same reason as OsmDemo's entry below: a spec or lab test imports
   a module by the URL the dev server resolves from the page root, not by a
@@ -136,8 +140,9 @@ entirely after confirming they were only transitively pulled in.
 - **GpsPlusSlamJs_TourViewer** - `src/editor/edit-main.ts` is an entry:
   knip follows `index.html` to `src/main.ts` but not the second Vite input,
   `edit.html` (the desktop editor, M6 E1), so without it the whole editor
-  read as unused files. Found by the root dead-code check before the r841
-  publish.
+  read as unused files. The scripts of the other pages are entries for the
+  same reason, the splat view's test page
+  (`src/checks/splat-view/splat-view-check.ts`) among them.
 - **GpsPlusSlamJs_Globe** - `scripts/fetch-globe-assets.mjs` is an entry
   and `scripts/**/*.mjs` is in `project`: the script is run by hand (never
   by a build or a test), so nothing imports it, yet it is the only user of

@@ -12,7 +12,8 @@ pnpm run region:build --poly <file.poly> --out <folder>
 ```
 
 - `--poly` - the extract's own polygon, published next to the extract.
-- `--out` - the folder, new or of a stopped run with the same extract.
+- `--out` - the folder, new or of a stopped run with the same extract. After a
+  wrong database it must be a new one.
 - `--endpoint <url>` - `http://127.0.0.1:12345/api/interpreter` by default.
   An address that is not this computer is refused: a region is thousands of
   requests, which the public servers must never get from here.
@@ -34,6 +35,10 @@ pnpm run region:build --poly <file.poly> --out <folder>
   unless `--allow-empty`. Nothing else ties the polygon to the extract the
   server holds, and a wrong or empty database answers every cell that way.
   Switzerland's 7874 cells have none.
+- Cells that a wrong database covers in part look whole and are kept, and a
+  later build with the right one skips them. So the folder records every cell
+  without elements, kept or not, and `upload-region.ts` refuses the folder
+  until a person confirms the database.
 - Every answer passes the Worker's own checks (`region-tile.ts`).
 
 ## What a built tile can lack

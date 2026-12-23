@@ -210,10 +210,22 @@ vi.mock('./state/recorder-store', async () => {
   };
 });
 
+/** What main.ts gave the storage backend it builds at import. */
+const mockStorageOptions = vi.hoisted(() => {
+  const holder: {
+    current: { onBytesWritten?: (bytes: number) => void } | undefined;
+  } = { current: undefined };
+  return holder;
+});
+
 // Mock dependencies that handleScenarioChange uses
 vi.mock('./storage/scenario-storage', () => ({
   // main.ts builds its store's storage from it at import.
-  ScenarioWrappingStorageBackend: class {},
+  ScenarioWrappingStorageBackend: class {
+    constructor(options?: { onBytesWritten?: (bytes: number) => void }) {
+      mockStorageOptions.current = options;
+    }
+  },
   setCurrentScenario: vi.fn().mockResolvedValue(null),
   getCurrentScenarioHandle: vi.fn().mockReturnValue(null),
   initStorage: vi.fn().mockResolvedValue([]),
@@ -596,6 +608,7 @@ import {
   setFolderImportProgress,
 } from './ui/hud';
 import { showToast } from './ui/toast';
+import { recordingBytesWritten } from './state/recording-size-slice';
 import {
   listScenariosFromFolder,
   extractScenarioNamesFromZips,
@@ -3638,4 +3651,15 @@ describe('Enter AR start block', () => {
       expect(showRecordingControls).not.toHaveBeenCalled();
     }
   );
+});
+
+describe('the size of a running recording', () => {
+  // Why: the count starts at the storage main.ts builds; left out there,
+  // every unit of the size warning still passes and no recording ever warns.
+  it('counts what the live storage writes in the live store', () => {
+    const dispatch = vi.spyOn(mockStore, 'dispatch');
+    mockStorageOptions.current?.onBytesWritten?.(1234);
+    expect(dispatch).toHaveBeenCalledWith(recordingBytesWritten(1234));
+    dispatch.mockRestore();
+  });
 });

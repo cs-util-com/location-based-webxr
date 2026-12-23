@@ -18,7 +18,7 @@ import type {
   OsmDataSource,
   OsmTileResult,
 } from "./osm-data-source.js";
-import { OSM_ATTRIBUTION, elapsedMs } from "./osm-data-source.js";
+import { OSM_ATTRIBUTION, elapsedMs, osmBaseMs } from "./osm-data-source.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import {
@@ -28,6 +28,7 @@ import {
 } from "./osm-tiles-routes.js";
 import { abortError } from "./backoff.js";
 import { composeSignals } from "./compose-signals.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   partialOverpassRemark,
@@ -39,8 +40,13 @@ export interface StaticTileSourceOptions {
   /** Where a tile goes when the host cannot serve it (the direct race). */
   readonly fallback: OsmDataSource;
   readonly fetchImpl?: typeof fetch;
-  /** Epoch milliseconds (provenance and the no-answer memory). */
+  /** Epoch milliseconds (provenance). */
   readonly now?: () => number;
+  /**
+   * Monotonic clock for the no-answer memory and the `timings` durations: a
+   * jump of the wall clock must change neither.
+   */
+  readonly monotonicNow?: () => number;
   /**
    * How long the host is not asked anything after it gave no answer (a
    * network error, or no headers within the request limit) and answered no
@@ -79,16 +85,19 @@ class BadStoredTile extends Error {
  * A request that got no HTTP answer at all (a network error, or no headers
  * within the request limit). `answersAtSend` is how many HTTP answers the
  * host had given when it was sent: only a silence that no later answer
- * overtook says the host is gone.
+ * overtook says the host is gone. `timedOut` tells the silence of a whole
+ * request limit from a request that failed before it.
  */
 class NoAnswer extends Error {
   override readonly name = "NoAnswer";
   readonly answersAtSend: number;
-  constructor(answersAtSend: number, cause: unknown) {
+  readonly timedOut: boolean;
+  constructor(answersAtSend: number, timedOut: boolean, cause: unknown) {
     super(`no answer: ${cause instanceof Error ? cause.name : typeof cause}`, {
       cause,
     });
     this.answersAtSend = answersAtSend;
+    this.timedOut = timedOut;
   }
 }
 
@@ -149,12 +158,6 @@ function requirePositiveMs(name: string, value: number): number {
   return value;
 }
 
-/** The data's age from its `osm_base`, if the answer carries a valid one. */
-function osmBaseMs(osmBase: string | undefined): number | undefined {
-  const at = Date.parse(osmBase ?? "");
-  return Number.isFinite(at) ? at : undefined;
-}
-
 export class StaticTileSource implements OsmDataSource {
   readonly attribution = OSM_ATTRIBUTION;
   readonly sourceId: string;
@@ -163,15 +166,16 @@ export class StaticTileSource implements OsmDataSource {
   private readonly fallback: OsmDataSource;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
+  private readonly monotonicNow: () => number;
   private readonly noAnswerMemoryMs: number;
   private readonly requestTimeoutMs: number;
   /**
-   * Until when the host is not asked at all (epoch ms): set when a request
+   * Until when the host is not asked at all (`monotonicNow`): set when a request
    * got no HTTP answer (a network error, or no headers within the request
    * limit), so a host that does not answer costs one request limit per
    * such while, not one per tile.
    */
-  private unreachableUntil = 0;
+  private unreachableUntil = Number.NEGATIVE_INFINITY;
   /**
    * How many HTTP answers the host has given. A request that got none marks
    * the host unreachable only if this has not grown since it was sent: one
@@ -194,6 +198,7 @@ export class StaticTileSource implements OsmDataSource {
     this.fetchImpl =
       options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     this.now = options.now ?? (() => Date.now());
+    this.monotonicNow = options.monotonicNow ?? monotonicNow;
     this.noAnswerMemoryMs = requireMs(
       "noAnswerMemoryMs",
       options.noAnswerMemoryMs ?? DEFAULT_NO_ANSWER_MEMORY_MS,
@@ -218,27 +223,30 @@ export class StaticTileSource implements OsmDataSource {
     tile: string,
     options: FetchTileOptions | undefined,
   ): Promise<OsmTileResult | undefined> {
-    if (this.now() < this.unreachableUntil) return undefined;
+    if (this.monotonicNow() < this.unreachableUntil) return undefined;
     const signal = options?.signal;
     try {
       return await this.read(tile, signal);
     } catch (error) {
       if (isAbort(error) || signal?.aborted === true) throw error;
-      if (options?.speculative !== true) this.noteSilence(error);
+      this.noteSilence(error, options?.speculative === true);
       return undefined;
     }
   }
 
   /**
    * Leaves the host alone for a while when it did not answer, and no later
-   * answer overtook that silence. Only for a tile that somebody waited for: a
-   * background request often meets a moment without a network, and its silence
-   * would send the visible tiles after it to the slower race.
+   * answer overtook that silence. A background request that failed at once
+   * does not count: it often meets a moment without a network, and its silence
+   * would send the visible tiles after it to the slower race. One that ran
+   * into the time limit does: the next visible tile would wait as long for the
+   * same silence.
    */
-  private noteSilence(error: unknown): void {
-    if (error instanceof NoAnswer && error.answersAtSend === this.answers) {
-      this.unreachableUntil = this.now() + this.noAnswerMemoryMs;
-    }
+  private noteSilence(error: unknown, speculative: boolean): void {
+    if (!(error instanceof NoAnswer)) return;
+    if (error.answersAtSend !== this.answers) return;
+    if (speculative && !error.timedOut) return;
+    this.unreachableUntil = this.monotonicNow() + this.noAnswerMemoryMs;
   }
 
   private tileUrl(tile: string): string {
@@ -260,10 +268,8 @@ export class StaticTileSource implements OsmDataSource {
     signal: AbortSignal | undefined,
     init: { readonly method?: "POST"; readonly cache?: RequestCache } = {},
   ): Promise<Response> {
-    const limited = composeSignals(
-      signal,
-      AbortSignal.timeout(this.requestTimeoutMs),
-    );
+    const limit = AbortSignal.timeout(this.requestTimeoutMs);
+    const limited = composeSignals(signal, limit);
     const answersAtSend = this.answers;
     try {
       const response = await this.fetchImpl(url, {
@@ -272,12 +278,12 @@ export class StaticTileSource implements OsmDataSource {
       });
       // An HTTP answer, whatever its status: the host is there, even if a
       // request running beside this one got none and marked it unreachable.
-      this.unreachableUntil = 0;
+      this.unreachableUntil = Number.NEGATIVE_INFINITY;
       this.answers++;
       return response;
     } catch (error) {
       if (isAbort(error) || signal?.aborted === true) throw error;
-      throw new NoAnswer(answersAtSend, error);
+      throw new NoAnswer(answersAtSend, limit.aborted, error);
     }
   }
 
@@ -300,8 +306,8 @@ export class StaticTileSource implements OsmDataSource {
       throw checked;
     }
     const payload = checked;
-    const decodeMs = elapsedMs(decodeStart, this.now());
-    const parseStart = this.now();
+    const decodeMs = elapsedMs(decodeStart, this.monotonicNow());
+    const parseStart = this.monotonicNow();
     const parsed = parseOverpassJson(payload);
     return {
       tile,
@@ -318,7 +324,7 @@ export class StaticTileSource implements OsmDataSource {
         slotWaitMs: 0,
         transportMs,
         decodeMs,
-        parseMs: elapsedMs(parseStart, this.now()),
+        parseMs: elapsedMs(parseStart, this.monotonicNow()),
         attempts: 1,
       },
     };
@@ -330,13 +336,13 @@ export class StaticTileSource implements OsmDataSource {
    * the result names the copy that was judged.
    */
   private async readAndJudge(tile: string, signal: AbortSignal | undefined) {
-    const readStart = this.now();
+    const readStart = this.monotonicNow();
     const first = await this.readStored(tile, signal);
     if (first === undefined) return undefined;
     const judged = {
       stored: first,
-      transportMs: elapsedMs(readStart, this.now()),
-      decodeStart: this.now(),
+      transportMs: elapsedMs(readStart, this.monotonicNow()),
+      decodeStart: this.monotonicNow(),
       checked: checkStored(first.text, tile),
     };
     // The browser may hold an older copy in its HTTP cache than the host
@@ -363,8 +369,8 @@ export class StaticTileSource implements OsmDataSource {
     if (fresh === undefined) return undefined;
     return {
       stored: fresh,
-      transportMs: elapsedMs(readStart, this.now()),
-      decodeStart: this.now(),
+      transportMs: elapsedMs(readStart, this.monotonicNow()),
+      decodeStart: this.monotonicNow(),
       checked: checkStored(fresh.text, tile),
     };
   }

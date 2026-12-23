@@ -21,6 +21,8 @@ frame.
   stack's own geodesy), keeping its height above the ground; where either
   ground is unknown (`groundAt` null: not loaded yet) the altitude is kept.
 - Types `Place`, `GroundAt`.
+- The gestures reach these through `geoPoseSpace` (`tour-gesture.ts`),
+  never directly.
 
 ## Invariants & assumptions
 

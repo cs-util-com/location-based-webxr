@@ -23,7 +23,8 @@ unavailable — batched, self-throttled, and refusing to be used as a grid sourc
   limit by being rate-limited means the shared quota is already gone.
   `maxPointsPerRun` defaults to exactly one request's worth.
 - **1 req/s is waited out**, with an injected clock and sleep so the tests never
-  actually wait. The default sleep is the package's abortable `sleep` of
+  actually wait. The default clock is `utils/monotonic-now.ts`: on the wall
+  clock, a phone set back by an hour would wait that hour for its next slot. The default sleep is the package's abortable `sleep` of
   `source/backoff.ts`: an abort during the wait rejects at once.
   - **The slot is RESERVED before the wait, not recorded after it.** `nextSlotAt`
     is a monotonic chain — each caller claims `max(now, nextSlotAt)` and pushes
@@ -53,7 +54,7 @@ const [h] = await fallback.elevationAt([regionCentroid]);
 ## Tests
 
 `opentopodata-provider.test.ts` — refusing an oversized batch without touching
-the network, the throttle wait, ordered results, `null` to `undefined`, non-OK
+the network, the throttle wait, also across a corrected wall clock, ordered results, `null` to `undefined`, non-OK
 and malformed bodies, short-array padding, and the empty-input short-circuit.
 
 **The throttle is covered twice, sequentially and concurrently, and only the

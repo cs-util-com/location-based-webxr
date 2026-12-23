@@ -1,40 +1,14 @@
-/* The asset shelf's panel (`shelf-panel.ts`): a dock at the right edge,
- * beside the inspector, folding to a rail of progress rings; a sheet of
- * its own on a phone, with a pill over the map while it is closed. The
- * look is the chosen prototype's (public/prototypes/asset-shelf-2), in the
- * shell's tokens (editor-shell.css). Its width is `--s-shelf-cur` on the
- * view, which the inspector, the map controls and the bottom panel keep
- * clear of (editor-shell.css). */
-#view3d {
-  --s-shelf-w: 300px;
-  --s-rail-w: 38px;
-  --s-shelf-cur: var(--s-shelf-w);
-}
-
-body.shelf-folded #view3d {
-  --s-shelf-cur: var(--s-rail-w);
-}
-
+/* The asset shelf's panel (`shelf-panel.ts`): the docked Files panel, and
+ * on a phone a pill over the 3D view while there is work. The look is the
+ * chosen prototype's (public/prototypes/asset-shelf-2), in the shell's
+ * tokens (editor-shell.css). */
 #shell-shelf {
-  right: 0;
-  width: var(--s-shelf-cur);
-  border-right: 0;
   color: var(--s-text);
   font: 12px/1.4 var(--s-sans);
 }
 
-/* It widens in a short animation and narrows (folded by the creator, or
- * squeezed when a phone turns sideways) at once: the details (the
- * inspector, editor-shell.css) take their new place at once, so a shelf
- * still narrowing would lie over their right part for the animation's
- * length and take a tap meant for them. */
-body:not(.shelf-folded) #shell-shelf {
-  transition: width 0.16s ease;
-}
-
 #shell-shelf .as-head {
   gap: 4px;
-  padding-left: 4px;
 }
 
 #shell-shelf .as-ttl {
@@ -64,10 +38,6 @@ body:not(.shelf-folded) #shell-shelf {
   stroke-width: 1.35;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-#shell-shelf .as-close {
-  display: none;
 }
 
 #shell-shelf .as-body {
@@ -561,120 +531,6 @@ body:not(.shelf-folded) #shell-shelf {
   line-height: 1.45;
 }
 
-/* --- the folded shelf: a rail with a ring per file still in the works ------ */
-.as-rail {
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-}
-
-#shell-shelf.folded > :not(.as-rail) {
-  display: none;
-}
-
-#shell-shelf.folded > .as-rail {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-.as-rhead {
-  position: relative;
-}
-
-.as-rhead .as-badge {
-  position: absolute;
-  top: -3px;
-  right: -6px;
-  pointer-events: none;
-}
-
-.as-rlabel {
-  margin: 4px 0;
-  color: var(--s-muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  writing-mode: vertical-rl;
-}
-
-.as-rings {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.as-ring {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--s-muted);
-  cursor: pointer;
-}
-
-.as-ring:hover {
-  background: var(--s-bg3);
-}
-
-#shell-shelf .as-ring svg.rg {
-  position: absolute;
-  inset: 0;
-  width: 28px;
-  height: 28px;
-  transform: rotate(-90deg);
-}
-
-.as-ring .rg circle {
-  fill: none;
-  stroke-width: 2.2;
-}
-
-.as-ring .rg .bg {
-  stroke: var(--s-bg4);
-}
-
-.as-ring .rg .fg {
-  stroke: var(--s-accent);
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.12s linear;
-}
-
-.as-ring.failed {
-  color: var(--s-danger);
-}
-
-.as-ring.failed .rg .bg {
-  stroke: var(--s-danger);
-}
-
-.as-ring.ready {
-  color: var(--s-ok);
-}
-
-#shell-shelf .as-ring > svg.i {
-  width: 13px;
-  height: 13px;
-}
-
-.as-rmore {
-  color: var(--s-dim);
-  font: 10px var(--s-mono);
-}
-
 /* --- the popover of the places a file is used in ---------------------------- */
 .as-pop {
   position: fixed;
@@ -788,17 +644,7 @@ body:not(.shelf-folded) #shell-shelf {
 }
 
 /* --- narrower windows -------------------------------------------------------- */
-@media (width <= 1100px) {
-  #view3d {
-    --s-shelf-w: 262px;
-  }
-}
-
 @media (width <= 900px) {
-  #view3d {
-    --s-shelf-w: 246px;
-  }
-
   .as-more {
     padding-left: 8px;
   }
@@ -833,50 +679,8 @@ body:not(.shelf-folded) #shell-shelf {
   }
 }
 
-/* A phone: the shelf is a sheet of its own over the others, never folded;
- * its pill over the map keeps the progress while it is closed. */
+/* A phone: no foot, and a finger's buttons. */
 @media (width <= 700px) {
-  #view3d,
-  body.shelf-folded #view3d {
-    --s-shelf-cur: 0px;
-  }
-
-  #shell-shelf,
-  #shell-shelf.folded {
-    display: none;
-  }
-
-  body.shelf-sheet #shell-shelf {
-    top: auto;
-    right: 0;
-    bottom: max(var(--s-panel-h, 0px), var(--s-keyboard-foot));
-    left: 0;
-    z-index: 8;
-    display: flex;
-    width: auto;
-    height: calc(
-      (100% - max(var(--s-panel-h, 0px), var(--s-keyboard-foot))) * 0.7
-    );
-    max-height: none;
-    border: 0;
-    border-top: 1px solid var(--s-line2);
-    border-radius: 10px 10px 0 0;
-    box-shadow: 0 -10px 26px rgb(0 0 0 / 45%);
-    transition: none;
-  }
-
-  #shell-shelf .as-head {
-    padding-left: 12px;
-  }
-
-  #shell-shelf .as-head [data-act="fold"] {
-    display: none;
-  }
-
-  #shell-shelf .as-close {
-    display: inline-flex;
-  }
-
   .as-foot {
     display: none;
   }
@@ -897,17 +701,14 @@ body:not(.shelf-folded) #shell-shelf {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #shell-shelf,
-  body:not(.shelf-folded) #shell-shelf,
   .as-card.flash,
-  .as-bar i,
-  .as-ring .rg .fg {
+  .as-bar i {
     animation: none;
     transition: none;
   }
 }
 
-/* --- the badges on the toggle and the rail ----------------------------------- */
+/* --- the badge on the toggle ----------------------------------- */
 .as-badge {
   display: inline-flex;
   align-items: center;

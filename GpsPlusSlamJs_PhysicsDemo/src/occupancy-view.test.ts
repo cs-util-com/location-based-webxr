@@ -47,47 +47,189 @@ const sample: DepthSample = {
   points: [],
 };
 
-afterEach(() => vi.restoreAllMocks());
+/**
+ * One depth sample from a camera at (0, 0, 0.9) looking along -Z. With the
+ * identity rotation and projection, the screen point (0.5, 0.5) at depth d
+ * unprojects to (0, 0, 0.9 - d): a depth of 0.9 lands in the cell [0, 0, 0].
+ */
+const IDENTITY_PROJECTION = [
+  1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+] as unknown as NonNullable<DepthSample["projectionMatrix"]>;
+let nextTimestamp = 1;
+function depthSample(
+  points: DepthSample["points"],
+  cameraPos: DepthSample["cameraPos"] = [0, 0, 0.9],
+): DepthSample {
+  return {
+    // Distinct objects and timestamps: the feed skips a sample it folded.
+    timestamp: nextTimestamp++,
+    cameraPos,
+    cameraRot: [0, 0, 0, 1],
+    points,
+    projectionMatrix: IDENTITY_PROJECTION,
+  };
+}
+const ray = (depthM: number): DepthSample =>
+  depthSample([{ screenX: 0.5, screenY: 0.5, depthM }]);
+
+/** The mesh's vertices as the collider and the renderer read them. */
+function vertices(view: { getMesh(): THREE.Mesh }): THREE.Vector3[] {
+  const position = view.getMesh().geometry.getAttribute("position");
+  if (!position) return [];
+  return Array.from({ length: position.count }, (_, i) =>
+    new THREE.Vector3().fromBufferAttribute(position, i),
+  );
+}
+/** Is the cell at the origin (where `ray(0.9)` lands) in the mesh? */
+const meshesOriginCell = (view: { getMesh(): THREE.Mesh }): boolean =>
+  vertices(view).some((v) => Math.abs(v.z) < 0.3);
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("createOccupancyView", () => {
   it("folds each depth sample into the grid and re-meshes the occluder", () => {
     const addSample = vi.spyOn(OccupancyGrid.prototype, "addSample");
-    const meshUpdate = vi.spyOn(OcclusionMesh.prototype, "update");
 
     const store = makeFakeStore();
     const view = createOccupancyView(new THREE.Group(), store);
+    const before = view.getMesh().geometry;
     store.push(sample);
 
     expect(addSample).toHaveBeenCalledTimes(1);
     // The occluder re-meshes — it feeds BOTH occlusion and the physics collider.
-    expect(meshUpdate).toHaveBeenCalledTimes(1);
+    // At once: the mesh is built on the main thread, inside the push.
+    expect(view.getMesh().geometry).not.toBe(before);
     view.dispose();
   });
 
   it("inherits the framework voxel size + noise floor for the mesh (FAST reconstruction)", () => {
-    // The demo must use the same framework defaults as the recorder — 16 cm
-    // voxels (the speed lever) + a noise floor of 3 (keeps floaters/phantom
-    // colliders low; 2026-07-16 sweep). The mesher is fed the cell size and the
-    // grid is queried at the noise floor, so spy on both to prove the demo reads
-    // the constants (asserted against the constants, not hardcoded numbers).
-    const getOccupied = vi.spyOn(OccupancyGrid.prototype, "getOccupiedCells");
-    const meshUpdate = vi.spyOn(OcclusionMesh.prototype, "update");
+    // The demo must use the same framework defaults as the recorder: the voxel
+    // size is the speed lever and the noise floor keeps phantom colliders low.
+    // Read off the mesh itself (one cell as one cube), against the constants.
+    vi.useFakeTimers();
     const store = makeFakeStore();
-    const view = createOccupancyView(new THREE.Group(), store);
-    store.push(sample);
-
-    // Noise floor: getOccupiedCells is queried at the framework default (3).
-    expect(getOccupied).toHaveBeenLastCalledWith(
-      DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
-    );
-    // Voxel size: the mesher receives the framework default cell size (0.16 m).
-    expect(meshUpdate).toHaveBeenLastCalledWith(
-      expect.anything(),
-      DEFAULT_OCCUPANCY_CELL_SIZE_M,
-      expect.anything(),
-    );
+    const view = createOccupancyView(new THREE.Group(), store, {
+      meshMode: "greedy",
+    });
+    for (let i = 1; i < DEFAULT_OCCUPANCY_MIN_OBSERVATIONS; i++) {
+      store.push(ray(0.9));
+      vi.advanceTimersByTime(300);
+      expect(vertices(view)).toHaveLength(0);
+    }
+    store.push(ray(0.9));
+    vi.advanceTimersByTime(300);
+    const size = new THREE.Box3()
+      .setFromPoints(vertices(view))
+      .getSize(new THREE.Vector3());
+    expect(size.x).toBeCloseTo(DEFAULT_OCCUPANCY_CELL_SIZE_M, 5);
+    expect(size.y).toBeCloseTo(DEFAULT_OCCUPANCY_CELL_SIZE_M, 5);
+    expect(size.z).toBeCloseTo(DEFAULT_OCCUPANCY_CELL_SIZE_M, 5);
     view.dispose();
   });
+
+  // The collider and the occlusion both read this geometry, so its bytes are
+  // the behaviour: whatever path builds it, each mode must give exactly what
+  // the mesher gives for the cells at the noise floor, with their measured
+  // points.
+  it.each(["smooth", "greedy", "corner-fit"] as const)(
+    "gives exactly the mesher's %s geometry for the cells at the noise floor",
+    (meshMode) => {
+      vi.useFakeTimers();
+      const store = makeFakeStore();
+      const view = createOccupancyView(new THREE.Group(), store, { meshMode });
+      const grid = new OccupancyGrid({
+        cellSizeM: DEFAULT_OCCUPANCY_CELL_SIZE_M,
+        carveConfidenceThreshold: DEFAULT_OCCUPANCY_MIN_OBSERVATIONS,
+      });
+      // An uneven wall seen three times, plus one stray cell seen once.
+      const wall: { screenX: number; screenY: number; depthM: number }[] = [];
+      for (let x = 0.3; x <= 0.7; x += 0.05) {
+        for (let y = 0.3; y <= 0.7; y += 0.05) {
+          wall.push({ screenX: x, screenY: y, depthM: 1.5 + 0.3 * x * y });
+        }
+      }
+      for (const points of [
+        wall,
+        wall,
+        wall,
+        [{ screenX: 0.5, screenY: 0.5, depthM: 4 }],
+      ]) {
+        const next = depthSample(points);
+        store.push(next);
+        grid.addSample(next);
+      }
+      vi.advanceTimersByTime(300);
+
+      const reference = new OcclusionMesh(new THREE.Group(), {
+        mode: meshMode,
+      });
+      reference.update(
+        grid.getOccupiedCells(DEFAULT_OCCUPANCY_MIN_OBSERVATIONS),
+        DEFAULT_OCCUPANCY_CELL_SIZE_M,
+        (cell) => grid.getCellPoint(cell),
+      );
+      const actual = view.getMesh().geometry;
+      const expected = reference.getMesh().geometry;
+      expect(reference.getTriangleCount()).toBeGreaterThan(20);
+      expect(actual.getAttribute("position").array).toEqual(
+        expected.getAttribute("position").array,
+      );
+      expect(actual.getIndex()!.array).toEqual(expected.getIndex()!.array);
+      view.dispose();
+      reference.dispose();
+    },
+  );
+
+  // Balls keep resting where the user no longer stands, so the mesh has no
+  // camera window.
+  it("keeps the whole room meshed when the camera walks away", () => {
+    vi.useFakeTimers();
+    const store = makeFakeStore();
+    const view = createOccupancyView(new THREE.Group(), store);
+    for (let i = 0; i < 3; i++) store.push(ray(0.9));
+    store.push(depthSample([], [100, 0, 0]));
+    vi.advanceTimersByTime(300);
+    expect(meshesOriginCell(view)).toBe(true);
+    view.dispose();
+  });
+
+  // The re-mesh runs on the main thread, so its rate is a frame-time cost.
+  it("re-meshes at most every 250 ms", () => {
+    vi.useFakeTimers();
+    const store = makeFakeStore();
+    const view = createOccupancyView(new THREE.Group(), store);
+    store.push(ray(0.9));
+    const first = view.getMesh().geometry;
+    store.push(ray(0.9));
+    vi.advanceTimersByTime(249);
+    expect(view.getMesh().geometry).toBe(first);
+    vi.advanceTimersByTime(1);
+    expect(view.getMesh().geometry).not.toBe(first);
+    view.dispose();
+  });
+
+  // Occlusion is on in every skin, "Off" included: the depth-only mesh is
+  // visible, writes depth and draws no colour.
+  it.each(["off", "depth-shaded-wireframe"] as const)(
+    "occludes with the %s skin, before and after a rebuild",
+    (debugStyle) => {
+      const view = createOccupancyView(new THREE.Group(), makeFakeStore(), {
+        debugStyle,
+      });
+      for (let i = 0; i < 2; i++) {
+        expect(view.getMesh().visible).toBe(true);
+        expect(view.getMesh().material).toMatchObject({
+          depthWrite: true,
+          colorWrite: false,
+        });
+        view.rebuild();
+      }
+      view.dispose();
+    },
+  );
 
   it("defaults to Surface nets + the combined shader", () => {
     const setDebugStyle = vi.spyOn(OcclusionMesh.prototype, "setDebugStyle");
@@ -108,18 +250,29 @@ describe("createOccupancyView", () => {
   });
 
   it("setMeshMode recreates the occluder (new mesh handle) and re-meshes", () => {
+    vi.useFakeTimers();
     const store = makeFakeStore();
     const parent = new THREE.Group();
     const view = createOccupancyView(parent, store, { meshMode: "smooth" });
+    for (let i = 0; i < 3; i++) store.push(ray(0.9));
+    vi.advanceTimersByTime(300);
     const before = view.getMesh();
+    const smooth = vertices(view);
 
-    const meshUpdate = vi.spyOn(OcclusionMesh.prototype, "update");
     view.setMeshMode("greedy");
 
     // A brand-new occluder mesh (the collider source getMesh() must follow it).
     expect(view.getMesh()).not.toBe(before);
-    // Re-meshed from the persisted grid immediately.
-    expect(meshUpdate).toHaveBeenCalledTimes(1);
+    expect(parent.children).toContain(view.getMesh());
+    expect(parent.children).not.toContain(before);
+    // Re-meshed from the persisted grid immediately: one cell as one cube.
+    expect(view.getOcclusionMesh().getTriangleCount()).toBe(12);
+    // ...and in the new mode, not the old one again.
+    expect(vertices(view)).not.toEqual(smooth);
+    // The current mode again is no change: the occluder stays.
+    const greedy = view.getMesh();
+    view.setMeshMode("greedy");
+    expect(view.getMesh()).toBe(greedy);
     view.dispose();
   });
 
@@ -133,29 +286,10 @@ describe("createOccupancyView", () => {
     // reading costs one observation instead of deleting the cell, so a
     // well-observed cell stays meshed while persistent contradictions can
     // still un-build it.
-    //
-    // Identity-projection closed form: with identity rotation + identity
-    // projectionMatrix, a center-screen point at depth d unprojects to
-    // cameraPos + [0, 0, −d].
-    const identityProjection = [
-      1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
-    ] as unknown as NonNullable<DepthSample["projectionMatrix"]>;
-    let nextTimestamp = 1;
-    const ray = (depthM: number): DepthSample => ({
-      // Distinct timestamps — the replay subscriber skips a sample it has
-      // already folded (same-timestamp dedupe).
-      timestamp: nextTimestamp++,
-      cameraPos: [0, 0, 0.9],
-      cameraRot: [0, 0, 0, 1],
-      points: [{ screenX: 0.5, screenY: 0.5, depthM }],
-      projectionMatrix: identityProjection,
-    });
-
     // Fake timers: the replay subscriber throttles refreshes (leading +
     // 250 ms trailing), so synchronous pushes need the trailing refresh
     // flushed before the mesh reflects the latest grid state.
     vi.useFakeTimers();
-    const meshUpdate = vi.spyOn(OcclusionMesh.prototype, "update");
     const store = makeFakeStore();
     const view = createOccupancyView(new THREE.Group(), store);
 
@@ -165,20 +299,14 @@ describe("createOccupancyView", () => {
       store.push(ray(0.9));
       vi.advanceTimersByTime(300);
     }
-    const established = meshUpdate.mock.lastCall![0] as ReadonlyArray<
-      readonly [number, number, number]
-    >;
-    expect(established).toContainEqual([0, 0, 0]);
+    expect(meshesOriginCell(view)).toBe(true);
 
     // …then a deeper reading straight through it. Legacy carving would DELETE
     // the cell outright (the meshed set would go empty); the decay guard
     // costs one observation and keeps it meshed.
     store.push(ray(2.7));
     vi.advanceTimersByTime(300);
-    const afterDeeper = meshUpdate.mock.lastCall![0] as ReadonlyArray<
-      readonly [number, number, number]
-    >;
-    expect(afterDeeper).toContainEqual([0, 0, 0]);
+    expect(meshesOriginCell(view)).toBe(true);
 
     // Persistent contradictions drain it below the floor — the mesh un-builds
     // (the fossilization fix: noise can never become immortal).
@@ -186,11 +314,8 @@ describe("createOccupancyView", () => {
       store.push(ray(2.7));
       vi.advanceTimersByTime(300);
     }
-    const afterPersistentContradiction = meshUpdate.mock
-      .lastCall![0] as ReadonlyArray<readonly [number, number, number]>;
-    expect(afterPersistentContradiction).not.toContainEqual([0, 0, 0]);
+    expect(meshesOriginCell(view)).toBe(false);
     view.dispose();
-    vi.useRealTimers();
   });
 
   // The AR shadows give the receiver to whichever occluder is current each
@@ -207,18 +332,37 @@ describe("createOccupancyView", () => {
     view.dispose();
   });
 
+  // The physics runtime asks every rebuild: it must get the CURRENT
+  // occluder's surface, also after a mode change replaced it.
+  it("getTriangles follows the current occluder, and is null while empty", () => {
+    vi.useFakeTimers();
+    const store = makeFakeStore();
+    const view = createOccupancyView(new THREE.Group(), store);
+    expect(view.getTriangles()).toBeNull();
+    for (let i = 0; i < 3; i++) store.push(ray(0.9));
+    vi.advanceTimersByTime(300);
+    for (const mode of ["greedy", "smooth"] as const) {
+      view.setMeshMode(mode);
+      const { positions, indices } = view.getTriangles()!;
+      const geometry = view.getMesh().geometry;
+      expect(positions).toBe(geometry.getAttribute("position").array);
+      expect(indices).toBe(geometry.getIndex()!.array);
+    }
+    view.dispose();
+  });
+
   // The shadow probe re-meshes on demand (the paused replay has no depth
   // stream): it must re-mesh the CURRENT occluder from the grid, the same
   // call a depth refresh makes, without adding a sample.
   it("remesh re-meshes the current occluder from the grid, no sample added", () => {
     const addSample = vi.spyOn(OccupancyGrid.prototype, "addSample");
-    const meshUpdate = vi.spyOn(OcclusionMesh.prototype, "update");
     const view = createOccupancyView(new THREE.Group(), makeFakeStore());
     view.setMeshMode("greedy");
-    meshUpdate.mockClear();
+    const current = view.getOcclusionMesh();
+    const before = view.getMesh().geometry;
     view.remesh();
-    expect(meshUpdate).toHaveBeenCalledTimes(1);
-    expect(meshUpdate.mock.contexts[0]).toBe(view.getOcclusionMesh());
+    expect(view.getOcclusionMesh()).toBe(current);
+    expect(view.getMesh().geometry).not.toBe(before);
     expect(addSample).not.toHaveBeenCalled();
     view.dispose();
   });
@@ -244,21 +388,28 @@ describe("createOccupancyView", () => {
   // that path without changing the mode: a NEW occluder, same mode and skin,
   // re-meshed from the grid at once, and the old one disposed.
   it("rebuild recreates the occluder in the same mode and re-meshes it", () => {
+    vi.useFakeTimers();
     const dispose = vi.spyOn(OcclusionMesh.prototype, "dispose");
-    const meshUpdate = vi.spyOn(OcclusionMesh.prototype, "update");
-    const view = createOccupancyView(new THREE.Group(), makeFakeStore(), {
+    const store = makeFakeStore();
+    const view = createOccupancyView(new THREE.Group(), store, {
       meshMode: "smooth",
       debugStyle: "off",
     });
+    for (let i = 0; i < 3; i++) store.push(ray(0.9));
+    vi.advanceTimersByTime(300);
+    // A skin picked since the start is the one a rebuild must keep.
+    view.setDebugStyle("matcap");
     const first = view.getOcclusionMesh();
+    const firstPositions = vertices(view);
+    expect(firstPositions.length).toBeGreaterThan(0);
     const setStyle = vi.spyOn(OcclusionMesh.prototype, "setDebugStyle");
-    meshUpdate.mockClear();
     view.rebuild();
     const second = view.getOcclusionMesh();
     expect(second).not.toBe(first);
     expect(dispose.mock.contexts).toContain(first);
-    expect(meshUpdate.mock.contexts).toEqual([second]);
-    expect(setStyle).toHaveBeenCalledWith("off");
+    expect(vertices(view)).toEqual(firstPositions);
+    expect(setStyle.mock.contexts).toContain(second);
+    expect(setStyle).toHaveBeenLastCalledWith("matcap");
     view.dispose();
   });
 

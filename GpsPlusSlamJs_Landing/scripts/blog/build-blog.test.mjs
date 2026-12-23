@@ -24,13 +24,13 @@ const published = (title) =>
   `<!--\nblog-meta\nstatus: published\ndate: 2026-08-20\ndescription: A description.\n-->\n# ${title}\n\nBody text.\n`;
 
 describe("buildBlog", () => {
-  it("emits an index, a page per published post, and a sitemap", () => {
+  it("emits an index, a page per published post, and a sitemap", async () => {
     const { wikiDir, outDir } = tempDirs();
     writeFileSync(join(wikiDir, "First-post.md"), published("First post"));
     writeFileSync(join(wikiDir, "Second-post.md"), published("Second post"));
     writeFileSync(join(wikiDir, "Home.md"), "# Home\n\nWelcome.\n");
 
-    const result = buildBlog({
+    const result = await buildBlog({
       wikiDir,
       outDir,
       origin: "https://gps.csutil.com",
@@ -51,7 +51,7 @@ describe("buildBlog", () => {
     );
   });
 
-  it("never writes a page for a draft", () => {
+  it("never writes a page for a draft", async () => {
     const { wikiDir, outDir } = tempDirs();
     writeFileSync(join(wikiDir, "Ready.md"), published("Ready"));
     writeFileSync(
@@ -59,7 +59,7 @@ describe("buildBlog", () => {
       "<!--\nblog-meta\nstatus: draft\ndate: 2026-08-20\n-->\n# Not ready\n\nWIP.\n",
     );
 
-    buildBlog({ wikiDir, outDir, origin: "https://gps.csutil.com" });
+    await buildBlog({ wikiDir, outDir, origin: "https://gps.csutil.com" });
 
     expect(() =>
       readFileSync(join(outDir, "blog", "not-ready", "index.html"), "utf8"),
@@ -69,40 +69,40 @@ describe("buildBlog", () => {
     ).not.toContain("not-ready");
   });
 
-  it("fails loudly when the wiki directory is missing", () => {
+  it("fails loudly when the wiki directory is missing", async () => {
     const { outDir } = tempDirs();
 
     // The D19 corollary: a failed wiki clone must stop the build, never
     // deploy a site whose /blog/ is empty over one that had posts.
-    expect(() =>
+    await expect(
       buildBlog({
         wikiDir: join(outDir, "does-not-exist"),
         outDir,
         origin: "https://gps.csutil.com",
       }),
-    ).toThrow(/wiki/i);
+    ).rejects.toThrow(/wiki/i);
   });
 
-  it("fails loudly when the wiki contains no markdown at all", () => {
+  it("fails loudly when the wiki contains no markdown at all", async () => {
     const { wikiDir, outDir } = tempDirs();
     writeFileSync(join(wikiDir, "README.txt"), "not markdown");
 
-    expect(() =>
+    await expect(
       buildBlog({ wikiDir, outDir, origin: "https://gps.csutil.com" }),
-    ).toThrow(/no markdown/i);
+    ).rejects.toThrow(/no markdown/i);
   });
 
   // Why this test matters: a page that IS a post but is missing its meta block
   // must be reported with a reason, not swallowed. (This used to use Home.md as
   // its example; Home is now excluded as a meta-page, so the example had to be
   // a page that genuinely wanted to be a post.)
-  it("reports draft reasons so the owner can see why a page stayed hidden", () => {
+  it("reports draft reasons, so a person can see why a page stayed hidden", async () => {
     const { wikiDir, outDir } = tempDirs();
     writeFileSync(join(wikiDir, "Ready.md"), published("Ready"));
     writeFileSync(join(wikiDir, "Half-written.md"), "# Half written\n");
 
     const lines = [];
-    buildBlog({
+    await buildBlog({
       wikiDir,
       outDir,
       origin: "https://gps.csutil.com",
@@ -118,7 +118,7 @@ describe("buildBlog", () => {
   // and logs a reason for each on every build. That is noise in exactly the log
   // a person reads to confirm nothing leaked, and noise there is how a real
   // leak gets skimmed past. Excluding them by name says what is actually true.
-  it("skips the wiki's own meta-pages instead of calling them drafts", () => {
+  it("skips the wiki's own meta-pages instead of calling them drafts", async () => {
     const { wikiDir, outDir } = tempDirs();
     writeFileSync(join(wikiDir, "Real.md"), published("Real"));
     writeFileSync(join(wikiDir, "Home.md"), "# Home\n\nSignpost.\n");
@@ -126,7 +126,7 @@ describe("buildBlog", () => {
     writeFileSync(join(wikiDir, "_Footer.md"), "Footer.\n");
 
     const lines = [];
-    const result = buildBlog({
+    const result = await buildBlog({
       wikiDir,
       outDir,
       origin: "https://gps.csutil.com",
@@ -143,13 +143,13 @@ describe("buildBlog", () => {
   // Excluding meta-pages could have punched a hole in it — a directory holding
   // only Home.md and _Sidebar.md is non-empty by file count and empty by post
   // count. The exclusion therefore happens BEFORE the guard, and this pins it.
-  it("still refuses to build when the wiki holds nothing but meta-pages", () => {
+  it("still refuses to build when the wiki holds nothing but meta-pages", async () => {
     const { wikiDir, outDir } = tempDirs();
     writeFileSync(join(wikiDir, "Home.md"), "# Home\n\nSignpost.\n");
     writeFileSync(join(wikiDir, "_Sidebar.md"), "- nothing yet\n");
 
-    expect(() =>
+    await expect(
       buildBlog({ wikiDir, outDir, origin: "https://gps.csutil.com" }),
-    ).toThrow(/no markdown pages/i);
+    ).rejects.toThrow(/no markdown pages/i);
   });
 });

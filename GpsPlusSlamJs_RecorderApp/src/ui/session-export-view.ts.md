@@ -19,7 +19,9 @@ at the end of a recording, plus the follower that redraws it on every change
   - `zipSize`, `zipFiles`: the tiles, a dash until ready.
   - `footnote`: asks to keep the page open while packaging; says the
     recording is also stored on this device otherwise; names the reason on
-    a failure.
+    a failure; adds, for a zip above the framework's
+    `DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes`, that it is complete but too
+    large for the splat trainer.
   - `newRecordingDisabled`: true while packaging.
   - `qrAnchors`: the QR verdicts once ready, else `null` (leave as drawn).
 - `stopStepLabel(step)`: the Stop button label for each step, `null` for done.
@@ -56,7 +58,8 @@ wireSessionExportView(store, {
 
 ## Tests
 
-- `session-export-view.test.ts`: labels per state, footnotes, exit decision,
+- `session-export-view.test.ts`: labels per state, footnotes (the
+  too-large one just past the limit, not at it), exit decision,
   and the follower across a new recording (it starts empty).
 - `session-export-view.property.test.ts`: over random action sequences,
   Share is actionable exactly for ready or failed, busy implies disabled,

@@ -177,10 +177,10 @@ function applyRow(
 
   const values = readValues(row, categories);
   if (Object.keys(values).length === 0) {
-    // 254 such rows exist on the live sheet: they carry a Key, a Value and a
+    // 253 such rows exist on the live sheet: they carry a Key, a Value and a
     // Description but no scores. They are DOCUMENTATION, not rules — the
     // "721 rules" figure quoted throughout this project's docs is really
-    // 467 scoring rules plus 254 documented-but-unscored tags. Counted here so
+    // 468 scoring rules plus 253 documented-but-unscored tags. Counted here so
     // the discrepancy is visible instead of looking like a parser bug.
     skipped.push({ id, reason: "documented but scores nothing" });
     return;
@@ -257,12 +257,16 @@ function discoverCategories(
  *
  * Deliberately not `Number(x)`: that maps `""` to `0` and `" "` to `0`, which
  * would turn every blank cell into a hard veto.
+ *
+ * One comma between digits is a decimal comma (`0,7` is 0.7), because a
+ * spreadsheet with a German number format exports it that way. It is never a
+ * thousands separator: the table holds small multipliers.
  */
 function toNumber(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
   const text = raw.trim();
   if (text === "") return undefined;
-  const value = Number(text);
+  const value = Number(text.replace(/^([+-]?\d+),(\d+)$/, "$1.$2"));
   return Number.isFinite(value) ? value : undefined;
 }
 

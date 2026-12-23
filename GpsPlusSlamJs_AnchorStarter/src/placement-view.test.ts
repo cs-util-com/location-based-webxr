@@ -108,6 +108,9 @@ describe("toPlacementView", () => {
       type: "TRACKING_READY_CHANGED",
       ready: true,
     });
-    expect(toPlacementView(shown).banner).toContain("real-world spot");
+    // The visitor compares the marker with its real place at this moment, so
+    // the banner must say how exact it can be: two phones can differ by metres.
+    expect(toPlacementView(shown).banner).toContain("as close");
+    expect(toPlacementView(shown).banner).toContain("as GPS allows");
   });
 });

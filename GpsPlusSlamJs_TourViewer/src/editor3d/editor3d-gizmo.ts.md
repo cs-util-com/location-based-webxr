@@ -13,8 +13,11 @@ the scene, placed on the selection each frame from its layout
 - `drawGizmoPictures()` -> `GizmoPictures` (`dot`, `knob`, `move`): canvas
   textures in the design's amber and white, each with a transparent
   margin. Throws where the browser has no 2D canvas.
-- `createGizmo(parent, pictures)` -> the gizmo, its parts added to
-  `parent` hidden:
+- `createGizmo(parent, pictures, lifts?)` -> the gizmo, its parts added to
+  `parent` hidden. `lifts` are the heights of the parts over the ground
+  (default: the 3D view's, 0.15 m for the ring to 0.35 m for the knob); in
+  AR, seen from eye height, those draw the knob off its ring, so
+  `src/checks/ar-gestures/` gives lower ones:
   - `update(frame | null)`: placed from `frame.layout`; the knob and the
     dots on the ground under them (`frame.groundY`, a little above), the
     ring and the disc just over the centre; sprites at their pixel size
@@ -24,7 +27,7 @@ the scene, placed on the selection each frame from its layout
     disc for its hit test, the page's checks the others).
   - `dispose()`: out of the scene, geometries, materials and pictures
     freed.
-- Types `GizmoPictures`, `GizmoFrame` (the gizmo itself is `ReturnType<typeof createGizmo>`).
+- Types `GizmoPictures`, `GizmoLifts`, `GizmoFrame` (the gizmo itself is `ReturnType<typeof createGizmo>`).
 
 ## Invariants & assumptions
 

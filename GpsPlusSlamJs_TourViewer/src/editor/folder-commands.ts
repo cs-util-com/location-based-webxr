@@ -186,9 +186,9 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
   /** `action` dispatched as one edit: whether the tour took it. */
   const edit = (action: UnknownAction): boolean => {
     deps.before();
-    const before = deps.getState();
+    const before = deps.getState().revision;
     deps.dispatch(action);
-    const took = deps.getState() !== before;
+    const took = deps.getState().revision !== before;
     if (took) deps.changed();
     return took;
   };
@@ -353,13 +353,17 @@ export function createFolderCommands(deps: FolderCommandDeps): FolderCommands {
           what: `the pivot of "${name}"`,
         }),
       );
-      deps.say(
-        took
-          ? `The pivot of "${name}" stands at its items' centre - nothing moved`
-          : folderPivotIsCentred(deps.getState(), place.stationId, folderId)
+      if (took) {
+        deps.say(
+          `The pivot of "${name}" stands at its items' centre - nothing moved`,
+        );
+      } else {
+        deps.say(
+          folderPivotIsCentred(deps.getState(), place.stationId, folderId)
             ? `The pivot of "${name}" already stands at its items' centre`
             : `The pivot of "${name}" cannot go to its items' centre: something it holds would stand too far from it`,
-      );
+        );
+      }
       return took;
     },
     reorder(folderId, index) {

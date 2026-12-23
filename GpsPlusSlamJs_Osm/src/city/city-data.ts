@@ -73,10 +73,12 @@ import type {
   OsmDataSource,
   OsmTileResult,
 } from "../source/osm-data-source.js";
+import { elapsedMs } from "../source/osm-data-source.js";
 import { OverpassSource } from "../source/overpass-source.js";
 import { StaticTileSource } from "../source/static-tile-source.js";
 import type { Bbox } from "../spatial/clip.js";
 import { mergeTiles } from "../spatial/merge-tiles.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 import {
   PROGRESSIVE_RADII,
   SCORE_CHUNK_RES,
@@ -422,10 +424,6 @@ function spacingAt(lat: number, zoom: number): number {
   return Math.max(TERRAIN_SPACING_M, pixelM);
 }
 
-function now(): number {
-  return typeof performance === "undefined" ? Date.now() : performance.now();
-}
-
 const isAbort = (error: unknown): boolean =>
   error instanceof Error && error.name === "AbortError";
 
@@ -610,7 +608,7 @@ export function loadCityData(
   options: CityLoadOptions,
 ): CityLoad {
   const { urlTemplate, firstRings } = requireLoadable(plan, options);
-  const startedAt = now();
+  const startedAt = monotonicNow();
   const controller = new AbortController();
   const signal = controller.signal;
   let outcome: CityLoadReport["outcome"] | undefined;
@@ -685,7 +683,7 @@ export function loadCityData(
       counts: snapshot(),
       missingTiles: [...tiles.missing],
       missingHeights: Number.isFinite(missingHeights) ? missingHeights : 0,
-      elapsedMs: Math.max(0, now() - startedAt),
+      elapsedMs: elapsedMs(startedAt, monotonicNow()),
     };
   };
   let resolveFirstPass!: (report: CityLoadReport) => void;

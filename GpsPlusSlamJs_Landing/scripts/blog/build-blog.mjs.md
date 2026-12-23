@@ -1,11 +1,18 @@
 # `build-blog.mjs`
 
 **Purpose:** render the project wiki into `dist-site/blog/`. This is the step
-between "the owner flipped a wiki page to published" and "it is on the site".
+between "a wiki page was flipped to published" and "it is on the site".
 
 ## Public API
 
-- `buildBlog({ wikiDir, outDir, origin, log? }): { published: number, drafts: number }`
+- `buildBlog({ wikiDir, outDir, origin, pagesDir?, log?, warn?, preparePosts? }): Promise<{ published: number, drafts: number }>`
+  - `pagesDir`: the page folders of designed posts
+    ([`designed-page.mjs`](./designed-page.mjs.md)); none when absent.
+  - `warn`: one line per mistake in the wiki that changed a page; `log` when
+    absent.
+  - `preparePosts`: changes the parsed posts before the publication gate reads
+    them. Only the local preview uses it, to show drafts.
+- `BLOG_PAGES_DIR`: the repository's `blog-pages/`, which the CLI uses.
 - CLI: `node scripts/blog/build-blog.mjs [--wiki <dir>] [--out <dir>] [--origin <url>]`
   - Wiki location resolves from `--wiki`, else `BLOG_WIKI_DIR`, else the
     sibling checkout `../location-based-webxr.wiki`, else a shallow clone of
@@ -24,15 +31,22 @@ dist-site/blog/
   index.html            ← listing
   sitemap.xml
   <slug>/index.html     ← one per published post
+  <slug>/main-*.js, assets/, og-card.png ← what its page folder adds
 ```
 
 ## Invariants & assumptions
 
 - **A missing or empty wiki is a hard error.** Emitting an empty `/blog/` would
   deploy over a working one and unpublish every article at once, with a green
-  build — the D19 corollary.
-- **Drafts are never written**, and each is logged with its reason so the owner
-  can see why a page stayed hidden.
+  build.
+- **Drafts are never written**, and each is logged with its reason, so a
+  person can see why a page stayed hidden. The command line has no option that
+  changes this, and a draft's page folder ships no file either.
+- **A mistake in the wiki never fails the build; one in a page folder does.** A
+  post whose required figure has no marker in the text is published in the
+  plain layout with its card, and a `WARNING` names it. An image from another
+  site gets one too, since the policy of a designed page blocks it.
+- A page folder without a published post is logged as unused.
 - **Non-post wiki pages are excluded by name, not left to the draft gate.**
   `Home.md` and anything starting with `_` (`_Sidebar`, `_Footer`, `_Header`)
   are navigation, not content. Having no `blog-meta` block would make them
@@ -50,6 +64,9 @@ node GpsPlusSlamJs_Landing/scripts/blog/build-blog.mjs \
   --wiki ../location-based-webxr.wiki --out dist-site
 ```
 
+To look at a draft or a page folder, use
+[`preview-blog.mjs`](./preview-blog.mjs.md) instead.
+
 ## Tests
 
 `build-blog.test.mjs` — the emitted tree (index, per-post pages, sitemap),
@@ -57,4 +74,6 @@ drafts absent from both output and sitemap, the missing-wiki and no-markdown
 hard errors, draft reasons reaching the log, meta-pages producing neither
 output nor a draft-log line, and a meta-pages-only wiki still tripping the
 emptiness guard. Tests write into a `mkdtemp`
-directory; no fixtures are checked in.
+directory; no fixtures are checked in. Posts with a page folder are covered by
+`designed-page.test.mjs`, the command line's refusal of drafts by
+`preview-blog.test.mjs`.

@@ -49,6 +49,7 @@
 // time the summary is built") is reworded, so the zero stays exact. The guard
 // is a floor: the rule in `AGENTS.md` binds every line.
 
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { readTracked, trackedFiles } from "./tracked-tree.js";
@@ -161,6 +162,23 @@ const DATED = new RegExp(
 const DOC_NAME =
   /(?<![\w-])(?:[\w.-]+\/)*\d{4}-\d{2}-\d{2}(?:-\d{4})?-[\w.-]+\.md\b/g;
 
+// Cheap checks that every match of the patterns above must pass, asked first:
+// the patterns try a lookaround or a word run at nearly every character, which
+// was nine tenths of the scan's time, while hardly any line can match. TITLE
+// holds "the " and a kind after a space, SECTION a section sign, DATED and
+// DOC_NAME the "-MM-DD" of a date. Each only ever says "cannot match", so the
+// hits stay the same (the property test below compares them with the bare
+// patterns).
+const KIND = new RegExp(` (?:${TYPES})\\b`);
+const MONTH_DAY = /-\d{2}-\d{2}/;
+const mayHoldTitle = (line) => line.includes("the ") && KIND.test(line);
+const mayHoldSection = (text) => text.includes("§");
+const mayHoldDate = (text) => MONTH_DAY.test(text);
+// For a whole file, before it is split into lines; without KIND, which costs
+// more on a file than it saves.
+const mayHoldPointer = (text) =>
+  text.includes("the ") || mayHoldSection(text) || mayHoldDate(text);
+
 const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
 
 /**
@@ -172,13 +190,15 @@ const TEXT = /\.(ts|js|mjs|cjs|md|html|css|json|ya?ml|txt)$/i;
  */
 export function findDocPointers(line) {
   const found = [];
-  for (const match of line.matchAll(TITLE)) {
-    // A doc's own title: "<title> - followup".
-    if (match[1]?.endsWith(" - ")) continue;
-    found.push(match);
+  if (mayHoldTitle(line)) {
+    for (const match of line.matchAll(TITLE)) {
+      // A doc's own title: "<title> - followup".
+      if (match[1]?.endsWith(" - ")) continue;
+      found.push(match);
+    }
   }
-  for (const match of line.matchAll(SECTION)) found.push(match);
-  for (const match of line.matchAll(DATED)) found.push(match);
+  if (mayHoldSection(line)) found.push(...line.matchAll(SECTION));
+  if (mayHoldDate(line)) found.push(...line.matchAll(DATED));
   return found.sort((a, b) => a.index - b.index).map((match) => match[0]);
 }
 
@@ -236,9 +256,11 @@ export function scanCleaned(
       // Tracked but deleted in the working tree: nothing to read.
       continue;
     }
+    if (!mayHoldPointer(text)) continue;
     text.split("\n").forEach((line, index) => {
       for (const phrase of findDocPointers(line))
         hits.push(`${file}:${index + 1}: ${phrase}`);
+      if (!mayHoldDate(line)) return;
       for (const [name] of line.matchAll(DOC_NAME)) {
         if (known.has(name.slice(name.lastIndexOf("/") + 1))) continue;
         hits.push(`${file}:${index + 1}: ${name} (not in the tree)`);
@@ -481,6 +503,46 @@ describe("private document pointers", () => {
       ).toEqual(["Pkg/other.test.js:1: the night mode dimmer plan"]);
     });
 
+    // The cheap checks in front of the patterns may only save time. One that
+    // is too strict would drop a pointer without a sound, so every text built
+    // from the pieces of a pointer must give the hits of the bare patterns.
+    it("finds exactly what the patterns find without the cheap checks", () => {
+      const piece = fc.constantFrom(
+        ...["the ", "The ", "a ", "lamp ", "lamp-rig ", "warm up ", "- "],
+        ...["plan", "Plan", "followup", "follow-up", "doc", "review", "guide"],
+        ...["plan §", "§4.7", "§ 3", "§", "RFC 4648 ", "a.ts` "],
+        ...["2026-03-02", "2026-03-11-0830", "-lamp-plan", ".md", "docs/"],
+        ...[" ", " map", "s", ",", "\t", "\r\n", "\n", "\n"],
+      );
+      const bare = (text) =>
+        text.split("\n").flatMap((line, index) => {
+          const found = [
+            ...[...line.matchAll(TITLE)].filter((m) => !m[1]?.endsWith(" - ")),
+            ...line.matchAll(SECTION),
+            ...line.matchAll(DATED),
+          ].sort((a, b) => a.index - b.index);
+          return [
+            ...found.map(([phrase]) => phrase),
+            ...[...line.matchAll(DOC_NAME)].map(([n]) => `${n} (not in the tree)`),
+          ].map((phrase) => `Pkg/a.ts:${index + 1}: ${phrase}`);
+        });
+      const cleaned = [{ path: "Pkg/", pending: [] }];
+      let withHits = 0;
+      fc.assert(
+        fc.property(fc.array(piece, { maxLength: 14 }), (pieces) => {
+          const text = pieces.join("");
+          const expected = bare(text);
+          if (expected.length > 0) withHits++;
+          expect(scanCleaned(["Pkg/a.ts"], cleaned, () => text)).toEqual(
+            expected,
+          );
+        }),
+        { numRuns: 1000 },
+      );
+      // Texts without a hit alone would prove nothing.
+      expect(withHits).toBeGreaterThan(100);
+    });
+
     // Only this guard file itself is exempt: its header comments and unit
     // tests carry literal examples of every pointer shape.
     it("exempts only this guard file", () => {
@@ -490,8 +552,9 @@ describe("private document pointers", () => {
     });
   });
 
-  // Reads every text file under CLEANED: several seconds on a quiet machine,
-  // so Vitest's default 5 s timeout is too tight under parallel gate load.
+  // Reads every text file under CLEANED (about 100 MB): a second on a quiet
+  // machine, several with a cold file cache and busy processors, so Vitest's
+  // default 5 s timeout is too tight.
   it("the cleaned paths carry no pointer to a document outside the tree", () => {
     const tracked = trackedFiles();
     // A renamed path or a typo would match no file and pass while it checks
@@ -505,7 +568,7 @@ describe("private document pointers", () => {
     // A hit names its file and line: state the reason in words, cut the
     // pointer when the sentence reads complete without it, or link the doc
     // when it is in this repository, by its path rather than such a title.
-    const files = trackedFiles(...CLEANED.map(({ path }) => path));
-    expect(scanCleaned(files, CLEANED, readTracked, tracked)).toEqual([]);
+    // The scan itself keeps to CLEANED, so the one listing serves both uses.
+    expect(scanCleaned(tracked, CLEANED, readTracked)).toEqual([]);
   }, 30_000);
 });

@@ -13,6 +13,7 @@ pnpm install        # from the repo root
 pnpm dev            # from this directory — serves on http://localhost:5182
 pnpm test           # test:core (format/lint/lint:css/check:all/typecheck/unit) + e2e
 pnpm run test:e2e   # Playwright smoke suite only
+pnpm run preview:blog --wiki <dir>   # the blog, drafts included, with reload
 ```
 
 Single test file: `pnpm run test:unit src/scroll-story.test.ts`. Never call
@@ -29,6 +30,12 @@ Single test file: `pnpm run test:unit src/scroll-story.test.ts`. Never call
   anime.js timelines.
 - `legal/index.html`: the site-wide legal notice and privacy page, a
   second Vite entry served at `/legal/`.
+- `scripts/blog/`: renders the project wiki into `/blog/`
+  (`build-blog.mjs.md`). The wiki's text is untrusted: raw HTML is dropped.
+- `blog-pages/<slug>/`: a blog post's own page (first screen, figures, style,
+  script, social card) around the text from the wiki; the folder contract is
+  in [`blog-pages/README.md`](blog-pages/README.md). A post without a folder
+  has the plain layout.
 - `public/`: files served at the site root as they are: `og-card.png`
   (the social card), `robots.txt` (allows every crawler and names both
   sitemaps, the site's `/sitemap.xml` and the blog's `/blog/sitemap.xml`),

@@ -4,12 +4,21 @@
 
 ### Fixed
 
+- **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
+  dropped as "no rule" and now reads as 0.7. In the bundled table this gives
+  `landuse=quarry` its factor 0.7, so scores on quarries go down.
 - **A line covers exactly the cells it crosses**: `coverCells` left out about
   a fifth of the cells along a road and took neighbours the road never
   touches. Scores along roads change accordingly; the rule table does not.
 - **A very long line along a meridian or a parallel is refused like any other
   oversize feature**: `buildFeatureIndex` without `restrictTo` took it for
   nothing and covered all of it.
+
+- **A corrected wall clock no longer bends durations and waits**
+  (`source`, `elevation`): the `timings` of a tile from the tile host, the
+  penalties of `OverpassSlotBudget` and the pause between two OpenTopoData
+  requests are counted on a monotonic clock by default. A phone set back by an
+  hour kept refusing downloads for that hour.
 
 ### Changed
 
@@ -30,9 +39,17 @@
   without that option a tile still never expires. A refresh waits for
   `writeTurn`, runs at most once an hour per tile, gives way to a download that
   somebody waits for, and changes nothing when it fails; `StaticTileSource`
-  does not take the silence of a `speculative` request for a dead host. A tile
-  dated further ahead than the limit counts as old too. New counters:
+  does not close its host for a `speculative` request that fails at once, only
+  for one that times out. An answer whose map data is older than the stored
+  tile's is not kept, and a call that waited for it gets the stored tile. A
+  tile dated further ahead than the limit counts as old too. New counters:
   `stats.refreshes` and `stats.refreshFailures`.
+- **A tile that another tab stored during a download stays when its map data is
+  newer** (`source`): `CachingSource` reads the stored tile again right before
+  each write. `stats.storeMs` includes that read.
+- **An aborted request frees its place at once** (`source`): the Overpass client
+  gives the place back in the abort itself, so a download that a user waits for
+  is raced as if no refresh had been running.
 - **A refetch forced by `ensureTile`'s own `maxAgeMs` serves the old tile when
   it fails for any reason** (`source`), not only when a rate limit refused it.
   Such a delivery has the new `servedBy` value `"stale-on-error"` and counts in

@@ -41,6 +41,7 @@ import {
 import {
   documentObjects,
   manifestNow,
+  manifestToWrite,
   pinTextChange,
   stationEditChange,
   type StationEdit,
@@ -166,7 +167,9 @@ export function stationName(frame: { readonly title?: string }): string {
 }
 
 /** Where the item `id` stands in its station's frame (its folders
- *  composed in); the station's anchor for one the stations lack. */
+ *  composed in); the station's anchor for one the stations lack.
+ *  `manifest`: of a document, its `manifestToWrite` - `manifestNow` still
+ *  has an item that was moved where the file has it. */
 export function stationPoseOf(
   manifest: Pick<TourManifest, "stations"> | null,
   id: string,
@@ -290,7 +293,7 @@ export function blockViewWrite(
     (before.kind === "picture" || before.kind === "video") &&
     tourSeenFromViewpoint(before.kind, view) &&
     before.viewpoint === undefined
-      ? { viewpoint: mintViewpoint(stationPoseOf(manifestNow(state), id)) }
+      ? { viewpoint: mintViewpoint(stationPoseOf(manifestToWrite(state), id)) }
       : {};
   return {
     kind: "item",

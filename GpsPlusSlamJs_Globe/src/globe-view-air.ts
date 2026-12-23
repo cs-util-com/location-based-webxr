@@ -30,7 +30,11 @@
 import type { Ellipsoid } from "3d-tiles-renderer";
 import * as THREE from "three";
 
-import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
+import type { HazeSource } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
+import {
+  EARTH_ATMOSPHERE,
+  mieExtinctionForVisibility,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
 import { createGlobeAir, type AirParams } from "./globe-air.js";
 import {
@@ -126,9 +130,14 @@ interface AirStepFrame {
    * `shareClouds(true, flat)`. Absent: the shell gets none.
    */
   readonly shareClouds?: (flat: number) => number;
+  /**
+   * The air's visibility at the place under the camera, km: the ground
+   * sky's, and so the haze's. A changed value rebuilds the sky's tables
+   * once, a stage a frame; an unchanged one costs nothing. Absent: the air
+   * keeps the visibility it has. RangeError unless positive and finite.
+   */
+  readonly visibilityKm?: number;
 }
-
-type GlobeAirSky = NonNullable<GlobeGroundSky["atmosphere"]>["sharedUniforms"];
 
 export interface GlobeViewAir {
   /** The view's `afterSky` seam: the ground sky over the space sky. */
@@ -168,9 +177,10 @@ export interface GlobeViewAir {
     groundSky: Record<string, unknown>;
     clouds: ReturnType<GlobeViewClouds["state"]> | null;
   };
-  /** The ground sky's tables and sun, live, for another scene's haze; null
+  /** The air this globe's haze is in (the ground sky's tables, sun and
+   *  visibility, live), for another scene's haze in the same frame; null
    *  where the device draws no ground sky. */
-  skyUniforms(): GlobeAirSky | null;
+  hazeSource(): HazeSource | null;
   /**
    * Asks the globe's own two skies (the space pass and the ground sky)
    * to draw their one-shot tables again, as after a context restore: for
@@ -189,9 +199,10 @@ interface GlobeViewAirOptions {
   /** Tests: the drawers (default: the real ones, made for the view). */
   readonly drawers?: (view: AirView, options: DrawerOptions) => AirDrawers;
   /**
-   * The haze takes the mean air density along the line of sight, not the
-   * density at the camera's height (`createGlobeHaze`'s `alongView`); off
-   * by default.
+   * The haze takes the mean air density and the light along the line of
+   * sight, not the density and the sky at the camera's height
+   * (`createGlobeHaze`'s `alongView`), and the ground sky meets it at the
+   * true horizon (`createGlobeGroundSky`'s `trueHorizon`); off by default.
    */
   readonly hazeAlongView?: boolean;
   /** The heavy clouds, made over the drawers (`globeViewClouds(view)`);
@@ -208,7 +219,11 @@ interface DrawerOptions {
 function createDrawers(view: AirView, options: DrawerOptions): AirDrawers {
   const { x, y, z } = view.globe.tiles.ellipsoid.radius;
   const spacePass = createGlobeAtmosphere(view.renderer, [x, y, z]);
-  const groundSky = createGlobeGroundSky(view.renderer);
+  // The haze along the view shows the low air's own light, so the sky at the
+  // horizon must be that air's too, or the far land meets it with a step.
+  const groundSky = createGlobeGroundSky(view.renderer, {
+    trueHorizon: options.hazeAlongView,
+  });
   const haze = createGlobeHaze(view.scene, {
     visibilityKm:
       groundSky.atmosphere?.visibilityKm ?? GLOBE_ATMOSPHERE.visibilityKm,
@@ -302,6 +317,12 @@ export function mountGlobeViewAir(
     },
     step(frame = {}) {
       if (disposed) return;
+      // Before the ground sky's step: the haze synced after it is in this air.
+      if (frame.visibilityKm !== undefined) {
+        // Only for its RangeError: without a ground sky nothing else checks.
+        mieExtinctionForVisibility(frame.visibilityKm);
+        groundSky.atmosphere?.configure({ visibilityKm: frame.visibilityKm });
+      }
       stepAir();
       view.sea?.setSky(groundSky.atmosphere?.sharedUniforms ?? null);
       stepClouds(frame.shareClouds ?? (() => 0));
@@ -337,7 +358,7 @@ export function mountGlobeViewAir(
       groundSky: air.groundSkyState(),
       clouds: clouds?.state() ?? null,
     }),
-    skyUniforms: () => groundSky.atmosphere?.sharedUniforms ?? null,
+    hazeSource: () => groundSky.atmosphere,
     redrawTables() {
       spacePass.redrawTables();
       groundSky.atmosphere?.redrawTables();

@@ -74,10 +74,16 @@ export const TOTAL_STAGE = "total";
 
 /** Shared build:framework stage: skips the (identical) framework build when
  * dist/ is already fresh - the cascade otherwise rebuilds it once per
- * consumer package. wrapperScript false: the package.json
- * build:framework script stays a RAW unconditional build because dev flows
- * and Playwright webServer `pnpm run dev` spawns call it and must neither
- * record timing rows nor inherit the skip. */
+ * consumer package. It runs FIRST in every package that depends on the
+ * framework: they resolve it through its `exports`, i.e. through dist, so
+ * lint, check:cycles, typecheck and the tests would otherwise check
+ * whatever build is on disk (`projects.test.mjs` pins the order, also for
+ * BUILD_OSM_STAGE). A package that maps the framework to its SOURCE via
+ * tsconfig `paths` needs it as well: dpdm walks into dist all the same.
+ * wrapperScript false: dev flows and Playwright webServer `pnpm run dev`
+ * spawns call the package.json build:framework script, so it must record no
+ * timing row. It runs this same command, except in GpsPlusSlamJs_MinimalExample,
+ * where it is a raw, unconditional build. */
 const BUILD_FRAMEWORK_STAGE = Object.freeze({
   name: "build:framework",
   command:
@@ -86,16 +92,10 @@ const BUILD_FRAMEWORK_STAGE = Object.freeze({
   wrapperScript: false,
 });
 
-/** The same, for the OSM library.
- *
- * Unlike `build:framework` this must run BEFORE `typecheck`, not after it.
- * OsmDemo resolves `osm-h3` through the package `exports`, i.e.
- * through dist — where RecorderApp maps the framework to SOURCE via tsconfig
- * `paths` and so never needs the framework built to typecheck. Nothing else in
- * the workspace builds this package, so with the stage missing entirely the
- * Cloudflare deployment of /osm/ failed on "Cannot find module
- * 'osm-h3'" while every local run passed against a stale dist left
- * behind by an earlier e2e run. */
+/** The same, for the OSM library. Nothing else in the workspace builds it:
+ * without this stage the deployment of /osm/ fails on "Cannot find module
+ * 'osm-h3'" while a local run passes against a stale dist left behind by an
+ * earlier e2e run. */
 const BUILD_OSM_STAGE = Object.freeze({
   name: "build:osm",
   command:
@@ -123,8 +123,8 @@ const APP_FORMAT_COMMAND =
 /**
  * The stage set shared verbatim by the four uniform demo apps (AnchorStarter,
  * QrTrackingDemo, PhysicsDemo, WayfindingHudDemo): identical package.json
- * chains, no coverage on unit tests, framework build split into its own
- * stage row before e2e.
+ * chains, no coverage on unit tests, the framework build first, in a stage
+ * row of its own.
  *
  * @param {string[]} [extraCycleRoots] - additional dpdm entry points, for
  *   packages whose graph has a root the app entry cannot reach. A module worker
@@ -138,6 +138,7 @@ const APP_FORMAT_COMMAND =
 function demoAppStages(extraCycleRoots = []) {
   const cycleRoots = ["./src/main.ts", ...extraCycleRoots].join(" ");
   return [
+    BUILD_FRAMEWORK_STAGE,
     { name: "format", command: APP_FORMAT_COMMAND, counts: null },
     {
       name: "lint",
@@ -176,7 +177,6 @@ function demoAppStages(extraCycleRoots = []) {
       counts: null,
     },
     { name: "test:unit", command: "vitest run", counts: "vitest" },
-    BUILD_FRAMEWORK_STAGE,
     {
       name: "test:e2e",
       command: "playwright test --config playwright-tests/playwright.config.js",
@@ -447,13 +447,15 @@ export const PROJECTS = [
   },
   {
     // The globe intro's code,
-    // modelled on the osm entry: no build and no e2e; its browser check is
+    // modelled on the osm entry: no build of its own and no e2e (the
+    // framework's build is for check:cycles); its browser check is
     // the design system's globe lab smoke, which the served-by edge in
     // scripts/test-changed/select.mjs selects on a globe change.
     name: "GpsPlusSlamJs_Globe",
     dir: "GpsPlusSlamJs_Globe",
     chainNames: ["test:core"],
     stages: [
+      BUILD_FRAMEWORK_STAGE,
       {
         name: "format",
         command:
@@ -537,6 +539,7 @@ export const PROJECTS = [
     dir: "GpsPlusSlamJs_RecorderApp",
     chainNames: ["test:core", "check:all"],
     stages: [
+      BUILD_FRAMEWORK_STAGE,
       { name: "format", command: APP_FORMAT_COMMAND, counts: null },
       {
         name: "lint",
@@ -586,7 +589,6 @@ export const PROJECTS = [
         // thresholds. Full-suite and CI runs keep `command`.
         filteredRunCommand: "vitest run --config=config/vitest.config.ts",
       },
-      BUILD_FRAMEWORK_STAGE,
       {
         // The historical `pnpm exec playwright --version` install-probe was
         // removed from the timed path: with the build
@@ -604,7 +606,7 @@ export const PROJECTS = [
   // dpdm cannot follow: its own root keeps it inside the cycle gate. Its 3D
   // editor imports osm-h3 through `exports` -> dist (the geoid,
   // the relief's constants), so the OSM build runs FIRST, before the first
-  // stage that reads a dist, for the reason OsmDemo's does (see there).
+  // stage that reads a dist, for the reason at BUILD_FRAMEWORK_STAGE.
   // Its lint:css also reads the landing's own sheets (src/landing/*.css,
   // imported by its dynamic chunks), which the HTML glob never reached; the
   // editor's sheets under src/editor are not linted yet. Its e2e runs through
@@ -653,6 +655,7 @@ export const PROJECTS = [
     dir: "GpsPlusSlamJs_MinimalExample",
     chainNames: [],
     stages: [
+      BUILD_FRAMEWORK_STAGE,
       {
         name: "typecheck",
         command: "tsc -p tsconfig.json --noEmit",
@@ -710,54 +713,20 @@ export const PROJECTS = [
     ],
   },
   {
-    // Registered by hand rather than with demoAppProject() for two reasons.
-    //
-    // 1. It needs `build:osm` FIRST. Every other app's dependency build sits
-    //    after `typecheck`, which is safe only because RecorderApp maps the
-    //    framework to SOURCE via tsconfig `paths`. Nothing maps
-    //    `osm-h3`, so `tsc` cannot see one of its types until dist
-    //    exists — and until this stage was added, nothing in the workspace
-    //    built it at all, which is what broke the /osm/ deployment.
-    // 2. It needs `build:framework` FIRST TOO, since 2026-08-15. It used to
-    //    have no such stage at all — see the retracted paragraph below — and
-    //    that made the gate's correctness depend on a side effect of the e2e
-    //    stage. `tsc` and `vitest` here resolve `gps-plus-slam-app-framework`
-    //    through the package `exports` -> dist (this package declares NO
-    //    tsconfig `paths`; only RecorderApp does), so the same argument that
-    //    puts `build:osm` first puts this first.
-    //
-    //    RETRACTED, and kept because the reasoning reads plausible: "It has no
-    //    `build:framework` stage, because `pnpm run dev` — the
-    //    Playwright webServer command — already runs `build:deps`, whose cost
-    //    lands inside the `test:e2e` row rather than a row of its own. Since
-    //    2026-08-09 that build goes through the same staleness check as the
-    //    stage above, so the webServer no longer rebuilds what the gate just
-    //    built — it was costing ~3.5 s per e2e package, in six of them."
-    //
-    //    It is true that the webServer builds it. What it misses is that the
-    //    build was then reachable ONLY through a stage that DEC-G2 removes,
-    //    and that the other five consumers keep their own build — so a
-    //    dependent run would have type-checked OsmDemo against whichever
-    //    framework dist a sibling package happened to leave on disk.
-    //
-    // Otherwise it now runs the SAME stage set as every other demo app. It
-    // previously ran only typecheck/test:unit/test:e2e — no format, lint,
-    // lint:css, check:dup, check:cycles, check:boundaries or
-    // typecheck:tests — because the package was created without the demo-app
-    // tooling (no config/ directory and none of the 14 tool devDependencies).
+    // Registered by hand rather than with demoAppProject() for its second
+    // library build, its worker's cycle root and its e2e time budget. The
+    // framework build has a stage of its own although the Playwright
+    // webServer (`pnpm run dev`) builds it too: a dependent run drops the
+    // browser stage, and would then check against whatever dist is on disk.
     name: "GpsPlusSlamJs_OsmDemo",
     dir: "GpsPlusSlamJs_OsmDemo",
     chainNames: ["test:core", "check:all"],
     stages: [
       BUILD_OSM_STAGE,
-      // FIRST, not in demoAppStages' post-typecheck slot — see reason 2 above.
-      // The filter below drops that late copy so this one is the only build.
-      BUILD_FRAMEWORK_STAGE,
       // The worker entry is a second cycle root: `main.ts` reaches it only
       // through `new Worker(new URL(...))`, so `demo-worker.ts` and the three
       // modules it alone imports were outside the cycle gate until PR #241.
       ...demoAppStages(["./src/worker/demo-worker.ts"])
-        .filter((stage) => stage.name !== "build:framework")
         // THE ONE STAGE IN THIS REPO WITH A WALL-CLOCK CEILING, and it is the
         // one that has demonstrably regrown: `test:e2e` here went from ~200 s to
         // ~547 s serial in five days after PR #244 fused 66 tests to 45 to buy
@@ -841,10 +810,25 @@ export const PROJECTS = [
   {
     // Landing has no framework dependency: no build:framework stage, and its
     // e2e runs directly against the vite build.
+    // The blog posts' own pages in blog-pages/ are source as well: formatted,
+    // and their style sheets linted (the HTML glob of lint:css already
+    // reaches their fragments).
     name: "GpsPlusSlamJs_Landing",
     dir: "GpsPlusSlamJs_Landing",
     chainNames: ["test:core", "check:all"],
-    stages: demoAppStages().filter((stage) => stage.name !== "build:framework"),
+    stages: demoAppStages()
+      .filter((stage) => stage.name !== "build:framework")
+      .map((stage) =>
+        stage.name === "format"
+          ? { ...stage, command: `${stage.command} "blog-pages"` }
+          : stage.name === "lint:css"
+            ? {
+                ...stage,
+                command:
+                  'stylelint "blog-pages/**/*.css" "**/*.html" --config config/stylelint.config.mjs --allow-empty-input',
+              }
+            : stage,
+      ),
   },
   demoAppProject("GpsPlusSlamJs_PhysicsDemo"),
   demoAppProject("GpsPlusSlamJs_WayfindingHudDemo"),

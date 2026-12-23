@@ -329,8 +329,16 @@ None. Entry point only, loaded by `index.html`.
     the whole city is built in it, which ends "Applying...".
   - **Failures:** `onBuildFailed` passes a failed city build's scheme to
     `schemeSwitch.failed(name)` (only that scheme's own failure reverts the
-    select), and the loading-error subscriber calls `schemeSwitch.failed()`
-    for every other failure, which ends the wait and keeps the choice.
+    select), and `onDataFailed` calls `failed()` on the three build switches
+    when a refresh got no data, which ends the wait and keeps the choice. A
+    notice of another flow (a refused location, the terrain, the grid) ends
+    none: the rebuild goes on, and the switch waits for it.
+  - **Error notices** go to the toast through `showError`, also those of the
+    forests and the light dialog, filtered by
+    [`error-notices.ts`](error-notices.ts.md): a view or a grid that fails at
+    every pass of a run is told once, and once the worker died its message is
+    the only one. A failed terrain upgrade says that the finer ground is
+    missing, because the ground on screen stays.
   - **AR always builds its own scheme**: the refresh cycle's
     `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
@@ -438,12 +446,13 @@ and the failure message it shows when a tile cannot be fetched.
   `reportMemory` so the worker's memory and step times reach the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
 - **`?farland=on`.** `createFarLandCycle` asks the worker for the land out to
-  20 km after the first load (city, ring and forests), follows every
+  20 km once the city's first part has come, follows every
   `setTerrain`, and is told when AR starts and ends. With the browser's data
   saver on, or without the key, it is not made.
 - **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
   `world-trial.ts`, beside the worker's start; when that file does not
-  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted; the view's
+  arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted, at
+  once with `world=on` or a `zoomrun`; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
   zoom finer, and the view's haze is built able to take the mean air density
   along the line of sight (`hazeAlongView`, `building-view.ts`). Without it

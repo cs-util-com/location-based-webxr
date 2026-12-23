@@ -17,7 +17,12 @@
  * EVERY METHOD DEGRADES RATHER THAN THROWING. A draft is a safety net: a
  * store that throws would turn "your work is also saved" into "your tap
  * failed", which is worse than no net at all. `put` reports whether it
- * persisted so a caller can say so once; nothing else reports anything.
+ * persisted so a caller can say so once; no other method of
+ * `DraftFileStore` reports anything.
+ *
+ * A caller that deletes or replaces files on the ground of what it read
+ * needs more: `CheckedDraftFileStore` adds a read and a listing that say
+ * "failed" instead of "nothing there". They do not throw either.
  */
 
 import { createLogger } from '../utils/logger.js';
@@ -79,6 +84,20 @@ export interface DraftFileStore {
   clear(firstKey?: string): Promise<void>;
 }
 
+/** The store with a read and a listing that tell "not there" from "could
+ *  not be read". Every store opened here is one. */
+export interface CheckedDraftFileStore extends DraftFileStore {
+  /**
+   * One file, or why there is none. `absent` only when the browser says so
+   * (`NotFoundError`); any other trouble is `failed`, and the file may well
+   * be there. The file's bytes are read later, by the caller, and that read
+   * can still reject.
+   */
+  read(key: string): Promise<File | 'absent' | 'failed'>;
+  /** Every key, or undefined when the listing failed, also half-way. */
+  listKeys(): Promise<readonly string[] | undefined>;
+}
+
 /**
  * Open (creating if needed) one namespace's directory under `root`.
  *
@@ -92,7 +111,7 @@ export interface DraftFileStore {
 export async function openDraftNamespace(
   root: FileSystemDirectoryHandle,
   namespace: string
-): Promise<DraftFileStore | undefined> {
+): Promise<CheckedDraftFileStore | undefined> {
   try {
     const drafts = await root.getDirectoryHandle(DRAFT_STORE_DIR, {
       create: true,
@@ -120,7 +139,7 @@ export async function openDraftNamespace(
  */
 export function createDraftFileStore(
   directory: FileSystemDirectoryHandle
-): DraftFileStore {
+): CheckedDraftFileStore {
   return {
     async put(key, data) {
       try {
@@ -145,26 +164,28 @@ export function createDraftFileStore(
       const file = await readFile(directory, key);
       return file === undefined ? undefined : file;
     },
-    async keys() {
-      const out: string[] = [];
+    async read(key) {
       try {
-        for await (const name of directory.keys()) {
-          const key = keyForFileName(name);
-          if (key !== undefined) out.push(key);
-        }
+        return await openFile(directory, key);
       } catch (err) {
-        // A listing that fails means "nothing to restore", not a crash.
-        log.warn('draft listing failed:', err);
+        if (isNotFound(err)) return 'absent';
+        log.warn('draft read failed:', err);
+        return 'failed';
       }
-      return out;
+    },
+    async keys() {
+      // A listing that fails means "nothing to restore", not a crash.
+      return (await listDirectory(directory)).keys;
+    },
+    async listKeys() {
+      const { keys, whole } = await listDirectory(directory);
+      return whole ? keys : undefined;
     },
     async remove(key) {
       // `removeEntry` rejects with NotFoundError for a key that is not
       // there, which is not a failure for this contract.
       await directory.removeEntry(fileNameFor(key)).catch((err: unknown) => {
-        if ((err as { name?: string } | undefined)?.name !== 'NotFoundError') {
-          log.warn('draft remove failed:', err);
-        }
+        if (!isNotFound(err)) log.warn('draft remove failed:', err);
       });
     },
     async clear(firstKey?: string) {
@@ -208,13 +229,40 @@ export function createDraftFileStore(
   };
 }
 
+const isNotFound = (err: unknown): boolean =>
+  (err as { name?: string } | undefined)?.name === 'NotFoundError';
+
+/** The keys a directory lists, and whether the listing came to its end. */
+async function listDirectory(
+  directory: FileSystemDirectoryHandle
+): Promise<{ readonly keys: readonly string[]; readonly whole: boolean }> {
+  const keys: string[] = [];
+  try {
+    for await (const name of directory.keys()) {
+      const key = keyForFileName(name);
+      if (key !== undefined) keys.push(key);
+    }
+    return { keys, whole: true };
+  } catch (err) {
+    log.warn('draft listing failed:', err);
+    return { keys, whole: false };
+  }
+}
+
+async function openFile(
+  directory: FileSystemDirectoryHandle,
+  key: string
+): Promise<File> {
+  const handle = await directory.getFileHandle(fileNameFor(key));
+  return handle.getFile();
+}
+
 async function readFile(
   directory: FileSystemDirectoryHandle,
   key: string
 ): Promise<File | undefined> {
   try {
-    const handle = await directory.getFileHandle(fileNameFor(key));
-    return await handle.getFile();
+    return await openFile(directory, key);
   } catch {
     // NotFoundError is the common case: a draft that is not there is not an
     // error, it is the normal state for most tours.

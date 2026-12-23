@@ -156,6 +156,22 @@ describe("the inspector's video preview", () => {
     expect(el.note.textContent).toBe("This frame is the poster now.");
   });
 
+  // Why: taking a frame is work, and its picture is stored before the tour
+  // names it. A page that takes no change now has to stop it at the press.
+  it("takes no frame while the page lets no change start", async () => {
+    const { d } = deps({ mayEdit: () => false });
+    const p = videoPreview(document, "content/v.mp4", null, d);
+    const el = parts(p.root);
+    await settle();
+    metadata(el.video, 10);
+    el.frame.click();
+    await settle();
+    expect(d.grab).not.toHaveBeenCalled();
+    expect(d.usePoster).not.toHaveBeenCalled();
+    expect(el.frame.disabled).toBe(false);
+    expect(el.frame.textContent).toBe("Use current frame");
+  });
+
   it("puts the button back and says so when no frame could be taken or the edit was refused", async () => {
     const { d } = deps({ grab: vi.fn(() => Promise.resolve(null)) });
     const p = videoPreview(document, "content/v.mp4", null, d);

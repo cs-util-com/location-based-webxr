@@ -11,13 +11,6 @@ export { holdPageInert } from "./page-inert.js";
 export { createStatusLines } from "./status-lines.js";
 export { waitForGround } from "./ground-wait.js";
 export { placeShellIcons, shellIcon, type ShellIcon } from "./shell-icons.js";
-export {
-  docksAfter,
-  INSPECTOR_DOCK_PX,
-  TREE_DOCK_PX,
-  type DockChange,
-  type DockLayout,
-} from "./dock-rule.js";
 export { movedTo } from "./tree-reorder.js";
 export { createTreeDrag } from "./tree-drag.js";
 export { createNestDrag } from "./tree-nest-drag.js";

@@ -11,8 +11,9 @@ their own physics engine."
 ## Public API
 
 - **`buildAabbCompoundCollider(physics, aabbs, restitution?): StaticCollider`** —
-  one fixed rigid body carrying a cuboid per occupied AABB (`getAabbs()` / mesher
-  `aabbs`). `halfExtents` are already half-extents. Cheap, robust, pairs with the
+  one fixed rigid body carrying a cuboid per occupied AABB (the mesher's
+  `meshOccupiedCells(...).aabbs`; `OcclusionMesh.getAabbs()` is empty for a mesh filled
+  through an occluder sink, as this demo's is). `halfExtents` are already half-extents. Cheap, robust, pairs with the
   Cubes mesh view.
 - **`buildTrimeshCollider(physics, positions, indices, restitution?): StaticCollider`**
   — one fixed body from the meshed surface. Exact; pairs with the Detailed view.

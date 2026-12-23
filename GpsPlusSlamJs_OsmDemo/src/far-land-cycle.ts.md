@@ -12,7 +12,10 @@ worker, and when the drawn one is taken away.
     the city. Land stitched to another ground goes at once; the new one is asked
     for.
   - `cityStands()`: from now on the land may be fetched. Nothing is asked for
-    before.
+    before. `main.ts` calls it once, when the city's first part has come
+    ([`city-arrival.ts`](./city-arrival.ts.md)): the
+    neighbour ring and the forests take up to a minute more, and until the land
+    comes the houses stand on a plate.
   - `setAr(on)`: in AR the land goes, a request in flight is stopped and none is
     made; leaving AR asks again. `main.ts` calls it as soon as a session runs.
   - `apply(land | undefined)` draws it or takes it away; `warn(message, error)`

@@ -30,6 +30,9 @@ import * as THREE from 'three';
 // only on three (mirrors occlusion-mesh.ts, the sibling occupancy visualizer).
 import type { GridCell } from '../ar/bresenham3d.js';
 import { WEBXR_TO_NUE } from '../ar/webxr-nue-basis.js';
+import { hasUsablePosition, type ViewerPose } from './viewer-pose.js';
+
+export type { ViewerPose } from './viewer-pose.js';
 
 /** The read surface of the framework's `OccupancyGrid` this class draws. */
 export interface OccupancyGridSource {
@@ -60,21 +63,6 @@ export interface OccupancyGridSource {
    * height ramp.
    */
   getCellColor(cell: GridCell): readonly [number, number, number] | null;
-}
-
-/**
- * Where the viewer is, for viewer-local over-cap cube selection. Raw WebXR, the
- * **same frame** as `getCellPoint`/`getCellCenter`, so distances are computed
- * in one consistent space with no basis change.
- */
-export interface ViewerPose {
-  /** Camera position [x, y, z], raw WebXR. */
-  readonly cameraPos: readonly [number, number, number];
-  /**
-   * Camera rotation [x, y, z, w], raw WebXR. Carried for the **deferred**
-   * B2 in-front-of-viewer FOV pass; B1 (nearest-N) does not read it.
-   */
-  readonly cameraRot?: readonly [number, number, number, number];
 }
 
 export interface OccupancyCubesVisualizerOptions {
@@ -201,11 +189,9 @@ export class OccupancyCubesVisualizer {
     // query when the grid offers it, the O(total-cells) walk then never runs.
     // Falls back to the full snapshot for older grids, a missing/non-finite
     // pose, or an opted-out radius.
-    const hasFinitePose =
-      viewerPose !== undefined && isFiniteVec3(viewerPose.cameraPos);
     const occupied =
       grid.getOccupiedCellsWithin &&
-      hasFinitePose &&
+      hasUsablePosition(viewerPose) &&
       Number.isFinite(this.overCapRadiusM)
         ? grid.getOccupiedCellsWithin(
             viewerPose.cameraPos,
@@ -222,7 +208,7 @@ export class OccupancyCubesVisualizer {
     let drawn: PlacedCell[];
     if (occupied.length <= capacity) {
       drawn = occupied.map((cell) => ({ cell, pos: positionOf(cell) }));
-    } else if (viewerPose && isFiniteVec3(viewerPose.cameraPos)) {
+    } else if (hasUsablePosition(viewerPose)) {
       drawn = pickNearestSubset(
         occupied,
         capacity,
@@ -293,13 +279,6 @@ function heightColor(target: THREE.Color, y: number): THREE.Color {
 interface PlacedCell {
   readonly cell: GridCell;
   readonly pos: readonly [number, number, number];
-}
-
-/** True when every component of a 3-vector is a finite number. */
-function isFiniteVec3(v: readonly [number, number, number]): boolean {
-  return (
-    Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2])
-  );
 }
 
 /**

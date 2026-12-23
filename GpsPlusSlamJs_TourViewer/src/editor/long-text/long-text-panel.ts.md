@@ -15,7 +15,7 @@ A long text's panel in the item inspector. It wraps its dock (`long-text-dock.ts
     - `head()`: `lt-preview` and `lt-wide`, with `aria-pressed` while on.
     - `parts()`: empty.
   - `act` passes the press to `dock.act` only when the item is a long text.
-  - `flush` calls `dock.flush`.
+  - `flush` calls `dock.flush`, `unsaved` calls `dock.unsaved`.
 
 ## Invariants & assumptions
 

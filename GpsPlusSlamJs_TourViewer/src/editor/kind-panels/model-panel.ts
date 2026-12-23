@@ -314,7 +314,7 @@ export function createModelPanel(deps: ModelPanelDeps): KindPanel {
           return true;
         case "note-delete":
         case "section-delete":
-          if (deps.editModel(selected, { kind: name, index }) === "written") {
+          if (deps.editModel(selected, { kind: name, index }) !== "refused") {
             deps.focused(null);
             deps.pickAsked(null);
           }

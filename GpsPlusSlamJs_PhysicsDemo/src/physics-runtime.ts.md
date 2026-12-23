@@ -12,7 +12,8 @@ rAF for replay, the XR frame loop for AR) and how a spawn point is obtained
 ## Public API
 
 - **`createPhysicsRuntime(arWorldGroup, meshSource, options?): PhysicsRuntime`** —
-  `meshSource` is the occlusion mesh (`{ getMesh(): THREE.Mesh }`) or `null`.
+  `meshSource` is the occlusion mesh (anything with `OcclusionMesh`'s
+  `getTriangles()`) or `null`.
   Options: `{ colliderRebuildMs=500, onStats? }`. The collider is a Rapier
   **trimesh** built from the occluder's own geometry (raw-WebXR positions), so
   physics and the visual occlusion use the SAME mesh.
@@ -39,7 +40,7 @@ rAF for replay, the XR frame loop for AR) and how a spawn point is obtained
 ## Tests
 
 - `physics-runtime.test.ts` (headless, real Rapier + THREE) — collider rebuilt only
-  once per throttle window as the AABB source grows; the first collider builds
+  once per throttle window as the mesh source grows; the first collider builds
   immediately after the mesh appears (empty reads don't consume the window); a
   WORLD origin + velocity
   round-trip to the ball-group-local space (the ball spawns at the origin and the

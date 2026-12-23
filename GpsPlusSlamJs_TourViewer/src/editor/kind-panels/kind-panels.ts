@@ -21,6 +21,7 @@ import type { TourPictureViewpoint } from "gps-plus-slam-app-framework/ar/tour-b
 import type { ShellEditCommands } from "../editor-shell/editor-shell.js";
 import type { InspectorModel } from "../editor-shell/inspector-model.js";
 import { createKeptStore } from "../long-text/kept-store.js";
+import type { DraftEditGate } from "../../draft-edit-gate.js";
 import { createLongTextDock } from "../long-text/long-text-dock.js";
 import { longTextPanel } from "../long-text/long-text-panel.js";
 import type { ModelFocus, ModelPick } from "../editor-view.js";
@@ -59,6 +60,8 @@ export interface PanelContext {
   readonly say: (text: string) => void;
   /** A panel's state changed outside a draw: draw again. */
   readonly changed: () => void;
+  /** The page's edit gate, for what a panel changes before it writes. */
+  readonly draftGate?: Pick<DraftEditGate, "holding" | "mayEdit">;
   /** The click the 3D view waits for on the selected model. */
   readonly pickAsked: (pick: ModelPick | null) => void;
   /** "Pick in 3D" armed or disarmed for the selected short text. */
@@ -91,6 +94,7 @@ function longText(ctx: PanelContext): KindPanel {
         : { voiceMaxBytes: ctx.edits.voiceMaxBytes }),
       loadPicture: ctx.loadPicture,
       say: ctx.say,
+      ...(ctx.draftGate === undefined ? {} : { draftGate: ctx.draftGate }),
       changed: ctx.changed,
     }),
   );
@@ -151,6 +155,7 @@ function video(ctx: PanelContext): KindPanel {
       ctx.edits.poster === undefined
         ? Promise.resolve("refused")
         : ctx.edits.poster(id, image),
+    mayEdit: () => ctx.draftGate?.mayEdit() ?? true,
     ...(viewpoint === undefined
       ? {}
       : {
@@ -189,6 +194,9 @@ export interface KindPanels {
   act(name: string, model: InspectorModel | null, selected: string): boolean;
   /** Every panel's typing written now. */
   flush(): void;
+  /** The items with a text in any panel that the tour `tour` does not
+   *  hold. */
+  unsaved(tour: number): readonly string[];
 }
 
 /** The panels of `list` (`KIND_PANELS`), made once with `ctx`. */
@@ -221,5 +229,7 @@ export function createKindPanels(
     flush() {
       for (const panel of made.values()) panel.flush();
     },
+    unsaved: (tour) =>
+      [...made.values()].flatMap((panel) => panel.unsaved?.(tour) ?? []),
   };
 }

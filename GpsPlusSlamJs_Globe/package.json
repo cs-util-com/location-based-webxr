@@ -13,6 +13,7 @@
   },
   "scripts": {
     "test": "node ../scripts/test-timing/run-gate.mjs",
+    "build:framework": "node ../scripts/build-workspace-package-if-stale.mjs gps-plus-slam-app-framework GpsPlusSlamJs_AppFramework",
     "test:core": "pnpm run format && pnpm run lint && pnpm run check:cycles && pnpm run typecheck && pnpm run typecheck:tests && pnpm run test:unit",
     "format": "node ../scripts/test-timing/timed-stage.mjs format",
     "format:check": "prettier --check --ignore-unknown .",

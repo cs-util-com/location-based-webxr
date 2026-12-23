@@ -72,13 +72,18 @@ dispose() }`.
   rows, `.compact` folds them away, and the drawer scrolls as a last resort
   (landscape). The recording indicator is one of the keep-out controls, so
   it is never hidden.
-- **The button enters the page at the first opening**, not at mount: the
-  folded drawer is only clipped, so in a session without a debug panel Tab
-  would otherwise reach a button nobody can see.
-  - After a close the button stays in the folded drawer, so from the first
-    opening on Tab still reaches it although nobody can see it.
-- **The menu counts as open only once its drawer is filled**: when
-  `isRecording()` throws, it stays closed and the next tap opens it.
+- **Closed, the drawer is `inert`**, from the mount on: folding only clips
+  it, so without `inert` Tab would reach a button nobody can see and a
+  screen reader would read it, also in a session without a debug panel.
+  `inert` changes nothing on screen, so the fold animation still shows.
+  - A close while the focus is in the drawer moves the focus to the dots,
+    or it would fall to the page. A focus elsewhere is left alone. This
+    holds only while the dots are shown: when the debug panel is gone, the
+    `layout()` that closes the menu hides the dots first, a hidden button
+    takes no focus, and it falls to the page after all.
+- **The menu counts as open only once its caption is rendered**: when
+  `isRecording()` throws, it stays closed with no width pinned, and the next
+  tap opens it.
 - **The menu closes before the panel toggles**, so the two never stack.
 - **The open state is transient UI**, kept here and not in the store.
 - **`--hud-pill-bottom`** on the document root tracks the folded pill's
@@ -111,23 +116,26 @@ const menu = createHudOverflowMenu({
 
 - `hud-overflow-menu.test.ts` (jsdom):
   - `isDeliberateTap` and `pillHeightLimit` cases.
-  - The panel: without one the dots are hidden, no button is in the page and
-    the pill is still capped and tracked; the dots show once there is one;
+  - The panel: without one the dots are hidden, the drawer is inert and the
+    pill is still capped and tracked; the dots show once there is one;
     nothing opens when it went since the last layout; the panel is asked for
     at the tap; a throwing one is only logged.
-  - The dots: their aria state, no menu roles on the disclosure, the press
-    limits at their edges, one click per press, the pressed look, focus
-    moving to the button only for the keyboard.
+  - The dots: their aria state, the drawer inert exactly while closed, no
+    menu roles on the disclosure, the press limits at their edges, one click
+    per press, the pressed look, focus moving to the button only for the
+    keyboard.
   - The drawer: its content and caption, the button closing the menu before
     it toggles the panel, a tap on the icon or the words, and a menu that
-    stays closed while the recording state cannot be read.
-  - Closing: the outside tap reaching its target, also one that stops its own
-    event; the status and Escape, which leave a closed menu alone.
+    stays closed, with no width pinned, while the recording state cannot be
+    read.
+  - Closing: the focus going from the button back to the dots, and no other
+    focus moved; the outside tap reaching its target, also one that stops its
+    own event; the status and Escape, which leave a closed menu alone.
   - Size: the width pinned while open (under the max-width) and released on
     close and dispose, the height cap against hidden, lateral and overlapping
     controls, measured again at an opening and a resize; the info rows folded
     only while the open menu does not fit; `--hud-pill-bottom` standing still
-    while open.
+    while open, and following a resize of the pill through the observer.
   - `onOpen` called once per opening and a throwing hook only logged.
   - Dispose removing nodes, classes, styles and page listeners, and a new
     menu taking the place.
@@ -136,6 +144,10 @@ const menu = createHudOverflowMenu({
 - `hud-menu-keep-out.test.ts` (reads `index.html`): every keep-out id
   exists, and every button of the recording and the replay row sits inside
   a kept-out control.
+- `playwright-tests/hud-menu-keyboard.spec.js`: with the browser's own Tab
+  order and accessibility tree, the closed drawer is skipped before the
+  first opening, after a close and without `?debug=1`; the open one gives
+  its button the focus; closing still runs the fold.
 - `playwright-tests/hud-menu-layout.spec.js`: positions and gaps at phone,
   landscape and desktop sizes under `?debug=1`; closing the menu over the
   summary leaves the card in place for the same tap; in landscape with the

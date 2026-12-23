@@ -64,7 +64,7 @@ export interface BootOrbit {
  * runs it; the failure itself is the boot's own handler's to report, so it
  * is not rethrown here.
  */
-export function afterFirstLoad(
+function afterFirstLoad(
   { boot, forests, progress }: FirstLoad,
   run: () => void,
 ): BootOrbit {
@@ -107,14 +107,25 @@ export function startWoodsOverAfterLoad({
   });
 }
 
-/** Starts the world around the city (`?world`) {@link afterFirstLoad}. */
+/**
+ * Starts the world around the city (`?world`) {@link afterFirstLoad}. The
+ * boot's end is told too, however it ended: without a city nothing starts,
+ * and the world must not wait for that start.
+ */
 export function startWorldAfterLoad({
   world,
   ...load
-}: FirstLoad & { readonly world: { start(): void } }): BootOrbit {
-  return afterFirstLoad(load, () => {
+}: FirstLoad & {
+  readonly world: { start(): void; bootEnded(): void };
+}): BootOrbit {
+  const waiting = afterFirstLoad(load, () => {
     world.start();
   });
+  const ended = () => {
+    world.bootEnded();
+  };
+  void load.boot.then(ended, ended);
+  return waiting;
 }
 
 /**

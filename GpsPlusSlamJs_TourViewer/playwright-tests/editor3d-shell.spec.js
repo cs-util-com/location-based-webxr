@@ -603,8 +603,8 @@ test("the shell's layout at a phone, a phone in landscape, a tablet and a deskto
   await expectFrame(page, desktop);
   await capture(page, test.info().outputPath("shell-1440x900.png"));
   // The stations: flush with the dock, one 28 px row each, no gap between
-  // them (the explorer's rows); the row runs to the dock's edge (its 1 px
-  // border undocked; docked, the splitter's line is the docking's).
+  // them (the explorer's rows); the row runs to the dock's edge (the
+  // splitter's line is the docking's).
   const tree = await box(page.locator("#shell-tree"));
   const inner = await page
     .locator("#tree-body")
@@ -637,12 +637,12 @@ async function expectCanvasFoot(page, y, at) {
 }
 
 /**
- * The docked bottom panel, at one size: the bar's toggles as undocked;
+ * The docked bottom panel, at one size: the bar's toggles;
  * its Problems tab's group under the 3D view and exactly as wide (so
  * between the side docks, which run down to the bottom bar beside it),
  * from the view's foot (a splitter, at most 2 px) to the bottom bar, its
  * height `heightPx` (its tab strip's included), the canvas ending at its top and the map controls 14 px over
- * it. The undocked panel's own frame stays hidden.
+ * it.
  * @param {import("@playwright/test").Page} page
  * @param {{ width: number, height: number }} size
  * @param {number} heightPx
@@ -651,14 +651,12 @@ async function expectDockedPanel(page, size, heightPx) {
   const at = `at ${String(size.width)} x ${String(size.height)}`;
   await expectToggles(page, size);
   const l = await layoutOf(page, [
-    "#shell-panel",
     ".dock-pane-problems",
     ".dock-pane-view",
     "#shell-tree",
     "#tree-body",
     "#compass",
   ]);
-  expect(shownIn(l, "#shell-panel"), at).toBe(false);
   const pane = boxIn(l, ".dock-pane-problems");
   const view = boxIn(l, ".dock-pane-view");
   const foot = size.height - 24;
@@ -684,7 +682,7 @@ async function expectDockedPanel(page, size, heightPx) {
 /**
  * The bottom panel on a phone, at one size: the bar's toggles as at a
  * desk; its Problems tab the shown one of the phone's group, its pane
- * filling the group under the strip, the undocked panel's frame hidden,
+ * filling the group under the strip,
  * the 3D view and its map controls where they were.
  * @param {import("@playwright/test").Page} page
  * @param {{ width: number, height: number }} size
@@ -697,13 +695,11 @@ async function expectPhonePanel(page, size) {
     at,
   ).toHaveAttribute("aria-selected", "true");
   const l = await layoutOf(page, [
-    "#shell-panel",
     ".dock-pane-problems",
     ".dock-pane-view",
     PHONE_GROUP,
     "#compass",
   ]);
-  expect(shownIn(l, "#shell-panel"), at).toBe(false);
   const pane = boxIn(l, ".dock-pane-problems");
   const group = boxIn(l, PHONE_GROUP);
   expect(pane.x, at).toBeCloseTo(group.x, 0);
@@ -774,7 +770,6 @@ test("the details are never under the shelf while it shows or goes", async ({
     // form): a tab pressed before that lands on the layout being replaced.
     await dockSettled(page, size.width);
     await expect(page.locator("#inspector-body")).toBeVisible();
-    await expect(page.locator('#shell-shelf [data-act="fold"]')).toBeHidden();
     for (const tab of ["Files", "Details"]) {
       const at = `${tab} at ${String(size.width)}`;
       const frames = await page.evaluate(async (name) => {
@@ -895,7 +890,6 @@ test("the bottom bar's toggles open the bottom panel between the docks, at a pho
   await page.keyboard.press("Control+j");
   await expect(problems).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".dock-pane-problems")).toBeHidden();
-  await expect(page.locator("#shell-panel")).toBeHidden();
   const compass = await box(page.locator("#compass"));
   const view = await box(page.locator(".dock-pane-view"));
   expect(view.y + view.height - (compass.y + compass.height)).toBe(14);
@@ -1162,9 +1156,7 @@ test("the top bar holds every control in its most crowded state, at every step i
 // Why: a fresh page opens the docked panel at a third of the layout (90
 // to 220 px), so the 3D view keeps most of the height; the resize in the
 // test above keeps the height the panel already had. A phone shows it as
-// a tab of its one group, whose height is the group's: the undocked
-// panel's own start height there (half the view, 120 to 220 px) has no
-// docked counterpart. Each size is its own fresh page with nothing
+// a tab of its one group, whose height is the group's. Each size is its own fresh page with nothing
 // selected: the screenshots are the side-by-side check against the chosen
 // prototype.
 test("the bottom panel opens at its start height on a fresh page, at a phone, a phone in landscape and a desktop", async ({

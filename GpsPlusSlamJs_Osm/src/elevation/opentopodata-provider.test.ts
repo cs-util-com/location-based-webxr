@@ -9,7 +9,7 @@
  * quota and finding out afterwards.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   OPENTOPODATA_MAX_LOCATIONS_PER_REQUEST,
@@ -65,6 +65,28 @@ describe("refusing to be misused", () => {
 
   it("defaults the cap to exactly one request's worth", () => {
     expect(OPENTOPODATA_MAX_LOCATIONS_PER_REQUEST).toBe(100);
+  });
+
+  it("waits a second, not an hour, when the wall clock is set back by one", async () => {
+    // A phone that corrects its time would otherwise get no height until the
+    // clock has caught up with the slot it had reserved.
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const wall = vi.spyOn(Date, "now").mockReturnValue(10_000_000);
+    vi.spyOn(performance, "now").mockReturnValue(500);
+    const sleeps: number[] = [];
+    const provider = new OpenTopoDataProvider({
+      fetchImpl: jsonFetch({ results: [{ elevation: 50 }] }),
+      sleepImpl: (ms) => {
+        sleeps.push(ms);
+        return Promise.resolve();
+      },
+    });
+    await provider.elevationAt([AT[0]!]);
+    wall.mockReturnValue(10_000_000 - 3_600_000);
+    await provider.elevationAt([AT[0]!]);
+    expect(sleeps).toEqual([OPENTOPODATA_MIN_REQUEST_INTERVAL_MS]);
   });
 
   it("waits out the 1 req/s limit rather than being refused", async () => {

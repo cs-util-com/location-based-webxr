@@ -6,7 +6,7 @@ The globe around the demo's city, for the trial `?world`: the Globe package's
 view, relief, air and clouds on the demo's own renderer, with the demo's scene
 drawn into the same frame and a hole in the globe's terrain where the demo's
 ground lies. Heavy; only [`world-trial.ts`](./world-trial.ts.md) gets it, once
-the globe is wanted.
+the globe is wanted or a link will want it for certain.
 
 ## Public API
 
@@ -17,13 +17,15 @@ the globe is wanted.
   (`liveClouds`, `clouds=live`: the globe fetches the picture once per page;
   its credit joins `credits` with the switch; with `savesData`, the
   browser's data saver, at half size).
-- `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
-  there and at rest, and the ground sky's tables are rebuilt),
+- `WorldGlobe`: `frame(distanceM, shown)`, `landIn()` (the terrain under the
+  place is there and at rest), `ready()` (that, and the ground sky's tables are
+  rebuilt),
   `redrawTables()` (the atmosphere's one-shot tables are drawn again, after
   compile-only frames took their draw: through the globe's air
   (`GlobeViewAir.redrawTables`), so the space pass and the ground sky
   redraw theirs and the city's sky, whose tables these frames never
-  touched, is left alone), `farthestM()` (the whole Earth fits), `credits`, `note`,
+  touched, is left alone), `setCoarse(coarse)` (the relief asks for a few
+  coarse tiles only, or for its full detail as created), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.
 
 ## Invariants & assumptions
@@ -35,8 +37,8 @@ the globe is wanted.
 - The demo's renderer comes back as it was after each frame and after
   `dispose()`; the view's own `renderer.dispose()` is held off for the view's
   clean-up, as the renderer is the demo's.
-- **The hole** is four clipping planes shared by every globe tile's material
-  and moved in place, so a change compiles no shader. It closes when the near
+- **The hole** ([`world-hole.ts`](./world-hole.ts.md)) is one uniform shared
+  by every globe tile's material, so a change compiles no shader. It closes when the near
   ground is hidden, missing or beyond 100 km.
 - **The wall** hangs 120 m from the ground's edge and covers the steps
   between both grounds that are left. The ground reads its outer heights at
@@ -55,14 +57,18 @@ the globe is wanted.
   city's count from the place's ground with `cloudshadow`, from the sea
   without it.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
-  one are built while the globe loads. Built later, they stood as one frame of
-  0.8 to 3 s (a PC, an integrated GPU) in the middle of the zoom-out.
+  one are built while the globe loads. Built in the middle of the zoom-out,
+  they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).
 - **The air**: the demo's skies are hidden and its fog is out of reach while
   the globe draws, so there is one sky. Its materials take the globe's haze, whole
-  at every distance ([`world-haze.ts`](./world-haze.ts.md)). Both hazes take
-  the mean air density along the line of sight (`hazeAlongView`), not the
-  thin air at the camera's height, so the land under the camera stays blue,
-  not green, from about 10 km up. Both start that mean at the camera's true
+  at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's air
+  takes the demo's visibility each frame (the look's, or the hour's with
+  `weather=live`), and the city takes its haze from that same air, so the
+  land behind the city is never clearer than the city. Both hazes take
+  the mean air density along the line of sight and the light scattered along
+  it (`hazeAlongView`), not the thin air and the sky's colour at the camera's
+  height: that sky's colour makes the land as blue as water from about
+  12 km out. The ground sky meets the haze at the true horizon. Both start that mean at the camera's true
   height above the ellipsoid (`altitudeM`, handed to `takeGlobeHaze`), so the
   city's way and the globe's end at the same ground. The globe's own
   ground carries the same haze from its first visible frame on
@@ -96,8 +102,13 @@ globe.dispose();
 
 ## Tests
 
-- It needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
-  whole Earth") draws it in a browser, to the whole Earth and back. Its
+- `world-globe.test.ts`, over a fake Globe package: at every frame the globe's
+  air has the city's visibility (9, 20 and 45 km), and the city is drawn in
+  that air's haze.
+- The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
+  whole Earth") draws it in a browser, to the whole Earth and back. When
+  its land counts as loaded and how coarse it may be is in
+  `world-relief.test.ts`, its
   numbers are in `world-hand-over.test.ts`, its life in
   `world-trial.test.ts`.
 

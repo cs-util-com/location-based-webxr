@@ -30,6 +30,7 @@ import {
   loadRecordingOptions,
   DEFAULT_RECORDING_OPTIONS,
   COMPASS_DEBUG_CONSTRAINTS,
+  MOTION_FILTER_CONSTRAINTS,
   type RecordingOptions,
 } from '../state/recording-options';
 
@@ -1646,10 +1647,11 @@ describe('settings-modal', () => {
   });
 
   // Why: the splat preset is a one-tap shortcut for three image sliders. It
-  // must set exactly those three fields (the capture gates and every other
-  // group stay as the user left them), show the new values on the sliders,
-  // and go through the normal Save path. The restore button must bring the
-  // same three fields back to the image defaults and touch nothing else.
+  // must set those three fields and raise a too low speed limit, and nothing
+  // else (the other capture gates and every other group stay as the user left
+  // them), show the new values on the sliders, and go through the normal Save
+  // path. The restore button must bring the three fields back to the image
+  // defaults and touch nothing else.
   describe('Gaussian splatting capture preset', () => {
     // A stored blob with non-default image fields, so both buttons are seen
     // changing values and the untouched fields are seen kept.
@@ -1684,6 +1686,71 @@ describe('settings-modal', () => {
           resolutionDivisor: 3,
           quality: 0.7,
         },
+      });
+    });
+
+    // Why: the motion filter holds a photo back while the phone moves faster
+    // than its limit. A limit below walking pace, as settings saved under an
+    // older default keep it, holds most photos back until the filter's
+    // timeout, so the preset's four a second are never reached. A limit above
+    // the default is the user's own choice and must survive.
+    describe('the move speed limit of the motion filter', () => {
+      const DEFAULT_LIMIT =
+        DEFAULT_RECORDING_OPTIONS.images.motionFilter.maxLinearVelocity;
+
+      function openWithLimit(maxLinearVelocity: number): RecordingOptions {
+        localStorageMock.getItem.mockReturnValueOnce(
+          JSON.stringify({
+            images: {
+              motionFilter: {
+                enabled: true,
+                maxAngularVelocity: 0.4,
+                maxLinearVelocity,
+                maxWaitMs: 3000,
+              },
+            },
+          })
+        );
+        initSettingsModal();
+        showSettingsModal();
+        return structuredClone(getWorkingOptions()!);
+      }
+
+      it('is raised to the default when lower, with the rest of the filter kept', () => {
+        const before = openWithLimit(0.5);
+        expect(before.images.motionFilter.maxLinearVelocity).toBe(0.5);
+
+        document.getElementById('btn-images-splat-preset')?.click();
+
+        expect(getWorkingOptions()?.images.motionFilter).toEqual({
+          ...before.images.motionFilter,
+          maxLinearVelocity: DEFAULT_LIMIT,
+        });
+        expect(
+          document.getElementById('images-max-linear-value')?.textContent
+        ).toBe(`${DEFAULT_LIMIT.toFixed(2)} m/s`);
+      });
+
+      it('is never lowered', () => {
+        const { max } = MOTION_FILTER_CONSTRAINTS.maxLinearVelocity;
+        expect(max).toBeGreaterThan(DEFAULT_LIMIT);
+        const before = openWithLimit(max);
+
+        document.getElementById('btn-images-splat-preset')?.click();
+
+        expect(getWorkingOptions()?.images.motionFilter).toEqual(
+          before.images.motionFilter
+        );
+      });
+
+      it('is left alone by the default image capture button', () => {
+        const before = openWithLimit(0.5);
+
+        document.getElementById('btn-images-default-preset')?.click();
+
+        expect(getWorkingOptions()?.images.motionFilter).toEqual(
+          before.images.motionFilter
+        );
       });
     });
 
@@ -1788,6 +1855,10 @@ describe('settings-modal', () => {
       );
       expect(hint).toContain(
         'the recording and the frame tiles grow with the rate'
+      );
+      // The one change outside the three sliders above the button.
+      expect(hint).toContain(
+        'raises "Max move speed" to its default when it is lower'
       );
     });
 

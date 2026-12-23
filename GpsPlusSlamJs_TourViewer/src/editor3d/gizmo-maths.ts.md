@@ -24,8 +24,7 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
   and at least 34 px, its move disc 26 px at the pivot.
 - `KEY_STEPS` - nudge 0.1 m (Shift 1 m), turn 5 degrees (Shift 15), lift
   0.1 m (Shift 1 m).
-- `norm360(deg)` (re-exported from `../placement/geo-pose-rules.ts`: the
-  framework's `normalizeBearingDeg`, [0, 360), an in-range value
+- `norm360(deg)` (the framework's `normalizeBearingDeg`, [0, 360), an in-range value
   exactly), `angleDiffDeg(a, b)` (the signed turn from `a`
   to `b`: the framework's `bearingDeltaDeg(b, a)`, in (-180, 180], so a
   half turn lands on +180),
@@ -63,6 +62,9 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
   design draws it over the scene), then a member's body
   (`underPointer: "selected"`: the caller counts the members as the
   selection), and another object takes no handle.
+  `leastGripPx` widens the grips of the knobs and the dots to a finger's
+  width where they are drawn smaller (default: the drawn size, the
+  editor's); used by the controls in AR (`../ar-edit/ar-parts.ts`).
 - `turnedHeadingDeg(heading, fromDeg, toDeg, snap)`: whole degrees, 15
   with `snap`; in [0, 360).
 - `draggedRadiusM(distanceM, fine, bounds)`: half metres (tenths with
@@ -70,7 +72,9 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
 - `draggedSizeM(sizeM, startM, distanceM, bounds)`: scaled by the ratio,
   three significant digits, within the row's bounds (a model's
   0.05-500 m). The bounds are the placement row's, never this file's:
-  `../placement/placement-rows.ts` holds them once.
+  `../placement/placement-rows.ts` holds them once (the shape of a
+  `scale`'s ring is declared here too, so this file needs no import of the
+  tour's rows).
 - `groupScaleBounds(value, format)` - the bounds a folder's scale is
   dragged within: `GIZMO.groupScaleMin` 0.2 to `GIZMO.groupScaleMax` 5
   (the drag the chosen design offers), inside the format's own bounds
@@ -93,6 +97,9 @@ layout, `editor3d-input.ts` feeds the pointer and the keys.
 
 ## Invariants & assumptions
 
+- It knows no latitude and longitude and imports nothing that does (held
+  by `drag-maths-plain-pose.test.ts`): points are metres in the world,
+  headings are degrees, bounds and rings come from the caller.
 - Sizes are screen pixels turned into metres by `metresPerPx` at the
   selection, so a handle stays grabbable at any zoom; the minimum metres
   keep a close-up gizmo from shrinking inside the object.

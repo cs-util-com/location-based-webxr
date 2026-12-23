@@ -30,18 +30,16 @@
     so `pnpm run build:framework` inherits the skip; `pnpm run dev`
     (chained the same way) does too — acceptable because the skip is
     strictly-newer only.
-- **Two libraries use it, and they are staged differently.** Both consumers
-  resolve through the package `exports`, i.e. through `dist`:
-  - `build:framework` runs AFTER `typecheck`, which is safe only because
-    RecorderApp maps the framework to SOURCE via tsconfig `paths` and the
-    cascade happens to build it before the apps that do not.
-  - `build:osm` runs BEFORE `typecheck`, because nothing maps
-    `osm-h3` to source. With the stage missing altogether, `tsc`
-    reported "Cannot find module 'osm-h3'" plus a cascade of
-    implicit-any errors that read like OsmDemo's own bug, and the Cloudflare
-    `/osm/` deployment failed while every local run passed against a stale
-    dist left behind by an earlier e2e run.
-  - The consumers are deliberately NOT given `paths` mappings to source
+- **Two libraries use it, `build:framework` and `build:osm`, staged the same way.**
+  Their consumers resolve through the package `exports`, i.e. through `dist`, so each
+  consumer's gate runs the build before its first stage that reads it
+  (`scripts/test-timing/projects.test.mjs` pins it):
+  - Without the build `tsc` reports "Cannot find module 'osm-h3'" plus a cascade of
+    implicit-any errors that read like the consumer's own bug, or passes against a
+    stale dist left behind by an earlier run.
+  - RecorderApp and Globe map the framework to its SOURCE via tsconfig `paths`, and
+    build it all the same: their `check:cycles` walks into `dist`.
+  - The other consumers are deliberately NOT given `paths` mappings to source
     instead: OsmDemo exists to prove the OSM package's public surface works
     from outside it, and a source mapping would typecheck straight past a
     missing or wrong entry in the export map.
