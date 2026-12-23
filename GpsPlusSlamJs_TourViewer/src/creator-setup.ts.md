@@ -216,6 +216,12 @@ were here. What stays is the Finish's side:
   leads with `MOVED_CODE_SENTENCE` and "Placing goes by GPS.", as the
   visitor is told - its votes are withdrawn, so a visit it lined up waits
   for GPS again and the creator must learn why the pin button went grey.
+- **Content that cannot be drawn** (`ctx.contentNotDrawn`, set and cleared by
+  `ar-entry.ts`): the live line says `CONTENT_NOT_DRAWN` for the rest of the
+  session, right after `ctx.placementNote`. That order keeps the once-said
+  warning that nothing is backed up inside the two-line clamp. Test:
+  `creator-setup.test.ts` "keeps the backup warning on the line, ahead of the
+  message that the content cannot be drawn".
 
 - **The troubleshooting recording's log** (authoring recording plan
   2026-09-28-0953, M1a; `tour-authoring-actions.ts`): a placed pin or photo

@@ -115,6 +115,9 @@ hasVoted)` is forwarded from every controller lock (no detected-text
   "Scan the code again", which the veto would ignore). Its first sentence
   is `MOVED_CODE_SENTENCE`, which the creator's panel shows too
   (`creator-setup.ts`), followed there by "Placing goes by GPS.".
+- `CONTENT_NOT_DRAWN`: what a visitor (the walk's toast, `ar-entry.ts`) and a
+  creator (their line, `creator-setup.ts`) are told when a frame could not be
+  drawn.
 
 ## Invariants & assumptions
 

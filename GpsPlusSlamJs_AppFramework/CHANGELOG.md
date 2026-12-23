@@ -4,6 +4,11 @@
 
 ### Added
 
+- **`ArSessionCallbacks.onRenderError`** (`ar/webxr-session`): called once per
+  session for the first render that throws. Such a throw no longer ends the AR
+  frame loop: tracking, captures and per-frame callbacks go on, and the render
+  is tried again with a growing pause of at most 15 s, during which the
+  camera keeps following the phone.
 - **`hasOwnProgramCheck`** (`visualization/program-compile-check`): whether a
   material belongs to a `compileAndCheckPrograms` called with the new
   `ownsFailure` option, so that a second watcher of the renderer leaves its

@@ -203,14 +203,19 @@ function harness(
   /** What the walk's toast was asked to say, and its resets. */
   const toasts: string[] = [];
   const toastResets = vi.fn();
+  /** The walk's live region (`#walk-live`). */
+  const walkLive = { textContent: "" };
   // The walk's own toast over a stand-in of the framework's: `toasts` is
   // what the screen showed, one entry per toast.
-  const walkToast = createWalkToast({
-    show: (text: string) => {
-      toasts.push(text);
+  const walkToast = createWalkToast(
+    {
+      show: (text: string) => {
+        toasts.push(text);
+      },
+      clear: toastResets,
     },
-    clear: toastResets,
-  });
+    walkLive,
+  );
   const arStore = createTourViewerStore();
   /** The render loop's registrations (the framework's `registerFrameUpdate`)
    *  and its page clock in seconds; `frames.end()` drops them all, as the
@@ -321,6 +326,7 @@ function harness(
     arController,
     toasts,
     toastResets,
+    walkLive,
     enabledConfig: () => enabled,
     frames,
     frameUpdates,
@@ -1834,6 +1840,52 @@ describe("the walk's surfaces in AR", () => {
     expect(h.dom.coach.root.dataset["look"]).toBeUndefined();
     expect(h.dom.coach.text.textContent).toBe("");
     expect(h.toasts).toEqual([]);
+  });
+
+  // Why these two tests matter: a render that throws leaves the session
+  // running with a bare camera picture. The page's error box is outside the
+  // AR overlay, so a message there is read by no one in AR; each mode has
+  // its own place over the camera.
+  it("a visitor is told by the toast, aloud too, that the content cannot be drawn", async () => {
+    const h = harness({ enableOk: true });
+    await h.enter();
+    h.enabledConfig()!.callbacks?.onRenderError?.(new Error("no chunk"));
+    const said = h.toasts.at(-1) ?? "";
+    expect(said).toContain("cannot be drawn");
+    expect(h.walkLive.textContent).toBe(said);
+    expect(h.dom.errorBox.textContent).toBe("");
+    expect(h.arController.disable).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: the creator's line may hold the one warning that
+  // this device saves no backup. It is said once, so a message put in its
+  // place loses it for good, and the page is closed without a download. The
+  // new message goes with its session: a later one may draw everything.
+  it("a creator is told that the content cannot be drawn beside the standing note, for this session only", async () => {
+    const h = harness({ enableOk: true, mode: "creator" });
+    const shown: { notDrawn: boolean; note: string | null }[] = [];
+    h.hooks.renderAuthorReadout = () => {
+      shown.push({
+        notDrawn: h.ctx.contentNotDrawn,
+        note: h.ctx.placementNote,
+      });
+    };
+    const backup = "This device is not saving a backup copy";
+    h.ctx.placementNote = backup;
+    await h.enter();
+    expect(shown.at(-1)).toEqual({ notDrawn: false, note: backup });
+
+    const before = shown.length;
+    h.enabledConfig()!.callbacks?.onRenderError?.(new Error("no chunk"));
+    expect(shown.slice(before)).toEqual([{ notDrawn: true, note: backup }]);
+    expect(h.toasts).toEqual([]);
+
+    h.enabledConfig()!.callbacks?.onSessionEnd?.({ requestedByApp: false });
+    expect(shown.at(-1)).toEqual({ notDrawn: false, note: backup });
+
+    await h.enter();
+    expect(h.arController.enable).toHaveBeenCalledTimes(2);
+    expect(shown.at(-1)).toEqual({ notDrawn: false, note: backup });
   });
 
   it("the toast goes with the session, so the next entry may say its news again", async () => {
