@@ -488,9 +488,9 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   block commands return `TypedEditOutcome`, `"refused"`) is said by the
   page and put back in the field, so the typing is kept to be shortened.
   The same text in the same field of the same selection is not sent again
-  until it changes (the shell remembers the last refusal, so a draw in
-  between does not forget it): Enter and then leaving the field say the
-  refusal once.
+  until it or the tour changes, or Escape gives it up (the shell remembers
+  the last refusal, so a draw in between does not forget it): Enter and
+  then leaving the field say the refusal once.
 - **While the draft question is open the inspector shows the tour with the
   waiting edits made** (`withWaiting`): a field and the long text's writer
   are typed on from what was typed into them. Put back to the tour's old
@@ -500,14 +500,15 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   field again, not entered, until it is entered, Escape takes it off or
   the tour's value changes. After Restore the field shows the earlier
   work.
-- A refused text (above) lasts only until the inspector is drawn again: a refusal on
-  Enter keeps the focus in the field, and a draw carries focused, typed
-  text over; a refusal when the field is left lets the focus go where it
-  was going, and the next draw (any store change, an autosave's status
-  among them) shows the tour's value. The focus is not pulled back into
-  the refused field: when it was left for another selection, the draw for
-  that selection would carry the refused text into the new selection's
-  field of the same name. Escape in a changed field puts the tour's value back and goes
+- **A refused text stays through the next draws** of the same selection and
+  field (an autosave's status, a look at another item), until it is
+  entered, Escape takes it off or the tour's value there changes. The
+  draft question's answer does change it, and "choose first" is what the
+  refusal said: the text stays through that change, except in a field that
+  names a note or a section by its place in the list. A refusal when the
+  field is left lets the focus go where it was going. When the field was
+  left for another selection, the text is only kept, and not put into the
+  field that the next item's draw takes over. Escape in a changed field puts the tour's value back and goes
   no further (the page's Escape would deselect). Text still typed when
   the selection changes or the view hides is committed to the selection
   it was typed for.

@@ -1351,12 +1351,13 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
    *  hold, by `keptKey`. One that waits for the draft question shows as the
    *  tour's own (`inspected`) and is kept for "Not now": dropped by it, it
    *  stands in its field again, not entered, over the value it was typed
-   *  over (`base`, read once it shows). */
+   *  over (`base`, read once it shows). A refused one stands there from
+   *  the start, through the draws the draft question's answer makes. */
   const kept = new Map<
     string,
     {
       readonly value: string;
-      readonly state: "waits" | "dropped";
+      readonly state: "waits" | "dropped" | "refused";
       readonly base: string | null;
     }
   >();
@@ -1373,25 +1374,35 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       } else if (!undecided && text.base === null) kept.delete(key);
     }
   };
-  /** The kept texts put into the fields drawn for them; never into the one
-   *  being typed in. A field whose value is another one by now shows that. */
+  /** The fields `showKept` has looked at: a text is put in once a draw, so
+   *  one typed back to the tour's value stays so. */
+  const looked = new WeakSet<Element>();
+  /** The kept texts put into the fields drawn for them; never over one
+   *  being typed. A field whose value is another one by now shows that,
+   *  but for a refused text while the draft question is open: its answer
+   *  changes the value, and was what the refusal asked for. Not so for a
+   *  field that names a list's row by its place (`note-title:1`), which is
+   *  another row by then. */
   const showKept = () => {
     if (kept.size === 0) return;
     for (const input of inspector.root.querySelectorAll("[data-field]")) {
-      if (!isTyped(input) || input === document.activeElement) continue;
-      const key = keptKey(
-        answersFor(input).selected,
-        input.dataset["field"] ?? "",
-      );
+      if (!isTyped(input) || looked.has(input)) continue;
+      looked.add(input);
+      if (input.value !== input.defaultValue) continue;
+      const field = input.dataset["field"] ?? "";
+      const key = keptKey(answersFor(input).selected, field);
       const text = kept.get(key);
       if (text === undefined || text.state === "waits") continue;
-      if (text.base === null) {
-        kept.set(key, { ...text, base: input.defaultValue });
-      } else if (text.base !== input.defaultValue) {
-        kept.delete(key);
-        continue;
+      const base = input.defaultValue;
+      if (text.base !== null && text.base !== base) {
+        const asked = text.state === "refused" && store.draftGate.holding();
+        if (!asked || /:\d+$/.test(field)) {
+          kept.delete(key);
+          continue;
+        }
       }
-      if (input.value === input.defaultValue) input.value = text.value;
+      kept.set(key, { ...text, base });
+      input.value = text.value;
     }
   };
 
@@ -1399,11 +1410,15 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
    *  undo step. The field shows the tour's value again first, so a draw
    *  the edit causes carries nothing over, and a value that is no number
    *  leaves the tour's value showing. A text the page refuses (over its
-   *  cap) is put back in the field, so the typing is not lost: the
-   *  refusal changes no state, so no draw replaces the field. The text
-   *  put back is not sent again until it changes: Enter and then leaving
-   *  the field would otherwise say the same refusal twice. */
-  let lastRefused: string | null = null;
+   *  cap) is put back in the field and kept for its next draws (`kept`), so
+   *  the typing is not lost. When another item was picked, the field is
+   *  taken over by that item's draw: the text is only kept then. The text
+   *  put back is not sent again until it or the tour changes: Enter and
+   *  then leaving the field would otherwise say the same refusal twice. */
+  let lastRefused: {
+    readonly typing: string;
+    readonly tour: TourDocumentState;
+  } | null = null;
   const commitField = (input: TypedField, selected: string | null) => {
     const value = input.value;
     const field = input.dataset["field"] ?? "";
@@ -1416,7 +1431,13 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       return;
     }
     const typing = JSON.stringify([selected, field, value]);
-    if (typing === lastRefused) return;
+    if (
+      typing === lastRefused?.typing &&
+      lastRefused.tour === inspected() &&
+      kept.has(key)
+    ) {
+      return;
+    }
     lastRefused = null;
     kept.delete(key);
     input.value = input.defaultValue;
@@ -1452,14 +1473,11 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         deps.edits.pictureViewpoint?.(edit.id, edit.viewpoint) ?? "refused";
     }
     if (outcome === "refused") {
-      input.value = value;
-      lastRefused = typing;
+      if (answersFor(input).selected === selected) input.value = value;
+      kept.set(key, { value, state: "refused", base: input.defaultValue });
+      lastRefused = { typing, tour: inspected() };
     } else if (outcome === "waits") {
-      kept.set(key, {
-        value,
-        state: "waits",
-        base: null,
-      });
+      kept.set(key, { value, state: "waits", base: null });
     }
   };
 

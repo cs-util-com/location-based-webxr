@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { tourStories } from "gps-plus-slam-app-framework/ar/tour-story";
 import {
   afterEach,
   beforeAll,
@@ -26,10 +27,7 @@ import {
 import { DRAFT_ANSWER_FIRST } from "../../draft-edit-gate.js";
 import { applyPlaceEdit } from "../../placement/place-edits.js";
 import { inspectorFile } from "../../test-support/inspector-edits.js";
-import {
-  inspectorTour,
-  STORY_STATION,
-} from "../../test-support/inspector-tour.js";
+import { inspectorTour } from "../../test-support/inspector-tour.js";
 import { documentObjects, manifestToWrite } from "../../tour-document.js";
 import { selectTourDraft, tourDraftActions } from "../../tour-draft-slice.js";
 import type { TourSession } from "../../tour-session.js";
@@ -68,13 +66,16 @@ function tourWithQuiz() {
   (story.children as unknown[]).push({
     id: "quiz",
     kind: "quiz",
-    prompt: "How old is it?",
-    options: [
-      { id: "a", label: "Old" },
-      { id: "b", label: "New" },
-    ],
-    correct: "a",
+    question: "How old is it?",
     points: 1,
+    answer: {
+      type: "single",
+      options: [
+        { id: "a", label: "Old" },
+        { id: "b", label: "New" },
+      ],
+      correct: "a",
+    },
   });
   return { ...tour, tourId: "0123456789abcdef".repeat(2) };
 }
@@ -465,5 +466,112 @@ describe("the long text's writer while its first text waits", () => {
     expect(saveLine()).toBe("Saved");
     page.select(MODEL);
     expect(page.objectOf(NOTE)).toMatchObject({ body: "Old." });
+  });
+});
+
+/** The question a choice asks, as the tour or the draft answer has it. */
+const promptOf = (page: ReturnType<typeof setUp>): unknown => {
+  const choice = page
+    .tour()
+    ?.stations.flatMap((s) => tourStories(s))
+    .flatMap((story) => story.children)
+    .find((child) => child.id === "choice");
+  return choice !== undefined && "prompt" in choice ? choice.prompt : null;
+};
+/** The field `name` focused and left again, nothing typed. */
+const enter = (name: string) => {
+  field(name).focus();
+  field(name).blur();
+};
+
+describe("a text refused while another one waits", () => {
+  const PROMPT = "step:prompt";
+  /** A choice's question typed twice: the second is refused. */
+  function refused() {
+    const page = setUp();
+    page.select("choice");
+    type(PROMPT, "Up?");
+    expect(page.said).toEqual([]);
+    type(PROMPT, "Down?");
+    expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
+    expect(field(PROMPT).value).toBe("Down?");
+    return page;
+  }
+
+  it.each(["Delete it", "Restore", "Not now"] as const)(
+    "is still in its field after '%s', and is entered from there",
+    (answer) => {
+      // Why this test matters: the refusal says to choose first. The choice
+      // draws the inspector again, and the text went with the old field.
+      const page = refused();
+      if (answer === "Delete it") page.deleteIt();
+      else if (answer === "Not now") page.notNow();
+      else page.restore(PIN, { caption: "From the draft" });
+      expect(promptOf(page)).toBe(
+        answer === "Delete it" ? "Up?" : "Left or right?",
+      );
+      expect(field(PROMPT).value).toBe("Down?");
+      enter(PROMPT);
+      if (answer === "Not now") page.deleteIt();
+      expect(promptOf(page)).toBe("Down?");
+      expect(field(PROMPT).value).toBe("Down?");
+      expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
+    },
+  );
+
+  it("is still there when its item is picked again, and says its refusal once", () => {
+    // Why this test matters: a look at another item is what a person does
+    // before they choose; and a text put back must not say its refusal
+    // again each time the field is only left.
+    const page = refused();
+    enter(PROMPT);
+    page.select(MODEL);
+    page.select("choice");
+    expect(field(PROMPT).value).toBe("Down?");
+    enter(PROMPT);
+    expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
+  });
+
+  it("gives way to the tour's value on Escape, also after the next draw", () => {
+    // Why this test matters: Escape is how the typed text is given up. A
+    // kept copy that came back would be entered by the next Tab.
+    const page = refused();
+    field(PROMPT).focus();
+    field(PROMPT).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(field(PROMPT).value).toBe("Up?");
+    page.select(MODEL);
+    page.select("choice");
+    expect(field(PROMPT).value).toBe("Up?");
+  });
+
+  it("stays out of the next item's field of the same name", () => {
+    // Why this test matters: a text refused because another item was picked
+    // was put back into the focused field, and the draw for that item took
+    // it over: one Tab later the wrong item had it.
+    const page = setUp();
+    page.select(PIN);
+    const long = "x".repeat(40_000);
+    field("title").focus();
+    field("title").value = long;
+    page.select(MODEL);
+    expect(page.said).toHaveLength(1);
+    expect(field("title").value).toBe("The arch");
+    page.select(PIN);
+    expect(field("title").value).toBe(long);
+  });
+
+  it("shows the tour's value once that has changed otherwise", () => {
+    // Why this test matters: a text kept for good would hide what an undo
+    // brought back, and write over it.
+    const page = setUp();
+    page.deleteIt();
+    page.select(PIN);
+    type("title", "North");
+    type("title", "x".repeat(40_000));
+    page.session.undo();
+    tick();
+    expect(field("title").value).toBe("The gate");
   });
 });
