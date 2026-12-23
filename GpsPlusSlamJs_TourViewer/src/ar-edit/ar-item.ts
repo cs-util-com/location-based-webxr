@@ -23,7 +23,7 @@ import {
   writesBlockNumber,
 } from "../placement/placement-rows.js";
 import { intoOdometry, type NuePose } from "../visit-anchoring.js";
-import { settleAlignment } from "../visit-settle.js";
+import { readAlignment } from "../visit-settle.js";
 import type { ArItemPose } from "./ar-gesture.js";
 
 /** The size the ring is laid out for where an item has none of its own. */
@@ -47,12 +47,13 @@ export interface ArItem {
 }
 
 /** Where the item is drawn in odometry; null when it stands at its geo and
- *  there is nothing to draw it through. */
+ *  there is nothing to draw it through. Without a code's frame the previews
+ *  draw it through the visit's own alignment, whatever the settle would
+ *  choose by now. */
 function drawnPose(input: DrawnItemInput): NuePose | null {
   const { object, placement, zero } = input;
   if (placement?.visit === input.visit) return placement.local;
-  const through =
-    input.drawnThrough ?? settleAlignment(input)?.alignment ?? null;
+  const through = input.drawnThrough ?? readAlignment(input.alignment);
   if (through === null || zero === null) return null;
   const { positionNue, rotationNue } = objectPoseNue(object.geo, zero);
   return intoOdometry(

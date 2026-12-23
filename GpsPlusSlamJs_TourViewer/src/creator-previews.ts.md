@@ -78,8 +78,10 @@ injectable so a node test can see which bytes a photo is decoded from.
     node they were added to.
   - `drawnThrough(geo)` - the alignment an item standing at `geo` is drawn
     through now: that of the code whose frame it hangs in; null in the plain
-    frame, which is the visit's own. What a finger's edit of the item starts
-    from (`ar-edit/ar-item.ts`), so that nothing jumps when it is taken.
+    frame. The plain frame is the visit's own alignment and not the settle's
+    choice: that one may correct through a code whose frame the item does not
+    hang in (yet). What a finger's edit of the item starts from
+    (`ar-edit/ar-item.ts`), so that nothing jumps when it is taken.
   - `tick(nowMs)` - one frame of every drawn world part that takes one,
     through `tickEachWorldPart` (`world-part.ts`, the visitor's own frame
     builder): the viewer camera, its lens over `viewHeightPx()`, the

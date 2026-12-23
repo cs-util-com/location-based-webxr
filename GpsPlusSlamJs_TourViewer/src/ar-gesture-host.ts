@@ -17,9 +17,9 @@ export interface DrawnItemInput extends SettleAlignmentInput {
   readonly object: TourObject;
   /** Its AR placement; one of an earlier visit counts as none. */
   readonly placement?: VisitPlacement | undefined;
-  /** The alignment an item standing at its geo is drawn through now
-   *  (`CreatorPreviews.drawnThrough`); absent or null: the one the settle
-   *  would choose. */
+  /** The alignment of the code whose frame an item standing at its geo
+   *  hangs in now (`CreatorPreviews.drawnThrough`); absent or null: it is
+   *  drawn plainly, through the visit's own `alignment`. */
   readonly drawnThrough?: readonly number[] | null;
 }
 

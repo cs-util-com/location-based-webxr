@@ -50,7 +50,13 @@ function page(r: Room, b: Before) {
   };
   let placement: VisitPlacement | undefined = start.placement;
   let writes = 0;
-  const drawn = () => ({ ...r.settle, object, placement });
+  const drawn = () => ({
+    ...r.settle,
+    object,
+    placement,
+    // In the frame of the code, where it corrects the visit.
+    drawnThrough: r.corrected ? r.trueOfRoom : null,
+  });
   const item = () => arItemOf(drawn());
   const host: ArGestureWriteHost = {
     drawn,

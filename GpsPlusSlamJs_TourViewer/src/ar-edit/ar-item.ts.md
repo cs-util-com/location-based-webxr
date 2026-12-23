@@ -15,7 +15,8 @@ An item of the tour as the AR gestures see it: the pose it is drawn at in the nu
 
 ## Invariants and assumptions
 
-- **The pose is the drawn one.** An item placed or moved in this visit is drawn at its odometry placement, turn included, whatever its geo says. Any other is drawn from its geo through `drawnThrough`, the alignment of the code whose frame the previews hang it in; without one through the settle's choice of the moment. The two differ when the visit saw several codes, or when a correction was refused after the last sighting.
+- **The pose is the drawn one.** An item placed or moved in this visit is drawn at its odometry placement, turn included, whatever its geo says. Any other is drawn from its geo through `drawnThrough`, the alignment of the code whose frame the previews hang it in; without one plainly, through the visit's own alignment.
+- **The settle's choice of the moment is not asked.** It is judged anew on every fix, the frame only on a sighting: a code refused at its sighting and inside the bound since is the settle's choice while the item is still drawn plainly, and a code seen at its second print never gets a frame. Read through that choice the item would stand up to the bound (tens of metres) from where the finger sees it.
 - **The placement table alone says what an item can do** (`placement/placement-rows.ts`). No kind is named here.
 - **An item without a size** (no dots in its row, or its field not set) gets 1 m as a stand-in, so that the ring can be laid out (`AR_PARTS` keeps it between 90 and 150 px). Its bounds hold that value, so no pinch changes it.
 - An alignment turns about up only, so a height in odometry is a height in the world and a turn is the same turn in both.
@@ -32,4 +33,4 @@ if (item !== null)
 
 ## Tests
 
-`ar-item.property.test.ts`: the pose against the drawn one within 1 mm and 0.01 degrees, over every kind and view, with and without a stored code, alignments up to 180 degrees apart, items 0.5 to 50 m away; the previews' frame where it is not the settle's choice; the controls of every row; what gives nothing to hold.
+`ar-item.property.test.ts`: the pose against the drawn one within 1 mm and 0.01 degrees, over every kind and view, with and without a stored code, alignments up to 180 degrees apart, items 0.5 to 50 m away; in a code's frame, in another code's, and plainly while the settle would correct it; the controls of every row; what gives nothing to hold.

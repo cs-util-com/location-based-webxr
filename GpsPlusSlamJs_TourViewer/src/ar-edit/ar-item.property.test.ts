@@ -34,40 +34,52 @@ import { intoOdometry, type NuePose } from "../visit-anchoring.js";
 import { arItemOf, overGround, type ArItem } from "./ar-item.js";
 
 /** Where the item is drawn, in odometry: at its placement of this visit,
- *  else at its geo through the frame the previews hang it in. */
-function drawnAt(r: Room, b: Before): NuePose {
+ *  else at its geo through `frame`, the alignment of the code whose frame
+ *  the previews hang it in; null: plainly, through the visit's own. */
+function drawnAt(r: Room, b: Before, frame: number[] | null): NuePose {
   const { object, placement } = itemOf(b);
   if (placement?.visit === VISIT) return placement.local;
   const world = objectPoseNue(object.geo, ZERO);
   return intoOdometry(
     { position: world.positionNue, rotation: world.rotationNue },
-    r.trueOfRoom,
+    frame ?? [...(r.settle.alignment as number[])],
   )!;
 }
 
-const itemIn = (r: Room, b: Before): ArItem | null =>
-  arItemOf({ ...r.settle, ...itemOf(b) });
+const itemIn = (r: Room, b: Before, frame: number[] | null): ArItem | null =>
+  arItemOf({ ...r.settle, ...itemOf(b), drawnThrough: frame });
 
 /** Every row that stands where its own pose says. */
 const HELD = before.filter((b) => !b.row.viewpoint);
 
 describe("the item as the gestures see it", () => {
+  // Why both frames: the previews hang an earlier item in a code's frame
+  // only once a sighting was accepted. Until then it is drawn plainly, also
+  // where the settle would correct it by now; read through that correction,
+  // it would be taken up to tens of metres from where it is seen.
   it("stands, over any ground, where it is drawn, facing as it is drawn", () => {
     fc.assert(
-      fc.property(room, HELD, signed(3), (r, b, groundY) => {
-        const item = itemIn(r, b)!;
-        const pose = overGround(item, groundY);
-        const { position, rotation } = drawnAt(r, b);
-        const off = Math.hypot(
-          pose.x - position[2],
-          groundY + pose.liftM - position[1],
-          -pose.z - position[0],
-        );
-        expect(off).toBeLessThan(1e-3);
-        const { geo } = itemOf(b).object;
-        const drawn = headingOfGeo({ ...geo, rotation: [...rotation] });
-        expect(bearingGap(pose.headingDeg, drawn)).toBeLessThan(1e-2);
-      }),
+      fc.property(
+        room,
+        HELD,
+        signed(3),
+        fc.boolean(),
+        (r, b, groundY, plain) => {
+          const frame = plain ? null : r.trueOfRoom;
+          const item = itemIn(r, b, frame)!;
+          const pose = overGround(item, groundY);
+          const { position, rotation } = drawnAt(r, b, frame);
+          const off = Math.hypot(
+            pose.x - position[2],
+            groundY + pose.liftM - position[1],
+            -pose.z - position[0],
+          );
+          expect(off).toBeLessThan(1e-3);
+          const { geo } = itemOf(b).object;
+          const drawn = headingOfGeo({ ...geo, rotation: [...rotation] });
+          expect(bearingGap(pose.headingDeg, drawn)).toBeLessThan(1e-2);
+        },
+      ),
       RUNS,
     );
   });
@@ -79,9 +91,8 @@ describe("the item as the gestures see it", () => {
     fc.assert(
       fc.property(room, room, HELD, (r, frame, b) => {
         fc.pre(b.placed === "none" || b.placed === "earlier visit");
-        const drawnThrough = frame.trueOfRoom;
-        const item = arItemOf({ ...r.settle, ...itemOf(b), drawnThrough })!;
-        const { position } = drawnAt(frame, b);
+        const item = itemIn(r, b, frame.trueOfRoom)!;
+        const { position } = drawnAt(r, b, frame.trueOfRoom);
         expect(item.foot.x).toBeCloseTo(position[2], 3);
         expect(item.foot.z).toBeCloseTo(-position[0], 3);
       }),

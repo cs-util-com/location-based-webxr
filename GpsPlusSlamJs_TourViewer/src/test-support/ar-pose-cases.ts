@@ -144,7 +144,8 @@ export const signed = (deg: number) =>
   fc.double({ min: -deg, max: deg, noNaN: true });
 /** Two alignments of the same room: the one the stored code stands in,
  *  and this visit's, turned 0 to 180 degrees from it and off by metres.
- *  `trueOfRoom` is the one the settle must choose. */
+ *  `trueOfRoom` is the one the settle must choose: the code's where
+ *  `corrected`. */
 export const room = fc
   .record({
     truthYaw: signed(180),
@@ -177,7 +178,7 @@ export const room = fc
     // A turn past the bound says the code is the wrong one: refused.
     const corrected =
       withCode && Math.abs(gapYaw) <= CORRECTION_MAX_YAW_DEG - 0.01;
-    return { trueOfRoom: corrected ? truth : visit, settle };
+    return { trueOfRoom: corrected ? truth : visit, corrected, settle };
   });
 export type Room = typeof room extends fc.Arbitrary<infer T> ? T : never;
 

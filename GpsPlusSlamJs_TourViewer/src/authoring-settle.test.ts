@@ -1220,6 +1220,29 @@ describe(
       ).toBeLessThan(1e-3);
     });
 
+    // Why: the frame changes on a sighting only, the settle's choice on
+    // every fix. A code refused at its sighting and inside the bound some
+    // fixes later leaves its notes drawn plainly, 20 m from where its
+    // correction has them: a finger would take air, and throw the note.
+    it("gives a finger the note where it is drawn after fixes brought a refused code inside the bound", async () => {
+      const a = await firstVisit();
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [60, 400, 0]));
+      a.seeTheCode();
+      await flush();
+      expectHeldWhereDrawn(a, "Gate");
+      a.setAlignment(SECOND);
+      a.setup.renderAuthorReadout();
+      const atCode = new Vector3(2, 0, -1);
+      expect(a.inWorldGroup("Gate").distanceTo(atCode)).toBeGreaterThan(5);
+      expectHeldWhereDrawn(a, "Gate");
+      // The next look at the code hangs the note in its frame.
+      a.seeTheCode();
+      await flush();
+      expect(a.inWorldGroup("Gate").distanceTo(atCode)).toBeLessThan(1e-2);
+      expectHeldWhereDrawn(a, "Gate");
+    });
+
     // Why this test matters (code book plan M5b): the earlier visits'
     // objects were drawn in ONE frame, the code in hand's - so with two
     // codes whose stored poses disagree (minted 8 degrees and 3 m apart in
@@ -1487,6 +1510,32 @@ function hostInstead(
 /** The item as the gestures see it, from what the page hands them. */
 function itemIn(a: Pick<ReturnType<typeof authoring>, "setup">, id: string) {
   return arItemOf(a.setup.gestures.drawn(id)!)!;
+}
+
+/** The gestures have the pin `label` where the scene draws it, turned as it
+ *  is drawn. Read off a pin's node: node draws no photo. */
+function expectHeldWhereDrawn(a: ReturnType<typeof authoring>, label: string) {
+  const { object } = a.ctx.tourDocument
+    .objects()
+    .find((o) => o.object.kind === "shortText" && o.object.caption === label)!;
+  const node = [...a.labels].reverse().find((o) => o.name === label)!;
+  a.scene.updateMatrixWorld(true);
+  const at = new Vector3();
+  const turn = new Quaternion();
+  new Matrix4()
+    .copy(a.world.matrixWorld)
+    .invert()
+    .multiply(node.matrixWorld)
+    .decompose(at, turn, new Vector3());
+  const { foot, headingDeg } = itemIn(a, object.id);
+  expect(Math.hypot(foot.x - at.z, foot.y - at.y, foot.z + at.x)).toBeLessThan(
+    1e-3,
+  );
+  const drawnDeg = headingOfGeo({
+    ...object.geo,
+    rotation: [turn.x, turn.y, turn.z, turn.w],
+  });
+  expect(Math.abs(angleDiffDeg(headingDeg, drawnDeg))).toBeLessThan(1e-2);
 }
 
 type WithViewpoint = Extract<TourObject, { kind: "picture" | "video" }>;
@@ -4796,8 +4845,7 @@ describe(
         a.setup.selectInView(null);
         return a;
       }
-      // Why: the item must not jump when a finger takes it. Read off a
-      // pin's node, which node can draw (a photo's needs a decoder).
+      // Why: the item must not jump when a finger takes it.
       it.each([
         { placed: false, code: false },
         { placed: true, code: false },
@@ -4807,31 +4855,7 @@ describe(
         "gives the finger the item where the scene draws it (placed in this visit: $placed, a stored code: $code)",
         async (how) => {
           const a = await withPhoto(how, undefined, hostedPin("photo", "Gate"));
-          a.scene.updateMatrixWorld(true);
-          const node = [...a.labels].reverse().find((o) => o.name === "Gate")!;
-          const drawn = new Matrix4()
-            .copy(a.world.matrixWorld)
-            .invert()
-            .multiply(node.matrixWorld);
-          const at = new Vector3();
-          const turn = new Quaternion();
-          drawn.decompose(at, turn, new Vector3());
-          const item = itemIn(a, "photo");
-          expect(
-            Math.hypot(
-              item.foot.x - at.z,
-              item.foot.y - at.y,
-              item.foot.z + at.x,
-            ),
-          ).toBeLessThan(1e-3);
-          const { geo } = entryOf(a, "photo").object;
-          const headingDeg = headingOfGeo({
-            ...geo,
-            rotation: [turn.x, turn.y, turn.z, turn.w],
-          });
-          expect(
-            Math.abs(angleDiffDeg(item.headingDeg, headingDeg)),
-          ).toBeLessThan(1e-2);
+          expectHeldWhereDrawn(a, "Gate");
         },
       );
 
@@ -8214,6 +8238,8 @@ describe(
       // Plainly: through this visit's alignment (a 22 m north shift).
       const plain = worldOf(pin.geo).sub(new Vector3(22, 400, 0));
       expect(a.inWorldGroup("home pin").distanceTo(plain)).toBeLessThan(0.5);
+      // And a finger takes it there, not 22 m away.
+      expectHeldWhereDrawn(a, "home pin");
     });
 
     // Why (M5c review #4, v3 review #12): an improved code takes the objects
