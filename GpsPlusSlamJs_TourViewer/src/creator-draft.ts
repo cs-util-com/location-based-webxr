@@ -39,7 +39,6 @@ import {
   draftEntryOf,
   metaRejectedIds,
   NO_CODES,
-  photoKey,
   readDraft,
   readDraftCodes,
   readSettingsText,
@@ -868,6 +867,13 @@ export function wireCreatorDraft(deps: {
     meta: { readonly tourUrl: string; readonly sizeM: number },
     open: DraftOpen,
   ): Promise<boolean> {
+    // Before anything is awaited: the page writes to `to` already, and its
+    // settings and codes there are `to`'s own, which nobody was offered,
+    // until this draft's have landed over them. A copy that breaks off
+    // leaves them marked.
+    const wholeRecords = [SETTINGS_REJECTED, CODES_REJECTED];
+    const known = wholeRecords.filter((id) => !open.unread.has(id));
+    for (const id of known) open.unread.add(id);
     const gone = new Set(await metaRejectedIds(from));
     const rejectedThere = await metaRejectedIds(to);
     const files = await from.keys();
@@ -879,9 +885,7 @@ export function wireCreatorDraft(deps: {
       if (await copyDraftEntry(from, to, id, files)) moved.add(id);
       else ok = false;
     }
-    for (const id of [SETTINGS_REJECTED, CODES_REJECTED]) {
-      if (!moved.has(id)) open.unread.add(id);
-    }
+    for (const id of known) if (moved.has(id)) open.unread.delete(id);
     const stated = await writeDraftMeta(to, {
       ...meta,
       rejected: rejectedThere.filter((id) => !moved.has(id)),

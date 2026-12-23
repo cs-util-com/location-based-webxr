@@ -2496,6 +2496,31 @@ describe("a move that breaks off, into a folder with a draft of its own", () => 
     }
     expect(outcomes.size, "it was closed midway").toBeGreaterThan(3);
   });
+
+  // Why this matters: the settings and the codes are one record each. The
+  // page never offered the ones it finds in the saved file's folder, so after
+  // a move that did not get as far as them they are as unknown as before it.
+  it.each([
+    ["the files cannot be listed", { of: /^the listing$/, times: 1 }],
+    ["the deletions cannot be read", { of: /^meta$/, times: 1, after: 1 }],
+  ])("replaces no record nobody was offered: %s", async (_why, fault) => {
+    const disk = await diskWithTwoDrafts();
+    const broken = failing(disk);
+    const page = newPage(broken);
+    page.open(TOUR);
+    await flush();
+    page.dom.draftRestore.click();
+    await flush();
+    broken.faults.reads = { ...fault };
+    expect(await within(page.draft.follow(SAVED), "the move")).toBe(false);
+    expect(await page.saveTitle("New title")).toBe(false);
+    expect(await page.saveCode("new")).toBe(true);
+    page.close();
+    await flush();
+    const after = await firstOpen(disk, SAVED);
+    expect(after.title).toBe("Saved title");
+    expect(after.codes).toEqual(expect.arrayContaining(["new", "saved"]));
+  });
 });
 
 describe("an edit that lands after the tour was opened again", () => {

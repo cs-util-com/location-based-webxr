@@ -96,8 +96,11 @@ Split out of `creator-setup.ts` unchanged.
       before). An entry both have becomes the moved one once the moved one is
       there (`copyDraftEntry`), whatever the new folder's meta said about it.
       What stays in the new folder is the rest of that draft, its rejections,
-      and every entry whose moved version could not be read or written. A whole record only it has (settings, codes) was never read by
-      this open, so later writes treat it as unread (below).
+      and every entry whose moved version could not be read or written. The
+      whole records there (settings, codes) were never read by this open, so
+      later writes treat them as unread (below) from the switch on, until the
+      moved ones land over them - for good where the old folder has none or
+      the copy breaks off, even before its first file.
     - True once the draft is under `tourUrl` (or none is open), also when
       another move took it there while this one waited, and also when the
       tour closed after the switch: the copy is in the saved tour's folder.
@@ -348,7 +351,8 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
     since it is newer than anything on disk, and the write reads as not
     saved.
 - **A whole record this open did not read is not written over**
-  (`DraftOpen.unread`): its read failed, or a move met it in the new folder.
+  (`DraftOpen.unread`): its read failed, or a move switched to a folder
+  that may hold one and brought none of this open's over it.
   Codes are read and merged at the first write; while they cannot be read,
   nothing is written. A settings record holds the whole of the settings and
   cannot be merged, so it stays, the write reads as not saved, and the older
