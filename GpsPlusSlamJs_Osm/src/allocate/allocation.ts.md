@@ -16,7 +16,9 @@ field by field.
 - `createAllocation(setup)`: an empty allocation. Throws `RangeError` for a seed
   that is no finite number.
 - `learn(spots)`: takes the spots of a field. Kinds it already holds for that
-  field stay as they are.
+  field stay as they are. Throws `RangeError` for a value that is neither a
+  whole spot nor `null`, and takes nothing of that field: it would be held for
+  ever and keep the field undecided.
 - `decide(field)`: one of
   - `placed`: the kind, the spot, whether it was `promised`, and `missingM`, the
     metres it stands too near to another promise (or to the border, see below);
@@ -54,6 +56,10 @@ field by field.
 - **Changed map data or rules need a new allocation.** Spots can be handed to it
   again when they were found with `everyKind`, as long as the ground, the seed,
   the size of the ground and the quality of the kind are the same.
+- **Browsers may round the last bit of a sine or a root differently.** Ratings,
+  slopes and missing metres are rounded, which leaves values that lie within
+  about a millionth of a millimetre of a limit. There two devices could differ.
+  Rounding positions as well would only move that limit. Not measured.
 - `missingM` is counted in whole centimetres, upwards, so 0 means that nothing is
   missing. Both places of a pair are measured in the flat plane of the lower
   field, so that both get the same number.
@@ -84,7 +90,8 @@ if (answer.state === "undecided") {
 ## Tests
 
 - `allocation.test.ts`: pinned places, what is asked for, no room, distances that
-  cannot be kept, equal draws, who blocks whom, borders read once.
+  cannot be kept, equal draws, who blocks whom, borders read once, broken
+  spots.
 - `allocation.property.test.ts`: any order, all distances, all promises, a higher
   share, other names, and a comparison with the whole map solved at once.
 - `split.test.ts`: this folder imports no package and names no kind of an app.

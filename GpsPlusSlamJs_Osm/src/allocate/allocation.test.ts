@@ -10,7 +10,7 @@ import {
 } from "../test-utils/square-fields.js";
 import { type Placed, createAllocation } from "./allocation.js";
 import { type AllocationRules, checkRules } from "./rules.js";
-import type { AllocationSetup } from "./wishes.js";
+import type { AllocationSetup, FieldSpots } from "./wishes.js";
 
 const grid = squareFields();
 
@@ -288,6 +288,34 @@ describe("createAllocation", () => {
     const field = fieldAt(0, 0);
     allocation.learn(spotsOn(setup, evenGround())(field));
     allocation.learn({ field, spots: { bench: null } });
+    expect(allocation.decide(field).state).toBe("placed");
+  });
+
+  // Why this test matters: spots come back from a worker or a store. A value
+  // that is no spot would be held for ever: the field stays undecided however
+  // often the app brings it, or a place counts as far away from everything.
+  it.each([
+    ["undefined", undefined],
+    ["no position", { position: undefined }],
+    ["no latitude", { position: { lat: Number.NaN, lng: 8 } }],
+    ["no direction", { directionDeg: Number.NaN }],
+    ["no ground", { ground: undefined }],
+    ["no corners", { ground: { corners: [], roundM: 5 } }],
+    ["a corner of nothing", { ground: { corners: [null], roundM: 5 } }],
+    ["a round below 0", { ground: { corners: [{ x: 0, y: 0 }], roundM: -1 } }],
+    ["no rating", { ratingHundredths: Number.NaN }],
+  ])("refuses to learn a spot with %s, and learns it later", (_, broken) => {
+    const setup = setupOf({
+      kinds: [{ kind: "bench", priority: 1, groundSizeM: 10, oneFieldIn: 1 }],
+    });
+    const allocation = createAllocation(setup);
+    const field = fieldAt(0, 0);
+    const good = spotsOn(setup, evenGround())(field);
+    const bench = broken && { ...good.spots["bench"], ...broken };
+    expect(() =>
+      allocation.learn({ field, spots: { bench } } as unknown as FieldSpots),
+    ).toThrow(/bench.*field:0:0/);
+    allocation.learn(good);
     expect(allocation.decide(field).state).toBe("placed");
   });
 

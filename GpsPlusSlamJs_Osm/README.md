@@ -259,6 +259,9 @@ function placeIn(field: string) {
 - **A large area around a map tile is not seen.** The map server names what
   crosses the box of a tile, not what only encloses it. The middle of a large
   lake is therefore rated as open ground, for everyone alike.
+- **Two browsers could differ where a number lies exactly at a limit.** They may
+  round the last bit of a sine differently. That takes a distance within about a
+  millionth of a millimetre of the one the rules ask for.
 - **At 180 degrees nothing is decided.** The box of a map tile cannot cross that
   line, so a strip of fields along it, some kilometres wide, stays undecided.
 - **Changed rules or map data need a new allocation.** The spots can be used

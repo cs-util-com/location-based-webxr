@@ -5,6 +5,7 @@
  */
 
 import type { LatLng } from "../model/osm-feature.js";
+import type { PlanarPoint } from "../spatial/point-in-ring.js";
 import { flatFrameAt } from "./flat-frame.js";
 import {
   type Ground,
@@ -56,7 +57,12 @@ export interface PromiseAnswer {
 }
 
 export interface Allocation {
-  /** Takes the spots of a field. What is held about it already stays. */
+  /**
+   * Takes the spots of a field. What is held about it already stays.
+   *
+   * @throws RangeError for a value that is neither a spot nor `null`; nothing
+   * of the field is taken then.
+   */
   learn(spots: FieldSpots): void;
   /** What stands in a field, or what has to be known first. */
   decide(field: string): FieldAnswer;
@@ -148,6 +154,12 @@ class Decider implements Allocation {
   }
 
   learn({ field, spots }: FieldSpots): void {
+    for (const [kind, spot] of Object.entries(spots)) {
+      if (spot === null || isWholeSpot(spot)) continue;
+      throw new RangeError(
+        `The spot of ${kind} in ${field} is no spot or null`,
+      );
+    }
     const held = this.spots.get(field) ?? new Map<string, Spot | null>();
     for (const [kind, spot] of Object.entries(spots)) {
       if (!held.has(kind)) held.set(kind, spot);
@@ -576,6 +588,30 @@ class Decider implements Allocation {
     return shortfallCm(metres, groundDistance(put(from), put(to)));
   }
 }
+
+/** Whether a value that may come from a worker or a store is a spot. */
+function isWholeSpot(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { position, ground, directionDeg, ratingHundredths } =
+    value as Partial<Spot>;
+  return (
+    areNumbers(position?.lat, position?.lng, directionDeg, ratingHundredths) &&
+    isWholeGround(ground)
+  );
+}
+
+function isWholeGround(ground: Partial<Ground> | null | undefined): boolean {
+  const corners: unknown = ground?.corners;
+  const roundM = ground?.roundM ?? -1;
+  if (!Array.isArray(corners) || corners.length === 0) return false;
+  if (!Number.isFinite(roundM) || roundM < 0) return false;
+  return corners.every((corner: Partial<PlanarPoint> | null) =>
+    areNumbers(corner?.x, corner?.y),
+  );
+}
+
+const areNumbers = (...values: readonly unknown[]): boolean =>
+  values.every((value) => Number.isFinite(value));
 
 interface Located {
   readonly at: { readonly x: number; readonly y: number };
