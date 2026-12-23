@@ -159,7 +159,8 @@ function worthOf(cell: string, kind: CheckedKind, facts: GroundFacts): Worth {
   const steepest = kind.maxSlopePercent;
   if (steepest === undefined) return hundredths;
   const slope = Math.round(facts.slopePercentOf?.(cell) ?? Infinity);
-  return slope <= Math.round(steepest) ? hundredths : undefined;
+  // The limit is not rounded: 10.5 would become 11 and let 11.49 pass.
+  return slope <= steepest ? hundredths : undefined;
 }
 
 /** One try: a drawn point, and the first direction from a drawn one that fits. */
@@ -204,7 +205,7 @@ function searchIn(
   };
 }
 
-/** The mean worth under a ground; `undefined` when a cell is no ground. */
+/** The mean worth under a ground; `undefined` where it cannot lie. */
 function meanUnder(
   ground: Ground,
   cell: CellShape,
@@ -218,8 +219,9 @@ function meanUnder(
     sum += worth;
     count++;
   }
-  // A ground smaller than the touching rule can lie on no cell at all.
-  return count === 0 ? 0 : Math.round(sum / count);
+  // A ground smaller than the touching rule can lie on no cell at all, on the
+  // line between two. Then nobody knows what is there.
+  return count === 0 ? undefined : Math.round(sum / count);
 }
 
 function spotOf(field: FlatField, { at, turned, hundredths }: Found): Spot {

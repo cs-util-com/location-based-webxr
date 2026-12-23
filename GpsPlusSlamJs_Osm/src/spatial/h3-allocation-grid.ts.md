@@ -44,6 +44,7 @@ grid.fieldsOf(grid.regionOf(field, "small")).length; // 7
 
 - `h3-allocation-grid.test.ts`: regions inside each other, small cells against
   the area of the field, `fieldsWithin` against the distance between borders, at
-  several latitudes and across 180 degrees.
+  several latitudes and across 180 degrees, and grounds of a centimetre on the
+  lines between small cells.
 - `h3-allocation.corpus.test.ts`: the whole allocation on stored map data near
   the rim of a map tile, with the tiles in different orders.

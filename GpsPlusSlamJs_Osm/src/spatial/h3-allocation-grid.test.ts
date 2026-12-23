@@ -2,9 +2,17 @@ import { gridDisk, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 
 import { flatFrameAt } from "../allocate/flat-frame.js";
-import { groundDistance } from "../allocate/ground-shape.js";
-import { REGION_FIELDS, type RegionSize } from "../allocate/rules.js";
-import { flatFieldOf } from "../allocate/spot.js";
+import {
+  circleShape,
+  depthIn,
+  groundDistance,
+} from "../allocate/ground-shape.js";
+import {
+  type CheckedKind,
+  REGION_FIELDS,
+  type RegionSize,
+} from "../allocate/rules.js";
+import { flatFieldOf, spotIn } from "../allocate/spot.js";
 import { FIELD_RES, createH3AllocationGrid } from "./h3-allocation-grid.js";
 
 const grid = createH3AllocationGrid();
@@ -18,6 +26,17 @@ const FIELDS = [
   [-16.8, 180],
   [-54.8, -68.3],
 ].map(([lat, lng]) => latLngToCell(lat ?? 0, lng ?? 0, FIELD_RES));
+
+const KIOSK: CheckedKind = {
+  kind: "kiosk",
+  groundRadiusM: 1,
+  share: 1,
+  promise: undefined,
+  ratingColumn: "trade",
+  minRating: 1,
+  maxSlopePercent: undefined,
+  bestGroundFirst: false,
+};
 
 describe("createH3AllocationGrid", () => {
   // Why this test matters: a promise counts inside its region, and a promise
@@ -48,6 +67,39 @@ describe("createH3AllocationGrid", () => {
     expect(Number(cells)).toBe(343);
     expect(Math.abs(flat.cells.length - 343)).toBeLessThan(8);
   });
+
+  // Why this test matters: a ground of a centimetre on the line between two
+  // small cells lies on none of them. Nobody asked whether it is good ground
+  // there, and it was placed with a rating of 0, also beside forbidden cells.
+  it.each([0.001, 0.005, 0.009, 0.01])(
+    "places no ground of %d m that lies on no small cell",
+    (radiusM) => {
+      const flat = flatFieldOf(grid, latLngToCell(69.6, 18.9, FIELD_RES));
+      const { outline, sideM } = flat.cell;
+      const inside = flat.cells.filter(
+        ({ at }) => depthIn(flat.sides, at) >= flat.marginM,
+      );
+      const facts = { ratingOf: () => 1 };
+      const ratings = new Set<number | undefined>();
+      let onALine = 0;
+      for (const which of inside.keys()) {
+        for (const [i, a] of outline.entries()) {
+          const b = outline[(i + 1) % outline.length] ?? a;
+          // The middle of a side, as a first try. The next one is a middle.
+          const [x, y] = [(a.x + b.x) / 2 / sideM, (a.y + b.y) / 2 / sideM];
+          if (Math.max(Math.abs(x), Math.abs(y)) >= 0.5) continue;
+          onALine++;
+          const row = [(which + 0.5) / inside.length, x + 0.5, y + 0.5, 0];
+          const kind = { ...KIOSK, groundRadiusM: radiusM };
+          const next = () => row.shift() ?? 0.5;
+          const spot = spotIn(flat, kind, facts, circleShape(radiusM), next);
+          ratings.add(spot?.ratingHundredths);
+        }
+      }
+      expect(onALine).toBeGreaterThan(500);
+      expect(ratings).toEqual(new Set([100]));
+    },
+  );
 
   // Why this test matters: a neighbour that is left out is not asked for, and
   // two places could stand nearer than the rules allow.
