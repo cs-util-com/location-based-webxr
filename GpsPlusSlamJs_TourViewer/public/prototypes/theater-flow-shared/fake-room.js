@@ -158,11 +158,17 @@ export function mountRoom() {
     setReticle: floorRing(scene, 0.2, 0.23, 0.9),
     /** Marks the placed stage, or hides it with null. */
     setStage: floorRing(scene, 0.96, 1, 0.55),
+    /** Walks the phone to a take's `place`, to act from there. A real person
+     *  walks there themselves. The height stays what `setEye` made it. */
+    standAt({ x, z, yaw }, pitch = -0.11) {
+      Object.assign(at, { x, z, yaw, pitch });
+      tilt?.recentre();
+      watched = null;
+    },
     /** Goes where a figure is seen best (`reviewSpot`), low for a small one,
      *  until `setEye` raises the phone again. Takes what `takeFrame(take)`
      *  gives. The other figures the cast shows are kept out of the way; a
-     *  frame without a take's `id` is seen past them all. With `atM` the phone
-     *  stands exactly that far in front, whatever is there. */
+     *  frame without a take's `id` is seen past them all. */
     watch(frame) {
       stand(frame, []);
       // The page may name the other figures only in its next `show`.
