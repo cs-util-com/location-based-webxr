@@ -41,9 +41,10 @@
     0, 75, 180 and 345 s, and given up at 390 s.
   - A new load ends the old place's tries and starts its own. Nothing is `busy`
     during a pause.
-  - A further try that brings no ground is not applied, as every `apply`
-    redraws the city. One that failed only for the land beyond the near square
-    may apply the same ground again.
+  - A further try's reply without ground is not applied, as every `apply`
+    redraws the city. Each reply with ground is, also when only a part of it
+    is new or nothing: the worker builds on its new grid from then on, and
+    the reply's `meshOutdated` is what lets the standing city follow.
   - `onHeightsMissing` is told once, after the last try, and only when the
     ground under the user is missing. Land missing farther out is asked for
     again in silence: a tile over open sea may not exist.
@@ -89,7 +90,7 @@ subscribe(
 
 Plus a load and an upgrade that throw (each reported to its own callback, nothing applied) and an upgrade refused because a newer load overtook it (silent).
 
-`late-heights.test.ts` runs the cycle over the worker's real load and height sources, with only the network, the decoder and the clock faked: every tile 5 to 44 s late, outages that end, no answer at all, a move during a pause, and only the far land missing.
+`late-heights.test.ts` runs the cycle over the worker's real load and height sources, with only the network, the decoder and the clock faked: every tile 5 to 44 s late, outages that end, no answer at all, a move during a pause, only the far land missing, and a near tile that a further try brings.
 
 Plus the frame-forwarding pair: `centre` and `frameOrigin` reach the worker as DISTINCT values (Cologne against Bonn, ~26 km apart, so a drop or a swap is unmissable), and the window centre still reaches `apply` when the DEM produced nothing. The rest of the file deliberately holds the two equal, it is about ordering, which is precisely why that hole existed: with one value, dropping or swapping the pair changed nothing any assertion could see.
 

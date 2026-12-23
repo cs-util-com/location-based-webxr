@@ -12,8 +12,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTerrainField,
+  fromWorldPixel,
+  heightfieldFrom,
   MemoryBlobStore,
   type DecodedImage,
+  type HeightfieldData,
   type LatLng,
 } from "osm-h3";
 
@@ -31,26 +34,42 @@ const FAR_M = 192;
 /** What every tile of the fake network says: 32768 is the encoding's zero. */
 const HEIGHT_M = 522;
 
-const decodePng = (): Promise<DecodedImage> =>
-  Promise.resolve({
-    width: 1,
-    height: 1,
-    data: new Uint8ClampedArray([130, 10, 0, 255]),
-  });
+/** A tile of one height, given as metres above 512 in the answer's one byte. */
+const decodePng = (bytes: ArrayBuffer): Promise<DecodedImage> => {
+  const side = 256;
+  const metres = new Uint8Array(bytes)[0] ?? 0;
+  const data = new Uint8ClampedArray(side * side * 4);
+  for (let i = 0; i < data.length; i += 4) data.set([130, metres, 0, 255], i);
+  return Promise.resolve({ width: side, height: side, data });
+};
 
-/** How long the answer to `url`, asked at `atMs`, takes; `Infinity`: none. */
-type Delay = (url: string, atMs: number) => number;
+/**
+ * How long the answer to `url`, asked at `atMs`, takes. `Infinity`: none ever
+ * comes. `"gone"`: the server has no such tile and says so after `GONE_MS`.
+ */
+type Delay = (url: string, atMs: number) => number | "gone";
+
+/** A missing tile is told sooner than any tile of these tests is there. */
+const GONE_MS = 200;
+
+/** The height a tile says, metres. */
+type HeightOf = (url: string) => number;
+const sameHeight: HeightOf = () => HEIGHT_M;
 
 /** A network that answers late, and stops with the request's signal. */
-function lateNetwork(delayOf: Delay) {
+function lateNetwork(delayOf: Delay, heightOf: HeightOf) {
   const askedAtS: number[] = [];
   const fetchImpl = ((url: string, init?: RequestInit) => {
     const atMs = Date.now();
     askedAtS.push(Math.round(atMs / 1000));
-    const delayMs = delayOf(url, atMs);
+    const delay = delayOf(url, atMs);
+    const answer = (): Response =>
+      delay === "gone"
+        ? new Response(null, { status: 404 })
+        : new Response(new Uint8Array([heightOf(url) - 512]));
     return new Promise<Response>((resolve, reject) => {
-      if (delayMs !== Infinity) {
-        setTimeout(() => resolve(new Response(new Uint8Array([1]))), delayMs);
+      if (delay !== Infinity) {
+        setTimeout(() => resolve(answer()), delay === "gone" ? GONE_MS : delay);
       }
       const signal = init?.signal;
       signal?.addEventListener("abort", () => reject(signal.reason as Error));
@@ -60,8 +79,8 @@ function lateNetwork(delayOf: Delay) {
 }
 
 /** The page's cycle over the worker's load. */
-function openPage(delayOf: Delay) {
-  const network = lateNetwork(delayOf);
+function openPage(delayOf: Delay, heightOf: HeightOf = sameHeight) {
+  const network = lateNetwork(delayOf, heightOf);
   const store = new MemoryBlobStore();
   const shared = { store, decodePng, fetchImpl: network.fetchImpl };
   const held = createHeldTerrain();
@@ -86,6 +105,8 @@ function openPage(delayOf: Delay) {
   const applied: { atS: number; state: TerrainState }[] = [];
   const failures: unknown[] = [];
   const missing: number[] = [];
+  /** Where the city stands: the place asked for last. */
+  let place = PLACE;
   const load = createTerrainCycle({
     worker: {
       call: (kind, payload, { signal }) =>
@@ -100,14 +121,17 @@ function openPage(delayOf: Delay) {
       const atS = Math.round(Date.now() / 1000);
       applied.push({ atS, state });
       // The city stands on whatever ground there is.
-      held.meshBuilt(PLACE);
+      held.meshBuilt(place);
     },
     onFailed: (error) => failures.push(error),
     onUpgradeFailed: (error) => failures.push(error),
     onHeightsMissing: () => missing.push(Math.round(Date.now() / 1000)),
   });
   return {
-    go: (centre: LatLng) => load({ centre, frameOrigin: PLACE }),
+    go: (centre: LatLng, frameOrigin: LatLng = PLACE) => {
+      place = centre;
+      return load({ centre, frameOrigin });
+    },
     load,
     held,
     applied,
@@ -261,5 +285,68 @@ describe("height tiles that come late", () => {
     expect(page.grounds().at(-1)?.reachM).toBe(NEAR_M);
     expect(page.rebuilds()).toBe(0);
     expect(page.askedAtS()).toHaveLength(4);
+  });
+});
+
+/**
+ * Tiles of one window that answer after different times, or not at all.
+ *
+ * Why these tests matter: the four near tiles meet under the user, so one of
+ * them is a quarter of the ground in sight. The heights of a tile that did
+ * not come are made up from the others, and nothing on the page shows that:
+ * the houses there float or sink.
+ */
+describe("near tiles that do not come together", () => {
+  /** The corner where four near tiles (zoom 13) meet, inside one far tile. */
+  const CORNER = { x: 4294, y: 2798 };
+  const CROSSING = fromWorldPixel({ x: CORNER.x * 256, y: CORNER.y * 256 }, 13);
+  /** The tile north-west of the crossing, the only one of another height. */
+  const inA = (url: string): boolean =>
+    url.includes(`/13/${CORNER.x - 1}/${CORNER.y - 1}.`);
+  const isFar = (url: string): boolean => url.includes("/11/");
+
+  const A_M = 540;
+  /** The heights in the middle of the north-west, NE, SW and SE quarter. */
+  const TRUE_GROUND = [A_M, HEIGHT_M, HEIGHT_M, HEIGHT_M];
+
+  const quartersOf = (grid: HeightfieldData | undefined): number[] => {
+    if (grid === undefined) return [];
+    const ground = heightfieldFrom(grid);
+    return [
+      { x: -48, y: 48 },
+      { x: 48, y: 48 },
+      { x: -48, y: -48 },
+      { x: 48, y: -48 },
+    ].map((at) => Math.round(ground.heightAt(at) + grid.datum));
+  };
+
+  function openAtCrossing(delayOf: Delay) {
+    const page = openPage(delayOf, (url) => (inA(url) ? A_M : HEIGHT_M));
+    void page.go(CROSSING, CROSSING);
+    return {
+      ...page,
+      /** The ground every new part of the city is built on. */
+      heldGround: () => quartersOf(page.held.grid),
+      /** The ground on the screen: the last one the page was told of. */
+      drawnGround: () => quartersOf(page.applied.at(-1)?.state.field),
+    };
+  }
+
+  // Why this test matters: at a coast the far tiles do not exist and are
+  // asked for again. A try can bring a near tile meanwhile; the worker then
+  // builds on the new ground, and a page that is not told keeps the old one
+  // under the standing houses. The next try
+  // starts 30 s after the first load.
+  it("shows a near tile that a further try brings while the far land stays missing", async () => {
+    const page = openAtCrossing((url, atMs) =>
+      isFar(url) || (inA(url) && atMs < 20_000) ? "gone" : 1000,
+    );
+    await seconds(20);
+    expect(page.drawnGround()).toEqual([522, 522, 522, 522]);
+    await seconds(580);
+    expect(page.heldGround()).toEqual(TRUE_GROUND);
+    expect(page.drawnGround()).toEqual(TRUE_GROUND);
+    expect(page.rebuilds()).toBe(1);
+    expect(page.missing).toEqual([]);
   });
 });

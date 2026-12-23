@@ -175,9 +175,6 @@ export interface TerrainCycleOptions {
   readonly onHeightsMissing: () => void;
 }
 
-/** How far a state's ground has heights, metres. */
-const reachOf = ({ field }: TerrainState): number => field?.extentM ?? 0;
-
 /**
  * Builds the coalesced terrain loader.
  *
@@ -187,7 +184,7 @@ const reachOf = ({ field }: TerrainState): number => field?.extentM ?? 0;
  *
  * MISSING HEIGHTS ARE ASKED FOR AGAIN after each of `RETRY_PAUSES_MS`, as a
  * load of the same place, and each new place starts anew. `apply` hears of a
- * further try only when it brought ground: each call redraws the city. Pass a
+ * further try only when there is ground: each call redraws the city. Pass a
  * new object per load, as the same one counts as a further try.
  *
  * THE STATUS PHRASE IS BUILT IN THE WORKER (`demo-worker.ts`), beside the posts
@@ -243,12 +240,17 @@ export function createTerrainCycle(
   /** Further tries started for `currentLoad`. */
   let tries = 0;
   let nextTry: ReturnType<typeof setTimeout> | undefined;
-  /** How far the applied ground reaches. */
-  let shownReachM = 0;
 
+  /**
+   * Applies a reply, except a further try's without ground: that one leaves
+   * the view as it is.
+   *
+   * EVERY reply with ground, also when it looks like the ground on screen: the
+   * worker builds on its new grid from then on, and only its `meshOutdated`
+   * says that the standing city does not fit that grid.
+   */
   const show = (state: TerrainState): void => {
-    shownReachM = reachOf(state);
-    apply(state);
+    if (tries === 0 || state.field !== undefined) apply(state);
   };
 
   /** `load` has all it will get: asks again for what is missing. */
@@ -297,8 +299,7 @@ export function createTerrainCycle(
         });
         if (signal.aborted) return;
         if (currentLoad !== load) return;
-        // A further try that brought nothing leaves the view as it is.
-        if (tries === 0 || upgraded.field !== undefined) show(upgraded);
+        show(upgraded);
         more = upgraded.upgradePending === true;
         if (!more) finished(load, upgraded);
       }
@@ -327,8 +328,7 @@ export function createTerrainCycle(
       // reporting the other's, which is by name the interleaving this whole module
       // exists to prevent.
       if (signal.aborted) return;
-      // A further try's first reply often holds only what is drawn already.
-      if (tries === 0 || reachOf(state) > shownReachM) show(state);
+      show(state);
       // THE TRIGGER FOR THE UPGRADE, and the whole race depends on this line.
       // The preferred DEM settles after the reply above was built, and every
       // result the protocol delivers rides a reply (its one push, `WorkerNotice`,
