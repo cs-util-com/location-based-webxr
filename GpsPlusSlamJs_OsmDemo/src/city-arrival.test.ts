@@ -9,11 +9,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { createFirstLoad } from "./first-load.js";
+import { createCityArrival } from "./city-arrival.js";
 
-function firstLoad(waitsForRing: boolean) {
+function cityArrival(waitsForRing: boolean) {
   const told: string[] = [];
-  const load = createFirstLoad({
+  const load = createCityArrival({
     waitsForRing,
     firstPart: () => told.push("first part"),
     cityDrawn: () => told.push("whole city"),
@@ -21,10 +21,10 @@ function firstLoad(waitsForRing: boolean) {
   return { ...load, told };
 }
 
-describe("createFirstLoad", () => {
+describe("createCityArrival", () => {
   // WHY: the land around the city is asked for at the first part.
   it("tells the first part once, before the ring has settled", () => {
-    const { partDrawn, told } = firstLoad(true);
+    const { partDrawn, told } = cityArrival(true);
     partDrawn();
     partDrawn();
     expect(told).toEqual(["first part"]);
@@ -32,7 +32,7 @@ describe("createFirstLoad", () => {
 
   // WHY: the orbit's frames must time the seven cells, not their load.
   it("tells the whole city once the ring has settled, then at every part", () => {
-    const { partDrawn, ringSettled, told } = firstLoad(true);
+    const { partDrawn, ringSettled, told } = cityArrival(true);
     partDrawn();
     expect(ringSettled()).toBe(true);
     expect(told).toEqual(["first part", "whole city"]);
@@ -44,7 +44,7 @@ describe("createFirstLoad", () => {
   // WHY: every neighbour can have failed or come before the user's own cell;
   // the land still waits for a city to stand in it.
   it("keeps the first part for the first drawn cell when the ring settles before it", () => {
-    const { partDrawn, ringSettled, told } = firstLoad(true);
+    const { partDrawn, ringSettled, told } = cityArrival(true);
     ringSettled();
     expect(told).toEqual(["whole city"]);
     partDrawn();
@@ -53,7 +53,7 @@ describe("createFirstLoad", () => {
 
   // WHY: without a ring nothing else ever says that the city is whole.
   it("takes the first part for the whole city without a ring", () => {
-    const { partDrawn, told } = firstLoad(false);
+    const { partDrawn, told } = cityArrival(false);
     partDrawn();
     expect(told).toEqual(["whole city", "first part"]);
   });

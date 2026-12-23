@@ -192,7 +192,7 @@ import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
 import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
 import { createFarLandCycle, savesData } from "./far-land-cycle.js";
-import { createFirstLoad } from "./first-load.js";
+import { createCityArrival } from "./city-arrival.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
 import { questBeaconPlacements } from "./quest-beacon-placement.js";
 import { fixedScale, heatColour } from "./heat-colours.js";
@@ -1594,7 +1594,7 @@ async function main(): Promise<void> {
   forestLayer.setTarget(frameOfTarget(buildingView.cameraView()));
 
   /** The perf log's load times are each taken once, at their first pass. */
-  const firstLoad = createFirstLoad({
+  const cityArrival = createCityArrival({
     // With the ring the city is whole only once the ring has settled, so the
     // orbit's frames time the seven cells, not their load.
     waitsForRing: ringOn,
@@ -1629,7 +1629,7 @@ async function main(): Promise<void> {
       },
     });
     // The last cell is drawn and its forest tiles asked again.
-    if (pane.ring === "ready" && firstLoad.ringSettled()) {
+    if (pane.ring === "ready" && cityArrival.ringSettled()) {
       buildingView.loadDrawn("ring");
     }
   };
@@ -1705,7 +1705,7 @@ async function main(): Promise<void> {
     sunFollow.followMeshScheme(part.colourScheme);
     // After `dataChanged()`, so the orbit's forest wait reads the layer
     // asked for this city's tiles.
-    firstLoad.partDrawn();
+    cityArrival.partDrawn();
   };
   /** What a reply says beside its city: the worker's report and the ring. */
   const takeReport = ({

@@ -616,7 +616,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
           restore();
         }
       },
-      landIn: land.landIn,
+      landIn: () => land.landIn(),
       ready() {
         return (
           land.landIn() &&
@@ -628,7 +628,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       redrawTables() {
         mountedAir.redrawTables();
       },
-      setCoarse: land.setCoarse,
+      setCoarse: (coarse) => land.setCoarse(coarse),
       farthestM() {
         const { clientWidth, clientHeight } = container;
         return globeZoomOutLimitM({

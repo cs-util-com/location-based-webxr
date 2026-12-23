@@ -13,7 +13,7 @@ worker, and when the drawn one is taken away.
     for.
   - `cityStands()`: from now on the land may be fetched. Nothing is asked for
     before. `main.ts` calls it once, when the city's first part has come
-    ([`first-load.ts`](./first-load.ts.md)): the
+    ([`city-arrival.ts`](./city-arrival.ts.md)): the
     neighbour ring and the forests take up to a minute more, and until the land
     comes the houses stand on a plate.
   - `setAr(on)`: in AR the land goes, a request in flight is stopped and none is

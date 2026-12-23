@@ -1,4 +1,4 @@
-# `first-load.ts`
+# `city-arrival.ts`
 
 ## Purpose
 
@@ -8,7 +8,7 @@ must not wait for the neighbour ring (the land around the city) and what must
 
 ## Public API
 
-- `createFirstLoad({ waitsForRing, firstPart, cityDrawn }) -> FirstLoad`
+- `createCityArrival({ waitsForRing, firstPart, cityDrawn }) -> CityArrival`
   - `partDrawn()`: call it for every drawn part. Tells `cityDrawn` when the
     city is whole, then `firstPart` at the very first part.
   - `ringSettled()`: call it when every cell of the ring is drawn or failed.
@@ -26,17 +26,17 @@ No function throws; the callbacks' own errors pass through.
 ## Examples
 
 ```ts
-const firstLoad = createFirstLoad({
+const cityArrival = createCityArrival({
   waitsForRing: ringOn,
   firstPart: () => farLand?.cityStands(),
   cityDrawn,
 });
-firstLoad.partDrawn();
+cityArrival.partDrawn();
 ```
 
 ## Tests
 
-- `first-load.test.ts`: the first part told once and before the ring; the
+- `city-arrival.test.ts`: the first part told once and before the ring; the
   whole city at the settled ring and at later parts; a ring that settles
   first; no ring.
 - That the page asks for the land while the ring still loads:
