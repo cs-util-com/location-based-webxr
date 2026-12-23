@@ -57,7 +57,7 @@ export function questionedPage(
   };
 }
 
-export type Outcome = { readonly kind: string; readonly reason?: string };
+type Outcome = { readonly kind: string; readonly reason?: string };
 
 /** One edit as the page makes it. */
 export interface Edit {
