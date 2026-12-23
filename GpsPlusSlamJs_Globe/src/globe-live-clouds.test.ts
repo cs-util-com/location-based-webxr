@@ -585,7 +585,10 @@ function recordingBuilder({
 }
 
 const renderer = (canvas?: EventTarget) =>
-  ({ domElement: canvas }) as unknown as THREE.WebGLRenderer;
+  ({
+    domElement: canvas,
+    getContext: () => ({ isContextLost: () => false }),
+  }) as unknown as THREE.WebGLRenderer;
 
 /** A fetch the test resolves when it says. */
 function deferredPicture() {
@@ -974,7 +977,8 @@ function gpuRenderer({
  * gives each material a program in a properties table and returns the
  * materials. A program reports ready once `ready` is set, and always while
  * the context is lost (KHR_parallel_shader_compile demands it).
- * `lose()` fires `webglcontextlost`; `restore()` replaces the table, as
+ * `lose()` fires `webglcontextlost`; `loseSilently()` is the time before
+ * that event, which the browser queues; `restore()` replaces the table, as
  * three's `initGLContext` does, and fires `webglcontextrestored`. A
  * material's entry goes when it is disposed, and asking for a missing one
  * gives an empty entry, as in three.
@@ -1023,6 +1027,9 @@ function threeLikeRenderer() {
     control,
     /** The entries three holds (a freed material has none). */
     entries: () => table.size,
+    loseSilently: () => {
+      contextLost = true;
+    },
     lose: () => {
       contextLost = true;
       canvas.dispatchEvent(new Event("webglcontextlost"));
@@ -1296,6 +1303,43 @@ describe("the GPU builder", () => {
         live.dispose();
       }
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why: the browser queues `webglcontextlost` as a task, so a frame can
+  // start the compile in a context that is already lost before anyone was
+  // told. The compile fails at once there. Taken as final, that failure
+  // would leave the live clouds out for the rest of the session, although
+  // the context comes back. The event comes after the failure, or not at
+  // all when it was fired before the clouds listened (their first frame).
+  it("goes in after a loss that the compile sees before its event", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const eventComes of [true, false]) {
+        const at = `the event comes: ${eventComes}`;
+        const live = createLiveClouds({
+          fetchPicture: () => Promise.resolve(picture()),
+        });
+        await settle();
+        const gpu = threeLikeRenderer();
+        gpu.control.ready = true;
+        const fixed = named("preview");
+        gpu.loseSilently();
+        live.update(gpu.renderer, fixed, true);
+        await settle();
+        if (eventComes) gpu.lose();
+        expect(live.state(), at).toMatchObject({ status: "lost", error: null });
+        live.update(gpu.renderer, fixed, true);
+        gpu.restore();
+        await toIn(live, gpu.renderer, fixed);
+        expect(live.state(), at).toMatchObject({ status: "in", error: null });
+        live.dispose();
+      }
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
       vi.useRealTimers();
     }
   });

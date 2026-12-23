@@ -135,6 +135,11 @@ fixed, fixedReady), state(), dispose() }`. The fetch starts at once
     `createLiveClouds` ignores it when the loss already counted
     (`contexts`): after the restore the strips go up again and the program
     is compiled again in the new context.
+  - A GPU step that fails while the context is lost counts as the loss, not
+    as a fault: the browser queues `webglcontextlost`, so a compile that
+    starts between the loss and its event fails first, and an event fired
+    before the first `update` is never heard. The failure is final only in a
+    context that is not lost.
   - Once per page load, no polling: a failed fetch keeps the fixed map for
     the session. A lost WebGL context shows the fixed map until it is
     restored; the strips are kept, so they go up and are composed again

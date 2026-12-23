@@ -691,6 +691,15 @@ export function createLiveClouds(options: LiveCloudsOptions = {}): LiveClouds {
   const onRestored = () => {
     lost = false;
   };
+  /**
+   * A GPU step failed. The browser queues `webglcontextlost`, so a step can
+   * fail in a lost context before `onLost` ran, or with the event gone by
+   * before `listen`: that is the loss, not a fault of the step.
+   */
+  const stepFailed = (renderer: THREE.WebGLRenderer, e: unknown) => {
+    if (renderer.getContext().isContextLost()) onLost();
+    else fail(e);
+  };
   const listen = (renderer: THREE.WebGLRenderer) => {
     const target = (renderer as { domElement?: unknown }).domElement;
     if (canvas || !(target instanceof EventTarget)) return;
@@ -716,10 +725,10 @@ export function createLiveClouds(options: LiveCloudsOptions = {}): LiveClouds {
       (failure) => {
         if (!current()) return;
         if (failure === null) compiled = "yes";
-        else fail(new Error(failure));
+        else stepFailed(renderer, new Error(failure));
       },
       (e: unknown) => {
-        if (current()) fail(e);
+        if (current()) stepFailed(renderer, e);
       },
     );
   };
@@ -756,7 +765,7 @@ export function createLiveClouds(options: LiveCloudsOptions = {}): LiveClouds {
       try {
         gpuStep(renderer, fixed, strips);
       } catch (e) {
-        fail(e);
+        stepFailed(renderer, e);
       }
     },
     state: () => ({
