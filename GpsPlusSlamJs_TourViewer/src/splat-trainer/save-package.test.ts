@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { plyOf } from "../checks/splat-view/tiny-package.js";
 import { readSplatPackage } from "../splat-view/read-splat-package.js";
+import { stretchAt } from "../splat-view/splat-package-format.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
 import { readPly } from "./ply-crop.js";
 import { readSplatInputs } from "./recording-reader.js";
@@ -166,13 +167,12 @@ describe("the walked line in a saved package", () => {
     expect(line).toHaveLength(2);
     expect(stretches).toHaveLength(2);
     let looked = 0;
-    for (const { number, fromM, toM } of stretches) {
+    for (const { number } of stretches) {
       const read = await pkg.readStretch(number);
       if (read.kind === "refused") throw new Error(read.refusal.sentence);
       const places = readPly(read.bytes).positions;
       for (const { atM, position, look } of (line ?? []).flat()) {
-        // The stretch ends where the next one starts.
-        if (atM < fromM || (atM >= toM && number < stretches.length)) continue;
+        if (stretchAt(atM, stretches)?.number !== number) continue;
         const nearest = places.reduce(
           (best, place, i) =>
             i % 2 === 0 && apart(place, position) < best.apart
@@ -210,7 +210,7 @@ describe("the walked line in a saved package", () => {
     expect(points).toHaveLength(90);
     points.forEach(({ atM }, i) => {
       const own = plans?.find((p) => p.window.core.includes(i))?.index;
-      const found = stretches.filter((s) => s.fromM <= atM).at(-1);
+      const found = stretchAt(atM, stretches);
       expect([i, found?.number]).toEqual([i, (own ?? NaN) + 1]);
     });
   }, 60_000);

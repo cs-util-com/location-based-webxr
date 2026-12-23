@@ -25,8 +25,8 @@ splat package, a tiny one built in the page or a picked file, through
 - It renders on demand, when the layer asks. With `?turn=1` it renders every
   frame: the camera stands on the walked line, at the height the recording's
   camera had there, in the middle of the loaded stretches, and turns once in
-  24 s. A file without a line is seen from 3 m before the origin, and the
-  numbers say so.
+  24 s. A file without a line, or with a damaged one, is seen from 3 m before
+  the origin, and the numbers say which of the two it is.
 - `?stretches=N` loads the first N stretches of any file; the others are
   never taken out of it.
 - **The numbers** (`view-measure.ts`), once a second: the device, the file's

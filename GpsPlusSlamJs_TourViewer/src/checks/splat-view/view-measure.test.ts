@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { WalkedLine } from "../../splat-view/splat-package-format.js";
 import {
   frameRate,
+  type LineState,
   numbersText,
   placeOnLine,
   viewOptions,
@@ -97,6 +98,19 @@ describe("where the camera stands", () => {
     ).toBe(60);
   });
 
+  // Why: with stretches missing in between, the middle of the walk is where
+  // the file has no splats, and the camera would turn in an empty place.
+  it("is inside a listed stretch when some between them are missing", () => {
+    const steady: WalkedLine = [Array.from({ length: 101 }, (_, m) => at(m))];
+    const ends = [
+      { fromM: 0, toM: 20 },
+      { fromM: 80, toM: 100 },
+    ];
+    expect(placeOnLine(steady, ends)?.atM).toBe(20);
+    // No point in either: the nearest one is better than none.
+    expect(placeOnLine([[at(45)]], ends)?.atM).toBe(45);
+  });
+
   it("is nowhere without a line, a point or a stretch", () => {
     const loaded = [{ fromM: 0, toM: 60 }];
     expect(placeOnLine(null, loaded)).toBeNull();
@@ -110,7 +124,7 @@ describe("the text to copy", () => {
     device: { commit: "abc", model: "Pixel" },
     fileMb: 292.31,
     version: 1,
-    hasLine: true,
+    line: "with" as LineState,
     stand: "on the line, at 71.2 m",
     picture: { width: 824, height: 1700 },
     inFile: 5,
@@ -149,8 +163,10 @@ describe("the text to copy", () => {
     expect(lines({ rate: null })).toContain(
       "frames per second: not counted without ?turn=1",
     );
-    expect(lines({ hasLine: false, version: 0 })).toContain(
+    expect(lines({ line: "without", version: 0 })).toContain(
       "version 0, without a line",
     );
+    // A damaged line is a fault of the file, not an old file.
+    expect(lines({ line: "damaged" })).toContain("version 1, line damaged\n");
   });
 });

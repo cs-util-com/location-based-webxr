@@ -156,14 +156,22 @@ describe("judgeRecord", () => {
 describe("a kept line", () => {
   // Why this test matters: one number that is not finite becomes null in
   // JSON, and the whole job record would come back damaged for a line.
-  it("has a point in every piece, and finite numbers only", () => {
+  it("has a point in every piece, finite numbers, directions, and metres that run on", () => {
     const good = { atM: 0, position: [0, 1, 2], look: [0, 0, -1] };
     expect(isWalkedLine([[good], [good, good]])).toBe(true);
     expect(isWalkedLine([])).toBe(true);
+    // Rounded to a hundredth, a direction is not exactly of length 1.
+    for (const x of [0.91, 1.09]) {
+      expect(isWalkedLine([[{ ...good, look: [x, 0, 0] }]])).toBe(true);
+    }
+    expect(isWalkedLine([[{ ...good, atM: 5 }], [good]])).toBe(true);
     for (const bad of [
       [[{ ...good, atM: Number.NaN }]],
       [[{ ...good, position: [0, Number.NaN, 2] }]],
       [[{ ...good, look: [0, 1, Number.POSITIVE_INFINITY] }]],
+      [[{ ...good, look: [0.89, 0, 0] }]],
+      [[{ ...good, look: [1.11, 0, 0] }]],
+      [[{ ...good, atM: 2 }, good]],
       [[{ ...good, position: [0, 1] }]],
       [[[0, 1, 2]]],
       [[good], []],

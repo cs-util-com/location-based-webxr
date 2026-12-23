@@ -183,6 +183,9 @@ describe("the walked line", () => {
       [[{ ...LINE[0]![0], position: [1, 2, null] }]],
     ],
     ["no direction", [[{ ...LINE[0]![0], look: null }]]],
+    ["a direction of no length", [[{ ...LINE[0]![0], look: [0, 0, 0] }]]],
+    ["a direction of length 5", [[{ ...LINE[0]![0], look: [5, 0, 0] }]]],
+    ["metres that run backwards", [[LINE[0]![1], LINE[0]![0]]]],
     ["one bad point among good ones", [...LINE, [{ atM: 12 }]]],
   ])("costs only the line when it is damaged: %s", async (_what, line) => {
     const pkg = await withLine(line);

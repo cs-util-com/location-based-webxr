@@ -17,15 +17,21 @@ package is: the README's "Splat packages".
 - `stretchPath(number) -> string` - `stretches/01.ply` for stretch 1.
 - `WalkedLine`, `isWalkedLine(value)` - the walked line: unbroken pieces, a
   new one after each tracking jump, each of at least one point
-  `{ atM, position, look }`. True when that shape holds and every number is
-  finite; an empty list is a line of no piece. The kept stretches
+  `{ atM, position, look }`. True when that shape holds, every number is
+  finite, every `look` is 0.9 to 1.1 long and `atM` never falls within a
+  piece (two photos at one place share it); an empty list is a line of no
+  piece. The kept stretches
   (`src/splat-trainer/kept-records.ts`) store the same type.
   - `atM`: the walked metre, counted as a stretch's `fromM` and `toM` are,
-    over the jumps too. The point belongs to the last listed stretch whose
-    `fromM` is at most `atM`, or to none when `atM` is past that one's
-    `toM`: a stretch that is not in the file leaves a gap.
+    over the jumps too.
   - `position`: where the camera was, in the frame of the splats.
-  - `look`: where it looked, a direction of length 1 in the same frame.
+  - `look`: where it looked, a direction of length 1 in the same frame,
+    rounded.
+- `stretchAt(atM, stretches)` - the listed stretch a point of the line
+  belongs to, or undefined. **The rule:** a stretch has the points with
+  `fromM <= atM < toM`, and also the one at `atM = toM` when no listed
+  stretch starts there. A stretch that is not in the file leaves a gap, whose
+  points belong to none. The list may be in any order.
 
 ## The versions
 
@@ -44,7 +50,8 @@ package is: the README's "Splat packages".
 
 ## Tests
 
-`read-splat-package.test.ts` reads back what the writer writes and breaks
+`splat-package-format.test.ts`: `stretchAt` at a seam, at both ends of a gap
+and past the walk. `read-splat-package.test.ts` reads back what the writer writes and breaks
 every field once, the line's among them;
 `src/splat-trainer/save-package.test.ts` holds the saved line to the saved
 splats.

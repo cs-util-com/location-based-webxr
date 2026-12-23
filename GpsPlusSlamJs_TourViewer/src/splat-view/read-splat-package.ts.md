@@ -19,7 +19,7 @@ splats, bounds }` (the PLY byte for byte, its splat count, its box by
 - `manifest.version` is the file's own, 0 or 1. `manifest.line` is the
   walked line, or null: for a version 0 file, which has none; for a file
   that says it has none; and with `lineDamaged: true` for a version 1 file
-  whose line is missing or not what the format says.
+  whose line is missing or not what the format says (`isWalkedLine`).
 - A refusal is `{ kind, sentence, field? }`: `sentence` is for the
   person, `field` names the manifest field at fault, for a log.
 
@@ -95,5 +95,5 @@ manifest field broken once; every refusal kind; a version 0 file; the line,
 and a damaged one; one bad stretch leaving the next readable; a file that
 goes away after opening, and no room for a stretch.
 `read-splat-package.property.test.ts`: for any JSON manifest it never
-rejects, refuses with a declared kind only, and hands out finite lines
-only.
+rejects, refuses with a declared kind only, and hands out only lines
+that are finite, look somewhere and run forward.

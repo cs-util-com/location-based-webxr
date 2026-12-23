@@ -16,7 +16,10 @@ person copies on a phone and sends back.
   until 5 s were counted.
 - `placeOnLine(line, loaded)` - the line's point whose metre is nearest to
   the middle of the loaded stretches, or null without a line or a stretch.
-- `numbersText(numbers)` - the text, a line per fact. `StretchTimes` holds
+  Only points inside a loaded stretch count (`stretchAt`), because the middle
+  can lie in a gap; when there are none, all do.
+- `numbersText(numbers)` - the text, a line per fact. `LineState` says
+  whether the file is with a walked line, without one, or has a damaged one. `StretchTimes` holds
   one stretch's times, null for what has not happened.
 
 ## Invariants & assumptions

@@ -6,9 +6,10 @@
  * @see view-measure.ts.md
  */
 
-import type {
-  PackageStretch,
-  WalkedLine,
+import {
+  stretchAt,
+  type PackageStretch,
+  type WalkedLine,
 } from "../../splat-view/splat-package-format.js";
 
 export interface ViewOptions {
@@ -71,7 +72,8 @@ export function frameRate(): FrameRate {
 type LinePoint = WalkedLine[number][number];
 
 /** The line's point nearest to the middle of the loaded stretches, which are
- *  given along the walk; null when there is none to stand on. */
+ *  given along the walk: one inside a loaded stretch if there is any. Null
+ *  when there is none to stand on. */
 export function placeOnLine(
   line: WalkedLine | null,
   loaded: readonly Pick<PackageStretch, "fromM" | "toM">[],
@@ -81,12 +83,12 @@ export function placeOnLine(
   if (first === undefined || last === undefined) return null;
   const middle = (first.fromM + last.toM) / 2;
   const off = (p: LinePoint): number => Math.abs(p.atM - middle);
-  return (line ?? [])
-    .flat()
-    .reduce<LinePoint | null>(
-      (best, p) => (best === null || off(p) < off(best) ? p : best),
-      null,
-    );
+  const points = (line ?? []).flat();
+  const inside = points.filter((p) => stretchAt(p.atM, loaded) !== undefined);
+  return (inside.length > 0 ? inside : points).reduce<LinePoint | null>(
+    (best, p) => (best === null || off(p) < off(best) ? p : best),
+    null,
+  );
 }
 
 /** One stretch's times, null for what has not happened. */
@@ -99,11 +101,20 @@ export interface StretchTimes {
   readonly pictureMs: number | null;
 }
 
+/** What the file holds of the walked line; "damaged" is a fault in it. */
+export type LineState = "with" | "without" | "damaged";
+
+const LINE_TEXT: Readonly<Record<LineState, string>> = {
+  with: "with a line",
+  without: "without a line",
+  damaged: "line damaged",
+};
+
 interface ViewNumbers {
   readonly device: Readonly<Record<string, string>>;
   readonly fileMb: number;
   readonly version: number;
-  readonly hasLine: boolean;
+  readonly line: LineState;
   /** Where the camera stands, in words. */
   readonly stand: string;
   readonly picture: { readonly width: number; readonly height: number };
@@ -144,8 +155,8 @@ export function numbersText(n: ViewNumbers): string {
     "Splat view check",
     ...Object.entries(n.device).map(([name, value]) => `${name}: ${value}`),
     `file: ${n.fileMb.toFixed(1)} MB, version ${String(n.version)}, ${
-      n.hasLine ? "with" : "without"
-    } a line`,
+      LINE_TEXT[n.line]
+    }`,
     `camera: ${n.stand}`,
     `picture: ${String(n.picture.width)} x ${String(n.picture.height)} px`,
     `splats shown: ${String(n.splatsShown)}, stretches loaded: ${String(

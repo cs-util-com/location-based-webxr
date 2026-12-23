@@ -34,11 +34,11 @@ PackageManifest`. Only stretches that go into the file are listed
 - No recording file name and no place on the earth goes into the manifest.
   The line holds positions in metres in the recording's own frame, the
   frame of the splats; the page's save dialog warns that the file contains
-  where it was recorded.
+  where it was recorded and the way that was walked.
 - `line` is null when the state has none.
-- `fromM` and `toM` are rounded like the line's `atM`, to a centimetre: a
-  point with `fromM <= atM < toM` belongs to that stretch (the last stretch
-  also takes `atM = toM`).
+- `fromM` and `toM` are rounded like the line's `atM`, to a centimetre, so
+  that each point falls into its own stretch. Which one that is: `stretchAt`
+  in `src/splat-view/splat-package-format.ts.md`.
 - The manifest is written without indentation.
 - Splat paths are `stretches/NN.ply`, numbered like the prints.
 

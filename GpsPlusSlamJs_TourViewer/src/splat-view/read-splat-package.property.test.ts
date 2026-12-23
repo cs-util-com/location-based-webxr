@@ -71,12 +71,24 @@ const numberArb = fc.oneof(
   { weight: 1, arbitrary: fc.constantFrom(TOO_LARGE, null, -1) },
 );
 const tripleArb = fc.array(numberArb, { minLength: 3, maxLength: 3 });
+const lookArb = fc.oneof(
+  {
+    weight: 9,
+    arbitrary: fc
+      .tuple(
+        fc.double({ min: 0, max: 2 * Math.PI, noNaN: true }),
+        fc.constantFrom(1, 1, 1, 0.5, 2),
+      )
+      .map(([yaw, by]) => [by * Math.sin(yaw), 0, by * Math.cos(yaw)]),
+  },
+  { weight: 1, arbitrary: tripleArb },
+);
 /** Lines that are nearly right, and right ones. */
 const lineArb = fc.array(
-  fc.array(
-    fc.record({ atM: numberArb, position: tripleArb, look: tripleArb }),
-    { minLength: 1, maxLength: 2 },
-  ),
+  fc.array(fc.record({ atM: numberArb, position: tripleArb, look: lookArb }), {
+    minLength: 1,
+    maxLength: 2,
+  }),
   { maxLength: 2 },
 );
 
@@ -87,9 +99,12 @@ const manifestArb: fc.Arbitrary<unknown> = fc.oneof(
     ...good,
     stretches: [stretch, good.stretches[1]],
   })),
-  fc
-    .tuple(lineArb, fc.constantFrom(0, 1))
-    .map(([line, version]) => ({ ...good, version, line })),
+  {
+    weight: 4,
+    arbitrary: fc
+      .tuple(lineArb, fc.constantFrom(0, 1, 1, 1))
+      .map(([line, version]) => ({ ...good, version, line })),
+  },
 );
 
 const isTriple = (v: readonly number[]): boolean =>
@@ -110,16 +125,24 @@ function wrongIn(read: SplatPackageRead): string[] {
     ({ atM, position, look }) =>
       Number.isFinite(atM) && isTriple(position) && isTriple(look),
   );
+  const directed = points.every(
+    ({ look }) => Math.abs(Math.hypot(...look) - 1) < 0.101,
+  );
+  const forward = (line ?? []).every((piece) =>
+    piece.every(({ atM }, i) => atM >= (piece[i - 1]?.atM ?? 0)),
+  );
   return [
     ...([0, 1].includes(version) ? [] : [`version ${String(version)}`]),
     ...(line === null || version === 1 ? [] : ["a line in an old version"]),
     ...(line === null || !read.lineDamaged ? [] : ["a damaged line"]),
     ...(finite ? [] : ["a line that is not finite"]),
+    ...(directed ? [] : ["a look that is no direction"]),
+    ...(forward ? [] : ["metres that run backwards"]),
   ];
 }
 
 describe("reading a package with any manifest", () => {
-  it("never rejects, refuses with a declared kind, and hands out finite lines only", async () => {
+  it("never rejects, refuses with a declared kind, and hands out right lines only", async () => {
     await fc.assert(
       fc.asyncProperty(manifestArb, async (manifest) => {
         const file = await packFilesAsZip([

@@ -80,10 +80,31 @@ export interface PackageManifest {
 export const stretchPath = (number: number): string =>
   `stretches/${String(number).padStart(2, "0")}.ply`;
 
-const isTriple = (v: unknown): boolean =>
+/**
+ * The listed stretch that a point of the line at `atM` belongs to, or
+ * undefined where the file has none. At the metre where one ends and the
+ * next one starts it is the next one.
+ */
+export function stretchAt<T extends Pick<PackageStretch, "fromM" | "toM">>(
+  atM: number,
+  stretches: readonly T[],
+): T | undefined {
+  return stretches
+    .filter(({ fromM, toM }) => fromM <= atM && atM <= toM)
+    .reduce<T | undefined>(
+      (best, s) => (best === undefined || s.fromM > best.fromM ? s : best),
+      undefined,
+    );
+}
+
+/** The lengths a `look` may have: the writer rounds it to a hundredth, and
+ *  another writer may round it more. */
+const LOOK_LENGTH = { min: 0.9, max: 1.1 };
+
+const isTriple = (v: unknown): v is readonly number[] =>
   Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
-const isLinePoint = (v: unknown): boolean => {
+const isLinePoint = (v: unknown): v is LinePoint => {
   if (typeof v !== "object" || v === null) return false;
   const { atM, position, look } = v as Partial<
     Record<keyof LinePoint, unknown>
@@ -92,15 +113,19 @@ const isLinePoint = (v: unknown): boolean => {
     Number.isFinite(atM) &&
     Number(atM) >= 0 &&
     isTriple(position) &&
-    isTriple(look)
+    isTriple(look) &&
+    Math.hypot(...look) >= LOOK_LENGTH.min &&
+    Math.hypot(...look) <= LOOK_LENGTH.max
   );
 };
 
+const isPiece = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.every(isLinePoint) &&
+  v.every((p, i) => p.atM >= (v[i - 1]?.atM ?? 0));
+
 /** Whether `value` is a line: every piece has a point, every number is
- *  finite. */
+ *  finite, every `look` a direction, and no piece runs backwards. */
 export const isWalkedLine = (value: unknown): value is WalkedLine =>
-  Array.isArray(value) &&
-  value.every(
-    (piece) =>
-      Array.isArray(piece) && piece.length > 0 && piece.every(isLinePoint),
-  );
+  Array.isArray(value) && value.every(isPiece);

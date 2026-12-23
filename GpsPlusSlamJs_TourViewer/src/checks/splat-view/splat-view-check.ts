@@ -29,6 +29,7 @@ import { type DeviceFacts, deviceFacts } from "../device-facts.js";
 import { plyOf, tinyPackage, type TinySplat } from "./tiny-package.js";
 import {
   frameRate,
+  type LineState,
   numbersText,
   placeOnLine,
   type StretchTimes,
@@ -155,7 +156,7 @@ function fillWindow(): void {
 interface Measured {
   readonly fileMb: number;
   readonly version: number;
-  readonly hasLine: boolean;
+  readonly line: LineState;
   readonly stand: string;
   readonly inFile: number;
   readonly times: Map<number, StretchTimes>;
@@ -182,7 +183,7 @@ function stand(
   camera.position.set(x, y, z);
   turnFrom = { yaw: Math.atan2(-lookX, -lookZ), at: performance.now() };
   return place === null
-    ? "3 m before the origin (the file has no line there), turning"
+    ? "3 m before the origin (no line to stand on), turning"
     : `on the line, at ${place.atM.toFixed(1)} m, turning`;
 }
 
@@ -235,7 +236,7 @@ async function open(file: Blob | Promise<Blob>): Promise<void> {
   const numbersOf: Measured = {
     fileMb: bytes.size / 1e6,
     version,
-    hasLine: line !== null,
+    line: read.lineDamaged ? "damaged" : line === null ? "without" : "with",
     stand: stand(line, wanted),
     inFile: stretches.length,
     times: new Map(),

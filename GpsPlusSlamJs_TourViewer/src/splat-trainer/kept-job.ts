@@ -375,8 +375,7 @@ async function finishedOf(
 export interface KeptJob {
   /** Add this way of cutting the walk to the job as its training starts;
    *  the same list of stretches again only gets a new start time.
-   *  `kept-without-line`: the line has an empty piece or a number that is not
-   *  finite. */
+   *  `kept-without-line`: the line is not what `isWalkedLine` accepts. */
   registerPlan(plan: PlanToKeep): Promise<KeepOutcome | "kept-without-line">;
   /** Keep a finished stretch in place of an earlier attempt. */
   keep(stretchKey: string, finished: FinishedStretch): Promise<KeepOutcome>;
