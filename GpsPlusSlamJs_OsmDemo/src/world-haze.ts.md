@@ -27,11 +27,11 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 
 - **One air on both sides of the city's edge.** Everything of the air,
   visibility included, comes from `globeSky`; the demo's own visibility is
-  not read here. The live weather used to reach the city alone while the
-  globe stayed at 60 km: in 9 km of visibility, 900 m up, the city 8 km away
-  took 64 % haze (green) and the land right behind it 18 %, a hard border
-  with the nearer ground the hazier one. The demo hands its visibility to
-  the globe's sky instead (`globeAirFrame`, stepped by `world-globe.ts`).
+  not read here. The demo hands its visibility to the globe's sky
+  (`globeAirFrame`, stepped by `world-globe.ts`). Two visibilities would show
+  as a border: with the city in 9 km and the globe in 60 km, seen from 900 m
+  up, the city 8 km away has 64 % haze (green) and the land right behind it
+  18 %.
 - Whole at every distance: the globe beside the city has the whole haze as
   soon as it is drawn, so a share would show as an edge.
 - The veil's colour is premultiplied by its strength, so both are set to zero.
@@ -41,8 +41,8 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
   of the mean uses the globe sky's `atmMieExtinction`.
 - The mean starts at the camera's true height on both sides: the globe's
   haze has it as its ground (`globe-view-air.ts`), the city's gets it here.
-  The sky's observer is rounded in steps; started from it, the way ended
-  hundreds of metres above or below the land and its haze jumped at every
+  The sky's observer is rounded in steps: a way that starts from it ends
+  hundreds of metres above or below the land, and its haze jumps at every
   step. As a ground it also cuts the city's way at the ground sphere, as the
   globe's is.
 - `exposureRatio` is the globe's exposure over the city's: the haze is light of
@@ -70,8 +70,10 @@ back?.();
 ## Tests
 
 `world-haze.test.ts`: the city's visibility handed to the globe's air as it
-is at that frame, with the cloud shell's share; never less haze behind the city's edge than before it
-(four visibilities, four heights, three edges, three visibilities of the
+is at that frame, with the cloud shell's share; never less haze behind the
+city's edge than before it, and the extinction of the globe sky's visibility
+at the camera's height (four visibilities, four heights, four edges from right
+under the camera to 14 km over the ground, three visibilities of the
 demo's own), the veil's colour out and back, the same brightness with
 two unequal exposures, the globe's sky and its whole strength, the mean
 density along the view on for the frame and back off after it (and left

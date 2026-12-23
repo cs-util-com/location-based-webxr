@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
+import { preprocessCSS, resolveConfig } from "vite";
 import { describe, expect, it } from "vitest";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -26,9 +27,11 @@ const page = (name: string) =>
 function neededFiles(html: string): string[] {
   const links = [...html.matchAll(/<link\b[^>]*>/g)]
     .map(([tag]) => tag)
-    .filter((tag) => /rel="(?:stylesheet|modulepreload|preload)"/.test(tag))
-    .map((tag) => /href="([^"]*)"/.exec(tag)?.[1] ?? "");
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"/g)];
+    .filter((tag) =>
+      /rel=["']?(?:stylesheet|modulepreload|preload)\b/.test(tag),
+    )
+    .map((tag) => /href=["']?([^"'\s>]*)/.exec(tag)?.[1] ?? "");
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']?([^"'\s>]*)/g)];
   const imports = [...html.matchAll(/@import\s+(?:url\()?["']?([^"')\s;]+)/g)];
   return [...links, ...[...scripts, ...imports].map((m) => m[1] ?? "")];
 }
@@ -46,5 +49,37 @@ describe("the files the pages wait for", () => {
     const library = html.indexOf('@import url("leaflet/dist/leaflet.css")');
     expect(library).toBeGreaterThan(html.indexOf("<style>"));
     expect(library).toBeLessThan(html.indexOf("{", html.indexOf("<style>")));
+  });
+
+  it("the build writes those rules into the page", async () => {
+    // The browser specs run on the dev server, so an import the build left
+    // alone would only show on the deployed page, as a map without a layout.
+    const style = /<style>([\s\S]*?)<\/style>/.exec(page("index.html"))?.[1];
+    const config = await resolveConfig(
+      { root: packageRoot, configFile: false, logLevel: "silent" },
+      "build",
+    );
+    const { code } = await preprocessCSS(
+      style ?? "",
+      resolve(packageRoot, "index.html.css"),
+      config,
+    );
+    expect(code).not.toContain("@import");
+    const library = code.indexOf(".leaflet-pane");
+    expect(library).toBeGreaterThan(-1);
+    expect(library).toBeLessThan(code.indexOf("--hud-bar-h"));
+  });
+
+  // Why this test matters: the "all come from us" check sees only what
+  // `neededFiles` finds. A way of quoting that it cannot read would let an
+  // outside file pass unseen, and the page would wait for another host.
+  it.each([
+    `<link rel="stylesheet" href="https://a.test/x">`,
+    `<link href='https://a.test/x' rel='stylesheet'>`,
+    `<link rel=stylesheet href=https://a.test/x>`,
+    `<script src='https://a.test/x'></script>`,
+    `<style>@import 'https://a.test/x';</style>`,
+  ])("finds the outside file in %s", (html) => {
+    expect(neededFiles(html)).toEqual(["https://a.test/x"]);
   });
 });

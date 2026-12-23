@@ -99,7 +99,8 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
 - `city-builder.test.ts`: the order of the builds (user, nearest, a late
   neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
   when a cell is built again and when not; the window; cells and paint that
-  fail; what a cell leaves to an earlier one, also with files of different age
+  fail, and that a failed cell's old part does not speak for the whole city
+  after a scheme switch; what a cell leaves to an earlier one, also with files of different age
   and with a building whose parts are spread over two files; the squares over
   an edge: their height against one build of everything, what they are built
   from, when, and what happens when they fail; and which steps are timed.
