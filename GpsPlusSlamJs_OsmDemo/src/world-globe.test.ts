@@ -22,9 +22,13 @@ const HEIGHT_M = 900;
  * was made with until a step names another, as the real one does.
  */
 const air = vi.hoisted(() => ({ visibilityKm: 60 }));
-/** What the globe's clouds were last made with. */
+/**
+ * What the globe's clouds were last made with, and the cover share they got
+ * in the air's last step: the real clouds ask for it there, not later.
+ */
 const clouds = vi.hoisted(() => ({
   options: undefined as { coverShare?: () => number } | undefined,
+  steppedShare: undefined as number | undefined,
 }));
 
 vi.mock("gps-plus-slam-globe/view", async () => {
@@ -94,6 +98,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
       dispose: nothing,
       step(frame: { visibilityKm?: number }) {
         air.visibilityKm = frame.visibilityKm ?? air.visibilityKm;
+        clouds.steppedShare = clouds.options?.coverShare?.();
       },
       state: () => ({ weight: 1, groundSky: {} }),
       hazeSource: () => skyOf(air.visibilityKm),
@@ -236,7 +241,8 @@ describe("createWorldGlobe", () => {
   // Why this test matters: the clouds between the camera and the place thin
   // out by the camera's height over the sea. A globe that does not hand that
   // share on, or hands on a height from an earlier frame, stays veiled while
-  // every test of the law itself passes.
+  // every test of the law itself passes. The share is read inside the air's
+  // step: after the frame a height that came too late looks right.
   it("thins the globe's clouds by the camera's height at every frame", () => {
     const { parts } = demo(60, () => undefined);
     const globe = createWorldGlobe({
@@ -254,8 +260,9 @@ describe("createWorldGlobe", () => {
     });
     for (const heightM of [HEIGHT_M, 3000, 5000, 11_000, 30_000, HEIGHT_M]) {
       parts.camera.position.y = heightM;
+      clouds.steppedShare = undefined;
       globe.frame(heightM, true, 2);
-      expect(clouds.options?.coverShare?.(), `${heightM} m`).toBe(
+      expect(clouds.steppedShare, `${heightM} m`).toBe(
         cloudCoverShareAt(heightM),
       );
     }
