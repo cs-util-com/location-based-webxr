@@ -103,9 +103,16 @@ export function memoryDraftOps(): number {
  *  an origin-private entry since removed (NotReadableError). */
 class SnapshotBlob extends Blob {
   readonly #alive: () => boolean;
+  readonly #source: Blob;
   constructor(source: Blob, alive: () => boolean) {
     super([source], { type: source.type });
     this.#alive = alive;
+    this.#source = source;
+  }
+  /** The bytes as a write of this blob stores them; null when it can no
+   *  longer be read. */
+  stored(): Blob | null {
+    return this.#alive() ? this.#source : null;
   }
   /** The read error once the entry changed, else null. */
   #gone(): DOMException | null {
@@ -162,8 +169,9 @@ function storeOver(
     return true;
   };
   const land = (k: string, data: Blob | string): boolean => {
-    if (!changes(`put ${k}`)) return false;
-    files.set(k, data);
+    const bytes = data instanceof SnapshotBlob ? data.stored() : data;
+    if (bytes === null || !changes(`put ${k}`)) return false;
+    files.set(k, bytes);
     opsSoFar += 1;
     return true;
   };

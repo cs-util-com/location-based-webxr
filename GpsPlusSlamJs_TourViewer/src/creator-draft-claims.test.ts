@@ -1208,246 +1208,512 @@ describe("an edit of the closed page that lands while the reopened one works", (
 
 // --- Any order -------------------------------------------------------------
 
-type Thing = "a" | "b" | "title" | "code";
-type Step =
-  | { do: "open"; url: string }
-  | { do: "close" }
-  | { do: "answer"; with: "delete" | "dismiss" | "restore" }
-  | { do: "edit"; thing: Thing }
-  | {
-      do: "hold";
-      what: "everything" | "the meta" | "the objects" | "all but the meta";
-    }
-  | { do: "release" }
-  | { do: "wait" };
+/** What is watched: three objects of the draft (one with a picture), the
+ *  file's own object, the settings and the codes. */
+const THINGS = ["a", "b", "ph", "hosted", "title", "code"] as const;
+type Thing = (typeof THINGS)[number];
 
-const anyStep: fc.Arbitrary<Step> = fc.oneof(
-  {
-    weight: 3,
-    arbitrary: fc.record({
-      do: fc.constant("open" as const),
-      url: fc.constantFrom(TOUR, TOUR, OTHER),
-    }),
-  },
-  { weight: 1, arbitrary: fc.constant<Step>({ do: "close" }) },
-  {
-    weight: 4,
-    arbitrary: fc.record({
-      do: fc.constant("answer" as const),
-      with: fc.constantFrom(
-        "delete" as const,
-        "delete" as const,
-        "delete" as const,
-        "dismiss" as const,
-        "restore" as const,
-      ),
-    }),
-  },
-  {
-    weight: 7,
-    arbitrary: fc.record({
-      do: fc.constant("edit" as const),
-      thing: fc.constantFrom<Thing>("a", "b", "title", "code"),
-    }),
-  },
-  {
-    weight: 2,
-    arbitrary: fc.record({
-      do: fc.constant("hold" as const),
-      what: fc.constantFrom(
-        "everything" as const,
-        "the meta" as const,
-        "the objects" as const,
-        "all but the meta" as const,
-      ),
-    }),
-  },
-  { weight: 2, arbitrary: fc.constant<Step>({ do: "release" }) },
-  { weight: 1, arbitrary: fc.constant<Step>({ do: "wait" }) },
-);
-
-/** What the creator may find of one thing at the next open: exactly the last
- *  edit, or nothing. Both are allowed only where two orders are honest: a
- *  deletion given while the last edit still waited, or closed on. */
-interface Expected {
-  last: string | undefined;
-  /** The last edit's write has ended. */
-  settled: boolean;
-  /** It had not when the tour was opened last: that read may have missed the
-   *  object, and "Delete it" deletes only what the read saw. */
-  missable: boolean;
-  mayBeGone: boolean;
-}
-
-const HOLDS = {
+/** Which files of a folder a hold or a fault takes: writes, removals. */
+const FILES = {
   everything: [/./, /./],
   "the meta": [/^meta$/, null],
   "the objects": [OBJECTS, OBJECTS],
   "all but the meta": [NOT_META, NOT_META],
 } as const;
+type What = keyof typeof FILES;
 
-type Model = Record<string, Record<Thing, Expected>>;
+type Step =
+  | { do: "open"; url: string }
+  | { do: "close" }
+  | { do: "answer"; with: "delete" | "dismiss" | "restore" }
+  | { do: "edit"; thing: Thing; removes: boolean }
+  | { do: "move" }
+  | { do: "hold"; what: What }
+  | { do: "release"; lands: boolean }
+  | { do: "fail"; op: "reads" | "writes"; what: What; times: number }
+  | { do: "mend" }
+  | { do: "wait" };
 
-const fresh = (last?: string): Expected => ({
-  last,
-  settled: true,
-  missable: false,
-  mayBeGone: false,
-});
+const anyFiles = fc.constantFrom(...(Object.keys(FILES) as What[]));
+const steps = {
+  open: fc.record({
+    do: fc.constant("open" as const),
+    url: fc.constantFrom(TOUR, TOUR, OTHER, SAVED),
+  }),
+  answer: fc.record({
+    do: fc.constant("answer" as const),
+    with: fc.constantFrom(
+      "delete" as const,
+      "delete" as const,
+      "dismiss" as const,
+      "restore" as const,
+    ),
+  }),
+  edit: fc.record({
+    do: fc.constant("edit" as const),
+    thing: fc.constantFrom(...THINGS),
+    removes: fc.boolean(),
+  }),
+  hold: fc.record({ do: fc.constant("hold" as const), what: anyFiles }),
+  release: fc.record({
+    do: fc.constant("release" as const),
+    lands: fc.constantFrom(true, true, true, false),
+  }),
+  fail: fc.record({
+    do: fc.constant("fail" as const),
+    op: fc.constantFrom("reads" as const, "writes" as const),
+    what: anyFiles,
+    times: fc.constantFrom(1, 1, Infinity),
+  }),
+};
+const anyStep: fc.Arbitrary<Step> = fc.oneof(
+  { weight: 4, arbitrary: steps.open },
+  { weight: 1, arbitrary: fc.constant<Step>({ do: "close" }) },
+  { weight: 5, arbitrary: steps.answer },
+  { weight: 8, arbitrary: steps.edit },
+  { weight: 2, arbitrary: fc.constant<Step>({ do: "move" }) },
+  { weight: 2, arbitrary: steps.hold },
+  { weight: 3, arbitrary: steps.release },
+  { weight: 2, arbitrary: steps.fail },
+  { weight: 2, arbitrary: fc.constant<Step>({ do: "mend" }) },
+  { weight: 1, arbitrary: fc.constant<Step>({ do: "wait" }) },
+);
 
-/** One page, its disk and what the creator may expect of both tours. */
+/** `disk` failing the next `times` reads or writes of the files `of`. */
+function failing(disk: MemoryDraftStores) {
+  const none = { of: /./, times: 0 };
+  const faults = { reads: { ...none }, writes: { ...none } };
+  const opened: { used: boolean }[] = [];
+  const fails = (op: keyof typeof faults, key: string): boolean => {
+    const fault = faults[op];
+    if (fault.times === 0 || !fault.of.test(key)) return false;
+    fault.times -= 1;
+    return true;
+  };
+  const read = <T>(key: string, get: () => Promise<T>): Promise<T> =>
+    fails("reads", key)
+      ? Promise.reject(new DOMException("the read failed", "NotReadableError"))
+      : get();
+  return {
+    faults,
+    mend: () => {
+      faults.reads.times = 0;
+      faults.writes.times = 0;
+    },
+    /** Every folder opened, in order, and whether it was read or written. */
+    opened,
+    open: async (key: string) => {
+      const store = await disk.open(key);
+      const one = { used: false };
+      opened.push(one);
+      const used = <T>(run: () => Promise<T>): Promise<T> => {
+        one.used = true;
+        return run();
+      };
+      return {
+        ...store,
+        getText: (k: string) => used(() => read(k, () => store.getText(k))),
+        getBlob: (k: string) => used(() => read(k, () => store.getBlob(k))),
+        keys: () => used(() => read("the listing", () => store.keys())),
+        put: (k: string, data: unknown) =>
+          used(() =>
+            fails("writes", k)
+              ? Promise.resolve(false)
+              : store.put(k, data as string),
+          ),
+      };
+    },
+  };
+}
+
+/** What happened to the drafts, in the order the page was asked for it, and
+ *  what the page said about it: true (done), false (not done), or null
+ *  (nothing said: still running, or the tour closed before the answer). */
+type Told = { said: boolean | null };
+type Event =
+  | { kind: "opened"; url: string }
+  | ({ kind: "edit"; url: string; thing: Thing; text: string } & Told)
+  | ({ kind: "deleted"; url: string } & Told)
+  | ({ kind: "moved"; from: string; to: string } & Told);
+
+/** What the next open may show of a thing. Undefined: nothing but the file's
+ *  own. More than one only where nobody was told how it ended. */
+type May = ReadonlySet<string | undefined>;
+interface Folder {
+  things: Record<Thing, May>;
+  /** Every code that may be there, the last one written among them. */
+  codes: ReadonlySet<string>;
+}
+
+const ABSENT: May = new Set([undefined]);
+const REMOVED = "(removed)";
+
+function eachThing(may: (thing: Thing) => May): Record<Thing, May> {
+  return Object.fromEntries(THINGS.map((t) => [t, may(t)])) as Record<
+    Thing,
+    May
+  >;
+}
+const EMPTY: Folder = { things: eachThing(() => ABSENT), codes: new Set() };
+const LEFT: Folder = {
+  things: {
+    a: new Set(["a old"]),
+    b: new Set(["b old"]),
+    ph: new Set(["ph old"]),
+    hosted: new Set(["hosted old"]),
+    title: new Set(["Old title"]),
+    code: new Set(["old"]),
+  },
+  codes: new Set(["old"]),
+};
+
+/** `over` where it has the thing, else what `under` has. */
+function laidOver(over: May, under: May): May {
+  if (!over.has(undefined)) return over;
+  return new Set([...[...over].filter((v) => v !== undefined), ...under]);
+}
+
+/** What each folder may hold after `events`, by the rules a creator is told:
+ *  what was said to be saved is there, what was said to be deleted is not,
+ *  and what was said to have failed changed nothing but itself. */
+function mayHold(events: readonly Event[]): Map<string, Folder> {
+  const folders = new Map([[TOUR, LEFT]]);
+  const at = (url: string): Folder => folders.get(url) ?? EMPTY;
+  /** What the open tour's offer was made from, once its draft moved. */
+  let offered: Folder | null = null;
+  let read = EMPTY;
+  for (const e of events) {
+    if (e.kind === "opened") {
+      read = at(e.url);
+      offered = null;
+    } else if (e.kind === "edit") {
+      const before = at(e.url);
+      const now: May = new Set([e.text]);
+      folders.set(e.url, {
+        things: {
+          ...before.things,
+          [e.thing]:
+            e.said === true
+              ? now
+              : new Set([...before.things[e.thing], e.text]),
+        },
+        codes:
+          e.thing === "code"
+            ? new Set([...before.codes, e.text])
+            : before.codes,
+      });
+    } else if (e.kind === "deleted") {
+      if (e.said === false) continue;
+      const before = at(e.url);
+      const from = offered;
+      const things = eachThing((t) => {
+        const had = before.things[t];
+        const maybe: May = new Set([...had, undefined]);
+        if (e.said === null) return maybe;
+        // A move brought the draft beside one nobody was offered: only what
+        // was offered is deleted (the two whole records may go with it).
+        if (from === null || !from.things[t].has(undefined)) return ABSENT;
+        const record = t === "title" || t === "code";
+        return record || from.things[t].size > 1 ? maybe : had;
+      });
+      const codesGone = !things.code.has(undefined) || things.code.size > 1;
+      folders.set(e.url, {
+        things,
+        codes: codesGone ? before.codes : new Set(),
+      });
+    } else {
+      const from = at(e.from);
+      const to = at(e.to);
+      offered ??= read;
+      const landed = eachThing((t) => laidOver(from.things[t], to.things[t]));
+      folders.set(e.to, {
+        things:
+          e.said === true
+            ? landed
+            : eachThing(
+                (t) => new Set([...landed[t], ...to.things[t], undefined]),
+              ),
+        codes:
+          e.said === true && !from.things.code.has(undefined)
+            ? from.codes
+            : new Set([...from.codes, ...to.codes]),
+      });
+    }
+  }
+  return folders;
+}
+
+/** The titles that may be refused although nothing failed: the draft moved
+ *  beside settings nobody was offered, which one new title would replace. */
+function settingsKeptBack(events: readonly Event[]): Set<Event> {
+  const kept = new Set<Event>();
+  let beside = false;
+  events.forEach((e, i) => {
+    if (e.kind === "opened") beside = false;
+    if (e.kind === "moved") {
+      const before = mayHold(events.slice(0, i));
+      const title = (url: string): May =>
+        (before.get(url) ?? EMPTY).things.title;
+      beside =
+        title(e.from).has(undefined) &&
+        [...title(e.to)].some((v) => v !== undefined);
+    }
+    if (e.kind === "edit" && e.thing === "title" && beside) kept.add(e);
+  });
+  return kept;
+}
+
+/** One page on a disk that may hold back or fail, and the log of what the
+ *  creator did there and was told. */
 async function newRun() {
   const disk = await diskWithDraft();
-  const page = newPage(disk);
-  const expected: Model = {
-    [TOUR]: {
-      a: fresh("a old"),
-      b: fresh("b old"),
-      title: fresh("Old title"),
-      code: fresh("old"),
-    },
-    [OTHER]: { a: fresh(), b: fresh(), title: fresh(), code: fresh() },
-  };
-  /** Every code a tour ever had, and those a landed deletion took. */
-  const codes: Record<string, { had: Set<string>; gone: Set<string> }> = {
-    [TOUR]: { had: new Set(["old"]), gone: new Set() },
-    [OTHER]: { had: new Set(), gone: new Set() },
-  };
-  const touched = new Set([TOUR]);
-  const edits: Promise<boolean>[] = [];
+  disk.snapshotBlobs = true;
+  const broken = failing(disk);
+  const page = newPage(broken);
+  const events: Event[] = [];
+  const running: Promise<unknown>[] = [];
+  let count = 0;
+  let calm = true;
   let open: string | null = null;
+  /** What waits for the page's answer, of the open tour. */
+  let deletion: Extract<Event, { kind: "deleted" }> | null = null;
+  let typed: string[] = [];
+  let move: {
+    /** The folders opened before it. */
+    opened: number;
+    result: boolean | null;
+    ended: Promise<unknown>;
+  } | null = null;
 
-  async function deleteIt(url: string): Promise<void> {
-    const at = expected[url]!;
-    const before = structuredClone(at);
-    page.dom.draftDiscard.click();
+  const waits = () => page.ctx.store.draftGate.holding();
+
+  /** Lets the page go on and logs what it did meanwhile. */
+  async function goOn(): Promise<void> {
     await flush();
-    const done = !page.offers();
-    for (const thing of Object.keys(at) as Thing[]) {
-      const { settled, missable } = before[thing];
-      if (done && settled && !missable) at[thing] = fresh();
-      else at[thing].mayBeGone = true;
+    if (open === null) return;
+    if (deletion !== null && !page.dom.draftDiscard.disabled) {
+      deletion.said = !page.offers();
+      deletion = null;
     }
-    if (done && before.code.settled) {
-      for (const id of codes[url]!.had) codes[url]!.gone.add(id);
+    // An edit of the document that waited lands once the draft is decided.
+    if (!waits()) {
+      for (const text of typed) log("hosted", text, null);
+      typed = [];
     }
+    const target = move === null ? undefined : broken.opened[move.opened];
+    if (move === null || target === undefined) return;
+    // The page writes into the saved file's folder from here on, unless it
+    // gave the move up before it touched that folder: it could not read what
+    // to bring along.
+    const now = move;
+    move = null;
+    if (now.result === false && !target.used) return;
+    const moved: Event = {
+      kind: "moved",
+      from: open,
+      to: SAVED,
+      said: now.result,
+    };
+    events.push(moved);
+    running.push(
+      now.ended.then(() => {
+        moved.said = now.result;
+      }),
+    );
+    open = SAVED;
   }
 
-  async function answer(
-    url: string,
-    how: "delete" | "dismiss" | "restore",
-  ): Promise<void> {
-    if (how === "delete") await deleteIt(url);
-    else if (how === "restore") page.dom.draftRestore.click();
-    else page.dom.draftDismiss.click();
+  function log(
+    thing: Thing,
+    text: string,
+    said: boolean | null,
+  ): Extract<Event, { kind: "edit" }> {
+    const event = { kind: "edit" as const, url: open!, thing, text, said };
+    events.push(event);
+    return event;
   }
 
-  function edit(url: string, thing: Thing): void {
-    const text = `${thing}-${String(edits.length + 1)}`;
-    const now: Expected = {
-      last: text,
-      settled: false,
-      missable: false,
-      mayBeGone: false,
-    };
-    expected[url]![thing] = now;
-    const write = (): Promise<boolean> => {
-      if (thing === "title") return page.saveTitle(text);
-      if (thing === "code") {
-        codes[url]!.had.add(text);
-        return page.saveCode(text);
-      }
-      return page.draft.writeObject(pin(thing, text));
-    };
-    edits.push(
-      write().then((ok) => {
-        now.settled = true;
-        return ok;
+  function edit(thing: Thing, removes: boolean): void {
+    count += 1;
+    const text = thing === "hosted" && removes ? REMOVED : `${thing}-${count}`;
+    if (!page.takesEdits()) {
+      // The creator can still type: it waits for the answer.
+      if (thing !== "hosted" || removes || !waits()) return;
+      page.ctx.tourDocument.edit(pin("hosted", text), "the text");
+      typed.push(text);
+      return;
+    }
+    const event = log(thing, text, null);
+    const { draft } = page;
+    const write =
+      thing === "title"
+        ? page.saveTitle(text)
+        : thing === "code"
+          ? page.saveCode(text)
+          : text === REMOVED
+            ? draft.write("hosted", (s) => writeDraftDeletion(s, "hosted"))
+            : thing === "ph"
+              ? draft.writeObject(photo("ph", text), jpeg(`JPEG ${text}`))
+              : draft.writeObject(pin(thing, text));
+    running.push(
+      write.then((ok) => {
+        event.said = ok;
       }),
     );
   }
 
-  async function openTour(url: string): Promise<void> {
-    touched.add(url);
-    // The settings and codes are read behind their own writes.
-    for (const thing of ["a", "b"] as const) {
-      const now = expected[url]![thing];
-      now.missable = !now.settled;
+  function answer(how: "delete" | "dismiss" | "restore"): void {
+    if (!page.offers() || page.dom.draftDiscard.disabled) return;
+    if (how === "delete") {
+      deletion = { kind: "deleted", url: open!, said: null };
+      events.push(deletion);
+      page.dom.draftDiscard.click();
+      return;
     }
-    page.open(url);
-    await flush();
+    typed = [];
+    if (how === "restore") page.dom.draftRestore.click();
+    else page.dom.draftDismiss.click();
   }
 
-  /** What the page offers no button for at the moment does nothing. */
-  async function tap(
-    url: string,
-    step: Extract<Step, { do: "answer" | "edit" }>,
-  ): Promise<void> {
-    if (step.do === "edit") {
-      if (page.takesEdits()) edit(url, step.thing);
-    } else if (page.offers()) {
-      await answer(url, step.with);
-    }
+  function leave(): void {
+    deletion = null;
+    typed = [];
+    move = null;
   }
 
   async function take(step: Step): Promise<void> {
     if (step.do === "open") {
+      leave();
       open = step.url;
-      await openTour(step.url);
+      events.push({ kind: "opened", url: step.url });
+      page.open(step.url);
+      await goOn();
     } else if (step.do === "close") {
+      leave();
       open = null;
       page.close();
+    } else if (step.do === "answer") {
+      if (open === null) return;
+      answer(step.with);
+      if (step.with === "delete") await goOn();
+    } else if (step.do === "edit") {
+      if (open !== null) edit(step.thing, step.removes);
+    } else if (step.do === "move") {
+      if (open === null || open === SAVED || move !== null) return;
+      const now = {
+        opened: broken.opened.length,
+        result: null as boolean | null,
+        ended: page.draft.follow(SAVED).then((ok) => {
+          now.result = ok;
+        }),
+      };
+      move = now;
+      running.push(now.ended);
+      await goOn();
     } else if (step.do === "hold") {
-      [disk.holdPutsOf, disk.holdRemovesOf] = HOLDS[step.what];
-    } else if (step.do === "answer" || step.do === "edit") {
-      if (open !== null) await tap(open, step);
+      [disk.holdPutsOf, disk.holdRemovesOf] = FILES[step.what];
+    } else if (step.do === "fail") {
+      calm = false;
+      broken.faults[step.op] = { of: FILES[step.what][0], times: step.times };
+    } else if (step.do === "mend") {
+      broken.mend();
     } else {
-      if (step.do === "release") disk.releasePuts();
-      await flush();
+      if (step.do === "release") {
+        if (!step.lands) calm = false;
+        disk.releasePuts(step.lands);
+      }
+      await goOn();
     }
   }
 
   /** What is wrong with `url` as a new page finds it. */
-  async function wrongWith(url: string): Promise<string[]> {
+  async function wrongWith(url: string, may: Folder): Promise<string[]> {
     const wrong: string[] = [];
-    const found = await nextOpen(disk, url);
-    const at = expected[url]!;
-    const check = (what: Thing, got: string | undefined): void => {
-      const { last, mayBeGone } = at[what];
-      if (got !== last && !(mayBeGone && got === undefined)) {
-        wrong.push(`${url}: ${what} is ${String(got)}, not ${String(last)}`);
-      }
+    const left = await nextOpen(disk, url);
+    const { objects, deleted, title, codes } = left;
+    const got: Record<Thing, readonly (string | undefined)[]> = {
+      a: [objects["a"]],
+      b: [objects["b"]],
+      ph: [objects["ph"]],
+      hosted: [
+        deleted.includes("hosted")
+          ? REMOVED
+          : objects["hosted"] === "hosted"
+            ? undefined
+            : objects["hosted"],
+      ],
+      title: [title],
+      code: codes.length === 0 ? [undefined] : codes,
     };
-    check("a", found.objects["a"]);
-    check("b", found.objects["b"]);
-    check("title", found.title);
-    const { last, mayBeGone } = at.code;
-    if (last !== undefined && !mayBeGone && !found.codes.includes(last)) {
-      wrong.push(`${url}: the code ${last} is lost`);
+    for (const thing of THINGS) {
+      // Any codes will do where there may be none.
+      const fits =
+        got[thing].some((v) => may.things[thing].has(v)) ||
+        (thing === "code" && may.things.code.has(undefined));
+      if (fits) continue;
+      wrong.push(
+        `${url}: ${thing} is ${got[thing].join()}, not ${[...may.things[thing]].join(" or ")}`,
+      );
     }
-    for (const id of found.codes.filter((c) => codes[url]!.gone.has(c))) {
+    for (const id of codes.filter((c) => !may.codes.has(c))) {
       wrong.push(`${url}: the deleted code ${id} is back`);
     }
-    const meta = metaOf(disk, url);
-    if (meta.tourUrl !== url || meta.sizeM !== Number(SIZE_CM[url]) / 100) {
-      wrong.push(`${url}: the meta is ${JSON.stringify(meta)}`);
+    const caption = objects["ph"];
+    if (
+      may.things.ph.size === 1 &&
+      caption !== undefined &&
+      left.photo !== `JPEG ${caption.replace(/^ph /, "")}`
+    ) {
+      wrong.push(`${url}: ${caption} has the picture ${String(left.photo)}`);
+    }
+    if (filesOf(disk, url).has(META_KEY)) {
+      const meta = metaOf(disk, url);
+      const sizes = url === SAVED ? ["31", "55", "20"] : [SIZE_CM[url]];
+      if (
+        meta.tourUrl !== url ||
+        !sizes.some((cm) => meta.sizeM === Number(cm) / 100)
+      ) {
+        wrong.push(`${url}: the meta is ${JSON.stringify(meta)}`);
+      }
     }
     return wrong;
   }
 
   return {
     take,
-    /** Lets everything run out, and says what is not as it should be. */
-    end: async (): Promise<string[]> => {
-      disk.releasePuts();
-      const landed = await within(Promise.all(edits), "an edit");
-      page.close();
-      await flush();
-      const wrong = landed.every(Boolean) ? [] : ["an edit said not saved"];
-      for (const url of touched) wrong.push(...(await wrongWith(url)));
+    /** What is not as it should be, once everything has run out, or as the
+     *  tab closes where it stands. */
+    end: async (torn: boolean): Promise<string[]> => {
+      if (!torn) {
+        broken.mend();
+        disk.releasePuts();
+        await goOn();
+        await within(Promise.all(running), "a write");
+        page.close();
+        await flush();
+      }
+      const wrong: string[] = [];
+      if (calm && !torn) {
+        const kept = settingsKeptBack(events);
+        for (const e of events) {
+          if (e.kind === "opened" || (kept.has(e) && e.said === false)) {
+            continue;
+          }
+          if (e.said === false) wrong.push(`${e.kind} said not done`);
+          // The document's own write tells the page only; nothing failed.
+          if (e.kind === "edit") e.said = true;
+        }
+      }
+      const may = mayHold(events);
+      for (const [url, draft] of may)
+        wrong.push(...(await wrongWith(url, draft)));
       return wrong;
     },
-    edits: () => edits.length,
+    /** How often each kind of event came about, for the test's own proof. */
+    seen: () =>
+      events.map((e) =>
+        e.kind === "opened" ? e.kind : `${e.kind} ${String(e.said)}`,
+      ),
   };
 }
 
@@ -2256,27 +2522,43 @@ describe("a move into a folder that has a draft of its own", () => {
   });
 });
 
-describe("any order of opening, deleting, editing and waiting", () => {
+describe("any order of opening, answering, editing, moving and failing", () => {
   // Why this matters: the orders above are the ones somebody thought of. What
-  // was edited last must be offered, what was deleted must not be, and no
-  // order may leave a write waiting for ever.
-  it("offers the last edits and nothing deleted", async () => {
-    let edits = 0;
+  // the creator was told is saved must be offered, what was told deleted must
+  // not be, what was told failed must have changed nothing else, and no order
+  // may leave a write waiting for ever.
+  it("leaves what the creator was told", async () => {
+    const seen = new Map<string, number>();
     await fc.assert(
       fc.asyncProperty(
-        fc.array(anyStep, { minLength: 6, maxLength: 18 }),
-        async (tail) => {
+        fc.boolean(),
+        fc.boolean(),
+        fc.array(anyStep, { minLength: 6, maxLength: 24 }),
+        async (deletes, torn, tail) => {
           const run = await newRun();
           await run.take({ do: "open", url: TOUR });
-          await run.take({ do: "answer", with: "delete" });
+          if (deletes) await run.take({ do: "answer", with: "delete" });
           for (const step of tail) await run.take(step);
-          expect(await within(run.end(), "the sequence")).toEqual([]);
-          edits += run.edits();
+          expect(await run.end(torn)).toEqual([]);
+          for (const what of run.seen()) {
+            seen.set(what, (seen.get(what) ?? 0) + 1);
+          }
         },
       ),
-      { seed: 20_261, numRuns: 40, endOnFailure: true },
+      // A failure is told as found: shrinking takes minutes. Raise the runs
+      // and change the seed after a change of the draft's queue.
+      { seed: 20_261, numRuns: 30, endOnFailure: true },
     );
-    // Not a property that holds because nothing was edited.
-    expect(edits).toBeGreaterThan(40);
-  }, 60_000);
+    // Not a property that holds because nothing happened.
+    for (const what of [
+      "edit true",
+      "edit false",
+      "deleted true",
+      "deleted false",
+      "moved true",
+      "moved false",
+    ]) {
+      expect(seen.get(what) ?? 0, what).toBeGreaterThan(0);
+    }
+  }, 120_000);
 });
