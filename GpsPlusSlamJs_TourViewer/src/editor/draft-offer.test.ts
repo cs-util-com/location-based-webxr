@@ -9,7 +9,7 @@
  * it" shows its progress and keeps the question when it fails; and "Just
  * look" leaves the tour as it is in its file.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TourPin } from "gps-plus-slam-app-framework/ar/tour-manifest";
 
 import { tourOf } from "../test-support/tour-of.js";
@@ -40,6 +40,8 @@ function setup(
   discard: () => Promise<boolean> = () => Promise.resolve(true),
   /** Runs between the question's start and the offer (the read's await). */
   whileReading: (store: TourViewerStore) => void = () => undefined,
+  /** Runs in Restore after its first edit: throws where one fails. */
+  midRestore: () => void = () => undefined,
 ) {
   const store = createTourViewerStore();
   store.dispatch(tourDocumentActions.opened({ manifest: tourOf([pin("a")]) }));
@@ -66,10 +68,12 @@ function setup(
           what: "the restored draft",
         }),
       );
+      midRestore();
       return { count: 1, line: "1 earlier change is back - not saved yet." };
     },
     discard,
     discardFailed: "Could not delete it.",
+    restoreFailed: "Could not restore it.",
     changed: (count) => changes.push(count),
   });
   const caption = () => {
@@ -177,6 +181,7 @@ describe("the desktop draft question", () => {
       },
       discard: () => Promise.resolve(true),
       discardFailed: "",
+      restoreFailed: "",
       changed: () => undefined,
     });
     offer.restore();
@@ -221,6 +226,42 @@ describe("the desktop draft question", () => {
     ok = true;
     await offer.deleteIt();
     expect(views.at(-1)).toBeNull();
+  });
+
+  // Why (async UI): a Restore that breaks off must not end the question.
+  // With the dialog gone and the tour open to edits, the next edit would be
+  // written over the draft's own records, unsaid. It asks again instead, and
+  // the next Restore brings everything back.
+  it("a Restore that throws says so, keeps the question and the tour closed, and can be tried again", () => {
+    let broken = true;
+    const { offer, views, said, changes, edit, caption, store } = setup(
+      undefined,
+      undefined,
+      () => {
+        if (broken) throw new Error("no room");
+      },
+    );
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    offer.restore();
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+    expect(views.at(-1)).toEqual({ ...SHOWN, failed: "Could not restore it." });
+    expect(selectTourDraft(store.getState()).status).toBe("offered");
+    expect([said, changes]).toEqual([[], []]);
+    edit("The gate");
+    expect(caption()).toBe("From the draft");
+    // Each other answer still works: put off, the next edit asks again.
+    offer.justLook();
+    edit("The gate");
+    expect(views.at(-1)).toEqual(SHOWN);
+    expect(store.draftGate.mayEdit()).toBe(false);
+    broken = false;
+    offer.restore();
+    expect(views.at(-1)).toBeNull();
+    expect(changes).toEqual([1]);
+    expect(said).toEqual(["1 earlier change is back - not saved yet."]);
+    edit("The gate");
+    expect(caption()).toBe("The gate");
   });
 
   // Why: the question IS the store's (`tourDraft`): its status moves with

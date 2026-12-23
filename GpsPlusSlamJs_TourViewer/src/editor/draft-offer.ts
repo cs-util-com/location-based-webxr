@@ -23,13 +23,13 @@ export interface DraftOfferView {
   readonly text: string;
   /** "Delete it" runs: every answer is off, and it reads `DRAFT_DELETING`. */
   readonly deleting: boolean;
-  /** Why the last "Delete it" did not land; null: none failed. */
+  /** Why the last answer (Restore, "Delete it") failed; null: none did. */
   readonly failed: string | null;
 }
 
 export interface DraftOfferAnswers {
   restore(): void;
-  /** The tour can be seen, moved around in and saved, not changed. */
+  /** The tour can be seen, copied and shared as it is, not changed. */
   justLook(): void;
   deleteIt(): Promise<void>;
 }
@@ -60,11 +60,15 @@ export function createDraftOffer(deps: {
   say(text: string): void;
   /** Whether the offer's tour is still the one open. */
   current(): boolean;
-  /** Puts the draft back: how many changes, and the line saying so. */
+  /** Puts the draft back: how many changes, and the line saying so. It may
+   *  throw, also after a part came back, and is then run again when Restore
+   *  is chosen again. */
   restore(): { count: number; line: string };
   /** "Delete it"'s removal; whether it landed. */
   discard(): Promise<boolean>;
   discardFailed: string;
+  /** Said when `restore` threw. */
+  restoreFailed: string;
   /** A Restore put `count` changes back. */
   changed(count: number): void;
 }): DraftOfferAnswers {
@@ -74,6 +78,11 @@ export function createDraftOffer(deps: {
   /** This offer's question, and its offer showing ("Delete it" may run). */
   const showing = (): boolean =>
     draft().generation === generation && draft().status === "offered";
+
+  const failedLine = {
+    restore: deps.restoreFailed,
+    delete: deps.discardFailed,
+  };
 
   // The view is drawn from the store, whoever moved it: a refused edit, an
   // answer here, the next tour's read.
@@ -90,7 +99,7 @@ export function createDraftOffer(deps: {
         : {
             text: shown.text,
             deleting: shown.deleting,
-            failed: shown.deleteFailed ? deps.discardFailed : null,
+            failed: shown.failed === null ? null : failedLine[shown.failed],
           };
     if (
       view?.text !== drawn?.text ||
@@ -117,9 +126,11 @@ export function createDraftOffer(deps: {
   // Refused: the question moved on while the draft was read. Nothing is
   // held, since no answer of this offer could release the gate again.
   if (!showing()) return NO_ANSWERS;
-  gate.hold(() => {
-    store.dispatch(tourDraftActions.reshown({ generation }));
-  }, "refuse");
+  const hold = (): void =>
+    gate.hold(() => {
+      store.dispatch(tourDraftActions.reshown({ generation }));
+    }, "refuse");
+  hold();
   unsubscribe = store.subscribe(draw);
   draw();
 
@@ -133,10 +144,20 @@ export function createDraftOffer(deps: {
       // Opened before the work comes back: a smaller file is put back with
       // an edit the gate would refuse, and it would be lost unsaid.
       gate.release();
+      let done: { count: number; line: string };
+      try {
+        done = deps.restore();
+      } catch (error) {
+        // The question ends only once the work is back. Closed again, or
+        // the next edit would be written over the draft's own records.
+        console.error("The earlier work could not be restored:", error);
+        hold();
+        store.dispatch(tourDraftActions.restoreFailed({ generation }));
+        return;
+      }
       store.dispatch(tourDraftActions.restored({ generation }));
-      const { count, line } = deps.restore();
-      deps.changed(count);
-      deps.say(line);
+      deps.changed(done.count);
+      deps.say(done.line);
     },
     justLook() {
       if (!showing() || draft().deleting) return;

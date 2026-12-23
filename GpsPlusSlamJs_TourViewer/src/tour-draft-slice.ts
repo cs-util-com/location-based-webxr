@@ -34,6 +34,9 @@ import { tourDocumentActions } from "./tour-document.js";
  */
 type TourDraftStatus = "none" | "reading" | "offered" | "declined" | "restored";
 
+/** An answer that can fail: Restore broke off, "Delete it" did not land. */
+export type DraftAnswerFailed = "restore" | "delete";
+
 export interface TourDraftState {
   readonly status: TourDraftStatus;
   /** The question: moves on every read and every end of a question. */
@@ -43,9 +46,9 @@ export interface TourDraftState {
   readonly text: string | null;
   /** "Delete it" runs (only while `offered`). */
   readonly deleting: boolean;
-  /** The last "Delete it" of this question did not land: the draft is
+  /** The answer that last failed, on a question still open: the draft is
    *  still there, and the desktop's dialog says so. */
-  readonly deleteFailed: boolean;
+  readonly failed: DraftAnswerFailed | null;
   /** Edits waiting in the gate for the answer (the gate's count). */
   readonly editsWaiting: number;
 }
@@ -55,7 +58,7 @@ export const initialTourDraftState: TourDraftState = {
   generation: 0,
   text: null,
   deleting: false,
-  deleteFailed: false,
+  failed: null,
   editsWaiting: 0,
 };
 
@@ -86,7 +89,7 @@ function nextQuestion(
   state.status = status;
   state.text = null;
   state.deleting = false;
-  state.deleteFailed = false;
+  state.failed = null;
 }
 
 const tourDraftSlice = createSlice({
@@ -123,7 +126,15 @@ const tourDraftSlice = createSlice({
       if (state.deleting) return;
       state.status = "restored";
       state.text = null;
-      state.deleteFailed = false;
+      state.failed = null;
+    },
+    /** Restore broke off: the draft still waits, its offer showing. */
+    restoreFailed(state, action: PayloadAction<Question>) {
+      if (!current(state, action.payload) || state.status !== "offered") {
+        return;
+      }
+      if (state.deleting) return;
+      state.failed = "restore";
     },
     /** "Not now": undecided still, the offer hidden. */
     declined(state, action: PayloadAction<Question>) {
@@ -132,7 +143,7 @@ const tourDraftSlice = createSlice({
       }
       if (state.deleting) return;
       state.status = "declined";
-      state.deleteFailed = false;
+      state.failed = null;
     },
     /** The offer shows again (a put-off draft asked about once more). */
     reshown(state, action: PayloadAction<Question>) {
@@ -147,7 +158,7 @@ const tourDraftSlice = createSlice({
         return;
       }
       state.deleting = true;
-      state.deleteFailed = false;
+      state.failed = null;
     },
     /** "Delete it" ended: landed, the draft is gone; not, it still waits. */
     deleteEnded(
@@ -156,8 +167,10 @@ const tourDraftSlice = createSlice({
     ) {
       if (!current(state, action.payload) || !state.deleting) return;
       state.deleting = false;
-      state.deleteFailed = action.payload.landed !== true;
-      if (state.deleteFailed) return;
+      if (action.payload.landed !== true) {
+        state.failed = "delete";
+        return;
+      }
       state.status = "none";
       state.text = null;
     },
@@ -201,12 +214,12 @@ export function selectDraftUndecided(state: WithTourDraft): boolean {
 
 /** What the offer shows, or null while it is hidden: its words, whether
  *  an edit waits for the answer (the phone's), whether "Delete it" runs,
- *  and whether its last run failed. */
+ *  and which answer failed last. */
 export interface DraftOfferShown {
   readonly text: string;
   readonly waits: boolean;
   readonly deleting: boolean;
-  readonly deleteFailed: boolean;
+  readonly failed: DraftAnswerFailed | null;
 }
 
 export function selectDraftOffer(state: WithTourDraft): DraftOfferShown | null {
@@ -216,7 +229,7 @@ export function selectDraftOffer(state: WithTourDraft): DraftOfferShown | null {
     text: draft.text,
     waits: draft.editsWaiting > 0,
     deleting: draft.deleting,
-    deleteFailed: draft.deleteFailed,
+    failed: draft.failed,
   };
 }
 

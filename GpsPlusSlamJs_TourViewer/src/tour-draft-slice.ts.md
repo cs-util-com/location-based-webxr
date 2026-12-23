@@ -33,8 +33,11 @@ rules, whichever page asks it.
     AR start asks first; the desktop at each try to change something).
   - `deleteStarted({ generation })` / `deleteEnded({ generation, landed })`
     - "Delete it" runs; landed, the question ends in `none`; not landed,
-      the offer stays with every answer on again and `deleteFailed` set,
-      until the next answer.
+      the offer stays with every answer on again and `failed`
+      `"delete"`, until the next answer.
+  - `restoreFailed({ generation })` - Restore broke off: the offer stays,
+    `failed` is `"restore"`. From `offered` only, not while "Delete it"
+    runs.
   - `editsWaitingChanged({ count })` - the edit gate's count of waiting
     edits (`draft-edit-gate.ts` dispatches it). A first waiting edit
     shows a put-off offer again.
@@ -42,13 +45,13 @@ rules, whichever page asks it.
   - `selectTourDraft(state)` - the slice.
   - `selectDraftUndecided(state)` - `offered` or `declined`: an edit then
     waits for the answer (the phone) or is refused (the desktop).
-  - `selectDraftOffer(state)` - `{ text, waits, deleting, deleteFailed }`
+  - `selectDraftOffer(state)` - `{ text, waits, deleting, failed }`
     while the offer shows, else null. The phone appends its waiting line
     (`DRAFT_EDIT_WAITS`) when `waits`; on the desktop nothing waits.
   - `selectEditWaitsForRead(state)` - an edit waits for a draft still
     being read (the page says `DRAFT_BEING_READ`).
 - `TourDraftState` - `{ status, generation, text, deleting,
-deleteFailed, editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
+failed, editsWaiting }`; `TourDraftStatus` is `none`, `reading`, `offered`,
   `declined` or `restored`.
 
 ## Invariants & assumptions
@@ -107,7 +110,7 @@ store.dispatch(tourDraftActions.readStarted());
 const question = selectTourDraft(store.getState()).generation;
 // ... the read ...
 store.dispatch(tourDraftActions.found({ generation: question, text }));
-selectDraftOffer(store.getState()); // { text, waits: false, deleting: false, deleteFailed: false }
+selectDraftOffer(store.getState()); // { text, waits: false, deleting: false, failed: null }
 ```
 
 ## Tests

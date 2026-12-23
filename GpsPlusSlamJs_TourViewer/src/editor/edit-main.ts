@@ -408,6 +408,10 @@ const RESAVE_QUIET_MS = 700;
 const DISCARD_FAILED =
   "The earlier work could not be deleted. It is still on this device: choose again.";
 
+/** Said when Restore broke off: the draft still holds all of it. */
+const RESTORE_FAILED =
+  "The earlier work could not be restored completely. All of it is still on this device: choose again.";
+
 /** Said once per opened tour when its edits are not backed up in this
  *  browser. */
 const NO_BACKUP: Readonly<Record<NoBackupReason, string>> = {
@@ -3920,6 +3924,7 @@ function offerDraft(
     },
     discard: () => draft.discard(),
     discardFailed: DISCARD_FAILED,
+    restoreFailed: RESTORE_FAILED,
     changed: (count) => {
       if (count > 0) endUndo();
       refresh();

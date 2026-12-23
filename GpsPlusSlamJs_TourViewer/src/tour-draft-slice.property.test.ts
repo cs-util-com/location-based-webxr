@@ -33,6 +33,7 @@ type Step =
         | "found"
         | "none"
         | "restore"
+        | "restoreFailed"
         | "decline"
         | "reshow"
         | "deleteStart"
@@ -46,6 +47,7 @@ const answer = fc.record({
     "found",
     "none",
     "restore",
+    "restoreFailed",
     "decline",
     "reshow",
     "deleteStart",
@@ -92,6 +94,8 @@ function actionOf(s: Step, state: TourDraftState) {
       return a.noneFound({ generation });
     case "restore":
       return a.restored({ generation });
+    case "restoreFailed":
+      return a.restoreFailed({ generation });
     case "decline":
       return a.declined({ generation });
     case "reshow":
@@ -146,6 +150,12 @@ describe("the draft question over random sequences", () => {
           // only on a showing offer.
           expect(state.text !== null).toBe(undecided(state));
           expect(!state.deleting || state.status === "offered").toBe(true);
+          // A failed answer is said on a showing offer, never while the
+          // next one runs.
+          expect(
+            state.failed === null ||
+              (state.status === "offered" && !state.deleting),
+          ).toBe(true);
           // Nothing but its end answers while "Delete it" runs.
           const heldByDelete =
             before.deleting &&

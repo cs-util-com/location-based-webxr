@@ -34,11 +34,14 @@ change can stand between the file's tour and the draft's.
   - `deps.restore()` - puts the draft back: `{ count, line }`.
   - `deps.discard()` - "Delete it"'s removal; resolves whether it landed.
   - `deps.discardFailed` - the view's `failed` when it did not.
+  - `deps.restoreFailed` - the view's `failed` when `restore` threw.
   - `deps.changed(count)` - a Restore put work back (the undo step and the
     unsaved mark).
 - `DraftOfferAnswers`:
-  - `restore()` - opens the gate, dispatches `restored` (the question goes),
-    restores and says the restore's line.
+  - `restore()` - opens the gate, restores, dispatches `restored` (the
+    question goes) and says the restore's line. When the restore throws, the
+    gate closes again and the question stays (`restoreFailed`), saying so,
+    with every answer still on.
   - `justLook()` - dispatches `declined` (the question goes); the gate keeps
     refusing, so the first try to change something asks again. The draft is
     kept, and offered by the next open too.
@@ -52,6 +55,11 @@ change can stand between the file's tour and the draft's.
 - **Restore opens the gate first.** It puts a smaller file back with an edit
   the gate refuses (`assetOptimized`); with the gate still closed that file
   was lost and still counted as restored.
+- **The question ends only after the restore returned.** Ended before, a
+  throw left no dialog, no word and an open gate, and the next edit wrote
+  over the undecided draft's settings record. A part that came back before
+  the throw stands in the tour as unsaved work; the next Restore brings the
+  rest and makes nothing twice.
 - No answer runs while "Delete it" runs or while the question is hidden.
 - An answer after the tour was left only hides the question: the gate was
   already ended by the document's `closed` / `opened`. A read of the next
@@ -75,6 +83,7 @@ const answers = createDraftOffer({
   restore: () => session.restore(),
   discard: () => draft.discard(),
   discardFailed: "The earlier changes could not be deleted.",
+  restoreFailed: "The earlier changes could not be restored.",
   changed: (count) => markChanged(count),
 });
 ```
@@ -82,9 +91,10 @@ const answers = createDraftOffer({
 ## Tests
 
 - `draft-offer.test.ts` - each answer: what the gate does, what is said and
-  how the slice's status moves; "Delete it"'s progress and failure; an answer
+  how the slice's status moves; "Delete it"'s progress and failure; a Restore
+  that throws, and the next one; an answer
   after the tour was left; the next tour's read hiding it; an offer the store
   refuses holding no edit.
 - `editor-session-swap.test.ts` - a real Restore of a smaller file (red when
-  the gate opens after the restore).
+  the gate opens after the restore), and one that broke off half way.
 - `draft-shared-behaviour.test.ts` - the same rule against the phone's.
