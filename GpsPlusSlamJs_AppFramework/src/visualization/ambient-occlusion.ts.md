@@ -88,7 +88,7 @@ resolutionScale?, noiseSeed?, enabled?, displayExponent? })` returns `AmbientOcc
     and on: frames drawn while off computed none), or once the drawing
     buffer (not the scaled AO target) no longer has the size the AO was
     computed at; the caller then calls `render`.
-  - `built`, `pass` (read-only; `null` before the first enabled `render` and
+  - `built`, `pass` (read-only; `null` before the first enabled `compile` or `render` and
     after `dispose`), `params` (the merged, frozen parameters).
   - `dispose()`: frees the pass, its GTAO and blend materials (three's own
     dispose leaves both behind), this module's blend material and the quad. `render` does

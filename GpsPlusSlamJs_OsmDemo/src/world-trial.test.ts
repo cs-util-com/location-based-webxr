@@ -1462,7 +1462,12 @@ describe("the Earth before the city", () => {
     t.trial.start();
     t.standAt(1000);
     t.frame(600);
+    expect(t.trial.drawsAlone()).toBe(false);
     t.standAt(1800);
+    // Already before the next frame: while the city's shaders are waited for,
+    // only a picture without the city is let through, so a globe that changed
+    // its mind in its own frame alone would never be drawn.
+    expect(t.trial.drawsAlone()).toBe(true);
     expect(t.frame(616)).toBe(true);
     expect(t.trial.drawsAlone()).toBe(true);
     expect(t.container.dataset["world"]).toBe("globe");

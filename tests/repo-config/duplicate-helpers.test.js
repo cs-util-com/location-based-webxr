@@ -257,6 +257,11 @@ const JUSTIFIED = [
     why: "the OSM package does not depend on the framework (the framework depends on it); held to the same code by shader-anchor-copies.test.js",
   },
   {
+    name: "mulberry32",
+    file: "GpsPlusSlamJs_Osm/src/utils/mulberry32.ts",
+    why: "the OSM package does not depend on the framework (the framework depends on it); held to the same code by mulberry32-copies.test.js",
+  },
+  {
     name: "escapeHtml",
     file: "GpsPlusSlamJs_Landing/src/chapter-dots.ts",
     why: "the landing page does not depend on the framework, and will not gain that dependency to share ten lines; held to the same contract by escape-html-copies.test.js",
@@ -408,13 +413,19 @@ function withoutComments(source) {
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-/** Files carrying a signature away from its home, as human-readable strings. */
-export function signatureCopies(files, read, signatures) {
+/**
+ * Files carrying a signature away from its home, as human-readable strings.
+ * A copy excused by name in `justified` is excused here too, in that file only.
+ */
+export function signatureCopies(files, read, signatures, justified = []) {
   const problems = [];
+  const excused = new Set(justified.map((e) => `${e.name} @ ${e.file}`));
   for (const file of files) {
     const source = withoutComments(read(file));
     for (const entry of signatures) {
-      if (file !== entry.home && entry.pattern.test(source)) {
+      if (file === entry.home) continue;
+      if (excused.has(`${entry.name} @ ${file}`)) continue;
+      if (entry.pattern.test(source)) {
         problems.push(
           `${entry.name}'s constant appears in ${file}; its one home is ${entry.home}`,
         );
@@ -623,6 +634,16 @@ describe("duplicate-helper guard", () => {
         "mulberry32's constant appears in c/src/stars.ts; its one home is a/src/utils/mulberry32.ts",
       ]);
     });
+
+    it("excuses a justified copy in its own file and nowhere else", () => {
+      // Why: an exception for one file must not open the door for the next.
+      const justified = [{ name: "mulberry32", file: "b/src/noise.ts" }];
+      expect(
+        signatureCopies(Object.keys(tree), read, signatures, justified),
+      ).toEqual([
+        "mulberry32's constant appears in c/src/stars.ts; its one home is a/src/utils/mulberry32.ts",
+      ]);
+    });
   });
 
   it("finds each signature in its home (so the constant check is not vacuous)", () => {
@@ -637,9 +658,9 @@ describe("duplicate-helper guard", () => {
 
   it("no canonical helper is copied under another name", () => {
     // A non-empty result names the file: import the canonical helper instead.
-    expect(signatureCopies(signatureFiles(), readTracked, SIGNATURES)).toEqual(
-      [],
-    );
+    expect(
+      signatureCopies(signatureFiles(), readTracked, SIGNATURES, JUSTIFIED),
+    ).toEqual([]);
   });
 
   it("every justified exception carries a reason", () => {
