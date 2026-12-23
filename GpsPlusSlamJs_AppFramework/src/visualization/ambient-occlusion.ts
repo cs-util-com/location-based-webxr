@@ -263,9 +263,12 @@ export interface AmbientOcclusionOptions {
 export interface AmbientOcclusion {
   /** Whether `render` draws. Switching needs no rebuild. */
   enabled: boolean;
-  /** Whether the pass exists (built on the first enabled `render`). */
+  /** Whether the pass exists (built on the first enabled `compile` or `render`). */
   readonly built: boolean;
-  /** The pass, or null before the first enabled `render` and after dispose. */
+  /**
+   * The pass, or null before the first enabled `compile` or `render` and after
+   * dispose.
+   */
   readonly pass: GTAOPass | null;
   readonly params: Readonly<AoParams>;
   /**
