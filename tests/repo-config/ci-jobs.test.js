@@ -259,7 +259,7 @@ describe('the workflow stays inside the free plan and never hangs', () => {
 
 // Why: runs share about 20 concurrent job slots, so a run whose result nobody
 // reads any more must end when a newer one replaces it, and a run somebody
-// waits for must never be ended by one that checks less. Both follow from two
+// waits for must never be ended by one of a lower tier. Both follow from two
 // expressions, and a wrong one shows only as a run cancelled later on. So the
 // expressions are evaluated here, one row per kind of run.
 describe('the concurrency group: a newer run ends only the run it replaces', () => {

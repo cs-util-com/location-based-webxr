@@ -97,6 +97,9 @@ for (const vp of VIEWPORTS) {
     await test.step('opening keeps the pill width and the dots in place', async () => {
       await more.click();
       await expect(more).toHaveAttribute('aria-expanded', 'true');
+      // The attribute is set by the click itself: a pill measured now is still
+      // nearly folded and would pass every height check below.
+      await transitionsDone(page);
       const openPill = await box(page, '#hud-pill');
       const openDots = await box(page, '#btn-hud-more');
       expect(Math.abs(openPill.width - closedPill.width)).toBeLessThanOrEqual(
