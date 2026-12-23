@@ -20,6 +20,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  ShaderLib,
   Vector3,
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
@@ -255,9 +256,11 @@ function setup(
     requestFrame,
   });
   const shader = {
+    // three's own text: the ground's patch fails on a shader without its
+    // chunks, so an empty one would stop every test here.
     uniforms: {} as Record<string, { value: unknown }>,
-    vertexShader: "",
-    fragmentShader: "",
+    vertexShader: ShaderLib.standard.vertexShader,
+    fragmentShader: ShaderLib.standard.fragmentShader,
   };
   lit.onBeforeCompile(
     shader as unknown as WebGLProgramParametersWithUniforms,
