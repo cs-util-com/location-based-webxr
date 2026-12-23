@@ -40,7 +40,12 @@ type PackageRefusalKind =
 
 /** Why one stretch is refused; the others still read. */
 type StretchRefusalKind =
-  "stretch-missing" | "stretch-path" | "stretch-unreadable" | "too-large";
+  | "stretch-missing"
+  | "stretch-path"
+  | "stretch-unreadable"
+  | "too-large"
+  | "no-memory"
+  | "unreadable";
 
 interface SplatRefusal<Kind extends string = string> {
   readonly kind: Kind;
@@ -90,6 +95,13 @@ class PackageRefused extends Error {
     super(refusal.sentence);
   }
 }
+
+/** The browser cannot read the file, whatever is asked of it. */
+const UNREADABLE = {
+  kind: "unreadable",
+  sentence:
+    "The browser could not read this file: it may have been moved or changed since you picked it.",
+} as const;
 
 const refuse = (kind: PackageRefusalKind, sentence: string): never => {
   throw new PackageRefused({ kind, sentence });
@@ -180,9 +192,10 @@ function stretchesOf(value: unknown): PackageStretch[] {
 function manifestOf(value: unknown): PackageManifest {
   const m = fieldsOf(value, "manifest");
   if (m.format !== PACKAGE_FORMAT) throw new FieldError("format");
-  // Judged first: a later version may have changed any other field.
+  // Judged first: a later version may have changed any other field. An
+  // earlier one is not "newer": the fields below judge it.
   const version = checked(m.version, isCount, "version");
-  if (version !== PACKAGE_VERSION) {
+  if (version > PACKAGE_VERSION) {
     refuse(
       "newer-version",
       "This splat file was saved by a newer version of the splat trainer than this page can read.",
@@ -216,6 +229,11 @@ const parsed = (text: string): unknown => {
   }
 };
 
+/** Whether the zip holds `name` more than once: which of the entries a
+ *  reader gets is then chance. */
+const isAmbiguous = (names: readonly string[], name: string): boolean =>
+  names.indexOf(name) !== names.lastIndexOf(name);
+
 /** The manifest of the zip in `file`, with at least one stretch whose
  *  splat the zip holds. */
 function openManifest(file: Blob): Promise<PackageManifest> {
@@ -225,6 +243,9 @@ function openManifest(file: Blob): Promise<PackageManifest> {
         "no-manifest",
         "This zip was not saved by the splat trainer: it has no splat-package.json.",
       );
+    }
+    if (isAmbiguous(zip.names, PACKAGE_MANIFEST)) {
+      throw new FieldError("manifest");
     }
     const blob = await zip
       .read(PACKAGE_MANIFEST, DEFAULT_ARCHIVE_LIMITS.maxTextEntryBytes)
@@ -263,13 +284,7 @@ function refusalFor(error: unknown): SplatRefusal<PackageRefusalKind> {
   if (error instanceof ArchiveLimitError) {
     return { kind: "too-large", sentence: error.message };
   }
-  if (error instanceof DOMException) {
-    return {
-      kind: "unreadable",
-      sentence:
-        "The browser could not read this file: it may have been moved or changed since you picked it.",
-    };
-  }
+  if (error instanceof DOMException) return UNREADABLE;
   return { kind: "not-a-zip", sentence: "This file is not a splat file." };
 }
 
@@ -303,7 +318,21 @@ async function readStretchOf(
       if (!zip.names.includes(splat)) {
         return refused("stretch-missing", "has no splat in this file.");
       }
-      const bytes = await (await zip.read(splat)).arrayBuffer();
+      if (isAmbiguous(zip.names, splat)) {
+        return refused(
+          "stretch-unreadable",
+          "is damaged: this file holds it more than once.",
+        );
+      }
+      const unpacked = await zip.read(splat);
+      // Whole and unpacked by now, so what can still fail is making room.
+      const bytes = await unpacked.arrayBuffer().catch(() => null);
+      if (bytes === null) {
+        return refused(
+          "no-memory",
+          "cannot be opened: there is not enough memory for it.",
+        );
+      }
       const view = readPly(bytes);
       const bounds = splatBounds(view.positions);
       if (bounds === null || !holdsSplats(view)) {
@@ -312,6 +341,9 @@ async function readStretchOf(
       return { kind: "read", bytes, splats: view.count, bounds };
     });
   } catch (error) {
+    if (error instanceof DOMException) {
+      return { kind: "refused", refusal: UNREADABLE };
+    }
     return error instanceof ArchiveLimitError
       ? refused("too-large", "is too large to open here.")
       : refused("stretch-unreadable", "is damaged and cannot be read.");

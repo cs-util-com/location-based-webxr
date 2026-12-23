@@ -9,7 +9,7 @@ import {
   DEFAULT_ARCHIVE_LIMITS,
   packFilesAsZip,
 } from "gps-plus-slam-app-framework/storage";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   plyOf,
@@ -30,6 +30,10 @@ const splatAt = (x: number, y: number, z: number): TinySplat => ({
 });
 const PLY_A = plyOf([splatAt(1, 2, 3), splatAt(2, 3, 4)]);
 const PLY_B = plyOf([splatAt(-5, 0, 7)]);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 type Opened = Extract<SplatPackageRead, { kind: "read" }>;
 
@@ -66,6 +70,22 @@ const zipOf = (
       data: new Uint8Array(ply),
     })),
   ]);
+
+/** `zip` with every `from` in it overwritten by `to`, of the same length:
+ *  how a name gets into a zip twice, which no zip writer here allows. */
+async function renamed(zip: Blob, from: string, to: string): Promise<Blob> {
+  const bytes = new Uint8Array(await zip.arrayBuffer());
+  const [old, next] = [from, to].map((s) => new TextEncoder().encode(s));
+  let times = 0;
+  for (let i = 0; i + old!.length <= bytes.length; i++) {
+    if (!old!.every((b, k) => bytes[i + k] === b)) continue;
+    bytes.set(next!, i);
+    times++;
+  }
+  // The entry's own header and its line in the directory.
+  expect(times).toBe(2);
+  return new Blob([bytes]);
+}
 
 describe("reading a package the trainer page saved", () => {
   // Why: the writer and the reader are two modules; this is the one test
@@ -209,6 +229,49 @@ describe("refusing a file whole", () => {
     ).toBe("newer-version");
   });
 
+  // Why: raising the version must not turn every file saved before into one
+  // from "a newer version", which no update of the page would ever open.
+  it("does not call an older version newer", async () => {
+    const older = await zipOf({ format: "splat-package", version: 0 });
+    vi.resetModules();
+    vi.doMock("./splat-package-format.js", async (original) => ({
+      ...(await original<typeof import("./splat-package-format.js")>()),
+      PACKAGE_VERSION: 1,
+    }));
+    try {
+      const later = await import("./read-splat-package.js");
+      const kindOf = async (file: Blob) => {
+        const read = await later.readSplatPackage(file);
+        return read.kind === "refused" ? read.refusal.kind : read.kind;
+      };
+      // Judged by its fields, of which this one has none.
+      expect(await kindOf(older)).toBe("bad-manifest");
+      const newer = await zipOf({ format: "splat-package", version: 2 });
+      expect(await kindOf(newer)).toBe("newer-version");
+    } finally {
+      vi.doUnmock("./splat-package-format.js");
+      vi.resetModules();
+    }
+  });
+
+  // Why: two manifests can say two things, and which one is read would be
+  // chance; a file that shows one walk here and another elsewhere is not
+  // one to open.
+  it("refuses a zip that holds the manifest twice", async () => {
+    const manifest = JSON.stringify(await goodManifest());
+    const zip = await packFilesAsZip([
+      { path: "splat-package.json", data: manifest },
+      { path: "splat-package.jsox", data: "{}" },
+      { path: "stretches/01.ply", data: new Uint8Array(PLY_A) },
+    ]);
+    expect((await opened(zip)).manifest.stretches).toHaveLength(2);
+    expect(
+      await refusalOf(
+        await renamed(zip, "splat-package.jsox", "splat-package.json"),
+      ),
+    ).toMatchObject({ kind: "bad-manifest", field: "manifest" });
+  });
+
   it("refuses a practice file, by its flag or by its trainer", async () => {
     expect((await refusalOf(await tinyPackage([null], "practice"))).kind).toBe(
       "practice",
@@ -290,6 +353,73 @@ describe("refusing one stretch only", () => {
     expect(await only({}, { "stretches/02.ply": PLY_B })).toBe(
       "stretch-missing",
     );
+  });
+
+  // Why: as with two manifests, which of the two splats is drawn would be
+  // chance.
+  it("refuses a stretch whose file is in the zip twice", async () => {
+    const zip = await zipOf(await goodManifest(), {
+      "stretches/01.ply": PLY_A,
+      "stretches/0x.ply": PLY_B,
+      "stretches/02.ply": PLY_B,
+    });
+    const pkg = await opened(
+      await renamed(zip, "stretches/0x.ply", "stretches/01.ply"),
+    );
+    expect(await pkg.readStretch(1)).toMatchObject({
+      kind: "refused",
+      refusal: { kind: "stretch-unreadable" },
+    });
+    expect((await pkg.readStretch(2)).kind).toBe("read");
+  });
+
+  // Why: a file on a stick that was pulled out, or changed on disk after it
+  // was opened, is not a damaged one: picking it again helps, and "damaged"
+  // would have the person throw it away.
+  it("says so when the file can no longer be read", async () => {
+    const file = await tinyPackage([PLY_A]);
+    const pkg = await opened(file);
+    const slice = vi.spyOn(file, "slice").mockImplementation(() => {
+      const gone = new Blob();
+      gone.arrayBuffer = () =>
+        Promise.reject(new DOMException("gone", "NotReadableError"));
+      return gone;
+    });
+    expect(await pkg.readStretch(1)).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: "unreadable",
+        sentence:
+          "The browser could not read this file: it may have been moved or changed since you picked it.",
+      },
+    });
+    // Nothing is remembered: with the file back, the stretch reads.
+    slice.mockRestore();
+    expect((await pkg.readStretch(1)).kind).toBe("read");
+  });
+
+  // Why: the browser keeps the unpacked stretch outside the page's memory
+  // until its bytes are asked for; a phone that cannot make room for them
+  // has a whole file and too little memory, not a damaged file.
+  it("says so when there is no memory for the stretch", async () => {
+    const pkg = await opened(await tinyPackage([PLY_A]));
+    const { arrayBuffer } = Blob.prototype;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (
+      this: Blob,
+    ) {
+      // The unpacked stretch, not a part of the zip.
+      return this.type === "application/octet-stream"
+        ? Promise.reject(new RangeError("Array buffer allocation failed"))
+        : arrayBuffer.call(this);
+    });
+    expect(await pkg.readStretch(1)).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: "no-memory",
+        sentence:
+          "Stretch 1 cannot be opened: there is not enough memory for it.",
+      },
+    });
   });
 
   // Why: the path comes from the file; only the shape the writer uses is

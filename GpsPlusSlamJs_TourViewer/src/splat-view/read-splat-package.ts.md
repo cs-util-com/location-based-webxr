@@ -24,9 +24,13 @@ The kinds, for the whole file:
 - `unreadable`: the browser cannot read the file (moved or changed since it
   was picked);
 - `not-a-zip`; `no-manifest`;
-- `bad-manifest`: no JSON, or a field that is not what the format says;
-- `newer-version`: judged before every other field but `format`, because a
-  later version may change them;
+- `bad-manifest`: no JSON, a field that is not what the format says, or two
+  manifests in the zip;
+- `newer-version`: a version above `PACKAGE_VERSION`, judged before every
+  other field but `format`, because a later version may change them. A
+  version below it goes on to the other fields and is read as the current
+  one: there is none today, and raising `PACKAGE_VERSION` must settle how
+  the older files read;
 - `practice`: `placeholder: true`, or a trainer other than `gpu`;
 - `no-splat`: no stretch names a file the zip holds;
 - `too-large`: a cap of the framework's archive limits.
@@ -35,7 +39,11 @@ For one stretch, the others still read: `stretch-missing` (no splat
 listed, or its file is not in the zip), `stretch-path` (not
 `stretches/<digits>.ply`), `stretch-unreadable` (does not unpack, not a PLY
 `readPly` accepts, no splats, no finite position, or no colour, size or
-turn), `too-large`.
+turn, or in the zip more than once), `too-large`, `unreadable` (the
+file moved or changed since it was opened, the sentence the whole file
+gets), `no-memory` (the stretch is unpacked, but its bytes cannot be handed
+to the page: any failure of that step counts as this, a `RangeError` or
+not). After the last two the same `readStretch` can be asked again.
 
 ## Invariants & assumptions
 
@@ -47,6 +55,9 @@ turn), `too-large`.
 - The manifest is rebuilt from checked fields, so an unknown field never
   reaches a page. The texts in it (`note`, `reasons`) are still the file's:
   show them as text, never as HTML.
+- A name the zip holds twice is refused, never resolved: which entry a
+  reader gets would be chance. The manifest's takes the whole file with it,
+  a stretch's only that stretch.
 - Numbers of stretches are unique; their order is the file's.
 - One read holds one stretch. The zip's directory is read again for each
   (about 3 ms for a 50 MB package).
@@ -74,4 +85,5 @@ for (const { number } of read.manifest.stretches) {
 `read-splat-package.test.ts`: a package from the trainer page's own writer
 read back byte for byte; no stretch read before it is asked for; every
 manifest field broken once; every refusal kind; one bad stretch leaving the
-next readable.
+next readable; a file that goes away after opening, and no room for a
+stretch.

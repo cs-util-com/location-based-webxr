@@ -23,7 +23,8 @@ package is: the README's "Splat packages".
 - The types describe a file this app wrote. A file a person picked is
   `unknown` until `read-splat-package.ts` has checked it.
 - A change of a field's meaning or shape needs a new `PACKAGE_VERSION`
-  once the format is settled; version 0 may change without notice.
+  once the format is settled; version 0 may change without notice. Raising
+  it also decides, in the reader's `manifestOf`, how older files read.
 
 ## Tests
 
