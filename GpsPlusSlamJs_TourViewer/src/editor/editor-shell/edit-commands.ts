@@ -11,7 +11,7 @@
  */
 import { copyOf, cutOf, type PasteOutcome, pasteOf } from "../clipboard.js";
 import type { EditorViewState } from "../editor-view.js";
-import { EDIT_STILL_RUNNING } from "../held-edit-flow.js";
+import { EDIT_STILL_RUNNING } from "../reading-edit-flow.js";
 import type { TourDocumentState } from "../../tour-document.js";
 import { barActions } from "./bar-actions.js";
 import type { InspectorModel } from "./inspector-model.js";

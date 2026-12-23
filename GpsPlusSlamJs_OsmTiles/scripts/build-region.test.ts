@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import {
   appendFileSync,
   mkdtempSync,
@@ -5,11 +6,15 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { cellToLatLng } from "h3-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCells, spread } from "./build-region";
-import { readManifest, readTile } from "./region-store";
+import { readDoubts, readManifest, readTile } from "./region-store";
 
 // Why these tests matter: a region takes hours, so a stopped run must go on
 // where it was, and a tile on disk must be provably the one that was built.
@@ -69,8 +74,10 @@ describe("buildCells", () => {
   });
 
   // A database of another region, or none, answers every cell with a valid
-  // answer without elements. Kept, such a tile could replace a good one.
-  it("keeps no tile without elements, so the right database builds it later", async () => {
+  // answer without elements. Kept, such a tile could replace a good one. The
+  // cells that database covers in part look whole and are kept, so only the
+  // record of the empty ones can tell a later upload about the folder.
+  it("keeps no tile without elements, and a later good build does not hide that there were some", async () => {
     const empty = deps([], answer(""));
     const result = await buildCells(CELLS, folder, 2, empty.deps);
     expect(result.built).toBe(0);
@@ -82,6 +89,9 @@ describe("buildCells", () => {
     expect(readManifest(folder).size).toBe(0);
     const right = await buildCells(CELLS, folder, 2, deps().deps);
     expect(right).toEqual({ built: 3, empty: 0, failures: [] });
+    expect([...readDoubts(folder).withoutElements].sort()).toEqual(
+      [...CELLS].sort(),
+    );
   });
 
   it("keeps tiles without elements when told to, and still counts them", async () => {
@@ -94,6 +104,17 @@ describe("buildCells", () => {
     );
     expect(result).toEqual({ built: 3, empty: 3, failures: [] });
     expect(readManifest(folder).size).toBe(3);
+    expect(readDoubts(folder).withoutElements.size).toBe(3);
+  });
+
+  // A folder in doubt needs a person's word before an upload, so a build with
+  // elements everywhere must not ask for it.
+  it("leaves no doubt when every cell had elements", async () => {
+    await buildCells(CELLS, folder, 2, deps().deps);
+    expect(readDoubts(folder)).toEqual({
+      withoutElements: new Set(),
+      unrecorded: 0,
+    });
   });
 
   it("refuses to read a tile that is not the built one", async () => {
@@ -104,6 +125,42 @@ describe("buildCells", () => {
     writeFileSync(path.join(folder, `osm/v3/${CELLS[0]}.json.gz`), "other");
     expect(() => readTile(folder, entry)).toThrow(/not the one/);
   });
+});
+
+describe("the command", () => {
+  // Building again into the same folder keeps the cells a wrong database
+  // covered in part, so the message must not send the person back into it.
+  it("says after an empty answer that a wrong database needs a new folder", async () => {
+    const [lat, lng] = cellToLatLng(CELLS[0] as string);
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+    ].map(([x = 0, y = 0]) => `  ${lng + x * 0.1}  ${lat + y * 0.1}`);
+    const polyFile = path.join(folder, "region.poly");
+    writeFileSync(polyFile, ["r", "1", ...corners, "END", "END"].join("\n"));
+    const server = createServer((_, response) => response.end(answer("")));
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    const here = (name: string): string =>
+      fileURLToPath(new URL(name, import.meta.url));
+    const args = [
+      ...["--import", new URL("ts-resolve.mjs", import.meta.url).href],
+      ...[here("build-region.ts"), "--poly", polyFile, "--out", folder],
+      ...["--endpoint", `http://127.0.0.1:${port}/`],
+      ...["--cells", CELLS[0] as string],
+    ];
+    const run = await new Promise<{ code: unknown; stderr: string }>((done) => {
+      execFile(process.execPath, args, (error, _, stderr) =>
+        done({ code: error?.code, stderr }),
+      );
+    });
+    server.close();
+    expect(run.stderr).toContain("use a new folder after a wrong database");
+    expect(run.code).toBe(1);
+  }, 30_000);
 });
 
 describe("spread", () => {

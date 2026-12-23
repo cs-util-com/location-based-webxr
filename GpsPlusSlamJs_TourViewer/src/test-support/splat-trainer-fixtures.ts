@@ -34,6 +34,7 @@ export const plan = (n: number): PlannedWindow[] =>
 export const CENSUS = {
   frames: 40,
   skippedFrames: 0,
+  otherSizeFrames: 0,
   pathM: 234,
   medianSpacingM: 6,
   frameWidth: 640,

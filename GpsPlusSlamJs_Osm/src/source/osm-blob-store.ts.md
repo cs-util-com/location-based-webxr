@@ -31,6 +31,12 @@ promise-returning.
   permission-revoked both throw on read; `CachingSource` treats a throwing store
   as a cache miss.
 
+- **`put` and `delete` do not say whether they worked.** An implementation may
+  hide a failure, as the framework's browser store does (it logs a failed write
+  itself). Then the entry is simply missing or still there; callers' counters
+  (`CachingSource.stats.stores`, `TrimReport`) can be too high, and no caller
+  may rely on them for more than a report.
+
 ## Tests
 
 `caching-source.test.ts` covers the throwing-store path and the corrupt-entry

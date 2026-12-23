@@ -274,7 +274,7 @@ unchanged across the split (the split's behaviour-neutrality proof).
 
 - The store also mounts `tourDraft` (`tour-draft-slice.ts`): the open
   tour's draft question, shared by the phone page and the desktop
-  editor, with the edit gate's count of waiting edits. Not persisted.
+  editor, with the edit gate's count of waiting edits (the phone's). Not persisted.
   `TourViewerPageStore` names it and `subscribe`, which the phone's
   offer is drawn by.
 

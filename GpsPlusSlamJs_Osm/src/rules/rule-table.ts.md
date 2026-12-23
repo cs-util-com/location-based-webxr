@@ -32,6 +32,13 @@ scoring engine consumes; contains no scoring logic itself.
   deliberately sparse sheet — the most destructive misreading available here.
   `toNumber` is therefore strict, not `Number(x)` (which maps `""` and `" "` to
   `0`).
+- **One comma between digits is a decimal comma:** `0,7` reads as 0.7, the same
+  as `0.7`, because a spreadsheet with a German number format exports it that
+  way. This holds for thresholds and category discovery too.
+  - Thousands separators are not a case in this table, which holds small
+    multipliers: `1,000` reads as 1.
+  - Any other use of a comma (`1,2,3`, `1.000,5`, `0,`) is not a number, so the
+    cell means "no rule".
 - **`keys` comes from the sheet's own `Key` column, never from splitting the rule
   id.** The plan originally specified "split on the first underscore", reasoning
   that an OSM _value_ may contain underscores (`surface_fine_gravel`). True but
@@ -42,9 +49,9 @@ scoring engine consumes; contains no scoring logic itself.
   right**, which is why the explicit column wins.
 - **Refused rows are counted, never dropped.** Three kinds, all visible in
   `skipped`: empty ids (8 on the live sheet — spacers and notes), rows that score
-  nothing anywhere (**254** on the live sheet), and rows whose field count
+  nothing anywhere (**253** on the live sheet), and rows whose field count
   disagrees with the header.
-- **The live sheet has 721 rows with ids but only 467 SCORING rules.** The "721
+- **The live sheet has 721 rows with ids but only 468 SCORING rules.** The "721
   rules" figure quoted throughout this project's docs counts documentation rows
   too. Pinned by test so the discrepancy cannot be mistaken for a parser bug.
 - Per-category thresholds close `OsmToStoreConnectorV2.cs:151`'s open TODO. A
@@ -64,8 +71,11 @@ ruleValue(table, "unknown_tag", "walkable"); // 1 — the identity
 
 `rule-table.test.ts` — the C# oracle values and the beach = 5 × 7 = 35 product;
 category discovery including a new column and the blacklist; absent-vs-zero in
-three forms; thresholds; every kind of refused row; and `ruleTableKeys` on
-underscore-containing keys.
+three forms; the decimal comma and the cells that stay "no rule"; thresholds;
+every kind of refused row; and `ruleTableKeys` on underscore-containing keys.
+
+`../score/affordance-scorer.test.ts`: the bundled quarry row, written `0,7`,
+scores 0.7 in every category.
 
 `key-filter-coverage.test.ts` — measures how much of the table the shipped
 Overpass key filter reaches (reported, not thresholded), and asserts the

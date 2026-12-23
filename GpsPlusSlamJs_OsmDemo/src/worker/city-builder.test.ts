@@ -11,7 +11,7 @@ import {
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
-import type { HeldCity } from "../held-city.js";
+import { wholeCityPart, type HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
@@ -378,6 +378,41 @@ describe("a cell that cannot be built", () => {
     expect(world.settle().sort()).toEqual(holders.sort());
     expect(cellsOf(world)).toHaveLength(7);
   });
+
+  // WHY: a switch in the page waits until the whole city shows its choice, and
+  // reads that from the first held part. A cell that failed after the switch
+  // keeps its old part on the page; taken for the city's, it would hold the
+  // switch in its "Applying" state for good.
+  it.each(["the user's own cell", "a cell of the city loop"])(
+    "lets a switch finish on the other cells when %s fails",
+    (which) => {
+      const city = smallCity();
+      const { world, breakOn } = brittle(city);
+      world.visit(HOME, city);
+      expect(wholeCityPart(world.held())?.colourScheme).toBe("today");
+
+      const broken = which.startsWith("the") ? city[0]! : city[3]!;
+      breakOn(broken);
+      world.setScheme("night");
+      world.startUpdate();
+      const pass = world.finishUpdate();
+      const failed = pass.failed === undefined ? [] : [pass.failed.cell];
+      let last = pass;
+      while (last.owed > 0) {
+        last = world.next()!;
+        if (last.failed !== undefined) failed.push(last.failed.cell);
+      }
+
+      expect(failed.length).toBeGreaterThan(0);
+      expect(failed.includes(own)).toBe(which.startsWith("the"));
+      for (const cell of failed) expect(last.cells).not.toContain(cell);
+      // The old parts are still held, and none of them speaks for the city.
+      expect(
+        world.held().parts.some((part) => part.colourScheme === "today"),
+      ).toBe(true);
+      expect(wholeCityPart(world.held())?.colourScheme).toBe("night");
+    },
+  );
 
   it("tells the pass about the user's own cell and goes on with the rest", () => {
     const city = smallCity();

@@ -21,6 +21,8 @@ import {
 } from "./globe-approach-run.js";
 
 const START_KM = 8_000;
+/** The ground the stand-in flight cannot take a new leg to (m). */
+const TOO_HIGH_M = 2_000;
 
 /**
  * A flight as the run sees it: started by the first drive, landing
@@ -46,6 +48,7 @@ function fakeDriver(durationMs = 13_000) {
     },
     retarget(place, groundM) {
       calls.push(`retarget ${place.lat} ${place.lng} ${groundM}`);
+      return groundM < TOO_HIGH_M;
     },
     takeOver(nowMs) {
       calls.push(`takeOver ${nowMs}`);
@@ -219,6 +222,18 @@ describe("createApproachRun", () => {
     expect(r.stats().ended).toBe("landed");
     expect(r.retarget({ lat: 46.9, lng: 7.4 }, 515.5)).toBe(false);
     expect(r.stats().retargets).toBe(1);
+  });
+
+  it("says when the flight does not take a station picked mid-flight", () => {
+    // Why: low over the tour the flight cannot reach a station on higher
+    // ground and flies on to the tour. Told that the pick was taken, the
+    // view did nothing more and the pick was lost without a sign.
+    const { r } = run();
+    stepAt(r, 4_000);
+    expect(r.retarget({ lat: 46.9485, lng: 7.448 }, TOO_HIGH_M)).toBe(false);
+    expect(r.stats().retargets).toBe(0);
+    // The flight itself is not touched: it is the view that ends it.
+    expect(r.stats().flying).toBe(true);
   });
 
   it("starts the flight on its first drive, once", () => {

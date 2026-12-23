@@ -1,0 +1,49 @@
+<a class="skip" href="#text">Skip to the article</a>
+<div class="stage" id="stage">
+  <canvas
+    id="view"
+    tabindex="0"
+    role="img"
+    aria-label="A sunlit square with an empty stone plinth. A phone is held up in front of it. On its screen a yellow sculpture, a pin and a row of dots stand in the square; they exist only on the screen. The scene changes with the section you are reading. Left and right arrow keys turn the phone."
+  ></canvas>
+  <div class="phone" id="phone">
+    <p class="pill" id="pill" aria-hidden="true"><i></i><span></span></p>
+    <div class="brackets" id="brackets" aria-hidden="true"></div>
+    <p class="hint" aria-hidden="true">
+      <svg viewBox="0 0 34 12">
+        <path d="M7 1 2 6l5 5M2 6h30M27 1l5 5-5 5" />
+      </svg>
+      Drag to look around
+    </p>
+    <button class="act" id="act" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path id="icon" d="" />
+      </svg>
+      <span></span>
+    </button>
+  </div>
+  <p class="sr" id="live" role="status"></p>
+</div>
+
+<article id="text">
+  <section class="hero" data-scene="start">
+    <h1>{{title}}</h1>
+    {{intro}}
+    <p class="note">
+      The scene is a simplified illustration with made-up movements: not the
+      library's solver, and not measured data. Neither distances nor times are
+      to scale: real GPS errors are often several metres, and the fit takes
+      minutes, not seconds. The real square is around the phone; the yellow
+      things exist only on its screen.
+    </p>
+    <img
+      class="still"
+      loading="lazy"
+      src="assets/still-slip.webp"
+      width="720"
+      height="640"
+      alt="Seen through the phone, the yellow sculpture has jumped off its plinth. The pin and the dots on the ground have jumped by the same distance in the same direction."
+    />
+  </section>
+  {{content}}
+</article>

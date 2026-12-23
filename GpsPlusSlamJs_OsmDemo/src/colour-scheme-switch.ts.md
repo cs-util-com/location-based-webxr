@@ -13,13 +13,15 @@ failed, and disables it in AR.
 - `show(name)` - the store's choice changed; the select follows.
 - `meshDrawn(scheme)` - the whole city, built in `scheme` (absent = AR's) is
   drawn; ends the switch when it is the scheme being applied.
-- `failed(failedScheme?)` - a refresh failed. ANY failure ends a switch in
-  progress and enables the select (the echo will not come); the choice stays,
+- `failed(failedScheme?)` - the rebuild will not come: the refresh got no data
+  or a city build failed. Each call ends a switch in
+  progress and enables the select; the choice stays,
   so the next pass builds it. Only when `failedScheme` is the scheme being
   applied (the worker's structured `failedBuild`, via the refresh cycle's
   `onBuildFailed`) does the select and the store go back to what is drawn.
-  `main.ts` calls `failed(scheme)` from `onBuildFailed` first and
-  `failed()` from the store's error, so the order cannot lose the revert.
+  `main.ts` calls `failed(scheme)` from `onBuildFailed` and `failed()` from
+  the store's `onDataFailed`, never for a notice of another flow (the terrain,
+  a refused location): the rebuild goes on then, and the switch waits for it.
 - `setArActive(active)` - disables the select with `AR_REASON` as its title;
   entering AR drops a pending switch (AR's pass builds its own scheme; the exit
   pass builds the choice).
@@ -47,7 +49,8 @@ failed, and disables it in AR.
 ```ts
 const control = attachColourSchemeSwitch({ select, status, initial, choose });
 control.meshDrawn(mesh.colourScheme); // once no cell is owed
-control.failed(loading.message); // on the error phase
+control.failed(failedBuild.colourScheme); // the build in that scheme failed
+control.failed(); // the refresh got no data
 ```
 
 ## Tests

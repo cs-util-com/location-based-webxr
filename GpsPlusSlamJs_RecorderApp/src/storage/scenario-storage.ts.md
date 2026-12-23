@@ -50,7 +50,10 @@ recorder.
   `createSession(timestamp, contextTag)` treats `contextTag` as the scenario
   name (`scenarios/{contextTag}/recording-{ts}/`); `listSessions()` lists the
   current scenario's sessions; `writeAction`/`writeFrame`/`writeSessionMetadata`
-  delegate to the framework writer.
+  delegate to the framework writer. The constructor's
+  `onBytesWritten` option hears the size of every action and frame file once it is
+  written (`session.json` is not counted, a failed write neither); a listener
+  that throws is logged and never fails the write.
 
 ## Invariants & assumptions
 

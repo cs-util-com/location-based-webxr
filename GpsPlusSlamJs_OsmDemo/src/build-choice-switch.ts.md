@@ -24,8 +24,11 @@ without its rebuild (the zebras switch once was, and waited forever).
 - `BuildChoiceSwitch`
   - `meshDrawn(on | undefined)` - the whole city is drawn with that choice
     (absent means on); ends a pending switch that asked for it.
-  - `failed(failedOn?)` - any failure ends a pending switch; only a failed city
+  - `failed(failedOn?)` - each call ends a pending switch; only a failed city
     build WITH the pending choice reverts the box and calls `choose(drawn)`.
+    `main.ts` calls it for a failed city build (`onBuildFailed`) and for a
+    refresh without data (`onDataFailed`), never for a notice of another flow:
+    the rebuild goes on then, and the switch waits for it.
   - `pending()` - the choice being applied, or `undefined`.
 
 ## Invariants & assumptions

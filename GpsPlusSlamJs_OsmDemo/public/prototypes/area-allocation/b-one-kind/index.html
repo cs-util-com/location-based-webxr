@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Places in town: one kind at a time</title>
+    <!--
+  Throwaway prototype for the layer that puts places on the map, direction
+  "one kind at a time". Pick a kind: the ground it can use stays in daylight,
+  the rest of the town goes to dusk, and its rules read as sentences whose
+  values are dragged. Original code, no libraries, a stand-in for the numbers.
+-->
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="town" aria-label="Map of the town with its places"></canvas>
+
+    <div class="top">
+      <button class="chip-button" type="button" data-do="deal">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <circle cx="8" cy="8" r="1.700" fill="currentColor" />
+          <circle cx="12" cy="12" r="1.700" fill="currentColor" />
+          <circle cx="16" cy="16" r="1.700" fill="currentColor" />
+        </svg>
+        <span id="deal-label">Deal 1</span>
+      </button>
+      <button
+        id="changed-button"
+        class="chip-button is-changed"
+        type="button"
+        data-do="changes"
+        hidden
+      ></button>
+      <label class="prototype">
+        <span>Prototype</span>
+        <select id="prototype-state">
+          <option value="normal">Normal</option>
+          <option value="loading">Still loading</option>
+          <option value="broken">Broken sheet</option>
+        </select>
+      </label>
+      <span class="line-break"></span>
+      <div id="banner" class="banner" role="status" hidden></div>
+    </div>
+
+    <main id="panel" class="panel" data-size="open">
+      <p class="credit">© OpenStreetMap contributors</p>
+      <button
+        class="grip"
+        type="button"
+        data-do="grip"
+        aria-label="Make the panel smaller or larger"
+      ></button>
+      <nav id="strip" class="strip" aria-label="Kinds of places" hidden></nav>
+      <div id="page" class="page"></div>
+      <section
+        id="editor"
+        class="editor"
+        aria-label="Change a value"
+        hidden
+      ></section>
+    </main>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <script src="../shared/map-data.js"></script>
+    <script src="../shared/places.js"></script>
+    <script src="kinds.js"></script>
+    <script src="values.js"></script>
+    <script src="town.js"></script>
+    <script src="pages.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

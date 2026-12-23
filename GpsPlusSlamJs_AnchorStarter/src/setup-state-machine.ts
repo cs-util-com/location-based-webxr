@@ -99,10 +99,10 @@ export function setupReducer(state: SetupState, event: SetupEvent): SetupState {
         // Symmetric revert (mirrors ready-to-place → awaiting-tracking): when
         // tracking is lost the shown anchor's pose is no longer trustworthy, so
         // drop back to relocalising. Otherwise the placement banner would keep
-        // claiming the anchor "is shown at its real-world spot" while the
-        // guidance meter reports the loss — a contradictory UI and an
-        // inconsistent {anchor-shown, trackingReady:false} state. Regaining
-        // tracking re-advances relocalising → anchor-shown above.
+        // claiming "Here is your saved anchor" while the guidance meter reports
+        // the loss: a contradictory UI and an inconsistent {anchor-shown,
+        // trackingReady:false} state. Regaining tracking re-advances
+        // relocalising → anchor-shown above.
         phase = "relocalising";
       }
       if (phase === state.phase && trackingReady === state.trackingReady) {

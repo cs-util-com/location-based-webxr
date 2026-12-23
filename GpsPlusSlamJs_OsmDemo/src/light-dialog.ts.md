@@ -174,6 +174,15 @@ WebGL.
     own path).
   - On a phone it takes the drawer's slot over the map sheet. Tuning is
     meant for desktop.
+- **Nothing under the panel shows through it.** It lies over the settings
+  drawer, and the `plate` class alone is mostly transparent, so `index.html`
+  puts the drawer's opaque base (`--hud-base`) under it, and under the other
+  overlays that can lie over a panel (the details, the key list, the event
+  picker, the AR offer). An overlay added later that can do so joins that rule
+  and the `OVERLAYS` list in `playwright-tests/hud-layout.spec.js`.
+- **A check box row holds its box and its label on one line**, by CSS alone:
+  the rows share the class `light-row` with the sliders, whose label stands
+  above the slider.
 
 ## Example
 
@@ -249,3 +258,7 @@ dialog.toggle();
     0.2) fails, while ordinary look changes leave room. The dialog's verdict
     word is not asserted there; the unit tests hold it on both sides of the
     bound.
+- `playwright-tests/hud-layout.spec.js`, on a phone upright, a phone on its
+  side and a desktop: the open dialog covers no floating control, it and the
+  other overlays have an opaque background colour, and each check box is on
+  its label's line.

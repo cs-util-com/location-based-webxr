@@ -108,8 +108,10 @@ describe("a story's fields", () => {
       id: "legend",
       title: "The legend",
     });
-    expect(typed("story:gone", "story-title", "x")).toEqual({ kind: "none" });
-    expect(typed("story:legend", "radius", "3")).toEqual({ kind: "none" });
+    expect(typed("story:gone", "story-title", "x")).toEqual({
+      kind: "nowhere",
+    });
+    expect(typed("story:legend", "radius", "3")).toEqual({ kind: "nowhere" });
   });
 
   it("types an entry's texts as that block's, its facing as its station's", () => {
@@ -124,7 +126,7 @@ describe("a story's fields", () => {
       stationId: "s",
       edit: { character: { block: "kay", facingDeg: 45 } },
     });
-    expect(typed("intro", "east", "3")).toEqual({ kind: "none" });
+    expect(typed("intro", "east", "3")).toEqual({ kind: "nowhere" });
   });
 
   it("types an entry's seconds as how it moves on, and refuses a word", () => {
@@ -144,7 +146,7 @@ describe("a story's fields", () => {
       field: "title",
       value: "Better",
     });
-    expect(typed("clip", "east", "3")).toEqual({ kind: "none" });
+    expect(typed("clip", "east", "3")).toEqual({ kind: "nowhere" });
   });
 });
 
@@ -193,7 +195,7 @@ describe("inspectorEdit", () => {
   // Why (B2c): the head's title of a short text is its caption (its
   // text); every other text field of a block is a block field edit,
   // checked against the format's caps by the session; a field the kind
-  // does not have writes nothing.
+  // does not have has nowhere to go.
   it("writes a pin's text as its text, and a block's other fields as block fields", () => {
     expect(edit("pin-1", "title", "Old fountain")).toEqual({
       kind: "text",
@@ -212,7 +214,7 @@ describe("inspectorEdit", () => {
       field: "title",
       value: "Horse",
     });
-    expect(edit("model-1", "caption", "x")).toEqual({ kind: "none" });
+    expect(edit("model-1", "caption", "x")).toEqual({ kind: "nowhere" });
   });
 
   // Why: every kind of block in the 3D view has a title field (a short
@@ -343,7 +345,7 @@ describe("inspectorEdit", () => {
       kind: "scene",
       edit: { kind: "extent", ref: { kind: "block", id: "model-1" }, value: 3 },
     });
-    expect(edit("pin-1", "size", "3")).toEqual({ kind: "none" });
+    expect(edit("pin-1", "size", "3")).toEqual({ kind: "nowhere" });
     // The tour's size again is no edit.
     expect(edit("model-1", "size", "2.4")).toEqual({ kind: "none" });
   });
@@ -397,10 +399,13 @@ describe("inspectorEdit", () => {
     expect(edit("pin-1", "height", "1.5")).toEqual({ kind: "none" });
   });
 
-  it("does nothing for a selection the tour lacks, a code, or a field it does not know", () => {
-    expect(edit("station:gone", "title", "x")).toEqual({ kind: "none" });
-    expect(edit("level-1", "title", "x")).toEqual({ kind: "none" });
-    expect(edit("station:a", "colour", "red")).toEqual({ kind: "none" });
+  // Why: "nothing to write" is a value the tour has already, so its text can
+  // go; a value with nowhere to go is still the creator's, and must not be
+  // answered the same way.
+  it("has nowhere to write for a selection the tour lacks, a code, or a field it does not know", () => {
+    expect(edit("station:gone", "title", "x")).toEqual({ kind: "nowhere" });
+    expect(edit("level-1", "title", "x")).toEqual({ kind: "nowhere" });
+    expect(edit("station:a", "colour", "red")).toEqual({ kind: "nowhere" });
     expect(
       inspectorEdit({
         selected: "station:a",
@@ -409,7 +414,17 @@ describe("inspectorEdit", () => {
         field: "east",
         value: "1",
       }),
-    ).toEqual({ kind: "none" });
+    ).toEqual({ kind: "nowhere" });
+  });
+
+  it("says a place too far away in words", () => {
+    // Why this test matters: metres past the end of the world name no
+    // place. Answered like the value the tour has, the number typed went
+    // without a word.
+    expect(edit("station:a", "north", "99999999")).toEqual({
+      kind: "invalid",
+      reason: "That is too far away, type a smaller number",
+    });
   });
 });
 
@@ -526,9 +541,9 @@ describe("inspectorEdit: a story character's facing", () => {
 
   // Why: a story block's text is typed as `block:<id>:<field>`; it must
   // reach that block's edit (the session writes it as the station's), and
-  // a block the story does not show, or a field it has not, writes
-  // nothing.
-  it("writes a story block's text as that block's edit, and nothing for a field it has not", () => {
+  // a block the story does not show, or a field it has not, has
+  // nowhere to go.
+  it("writes a story block's text as that block's edit, and nowhere for a field it has not", () => {
     expect(typed("block:intro:body", "In 1633")).toEqual({
       kind: "block",
       id: "intro",
@@ -541,20 +556,20 @@ describe("inspectorEdit: a story character's facing", () => {
       field: "caption",
       value: "Good evening",
     });
-    expect(typed("block:intro:alt", "x")).toEqual({ kind: "none" });
-    expect(typed("block:nobody:title", "x")).toEqual({ kind: "none" });
-    expect(typed("block:intro", "x")).toEqual({ kind: "none" });
+    expect(typed("block:intro:alt", "x")).toEqual({ kind: "nowhere" });
+    expect(typed("block:nobody:title", "x")).toEqual({ kind: "nowhere" });
+    expect(typed("block:intro", "x")).toEqual({ kind: "nowhere" });
   });
 
-  it("says a value that is no number, and writes nothing for the facing he has or a block that is no character", () => {
+  it("says a value that is no number, writes nothing for the facing he has, and has nowhere for a block that is no character", () => {
     expect(typed("character-facing:w1", "south")).toEqual({
       kind: "invalid",
       reason: "Type a number, like 12.5",
     });
     expect(typed("character-facing:w1", "90")).toEqual({ kind: "none" });
     expect(typed("character-facing:w1", "450")).toEqual({ kind: "none" });
-    expect(typed("character-facing:intro", "10")).toEqual({ kind: "none" });
-    expect(typed("character-facing:nobody", "10")).toEqual({ kind: "none" });
+    expect(typed("character-facing:intro", "10")).toEqual({ kind: "nowhere" });
+    expect(typed("character-facing:nobody", "10")).toEqual({ kind: "nowhere" });
   });
 });
 
@@ -723,10 +738,10 @@ describe("inspectorEdit: a turned folder", () => {
     });
   });
 
-  it("writes nothing for a field a folder has not, or a folder the tour lacks", () => {
-    expect(typed("title", "Benches")).toEqual({ kind: "none" });
-    expect(typed("size", "2")).toEqual({ kind: "none" });
-    expect(typed("scale", "2", "folder:nope")).toEqual({ kind: "none" });
+  it("has nowhere to write for a field a folder has not, or a folder the tour lacks", () => {
+    expect(typed("title", "Benches")).toEqual({ kind: "nowhere" });
+    expect(typed("size", "2")).toEqual({ kind: "nowhere" });
+    expect(typed("scale", "2", "folder:nope")).toEqual({ kind: "nowhere" });
   });
 });
 
@@ -802,10 +817,10 @@ describe("inspectorEdit: a picture's viewpoint", () => {
     });
   });
 
-  it("writes nothing for the value it holds, a picture without one, or a field it does not know, and says a word in words", () => {
+  it("writes nothing for the value it holds, has nowhere for a picture without one or a field it does not know, and says a word in words", () => {
     expect(typed("pic", "vp-lens", "56")).toEqual({ kind: "none" });
-    expect(typed("bare", "vp-north", "2")).toEqual({ kind: "none" });
-    expect(typed("pic", "vp-roll", "2")).toEqual({ kind: "none" });
+    expect(typed("bare", "vp-north", "2")).toEqual({ kind: "nowhere" });
+    expect(typed("pic", "vp-roll", "2")).toEqual({ kind: "nowhere" });
     expect(typed("pic", "vp-north", "far")).toMatchObject({ kind: "invalid" });
   });
 });

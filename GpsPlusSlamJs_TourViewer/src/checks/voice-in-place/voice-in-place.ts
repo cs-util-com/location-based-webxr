@@ -178,7 +178,8 @@ async function runSession(
         closeMic();
         const sound = await decodeChunks(recorded);
         if (over) return;
-        // Fails only when AR is left, which `over` tells.
+        // Fails when AR is left, which `over` tells, and when the phone's sound
+        // output cannot start: the king then stands still and says nothing.
         const sounding = context.resume().catch(() => undefined);
         if (checksTone) {
           hint.textContent = TEXT.tone;

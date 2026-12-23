@@ -13,6 +13,7 @@ poster without leaving the editor.
 - `videoPreview(doc, clipPath, posterPath, deps)` -> `{ root, dispose() }`.
 - `VideoPreviewDeps`:
   - `load(path)` - a tour file as a blob (the page's `readContent`);
+  - `mayEdit()` (default: yes) - asked at the press, before a frame is taken.
   - `usePoster(image)` (optional) - makes the grabbed frame the poster;
     resolves true once written, false when refused (the page has said why).
     Absent: no "Use current frame" and no line under it;

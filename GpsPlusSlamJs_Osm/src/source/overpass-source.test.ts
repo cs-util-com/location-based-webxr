@@ -493,6 +493,31 @@ describe("retry, rotation and backoff", () => {
     expect(sleeps).toEqual([5000]);
   });
 
+  it("ends an operator's penalty on time when the wall clock is set back", async () => {
+    // Why this test matters: the client hands its own clock to the budget it
+    // makes. With the wall clock, a phone that corrects its time by an hour
+    // would refuse every download for that hour.
+    let now = 1_000_000_000;
+    let elapsed = 0;
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(errorResponse(429, { "Retry-After": "7" }))
+      .mockImplementation(() => Promise.resolve(jsonResponse(OK_BODY)));
+    const { source } = makeSource(fetchImpl, {
+      now: () => now,
+      monotonicNow: () => elapsed,
+      endpoints: ONE_OPERATOR,
+      maxRetries: 0,
+    });
+    await expect(source.fetchTile(TILE)).rejects.toThrow();
+    now -= 3_600_000;
+    elapsed += 6_999;
+    await expect(source.fetchTile(TILE)).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    elapsed += 1;
+    expect((await source.fetchTile(TILE)).tile).toBe(TILE);
+  });
+
   it("falls back to jittered exponential backoff when there is no header", async () => {
     const fetchImpl = vi
       .fn()

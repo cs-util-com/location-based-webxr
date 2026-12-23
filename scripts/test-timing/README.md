@@ -50,6 +50,8 @@ every gate changed them, and any merge put open pull requests into conflict.
     package's `test-results/results.json`, which the job uploads.
   - A newer push to `main` cancels the older push's run (`ci.yml`, `concurrency`),
     and a cancelled run uploads no tables, so not every commit on `main` has them.
+    A `tier=full` dispatch on `main` likewise cancels an older one that is still
+    going, the nightly run included.
   - An artifact holds one run. The runner's machine can differ between runs, so
     compare medians of several, and read older numbers from the git history.
 - **The budget alarm** runs on local gates only, against a stage's ceiling, so a

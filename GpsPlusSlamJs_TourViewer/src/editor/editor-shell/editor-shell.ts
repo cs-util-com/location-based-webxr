@@ -49,6 +49,7 @@ import type { TourPictureViewpoint } from "gps-plus-slam-app-framework/ar/tour-b
 import type { UnknownAction } from "@reduxjs/toolkit";
 
 import type { Editor3dView } from "../../editor3d/editor3d-view.js";
+import type { DraftEditGate } from "../../draft-edit-gate.js";
 import type { PlaceEdit } from "../../placement/place-edits.js";
 import { createLongPress, LONG_PRESS } from "../long-press.js";
 import {
@@ -145,6 +146,14 @@ import {
   type InspectorCode,
   type InspectorModel,
 } from "./inspector-model.js";
+import { markNotSaved } from "./inspector-fields.js";
+import {
+  fieldOfRow,
+  followRow,
+  keptRowOf,
+  rowGoneWords,
+  type KeptRow,
+} from "./kept-rows.js";
 import { inspectorFileOf, REPLACE_FILE_ACT } from "./inspector-file.js";
 import { STEP_GRIP_ARM } from "./story-cards.js";
 import {
@@ -185,6 +194,7 @@ import {
   type TreeFolder,
   type TreeModel,
 } from "./tree-model.js";
+import { askFirst, PASSES } from "../edit-lock.js";
 import { createKindPanels } from "../kind-panels/kind-panels.js";
 import type { NarrationChange, NarrationFacts } from "../editor-session.js";
 
@@ -241,9 +251,8 @@ interface ShellStationCommands {
   remove(selection: string): void;
 }
 
-/** Whether the page wrote a typed edit or refused it (a text over the
- *  format's cap, said by the page): a refused one keeps its text in the
- *  field. */
+/** What became of a typed edit: written, or refused (a text over the
+ *  format's cap, said by the page), which keeps its text in the field. */
 export type TypedEditOutcome = "written" | "refused";
 
 /** The page's edits the inspector gives: each one undo step, a refusal
@@ -269,14 +278,13 @@ export interface ShellEditCommands {
   /** One of a model's own edits (`model-edits.ts`): its view, a note,
    *  a section, its clip. */
   model(itemId: string, edit: ModelEdit): TypedEditOutcome;
-  /** A pose or a size, as the 3D view's gestures write them: whether it
-   *  was written (false: refused, and the page said why). */
-  scene(edit: PlaceEdit): boolean;
+  /** A pose or a size, as the 3D view's gestures write them. */
+  scene(edit: PlaceEdit): TypedEditOutcome;
   /** Items' heights (the ground under each, or a typed height), as one
    *  step; their places and turns kept. */
   groundItems(
     items: readonly { readonly id: string; readonly alt: number }[],
-  ): void;
+  ): TypedEditOutcome;
   /** A new item of `kind` in the station, at a free spot near its
    *  anchor. */
   addItem(stationId: string, kind: AddKind): void;
@@ -334,6 +342,8 @@ interface ShellStore {
   };
   subscribe(listener: () => void): () => void;
   dispatch(action: UnknownAction): unknown;
+  /** Whether a change may start: none while the draft question is open. */
+  readonly draftGate: Pick<DraftEditGate, "holding" | "mayEdit">;
 }
 
 export interface EditorShellDeps {
@@ -403,6 +413,11 @@ export interface EditorShell {
    *  no draft until it is left, so the page asks before it is closed and
    *  holds its autosave while it lasts. */
   dirty(): boolean;
+  /** Whether a text stands in the inspector that the tour does not hold:
+   *  one being typed (`dirty`), one the tour did not take, in its field or
+   *  kept for it while another item shows, a long text not written. Leaving
+   *  would lose it, and no save can put it into the file. */
+  unsaved(): boolean;
   /** The scene's ground menu at `point` (px on the 3D canvas), for the
    *  ground's `place` there (null: none has loaded) and the station whose
    *  found circle holds it (`station:<id>`; null: none), which its Paste
@@ -462,6 +477,9 @@ const SHELL_LAYERS: readonly ShellLayer[] = ["codes", "names"];
 /** How often the compass, the view line and the readout follow the
  *  camera (ms). */
 const READOUT_MS = 200;
+/** Said for a typed text whose field the tour does not have (any more). */
+const NO_PLACE_FOR_TEXT =
+  "What you typed was not saved: the tour has no place for it any more.";
 
 /** Inside an open menu (not on a menu's button): its own Escape closes
  *  it. */
@@ -582,66 +600,85 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   /** The plain folder whose name is being typed in the tree, as typed. */
   let renaming: TreeRenaming | null = null;
   // A row's "+" and an empty station's "Add content": one type menu.
-  const addMenu = createTreeAddMenu({
-    body: tree.body,
-    host: document.body,
-    choose: (id, kind) => {
-      if (kind === "story") {
-        addStoryIn(id);
-        return;
-      }
-      if (kind === "character") {
-        clearSearch();
-        store.dispatch(editorViewActions.stationFolded({ id, open: true }));
-        deps.edits.addCharacter({ kind: "station", id });
-        return;
-      }
-      addInPlace(id, kind);
-      // Added from the details on a phone: the draw took the button away.
-      if (document.activeElement === document.body) {
-        focusControl(inspector.root, '[data-act="close"]');
-      }
-    },
-    chooseForStory: (id, kind, at) => {
-      // A character goes to the story's end: the character maker adds it
-      // once it is made, and takes no place.
-      if (kind === "character") {
+  /** Whether a change may start now; else the draft question shows. */
+  const mayEdit = (): boolean => store.draftGate.mayEdit();
+  const addMenu = askFirst(
+    mayEdit,
+    createTreeAddMenu({
+      body: tree.body,
+      host: document.body,
+      choose: (id, kind) => {
+        if (kind === "story") {
+          addStoryIn(id);
+          return;
+        }
+        if (kind === "character") {
+          clearSearch();
+          store.dispatch(editorViewActions.stationFolded({ id, open: true }));
+          deps.edits.addCharacter({ kind: "station", id });
+          return;
+        }
+        addInPlace(id, kind);
+        // Added from the details on a phone: the draw took the button away.
+        if (document.activeElement === document.body) {
+          focusControl(inspector.root, '[data-act="close"]');
+        }
+      },
+      chooseForStory: (id, kind, at) => {
+        // A character goes to the story's end: the character maker adds it
+        // once it is made, and takes no place.
+        if (kind === "character") {
+          clearSearch();
+          revealStory(id);
+          deps.edits.addCharacter({ kind: "story", id });
+          return;
+        }
+        // Added into a story: its station and its folder unfolded first.
         clearSearch();
         revealStory(id);
-        deps.edits.addCharacter({ kind: "story", id });
-        return;
-      }
-      // Added into a story: its station and its folder unfolded first.
-      clearSearch();
-      revealStory(id);
-      if (kind === "choice" || kind === "quiz") {
-        if (at === undefined) deps.edits.addStepToStory(id, kind);
-        else deps.edits.addStepToStory(id, kind, at);
-      } else if (at === undefined) {
-        deps.edits.addToStory(id, kind);
-      } else {
-        deps.edits.addToStory(id, kind, at);
-      }
-      if (document.activeElement === document.body) {
-        focusControl(inspector.root, '[data-act="close"]');
-      }
+        if (kind === "choice" || kind === "quiz") {
+          if (at === undefined) deps.edits.addStepToStory(id, kind);
+          else deps.edits.addStepToStory(id, kind, at);
+        } else if (at === undefined) {
+          deps.edits.addToStory(id, kind);
+        } else {
+          deps.edits.addToStory(id, kind, at);
+        }
+        if (document.activeElement === document.body) {
+          focusControl(inspector.root, '[data-act="close"]');
+        }
+      },
+    }),
+    {
+      openFor: () => undefined,
+      openForStory: () => undefined,
+      close: PASSES,
+      isOpen: PASSES,
     },
-  });
+  );
   // Ctrl+K: a kind and a place in one query.
-  const palette = createAddPalette({
-    host: document.body,
-    stations: () =>
-      (manifest()?.stations ?? []).map((station, index) => ({
-        id: station.id,
-        number: index + 1,
-        title: stationTitle(station, index + 1),
-      })),
-    selectedStation: () => selectedStationId(),
-    add: (what) => {
-      if (what.kind === "station") addStationAtCentre();
-      else addInPlace(what.stationId, what.kind);
+  const palette = askFirst(
+    mayEdit,
+    createAddPalette({
+      host: document.body,
+      stations: () =>
+        (manifest()?.stations ?? []).map((station, index) => ({
+          id: station.id,
+          number: index + 1,
+          title: stationTitle(station, index + 1),
+        })),
+      selectedStation: () => selectedStationId(),
+      add: (what) => {
+        if (what.kind === "station") addStationAtCentre();
+        else addInPlace(what.stationId, what.kind);
+      },
+    }),
+    {
+      open: () => undefined,
+      close: PASSES,
+      isOpen: PASSES,
     },
-  });
+  );
   /** Add to a station, unfolded first so the new row shows (and the
    *  focus that follows it has a row to land on); a search runs no more,
    *  as the new item's name would match none of its words. */
@@ -757,10 +794,13 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     changed: () => {
       draw();
     },
+    draftGate: store.draftGate,
     pickAsked: (pick) => {
+      if (pick !== null && !mayEdit()) return;
       store.dispatch(editorViewActions.modelPickAsked({ pick }));
     },
     pointPickAsked: (on) => {
+      if (on && !mayEdit()) return;
       store.dispatch(editorViewActions.pointPickAsked({ on }));
     },
     focused: (focus) => {
@@ -828,9 +868,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         deps.stations.split(selection);
         return;
       }
-      let written: boolean;
+      let outcome: TypedEditOutcome;
       try {
-        written = deps.edits.scene(fix.edit(groundAt));
+        outcome = deps.edits.scene(fix.edit(groundAt));
       } catch (error) {
         deps.say(
           `Could not mend it: ${error instanceof Error ? error.message : String(error)}`,
@@ -838,7 +878,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         return;
       }
       // Refused: the page has said why; announcing the mend would be false.
-      if (written) deps.say(fix.done);
+      if (outcome !== "refused") deps.say(fix.done);
     },
     map: {
       tiles: (limit) => view?.mapTiles(limit) ?? [],
@@ -906,6 +946,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   /** What was drawn from: the shell draws again only when it changed. */
   let drawn: {
     doc: TourDocumentState;
+    inspected: TourDocumentState;
     ui: EditorViewState;
     positionOpen: boolean;
     contentsOpen: boolean;
@@ -920,7 +961,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   const groundAt = (place: { readonly lat: number; readonly lon: number }) =>
     view?.groundAt(place) ?? null;
 
-  const inspectorModel = (ui: EditorViewState) => {
+  const inspectorModel = (ui: EditorViewState): InspectorModel | null => {
     // Nothing to show: no tour built for it (the readout asks 5 times a
     // second).
     if (ui.selected === null) return null;
@@ -947,9 +988,18 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       tour?.assets ?? [],
       deps.fileNameOf,
     );
-    return built === null || file === null ? built : { ...built, file };
+    const model =
+      built?.kind === "item" && built.longText !== null
+        ? {
+            ...built,
+            longText: {
+              ...built.longText,
+              tour: state().tourDocument.generation,
+            },
+          }
+        : built;
+    return model === null || file === null ? model : { ...model, file };
   };
-
   /** `model` as the details show it: none on a phone for a selection with
    *  no details there (`detailsOnPhone`), whose tap keeps the list. */
   const detailsOf = (model: InspectorModel | null): InspectorModel | null =>
@@ -991,6 +1041,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       pictures,
       panels.sync(model),
     );
+    showKept();
     inspector.root.hidden = detailsOf(model) === null;
     // A selection shows its details over the files beside them.
     // Where the list shares their group (a phone's) and is in front, a
@@ -1222,6 +1273,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (
       drawn !== null &&
       drawn.doc === doc &&
+      drawn.inspected === state().tourDocument &&
       drawn.ui === ui &&
       drawn.positionOpen === positionOpen &&
       drawn.contentsOpen === contentsOpen &&
@@ -1235,6 +1287,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     const before = drawn?.ui ?? null;
     drawn = {
       doc,
+      inspected: state().tourDocument,
       ui,
       positionOpen,
       contentsOpen,
@@ -1288,7 +1341,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     selected: () => state().editorView.selected,
     write: (box, text) => {
       box.value = text;
-      commitField(box, state().editorView.selected);
+      commitField(box, answersFor(box).selected);
     },
   });
 
@@ -1322,35 +1375,160 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       : null;
   };
 
+  /** The texts typed into the inspector's fields that the tour did not
+   *  take, by `keptKey`: each stands in its field, not entered, until the
+   *  tour's value is another one than it was typed over (`base`). Null
+   *  while the draft question is open: a text typed just before it came up
+   *  stays through the change its answer makes. */
+  const kept = new Map<
+    string,
+    {
+      readonly value: string;
+      readonly base: string | null;
+      /** The note's or section's row it was typed for (`kept-rows.ts`);
+       *  null for a field of the item itself. */
+      readonly row: KeptRow | null;
+    }
+  >();
+  const keptKey = (selected: string | null, field: string): string =>
+    JSON.stringify([state().tourDocument.generation, selected, field]);
+  /** `base` as a kept text remembers it (`kept`). */
+  const baseNow = (base: string): string | null =>
+    store.draftGate.holding() ? null : base;
+  /** The kept texts of a model's notes and sections after their rows: a
+   *  field names one by its place in the list, which is another one's once a
+   *  row above is deleted. One whose row is gone is said to be, and given
+   *  up. */
+  const followKept = () => {
+    if ([...kept.values()].every(({ row }) => row === null)) return;
+    const stations = manifest()?.stations ?? [];
+    const texts = [...kept];
+    kept.clear();
+    const gone: KeptRow[] = [];
+    for (const [key, text] of texts) {
+      const { row } = text;
+      const ofTour =
+        row !== null && key === keptKey(row.selected, fieldOfRow(row));
+      if (!ofTour) {
+        kept.set(key, text);
+        continue;
+      }
+      const now = followRow(stations, row);
+      if (now === null) gone.push(row);
+      else if (now === "elsewhere") kept.set(key, text);
+      else {
+        const to = keptKey(now.selected, fieldOfRow(now));
+        kept.set(to, { ...text, row: now });
+      }
+    }
+    for (const row of gone) deps.say(rowGoneWords(row));
+  };
+  /** The fields `showKept` has looked at: a text is put in once a draw, so
+   *  one typed back to the tour's value stays so. */
+  const looked = new WeakSet<Element>();
+  /** The kept texts put into the fields drawn for them; never over one
+   *  being typed. A field whose value is another one by now shows
+   *  that. */
+  const showKept = () => {
+    for (const input of inspector.root.querySelectorAll("[data-field]")) {
+      if (!isTyped(input) || looked.has(input)) continue;
+      looked.add(input);
+      if (input.value !== input.defaultValue) continue;
+      const field = input.dataset["field"] ?? "";
+      const key = keptKey(answersFor(input).selected, field);
+      const text = kept.get(key);
+      if (text === undefined) continue;
+      const base = input.defaultValue;
+      if (text.base !== null && text.base !== base) {
+        kept.delete(key);
+        continue;
+      }
+      kept.set(key, { ...text, base: baseNow(base) });
+      input.value = text.value;
+    }
+    markKept();
+  };
+  /** Each field that shows a text the tour does not hold says so. */
+  const markKept = () => {
+    for (const input of inspector.root.querySelectorAll("[data-field]")) {
+      if (!isTyped(input)) continue;
+      const field = input.dataset["field"] ?? "";
+      const text = kept.get(keptKey(answersFor(input).selected, field));
+      markNotSaved(
+        input,
+        text !== undefined && input.value !== input.defaultValue,
+      );
+    }
+  };
+  /** Whether a text of this tour stands in a field, shown or not, that the
+   *  tour does not hold. Not one of an item that is gone. */
+  const holdsUnsaved = (): boolean => {
+    const { generation } = state().tourDocument;
+    const items = new Set(panels.unsaved(generation));
+    for (const key of kept.keys()) {
+      const [tour, selected] = JSON.parse(key) as [number, string];
+      if (tour === generation) items.add(selected);
+    }
+    return [...items].some(
+      (selected) =>
+        inspectorModel({ ...state().editorView, selected }) !== null,
+    );
+  };
+
   /** `input`'s text written as the edit it types for `selected`: one
    *  undo step. The field shows the tour's value again first, so a draw
    *  the edit causes carries nothing over, and a value that is no number
    *  leaves the tour's value showing. A text the page refuses (over its
-   *  cap) is put back in the field, so the typing is not lost: the
-   *  refusal changes no state, so no draw replaces the field. The text
-   *  put back is not sent again until it changes: Enter and then leaving
-   *  the field would otherwise say the same refusal twice. */
-  let lastRefused: string | null = null;
+   *  cap) is put back in the field and kept for its next draws (`kept`), so
+   *  the typing is not lost. When another item was picked, the field is
+   *  taken over by that item's draw: the text is only kept then. The text
+   *  put back is not sent again until it or the tour changes: Enter and
+   *  then leaving the field would otherwise say the same refusal twice. */
+  let lastRefused: {
+    readonly typing: string;
+    readonly tour: TourDocumentState;
+  } | null = null;
   const commitField = (input: TypedField, selected: string | null) => {
+    writeField(input, selected);
+    markKept();
+  };
+  const writeField = (input: TypedField, selected: string | null) => {
     const value = input.value;
+    const field = input.dataset["field"] ?? "";
+    const key = keptKey(selected, field);
+    if (value === input.defaultValue) {
+      // Typed back to the tour's value: nothing is left to enter.
+      kept.delete(key);
+    }
     if (selected === null || value === input.defaultValue || input.readOnly) {
       return;
     }
-    const field = input.dataset["field"] ?? "";
     const typing = JSON.stringify([selected, field, value]);
-    if (typing === lastRefused) return;
+    if (
+      typing === lastRefused?.typing &&
+      lastRefused.tour === state().tourDocument &&
+      kept.has(key)
+    ) {
+      return;
+    }
     lastRefused = null;
+    kept.delete(key);
     input.value = input.defaultValue;
+    const stations = manifest()?.stations ?? [];
+    const row = keptRowOf(stations, selected, field);
     const edit = inspectorEdit({
       selected,
-      stations: manifest()?.stations ?? [],
+      stations,
       origin: view?.origin() ?? null,
       field,
       value,
     });
     let outcome: TypedEditOutcome = "written";
     if (edit.kind === "invalid") deps.say(edit.reason);
-    else if (edit.kind === "station")
+    else if (edit.kind === "nowhere") {
+      deps.say(NO_PLACE_FOR_TEXT);
+      outcome = "refused";
+    } else if (edit.kind === "station")
       outcome = deps.edits.station(edit.stationId, edit.edit);
     else if (edit.kind === "text")
       outcome = deps.edits.text(edit.id, edit.text);
@@ -1364,17 +1542,25 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       outcome = deps.edits.block(edit.id, edit.field, edit.value);
     } else if (edit.kind === "model") {
       outcome = deps.edits.model(edit.id, edit.edit);
-    } else if (edit.kind === "scene") deps.edits.scene(edit.edit);
-    else if (edit.kind === "turn") view?.turn(edit.selection, edit.deg);
-    else if (edit.kind === "height") {
-      deps.edits.groundItems([{ id: edit.id, alt: edit.alt }]);
+    } else if (edit.kind === "scene") {
+      outcome = deps.edits.scene(edit.edit);
+    } else if (edit.kind === "turn") {
+      // The view answers whether the page took the turn.
+      if (view?.turn(edit.selection, edit.deg) !== true) outcome = "refused";
+    } else if (edit.kind === "height") {
+      outcome = deps.edits.groundItems([{ id: edit.id, alt: edit.alt }]);
     } else if (edit.kind === "viewpoint") {
       outcome =
         deps.edits.pictureViewpoint?.(edit.id, edit.viewpoint) ?? "refused";
     }
     if (outcome === "refused") {
-      input.value = value;
-      lastRefused = typing;
+      if (answersFor(input).selected === selected) input.value = value;
+      kept.set(key, { value, base: baseNow(input.defaultValue), row });
+      // One refused for the draft question may be entered once it is
+      // answered, on the same tour.
+      if (!store.draftGate.holding()) {
+        lastRefused = { typing, tour: state().tourDocument };
+      }
     }
   };
 
@@ -1383,7 +1569,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
    *  when there is nothing to do, and when it gives up. */
   const runGround = async (which: "ground" | "ground-items") => {
     const selected = state().editorView.selected;
-    if (selected === null || busy !== null) return;
+    if (selected === null || busy !== null || !mayEdit()) return;
     const plan = () =>
       groundEdit({
         selected,
@@ -1436,6 +1622,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
    *  off. */
   let lastSelected: string | null = null;
   const onStore = () => {
+    followKept();
     const { selected } = state().editorView;
     if (selected !== lastSelected) {
       const was = lastSelected;
@@ -1451,8 +1638,16 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       busy?.stop.abort();
       busy = null;
       const pending = typedField();
-      if (pending !== null) commitField(pending, was);
+      if (pending !== null) commitField(pending, cardOf(pending) ?? was);
       panels.flush();
+    }
+    // The panels' place follows a fold made while they still load.
+    if (
+      dockLoading &&
+      dockHost === null &&
+      placedFor !== state().editorView.foldedDocks
+    ) {
+      keepPlace();
     }
     draw();
   };
@@ -1625,7 +1820,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       return;
     }
     view?.turn(selected, -off);
-    // Said only once the tour carries it (a refusal is the page's to say).
+    // Said only once it is made (a refusal is the page's to say).
     const after = inspectorModel(state().editorView);
     if (
       after?.kind === "item" &&
@@ -1859,6 +2054,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   /** Ungroup (Ctrl+Shift+G, the bar's Ungroup): the picked folders taken
    *  apart together, as one step, the items they held picked. */
   function ungroupPicked(): void {
+    if (!mayEdit()) return;
     const folders = pickedRows().filter((r) => r.startsWith(FOLDER_PREFIX));
     if (folders.length === 0) {
       deps.say("Pick a folder to ungroup it");
@@ -1873,7 +2069,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
   /** The folder's name field in place of its name, its text selected. */
   function startRename(id: string): void {
     const place = plainFolderOf(state().tourDocument, id);
-    if (place === null) return;
+    if (place === null || !mayEdit()) return;
     renaming = { id, text: folderName(place.folder) };
     drawTreeNow();
     const field = tree.body.querySelector<HTMLInputElement>("input.renin");
@@ -2274,15 +2470,34 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (name === "card-show") head?.scrollIntoView?.({ block: "nearest" });
     return true;
   };
+  /** The step of the story card a control stands in (`data-card`);
+   *  undefined outside of one. */
+  const cardOf = (target: EventTarget | null): string | undefined =>
+    target instanceof Element
+      ? target.closest<HTMLElement>("[data-card]")?.dataset["card"]
+      : undefined;
   /** The selection a control inside the inspector answers for: its
-   *  story card's step (`data-card`), else the selection. */
+   *  story card's step, else the selection. */
   const answersFor = (target: EventTarget | null): EditorViewState => {
-    const card =
-      target instanceof Element
-        ? target.closest<HTMLElement>("[data-card]")?.dataset["card"]
-        : undefined;
+    const card = cardOf(target);
     const ui = state().editorView;
     return card === undefined ? ui : { ...ui, selected: card };
+  };
+  /** A quiz's radios back on the tour's right answer, once its page
+   *  refused another one: nothing is drawn again then. */
+  const showRight = (model: InspectorModel | null) => {
+    if (model?.kind !== "storyStep") return;
+    const right = model.form?.answers.find((answer) => answer.right);
+    for (const radio of inspector.root.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"]',
+    )) {
+      if (
+        radio.name === `right-${model.id}` &&
+        radio.dataset["act"] === `step-right:${right?.id ?? ""}`
+      ) {
+        radio.checked = true;
+      }
+    }
   };
   inspector.root.addEventListener("click", (event) => {
     const act = (event.target as Element).closest<HTMLElement>("[data-act]")
@@ -2451,7 +2666,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         deps.edits.storyAdvance(advance.id, advance.advance);
       }
       const step = stepActEdit(model, act);
-      if (step !== null) deps.edits.storyStep(step);
+      if (step !== null && deps.edits.storyStep(step) === "refused") {
+        showRight(model);
+      }
     }
     if (act === "fold") {
       const folded = !state().editorView.foldedDocks.inspector;
@@ -2497,8 +2714,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     const model = inspectorModel(answersFor(pick));
     const step = model?.kind === "storyStep" ? model.form?.step : undefined;
     if (step?.kind !== "choice") return;
-    const edited = stepWithGoto(step, act.slice(STEP_GOTO.length), pick.value);
-    if (edited !== null) deps.edits.storyStep(edited);
+    const answer = act.slice(STEP_GOTO.length);
+    const edited = stepWithGoto(step, answer, pick.value);
+    if (edited !== null && deps.edits.storyStep(edited) === "refused") {
+      // Nothing is drawn again: the picker goes back to the tour's way.
+      const { answers = [] } =
+        (model?.kind === "storyStep" ? model.form : null) ?? {};
+      pick.value = answers.find((a) => a.id === answer)?.way ?? "";
+    }
     focusControl(inspector.root, `[data-act="${act}"]`);
   });
   // The inspector's Move to station (`data-move-station`): a choice moves
@@ -2537,7 +2760,13 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       event.preventDefault();
       event.stopPropagation();
       input.value = input.defaultValue;
+      kept.delete(keptKey(answersFor(input).selected, input.dataset["field"]));
+      markKept();
     }
+  });
+  // A text typed back to the tour's is saved again at once.
+  inspector.root.addEventListener("input", () => {
+    if (kept.size > 0) markKept();
   });
 
   // --- the selection commands and the context menus -----------------------
@@ -2810,8 +3039,11 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       deps.reload();
     },
   });
+  /** The folds the place was last kept free for. */
+  let placedFor: EditorViewState["foldedDocks"] | null = null;
   const keepPlace = () => {
-    const { tree: list, inspector: details } = state().editorView.foldedDocks;
+    placedFor = state().editorView.foldedDocks;
+    const { tree: list, inspector: details } = placedFor;
     dockWait.wait({ list, details });
   };
   const dockEmpty = document.createElement("p");
@@ -2908,6 +3140,35 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (askedFor !== null) host.reveal(askedFor);
     askedFor = null;
   };
+  /** Takes the docked layout down, whole or half set up: the panels are
+   *  home again, nothing drives the docking any more. */
+  const undock = () => {
+    if (dockHost === null) return;
+    const host = dockHost;
+    dockHost = null;
+    stopDockFolds?.();
+    stopDockFolds = null;
+    panel.dock(null);
+    dockEmpty.remove();
+    host.dispose();
+    syncFilesShown();
+  };
+  /** No panels before a reload: what stands of them goes, the bar's
+   *  switches for them are off and the notice says why. */
+  const failDock = (error: unknown) => {
+    dockFailed = true;
+    console.error("The panels could not be docked:", error);
+    try {
+      undock();
+    } catch (left) {
+      console.error("The docked layout was not fully removed:", left);
+    }
+    panel.fail();
+    const assets = byId<HTMLButtonElement>("shelf-toggle");
+    assets.disabled = true;
+    assets.title = "Assets: the panels could not be loaded";
+    if (view !== null) dockWait.fail();
+  };
   const syncDock = () => {
     // A window with no width yet (a tab opened behind) docks on its resize.
     if (view !== null && docksAt(window.innerWidth)) {
@@ -2922,11 +3183,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
           // The view may have closed meanwhile.
           mountDock(mount);
         })
-        .catch((error: unknown) => {
-          dockFailed = true;
-          console.error("The panels could not be docked:", error);
-          if (view !== null) dockWait.fail();
-        })
+        .catch(failDock)
         .finally(() => {
           dockLoading = false;
         });
@@ -2934,14 +3191,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     }
     dockWait.clear();
     askedFor = null;
-    if (dockHost === null) return;
-    stopDockFolds?.();
-    stopDockFolds = null;
-    panel.dock(null);
-    dockEmpty.remove();
-    dockHost.dispose();
-    dockHost = null;
-    syncFilesShown();
+    undock();
   };
 
   return {
@@ -2973,6 +3223,8 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       }
       unsubscribe?.();
       unsubscribe = store.subscribe(onStore);
+      // The tour may have changed while no view showed.
+      followKept();
       draw();
       readout();
       if (timer !== null) window.clearInterval(timer);
@@ -2991,10 +3243,13 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     },
     flush() {
       const pending = typedField();
-      if (pending !== null) commitField(pending, lastSelected);
+      if (pending !== null) {
+        commitField(pending, cardOf(pending) ?? lastSelected);
+      }
       panels.flush();
     },
     dirty: () => typedField() !== null,
+    unsaved: () => typedField() !== null || holdsUnsaved(),
     frame(id) {
       flyToSelection(id);
     },
@@ -3015,7 +3270,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       fieldSliders.cancel();
       extentSlider.cancel();
       const pending = typedField();
-      if (pending !== null) commitField(pending, lastSelected);
+      if (pending !== null) {
+        commitField(pending, cardOf(pending) ?? lastSelected);
+      }
       panels.flush();
       panels.sync(null);
       busy?.stop.abort();

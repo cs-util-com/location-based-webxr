@@ -40,7 +40,7 @@
  * it (or a build wrote the other value, the "built but never put in place"
  * walk), offered by a later open whose file does not carry it, spent by one
  * that does, carried along by a key move, and thrown away by "Delete it"
- * (an edit made meanwhile waits for the answer). The value last set here is kept, and the
+ * (no edit is taken before the answer). The value last set here is kept, and the
  * keep is decided again whenever a build or a landed write changes what
  * it is measured against (a setting turned
  * back while a save builds). No base, deliberately: a file that differs
@@ -624,7 +624,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
   const pending = new Map<string, TourObject | null>();
   /** The bases as written (a mirror, for a key move). */
   const bases = new Map<string, DraftBase>();
-  /** The offer, until restored or deleted ("Not now" keeps it). */
+  /** The offer, until restored or deleted ("Just look" keeps it). */
   let offer: {
     readonly objects: readonly TourObject[];
     readonly deleted: readonly string[];
@@ -1230,9 +1230,9 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     if (settingsPending !== null) {
       carried.push(writeSettingsIn(next, settingsPending, filesIn));
     }
-    // An offer not yet answered (or put off with "Not now") moves too.
+    // An offer not yet answered (or put off with "Just look") moves too.
     if (offer !== null) {
-      // Every edit waits while it is undecided (`draft-edit-gate.ts`), so
+      // No edit is taken while it is undecided (`draft-edit-gate.ts`), so
       // none of its ids is this page's.
       for (const object of offer.objects) {
         carried.push(
@@ -1683,7 +1683,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       const was = offer;
       offer = null;
       if (s === null || was === null) return true;
-      // Every edit waits while the draft is undecided
+      // No edit is taken while the draft is undecided
       // (`draft-edit-gate.ts`), so none of these is this page's work.
       const ids = [...was.objects.map((o) => o.id), ...was.deleted];
       const before = s.rejected;
@@ -1771,10 +1771,14 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       // at another path, or with other bytes (a save already running when
       // a smaller file came wrote the original - perhaps at the same
       // path), the swap is still to be written. A plain file the save
-      // wrote no bytes for is the file's own by its path.
+      // wrote no bytes for is the file's own by its path - but not one of
+      // a draft that still waits for its answer: this write knew nothing
+      // of it, and the draft holds the only copy.
+      const waiting = new Set((offer?.files ?? []).map((f) => f.asset.id));
       const listedAt = new Map(read.assets.map((a) => [a.id, a.path]));
       const spentFiles = [...files.values()]
         .filter((f) => {
+          if (waiting.has(f.asset.id)) return false;
           if (listedAt.get(f.asset.id) !== f.asset.path) return false;
           const bytes = wrote?.get(f.asset.id);
           return bytes === undefined

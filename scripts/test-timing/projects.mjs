@@ -80,10 +80,10 @@ export const TOTAL_STAGE = "total";
  * whatever build is on disk (`projects.test.mjs` pins the order, also for
  * BUILD_OSM_STAGE). A package that maps the framework to its SOURCE via
  * tsconfig `paths` needs it as well: dpdm walks into dist all the same.
- * wrapperScript false: the package.json
- * build:framework script stays a RAW unconditional build because dev flows
- * and Playwright webServer `pnpm run dev` spawns call it and must neither
- * record timing rows nor inherit the skip. */
+ * wrapperScript false: dev flows and Playwright webServer `pnpm run dev`
+ * spawns call the package.json build:framework script, so it must record no
+ * timing row. It runs this same command, except in GpsPlusSlamJs_MinimalExample,
+ * where it is a raw, unconditional build. */
 const BUILD_FRAMEWORK_STAGE = Object.freeze({
   name: "build:framework",
   command:

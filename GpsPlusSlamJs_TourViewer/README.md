@@ -192,6 +192,27 @@ a knight, a choice, an arch). Open it with
 its stations to your first GPS fix, in memory only
 (`scripts/build-sample-tour.mjs`, `src/tour-relocation.ts`).
 
+## Splat packages
+
+A **splat package** is the zip the splat trainer page (`splat/index.html`)
+saves: a walk as Gaussian splats, cut into stretches.
+
+- `splat-package.json`, the manifest: the format's name and version, who
+  trained it, the walk's numbers, and per stretch its place along the walk,
+  its verdict and its file.
+- `stretches/01.ply`, `02.ply`, ...: one splat per stretch, in the common
+  binary PLY layout. Positions are metres in the recording's own frame, y
+  up.
+- A practice run saves the same zip without splats; it says so
+  (`placeholder: true`) and a viewer refuses it.
+- The format is provisional (`version: 0`).
+
+`src/splat-view/read-splat-package.ts` is the one module that reads it;
+`src/splat-view/splat-package-format.ts` holds the names and types it shares
+with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
+Spark (`@sparkjsdev/spark`), loaded only when the first one is added. No page
+for people opens a package yet; `splat-view-check.html` is a test page.
+
 ## What the transport does
 
 - Accepts a pasted share link or direct URL to a hosted `.zip`, or a
@@ -254,6 +275,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
+- `splat-trainer/` and `splat-view/`: making a splat from a recording, and
+  reading and drawing a saved one
 
 ### Third-party licences
 

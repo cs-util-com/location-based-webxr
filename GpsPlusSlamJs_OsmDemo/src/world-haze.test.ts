@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
   AtmosphereHaze,
+  hazeExtinctionPerMetre,
   hazeMeanExtinction,
   hazeTransmittance,
   type HazeSource,
@@ -94,8 +95,8 @@ describe("globeAirFrame", () => {
 
 describe("takeGlobeHaze", () => {
   // Why this matters: the veil's colour is premultiplied by its strength, and
-  // the shader adds it as it is. With the strength alone at zero, the city under the globe's
-  // haze got a pale film that the globe beside it has not.
+  // the shader adds it as it is. With the strength alone at zero, the city under
+  // the globe's haze has a pale film that the globe beside it has not.
   it("takes the veil's colour out, not only its strength, and puts it back", () => {
     const air = demoAir();
     const before = values(air);
@@ -155,7 +156,7 @@ describe("takeGlobeHaze", () => {
   // world view, and the globe's haze takes the mean air along the line of
   // sight; the city's must too, or the land turns a different colour at the
   // square's edge from about 10 km up. Its own frame keeps the air at its
-  // height, as before.
+  // height.
   it("takes the mean air along the view for the frame and puts it back", () => {
     const haze = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
     haze.sync(sky(0.002, 45));
@@ -170,6 +171,32 @@ describe("takeGlobeHaze", () => {
     const plain = demoAir();
     takeGlobeHaze(plain, sky(0.004), 1, 1, 0)();
     expect("atmHazeAlongView" in plain.uniforms).toBe(false);
+  });
+
+  // Why this test matters: the light along the view is read from two tables
+  // of the sky. With the city's own tables under the globe's sun, the land
+  // takes another colour at the square's edge; left behind after the frame,
+  // the city's own haze would read another sky's.
+  it("reads the light along the view from the globe sky's tables, and puts its own back", () => {
+    const haze = new AtmosphereHaze({ visibilityKm: 45, alongView: true });
+    haze.sync(sky(0.002, 45));
+    const before = values(haze);
+    const globeSky = sky(0.004);
+    const tables = () => [
+      haze.uniforms.atmHazeTransmittanceLut?.value as unknown,
+      haze.uniforms.atmHazeMultiScatteringLut?.value as unknown,
+    ];
+    const own = tables();
+    const putBack = takeGlobeHaze(haze, globeSky, 1, 1, 0);
+    const { atmTransmittanceLut, atmMultiScatteringLut } =
+      globeSky.sharedUniforms;
+    expect(tables()[0]).toBe(atmTransmittanceLut.value);
+    expect(tables()[1]).toBe(atmMultiScatteringLut.value);
+    expect(tables()[0]).not.toBe(own[0]);
+    putBack();
+    expect(tables()[0]).toBe(own[0]);
+    expect(tables()[1]).toBe(own[1]);
+    expect(values(haze)).toEqual(before);
   });
 
   // Why this test matters: the globe's haze starts the mean along the view
@@ -191,15 +218,19 @@ describe("takeGlobeHaze", () => {
     expect(haze.uniforms.atmHazeGround.value.w).toBe(0);
   });
 
-  // Why this test matters: with live weather the city took the weather's
-  // visibility and the globe around it kept its own 60 km, so at 9 km the
-  // city faded into a flat haze and the land BEHIND it stood clear. Haze only
-  // grows with distance, so the first metre behind the city's edge may never
-  // have less of it than the last metre before, in any air.
+  // Why this test matters: haze only grows with distance, so the first metre
+  // behind the city's edge may never have less of it than the last metre
+  // before, in any air, or the edge shows as a border. Both sides get one sky
+  // here: the test guards what the city takes from it (its scale along the
+  // view, the ground's height, its aerosols and the extinction at the camera),
+  // not that the globe's sky has the city's visibility
+  // (`world-globe.test.ts`).
   it("never has less haze behind the city's edge than before it", () => {
     for (const visibilityKm of [9, 20, 45, 60]) {
       for (const heightM of [300, 900, 3000, 9000]) {
-        for (const edgeM of [heightM + 1, 5600, 8000, 14_000]) {
+        // The edge's distance over the ground: under the camera, and beyond.
+        for (const overGroundM of [1, 5600, 8000, 14_000]) {
+          const edgeM = Math.hypot(heightM, overGroundM);
           const globeSky = sky(0.004, visibilityKm, heightM / 1000);
           const globe = new AtmosphereHaze({
             visibilityKm: 60,
@@ -221,7 +252,11 @@ describe("takeGlobeHaze", () => {
             takeGlobeHaze(haze, globeSky, 1, 1, heightM);
             const city = hazeShare(haze, edgeM);
             const behind = hazeShare(globe, edgeM + 1);
-            const at = `${visibilityKm} km air, own ${ownKm}, ${heightM} m up, edge ${edgeM} m`;
+            const at = `${visibilityKm} km air, own ${ownKm}, ${heightM} m up, edge ${overGroundM} m`;
+            const extinction = haze.uniforms.atmHazeExtinction.value.toArray();
+            hazeExtinctionPerMetre(visibilityKm, heightM / 1000).forEach(
+              (perM, c) => expect(extinction[c], at).toBeCloseTo(perM, 12),
+            );
             city.forEach((share, c) => {
               expect(behind[c], at).toBeGreaterThanOrEqual(share - 1e-9);
               expect(behind[c]! - share, at).toBeLessThan(0.002);

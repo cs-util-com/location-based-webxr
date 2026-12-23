@@ -95,33 +95,6 @@ describe("draft edit gate", () => {
     expect(captionOf(store, "a")).toBe("pin a");
   });
 
-  // Why: the next edit lands after all that wait, so it has to be worked
-  // out from the document with them made. A dropped or landed one must be
-  // out of it, or an edit made later would bring it in.
-  it("steps: the document after each edit that waits, in their order", () => {
-    const store = openStore();
-    const now = () => selectTourDocument(store.getState());
-    const captions = () =>
-      store.draftGate.steps(now()).map((state) => {
-        const object = documentObjects(state).find(
-          (o) => o.object.id === "a",
-        )?.object;
-        return object?.kind === "shortText" ? object.caption : null;
-      });
-    store.draftGate.hold(() => undefined);
-    expect(store.draftGate.steps(now())).toEqual([now()]);
-    store.dispatch(editA("The gate"));
-    store.dispatch(editA("The well"));
-    expect(captions()).toEqual(["pin a", "The gate", "The well"]);
-    expect(store.draftGate.steps(now())).toBe(store.draftGate.steps(now()));
-    store.draftGate.drop();
-    expect(captions()).toEqual(["pin a"]);
-    store.dispatch(editA("The mill"));
-    expect(captions()).toEqual(["pin a", "The mill"]);
-    store.draftGate.release();
-    expect(captions()).toEqual(["The mill"]);
-  });
-
   // Why: the answer's own steps (a Restore) and steps that change no
   // work (an undo with nothing done, a save's bookkeeping) are not edits
   // waiting for it; holding them would deadlock the answer itself.
@@ -330,6 +303,56 @@ describe("draft edit gate", () => {
     for (const type of all) {
       expect(waitsForTheDraft({ type }), type).toBe(HELD.includes(type));
     }
+  });
+
+  // Why: on the desktop the question comes first. An edit that slipped past
+  // every entrance must still change nothing, wait for nothing and bring
+  // the question back, for every kind of edit the document has: one that
+  // waited there would be a second version of the tour nobody shows.
+  it("refuse mode: every held kind of edit changes nothing, waits for nothing and asks", () => {
+    const store = openStore();
+    let asked = 0;
+    store.draftGate.hold(() => {
+      asked += 1;
+    }, "refuse");
+    const before = selectTourDocument(store.getState());
+    const held = Object.values(tourDocumentActions)
+      .map((a) => a.type)
+      .filter((type) => waitsForTheDraft({ type }));
+    expect(held.length).toBeGreaterThan(40);
+    for (const type of held) {
+      expect(isHeldEdit(store.dispatch({ type, payload: {} })), type).toBe(
+        false,
+      );
+    }
+    expect(asked).toBe(held.length);
+    expect(selectTourDocument(store.getState())).toBe(before);
+    expect(store.draftGate.waiting()).toBe(false);
+    expect(store.draftGate.release()).toBe(0);
+    expect(captionOf(store, "a")).toBe("pin a");
+  });
+
+  // Why: `mayEdit` is asked before a key, a file or a drag is taken. It has
+  // to show the question when the answer is no, and must never turn the
+  // phone's waiting edits into refused ones.
+  it("mayEdit: no, and the question shown, only while edits are refused", () => {
+    const store = openStore();
+    let asked = 0;
+    const ask = () => {
+      asked += 1;
+    };
+    expect(store.draftGate.mayEdit()).toBe(true);
+    store.draftGate.hold(ask);
+    expect(store.draftGate.mayEdit()).toBe(true);
+    expect(asked).toBe(0);
+    store.draftGate.hold(ask, "refuse");
+    expect(store.draftGate.mayEdit()).toBe(false);
+    expect(asked).toBe(1);
+    store.draftGate.release();
+    expect(store.draftGate.mayEdit()).toBe(true);
+    // A later question of the phone's kind waits again.
+    store.draftGate.hold(ask);
+    expect(isHeldEdit(store.dispatch(editA("The gate")))).toBe(true);
   });
 
   // Why: the edits an allowlist let through must wait too: dispatched on

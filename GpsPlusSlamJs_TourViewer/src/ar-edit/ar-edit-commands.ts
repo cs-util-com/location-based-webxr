@@ -205,6 +205,6 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
         edit.kind === "extent" && edit.ref.kind === "block"
           ? extentWrite(tour.state(), edit.ref.id, edit.value)
           : refusal(ONLY_A_SIZE),
-      ) === "written",
+      ),
   };
 }

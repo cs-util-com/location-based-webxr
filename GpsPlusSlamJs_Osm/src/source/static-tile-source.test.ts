@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import fc from "fast-check";
 import { latLngToCell } from "h3-js";
 import { StaticTileSource } from "./static-tile-source.js";
@@ -125,6 +125,7 @@ function setup(
   } = {},
 ) {
   let clock = 1_000_000;
+  let elapsed = 0;
   const fetchMock = scriptedFetch(script);
   const fallback = new FallbackSpy();
   const source = new StaticTileSource({
@@ -132,6 +133,7 @@ function setup(
     fallback,
     fetchImpl: fetchMock.impl,
     now: () => clock,
+    monotonicNow: () => elapsed,
     noAnswerMemoryMs: extra.noAnswerMemoryMs ?? 600_000,
     ...(extra.requestTimeoutMs === undefined
       ? {}
@@ -143,11 +145,79 @@ function setup(
     calls: fetchMock.calls,
     advance: (ms: number) => {
       clock += ms;
+      elapsed += ms;
+    },
+    /** Corrects the wall clock; no time passes. */
+    jumpClock: (ms: number) => {
+      clock += ms;
     },
   };
 }
 
+// Why this test matters: a phone corrects its clock when it finds a network,
+// which is when it downloads. On the wall clock a read would then take minus an
+// hour (shown as 0) or a day, and the sum of the stages would blame the wrong
+// one.
+describe("what a read took, when the wall clock is corrected meanwhile", () => {
+  it.each([
+    ["back", -3_600_000],
+    ["forward", 86_400_000],
+  ])("counts the time that passed, clock moved %s", async (_way, by) => {
+    let clock = 1_000_000_000;
+    let elapsed = 0;
+    const pass = (ms: number) => {
+      elapsed += ms;
+      clock += ms + by;
+    };
+    const source = new StaticTileSource({
+      baseUrl: BASE,
+      fallback: new FallbackSpy(),
+      now: () => clock,
+      monotonicNow: () => elapsed,
+      fetchImpl: () => {
+        pass(40);
+        return Promise.resolve({
+          status: 200,
+          headers: new Headers(),
+          text: () => {
+            pass(30);
+            return Promise.resolve(PAYLOAD);
+          },
+        } as unknown as Response);
+      },
+    });
+    const parse = JSON.parse;
+    vi.spyOn(JSON, "parse").mockImplementation((text) => {
+      // Only the tile's: the runtime parses JSON of its own at times.
+      if (text === PAYLOAD) pass(20);
+      return parse(text) as unknown;
+    });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const { timings } = await source.fetchTile(TILE);
+    expect(timings).toMatchObject({
+      transportMs: 70,
+      decodeMs: 20,
+      parseMs: 0,
+    });
+  });
+});
+
 describe("StaticTileSource", () => {
+  it("asks the host first whatever the clock reads", async () => {
+    // Why this test matters: a monotonic clock may start anywhere. Taking 0 for
+    // "never silent" would leave a host alone that nobody has asked yet.
+    const { source, fallback, advance } = setup({
+      [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+    });
+    advance(-5_000);
+    expect((await source.fetchTile(TILE)).sourceId).toBe(
+      "static:tiles.example.dev",
+    );
+    expect(fallback.calls).toEqual([]);
+  });
+
   it("serves a stored tile from the host, parsed exactly like an Overpass answer", async () => {
     const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
@@ -271,7 +341,7 @@ describe("StaticTileSource", () => {
       expect(fallback.calls[1]?.options?.speculative).toBe(true);
     });
 
-    it("a silence that nobody waited for leaves the host open for the next tile", async () => {
+    it("a background request that failed at once leaves the host open for the next tile", async () => {
       // Why this test matters: the refresh of an old stored tile runs in the
       // background, also while a phone has no network for a moment. If its
       // silence closed the host, every visible tile of the next minutes would
@@ -286,6 +356,61 @@ describe("StaticTileSource", () => {
       expect(visible.sourceId).toBe("static:tiles.example.dev");
       expect(calls).toHaveLength(2);
       expect(fallback.calls).toHaveLength(1);
+    });
+
+    /** Request limits the test ends itself, so no test waits for one. */
+    const heldLimits = () => {
+      const limits: AbortController[] = [];
+      vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+        const limit = new AbortController();
+        limits.push(limit);
+        return limit.signal;
+      });
+      onTestFinished(() => {
+        vi.restoreAllMocks();
+      });
+      return {
+        expire: (index: number) =>
+          limits[index]?.abort(new DOMException("too late", "TimeoutError")),
+      };
+    };
+
+    it("a background request that ran into the time limit closes the host for the next visible tile", async () => {
+      // Why this test matters: a host that stays silent for the whole limit is
+      // gone, whoever asked. Without this memory the visible tile after a
+      // prefetch waits the full limit again for what is already known.
+      const limits = heldLimits();
+      const { source, fallback, calls } = setup({
+        [`GET ${TILE_URL}`]: [stalled()],
+        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+      });
+      const background = source.fetchTile(TILE, { speculative: true });
+      limits.expire(0);
+      expect((await background).sourceId).toBe("overpass:test");
+      const visible = await source.fetchTile(TILE2);
+      expect(visible.sourceId).toBe("overpass:test");
+      expect(calls).toHaveLength(1);
+      expect(fallback.calls).toHaveLength(2);
+    });
+
+    it("a background request that its caller stopped leaves the host open", async () => {
+      // Why this test matters: a refresh is stopped as soon as a visible tile
+      // needs its place. That silence is ours, not the host's.
+      heldLimits();
+      const { source, calls } = setup({
+        [`GET ${TILE_URL}`]: [stalled()],
+        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+      });
+      const caller = new AbortController();
+      const background = source.fetchTile(TILE, {
+        speculative: true,
+        signal: caller.signal,
+      });
+      caller.abort();
+      await expect(background).rejects.toThrow();
+      const visible = await source.fetchTile(TILE2);
+      expect(visible.sourceId).toBe("static:tiles.example.dev");
+      expect(calls).toHaveLength(2);
     });
 
     it("an answer to a speculative read opens the host again", async () => {
@@ -331,6 +456,37 @@ describe("StaticTileSource", () => {
       expect(result.sourceId).toBe("static:tiles.example.dev");
       expect(calls).toHaveLength(2);
     });
+
+    it.each([
+      ["back", -24 * 60 * 60_000],
+      ["forward", 24 * 60 * 60_000],
+    ])(
+      "keeps the length of the no-answer memory when the clock jumps %s",
+      async (_way, by) => {
+        // Why this test matters: a phone corrects its clock when it finds a
+        // network. Measured on the wall clock, a jump back would keep every
+        // tile on the slower race for as long as the jump, and a jump forward
+        // would make the next tile wait for the silent host again.
+        const { source, calls, advance, jumpClock } = setup(
+          {
+            [`GET ${TILE_URL}`]: [
+              new TypeError("Failed to fetch"),
+              new Response(PAYLOAD, { status: 200 }),
+            ],
+          },
+          { noAnswerMemoryMs: 60_000 },
+        );
+        await source.fetchTile(TILE);
+        jumpClock(by);
+        advance(59_999);
+        await source.fetchTile(TILE);
+        expect(calls).toHaveLength(1);
+        advance(1);
+        const result = await source.fetchTile(TILE);
+        expect(result.sourceId).toBe("static:tiles.example.dev");
+        expect(calls).toHaveLength(2);
+      },
+    );
 
     /** A 200 whose body breaks off after `prefix` (a dropped stream). */
     const brokenBody =

@@ -11,10 +11,12 @@ in [`blog-pages/README.md`](../../blog-pages/README.md).
   folders are ignored. **Throws**, naming the file, on a folder or figure name
   that no slug or marker can match, a `page.json` that is no JSON object or has
   an unknown key or a wrong value, a required figure without a file, an unknown slot or not exactly
-  one `{{content}}` in `page.html`, `"replace"` without a `style.css`, a
+  one `{{content}}` or a second `{{intro}}` in `page.html`, `"replace"` without a `style.css`, a
   card that is not a 1200 x 630 PNG, and a reference to `assets/...` in
   `page.html`, `style.css` or a figure without that file. `designed` is false
   for a folder that only holds a card; its post keeps the plain layout.
+- `hasIntroSlot(template): boolean`: the template places the text before the
+  first `##` heading with `{{intro}}`.
 - `fillTemplate(template, values): string`: fills the `{{slots}}`. The caller
   escapes the values.
 - `bundlePageScript(page, outDir): Promise<{ script, stylesheets }>`: bundles

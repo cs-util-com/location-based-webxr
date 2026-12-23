@@ -67,5 +67,6 @@ export function longTextPanel(dock: LongTextDock): KindPanel {
     flush() {
       dock.flush();
     },
+    unsaved: (tour) => dock.unsaved(tour),
   };
 }

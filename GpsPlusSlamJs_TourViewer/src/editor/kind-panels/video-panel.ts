@@ -50,6 +50,9 @@ export interface VideoPanelDeps {
     itemId: string,
     image: Blob,
   ) => Promise<TypedEditOutcome>;
+  /** Whether a change may start now, asked before a frame is taken for
+   *  the poster (default: yes). */
+  readonly mayEdit?: () => boolean;
   /** Its viewpoint set (null: a fresh one in front of it); absent: the
    *  page has no such edit, and no viewpoint is drawn. */
   readonly setViewpoint?: (
@@ -173,8 +176,9 @@ export function createVideoPanel(deps: VideoPanelDeps): KindPanel {
         ? {}
         : {
             usePoster: async (image: Blob) =>
-              (await writePoster(blockId, image)) === "written",
+              (await writePoster(blockId, image)) !== "refused",
           }),
+      ...(deps.mayEdit === undefined ? {} : { mayEdit: deps.mayEdit }),
     });
     preview = { key, shown };
     return shown.root;

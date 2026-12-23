@@ -47,7 +47,25 @@ Rendered in Chromium with `OfflineAudioContext`, one value changed at a time, wi
   - the far ear at 90 degrees loses 2.0 (`a`), 10.5 (`b`), 17.7 (`c`)
 - The highest peak, where 1 is full scale and more is cut off
   - It is not reached face to face but at 0.5 m or closer with the listener turned by 15 to 75 degrees: the browser's direction filter raises the near ear, and the panning adds a part of the other ear to it.
-  - With the recording's peak at 0.9 it was 1.23 (`a`), 1.18 (`b`) and 1.21 (`c`), over three signals and nine angles. So `voice-sound.ts` brings the recording to 0.65, which leaves 0.89, 0.85 and 0.87. That is 2.8 dB quieter in every setting; the differences between them stay.
+  - `voice-sound.ts` brings the recording to 0.65. Without anything more, the highest peak at 0.5 m with the listener turned by 0 to 60 degrees is, for `a`, `b` and `c`
+    - low noise: 0.84, 0.89, 0.93
+    - an "a" at 120 Hz: 0.73, 0.67, 0.69; sung at 220 Hz: 0.77, 0.70, 0.73
+    - hiss: 0.85, 0.84, 0.83; clicks: 0.67, 0.66, 0.67
+    - white noise, the highest of three: 1.45, 1.43, 1.47
+    - an "a" whose tops the microphone cut off: 1.37, 1.53, 1.58
+    - white noise cut to its sign: 1.98, 1.99, 1.99
+    - the worst sound there can be, the sum over the graph's answer to one click: 3.3, 3.4, 3.4
+  - So the tops above 0.9 are bent, and no sound passes 0.98. Every sound above that stayed below 0.9 is unchanged; low noise in `c` goes from 0.930 to 0.928.
+  - The directions stay. Front against behind, and what the far ear loses at 90 degrees, before and after the bend
+    - at 1 m and at 0.5 m, low noise, white noise and the "a": the same to 0.01 dB in every setting. In `b` the far ear loses 10.42, 17.31 and 9.44 dB at both distances. Face to face white noise reaches only 0.81; it goes over 0.9 once the listener turns.
+    - at 0.5 m, the "a" with cut tops, which the bend does reach, in `b`: behind 14.71 and 14.66, far ear 10.05 and 9.99.
+  - What else was measured
+    - A lower peak for every recording bends nothing, but white noise needs 0.44 (3.4 dB quieter for every voice), the cut "a" 0.41, noise cut to its sign 0.32, and only 0.18 is safe for any sound.
+    - The browser's compressor as a limiter (ratio 20, attack 0, release 50 ms) keeps no promise: noise cut to its sign reaches 1.03 with the threshold at -1.5 dB and 1.09 at -0.9 dB. At -3 dB all stay below 0.9, but it then turns ordinary low noise down as well, delays the sound by 6 ms, and lowers both ears together: at -1.5 dB the far ear of the cut "a" at 0.5 m loses 7.7 dB instead of 10.
+    - Where the bend begins, from 0.7 to 0.95, changes no peak that matters. From 0.5 on it bends ordinary sound: 48 dB below the sound itself for low noise.
+    - Oversampling the bend lets white noise through to 1.14.
+  - What the bend does not do: it adds as much error to white noise as a hard cut at full scale (36 and 38 dB below the sound). It rounds the corner of the cut and makes the result the same on every phone.
+  - What would reverse this: bright voices that sound rough on a phone speak for the compressor at -3 dB; a phone that is loud enough at a peak of 0.44 makes the bend needless for all but cut recordings.
 - What would reverse a choice in `b`
   - `side`: 0.3 leaves the far ear only 7 dB down, close to what the browser does alone; 0.9 takes 22 dB, 1 silences it. That is why `c` stops at 0.8.
   - `behind.hz`: from 3000 on the tone changes by only 3 dB and the back is hardly duller; at 1000 it is 15 dB.

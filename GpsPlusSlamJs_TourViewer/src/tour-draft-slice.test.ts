@@ -34,7 +34,12 @@ describe("the draft question in the store", () => {
   it("offers what the read found, in its words", () => {
     const s = run(a.readStarted(), a.found({ generation: 1, text: "Back?" }));
     expect(s.status).toBe("offered");
-    expect(view(s)).toEqual({ text: "Back?", waits: false, deleting: false });
+    expect(view(s)).toEqual({
+      text: "Back?",
+      waits: false,
+      deleting: false,
+      failed: null,
+    });
     expect(selectDraftUndecided({ tourDraft: s })).toBe(true);
   });
 
@@ -122,6 +127,7 @@ describe("the draft question in the store", () => {
       text: "Back?",
       waits: true,
       deleting: false,
+      failed: null,
     });
   });
 
@@ -143,13 +149,54 @@ describe("the draft question in the store", () => {
       text: "Back?",
       waits: false,
       deleting: false,
+      failed: "delete",
     });
+    // The failure is the last try's: gone once another runs, or the
+    // question is put off.
+    for (const next of [
+      a.deleteStarted({ generation: 1 }),
+      a.declined({ generation: 1 }),
+      a.restored({ generation: 1 }),
+      a.readStarted(),
+    ]) {
+      expect(tourDraftReducer(failed, next).failed, next.type).toBeNull();
+    }
     const landed = tourDraftReducer(
       running,
       a.deleteEnded({ generation: 1, landed: true }),
     );
     expect(landed.status).toBe("none");
     expect(landed.text).toBeNull();
+  });
+
+  // Why: a Restore that broke off leaves the draft undecided. The question
+  // must stay, saying which answer failed, and only an open one can fail.
+  it("keeps the offer after a failed Restore and names the answer that failed", () => {
+    const offered = run(
+      a.readStarted(),
+      a.found({ generation: 1, text: "Back?" }),
+    );
+    const failed = tourDraftReducer(
+      offered,
+      a.restoreFailed({ generation: 1 }),
+    );
+    expect(view(failed)).toMatchObject({ text: "Back?", failed: "restore" });
+    expect(
+      tourDraftReducer(offered, a.restoreFailed({ generation: 2 })),
+    ).toEqual(offered);
+    const running = tourDraftReducer(
+      offered,
+      a.deleteStarted({ generation: 1 }),
+    );
+    for (const closed of [
+      running,
+      tourDraftReducer(offered, a.declined({ generation: 1 })),
+      tourDraftReducer(offered, a.restored({ generation: 1 })),
+    ]) {
+      expect(
+        tourDraftReducer(closed, a.restoreFailed({ generation: 1 })),
+      ).toEqual(closed);
+    }
   });
 
   it("refuses a malformed count", () => {

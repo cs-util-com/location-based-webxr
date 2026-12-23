@@ -77,7 +77,10 @@ dispose() }`.
   screen reader would read it, also in a session without a debug panel.
   `inert` changes nothing on screen, so the fold animation still shows.
   - A close while the focus is in the drawer moves the focus to the dots,
-    or it would fall to the page. A focus elsewhere is left alone.
+    or it would fall to the page. A focus elsewhere is left alone. This
+    holds only while the dots are shown: when the debug panel is gone, the
+    `layout()` that closes the menu hides the dots first, a hidden button
+    takes no focus, and it falls to the page after all.
 - **The menu counts as open only once its caption is rendered**: when
   `isRecording()` throws, it stays closed with no width pinned, and the next
   tap opens it.

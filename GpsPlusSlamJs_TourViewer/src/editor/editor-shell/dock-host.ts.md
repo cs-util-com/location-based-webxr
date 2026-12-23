@@ -21,7 +21,9 @@ load, `dock-place.ts` holds the panels' place.
   runs whenever a panel is shown, hidden or chosen, by the library's own
   controls or by this host. `storage` (the browser's; `null` or absent:
   nothing kept) is where the layout is kept per form factor
-  (`dock-save.ts`).
+  (`dock-save.ts`). A mount that throws half-way (the library's error is
+  thrown on) leaves the page as it was: the moved elements home, its
+  element, class and listeners gone, nothing kept.
 - `DockHost`:
   - `restored()` - whether the layout came from a kept one rather than the
     default (the shell then takes its folds into the store).
@@ -240,6 +242,10 @@ load, `dock-place.ts` holds the panels' place.
 - Defensive: an unknown panel id throws; a fold of a group already in
   that state, of the 3D view's or a floating group, or of one whose size
   is unknown, does nothing; `dispose` is idempotent.
+- Each part of the mount adds its own undoing to one list as it is set up
+  (`Teardown`), run last first by `dispose` and by a mount that throws, so
+  a part added later is undone on both paths. One undoing that throws does
+  not keep the others from running.
 
 ## Examples
 
@@ -260,7 +266,10 @@ dock.dispose();
   turns kept, a kept layout opened in a wider window at that window's side
   widths, the 3D view's canvas staying in its panel and drawing while the
   window turns, the keyboard move, and the problem count on a folded rail.
-- No unit test of its own: it is DOM and library glue, covered by the
+- `dock-host.test.ts` (jsdom, the real library, one of its calls made to
+  throw): a mount that throws at four points leaves the page's markup as it
+  was, no listener and nothing kept; `dispose` puts the page back and keeps
+  a pending change. The rest is DOM and library glue, covered by the
   layout e2e (`playwright-tests/editor3d-docking.spec.js`) at four window
   sizes; its data is `dock-layout.ts`'s, unit and property tested.
 - The same spec covers a tab's Delete and Backspace (nothing closed, nothing

@@ -22,7 +22,7 @@
  *   is no longer moved per frame.
  * - Reduced motion: a cut to the flight's end view, no flight.
  * - `retarget`: a new leg from the camera as it is, continuous in position,
- *   direction and speed.
+ *   direction and speed; refused low over the tour for higher ground.
  * - `durationMs` (the page's checks only) sets another length.
  *
  * @see globe-approach-meteor.ts.md
@@ -106,6 +106,29 @@ function approachClockMs(
     (1 - LANDING_PACE) * (easedMs - (easedMs * easedMs) / (2 * EASE_BACK_MS));
   return flightMs + overMs - lostMs;
 }
+
+/**
+ * How long a leg to a place picked on the way may take, by the length of
+ * its path (`geodesicLength`, the measure the flight's speed is judged by:
+ * one per e-fold of the height and one per height flown sideways). Under a
+ * kilometre the flight plans to brake from the camera's speed, and just
+ * before the landing the camera is almost at rest: up to a minute for 20 m.
+ * A leg planned for longer than this runs its clock faster (`paceLeg`). It
+ * is a little more than the flight plans at its own cruise (about 1 s per
+ * 1.5 of length), so a leg that does not brake keeps its own time.
+ */
+const LEG_LEAST_MS = 2_000;
+const LEG_MS_PER_LENGTH = 650;
+
+/** How fast a leg's clock may gain or lose pace (per second, as an
+ *  exponent): 3.4 % a frame at 60 Hz, half of what the flight's own speed
+ *  may change by. */
+const LEG_GAIN_PER_S = 2;
+
+/** A leg's clock gains no pace that would turn the view faster than this
+ *  (deg/s): under the 10 the whole flight is held to, as the turn is seen
+ *  one frame late. */
+const LEG_TURN_DEG_PER_S = 8;
 
 /** The meteor's knobs (the link's, `globe-switch.ts`). */
 export interface MeteorKnobs {
@@ -232,12 +255,28 @@ export function createMeteorApproach(deps: {
     deps.durationMs !== undefined && deps.durationMs > 0
       ? deps.durationMs
       : APPROACH_MS;
+  /** What a leg planned too long has gained on the flight's clock (ms), and
+   *  the pace it gains it at (1: none). */
+  let legExtraMs = 0;
+  let legPace = 1;
+  /** The leg's planned time over the time it may take (1 or less: its own
+   *  pace), and the flight that was planned for. */
+  let legWanted = 1;
+  let legFlight: unknown = null;
+  /** Where the flight goes: the tour, or the last place it took. */
+  let goal = tour;
+  /** Whether a place was picked on the way: the plain flight has its time. */
+  let picked = false;
+  /** The last frame's time (page ms) and view. */
+  let frameAt: number | null = null;
+  const viewBefore = new THREE.Quaternion();
   /** The flight's clock: 0 until the second frame. */
   const clock = () =>
     heldMs ??
     (startedAt === null
       ? 0
-      : approachClockMs(pageNow() - startedAt, flightMs, durationMs));
+      : approachClockMs(pageNow() - startedAt, flightMs, durationMs) +
+        legExtraMs);
   const placeCameraEcef = (p: THREE.Vector3, q: THREE.Quaternion) => {
     view.placeCameraEcef(p, q);
   };
@@ -292,6 +331,34 @@ export function createMeteorApproach(deps: {
     drive(clock());
   };
 
+  /** The leg's pace for the time it may take, worked out again when the
+   *  flight is planned anew (a pick, or the relief's ground after one). */
+  const planLeg = () => {
+    const pin = approach.pinFlight;
+    const flight = pin?.flight ?? null;
+    if (!picked || !pin || flight === null || flight === legFlight) return;
+    legFlight = flight;
+    legWanted =
+      (flight.endsAtMs - pin.clockMs) /
+      (LEG_LEAST_MS + LEG_MS_PER_LENGTH * flight.path.geodesicLength);
+  };
+  /** After a frame: the leg's pace for the next one, up towards
+   *  `legWanted`, held where the view turns too fast. */
+  const paceLeg = (ms: number) => {
+    planLeg();
+    if (!(ms > 0)) return;
+    const turnedDeg = viewBefore.angleTo(view.ecefCamera().quaternion) / DEG;
+    const turnDegPerS = (turnedDeg / ms) * 1000;
+    const gain = Math.exp((LEG_GAIN_PER_S * ms) / 1000);
+    const wanted = Math.min(
+      Math.max(legWanted, legPace / gain),
+      turnDegPerS > LEG_TURN_DEG_PER_S
+        ? (legPace * LEG_TURN_DEG_PER_S) / turnDegPerS
+        : legPace * gain,
+    );
+    legPace = Math.max(1, wanted);
+  };
+
   // Out on the meteor's line from the south, before the first frame.
   const fromLatDeg = Math.max(-89, tour.lat - FROM_SOUTH_DEG);
   view.placeCameraEcef(
@@ -341,6 +408,11 @@ export function createMeteorApproach(deps: {
       if (cut) return false;
       if (firstDrawn) startedAt ??= pageNow();
       firstDrawn = true;
+      const now = pageNow();
+      const frameMs = frameAt === null ? 0 : now - frameAt;
+      frameAt = now;
+      legExtraMs += (legPace - 1) * frameMs;
+      viewBefore.copy(view.ecefCamera().quaternion);
       if (!slowStartOver && clock() >= SLOW_START_MS) {
         // The frame over the slow start's end, in two steps: one step flies
         // all of it at the slow pace, and a long frame would land late.
@@ -350,10 +422,22 @@ export function createMeteorApproach(deps: {
         heldMs = null;
       }
       step();
+      paceLeg(frameMs);
       return isFlyingPhase(approach.pinFlight?.phase);
     },
     retarget(place, toGroundM) {
+      const before = approach.pinFlight?.flight ?? null;
       landing.retarget(place, groundOf(toGroundM));
+      const now = approach.pinFlight?.flight ?? null;
+      // A leg taken is a flight planned anew; else the landing goes on
+      // following the ground of the place it still flies to.
+      if (now === null || now === before) {
+        landing.locate(goal);
+        return false;
+      }
+      goal = place;
+      picked = true;
+      return true;
     },
     takeOver() {
       cut = true;

@@ -306,6 +306,28 @@ describe('ScenarioWrappingStorageBackend', () => {
     ).resolves.toBeDefined();
   });
 
+  // Why: the size warning counts what this reports. A failed write put
+  // nothing in the recording, and a listener that throws must not turn a
+  // written file into a reported write failure.
+  it('reports the bytes of a written file, none for a failed one, and outlives a throwing listener', async () => {
+    const heard: number[] = [];
+    const backend = new ScenarioWrappingStorageBackend({
+      onBytesWritten: (bytes) => {
+        heard.push(bytes);
+        throw new Error('listener');
+      },
+    });
+    // No session yet: the write is refused.
+    await expect(backend.writeFrame(new Blob(['abc']), 1)).rejects.toThrow();
+    expect(heard).toEqual([]);
+
+    await backend.createSession(new Date(0), 'Sized');
+    await expect(
+      backend.writeFrame(new Blob(['abc']), 1)
+    ).resolves.toBeUndefined();
+    expect(heard).toEqual([3]);
+  });
+
   it('listSessions returns the sessions recorded under the current scenario', async () => {
     const backend = new ScenarioWrappingStorageBackend();
     const a = await backend.createSession(

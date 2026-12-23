@@ -61,7 +61,8 @@ driftMax, speedMps, share, opacity, drift, direction, shown }`, the
     attributes uploaded only over the drawn prefix and only when shown.
     The model writes each frame's streaks straight into the attribute
     arrays (`streaks(..., out)`): no typed array is made per frame (a
-    unit test counts them and times 120 frames at 2,500 in Node).
+    unit test counts them and takes the median time of short batches at
+    2,500 in Node).
 - Examples:
   ```ts
   const dust = createSpeedDustPass();

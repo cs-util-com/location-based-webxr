@@ -112,6 +112,8 @@ function fakeContext(latency?: number) {
     stop: vi.fn(),
   };
   const gain = { ...node(), gain: param() };
+  const beforeCut = { ...node(), gain: param() };
+  const softCut = { ...node(), curve: null as Float32Array | null };
   const filter = { ...node(), type: "", frequency: param(), Q: param() };
   const panner = {
     ...node(),
@@ -140,7 +142,9 @@ function fakeContext(latency?: number) {
     },
     createBufferSource: () => source,
     createPanner: () => panner,
-    createGain: () => gain,
+    // The loudness is made first, then the part before the soft cut.
+    createGain: vi.fn(() => beforeCut).mockReturnValueOnce(gain),
+    createWaveShaper: () => softCut,
     createBiquadFilter: () => filter,
     createStereoPanner: () => side,
     createAnalyser: () => ({ ...node(), fftSize: 8 }),
@@ -151,6 +155,8 @@ function fakeContext(latency?: number) {
     clock: context,
     source,
     gain,
+    beforeCut,
+    softCut,
     filter,
     panner,
     side,
@@ -221,6 +227,29 @@ describe("the voice", () => {
       return source.buffer!.samples[0];
     };
     expect(peak(0.05)).toBeCloseTo(peak(0.9)!);
+  });
+
+  // The direction filter can raise one ear above full scale, where a phone
+  // cuts hard. Ordinary sound must pass untouched, or the voice would be
+  // squeezed all the time, and no sound at all may reach full scale.
+  it("bends only the loudest tops, and keeps them below full scale", () => {
+    const { context, beforeCut, softCut } = fakeContext();
+    playVoice(context, sound(0.5), b, HERE, phone(0));
+    const curve = softCut.curve!;
+    const middle = (curve.length - 1) / 2;
+    let before = -Infinity;
+    curve.forEach((heard, i) => {
+      // What reaches the ear without the cut: the node spreads its curve over
+      // -1 to 1.
+      const plain = (i / middle - 1) / beforeCut.gain.value;
+      const untouched = Math.abs(plain) <= 0.9 ? plain : heard;
+      expect(heard).toBeCloseTo(untouched, 6);
+      expect(Math.abs(heard)).toBeLessThan(0.99);
+      expect(heard).toBeGreaterThanOrEqual(before);
+      before = heard;
+    });
+    // Full scale and more must be on the curve, or it would bend nothing.
+    expect(1 / beforeCut.gain.value).toBeGreaterThan(3.5);
   });
 
   it("is not there when nothing was said", () => {

@@ -36,7 +36,11 @@ import {
   type TourSession,
 } from "../tour-session.js";
 import { editorStore } from "../test-support/editor-store.js";
-import { selectTourDocument, tourDocumentActions } from "../tour-document.js";
+import {
+  documentObjects,
+  selectTourDocument,
+  tourDocumentActions,
+} from "../tour-document.js";
 import {
   copyFileName,
   createEditorSession,
@@ -470,6 +474,72 @@ describe("createEditorSession", () => {
     expect(
       (await carried(saved.blob)).objects.find((o) => o.id === "c"),
     ).toMatchObject({ viewpoint: vp });
+    await session.close();
+  });
+
+  // Why: a viewpoint is kept in its picture's station's frame. Read from
+  // the file, a picture moved to another station since the save had its
+  // viewpoint put down in the old station's frame, metres off, and a new
+  // picture, in no station of the file, had its handle refused.
+  it("puts a dragged viewpoint down in the station the picture is in now", async () => {
+    const away = photo("d");
+    const { session, manifest } = await opened([
+      photo("c"),
+      {
+        ...away,
+        geo: {
+          ...away.geo,
+          lat: away.geo.lat + 0.0005,
+          rotation: [0, 0.7071, 0, 0.7071],
+        },
+      },
+    ]);
+    const store = editorStore();
+    const editor = createEditorSession({
+      session,
+      manifest,
+      levels: new Map(),
+      store,
+    });
+    const picture = (id: string) => {
+      const found = documentObjects(selectTourDocument(store.getState())).find(
+        (o) => o.object.id === id,
+      )?.object;
+      if (found?.kind !== "picture") throw new Error(`no picture ${id}`);
+      return found;
+    };
+    const vp = {
+      position: [1, 1.5, 2] as [number, number, number],
+      rotation: viewpointRotation(30, -10),
+      hfovDeg: 40,
+      distanceM: 12,
+    };
+    const second = manifest.stations[1];
+    if (second === undefined) throw new Error("no second station");
+    expect(editor.pose("c", second.geo, { joinStation: second.id }).kind).toBe(
+      "moved",
+    );
+    expect(
+      editor.place({
+        ...picture("c"),
+        id: "new",
+        geo: second.geo,
+        viewpoint: vp,
+      }).kind,
+    ).toBe("placed");
+    editor.editPictureViewpoint("c", vp);
+    const put = { position: [4, 2, -3], rotation: [0, 0, 0, 1] } as const;
+    const geo = itemGeoPose(
+      { position: [...put.position], rotation: [...put.rotation] },
+      second.geo,
+    );
+    for (const id of ["c", "new"]) {
+      expect(editor.moveViewpoint(id, geo), id).toEqual({ kind: "edited" });
+      const at = picture(id).viewpoint?.position;
+      put.position.forEach((m, axis) => {
+        expect(at?.[axis], id).toBeCloseTo(m, 2);
+      });
+    }
     await session.close();
   });
 
@@ -934,9 +1004,8 @@ describe("createEditorSession, the draft", () => {
   });
 
   // Why: Restore puts the draft's work back by
-  // the session's own rules, all of it: an edit made while the offer
-  // stood waits for the answer (`draft-edit-gate.ts`) and lands after the
-  // restore, so none is outranked here. An id the file no longer carries
+  // the session's own rules, all of it: no edit is taken while the
+  // offer stands (`draft-edit-gate.ts`), so none is outranked here. An id the file no longer carries
   // cannot be edited (the editor places nothing new); and what was
   // applied is written back, so it is backed up as this page's work.
   it("restores a draft's changes and deletions whole, unknown ids skipped", async () => {
@@ -1247,7 +1316,7 @@ describe("createEditorSession, the tour's needs-no-GPS setting", () => {
 
   it("restores a draft's setting", async () => {
     // Why: the offered setting comes back and is written as this page's.
-    // A setting changed while the offer stands waits for the answer
+    // No setting is changed while the offer stands
     // (`draft-edit-gate.ts`), so Restore never weighs one against it.
     const restoring = await opened([pin("a")]);
     const draft = loggedDraft();

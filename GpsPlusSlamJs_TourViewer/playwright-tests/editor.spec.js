@@ -168,15 +168,16 @@ test("says why a walk shows no debug data, and shows no switch for a tour withou
 }) => {
   // Why (the async-UI rule): the debug layer's work ends in a final state
   // the creator can read - here a walk whose stream places nothing. A tour
-  // without a walk has no debug data and no switch for it. Such a tour's
-  // panel stays, offering "Add debug data…" alone - it used to be hidden,
-  // which left no place to add the debug data back.
+  // without a walk has no debug data, no switch for it and no card over the
+  // 3D view: a tool with nothing to show yet. File's "Add debug data…" is
+  // where it is added.
   await page.goto("/edit.html");
   await openThroughChooser(page, await wrappedTour(), "wrapped.zip");
   await expect(viewItem(page, "debug")).toHaveJSProperty("hidden", false);
   await expect(page.locator("#debug-status")).toContainText(
     "No debug data shown: ",
   );
+  await expect(page.locator("#debug-panel")).toHaveJSProperty("hidden", false);
   page.once("dialog", (dialog) => {
     void dialog.accept();
   });
@@ -185,7 +186,10 @@ test("says why a walk shows no debug data, and shows no switch for a tour withou
   await expect(page.locator("#tour-name")).not.toHaveText("Wrapped fixture");
   await expect(viewItem(page, "debug")).toHaveJSProperty("hidden", true);
   await expect(page.locator("#debug-status")).toHaveText("");
-  await expect(page.locator("#debug-add")).toHaveText("Add debug data…");
+  await expect(page.locator("#debug-panel")).toHaveJSProperty("hidden", true);
+  await page.locator("#file-menu-btn").click();
+  await expect(page.locator("#file-debug-add")).toBeVisible();
+  await expect(page.locator("#file-debug-add")).toBeEnabled();
 });
 
 /**
@@ -354,7 +358,7 @@ test("remembers a scan picked in the picker by tour id, shows it again after a r
   await expect(page.locator("#debug-status")).toHaveText("");
   await again.click();
   await expect(page.locator("#debug-status")).toHaveText(shown);
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
 
   // Gone since: said, and the offer withdrawn.
   await page.reload();
@@ -370,7 +374,7 @@ test("remembers a scan picked in the picker by tour id, shows it again after a r
       hasText: "The scan walk-scan.zip is no longer where it was",
     }),
   ).toBeVisible();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await expect(page.locator("#debug-status")).toHaveText("");
 
   // A newer scan added while the offer stands: the offer named an older
@@ -391,7 +395,7 @@ test("remembers a scan picked in the picker by tour id, shows it again after a r
   await expect(page.locator("#debug-status")).toHaveText(
     /^Scan next-scan\.zip: shown while you edit\./,
   );
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await page.reload();
   await openThroughChooser(page, tour, "editor-fixture.zip");
   await expect(
@@ -399,7 +403,7 @@ test("remembers a scan picked in the picker by tour id, shows it again after a r
       hasText: "The scan next-scan.zip was shown beside this tour before.",
     }),
   ).toBeVisible();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
 });
 
 test("File's Add debug data opens the same add as the panel's button", async ({
@@ -1550,7 +1554,7 @@ test("saves by itself a few seconds after a change, quietly, and the next open f
   await next.locator("#start-open").click();
   await expectCaption(next, TOWN_HALL, "Saved by itself");
   await backedUp(next);
-  await expect(next.locator(".toast.draft-offer")).toHaveCount(0);
+  await expect(next.locator("#draft-modal")).toBeHidden();
 });
 
 test("a delete is not written while its Undo is offered, and Ctrl+Z still brings the photo back after the save", async ({
@@ -1685,7 +1689,7 @@ test("an undo across an in-place save writes the file again at once, and a reloa
   await next.locator("#start-open").click();
   await expectCaption(next, FOUNTAIN, "Fountain");
   await backedUp(next);
-  await expect(next.locator(".toast.draft-offer")).toHaveCount(0);
+  await expect(next.locator("#draft-modal")).toBeHidden();
 });
 
 test("an undo across an in-place save whose write fails says why after the undo, and keeps the change", async ({
@@ -2091,7 +2095,7 @@ test("an edit made while an autosave writes is kept for the next one, and by the
   await next.locator("#choose-btn").click();
   await next.locator("#start-open").click();
   await expectCaption(next, TOWN_HALL, "In the first autosave");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   await offer.locator("button", { hasText: "Restore" }).click();
   await expectCaption(next, TOWN_HALL, "Made during the write");
@@ -2533,7 +2537,7 @@ test("the needs-no-GPS setting: saved in tour.json, shown on when reopened, left
   await next.locator("#start-open").click();
   await expect(next.locator("#tour-name")).toHaveText("Editor fixture");
   await backedUp(next);
-  await expect(next.locator(".toast.draft-offer")).toHaveCount(0);
+  await expect(next.locator("#draft-modal")).toBeHidden();
   await next.locator("#tour-name").click();
   await expect(next.locator("#details-no-gps")).toBeChecked();
   await expect(next.locator("#details-no-gps-warnings")).toContainText(
@@ -2567,7 +2571,7 @@ test("a changed needs-no-GPS setting survives a closed tab, and Restore brings i
   await page.close();
   const next = await newEditorPage(context);
   await openThroughChooser(next, buffer, "editor-fixture.zip");
-  const offer = next.locator(".toast.draft-offer");
+  const offer = next.locator("#draft-modal");
   await expect(offer).toContainText("1 change");
   // Until it is answered the tour is the file's.
   expect((await editorManifest(next)).needsNoGps).toBeUndefined();
@@ -2864,7 +2868,7 @@ test("Done shows its save in progress and stays shut when the save fails, and a 
   // the check after the failed move below sees only what the move offers.
   const offer = page.locator(".toast", { hasText: "Download instead" });
   await offer.getByRole("button", { name: "Close" }).click();
-  await expect(offer).toHaveCount(0);
+  await expect(offer).toBeHidden();
   await page.evaluate(() => {
     // @ts-expect-error - read by the counted picker.
     window.__failWrites = false;

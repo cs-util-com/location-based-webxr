@@ -58,21 +58,6 @@ export function writeTypedEdit(
   return "written";
 }
 
-/**
- * Says that an edit was made ("Deleted ...", "Added ..."), unless it waits
- * for the draft question (`waits`): the offer says that then, and an edit a
- * Restore drops was never made. Whether it was said.
- */
-export function sayMade(
-  waits: boolean,
-  say: (text: string) => void,
-  text: string,
-): boolean {
-  if (waits) return false;
-  say(text);
-  return true;
-}
-
 /** The inspector's commands that are one typed write each. */
 export type InspectorWriteCommands = Required<
   Pick<
@@ -106,9 +91,7 @@ export function inspectorWriteCommands(
     pictureViewpoint: (id, viewpoint) =>
       write((e) => e.editPictureViewpoint(id, viewpoint)),
     model: (id, edit) => write((e) => e.editModel(id, edit)),
-    groundItems: (items) => {
-      write((e) => e.groundItems(items));
-    },
+    groundItems: (items) => write((e) => e.groundItems(items)),
     storyTitle: (id, title) => write((e) => e.renameStory(id, title)),
     storyAdvance: (id, advance) => write((e) => e.setStoryAdvance(id, advance)),
     storyStep: (step) => write((e) => e.setStoryStep(step)),

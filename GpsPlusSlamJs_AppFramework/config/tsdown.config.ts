@@ -412,6 +412,9 @@ const entryFiles = [
   // The finite-positive rule and the worse of two accuracies,
   // deep-imported by the Tour Viewer.
   'src/utils/finite-positive.ts',
+  // The usable-position rule; built per-file for the ./utils/* exports
+  // wildcard.
+  'src/utils/finite-triple.ts',
   'src/utils/escape-html.ts',
   'src/utils/format-file-size.ts',
   'src/utils/fused-path.ts',

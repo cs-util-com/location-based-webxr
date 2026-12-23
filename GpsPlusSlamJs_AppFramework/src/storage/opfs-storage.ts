@@ -365,12 +365,13 @@ export function setSessionHandles(
  *
  * @param action - The action object to write
  * @param index - Sequential action index (1-based)
+ * @returns The bytes written, for an app that adds up its recording's size
  * @throws Error if no active session
  */
 export async function writeAction(
   action: unknown,
   index: number
-): Promise<void> {
+): Promise<number> {
   // Held in a local: a session switched during the awaits must not get
   // this session's cleanup.
   const dir = actionsHandle;
@@ -388,6 +389,7 @@ export async function writeAction(
   // still sees the action as dispatched.
   const json = JSON.stringify(packDepthAction(action));
   await writeOrDropEmpty(dir, fileHandle, json);
+  return new Blob([json]).size;
 }
 
 /**
@@ -395,9 +397,10 @@ export async function writeAction(
  *
  * @param blob - Image blob to write
  * @param index - Sequential frame index (1-based)
+ * @returns The bytes written
  * @throws Error if no active session
  */
-export async function writeFrame(blob: Blob, index: number): Promise<void> {
+export async function writeFrame(blob: Blob, index: number): Promise<number> {
   const dir = framesHandle;
   if (!dir) {
     throw new Error('No active session. Call createSession first.');
@@ -409,6 +412,7 @@ export async function writeFrame(blob: Blob, index: number): Promise<void> {
   });
 
   await writeOrDropEmpty(dir, fileHandle, blob);
+  return blob.size;
 }
 
 /**

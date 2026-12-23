@@ -16,7 +16,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   controls' update, `draw(atMs)` (false: the view draws its own frame),
   `wantsFrame()`, `tookCamera()`, `perfSection()`, `release()`, and
   `afterFrame(atMs)` once the frame is drawn, whoever drew it (the fade below).
-- `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)` (once
+- `WorldTrial` adds `start()` (the first load is done), `bootEnded()` (the
+  page's first refresh has ended, with a city or without one), `whenDrawn(run)` (once
   the globe is drawn, or has failed; the orbit waits for it with `world=on` and
   with a far link, whose address is written then) and `linkDistanceM()` (the
   link's distance while the camera is still to go there, which the page keeps in
@@ -38,11 +39,16 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   city's load keeps the processor. It asks for coarse land only (`setCoarse`)
   until `start()` and until it is shown, whichever is later, so the first land
   does not wait for the fine one. Its longest wait and
-  its code's time limit count from `start()`, as the two share the line. Near the ground (`zoom`) it loads
+  its code's time limit count from `start()`, as the two share the line. A
+  globe asked for again after AR, with the first load still under way, keeps
+  all of this. Near the ground (`zoom`) it loads
   hidden and in silence: the stage stays `city`, with no label, until the
   camera is far enough out. The way out then needs no second load. With the
   browser's data saver on nothing is asked for early: `on` waits for `start()`,
   `zoom` for the way out.
+- **A start that brings no city ends the wait too.** No `start()` follows it,
+  so at `bootEnded()` without houses the globe loads as after `start()`. The run
+  stays `waiting`, as the orbit does: a city may still come.
 - **The stages** (`data-world` on the scene pane): `city`, `loading`,
   `globe`, `failed`. While loading, the globe is drawn under the city's own
   frame, so its tiles are asked for; it is shown once the terrain under the
@@ -126,7 +132,8 @@ world.start(); // once the first load is done
   need the globe: its code at once, its frames only with the first houses (or
   after a load without any), paced until the load is over and coarse until it is shown too, hidden
   near the ground, the longest wait from the load's end, nothing early with data
-  saver on, nothing again after AR; the city drawn until the terrain is there, and the longest wait; the
+  saver on, nothing again after AR; AR in and out before the first load's end; a
+  start without a city; the city drawn until the terrain is there, and the longest wait; the
   controls lent and given back; the way back with the globe kept; the release,
   the dropped load and the run it ends; a failed load, one that hangs, a
   throwing frame and the way back over the city; the run's hold,

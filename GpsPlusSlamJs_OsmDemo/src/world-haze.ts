@@ -10,6 +10,7 @@ import {
   type AtmosphereHaze,
   type HazeSource,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
+import type * as THREE from "three";
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
 /**
@@ -54,6 +55,9 @@ export function takeGlobeHaze(
     rimOn: u.atmHazeRimOn.value,
     balance: u.atmHazeSkyBalance.value.clone(),
     skyView: u.atmHazeSkyView.value,
+    sunLut: u.atmHazeTransmittanceLut?.value as THREE.Texture | undefined,
+    multipleLut: u.atmHazeMultiScatteringLut?.value as
+      THREE.Texture | undefined,
     mie: u.atmMieExtinction.value,
     sun: u.atmSunDirection.value.clone(),
     radius: u.atmObserverRadius.value,
@@ -83,6 +87,13 @@ export function takeGlobeHaze(
   // `alongView`); a haze built with the option follows it for the frame.
   if (u.atmHazeAlongView !== undefined) u.atmHazeAlongView.value = 1;
   if (u.atmHazeAlongScale !== undefined) u.atmHazeAlongScale.value = strength;
+  // The light along it comes from the globe sky's own tables.
+  if (u.atmHazeTransmittanceLut !== undefined) {
+    u.atmHazeTransmittanceLut.value = sky.atmTransmittanceLut.value;
+  }
+  if (u.atmHazeMultiScatteringLut !== undefined) {
+    u.atmHazeMultiScatteringLut.value = sky.atmMultiScatteringLut.value;
+  }
   // The mean starts at the camera's true height, as the globe's does (its
   // ground), not at the sky's rounded observer; the city's up is its y.
   u.atmHazeGround.value.set(0, 1, 0, Math.max(0, cameraHeightM));
@@ -103,6 +114,12 @@ export function takeGlobeHaze(
     }
     if (u.atmHazeAlongScale !== undefined && own.alongScale !== undefined) {
       u.atmHazeAlongScale.value = own.alongScale;
+    }
+    if (u.atmHazeTransmittanceLut !== undefined) {
+      u.atmHazeTransmittanceLut.value = own.sunLut;
+    }
+    if (u.atmHazeMultiScatteringLut !== undefined) {
+      u.atmHazeMultiScatteringLut.value = own.multipleLut;
     }
   };
 }

@@ -4,6 +4,16 @@
 
 ### Added
 
+- **`AtmosphereHazeOptions.alongView`**
+  (`visualization/atmosphere/atmosphere-haze`): the haze takes the mean air
+  density along the line of sight instead of the density at the camera's
+  height, so land seen from high up keeps its haze.
+  `AtmosphereHaze.setAlongView` switches it, and throws on a haze made without
+  the option. Off by default.
+- **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
+  below the horizon repeats the sky just above the true horizon, which dips
+  below level with the observer's height, so it meets an `alongView` haze.
+  Off by default.
 - **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
   `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
   feed as one unit. It carves and meshes at the same confidence floor,
@@ -15,13 +25,33 @@
   `createWorker` is optional and the mesh is then built on the main thread.
 - **`visualization/viewer-pose`** (deep import): `ViewerPose` and
   `hasUsablePosition`, which says whether a pose can place a window around
-  the camera.
+  the camera, and `latestUsablePose`, which keeps the last one that can.
+- **`subscribeReplayOccupancy` returns a function with `reset()`**
+  (`state/replay-occupancy-subscriber`): it drops the pending refresh and the
+  remembered pose. `createEnvironmentMesh` calls it on `clear()`.
+- **`utils/finite-triple`** (deep import): `isFiniteTriple(v)`, whether the
+  first three components of an array are finite numbers. A missing or a too
+  short array is not.
 - **`OpfsOsmBlobStore.listEntries(prefix)`** (`osm-bridge`): key, size and
   last write of the stored entries, which `osm-h3` needs to delete its oldest
   map cells. A file that the store did not name itself is left out.
+- **`CheckedDraftFileStore`** (`storage`): what `openDraftNamespace` and
+  `createDraftFileStore` now return, a `DraftFileStore` with two more calls.
+  `read(key)` gives the file, `'absent'` or `'failed'`, and `listKeys()`
+  gives `undefined` when the listing failed, so that a caller does not take
+  a storage error for a file that is not there. The other calls are
+  unchanged.
+- **`LockHold.unanswered`** (`storage/save-target`): set when no lock manager
+  answered `holdLock`, which `granted: false` alone did not tell from a name
+  held elsewhere.
 
 ### Changed
 
+- **A haze with `alongView` takes its colour from the light along the line of
+  sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
+  at the camera's height, whose thin blue air turned land seen from 10 km up
+  as blue as water. It samples two more textures. A haze without the option
+  is unchanged.
 - **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
   (`visualization/occluder-sink`): a hand-written handle (a test double) must
   add it.
@@ -35,11 +65,23 @@
 
 ### Fixed
 
+- **A broken camera position no longer opens the mesh window** at the start and
+  after a `clear`: a depth feed kept the pose of every sample, so one without a
+  finite position replaced a usable one that came while the refresh throttle was
+  closed, and the whole grid was meshed. After a `reset()` of
+  `createMeshSurface`, a refresh still waiting with a pose of the old frame is
+  dropped.
 - **A mesh with a radius keeps it while the camera has no usable position**
   (`createMeshSurface` with `occlude: true`, the recorder's occluder): a
   refresh without one, or with one that is not finite, meshed the whole grid,
   which then hid content far behind the radius. It now keeps the window of
   the last usable position.
+- **A failed call of `indexedDbKeyValueStore` keeps its error's name**
+  (`storage/key-value-db`): when the request itself failed, the call rejected
+  with a general `Error`, so a page could not tell a full storage
+  (`QuotaExceededError`) from any other failure. It now rejects with the
+  browser's error, and a transaction aborted without a reason rejects with an
+  `AbortError`.
 
 ## [1.33.0] - 2026-12-21
 

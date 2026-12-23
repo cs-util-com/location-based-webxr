@@ -1,9 +1,14 @@
+import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import type { ManifestEntry } from "./region-store";
 import {
   bucketTarget,
+  uploadRefusal,
   uploadTiles,
   type StoredTile,
   type UploadBucket,
@@ -24,6 +29,7 @@ const entry = (cell: string): ManifestEntry => ({
   rawBytes: 3,
   ms: 1,
   sha256: "",
+  empty: false,
   options: {
     httpMetadata: { contentEncoding: "gzip" },
     customMetadata: { osmBase: BASE },
@@ -135,6 +141,67 @@ describe("uploadTiles", () => {
     expect(asked).toBe(5);
     expect(counts.failed).toBe(5);
   });
+});
+
+const FLAG = "--every-build-had-the-right-database";
+
+describe("uploadRefusal", () => {
+  const none = { withoutElements: new Set<string>(), unrecorded: 0 };
+
+  it("lets a folder without doubts through", () => {
+    expect(uploadRefusal(none)).toBeUndefined();
+  });
+
+  // A wrong database answers some cells empty and cuts others, and only the
+  // empty ones can be recognised. Cut tiles must not reach the bucket.
+  it("refuses cells without elements, naming some of them and the flag", () => {
+    const refusal = uploadRefusal({ ...none, withoutElements: new Set(CELLS) });
+    expect(refusal).toContain("3 cells");
+    expect(refusal).toContain(CELLS[0]);
+    expect(refusal).toContain(FLAG);
+  });
+
+  // A folder of an earlier version of the build cannot say whether a cell was
+  // empty. Unknown must not pass for good.
+  it("refuses tiles whose build recorded nothing about empty cells", () => {
+    const refusal = uploadRefusal({ ...none, unrecorded: 2 });
+    expect(refusal).toContain("2 tiles");
+    expect(refusal).toContain(FLAG);
+  });
+});
+
+describe("the command", () => {
+  // Proves that the refusal is wired in and that the flag is the way through,
+  // for a region with open sea. The folder holds no tile, so that the run
+  // with the flag has nothing to ask the public host for.
+  it("refuses a folder in doubt, and takes it with the flag", () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "upload-"));
+    try {
+      appendFileSync(
+        path.join(folder, "manifest.jsonl"),
+        `{"notKept":"${CELLS[0]}"}\n`,
+      );
+      const upload = (...flags: string[]) =>
+        spawnSync(
+          process.execPath,
+          [
+            ...["--import", new URL("ts-resolve.mjs", import.meta.url).href],
+            fileURLToPath(new URL("upload-region.ts", import.meta.url)),
+            ...["--tiles", folder, ...flags],
+          ],
+          { encoding: "utf8" },
+        );
+      const refused = upload();
+      expect(refused.stderr).toContain(FLAG);
+      expect(refused.stdout).toBe("");
+      expect(refused.status).toBe(2);
+      const taken = upload(FLAG);
+      expect(taken.stdout).toContain('DRY RUN, nothing written: {"built":0');
+      expect(taken.status).toBe(0);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  }, 30_000);
 });
 
 describe("bucketTarget", () => {

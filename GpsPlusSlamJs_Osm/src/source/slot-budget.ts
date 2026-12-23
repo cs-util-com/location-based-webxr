@@ -15,6 +15,7 @@
  */
 
 import type { OverpassStatus } from "./overpass-status.js";
+import { monotonicNow } from "../utils/monotonic-now.js";
 
 /** Measured on the public instances 2026-07-28: `Rate limit: 2`. */
 const DEFAULT_SLOTS = 2;
@@ -28,10 +29,17 @@ const DEFAULT_SLOTS = 2;
  */
 const DEFAULT_MAX_PENALTY_MS = 120_000;
 
+/** The end of no penalty. Not 0: the clock's zero point can be any time. */
+const NEVER_BLOCKED = Number.NEGATIVE_INFINITY;
+
 export interface SlotBudgetOptions {
   /** Initial allocation. Overwritten by {@link OverpassSlotBudget.sync}. */
   readonly slots?: number;
-  /** Injected clock, so recovery is testable without waiting for it. */
+  /**
+   * The clock penalties are counted on. Default: `monotonicNow`, because a
+   * penalty is a wait on this device, which a corrected wall clock must neither
+   * extend nor end.
+   */
   readonly now?: () => number;
   readonly maxPenaltyMs?: number;
 }
@@ -43,12 +51,12 @@ export class OverpassSlotBudget {
   private slots: number;
   private inUse = 0;
   /**
-   * Absolute time before which nothing may be dispatched, whatever the
+   * Time on `now` before which nothing may be dispatched, whatever the
    * operator. Set only by an unqualified {@link penalise}.
    */
-  private blockedUntilMs = 0;
+  private blockedUntilMs = NEVER_BLOCKED;
   /**
-   * Absolute time before which ONE operator may not be dispatched to.
+   * Time on `now` before which ONE operator may not be dispatched to.
    *
    * Keyed by the operator id `operatorForUrl` returns, not by hostname: three
    * of the five default endpoints are FOSSGIS mirrors sharing one quota, so a
@@ -60,7 +68,7 @@ export class OverpassSlotBudget {
 
   constructor(options: SlotBudgetOptions = {}) {
     this.slots = options.slots ?? DEFAULT_SLOTS;
-    this.now = options.now ?? (() => Date.now());
+    this.now = options.now ?? monotonicNow;
     this.maxPenaltyMs = options.maxPenaltyMs ?? DEFAULT_MAX_PENALTY_MS;
   }
 
@@ -123,7 +131,9 @@ export class OverpassSlotBudget {
   }
 
   private operatorBlocked(operator: string): boolean {
-    return this.now() < (this.operatorBlockedUntilMs.get(operator) ?? 0);
+    return (
+      this.now() < (this.operatorBlockedUntilMs.get(operator) ?? NEVER_BLOCKED)
+    );
   }
 
   /**
@@ -198,7 +208,10 @@ export class OverpassSlotBudget {
     // shorten nor lengthen another's.
     this.operatorBlockedUntilMs.set(
       operator,
-      Math.max(this.operatorBlockedUntilMs.get(operator) ?? 0, until),
+      Math.max(
+        this.operatorBlockedUntilMs.get(operator) ?? NEVER_BLOCKED,
+        until,
+      ),
     );
   }
 
@@ -223,7 +236,8 @@ export class OverpassSlotBudget {
       ...operators.map((operator) =>
         Math.max(
           0,
-          (this.operatorBlockedUntilMs.get(operator) ?? 0) - this.now(),
+          (this.operatorBlockedUntilMs.get(operator) ?? NEVER_BLOCKED) -
+            this.now(),
         ),
       ),
     );
