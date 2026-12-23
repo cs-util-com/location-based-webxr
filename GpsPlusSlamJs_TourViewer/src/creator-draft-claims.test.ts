@@ -2450,6 +2450,41 @@ describe("a draft with nothing the file does not have", () => {
   });
 });
 
+describe("a save that lands while the draft is still being opened", () => {
+  // Why this matters: a code measured before the draft was open is written by
+  // the open itself. When the save had moved the draft away by then, the code
+  // went into the folder of the file the creator no longer opens.
+  it.each(["the folder opens", "the draft is read"])(
+    "takes the code measured before along: %s",
+    async (still) => {
+      const disk = await diskWithDraft();
+      const broken = brokenReads(disk);
+      const gate = gateway();
+      const opening = still === "the folder opens";
+      if (opening) disk.holdOpenOf.add(draftKeyForTour(TOUR));
+      else {
+        broken.reads.of = OBJECTS;
+        broken.reads.waiting = gate.shut;
+      }
+      const page = newPage(broken);
+      page.open(TOUR);
+      expect(await page.saveCode("new")).toBe(true);
+      await flush();
+      const moved = page.draft.follow(SAVED);
+      await flush();
+      disk.releaseOpens();
+      gate.open();
+      broken.reads.waiting = null;
+      expect(await within(moved, "the move")).toBe(true);
+      await flush();
+      expect(await nextOpen(disk, SAVED)).toEqual({
+        ...OLD_WORK,
+        codes: ["new", "old"],
+      });
+    },
+  );
+});
+
 describe("a Finish while a Delete it is being written", () => {
   // Why this matters: the tour is the same one under the saved file's name.
   // An edit that waited for the answer must go on once the answer is given;
