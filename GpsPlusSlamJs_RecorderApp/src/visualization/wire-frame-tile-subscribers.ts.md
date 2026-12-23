@@ -33,12 +33,12 @@ mirror — `selectFrameTilesInWebXR` is now the sole source.
   chosen anew after each, so a jump decodes only what it will show. A frame
   without a usable picture is skipped for the rest of the recording and takes
   no place under the cap.
-- Texture-leak guard: `decodeTexture` is async, so the subscriber may
-  be disposed (or a new recording start) while a decode is in flight. If
-  `disposed` is true, or the recording counter moved, after the decode resolves, the wirer disposes the
-  freshly decoded `THREE.Texture` itself instead of handing it to the
-  visualizer — otherwise that texture's GPU resources would leak, since
-  only the visualizer disposes the textures it actually receives.
+- Late-texture guard: the subscriber may be disposed, or a new recording
+  start, while a decode is in flight or in the microtask after it. Directly
+  before `addTile` / `showTile` the wirer checks `disposed` and the recording
+  counter, and disposes a late `THREE.Texture` itself: handed over, it would
+  show an old picture in the new recording, and only the visualizer disposes
+  the textures it receives.
 - De-duplicate by `imageFile` within a single recording via an
   internal `Set<string>`. With `nearestFirst` a repeated frame only makes its
   place the current position again.

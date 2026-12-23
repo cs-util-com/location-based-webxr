@@ -333,6 +333,56 @@ describe('wireFrameTileSubscribers', () => {
     dispose();
   });
 
+  // Why: the wirer hands the texture over a microtask after its decode was
+  // accepted. A reset or a teardown that was queued right behind the decode
+  // runs in between; the old picture would then land in the new recording
+  // (under the same file name even on the wrong frame).
+  it.each([
+    ['newest', 'a new recording starts'],
+    ['newest', 'the scene is left'],
+    ['nearest', 'a new recording starts'],
+    ['nearest', 'the scene is left'],
+  ])(
+    'keeping the %s tiles, drops a texture when %s right behind its decode',
+    async (keep, event) => {
+      const visualizer = makeVisualizerSpy();
+      const frame = makeFrame();
+      visualizer.nextToLoad.mockReturnValueOnce(frame);
+      const texture = new THREE.Texture();
+      const disposeSpy = vi.spyOn(texture, 'dispose');
+      let resolveDecode!: (t: THREE.Texture) => void;
+      const decoded = new Promise<THREE.Texture>((resolve) => {
+        resolveDecode = resolve;
+      });
+      const decodeTexture = vi.fn(() => decoded);
+      const dispose = wireFrameTileSubscribers({
+        store,
+        visualizer,
+        blobSource: vi.fn().mockResolvedValue(makeBlobOfSize(5000)),
+        decodeTexture,
+        nearestFirst: keep === 'nearest',
+      });
+      store.dispatch(add2dImage(frame));
+      await flushMicrotasks();
+      expect(decodeTexture).toHaveBeenCalledTimes(1);
+
+      // Queued behind the wirer's own continuation of the decode.
+      const interrupted = decoded.then(() => {
+        expect(disposeSpy).not.toHaveBeenCalled();
+        if (event === 'the scene is left') dispose();
+        else store.dispatch(resetSlamAppState());
+      });
+      resolveDecode(texture);
+      await interrupted;
+      await flushMicrotasks();
+
+      expect(visualizer.addTile).not.toHaveBeenCalled();
+      expect(visualizer.showTile).not.toHaveBeenCalled();
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
+      dispose();
+    }
+  );
+
   it('reports errors via onError and does not crash', async () => {
     const visualizer = makeVisualizerSpy();
     const onError = vi.fn();

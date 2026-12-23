@@ -93,41 +93,44 @@ export function wireFrameTileSubscribers(
     // and detach, clear, re-attach on every reset of the store.
     visualizer.clear();
     const counter = selectRecordingCounter(store.getState());
-    const stale = (): boolean =>
-      selectRecordingCounter(store.getState()) !== counter;
+    /** The scene was left, or a new recording started (a store reset). */
+    const tooLate = (): boolean =>
+      disposed || selectRecordingCounter(store.getState()) !== counter;
     const processed = new Set<string>();
     let lastFrames: readonly FrameTile[] = selectFrameTilesInWebXR(
       store.getState()
     );
 
-    /** The frame's picture, or null when it has none or came too late. */
+    /**
+     * The frame's picture, or null when it has none. It may come too late
+     * all the same: hand it on through `deliver` only.
+     */
     const loadTexture = async (
       frame: FrameTile
     ): Promise<THREE.Texture | null> => {
       try {
         const blob = await blobSource(frame.imageFile);
-        // `stale()` means a new recording started (the store was reset)
-        // while the fetch was in flight; skip before paying for a
-        // decode we'd only discard.
-        if (disposed || stale() || !blob || blob.size < minFrameBytes) {
+        // Skip before paying for a decode we'd only discard.
+        if (tooLate() || !blob || blob.size < minFrameBytes) {
           return null;
         }
-        const texture = await decodeTexture(blob);
-        // If the subscriber was disposed, or a new recording started
-        // (which already triggered `visualizer.clear()`), while
-        // decodeTexture was awaiting, the texture never reaches the
-        // visualizer (which owns disposal of the textures it holds),
-        // so dispose it here to avoid leaking GPU memory and adding a
-        // stale tile to the new recording's scene.
-        if (texture && (disposed || stale())) {
-          texture.dispose();
-          return null;
-        }
-        return texture;
+        return await decodeTexture(blob);
       } catch (err) {
         onError?.(err, frame.imageFile);
         return null;
       }
+    };
+
+    /**
+     * Hand a texture to the visualizer, which owns it from then on, or free
+     * it when it is too late: a stale tile would land in the new recording's
+     * scene, or the texture would stay on the graphics card. Checked here
+     * and not after the decode, because every `await` in between lets a
+     * reset or a teardown run.
+     */
+    const deliver = (texture: THREE.Texture, show: () => void): void => {
+      if (tooLate()) texture.dispose();
+      else show();
     };
 
     /** Frames without a usable picture; they must not take up the cap. */
@@ -139,12 +142,15 @@ export function wireFrameTileSubscribers(
       if (loading) return;
       loading = true;
       try {
-        while (!disposed && !stale()) {
+        while (!tooLate()) {
           const frame = visualizer.nextToLoad(unusable);
           if (!frame) return;
           const texture = await loadTexture(frame);
-          if (texture) visualizer.showTile(frame.imageFile, texture);
-          else unusable.add(frame.imageFile);
+          if (texture) {
+            deliver(texture, () =>
+              visualizer.showTile(frame.imageFile, texture)
+            );
+          } else unusable.add(frame.imageFile);
         }
       } finally {
         loading = false;
@@ -162,7 +168,9 @@ export function wireFrameTileSubscribers(
       processed.add(frame.imageFile);
       loadTexture(frame)
         .then((texture) => {
-          if (texture) visualizer.addTile(frame, texture);
+          if (texture) {
+            deliver(texture, () => visualizer.addTile(frame, texture));
+          }
         })
         .catch((err: unknown) => onError?.(err, frame.imageFile));
     };
