@@ -28,7 +28,7 @@ import type { TourSession } from "../tour-session.js";
 import { editorStore } from "./editor-store.js";
 import { inspectorTour, STORY_STATION } from "./inspector-tour.js";
 
-export const TOUR = {
+const TOUR = {
   ...inspectorTour(),
   tourId: "0123456789abcdef".repeat(2),
 };
