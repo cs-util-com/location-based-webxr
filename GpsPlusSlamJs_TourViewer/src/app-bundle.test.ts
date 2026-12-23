@@ -10,7 +10,11 @@
  * travel with every copy, and the build strips every licence comment. The
  * shared plugin (`scripts/third-party-licences.mjs`, with tests of its own)
  * serves the texts and fails the build for a package without one; these
- * hold that THIS app's build runs it over its pages and its workers.
+ * hold that THIS app's build runs it over its pages. They say nothing about
+ * its workers: Vite hands the page build a finished worker without its module
+ * names, and every package a worker bundles here is in a page's chunks too,
+ * so a worker the plugin missed would not show. The plugin's own tests cover
+ * a package only a worker bundles.
  *
  * The 3D view's code loads only when it is asked for.
  *

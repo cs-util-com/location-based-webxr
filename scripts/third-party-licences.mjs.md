@@ -107,5 +107,5 @@ export default defineConfig({ plugins: [thirdPartyLicences()] });
   goes without the plugin, and the site build requires the files of every app.
 - `tests/repo-config/built-libraries-inline-no-package.test.js`: every library
   consumed through `dist` refuses to inline a package.
-- `GpsPlusSlamJs_TourViewer/src/app-bundle.test.ts`: the largest app's real
-  chunks against the files served.
+- `GpsPlusSlamJs_TourViewer/src/app-bundle.test.ts`: the chunks of the largest
+  app's real pages against the files served (not its workers').
