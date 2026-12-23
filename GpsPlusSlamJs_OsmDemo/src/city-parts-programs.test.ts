@@ -47,17 +47,33 @@ class Programs {
   /** How often each program was linked. */
   readonly links = new Map<string, number>();
   private readonly users = new Map<string, Set<THREE.Material>>();
-  private readonly known = new Set<THREE.Material>();
+  /** The programs each material holds: three keeps those of earlier states. */
+  private readonly known = new Map<THREE.Material, Set<string>>();
 
   constructor(private readonly root: THREE.Object3D) {}
 
-  /** A frame that draws the objects `sees` lets through (all by default). */
-  frame(sees: (object: THREE.Object3D, index: number) => boolean = () => true) {
+  /**
+   * A frame that draws the objects `sees` lets through (all by default).
+   * `state` stands for the lights, environment and tone mapping, which are
+   * part of every program's key.
+   */
+  frame(
+    sees: (object: THREE.Object3D, index: number) => boolean = () => true,
+    state = "",
+  ) {
     this.root.children.filter(sees).forEach((object) => {
       const material = (object as THREE.Mesh)
         .material as THREE.MeshStandardMaterial;
-      if (this.known.has(material)) return;
-      this.known.add(material);
+      const key = [
+        material.transparent ? "translucent" : "opaque",
+        material.vertexColors,
+        material.customProgramCacheKey(),
+        state,
+      ].join("|");
+      const own = this.known.get(material) ?? new Set();
+      if (own.has(key)) return;
+      if (own.size === 0) this.releaseWithItsMaterial(material, own);
+      own.add(key);
       const { uniforms, vertexShader, fragmentShader } =
         THREE.ShaderLib.standard;
       material.onBeforeCompile(
@@ -68,19 +84,18 @@ class Programs {
         } as unknown as THREE.WebGLProgramParametersWithUniforms,
         {} as THREE.WebGLRenderer,
       );
-      const key = [
-        material.transparent ? "translucent" : "opaque",
-        material.vertexColors,
-        material.customProgramCacheKey(),
-      ].join("|");
       const users = this.users.get(key) ?? new Set();
       this.users.set(key, users);
       if (users.size === 0) this.links.set(key, (this.links.get(key) ?? 0) + 1);
       users.add(material);
-      material.addEventListener("dispose", () => {
-        users.delete(material);
-        this.known.delete(material);
-      });
+    });
+  }
+
+  private releaseWithItsMaterial(material: THREE.Material, own: Set<string>) {
+    this.known.set(material, own);
+    material.addEventListener("dispose", () => {
+      for (const key of own) this.users.get(key)?.delete(material);
+      this.known.delete(material);
     });
   }
 
@@ -288,6 +303,29 @@ describe("the programs of the parts", () => {
       expect([...programs.links.values()]).toEqual([1]);
     },
   );
+
+  // WHY: a change of lights gives only what is in view the new program. The
+  // buildings behind the camera keep the old one, and each redraw that takes
+  // one of them away with the last building in view would keep the wrong
+  // spare: one more link per such redraw, for one change of lights.
+  it("links once per state however many outdated buildings go later", () => {
+    const { programs, draw } = drawnCity("buildings");
+    const cell = (name: string, build = 0) => part(build, { cell: name });
+    const behind = ["b", "c", "d"].map((name) => cell(name));
+    const inView = (_: THREE.Object3D, index: number) => index === 0;
+    draw({ parts: [cell("a"), ...behind] });
+    programs.frame(undefined, "day");
+    programs.frame(inView, "night");
+    const front = new Set<THREE.Object3D>();
+    for (let build = 1; behind.length > 0; build++) {
+      behind.pop();
+      front.clear();
+      const { added } = draw({ parts: [cell("a", build), ...behind] });
+      for (const object of added) front.add(object);
+      programs.frame((object) => front.has(object), "night");
+    }
+    expect([...programs.links.values()]).toEqual([1, 1]);
+  });
 
   // WHY: a build for the time of day has a program of its own. One spare for
   // both kinds would drop the older just when a switch back needs it.

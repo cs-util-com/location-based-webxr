@@ -82,8 +82,9 @@ export class CityParts {
   private drawn = new Map<string, Map<unknown, Drawn>>();
   /** The one retired material kept per kind, undisposed (see `retire`). */
   private readonly spares = new Map<string, THREE.Material>();
-  /** The materials a renderer has given a shader program. */
-  private readonly compiled = new WeakSet<THREE.Material>();
+  /** When a renderer last gave a material a new program, as a count. */
+  private readonly compiledAt = new WeakMap<THREE.Material, number>();
+  private compiles = 0;
   /** The materials that carry the compile note (see `watch`). */
   private readonly watched = new WeakSet<THREE.Material>();
 
@@ -210,7 +211,7 @@ export class CityParts {
     chainShaderPatch(
       material,
       () => {
-        this.compiled.add(material);
+        this.compiledAt.set(material, ++this.compiles);
       },
       "city-part",
     );
@@ -226,15 +227,22 @@ export class CityParts {
    * link the same text again and block the page for it. A material that was
    * never compiled (out of view, or replaced before a frame) holds no program
    * and must not push out a spare that does.
+   *
+   * THE ONE COMPILED LAST IS KEPT, not the one retired last: after a change of
+   * lights only what is in view has the new program, and an older material
+   * leaving with it must not take its place.
    */
   private retire(kind: string, material: THREE.Material): void {
     // Another object that shared it was removed just before: it is kept.
-    if (this.spares.get(kind) === material) return;
-    if (!this.compiled.has(material)) {
+    const spare = this.spares.get(kind);
+    if (spare === material) return;
+    const compiledAt = (of: THREE.Material | undefined) =>
+      (of && this.compiledAt.get(of)) ?? 0;
+    if (compiledAt(material) <= compiledAt(spare)) {
       material.dispose();
       return;
     }
-    this.spares.get(kind)?.dispose();
+    spare?.dispose();
     this.spares.set(kind, material);
   }
 }

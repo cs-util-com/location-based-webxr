@@ -36,8 +36,9 @@ objects, and the objects of the others keep their buffers.
 - **A redraw links no shader program again.** three.js deletes a program with
   its last material, and a redraw removes the old materials before the next
   frame compiles the new ones; that link blocks the page, for many seconds on a
-  loaded machine. So the material retired last is kept, undisposed and undrawn,
-  as the SPARE of its kind, until the next one retires or `clear()`.
+  loaded machine. So of the retired materials the one compiled last is kept,
+  undisposed and undrawn, as the SPARE of its kind, until a later compiled one
+  retires or `clear()`.
   - A kind is a layer, and what a part built for the time of day draws is a
     kind of its own, because its buildings and roads have another program. That
     bounds the spares: one for the slabs, at most seven in all.
@@ -53,8 +54,16 @@ objects, and the objects of the others keep their buffers.
     today.
   - The spares also outlast draws with nothing in them: no region, no pass, a
     layer switched off, no city.
+  - Compiled last, not retired last: a change of the render state (lights,
+    environment, tone mapping) gives a new program only to what is in view.
+    Kept by retirement, each outdated material leaving later could cost
+    another link; the newest compile holds the program drawn now.
   - Not covered: a program is one renderer's own, so the first redraw after AR
     starts or ends can link once more.
+  - Not covered: "compiled last" is not "holds the program drawn now". When the
+    render state goes back to an earlier one, nothing in view compiles again,
+    and a material first drawn in between can be the spare. The next redraw
+    can then link once more, at most once per kind and state change.
 - The geometry an object owns is disposed with it, and its material when it is
   not the spare. Shared resources (`sharedResources`) and a borrowed AR shell
   are left alone.
@@ -82,5 +91,6 @@ the slabs' program is linked once over redraws, redraws without a frame
 between, slabs out of view and every state without a slab; a replaced only part
 links its programs once, also when the look goes back and forth; one spare for
 the slabs, none after `clear()`; a material several slabs share keeps its
-program and its program key. `layers-and-ground.spec.js` counts the real
+program and its program key; outdated buildings that leave after a change of
+lights cost no further link. `layers-and-ground.spec.js` counts the real
 links in the browser.
