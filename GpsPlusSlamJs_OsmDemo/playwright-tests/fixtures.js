@@ -579,6 +579,62 @@ export async function stubNetwork(page, options = {}) {
 }
 
 /**
+ * Records every shader program the page links, by its source text. Call it
+ * BEFORE `page.goto`. Returns a reader of the links so far: how many different
+ * texts there are, and the texts one context linked more than once, each named
+ * by three's shader name and its two lengths.
+ *
+ * A repeated text means that the last material of a program was disposed
+ * before its successor was compiled: three deletes the program then, and the
+ * page waits for the same link again.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<() => Promise<{ texts: number, repeated: string[] }>>}
+ */
+export async function recordProgramLinks(page) {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const { shaderSource, attachShader, linkProgram } = gl;
+    /** @type {WeakMap<WebGLShader, string>} */
+    const sources = new WeakMap();
+    /** @type {WeakMap<WebGLProgram, string[]>} */
+    const texts = new WeakMap();
+    /** @type {Map<WebGL2RenderingContext, Map<string, number>>} */
+    const links = new Map();
+    gl.shaderSource = function (shader, source) {
+      sources.set(shader, source);
+      return shaderSource.call(this, shader, source);
+    };
+    gl.attachShader = function (program, shader) {
+      const text = sources.get(shader) ?? "";
+      texts.set(program, [...(texts.get(program) ?? []), text]);
+      return attachShader.call(this, program, shader);
+    };
+    gl.linkProgram = function (program) {
+      const own = links.get(this) ?? new Map();
+      links.set(this, own);
+      const text = (texts.get(program) ?? []).join("\u0000");
+      own.set(text, (own.get(text) ?? 0) + 1);
+      return linkProgram.call(this, program);
+    };
+    window.__e2eProgramLinks = () => {
+      const all = [...links.values()].flatMap((own) => [...own]);
+      return {
+        texts: all.length,
+        repeated: all
+          .filter(([, count]) => count > 1)
+          .map(([text, count]) => {
+            const name = /#define SHADER_NAME (\S+)/.exec(text)?.[1];
+            const sizes = text.split("\u0000").map((part) => part.length);
+            return `${count}x ${name ?? "unnamed"} ${sizes.join("/")}`;
+          }),
+      };
+    };
+  });
+  return () => page.evaluate(() => window.__e2eProgramLinks());
+}
+
+/**
  * Waits for the app to finish a refresh.
  *
  * The status line ends every successful pass with a cell count, so waiting for

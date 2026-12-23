@@ -424,6 +424,9 @@ instances are donated infrastructure with a shared budget.
     never ran all look identical. The suite reads the drawing buffer and counts
     non-background pixels, which is why the renderer sets
     `preserveDrawingBuffer`.
+  - a **shader link count** over every layer switch and two moves. Each program
+    may be linked once: a redraw that lets a program go links it again in the
+    next frame, which freezes the page while every picture stays right.
   - a **request count** across a reload, which is the only way to see the OPFS
     cache working: the map looks the same whether or not it refetched.
   - a **paint-order** assertion on the region outlines. It earned its place
