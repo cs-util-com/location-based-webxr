@@ -140,7 +140,7 @@ describe("reliefField: lon/lat to texel", () => {
     assert.equal(out.valid[(SPEC.side - 1) * SPEC.side + 0], 1);
   });
 
-  // Review finding 4: the page allocates its textures from `spec.side`; a
+  // The page allocates its textures from `spec.side`; a
   // heightfield of another side would be read with the wrong stride.
   it("refuses a heightfield whose side is not the spec's", async () => {
     const fake = {

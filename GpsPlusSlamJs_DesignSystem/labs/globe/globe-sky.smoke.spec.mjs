@@ -48,10 +48,11 @@ async function bootLab(page, hash) {
 // pyramid is committed for closer views. It must be served, requested and
 // loaded where a level-3 texel is too coarse for the error target, without
 // a tile error. (Whether a level-4 tile is DRAWN is not asserted: at 0.25
-// px the 64 MiB cache refuses hundreds of tiles, and the lab has no closer
-// camera until stream E; stream F review, finding 9.) On the fitted view a level-3 texel is about half a pixel, so
+// px the 64 MiB cache refuses hundreds of tiles, and no
+// view here is closer.) On the fitted view a level-3 texel is about half
+// a pixel, so
 // the default 1 px target should not need level 4 at all (logged, not
-// asserted: stream E's closer views change it); a 0.25 px target must.
+// asserted: closer views change it); a 0.25 px target must.
 test("level 4 of the imagery is requested and loads without an error where level 3 is too coarse", async ({
   page,
 }) => {

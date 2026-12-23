@@ -47,6 +47,7 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 export const CLEANED = [
   'GpsPlusSlamJs_AppFramework/src/ar/',
   'GpsPlusSlamJs_AppFramework/src/utils/qr-payload/',
+  'GpsPlusSlamJs_DesignSystem/',
   'GpsPlusSlamJs_TourViewer/src/editor/',
 ];
 
