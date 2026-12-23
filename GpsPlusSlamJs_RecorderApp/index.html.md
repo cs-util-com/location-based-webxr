@@ -10,13 +10,18 @@ The HTML defines a static skeleton; ~16 TypeScript modules in `src/ui/` populate
 
 ## External Dependencies
 
-All loaded in `<head>` — removal breaks functionality.
+The stylesheets are linked in `<head>` as local files, never from a CDN
+(`src/no-external-page-assets.test.ts` pins the link tags); Vite builds them. Removing one
+breaks functionality.
 
-| Dependency   | Tag        | URL / Path                                                    | Purpose                                                                 |
-| ------------ | ---------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Leaflet CSS  | `<link>`   | `https://unpkg.com/leaflet@1.9.4/dist/leaflet.css` (SRI hash) | Session summary map + replay preview map                                |
-| Tailwind CSS | `<script>` | `https://cdn.tailwindcss.com`                                 | Utility-first styling (loaded as script for JIT compilation)            |
-| App styles   | `<link>`   | `/styles/app.css`                                             | Behavioral CSS (z-index, pointer-events, safe-area) + log/legend colors |
+- **Tailwind CSS** (`/styles/tailwind.css`): utility-first styling, built by the
+  `@tailwindcss/vite` plugin, which generates CSS for the class names it finds in the source.
+- **Leaflet CSS** (`/styles/leaflet.css`): re-exports the stylesheet of the installed `leaflet`
+  package, for the session summary map and the replay preview map.
+- **App styles** (`/styles/app.css`): behavioural CSS (z-index, pointer-events, safe-area) and
+  the colours of the log and of the summary map's legend.
+- **Unfinished recordings sheet** (`/styles/unfinished-sheet.css`): the sheet that lists
+  recordings which were never packaged.
 
 ### Meta Tags (contracts)
 
@@ -211,7 +216,7 @@ The panel aligns its card to the top (`items-start`), and the card starts under 
 | Attribute                 | On                           | Selector in JS                                          | Module                 | Purpose                                                              |
 | ------------------------- | ---------------------------- | ------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
 | `data-replay-speed="{n}"` | `<button>` (7 speed presets) | `.replay-live-speed` buttons read `dataset.replaySpeed` | `replay-ui.ts`         | Replay speed multiplier values (0.1, 0.2, 0.5, 1, 2, 5, 10)          |
-| `data-legend-entry`       | `<span>` (3 legend items)    | `querySelectorAll('[data-legend-entry]')`               | `replay-ui.ts` (tests) | Identifies color legend entries (GPS, Fused VIO, Alignment)          |
+| `data-legend-entry`       | `<span>` (3 legend items)    | `querySelectorAll('[data-legend-entry]')`               | `replay-ui.ts` (tests) | Identifies color legend entries (GPS, Fused VIO, Alignment Snapshot) |
 | `data-session-index`      | `<div>` (dynamic)            | `querySelectorAll('[data-session-index]')`              | `replay-ui.ts`         | Set dynamically on session list entries; read on click for selection |
 
 ---
@@ -229,8 +234,8 @@ These class names are queried by JavaScript — they are **not** purely visual.
 | `log-entry-info`          | `.log-entry-info`                                 | `log-panel.ts`       | Log severity class                                              |
 | `log-entry-warn`          | `.log-entry-warn`                                 | `log-panel.ts`       | Log severity class                                              |
 | `log-entry-error`         | `.log-entry-error`                                | `log-panel.ts`       | Log severity class                                              |
-| `legend-color-raw-gps`    | —                                                 | `app.css`            | Legend dot color (styled in CSS, class in HTML)                 |
-| `legend-color-fused-path` | —                                                 | `app.css`            | Legend dot color                                                |
+| `legend-color-raw-gps`    | none                                              | `app.css`            | Yellow bar of "Raw GPS" in the summary map's legend             |
+| `legend-color-fused-path` | none                                              | `app.css`            | Cyan bar of "Fused Path" in the summary map's legend            |
 | `warning`                 | `.classList.add('warning')`                       | `session-summary.ts` | Applied to `.summary-row` when failed writes > 0                |
 | `hidden`                  | `.classList.add/remove/toggle('hidden')`          | Multiple modules     | Visibility control (must resolve to `display: none`)            |
 
@@ -238,7 +243,7 @@ These class names are queried by JavaScript — they are **not** purely visual.
 
 ### Tailwind Classes Programmatically Added by JS
 
-These Tailwind utility classes are added/removed by TypeScript at runtime. A redesign must include them in the Tailwind configuration or replace with equivalent behavior.
+These Tailwind utility classes are added/removed by TypeScript at runtime. The build generates a class only when its full name stands as a literal in the source, so a redesign must keep them as literals or replace them with equivalent behavior.
 
 | Class                      | Module               | When/why                                                      |
 | -------------------------- | -------------------- | ------------------------------------------------------------- |
@@ -378,7 +383,7 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 
 ### Replay Legend (`#replay-legend`)
 
-- **Appearance**: Small pill showing 3 color indicators (GPS = yellow, Fused VIO = cyan, Alignment = red).
+- **Appearance**: Small pill showing 3 color indicators (GPS = yellow, Fused VIO = cyan, Alignment Snapshot = red).
 - **Visible**: During replay.
 - **Owner**: `replay-ui.ts`
 

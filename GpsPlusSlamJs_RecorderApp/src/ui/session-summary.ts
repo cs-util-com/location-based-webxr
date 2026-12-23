@@ -2,8 +2,9 @@
  * Session Summary Panel
  *
  * Displays recording statistics, error logs, and validation data
- * after a recording session ends. This is a TERMINAL state per the
- * Application State Machine - users cannot restart from here.
+ * after a recording session ends. The finished recording cannot be resumed
+ * from here; "New Recording" returns to the setup screen without a page
+ * reload.
  *
  * @see README.md#session-summary-panel-summary-state
  */
@@ -34,7 +35,7 @@ const log = createLogger('SessionSummary');
 // --- Types ---
 
 interface SessionSummaryCallbacks {
-  /** Called when user clicks "New Recording" - should reload the page */
+  /** Called when user clicks "New Recording": returns to the setup screen */
   onNewRecording: () => void;
   /** Called when user clicks "View Logs" - optional */
   onViewLogs?: () => void;

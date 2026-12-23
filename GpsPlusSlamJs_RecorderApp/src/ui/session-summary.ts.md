@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Displays recording statistics, error logs, and validation data after a recording session ends. This implements a **TERMINAL state** per the Application State Machine - users cannot restart from this panel; they must reload the page for a new recording.
+Displays recording statistics, error logs, and validation data after a recording session ends. The finished recording cannot be resumed from this panel; "New Recording" returns to the setup screen without a page reload.
 
 ## Public API
 
@@ -10,7 +10,7 @@ Displays recording statistics, error logs, and validation data after a recording
 
 ```typescript
 interface SessionSummaryCallbacks {
-  onNewRecording: () => void; // Called when user clicks "New Recording" - should reload page
+  onNewRecording: () => void; // Called when user clicks "New Recording": returns to the setup screen
   onViewLogs?: () => void; // Called when user clicks "View Logs" (optional)
   onSharePressed?: () => void; // The zip button: share when ready, retry when failed
 }
@@ -46,7 +46,7 @@ interface SessionSummaryData {
 
 ## Invariants & Assumptions
 
-1. **TERMINAL STATE**: Once the summary is shown, the recording session is ended. No state exists to restart from.
+1. **The recording is over**: once the summary is shown, the session has ended and cannot be resumed. `onNewRecording` leads back to the setup screen; the caller decides whether leaving is allowed (`main.ts` blocks it while the zip is packaged).
 2. **DOM DEPENDENCY**: Requires specific HTML elements in `index.html` (see below).
 3. **Fail-fast**: Throws immediately if required DOM elements are missing during init.
 4. **Data immutability**: The `SessionSummaryData` passed to `showSessionSummary` is not stored; UI is populated immediately.
@@ -90,7 +90,7 @@ interface SessionSummaryData {
 import { initSessionSummary, showSessionSummary } from './ui/session-summary';
 
 initSessionSummary({
-  onNewRecording: () => window.location.reload(),
+  onNewRecording: () => void leaveSummary('button'), // back to setup, no reload
   onViewLogs: () => console.log('View logs clicked'),
 });
 ```
@@ -136,7 +136,7 @@ Unit tests are in `session-summary.test.ts` and cover:
 Run tests:
 
 ```bash
-npm run test:unit -- src/ui/session-summary.test.ts
+pnpm run test:unit src/ui/session-summary.test.ts
 ```
 
 ## Related Files
