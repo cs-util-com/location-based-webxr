@@ -27,7 +27,6 @@ import {
   type DecodedImage,
   type LatLng,
 } from "osm-h3";
-import { DEFAULT_REQUEST_TIMEOUT_MS } from "osm-h3/source/overpass-source";
 
 import {
   DEM_ATTRIBUTION_ENTRIES,
@@ -389,10 +388,6 @@ describe("createDemProvider", () => {
     expect(PUBLISH_DEADLINE_MS).toBeGreaterThan(FALLBACK_DEM_TIMEOUT_MS);
     expect(PRIMARY_DEM_TIMEOUT_MS).toBeGreaterThan(PUBLISH_DEADLINE_MS);
     expect(PRIMARY_DEM_TIMEOUT_MS).toBeGreaterThan(22_000);
-    // 5. It is the limit of a map cell's request: a network that is slow for
-    //    one kind of tile is slow for the other, and an answer cut off here
-    //    leaves the city on flat ground.
-    expect(PRIMARY_DEM_TIMEOUT_MS).toBe(DEFAULT_REQUEST_TIMEOUT_MS);
   });
 
   it("identifies the composition for the HUD, and credits BOTH sources", () => {

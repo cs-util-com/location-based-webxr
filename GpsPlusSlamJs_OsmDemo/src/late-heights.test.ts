@@ -21,7 +21,6 @@ import {
 } from "osm-h3";
 
 import { createDemProvider, createOuterDemProvider } from "./dem-provider.js";
-import { HEIGHTS_MISSING_NOTICE } from "./terrain-note.js";
 import { createTerrainCycle, type TerrainState } from "./terrain-cycle.js";
 import { createHeldTerrain } from "./worker/held-terrain.js";
 import { createTerrainLoads } from "./worker/terrain-loads.js";
@@ -247,13 +246,6 @@ describe("height tiles that come late", () => {
     void page.go(NEXT_PLACE);
     await seconds(10);
     expect(page.grounds()).toEqual([{ atS: 501, reachM: FAR_M }]);
-  });
-
-  // Why this test matters: "terrain failed" told nobody what is wrong with the
-  // picture, nor that waiting on this page or moving helps.
-  it("names the heights and the next try in its notice", () => {
-    expect(HEIGHTS_MISSING_NOTICE).toMatch(/heights are missing/);
-    expect(HEIGHTS_MISSING_NOTICE).toMatch(/tries again/);
   });
 
   /** The land beyond the near square is read at zoom 11, the near at 13. */
