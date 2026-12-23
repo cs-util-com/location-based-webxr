@@ -1,5 +1,5 @@
 /**
- * Compiles the scene's programs before the view's first frame and before the
+ * Compiles the frame's programs before the view's first frame and before the
  * first frame with a city, so that neither waits for the shader links on the
  * main thread.
  *
@@ -51,11 +51,13 @@ export function createFirstDrawCompile(options: {
    * left out here gives programs that no frame uses.
    */
   readonly prepare: () => void;
+  /** Compiles what the frame draws besides the scene; returns its materials. */
+  readonly compileMore?: () => Iterable<THREE.Material>;
   /** The hold ended: ask for a frame. */
   readonly released: () => void;
   readonly timeoutMs?: number;
 }): FirstDrawCompile {
-  const { renderer, scene, camera, prepare, released } = options;
+  const { renderer, scene, camera, prepare, compileMore, released } = options;
   const timeoutMs = options.timeoutMs ?? HOLD_LIMIT_MS;
   let due = true;
   let citySeen = false;
@@ -76,7 +78,9 @@ export function createFirstDrawCompile(options: {
   const compile = (): Set<THREE.Material> => {
     try {
       prepare();
-      return renderer.compile(scene, camera);
+      const materials = renderer.compile(scene, camera);
+      for (const m of compileMore?.() ?? []) materials.add(m);
+      return materials;
     } catch (error) {
       console.warn("The shaders were not compiled ahead:", error);
       return new Set();

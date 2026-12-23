@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   firstLevel,
+  cityComesFirst,
   globeIsSure,
   globeReady,
   nextLevel,
@@ -73,6 +74,16 @@ describe("globeIsSure", () => {
 // Why: these decide what may be seen before all has loaded. From far out the
 // globe's own coarse picture is enough; near the ground it is one blurred
 // colour; and houses before the land they stand on float over the bare globe.
+describe("cityComesFirst", () => {
+  // Why this matters: the page and the trial ask this at two places. The city
+  // is the whole view only where the zoom hands it back to the city.
+  it("holds up to the distance under which the city draws alone", () => {
+    expect(cityComesFirst(0)).toBe(true);
+    expect(cityComesFirst(RULE.backM)).toBe(true);
+    expect(cityComesFirst(RULE.backM + 1)).toBe(false);
+  });
+});
+
 describe("the levels the world is built up in", () => {
   const none = { baseIn: false, landIn: false, landDrawn: false };
   const near = { ...none, distanceM: 700, cityIn: false, late: false };
