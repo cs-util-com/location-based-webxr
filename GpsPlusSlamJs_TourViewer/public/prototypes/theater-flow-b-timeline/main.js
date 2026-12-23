@@ -56,7 +56,6 @@ let fileName = "";
 const setting = (name) => Number(settings.querySelector(`[name="${name}"]`).value);
 const nameOf = (key) => CHARACTERS[key].name;
 const the = (keys) => keys.map((key) => `the ${nameOf(key)}`).join(" and ");
-const capital = (s) => s[0].toUpperCase() + s.slice(1);
 const picked = () => scene.takes.find((take) => take.id === pickedId);
 /** What plays along: nobody meets themselves, so none of the character's own. */
 const others = () => scene.takes.filter((take) => take.character !== character);
