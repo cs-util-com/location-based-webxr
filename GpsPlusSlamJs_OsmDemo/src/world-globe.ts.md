@@ -63,6 +63,12 @@ the globe is wanted or a link will want it for certain.
   ([`world-cloud-veil.ts`](./world-cloud-veil.ts.md)), their shadows and the
   shell with it. With `cloudshadow` the city's own shadows take the share too,
   times the hand-over's, so none is whole while the globe draws few clouds.
+  Known limit: the thinning goes by the height over the sea, the hand-over by
+  the height over the ground. On high ground the globe can come in with the
+  camera already above the deck: with `world=zoom&cloudshadow=2` at a place
+  2240 m high, seen at 50 degrees, the city's shadows drop to a fifth in the
+  frame of the switch. The clouds that cast them are thinned as much there, so
+  whole shadows would be the larger fault.
 - **Unseen frames draw both orders in turn**, so the shaders of the second
   one are built while the globe loads. Built in the middle of the zoom-out,
   they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).
@@ -118,7 +124,8 @@ globe.dispose();
   air has the city's visibility (9, 20 and 45 km), and the city is drawn in
   that air's haze; and the clouds' cover takes the share of the frame's own
   height at the air's own step, from 900 m to 30 km and back; and the city's
-  own cloud shadows take that share times the hand-over's.
+  own cloud shadows take that share times the hand-over's, at the sea and over
+  ground 2240 m high, where the two go by different heights.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to the
   whole Earth") draws it in a browser, to the whole Earth and back. When
   its land counts as loaded and how coarse it may be is in
