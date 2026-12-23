@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      What drawing splats needs, and no more: 'wasm-unsafe-eval' to compile
+      the renderer's WebAssembly, and blob: workers, which it starts from its
+      own script. Nothing this page opens leaves the device: requests go to
+      this site only ('self' also covers the dev server's live-reload socket).
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Walk it again</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div id="viewer-root"></div>
+    <script type="module" src="../../src/splat-viewer/viewer-main.ts"></script>
+  </body>
+</html>

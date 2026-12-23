@@ -215,8 +215,8 @@ saves: a walk as Gaussian splats, cut into stretches.
 `src/splat-view/read-splat-package.ts` is the one module that reads it;
 `src/splat-view/splat-package-format.ts` holds the names and types it shares
 with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
-Spark (`@sparkjsdev/spark`), loaded only when the first one is added. No page
-for people opens a package yet; `splat-view-check.html` is a test page.
+Spark (`@sparkjsdev/spark`), loaded only when the first one is added. The
+viewer page below opens packages; `splat-view-check.html` is a test page.
 
 ## The splat trainer page (`/tour/splat/`)
 
@@ -249,6 +249,31 @@ a desktop computer and refuses phones, tablets, headsets and narrow windows.
   scripted practice trainer that draws pictures instead.
 - The code is in `src/splat-trainer/`; the settings and what each rests on
   are in `src/splat-trainer/trainer-defaults.ts.md`.
+
+## The splat viewer page (`/tour/splat/view/`)
+
+It opens a saved splat package (chosen or dropped, never uploaded) and lets a
+person walk through it: along the recorded line, at the recorded height,
+looking where the camera looked. It runs on phones and computers.
+
+- **Moving:** the main button walks by itself; a swipe up or the wheel walks, a
+  drag sideways looks round, a tap on the line at the bottom goes there. Every
+  way to move is in `src/splat-viewer/viewer-hands.ts.md`.
+- **Gaps** where the tracking jumped or a stretch is missing are crossed by a
+  blink, never by a guessed way. A file without a line, or with a damaged one,
+  shows each stretch from outside instead.
+- **The splat trainer page links to it** ("Look at it") for each finished
+  stretch and for the saved walk. The walk is handed over between the two tabs
+  without a file and without a copy, for as long as the trainer page is open.
+- **`/tour/splat/view/?stretches=N`** holds at most N stretches at once instead
+  of 2 on a phone and 5 on a computer. How many a phone can hold was not
+  measured yet.
+- **When something is wrong on a device:** "Copy log" at the top right copies
+  what was opened, the times, the frames per second for each half minute and
+  every error, without the file's name. After a crash, open the page again and
+  copy it before opening a file.
+- The code is in `src/splat-viewer/`; the look is ported from
+  `public/prototypes/splat-viewer-r1-b-walk-it-again/`.
 
 ## What the transport does
 
@@ -312,8 +337,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
-- `splat-trainer/` and `splat-view/`: making a splat from a recording, and
-  reading and drawing a saved one
+- `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a
+  recording, reading and drawing a saved one, and the page that walks through it
 
 ### Third-party licences
 

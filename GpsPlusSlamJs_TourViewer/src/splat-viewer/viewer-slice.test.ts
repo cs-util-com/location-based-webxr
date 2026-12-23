@@ -19,6 +19,7 @@ import {
   phaseOf,
   reachOf,
   runsOf,
+  stripOf,
   viewerActions as A,
 } from "./viewer-slice.js";
 
@@ -48,6 +49,9 @@ describe("opening a walk", () => {
     expect(at(viewerStore())).toBe(0);
     expect(at(viewerStore({ startAt: 2 }))).toBe(30);
     expect(at(viewerStore({ startAt: 9 }))).toBe(0);
+    // Without a line the first metre of a stretch is as far from the middle
+    // of the one before it.
+    expect(at(viewerStore({ startAt: 2, pieces: null }))).toBe(45);
   });
 
   it("starts at the first stretch that can be shown", () => {
@@ -182,11 +186,31 @@ describe("a gap", () => {
     expect(store.getState().leap).toBeNull();
     expect(at(store)).toBeCloseTo(29.8, 6);
     expect(hereOf(store.getState())?.number).toBe(1);
-    expect(beyond(store.getState(), 1)).toEqual({ toM: 60, missingM: 30 });
+    const next = beyond(store.getState(), 1);
+    expect(next?.toM).toBe(60);
+    expect(next?.missingM).toBeCloseTo(30, 6);
     expect(mainActionOf(store.getState())).toBe("cross");
     store.dispatch(A.mainActionTaken());
     land(store);
     expect(at(store)).toBe(60);
+  });
+
+  // Why: a stretch the person threw away while training is not listed in the
+  // file at all. The walk still has that hole, and it is not a mere jump.
+  it("is there where the file lists no stretch", () => {
+    const stretches = [walkStretch(1), walkStretch(3)];
+    const store = viewerStore({ stretches });
+    store.dispatch(A.movedBy(40));
+    store.dispatch(A.movedBy(40));
+    expect(store.getState().leap).toBeNull();
+    expect(beyond(store.getState(), 1)?.missingM).toBeCloseTo(30, 6);
+    expect(
+      stripOf(store.getState()).map((p) => [p.fromM, p.toM, p.look]),
+    ).toEqual([
+      [0, 30, "good"],
+      [30, 60, "missing"],
+      [60, 90, "good"],
+    ]);
   });
 
   it("is made by a stretch that turns out to be damaged", () => {

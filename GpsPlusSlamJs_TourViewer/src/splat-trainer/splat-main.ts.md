@@ -31,6 +31,10 @@ graphics card.
   (`onSave`), and the page offers the log. Its facts (settings, browser, window, graphics card) are read
   once when the page opens, not on a device it refuses; the WebGL context
   the card's name comes from is given back at once.
+- The finished stretches are handed to the viewer page when it asks
+  (`offerWalk`, `partsToLookAt`), for as long as this page is open. A tab
+  opened there hides this one, which the wake lock and some browsers take
+  badly while it trains; whether it slows the training was not measured.
 - While the real trainer trains, on every device, the screen wake lock is
   held (`duringTraining` with the recorder's `training`, which uses
   `guardRun`). The practice trainer takes no lock and keeps no log.

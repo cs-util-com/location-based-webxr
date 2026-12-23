@@ -58,11 +58,10 @@ describe("the stretches a viewer holds", () => {
           expect(new Set(held).size).toBe(held.length);
           // The one about to come in is loaded by then or simply not there
           // yet; the ones stood in or just left must be held.
-          for (const s of WALK) {
-            if (s.fromM <= atM && opacityAt(s, atM, 0) > 0) {
-              expect(held).toContain(s.number);
-            }
-          }
+          const seen = WALK.filter(
+            (s) => s.fromM <= atM && opacityAt(s, atM, 0) > 0,
+          ).map((s) => s.number);
+          expect(held).toEqual(expect.arrayContaining(seen));
         },
       ),
     );

@@ -1,0 +1,39 @@
+# viewer-page.ts
+
+## Purpose
+
+The splat viewer page as a module: it opens a file that is chosen or dropped,
+or a walk the trainer page hands over, and ties the parts together.
+
+## Public API
+
+- `mountSplatViewer(root, env) -> { dispose() }`. `env` holds what a test
+  replaces: the window, the address's options, the log, whether the browser can
+  draw, and how a stage is made.
+
+## Invariants & assumptions
+
+- The file is read by `readSplatPackage` alone, a walk handed over by
+  `openSplatParts`. Every refusal has words and one way on
+  (`viewer-words.ts`).
+- Opening another file ends the one before; what is still read of it changes
+  nothing.
+- **A line that claims the same metres twice counts as damaged** and the file
+  is shown without one. Nothing is guessed in its place.
+- A refused `blob:` worker is noticed by the browser's
+  `securitypolicyviolation` event and said at once. A browser that hangs without
+  one runs into the time limit (`stretch-loader.ts`).
+- After a lost graphics context everything is made anew at the same place.
+- While a walk is in view its frames show the store, in step with the camera;
+  else each change does.
+- The log is offered from the first file on, or when the last visit left one,
+  and holds both.
+
+## Example
+
+See `viewer-main.ts`.
+
+## Tests
+
+`viewer-page.test.ts` (jsdom, real files through the real reader),
+`playwright-tests/splat-viewer.spec.js`.

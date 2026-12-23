@@ -1,5 +1,5 @@
 /**
- * The splat trainer's run log: plain lines with the time since the run
+ * The run log of the splat pages: plain lines with the time since the run
  * began, copied by hand after a trial on a device nobody can look into. A
  * tab that dies takes its memory along, so every change is also written to
  * the browser's storage, under one key that the next run overwrites; the
@@ -9,7 +9,7 @@
  * @see run-log.ts.md
  */
 
-/** The one storage key. */
+/** The trainer page's storage key. */
 export const RUN_LOG_KEY = "splat-trainer.run-log";
 /** The most lines a log keeps; past it the oldest go, but never a fact. */
 export const RUN_LOG_LINES = 200;
@@ -73,9 +73,12 @@ interface StoredLine {
 export function createRunLog(deps: {
   /** Null where the page has no storage. */
   readonly storage: LogStorage | null;
+  /** Where in it; each page that keeps a log has a key of its own. */
+  readonly key?: string;
   /** A clock in ms. */
   readonly now: () => number;
 }): RunLog {
+  const { key = RUN_LOG_KEY } = deps;
   const facts: string[] = [];
   let lines: StoredLine[] = [];
   let startedAt = deps.now();
@@ -84,7 +87,7 @@ export function createRunLog(deps: {
 
   let previous: string | null = null;
   try {
-    previous = storedLog(storage?.getItem(RUN_LOG_KEY) ?? null);
+    previous = storedLog(storage?.getItem(key) ?? null);
   } catch {
     storage = null;
   }
@@ -112,10 +115,7 @@ export function createRunLog(deps: {
   const store = (): void => {
     if (!begun || storage === null) return;
     try {
-      storage.setItem(
-        RUN_LOG_KEY,
-        JSON.stringify({ lines: lines.map((l) => l.text) }),
-      );
+      storage.setItem(key, JSON.stringify({ lines: lines.map((l) => l.text) }));
     } catch {
       storage = null;
       pushNoCopy();

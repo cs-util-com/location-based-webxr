@@ -28,6 +28,11 @@ PackageManifest`. Only stretches that go into the file are listed
   (`windowsInFile`); `marked` is true for anything not good.
 - `buildPackage(state, splats) -> Promise<Blob>` - packs with the
   framework's `packFilesAsZip`.
+- `partsToLookAt(state, splats, look) -> SplatParts | null` - the same
+  unpacked, for the viewer page: the manifest and the stretches' own Blobs, so
+  nothing is copied. The stretch numbered `look` is in it even when a save
+  would leave it out (not good enough, not decided yet), so that it can be
+  looked at before the decision. Null when it, or every one, has no splat.
 
 ## Invariants
 
@@ -44,7 +49,8 @@ PackageManifest`. Only stretches that go into the file are listed
 
 ## Tests
 
-`save-package.test.ts` takes made-up recordings through the reader, the
+`save-package.test.ts` holds what the viewer is handed to the saved walk, and
+takes made-up recordings through the reader, the
 plan, the job, the worker's training with a stand-in for Splat.js that draws
 a splat at each camera, the crop and the save, and reads the file back: the
 line lies within a centimetre of the splats at the cameras, looks where they

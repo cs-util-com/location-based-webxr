@@ -15,7 +15,7 @@ aside, and the leap under way.
 - Read with: `phaseOf` (`empty`, `opening`, `trouble`, `view`), `hereOf` (the
   stretch stood in), `runsOf` (where one can stand), `reachOf` (how far one can
   walk now), `beyond` (what lies past the end of the piece), `isAtEnd`,
-  `mainActionOf`, `shownStretches`, `canShow`, `lookAt`.
+  `mainActionOf`, `stripOf` (the walk in parts, holes included), `shownStretches`, `canShow`, `lookAt`.
 - Actions of a person: `movedBy`, `wentTo`, `draggedTo`, `turnedBy`,
   `steppedAside`, `rose`, `cameNearer`, `walkStarted`, `walkStopped`,
   `mainActionTaken`, `cameBack`, `cardShown`.

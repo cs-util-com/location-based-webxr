@@ -70,6 +70,35 @@ const setupArb = fc.record({
 const runOf = (s: ViewerState) =>
   runsOf(s).find((r) => r.fromM <= s.atM && s.atM <= r.toM);
 
+/** What no step may do, in words; none for a right one. */
+function wrongAfter(
+  before: ViewerState,
+  step: { readonly type: string },
+  now: ViewerState,
+): string[] {
+  const run = runOf(before);
+  const usable = runsOf(now).length > 0;
+  const mayLeave =
+    A.leapCovered.match(step) ||
+    V.stretchRefused.match(step) ||
+    now.atM === before.atM;
+  const stayed =
+    run !== undefined && now.atM >= run.fromM && now.atM <= run.toM;
+  const { side, pitch } = now.aside;
+  const rules: [string, boolean][] = [
+    ["stands off the walk", !usable || runOf(now) !== undefined],
+    ["stands in no stretch", !usable || hereOf(now) !== undefined],
+    ["crossed a gap without a leap", mayLeave || stayed],
+    ["is more than a step aside", Math.abs(side) <= 0.7],
+    ["looks too far up or down", Math.abs(pitch) <= 0.75],
+    ["rose too far", now.lift >= 0 && now.lift <= 1],
+    // Both at once would fight over the place.
+    ["walks during a leap", !(now.walking && now.leap !== null)],
+    ["walks without a line", !(now.walking && now.pieces === null)],
+  ];
+  return rules.flatMap(([what, right]) => (right ? [] : [what]));
+}
+
 describe("the viewer's state, for any order of steps", () => {
   it("keeps the person on the walk, and crosses gaps by leaps only", () => {
     fc.assert(
@@ -81,27 +110,7 @@ describe("the viewer's state, for any order of steps", () => {
           for (const step of steps) {
             const before = store.getState();
             store.dispatch(step);
-            const now = store.getState();
-            const usable = runsOf(now).length > 0;
-            if (usable) {
-              expect(runOf(now)).toBeDefined();
-              expect(hereOf(now)).toBeDefined();
-            }
-            const run = runOf(before);
-            const moved = now.atM !== before.atM;
-            if (moved && !A.leapCovered.match(step)) {
-              if (!V.stretchRefused.match(step)) {
-                expect(run).toBeDefined();
-                expect(now.atM).toBeGreaterThanOrEqual(run!.fromM);
-                expect(now.atM).toBeLessThanOrEqual(run!.toM);
-              }
-            }
-            expect(Math.abs(now.aside.side)).toBeLessThanOrEqual(0.7);
-            expect(Math.abs(now.aside.pitch)).toBeLessThanOrEqual(0.75);
-            expect(now.lift >= 0 && now.lift <= 1).toBe(true);
-            // Two of these at once would fight over the place.
-            expect(now.walking && now.leap !== null).toBe(false);
-            if (now.pieces === null) expect(now.walking).toBe(false);
+            expect(wrongAfter(before, step, store.getState())).toEqual([]);
           }
         },
       ),
@@ -118,12 +127,12 @@ describe("the viewer's state, for any order of steps", () => {
           const store = viewerStore(setup);
           for (const step of steps) store.dispatch(step);
           const { aside } = store.getState();
-          const away = Math.abs(aside.yaw) > 1;
-          if (away) {
-            expect(["ahead", "whole"]).toContain(
-              mainActionOf(store.getState()),
-            );
-          }
+          const action = mainActionOf(store.getState());
+          expect(
+            Math.abs(aside.yaw) <= 1 ||
+              action === "ahead" ||
+              action === "whole",
+          ).toBe(true);
           store.dispatch(A.cameBack());
           expect(store.getState().aside).toEqual({ yaw: 0, pitch: 0, side: 0 });
         },

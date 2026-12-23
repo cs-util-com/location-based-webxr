@@ -65,6 +65,11 @@ export default defineConfig({
         // The splat trainer page (`splat/index.html.md`), linked from nothing
         // yet: an entry so that it is built and reachable on a branch preview.
         splat: fileURLToPath(new URL("splat/index.html", import.meta.url)),
+        // The splat viewer page (`splat/view/index.html.md`): walks through
+        // what the trainer page made; that page links to it.
+        splatView: fileURLToPath(
+          new URL("splat/view/index.html", import.meta.url),
+        ),
         // The prototype-parity views without an AR session, one per
         // `?view=` (`check.html.md`), linked from nothing.
         check: fileURLToPath(new URL("check.html", import.meta.url)),

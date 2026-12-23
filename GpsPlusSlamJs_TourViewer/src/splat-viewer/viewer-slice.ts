@@ -128,8 +128,11 @@ export const shownStretches = (s: ViewerState): PackageStretch[] =>
 
 const middleOf = ({ fromM, toM }: Span): number => (fromM + toM) / 2;
 
-/** Whether `b` goes on where `a` ends. Both are rounded to a centimetre. */
-const goesOn = (a: Span, b: Span): boolean => b.fromM - a.toM < 0.05;
+/** Metres that are no gap: the file's are rounded to a centimetre. */
+const SAME_M = 0.05;
+
+/** Whether `b` goes on where `a` ends. */
+const goesOn = (a: Span, b: Span): boolean => b.fromM - a.toM < SAME_M;
 
 /** The parts of the walk somebody can stand on, along the walk; without a
  *  line the middle of each stretch, a place to look at it from outside. */
@@ -222,10 +225,18 @@ export function beyond(s: ViewerState, direction: 1 | -1): Beyond | null {
   if (here === undefined || next === undefined) return null;
   const [low, high] =
     direction === 1 ? [here.toM, next.fromM] : [next.toM, here.fromM];
-  const gone = s.stretches
-    .filter((x) => !canShow(s, x) && x.fromM < high && x.toM > low)
-    .reduce((sum, x) => sum + x.toM - x.fromM, 0);
-  return { toM: direction === 1 ? next.fromM : next.toM, missingM: gone };
+  // A stretch that was left out of the file is not even listed, so what
+  // counts is what the ones that can be shown do not cover.
+  const covered = shownStretches(s).reduce(
+    (sum, x) =>
+      sum + Math.max(0, Math.min(x.toM, high) - Math.max(x.fromM, low)),
+    0,
+  );
+  const missing = high - low - covered;
+  return {
+    toM: direction === 1 ? next.fromM : next.toM,
+    missingM: missing < SAME_M ? 0 : missing,
+  };
 }
 
 /** Whether the person stands where the piece they are on ends. */
@@ -251,6 +262,31 @@ export function phaseOf(s: ViewerState): Phase {
 
 export const lookAt = (s: ViewerState, stretch: PackageStretch): Look =>
   lookOf(stretch, canShow(s, stretch));
+
+/** A part of the walk as the line at the bottom shows it. */
+export interface StripPart extends Span {
+  readonly look: Look;
+  /** Not there yet, or not coming. */
+  readonly status: "waiting" | "loading" | "loaded" | "refused";
+}
+
+/** The whole walk in parts: its stretches, and what is missing between. */
+export function stripOf(s: ViewerState): StripPart[] {
+  return s.stretches.flatMap((stretch, i) => {
+    const { fromM, toM } = stretch;
+    const look = lookAt(s, stretch);
+    const status = statusOf(s, stretch.number) ?? "waiting";
+    const part: StripPart = {
+      ...{ fromM, toM, look },
+      // Nobody waits for what is not in the file.
+      status: look === "missing" ? "refused" : status,
+    };
+    const before = s.stretches[i - 1];
+    if (before === undefined || goesOn(before, stretch)) return [part];
+    const hole = { fromM: before.toM, toM: fromM };
+    return [{ ...hole, look: "missing", status: "refused" }, part];
+  });
+}
 
 /** The one main action. */
 export type MainAction =
@@ -356,7 +392,13 @@ const viewerSlice = createSlice({
       s.lineDamaged = payload.lineDamaged;
       settle(s);
       const start = stretches.find((x) => x.number === payload.startAt);
-      s.atM = nearestPlace(runsOf(s), start?.fromM ?? 0) ?? 0;
+      const runs = runsOf(s);
+      const inside = runs.filter(
+        (r) =>
+          start !== undefined && r.toM > start.fromM && r.fromM < start.toM,
+      );
+      const from = start?.fromM ?? 0;
+      s.atM = nearestPlace(inside, from) ?? nearestPlace(runs, from) ?? 0;
     },
     /** Something stops the page. `file` is the opening it is about. */
     stopped(

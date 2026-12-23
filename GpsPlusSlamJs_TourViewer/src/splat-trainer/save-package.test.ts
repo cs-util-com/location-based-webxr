@@ -11,12 +11,19 @@ import type { Vector3 } from "gps-plus-slam-app-framework/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { plyOf } from "../checks/splat-view/tiny-package.js";
-import { readSplatPackage } from "../splat-view/read-splat-package.js";
+import {
+  openSplatParts,
+  readSplatPackage,
+} from "../splat-view/read-splat-package.js";
 import { stretchAt } from "../splat-view/splat-package-format.js";
+import {
+  finishCurrent,
+  storeAt,
+} from "../test-support/splat-trainer-fixtures.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
 import { readPly } from "./ply-crop.js";
 import { readSplatInputs } from "./recording-reader.js";
-import { buildPackage } from "./save-package.js";
+import { buildPackage, partsToLookAt } from "./save-package.js";
 import { planWindowJob } from "./splat-inputs.js";
 import type {
   SplatCameraEntry,
@@ -251,4 +258,44 @@ describe("the walked line in a saved package", () => {
       manifest: { line: null },
     });
   }, 60_000);
+});
+
+// Why: the viewer opens a walk before it is saved, and a stretch that would
+// be left out is just the one somebody wants to look at. Everything else must
+// be what the file would hold.
+describe("what the viewer is handed", () => {
+  const PLY = new Blob([
+    plyOf([{ position: [0, 0, 0], colour: [1, 0, 0], radiusM: 0.1 }]),
+  ]);
+  const finished = () => {
+    const store = storeAt(3, "gpu");
+    store.dispatch(A.trainingStarted());
+    finishCurrent(store, "good");
+    finishCurrent(store, "poor");
+    finishCurrent(store, "weak");
+    return store.getState();
+  };
+  const splats = new Map([
+    ["w0", PLY],
+    ["w1", PLY],
+  ]);
+  const numbers = (look: number | null) => {
+    const parts = partsToLookAt(finished(), splats, look);
+    if (parts === null) return null;
+    const read = openSplatParts(parts);
+    if (read.kind === "refused") throw new Error(read.refusal.sentence);
+    expect([...parts.splats.values()].every((b) => b === PLY)).toBe(true);
+    return read.manifest.stretches.map((s) => s.number);
+  };
+
+  it("is the walk as saved, and the poor stretch when it is asked for", () => {
+    expect(numbers(null)).toEqual([1]);
+    expect(numbers(1)).toEqual([1]);
+    expect(numbers(2)).toEqual([1, 2]);
+  });
+
+  it("is nothing where there is no splat", () => {
+    expect(numbers(3)).toBeNull();
+    expect(partsToLookAt(finished(), new Map(), null)).toBeNull();
+  });
 });

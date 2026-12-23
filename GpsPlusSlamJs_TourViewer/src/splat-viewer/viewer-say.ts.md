@@ -1,0 +1,32 @@
+# viewer-say.ts
+
+## Purpose
+
+The one line of words over the picture: what a person needs to know at this
+place and moment.
+
+## Public API
+
+- `sayOf(state, { touch, quiet }) -> string` - "" for nothing. `touch` picks
+  the words for a hand or a mouse; `quiet` is true when nothing has moved for a
+  moment.
+- `noLineWords(state)` - why the file is looked at and not walked; "" when it
+  is walked.
+
+## Invariants & assumptions
+
+- One thing at a time, the most urgent first: what the person does now, what
+  is at this place, how to move, how to rise. What was done once is not
+  explained again (`knows` in the store).
+- A worse stretch is named 6 m before it, and until 4 m behind the seam.
+- It names the reasons out of the file, so show it as text.
+
+## Example
+
+```ts
+say.textContent = sayOf(store.getState(), { touch, quiet });
+```
+
+## Tests
+
+`viewer-say.test.ts`.

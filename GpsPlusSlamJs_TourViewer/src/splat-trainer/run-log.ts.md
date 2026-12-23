@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The splat trainer's run log: lines of text with the time since the run
+The run log of the splat trainer and the splat viewer: lines of text with the time since the run
 began. It is copied by hand ("Copy log" on the page) after a trial on a
 device nobody can look into. A tab that dies takes its memory along, so
 every change is also written to `localStorage`, and the log of the last run
@@ -10,8 +10,9 @@ is offered at the next visit, however the run ended.
 
 ## Public API
 
-- `createRunLog({ storage, now }) -> RunLog`; `storage` is `localStorage`
-  or null, `now` a clock in ms.
+- `createRunLog({ storage, now, key? }) -> RunLog`; `storage` is
+  `localStorage` or null, `now` a clock in ms, `key` the page's own place in
+  the storage (the trainer page's, `RUN_LOG_KEY`, if absent).
   - `fact(text)` - a line about the page or the device; every run's log
     opens with the facts, and one that arrives during a run is also added
     there.

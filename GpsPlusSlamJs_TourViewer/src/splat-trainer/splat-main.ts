@@ -43,6 +43,8 @@ import { refusesDevice } from "./trainer-device.js";
 import { spawnTrainerWorker } from "./trainer-worker-spawn.js";
 import { mountSplatTrainerPage } from "./trainer-page.js";
 import { createTrainerPageStore } from "./trainer-page-store.js";
+import { offerWalk, pageName, viewerLink } from "../splat-viewer/hand-over.js";
+import { partsToLookAt } from "./save-package.js";
 import { walkedLine } from "./walked-line.js";
 import { windowPlanner } from "./window-plan.js";
 
@@ -147,6 +149,15 @@ if (root !== null) {
     keepLook: lookKeeper(browserLookTools),
     ...(real ? { onSave: (note) => recorder.saving(note) } : {}),
   });
+  // The finished stretches are shown by the viewer page in a tab of its own.
+  const from = pageName();
+  const stopOffering = offerWalk(from, (stretch) =>
+    partsToLookAt(
+      controller.store.getState(),
+      controller.sides.splats,
+      stretch,
+    ),
+  );
   const isPhone = refusesDevice(choice.trainer, {
     narrow: window.matchMedia("(max-width: 700px)").matches,
     mobile: (navigator as MobileHintNavigator).userAgentData?.mobile,
@@ -158,7 +169,9 @@ if (root !== null) {
     win: window,
     isPhone,
     decode: (blob) => createImageBitmap(blob),
-    ...(real ? { log } : {}),
+    ...(real
+      ? { log, viewer: (stretch) => viewerLink({ from, stretch }) }
+      : {}),
   });
   if (!isPhone) void controller.probe();
   if (real && !isPhone) {
@@ -176,6 +189,7 @@ if (root !== null) {
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     stopRecording();
+    stopOffering();
     page.dispose();
     controller.dispose();
   });

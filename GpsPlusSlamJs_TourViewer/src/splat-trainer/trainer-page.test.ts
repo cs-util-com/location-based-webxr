@@ -51,12 +51,13 @@ function mount(
   isPhone = false,
   decode?: (blob: Blob) => Promise<CanvasImageSource>,
   log?: PageEnvironment["log"],
+  viewer?: PageEnvironment["viewer"],
 ) {
   const root = document.createElement("div");
   document.body.append(root);
   const controller: PageController = {
     store,
-    sides: { previews: new Map(), sharpLooks: new Map() },
+    sides: { previews: new Map(), sharpLooks: new Map(), splats: new Map() },
     chooseRecording: vi.fn(),
     save: vi.fn(() => Promise.resolve()),
   };
@@ -65,6 +66,7 @@ function mount(
     isPhone,
     ...(decode === undefined ? {} : { decode }),
     ...(log === undefined ? {} : { log }),
+    ...(viewer === undefined ? {} : { viewer }),
   });
   const q = <T extends HTMLElement = HTMLElement>(sel: string): T => {
     const el = root.querySelector<T>(sel);
@@ -76,6 +78,54 @@ function mount(
 
 const printOf = (root: HTMLElement, n: number) =>
   root.querySelector<HTMLElement>(`.print[data-id="w${n - 1}"]`);
+
+describe("looking at what was made", () => {
+  // Why: a poor stretch is worth a look before somebody trains it for another
+  // half hour or throws it away; a stretch without a splat has nothing to
+  // show, and a link to it would open an empty viewer.
+  it("links each finished stretch that has a splat to the viewer", () => {
+    const store = storeAt(3, "gpu");
+    const { root, controller } = mount(
+      store,
+      false,
+      undefined,
+      undefined,
+      (n) => `view/?n=${String(n)}`,
+    );
+    const link = (n: number) =>
+      printOf(root, n)?.querySelector<HTMLAnchorElement>(".print-look");
+    store.dispatch(A.trainingStarted());
+    expect(link(1)?.hidden).toBe(true);
+    controller.sides.splats.set("w0", new Blob(["a"]));
+    finishCurrent(store, "poor");
+    finishCurrent(store);
+    expect(link(1)?.hidden).toBe(false);
+    expect(link(1)?.getAttribute("href")).toBe("view/?n=1");
+    expect(link(2)?.hidden).toBe(true);
+    store.dispatch(A.decided({ id: "w0", decision: "discard" }));
+    expect(link(1)?.hidden).toBe(true);
+  });
+
+  it("links the whole walk once it is saved", () => {
+    const store = storeAt(1, "gpu");
+    const { q, controller } = mount(
+      store,
+      false,
+      undefined,
+      undefined,
+      (n) => `view/?n=${String(n)}`,
+    );
+    const link = q<HTMLAnchorElement>('[data-ref="lookLink"]');
+    store.dispatch(A.trainingStarted());
+    controller.sides.splats.set("w0", new Blob(["a"]));
+    finishCurrent(store);
+    expect(link.hidden).toBe(true);
+    store.dispatch(A.saveStarted());
+    store.dispatch(A.saveSucceeded({ count: 1 }));
+    expect(link.hidden).toBe(false);
+    expect(link.getAttribute("href")).toBe("view/?n=null");
+  });
+});
 
 describe("census and the trainer", () => {
   it("offers the practice run only with the practice trainer", () => {
