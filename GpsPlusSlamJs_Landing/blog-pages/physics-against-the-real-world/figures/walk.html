@@ -1,0 +1,25 @@
+<figure class="fig" id="walk">
+  <div class="stage">
+    <img
+      class="still"
+      src="assets/still-walk.webp"
+      loading="lazy"
+      alt="The room seen from above, built from cubes. A phone looks into it from the front. What the furniture hides from the phone is still dark."
+    />
+    <canvas
+      role="img"
+      aria-label="The room seen from above. A phone at the front has turned everything it can see into cubes; behind the table and the armchair there are dark gaps. As the phone walks through the room, the gaps fill in."
+    ></canvas>
+    <div class="inset live">
+      <canvas width="64" height="48" aria-hidden="true"></canvas>
+      <span>What the phone measures: distance</span>
+    </div>
+  </div>
+  <label class="slide phone live" for="walk-u">
+    <span>Walk the phone through the room</span>
+    <input id="walk-u" type="range" min="0" max="1000" value="0" />
+  </label>
+  <figcaption>
+    One viewpoint. Whatever the furniture hides stays dark.
+  </figcaption>
+</figure>
