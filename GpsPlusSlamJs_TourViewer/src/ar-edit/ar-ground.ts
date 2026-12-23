@@ -1,8 +1,9 @@
 /**
  * The level ground an AR gesture works on: the scanned mesh's height under
- * the item, else the ground it had, else a floor guessed under the phone.
- * Never over the item's foot. Asked before a gesture begins and kept to its
- * end. Pure: the mesh comes in as a question.
+ * the item, else the ground it had, else the item's own foot, or lower where
+ * that is too near the eye's height to drag on. Never over the foot. Asked
+ * before a gesture begins and kept to its end. Pure: the mesh comes in as a
+ * question.
  *
  * @see ar-ground.ts.md
  */
@@ -21,9 +22,9 @@ export const AR_GROUND = Object.freeze({
   leastUp: 0.5,
   /** Questions to the mesh for one ground at most. */
   mostPicks: 16,
-  /** The phone's height over the floor it is held above, where nothing says
-   *  better (m). */
-  eyeOverFloorM: 1.3,
+  /** Where nothing shows the ground, a plane less than this under the eye is
+   *  seen too much from its edge to drag an item on (m). */
+  leastUnderEyeM: 0.9,
 });
 
 type GroundParams = Readonly<Record<keyof typeof AR_GROUND, number>>;
@@ -123,8 +124,9 @@ function meshBelow(input: {
 /**
  * The height of the ground for an item that stands at `foot`: the mesh's
  * under it; without one there `last`, the ground this item had before; else
- * the floor guessed under the phone. The foot itself where that is over it, or
- * farther below it than `maxLiftM`.
+ * its foot, or a plane `leastUnderEyeM` under the eye where the foot is higher.
+ * The foot itself where the ground found so is over it, or farther below it
+ * than `maxLiftM`.
  */
 export function groundBelow(input: {
   readonly view: ArView;
@@ -140,6 +142,6 @@ export function groundBelow(input: {
     surfaceAt === null
       ? null
       : meshBelow({ view: input.view, foot, surfaceAt, maxLiftM, params });
-  const y = mesh ?? last ?? input.view.eye.y - params.eyeOverFloorM;
+  const y = mesh ?? last ?? input.view.eye.y - params.leastUnderEyeM;
   return y <= foot.y && foot.y - y <= maxLiftM ? y : foot.y;
 }

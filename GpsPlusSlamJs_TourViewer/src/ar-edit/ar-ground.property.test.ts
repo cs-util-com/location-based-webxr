@@ -204,18 +204,18 @@ describe("the ground under an item", () => {
 describe("where the mesh says nothing", () => {
   const STANDING = { eyeM: 1.6, pitchDeg: 12 };
 
-  /** The floor under the phone as it is guessed for this eye. */
-  const GUESS = 1.6 - AR_GROUND.eyeOverFloorM;
+  /** The highest plane that this eye can drag an item on. */
+  const USABLE = 1.6 - AR_GROUND.leastUnderEyeM;
 
   // Why: these were the item's own foot. For one that hangs near the eye's
   // height a plane at its foot is seen from its edge, and the finger throws
   // the item about (below).
-  it("is a floor guessed under the phone: ten metres away, without a mesh, off the screen", () => {
-    const far = { x: 0, y: 0.7, z: -10 };
-    expect(ground(STANDING, far, [floor()]).y).toBeCloseTo(GUESS, 9);
-    expect(ground(STANDING, { ...far, z: -3 }, []).y).toBeCloseTo(GUESS, 9);
+  it("is a plane well under the eye: ten metres away, without a mesh, off the screen", () => {
+    const far = { x: 0, y: 1.2, z: -10 };
+    expect(ground(STANDING, far, [floor()]).y).toBeCloseTo(USABLE, 9);
+    expect(ground(STANDING, { ...far, z: -3 }, []).y).toBeCloseTo(USABLE, 9);
     expect(ground(STANDING, { ...far, z: 3 }, [floor()]).y).toBeCloseTo(
-      GUESS,
+      USABLE,
       9,
     );
     expect(
@@ -226,29 +226,46 @@ describe("where the mesh says nothing", () => {
         last: null,
         maxLiftM: MAX_LIFT_M,
       }),
-    ).toBeCloseTo(GUESS, 9);
+    ).toBeCloseTo(USABLE, 9);
   });
 
   // Why: an item on the floor, or down a slope, is the better witness of
   // where its ground is; and an item can be raised by `maxLiftM` only.
-  it("is the item's own foot where that is lower, or too high over the guess", () => {
-    for (const y of [GUESS - 0.01, 0, -4]) {
+  it("is the item's own foot where that is lower, or too high over such a plane", () => {
+    for (const y of [USABLE - 0.01, 0, -4]) {
       expect(ground(STANDING, { x: 0, y, z: -10 }, []).y).toBe(y);
     }
-    const high = GUESS + MAX_LIFT_M;
+    const high = USABLE + MAX_LIFT_M;
     expect(ground(STANDING, { x: 0, y: high - 0.01, z: -10 }, []).y).toBe(
-      GUESS,
+      USABLE,
     );
     expect(ground(STANDING, { x: 0, y: high + 0.01, z: -10 }, []).y).toBe(
       high + 0.01,
     );
   });
 
+  // Why: a creator who sits or crouches holds the phone lower than one who
+  // stands. A plane under the floor makes an item that stands on it trail the
+  // finger, and lets it be lowered into the floor, for the whole selection.
+  it("is the floor for an item on it from a low phone, and never deep under it", () => {
+    for (const awayM of [1.5, 3, 5, 10, 15, 20, 30]) {
+      const foot = { x: 0, y: 0, z: -awayM };
+      const under = (eyeM: number) =>
+        -ground({ eyeM, pitchDeg: 12 }, foot, []).y;
+      for (const eyeM of [0.9, 1, 1.2, 1.4, 1.6, 1.8]) {
+        expect(under(eyeM), `eye ${String(eyeM)}`).toBeCloseTo(0, 9);
+      }
+      // From so low a pixel would else be worth 26 cm and more at 10 m.
+      expect(under(0.5)).toBeLessThanOrEqual(0.4 + 1e-9);
+      expect(under(0.4)).toBeLessThanOrEqual(0.5 + 1e-9);
+    }
+  });
+
   /** How far a pixel towards the item's far side moves it (m). */
   const metresPerPx = (
     eyeM: number,
     foot: { x: number; y: number; z: number },
-    eyeOverFloorM: number,
+    leastUnderEyeM: number,
   ): number => {
     const view = phoneView({ eyeM, pitchDeg: 5 });
     const y = groundBelow({
@@ -257,7 +274,7 @@ describe("where the mesh says nothing", () => {
       surfaceAt: null,
       last: null,
       maxLiftM: MAX_LIFT_M,
-      params: { ...AR_GROUND, eyeOverFloorM },
+      params: { ...AR_GROUND, leastUnderEyeM },
     });
     const at = projectToScreen(view, { ...foot, y })!;
     const next = groundUnder(view, { x: at.x, y: at.y + 1 }, y, 30);
@@ -272,37 +289,43 @@ describe("where the mesh says nothing", () => {
   it("moves an item by centimetres per pixel, at whatever height it hangs", () => {
     fc.assert(
       fc.property(
-        between(1, 1.9),
+        between(0.4, 1.9),
         between(1.5, 10),
         between(-1, 4),
         (eyeM, awayM, y) => {
           const foot = { x: 0, y, z: -awayM };
-          expect(metresPerPx(eyeM, foot, AR_GROUND.eyeOverFloorM)).toBeLessThan(
-            0.15,
-          );
+          expect(
+            metresPerPx(eyeM, foot, AR_GROUND.leastUnderEyeM),
+          ).toBeLessThan(0.15);
         },
       ),
       { numRuns: 300 },
     );
   });
 
-  // Why: the guess must not hang on one lucky value. It is a height that
-  // people hold a phone at; the bound holds from 1 m on, and a guess under
-  // about 0.9 m lets a pixel be 15 cm again at ten metres.
-  it("does so for every height a phone is likely held at", () => {
-    const worst = (eyeOverFloorM: number) =>
+  // Why: 0.9 is the least that does. Any more would put the plane deeper
+  // under the floor for a low phone (above) and gain nothing that is needed.
+  it("needs the plane 0.9 m under the eye for that, up to ten metres away", () => {
+    const worst = (leastUnderEyeM: number, awayM: number) =>
       Math.max(
-        ...[1, 1.3, 1.6, 1.9].flatMap((eyeM) =>
+        ...[0.4, 1, 1.3, 1.6, 1.9].flatMap((eyeM) =>
           [-0.1, 0, 0.1, 1].map((over) =>
-            metresPerPx(eyeM, { x: 0, y: eyeM + over, z: -10 }, eyeOverFloorM),
+            metresPerPx(
+              eyeM,
+              { x: 0, y: eyeM + over, z: -awayM },
+              leastUnderEyeM,
+            ),
           ),
         ),
       );
-    for (const h of [1, 1.15, 1.3, 1.45, 1.6]) {
-      expect(worst(h), String(h)).toBeLessThan(0.15);
+    for (const h of [0.9, 1, 1.1, 1.3]) {
+      expect(worst(h, 10), String(h)).toBeLessThan(0.15);
     }
-    expect(worst(0.8)).toBeGreaterThan(0.15);
-    expect(worst(0.1)).toBeGreaterThan(1);
+    expect(worst(0.8, 10)).toBeGreaterThan(0.15);
+    expect(worst(0.1, 10)).toBeGreaterThan(1);
+    // Farther away no plane near the floor keeps to it.
+    expect(worst(AR_GROUND.leastUnderEyeM, 15)).toBeGreaterThan(0.3);
+    expect(worst(1.8, 20)).toBeGreaterThan(0.25);
   });
 
   // Why: ten metres away an item that was just lifted would else stand on a
@@ -336,7 +359,7 @@ describe("where the mesh says nothing", () => {
           // The floor where it can be seen past it, else as without a mesh:
           // never the crate's top or a place on its side.
           const onFloor = Math.abs(y) < 0.05;
-          const unseen = Math.min(liftM, stand.eyeM - AR_GROUND.eyeOverFloorM);
+          const unseen = Math.min(liftM, stand.eyeM - AR_GROUND.leastUnderEyeM);
           expect(onFloor || Math.abs(y - unseen) < 1e-9).toBe(true);
         },
       ),
