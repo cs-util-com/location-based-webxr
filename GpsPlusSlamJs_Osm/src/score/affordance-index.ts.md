@@ -128,7 +128,7 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     once without releasing, which is a bug, and counting makes it visible rather
     than silent.
 
-### `settledRatings(cells)` — only what is final
+### `settledRatings(cells)`: only what is final
 
 Returns `{ missingTiles, ratingOf(cell, category) }`. A rating is given once
 every tile that touches the chunk of a cell or its margin is held; until then it
@@ -319,7 +319,7 @@ const regions = buildRegions(
     feature exactly once now, the "`geometryBuilt` did not grow" assertions
     would pass vacuously on their own — deleting the cache entirely would not
     trip them.
-- `affordance-index.settled.test.ts` — which tiles are missing near a rim, a held
+- `affordance-index.settled.test.ts`: which tiles are missing near a rim, a held
   chunk that is out of date, nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
