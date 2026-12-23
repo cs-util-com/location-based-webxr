@@ -124,15 +124,34 @@ function preprocessed(
 }
 
 /**
+ * The material's texture slots the count knows: `map` and `bumpMap` by their
+ * defines below; `displacementMap` is read by the vertex program alone.
+ */
+const KNOWN_SLOTS: readonly string[] = ["map", "bumpMap", "displacementMap"];
+
+/** Throws when a slot the count does not know holds a texture. */
+function refuseUnknownSlots(material: THREE.Material): void {
+  for (const [slot, value] of Object.entries(material)) {
+    if (value instanceof THREE.Texture && !KNOWN_SLOTS.includes(slot)) {
+      throw new Error(`the sampler count does not know the slot "${slot}"`);
+    }
+  }
+}
+
+/**
  * The samplers the fragment program of `material` takes in a scene with fog
  * and one directional light, by name, an array once per element. Only those
  * the code reads: a compiler drops the declaration of one it never reads. A
  * read inside a function that nothing calls counts, so the list can be too
- * long, never too short.
+ * long. What the scene adds is not counted: its environment map and the
+ * lights' shadow maps take units of their own. Throws when the material has a
+ * texture in a slot other than `map`, `bumpMap` and `displacementMap`, whose
+ * samplers the list would miss.
  */
 export function fragmentSamplers(
   material: THREE.MeshStandardMaterial,
 ): string[] {
+  refuseUnknownSlots(material);
   const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
   const shader = {
     vertexShader,

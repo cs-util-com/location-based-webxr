@@ -95,7 +95,9 @@ step, state }`. Throws `RangeError` on a quality the shader cannot draw.
     the phase's wrap and the camera's travel.
   - `globe-sea.samplers.test.ts`: the textures each program with the sea
     reads, counted in its assembled text, stay within 16; the list for the
-    relief is the one a browser's driver gives.
+    relief is the one a browser's driver gives. The count refuses a
+    texture in a slot of three's it does not know (a normal map, say), and
+    leaves out the scene's environment map and the lights' shadow maps.
   - `globe-sea.property.test.ts`: a point of the sea keeps its coordinate
     under any camera travel, and the waves run at their octave's speed.
   - `DesignSystem/labs/globe/globe-sea.smoke.spec.mjs`: compiles at the high
