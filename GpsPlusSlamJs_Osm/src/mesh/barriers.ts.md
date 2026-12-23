@@ -36,15 +36,14 @@ One table, `BARRIER_SIZES` (a `Map`, so `barrier=constructor` falls through
 to the defaults), read by `resolveBarrier` and so by the drawing AND the
 navigation index:
 
-- hedge 2 m, 0.8 m thick; wall 2 m, 0.4 m (2 m is DEC-R11-2);
+- hedge 2 m, 0.8 m thick; wall 2 m, 0.4 m;
 - city wall 6 m, 1.2 m;
-- retaining wall 1 m, 0.4 m (session): **this lowers DEC-R11-2's 2 m for
-  retaining walls in navigation too**; at 1 m it is still an obstacle above
-  `STEP_THRESHOLD_M` (0.5 m);
-- fence 1.2 m (the owner's), 0.12 m.
+- retaining wall 1 m, 0.4 m: it holds a slope rather than standing free, and
+  at 1 m it is still an obstacle above `STEP_THRESHOLD_M` (0.5 m);
+- fence 1.2 m, 0.12 m.
 
-Every thickness and the retaining wall's height are the O1 lab's guesses,
-marked (session). A tag set of no known kind keeps the 2 m / 0.5 m constants.
+Every thickness and the retaining wall's height are guesses, not
+measurements. A tag set of no known kind keeps the 2 m / 0.5 m constants.
 
 ## Public API
 

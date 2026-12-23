@@ -91,9 +91,9 @@ three-free; three.js is an optional peer, loaded only by this entry.
   is `crownDiameterM`).
 - **The tree material is white, vertex-coloured, flat, roughness 0.9.** The
   instance colour carries the class; the per-vertex grey (0.86 at the foot to
-  1.04 at the top) darkens the underside and is raw, as in the lab. The
-  colour is converted from sRGB through `THREE.Color`, the colour-space rule
-  of section 7 of that plan for trees.
+  1.04 at the top) darkens the underside and is raw, not converted: it is a
+  factor on the colour, not a colour. The instance colour is converted from
+  sRGB through `THREE.Color`.
 - One three.js copy: the package's three is a dev dependency at the
   consumers' version and external in the build, so `instanceof` checks in a
   consumer still hold.

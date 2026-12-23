@@ -209,10 +209,8 @@ describe("resolveBarrier", () => {
   it("gives each kind its own untagged size, and tagged values still win", () => {
     // WHY THIS MATTERS. These sizes are drawn AND indexed for navigation from
     // this one function, so a 1.2 m fence is never drawn at 1.2 m while the
-    // agent treats it as 2 m. The fence's 1.2 m is the owner's; the others
-    // are the O1 lab's guesses. The retaining
-    // wall's 1 m lowers DEC-R11-2's 2 m in navigation too, and stays an
-    // obstacle above the 0.5 m step threshold.
+    // agent treats it as 2 m. The retaining wall's 1 m stays an obstacle
+    // above the 0.5 m step threshold.
     const sizes: [OsmTags, number, number][] = [
       [{ barrier: "hedge" }, 2, 0.8],
       [{ barrier: "wall" }, 2, 0.4],

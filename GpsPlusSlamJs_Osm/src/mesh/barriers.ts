@@ -119,12 +119,11 @@ export type BarrierKind =
  * The untagged size of each kind, metres. THE ONE SOURCE: navigation and drawing both read it through
  * `resolveBarrier`, so a fence is never drawn 1.2 m tall and indexed as 2 m.
  *
- * - wall and hedge 2 m: the owner's (DEC-R11-2); fence 1.2 m: the owner's;
+ * - wall and hedge 2 m (`DEFAULT_BARRIER_HEIGHT_M`); fence 1.2 m;
  * - city wall 6 m: `DEFAULT_CITY_WALL_HEIGHT_M`;
- * - retaining wall 1 m (session): it holds a slope rather than standing free,
- *   and 1 m is still an obstacle above `STEP_THRESHOLD_M` (0.5 m); this
- *   lowers DEC-R11-2's 2 m for it in navigation too;
- * - every thickness (session, the O1 lab's guesses): hedge 0.8, wall and
+ * - retaining wall 1 m: it holds a slope rather than standing free, and 1 m
+ *   is still an obstacle above `STEP_THRESHOLD_M` (0.5 m);
+ * - every thickness is a guess, not a measurement: hedge 0.8, wall and
  *   retaining wall 0.4, city wall 1.2, fence 0.12. The navigation veto is a
  *   segment crossing, blind to thickness, so thickness moves the drawing and
  *   the cells a barrier covers only.

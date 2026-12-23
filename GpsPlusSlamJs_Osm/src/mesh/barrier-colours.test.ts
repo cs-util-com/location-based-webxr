@@ -17,10 +17,8 @@ const halfMix = (base: number, tagged: number): number =>
 
 /**
  * WHY THESE TESTS MATTER. Barriers use a muted colour per kind, a material
- * colour where one is tagged, and a tagged `colour` mixed in at half so a
- * mapper's red fence reads red without shouting. Before this, a barrier went
- * through `buildingColour` and every wall, hedge and fence drew the same
- * building grey.
+ * colour where one is tagged (never on a hedge), and a tagged `colour` mixed
+ * in at half so a mapper's red fence reads red without shouting.
  */
 describe("barrierColour", () => {
   it("gives each kind its own colour", () => {
@@ -71,15 +69,14 @@ describe("barrierColour", () => {
         0xa59e93,
       );
     }
-    // A tag set of no solid kind draws as a wall, as the lab did.
+    // A tag set of no solid kind draws as a wall.
     expect(barrierColour({})).toBe(0xa59e93);
     expect(barrierColour({ barrier: "toString" })).toBe(0xa59e93);
   });
 
   it("mixes a tagged colour in at half, in linear light", () => {
     // White into black at half in linear light is sRGB 0xbc (188), not the
-    // 0x80 a mix of the sRGB bytes would give: the mix must be in linear,
-    // as the lab's `THREE.Color.lerp` did it.
+    // 0x80 a mix of the sRGB bytes would give: the mix must be in linear.
     expect(TAGGED_BARRIER_COLOUR_SHARE).toBe(0.5);
     expect(halfMix(0, 255)).toBe(0xbc);
     const fence = barrierColour({ barrier: "fence", colour: "#ffffff" });

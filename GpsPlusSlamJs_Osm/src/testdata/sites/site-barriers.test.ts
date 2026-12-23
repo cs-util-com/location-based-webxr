@@ -290,10 +290,10 @@ describe("site barriers", () => {
   });
 
   it("draws Heidelberg's barriers by kind at their kind's size, still obstacles", () => {
-    // WHY. The kinds now carry their
-    // own size and colour, so the count per kind is what the O1 lab drew from
-    // this extract. Each drawn barrier keeps the height navigation indexes,
-    // and the lowered fence (1.2 m) and retaining wall (1 m) stay obstacles:
+    // WHY. Each kind carries its own size and colour, so the count per kind
+    // pins that this extract's tags reach the right one. Each drawn barrier
+    // keeps the height navigation indexes,
+    // and the low fence (1.2 m) and retaining wall (1 m) stay obstacles:
     // drawn and indexed is the same set (see "draws every barrier it also
     // indexes" above).
     const entry = built.get("heidelberg-altstadt");
