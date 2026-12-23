@@ -7,10 +7,16 @@ import { CHARACTERS, createTake, startingScene, takeFrame } from "./fake-takes.j
 import { BENCH, HALF, lensFor, reviewSpot } from "./room-plan.js";
 
 const SCREENS = { upright: 360 / 670, sideways: 800 / 360 };
-const benchBox = new Box3(
-  new Vector3(BENCH.x - BENCH.w / 2, 0, BENCH.z - BENCH.d / 2),
-  new Vector3(BENCH.x + BENCH.w / 2, BENCH.y - 0.01, BENCH.z + BENCH.d / 2),
-);
+const box = (x, y, z, w, d) => new Box3(new Vector3(x - w / 2, 0, z - d / 2), new Vector3(x + w / 2, y - 0.01, z + d / 2));
+const benchBox = box(BENCH.x, BENCH.y, BENCH.z, BENCH.w, BENCH.d);
+
+/** Whether `target` blocks the look from `spot` at the feet of `frame`. */
+function blocked(spot, frame, target) {
+  const eye = new Vector3(spot.x, spot.eye, spot.z);
+  const feet = new Vector3(frame.x, 0.02, frame.z);
+  const hit = new Ray(eye, feet.clone().sub(eye).normalize()).intersectBox(target, new Vector3());
+  return hit !== null && hit.distanceTo(eye) < feet.distanceTo(eye);
+}
 
 function cameraAt(spot, aspect) {
   const camera = new PerspectiveCamera(lensFor(aspect), aspect, 0.05, 30);
@@ -55,6 +61,31 @@ describe("where a take is reviewed from", () => {
     }
   });
 
+  it("looks a figure in the face when nothing is in the way", () => {
+    // Why this test matters: a take is judged by its face and gestures; a view
+    // from behind fits the picture just as well and shows neither.
+    for (const yaw of [0, 0.5, 3]) {
+      const frame = takeFrame(createTake({ character: "jester", lengthS: 5, place: { x: 0, z: 0, yaw } }));
+      const spot = reviewSpot(frame, SCREENS.upright);
+      const [dx, dz] = [spot.x - frame.x, spot.z - frame.z];
+      const facing = (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / Math.hypot(dx, dz);
+      expect(facing, `yaw ${yaw}`).toBeGreaterThan(0.95);
+    }
+  });
+
+  it("does not look through the table or the plant", () => {
+    // Why this test matters: both are taller than the low wall and hide more of
+    // a figure. Each figure here faces one, so its front is behind it.
+    const table = { shape: box(-HALF.x + 0.5, 0.75, 1, 0.8, 1.3), place: { x: -2.5, z: -0.3, yaw: Math.PI } };
+    const plant = { shape: box(HALF.x - 0.45, 1.15, -1, 0.84, 0.84), place: { x: 2.5, z: -2.5, yaw: Math.PI } };
+    for (const [name, { shape, place }] of Object.entries({ table, plant })) {
+      const frame = takeFrame(createTake({ character: "jester", lengthS: 5, place }));
+      const front = { x: place.x, z: place.z + 2.7, eye: 1.5 };
+      expect(blocked(front, frame, shape), `${name}, from the front`).toBe(true);
+      expect(blocked(reviewSpot(frame, SCREENS.upright), frame, shape), name).toBe(false);
+    }
+  });
+
   it("keeps the cut-off jester clear of the king, and the king off the phone", () => {
     // Why this test matters: with the king in front, the person decides about
     // a take they cannot see; and the phone stays there after the take is
@@ -90,10 +121,7 @@ describe("where a take is reviewed from", () => {
       for (const yaw of [0, 0.4, -0.4, 1.5, -1.5]) {
         const frame = takeFrame(createTake({ character: "jester", lengthS: 5, place: { x: 1.3, z: -0.6, yaw } }));
         const spot = reviewSpot(frame, aspect);
-        const eye = new Vector3(spot.x, spot.eye, spot.z);
-        const feet = new Vector3(frame.x, 0.02, frame.z);
-        const hit = new Ray(eye, feet.clone().sub(eye).normalize()).intersectBox(benchBox, new Vector3());
-        expect(hit === null || hit.distanceTo(eye) > feet.distanceTo(eye), `yaw ${yaw}`).toBe(true);
+        expect(blocked(spot, frame, benchBox), `yaw ${yaw}`).toBe(false);
         expect(Math.abs(spot.x)).toBeLessThan(HALF.x);
         expect(Math.abs(spot.z)).toBeLessThan(HALF.z);
       }

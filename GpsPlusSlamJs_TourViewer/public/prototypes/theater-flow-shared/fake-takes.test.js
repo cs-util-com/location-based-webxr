@@ -161,12 +161,24 @@ describe("the player", () => {
     player.tick(1);
     expect(player.time).toBe(4);
   });
+
+  it("goes to no time before the scene and plays only the takes it has now", () => {
+    // Why this test matters: before 0 nobody is on stage and the room is empty;
+    // and a dropped take that stayed would still act beside its retake.
+    const player = createPlayer([king]);
+    player.seek(-3);
+    expect(player.time).toBe(0);
+    const jester = createTake({ character: "jester", lengthS: 9 });
+    player.setTakes([jester]);
+    player.seek(5);
+    expect(ids(player.on())).toEqual([jester.id]);
+  });
 });
 
 describe("how a page starts", () => {
   it("starts empty, and with a cut-off take when the address asks for one", () => {
-    // Why this test matters: recovery is one of the steps each variant is
-    // judged on, and it can only be tried if the page starts in it.
+    // Why this test matters: a tab cannot be cut off by hand and come back, so
+    // the recovery is only ever seen if the page can start in it.
     expect(startingScene("")).toEqual({ stage: null, takes: [], interrupted: null });
     const { stage, takes, interrupted } = startingScene("?interrupt=1");
     expect(stage).not.toBeNull();

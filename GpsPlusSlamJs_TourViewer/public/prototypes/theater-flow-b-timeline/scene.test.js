@@ -27,6 +27,17 @@ describe("the takes and their undo", () => {
     expect(scene.takes).toEqual([jester]);
   });
 
+  it("has nothing to redo once a new take is kept", () => {
+    // Why this test matters: a redo of the old delete would put the strip back
+    // to a state from before the new take, and so throw that take away.
+    const scene = createHistory([king]);
+    scene.remove("k1", "delete King");
+    scene.undo();
+    scene.keep(jester, null, "keep Jester");
+    expect(scene.redoable).toBeNull();
+    expect(scene.takes).toEqual([king, jester]);
+  });
+
   it("puts a retake in the place of the take it was made for, undoably", () => {
     // Why this test matters: a retake moved to another time does not overlap
     // the old take, and without the id both would stay in the lane.

@@ -32,6 +32,15 @@ describe("the takes on the slate", () => {
     expect(board.best(1, "king")).toBe(2);
   });
 
+  it("uses a first take that was struck at once, when it is brought back", () => {
+    // Why this test matters: it was never in use before, and without this the
+    // person sees their only take back on the slate but not in the play.
+    const board = createBoard();
+    board.add(1, "king", take("a"), { struck: true });
+    board.restore(1, "king", 1);
+    expect(board.best(1, "king")).toBe(1);
+  });
+
   it("has nobody to play along once the only take is struck, and brings it back", () => {
     // Why this test matters: a struck take must not act, nor be exported.
     const board = createBoard();
