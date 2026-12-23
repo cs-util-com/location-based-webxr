@@ -79,7 +79,11 @@ function draftOf(stores: MemoryDraftStores, unread?: () => void): EditorDraft {
 function editorOf(
   session: TourSession,
   draft?: EditorDraft,
-): { editor: EditorSession; state: () => TourManifest | null } {
+): {
+  editor: EditorSession;
+  store: ReturnType<typeof editorStore>;
+  state: () => TourManifest | null;
+} {
   const store = editorStore();
   const editor = createEditorSession({
     session,
@@ -90,6 +94,7 @@ function editorOf(
   });
   return {
     editor,
+    store,
     state: () => manifestToWrite(store.getState().tourDocument),
   };
 }
@@ -241,6 +246,49 @@ describe("the files across a reload", () => {
       }),
     ).toEqual({ kind: "edited", notBackedUp: true });
     draft.close();
+    await session.close();
+  });
+
+  // Why: a Restore that broke off leaves a step in the history although the
+  // question is still open. An undo of it is written to the draft like any
+  // edit, and would take the earlier work out of the one place that holds
+  // it: it has to wait for the answer as every edit does.
+  it("an undo after a Restore that broke off leaves the undecided draft whole", async () => {
+    const session = await openedTour();
+    const stores = memoryDraftStores();
+    const before = draftOf(stores);
+    await before.open(K, MANIFEST);
+    await editorOf(session, before).editor.editNarration("t1", {
+      kind: "voice",
+      file: new Blob(["RIFF-kept"]),
+      fileName: "kept.wav",
+    });
+    await before.idle();
+    before.close();
+
+    const looking = draftOf(stores);
+    const { offer } = await looking.open(K, MANIFEST);
+    const { editor, store } = editorOf(session, looking);
+    let broken = false;
+    store.subscribe(() => {
+      if (broken) return;
+      broken = true;
+      throw new Error("no room");
+    });
+    expect(() => editor.restore(offer!)).toThrow("no room");
+    let asked = 0;
+    store.draftGate.hold(() => {
+      asked += 1;
+    }, "refuse");
+    expect(editor.undo()).toMatchObject({ kind: "refused" });
+    expect(asked).toBe(1);
+    await looking.idle();
+    looking.close();
+
+    const again = draftOf(stores);
+    const later = await again.open(K, MANIFEST);
+    expect(later.offer?.objects.map((o) => o.id)).toEqual(["t1"]);
+    again.close();
     await session.close();
   });
 

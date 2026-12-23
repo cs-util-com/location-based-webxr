@@ -142,7 +142,9 @@ export const DRAFT_GATE_PASSES: ReadonlySet<string> = new Set(
     // The answer's own change.
     tourDocumentActions.restored,
     // Nothing of this open is in the history while the draft is
-    // undecided, so these change nothing then (pinned in the suite).
+    // undecided, so these change nothing then (pinned in the suite). After
+    // a desktop Restore that broke off something is: the desktop's session
+    // refuses both itself while the question is open.
     tourDocumentActions.undone,
     tourDocumentActions.redone,
     // The file's save: what it writes is the document, never the draft.

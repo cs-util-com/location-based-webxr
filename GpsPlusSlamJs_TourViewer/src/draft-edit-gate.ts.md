@@ -83,7 +83,8 @@ is the page's own.
   slice waits or is refused, except the types named in `DRAFT_GATE_PASSES`, each with its
   reason: `opened` / `closed`, `restored` (the answer's own change),
   `undone` / `redone` (nothing of this open is in the history while the
-  draft is undecided), the save's actions (a save writes the document,
+  draft is undecided; after a desktop Restore that broke off something is,
+  and `HELD_SESSION` refuses both there), the save's actions (a save writes the document,
   never the draft, so Save and Ctrl+S always run), `newStationArmed`,
   `assetsAdded`, and the codes' actions (their record re-states the
   waiting draft's). A new action of the slice therefore waits unless

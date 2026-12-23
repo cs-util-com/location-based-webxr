@@ -538,8 +538,10 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
   `edit-lock.ts`'s `askFirst`): each method that changes the tour, reads a
   file into it or starts a job shows the question and answers a refusal
   (`DRAFT_ANSWER_FIRST`) before it does any work, since `addFile` and
-  `swapAsset` write to the draft before they dispatch. Reading, saving and
-  `restore` run. A method added to one of the three interfaces does not
+  `swapAsset` write to the draft before they dispatch. Undo and redo are
+  held too: a `restore` that threw half way leaves its step in the history,
+  and undoing it would take the earlier work out of the draft. Reading,
+  saving and `restore` run. A method added to one of the three interfaces does not
   compile before its table names it.
 - A restore is one step to undo, the deletions it applied with it.
 - **An undo is an edit** (W2): a step is a snapshot of the edits' effect

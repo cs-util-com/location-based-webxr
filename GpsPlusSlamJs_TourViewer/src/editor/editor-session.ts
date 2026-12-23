@@ -1366,15 +1366,15 @@ const HELD_SESSION: HeldAnswers<EditorSession> = {
   save: PASSES,
   saveCopy: PASSES,
   moveWalkOut: PASSES,
-  // Nothing is in the history while the question is open.
-  undo: PASSES,
-  redo: PASSES,
   // The answer itself.
   restore: PASSES,
   // Guarded member by member.
   shelf: PASSES,
   imports: PASSES,
-  // The edits.
+  // The edits. An undo is one: a Restore that broke off leaves its step in
+  // the history, and undone it would be taken out of the draft too.
+  undo: refuse,
+  redo: refuse,
   setNeedsNoGps: () => ({ kind: "unchanged" }),
   setDetails: refuse,
   declareCharacter: refuseLater,
