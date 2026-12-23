@@ -208,12 +208,18 @@ section:where(:has(#code)) {
   width: 100%;
   max-width: 300px;
   height: auto;
+  max-height: 88vh;
   margin-top: 22px;
   background: #fff;
   shape-rendering: crispedges;
 }
-.ready :where(#code) svg {
-  display: none;
+
+/* The scene shows the code itself, except where it has scrolled away: in a low
+   window with one column. */
+@media (height > 480px), (width >= 640px) and (orientation: landscape) {
+  .ready :where(#code) svg {
+    display: none;
+  }
 }
 #code .go {
   display: inline-flex;

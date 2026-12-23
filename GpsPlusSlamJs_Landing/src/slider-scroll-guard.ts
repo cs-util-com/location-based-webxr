@@ -34,8 +34,9 @@ export interface SliderGuardTuning {
 
 /**
  * The shipped rule. 12 px is still small enough that a deliberate drag feels
- * immediate, and large enough that a scroll leaning 40 degrees off vertical that starts with a sideways twitch
- * stays a scroll (swept in the framework, see its sidecar).
+ * immediate, and large enough that a scroll leaning 40 degrees off vertical
+ * that starts with a sideways twitch stays a scroll (swept in the framework,
+ * see its sidecar).
  */
 const SLIDER_GUARD_TUNING: SliderGuardTuning = Object.freeze({
   intentPx: 12,
