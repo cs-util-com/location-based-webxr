@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { indexedDbKeyValueStore } from './key-value-db';
 
 /** What the fake IndexedDB was asked to do. */
@@ -16,7 +16,79 @@ interface FakeIdbConnection {
   onversionchange?: (() => void) | null;
   createObjectStore(name: string): void;
   close(): void;
-  transaction(_name: string, mode: string): Record<string, unknown>;
+  transaction(_name: string, mode: string): FakeTx;
+}
+
+/**
+ * How a transaction of {@link fakeIdb} ends, each in the event order measured
+ * in Chromium:
+ * - `complete`: request success, then `complete`;
+ * - `request-fails`: request `error`, bubbling to the transaction while its
+ *   `error` is still null, then `abort` with the transaction's `error` set;
+ * - `commit-fails`: request success, then `abort` with the transaction's
+ *   `error` set (how Chromium reports a full storage);
+ * - `aborted-pending`: `abort()` called before the request is done: request
+ *   `error` (`AbortError`), then `abort`, the transaction's `error` null;
+ * - `aborted-done`: `abort()` called after the request succeeded: `abort`
+ *   alone, no error on either;
+ * - `error-prevented`: request `error` with its default prevented, then
+ *   `complete`: the transaction commits without the failed request;
+ * - `closed`: the browser closes the connection by force (site data cleared):
+ *   request `error`, and neither `abort` nor `complete` ever follows.
+ */
+type TxEnd =
+  | 'complete'
+  | 'request-fails'
+  | 'commit-fails'
+  | 'aborted-pending'
+  | 'aborted-done'
+  | 'error-prevented'
+  | 'closed';
+
+/** The error a full storage has. */
+const quotaError = () => new DOMException('quota', 'QuotaExceededError');
+
+/** A request of {@link fakeIdb}: as in a browser, reading `result` or `error`
+ *  before it is done throws. */
+class FakeRequest {
+  onsuccess?: (() => void) | null;
+  onerror?: (() => void) | null;
+  private done = false;
+  private failure: DOMException | null = null;
+
+  constructor(private readonly value: unknown) {}
+
+  get result(): unknown {
+    this.assertDone();
+    return this.failure === null ? this.value : undefined;
+  }
+
+  get error(): DOMException | null {
+    this.assertDone();
+    return this.failure;
+  }
+
+  settle(failure: DOMException | null): void {
+    this.done = true;
+    this.failure = failure;
+    if (failure === null) this.onsuccess?.();
+    else this.onerror?.();
+  }
+
+  private assertDone(): void {
+    if (!this.done) {
+      throw new DOMException('The request is pending.', 'InvalidStateError');
+    }
+  }
+}
+
+/** The handlers of a transaction of {@link fakeIdb}. */
+interface FakeTx {
+  error: DOMException | null;
+  oncomplete?: (() => void) | null;
+  onerror?: (() => void) | null;
+  onabort?: (() => void) | null;
+  objectStore(): unknown;
 }
 
 /**
@@ -25,11 +97,16 @@ interface FakeIdbConnection {
  * requests whose results are read at the transaction's `complete`, and
  * per-open connections that can receive `close` or `versionchange` by
  * connection index (defaulting to the newest). `failOpens` opens fail
- * first; `blocked` makes every open blocked; `failTx` makes every
- * transaction fail.
+ * first; `blocked` makes every open blocked; `txEnd` is how every
+ * transaction ends, and `onEvent` hears its events as they are fired.
  */
 function fakeIdb(
-  options: { failOpens?: number; blocked?: boolean; failTx?: boolean } = {}
+  options: {
+    failOpens?: number;
+    blocked?: boolean;
+    txEnd?: TxEnd;
+    onEvent?: (event: string) => void;
+  } = {}
 ): {
   factory: IDBFactory;
   log: FakeIdbLog;
@@ -43,6 +120,52 @@ function fakeIdb(
   let version = 0;
   const connections: FakeIdbConnection[] = [];
   const later = (fn: () => void) => setTimeout(fn, 0);
+  const heard = (event: string) => options.onEvent?.(event);
+  /** Fires the events of `options.txEnd`, each in a task of its own. */
+  const endTx = (tx: FakeTx, request: FakeRequest, write: () => void): void => {
+    const end = options.txEnd ?? 'complete';
+    const failRequest = (error: DOMException): void => {
+      heard('request error');
+      request.settle(error);
+      tx.onerror?.();
+    };
+    const abort = (error: DOMException | null): void =>
+      void later(() => {
+        tx.error = error;
+        heard('abort');
+        tx.onabort?.();
+      });
+    const complete = (): void =>
+      void later(() => {
+        heard('complete');
+        tx.oncomplete?.();
+      });
+    switch (end) {
+      case 'request-fails':
+        failRequest(quotaError());
+        return abort(quotaError());
+      case 'error-prevented':
+        failRequest(quotaError());
+        return complete();
+      case 'aborted-pending':
+        failRequest(new DOMException('aborted', 'AbortError'));
+        return abort(null);
+      case 'closed':
+        return failRequest(
+          new DOMException('Connection is closing.', 'UnknownError')
+        );
+      case 'commit-fails':
+        request.settle(null);
+        return abort(quotaError());
+      case 'aborted-done':
+        request.settle(null);
+        return abort(null);
+      case 'complete':
+        request.settle(null);
+        write();
+        return complete();
+    }
+  };
   const openConnection = (): FakeIdbConnection => {
     const conn: FakeIdbConnection = {
       closed: false,
@@ -61,26 +184,26 @@ function fakeIdb(
           );
         }
         log.modes.push(mode);
-        const tx: Record<string, unknown> = {};
-        const request = (result: unknown) => ({ result });
-        tx.objectStore = () => ({
-          get: (key: string) => request(data.get(key)),
-          put: (value: unknown, key: string) => {
-            data.set(key, value);
-            return request(key);
-          },
-          delete: (key: string) => {
-            data.delete(key);
-            return request(undefined);
-          },
-          getAllKeys: () => request([...data.keys()]),
-        });
-        later(() => {
-          if (options.failTx === true) {
-            tx.error = new DOMException('quota', 'QuotaExceededError');
-            (tx.onerror as () => void)();
-          } else (tx.oncomplete as () => void)();
-        });
+        let request = new FakeRequest(undefined);
+        // A write reaches the data only when its transaction commits it.
+        let write = (): void => undefined;
+        const issue = (result: unknown, effect = write) => {
+          request = new FakeRequest(result);
+          write = effect;
+          return request;
+        };
+        const tx: FakeTx = {
+          error: null,
+          objectStore: () => ({
+            get: (key: string) => issue(data.get(key)),
+            put: (value: unknown, key: string) =>
+              issue(key, () => void data.set(key, value)),
+            delete: (key: string) =>
+              issue(undefined, () => void data.delete(key)),
+            getAllKeys: () => issue([...data.keys()]),
+          }),
+        };
+        later(() => endTx(tx, request, () => write()));
         return tx;
       },
     };
@@ -132,6 +255,10 @@ function fakeIdb(
 }
 
 describe('indexedDbKeyValueStore', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   // Why this test matters: this adapter is where a file handle persists
   // between visits.
   // A real handle read back from IndexedDB crashes the headless test
@@ -195,11 +322,73 @@ describe('indexedDbKeyValueStore', () => {
     expect(log.opens).toHaveLength(2);
   });
 
-  it('rejects a failed transaction with its error', async () => {
-    const { factory } = fakeIdb({ failTx: true });
-    const store = indexedDbKeyValueStore(factory, 'tour-editor-scans', 'scans');
-    await expect(store?.put('tour-1', 'x')).rejects.toThrow('quota');
-  });
+  // Why this test matters: a page can say "the storage is full" only when the
+  // rejection carries that name, and a write that is not stored must never
+  // look stored. A failed request reaches the transaction before the
+  // transaction knows its error, a failed commit has no failed request, and a
+  // prevented error even ends in `complete`: each way out must give the caller
+  // the reason, once. A connection closed by force sends no event after the
+  // request's error, so a call that waits for `abort` would never settle.
+  it.each([
+    [
+      'a request that fails',
+      'request-fails',
+      ['request error', 'rejected QuotaExceededError', 'abort'],
+    ],
+    [
+      'a commit that fails without a failed request',
+      'commit-fails',
+      ['abort', 'rejected QuotaExceededError'],
+    ],
+    [
+      'an abort while the request is pending',
+      'aborted-pending',
+      ['request error', 'rejected AbortError', 'abort'],
+    ],
+    [
+      'an abort after the request succeeded',
+      'aborted-done',
+      ['abort', 'rejected AbortError'],
+    ],
+    [
+      'a request error whose default is prevented',
+      'error-prevented',
+      ['request error', 'rejected QuotaExceededError', 'complete'],
+    ],
+    [
+      'a connection closed by force',
+      'closed',
+      ['request error', 'rejected UnknownError'],
+    ],
+    ['a transaction that succeeds', 'complete', ['complete', 'resolved']],
+  ] as const)(
+    'settles each call once, with the reason, for %s',
+    async (_case, txEnd, expected) => {
+      vi.useFakeTimers();
+      const events: string[] = [];
+      const { factory } = fakeIdb({
+        txEnd,
+        onEvent: (event) => events.push(event),
+      });
+      const store = indexedDbKeyValueStore(factory, 'photos-db', 'photos')!;
+      for (const call of [
+        () => store.put('p1', 1),
+        () => store.get('p1'),
+        () => store.delete('p1'),
+        () => store.keys(),
+      ]) {
+        events.length = 0;
+        void call().then(
+          () => events.push('resolved'),
+          (err: unknown) => events.push(`rejected ${(err as Error).name}`)
+        );
+        // Not awaited: a call that never settles must fail the comparison.
+        // Every event the stand-in will ever fire has fired after this.
+        await vi.runAllTimersAsync();
+        expect(events).toEqual(expected);
+      }
+    }
+  );
 
   // Why this test matters: the browser can close an open IndexedDB connection
   // on its own (for example when site data is cleared), and a connection left

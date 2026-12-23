@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Theater rig B: one warped picture</title>
+    <script type="importmap">
+      { "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js" } }
+    </script>
+    <link rel="stylesheet" href="../theater-rig-shared/stage.css" />
+  </head>
+  <body>
+    <script type="module">
+      import { mountStage } from "../theater-rig-shared/stage.js";
+
+      mountStage({
+        title: "B: one warped picture",
+        back: { href: "../theater-rig-compare/index.html", label: "Compare all" },
+        rigs: [{ label: "B: one warped picture", load: () => import("./rig.js") }],
+      });
+    </script>
+  </body>
+</html>

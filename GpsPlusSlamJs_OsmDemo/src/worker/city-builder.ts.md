@@ -32,6 +32,11 @@ repaint of the ground and the squares at the cells' edges.
 - **A cell is owed when the key of its drawn part is not the planned one.** So
   a reply lost on the way, a changed file, better heights, another scheme or
   another softening strength need no bookkeeping.
+- **Other heights anywhere make every cell owed:** one stamp stands for the
+  whole grid. A key per cell would keep few of them. After a step of 100 m the
+  heights under 76 to 88 % of the drawn cells do differ, and 95 % of such steps
+  move the build window, which is in every key too
+  ([`measure-height-steps.mjs`](../../scripts/measure-height-steps.mjs.md)).
 - **A part's key** is made of the cell and its file's version, each earlier cell
   and version, the build window, the box areas are cut to, the frame's origin, the stamp of the height
   grid and the choices. A version is the file's source and download time.

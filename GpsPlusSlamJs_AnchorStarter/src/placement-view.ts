@@ -74,7 +74,7 @@ function bannerFor(state: SetupState): string {
     case "relocalising":
       return "Move around to re-localise your saved anchor.";
     case "anchor-shown":
-      return "Your saved anchor is shown at its real-world spot.";
+      return "Here is your saved anchor, as close to its place as GPS allows.";
   }
 }
 

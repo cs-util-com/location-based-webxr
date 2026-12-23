@@ -2,8 +2,8 @@
  * The globe around the demo's city, for the trial `?world`: the globe
  * package's view, relief, air and clouds on the demo's own renderer, with the
  * demo's scene drawn into the same frame and a hole in the globe's terrain
- * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, and
- * only once the globe is wanted.
+ * where the demo's ground lies. Heavy: only `world-trial.ts` gets it, once
+ * the globe is wanted or a link will want it for certain.
  *
  * @see world-globe.ts.md
  */
@@ -62,6 +62,7 @@ import {
 } from "./world-hand-over.js";
 import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
 import { createWorldHole } from "./world-hole.js";
+import { createWorldRelief } from "./world-relief.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
 export interface WorldParts {
@@ -144,8 +145,6 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
-/** The relief's error target while the land may be coarse. */
-const COARSE_ERROR_PX = 16;
 const DESKTOP_MIN_WIDTH_PX = 768;
 /** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
@@ -350,7 +349,6 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     undo.push(() => {
       terrain.dispose();
     });
-    const fullErrorPx = terrain.tiles.errorTarget;
     const { ellipsoid } = terrain.tiles;
     const reliefGroup = terrain.tiles.group;
     reliefGroup.updateMatrixWorld(true);
@@ -595,13 +593,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       }
     };
 
-    const landIn = () => {
-      const { lat, lng } = anchor();
-      return (
-        terrain.plugin.sampleCartographicElevation(lat * DEG, lng * DEG) !==
-          null && relief.reliefSettled()
-      );
-    };
+    const land = createWorldRelief({ terrain, relief, anchor });
 
     let clockMs = Number.NaN;
     putBack();
@@ -624,10 +616,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
           restore();
         }
       },
-      landIn,
+      landIn: () => land.landIn(),
       ready() {
         return (
-          landIn() &&
+          land.landIn() &&
           // The ground sky's tables, drawn again after the compile-only
           // frames, over a few frames (its rebuild is staged).
           mountedAir.state().groundSky["rebuildPending"] !== true
@@ -636,9 +628,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       redrawTables() {
         mountedAir.redrawTables();
       },
-      setCoarse(coarse) {
-        terrain.tiles.errorTarget = coarse ? COARSE_ERROR_PX : fullErrorPx;
-      },
+      setCoarse: (coarse) => land.setCoarse(coarse),
       farthestM() {
         const { clientWidth, clientHeight } = container;
         return globeZoomOutLimitM({
