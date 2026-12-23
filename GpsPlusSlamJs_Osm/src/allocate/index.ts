@@ -5,6 +5,14 @@
  * next to each other, so the root barrel does not repeat them.
  */
 
+export type {
+  Allocation,
+  FieldAnswer,
+  Placed,
+  PromiseAnswer,
+  Undecided,
+} from "./allocation.js";
+export { createAllocation } from "./allocation.js";
 export type { Draw } from "./draws.js";
 export { rowFor, rowOfText } from "./draws.js";
 export type { AllocationGrid, FieldCells, SmallCell } from "./grid.js";
