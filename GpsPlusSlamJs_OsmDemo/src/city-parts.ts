@@ -310,8 +310,7 @@ function place(drawn: Drawn, shift: PartShift): void {
  *
  * BORROWED RESOURCES STAY: trees, furniture and markers share geometry and
  * materials across every draw (`sharedResources`), and three.js does not
- * throw for a disposed geometry, it silently draws nothing. A plate borrows
- * its material alone (`sharedMaterial`). The AR shell is
+ * throw for a disposed geometry, it silently draws nothing. The AR shell is
  * borrowed too: a building wearing it keeps its own material in
  * `desktopMaterial`, and that one is disposed.
  */
@@ -324,7 +323,6 @@ function disposeObject(object: THREE.Object3D): void {
     THREE.Material | THREE.Material[]
   >;
   mesh.geometry.dispose();
-  if (mesh.userData["sharedMaterial"] === true) return;
   const own =
     (mesh.userData["desktopMaterial"] as THREE.Material | undefined) ??
     mesh.material;

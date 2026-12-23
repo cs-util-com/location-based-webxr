@@ -37,6 +37,7 @@ import {
 } from "./colour-schemes.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { TIME_OF_DAY, TIME_OF_DAY_LOOKS } from "./look-choice.js";
+import { LANDUSE_PLATE_TAG } from "./mesh-layers.js";
 import { mixedPageLook } from "./mixed-page-look.js";
 import { cityPart } from "./city-part-fixture.js";
 import { placedCity, EMPTY_CITY, type PlacedCity } from "./held-city.js";
@@ -119,7 +120,7 @@ function neutral(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
 
 function plates(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
   return meshes(root)
-    .filter((m) => m.userData["sharedMaterial"] === true)
+    .filter((m) => m.userData[LANDUSE_PLATE_TAG] === true)
     .map((m) => m.material as THREE.MeshStandardMaterial);
 }
 
@@ -152,7 +153,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     expect(look.mix.trimWeights.value.toArray()).toEqual([0, trimGolden, 0, 0]);
     // Buildings and roads carry every look and no plain colours.
     for (const mesh of meshes(root).filter(
-      (m) => m.userData["sharedMaterial"] !== true,
+      (m) => m.userData[LANDUSE_PLATE_TAG] !== true,
     )) {
       const geometry = mesh.geometry;
       for (let k = 0; k < LOOKS; k++) {
@@ -221,27 +222,6 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     });
     expect(landUse.at(-1)).toEqual(dusk);
     expect(look.mix.trimWeights.value.toArray()).toEqual(mixed.trimWeights);
-  });
-
-  // WHY: three.js drops a shader program with the last material that uses it,
-  // and the next plate then waits for a new link in the middle of a frame.
-  // Every arriving cell replaces parts, so a material per plate linked one
-  // program about ten times while a city loaded.
-  it("draws the plates of every build on one material that is never freed", () => {
-    const { look, root } = cityLook();
-    look.followScheme(TIME_OF_DAY, GOLDEN);
-    look.draw(cityIn(TIME_OF_DAY), undefined, undefined);
-    const [first] = plates(root);
-    expect(first).toBeDefined();
-    const freed = vi.fn();
-    first?.addEventListener("dispose", freed);
-    look.followScheme(TRIMMED, GOLDEN);
-    look.draw(cityIn(TRIMMED ?? ""), undefined, undefined);
-    expect(plates(root)).toEqual([first]);
-    look.clear();
-    look.draw(cityIn(TRIMMED ?? ""), undefined, undefined);
-    expect(plates(root)[0]).toBe(first);
-    expect(freed).not.toHaveBeenCalled();
   });
 
   // WHY: the trees' mix is a CPU pass over every tree, and a timelapse

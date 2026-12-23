@@ -34,8 +34,7 @@ objects, and the objects of the others keep their buffers.
 - While a scheme change is under way the trees are two sets: the library packs
   a set's looks only when every tree has them.
 - Geometry and material an object owns are disposed with it. Shared resources
-  (`sharedResources`), a plate's lent material (`sharedMaterial`, its geometry
-  is freed) and a borrowed AR shell are not.
+  (`sharedResources`) and a borrowed AR shell are not.
 - A layer that is on again after being off is built again, so its objects come
   after the ones that stayed. Only exact depth ties depend on that order, and
   the layers have different lifts.
@@ -50,7 +49,7 @@ const { added, stats } = parts.draw(placed, { layers, context, looksOf });
 ## Tests
 
 `city-parts.test.ts`: adding a part leaves the others' objects untouched,
-removing disposes exactly its own and never a lent material, parts on two reference heights and two
+removing disposes exactly its own, parts on two reference heights and two
 frames stand at the same absolute place (tree, lamp, markers on ground and
 roof, plates and roads with their lift), a draw that throws leaves the old
 city whole and removable, and the counters.

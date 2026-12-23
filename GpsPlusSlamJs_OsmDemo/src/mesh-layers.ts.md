@@ -182,13 +182,11 @@ the two tagged materials scale, idempotent, bad gains refused):
 
 ## Plates colour
 
-`MeshLayerContext.plateMaterial?` is the one material the plates are drawn on
-(`createPlateMaterial(colour?)`); absent, each plate gets its own in
-`PLATE_COLOUR`. `city-look.ts` lends it in the colour of the scheme the drawn
-mesh was built in (the mixed colour for the blend) and recolours it on a change
-of look, without a rebuild. A plate on a lent material carries
-`userData.sharedMaterial`, so `city-parts.ts` frees its geometry alone.
-`NEUTRAL_CONTEXT` (the
+`MeshLayerContext.plateColour?` colours the plates; absent is `PLATE_COLOUR`.
+`city-look.ts` passes the colour of the scheme the drawn mesh was built in
+(the mixed colour for the blend). Every plate mesh carries
+`userData[LANDUSE_PLATE_TAG]` (`"landusePlate"`), so a change of look
+recolours the drawn plates without a rebuild. `NEUTRAL_CONTEXT` (the
 magenta fallback) is exported for a caller that draws without a context.
 Tested in `mesh-layers.test.ts` and `city-look.test.ts`.
 

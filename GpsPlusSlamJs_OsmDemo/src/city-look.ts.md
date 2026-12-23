@@ -46,7 +46,7 @@ state, which is why it is a class and not store state.
   weights are held, new trees mixed then; the plates in the held colour; the
   neutral surfaces at the held gain times trim. Returns `{added, stats}`.
 - `clear()` - removes and disposes the drawn city.
-  The context omits `plateMaterial` and `looks`: this module decides both, so a
+  The context omits `plateColour` and `looks`: this module decides both, so a
   caller cannot pass a plate colour that disagrees with the mesh.
 
 ## Invariants & assumptions
@@ -56,12 +56,8 @@ state, which is why it is a class and not store state.
 - A fixed build always gets its own scheme's trim back (`followScheme`).
 - The page calls `followScheme` for every new part BEFORE drawing it, so the
   held plate colour and weights belong to the newest part.
-- **All plates share one material, held for the page's life** and never
-  disposed, not by `clear()` either. three.js drops a shader program with the
-  last material that uses it; with a material per plate, a cell that replaced
-  the only drawn plates dropped the program, and the next frame waited for a
-  new link (11 links of the same program in one measured load). Its colour is
-  the held one, and the surface gain does not touch it.
+- Plates are found by `userData[LANDUSE_PLATE_TAG]` (`mesh-layers.ts`);
+  their colour is not touched by the surface gain.
 - Every setter is a uniform, colour or material write, never a rebuild.
 - **The trees re-mix in steps:** `setLookWeights` re-mixes the drawn trees'
   colours (a write per tree instance, the costly part of a sun step) only
@@ -102,8 +98,7 @@ look.setLookWeights([0, 0.5, 0.5, 0]); // a sun step: no rebuild
 (material colour equals the gain, mix `(0, trimGolden, 0, 0)`, look
 attributes and no `color`, mixed plates); a following fixed build gets its
 trim back and its plain colours; moving weights recolours the drawn plates,
-ground and land use; every build's plates wear one material that is never
-freed; the trees re-mix only after a step, always on reaching
+ground and land use; the trees re-mix only after a step, always on reaching
 a plateau, and measure the next move from the weights a draw used; bad
 weights change nothing. Two source-text checks pin
 that `BuildingView` and `main.ts` route through this module, since neither

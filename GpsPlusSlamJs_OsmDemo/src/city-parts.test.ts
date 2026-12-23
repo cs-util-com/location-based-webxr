@@ -384,30 +384,6 @@ describe("CityParts", () => {
     expect(shellGone).not.toHaveBeenCalled();
   });
 
-  // WHY: a material lent to every plate must outlive each of them, but the
-  // geometry is the plate's own and would leak with the all-or-nothing
-  // `sharedResources` flag.
-  it("frees a plate's geometry and keeps the material it was lent", () => {
-    const plateMaterial = new THREE.MeshStandardMaterial();
-    const root = new THREE.Group();
-    const parts = new CityParts(root);
-    parts.draw(placedCity(cityOf(fullPart("a")), HERE), {
-      ...OPTIONS,
-      context: { ...OPTIONS.context, plateMaterial },
-    });
-    const plate = root.children.find(
-      (o) => (o as THREE.Mesh).material === plateMaterial,
-    ) as THREE.Mesh | undefined;
-    expect(plate).toBeDefined();
-    const geometryGone = vi.fn();
-    const materialGone = vi.fn();
-    plate?.geometry.addEventListener("dispose", geometryGone);
-    plateMaterial.addEventListener("dispose", materialGone);
-    parts.clear();
-    expect(geometryGone).toHaveBeenCalledTimes(1);
-    expect(materialGone).not.toHaveBeenCalled();
-  });
-
   it("removes a layer that is switched off and draws it when it is back", () => {
     const placed = placedCity(cityOf(fullPart("a")), HERE);
     const root = new THREE.Group();

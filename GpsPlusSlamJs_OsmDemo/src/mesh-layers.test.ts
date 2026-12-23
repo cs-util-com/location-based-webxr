@@ -23,7 +23,6 @@ import {
   DRAWN_BY_MESH,
   applyBuildingSkyLight,
   applySurfaceGain,
-  createPlateMaterial,
   drawMeshLayers,
   meshLayerSelection,
   poiMarkerPosition,
@@ -251,11 +250,10 @@ describe("drawMeshLayers — what reaches the scene", () => {
     expect(objects[0]?.position.y).toBeCloseTo(groundLift("plates"), 10);
   });
 
-  it("draws the plates on the context's material, today's colour when it names none", () => {
+  it("paints the plates in the context's colour, today's when it names none", () => {
     // Why this test matters: the plates follow the scheme of the mesh being
-    // drawn through the lent material, and only a lent one is marked, or its
-    // first owner to go would free it for all. A context without one must
-    // keep today's colour, which the e2e gates were measured with.
+    // drawn; a context without one must keep today's colour, which the e2e
+    // gates were measured with.
     const platesOnly = {
       ...ALL_ON,
       buildings: false,
@@ -265,27 +263,19 @@ describe("drawMeshLayers — what reaches the scene", () => {
       roads: false,
       areas: false,
     };
-    const plateOf = (context?: {
-      plateMaterial?: THREE.MeshStandardMaterial;
-    }): THREE.Mesh => {
+    const colourOf = (context?: { plateColour?: number }): number => {
       const { objects } = drawMeshLayers(fullMesh(), platesOnly, {
         colourForScore: () => 0,
         ...context,
       });
-      const plate = objects[0] as THREE.Mesh | undefined;
-      if (plate === undefined) throw new Error("no plate drawn");
-      return plate;
+      const plate = objects[0];
+      if (!(plate instanceof THREE.Mesh)) throw new Error("no plate drawn");
+      return (plate.material as THREE.MeshStandardMaterial).color.getHex();
     };
-    const own = plateOf();
-    expect((own.material as THREE.MeshStandardMaterial).color.getHex()).toBe(
-      new THREE.Color(PLATE_COLOUR).getHex(),
+    expect(colourOf()).toBe(new THREE.Color(PLATE_COLOUR).getHex());
+    expect(colourOf({ plateColour: 0x123456 })).toBe(
+      new THREE.Color(0x123456).getHex(),
     );
-    expect(own.userData["sharedMaterial"]).toBeUndefined();
-    const plateMaterial = createPlateMaterial(0x123456);
-    const lent = plateOf({ plateMaterial });
-    expect(lent.material).toBe(plateMaterial);
-    expect(plateMaterial.color.getHex()).toBe(0x123456);
-    expect(lent.userData["sharedMaterial"]).toBe(true);
   });
 
   it("counts every layer it drew when no selection is given (W9)", () => {
@@ -490,9 +480,8 @@ describe("materials — what the light has to work with (W13)", () => {
     // disposed material and the counters keep reporting the geometry.
     //
     // So this asserts the shape the disposal path actually assumes: owned
-    // material, owned geometry, no borrow flag. The plates are the one
-    // material-only borrow, and only when the context lends them one
-    // (`sharedMaterial`, tested above).
+    // material, owned geometry, no borrow flag. Anyone hoisting the material
+    // has to come here and teach `city-parts.ts` about a material-only borrow first.
     const twoChunks = [
       { key: "0,0", mesh: triangle() },
       { key: "1,0", mesh: triangle() },

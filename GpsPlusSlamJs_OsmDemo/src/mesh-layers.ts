@@ -190,11 +190,10 @@ export interface MeshLayerContext {
    */
   readonly drawnHostLayers: ReadonlySet<PoiHostLayer>;
   /**
-   * The one material every landuse plate is drawn on, in the colour of the
-   * scheme being drawn. Lent: it outlives the plates. Absent means a material
-   * of its own per plate in {@link PLATE_COLOUR}, today's.
+   * The landuse plates' colour, `0xrrggbb`: the scheme of the mesh being
+   * drawn. Absent means {@link PLATE_COLOUR}, today's.
    */
-  readonly plateMaterial?: THREE.MeshStandardMaterial;
+  readonly plateColour?: number;
   /**
    * How every tree is drawn, mapped and invented alike (`?treeform=trunk`,
    * a read-only boot knob in `url-state.ts`). Absent means the library's
@@ -209,25 +208,11 @@ export interface MeshLayerContext {
   readonly looks?: LookMix;
 }
 
-/** The landuse plates' material; see {@link MeshLayerContext.plateMaterial}. */
-export function createPlateMaterial(
-  colour = PLATE_COLOUR,
-): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    // LIGHTER THAN THE GROUND, and that ordering is asserted rather than
-    // hoped for (`surface-colours.ts`): the other way round, the plates
-    // read as black polygons.
-    color: colour,
-    roughness: 0.85,
-    flatShading: true,
-    // SINGLE-SIDED. A plate is horizontal with an upward normal by
-    // construction, so a back face is never legitimately visible, and
-    // culling it means a plate wound the wrong way DISAPPEARS instead of
-    // being silently lit from below, which is the failure worth noticing
-    // rather than hiding.
-    side: THREE.FrontSide,
-  });
-}
+/**
+ * The `userData` flag on every landuse plate mesh: what a change of look
+ * finds to recolour without a rebuild.
+ */
+export const LANDUSE_PLATE_TAG = "landusePlate";
 
 /** The library's options for buildings and roads: the look mix, when one is drawn. */
 function lookOptions(context: MeshLayerContext): LookObjectOptions {
@@ -433,15 +418,29 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     scope: "part",
     build: (mesh, context) =>
       mesh.plates.map((chunk) => {
-        const lent = context.plateMaterial;
         const plate = new THREE.Mesh(
           geometryFrom(chunk.mesh),
-          lent ?? createPlateMaterial(),
+          new THREE.MeshStandardMaterial({
+            // LIGHTER THAN THE GROUND, and that ordering is asserted rather than
+            // hoped for — see `surface-colours.ts`. DEC-R6-6 lightened the ground
+            // and left this literal behind, which inverted the pair and is half
+            // of what the sixth session saw as black polygons (the other and
+            // larger half was the inverted winding, fixed in `plates.ts`).
+            color: context.plateColour ?? PLATE_COLOUR,
+            roughness: 0.85,
+            flatShading: true,
+            // SINGLE-SIDED. A plate is horizontal with an upward normal by
+            // construction, so a back face is never legitimately visible — and
+            // culling it means a plate wound the wrong way DISAPPEARS instead of
+            // being silently lit from below, which is the failure worth noticing
+            // rather than hiding.
+            side: THREE.FrontSide,
+          }),
         );
         // From the shared ladder, so it cannot be coplanar with roads or grid.
         plate.position.y = groundLift("plates");
-        // The geometry is the plate's own, so `sharedResources` would leak it.
-        if (lent !== undefined) plate.userData["sharedMaterial"] = true;
+        // So a change of look recolours the drawn plates (`city-look.ts`).
+        plate.userData[LANDUSE_PLATE_TAG] = true;
         return plate;
       }),
     counters: (mesh) => ({
