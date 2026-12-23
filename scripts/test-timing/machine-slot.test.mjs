@@ -7,14 +7,14 @@
 //
 //   - a holder with a fresh heartbeat is waited for, never stolen from;
 //   - a holder whose heartbeat stopped is reclaimed, WHATEVER its pid says
-//     (milestone review R1: Windows reuses pids, so a dead-pid check could
+//     (Windows reuses pids, so a dead-pid check could
 //     keep a killed gate's slot until the 3 h cap);
 //   - two waiters that both see the same stale lock cannot both end up
-//     owning the slot (the steal race), and a lost steal never spins (R2);
+//     owning the slot (the steal race), and a lost steal never spins;
 //   - a run nested inside the holder re-enters instead of queueing behind its
 //     own parent, which would deadlock;
 //   - a queued run SAYS it is queued and names the holder, and a queue
-//     timeout says it is not a test failure and exits 75, not 1 (R3).
+//     timeout says it is not a test failure and exits 75, not 1.
 
 import {
   existsSync,
@@ -107,7 +107,7 @@ describe('decideMachineSlot', () => {
     expect(decision.reason).toMatch(/no heartbeat/);
   });
 
-  // R1: there is no pid input at all. A reused pid that happens to be alive
+  // There is no pid input at all. A reused pid that happens to be alive
   // cannot keep a silent slot, and a dead pid with a fresh heartbeat (a
   // holder that recorded the wrong pid) is not stolen.
   it('decides on the heartbeat alone, never on the pid', () => {
@@ -205,7 +205,7 @@ describe('the slot on disk', () => {
     expect(Math.abs(/** @type {number} */ (seen.heartbeatMs) - T0)).toBeLessThan(1_000);
   });
 
-  // R4: a bare `mkdir` or a hand-written shell record does not beat, so it is
+  // A bare `mkdir` or a hand-written shell record does not beat, so it is
   // reclaimed after the staleness limit. The documented way for a shell job
   // is the CLI, tested below.
   it('reclaims a hand-written shell record once it has gone silent', () => {
@@ -439,7 +439,7 @@ describe('acquireMachineSlot', () => {
     expect(lines.join('\n')).toMatch(/reclaim/i);
   });
 
-  // R2: a steal another waiter keeps winning must sleep between passes and
+  // A steal another waiter keeps winning must sleep between passes and
   // still honour the timeout, never spin.
   it('sleeps and honours the timeout when every steal is lost', async () => {
     const dir = freshDir();
@@ -510,7 +510,7 @@ describe('acquireMachineSlot', () => {
     expect(readSlot(dir).existing?.pid).toBe(4242);
   });
 
-  // R1: a silent slot whose recorded pid was reused by one of the waiter's
+  // A silent slot whose recorded pid was reused by one of the waiter's
   // own ancestors is reclaimed, never reported as an ancestor holder.
   it('reclaims a silent slot even when its pid is one of the ancestors', async () => {
     const dir = freshDir();
@@ -531,7 +531,7 @@ describe('acquireMachineSlot', () => {
   });
 });
 
-// R9: the ancestor probe's parser, with injected text, so it can fail.
+// The ancestor probe's parser, with injected text, so it can fail.
 describe('the process table', () => {
   it('parses PowerShell output, CRLF and blank lines included', () => {
     const table = parseProcessTable('  10 1\r\n20 10\r\n\r\n30 20\r\nnot a row\r\n40\r\n');
@@ -549,7 +549,7 @@ describe('the process table', () => {
   });
 });
 
-// R9 and R6: the exit wiring, on an injected process, so nothing is killed.
+// The exit wiring, on an injected process, so nothing is killed.
 describe('holdMachineSlotForProcess', () => {
   /** @param {string} outcome */
   function fakeProcess() {
@@ -592,7 +592,7 @@ describe('holdMachineSlotForProcess', () => {
     expect(order).toEqual(['slot released']);
   });
 
-  // R6: a signal must free the INNER lock first. The tree lock's listener is
+  // A signal must free the INNER lock first. The tree lock's listener is
   // prepended by run-gate.mjs; the signal handler only exits, so the slot is
   // released by the 'exit' listeners in their order, after the tree lock.
   it('on SIGINT frees a prepended inner lock before the slot', async () => {
@@ -604,7 +604,7 @@ describe('holdMachineSlotForProcess', () => {
   });
 });
 
-// R4: the CLI is the documented way for shell jobs and sweeps to take the
+// The CLI is the documented way for shell jobs and sweeps to take the
 // slot. It must hold it (with a record) while the command runs, pass the token
 // on, free it afterwards, and leave with the command's exit code.
 describe('the CLI', () => {

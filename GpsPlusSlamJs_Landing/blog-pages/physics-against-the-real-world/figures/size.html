@@ -1,0 +1,26 @@
+<figure class="fig" id="size">
+  <div class="stage">
+    <p class="say live" role="status"></p>
+    <div class="scene">
+      <img
+        class="still"
+        src="assets/still-size.webp"
+        loading="lazy"
+        alt="The lamp and the bookshelf built from coarse cubes. The thin pole of the lamp is missing: a white outline shows where it really is, and a ball flies right through it."
+      />
+      <canvas
+        tabindex="0"
+        role="button"
+        aria-label="The lamp and the bookshelf built from cubes. With large cubes the thin pole of the lamp is missing and a ball flies through it. With small cubes the pole is there and the ball bounces off, but there are many times more cubes. Press Enter to throw at the lamp."
+      ></canvas>
+    </div>
+  </div>
+  <label class="slide cube live" for="size-c">
+    <span>Cube size, from coarse to fine</span>
+    <input id="size-c" type="range" min="0" max="4" step="1" value="1" />
+  </label>
+  <div class="cost live">
+    <span>Memory and meshing cost</span>
+    <div class="bar"><i></i></div>
+  </div>
+</figure>

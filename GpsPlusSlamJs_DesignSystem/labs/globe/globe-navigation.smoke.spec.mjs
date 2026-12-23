@@ -72,7 +72,7 @@ const frames = (page, n) =>
     n,
   );
 
-// WHY (round-2 M3b): while the intro drives, the planes come from the
+// WHY: while the intro drives, the planes come from the
 // height above the ground (near 0.3 of it, far just past the horizon), and
 // the far plane stops short of the Earth's centre, so the far side is
 // culled from the tile traversal.
@@ -91,7 +91,7 @@ test("the intro sets the clip planes from the altitude", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-// WHY (round-2 M3a): a drag must turn the globe under the pointer and take
+// WHY: a drag must turn the globe under the pointer and take
 // the camera from the intro, which then stays out of the way (the view
 // does not snap back); the replay button must give the camera back.
 test("a drag turns the globe and takes the camera; replay gives it back", async ({
@@ -350,7 +350,7 @@ for (const [code, name, fix] of [
   });
 }
 
-// WHY (cold review of stream E, finding 5): a browser can leave the
+// WHY: a browser can leave the
 // request pending while its permission prompt is open, so the pin must not
 // be stuck waiting: a second tap cancels, and the answer that arrives later
 // for the cancelled request changes nothing.
@@ -539,7 +539,7 @@ async function catchHandOver(page) {
   return urls;
 }
 
-// WHY (milestone review of the pin, findings m4, m5 a and c): a flight
+// WHY: a flight
 // must stop whenever the user or the page takes over: a press of the pin,
 // a hidden page (another tab, a locked phone: the dive would otherwise run
 // on, out of sight), and a new target in the hash. Each stop leaves the pin

@@ -1,7 +1,7 @@
 # demo-store.ts
 
 **Purpose:** The demo's Redux store — `createSlamAppStore` with the opt-in
-`qrDetected` slice wired via `extraReducers` (Note 3). Geo-less: the slice is
+`qrDetected` slice wired via `extraReducers`. Geo-less: the slice is
 only observed (HUD + overlay); no GPS vote, nothing persisted
 (`NullStorageBackend`).
 

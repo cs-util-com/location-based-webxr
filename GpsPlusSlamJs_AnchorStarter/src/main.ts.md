@@ -68,9 +68,8 @@
     created `anchor` so a retry can never accumulate overlapping markers.
   - `spawnAnchor()` builds `createGpsAnchor` with `getAlignmentMatrix` /
     `getGpsZeroRef` bound to the live store; the bootstrap GPS source is the
-    framework anchor's **built-in object-pose sampler** (quality-review G-6 —
-    the hand-built `getCurrentGpsPoint`/`worldNueToGps` closure this app used
-    to carry is now the anchor default), sampling the marker's own
+    framework anchor's **built-in object-pose sampler** (its
+    default), sampling the marker's own
     **GPS-world (NUE) world pose**. Its
     optional `{ worldPosition }` places the marker at the reticle hit point
     (world→`arWorldGroup`-local); `{ onBootstrapComplete }` is forwarded to the
@@ -113,7 +112,7 @@
   - `lastGps` always carries a finite altitude (defaults to `0`) so the anchor
     seed is a well-formed `LatLongAlt`.
   - **Cache-miss bootstrap source is the marker's own world pose** (the
-    framework anchor's built-in object-pose sampler, quality-review G-6),
+    framework anchor's built-in object-pose sampler),
     matching the MinimalExample — the marker is positioned at the reticle hit
     point, so the anchor commits to the point the user aimed at, not the device.
     This works only because `enableArWorldGroupAlignment` makes the marker's

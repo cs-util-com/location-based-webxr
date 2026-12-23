@@ -3859,9 +3859,8 @@ async function openFile(
   model = editor.model();
   openedLevels = outcome.levels;
   openShelfPanel(editor);
-  // The debug data switch only for a tour that carries a walk (S-D10:
-  // the saved copy leaves it out unless asked), and
-  // unticked: the walk is saved apart.
+  // The debug data switch only for a tour that carries a walk (the saved
+  // copy leaves it out unless asked), and unticked: the walk is saved apart.
   // A file opened to be written keeps its walk whatever the switch says
   // (`keepsWalk`, `attachTarget`).
   const carriesWalk =

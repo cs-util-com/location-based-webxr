@@ -7,7 +7,7 @@
  * pixels (the altitude band's share), so the approved globe look above the
  * band does not change for anyone. Two failures would be silent:
  * - the fill reaching the plain globe (a +37 % brighter terminator at a
- *   10 degree sun, the review measured);
+ *   10 degree sun, measured);
  * - the look pin (`skyFloor=0`) not reaching the shader, so every smoke
  *   that pins the look would measure the fill without knowing it.
  * Each is checked in the browser:

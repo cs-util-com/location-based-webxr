@@ -120,7 +120,7 @@ const BLOOM = { strength: 0.1, radius: 0.35, threshold: 16 };
  * not lower: Neutral tone mapping (the page default) does NOT saturate by
  * ~16, and a clamp at 64 shifted saturated highlights by up to 8 levels
  * against the phone tier; at 1024 the shift is at most 1 level for every
- * tone mapper (M4 review, finding 6, swept 16...60 000).
+ * tone mapper (swept 16...60 000).
  */
 const HDR_CLAMP = 1024;
 const clampShader = {
@@ -154,12 +154,12 @@ controls.update();
 const sun = new THREE.DirectionalLight(0xffffff, 1);
 scene.add(sun, sun.target);
 const parts = buildStandInScene(scene);
-// The lightweight water (M4) replaces the lake's placeholder; applied BEFORE
+// The lightweight water replaces the lake's placeholder; applied BEFORE
 // the haze below, so the haze chains after the water's patch.
 let water = new WaterSurface();
 parts.lake.material.dispose();
 parts.lake.material = water.material;
-// The cloud shadows (round-3 stream D, DEC-FB3-7) and the haze patch the
+// The cloud shadows and the haze patch the
 // world's materials ONCE; each owns its uniforms, so an atmosphere change
 // (or a rebuilt atmosphere) only needs a sync. The cloud shadows go first:
 // the haze is applied last (its own contract).
@@ -229,7 +229,7 @@ const state = {
   // centre (the brief's candidate). Off by default: with the cloud shadows
   // on it dims the ground twice (the record's open question).
   sunLightDim: false,
-  // God rays (round-3 look-dev programme, stream G; god-rays.js): radial
+  // God rays (god-rays.js): radial
   // screen-space light shafts from the sky around the sun, on either tier
   // (the phone tier renders through a small composer while they are on).
   // Off until it has been judged on a device.
@@ -416,8 +416,7 @@ function readHash() {
   const pitch = Number(params.get("pitch"));
   if (DENSE_PITCHES.includes(pitch)) state.pitch = pitch;
   // Links from before round 3 name `city` (the page always wrote it) but
-  // never `varied`: they mean the plain city they were shared with
-  // (round-3 review, finding 7).
+  // never `varied`: they mean the plain city they were shared with.
   if (params.has("varied")) state.varied = params.get("varied") === "1";
   else if (params.has("city")) state.varied = false;
   const materials = Number(params.get("materials"));
@@ -904,7 +903,7 @@ let catalogLabels = null;
 const labelRule = { ...LABEL_RULE };
 
 /**
- * The material catalog to the state (W5 M1): built on first use (hazed like
+ * The material catalog to the state: built on first use (hazed like
  * the world; its spheres cast), disposed when switched off.
  */
 function applyCatalog() {
@@ -1032,7 +1031,7 @@ function placeCamera(view) {
       camera.position.z + (toward.z / flat) * 100,
     );
   } else if (view === "atsun") {
-    // Straight at the sun from the street (round-3 stream D): the disc, its
+    // Straight at the sun from the street: the disc, its
     // glow and the clouds in front of it, at any elevation.
     const toward = sunVector();
     camera.position.set(-20, 18, 60);
@@ -1068,7 +1067,7 @@ function placeCamera(view) {
     // Just above the floating pond's near edge, looking across it: water
     // is judged at grazing angles, where the sky it mirrors fills it.
     // 20 m up, like the old ground-level view (22 m over the shore): the
-    // waves stay resolved, which a flatter view fades out (W1 M4).
+    // waves stay resolved, which a flatter view fades out.
     camera.position.set(POND.x - 70, FLOAT_HEIGHT_M + 20, POND.z + 100);
     controls.target.set(POND.x + 110, FLOAT_HEIGHT_M, POND.z - 110);
   } else {
@@ -1077,8 +1076,7 @@ function placeCamera(view) {
   }
   controls.update();
   // NOW, not at the next render: `project()` reads matrixWorldInverse, and
-  // a stale one put a test's "ring around the sun" at the frame's edge
-  // (M4 review, finding 1).
+  // a stale one put a test's "ring around the sun" at the frame's edge.
   camera.updateMatrixWorld();
 }
 
@@ -1233,7 +1231,7 @@ function buildControls() {
 
 /**
  * The cloud mesh of the current mode (the sheet or the slab): the test
- * hooks keep their sheet-era names so the M1 e2e reads unchanged.
+ * hooks keep their sheet-era names so the older e2e reads unchanged.
  */
 function cloudMesh() {
   const mesh =
@@ -1556,7 +1554,7 @@ Object.assign(api, {
     applyLook();
   },
   /**
-   * The dense city (W1 M3): the nearest `count` lots of a `pitch` grid
+   * The dense city: the nearest `count` lots of a `pitch` grid
    * (one of DENSE_PITCHES); 0 is the block alone.
    */
   setCity(count, pitch = state.pitch) {
@@ -1597,7 +1595,7 @@ Object.assign(api, {
   /**
    * Test surface: the floating pond, its basin and the catalog (when built)
    * on or off. They float at 105 m, so from the city view they stand
-   * against the sky; a test that samples SKY pixels hides them (W1 M4).
+   * against the sky; a test that samples SKY pixels hides them.
    */
   setFloatingVisible(on) {
     for (const part of ["lake", "basin"]) {
@@ -1606,8 +1604,8 @@ Object.assign(api, {
     if (catalogView) catalogView.group.visible = Boolean(on);
   },
   /**
-   * Test surface: where the pond and the catalog's spheres float (W1 M4;
-   * `catalogMinY` is Infinity while the catalog is off).
+   * Test surface: where the pond and the catalog's spheres float
+   * (`catalogMinY` is Infinity while the catalog is off).
    */
   floating() {
     let catalogMinY = Infinity;
@@ -1824,7 +1822,7 @@ Object.assign(api, {
    * ground 205 m from the centre toward the sun, past every building (they
    * reach ~200 m on the diagonal) and inside the 220 m map, which nothing
    * shades. (The tallest building's roof was the first control: it is the
-   * glass tower, mostly reflected sky, blind to shadows; M2 review.)
+   * glass tower, mostly reflected sky, blind to shadows.)
    */
   shadowProbe() {
     let tallest = null;
@@ -1881,7 +1879,7 @@ Object.assign(api, {
       })(),
     };
   },
-  /** The material catalog on or off (W5 M1; on by default since round 3). */
+  /** The material catalog on or off (on by default). */
   setCatalog(on) {
     state.catalog = Boolean(on);
     applyLook();
@@ -2009,7 +2007,7 @@ Object.assign(api, {
     applyLook();
   },
   /**
-   * God rays (stream G; god-rays.js) on or off, on either tier: the phone
+   * God rays (god-rays.js) on or off, on either tier: the phone
    * tier renders through a composer while they are on, and straight to the
    * canvas again when they are off.
    */

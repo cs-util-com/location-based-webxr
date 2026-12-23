@@ -1151,7 +1151,8 @@ describe('handleMarkRefPoint — concurrent call prevention', () => {
 describe('handleMarkRefPoint — re-observation cooldown', () => {
   /**
    * Why: Rapid double-taps on the re-observation button produce duplicate
-   * markings for the same H3 cell (Aachen audit Issue 3). A per-cell cooldown
+   * markings for the same H3 cell (a recorded session held two, 1.5 s apart:
+   * `morning-evening-recording-audit.test.ts`). A per-cell cooldown
    * prevents accidental duplicates while still allowing intentional re-marks
    * after the cooldown expires.
    */
@@ -1264,7 +1265,7 @@ describe('handleMarkRefPoint — re-observation cooldown', () => {
 
   // Why: reset() must clear the per-H3-cell cooldown map so that cooldown
   // state does not leak between recording sessions when the handler instance
-  // is reused (Aachen audit Issue 3 follow-up).
+  // is reused.
   it('should clear re-observation cooldown on reset()', async () => {
     vi.clearAllMocks();
     mockIsRefPointPickerVisible.mockReturnValue(false);
