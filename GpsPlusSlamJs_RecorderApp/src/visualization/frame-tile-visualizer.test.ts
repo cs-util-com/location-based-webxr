@@ -20,6 +20,10 @@ import * as THREE from 'three';
 import { FrameTileVisualizer } from './frame-tile-visualizer';
 import type { ArImageCapture } from 'gps-plus-slam-app-framework/core';
 import { WEBXR_TO_NUE } from 'gps-plus-slam-app-framework/ar/webxr-nue-basis';
+import { createRevisitCorrectionRegistry } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
+import { setZeroPos } from 'gps-plus-slam-app-framework/state';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
+import { createRecorderStore } from '../state/recorder-store';
 
 function makeFrame(overrides: Partial<ArImageCapture> = {}): ArImageCapture {
   return {
@@ -42,12 +46,24 @@ function findBasisNode(parent: THREE.Object3D): THREE.Object3D {
   return node;
 }
 
-function findTile(parent: THREE.Object3D, imageFile: string): THREE.Mesh {
-  const mesh = parent.getObjectByName(`frame-tile-${imageFile}`);
-  if (!(mesh instanceof THREE.Mesh)) {
-    throw new Error(`tile mesh for "${imageFile}" not found`);
-  }
-  return mesh as THREE.Mesh;
+/** The placed object of a frame: it carries the pose, not the picture's size. */
+function findTile(parent: THREE.Object3D, imageFile: string): THREE.Object3D {
+  const tile = parent.getObjectByName(`frame-tile-${imageFile}`);
+  if (!tile) throw new Error(`tile for "${imageFile}" not found`);
+  return tile;
+}
+
+/** The drawn plane of a frame, or undefined while it has no picture. */
+function findPicture(
+  parent: THREE.Object3D,
+  imageFile: string
+): THREE.Mesh | undefined {
+  const meshes: THREE.Mesh[] = [];
+  findTile(parent, imageFile).traverseVisible((o) => {
+    if (o instanceof THREE.Mesh) meshes.push(o as THREE.Mesh);
+  });
+  expect(meshes.length).toBeLessThanOrEqual(1);
+  return meshes[0];
 }
 
 describe('FrameTileVisualizer', () => {
@@ -92,14 +108,70 @@ describe('FrameTileVisualizer', () => {
       onPlaced: (tile) => placed.push(tile),
     });
     viz.placeFrame(makeFrame());
-    const mesh = findTile(arSpaceNode, 'frames/frame-000001.jpg');
-    expect(placed).toEqual([mesh]);
-    expect(mesh.visible).toBe(false);
+    const tile = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    expect(placed).toEqual([tile]);
+    expect(findPicture(arSpaceNode, 'frames/frame-000001.jpg')).toBeUndefined();
     expect(viz.getCount()).toBe(0);
     viz.showTile('frames/frame-000001.jpg', texture);
-    expect(mesh.visible).toBe(true);
+    expect(findPicture(arSpaceNode, 'frames/frame-000001.jpg')).toBeDefined();
     expect(viz.getCount()).toBe(1);
     expect(placed).toHaveLength(1);
+  });
+
+  // Why: the registry stores the scale it sees when a tile is reported and
+  // writes it back with every correction. A frame recorded without its size
+  // gets its shape only with the picture, after that report, so a shape kept
+  // on the reported object is lost and the picture stays stretched.
+  it('keeps the shape of a picture that came after placing through a revisit correction', () => {
+    const store = createRecorderStore({
+      storageBackend: new NullStorageBackend(),
+    });
+    store.dispatch(setZeroPos({ lat: 50, lon: 8 }));
+    const registry = createRevisitCorrectionRegistry({ group: arSpaceNode });
+    registry.attach(store);
+    const viz = new FrameTileVisualizer(arSpaceNode, {
+      maxTiles: 1,
+      onPlaced: (tile, capturedAt) => registry.register(tile, capturedAt!),
+    });
+    viz.placeFrame(makeFrame({ capturedAt: 15_000 }));
+    viz.showTile(
+      'frames/frame-000001.jpg',
+      new THREE.Texture({ width: 200, height: 100 })
+    );
+    const aspect = (): number => {
+      arSpaceNode.updateMatrixWorld(true);
+      const size = findPicture(
+        arSpaceNode,
+        'frames/frame-000001.jpg'
+      )!.getWorldScale(new THREE.Vector3());
+      return size.x / size.y;
+    };
+    expect(aspect()).toBeCloseTo(2);
+
+    // The recorded form of the action, as a replay dispatches it.
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: {
+        source: 'live',
+        generation: 1,
+        segment: 0,
+        segmentStartT: 10_000,
+        tSwitch: 20_000,
+        jumpM: 1.8,
+        edges: 3,
+        keptEdges: 2,
+        nodeTimes: [10_000, 20_000],
+        nodeMaps: [0, 0, 0, 0, 1.6, 0, -0.9, 5],
+      },
+    } as never);
+    const tile = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    // The correction did reach the tile; else the shape proves nothing.
+    expect(
+      tile.position.distanceTo(new THREE.Vector3(1, 2, -3))
+    ).toBeGreaterThan(0.1);
+    expect(aspect()).toBeCloseTo(2);
+    registry.dispose();
+    viz.dispose();
   });
 
   // Why: every accepted add2dImage must produce one visible tile, and its
@@ -194,14 +266,14 @@ describe('FrameTileVisualizer', () => {
   it('scales the shared unit-plane geometry to the configured size (10 cm default)', () => {
     const viz = new FrameTileVisualizer(arSpaceNode);
     viz.addTile(makeFrame(), texture);
-    const mesh = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    const mesh = findPicture(arSpaceNode, 'frames/frame-000001.jpg')!;
     expect(mesh.scale.toArray()).toEqual([0.1, 0.1, 0.1]);
   });
 
   it('honours an explicit sizeMeters option', () => {
     const viz = new FrameTileVisualizer(arSpaceNode, { sizeMeters: 0.5 });
     viz.addTile(makeFrame(), texture);
-    const mesh = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    const mesh = findPicture(arSpaceNode, 'frames/frame-000001.jpg')!;
     expect(mesh.scale.toArray()).toEqual([0.5, 0.5, 0.5]);
   });
 
@@ -214,7 +286,7 @@ describe('FrameTileVisualizer', () => {
     const viz = new FrameTileVisualizer(arSpaceNode, { sizeMeters: 0.2 });
     // 1920×1080 → aspect 16:9 ≈ 1.7778 (landscape)
     viz.addTile(makeFrame({ width: 1920, height: 1080 }), texture);
-    const mesh = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    const mesh = findPicture(arSpaceNode, 'frames/frame-000001.jpg')!;
     const [x, y, z] = mesh.scale.toArray();
     expect(x).toBeCloseTo(0.2); // wide edge = sizeMeters
     expect(y).toBeCloseTo(0.2 * (1080 / 1920)); // 0.1125
@@ -229,7 +301,7 @@ describe('FrameTileVisualizer', () => {
     const viz = new FrameTileVisualizer(arSpaceNode, { sizeMeters: 0.2 });
     // 1080×1920 → portrait
     viz.addTile(makeFrame({ width: 1080, height: 1920 }), texture);
-    const mesh = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    const mesh = findPicture(arSpaceNode, 'frames/frame-000001.jpg')!;
     const [x, y] = mesh.scale.toArray();
     expect(y).toBeCloseTo(0.2); // tall edge = sizeMeters
     expect(x).toBeCloseTo(0.2 * (1080 / 1920)); // 0.1125
@@ -246,12 +318,12 @@ describe('FrameTileVisualizer', () => {
       makeFrame({ imageFile: 'frames/zero.jpg', width: 0, height: 1080 }),
       texture
     );
-    expect(findTile(arSpaceNode, 'frames/legacy.jpg').scale.toArray()).toEqual([
-      0.2, 0.2, 0.2,
-    ]);
-    expect(findTile(arSpaceNode, 'frames/zero.jpg').scale.toArray()).toEqual([
-      0.2, 0.2, 0.2,
-    ]);
+    expect(
+      findPicture(arSpaceNode, 'frames/legacy.jpg')!.scale.toArray()
+    ).toEqual([0.2, 0.2, 0.2]);
+    expect(
+      findPicture(arSpaceNode, 'frames/zero.jpg')!.scale.toArray()
+    ).toEqual([0.2, 0.2, 0.2]);
   });
 
   // Why: legacy recordings predate the persisted width/height fields, so
@@ -271,10 +343,10 @@ describe('FrameTileVisualizer', () => {
       makeFrame({ imageFile: 'frames/legacy-landscape.jpg' }),
       bitmapTex
     );
-    const [x, y, z] = findTile(
+    const [x, y, z] = findPicture(
       arSpaceNode,
       'frames/legacy-landscape.jpg'
-    ).scale.toArray();
+    )!.scale.toArray();
     expect(x).toBeCloseTo(0.2); // wide edge = sizeMeters
     expect(y).toBeCloseTo(0.2 * (1080 / 1920)); // 0.1125
     expect(z).toBeCloseTo(0.2);
@@ -296,7 +368,7 @@ describe('FrameTileVisualizer', () => {
       makeFrame({ imageFile: 'frames/both.jpg', width: 1920, height: 1080 }),
       bitmapTex
     );
-    const [x, y] = findTile(arSpaceNode, 'frames/both.jpg').scale.toArray();
+    const [x, y] = findPicture(arSpaceNode, 'frames/both.jpg')!.scale.toArray();
     expect(x).toBeCloseTo(0.2); // landscape footprint from the persisted dims
     expect(y).toBeCloseTo(0.2 * (1080 / 1920));
   });
@@ -310,9 +382,9 @@ describe('FrameTileVisualizer', () => {
     (stubTex as unknown as { image: { width: number; height: number } }).image =
       { width: 0, height: 1080 }; // non-positive width
     viz.addTile(makeFrame({ imageFile: 'frames/stub.jpg' }), stubTex);
-    expect(findTile(arSpaceNode, 'frames/stub.jpg').scale.toArray()).toEqual([
-      0.2, 0.2, 0.2,
-    ]);
+    expect(
+      findPicture(arSpaceNode, 'frames/stub.jpg')!.scale.toArray()
+    ).toEqual([0.2, 0.2, 0.2]);
   });
 
   // Why: the slice is append-only; a duplicate dispatch must not
@@ -354,7 +426,7 @@ describe('FrameTileVisualizer', () => {
     const viz = new FrameTileVisualizer(arSpaceNode);
     const tex = new THREE.Texture();
     viz.addTile(makeFrame(), tex);
-    const mesh = findTile(arSpaceNode, 'frames/frame-000001.jpg');
+    const mesh = findPicture(arSpaceNode, 'frames/frame-000001.jpg')!;
     const material = mesh.material as THREE.MeshBasicMaterial;
 
     let materialDisposed = false;
@@ -396,7 +468,7 @@ describe('FrameTileVisualizer', () => {
       tex1Disposed = true;
     });
     viz.addTile(makeFrame({ imageFile: 'frames/f1.jpg' }), tex1);
-    const mesh1 = findTile(arSpaceNode, 'frames/f1.jpg');
+    const mesh1 = findPicture(arSpaceNode, 'frames/f1.jpg')!;
     const mat1 = mesh1.material as THREE.MeshBasicMaterial;
     let mat1Disposed = false;
     mat1.addEventListener('dispose', () => {

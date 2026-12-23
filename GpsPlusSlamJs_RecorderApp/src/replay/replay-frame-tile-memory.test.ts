@@ -209,12 +209,12 @@ async function passSeconds(
   replay.gpu.drawAll(replay.scene);
 }
 
-/** The images whose tile is drawn, sorted by number. */
+/** The images whose tile has its picture, sorted by number. */
 function drawn(scene: THREE.Scene): number[] {
   const numbers: number[] = [];
   scene.traverse((object) => {
     const match = /^frame-tile-images\/frame-(\d+)\.jpg$/.exec(object.name);
-    if (match && object.visible) numbers.push(Number(match[1]));
+    if (match && object.children.length > 0) numbers.push(Number(match[1]));
   });
   return numbers.sort((a, b) => a - b);
 }

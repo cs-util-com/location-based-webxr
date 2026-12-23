@@ -249,9 +249,10 @@ function collectSceneSnapshot(scene: THREE.Scene) {
     if (!(obj instanceof THREE.Mesh)) return;
     const world = new THREE.Vector3();
     obj.getWorldPosition(world);
-    if (obj.name.startsWith('frame-tile-')) {
+    // A tile's pose is on the object its picture hangs below.
+    if (obj.parent?.name.startsWith('frame-tile-frames/')) {
       tiles.push(world);
-      tileLocals.push(obj.position.clone());
+      tileLocals.push(obj.parent.position.clone());
     } else if (obj.name.startsWith('ref-point')) {
       refPoints.push(world);
     } else if (

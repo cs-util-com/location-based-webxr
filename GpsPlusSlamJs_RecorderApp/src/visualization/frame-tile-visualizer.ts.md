@@ -39,11 +39,16 @@ class FrameTileVisualizer {
 }
 ```
 
-- Option `onPlaced?(tile, capturedAt)`: called once per added or placed tile, after its raw capture pose was written and the tile was parented and registered. Its aspect scale is written by then only when the frame has stored dimensions or came through `addTile`; `capturedAt` is the tile's own capture time (epoch-ms XR clock) or `undefined`. The RecorderApp passes the AR-space correction hook here (`ar/wire-ar-space-correction.ts`), so a tile placed after a relocalization from an image captured before it takes that jump.
-- **Known limit: a frame without stored `width`/`height` in a capped replay can end up square.** `placeFrame` reports the tile while its scale is still the square one, and `showTile` corrects the scale once the picture gives the dimensions. The framework's revisit correction registry stores the scale it saw when the tile was reported and writes it back with every later revisit correction, so the picture is stretched from then on, until it is dropped and loaded again. It takes a frame with a capture time but no dimensions, and a recording with revisit corrections.
+- Option `onPlaced?(tile, capturedAt)`: called once per added or placed tile, after its raw capture pose was written and the tile was parented and registered. `tile` carries the pose at unit scale; the image's shape is on the picture below it, so a hook that keeps the transform it saw and writes it back leaves the shape alone. `capturedAt` is the tile's own capture time (epoch-ms XR clock) or `undefined`. The RecorderApp passes the AR-space correction hook here (`ar/wire-ar-space-correction.ts`), so a tile placed after a relocalization from an image captured before it takes that jump.
 
 ## Design notes
 
+- **A tile is two objects:** the placed one (named `frame-tile-<imageFile>`,
+  raw capture pose, unit scale) and, while it is shown, the picture mesh below
+  it, scaled to the image. The framework's revisit correction registry stores
+  the scale of the object it was given and writes it back with every
+  correction, while a frame without stored dimensions gets its shape only with
+  its picture, after that. On one object the picture would become square.
 - **AR-space node is injected** (no `getArWorldGroup()` call). Same P3
   rule as `syncGpsAnchoredMeshes`, `ref-point-visualizer`, and
   `OccupancyCubesVisualizer`.
@@ -55,11 +60,11 @@ class FrameTileVisualizer {
     and the live image cache may no longer hold an old image.
   - `placeFrame` + `nextToLoad` + `showTile` (replay) keep the tiles NEAREST
     the frame placed last, the newer first at equal distance. A dropped tile
-    frees its texture and material and stays in the scene as an undrawn mesh,
-    so the content corrections go on moving it and it comes back in the right
-    place. That mesh holds nothing on the graphics card.
+    loses its picture mesh, texture and material; its placed object stays, so
+    the content corrections go on moving it and it comes back in the right
+    place. That object holds nothing on the graphics card.
 - **One geometry per visualizer**, reused by its tiles and freed by
-  `dispose()`. Per-tile size comes from `mesh.scale`. A geometry shared by the
+  `dispose()`. Per-tile size comes from the picture mesh's scale. A geometry shared by the
   module would stay on the graphics card after a replay is left.
 - **Default plane size `DEFAULT_SIZE = 0.1` m.**
   A larger tile spawning at the current pose can look like the camera is
@@ -68,13 +73,13 @@ class FrameTileVisualizer {
   display-resolution divisor downscales the texture and cuts memory.
 - **Aspect-correct sizing.**
   The geometry is square, so a non-square JPEG would be **stretched**
-  if scaled uniformly. `addTile` instead scales **non-uniformly** from the
+  if scaled uniformly. The picture is instead scaled **non-uniformly** from the
   frame's dimensions: the **longer** edge = `sizeMeters`, the shorter edge =
   `sizeMeters × shorter/longer` (`tileScaleXY`). Z scale is cosmetic (the plane
   lies in XY) and left at `sizeMeters`. A `THREE.Texture` maps its `[0,1]` UVs
   across the whole plane, so the geometry footprint must carry the aspect ratio.
 - **Dimension precedence: persisted -> bitmap -> square.**
-  `addTile` resolves each axis as `frame.width ?? bitmapDim(texture, 'width')`
+  Each axis is resolved as `frame.width ?? bitmapDim(texture, 'width')`
   (likewise height). Persisted `width`/`height` capture metadata win when
   present. **Legacy recordings predate those fields**, so the visualizer falls
   back to the decoded texture's `.image` dimensions - in production an
@@ -100,7 +105,7 @@ class FrameTileVisualizer {
   semantics; frames are never re-published.
 - **Coordinate space.** `selectFrameTilesInWebXR` emits **raw WebXR**
   poses (it runs `nueToWebXR` over the NUE-stored `odometryPath`). Those
-  poses are applied as each tile's _local_ transform under an internal
+  poses are applied as each placed object's _local_ transform under an internal
   `WEBXR_TO_NUE` **basis node** (named `frame-tile-basis`,
   `matrixAutoUpdate = false`), which is itself a child of the injected
   AR-space node (`arWorldGroup`). So a tile's world pose =
@@ -160,7 +165,8 @@ well, outside this count.
 
 ## Tests
 
-- `frame-tile-visualizer.test.ts`: pose chain, scale, eviction, disposal.
+- `frame-tile-visualizer.test.ts`: pose chain, scale (also
+  through a revisit correction), eviction, disposal.
 - `frame-tile-visualizer.property.test.ts`: the cap holds for any order of
   calls. A new way to create a tile belongs in it.
 - `replay/replay-frame-tile-memory.test.ts`: the cap in a real replay (start

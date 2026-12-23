@@ -1,9 +1,10 @@
 /**
  * Frame-tile visualizer — renders captured camera frames as textured
  * 3D planes anchored at their capture pose. Each entry surfaced by
- * `selectFrameTilesInWebXR` becomes one `THREE.Mesh` (one
+ * `selectFrameTilesInWebXR` becomes one object at the
+ * capture pose with a picture below it: a `THREE.Mesh` (one
  * `PlaneGeometry` for all tiles, per-tile `MeshBasicMaterial` with the
- * frame's image as its texture).
+ * frame's image as its texture) scaled to the image's shape.
  *
  * Gives the operator a visible 3D breadcrumb of what the camera
  * already captured along the recording path so they can spot bad
@@ -32,7 +33,7 @@
  * brings a dropped one back (replay). See `frame-tile-visualizer.ts.md`.
  *
  * Texture decoding is **out of scope** for this class — callers
- * (`wireFrameTileSubscribers`, F3.4) own blob → `THREE.Texture`
+ * (`wireFrameTileSubscribers`) own blob → `THREE.Texture`
  * decoding so the visualizer can be exercised in jsdom without
  * `createImageBitmap`.
  */
@@ -74,7 +75,8 @@ export interface FrameTileVisualizerOptions {
   readonly maxTiles?: number;
   /**
    * Called once per added tile, right after it joined the scene with its
-   * raw capture pose, with the frame's capture time (`undefined` for a
+   * raw capture pose and unit scale (the picture below it carries the
+   * image's shape, so a hook may keep and rewrite the whole transform), with the frame's capture time (`undefined` for a
    * frame recorded without one). The AR-space correction hooks in here: a
    * tile drawn after a relocalization from a pose captured before it must
    * still receive that relocalization.
@@ -90,9 +92,14 @@ const NAME_PREFIX = 'frame-tile';
 /** Name of the internal `WEBXR_TO_NUE` basis node tiles hang off. */
 const BASIS_NODE_NAME = 'frame-tile-basis';
 
+type Picture = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+
 interface Tile {
   readonly frame: FrameTile;
-  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** Holds the pose; the content corrections write its whole transform. */
+  readonly placed: THREE.Object3D;
+  /** The textured plane below `placed`, sized to the image; null: not drawn. */
+  picture: Picture | null;
 }
 
 export class FrameTileVisualizer {
@@ -103,8 +110,6 @@ export class FrameTileVisualizer {
   private readonly onPlaced: FrameTileVisualizerOptions['onPlaced'];
   /** 1 m x 1 m base plane of every tile, scaled per tile. */
   private readonly geometry = new THREE.PlaneGeometry(1, 1);
-  /** What a tile without a picture carries; such a tile is never drawn. */
-  private readonly noPicture = new THREE.MeshBasicMaterial();
   /** Insertion-ordered (JS `Map` guarantee): `addTile` evicts the first. */
   private readonly tiles = new Map<string, Tile>();
   /** How many tiles hold a picture. */
@@ -170,7 +175,7 @@ export class FrameTileVisualizer {
       const oldest = this.tiles.values().next().value;
       if (!oldest) break; // unreachable: shown > cap ≥ 1 implies an entry
       this.dropPicture(oldest);
-      this.basisNode.remove(oldest.mesh);
+      this.basisNode.remove(oldest.placed);
       this.tiles.delete(oldest.frame.imageFile);
     }
   }
@@ -198,9 +203,7 @@ export class FrameTileVisualizer {
     const usable = this.nearestFirst().filter(
       (tile) => !skip.has(tile.frame.imageFile)
     );
-    const next = usable
-      .slice(0, this.maxTiles)
-      .find((tile) => !this.hasPicture(tile));
+    const next = usable.slice(0, this.maxTiles).find((tile) => !tile.picture);
     return next?.frame ?? null;
   }
 
@@ -211,7 +214,7 @@ export class FrameTileVisualizer {
    */
   showTile(imageFile: string, texture: THREE.Texture): void {
     const tile = this.tiles.get(imageFile);
-    if (!tile || this.hasPicture(tile)) {
+    if (!tile || tile.picture) {
       texture.dispose();
       return;
     }
@@ -219,7 +222,7 @@ export class FrameTileVisualizer {
     if (this.shown <= this.maxTiles) return;
     const farthest = this.nearestFirst()
       .reverse()
-      .find((t) => this.hasPicture(t));
+      .find((t) => t.picture);
     if (farthest) this.dropPicture(farthest);
   }
 
@@ -231,7 +234,7 @@ export class FrameTileVisualizer {
   clear(): void {
     for (const tile of this.tiles.values()) {
       this.dropPicture(tile);
-      this.basisNode.remove(tile.mesh);
+      this.basisNode.remove(tile.placed);
     }
     this.tiles.clear();
     this.current = null;
@@ -246,7 +249,6 @@ export class FrameTileVisualizer {
     if (this.disposed) return;
     this.clear();
     this.geometry.dispose();
-    this.noPicture.dispose();
     this.arSpaceNode.remove(this.basisNode);
     this.disposed = true;
   }
@@ -258,69 +260,57 @@ export class FrameTileVisualizer {
 
   /** A tile at the frame's pose, without a picture and not in the scene. */
   private createTile(frame: FrameTile): Tile {
-    const mesh = new THREE.Mesh(this.geometry, this.noPicture);
-    mesh.visible = false;
-    mesh.name = `${NAME_PREFIX}-${frame.imageFile}`;
-    mesh.position.fromArray(frame.position);
-    mesh.quaternion.fromArray(frame.rotation);
-    this.scaleToFrame(mesh, frame.width, frame.height);
-    return { frame, mesh };
+    const placed = new THREE.Object3D();
+    placed.name = `${NAME_PREFIX}-${frame.imageFile}`;
+    placed.position.fromArray(frame.position);
+    placed.quaternion.fromArray(frame.rotation);
+    return { frame, placed, picture: null };
   }
 
   /** Put the tile in the scene and report it (once, with its raw pose). */
   private register(tile: Tile): void {
-    this.basisNode.add(tile.mesh);
+    this.basisNode.add(tile.placed);
     this.tiles.set(tile.frame.imageFile, tile);
-    this.onPlaced?.(tile.mesh, tile.frame.capturedAt);
+    this.onPlaced?.(tile.placed, tile.frame.capturedAt);
   }
 
-  private hasPicture(tile: Tile): boolean {
-    return tile.mesh.material !== this.noPicture;
-  }
-
-  private setPicture({ frame, mesh }: Tile, texture: THREE.Texture): void {
-    mesh.material = new THREE.MeshBasicMaterial({
-      map: texture,
-      side: THREE.DoubleSide,
-      transparent: false,
-      depthWrite: true,
-      depthTest: true,
-    });
+  private setPicture(tile: Tile, texture: THREE.Texture): void {
+    const { frame } = tile;
+    const picture = new THREE.Mesh(
+      this.geometry,
+      new THREE.MeshBasicMaterial({
+        map: texture,
+        side: THREE.DoubleSide,
+        transparent: false,
+        depthWrite: true,
+        depthTest: true,
+      })
+    );
     // Dimension precedence: persisted frame.width/height -> decoded
     // texture.image dimensions -> square. The bitmap fallback closes the
     // legacy-recording gap (records predating the persisted fields) without a
     // schema change; persisted dims stay authoritative where present.
-    this.scaleToFrame(
-      mesh,
+    // Non-uniform, so a non-square JPEG is not stretched onto a square plane.
+    const { x, y } = tileScaleXY(
+      this.sizeMeters,
       frame.width ?? bitmapDim(texture, 'width'),
       frame.height ?? bitmapDim(texture, 'height')
     );
-    mesh.visible = true;
+    picture.scale.set(x, y, this.sizeMeters);
+    tile.placed.add(picture);
+    tile.picture = picture;
     this.shown++;
   }
 
   /** Free the tile's texture and material; it stays placed, undrawn. */
   private dropPicture(tile: Tile): void {
-    if (!this.hasPicture(tile)) return;
-    const { mesh } = tile;
-    mesh.material.map?.dispose();
-    mesh.material.dispose();
-    mesh.material = this.noPicture;
-    mesh.visible = false;
+    const { picture } = tile;
+    if (!picture) return;
+    picture.material.map?.dispose();
+    picture.material.dispose();
+    tile.placed.remove(picture);
+    tile.picture = null;
     this.shown--;
-  }
-
-  /**
-   * Non-uniform scale to the frame's aspect ratio so a non-square JPEG is
-   * not stretched onto a square plane. The longer edge is sizeMeters.
-   */
-  private scaleToFrame(
-    mesh: THREE.Mesh,
-    width: number | undefined,
-    height: number | undefined
-  ): void {
-    const { x, y } = tileScaleXY(this.sizeMeters, width, height);
-    mesh.scale.set(x, y, this.sizeMeters);
   }
 
   /**
@@ -335,7 +325,9 @@ export class FrameTileVisualizer {
       .reverse()
       .map((tile) => ({
         tile,
-        distance: tile.mesh.position.distanceToSquared(current.mesh.position),
+        distance: tile.placed.position.distanceToSquared(
+          current.placed.position
+        ),
       }))
       .sort((a, b) => a.distance - b.distance)
       .map(({ tile }) => tile);
