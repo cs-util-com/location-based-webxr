@@ -168,6 +168,9 @@ is `undefined` and the tiles are listed.
   `missingTiles` for ever. Such a tile counts as the ground it covers, not as the
   box from its lowest to its highest longitude, which is all the rest of the
   world. Only chunks that touch it stay open.
+- **So do fields next to a pole.** The tile with the pole in it crosses 180
+  degrees as well. It counts as everything from its corners to the pole, all the
+  way round, so a chunk on any side of it waits for it.
 - **The tile a chunk belongs to is always needed**, so no chunk is ever settled
   from no tile at all.
 - **It retains no chunk**, evicts nothing and does not notify. It keeps the
@@ -357,7 +360,7 @@ const regions = buildRegions(
   that only a far tile brought, a held chunk that is out of date, one area in two
   states, any order of features and tags, chunks asked for alone and together,
   the farthest cells of a chunk up to 89.9 degrees, both sides of 180 degrees,
-  nothing retained, and the errors.
+  every side of the tile around a pole, nothing retained, and the errors.
 - `affordance-index.bench.ts` — the cold-`update` instrument the batching was
   measured against, paired with a single batched pass over the same 931 cells
   as the reference point.

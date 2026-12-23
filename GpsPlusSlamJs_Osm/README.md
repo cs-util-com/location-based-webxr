@@ -264,7 +264,8 @@ function placeIn(field: string) {
   round the last bit of a sine differently. That takes a distance within about a
   millionth of a millimetre of the one the rules ask for.
 - **At 180 degrees nothing is decided.** The box of a map tile cannot cross that
-  line, so a strip of fields along it, some kilometres wide, stays undecided.
+  line, so a strip of fields along it, some kilometres wide, stays undecided. So
+  does the ground around each pole.
 - **Changed rules or map data need a new allocation.** Spots found with
   `everyKind` can be handed to it again when only shares, distances, priorities
   or promises changed. Anything else can move a spot, so stored spots are keyed

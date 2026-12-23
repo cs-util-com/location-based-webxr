@@ -38,6 +38,7 @@ import {
   cellToBoundary,
   cellToChildren,
   cellToParent,
+  getResolution,
   gridDisk,
   gridDistance,
   latLngToCell,
@@ -1602,12 +1603,11 @@ const leastMarginAt = ({ south, north }: Bbox) =>
  */
 function tilesAround(chunk: string): string[] {
   const own = toFetchTile(chunk);
-  const surroundings = surroundingsOf(shortWayRound(chunkBbox(chunk)));
+  const surroundings = surroundingsOf(groundBoxOf(chunk));
   // The box of a tile two rings away ends before the tile in the middle.
   return gridDisk(own, 1).filter(
     (tile) =>
-      tile === own ||
-      touchAroundTheWorld(shortWayRound(tileBbox(tile)), surroundings),
+      tile === own || touchAroundTheWorld(groundBoxOf(tile), surroundings),
   );
 }
 
@@ -1618,15 +1618,28 @@ const touchAroundTheWorld = (a: Bbox, b: Bbox): boolean =>
   );
 
 /**
- * The box of a cell on 180 degrees goes from its eastern side the long way
- * round to its western one, and the ground of the cell is what it leaves out.
- * This gives the box of that ground. No tile or chunk is half as wide as the
- * world, except at a pole.
+ * The box of the ground a cell covers.
+ *
+ * The lowest and the highest longitude of a cell on 180 degrees go the long way
+ * round, and its ground is what they leave out. A cell with a pole in it goes
+ * all the way round and on to the pole. No other tile or chunk is half as wide
+ * as the world.
  */
-const shortWayRound = (box: Bbox): Bbox =>
-  box.east - box.west > 180
+function groundBoxOf(cell: string): Bbox {
+  const box = cellBbox(cell);
+  const pole = box.north > 0 ? 90 : -90;
+  if (latLngToCell(pole, 0, getResolution(cell)) === cell) {
+    return {
+      south: Math.min(box.south, pole),
+      north: Math.max(box.north, pole),
+      west: -180,
+      east: 180,
+    };
+  }
+  return box.east - box.west > 180
     ? { ...box, west: box.east, east: box.west + 360 }
     : box;
+}
 
 function settledRatingsOf(
   missingTiles: readonly string[],

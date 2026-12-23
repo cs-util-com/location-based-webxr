@@ -30,4 +30,6 @@ the first tile apart from the last.
 - Clip to a box that follows from the thing itself, not from the request it came
   with. An area whose holes fill it whole in a small box is dropped there and
   kept in a larger one.
-- The box of a cell on 180 degrees is the whole world except the cell.
+- The box of a cell on 180 degrees is the whole world except the cell. The box of
+  a cell with a pole in it goes all the way round, and ends at the pole and not at
+  the corner nearest to it. Turning it like the others cuts out a part of it.

@@ -482,3 +482,45 @@ describe("settledRatings, at 180 degrees", () => {
     expect(new Set(tradeOf(index, chunk))).toEqual(new Set([1]));
   });
 });
+
+describe("settledRatings, at a pole", () => {
+  // Why this test matters: the tile with the pole in it goes all the way round,
+  // so what lies between its lowest and its highest longitude is ground of it
+  // on both ways. A chunk on its border that settles without it is rated
+  // without the map on the other side.
+  it.each([90, -90])(
+    "settles no chunk on the border of the tile around the pole, at %d degrees",
+    (pole) => {
+      const tile = latLngToCell(pole, 0, FETCH_RES);
+      const index = newIndex();
+      for (const near of gridDisk(tile, 2)) {
+        if (near !== tile) index.acceptTile(tileOf(near, []));
+      }
+      // Degrees from the pole, in a plane. Straight lines in latitude and
+      // longitude would leave the border of the tile here.
+      const corners = cellToBoundary(tile).map(([lat, lng]) => {
+        const [away, turn] = [90 - Math.abs(lat), (lng * Math.PI) / 180];
+        return { x: away * Math.cos(turn), y: away * Math.sin(turn) };
+      });
+      const beside = new Set<string>();
+      for (const [i, from] of corners.entries()) {
+        const to = corners[(i + 1) % corners.length] ?? from;
+        for (let part = 0; part < 1; part += 0.02) {
+          const x = from.x + (to.x - from.x) * part;
+          const y = from.y + (to.y - from.y) * part;
+          const lat = Math.sign(pole) * (90 - Math.hypot(x, y));
+          const lng = (Math.atan2(y, x) * 180) / Math.PI;
+          const chunk = latLngToCell(lat, lng, SCORE_CHUNK_RES);
+          if (cellToParent(chunk, FETCH_RES) !== tile) beside.add(chunk);
+        }
+      }
+      // Otherwise not every side was looked at.
+      const sides = [...beside].map((chunk) => cellToParent(chunk, FETCH_RES));
+      expect(new Set(sides).size).toBe(6);
+      const settled = [...beside].filter(
+        (chunk) => index.settledRatings([chunk]).missingTiles.length === 0,
+      );
+      expect(settled).toEqual([]);
+    },
+  );
+});
