@@ -2,17 +2,20 @@
 
 ## [Unreleased]
 
-### Changed
+### ⚠️ Breaking changes
 
-- **Requires `gps-plus-slam-js` 1.31.1 or later** (was 1.31.0): 1.31.1 limits
-  the licence's liability by statute instead of by an amount, so every
-  install of the framework gets that licence text.
 - **`DraftFileStore` reads reject when a file is there and cannot be read**
   (`storage/opfs-draft-store`): `getText` and `getBlob` resolve undefined
   only for a file that does not exist, and `keys()` rejects when the
   directory cannot be listed (was: undefined and `[]`). A caller that took a
   failed read for "no draft" could write over the draft. Writes and removals
   still never throw.
+
+### Changed
+
+- **Requires `gps-plus-slam-js` 1.31.1 or later** (was 1.31.0): 1.31.1 limits
+  the licence's liability by statute instead of by an amount, so every
+  install of the framework gets that licence text.
 
 ### Added
 
@@ -344,7 +347,7 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-odometryFrame?)` takes the store's odometry of the same fixes
+  odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a
