@@ -10,12 +10,11 @@ An agent needs the other question, and the navigation design names **traversal
 within a component** as the piece that does not exist yet.
 
 **No production caller today, kept on purpose.** The OSM demo routes over the
-column model (`column-space.ts` with `findCheapestPath`), and the design's
-rung 5.3 (flat wandering), this module's own use, is not scheduled. It stays
-as the flat case, with its tests, because it is part of the package's public
-surface (owner decision 2026-10-05). It is also the only caller of
-`findStatePath` and `reachableStates` in `search.ts`. The dead-code check does
-not flag it, because the package barrel is a knip entry.
+column model (`column-space.ts` with `findCheapestPath`), and flat wandering,
+this module's own use, is not scheduled. It stays as the flat case, with its
+tests, because it is part of the package's public surface. It is also the only
+caller of `findStatePath` and `reachableStates` in `search.ts`. The dead-code
+check does not flag it, because the package barrel is a knip entry.
 
 ## The injectable step predicate is the architecture
 
@@ -34,16 +33,14 @@ refuses unclimbable steps (obstacle-aware), and the identical search now detours
 a bare cell, so `canStep` sees only cell strings and any predicate must resolve
 **one** height per cell — a heightfield with a step filter. The column model's
 distinguishing case, two states in one cell, is not merely untested here: it is
-**inexpressible**, because `from` and `to` are never the same cell. Review on
-#257 found this, and the owner chose to generalise (DEC-R11-5) rather than
-document and defer.
+**inexpressible**, because `from` and `to` are never the same cell. So the
+search is generalised over the state instead.
 
 For a genuine `(cell, heightM)` search use
 [`column-space.ts`](./column-space.ts.md) over
 [`search.ts`](./search.ts.md). This module is now a thin wrapper over that same
-search — kept because the flat case is the design's rung 5.3, where agents
-wander over free adjacency and "will walk up the Tower walls, and that is the
-point".
+search — kept because the flat case is where agents wander over free adjacency
+and "will walk up the Tower walls, and that is the point".
 
 **Why the predicate belongs in the expansion and not in a downstream mover:** a
 pass B that merely _rejected_ steps as an agent took them yields an agent that

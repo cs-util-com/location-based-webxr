@@ -1,25 +1,25 @@
 /**
- * The `D` variants — ported from `poi-markers-diorama (1)` (DEC-R6-30…33).
+ * The `D` variants — ported from `poi-markers-diorama (1)`.
  *
- * Eighteen of the owner's 51 liked pairs come from this one file, more than any
- * other source, and it is the "constant plinth, varying vignette" idiom: a
- * painted low-poly diorama where every kind sits on the same 0.92 m plinth.
+ * Eighteen of the 51 liked pairs come from this one file, more than any other
+ * source, and it is the "constant plinth, varying vignette" idiom: a painted
+ * low-poly diorama where every kind sits on the same 0.92 m plinth.
  *
  * THREE THINGS ARE STRIPPED OR CONVERTED, and each is a place a port goes wrong
  * silently:
  *
- * 1. **The plinth, and the `T = 0.10` offset on every part.** DEC-R6-8 keeps
+ * 1. **The plinth, and the `T = 0.10` offset on every part.** Models keep
  *    real-world scale, so the payload stands on the ground.
  * 2. **Centre-`y` to base-`y`.** three's `BoxGeometry` is centred and our `box`
  *    takes a base, so every `y` becomes `y − h/2`. The local helpers below do
  *    that conversion once rather than at 18 × n call sites.
- * 3. **Diorama scale to real scale (DEC-V5).** D's tiers are 0.35–0.7 m,
- *    0.8–1.2 m and 1.35–1.9 m ABOVE THE PLINTH regardless of what the object
- *    really is — its `place_of_worship` is ~1.9 m. Each model is therefore
- *    scaled uniformly to the height of the model already shipped for that kind,
- *    which preserves every internal proportion while putting it at a size the
- *    gallery can compare. `scaledToHeight` does that, and the registry applies
- *    it — not this file.
+ * 3. **Diorama scale to real scale.** D's tiers are 0.35–0.7 m, 0.8–1.2 m and
+ *    1.35–1.9 m ABOVE THE PLINTH regardless of what the object really is — its
+ *    `place_of_worship` is ~1.9 m. Each model is therefore scaled uniformly to
+ *    the height of the model already shipped for that kind, which preserves
+ *    every internal proportion while putting it at a size the gallery can
+ *    compare. `scaledToHeight` does that, and the registry applies it — not
+ *    this file.
  *
  * **THE ARGUMENT ORDER TRAP, which no assertion can catch.** D's `cyl` is
  * three's `CylinderGeometry(radiusTop, radiusBottom, …)` — TOP first. Our
@@ -82,15 +82,15 @@ const T = 0.1;
  * Runs `build` rotated about a pivot given in **D's own coordinates**.
  *
  * WHY THIS EXISTS RATHER THAN A BARE `pushTransform`, and it is the fix for a
- * bug that produced two separate complaints from the owner. Every D coordinate
- * is written in the source's frame, where the plinth top is `T`, and `bx` and
- * friends strip that `T` as they emit. Six places also needed a rotation and
- * pushed the transform with the source's absolute `y` — `{ rotateX: 0.6,
- * y: T + 0.36 }` — while the part inside was STILL emitted through `bx`, which
- * stripped `T` a second time. The transform's own `T` was stripped nowhere, so
- * every tilted part in the file sat exactly `T` too high: the graveyard's
- * headstones floated, the playground's slide rode up, and the information
- * board's and shelter's roofs went with them.
+ * bug that showed in two separate places. Every D coordinate is written in the
+ * source's frame, where the plinth top is `T`, and `bx` and friends strip that
+ * `T` as they emit. Six places also needed a rotation and pushed the transform
+ * with the source's absolute `y` — `{ rotateX: 0.6, y: T + 0.36 }` — while the
+ * part inside was STILL emitted through `bx`, which stripped `T` a second
+ * time. The transform's own `T` was stripped nowhere, so every tilted part in
+ * the file sat exactly `T` too high: the graveyard's headstones floated, the
+ * playground's slide rode up, and the information board's and shelter's roofs
+ * went with them.
  *
  * Routing every transform through here strips `T` in ONE place and lets each
  * call keep the source's own `T + …` reading, so a port stays checkable against
@@ -269,10 +269,10 @@ function crossPlateD(
 /**
  * D's park WITHOUT its bench — grass, path and two trees.
  *
- * **EXPORTED FOR THE HYBRID.** The owner's verdict on `leisure=park` was D's
- * model _"mit der Bank von Variante P"_, so the ground has two consumers and the
- * bench has none in common. Splitting exactly at that seam keeps the hybrid from
- * being a second copy of the park that could drift from this one.
+ * **EXPORTED FOR THE HYBRID.** The chosen `leisure=park` is D's model with P's
+ * bench, so the ground has two consumers and the bench has none in common.
+ * Splitting exactly at that seam keeps the hybrid from being a second copy of
+ * the park that could drift from this one.
  *
  * **The plate's top is at 0.05** in builder coordinates, which is where anything
  * standing in this park belongs.
@@ -287,14 +287,13 @@ export function parkGroundD(b: MeshBuilder): void {
 /**
  * Every D model, keyed by kind. Built at D's own scale; the registry rescales.
  *
- * **TWO ENTRIES ARE NOT IN THE OWNER'S LIKED LIST FOR D** — `amenity=post_box`
- * (liked from B) and `amenity=waste_basket` (liked from G). They are kept
- * deliberately: for both kinds the SHIPPED model is one the owner has not
- * endorsed either, so a row showing only the incumbent offers no choice at all,
- * and D's version at least gives one. The gallery labels every variant with its
- * source, so nothing is ambiguous. The progress readout counts only liked pairs,
- * so these do not inflate it. Reversible in one commit if the extra rows are
- * noise (DEC-V2).
+ * **TWO ENTRIES WERE NOT LIKED FROM D** — `amenity=post_box` (liked from B)
+ * and `amenity=waste_basket` (liked from G). They are kept deliberately: for
+ * both kinds the SHIPPED model has not been endorsed either, so a row showing
+ * only the incumbent offers no choice at all, and D's version at least gives
+ * one. The gallery labels every variant with its source, so nothing is
+ * ambiguous. The progress readout counts only liked pairs, so these do not
+ * inflate it. Reversible in one commit if the extra rows are noise.
  */
 export const D_VARIANTS: ReadonlyMap<string, () => MeshData> = new Map<
   string,

@@ -1,16 +1,16 @@
 /**
- * Property tests for `newGeoEventFor` — the two statements the owner made
- * about the quest picks on 2026-09-04, pinned rather than argued.
+ * Property tests for `newGeoEventFor` — two statements about the quest picks,
+ * pinned rather than argued.
  *
- * Why these tests matter: the owner walked 10 m inside one tile, pressed
- * "Show Quests" again and saw a second marker a few metres from the first.
- * The hypothesis was that the exact user position seeds the search. It does
- * not — candidates are hashed into the TILE's bounding box — and property 1
- * is that statement for every user position. Property 2 is the fix for what
- * the owner actually saw: two tiles reporting one plateau from two sides;
- * with a "same spot" predicate no result carries two picks the predicate
- * relates, and the survivor is the one the rule names (higher heat, then the
- * smaller cell id), independent of the user again.
+ * Why these tests matter: a user who walked 10 m inside one tile and pressed
+ * "Show Quests" again saw a second marker a few metres from the first. The
+ * hypothesis was that the exact user position seeds the search. It does not —
+ * candidates are hashed into the TILE's bounding box — and property 1 is that
+ * statement for every user position. Property 2 is the fix for what was
+ * actually seen: two tiles reporting one plateau from two sides; with a "same
+ * spot" predicate no result carries two picks the predicate relates, and the
+ * survivor is the one the rule names (higher heat, then the smaller cell id),
+ * independent of the user again.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";

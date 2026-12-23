@@ -10,6 +10,7 @@ import { readSplatInputs } from "./recording-reader.js";
 import { planWindowJob } from "./splat-inputs.js";
 import type {
   GpuLike,
+  RunNote,
   TrainProgress,
   TrainRequest,
   WindowTrainResult,
@@ -605,5 +606,34 @@ describe("createGpuTrainer: stages and looks", () => {
       s.worker.reply({ type: "preview", picture: throwing as never }),
     ).not.toThrow();
     expect(s.previews).toEqual([]);
+  });
+});
+
+describe("the GPU trainer's notes for the log", () => {
+  // Why: the notes are the log's only source inside the worker, and what
+  // a stopped stretch still sends belongs to no stretch any more.
+  it("times the photos' read and passes the worker's notes on until a stop", async () => {
+    const notes: RunNote[] = [];
+    const s = setup({
+      readPhotos: () => {
+        s.timer.advance(400);
+        return Promise.resolve([new Blob()]);
+      },
+    });
+    const ctrl = new AbortController();
+    const run = s.trainer.trainWindow(
+      await request(),
+      { ...s.events, onNote: (n) => notes.push(n) },
+      ctrl.signal,
+    );
+    await settle();
+    expect(notes).toEqual([{ kind: "photos-read", seconds: 0.4 }]);
+    const library: RunNote = { kind: "library", seconds: 2 };
+    s.worker.reply({ type: "note", note: library });
+    expect(notes.at(-1)).toBe(library);
+    ctrl.abort();
+    s.worker.reply({ type: "note", note: library });
+    await run;
+    expect(notes).toHaveLength(2);
   });
 });

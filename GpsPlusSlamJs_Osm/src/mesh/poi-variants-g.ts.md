@@ -1,22 +1,22 @@
 # `mesh/poi-variants-g.ts`
 
-> **Pruned to the winners (DEC-R7b-2a, round 8).** This file was one of
-> seven candidate sets the owner compared in the gallery. They chose, the winners
-> were adopted into `POI_MODELS`, and every kind in this file that LOST was
-> deleted. What remains is the geometry the demo actually renders, so this is now
-> a model source rather than a variant source. The registry that used to consume
-> it (`poi-variants.ts`) is gone; `poi-models.ts` imports the map directly.
+> **Pruned to the winners.** This file was one of seven candidate sets compared
+> in the gallery. The winners were adopted into `POI_MODELS`, and every kind in
+> this file that LOST was deleted. What remains is the geometry the demo
+> actually renders, so this is now a model source rather than a variant source.
+> The registry that used to consume it (`poi-variants.ts`) is gone;
+> `poi-models.ts` imports the map directly.
 
 ## Purpose
 
-The five POI models the owner liked in `gemini-code-1785634682505`, rebuilt on
-our primitive vocabulary — `amenity=parking`, `amenity=waste_basket`,
+The five POI models liked in `gemini-code-1785634682505`, rebuilt on our
+primitive vocabulary — `amenity=parking`, `amenity=waste_basket`,
 `amenity=fast_food`, `amenity=pharmacy`, `leisure=swimming_pool`.
 
 See [`poi-models.ts.md`](./poi-models.ts.md) for how these builders reach the
 scene: `poi-models.ts` imports the map directly and `adopted()` grounds and
 scales each mesh. The old `poi-variants.ts` registry that used to do that was
-deleted with the losing models (DEC-R7b-2a).
+deleted with the losing models.
 
 ## Public API
 
@@ -35,19 +35,17 @@ deleted with the losing models (DEC-R7b-2a).
 - **Cylinders take ONE radius for both ends**, unlike `D`'s and `B`'s, so there
   is no top/bottom order to get wrong here.
 - **The scale is compressed, not real** — a hotel is a 2.5 × 3.5 × 2.5 m box and
-  the `parking` sign stands 3 m tall — so DEC-V5's rescale to the shipped model's
-  height applies as it does to the diorama sources. Liked pairs came
-  from this file anyway, a small piece of evidence for keeping real-world
-  scale.
+  the `parking` sign stands 3 m tall — so the registry's rescale to the shipped
+  model's height applies as it does to the diorama sources. Liked pairs came
+  from this file anyway, a small piece of evidence for keeping real-world scale.
 
 ### The one addition that is not a port
 
-**`leisure=swimming_pool` gains a ladder (Q-V2).** It is the owner's only
-requested CHANGE to a model rather than a choice between models — _"swimming_pool
-(maybe a ladder missing that you could add?)"_ — so it is built into this variant
-rather than offered as a further one. Two uprights and two rungs at the deep end,
-**sized off the pool itself** so the proportion survives DEC-V5's rescale rather
-than drifting when the target height changes.
+**`leisure=swimming_pool` gains a ladder.** It is the only CHANGE to a model
+rather than a choice between models, so it is built into this variant rather than
+offered as a further one. Two uprights and two rungs at the deep end, **sized off
+the pool itself** so the proportion survives the registry's rescale rather than
+drifting when the target height changes.
 
 ## Examples
 

@@ -1,7 +1,7 @@
 /**
- * Aachen Recording Audit — Ref Point Display & Storage Bugs
+ * Morning and evening recording audit: Ref Point Display & Storage Bugs
  *
- * Two Aachen sessions recorded on 2026-04-09 (morning and evening) exposed
+ * Two sessions at one place recorded on 2026-04-09 (morning and evening) exposed
  * several bugs in the reference-point workflow:
  *
  * 1. **BUG: displayName shows H3 hex hash instead of human-readable name.**
@@ -18,7 +18,7 @@
  *    and 290, 1.5 s apart). The re-observation fast-path combined with the
  *    cryptic H3 button label caused the user to tap again unknowingly.
  *
- * These tests load the real Aachen ZIP files and exercise the affected code
+ * These tests load the real recording ZIP files and exercise the affected code
  * paths. Tests marked "fails against current code" expose the bugs; once fixed,
  * they should pass. Tests marked "sanity" verify correctness of the recorded
  * data and unaffected logic.

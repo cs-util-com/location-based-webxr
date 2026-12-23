@@ -14,6 +14,11 @@ it has run.
   (`training-budget.ts`). Every function takes it as a parameter, so a
   test or a sweep passes its own values without touching the defaults.
 - `TRAINER_DEFAULTS` - the values below, frozen.
+- `PhoneValues`, `PHONE_VALUES` - the five values the phone's address may
+  set (`trainer-choice.ts`) and what they are without it, frozen.
+- `phoneSettings(values) -> TrainerSettings` - `TRAINER_DEFAULTS` with what
+  a phone changes, below. The values are trusted: `trainer-choice.ts`
+  checks them.
 
 ## The values, their swept range, and what would move them
 
@@ -33,6 +38,12 @@ it has run.
   photos at a useful size would lower it.
 - `minFrames` 20, `maxFrames` 100: training captures per window; the plan
   requires `maxFrames >= 2 * minFrames`.
+- `denseStretch` absent, which is "split": a window over `maxFrames` is cut
+  into several. "thin" keeps it whole and trains on `maxFrames` photos
+  spread evenly.
+- `maxSplats` absent: Splat.js then grows a window to four times the splats
+  it starts with, at most 600,000 (`src/gs/trainer.js` at the pinned
+  commit).
 - `overlapFraction` 0.25 (0 / 0.15 / 0.25 / 0.4): how far into its
   neighbours a window trains, as a fraction of `windowM`. Visible seams
   would raise it; memory pressure would lower it.
@@ -103,6 +114,49 @@ synthetic scene's acceptance run and await field recordings.
   judge reads held-out sharpness only. A judge measured against people's
   ratings replaces both.
 
+## What a phone changes
+
+All provisional, picked for the first trials on a phone; none is measured
+on a recording. Everything not named here is the computer's value, so the
+two results can be compared.
+
+- `minIterations` and `maxIterations` both `steps` (3000; 500 to 30000 in
+  the address): every stretch trains the same steps, whatever its number
+  of photos. A current phone was measured at about 12 steps a second
+  (250,000 splats, photos of 411 x 960) after four minutes.
+- `maxSplats` `splats` (250,000; 50,000 to 400,000). **At 3000 steps it only
+  caps the splats a stretch starts with; none are added.** Splat.js adds
+  splats only from step 2500 on and before three quarters of the planned
+  steps (`src/gs/trainer.js` at the pinned commit), and three quarters of
+  3000 is 2250. Growth starts above about 3334 planned steps, a little later
+  when its steps run in large batches (up to about 3420). The log's line at
+  the end of a stretch gives the splats at the start and at the end.
+- `lowMem` true: Splat.js lets go of its copies of the photos once the
+  graphics card has them (`window-run.ts.md`). A computer keeps them.
+- `prepareCapS` 900, not measured on a phone: a real stretch took 18 to 39 s
+  to prepare on a laptop, and a phone may be ten times slower (assumed). A
+  phone that needs longer would raise it; a stuck print standing for a
+  quarter of an hour would lower it.
+- `targetMemoryBytes` `photomb` (400e6; 100e6 to 700e6): a phone's graphics
+  card shares its memory with everything else. A lost card or a tab that
+  dies would lower it, blurry photos in the splat raise it.
+- `windowM` `metres` (30, as on a computer; 10 to 30).
+- `maxFrames` `photos` (100, as on a computer; 40 to 300) with
+  `denseStretch` "thin": a recording with four photos a second would
+  otherwise be cut into about three times as many stretches.
+- `deadlineS` one second per 3 steps, at least 1200: 3000 steps keep 1200 s,
+  30,000 get 10,000 s. A phone slower than 3 steps a second at more than
+  3600 steps (2.5 at 3000) runs out of time.
+- `photos` and `photomb` pull against each other: `photos=300` with
+  `photomb=100` leaves about 27,800 pixels a photo, under the 320 px
+  Splat.js never goes below (76,800 pixels at 4:3), so every stretch that
+  has that many photos is refused as too large. At `photomb=100` a stretch
+  holds about 108 photos of 4:3, or 190 of a tall phone screen's shape.
+- Left at the library's own values, as the speed on a phone was measured
+  with them: `fenceRing` (4) and `gpuChunkMs` (400), how much work it hands
+  the graphics card at once. They are the next thing to try when the page
+  reacts badly while it trains.
+
 ## Invariants & assumptions
 
 - Nothing reads the defaults implicitly: each consumer validates the
@@ -117,5 +171,9 @@ const plan = planWindows(captures, { ...TRAINER_DEFAULTS, windowM: 15 });
 
 ## Tests
 
-None of its own: a constants block. Its consumers' property tests draw
-the settings over the swept ranges above.
+`trainer-defaults.test.ts`: the phone's settings differ from the computer's
+in the named values only, the same steps for any number of photos, the time
+limit at 3000, 3600, 3601 and 30,000 steps, the preparation's limit and the
+saved memory, the address's values carried,
+and the computer's values unchanged. The consumers' property tests draw the
+settings over the swept ranges above.

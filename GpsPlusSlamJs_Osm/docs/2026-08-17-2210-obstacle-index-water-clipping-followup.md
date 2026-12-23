@@ -1,7 +1,7 @@
 # Water is indexed unclipped in production — follow-up
 
 **Filed:** 2026-08-17.
-**Status:** open — needs an owner decision, not just an implementation.
+**Status:** open — needs a decision, not just an implementation.
 
 ## What is true today
 
@@ -44,8 +44,8 @@ interactive path.
 ## What was already done (2026-08-17)
 
 Only the false claim was corrected — the test's `bandCells` docstring said
-*"`clipWaterTo` is passed through, so this measures exactly what production
-indexes"*, which is inverted. It now states that the clipped columns describe a
+_"`clipWaterTo` is passed through, so this measures exactly what production
+indexes"_, which is inverted. It now states that the clipped columns describe a
 path production never takes. **No production behaviour was changed.**
 
 The band-vs-filled comparison the table exists for is unaffected: both columns
@@ -54,7 +54,7 @@ the shipped path.
 
 ## The decision this needs
 
-Threading a bbox through is not mechanical — it is a choice about *which* box,
+Threading a bbox through is not mechanical — it is a choice about _which_ box,
 and the wrong one silently under-indexes water and lets an agent walk into a
 river, which is the defect `addWater` was added to prevent
 (`1a04703b`, "water blocks its banks").

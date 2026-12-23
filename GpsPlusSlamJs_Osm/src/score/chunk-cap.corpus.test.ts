@@ -1,12 +1,11 @@
 /**
- * What a retained chunk actually costs (F54).
+ * What a retained chunk actually costs.
  *
- * WHY THIS EXISTS. DEC-R9-14 declined to raise the 488-chunk cap on two grounds
- * and deliberately measured neither: the `scoresByCell` rebuild was O(everything
- * retained), and per-chunk memory was "unmeasured, and deliberately not guessed
- * at". Round 10 stage A removed the first — the map is maintained now, and
- * `scoresByCellBuilds` is pinned at 1 for an index's lifetime — so the CPU
- * objection is gone and only the memory one is left.
+ * WHY THIS EXISTS. Raising the 488-chunk cap was first declined on two grounds,
+ * neither measured: the `scoresByCell` rebuild was O(everything retained), and
+ * per-chunk memory was unknown. The first is gone — the map is maintained now,
+ * and `scoresByCellBuilds` is pinned at 1 for an index's lifetime — so only the
+ * memory objection is left.
  *
  * WHAT IS MEASURED, and what that is worth. Serialised bytes per retained chunk,
  * over the real corpus. It is a LOWER BOUND on heap: a JS object graph carries
@@ -64,7 +63,7 @@ const CELLS = (() => {
   return [...index.scoresByCell().values()];
 })();
 
-describe("what a retained chunk costs (F54)", () => {
+describe("what a retained chunk costs", () => {
   it("measures serialised bytes per chunk, as a lower bound on heap", () => {
     expect(CELLS.length).toBeGreaterThan(500);
 
@@ -78,13 +77,13 @@ describe("what a retained chunk costs (F54)", () => {
     //
     //   808 bytes per cell   ~39.6 KB per chunk
     //   19.3 MB at the current 488-chunk cap
-    //   79.1 MB at the 2 000 DEC-R9-14 wondered about
+    //   79.1 MB at a 2 000-chunk cap
     //
     // AND THOSE ARE LOWER BOUNDS. A live object graph carries per-object
     // headers, Map overhead and un-interned strings that JSON does not show, so
     // real heap is several times these figures.
     //
-    // SO THE ANSWER TO F54 IS NO. Stage A removed the CPU objection — the map is
+    // SO THE CAP CANNOT GO TO 2 000. The CPU objection is gone — the map is
     // maintained, not rebuilt — but the memory one was never measured and turns
     // out to be the real blocker: ~79 MB serialised, so plausibly 150–400 MB
     // live, for the score cache alone. Mobile browsers discard tabs well below

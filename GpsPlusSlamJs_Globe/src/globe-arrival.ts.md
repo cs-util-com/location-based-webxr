@@ -31,9 +31,8 @@ progress), rate() }`:
     - RangeError for a duration that is not a positive number.
 - Invariants & assumptions:
   - The paced dive lands between `pace.minMs` (about 8.6 s with the
-    defaults when the data is already stored) and the 30 s cap of
-    DEC-GL5-6, whatever the network does: the properties of
-    `flight-pace.ts`.
+    defaults when the data is already stored) and the 30 s cap (`capMs`),
+    whatever the network does: the properties of `flight-pace.ts`.
   - Asking the clock twice for the same instant changes nothing (the pace
     holds still when time does not advance), so a frame can read it more
     than once.

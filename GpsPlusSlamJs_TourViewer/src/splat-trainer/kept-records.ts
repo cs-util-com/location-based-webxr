@@ -8,6 +8,10 @@
  * @see kept-records.ts.md
  */
 
+import {
+  isWalkedLine,
+  type WalkedLine,
+} from "../splat-view/splat-package-format.js";
 import type {
   TrainerAdapter,
   TrainOutcome,
@@ -24,13 +28,6 @@ import type { TrainerPageState, WindowState } from "./trainer-page-slice.js";
  * tell a newer record from a damaged one.
  */
 export const RECORD_VERSION = 1;
-
-/** Unbroken pieces of the walk, each a list of points in the splats' frame. */
-export type WalkedLine = readonly (readonly (readonly [
-  number,
-  number,
-  number,
-])[])[];
 
 type Census = NonNullable<NonNullable<TrainerPageState["recording"]>["census"]>;
 
@@ -129,19 +126,13 @@ const shaped =
       check(v[name]),
     );
 
-const isPoint = (v: unknown): boolean =>
-  Array.isArray(v) && v.length === 3 && v.every(isNumber);
-
-/** Whether `value` is a line whose every number is finite. */
-export const isWalkedLine = (value: unknown): value is WalkedLine =>
-  listOf(listOf(isPoint))(value);
-
 const isJob = shaped<JobRecord>({
   version: isNumber,
   name: isText,
   census: shaped<Census>({
     frames: isNumber,
     skippedFrames: isNumber,
+    otherSizeFrames: isNumber,
     pathM: isNumber,
     medianSpacingM: orNull(isNumber),
     frameWidth: isNumber,
@@ -189,9 +180,18 @@ const isStretch = shaped<StretchRecord>({
   madeBy: shaped<StretchFacts["madeBy"]>({ page: isText, settings: isObject }),
 });
 
+/** A job kept without the count of photos of another size reads as 0. */
+const withSizeCount = (raw: Json): Json =>
+  isObject(raw.census)
+    ? { ...raw, census: { otherSizeFrames: 0, ...raw.census } }
+    : raw;
+
 /** The readers of the job's record, by version. */
 export const JOB_READERS: Readers<JobRecord> = {
-  1: (raw) => (isJob(raw) ? (raw as unknown as JobRecord) : null),
+  1: (raw) => {
+    const job = withSizeCount(raw);
+    return isJob(job) ? (job as unknown as JobRecord) : null;
+  },
 };
 
 /** The readers of a stretch's record, by version. */

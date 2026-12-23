@@ -6,8 +6,8 @@
  * 27 entries. The upstream `.json` is checked in alongside this file as the
  * provenance record; this module is its typed transcription.
  *
- * **This is vendored DATA, not a dependency.** The plan's dependency rule draws
- * the line between "a checked-in table we own and version" and "a library that
+ * **This is vendored DATA, not a dependency.** The dependency rule draws the
+ * line between "a checked-in table we own and version" and "a library that
  * ships code we execute"; this is firmly the former.
  *
  * **Why a `.ts` module rather than importing the `.json` directly:** JSON

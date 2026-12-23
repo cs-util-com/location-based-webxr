@@ -16,6 +16,8 @@ by, and the store keys of the files. Pure but for the hash.
   Web Crypto is missing (a page without https), where the recording's
   reader fails first.
 - `isStretchKey(key)`.
+- `isContentKey(key)` - not empty and without a slash; asked where a job is
+  taken (`kept-lock.ts`).
 - `jobPrefix(contentKey)`, `jobRecordKey(contentKey)`,
   `stretchFileKey(contentKey, stretchKey, file)`,
   `stretchRecordKey(contentKey, stretchKey)` - the layout:
@@ -33,6 +35,8 @@ by, and the store keys of the files. Pure but for the hash.
   settings (a new version must not throw away an hour of training). The
   last two are in the record, for the log.
 - A content key holds no slash. The reader's is `local-file:` and hex.
+  Under `a/b` the files would read back as those of `a`: never cleaned up,
+  and listed and deleted as `a`.
 - A file name stays below the 255 characters a file system takes: the
   longest, escaped, has about 170.
 

@@ -1,12 +1,12 @@
 # hud-view.ts
 
 **Purpose:** Pure formatting of the measured-size HUD readout the developer uses
-to confirm a freshly printed QR against a tape measure (Note 4). No DOM.
+to confirm a freshly printed QR against a tape measure. No DOM.
 
 ## Public API
 
 - `toHudView(status, size, fused?): HudView` → `{ statusLabel, sizeLabel, sampleLabel,
-spreadLabel, lifecycleLabel, poseLabel, motionLabel, motionColor }`. `poseLabel` (M3b b5) says what
+spreadLabel, lifecycleLabel, poseLabel, motionLabel, motionColor }`. `poseLabel` says what
   the overlay shows first: `fused joint · <views> views · fit <px> px` while
   the fused pose is stable, else `raw (fused measuring · <views> views · fit
 <px> px)` or `raw (views disagree · fit <px> px)` - the overlay then shows

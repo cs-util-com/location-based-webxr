@@ -105,11 +105,11 @@ describe("areal-only vs plain, scored over the Cologne fixture", () => {
 
   it("carries no member geometry — the shrink invariant", () => {
     // WHY THIS TEST MATTERS. As first captured this file was 24.9 MB written
-    // and 41.4 MB committed across 1 128 493 lines — two thirds of PR #249's
-    // entire diff — and every byte beyond ~50 kB was `out geom` printing
-    // 590 061 member positions that NOTHING here reads: `relationToGeometry`
-    // checks `isArealRelation` before it ever calls `memberGeometries`, so all
-    // 85 are rejected on `type` first (proved by the last test in this file).
+    // and 41.4 MB committed across 1 128 493 lines — two thirds of that change
+    // — and every byte beyond ~50 kB was `out geom` printing 590 061 member
+    // positions that NOTHING here reads: `relationToGeometry` checks
+    // `isArealRelation` before it ever calls `memberGeometries`, so all 85 are
+    // rejected on `type` first (proved by the last test in this file).
     // `capture-non-areal.mjs` therefore empties the member lists.
     //
     // This assertion is what stops a re-capture silently putting the 41 MB

@@ -196,8 +196,8 @@ async function costRatio(page, hash) {
 // phone at 3,000 km), at every brightness floor swept (60, 100, 150: a
 // one-value verdict is provisional; the low floors keep the cloud edges,
 // where a staircase shows), and keep the clouds' contrast (the spread of
-// the same lines). 3,000 km is logged, no longer asserted (M1b review,
-// item 6b): with the 8,192 map a texel is about 2 px there and the
+// the same lines). 3,000 km is logged, not asserted: with
+// the 8,192 map a texel is about 2 px there and the
 // B-spline barely bends less (x0.98-0.99, a 1-2 % margin a re-encode
 // could flip). Rows (the short side) and 6,000 km (a texel about a
 // pixel) are logged, not asserted. The cost is logged as a ratio within

@@ -129,7 +129,7 @@ interface GlobeCloudPlan {
   readonly shadow: { readonly shell: number; readonly mapFactor: number };
 }
 
-/** The flat layer's own band with the shell (C5), or null without it. */
+/** The flat layer's own band with the shell, or null without it. */
 function flatOutBand(
   p: GlobeCloudKnobs,
   shellOn: boolean,
@@ -141,10 +141,10 @@ function flatOutBand(
 }
 
 /**
- * Whether the knobs ask for the spherical volume (R4d), which takes the
- * clouds over from its top down. It reads the live field only, and meets
- * the slab without a seam only where the slab reads it too: with the
- * tile or hex noise the old layers draw, as before.
+ * Whether the knobs ask for the spherical volume, which takes the clouds over
+ * from its top down. It reads the live field only, and meets the slab without
+ * a seam only where the slab reads it too: with the tile or hex noise the old
+ * layers draw, as before.
  */
 const shellWanted = (p: GlobeCloudKnobs, framed: boolean) =>
   p.cloudShellVolume === 1 && p.cloudNoise === "live" && framed;
@@ -398,7 +398,7 @@ export function createGlobeCloudStep({
     },
     updateVolumes(p, frame) {
       if (cloudVolume) updateSlab(cloudVolume, p, frame);
-      // The spherical volume's law and weights this frame (R4d).
+      // The spherical volume's law and weights this frame.
       if (shellVolume) {
         shellVolume.setEnabled(shares !== null);
         shellVolume.setResolution(p.cloudShellRes);
@@ -411,7 +411,7 @@ export function createGlobeCloudStep({
       const slabDrawn = cloudVolume.render(camera, frame.relief, frame.extra, {
         composite: !mixing,
       });
-      // The spherical volume and the slab mixed in one composite (R4d).
+      // The spherical volume and the slab mixed in one composite.
       if (mixing && shellVolume) {
         shellVolume.render(camera, {
           worldFromEcef: frame.worldFromEcef,

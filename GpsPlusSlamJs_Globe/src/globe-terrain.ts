@@ -84,9 +84,9 @@ export const GLOBE_TERRAIN = Object.freeze({
    */
   errorTarget: 2,
   /**
-   * The decoded heights kept past their tiles (owner decision 2026-10-04,
-   * DEC-N1; `globe-height-keeper.ts`): a source grid is 258 x 258 floats,
-   * about 266 KB, so this keeps about 60 of them, a descent's worth.
+   * The decoded heights kept past their tiles (`globe-height-keeper.ts`): a
+   * source grid is 258 x 258 floats, about 266 KB, so this keeps about 60 of
+   * them, a descent's worth.
    */
   keepHeightsBytes: 16 * 1024 * 1024,
   /** One half-float step at `heightM` (10 mantissa bits). */
@@ -413,12 +413,12 @@ export function litTerrainMaterial(
     shader.fragmentShader = `#define GLOBE_FADE_SIDE 1\n${shader.fragmentShader}`;
   };
   lit.customProgramCacheKey = () => GLOBE_TERRAIN.programKey;
-  // The tile's defines too (G0 spikes 2026-10-17, Q5): an image overlay
-  // plugin's hook declares its layers under `LAYER_COUNT`, a define on the
-  // material; without it the shader does not compile and the relief
-  // vanishes. A copy of its own: the plugin writes later layer changes to
-  // the material the mesh wears, this one. Defines are part of three's
-  // program key, so the shared key above still tells the programs apart.
+  // The tile's defines too: an image overlay plugin's hook declares its
+  // layers under `LAYER_COUNT`, a define on the material; without it the
+  // shader does not compile and the relief vanishes. A copy of its own: the
+  // plugin writes later layer changes to the material the mesh wears, this
+  // one. Defines are part of three's program key, so the shared key above
+  // still tells the programs apart.
   lit.defines = { ...lit.defines, ...own.defines };
   lit.map = own.map ?? null;
   lit.displacementMap = own.displacementMap ?? null;
@@ -647,14 +647,13 @@ function terrainCacheBudget(
  * `lazyHeightScale` is false, which keeps the library's whole-tree step (the
  * before case of a frame-time comparison). The relief has a tile cache of
  * its own (the library's shared one, capped at the globe's 64 MB, filled
- * with both carriers in the altitude band and refused every request, F1):
- * `cache` if given, else `reliefCacheBudget(tileDimension, device)`, so a
- * 512 px source gets a 512 px budget. `ancestorFallback` draws a tile
- * the source answers 404 for from its nearest ancestor
- * (`installReliefFallback`). RangeError for an empty url, a height scale
- * that is not finite and >= 0, a tile size that is not a power of two up
- * to `GLOBE_TERRAIN.maxTileDimension`, a bad budget or device class;
- * Error if the library stops exporting the plugin.
+ * with both carriers in the altitude band and refused every request): `cache`
+ * if given, else `reliefCacheBudget(tileDimension, device)`, so a 512 px source
+ * gets a 512 px budget. `ancestorFallback` draws a tile the source answers
+ * 404 for from its nearest ancestor (`installReliefFallback`). RangeError for
+ * an empty url, a height scale that is not finite and >= 0, a tile size that
+ * is not a power of two up to `GLOBE_TERRAIN.maxTileDimension`, a bad budget
+ * or device class; Error if the library stops exporting the plugin.
  */
 export function createGlobeTerrain(options: {
   url: string;
@@ -719,13 +718,13 @@ export function createGlobeTerrain(options: {
   cache.maxBytesSize = budget.maxBytes;
   cache.minBytesSize = budget.minBytes;
   tiles.lruCache = cache;
-  // Its refusals kept, so a full cache is seen (G0 spikes: it stalled silently).
+  // Its refusals kept, so a full cache is seen (it stalled silently).
   const cacheWatch = watchReliefCache(
     tiles as unknown as Parameters<typeof watchReliefCache>[0],
   );
   // Its own queues too, with the library's limits and order: the shared
   // ones held a relief not updated outside the band in front of the
-  // globe's tiles (F1).
+  // globe's tiles.
   const download = new DownloadPriorityQueue();
   download.maxJobsPerOrigin = tiles.downloadQueue.maxJobsPerOrigin;
   download.priorityCallback = tiles.downloadQueue.priorityCallback;
@@ -746,7 +745,7 @@ export function createGlobeTerrain(options: {
   const lazyHeightScale = lazy ? installLazyHeightScale(tiles, plugin) : null;
   // A tile asked for again after a failure is fetched again.
   forgetFailedGrids(plugin);
-  // A return into the band finds its decoded heights (DEC-N1).
+  // A return into the band finds its decoded heights.
   const heightKeeper = installHeightKeeper(plugin, {
     maxBytes: keepHeightsBytes,
   });

@@ -489,9 +489,10 @@ function wireReplayRevisitRegistry(
 /**
  * Frame tiles for add2dImage actions, so the 2D camera frames recorded
  * during the original session reappear as textured planes in the replay
- * scene (visualization/frame-tile-stack.ts, the same stack as live). No
- * tile cap in replay, so the whole path is covered; the display divisor is
- * re-read per replay so an old recording renders at the current setting.
+ * scene (visualization/frame-tile-stack.ts, the same stack as live). "Max
+ * frame tiles" and the display divisor are re-read per replay, so an old
+ * recording renders at the current setting. The tiles nearest the replay's
+ * position stay, and dropped ones come back when it returns to them.
  * Best-effort: returns null when there is no frame source or wiring fails.
  */
 function wireReplayFrameTiles(
@@ -501,11 +502,14 @@ function wireReplayFrameTiles(
 ): (() => void) | null {
   if (!deps.frameBlobSource) return null;
   try {
+    const { divisor, maxTiles } = loadRecordingOptions().frameTileDisplay;
     return wireFrameTileStack({
       arWorldGroup: scene.arWorldGroup,
       store: deps.store,
       blobSource: deps.frameBlobSource,
-      divisor: loadRecordingOptions().frameTileDisplay.divisor,
+      divisor,
+      maxTiles,
+      keep: 'nearest',
       ...(onContentPlaced ? { onPlaced: onContentPlaced } : {}),
     });
   } catch (err) {

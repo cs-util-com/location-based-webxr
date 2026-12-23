@@ -72,7 +72,7 @@ describe("generateStarField", () => {
   // Why: a fainter limit than 7.5 was wanted. The field is generated to
   // magnitude 9 and the counts follow the same law all the way: about
   // 89,000 stars.
-  it("reaches magnitude 9 on the same count law (DEC-GL4-2)", () => {
+  it("reaches magnitude 9 on the same count law", () => {
     expect(GLOBE_STARS.maxMagLimit).toBe(9);
     const at = (magLimit: number) =>
       generateStarField({ seed: 1, magLimit }).count;

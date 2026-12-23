@@ -17,7 +17,7 @@ interaction is unit-testable.
     (the app passes a `formatStatus(...)` closure over the store state).
   - `deps.hintDurationMs?: number` — hint display time, default `1500`.
 - `StatusPanel.refreshStatus(): void` — re-renders; skips the DOM write when
-  the text is unchanged (quality-review F-12 — the store subscriber calls
+  the text is unchanged (the store subscriber calls
   this per action).
 - `StatusPanel.showHint(message: string): void` — writes the hint immediately,
   cancels any pending restore timer, and schedules `refreshStatus` after the

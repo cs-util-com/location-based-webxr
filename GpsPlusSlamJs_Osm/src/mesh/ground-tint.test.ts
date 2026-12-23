@@ -27,8 +27,8 @@ import {
 } from "./ground-tint.js";
 
 describe("groundClassOf", () => {
-  // WHY: the table is O2's, which the owner chose; each row is a decision
-  // (water above its land, a hard pitch is a court, a building never paints).
+  // WHY: the table is O2's, the chosen look; each row is a decision (water
+  // above its land, a hard pitch is a court, a building never paints).
   it.each([
     [{ landuse: "residential" }, "residential"],
     [{ landuse: "retail" }, "commercial"],
@@ -79,8 +79,8 @@ describe("tables", () => {
     expect(GROUND_CLASS_NAMES.length).toBeLessThan(255);
   });
 
-  // WHY: DEC-R4-5, the heat ramp stays the loudest colour; the default
-  // land use must stay muted (chroma = max minus min channel).
+  // WHY: the heat ramp stays the loudest colour; the default land use must
+  // stay muted (chroma = max minus min channel).
   it("keeps every default class colour muted", () => {
     for (const rgb of DEFAULT_LAND_USE_RGB.values()) {
       const c = [16, 8, 0].map((s) => (rgb >> s) & 0xff);
@@ -285,7 +285,7 @@ describe("buildCity's ground tint", () => {
   const ground = { frame: enuFrameAt(site.centre) };
 
   // WHY: the Globe and the Tour Editor build without asking; they must not
-  // pay for a raster they never draw (owner: the editor has no tint).
+  // pay for a raster they never draw (the editor has no tint).
   it("builds none unless asked", () => {
     const city = buildCity(features, ground, { window: site.bbox });
     expect(city.groundTint).toBeUndefined();

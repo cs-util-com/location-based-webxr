@@ -10,9 +10,9 @@ import {
 /**
  * Why these tests matter: `buildings.ts` hides a building outline only when
  * its parts cover {@link PART_COVERAGE_TO_HIDE_OUTLINE} of it, so this number
- * decides whether half a building disappears (bug 5 of the 2026-11-07 geometry
- * findings). The share must be right for the shapes the corpus has (a part per
- * wing, a courtyard, two outers) and must not depend on the frame.
+ * decides whether half a building disappears. The share must be right for the
+ * shapes the corpus has (a part per wing, a courtyard, two outers) and must
+ * not depend on the frame.
  */
 
 function rect(w: number, s: number, e: number, n: number): PlanarPolygon {
@@ -99,7 +99,7 @@ describe("partCoverage", () => {
     );
   });
 
-  it("PIN: the threshold is the owner's 90 %", () => {
+  it("PIN: the threshold is 90 %", () => {
     expect(PART_COVERAGE_TO_HIDE_OUTLINE).toBe(0.9);
   });
 });

@@ -15,12 +15,12 @@ import type { OsmFeature } from "../../model/osm-feature.js";
  * WHY THESE TESTS MATTER — they are the record of a decision that the data
  * overturned.
  *
- * DEC-R11-9 chose "`building:part` volumes where they exist, else the outline
- * **below a footprint-area cap**", to stop a castle-sized outline sealing its
- * own courtyard, and it deliberately left the cap's value to be **measured
- * against this corpus rather than guessed**. The measurement says there is no
- * cap to find, and both halves of that are pinned below so a corpus refresh
- * re-opens the question instead of quietly inheriting the answer:
+ * The first rule was "`building:part` volumes where they exist, else the
+ * outline **below a footprint-area cap**", to stop a castle-sized outline
+ * sealing its own courtyard, with the cap's value to be **measured against
+ * this corpus rather than guessed**. The measurement says there is no cap to
+ * find, and both halves of that are pinned below so a corpus refresh re-opens
+ * the question instead of quietly inheriting the answer:
  *
  * 1. **The hazard is not in the corpus.** Heidelberg's defensive castle carries
  *    no `building` tag at all, so it never becomes a volume under any rule. The
@@ -182,12 +182,12 @@ describe("building obstacles across the corpus", () => {
   });
 });
 
-describe("building passages across the corpus (DEC-R12-3)", () => {
+describe("building passages across the corpus", () => {
   // WHY THIS TEST MATTERS. `tunnel=building_passage` is a tag nothing in this
-  // package read for obstruction until DEC-R12-3, and the reach of the new rule
-  // is the thing most worth pinning: a rule that silently opens nothing looks
-  // exactly like a rule that works, and a rule that opens far too much only
-  // shows up as an agent walking through a city block.
+  // package read for obstruction until `building-passages.ts`, and the reach of
+  // the new rule is the thing most worth pinning: a rule that silently opens
+  // nothing looks exactly like a rule that works, and a rule that opens far too
+  // much only shows up as an agent walking through a city block.
   //
   // The counts are BUILDINGS THAT GAIN AN OPENING, not passages: a passage
   // pierces a building twice (in and out) and may miss every footprint in the
@@ -221,12 +221,12 @@ describe("building passages across the corpus (DEC-R12-3)", () => {
   });
 
   it("opens far LESS than the whole volume the decision's other reading would", () => {
-    // THE MEASUREMENT THAT CHOSE THE IMPLEMENTATION. Reading DEC-R12-3 as "the
-    // whole volume stops obstructing", the way `min_height` and `building=roof`
-    // work, makes 22 % of Tower Bridge's buildings and ~30 % of the built AREA
-    // at Cologne, Tokyo and Tower Bridge walk-through. Opening a corridor
-    // instead touches a handful of buildings per site, and this assertion is
-    // what stops a later simplification quietly restoring the wider reading.
+    // THE MEASUREMENT THAT CHOSE THE IMPLEMENTATION. Letting the whole volume
+    // stop obstructing, the way `min_height` and `building=roof` work, would
+    // make 22 % of Tower Bridge's buildings and ~30 % of the built AREA at
+    // Cologne, Tokyo and Tower Bridge walk-through. Opening a corridor instead
+    // touches a handful of buildings per site, and this assertion is what stops
+    // a later simplification quietly restoring the wider reading.
     const features = featuresOf("london-tower-bridge");
     const solids = solidBuildingFootprints(features);
     const opened = passageLines(features, solids).filter(

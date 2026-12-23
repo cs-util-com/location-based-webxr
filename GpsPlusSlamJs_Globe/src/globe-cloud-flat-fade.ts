@@ -2,15 +2,15 @@
  * The flat cloud layer's share by altitude: the NASA cloud map, painted
  * into the ground high up and on the cloud shell lower down.
  *
- * The owner (2026-10-07, on r793): the layer "is still too visible at 1,000
- * km and at 100 km; it should weaken much earlier and be gone at the latest
- * when the volumetric clouds are fully in". So:
+ * At full strength the layer is still too visible at 1,000 km and at 100 km,
+ * and it must be gone at the latest when the volumetric clouds are fully in.
+ * So:
  *
  * - full from `topM` up;
  * - easing in the altitude's logarithm to `weakShare` by `weakM`;
  * - from the volume's ceiling down, `weakShare` x (1 - the volume's share),
  *   the volume's own fade: gone exactly when the volume is full, and never
- *   the clouds twice or not at all (the C2 invariant of
+ *   the clouds twice or not at all (the invariant of
  *   `globe-cloud-volume.ts`);
  * - with the spherical cloud volume (`shellTopKm`), also times 1 - the
  *   shell's fade-in: the three drawers share 1
@@ -28,9 +28,9 @@ import { cloudShellVolumeShares } from "./globe-cloud-shell-volume.js";
 import { smoothstep } from "./globe-ease.js";
 
 export const GLOBE_CLOUD_FLAT = {
-  /** Full from here up, m (the owner: "at 3,500 km still quite visible"). */
+  /** Full from here up, m ("at 3,500 km still quite visible"). */
   topM: 5_000_000,
-  /** Weak by here, m (the owner: "at 100 km still too visible"). */
+  /** Weak by here, m ("at 100 km still too visible"). */
   weakM: 100_000,
   /** The share it weakens to, before the volume takes over. */
   weakShare: 0.3,
@@ -74,7 +74,7 @@ export function flatCloudShare(
     readonly topM?: number;
     readonly weakM?: number;
     readonly weakShare?: number;
-    /** The spherical volume's top (km; 0 or absent: no shell, R4d). */
+    /** The spherical volume's top (km; 0 or absent: no shell). */
     readonly shellTopKm?: number;
     /** ... and the band it fades in over above it (km). */
     readonly shellBandKm?: number;

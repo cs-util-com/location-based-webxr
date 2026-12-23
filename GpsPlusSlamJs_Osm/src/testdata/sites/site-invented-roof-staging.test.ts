@@ -22,13 +22,13 @@ import { bboxesIntersect, boundsOf, type Bbox } from "../../spatial/clip.js";
  * and 0.7 of the buildings' extent.
  *
  * WHY THIS FILE MATTERS. The prior and the shared walls read neighbours, so
- * a staged delivery can plan a building differently from the full one. The
- * owner accepted that as TRANSIENT: a flip is allowed while loading, never
- * after. So this file pins (1) how many flips there are, as shape (roof or
- * flat, which shape) and height only, so a planner change that makes loading
- * jumpier shows here as a number; and (2) that they are transient: the full
- * delivery plans every building exactly as a one-shot build of all the data,
- * whatever was delivered before (no plan is carried between deliveries).
+ * a staged delivery can plan a building differently from the full one. That
+ * is accepted as TRANSIENT: a flip is allowed while loading, never after. So
+ * this file pins (1) how many flips there are, as shape (roof or flat, which
+ * shape) and height only, so a planner change that makes loading jumpier
+ * shows here as a number; and (2) that they are transient: the full delivery
+ * plans every building exactly as a one-shot build of all the data, whatever
+ * was delivered before (no plan is carried between deliveries).
  */
 
 function pointsOf(f: OsmFeature): LatLng[] {

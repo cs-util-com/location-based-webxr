@@ -26,9 +26,9 @@ const groundMps = (degPerS: number) =>
 const wrapped = (a: number) => ((a % TURN) + TURN) % TURN;
 
 describe("cloudDriftDegPerS", () => {
-  // WHY (the owner on r826): with one rate the clouds felt too slow while
-  // the whole Earth was in view and far too fast near the volumetric
-  // clouds. Far out the far rate holds, as tuned.
+  // WHY: with one rate the clouds felt too slow while the whole Earth was in
+  // view and far too fast near the volumetric clouds. Far out the far rate
+  // holds, as tuned.
   it("is the far rate at and above farM, the flight's start included", () => {
     const { farM } = GLOBE_CLOUD_DRIFT_LAW;
     expect(GLOBE_CLOUD_DRIFT_DEG_PER_S).toBe(0.375);
@@ -40,7 +40,7 @@ describe("cloudDriftDegPerS", () => {
 
   // The apparent speed straight down is the ground speed over the altitude:
   // proportional, it holds at every height between the wind floor and farM
-  // (r826: about 0.01 degrees a second on the screen far out, 60 at 10 km).
+  // (about 0.01 degrees a second on the screen far out, 60 at 10 km).
   it("keeps the apparent speed straight down the same from 10 km to farM", () => {
     const { farM } = GLOBE_CLOUD_DRIFT_LAW;
     const apparent = (h: number) => groundMps(cloudDriftDegPerS(h)) / h;
@@ -51,7 +51,7 @@ describe("cloudDriftDegPerS", () => {
     for (let h = 10 * KM; h <= farM; h *= 1.7) {
       expect(apparent(h) / top).toBeCloseTo(1, 9);
     }
-    // r826's single rate: 4,000 times faster on the screen at 10 km.
+    // A single rate: 4,000 times faster on the screen at 10 km.
     const single = (h: number) => groundMps(0.375 / 4) / h;
     expect(single(10 * KM) / single(40_000 * KM)).toBeCloseTo(4_000, 6);
   });

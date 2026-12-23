@@ -26,7 +26,7 @@ import {
 import { createMeasureClient, type MeasureWorker } from "./measure-client";
 import { startMeasureQueue } from "./measure-queue";
 import { pngFrame } from "./png-frame";
-import { guardRun } from "./run-guard";
+import { guardRun } from "../../run-guard";
 
 /** `localStorage` behind calls, so a blocked storage throws inside them. */
 const pageStorage: KeyValueStorage = {

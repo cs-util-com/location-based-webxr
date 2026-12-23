@@ -11,8 +11,8 @@
  *
  *  1. **Persisted timings.** `CachingSource` serialises the whole result into
  *     OPFS. A `timings` left on it comes back on every later hit, so the warm
- *     path reports the original network fetch forever and parse — the term the
- *     plan is hunting — is measured on the wrong path.
+ *     path reports the original network fetch forever and parse — the term
+ *     being looked for — is measured on the wrong path.
  *  2. **`parseMs: 0` vs absent.** Zero is the true answer on a cache hit
  *     (`parseOverpassJson` does not run); absent means nobody measured. A
  *     consumer that cannot tell them apart cannot reconcile a breakdown.
@@ -382,8 +382,8 @@ describe("CachingSource keeps timings out of the cache", () => {
 
   it("reports a HIT with its own cost, never the fetch that filled it", async () => {
     // Trap 1, at the symptom. The 60 s network transport above must not come
-    // back on the warm path — that is exactly the reading that would make the
-    // plan conclude "fetch dominates" on a click that touched no network.
+    // back on the warm path — that is exactly the reading that would conclude
+    // "fetch dominates" on a click that touched no network.
     const store = new MemoryBlobStore();
     const inner = new TimedSource();
     const cached = new CachingSource(inner, store, {
@@ -417,12 +417,11 @@ describe("CachingSource keeps timings out of the cache", () => {
   });
 
   it("charges the probe to the MISS that paid for it, not to nobody", async () => {
-    // The gap milestone 1 shipped and milestone 2 closes. `readCached` runs on
-    // every path, so a miss pays a full `store.get` plus `JSON.parse` before it
-    // reaches the network — and on a stale hit that is a ~21 MB read. Left
-    // unattributed it would surface in the residual looking like an
-    // unenumerated ninth stage, which is exactly the reading that wastes a
-    // session.
+    // A gap that hid a cost. `readCached` runs on every path, so a miss pays a
+    // full `store.get` plus `JSON.parse` before it reaches the network — and on
+    // a stale hit that is a ~21 MB read. Left unattributed it would surface in
+    // the residual looking like an unenumerated ninth stage, which is exactly
+    // the reading that wastes a session.
     const store = new MemoryBlobStore();
     const cached = new CachingSource(new TimedSource(), store, {
       monotonicNow: steppingClock(5),

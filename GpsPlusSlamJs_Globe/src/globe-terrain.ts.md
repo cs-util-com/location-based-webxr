@@ -11,9 +11,9 @@
   3. the imagery came from the wrong latitude (at 46.5 N from about
      26.3 N: the library hands the overlay a range normalised in its Web
      Mercator tiling, the imagery is plate carree): ranges are converted
-     and the imagery UV is computed per vertex from the geodetic normal.
-     The F0 doc first read this as a colour-space step; the range
-     conversion is the cause (a 20-degree shift, Sahara for Alps).
+     and the imagery UV is computed per vertex from the geodetic normal. It
+     looks like a colour-space step, but the range conversion is the cause (a
+     20-degree shift, Sahara for Alps).
 - Public API:
   - `GLOBE_TERRAIN`: `maxZoom` 12 (the finest Terrarium zoom the relief
     loads, its default; the globe's city samples its heights at it from the
@@ -78,12 +78,11 @@
     hook (an app's own plain ground) the copy declares it in both shaders and
     sets it from the object normal after `beginnormal_vertex`, as the surface
     hook does, so the varying is declared once either way. The copy carries
-    `own`'s defines in a fresh object next to the standard material's (G0
-    spikes 2026-10-17, Q5): a second overlay through the library's
-    `ImageOverlayPlugin` declares its layers under the `LAYER_COUNT` define,
-    and without it the shader failed to compile and the relief vanished; the
-    plugin writes later layer changes to the mesh's material, which is this
-    copy.
+    `own`'s defines in a fresh object next to the standard material's: a second overlay
+    through the library's `ImageOverlayPlugin` declares its layers under the
+    `LAYER_COUNT` define, and without it the shader failed to compile and the relief
+    vanished; the plugin writes later layer changes to the mesh's material, which is
+    this copy.
   - `finestElevationAt(plugin, lat, lon)` (radians): the drawn height at a
     place from the relief's FINEST source level only (z12, the landing's own
     read), null where that tile's heights are not loaded; the plugin's own
@@ -114,8 +113,8 @@
     app's own `{ maxBytes, minBytes }` in its place; `reliefCache()` the cache's state from
     `watchReliefCache`: bytes used and allowed, its refusals and whether it is `stalled`, full and
     turning tiles away, which measurements found happening silently with 512 px heights, and which
-    an app must act on, not only show (`globe-relief-cache.ts.md`); RangeError for an impossible budget
-    or a missing or unknown device class, even with `cache` given) (the decoded heights its tiles
+    an app must act on, not only show (`globe-relief-cache.ts.md`); RangeError for an impossible
+    budget or a missing or unknown device class, even with `cache` given) (the decoded heights its tiles
     release are kept within `keepHeightsBytes`, `GLOBE_TERRAIN.keepHeightsBytes` 16 MiB by default
     and 0 for none, so a return into the band finds them; `globe-height-keeper.ts`, decided
     2026-10-04; `heightKeeperStats()` gives its counters, and `dispose` gives the grids back) (a

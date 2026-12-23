@@ -10,8 +10,8 @@ metres in a frame rebuilt on **every publish**, so every recentre invalidates
 every coordinate in it. An index keyed that way silently rebuilds itself, or
 worse, silently doesn't.
 
-**That justification is now weaker than when this was written (DEC-R11-8).** The
-demo's scene anchor no longer follows the user, so an ordinary step invalidates
+**That justification is now weaker than when this was written.** The demo's
+scene anchor no longer follows the user, so an ordinary step invalidates
 nothing. The decision stands on grounds that did not change — the anchor still
 moves on a declared place change or past 5 km, an index can outlive the scene
 that built it, and building from lat/lng makes the mistake _unavailable_ rather
@@ -37,8 +37,8 @@ when the user does.
   `x = lng, y = lat`, ready for `containsPoint` (crossing parity is
   affine-invariant, so the lat/lng anisotropy needs no correction — see
   [`point-in-ring.ts.md`](../spatial/point-in-ring.ts.md)).
-  - `passages` are **LINES along which the obstacle is open** (DEC-R12-3) —
-    the `tunnel=building_passage` ways running through a building, and since
+  - `passages` are **LINES along which the obstacle is open** — the
+    `tunnel=building_passage` ways running through a building, and since
     2026-08-17 the **ground-level bridge decks crossing a water feature**.
     **Lines, not the mouths**: a step is admitted when it runs along one, which
     is a claim `crossesObstacle` can make about a step _inside_ the footprint as
@@ -135,7 +135,7 @@ it is a property of the **step**, not of the cell:
   model does not.
 
 Wire it in through `ColumnSpaceOptions.canCross`; the default admits everything,
-which is design rung 5.3 where agents deliberately do walk up walls.
+which is the flat case where agents deliberately do walk up walls.
 
 ### Its cost, and what dominates it
 
@@ -191,9 +191,9 @@ floor. While they read the same, no geometry change could have been visible.
     rather than leaving it implied by the sort.
 - **One obstacle appears once per cell**, however many of its segments cover it.
   The segments of one wall are one wall.
-- **A mapped opening admits the step that goes through it, and nothing else**
-  (DEC-R12-1, DEC-R12-3). Barriers and buildings reach that by different routes,
-  and the difference is not arbitrary:
+- **A mapped opening admits the step that goes through it, and nothing else**.
+  Barriers and buildings reach that by different routes, and the difference is
+  not arbitrary:
   - a **barrier** is cut in the shared geometry (`barrierCentrelines`), because
     the barrier is DRAWN from the same lines and the drawn-iff-indexed property
     would otherwise break;
@@ -213,15 +213,13 @@ floor. While they read the same, no geometry change could have been visible.
   version took `polygons[0][0]`: the inner index correctly ignores holes, but
   the outer one silently discarded `polygons[1..]`, which are disjoint parts of
   the same barrier. One part indexed and the other invisible is the very failure
-  the multipolygon branch was added to remove, moved one level in. Raised in
-  review on #260.
+  the multipolygon branch was added to remove, moved one level in.
   - **A one-part relation takes the `polygon` branch, not this one**, and that
     is the commoner shape: `relationToGeometry` only returns `multipolygon` for
     **two or more** disjoint outers. Nothing else reaches the `polygon` branch
     either — osmtogeojson blacklists `barrier=wall` in `POLYGON_FEATURES`, so
     even a closed `barrier=wall` way is classified as a linestring — so a
-    single-outer relation fixture is the only cover it has. Added on #263, where
-    the branch had been rewritten with no test reaching it.
+    single-outer relation fixture is the only cover it has.
   - **Each outer ring is a CENTRELINE, not the boundary of a filled region.**
     `barrierFootprints` emits one `thicknessM`-wide quad per segment, so an
     area-mapped barrier is indexed as a wall along its **outline** and the
@@ -230,8 +228,7 @@ floor. While they read the same, no geometry change could have been visible.
     the interior would be walkable either way. The cost is real and accepted: an
     area-mapped `barrier=city_wall` normally has outer = outer face and
     inner = inner face with the material between them, and this indexes only a
-    default-thickness band on the outer face. Corrected on #263, where the code
-    comment claimed the hole rationale.
+    default-thickness band on the outer face.
   - **`multilinestring` is deliberately not handled.** `toGeometry` never
     produces one — only `clip.ts` does, and clipping is not in this path — so a
     branch for it would be code no test could ever cover.
@@ -239,9 +236,8 @@ floor. While they read the same, no geometry change could have been visible.
       `wayToGeometry` builds `rings: [way.geometry]` and `relationToGeometry`
       returns `polygons[0]!` from rings `groupRingsIntoPolygons` seeds as
       `[outer]`, so an outer ring is always present and a `?? []` fallback would
-      be an uncoverable branch. Changed on #263 for consistency with the rule
-      above; it also drops three whole-ring array copies that existed only to
-      satisfy mutability variance.
+      be an uncoverable branch. It follows the rule above, and drops three
+      whole-ring array copies that existed only to satisfy mutability variance.
   - **All of the above now lives in `mesh/barriers.ts`, not here.** The rules
     moved to `barrierCentrelines` when the barriers became drawn, because
     [`barrier-volumes.ts`](../mesh/barrier-volumes.ts.md) needs the identical
@@ -309,7 +305,6 @@ catchable after a bent-barrier fixture was added.
   departing from it: `overpass-query.ts` **throws** `AntimeridianCellError` for
   a cell straddling the date line, so such data cannot reach this index through
   the normal ingest path at all, and `multipolygon-builder.ts` documents the
-  same non-handling. Raised by CodeRabbit on #259; fixing it here alone would
-  add wrap-aware coordinates to one module while every other module around it
-  still refuses or ignores the case, which buys false confidence rather than
-  correctness.
+  same non-handling. Fixing it here alone would add wrap-aware coordinates to
+  one module while every other module around it still refuses or ignores the
+  case, which buys false confidence rather than correctness.

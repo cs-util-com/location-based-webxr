@@ -1,12 +1,12 @@
 /**
- * The decision logic of the Overpass matrix sweep (W1, DEC-R5-1/DEC-R5-10).
+ * The decision logic of the Overpass matrix sweep.
  *
  * WHY THESE TESTS MATTER, and they are not the usual reason. Everything here
  * governs how hard this project hits **donated public infrastructure**. The
- * sweep the owner authorised moves ~1.2–3.4 GB across six URLs, and the whole
- * justification for running it at all is that it is spaced politely. A
- * politeness rule that exists only as a comment is not a rule — it is an
- * intention that the next refactor silently deletes.
+ * full sweep moves ~1.2–3.4 GB across six URLs, and the whole justification
+ * for running it at all is that it is spaced politely. A politeness rule that
+ * exists only as a comment is not a rule — it is an intention that the next
+ * refactor silently deletes.
  *
  * The specific bug these exist to make impossible: **the six URLs are three
  * operators, and the evidence is in this repo.** In `docs/overpass-endpoint-
@@ -198,9 +198,9 @@ describe("backoffDelayMs", () => {
   });
 
   it("gives up after two refusals", () => {
-    // WHY: DEC-R5-1's rule. "A host that says no twice is dropped and recorded
-    // as such" — a 429 is data, and continuing past it is not persistence, it is
-    // ignoring a documented usage policy.
+    // WHY: a host that says no twice is dropped and recorded as such — a 429 is
+    // data, and continuing past it is not persistence, it is ignoring a
+    // documented usage policy.
     expect(GIVE_UP_AFTER_REFUSALS).toBe(2);
   });
 
@@ -233,8 +233,8 @@ describe("planCells", () => {
   });
 
   it("multiplies the plan by `repeats`, with distinguishable ids", () => {
-    // WHY REPEATS EXIST AT ALL (DEC-T4). Every artefact this script has produced
-    // is n=1 per cell, and `spatial/resolutions.ts` records four res-7 samples
+    // WHY REPEATS EXIST AT ALL. Every artefact this script has produced is n=1
+    // per cell, and `spatial/resolutions.ts` records four res-7 samples
     // spanning 15.1 to 91.1 s with the conclusion that the timings "do not
     // replicate at all". A comparison drawn from single samples either side of
     // that spread cannot mean anything — this repo has already retracted three
@@ -287,8 +287,8 @@ describe("planCells", () => {
   });
 
   it("orders the form axis outermost, cheapest-hypothesis first", () => {
-    // WHY: DEC-R5-10 accepted ~1.2-3.4 GB, and which end of that range the run
-    // actually lands on depends on this order. If `clipped` collapses the
+    // WHY: the accepted cost is ~1.2-3.4 GB, and which end of that range the
+    // run actually lands on depends on this order. If `clipped` collapses the
     // payload, running it FIRST means the answer is known before the expensive
     // plain-form leg is half done and the run can be stopped early. Ordering by
     // host would interleave the expensive form throughout.
@@ -440,9 +440,9 @@ describe("buildMatrixDocument", () => {
   });
 
   it("totals the bytes actually moved, so the cost claim is measured not estimated", () => {
-    // WHY: DEC-R5-10 accepted an ESTIMATE of 1.2-3.4 GB. The run should report
-    // what it really cost, because that number is what a later reader will use
-    // to decide whether to do this again.
+    // WHY: the run was accepted on an ESTIMATE of 1.2-3.4 GB. The run should
+    // report what it really cost, because that number is what a later reader
+    // will use to decide whether to do this again.
     const doc = buildMatrixDocument({
       centre: { lat: 50.9413, lng: 6.9583 },
       keyCount: 32,
@@ -459,7 +459,7 @@ describe("buildMatrixDocument", () => {
 });
 
 /**
- * The fourth query form, and a refusal budget that decays — F31 and F29.
+ * The fourth query form, and a refusal budget that decays.
  *
  * BOTH COME FROM THE 2026-08-01 SWEEP'S OWN RESULTS rather than from taste.
  *
@@ -470,13 +470,13 @@ describe("buildMatrixDocument", () => {
  * the result set. If that reasoning holds, the combination should beat both, and
  * it is one more form in the same runner.
  *
- * F29: two refusals dropped a hostname for the remainder, and over a 34-minute
- * run that cost 46 of 84 cells — including the entire second-city leg. **The
- * rate is not the problem; the permanence is.** A budget that decays with time
- * keeps the same politeness per minute while letting a long sweep recover from a
+ * Two refusals dropped a hostname for the remainder, and over a 34-minute run
+ * that cost 46 of 84 cells — including the entire second-city leg. **The rate
+ * is not the problem; the permanence is.** A budget that decays with time keeps
+ * the same politeness per minute while letting a long sweep recover from a
  * transient 504.
  */
-describe("the combined query form (F31)", () => {
+describe("the combined query form", () => {
   it("is offered as a fourth form", () => {
     expect(QUERY_FORMS).toContain("clipped-areal");
   });
@@ -515,7 +515,7 @@ describe("the combined query form (F31)", () => {
   });
 });
 
-describe("the refusal budget decays (F29)", () => {
+describe("the refusal budget decays", () => {
   it("forgets a refusal after the decay window", () => {
     // The fix for the permanence. A host that said no once an hour ago is not
     // the same evidence as a host that said no twice in a minute.
@@ -527,8 +527,8 @@ describe("the refusal budget decays (F29)", () => {
   });
 
   it("drops a host on two refusals CLOSE TOGETHER, exactly as before", () => {
-    // F29 must not become "be less polite". Two refusals inside the window is
-    // still a drop, which is DEC-R5-1 unchanged.
+    // The decay must not become "be less polite". Two refusals inside the
+    // window is still a drop, as before.
     const recent = [{ at: 1000 }, { at: 2000 }];
     expect(activeRefusals(recent, { now: 2000 })).toBeGreaterThanOrEqual(
       GIVE_UP_AFTER_REFUSALS,
@@ -593,7 +593,7 @@ describe("the operator table agrees with production", () => {
   });
 });
 
-describe("keyCounts — the one-key probe dimension (N1, 2026-08-19)", () => {
+describe("keyCounts — the one-key probe dimension", () => {
   /**
    * WHY THIS DIMENSION EXISTS. The 2026-08-19 re-measurement found that a 343x
    * smaller area is not faster: res 7 (21.2 MB) came back in 27.7 s and res 10

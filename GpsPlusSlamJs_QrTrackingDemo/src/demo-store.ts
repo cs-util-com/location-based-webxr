@@ -1,6 +1,6 @@
 /**
  * The demo's Redux store: the framework's `createSlamAppStore` with the opt-in
- * `qrDetected` slice wired in (Note 3). The demo is geo-less — it only OBSERVES
+ * `qrDetected` slice wired in. The demo is geo-less — it only OBSERVES
  * the slice to drive the HUD + debug overlay; it casts no GPS vote and persists
  * nothing (NullStorageBackend).
  */

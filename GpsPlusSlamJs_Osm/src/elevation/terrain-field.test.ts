@@ -1,18 +1,18 @@
 /**
  * The terrain cache: one growing lattice on the DEM's own pixel grid.
  *
- * WHY THIS REPLACED A FIXED SQUARE (DEC-R2-21). The previous design sampled a
- * square centred on the user and re-sampled ALL of it whenever the user moved —
- * ~55 000 posts discarded and recomputed per step. Acceptable for clicking around
- * a map, wrong for the actual use case of walking through the scene.
+ * WHY THIS REPLACED A FIXED SQUARE. The previous design sampled a square
+ * centred on the user and re-sampled ALL of it whenever the user moved — ~55
+ * 000 posts discarded and recomputed per step. Acceptable for clicking around a
+ * map, wrong for the actual use case of walking through the scene.
  *
- * WHY A LATTICE RATHER THAN TILES. DEC-R2-21 said "tiled, cached, ring-loaded" and
- * flagged tile seams as the new risk it introduced. A single global lattice with a
- * sparse post map delivers the same three properties — cached, incremental, far
- * posts evictable — and **makes the seam unrepresentable**: there is one grid, so
- * there is no boundary between two grids to disagree at. That is a strictly better
- * answer to the same requirement and the reason no seam test appears below: the
- * condition it would check cannot occur.
+ * WHY A LATTICE RATHER THAN TILES. A tiled, cached, ring-loaded field brings tile
+ * seams as a new risk. A single global lattice with a sparse post map delivers the
+ * same three properties — cached, incremental, far posts evictable — and **makes
+ * the seam unrepresentable**: there is one grid, so there is no boundary between
+ * two grids to disagree at. That is a strictly better answer to the same
+ * requirement and the reason no seam test appears below: the condition it would
+ * check cannot occur.
  *
  * WHY THE LATTICE IS THE DEM'S PIXEL GRID. Indexing on Web Mercator pixels at the
  * Terrarium zoom gives the posts the source's own spacing, so no detail is
@@ -347,10 +347,9 @@ describe("createTerrainField", () => {
   });
 
   it("fills a gap OUTSIDE the ensured area from the mean, never with zero", async () => {
-    // RAISED IN REVIEW ON PR #231, and confirmed against the code. `sampleGrid`
-    // wrote `height ?? 0` into the buffer and then tried to repair gaps with
-    // `if (!Number.isFinite(...)) heights[i] = mean`. Zero IS finite, so the
-    // repair could never fire and every uncovered post stayed at 0.
+    // `sampleGrid` once wrote `height ?? 0` into the buffer and then tried to
+    // repair gaps with `if (!Number.isFinite(...)) heights[i] = mean`. Zero IS
+    // finite, so the repair could never fire and every uncovered post stayed at 0.
     //
     // THE FAILURE THAT MAKES IT WORTH A TEST. The user is at A with terrain
     // loaded, moves ~500 m to B, and `elevationAt` rejects — a transient 5xx or
@@ -420,7 +419,7 @@ describe("a superseded load", () => {
    * `InFlightRequests` was built so a joiner's cancellation is per-caller. Worse
    * than merely not cancelling, a caller that passes NO signal is registered as
    * `pinned` there — it declares the request uncancellable and pins it for every
-   * other joiner too. Raised in review on #270.
+   * other joiner too.
    */
   it("forwards its signal to the provider instead of pinning the request", async () => {
     const seen: (AbortSignal | undefined)[] = [];

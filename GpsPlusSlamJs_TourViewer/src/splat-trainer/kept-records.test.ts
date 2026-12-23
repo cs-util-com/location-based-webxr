@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { facts } from "../test-support/kept-stretches-bed.js";
+import { isWalkedLine } from "../splat-view/splat-package-format.js";
+import { facts, planOf } from "../test-support/kept-stretches-bed.js";
 import { CENSUS } from "../test-support/splat-trainer-fixtures.js";
 import {
-  isWalkedLine,
   JOB_READERS,
   judgeRecord,
   RECORD_VERSION,
@@ -23,7 +23,7 @@ const job = {
   name: "walk.zip",
   census: CENSUS,
   plans: [
-    { id: "p", stretches: ["0".repeat(64)], startedAt: 5, line: [[[1, 2, 3]]] },
+    { id: "p", stretches: ["0".repeat(64)], startedAt: 5, line: planOf().line },
   ],
 };
 const judgeStretch = (value: unknown) =>
@@ -44,6 +44,32 @@ describe("judgeRecord", () => {
       kind: "ok",
       record: job,
     });
+  });
+
+  // Why this test matters: the count of photos of another size joined the
+  // census later. A job kept without it must stay readable, or its finished
+  // stretches are lost for one number the page only shows; a wrong value is
+  // still a damaged record.
+  it("reads a job kept before photos of another size were counted", () => {
+    // JSON drops an undefined field.
+    const before = {
+      ...job,
+      census: { ...CENSUS, otherSizeFrames: undefined },
+    };
+    expect(judgeRecord(JSON.stringify(before), JOB_READERS)).toEqual({
+      kind: "ok",
+      record: { ...job, census: { ...CENSUS, otherSizeFrames: 0 } },
+    });
+    const counted = { ...job, census: { ...CENSUS, otherSizeFrames: 3 } };
+    expect(judgeRecord(JSON.stringify(counted), JOB_READERS)).toEqual({
+      kind: "ok",
+      record: counted,
+    });
+    for (const otherSizeFrames of ["3", null]) {
+      expect(judgeJob({ ...job, census: { ...CENSUS, otherSizeFrames } })).toBe(
+        "damaged",
+      );
+    }
   });
 
   // Why this test matters: a damaged record may be replaced, a newer one
@@ -111,6 +137,8 @@ describe("judgeRecord", () => {
       expect(judgeJob({ ...job, [field]: undefined }), field).toBe("damaged");
     }
     for (const field of Object.keys(CENSUS)) {
+      // The one count a kept job may lack: see the test above.
+      if (field === "otherSizeFrames") continue;
       const census = { ...CENSUS, [field]: undefined };
       expect(judgeJob({ ...job, census }), field).toBe("damaged");
     }
@@ -153,18 +181,29 @@ describe("judgeRecord", () => {
   });
 });
 
-describe("isWalkedLine", () => {
+describe("a kept line", () => {
   // Why this test matters: one number that is not finite becomes null in
   // JSON, and the whole job record would come back damaged for a line.
-  it("takes pieces of finite points only", () => {
-    expect(isWalkedLine([[[0, 1, 2]], [], [[3, 4, 5]]])).toBe(true);
+  it("has a point in every piece, finite numbers, directions, and metres that run on", () => {
+    const good = { atM: 0, position: [0, 1, 2], look: [0, 0, -1] };
+    expect(isWalkedLine([[good], [good, good]])).toBe(true);
     expect(isWalkedLine([])).toBe(true);
+    // Rounded to a hundredth, a direction is not exactly of length 1.
+    for (const x of [0.91, 1.09]) {
+      expect(isWalkedLine([[{ ...good, look: [x, 0, 0] }]])).toBe(true);
+    }
+    expect(isWalkedLine([[{ ...good, atM: 5 }], [good]])).toBe(true);
     for (const bad of [
-      [[[0, Number.NaN, 2]]],
-      [[[0, 1, Number.POSITIVE_INFINITY]]],
-      [[[0, 1]]],
-      [[0, 1, 2]],
-      [[[0, 1, null]]],
+      [[{ ...good, atM: Number.NaN }]],
+      [[{ ...good, position: [0, Number.NaN, 2] }]],
+      [[{ ...good, look: [0, 1, Number.POSITIVE_INFINITY] }]],
+      [[{ ...good, look: [0.89, 0, 0] }]],
+      [[{ ...good, look: [1.11, 0, 0] }]],
+      [[{ ...good, atM: 2 }, good]],
+      [[{ ...good, position: [0, 1] }]],
+      [[[0, 1, 2]]],
+      [[good], []],
+      [good],
       null,
     ]) {
       expect(isWalkedLine(bad)).toBe(false);

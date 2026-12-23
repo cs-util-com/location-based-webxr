@@ -12,9 +12,8 @@ import type { Verdict } from "../splat-trainer/trainer-adapter.js";
 
 export const PACKAGE_MANIFEST = "splat-package.json";
 export const PACKAGE_FORMAT = "splat-package";
-/** 0 while the format is provisional: practice files and GPU-trained
- *  files alike, until the format is settled and given its first number. */
-export const PACKAGE_VERSION = 0;
+/** The version written. 0 was the same without the walked line. */
+export const PACKAGE_VERSION = 1;
 
 /** The verdicts a stretch can carry, best first. */
 export const PACKAGE_VERDICTS = [
@@ -22,6 +21,20 @@ export const PACKAGE_VERDICTS = [
   "weak",
   "poor",
 ] as const satisfies readonly Verdict[];
+
+/** One place on the walked line, where a photo was taken. */
+interface LinePoint {
+  /** The walked metre, counted as a stretch's `fromM` and `toM` are. */
+  readonly atM: number;
+  /** Where the camera was, metres, in the frame of the splats. */
+  readonly position: readonly [number, number, number];
+  /** Where it looked: a direction of length 1 in the same frame. */
+  readonly look: readonly [number, number, number];
+}
+
+/** The way the camera went, about a point per metre, in unbroken pieces of
+ *  at least one point: a new piece starts where the tracking jumped. */
+export type WalkedLine = readonly (readonly LinePoint[])[];
 
 /** One stretch of the walk, as the manifest lists it. */
 export interface PackageStretch {
@@ -45,7 +58,8 @@ export interface PackageStretch {
 
 export interface PackageManifest {
   readonly format: typeof PACKAGE_FORMAT;
-  readonly version: typeof PACKAGE_VERSION;
+  /** Of the file, not of the page that reads it. */
+  readonly version: 0 | typeof PACKAGE_VERSION;
   readonly trainer: "practice" | "gpu";
   /** True for a practice file, which holds no splat. */
   readonly placeholder: boolean;
@@ -56,6 +70,9 @@ export interface PackageManifest {
     readonly photoWidth: number;
     readonly photoHeight: number;
   } | null;
+  /** Of the whole walk, also where a stretch has no splat; null when the
+   *  file has none. */
+  readonly line: WalkedLine | null;
   readonly stretches: readonly PackageStretch[];
 }
 
@@ -63,6 +80,52 @@ export interface PackageManifest {
 export const stretchPath = (number: number): string =>
   `stretches/${String(number).padStart(2, "0")}.ply`;
 
-/** Whether `path` has the shape {@link stretchPath} writes. */
-export const isStretchPath = (path: string): boolean =>
-  /^stretches\/[0-9]+\.ply$/.test(path);
+/**
+ * The listed stretch that a point of the line at `atM` belongs to, or
+ * undefined where the file has none. At the metre where one ends and the
+ * next one starts it is the next one.
+ */
+export function stretchAt<T extends Pick<PackageStretch, "fromM" | "toM">>(
+  atM: number,
+  stretches: readonly T[],
+): T | undefined {
+  return stretches
+    .filter(({ fromM, toM }) => fromM <= atM && atM <= toM)
+    .reduce<T | undefined>(
+      (best, s) => (best === undefined || s.fromM > best.fromM ? s : best),
+      undefined,
+    );
+}
+
+/** The lengths a `look` may have: the writer rounds it to a hundredth, and
+ *  another writer may round it more. */
+const LOOK_LENGTH = { min: 0.9, max: 1.1 };
+
+const isTriple = (v: unknown): v is readonly number[] =>
+  Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+
+const isLinePoint = (v: unknown): v is LinePoint => {
+  if (typeof v !== "object" || v === null) return false;
+  const { atM, position, look } = v as Partial<
+    Record<keyof LinePoint, unknown>
+  >;
+  return (
+    Number.isFinite(atM) &&
+    Number(atM) >= 0 &&
+    isTriple(position) &&
+    isTriple(look) &&
+    Math.hypot(...look) >= LOOK_LENGTH.min &&
+    Math.hypot(...look) <= LOOK_LENGTH.max
+  );
+};
+
+const isPiece = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.every(isLinePoint) &&
+  v.every((p, i) => p.atM >= (v[i - 1]?.atM ?? 0));
+
+/** Whether `value` is a line: every piece has a point, every number is
+ *  finite, every `look` a direction, and no piece runs backwards. */
+export const isWalkedLine = (value: unknown): value is WalkedLine =>
+  Array.isArray(value) && value.every(isPiece);

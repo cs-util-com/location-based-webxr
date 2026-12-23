@@ -7,10 +7,10 @@
  * documented to return HTML error pages, 429s and truncated bodies under load
  * (we hit a 504 from the main instance while writing this package).
  *
- * The plan's requirement is absolute: a single bad element degrades to
- * "skipped and counted", never to a failed tile. Every test below is a
- * different way for the input to be wrong, and the assertion is always the
- * same shape — no throw, a named skip, and the good elements still parsed.
+ * The requirement is absolute: a single bad element degrades to "skipped and
+ * counted", never to a failed tile. Every test below is a different way for
+ * the input to be wrong, and the assertion is always the same shape — no
+ * throw, a named skip, and the good elements still parsed.
  *
  * @see overpass-parser.ts.md
  */

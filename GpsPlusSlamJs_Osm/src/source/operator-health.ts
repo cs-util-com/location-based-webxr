@@ -5,11 +5,11 @@
  * WHY THIS EXISTS RATHER THAN BETTER CONSTANTS. `DEFAULT_OPERATOR_WEIGHTS` is
  * three numbers, and a measurement on 2026-09-21 put what the shipped ones cost
  * at mean 39.5 s and p90 67.0 s per tile against 22.3 s / 22.0 s for a
- * measured-ish alternative. Re-tuning them was rejected by the owner for a
- * reason the same measurement supplies: the pool moves. `maps.mail.ru` served
- * 3 of 3 whole tiles on 2026-09-20 and 1 of 5 on 2026-09-21. A constant tuned
- * to either day is wrong on the other, and no amount of measuring fixes that -
- * only a feedback loop does.
+ * measured-ish alternative. Re-tuning them does not help, for a reason the same
+ * measurement supplies: the pool moves. `maps.mail.ru` served 3 of 3 whole
+ * tiles on 2026-09-20 and 1 of 5 on 2026-09-21. A constant tuned to either day
+ * is wrong on the other, and no amount of measuring fixes that - only a
+ * feedback loop does.
  *
  * **THIS IS NOT THE ADAPTIVE DEADLINE REJECTED ON 2026-09-20**, and the
  * distinction is worth stating because the two are one observation apart. A
@@ -165,7 +165,7 @@ export function createOperatorHealth(): OperatorHealth {
       // `endpoints` is a documented option, a self-hosted endpoint failing
       // every request would have kept the neutral weight all session while its
       // named siblings were demoted around it: the mechanism steering traffic
-      // TOWARDS the broken host. Found in review of PR #477.
+      // TOWARDS the broken host.
       //
       // Starting from a copy of `base` keeps two properties at once: every
       // named operator survives, and an UNOBSERVED one keeps its value

@@ -11,7 +11,7 @@ with its own loop over `CachingSource.fetchTile`, because
 first answer must wait only for the tiles its first ring needs
 (`ARCHITECTURE.md` §4 has the measured cost). This module is the load path
 for consumers that score a whole area at once, and the only offline-prefetch
-code; it is kept on purpose (owner decision 2026-10-05).
+code; it is kept on purpose.
 
 ## Public API
 

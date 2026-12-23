@@ -1,22 +1,22 @@
 # `mesh/poi-variants-p.ts`
 
-> **Pruned to the winners (DEC-R7b-2a, round 8).** This file was one of
-> seven candidate sets the owner compared in the gallery. They chose, the winners
-> were adopted into `POI_MODELS`, and every kind in this file that LOST was
-> deleted. What remains is the geometry the demo actually renders, so this is now
-> a model source rather than a variant source. The registry that used to consume
-> it (`poi-variants.ts`) is gone; `poi-models.ts` imports the map directly.
+> **Pruned to the winners.** This file was one of seven candidate sets compared
+> in the gallery. The winners were adopted into `POI_MODELS`, and every kind in
+> this file that LOST was deleted. What remains is the geometry the demo
+> actually renders, so this is now a model source rather than a variant source.
+> The registry that used to consume it (`poi-variants.ts`) is gone;
+> `poi-models.ts` imports the map directly.
 
 ## Purpose
 
-The four POI models the owner liked in `procedural-poi-marker-gallery(1)`,
-rebuilt on our primitive vocabulary — `leisure=park`, `amenity=cafe`,
+The four POI models liked in `procedural-poi-marker-gallery(1)`, rebuilt on
+our primitive vocabulary — `leisure=park`, `amenity=cafe`,
 `leisure=picnic_table`, `tourism=artwork`.
 
 See [`poi-models.ts.md`](./poi-models.ts.md) for how these builders reach the
 scene: `poi-models.ts` imports the map directly and `adopted()` grounds and
 scales each mesh. The old `poi-variants.ts` registry that used to do that was
-deleted with the losing models (DEC-R7b-2a).
+deleted with the losing models.
 
 ## Public API
 
@@ -53,8 +53,8 @@ height `.62 s`, so its base lands at `.39` — 21 cm above the plinth top, where
 every other P sub-assembly (`headstone`, and this same model's bench legs) is
 built to sit at `.20`. It reads as an off-by-one against P's own convention.
 
-It is **ported rather than corrected**: the owner asked to keep the originals'
-3D structure as close as possible, and a silent fix would make the gallery
+It is **ported rather than corrected**: the ports keep the originals' 3D
+structure as close as possible, and a silent fix would make the gallery
 compare a correction rather than P's model. Recorded here so the gap is
 attributable to the source when it shows up on screen.
 

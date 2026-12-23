@@ -4,7 +4,7 @@
  * Why these tests matter:
  * The coverage helpers run over arbitrary recorded GPS paths and arbitrary map
  * zoom levels. Property-based tests assert the structural invariants hold for
- * thousands of generated inputs — not just the hand-picked Aachen coordinates
+ * thousands of generated inputs — not just the hand-picked coordinates
  * in the unit tests — catching ordering/dedup/validity regressions and pole/
  * antimeridian edge cases.
  *
