@@ -17,7 +17,7 @@ import type {
 import { elapsedMs, joinedTimings, osmBaseMs } from "./osm-data-source.js";
 import type { OsmBlobStore } from "./osm-blob-store.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
-import { RateLimitedError } from "./overpass-source.js";
+import { defaultMonotonicNow, RateLimitedError } from "./overpass-source.js";
 import { InFlightRequests } from "./in-flight-requests.js";
 import { DeferredWrites } from "./deferred-writes.js";
 import { trimStoredCells, type TrimReport } from "./stored-cells.js";
@@ -189,10 +189,7 @@ export class CachingSource implements OsmDataSource {
     this.sourceId = `cached(${inner.sourceId})`;
     this.schemaVersion = options.schemaVersion ?? OVERPASS_SCHEMA_VERSION;
     this.now = options.now ?? Date.now;
-    this.monotonicNow =
-      options.monotonicNow ??
-      (() =>
-        typeof performance === "undefined" ? Date.now() : performance.now());
+    this.monotonicNow = options.monotonicNow ?? defaultMonotonicNow;
     this.onCacheMiss = options.onCacheMiss;
     this.maxAgeMs = options.maxAgeMs;
     this.maxStoredBytes = options.maxStoredBytes;
@@ -395,6 +392,10 @@ export class CachingSource implements OsmDataSource {
     // handed back on every later hit.
     const { timings, ...persistable } = result;
     if (!this.hasOlderData(result, held)) this.writes.add(tile, persistable);
+    // A refresh still waiting was planned for the copy this one replaces, and
+    // would compare its answer with the wrong data time. Not awaited, as in
+    // `evictTile`.
+    if (held === undefined) void this.refreshes.drop(tile);
     // Only when the inner source measured at all: a source without
     // timings must not acquire a partial object here.
     if (timings === undefined) return result;

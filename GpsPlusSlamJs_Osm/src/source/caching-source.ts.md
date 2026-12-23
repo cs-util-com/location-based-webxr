@@ -65,7 +65,12 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
       ahead of the clock is not believed, as nothing could replace that tile.
     - Only for a refresh. A call with its own `maxAgeMs` gets and stores what the
       source answers; if it joins a refresh, it gets the answer, and the store
-      keeps the newer tile.
+      keeps the newer tile. What such a call stores calls off a refresh of the
+      tile that still waits, which was planned for the older copy.
+    - The comparison is with the copy this source read, not with the store at the
+      moment of the write. So a second tab over the same store can have stored
+      newer data in between, and the refresh replaces it; the next refresh
+      brings it back.
   - A failure changes nothing for anybody: the old tile stays, and only
     `stats.refreshFailures` tells.
   - It never calls `onCacheMiss`, and no caller's abort reaches it.
@@ -83,21 +88,21 @@ Cache-first decorator around any `OsmDataSource`, backed by an injected
   - The running refresh is aborted when such a caller begins to wait, also when
     it joins a background download that is already queued. The Overpass client
     frees the refresh's place in the abort itself, so the download is raced as if
-    there had been no refresh. The refresh's try for this
-    hour is spent; the tiles still waiting get theirs.
+    there had been no refresh. The refresh's try for this hour is spent; the
+    tiles still waiting get theirs.
 - **`fetchedAt` is preserved through the cache**, so provenance describes when
   the data was retrieved rather than when it was last read.
 - **A refetch that a caller waits for (its own `maxAgeMs`) and that fails serves
-  the old tile, whatever the reason**: no network, a server error, a refused slot. Rethrowing would make `loadTiles`
-  report the tile as missing and the caller draw nothing while a usable copy
-  sits in the store. A refusal is counted as `staleOnRateLimit`, anything else
+  the old tile, whatever the reason**: no network, a server error, a refused
+  slot. Rethrowing would make `loadTiles` report the tile as missing and the
+  caller draw nothing while a usable copy sits in the store. A refusal is counted as `staleOnRateLimit`, anything else
   as `staleOnError`, and `servedBy` names the same two.
   - With an EMPTY cache the error still propagates: "not fetched yet" is an
     answer a caller must be able to tell from "no data here".
   - A caller's own abort still propagates to that caller.
   - Each caller gets the old tile it read itself. So a refresh needs to keep
-    only the names and data times of the waiting tiles, not their features, and a caller that
-    joins it still has something to fall back to.
+    only the names and data times of the waiting tiles, not their features, and a
+    caller that joins it still has something to fall back to.
   - The old tile comes after the inner source has given up, with its retries.
 - **A corrupt entry is a miss, never a throw.** Truncated writes, quota eviction
   mid-write and lying backends all happen. The cost of being wrong is one

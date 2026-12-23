@@ -759,8 +759,9 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
   }
 
   it("keeps the stored tile when the refresh brings older map data", async () => {
-    // Why this test matters: servers lag behind each other, and the refresh may meet a slower one than the first download did. A
-    // building that was on the map would be gone again.
+    // Why this test matters: servers lag behind each other, and the refresh may
+    // meet a slower one than the first download did. A building that was on the
+    // map would be gone again.
     const { cache, inner, read, wait } = await refreshOnce(
       "2026-10-02T00:00:00Z",
       "2026-10-01T23:59:59Z",
@@ -808,6 +809,33 @@ describe("one age limit for the whole source: old tiles are refreshed later", ()
     };
     expect(await ahead(LIMIT)).toBe(0);
     expect(await ahead(LIMIT + 1)).toBe(1);
+  });
+
+  it("drops a planned refresh when a caller's own download stores the tile", async () => {
+    // Why this test matters: the refresh compares its answer with the copy it
+    // was planned for. After a newer download it would compare with the wrong
+    // one, and could put older map data over it.
+    const writes = new WriteHold();
+    const release = writes.hold();
+    const inner = new CountingSource(NOW);
+    const cache = new CachingSource(inner, await oldTiles(), {
+      now: () => NOW,
+      maxAgeMs: LIMIT,
+      writeTurn: writes.turn,
+    });
+    await cache.fetchTile(TILE);
+    await cache.ensureTile(TILE, { maxAgeMs: LIMIT });
+    expect(inner.calls).toBe(1);
+    // Planned later, so once it has run the first one's turn is over too.
+    await cache.fetchTile(TILE_B);
+    release();
+    await vi.waitFor(() => {
+      expect(cache.stats.refreshes).toBeGreaterThan(0);
+    });
+    await settle();
+    await settle();
+    expect(cache.stats.refreshes).toBe(1);
+    expect(inner.calls).toBe(2);
   });
 
   it("is not a miss, and tells the inner source that nobody waits", async () => {

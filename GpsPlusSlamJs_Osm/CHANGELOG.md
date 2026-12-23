@@ -30,9 +30,13 @@
   without that option a tile still never expires. A refresh waits for
   `writeTurn`, runs at most once an hour per tile, gives way to a download that
   somebody waits for, and changes nothing when it fails; `StaticTileSource`
-  does not take the silence of a `speculative` request for a dead host. A tile
-  dated further ahead than the limit counts as old too. New counters:
-  `stats.refreshes` and `stats.refreshFailures`.
+  does not close its host for a `speculative` request that fails at once, only
+  for one that times out. An answer whose map data is older than the stored
+  tile's is not kept. A tile dated further ahead than the limit counts as old
+  too. New counters: `stats.refreshes` and `stats.refreshFailures`.
+- **An aborted request frees its place at once** (`source`): the Overpass client
+  gives the place back in the abort itself, so a download that a user waits for
+  is raced as if no refresh had been running.
 - **A refetch forced by `ensureTile`'s own `maxAgeMs` serves the old tile when
   it fails for any reason** (`source`), not only when a rate limit refused it.
   Such a delivery has the new `servedBy` value `"stale-on-error"` and counts in

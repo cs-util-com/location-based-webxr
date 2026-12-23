@@ -23,7 +23,7 @@ A string-keyed store in the browser's IndexedDB: one database with one object st
 
 ## Invariants and assumptions
 
-- A write that failed never resolves, and no call waits for an event that may not come. The request's own `error` event rejects the call:
+- A write that failed never resolves, and a call whose request fails does not wait for an event that may not come. The request's own `error` event rejects the call:
   - the transaction's `error` property is still null when that event reaches the transaction, so the reason would be lost there;
   - when the browser closes the connection by force (site data cleared), Chromium may send no `abort` after it, so waiting for `abort` would leave the call pending for ever;
   - when that error's default is prevented, the transaction ends in `complete` without the failed request; the call has rejected by then.
