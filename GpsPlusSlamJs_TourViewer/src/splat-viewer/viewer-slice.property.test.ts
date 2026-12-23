@@ -15,6 +15,7 @@ import {
 } from "../test-support/splat-viewer-fixtures.js";
 import {
   beyond,
+  heldAt,
   hereOf,
   isComing,
   mainActionOf,
@@ -156,6 +157,47 @@ describe("the viewer's state, for any order of steps", () => {
           store.dispatch(A.movedBy(direction));
           store.dispatch(A.leapCovered());
           expect((store.getState().atM - s.atM) * direction).toBeGreaterThan(0);
+        },
+      ),
+    );
+  });
+
+  // Why: the page opens once the stretch the person stands in is drawn. One
+  // that is not among those held, or waits behind another, never comes or
+  // comes late. A walk that was paused has stretches of no length, several
+  // at one metre.
+  it("loads the stretch at the person's place first, whatever the lengths", () => {
+    const length = fc.oneof(
+      fc.constant(0),
+      fc.integer({ min: 0, max: 3000 }).map((cm) => cm / 100),
+    );
+    fc.assert(
+      fc.property(
+        fc.array(length, { minLength: 1, maxLength: 8, size: "max" }),
+        fc.integer({ min: 1, max: 5 }),
+        fc.boolean(),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        (lengths, keep, hasLine, share) => {
+          let end = 0;
+          const stretches = lengths.map((l, i) => {
+            const fromM = end;
+            end = (Math.round(fromM * 100) + Math.round(l * 100)) / 100;
+            return walkStretch(i + 1, { fromM, toM: end });
+          });
+          const store = viewerStore({
+            ...{ stretches, keep },
+            loaded: [],
+            ...(hasLine ? {} : { pieces: null }),
+          });
+          const isFirst = (): void => {
+            const s = store.getState();
+            expect(hereOf(s)).toBeDefined();
+            expect(heldAt(s)[0]).toBe(hereOf(s)?.number);
+          };
+          isFirst();
+          store.dispatch(A.wentTo({ atM: share * end, leaps: true }));
+          store.dispatch(A.leapCovered());
+          isFirst();
         },
       ),
     );

@@ -26,6 +26,9 @@ loaded, and how much of each is seen from a place on the walk.
 - **2 for a walk that is handed over, on any device:** the trainer page may
   still be training, with its own stretches on the same graphics card. What
   both together take was not measured.
+- **The stretch at a metre is `stretchAt`'s** (`splat-package-format.ts`), as it
+  is for where the person stands. Two rules would hold another stretch than the
+  one the page waits for.
 - Just behind a seam the stretch that was left counts before the next one, if
   it is loaded: it is still in the picture.
 - **The stretch stood in is always seen whole.** The other one fades in on top
@@ -45,4 +48,5 @@ layer.setOpacity(1, opacityAt(first, 31, 0)); // 0.5
 ## Tests
 
 `near-stretches.test.ts`: the order, a seam just crossed, a missing stretch,
-the fade, and a property: what is seen is held.
+the fade, and a property: what is seen is held. That the one stood in comes
+first, whatever the lengths, is a property in `viewer-slice.property.test.ts`.

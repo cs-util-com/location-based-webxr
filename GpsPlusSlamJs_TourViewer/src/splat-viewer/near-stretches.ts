@@ -5,7 +5,10 @@
  * @see near-stretches.ts.md
  */
 
-import type { PackageStretch } from "../splat-view/splat-package-format.js";
+import {
+  type PackageStretch,
+  stretchAt,
+} from "../splat-view/splat-package-format.js";
 
 type Placed = Pick<PackageStretch, "number" | "fromM" | "toM">;
 
@@ -20,14 +23,17 @@ export const SEAM_M = 2;
 const outside = (s: Placed, atM: number): number =>
   Math.max(s.fromM - atM, atM - s.toM, 0);
 
-/** The index of the stretch at `atM`, or of the nearest one. Where one ends
- *  and the next one starts it is the next one. */
-const indexAt = (stretches: readonly Placed[], atM: number): number =>
-  stretches.reduce(
+/** The index of the stretch at `atM`, by the one rule there is for that
+ *  (`stretchAt`), or of the nearest one. */
+function indexAt(stretches: readonly Placed[], atM: number): number {
+  const at = stretchAt(atM, stretches);
+  if (at !== undefined) return stretches.indexOf(at);
+  return stretches.reduce(
     (best, s, i) =>
       outside(s, atM) <= outside(stretches[best] ?? s, atM) ? i : best,
     0,
   );
+}
 
 /**
  * The numbers of the stretches to hold at `atM`, at most `keep`, first the
