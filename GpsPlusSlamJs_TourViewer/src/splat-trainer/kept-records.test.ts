@@ -46,6 +46,32 @@ describe("judgeRecord", () => {
     });
   });
 
+  // Why this test matters: the count of photos of another size joined the
+  // census later. A job kept without it must stay readable, or its finished
+  // stretches are lost for one number the page only shows; a wrong value is
+  // still a damaged record.
+  it("reads a job kept before photos of another size were counted", () => {
+    // JSON drops an undefined field.
+    const before = {
+      ...job,
+      census: { ...CENSUS, otherSizeFrames: undefined },
+    };
+    expect(judgeRecord(JSON.stringify(before), JOB_READERS)).toEqual({
+      kind: "ok",
+      record: { ...job, census: { ...CENSUS, otherSizeFrames: 0 } },
+    });
+    const counted = { ...job, census: { ...CENSUS, otherSizeFrames: 3 } };
+    expect(judgeRecord(JSON.stringify(counted), JOB_READERS)).toEqual({
+      kind: "ok",
+      record: counted,
+    });
+    for (const otherSizeFrames of ["3", null]) {
+      expect(judgeJob({ ...job, census: { ...CENSUS, otherSizeFrames } })).toBe(
+        "damaged",
+      );
+    }
+  });
+
   // Why this test matters: a damaged record may be replaced, a newer one
   // never. A newer page's record may hold none of today's fields, so the
   // version is asked before any field is.
@@ -111,6 +137,8 @@ describe("judgeRecord", () => {
       expect(judgeJob({ ...job, [field]: undefined }), field).toBe("damaged");
     }
     for (const field of Object.keys(CENSUS)) {
+      // The one count a kept job may lack: see the test above.
+      if (field === "otherSizeFrames") continue;
       const census = { ...CENSUS, [field]: undefined };
       expect(judgeJob({ ...job, census }), field).toBe("damaged");
     }
