@@ -310,8 +310,8 @@ shape, and the framework's `opfs-draft-store.ts` the mechanics).
 - **Restoring brings the LEVEL and the SIZE back too**, not just the
   objects. The level is what makes Finish reachable without walking to the
   poster again; the size is rewritten from the framework default on every
-  load, so without it a re-entry would solve against 16 cm for a poster
-  printed at 20. A live measurement wins over a drafted one - it is newer.
+  load, so without it a re-entry would solve against that default for a
+  poster printed at another size. A live measurement wins over a drafted one - it is newer.
 - **One queue per draft folder** (`folders`, `inFolder`, a
   `gps-plus-slam-app-framework/utils/keyed-chain`). Every read, write,
   claim, rejection and sweep of a folder is one task there, keyed by

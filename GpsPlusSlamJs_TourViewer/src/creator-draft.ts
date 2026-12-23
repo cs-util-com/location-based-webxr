@@ -1198,7 +1198,7 @@ export function wireCreatorDraft(deps: {
       waiting.level !== null && deps.codes.restoreInHand(waiting.level);
     // And the printed size, which the page rewrites from the framework
     // default on every load - so without this a re-entry would solve
-    // against 16 cm for a poster printed at 20.
+    // against that default for a poster printed at another size.
     if (Number.isFinite(waiting.sizeM) && waiting.sizeM > 0) {
       writeSideM(dom.sizeInput, waiting.sizeM);
       ctx.activeSizeM = waiting.sizeM;
