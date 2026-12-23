@@ -11,7 +11,7 @@ import { createSlice, type Draft, type PayloadAction } from "@reduxjs/toolkit";
 
 type StretchStatus = "waiting" | "loading" | "loaded" | "refused";
 
-interface ViewedStretch {
+export interface ViewedStretch {
   readonly number: number;
   readonly status: StretchStatus;
   readonly shown: boolean;
@@ -66,6 +66,11 @@ const splatViewSlice = createSlice({
     stretchLoaded(s, { payload }: OfFile<{ number: number }>) {
       const stretch = stretchOf(s, payload);
       if (stretch?.status === "loading") stretch.status = "loaded";
+    },
+    /** A loaded stretch was given back; it can be loaded again. */
+    stretchLetGo(s, { payload }: OfFile<{ number: number }>) {
+      const stretch = stretchOf(s, payload);
+      if (stretch?.status === "loaded") stretch.status = "waiting";
     },
     stretchRefused(
       s,

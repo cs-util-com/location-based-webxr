@@ -26,6 +26,12 @@ The only module that names Spark.
   arrive is fetched anew). Rejects with a RangeError for a number that is
   there already.
 - `setShown(number, shown)` - also while it loads.
+- `setOpacity(number, opacity)` - 0 to 1, also while it loads; 1 until it is
+  set. A stretch below 0.01 is not drawn. A new value costs one new sort, as
+  a camera move does, so a slow fade is as dear as a moving camera.
+- `settled(number)` - whether the last frame held the stretch and Spark has
+  nothing left to sort: after a leap to another place, `drawn` is true long
+  before the picture is right. False for a number that is not there.
 - `remove(number)` - frees it; a stretch still loading is dropped when it
   arrives.
 - `drawn(number) -> Promise<boolean>` - true once a rendered frame held the
@@ -36,7 +42,7 @@ The only module that names Spark.
   box; the splats shown; the box round the shown stretches
   (`splat-bounds.ts`), or null.
 - `dispose()` - frees everything and takes the group out of the scene.
-- `setShown`, `remove` and `drawn` throw a RangeError for a number that is
+- `setShown`, `setOpacity`, `remove` and `drawn` throw a RangeError for a number that is
   not there.
 
 ## Invariants & assumptions
@@ -124,10 +130,7 @@ Spark's source, not measured:
   then draws at most that many. Tried with full precision on: 396,000
   splats and a limit of 50,000 drew 49,996; building the tree took 1 s here
   and holds 467,000 splats beside the full set.
-- **Fading a weak stretch:** `mesh.opacity`, 0 to 1, per stretch, and
-  `mesh.recolor` for a tint. Tried: 0.3 dimmed the picture and cost one
-  new sort, as a camera move does, so a slow fade is as dear as a moving
-  camera.
+- **Tinting a stretch:** `mesh.recolor`.
 
 ## Example
 
@@ -145,7 +148,7 @@ if (stretch.kind === "read") {
 
 - `splat-layer.test.ts` with a stand-in for Spark: the fetch at the first
   stretch and again after a failed one, one load at a time, hiding and
-  removing while loading, stats, drawn, a stretch that fails, a browser
+  removing while loading, fading, stats, drawn and settled, a stretch that fails, a browser
   that refuses WebAssembly, a disposed layer's load that never ends, dispose.
 - `playwright-tests/splat-view-check.spec.js` with the real Spark: where the
   splats appear, how a long thin one lies, hiding, a refused file, the
