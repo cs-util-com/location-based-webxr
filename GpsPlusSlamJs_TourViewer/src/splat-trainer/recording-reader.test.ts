@@ -20,12 +20,16 @@ import {
 import { readZipBlobEntry } from "../zip-blob.js";
 import {
   ASPECT_TOL,
+  DOMINANT_SIZE_SHARE,
   PROJ_TOL,
   readRecordingPhotos,
   readSplatInputs,
   type SplatInputs,
   type SplatInputsRead,
 } from "./recording-reader.js";
+import { planWindowJob } from "./splat-inputs.js";
+import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
+import { windowPlanner } from "./window-plan.js";
 
 /**
  * Why these tests matter: the reader is the trainer's only door to a
@@ -148,6 +152,7 @@ describe("readSplatInputs on the synthetic walk", () => {
     expect(rest).toEqual({
       frames: 6,
       skippedFrames: 0,
+      otherSizeFrames: 0,
       medianSpacingS: 0.8,
       frameWidth: SYNTHETIC_FRAME_SIZE.width,
       frameHeight: SYNTHETIC_FRAME_SIZE.height,
@@ -345,6 +350,140 @@ describe("readSplatInputs skips what it cannot use", () => {
     expect(
       inputs.captures.every((c) => c.entry.startsWith("mytour/images/")),
     ).toBe(true);
+  });
+});
+
+/** Another photo size than the synthetic walk's, of another shape. */
+const OTHER_SIZE = { width: 48, height: 64 };
+
+describe("readSplatInputs leaves out photos of another size", () => {
+  // Why: one lens fits one photo size only, so an odd photo cannot be
+  // trained on, but a handful of them must not refuse an hour's walk; and
+  // the count must say so, or the census hides what was dropped.
+  it("reads the walk without a few odd photos and counts them apart from missing ones", async () => {
+    const rec = await buildSyntheticRecording({
+      frames: 12,
+      spacingM: 0.5,
+      missingPhotos: [11],
+      // The very first photo is odd: the size must come from the most
+      // photos, not from the first.
+      frameSizeAt: (i) =>
+        i === 0 ? OTHER_SIZE : i === 5 ? null : SYNTHETIC_FRAME_SIZE,
+    });
+    const inputs = await readOk(rec.file);
+    const kept = [1, 2, 3, 4, 6, 7, 8, 9, 10];
+    expect(inputs.captures.map((c) => c.entry)).toEqual(
+      kept.map((i) => rec.photoEntries[i]),
+    );
+    expect(inputs.census).toMatchObject({
+      frames: 9,
+      otherSizeFrames: 2,
+      skippedFrames: 1,
+      frameWidth: SYNTHETIC_FRAME_SIZE.width,
+      frameHeight: SYNTHETIC_FRAME_SIZE.height,
+    });
+    expect(inputs.census.pathM).toBeCloseTo(4.5, 12);
+    expect(inputs.intrinsics).toEqual(
+      pinholeFromProjection(
+        SYNTHETIC_PROJECTION,
+        SYNTHETIC_FRAME_SIZE.width,
+        SYNTHETIC_FRAME_SIZE.height,
+      ),
+    );
+  });
+
+  // Why: the share is the whole rule; exactly at it the walk is read, one
+  // photo below it is refused.
+  it("reads at exactly the dominant share and refuses just below it", async () => {
+    const withOdd = async (odd: number) =>
+      readSplatInputs(
+        (
+          await buildSyntheticRecording({
+            frames: 20,
+            frameSizeAt: (i) => (i < odd ? OTHER_SIZE : SYNTHETIC_FRAME_SIZE),
+          })
+        ).file,
+      );
+    const allowed = Math.round(20 * (1 - DOMINANT_SIZE_SHARE));
+    expect((await withOdd(allowed)).kind).toBe("read");
+    expect(reasonOf(await withOdd(allowed + 1))).toBe(
+      "The recording's photos are not all the same size.",
+    );
+  });
+
+  // Why: an odd photo without a capture time must not cost the others
+  // their order in time: it is not trained on, so it has no say.
+  it("orders the kept captures by time although a left-out one has none", async () => {
+    const rec = await buildSyntheticRecording({
+      frames: 6,
+      intervalMs: -700,
+      extraEntries: [
+        { path: "images/odd.jpg", data: new Uint8Array([0xff, 0xd8]) },
+        {
+          path: "actions/900000.json",
+          data: JSON.stringify({
+            type: "gpsData/add2dImage",
+            payload: {
+              imageFile: "images/odd.jpg",
+              position: [9, 1.5, 0],
+              rotation: [0, 0, 0, 1],
+              ...OTHER_SIZE,
+            },
+          }),
+        },
+      ],
+    });
+    const inputs = await readOk(rec.file);
+    expect(inputs.captures.map((c) => c.entry)).toEqual(
+      [...rec.photoEntries].reverse(),
+    );
+    expect(inputs.census.medianSpacingS).toBe(0.7);
+  });
+
+  // Why: single odd photos hide an index that slipped by the number of
+  // photos left out; a run of them shows it. The plan and the training
+  // jobs must speak of the same kept photos, each with its own pose, lens
+  // and depth, and the gap must not read as a tracking jump.
+  it("keeps the window plan and the training jobs on the kept photos across a run of 20 left out", async () => {
+    const isOdd = (i: number): boolean => i >= 50 && i < 70;
+    const rec = await buildSyntheticRecording({
+      frames: 140,
+      spacingM: 0.6,
+      intervalMs: 500,
+      frameSizeAt: (i) => (isOdd(i) ? OTHER_SIZE : SYNTHETIC_FRAME_SIZE),
+    });
+    const inputs = await readOk(rec.file);
+    const kept = [...Array(140).keys()].filter((i) => !isOdd(i));
+    expect(inputs.census.frames).toBe(120);
+    expect(inputs.census.otherSizeFrames).toBe(20);
+
+    const planned = windowPlanner()(inputs);
+    expect(planned.length).toBeGreaterThan(1);
+    expect(planned.every((p) => p.window.segment === 0)).toBe(true);
+    // Every kept photo belongs to exactly one stretch, no other does.
+    expect(planned.flatMap((p) => p.window.core)).toEqual(
+      kept.map((_, k) => k),
+    );
+
+    const photos = planned.flatMap(
+      (p) => planWindowJob(inputs, p, 1, TRAINER_DEFAULTS).photos,
+    );
+    const seen = new Set(photos.map((p) => p.entry));
+    const indexOf = (entry: string): number => rec.photoEntries.indexOf(entry);
+    expect(photos.map((p) => p.pose)).toEqual(
+      photos.map((p) => rec.poses[indexOf(p.entry)]),
+    );
+    const sizes = photos.map((p) => `${p.camera.width}x${p.camera.height}`);
+    expect([...new Set(sizes)]).toEqual([
+      `${SYNTHETIC_FRAME_SIZE.width}x${SYNTHETIC_FRAME_SIZE.height}`,
+    ]);
+    const trained = photos.filter((p) => p.train);
+    expect(trained.map((p) => p.depth.map((s) => s.timestamp))).toEqual(
+      trained.map((p) => [rec.capturedAt[indexOf(p.entry)]]),
+    );
+    expect([...seen].sort()).toEqual(
+      kept.map((i) => rec.photoEntries[i]).sort(),
+    );
   });
 });
 
@@ -588,12 +727,24 @@ describe("readSplatInputs refuses, in words", () => {
     expect(reasonOf(read)).toMatch(/does not say how large its photos are/);
   });
 
-  it("refuses photos of different sizes", async () => {
+  it("refuses a recording most of whose photos record no size, in the same words", async () => {
+    // Why: only one size is known here, so "not all the same size" would
+    // claim something nobody measured.
     const read = await readSplatInputs(
       (
         await buildSyntheticRecording({
-          frameSizeAt: (i) =>
-            i === 2 ? { width: 48, height: 64 } : SYNTHETIC_FRAME_SIZE,
+          frameSizeAt: (i) => (i < 4 ? null : SYNTHETIC_FRAME_SIZE),
+        })
+      ).file,
+    );
+    expect(reasonOf(read)).toMatch(/does not say how large its photos are/);
+  });
+
+  it("refuses photos of different sizes when none clearly dominates", async () => {
+    const read = await readSplatInputs(
+      (
+        await buildSyntheticRecording({
+          frameSizeAt: (i) => (i < 2 ? OTHER_SIZE : SYNTHETIC_FRAME_SIZE),
         })
       ).file,
     );

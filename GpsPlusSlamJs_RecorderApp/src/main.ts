@@ -90,6 +90,7 @@ import {
   UNFINISHED_HINT,
 } from './ui/hud-enter-ar-gate';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
+import { countRecordingBytes } from './recording/recording-size-warning';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
 import { destroyConfirmDialog, showConfirmDialog } from './ui/confirm-dialog';
 import {
@@ -245,7 +246,9 @@ let recordingOptions: RecordingOptions = loadRecordingOptions();
 
 /** The store's storage; the e2e harness mutes it (a recording without AR). */
 const liveStorage = createMutableStorageBackend(
-  new ScenarioWrappingStorageBackend()
+  new ScenarioWrappingStorageBackend({
+    onBytesWritten: (bytes) => countWrittenBytes(bytes),
+  })
 );
 
 // The one live store, for every recording of this page. A new recording
@@ -261,6 +264,9 @@ const store = createLiveRecorderStore({
   // `liveStoreOptions`; the store this builds is the one the tests build.
   readRecordingOptions: () => recordingOptions,
 });
+const countWrittenBytes = countRecordingBytes(store, (message) =>
+  showToast(message, { duration: TOAST_DURATION_ERROR })
+);
 // A release never deletes the folder this page is recording into.
 bindRecordingActive(() => isRecordingActive(store.getState(), false));
 

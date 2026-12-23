@@ -85,6 +85,9 @@
           rgb(52 58 80 / 92%),
           rgb(20 24 36 / 92%)
         );
+        /* The opaque base under a translucent surface, for whatever can lie
+           over another panel: without it both layers' text shows. */
+        --hud-base: #181c28;
         --hud-line: rgb(255 255 255 / 10%);
         --hud-radius: 14px;
         --hud-shadow: 0 6px 22px rgb(0 0 0 / 45%);
@@ -336,7 +339,18 @@
         pointer-events: none;
       }
 
-      /* Floats over the split rather than taking a column (DEC-17). */
+      /* THE OVERLAYS THAT CAN LIE OVER A PANEL or over each other wear the
+         `.plate` atom, whose surface is made for the camera picture and lets
+         most of what is under it through. Its layers stay; the drawer's base
+         goes under them. */
+      #light-dialog,
+      #details,
+      #hotkey-help,
+      #geo-event-picker,
+      #ar-offer {
+        background-color: var(--hud-base);
+      }
+      /* Floats over the split rather than taking a column. */
       #details {
         position: absolute;
         top: calc(var(--hud-bar-h) + 0.5rem);
@@ -380,6 +394,11 @@
       }
       #light-dialog .light-row span {
         grid-column: 1 / -1;
+      }
+      /* A check box stands beside its label, not above it. */
+      #light-dialog .light-row:has(> input[type="checkbox"]) {
+        display: flex;
+        align-items: center;
       }
       #light-dialog .light-note {
         margin: 0 0 0.35rem;
@@ -1223,7 +1242,7 @@
         display: flex;
         flex-direction: column;
         gap: 12px;
-        background: var(--hud-surface), #181c28;
+        background: var(--hud-surface), var(--hud-base);
         border: 1px solid var(--hud-line);
         border-radius: var(--hud-radius);
         box-shadow: var(--hud-shadow);

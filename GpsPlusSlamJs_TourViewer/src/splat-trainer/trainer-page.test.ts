@@ -90,11 +90,51 @@ describe("census and the trainer", () => {
     expect(q('[data-ref="censusLead"]').textContent).toContain("40 photos");
   });
 
+  // Why: a photo left out for its size is in the file, so "missing from the
+  // file" would send its creator looking for a damaged recording; each
+  // reason needs its own count and words.
+  it("says apart how many photos are missing and how many have another size", () => {
+    const leadFor = (skippedFrames: number, otherSizeFrames: number) => {
+      const store = storeAt(1);
+      store.dispatch(A.readingStarted({ id: "r2", name: "walk.zip" }));
+      store.dispatch(
+        A.readFinished({
+          id: "r2",
+          census: { ...CENSUS, skippedFrames, otherSizeFrames },
+          windows: plan(1),
+        }),
+      );
+      const { q } = mount(store);
+      const text = q('[data-ref="censusLead"]').textContent;
+      mounted?.dispose();
+      return text;
+    };
+    expect(leadFor(0, 0)).not.toMatch(/left out/);
+    const sizes = leadFor(0, 3);
+    expect(sizes).toContain(
+      "3 photos have another size than the rest, or none recorded, and are left out.",
+    );
+    expect(sizes).not.toContain("missing from the file");
+    const both = leadFor(2, 1);
+    expect(both).toContain("2 photos are missing from the file and left out.");
+    expect(both).toContain(
+      "1 photo has another size than the rest, or none recorded, and is left out.",
+    );
+  });
+
   it("refuses on a phone-sized screen", () => {
     const { q } = mount(storeAt(4), true);
     expect(q('[data-ref="refusal"]').hidden).toBe(false);
     expect(q('[data-ref="refusalHead"]').textContent).toBe(
       "Use a desktop computer",
+    );
+    // Why: tablets are refused by the same words, so they must be true
+    // for a tablet too.
+    expect(q('[data-ref="refusalBody"]').textContent).toContain(
+      "A phone or tablet cannot do that",
+    );
+    expect(q('[data-ref="refusalBody"]').textContent).not.toContain(
+      "from your phone",
     );
   });
 });

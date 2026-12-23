@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      What a page that draws splats with Spark needs, and no more:
+      'wasm-unsafe-eval' to compile its WebAssembly, and blob: workers,
+      which it starts from its own script. This page is where that is
+      tried: the browser test opens it under this policy.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Splat view check</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 16px;
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+      }
+      canvas {
+        display: block;
+        margin: 12px 0;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      A test page, not a viewer: it checks that a splat file can be read and
+      drawn.
+    </p>
+    <button id="tiny" type="button">Open a tiny made-up file</button>
+    <button id="thin" type="button">Open two long thin splats</button>
+    <label>Open a file <input id="file" type="file" accept=".zip" /></label>
+    <div id="stretches"></div>
+    <p id="state" aria-live="polite" data-state="none"></p>
+    <canvas id="view" width="320" height="240"></canvas>
+    <pre id="stats"></pre>
+    <script
+      type="module"
+      src="./src/checks/splat-view/splat-view-check.ts"
+    ></script>
+  </body>
+</html>
