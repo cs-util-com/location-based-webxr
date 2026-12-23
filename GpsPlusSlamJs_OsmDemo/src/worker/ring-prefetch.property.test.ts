@@ -168,13 +168,12 @@ describe("the neighbour ring's background fetches, in any order of events", () =
     expect.hasAssertions();
   });
 
-  it("never asks for the user's own cell on a neighbour's account", async () => {
-    // Why this test matters: while the server refuses that cell too, every
-    // further try of every neighbour would ask for it once more.
+  it("never asks for the user's own cell", async () => {
+    // Why this test matters: the update asks for that cell itself. While the
+    // server refuses it, every list and every further try of a neighbour that
+    // named it would ask for it once more.
     await neverBroken(
-      (h) => (next, before) =>
-        next.kind !== "follow" &&
-        next.kind !== "answer" &&
+      (h) => (_next, before) =>
         h.requested.slice(before).some((tile) => !h.ring.wants(tile)),
       { centreIndexed: false },
     );

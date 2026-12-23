@@ -3,8 +3,8 @@
  * camera's height, taking over the sky's pixels below the hand-over edge.
  * Moved out of the globe lab as a pure refactor.
  *
- * - The sky is a staged `SkyAtmosphere` in its OWN scene (its environment
- *   never reaches the globe's tiles), rebuilt one stage a frame
+ * - The sky is a staged `SkyAtmosphere` in its OWN scene (it bakes no
+ *   environment: nothing there would read one), rebuilt one stage a frame
  *   (`stepRebuild`), its observer quantised in log steps and its sun in 0.25
  *   degree steps (`globe-sky-hand-over.ts`), so a descent costs about one
  *   rebuild per step and no frame carries a whole rebuild.
@@ -170,6 +170,8 @@ function createSky(
       rebuild: "staged",
       observerAltitudeKm: GLOBE_SKY_HAND_OVER.observerCeilingKm,
       trueHorizon,
+      // This scene holds only shader materials that read no environment.
+      environment: false,
     });
   } catch (e) {
     if (!(e instanceof SkyAtmosphereUnsupportedError)) throw e;

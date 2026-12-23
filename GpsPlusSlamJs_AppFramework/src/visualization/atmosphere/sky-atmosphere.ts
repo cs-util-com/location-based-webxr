@@ -205,6 +205,13 @@ export interface SkyAtmosphereOptions {
    * observer's height. For a sky that is seen from km up.
    */
   readonly trueHorizon?: boolean;
+  /**
+   * `false`: no environment is baked, and `scene.environment` and its
+   * intensity stay the caller's. For a sky in a scene without a material
+   * that takes light from its environment, where the bake is work for
+   * nobody. Default `true`.
+   */
+  readonly environment?: boolean;
 }
 
 /**
@@ -353,6 +360,8 @@ export class SkyAtmosphere {
    * sunIntensity × exposure ÷ the bake gain.
    */
   private readonly previousEnvironmentIntensity: number;
+  /** Whether the environment is baked (`environment`, on by default). */
+  private readonly bakes: boolean;
   private sun: THREE.Vector3 | undefined;
   private environment: { texture: THREE.Texture; dispose(): void } | undefined;
   private horizon: Rgb = [0, 0, 0];
@@ -484,6 +493,7 @@ export class SkyAtmosphere {
       options.observerAltitudeKm ?? EARTH_ATMOSPHERE.defaultObserverAltitudeKm;
     this.sunIntensity = options.sunIntensity ?? 1;
     this.staged = options.rebuild === 'staged';
+    this.bakes = options.environment !== false;
 
     this.uniforms = {
       atmMieExtinction: { value: mieExtinctionForVisibility(this.visibility) },
@@ -851,6 +861,7 @@ export class SkyAtmosphere {
     this.bakeScale.value = relative * ENVIRONMENT_BAKE_GAIN;
     this.uniforms.atmRadianceToScene.value =
       this.sunIntensity * relative * this.exposure;
+    if (!this.bakes) return;
     this.scene.environmentIntensity =
       (this.sunIntensity * this.exposure) / ENVIRONMENT_BAKE_GAIN;
   }
@@ -885,19 +896,16 @@ export class SkyAtmosphere {
    * Advance a staged rebuild by at most one stage (`rebuild: 'staged'`);
    * call once a frame. A pass renders the tables (every one when the medium
    * changed), takes the sky view's read once the GPU has finished it (the
-   * horizon and the exposure follow), then bakes the environment into one
-   * reused target. A change during a pass is applied by ONE further pass
-   * after it, so a change every frame never starves the bake. Immediate
-   * mode never has work: always `'idle'`.
+   * horizon and the exposure follow), then bakes the environment, where
+   * there is one, into one reused target. A change during a pass is applied
+   * by ONE further pass after it, so a change every frame never starves the
+   * bake. Immediate mode never has work: always `'idle'`.
    */
   stepRebuild(): RebuildStage {
     if (this.stage === 'read') {
       const read = this.read;
       if (read !== null && !read.ready()) return 'waiting';
-      this.read = null;
-      this.measure(read !== null ? read.take() : this.device.readSkyView());
-      this.updateScale();
-      this.stage = 'bake';
+      this.finishRead(read);
       return 'read';
     }
     if (this.stage === 'bake') {
@@ -920,6 +928,20 @@ export class SkyAtmosphere {
       return 'bake';
     }
     return 'idle';
+  }
+
+  /** Takes a staged pass's read; its bake is next, where there is one. */
+  private finishRead(read: SkyViewRead | null): void {
+    this.read = null;
+    this.measure(read !== null ? read.take() : this.device.readSkyView());
+    this.updateScale();
+    this.stage = this.bakes ? 'bake' : 'idle';
+  }
+
+  /** The bake without new tables: now, or (staged) on the next step. */
+  private bakeAlone(): void {
+    if (this.staged) this.pendingBake = this.bakes;
+    else this.rebake();
   }
 
   /** Drops the staged pass in flight (its read released). */
@@ -1009,10 +1031,7 @@ export class SkyAtmosphere {
     // The sun-through-cloud knobs never do: the bake has no disc, and no
     // glow (its own zero lobes, below).
     if (skyChanged) this.rebuild(mie !== undefined || firstSun);
-    else if (cloudsRebake || balance !== undefined) {
-      if (this.staged) this.pendingBake = true;
-      else this.rebake();
-    }
+    else if (cloudsRebake || balance !== undefined) this.bakeAlone();
   }
 
   /** Applies a validated visibility and sun change (each: undefined = none). */
@@ -1617,6 +1636,7 @@ export class SkyAtmosphere {
 
   /** Bake the environment from the current sky; generate, then dispose the old. */
   private rebake(): void {
+    if (!this.bakes) return;
     // Generate BEFORE disposing, so a throw leaves the previous environment in
     // place rather than none (the rule OsmDemo's first sky rig established).
     // Staged, into the device's one reused target where it has one.
@@ -1677,7 +1697,9 @@ export class SkyAtmosphere {
       this.environment.dispose();
       this.environment = undefined;
     }
-    this.scene.environmentIntensity = this.previousEnvironmentIntensity;
+    if (this.bakes) {
+      this.scene.environmentIntensity = this.previousEnvironmentIntensity;
+    }
     this.clouds.atmCloudTexture.value.dispose();
     this.clouds.atmCloudLattice.value?.dispose();
     this.device.dispose();

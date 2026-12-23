@@ -24,7 +24,10 @@ with the trial's own code; the page without `world` has none of it.
 - `feedGlobeGround(surface, near, distanceM | undefined)`: the same numbers for
   the globe's surface uniforms, or the globe's own picture.
 
-No function throws.
+No function throws. A patched material's `onBeforeCompile` does, naming the
+chunk (`insertAfterAnchor`), when three.js no longer has one of the four chunks
+the patch goes after (`common` and `begin_vertex` in the vertex shader,
+`common` and `color_fragment` in the fragment shader).
 
 ## Invariants & assumptions
 
@@ -65,7 +68,8 @@ base.follow(undefined); // the city's own ground again
   base as the globe at 2, 5, 15 and 30 km; the missing picture, and the held one
   after a move of the origin; the wall after a jump to the street; the ramp's
   light, read without a walk through the scene; the patch's code after each
-  chunk of three's own standard and basic shaders.
+  chunk of three's own standard and basic shaders, and the error for each
+  missing one on the lit, the ramp's and the bare material.
 - `ground-base-glsl.test.ts`: the shader's own text, run on numbers: the
   bilinear weights with every texel there, with one corner missing and with all
   of them missing.

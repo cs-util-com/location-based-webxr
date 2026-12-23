@@ -4,6 +4,11 @@
 
 ### Added
 
+- **`ArSessionCallbacks.onRenderError`** (`ar/webxr-session`): called once per
+  session for the first render that throws. Such a throw no longer ends the AR
+  frame loop: tracking, captures and per-frame callbacks go on, and the render
+  is tried again with a growing pause of at most 15 s, during which the
+  camera keeps following the phone.
 - **`hasOwnProgramCheck`** (`visualization/program-compile-check`): whether a
   material belongs to a `compileAndCheckPrograms` called with the new
   `ownsFailure` option, so that a second watcher of the renderer leaves its
@@ -18,6 +23,16 @@
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.
   Off by default.
+- **`SkyAtmosphereOptions.environment`** (`visualization/atmosphere`): `false`
+  bakes no environment map and leaves `scene.environment` alone, for a sky in a
+  scene where no material would read it. On by default.
+- **`PerfRecorder.frame(atMs, chained, judged)`** (`utils/perf-recorder`): with
+  `judged` false the frame time is recorded, and counted in the timeline's new
+  `unjudgedIntervals`, as one the governor did not get. With the governor on
+  such a report says `replayable: false` and gives their number;
+  `summarizeFrames` takes `governorOn` as a second argument (default true).
+- **`utils/undo-all`** (deep import): `undoAll(undo, what)` runs a list of
+  clean-up steps last first, warns about one that throws and runs the rest.
 - **`ar/environment-mesh`** (deep import, and in the `ar` barrel):
   `createEnvironmentMesh` builds the occupancy grid, the mesh and the depth
   feed as one unit. It carves and meshes at the same confidence floor,

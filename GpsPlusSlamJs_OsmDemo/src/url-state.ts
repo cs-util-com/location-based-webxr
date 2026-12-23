@@ -659,9 +659,13 @@ export function tagSofteningAtBoot(
  * loaded one, drawn after it. ON, like the forests, unless the query says
  * exactly `ring=off` (the single cell, for comparisons), so `ring=1` in an
  * older link still means on; a read-only boot key (see the header).
+ *
+ * WITH THE DATA SAVER IT IS OFF: the six cells are the page's largest
+ * download. A link that names `ring` wins, since it was made for that view.
  */
-export function ringAtBoot(search: string): boolean {
-  return new URLSearchParams(search).get("ring") !== "off";
+export function ringAtBoot(search: string, dataSaver: boolean): boolean {
+  const named = new URLSearchParams(search).get("ring");
+  return named === null ? !dataSaver : named !== "off";
 }
 
 /**

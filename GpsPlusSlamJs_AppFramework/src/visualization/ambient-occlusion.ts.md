@@ -63,6 +63,15 @@ sky stay exactly where three puts them.
 resolutionScale?, noiseSeed?, enabled?, displayExponent? })` returns `AmbientOcclusion`:
   - `enabled` (get/set): whether `render` draws. Switching costs nothing and
     needs no rebuild.
+  - `compile()`: starts the link of the three full-screen programs (AO,
+    denoise, blend) without drawing and returns their materials. three waits
+    for a link where a program is first drawn, which blocked a laptop for
+    about a second in the first frame with the AO; an app that draws once
+    these are ready does not wait there. Call it with the target bound that
+    `render` will draw to, since three makes a program per kind of target.
+    Builds the pass when there is none. Empty while off or after `dispose`.
+    The normal/depth pass is not covered: three's `compile` ignores a scene's
+    override material.
   - `render()`: multiplies the AO onto the frame just drawn to the
     renderer's current target. Returns whether it drew. Builds the pass on
     the first enabled call (so an app that boots with the AO off never
@@ -79,7 +88,7 @@ resolutionScale?, noiseSeed?, enabled?, displayExponent? })` returns `AmbientOcc
     and on: frames drawn while off computed none), or once the drawing
     buffer (not the scaled AO target) no longer has the size the AO was
     computed at; the caller then calls `render`.
-  - `built`, `pass` (read-only; `null` before the first enabled `render` and
+  - `built`, `pass` (read-only; `null` before the first enabled `compile` or `render` and
     after `dispose`), `params` (the merged, frozen parameters).
   - `dispose()`: frees the pass, its GTAO and blend materials (three's own
     dispose leaves both behind), this module's blend material and the quad. `render` does
@@ -168,7 +177,9 @@ ao.dispose();
   the shader's factor and fade held to `aoBlendFactor`'s expression (source
   text, so a change to one twin that misses the other fails); the targets sized from the drawing
   buffer and the resolution scale; the seeded noise in the pass; lazy build,
-  switch-off, dispose; the `RangeError`s; `reapply` drawing the blend alone
+  switch-off, dispose; `compile` making the programs the passes draw with
+  (same material, geometry and target) without a draw, nothing while off or
+  after dispose, and the blend unharmed by it; the `RangeError`s; `reapply` drawing the blend alone
   with the last AO (no pass render, the shadow maps held), and refusing
   before any AO, while off, after a resize and after dispose, after a
   render that threw (in the pass or in the blend), after a switch off and

@@ -12,6 +12,8 @@ import {
 import type { Heightfield } from "osm-h3";
 
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
+import type * as GlobeEditor from "gps-plus-slam-globe/editor";
+
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
 import { cloudShadowShares } from "./world-hand-over.js";
 
@@ -31,6 +33,15 @@ const air = vi.hoisted(() => ({ visibilityKm: 60 }));
 const clouds = vi.hoisted(() => ({
   options: undefined as { coverShare?: () => number } | undefined,
   steppedShare: undefined as number | undefined,
+}));
+/** The device class the relief was last made for. */
+const relief = vi.hoisted(() => ({ device: "" }));
+/** The renderer the globe's view was lent. */
+const lent = vi.hoisted((): { renderer: unknown } => ({ renderer: null }));
+/** What the globe has freed, in order; the air's clean-up may throw. */
+const freed = vi.hoisted(() => ({
+  log: [] as string[],
+  airError: undefined as Error | undefined,
 }));
 
 vi.mock("gps-plus-slam-globe/view", async () => {
@@ -59,9 +70,12 @@ vi.mock("gps-plus-slam-globe/view", async () => {
     }),
     createGlobeView: ({
       seams,
+      borrowedRenderer,
     }: {
       seams: Record<string, (now: number) => void>;
+      borrowedRenderer?: unknown;
     }) => {
+      lent.renderer = borrowedRenderer;
       const camera = new three.PerspectiveCamera();
       return {
         camera,
@@ -82,7 +96,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
         ecefCamera: () => camera,
         setFrameTarget: nothing,
         startClock: nothing,
-        dispose: nothing,
+        dispose: () => freed.log.push("view"),
         frame() {
           for (const seam of [
             "driveCamera",
@@ -101,7 +115,10 @@ vi.mock("gps-plus-slam-globe/view", async () => {
       afterScene: nothing,
       haze: nothing,
       hazeFill: nothing,
-      dispose: nothing,
+      dispose() {
+        if (freed.airError !== undefined) throw freed.airError;
+        freed.log.push("air");
+      },
       step(frame: { visibilityKm?: number }) {
         air.visibilityKm = frame.visibilityKm ?? air.visibilityKm;
         clouds.steppedShare = clouds.options?.coverShare?.();
@@ -112,7 +129,8 @@ vi.mock("gps-plus-slam-globe/view", async () => {
   };
 });
 
-vi.mock("gps-plus-slam-globe/editor", async () => {
+vi.mock("gps-plus-slam-globe/editor", async (importOriginal) => {
+  const { reliefDeviceClass } = await importOriginal<typeof GlobeEditor>();
   const three = await import("three");
   const nothing = () => undefined;
   const unmoved = (_e: unknown, _at: unknown, out: THREE.Matrix4) =>
@@ -122,7 +140,11 @@ vi.mock("gps-plus-slam-globe/editor", async () => {
     worldFromEcefAt: unmoved,
     mapterhornRelief: nothing,
     reliefCredits: () => [],
-    reliefTerrainOptions: () => ({}),
+    reliefDeviceClass,
+    reliefTerrainOptions: (_source: unknown, device: string) => {
+      relief.device = device;
+      return {};
+    },
     createGlobeTerrain: () => ({
       tiles: {
         group: new three.Group(),
@@ -136,7 +158,7 @@ vi.mock("gps-plus-slam-globe/editor", async () => {
         removeEventListener: nothing,
       },
       plugin: { sampleCartographicElevation: () => 0 },
-      dispose: nothing,
+      dispose: () => freed.log.push("relief"),
     }),
   };
 });
@@ -159,6 +181,22 @@ function skyOf(visibilityKm: number): HazeSource {
     },
   };
 }
+
+/** A globe around `parts`, on a ground that takes any colour. */
+const worldOf = (parts: WorldParts, coarsePointer = false) =>
+  createWorldGlobe({
+    parts,
+    anchor: () => ({ lat: 0, lng: 0 }),
+    sunMs: () => 0,
+    coarsePointer,
+    groundBase: {
+      follow: () => undefined,
+      setExtent: () => undefined,
+      setCut: () => undefined,
+      paintBare: () => undefined,
+      near: new THREE.Vector3(),
+    },
+  });
 
 /** The demo's side of the frame, its draws handed to `onRender`. */
 function demo(visibilityKm: number, onRender: () => void) {
@@ -198,7 +236,12 @@ function demo(visibilityKm: number, onRender: () => void) {
 describe("createWorldGlobe", () => {
   beforeEach(() => {
     air.visibilityKm = 60;
-    vi.stubGlobal("window", { innerWidth: 1200 });
+    freed.log.length = 0;
+    freed.airError = undefined;
+    vi.stubGlobal("window", {
+      innerWidth: 1200,
+      screen: { width: 1920, height: 1080 },
+    });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -216,19 +259,7 @@ describe("createWorldGlobe", () => {
         city: atmosphere.haze.uniforms.atmHazeExtinction.value.toArray(),
       });
     });
-    const globe = createWorldGlobe({
-      parts,
-      anchor: () => ({ lat: 0, lng: 0 }),
-      sunMs: () => 0,
-      coarsePointer: false,
-      groundBase: {
-        follow: () => undefined,
-        setExtent: () => undefined,
-        setCut: () => undefined,
-        paintBare: () => undefined,
-        near: new THREE.Vector3(),
-      },
-    });
+    const globe = worldOf(parts);
     // The hour's weather changes while the page is open.
     for (const visibilityKm of [9, 20, 45]) {
       atmosphere.hazeVisibilityKm = visibilityKm;
@@ -351,5 +382,52 @@ describe("createWorldGlobe", () => {
       );
     }
     globe.dispose();
+  });
+
+  // Why this test matters: a phone held sideways is wider than a small
+  // tablet, and a laptop scaled to 150 % has a screen as low as one. Judged
+  // by the size alone, one of them gets the other's budget of tiles.
+  it("gives the relief a phone's budget on a phone, not on a scaled laptop", () => {
+    const { parts } = demo(60, () => undefined);
+    for (const [width, height, coarse, device] of [
+      [1920, 1080, false, "desktop"],
+      [1280, 720, false, "desktop"],
+      [844, 390, true, "phone"],
+      [1024, 768, true, "desktop"],
+    ] as const) {
+      vi.stubGlobal("window", { innerWidth: width, screen: { width, height } });
+      worldOf(parts, coarse).dispose();
+      expect(relief.device, `${width} x ${height}`).toBe(device);
+    }
+  });
+
+  // Why this test matters: the renderer goes on drawing the city, also after
+  // AR has freed the globe, so the view must know that it is only lent.
+  it("lends its renderer to the globe's view and leaves its dispose alone", () => {
+    const { parts } = demo(60, () => undefined);
+    const own = vi.fn();
+    parts.renderer.dispose = own;
+    worldOf(parts).dispose();
+    expect(lent.renderer).toBe(parts.renderer);
+    expect(parts.renderer.dispose).toBe(own);
+    expect(own).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: the globe's textures and tiles are hundreds of
+  // megabytes, and AR asks for that memory. A clean-up that stops at its
+  // first failing step keeps all of it, on a page that goes on.
+  it("frees everything past a clean-up step that throws, and warns", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { parts } = demo(60, () => undefined);
+    const globe = worldOf(parts);
+    freed.airError = new Error("air stuck");
+    expect(() => {
+      globe.dispose();
+    }).not.toThrow();
+    expect(freed.log).toEqual(["relief", "view"]);
+    expect(parts.renderer.toneMappingExposure).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]).toContain(freed.airError);
+    warn.mockRestore();
   });
 });

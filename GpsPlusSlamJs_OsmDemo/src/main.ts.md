@@ -427,12 +427,16 @@ and the failure message it shows when a tile cannot be fetched.
 
 - `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
   `ring=off` every ring path below is skipped.
+- With the browser's data saver on a link without the `ring` key has no ring
+  either, init sends `skipNeighbours: true` so the worker fetches no neighbour
+  except one the scoring near the border needs, and the status line says that only this part of the map is
+  loaded.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
   the refresh's busy state, so a ring cell waits for the refresh in flight
   instead of aborting it, and a failed cell asks for nothing. It then wakes the
-  city loop. Only when no place is shown, or the cell the user stands in is
-  among the snapshot's missing tiles, does it start an ordinary refresh,
-  because then the map lacks that data too. `setRefreshBusy` is `busyThen`,
+  city loop. Only when no place is shown does it start an ordinary refresh.
+  A missing cell the place needs is the worker's to ask for again, after a wait; its
+  notice `ownCellArrived` starts a refresh unless one runs. `setRefreshBusy` is `busyThen`,
   which tells the followers after the busy marks, so a refresh one of them
   starts is the one left showing.
 - `showRing` (after each drawn reply, and at once for a failed cell) writes `data-ring`, `data-ring-cells` and
@@ -452,8 +456,9 @@ and the failure message it shows when a tile cannot be fetched.
 - **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
   `world-trial.ts`, beside the worker's start; when that file does not
   arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted; when the
-  link is sure to show it (`globeIsSure`), `loadWorldCode` fetches the globe's
-  code already beside the worker's start; the view's
+  link is sure to show it (`globeIsSure`) and opens beyond 1500 m
+  (`cityComesFirst`), `loadWorldCode` fetches the globe's code already beside
+  the worker's start; the view's
   renderer then has a stencil buffer and the worker reads the outer heights a
   zoom finer, and the view's haze is built able to take the mean air density
   along the line of sight (`hazeAlongView`, `building-view.ts`). Without it

@@ -517,10 +517,17 @@ export interface WorkerCalls {
       readonly forestDensityPerHa?: number;
       /**
        * Draw the six neighbour fetch cells beside the loaded one: true
-       * unless the link says `ring=off`. The page holds that default; here
-       * absent counts as off.
+       * unless the link says `ring=off` or the data saver is on
+       * (`ringAtBoot`). The page holds that default; here absent counts as
+       * off.
        */
       readonly ring?: boolean;
+      /**
+       * Do not fetch the neighbour cells into the cache either (the data
+       * saver), except one the scoring near the border needs. Absent is off:
+       * without a ring they are still fetched.
+       */
+      readonly skipNeighbours?: boolean;
       /**
        * The globe may stand around the city (`world` in the URL): the ground
        * beyond the near square is then read a zoom finer. Absent is off.
@@ -995,9 +1002,14 @@ export type WorkerReply =
  * `ringChanged`: a neighbour cell's data arrived or failed; `ring` is the
  * ring's state now, whose `version` tells the page whether there is anything
  * new to draw. Never posted with `ring=off`.
+ *
+ * `ownCellArrived`: a cell the user's place needs, the one they stand in or
+ * the next one near a border, was missing and can be had now, so the page
+ * should refresh (`own-cell-retry.ts`).
  */
 export type WorkerNotice =
   | { readonly notice: "downloadStarted" }
+  | { readonly notice: "ownCellArrived" }
   | { readonly notice: "ringChanged"; readonly ring: RingStatus };
 
 /**
@@ -1013,6 +1025,7 @@ export function isWorkerNotice(value: unknown): value is WorkerNotice {
   const { notice, ring } = value as { notice?: unknown; ring?: unknown };
   return (
     notice === "downloadStarted" ||
+    notice === "ownCellArrived" ||
     (notice === "ringChanged" && typeof ring === "object" && ring !== null)
   );
 }

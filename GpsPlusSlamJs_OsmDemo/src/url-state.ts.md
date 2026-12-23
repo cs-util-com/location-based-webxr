@@ -91,9 +91,10 @@
   restore, keeping the target and distance.
 - `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
   outside the range is ignored, never clamped (see `camera-angles.ts.md`).
-- `ringAtBoot(search): boolean` - `ring`, the neighbour ring; true unless the
-  link says exactly `ring=off`, so a plain link, `ring=1` and any other value
-  draw the ring.
+- `ringAtBoot(search, dataSaver): boolean` - `ring`, the neighbour ring; true
+  unless the link says exactly `ring=off`, so a plain link, `ring=1` and any
+  other value draw the ring. With `dataSaver` (the browser's setting) a link
+  without the key draws none; a link that names `ring` wins.
 - `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
   the ground's end is complete, metres from the ground's centre, 2400 to 5568;
   anything else ignored. Without it the haze follows the ground.

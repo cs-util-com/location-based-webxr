@@ -14,8 +14,9 @@
     local world at a place, x east, y up, z south), and `ecefFromCityAt`,
     the pose of a city's flat scene at a place.
   - Its source: `mapterhornRelief`, `reliefCredits`,
-    `reliefTerrainOptions` (`globe-relief-source.ts`) and the device
-    class type `ReliefDeviceClass` (`globe-relief-cache.ts`).
+    `reliefTerrainOptions` (`globe-relief-source.ts`), the device
+    class type `ReliefDeviceClass` (`globe-relief-cache.ts`) and the
+    device's class, `reliefDeviceClass` (`globe-relief-device.ts`).
   - Heights: `drawnHeightM` (`globe-heights.ts`; pass the Osm
     library's `egm96Geoid()`).
   - Picking: `groundHit`, `terrainAboveGround`, `groundReachM`,
@@ -40,9 +41,9 @@
     TypeScript source: a Vite app depends on `gps-plus-slam-globe`
     (`workspace:*`), imports `gps-plus-slam-globe/editor`, and builds it
     (the Tour Viewer's `src/app-bundle.test.ts` builds an entry
-    importing it: one three in the bundle; its `src/app-bundle.test.ts`
-    then holds every third-party package it bundles named in the Tour
-    Viewer's `NOTICE`, with its licence shipped).
+    importing it: one three in the bundle; the licences of what it
+    bundles are served by the plugin `scripts/third-party-licences.mjs` at
+    the repository root).
   - A `knip` entry of the Globe workspace (root `knip.json`): the lab
     imports it by URL, which knip cannot follow, so without the entry its
     exports would read as unused. The same entry means knip never reports

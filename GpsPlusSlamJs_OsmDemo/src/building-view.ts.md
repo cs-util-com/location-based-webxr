@@ -544,7 +544,8 @@ update and to draw; when it drew, the view's own render and the ambient
 occlusion are left out; after the frame, whoever drew it, `afterFrame` gets
 its turn (the switch's fade picture). While its frames have none of the city
 in them (`drawsAlone`), the first frames' wait for the city's shaders does not
-hold them. It can ask for the next frame, hears a user's gesture,
+hold them; the world gives that up for one frame before such a city takes over,
+so the wait falls under its last picture. It can ask for the next frame, hears a user's gesture,
 adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `hazeAlongView` builds
@@ -859,7 +860,11 @@ field ask that raised the default was literally about zooming further out.
   damping through the controls' `change`, a walk), and only such a frame's
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
-  frames and thin its forests.
+  frames and thin its forests. With `?world` a frame after one the globe took
+  part in (`globeTookPart`) measures nothing for the governor either: a slow
+  globe must not cost the city its trees. The perf log gets the real flag and
+  counts the frame as unjudged.
+  `building-view-woods-meter.test.ts` runs the real methods.
 - **Order in the frame:** the governor is fed BEFORE the render, and a rung
   it just moved is handed to the forest renderer then (`setRung`), so the
   frame that crossed the line already draws fewer trees; an unchanged rung

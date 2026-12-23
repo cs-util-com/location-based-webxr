@@ -3,7 +3,8 @@
  * when the globe (`world-globe.ts`) is loaded, drawn and put to rest, how far
  * the controls reach meanwhile, and the hands-off run out and back
  * (`zoomrun=<seconds>`). Where the link is sure to show the globe, the globe
- * comes first: its own picture, then the land, then the city in it. The
+ * comes first: its own picture, then the land, then the city in it. Near the
+ * ground the city comes first and the globe is loaded after it. The
  * programs of each step are compiled ahead under the picture before it, and
  * every step cross-fades that picture. Light: it imports no globe code; the
  * page itself imports it only with the switch.
@@ -28,6 +29,7 @@ import {
 import { createWorldFade } from "./world-fade.js";
 import { readDownloads } from "./world-cost.js";
 import {
+  cityComesFirst,
   firstLevel,
   globeIsSure,
   nearSceneShown,
@@ -42,7 +44,7 @@ import {
 } from "./world-hand-over.js";
 
 /** For the page, which must not import the rules before the switch asks. */
-export { globeIsSure } from "./world-hand-over.js";
+export { cityComesFirst, globeIsSure } from "./world-hand-over.js";
 
 export const WORLD_TRIAL = Object.freeze({
   /** The city alone has nothing to show farther out than this. */
@@ -92,6 +94,11 @@ export interface WorldDrawer {
    * nothing yet, so the city's own shaders are not waited for.
    */
   drawsAlone(): boolean;
+  /**
+   * Whether the globe took part in the last frame: drawn, loading under the
+   * city, or failing. That frame's time says nothing about the city.
+   */
+  globeTookPart(): boolean;
   /** Whether the last frame had the city in it. */
   showsCity(): boolean;
   /** `firstBuildingAtMs`: the page's time of the first frame with one. */
@@ -133,6 +140,7 @@ export interface WorldTrialOptions {
 interface Rising {
   readonly to: WorldLevel;
   readonly ahead: CompileAhead;
+  readonly fromMs: number;
   /** Compiled frames: both of the near scene's orders need one. */
   rounds: number;
 }
@@ -260,11 +268,23 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   /** The last frame showed nothing at all, or the city in some way. */
   let drewNothing = false;
   let drewCity = false;
+  /** The globe was drawn, loaded or failed in the last frame. */
+  let globeInFrame = false;
+  /** The page has drawn the city by itself: its own shaders are linked. */
+  let ownDrawn = false;
+  /** The globe's last frame before a city the page never drew itself. */
+  let leaving = false;
 
   const note = (atMs: number, what: string) => {
     events.push({ atMs: Math.round(atMs * 10) / 10, what });
   };
   const distanceM = () => camera.position.distanceTo(controls.target);
+  const housesIn = () => parts.city.children.length > 0;
+  /**
+   * The page opened near the ground: until its first houses are drawn, or the
+   * camera goes out, nothing of the globe is asked for.
+   */
+  let cityFirst = early && !housesIn() && cityComesFirst(distanceM());
 
   const show = (next: Stage, atMs: number) => {
     if (stage === next) return;
@@ -333,7 +353,6 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     if (m > distanceM()) standAt(m);
   };
 
-  const housesIn = () => parts.city.children.length > 0;
   /**
    * Beside the first load a globe that is shown, or comes before the first
    * houses, is wanted at every distance.
@@ -341,6 +360,11 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   const comesFirst = () =>
     besideLoad() && (stage === "globe" || (ahead && !housesIn()));
   const cityThere = () => loadOver || housesIn();
+  /**
+   * The city can stand here without the globe. A metre of play: a camera held
+   * at the limit measures a hair more than the limit.
+   */
+  const cityReaches = (m: number) => m <= WORLD_TRIAL.waitAtM + 1;
   /** The city stands on its heights; without them it would float or sink. */
   const cityStands = () => started || parts.terrain() !== undefined;
   /**
@@ -349,9 +373,10 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
    */
   const blank = () =>
     ahead &&
+    !cityFirst &&
     stage !== "globe" &&
     stage !== "failed" &&
-    (distanceM() > WORLD_TRIAL.waitAtM || !cityThere());
+    (!cityReaches(distanceM()) || !cityThere());
 
   const dropRising = () => {
     rising?.ahead.dispose();
@@ -366,7 +391,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     compiling?.dispose();
     compiling = undefined;
     dropRising();
-    ahead = false;
+    ahead = leaving = false;
     openedAtM = 0;
     fade.dispose();
     linkM = undefined;
@@ -543,7 +568,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       landLate = true;
     }
     // With the city on screen the globe comes up with it.
-    const withCity = !ahead || (cityThere() && m <= WORLD_TRIAL.waitAtM);
+    const withCity = !ahead || (cityThere() && cityReaches(m));
     const next = withCity ? 2 : landLate ? 0 : firstLevel(m);
     if (next === level) return;
     level = next;
@@ -586,10 +611,15 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
    * compiled, before the shown one, until all their programs are ready.
    */
   const rise = (shown: WorldGlobe, m: number, atMs: number) => {
-    if (rising?.to === 2 && !nearSceneShown(m)) dropRising();
+    if (level === 2) return;
+    if (!nearSceneShown(m)) {
+      if (rising?.to === 2) dropRising();
+      // Out here the city waits for the camera, not for the land.
+      cityWaitsFrom = undefined;
+    } else if (cityThere()) {
+      cityWaitsFrom ??= atMs;
+    }
     if (rising === undefined) {
-      if (level === 2) return;
-      if (cityThere()) cityWaitsFrom ??= atMs;
       const late =
         cityWaitsFrom !== undefined &&
         atMs - cityWaitsFrom >= WORLD_TRIAL.maxCityWaitMs;
@@ -600,15 +630,24 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         late,
       });
       if (to === level) return;
-      rising = { to, ahead: createCompileAhead(renderer), rounds: 0 };
+      rising = {
+        to,
+        ahead: createCompileAhead(renderer),
+        fromMs: atMs,
+        rounds: 0,
+      };
     }
     const { to, ahead: programs } = rising;
     programs.frame(() => {
       shown.frame(m, false, to);
     });
     rising.rounds += 1;
-    if (!programs.done() || rising.rounds < 2) return;
-    const failure = programs.failure();
+    // As before the first picture, a program that never gets ready ends the
+    // wait: the step comes, and the driver finishes it in the frame.
+    const linked = programs.done();
+    const late = atMs - rising.fromMs >= WORLD_TRIAL.maxLoadMs;
+    if (!(linked || late) || rising.rounds < 2) return;
+    const failure = linked ? programs.failure() : null;
     if (failure !== null) throw new Error(failure);
     note(
       atMs,
@@ -642,7 +681,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   container.dataset["world"] = stage;
   if (runQueued) container.dataset["zoomrun"] = "waiting";
   steer();
-  if (early) fetchGlobe();
+  if (early && !cityFirst) fetchGlobe();
 
   return {
     driveCamera(atMs) {
@@ -656,15 +695,28 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       parts.atmosphere.setCloudShadowShare(1);
       drewNothing = false;
       drewCity = true;
+      globeInFrame = false;
       if (stage === "failed") return false;
       // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
+      if (cityFirst) {
+        if (!cityThere() && cityComesFirst(m)) return false;
+        // This frame draws the houses; the globe's code comes after it.
+        cityFirst = false;
+      }
       const allowed = mode === "zoom" || loadOver || early;
       // An early load has no way out to wait for: the nearer distance counts.
       const wanted =
         allowed &&
         (comesFirst() || wantsGlobe(mode, m, stage === "globe" || unseen));
-      if (!wanted && !ahead) {
+      if (wanted) leaving = false;
+      // The globe draws once more, and the page then waits under its picture
+      // for the shaders of the city's own frame.
+      const waits = stage === "globe" && !ownDrawn && !leaving;
+      if (!wanted && !ahead && waits) {
+        leaving = true;
+      } else if (!wanted && !ahead) {
+        leaving = false;
         dropRising();
         if (stage === "globe" && !fade.fading()) fade.start(atMs);
         show("city", atMs);
@@ -691,6 +743,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         fetchGlobe();
         return without();
       }
+      globeInFrame = true;
       try {
         if (stage !== "globe") {
           showLoading(wanted, atMs);
@@ -731,6 +784,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       }
     },
     afterFrame(atMs) {
+      ownDrawn ||= drewCity && stage !== "globe" && housesIn();
       clearTimeout(paceTimer);
       if (besideLoad() && drawsGlobe()) {
         paceTimer = setTimeout(requestFrame, WORLD_TRIAL.besideLoadFrameMs);
@@ -752,10 +806,17 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       // The first picture, and each step, at full speed.
       (drewNothing && drawsUnder()) ||
       rising !== undefined ||
+      leaving ||
       fade.fading() ||
       run !== undefined ||
       runMayBegin(),
-    drawsAlone: () => stage === "globe" || blank(),
+    // A globe that is leaving draws again as soon as the camera turns back out:
+    // while frames are held for the city, no `draw` runs that could notice it.
+    drawsAlone: () =>
+      (stage === "globe" &&
+        (!leaving || wantsGlobe(mode, distanceM(), true))) ||
+      blank(),
+    globeTookPart: () => globeInFrame,
     showsCity: () => drewCity,
     tookCamera() {
       linkM = undefined;
@@ -796,7 +857,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       generation += 1;
       fetching = false;
       loadingSince = lateFrom = undefined;
-      ahead = unseen = false;
+      ahead = unseen = leaving = false;
       dropRising();
       level = 2;
       openedAtM = 0;

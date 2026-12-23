@@ -152,7 +152,8 @@ surfaceShadow }`, or null where the ground sky cannot draw).
   the selection's place, its up and its radius turn the buildings and
   trees around it see-through. `setBuildings(on)` shows or hides them (no
   chip yet). None is made with the link's `buildings=0`, in a browser
-  without workers, or when making it throws (`openCity`): the view opens
+  without workers, or when making it throws (`openCity`, one
+  `console.warn`): the view opens
   without buildings, never not at all. Picking never meets them: the
   stations are picked by the layer and the ground on the sampled relief
   (`groundPointOfRay`, `controls.pickFrom` the relief's tiles), and
@@ -412,7 +413,8 @@ The view disposes the run once the arrival is over.
   overlay's tiles and retry to the bottom panel.
 - A frame that throws after the open stops the loop and tells the page
   (`events.failed`); a lost context after the open tells it too.
-- `dispose` frees in reverse order: the loop stops first, and the
+- `dispose` frees in reverse order (the framework's `undoAll`: a step that
+  throws is warned about and the rest still run): the loop stops first, and the
   context-lost listener is taken off before the WebGL context loss is
   forced (the forced loss is not a lost context to tell the page about).
 - Credits are mounted once at open (`editor3d-credits.ts`: one button,
@@ -488,7 +490,8 @@ see-through), null without buildings.
   loaded near the tour and far from it, in a tour from a valley up to a
   summit, under the nearest station's height and either side of the
   relief's ceiling, and the order of
-  `dispose` (the air freed before the view).
+  `dispose` (the air freed before the view, and everything past a step that
+  throws), and a city that cannot be made (the view opens, with a warning).
 - `globe-editor-look.test.ts` (the pure rules), `editor3d-stations.test.ts`
   ("hides single stations and codes, and nothing hidden is picked"),
   `editor3d-terrain.test.ts` (the ECEF placement).

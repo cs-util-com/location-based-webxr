@@ -66,6 +66,13 @@ only when `SENTRY_AUTH_TOKEN` is set:
 The token path is not run by any gate; see the helper's sidecar for what was
 checked by hand.
 
+### Third-party licences
+
+`thirdPartyLicences` (`scripts/third-party-licences.mjs` at the repository
+root) serves the licences of the libraries the pages and the workers bundle
+from `third-party-licenses/`, Tailwind's included, and fails the build for a
+package without one.
+
 ## Usage
 
 ```bash
