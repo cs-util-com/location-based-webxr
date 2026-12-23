@@ -25,13 +25,14 @@ The page needs the import map for three.js and `flow.css`, as in the starter pag
   - `phone()` - `{ x, y, z, yaw }`, ready as a take's `place`; `y` is the ground below the phone.
   - `setReticle(point)`, `setStage(point)` - the two rings; null hides one.
   - `setEye(metres)` - how high the phone is held: `EYES.stand` 1.5, `EYES.crouch` 0.8, `EYES.low` 0.3.
-  - `watch(takeFrame(take))` - goes in front of a figure to review it and shows all of its way; low for a small one.
+  - `watch(takeFrame(take))` - goes to where a figure is reviewed best: near its front, far enough for its whole height and way, off the furniture and not behind it, and where no other figure passes in front. Low for a small one. It knows the figures the cast shows, not a take that starts later in the scene.
   - `useTilt()` - lets the phone's tilt turn the view. Call it from a tap; it rejects with a sentence for the person.
   - `BENCH` - the low wall for the squirrel: `{ x, y, z }` is the middle of its top, 0.48 m up.
+- `room-plan.js` - the ground plan and `reviewSpot`, the choice behind `watch`.
 - `fake-takes.js` - data and time, no pictures.
   - `CHARACTERS` - king, jester, squirrel: `{ name, sizeM, motion, colour }`.
   - `createTake({ character, lengthS, startS?, place?, motion?, id? })` - `place` is `{ x, y?, z, yaw }`.
-  - `createPlayer(takes)` - `play(from?, until?)`, `pause()`, `seek(s)`, `setTakes(takes)`, `tick(dt)`, `on()`, `time`, `playing`. While recording: `play(from, Infinity)`, so that the end of the earlier takes does not end the new one.
+  - `createPlayer(takes)` - `play(from?, until?)`, `pause()`, `seek(s)`, `setTakes(takes)`, `tick(dt)`, `on()`, `time`, `playing`. While recording: `play(from, Infinity)`, so that the end of the earlier takes does not end the new one. After its take a figure stands silent in its last pose, until the same character's next take starts.
   - `sceneLength(takes)`, `takesOn(takes, t)`, `takeStateAt(take, t)`, `takeFrame(take)`.
   - `saveTake(take)`, `exportScene(takes)` - wait 1.2 s and write nothing. `?fail=save` or `?fail=export` makes the first try fail with a sentence to show.
   - `startingScene()` - `{ stage, takes, interrupted }`. With `?interrupt=1` the king's take is kept and `interrupted` is `{ take, reason }`, the jester's take as far as it got.

@@ -141,6 +141,8 @@ export function createCast(scene) {
       for (const character of characters) figureFor(character, busy);
     },
     show(takes, timeS, dt, viewer) {
+      // The room keeps these out of the way of the one it watches.
+      scene.userData.takes = takes;
       const busy = new Set();
       for (const take of takes) figureFor(take.character, busy).update(takeStateAt(take, timeS), dt, viewer);
       for (const slot of pool) slot.figure.object3d.visible = busy.has(slot);

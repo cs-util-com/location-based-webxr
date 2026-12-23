@@ -4,16 +4,15 @@
 import * as THREE from "three";
 
 import { startTilt } from "../theater-rig-shared/tracks.js";
+import { takeFrame } from "./fake-takes.js";
+import { BENCH, HALF, lensFor, reviewSpot } from "./room-plan.js";
 
-const HALF = { x: 3, z: 3.5 };
+export { BENCH };
+
 const WALL_M = 2.6;
 /** Heights to hold the phone at, for `setEye`: `low` is a small figure's own
  *  head, `crouch` looks a little down on one on the bench. */
 export const EYES = Object.freeze({ stand: 1.5, crouch: 0.8, low: 0.3 });
-/** The low wall a small character is acted on: the middle of its top, and its
- *  size. It is a take's `place` once it gets a `yaw`. */
-export const BENCH = Object.freeze({ x: 1.6, y: 0.48, z: -1.9, w: 1.3, d: 0.7 });
-const RAD = Math.PI / 180;
 /** A finger that moved less than this is a tap, px. */
 const TAP_PX = 10;
 
@@ -104,6 +103,7 @@ export function mountRoom() {
   const taps = [];
   const at = { x: 0, z: 2.4, yaw: 0, pitch: -0.18, eye: EYES.stand };
   let tilt = null;
+  let watched = null;
 
   function placeCamera() {
     at.x = clamp(at.x, 0.3 - HALF.x, HALF.x - 0.3);
@@ -114,6 +114,10 @@ export function mountRoom() {
     camera.position.set(at.x, Math.max(at.eye, surfaceAt(at.x, at.z) + EYES.low), at.z);
     camera.rotation.set(clamp(at.pitch + held.x, -1.5, 1.5), at.yaw + held.y, held.z, "YXZ");
     camera.updateMatrixWorld();
+  }
+  function stand(frame, others) {
+    Object.assign(at, reviewSpot(frame, innerWidth / innerHeight, others));
+    tilt?.recentre();
   }
   /** Walks in the view's own directions. */
   function walk(forward, right) {
@@ -148,33 +152,21 @@ export function mountRoom() {
     /** Raises or lowers the phone, metres above the floor: one of `EYES`. */
     setEye(metres) {
       at.eye = metres;
+      watched = null;
     },
     /** Shows the ring that a stage would get, or hides it with null. */
     setReticle: floorRing(scene, 0.2, 0.23, 0.9),
     /** Marks the placed stage, or hides it with null. */
     setStage: floorRing(scene, 0.96, 1, 0.55),
-    /** Goes in front of a figure and looks at it, far enough to see all of
-     *  its way; low for a small one, until `setEye` raises the phone again.
-     *  Takes what `takeFrame(take)` gives. */
-    watch({ x, y, z, yaw, reachM, sizeM }) {
-      const acrossM = (reachM + 0.35 * sizeM) / (Math.tan((camera.fov / 2) * RAD) * camera.aspect);
-      const distanceM = Math.max(1.6 * sizeM, acrossM);
-      // In front if the room allows it, else as far round as it takes.
-      const spots = [0, 45, -45, 90, -90, 135, -135, 180].map((deg) => {
-        const way = yaw + deg * RAD;
-        return {
-          x: clamp(x - Math.sin(way) * distanceM, 0.3 - HALF.x, HALF.x - 0.3),
-          z: clamp(z - Math.cos(way) * distanceM, 0.3 - HALF.z, HALF.z - 0.3),
-        };
-      });
-      const farM = (s) => Math.hypot(s.x - x, s.z - z);
-      const best = spots.find((s) => farM(s) > distanceM - 0.05) ?? spots.reduce((a, b) => (farM(b) > farM(a) ? b : a));
-      at.eye = sizeM < 1 ? y + 1.2 * sizeM : EYES.stand;
-      Object.assign(at, best, {
-        yaw: Math.atan2(best.x - x, best.z - z),
-        pitch: Math.atan2(y + 0.53 * sizeM - at.eye, farM(best)),
-      });
-      tilt?.recentre();
+    /** Goes where a figure is seen best (`reviewSpot`), low for a small one,
+     *  until `setEye` raises the phone again. Takes what `takeFrame(take)`
+     *  gives. The other figures the cast shows are kept out of the way; a
+     *  frame without a take's `id` is seen past them all. With `atM` the phone
+     *  stands exactly that far in front, whatever is there. */
+    watch(frame) {
+      stand(frame, []);
+      // The page may name the other figures only in its next `show`.
+      watched = frame.id === undefined ? null : frame;
     },
     /** Lets the phone's tilt turn the view. Rejects with a sentence for the
      *  person when the device has none; call it from a tap. */
@@ -236,12 +228,17 @@ export function mountRoom() {
       drawn = size;
       renderer.setSize(innerWidth, innerHeight, false);
       camera.aspect = innerWidth / innerHeight;
-      // The same lens held sideways: its long side keeps its angle.
-      camera.fov = camera.aspect > 1 ? (2 * Math.atan(Math.tan(33 * RAD) / camera.aspect)) / RAD : 66;
+      camera.fov = lensFor(camera.aspect);
       camera.updateProjectionMatrix();
     }
     placeCamera();
     for (const run of frames) run(dt);
+    if (watched) {
+      const { id } = watched;
+      stand(watched, (scene.userData.takes ?? []).filter((take) => take.id !== id).map(takeFrame));
+      watched = null;
+      placeCamera();
+    }
     renderer.render(scene, camera);
   });
   return room;

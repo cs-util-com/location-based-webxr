@@ -91,14 +91,19 @@ export function takeStateAt(take, t) {
     z: z - radius * (Math.sin(now) - Math.sin(yaw)),
     yaw: now,
   };
-  const level = take.levels[Math.min(take.levels.length - 1, Math.floor(own * LEVEL_HZ))];
+  // After its take the figure stands silent, whatever the last word was.
+  const level = own < take.lengthS ? take.levels[Math.floor(own * LEVEL_HZ)] : 0;
   return { head, place, level, frame: talkFrame(level) };
 }
 
 /** What `watch` of the room needs to show all of a take: the middle of the
- *  ground it covers, how far it gets from there, its size and first look. */
+ *  ground it covers and how far it gets from there, the spots on its way, its
+ *  size, how high it hops, and its first look. */
 export function takeFrame(take) {
-  const spots = Array.from({ length: 41 }, (_, i) => takeStateAt(take, take.startS + (take.lengthS * i) / 40).place);
+  const states = Array.from({ length: 41 }, (_, i) => takeStateAt(take, take.startS + (take.lengthS * i) / 40));
+  const spots = states.map((s) => ({ x: s.place.x, z: s.place.z }));
+  const { sizeM } = CHARACTERS[take.character];
+  const riseM = Math.max(...states.map((s) => s.head.position.y)) - sizeM * (1 - KING_LAYOUT.headCentre);
   const middle = (key) => {
     const values = spots.map((s) => s[key]);
     return (Math.min(...values) + Math.max(...values)) / 2;
@@ -106,7 +111,7 @@ export function takeFrame(take) {
   const x = middle("x");
   const z = middle("z");
   const reachM = Math.max(...spots.map((s) => Math.hypot(s.x - x, s.z - z)));
-  return { x, y: take.place.y, z, yaw: take.place.yaw, reachM, sizeM: CHARACTERS[take.character].sizeM };
+  return { id: take.id, x, y: take.place.y, z, yaw: take.place.yaw, reachM, sizeM, riseM: Math.max(0, riseM), spots };
 }
 
 const endOf = (take) => take.startS + take.lengthS;
@@ -116,16 +121,12 @@ export function sceneLength(takes) {
   return Math.max(0, ...takes.map(endOf));
 }
 
-/** The takes that play at `t`. Each holds its last moment, unless the same
- *  character's next take starts there. */
+/** The figures on stage at `t`: each from its take's start on. After its end
+ *  it stands in its last pose, until the same character's next take starts. */
 export function takesOn(takes, t) {
-  const started = (take) => take.startS <= t;
-  return takes.filter(
-    (take) =>
-      started(take) &&
-      (t < endOf(take) ||
-        (t === endOf(take) &&
-          !takes.some((o) => o !== take && o.character === take.character && started(o) && t < endOf(o)))),
+  const started = takes.filter((take) => take.startS <= t);
+  return started.filter(
+    (take) => !started.some((o) => o !== take && o.character === take.character && o.startS >= endOf(take)),
   );
 }
 

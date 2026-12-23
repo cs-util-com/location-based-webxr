@@ -75,7 +75,7 @@ function standAt({ x, z, yaw = Math.atan2(x - stage.x, z - stage.z) }, eye, look
     y: lookM - 0.53,
     z: z - 1.6 * Math.cos(yaw),
   };
-  room.watch({ ...ahead, yaw: yaw + Math.PI, reachM: 0, sizeM: 1 });
+  room.watch({ ...ahead, yaw: yaw + Math.PI, reachM: 0, sizeM: 1, atM: 1.6 });
   room.setEye(eye);
 }
 

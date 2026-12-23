@@ -93,13 +93,22 @@ describe("what a review has to show", () => {
 });
 
 describe("which takes play at a moment", () => {
-  it("plays a take from its start to its end and holds its last moment", () => {
-    // Why this test matters: a review stops at the end of the take; if the
-    // figure were gone there, the take would look lost.
+  it("plays a take from its start and leaves the figure standing after it", () => {
+    // Why this test matters: the jester's new take may be longer than the
+    // king's; a king who vanishes in the middle of it looks like a fault to
+    // the person still acting, and a review that ends on nothing looks lost.
     expect(takesOn([king], 1.99)).toEqual([]);
-    expect(takesOn([king], 2)).toEqual([king]);
-    expect(takesOn([king], 8)).toEqual([king]);
-    expect(takesOn([king], 8.01)).toEqual([]);
+    for (const t of [2, 8, 8.01, 60]) expect(takesOn([king], t), `at ${t} s`).toEqual([king]);
+  });
+
+  it("holds the last pose with a closed mouth", () => {
+    // Why this test matters: a level held from the middle of a word leaves
+    // the figure standing with its mouth open for the rest of the scene.
+    const loud = { ...king, levels: king.levels.map(() => 1) };
+    expect(takeStateAt(loud, 7.9).frame).toBe("talk-b");
+    const { level, frame, ...rest } = takeStateAt(loud, 20);
+    expect({ level, frame }).toEqual({ level: 0, frame: "idle" });
+    expect(rest.place.x).toBeCloseTo(takeStateAt(loud, 7.9999).place.x, 3);
   });
 
   it("never shows one character twice where two of its takes meet", () => {
@@ -108,6 +117,11 @@ describe("which takes play at a moment", () => {
     const next = createTake({ character: "king", startS: 8, lengthS: 2 });
     const jester = createTake({ character: "jester", startS: 0, lengthS: 8 });
     expect(ids(takesOn([king, next, jester], 8))).toEqual([next.id, jester.id]);
+    // A gap between the two is held by the first.
+    const later = createTake({ character: "king", startS: 11, lengthS: 2 });
+    expect(ids(takesOn([king, later], 10))).toEqual([king.id]);
+    expect(ids(takesOn([king, later], 11))).toEqual([later.id]);
+    expect(ids(takesOn([king, later], 20))).toEqual([later.id]);
   });
 });
 
