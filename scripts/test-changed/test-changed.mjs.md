@@ -121,12 +121,14 @@
   repo-config guard and a Tour Viewer file → the build, repo-config,
   `check:deadcode` and the Tour Viewer gate with its dependents; edit only
   a Globe sidecar → repo-config and the Globe's `format`.
-- Tests: decision logic in `select.test.mjs` / `select.property.test.mjs`;
-  the merge refusal's decision in `select.test.mjs`. `test-changed.test.mjs`
-  pins the watch line, and runs a copy of the script in a throwaway
-  repository for the shell around the decision: the refusal's exit codes, a
-  named base, `--all`, an ordinary commit, a merge on main, a pushed branch, a
-  missing main line, the Globe shader pin after a framework commit, no slot on a dry
-  run, and that a dry run runs nothing. Not covered: a failing `git` read, the
-  library-link refusal, and the real run's command order (`select.test.mjs`
-  holds the order).
+- Tests: decision logic in `select.test.mjs` / `select.property.test.mjs`,
+  with the diff base, every reason to stop and its exit code (`chooseBase`).
+  `test-changed.test.mjs` runs a copy of the script in a throwaway
+  repository, built once with every branch its cases need, for the shell
+  around the decisions: the refusal's exit 2 before the queue, a named base,
+  `--all` with the watch line, a pushed branch, the Globe shader pin after a
+  framework commit, a merge on main, no slot on a dry run, and that a dry run
+  runs nothing. Each case costs several processes, seconds on a busy machine,
+  so one that checks no wiring belongs in `select.test.mjs`. Not covered: a
+  failing `git` read, the library-link refusal, and the real run's command
+  order (`select.test.mjs` holds the order).
