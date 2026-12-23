@@ -23,7 +23,10 @@ import {
 } from 'three';
 
 import { DEFAULT_OCCUPANCY_CELL_SIZE_M } from './occupancy-grid.js';
-import { makeWorldPointSample } from '../test-utils/synthetic-depth-samples.js';
+import {
+  makeWorldPointSample,
+  surfacePatch,
+} from '../test-utils/synthetic-depth-samples.js';
 import {
   createMeshSurface,
   MESH_DEPTH,
@@ -317,7 +320,14 @@ describe('createMeshSurface, composed for real', () => {
   }
 
   /** A surface over a store a test pushes samples into, with fake timers. */
-  function fedSurface(options: { createWorker?: () => Worker } = {}) {
+  function fedSurface(
+    options: Partial<
+      Pick<
+        Parameters<typeof createMeshSurface>[0],
+        'createWorker' | 'createSink'
+      >
+    > = {}
+  ) {
     const listeners = new Set<() => void>();
     let latest: ReturnType<typeof makeWorldPointSample> | null = null;
     const parent = new Group();
@@ -338,7 +348,7 @@ describe('createMeshSurface, composed for real', () => {
       surface,
       push(
         cameraPos: [number, number, number],
-        points: [number, number, number][]
+        points: Parameters<typeof makeWorldPointSample>[1]
       ) {
         latest = makeWorldPointSample(cameraPos, points);
         for (const listener of [...listeners]) listener();
@@ -380,6 +390,34 @@ describe('createMeshSurface, composed for real', () => {
       vi.advanceTimersByTime(1);
       expect(s.surface.stats().triangles).toBe(0);
       s.surface.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why: the pose passes the feed's throttle and then the mesh, and each keeps
+  // the last one. A broken sample that comes after the usable one, but before
+  // the refresh, must not mesh what lies beyond the window.
+  it('keeps to the window when a broken position ends the first burst', () => {
+    const wide = surfacePatch(() => 0, 9, DEFAULT_OCCUPANCY_CELL_SIZE_M);
+    const trianglesAfter = (last: [number, number, number]): number => {
+      const s = fedSurface();
+      s.push([NaN, 1.6, 0], []); // opens the throttle without a pose
+      // From high up, so that the whole floor is in the frustum.
+      s.push([0, 8, 0], wide);
+      s.push([0, 8, 0], wide);
+      s.push([0, 1.6, 0], []);
+      s.push(last, []);
+      vi.advanceTimersByTime(1000);
+      const { triangles } = s.surface.stats();
+      s.surface.dispose();
+      return triangles;
+    };
+    vi.useFakeTimers();
+    try {
+      const inWindow = trianglesAfter([0, 1.6, 0]);
+      expect(inWindow).toBeGreaterThan(0);
+      expect(trianglesAfter([NaN, 1.6, 0])).toBe(inWindow);
     } finally {
       vi.useRealTimers();
     }

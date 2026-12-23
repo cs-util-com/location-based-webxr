@@ -20,7 +20,7 @@ import {
   type OccluderSinkOptions,
 } from '../visualization/occluder-sink.js';
 import {
-  hasUsablePosition,
+  latestUsablePose,
   type ViewerPose,
 } from '../visualization/viewer-pose.js';
 import type {
@@ -127,7 +127,7 @@ export function createEnvironmentMesh(
   // Forwards to the current mesh, so a feed keeps one sink across rebuilds.
   const sink: OccluderSink = {
     refresh(source, pose) {
-      if (hasUsablePosition(pose)) lastPose = pose;
+      lastPose = latestUsablePose(lastPose, pose);
       current.sink.refresh(source, lastPose);
     },
     clear() {

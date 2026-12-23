@@ -179,4 +179,41 @@ describe('subscribeReplayOccupancy', () => {
     store.push(makeSample(2));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  // Why this test matters: a refresh without a usable position meshes the
+  // whole grid instead of the window around the camera. At the start and after
+  // a clear nothing else remembers a pose, so a usable one that came while the
+  // throttle was closed must not be lost to the broken sample after it. The
+  // rule does not depend on the interval, hence the sweep.
+  it.each([
+    [100, NaN],
+    [250, NaN],
+    [1000, NaN],
+    [1000, Infinity],
+    [5000, NaN],
+  ])(
+    'keeps a usable pose when a broken one follows in the same burst (%i ms, %d)',
+    (refreshIntervalMs, broken) => {
+      const store = makeFakeStore();
+      const onRefresh = vi.fn();
+      subscribeReplayOccupancy({
+        store,
+        grid: { addSample: vi.fn(() => 1), clear: vi.fn() },
+        onRefresh,
+        refreshIntervalMs,
+      });
+
+      store.push(makeSample(broken)); // leading refresh: no pose yet
+      expect(onRefresh).toHaveBeenLastCalledWith(undefined);
+      store.push(makeSample(2));
+      store.push(makeSample(broken));
+      vi.advanceTimersByTime(refreshIntervalMs);
+
+      expect(onRefresh).toHaveBeenCalledTimes(2);
+      expect(onRefresh).toHaveBeenLastCalledWith({
+        cameraPos: [2, 0, 0],
+        cameraRot: [0, 0, 0, 1],
+      });
+    }
+  );
 });

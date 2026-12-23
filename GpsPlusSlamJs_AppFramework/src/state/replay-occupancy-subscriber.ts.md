@@ -28,8 +28,9 @@ Part A follow-up.
   - `options.grid: OccupancyGridSink` — `{ addSample, clear }`; each new sample is
     folded via `addSample`.
   - `options.onRefresh(viewerPose?)` — redraw the visualizers from the updated
-    grid; receives the newest sample's head pose (raw WebXR) for over-cap
-    nearest-N cube selection. Errors routed to `onError`.
+    grid; receives the newest usable head pose (raw WebXR) for over-cap
+    nearest-N cube selection and viewer-local windows, undefined until a sample
+    had one. Errors routed to `onError`.
   - `options.refreshIntervalMs?` — min delay between refreshes (default 250).
   - `options.onError?` — best-effort sink for a throwing `addSample`/`onRefresh`.
 
@@ -40,8 +41,9 @@ Part A follow-up.
   (leading edge); a burst schedules exactly one trailing refresh per interval so
   the final settled state is always drawn.
 - **Seed:** a sample already present in the store at subscribe time is folded once.
-- **Freshest pose wins:** the trailing refresh uses the newest sample's head pose
-  even if intermediate samples were throttled.
+- **Freshest usable pose wins:** the trailing refresh uses the newest head pose
+  with a finite position, even if its sample was throttled and a broken one came
+  after it ([`latestUsablePose`](../visualization/viewer-pose.ts.md)).
 - **Defensive:** a throwing `addSample` or `onRefresh` is routed to `onError` and
   never breaks the store subscription; a throwing `onError` is swallowed.
 - **Single store only**: it does not follow new recordings (the replay session

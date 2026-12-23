@@ -23,7 +23,10 @@
  */
 
 import type { DepthSample } from '../types/ar-types.js';
-import type { ViewerPose } from '../visualization/occupancy-cubes-visualizer.js';
+import {
+  latestUsablePose,
+  type ViewerPose,
+} from '../visualization/viewer-pose.js';
 
 /** Default minimum delay between two visualizer refreshes (ms). */
 const DEFAULT_REFRESH_INTERVAL_MS = 250;
@@ -55,8 +58,9 @@ export interface ReplayOccupancySubscriberOptions {
   /**
    * Redraw the visualizers from the (now-updated) grid. Called on the leading
    * edge of a quiet period and once on the trailing edge of a burst, with the
-   * newest sample's head pose (raw WebXR) so an over-cap cube refresh can pick
-   * the cells nearest the viewer (Issue B1). Errors are routed to `onError`.
+   * newest usable head pose (raw WebXR) so an over-cap cube refresh can pick
+   * the cells nearest the viewer; undefined until a sample had one. Errors are
+   * routed to `onError`.
    */
   readonly onRefresh: (viewerPose?: ViewerPose) => void;
   /** Minimum delay between two refreshes (ms). Defaults to 250. */
@@ -87,9 +91,9 @@ export function subscribeReplayOccupancy(
   let disposed = false;
   let lastRefreshTime = -Infinity;
   let pendingRefresh: ReturnType<typeof setTimeout> | null = null;
-  // Newest sample's head pose (raw WebXR), forwarded to the refresh so an
+  // Newest usable head pose (raw WebXR), forwarded to the refresh so an
   // over-cap cube repaint can rank cells by distance to the viewer.
-  let lastViewerPose: ViewerPose | null = null;
+  let lastViewerPose: ViewerPose | undefined;
 
   // Isolate a throwing error handler so it can never break the store
   // subscription this promises to protect.
@@ -111,7 +115,7 @@ export function subscribeReplayOccupancy(
   const refreshNow = (): void => {
     lastRefreshTime = nowMs();
     try {
-      onRefresh(lastViewerPose ?? undefined);
+      onRefresh(lastViewerPose);
     } catch (err) {
       reportError(err);
     }
@@ -143,10 +147,10 @@ export function subscribeReplayOccupancy(
     }
     // Keep the freshest pose even when the refresh is throttled, so the
     // trailing refresh ranks cubes around the latest camera position.
-    lastViewerPose = {
+    lastViewerPose = latestUsablePose(lastViewerPose, {
       cameraPos: sample.cameraPos,
       cameraRot: sample.cameraRot,
-    };
+    });
     scheduleRefresh();
   };
 
