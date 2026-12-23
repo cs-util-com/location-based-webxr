@@ -4,15 +4,15 @@
  * `globe-cloud-shell-volume-pass.ts`,
  * `cloudShellVolume=1`).
  *
- * Why this file matters: the owner saw the clouds "almost gone between
- * about 700 and 30 km" and asked for volumetric clouds that take over from
- * about 700 km, coarse following the cloud map, finer from 200 km, today's
- * slab from 30 km, handing over as smoothly as today's volume fades in. A
+ * Why this file matters: the flat layer alone leaves the clouds almost gone
+ * between about 700 and 30 km, so volumetric clouds take over from
+ * about 700 km, coarse following the cloud map, finer from 200 km, the
+ * slab from 30 km, handing over as smoothly as the slab fades in. A
  * second pass over the slab is exactly where a seam, a dip in the opacity
  * or a jump between "layers" would show, and none of that is visible to a
  * unit test:
  *
- * - **Shots for the owner** at the same poses, before (`cloudShellVolume=0`)
+ * - **Shots to judge by eye** at the same poses, before (`cloudShellVolume=0`)
  *   and after (`=1`), written when `R4D_SHOTS_DIR` names a folder, with the
  *   flat layer's and the volumes' shares logged at each (where the gap is).
  */
@@ -110,14 +110,14 @@ test("it compiles and draws at 700, 200 and 50 km, and nothing with the switch o
   expect(tile.flat).toBeGreaterThan(0);
 });
 
-test("the clouds by altitude at the owner's poses, before and after, for his eye", async ({
+test("the clouds by altitude at fixed poses, before and after, to judge by eye", async ({
   page,
 }) => {
-  // Opt-in, as the sweep: up to 2 h of pictures for the
-  // owner's eye, nothing a gate should wait for.
+  // Opt-in, as the sweep: up to 2 h of pictures to judge
+  // by eye, nothing a gate should wait for.
   test.skip(
     !process.env.R4D_SHOTS_DIR,
-    "R4D_SHOTS_DIR=<folder> takes the owner's pictures",
+    "R4D_SHOTS_DIR=<folder> takes the pictures",
   );
   test.setTimeout(7_200_000);
   const dir = process.env.R4D_SHOTS_DIR ?? null;
@@ -175,7 +175,7 @@ test("the clouds by altitude at the owner's poses, before and after, for his eye
     }
   }
   console.log(
-    `owner shots ${dir ? `written to ${dir}` : "not written (no R4D_SHOTS_DIR)"}:\n${log
+    `shots ${dir ? `written to ${dir}` : "not written (no R4D_SHOTS_DIR)"}:\n${log
       .map(
         (x) =>
           `${x.place} ${x.km} km ${x.look} shell=${x.mode}: flat ${x.flat?.toFixed(3)} slab ${x.slab?.toFixed(3)} shell ${x.shell === null ? "-" : x.shell.toFixed(3)} weight ${x.weight === null ? "-" : x.weight.toFixed(3)} (observer ${x.observerKm.toFixed(1)} km)`,
@@ -281,7 +281,7 @@ test("the shell and the slab draw the same clouds where they are mixed", async (
 
 // WHY: the shell and the
 // slab were mixed by one weight for the whole screen, but the slab exists
-// only within its disc (80 km), so at the owner's oblique pose (pitch
+// only within its disc (80 km), so at an oblique pose (pitch
 // -19.5, fovY 50; the deck seen ~600 km out from 25 km up) every cloud
 // beyond the disc was drawn at 1 - the slab's share: 0.35 at 25 km, gone
 // at 15 km. The straight-down and steep smokes above never saw it. The
@@ -296,7 +296,7 @@ test("the shell and the slab draw the same clouds where they are mixed", async (
 // so only the band beyond it lost its clouds, not the estimated
 // 0.35); since round 5 the far half also holds the disc's haze, so only the
 // cells beyond the disc are compared.
-test("far clouds keep their strength below the slab's ceiling at the owner's oblique pose", async ({
+test("far clouds keep their strength below the slab's ceiling at an oblique pose", async ({
   page,
 }) => {
   test.setTimeout(1_800_000);
@@ -448,12 +448,12 @@ test("the high layer draws from above and below, in front and behind", async ({
 // WHY (seen at about 30 km: the same clouds twice, slightly offset, both
 // half transparent): the slab
 // is flat in its frame, the shell curved, so inside the slab's disc they
-// drew the same clouds at points up to about 1.3 km apart. At the owner's
+// drew the same clouds at points up to about 1.3 km apart. At the
 // oblique pose (pitch -19.5, fovY 50), the shell's own drawing (not weighted
 // by the disc) against the slab's, over every pixel the slab draws, with the
 // shell's deck flat there (cloudShellFlat=1) and on the sphere (0): the
 // same code, one variable.
-test("the shell and the slab draw the same clouds across the disc at the owner's oblique pose", async ({
+test("the shell and the slab draw the same clouds across the disc at an oblique pose", async ({
   page,
 }) => {
   test.setTimeout(1_800_000);
@@ -502,7 +502,7 @@ test("the shell and the slab draw the same clouds across the disc at the owner's
   }
 });
 
-// WHY: the owner's "no jump between layers". The camera held straight down
+// WHY: the clouds must not jump between layers. The camera held straight down
 // over the ocean through a geometric descent (4 % a step) from 1,200 to
 // 12 km; at each pose the mixed clouds' alpha on a grid (the clouds only:
 // loading imagery does not count). A switch between parameter sets, or a
@@ -861,8 +861,8 @@ test("the hand-overs swept, no jump at any of them", async ({ page }) => {
   for (const ratio of worsts) expect(ratio).toBeLessThanOrEqual(3);
 });
 
-// WHY: the cost, against the 50 ms frame rule (the owner's phone: no frame
-// over 50 ms). SwiftShader renders on the CPU, so only ratios within one
+// WHY: the cost, against the frame target (no frame over 50 ms on a
+// phone). SwiftShader renders on the CPU, so only ratios within one
 // page load mean anything: the frame with the shell on against off at 700,
 // 200 and 50 km, the shell's own pass at full and half resolution, and the
 // frame and the pass with the clouds' ground shadow on against off (its

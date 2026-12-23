@@ -200,7 +200,7 @@ describe("planCity on the real fixtures", () => {
   const options = { triangulate, heightLimitM: 14 };
 
   it("gives identical results on two runs", () => {
-    // Why: the owner compares a reload with a reload.
+    // Why: variants are compared across page reloads.
     const entries = fixtureEntries("heidelberg-altstadt");
     const once = planCity(entries, options);
     const twice = planCity(entries, options);
@@ -462,8 +462,8 @@ describe("the four real scenes", () => {
   const options = { triangulate, heightLimitM: 14 };
 
   it("invents no pitched roof in Midtown or Park Slope but on a church", () => {
-    // Why: the owner's question. New York's towers, walk-ups and brownstones
-    // are flat-roofed; a pitched one there is the absurd roof he asked about.
+    // Why: New York's towers, walk-ups and brownstones
+    // are flat-roofed, so a pitched roof there would look absurd.
     // A church keeps its roof anywhere: that one is nearly always pitched.
     for (const name of ["nyc-midtown", "nyc-park-slope"]) {
       const entries = fixtureEntries(name);
@@ -479,8 +479,8 @@ describe("the four real scenes", () => {
     }
   });
 
-  it("leaves Meggen and Heidelberg exactly as the owner chose them", () => {
-    // Why: the owner chose V2 for how these two look. The New York rules must
+  it("leaves Meggen and Heidelberg as they are without the refusals", () => {
+    // Why: these two are the pitched-roof look to keep. The New York rules must
     // not take a single roof there: same plans as with the refusals off.
     const pick = (r) =>
       r.plans.map((p) => [p.key, p.eaveM, p.style, p.colours]);

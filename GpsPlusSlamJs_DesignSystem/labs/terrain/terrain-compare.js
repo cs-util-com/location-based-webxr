@@ -3,7 +3,8 @@
  * to end: the variants, the
  * capture plan along the lab's fly-in onto the Alps, and the metrics the
  * comparison page logs per variant. The numbers are LOGGED, not asserted,
- * until the owner picks; `globe-albedo` is the provisional default.
+ * because the choice is made by eye; `globe-albedo` is the provisional
+ * default.
  *
  * - The variants are rows; another agent's styles join by appending to
  *   `COMPARE_VARIANTS` (one line each).

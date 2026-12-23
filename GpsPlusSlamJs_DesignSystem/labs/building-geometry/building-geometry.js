@@ -121,7 +121,7 @@ function buildChrome(state, capture) {
     state.palette,
   );
   // The library's invented roofs against the flat tops before them, same
-  // building, same camera; named in the owner's language, as the colours.
+  // building, same camera; named in German, as the colours.
   const roofNames = { true: "erfunden", false: "flach" };
   const roofs = linkRow(
     "Dächer",
@@ -135,7 +135,7 @@ function buildChrome(state, capture) {
   const bugs = el(
     "p",
     "bg-note",
-    `Bugs this building shows (findings doc numbers): ${state.building.bugs}.`,
+    `Known geometry bugs this building shows, by number: ${state.building.bugs}.`,
   );
 
   const source = el(

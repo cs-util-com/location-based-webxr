@@ -1,7 +1,7 @@
 /**
  * The city look lab's pure logic, and its committed fixtures.
  *
- * Why this file matters: the owner judges variants next to today from a link,
+ * Why this file matters: variants are judged next to today from a link,
  * so the link's parameters, the fixed cameras and the stable seeds must not
  * depend on anything a reload changes. The street camera is computed from
  * real data and a wrong pick would stand it inside a house, which only a
@@ -118,7 +118,7 @@ describe("parseCityLookParams", () => {
 });
 
 describe("the camera override in the link", () => {
-  // Why this test matters: the owner judges a variant from a link that shows
+  // Why this test matters: a variant is judged from a link that shows
   // the objects in question up close, so `cam=` must bring the camera back
   // exactly, survive the page's own reloads, and never turn a mistyped link
   // into an error page.
@@ -521,7 +521,7 @@ describe("the committed fixtures", () => {
 describe("smoothedFrameMs", () => {
   // Why this test matters: an animation frame's timestamp is taken at the
   // frame's start, so a clock read just before it can lie later, and the
-  // preview published -351 ms a frame. The owner compares variants by this
+  // readout would show a negative time a frame. Variants are compared by this
   // number, so only the gap between two frames' own timestamps may enter it.
   it("has no value until two frames have a gap", () => {
     assert.equal(smoothedFrameMs(null, null, 1000), null);

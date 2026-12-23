@@ -54,7 +54,7 @@ neighbour, and which roof it ends up with.
     `industrial`, `warehouse`, `supermarket`.
   - A footprint over `largeFootprintM2` (2 500 m²): a net for malls and halls.
     Lower values flatten Meggen's village centre (its five buildings of
-    1 213-2 369 m²), which the owner chose V2 for.
+    1 213-2 369 m²), whose closed roofscape is the look this page is for.
   - A church or chapel keeps its roof anywhere.
 - A refused building's height: its tag, else, in a flat-roofed neighbourhood
   with enough stated heights, a seeded value between the neighbours' quartiles

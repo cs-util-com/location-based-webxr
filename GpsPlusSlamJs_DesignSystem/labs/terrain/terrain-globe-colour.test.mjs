@@ -3,7 +3,7 @@
  * (`globe-albedo`, C1, and
  * `globe-bands`, C3).
  *
- * Why this file matters: the owner's core idea is that the relief takes its
+ * Why this file matters: the core idea is that the relief takes its
  * colour from the Blue Marble pixels the globe already shows, so that the
  * relief and the globe agree where they meet. Each approach therefore has
  * one property that makes it that approach, and each is pinned here before

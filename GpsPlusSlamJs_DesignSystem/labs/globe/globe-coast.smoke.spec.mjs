@@ -2,7 +2,7 @@
 /**
  * The globe's coasts under the sun's glint.
  *
- * Why this file matters: the owner saw a bright white line along coasts
+ * Why this file matters: a bright white line can show along coasts
  * near the sun's reflection on the sea, zoomed in. The glint is the water's
  * low roughness, and WHERE the surface counts as water came from one
  * 2048 px global mask (about 20 km a pixel at the equator), four times

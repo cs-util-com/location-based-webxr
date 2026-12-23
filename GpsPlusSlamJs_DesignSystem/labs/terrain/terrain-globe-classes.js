@@ -387,8 +387,8 @@ export function classSweep(region, settings) {
 }
 
 /**
- * The sweep's settings (the owner rule 2026-09-13: a verdict from one
- * value is provisional): one class threshold moved at a time around the
+ * The sweep's settings (a verdict from one value is provisional): one
+ * class threshold moved at a time around the
  * defaults, each over a plausible range; and the Alps' measured class
  * means as the prototypes (`GLOBE_CLASSES.measuredPrototypes`) at every
  * colour width, so the width verdict reads for both palettes.

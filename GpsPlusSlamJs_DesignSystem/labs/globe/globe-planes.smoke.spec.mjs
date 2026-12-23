@@ -37,7 +37,7 @@ const TARGET = { latitude: 46.545, longitude: 9.125 };
 // hold exercises the failure; at the default E 1 it would not.
 const BASE =
   "spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&atmo=0&space=0&sky=0&relief=1&reliefHeights=synthetic&detail=0&holeColor=1&bandFill=0&reliefNear=3";
-/** The bounds' sweep factors (the owner's rule: a one-value verdict is provisional). */
+/** The bounds' sweep factors (a one-value verdict is provisional). */
 const SWEEP = [0.5, 1, 2];
 /** The share of pixels two frames 1 mm apart may differ in. */
 const FLICKER_SHARE = 1e-3;

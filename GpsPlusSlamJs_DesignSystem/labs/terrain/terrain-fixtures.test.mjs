@@ -2,8 +2,8 @@
  * The terrain lab's committed fixtures: their budget and their provenance.
  *
  * Why this file matters: the repo is public and every clone carries these
- * bytes forever. The owner set the budget (5 MB for all four places, the
- * Appalachians about 1.5 MB), and nothing else guards a directory's total:
+ * bytes forever. The budget is 5 MB for all four places (the Appalachians
+ * about 1.5 MB), and nothing else guards a directory's total:
  * the repo checks single files only. A tile without a provenance line is a
  * tile nobody can re-fetch or re-license.
  */

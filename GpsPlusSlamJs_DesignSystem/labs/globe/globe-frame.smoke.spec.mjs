@@ -25,7 +25,7 @@ const parkAtTarget = (page, km) =>
     ([lat, lng, m]) => window.__globeLab.parkAt({ lat, lng }, m),
     [TARGET.latitude, TARGET.longitude, km * 1000],
   );
-/** The bounds' sweep factors (the owner's rule: a one-value verdict is provisional). */
+/** The bounds' sweep factors (a one-value verdict is provisional). */
 const SWEEP = [0.5, 1, 2];
 
 function grid() {
@@ -125,8 +125,8 @@ test("the world frame switches without moving the view, and a landing is in the 
   expect(dirDeg(inFrame.direction, inEcef.direction)).toBeLessThan(0.01);
 });
 
-// WHY (owner, 2026-10-06, r785): "the touch controls stop working after
-// about a second of moving the camera". Moving the frame under a camera
+// WHY: the touch controls must keep working while the camera moves.
+// Moving the frame under a camera
 // flown far away releases the controls, which ends
 // a drag in progress: flying at 10 to 20 km, a drag crosses the 20 km drift
 // within a second, and the gesture died. The frame now moves only once the
@@ -200,12 +200,11 @@ test("the frame never moves under a drag in progress, and follows once the contr
   expect(after).not.toEqual(before);
 });
 
-// WHY (owner, 2026-10-06): the links sent back after a Debug export never
-// put the owner where he was: a link could only name a place (`at=`), and
-// the intro flew its own approach. A `view=` link opens at the export's
-// pose, the intro skipped and the camera his; the export carries that link
-// itself. This opens the owner's pose of 2026-10-06 (17.5 km over the
-// Aosta valley, looking north) and holds that the camera is there (to a
+// WHY: a link in a Debug export must put its reader where the exporter
+// stood: `at=` only names a place, and the intro flies its own approach. A
+// `view=` link opens at the export's pose, the intro skipped and the camera
+// the user's; the export carries that link itself. This opens a pose 17.5 km
+// up, looking north, and holds that the camera is there (to a
 // metre and 0.1 degree, the link's own precision; swept x0.5/x1/x2 on the
 // angle), that the controls have it, and that the export's link reads
 // back the same view.

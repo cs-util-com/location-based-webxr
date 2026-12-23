@@ -87,7 +87,7 @@ describe("treeSize", () => {
     }
   });
 
-  // Why this test matters: the default height is the toggle the owner judges
+  // Why this test matters: the default height is a toggle judged by eye
   // (8, 10, 12 m); it must move the untagged trees and only them, and the
   // same tree must keep its own spread on every device.
   it("scales an untagged tree with the default, seeded and bounded", () => {
@@ -111,7 +111,7 @@ describe("treeSize", () => {
 });
 
 describe("treeColour", () => {
-  // Why this test matters: the owner's complaint is a saturated tree green
+  // Why this test matters: the page exists to avoid a saturated tree green
   // (chroma 62) against a ground of 21; the palette must stay muted for every
   // class, and stay well under the heat ramp's floor of about 80.
   it("keeps every class muted, below today's tree green", () => {
@@ -152,8 +152,8 @@ describe("treeColour", () => {
 });
 
 describe("formOf and trunkLayout", () => {
-  // Why this test matters: DEC-R4-10 (owner, 2026-07-31) says an untagged
-  // tree is "a neutral form", not the fir cone today draws; the broadleaved
+  // Why this test matters: an untagged tree must not claim a specific shape,
+  // so it draws as a neutral form, not as a fir cone; the broadleaved
   // crown is offered only as the page's alternative.
   it("draws an untagged tree as the neutral form by default", () => {
     assert.equal(formOf("unknown"), "neutral");
@@ -183,7 +183,7 @@ describe("barrierStyle", () => {
     assert.notEqual(barrierStyle({ barrier: "hedge" }).colour, 0xc8ccd8);
   });
 
-  it("keeps the owner's 2 m for walls and hedges and lets tags win", () => {
+  it("keeps the library's 2 m for walls and hedges and lets tags win", () => {
     assert.equal(barrierStyle({ barrier: "hedge" }).heightM, 2);
     assert.equal(barrierStyle({ barrier: "wall" }).heightM, 2);
     assert.equal(

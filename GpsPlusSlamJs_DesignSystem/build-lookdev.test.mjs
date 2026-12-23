@@ -1,8 +1,8 @@
 /**
  * Tests for the look-dev page's deploy builder.
  *
- * Why this file matters: the deployed page (PR previews at /lookdev/, how
- * the owner opens it on a phone) is assembled by crawling imports, not by a
+ * Why this file matters: the deployed page (PR previews at /lookdev/, how it
+ * is opened on a phone) is assembled by crawling imports, not by a
  * bundler. A missed file is a 404 that shows up as a blank canvas on a phone,
  * and a missed prefix rewrite points at the site root, where nothing lives.
  * Neither would fail any other gate, so this builds the real page into a
@@ -113,8 +113,8 @@ describe("discoverEntries", () => {
 });
 
 // WHY: a lab is deployed exactly like the main page (its modules crawled,
-// its stylesheets copied), and the landing index names every page, so the
-// owner can open each prototype on a phone from one link.
+// its stylesheets copied), and the landing index names every page, so each
+// prototype opens on a phone from one link.
 describe("buildLookdev with a lab", () => {
   let root;
   let out;
@@ -752,7 +752,7 @@ describe("buildLookdev with the real terrain lab", () => {
 // the static imports alone, must never include.
 // Why: the city look lab's fixtures are fetched at runtime, so only the
 // literal `new URL(…, import.meta.url)` brings them into the deploy; a page
-// without them is a blank canvas on the owner's phone.
+// without them is a blank canvas on a phone.
 describe("buildLookdev with the real city look lab", () => {
   let out;
   let files;

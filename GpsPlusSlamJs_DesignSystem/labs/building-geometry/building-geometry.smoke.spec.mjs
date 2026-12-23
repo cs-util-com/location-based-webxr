@@ -29,7 +29,7 @@ async function watch(page) {
 }
 
 // Why this test matters: a camera whose "today" picture is missing, or a
-// fixture that stops building, would leave the owner comparing nothing with
+// fixture that stops building, would leave a viewer comparing nothing with
 // something; the fast tier opens only the default view.
 for (const { id, view } of allShots()) {
   test(`building geometry ${id} ${view}`, async ({ page }) => {

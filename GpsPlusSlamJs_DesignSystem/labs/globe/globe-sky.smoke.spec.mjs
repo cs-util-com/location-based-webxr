@@ -345,7 +345,7 @@ test("the clouds drift with the clock", async ({ page }) => {
     await shot("cloudDrift=0&cloudOpacity=0"),
     await shot("cloudDrift=0.5&cloudOpacity=0"),
   );
-  // The floor, reported across ±50 % (owner rule 2026-09-13).
+  // The floor, reported across ±50 % (a one-value verdict is provisional).
   const FLOOR = 5;
   console.log(
     `cloud drift, mean |Δ luminance| over 81 probes: ${moves.toFixed(2)} (clouds off: ${bare.toFixed(2)}); floor ${FLOOR}: ` +
@@ -628,7 +628,7 @@ test("the faintest-star limit reaches the pixels", async ({ page }) => {
 // show: beside the Earth, looking 30° past the galactic centre, the pixels
 // around the centre's projected point are brighter with the band on than
 // off (the stars off, so only the band differs). The floor is reported
-// across ±50 % (owner rule 2026-09-13).
+// across ±50 % (a one-value verdict is provisional).
 test("the Milky Way is visible towards the galactic centre", async ({
   page,
 }) => {
@@ -686,7 +686,7 @@ test("the Milky Way is visible towards the galactic centre", async ({
 
 // WHY: the terrain dive needs float
 // textures filtered linearly, which not every phone offers. The lab states
-// it in a line the owner can read on his phone before that work starts.
+// it in a line that can be read on the phone itself.
 test("the device line says whether float textures filter linearly", async ({
   page,
 }) => {

@@ -113,7 +113,7 @@ test("two builds are identical", () => {
   assert.deepEqual(a.street, b.street);
 });
 
-// Why: the owner's rule is that the class wins for pedestrian ways (DEC-R7b-4);
+// Why: the class wins for pedestrian ways:
 // a sidewalk may be lighter than a path, but it stays in the warm family and
 // never takes a carriageway grey.
 test("a sidewalk is lighter than a footway and stays warm", () => {

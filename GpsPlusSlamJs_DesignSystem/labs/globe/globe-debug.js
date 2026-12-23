@@ -1,7 +1,7 @@
 /**
  * The globe lab's Debug panel:
  * a small button, always there. Opened, it shows the altitude
- * and distance live, records frame times and events while the owner zooms
+ * and distance live, records frame times and events while the user zooms
  * by hand (touches do not void it, unlike `#perf=1`'s scripted runs), and
  * Copy puts the device, the live state, the recording and the event log on
  * the clipboard as one JSON (`globe-debug-log.js`). The frame statistics

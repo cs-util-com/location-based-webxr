@@ -3,7 +3,7 @@
  * in a frame, driven through its test
  * hooks along its fly-in onto the Alps, captured at 300, 100, 30 and 10 km
  * at a day and a low sun, one row per colour approach, with the numbers the
- * owner picks by: the colour difference to the globe's pixel at the
+ * approach is picked by: the colour difference to the globe's pixel at the
  * hand-over altitude (per ground point, and averaged over each imagery
  * pixel's footprint), the local contrast on the ground and the frame cost.
  * The numbers are LOGGED (a table, the console, `window.__terrainCompare`),

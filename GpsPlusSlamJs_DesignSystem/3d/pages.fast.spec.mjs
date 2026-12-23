@@ -383,8 +383,8 @@ test("the AR shadows lab opens and draws without errors @pr", async ({
   expect(stdev).toBeGreaterThan(DRAWN_MIN_STDEV);
 });
 
-// Why this test matters: the building geometry lab is how the owner checks the
-// OSM roof and part fixes by eye; its default view loads the largest site
+// Why this test matters: the building geometry lab is where the OSM roof and
+// part fixes are checked by eye; its default view loads the largest site
 // fixture and builds the city in the page, so it is what still catches a
 // library module the page cannot import or a fixture the route does not serve.
 // Untagged: a lab is not a core flow a pull request could break, so it runs in

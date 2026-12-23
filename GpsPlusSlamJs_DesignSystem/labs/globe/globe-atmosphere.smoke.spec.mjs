@@ -3,7 +3,7 @@
  * The globe's atmosphere seen from space (the Globe package's
  * `globe-atmosphere.ts`).
  *
- * Why this file matters: the owner's reference shows a bright, almost
+ * Why this file matters: a photo of the Earth shows a bright, almost
  * white-cyan band just inside the Earth's edge and a soft blue halo just
  * outside it, ONLY where the sun shines, fading towards the terminator,
  * and a blue veil over the day side. The pass is physical (a march through
@@ -61,7 +61,7 @@ const readLum = async (page, points) =>
 
 /**
  * The floors, 8-bit luminance, against the pass off, reported at x0.5, x1
- * and x2 (owner rule 2026-09-13):
+ * and x2 (a one-value verdict is provisional):
  * - the lit limb must brighten by `LIMB`, inside and just outside the edge;
  * - the night limb must change by less than `NIGHT`;
  * - the day side's centre must turn bluer (blue minus red up by `VEIL`).
@@ -183,9 +183,9 @@ const PEAK_FRACTION = 0.3;
 const PLATEAU_DROP = 8;
 const PLATEAU_DROPS = [4, PLATEAU_DROP, 16];
 
-// WHY: the owner judges the halo's width by eye (DEC-GL4-11: as wide as
-// the reference by default, the thickness slider back down to the physical
-// air); this puts numbers on it. Across the lit edge, the luminance inside
+// WHY: the halo's width is judged by eye (wider than the physical air by
+// default, the thickness slider back down to it); this puts numbers on it.
+// Across the lit edge, the luminance inside
 // the disc and out into space per distance, at both ends of the slider and
 // at the default, and the colour at the brightest point, which must stay
 // blue whatever the width. Out in space the halo holds a saturated
@@ -542,7 +542,7 @@ async function medianMs(page) {
 }
 
 // WHY: the research estimated a phone would pay 1.5-5 ms for this march;
-// the owner decides with the ratio in hand. Logged per sample count and,
+// this gives the ratio to decide with. Logged per sample count and,
 // on the phone tier, per pixel-ratio cap; SwiftShader timings are relative
 // only, so each is a ratio to the pass off in the same page and setting.
 // A MEASUREMENT, not a check (it cannot fail on a cost), so it runs only
@@ -720,8 +720,8 @@ test("the plate measures the atmosphere's cost and shows it in the device line",
   expect(errors).toEqual([]);
 });
 
-// WHY (owner, 2026-10-06): "it is more the glow of the globe that causes
-// the sharp edge". Below the hand-over the space pass keeps its veil over
+// WHY: the globe's own glow can draw a sharp edge at the horizon.
+// Below the hand-over the space pass keeps its veil over
 // the ground (the framework haze alone is too thin
 // at 80-40 km, and fading the veil there broke the hand-over's continuity
 // smoke), but its rays ended at the ellipsoid: relief standing above the

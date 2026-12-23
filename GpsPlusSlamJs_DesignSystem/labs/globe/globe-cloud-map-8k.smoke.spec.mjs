@@ -287,7 +287,7 @@ test("a device that holds only 4096 joins the same pieces at half size", async (
 // latitudes. Measured 2026-10-09: the eased map x0.57 / x0.73 / x0.82 of
 // the median (lat -20 / 0 / 20); the same view with the pieces served
 // UNEASED (a one-time control, the source cut as it comes) x1.23 / x2.38 /
-// x1.34, so the measure fails on the seam the owner would have seen.
+// x1.34, so the measure fails on a visible seam.
 // Logged against x1.0, x1.2 and x1.5. By day there (00:00 UTC): at the
 // other tests' 11:00 the date line is in the night and every jump reads 0.
 const PACIFIC_NOON = QUIET.replace(TIME, "time=2026-10-05T00:00:00Z");

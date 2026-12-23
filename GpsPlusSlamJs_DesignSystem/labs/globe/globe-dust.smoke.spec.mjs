@@ -106,7 +106,7 @@ test("during a flight the streaks pour outward from where the camera heads, and 
   expect(out.shown).toBe(false);
 });
 
-// WHY (D1b, DEC-R3-11): the owner tunes the streaks in the panel; a knob
+// WHY: the streaks are tuned by eye in the panel; a knob
 // in the hash must reach the pass (the count as a prefix of the field),
 // live, and an absent knob keeps the default.
 test("the streaks' knobs reach the pass, live", async ({ page }) => {
@@ -122,7 +122,7 @@ test("the streaks' knobs reach the pass, live", async ({ page }) => {
   await page.evaluate(() => window.__globeLab.timeFrames(2));
   const after = await page.evaluate(() => window.__globeLab.state().dust);
   expect(errors).toEqual([]);
-  // The owner's pick (DEC-R3-17): 2,500 by default.
+  // Picked by eye: 2,500 by default.
   expect(before.count).toBe(2500);
   // Every knob the panel names reaches the pass (the count
   // alone would miss a knob that is never handed on).
@@ -138,8 +138,8 @@ test("the streaks' knobs reach the pass, live", async ({ page }) => {
   });
 });
 
-// WHY (the owner on r812, round-4 plan DEC-R4-4): far out, turning the globe
-// by hand poured streaks sideways across the screen for 5-7 s. Under the
+// WHY: far out, turning the globe by hand must not pour streaks sideways
+// across the screen. Under the
 // user's own controls only the distance to the Earth makes streaks: a drag
 // that turns the globe shows none, during it or after; a wheel zoom toward
 // the Earth shows them.

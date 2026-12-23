@@ -2,8 +2,8 @@
 /**
  * The cloud volume near the camera.
  *
- * Why this file matters: the owner asked for volume clouds with no "plop"
- * anywhere on the descent. The volume fades in by altitude (40 to 30 km)
+ * Why this file matters: the volume clouds must not pop in anywhere on the
+ * descent. The volume fades in by altitude (40 to 30 km)
  * while the shell opens a hole of the same size, so the clouds must never
  * jump. Measured with the bounds stated before building (each
  * swept x0.5/x1/x2):
@@ -44,7 +44,7 @@ const HOLD_KM = 12;
 // `cloudNoise=tile`: these were measured on the baked tile; the live noise
 // (the lab's default since round-4 DEC-R4-6) has its own smoke.
 const BASE = `spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&relief=1&reliefHeights=synthetic&detail=0&reliefNear=3&cloudNoise=tile`;
-/** The bounds' sweep factors (the owner's rule: a one-value verdict is provisional). */
+/** The bounds' sweep factors (a one-value verdict is provisional). */
 // The wait for the landing and the relief to settle (frame-bound; the
 // helpers' RELIEF_SETTLE_MS says why). Here measured 2026-10-09 at about
 // 1.5 s a frame with the volume (0.75 s without), about 300 s, the same
@@ -181,9 +181,9 @@ test("the cloud volume fades in on the descent without a jump, ending at the rel
   expect(worstStep).toBeLessThanOrEqual(STEP);
 });
 
-// WHY: the owner zoomed in on r777 and saw no volume clouds, while the test
-// above was green ("the frame differs from the shell-only frame" held on a
-// few distant pixels). One cause was the near plane: the volume was drawn
+// WHY: the test above can be green while no volume clouds are to be seen
+// ("the frame differs from the shell-only frame" holds on a few distant
+// pixels). One cause was the near plane: the volume was drawn
 // with the camera's own, fitted to the GROUND (0.3 x the clearance), and
 // once the deck is nearer than that (at 10.5 km, the deck's top 1.3 km
 // below and the ground ~8 km: a 2.3 km near plane) every view down clipped
@@ -273,9 +273,9 @@ test("the cloud volume reaches toward the horizon, not only around the camera", 
 // km by hand; there the flat frame stood 4.7 km off the curved ground, and
 // the cloud deck, flat in the frame, floated above the 11 km camera as
 // clouds in the sky. The frame now moves under the camera once it drifts
-// more than 20 km. This stands where the owner stood and holds that the
+// more than 20 km. This stands at such a pose and holds that the
 // frame came along (within the drift of the camera's ground point).
-const OWNER_POSE = {
+const FLOWN_POSE = {
   lat: 46.01573406214657,
   lng: 10.315647467533294,
   altitudeKm: 11.20566007039464,
@@ -293,7 +293,7 @@ test("the world frame follows a camera flown far from the target, so the cloud d
     HOLD_KM,
     { latitude: 46.948, longitude: 7.4474 },
   );
-  await page.evaluate((p) => window.__globeLab.placeView(p), OWNER_POSE);
+  await page.evaluate((p) => window.__globeLab.placeView(p), FLOWN_POSE);
   await page.evaluate(() => window.__globeLab.timeFrames(4));
   const frameTarget = await page.evaluate(
     () => window.__globeLab.state().worldFrame,
@@ -303,8 +303,8 @@ test("the world frame follows a camera flown far from the target, so the cloud d
   const driftM =
     R *
     Math.hypot(
-      (frameTarget.lat - OWNER_POSE.lat) * rad,
-      (frameTarget.lng - OWNER_POSE.lng) * rad * Math.cos(OWNER_POSE.lat * rad),
+      (frameTarget.lat - FLOWN_POSE.lat) * rad,
+      (frameTarget.lng - FLOWN_POSE.lng) * rad * Math.cos(FLOWN_POSE.lat * rad),
     );
   console.log(
     `the frame after a 244 km flight: ${JSON.stringify(frameTarget)}, ${(driftM / 1000).toFixed(1)} km from the camera's ground point`,
@@ -313,12 +313,12 @@ test("the world frame follows a camera flown far from the target, so the cloud d
   expect(driftM).toBeLessThan(20_000);
 });
 
-// WHY (C3): the owner asked for the volume's shadows compared against the
-// 2D layer's. The same ground pixels at the 12 km hold, looking down, with
+// WHY: the volume's shadows must agree with the 2D layer's.
+// The same ground pixels at the 12 km hold, looking down, with
 // no cloud shadow, the shell's soft shadow (the default) and the volume's
 // (cloudShadowFrom=1, from the same map through the volume's own clouds):
 // each shadow's mean darkening and how alike the two patterns are (their
-// correlation over the pixels). Logged for the owner's eye; asserted only
+// correlation over the pixels). Logged; asserted only
 // that neither brightens the ground and that the volume's shadow darkens.
 test("the volume's shadow on the relief against the shell's soft shadow", async ({
   page,
@@ -405,8 +405,7 @@ test("the cloud volume compiles and draws its hex-tiled clouds with cloudHex=1",
   expect(coverage.lowerShare).toBeGreaterThanOrEqual(LOWER_SHARE);
 });
 
-// WHY (the owner, 2026-10-08, r805: "zooming out and back in, the clouds
-// sometimes jump, as if a random seed were not persisted"): the frame
+// WHY: zooming out and back in, the clouds must not jump: the frame
 // recentres under the camera once its ground point drifts 20 km from the
 // origin, and the noise's anchoring was right only along a parallel or a
 // meridian. A ground point between the two places must read the same noise

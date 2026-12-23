@@ -1,8 +1,8 @@
 /**
  * Tests for the terrain lab's exaggeration and view-width rules.
  *
- * Why this file matters: the owner chose "auto" as a SWITCH, off by default,
- * so by default the relief is exactly the slider (2x). With auto on, the
+ * Why this file matters: "auto" is a SWITCH, off by default,
+ * so by default the relief is exactly the slider (3x). With auto on, the
  * factor multiplies the slider and the readout must say the product. A rule
  * that silently applied auto, or capped the product instead of the factor,
  * would show a different relief than the one set. The auto rule's
@@ -26,9 +26,8 @@ const close = (a, b, eps, what) =>
   assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} vs ${b}`);
 
 describe("the slider", () => {
-  // DEC-TR-4's range; the start moved from 2 to the owner's 3 (globe
-  // round-5 DEC-GL5-5: "rather too strong at first" than too weak).
-  it("runs 1-10 and starts at 3 (DEC-TR-4, DEC-GL5-5)", () => {
+  // The start is rather too strong at first than too weak to see.
+  it("runs 1-10 and starts at 3", () => {
     assert.deepEqual(
       [EXAGGERATION.min, EXAGGERATION.max, EXAGGERATION.fallback],
       [1, 10, 3],

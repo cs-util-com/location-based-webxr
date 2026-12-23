@@ -10,7 +10,7 @@
  *   GLOBE_SHOTS_DIR=/tmp/globe-shots/before pnpm run test:e2e labs/globe/globe-reference-shots.smoke.spec.mjs
  *   node labs/globe/globe-reference-shots-compare.mjs /tmp/globe-shots/before /tmp/globe-shots/after /tmp/globe-shots/diff
  *
- * The page is the owner's reference link with time and motion pinned: the
+ * The page is one reference link with time and motion pinned: the
  * time is fixed (the sun stands and the stars do not turn), the clouds' far
  * drift rate is 0 (`cloudDrift=0`: they drift on the monotonic clock even
  * with the time pinned, so only the rate holds them still), every view is
@@ -459,7 +459,7 @@ test("the drift view and the intro trace on Playwright's clock", async ({
   expect(foreign).toEqual([]);
 });
 
-// WHY: the held views look at the bands from one fixed pose; the owner
+// WHY: the held views look at the bands from one fixed pose; a user
 // sees them from the reference flight, whose camera pitches and moves as it
 // dives. Held at fixed times on the flight's own clock, the flight is the
 // same in two builds, so its shots at 120, 60 and 20 km compare like the

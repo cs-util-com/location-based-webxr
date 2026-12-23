@@ -2,9 +2,9 @@
 /**
  * The clouds on their own shell, measured in the browser.
  *
- * Why this file matters: the owner saw the relief turn into a black-and-white
- * relief under a passing cloud: the clouds were painted into the ground's
- * colour, so the relief's shading lit the cloud. With the shell the ground
+ * Why this file matters: clouds painted into the ground's colour turn the
+ * relief black and white under a passing cloud, because the relief's shading
+ * lights the cloud. With the shell the ground
  * keeps its own colour, the clouds float above it, and a soft shadow is the
  * only trace they leave on the ground. Measured at the hold over the relief,
  * all from one parked view (the clouds' look switches apply live):

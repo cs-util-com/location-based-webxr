@@ -1,8 +1,8 @@
 /**
  * Tests for the terrain lab's place, field and hash parameters.
  *
- * Why this file matters: the hash is the lab's one state, so a link the
- * owner sends reproduces a view. A malformed or out-of-range value must read
+ * Why this file matters: the hash is the lab's one state, so a shared link
+ * reproduces a view. A malformed or out-of-range value must read
  * as the default, never as NaN reaching a shader uniform (a NaN height
  * removes the whole draw with no error). The field's geometry is pinned
  * because the padding ring must cover the sky-view march, or the region's
@@ -211,9 +211,9 @@ describe("readTerrainParams", () => {
     }
   });
 
-  // A `shadow` key overrides the owner's default for any style, so a link
-  // the owner tuned keeps its value; out of range reads as the default.
-  it("uses the owner's shadow unless the hash sets one", () => {
+  // A `shadow` key overrides the default for any style, so a tuned link
+  // keeps its value; out of range reads as the default.
+  it("uses the default shadow unless the hash sets one", () => {
     for (const id of Object.keys(TERRAIN_STYLES)) {
       assert.equal(readTerrainParams(`style=${id}&shadow=0.3`).shadow, 0.3);
     }

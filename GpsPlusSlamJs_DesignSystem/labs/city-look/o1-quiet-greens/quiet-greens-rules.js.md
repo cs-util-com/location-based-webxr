@@ -37,11 +37,12 @@ It uses no three.js and no DOM, so `node --test` covers all of it.
 - `treeColour(class, key, { tint, jitter })` returns a muted sRGB colour per class, with chroma 20 to 35. Today's tree colour is 62.
   - A seeded lightness spread is applied per key.
   - `tint` scales the chroma; 0 gives grey.
-- `formOf(leafType, { untagged })` returns `broad`, `needle` or `neutral`. An untagged tree is `neutral` (DEC-R4-10), or `broad` with `{ untagged: "broad" }`.
+- `formOf(leafType, { untagged })` returns `broad`, `needle` or `neutral`. An untagged tree is `neutral`, so it claims no specific shape, or `broad` with `{ untagged: "broad" }`.
 - `trunkLayout(form, heightM)` returns `{ crownBaseM, crownHeightM }`, which sum to the height.
 - `barrierStyle(tags)` returns `{ kind, colour, heightM, thicknessM, heightTagged, taggedColour }`.
   - Default sizes:
-    - hedge and wall: 2 m. This is the owner's, DEC-R11-2.
+    - hedge and wall: 2 m, the library's untagged height (osm-h3
+      `barriers.ts`).
     - city wall: 6 m.
     - retaining wall: 1 m.
     - fence: 1.2 m.

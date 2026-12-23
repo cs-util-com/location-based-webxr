@@ -74,9 +74,9 @@ function randomPolyline(rand) {
   return points;
 }
 
-// Why: the discs style is what the owner compares against, so the mitre work
-// must not move a single float of it. The digests were taken from the builder
-// before the mitre style existed (2026-11-08), on a fixture with a bend, a
+// Why: the discs style is what the mitre style is compared against, so it
+// must not move by a single float. The digests come from the builder without
+// the mitre style, on a fixture with a bend, a
 // junction, a footway and two ranks, at both join thresholds.
 test("joinStyle 'discs' is today's output byte for byte", () => {
   const ways = [
@@ -148,8 +148,8 @@ test("a straight way is 2 triangles a segment plus its two end discs", () => {
   assert.equal(built.stats.joinTriangles, 0);
 });
 
-// Why: the defect the owner saw. A gently curved road lost its disc at every
-// point under 10 degrees and showed a sawtooth of bare-ground notches on its
+// Why: a gently curved road without a disc at every
+// point under 10 degrees shows a sawtooth of bare-ground notches on its
 // outer side. The strip must cover the outer wedge at every such point.
 test("a near-straight curve has no notch on either side", () => {
   const points = [];
@@ -353,9 +353,9 @@ function edgesAt(built, x, y) {
   return found;
 }
 
-// Why: the dark lines ACROSS the road the owner saw. Where two ways meet, the
-// one drawn on top kept its kerb edges inside the other's surface (screenshots
-// r1153/shots/top-discs.png against top-discs-noedge.png). In the mitre style
+// Why: dark lines must not run ACROSS the road. Where two ways meet, the
+// one drawn on top would keep its kerb edges inside the other's surface. In
+// the mitre style
 // the kerb fades out over `kerbTaperM` before the other way's half width and
 // is off inside it; junction discs carry no kerb either. A dead end keeps its.
 test("the kerb is off where a way runs into another, on elsewhere", () => {

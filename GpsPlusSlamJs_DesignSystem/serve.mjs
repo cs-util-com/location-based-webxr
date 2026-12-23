@@ -1,8 +1,8 @@
 /**
- * Tiny dependency-free static server for the phone round: serves this
- * package over the LAN so an Android phone on the same Wi-Fi can open
- * the design system live (owner decision 2026-08-27: LAN server, not a
- * hosted deploy - refresh-speed iteration beats HTTPS).
+ * Tiny dependency-free static server for trying pages on a phone: serves
+ * this package over the LAN so an Android phone on the same Wi-Fi can open
+ * the design system live (a LAN server, not a hosted deploy: refresh-speed
+ * iteration beats HTTPS).
  *
  * Usage:  pnpm run serve   (then open the printed LAN URL on the phone)
  *         the 3D look-dev page is at /3d/

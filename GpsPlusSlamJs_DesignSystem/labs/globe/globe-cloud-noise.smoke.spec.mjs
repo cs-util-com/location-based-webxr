@@ -3,9 +3,9 @@
  * The clouds' live per-octave noise in the globe lab (`cloud-live-noise.ts`
  * in the framework).
  *
- * Why this file matters: the owner saw the volumetric clouds as "carpet
- * tiles that are all identical" and asked that a repeating
- * pattern must never be recognisable. The live noise's arithmetic and its
+ * Why this file matters: a repeating pattern in the volumetric clouds, like
+ * identical carpet tiles, must never be recognisable. The live noise's
+ * arithmetic and its
  * "no repetition" are measured on the CPU (the framework's unit and sweep
  * tests); what only a browser can show is held here:
  *
@@ -19,9 +19,9 @@
  * - **It compiles and draws** in the ground sky's slab and the volume's
  *   shadow, with no console error, and its frame cost against the tile as a
  *   ratio within one page load (SwiftShader: relative only).
- * - **Screenshots for the owner** (tile, hex and live at the same pose,
+ * - **Screenshots to judge by eye** (tile, hex and live at the same pose,
  *   toward the horizon from about 12 and 26 km), written when
- *   `N1_SHOTS_DIR` names a folder; they are the owner's to judge.
+ *   `N1_SHOTS_DIR` names a folder.
  */
 import { expect, test } from "@playwright/test";
 
@@ -186,7 +186,7 @@ test("cloudNoise=live compiles and draws in the volume, its cost against the til
   expect(Number.isFinite(ratio)).toBe(true);
 });
 
-test("tile, hex and live at the same poses, for the owner's eye", async ({
+test("tile, hex and live at the same poses, to judge by eye", async ({
   page,
 }) => {
   test.setTimeout(1_800_000);
@@ -227,7 +227,7 @@ test("tile, hex and live at the same poses, for the owner's eye", async ({
     }
   }
   console.log(
-    `owner shots ${dir ? `written to ${dir}` : "not written (no N1_SHOTS_DIR)"}: ${Object.entries(
+    `shots ${dir ? `written to ${dir}` : "not written (no N1_SHOTS_DIR)"}: ${Object.entries(
       frames,
     )
       .map(([k, v]) => `${k} share ${v.share.toFixed(2)} drawn ${v.drawn}`)
@@ -296,10 +296,10 @@ test("the drawn cover by distance from the 5 km hold, tile against live", async 
 // WHY: the tile is
 // 0.7 fBm + 0.3 fBm at three times the frequency, so its cloud edges carry
 // more fine detail than live's gain-0.5 octaves. The fine gain is the knob;
-// these shots are the owner's to judge: the tile, live, and live with the
+// these shots are judged by eye: the tile, live, and live with the
 // fine gain at 0.65, at 12 km toward the horizon and from the 5 km hold
 // looking down at the edges. Written when `N1_SHOTS_DIR` names a folder.
-test("cloud edges: tile, live and live with more fine detail, for the owner's eye", async ({
+test("cloud edges: tile, live and live with more fine detail, to judge by eye", async ({
   page,
 }) => {
   test.setTimeout(1_800_000);

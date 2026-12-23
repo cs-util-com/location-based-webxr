@@ -11,7 +11,7 @@
   `reliefCache().stalled`, G1 1c: the G0 spikes found it stalling
   silently), the relief's kept heights (count and MiB), and the event
   count.
-  - **Record** starts a recording of frame times and events while the owner
+  - **Record** starts a recording of frame times and events while the user
     zooms by hand: touches do not void it, unlike `#perf=1`'s scripted
     runs. **Stop** ends it and shows the framework's summary.
   - **Copy** puts the device block (`globe-device.js`), the live state, the

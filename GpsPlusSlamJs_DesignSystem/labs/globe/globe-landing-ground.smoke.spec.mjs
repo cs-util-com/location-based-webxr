@@ -8,7 +8,7 @@
  *
  * The gating test runs with the relief on and its height tiles synthetic
  * (generated in the page: nothing leaves 127.0.0.1, as the relief smokes
- * do), so the place has a ground of about 1.3 km at Lucerne. The owner's
+ * do), so the place has a ground of about 1.3 km at Lucerne. The
  * screenshots over the REAL relief at Lucerne and near Pilatus fetch the
  * AWS tiles and are taken only with `GLOBE_LANDING_SHOTS_DIR` set.
  */
@@ -149,7 +149,7 @@ for (const [name, place, mayLift] of [
 // landings over the REAL relief at Lucerne and near Pilatus, as images.
 // Network: the AWS height tiles (the relief's own source), so only on
 // request; the city's Overpass data is answered empty here.
-test("the owner's screenshots: landed 150 m up at Lucerne and near Pilatus", async ({
+test("screenshots over the real relief: landed 150 m up at Lucerne and near Pilatus", async ({
   browser,
 }) => {
   const dir = process.env.GLOBE_LANDING_SHOTS_DIR;

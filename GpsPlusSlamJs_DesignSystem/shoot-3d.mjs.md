@@ -3,7 +3,7 @@
 - Purpose: render every look preset under every tone map (AgX, ACES,
   Neutral), from two camera views, so a
   look can be judged side by side and each tuning pass leaves a record.
-- Public API (CLI): `pnpm run shoot:3d [-- --preset=<id>] [--tone=<agx|aces|neutral>] [--view=<city|sun|antisun|lake|aloft|inside|above>] [--cloud-mode=<dome|sheet|slab>] [--cover=<0..1>] [--parity]`. A non-dome cloud mode adds its name to the file name. (The slab runs at 8 steps, the only count the page offers since the owner's round 2.)
+- Public API (CLI): `pnpm run shoot:3d [-- --preset=<id>] [--tone=<agx|aces|neutral>] [--view=<city|sun|antisun|lake|aloft|inside|above>] [--cloud-mode=<dome|sheet|slab>] [--cover=<0..1>] [--parity]`. A non-dome cloud mode adds its name to the file name. (The slab runs at 8 steps, the only count the page offers.)
   Writes `shots/3d/<preset>-<tone>-<view>.png` (gitignored) and prints
   each path. With
   `--parity` it also prints the GPU/CPU LUT comparison as JSON.

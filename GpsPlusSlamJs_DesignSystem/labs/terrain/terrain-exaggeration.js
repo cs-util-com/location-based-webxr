@@ -1,10 +1,10 @@
 /**
  * The terrain lab's exaggeration, view width and slope boost.
  *
- * - The slider sets E directly, 1-10, 3 by default (the owner's look value,
- *   globe round-5 DEC-GL5-5; 2 before).
- * - "Auto" is a SWITCH, off by default (the owner rejected "auto on by
- *   default"). On, E = slider x autoFactor(W): the FACTOR is capped at 3,
+ * - The slider sets E directly, 1-10, 3 by default (picked by eye: rather
+ *   too strong at first than too weak to see).
+ * - "Auto" is a SWITCH, off by default, so the relief is what the slider
+ *   says. On, E = slider x autoFactor(W): the FACTOR is capped at 3,
  *   the product is not, so slider 2 at 250 km reads 5.3x.
  * - W, the view width, comes from the camera's altitude with a fixed
  *   reference view (portrait, 50° vertical field of view): W = 0.43 x

@@ -234,8 +234,8 @@ function angleDeg(a, b) {
  * asserts 0.01° instead: measured 0.0008° for every target (all of it the
  * measuring ray's own offset), and a camera on the geodetic normal instead
  * of the geocentric ray misses by up to 0.19° (0.19° at Cologne), which
- * 0.25° would let through. The verdict is reported across the sweep (owner
- * rule 2026-09-13: a one-value verdict is provisional).
+ * 0.25° would let through. The verdict is reported across the sweep (a
+ * one-value verdict is provisional).
  */
 const CENTRE_TOLERANCE_DEG = 0.01;
 const CENTRE_SWEEP_DEG = [0.01, 0.1, 0.25, 0.5];
@@ -357,8 +357,8 @@ test("without a granted position falls back to Central Park at once; replay runs
  *   clouds off, measured 117 (matte water, roughness 1, 6.4);
  * - seam: per row, the jump across the 180° line against the largest
  *   ordinary jump on that row, the worst row (see the seam test).
- * The verdicts are reported across ±50 % of each floor (owner rule
- * 2026-09-13).
+ * The verdicts are reported across ±50 % of each floor (a one-value
+ * verdict is provisional).
  */
 const M3 = { day: 30, night: 40, glint: 40, seamRatio: 1.5 };
 const SWEEP = [0.5, 1, 1.5];

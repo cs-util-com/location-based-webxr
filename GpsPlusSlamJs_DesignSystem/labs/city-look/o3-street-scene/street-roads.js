@@ -67,8 +67,8 @@ export function rankOf(tags) {
 
 /**
  * A way's colour: `base` (the library's `roadColour`) except a separately
- * mapped sidewalk, which stays in the pedestrian family (the class wins,
- * DEC-R7b-4) but reads as paved concrete, lighter than a path.
+ * mapped sidewalk, which stays in the pedestrian family (the class wins) but
+ * reads as paved concrete, lighter than a path.
  */
 export function streetColour(tags, base) {
   if (tags?.highway === "footway" && tags.footway === "sidewalk") {

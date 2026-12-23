@@ -1,8 +1,8 @@
 /**
  * The globe lab's debug log and export.
  *
- * Why this test matters: the owner reports what they saw on the phone in
- * audio and pastes this export, so the log is how a report is checked
+ * Why this test matters: a tester describes what they saw on the phone
+ * and pastes this export, so the log is how a report is checked
  * against what the page did. It must keep the newest events within a fixed
  * size however long a session runs, and its JSON must always parse: a
  * NaN or Infinity in a live number (an altitude before the first frame)

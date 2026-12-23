@@ -51,8 +51,9 @@ export const PARAMS = Object.freeze({
   tallShareMin: 0.5,
   /**
    * A footprint larger than this is a hall, a block or a mall: no roof. Below
-   * 2 369 m² it starts to flatten Meggen's village centre, which the owner
-   * chose V2 for, so it is only a net for the very large.
+   * 2 369 m² it starts to flatten Meggen's village centre, whose closed
+   * roofscape is the look this page is for, so it is only a net for the very
+   * large.
    */
   largeFootprintM2: 2500,
 });
@@ -745,8 +746,8 @@ function planHouse(entry, area, segments, options) {
  * metres, buildings and parts only. Options: `triangulate(contour, holes)`,
  * `heightLimitM`, `simplifyToleranceM`, `gableShare`, `overhangM`, `maxRiseM`,
  * `sharedGapM` and the prior's thresholds, each defaulting to `PARAMS`;
- * `refusals: false` turns the local prior and the class and size refusals off,
- * which is V2 as the owner first saw it. Returns `{ plans, counts }`; a plan's
+ * `refusals: false` turns the local prior and the class and size refusals off.
+ * Returns `{ plans, counts }`; a plan's
  * `roof` is null for a house the method failed on (`counts.failed`) or one
  * the rules refused a roof (`why`, `counts.refused`), which stays flat.
  * Pure and repeatable: the same entries give the same plans.

@@ -41,7 +41,7 @@ const HOLD_KM = 40;
 // frame budget was measured on the baked tile; the live noise's own cost is
 // measured in globe-cloud-noise.
 const BASE = `spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&relief=1&reliefHeights=synthetic&detail=0&cloudNoise=tile`;
-/** The bounds' sweep factors (the owner's rule: a one-value verdict is provisional). */
+/** The bounds' sweep factors (a one-value verdict is provisional). */
 const SWEEP = [0.5, 1, 2];
 const STEP = 1;
 const EXPOSURE_PER_TENTH = 2;

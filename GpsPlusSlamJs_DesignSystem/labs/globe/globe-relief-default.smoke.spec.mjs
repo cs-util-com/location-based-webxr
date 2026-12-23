@@ -2,9 +2,9 @@
 /**
  * The relief by default.
  *
- * Why this file matters: since F2a every viewer gets the relief without
- * asking for it (`#relief=0` keeps the old globe). The owner decided the
- * globe's look above the band stays unchanged, so the default
+ * Why this file matters: every viewer gets the relief without asking for it
+ * (`#relief=0` draws the plain globe). The globe's look above the band must
+ * not change by it, so the default
  * page, held in orbit over the Alps, must draw the same frame as
  * `relief=0` there, and it must boot without errors. Its cost is stated:
  * the boot to the settled orbit with and without the relief, each in its
@@ -19,9 +19,9 @@ import { arriveAt, bootGlobe } from "./globe-smoke-helpers.mjs";
 const AT = { lat: 46.5, lng: 9 };
 // cityWarm=0: no city data at load (K0), as in every other smoke.
 const VIEW = `at=${AT.lat},${AT.lng}&spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&cityWarm=0`;
-/** The bounds' sweep factors (the owner's rule: a one-value verdict is provisional). */
+/** The bounds' sweep factors (a one-value verdict is provisional). */
 const SWEEP = [0.5, 1, 2];
-/** DEC-GL5-14: the look above the band, mean levels. */
+/** The look above the band, mean levels. */
 const SAME_MEAN = 0.5;
 
 function grid() {

@@ -46,9 +46,8 @@ side }`: `extentM` includes the padding; `side` counts both edges.
       link tuned there lights the relief alike;
     - `dpr` (0-3, 0): the drawing buffer's pixel ratio, 0 the device's
       capped at 2; the comparison page pins 1.
-  - `LOOK_DEFAULTS` `{ shadow: 0.8, shade: 1.6, exag: 3 }`: the owner's look
-    values, every style's
-    defaults. Before: exaggeration 2, slope gain 1, and each style's
+  - `LOOK_DEFAULTS` `{ shadow: 0.8, shade: 1.6, exag: 3 }`: every style's
+    defaults, picked by eye. They override each style's
     reference shadow (A and C 0.45, B 0.65, D 0.6, E 0.55), which the
     styles' reference constants (`PASTEL_ATLAS.shadow` and kin) still
     carry for their unit tests.

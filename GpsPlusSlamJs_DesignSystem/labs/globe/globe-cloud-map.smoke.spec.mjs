@@ -17,7 +17,7 @@ import {
 
 const TIME = "time=2026-10-05T11:00:00Z";
 // Over the North Atlantic at 3,000 km, looking down, by day: a cloudy
-// stretch where the owner saw the pixels. The ground at a coarse error
+// stretch where the map's pixels show. The ground at a coarse error
 // target (6 tiles, not about 200 at a tile a second headless): the clouds
 // are what these tests read.
 const VIEW = "view=50,-30,3000,0,-90&errorTarget=64";
@@ -144,7 +144,7 @@ async function readLines(page) {
  * bilinear read's lines) is brighter than `floor` at the pixel and both
  * neighbours (over the clouds, so the ground's own magnified imagery does
  * not decide it). A bilinear read is straight inside a texel and kinks at
- * its edges: its second differences are spikes, the grid the owner saw. A
+ * its edges: its second differences are spikes, a visible grid. A
  * smooth read bends a little at every pixel instead. Their total is about
  * the same (the slope's total change), so the measure is how peaked they
  * are: mean(d2^2) / mean(|d2|)^2, 1 for an even bend, high for spikes.
@@ -192,7 +192,7 @@ async function costRatio(page, hash) {
 // clouds, along the texels' long side
 // (columns), the clouds read through the B-spline must bend in fewer
 // spikes than the bilinear read wherever the map is magnified, 1,000 and
-// 1,500 km (1,000 km is this 1280-pixel view's match for the owner's
+// 1,500 km (1,000 km is this 1280-pixel view's match for a
 // phone at 3,000 km), at every brightness floor swept (60, 100, 150: a
 // one-value verdict is provisional; the low floors keep the cloud edges,
 // where a staircase shows), and keep the clouds' contrast (the spread of

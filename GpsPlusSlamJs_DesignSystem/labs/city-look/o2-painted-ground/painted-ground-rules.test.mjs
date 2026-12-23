@@ -128,9 +128,9 @@ describe("the paint order", () => {
 });
 
 describe("the palette", () => {
-  // Why this test matters: the owner's rule is muted ground and the heat
-  // ramp (chroma 80 and up) as the loudest colour. 45 is the cap the research
-  // proposed, between today's plate (26) and today's tree (62).
+  // Why this test matters: the ground stays muted so the heat ramp (chroma 80
+  // and up) is the loudest colour. The cap of 45 lies between today's plate
+  // (26) and today's tree (62).
   it("keeps every class under chroma 45", () => {
     for (const [name, { colour }] of Object.entries(GROUND_CLASSES)) {
       assert.ok(chroma(colour) < 45, `${name}: ${chroma(colour)}`);

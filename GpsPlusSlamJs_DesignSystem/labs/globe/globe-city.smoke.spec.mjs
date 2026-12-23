@@ -305,10 +305,10 @@ test("a land=1 link flies to its own place, lands and builds its city", async ({
   expect(probe.drawn).toBe(true);
 });
 
-// WHY (owner, 2026-10-07, r790 on a phone): a land=1 link "sticks at 2 m
-// and races over the ground instead of coming in slowly from far out". The
-// dive started at load, before any frame had placed the camera, so it set
-// off from the world frame's origin, the ground at the target. The test
+// WHY: a land=1 link must come in slowly from far out, not stick at 2 m and
+// race over the ground. A dive started at load, before any frame has placed
+// the camera, sets off from the world frame's origin, the ground at the
+// target. The test
 // above saw only where the dive ended. This one reads the altitude every
 // frame from the first: the dive must begin from the intro's view, far out,
 // and never go below the landing altitude before it lands.
@@ -427,9 +427,8 @@ test("flight=2: a land=1 link flies the continuous flight and lands", async ({
       )} km, lowest before landing ${lowestKm.toFixed(2)} km, landed at ${(st.altitudeM / 1000).toFixed(2)} km; pin flight phases ${phases.join(" > ")}; "${st.pin.status}"`,
   );
   expect(errors).toEqual([]);
-  // WHY (round-2 plan DEC-FR2-3, owner 2026-10-07: "start at about 65,000
-  // km and approach slowly"): a link's flight starts far out, wherever the
-  // intro happens to be.
+  // WHY: a link's flight starts far out (about 65,000 km, so the approach
+  // is slow enough to watch), wherever the intro happens to be.
   expect(startKm).toBeGreaterThan(64_000);
   expect(startKm).toBeLessThan(66_000);
   // WHY: it lands 150 m above the GROUND at its
@@ -471,8 +470,8 @@ test("flight=2: a land=1 link flies the continuous flight and lands", async ({
   // WHY: the distance to the target shows
   // while the flight is on its way, as it does for the dive.
   expect(flying.some((s) => /to the target$/.test(s.readout ?? ""))).toBe(true);
-  // WHY (round-2 plan DEC-FR2-5, the owner: the flat cloud layer "still too
-  // visible at 1,000 and 100 km"): full high up, weak low down (the volume
+  // WHY: the flat cloud layer is too visible at 1,000 and 100 km when it
+  // keeps its full strength: full high up, weak low down (the volume
   // is off here, so it only weakens; its hand-over is the unit tests').
   const high = flying.filter((s) => s.m > 6_000 * 1000);
   const low = flying.filter((s) => s.m < 90 * 1000);

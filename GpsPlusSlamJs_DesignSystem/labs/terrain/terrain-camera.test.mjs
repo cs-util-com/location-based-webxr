@@ -6,7 +6,7 @@
  * heading. If the pose and its inverse disagree, a pasted link opens a
  * different view with a different exaggeration than the one it was copied
  * from. The fly-in must also really run from 600 km to 20 km, monotonically,
- * or the "flying through a 3D scene" the owner asked for jumps.
+ * or the flight through the 3D scene jumps.
  */
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
@@ -295,7 +295,7 @@ describe("settleFrameBound", () => {
     );
   });
 
-  // The sweep (owner rule 2026-09-13): the bound's direction must hold over
+  // The sweep: the bound's direction must hold over
   // the inputs' plausible ranges, not at one value. It grows with the turn
   // at every damping. It grows as the damping slows only while f X / T > e
   // (N is about ln(f X / T) / f, whose slope in f is (1 - ln(f X / T)) / f²):

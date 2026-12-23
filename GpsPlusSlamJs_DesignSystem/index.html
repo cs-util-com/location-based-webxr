@@ -7,9 +7,8 @@
     <!-- real browsers request a favicon (headless never does - the
          favicon.ico-404 lesson); an empty data: icon silences that -->
     <link rel="icon" href="data:," />
-    <!-- Font: Corbel-first system stack (owner pick 2026-08-27 after a
-         live bake-off of Candara, Bahnschrift, Trebuchet MS, Calibri;
-         supersedes D3's plain system stack). Corbel is a Windows/Office
+    <!-- Font: Corbel-first system stack, picked by eye against Candara,
+         Bahnschrift, Trebuchet MS and Calibri. Corbel is a Windows/Office
          humanist sans with OLD-STYLE FIGURES - the dancing digits are a
          deliberate part of the voice, not a bug. Where Corbel is absent:
          ui-rounded (SF Rounded on Apple), then Segoe UI / Roboto. On
@@ -1076,9 +1075,8 @@
         toast.hidden = false;
         clearTimeout(toastTimer);
         // 4000ms per the snackbar convention for short confirmations.
-        // The shipped toast-core.ts still lingers 6000ms - the owner judged
-        // that too long here (2026-08-27); follow-up: bring the framework
-        // default down to match.
+        // The shipped toast-core.ts lingers 6000ms, which is too long for a
+        // message this short.
         toastTimer = setTimeout(() => leaveThenHide(toast), 4000);
       }
       document
@@ -1102,8 +1100,8 @@
         if (event.key === "Escape" && !veil.hidden) leaveThenHide(veil);
       });
 
-      // Motion replays live NEXT TO the atoms they animate (owner
-      // feedback: a separate motion section did not work). Restarting a
+      // Motion replays live NEXT TO the atoms they animate, so the eye is
+      // on the atom when it moves. Restarting a
       // CSS animation needs the remove/reflow/re-add dance, on the
       // element AND its animated descendants.
       const replay = (root) => {

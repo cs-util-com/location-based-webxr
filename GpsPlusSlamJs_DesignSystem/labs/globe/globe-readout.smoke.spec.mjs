@@ -2,8 +2,8 @@
 /**
  * The globe lab's distance readout.
  *
- * Why this file matters: the owner will name the altitudes where the
- * flight's cloud fade should start by reading this line on his phone. So it
+ * Why this file matters: the altitudes where the flight's cloud fade should
+ * start are read off this line on a phone. So it
  * must show the camera's REAL altitude (the number the page's own state
  * reports, not a stale or fitted one), it must follow the camera through a
  * dive and name the distance to the target there, and on a phone it must

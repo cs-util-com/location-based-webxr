@@ -1,8 +1,8 @@
 # street-roads.js
 
-Purpose: O3's road ribbons, in two join styles the owner compares on his phone (owner, 2026-11-08: "Erst Gehrungs-Streifen im Labor", before any library M4a):
+Purpose: the street scene's road ribbons, in two join styles to compare by eye:
 
-- `discs`: the library's shape (a quad per segment, an 8-segment round disc at the joins, DEC-R2-13) with the disc dropped only at near-straight interior points. The owner judged it buggy on curves: the dropped discs leave a sawtooth of notches on the outer side.
+- `discs`: the library's shape (a quad per segment, an 8-segment round disc at the joins) with the disc dropped only at near-straight interior points. On curves the dropped discs leave a sawtooth of notches on the outer side.
 - `mitre`: one continuous strip per way with mitre joins and a bevel beyond a mitre limit, the standard way of stroking a polyline (map renderers, SVG `stroke-linejoin: miter`). Discs stay at ends and junctions only.
 
 Both share the vertical order by class and the per-vertex data for the kerb-edge shading. Pure: no three.js, no DOM.
@@ -50,4 +50,4 @@ const built = buildRibbons(ways, {
 ## Tests
 
 - `street-roads.test.mjs` (`node --test`): today's count at 0, straight ways, bends, junctions, winding, determinism, sidewalk colour, ranks, the chord formula, the gap limit.
-- `street-roads-mitre.test.mjs`: the discs style's digests, a straight way, the near-straight curve with no notch (the owner's defect), mitre against bevel at 90 and 130 degrees, the disc fallback, a junction, edge offsets, the kerb fade at a T junction, and a seeded property test over 750 random polylines at limits 1.05-4 (no folded triangle, every segment's half-width rectangle covered, every mitred outer wedge covered, triangles = 2 per segment + bevels).
+- `street-roads-mitre.test.mjs`: the discs style's digests, a straight way, the near-straight curve with no notch, mitre against bevel at 90 and 130 degrees, the disc fallback, a junction, edge offsets, the kerb fade at a T junction, and a seeded property test over 750 random polylines at limits 1.05-4 (no folded triangle, every segment's half-width rectangle covered, every mitred outer wedge covered, triangles = 2 per segment + bevels).

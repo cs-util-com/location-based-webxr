@@ -384,12 +384,12 @@ const PARAMS = {
   // alone, for a before/after. Read at start (it needs a stencil buffer).
   bandFill: { fallback: 1, min: 0, max: 1 },
   // 1: the relief takes over only once its view is refined, so the globe's
-  // sharp imagery never gives way to the relief's coarse first tiles
-  // (owner 2026-10-04). 0: as soon as its top tiles are loaded.
+  // sharp imagery never gives way to the relief's coarse first tiles.
+  // 0: as soon as its top tiles are loaded.
   bandSharp: { fallback: 1, min: 0, max: 1 },
-  // The relief's decoded heights kept past their tiles (MiB; owner decision
-  // 2026-10-04, DEC-N1), so a return into the band finds them; 0 keeps none,
-  // as before, for a before/after. Read at start.
+  // The relief's decoded heights kept past their tiles (MiB), so a return
+  // into the band finds them instead of fetching them again; 0 keeps none,
+  // for a before/after. Read at start.
   keepHeightsMiB: { fallback: 16, min: 0, max: 256 },
   // The world frame at the target: 1 draws the globe in a
   // local frame there (x east, y up, the origin on the ground), which the
@@ -455,11 +455,11 @@ const PARAMS = {
   // The continuous flight: 2
   // flies the pin's flight (`/globe/pin-flight.js`: from the press, a hold
   // above the band until the fix, one path gated on its data, replans that
-  // never stop); 1 today's dive, until the owner's phone run (CF5).
+  // never stop); 1 the dive, the default.
   flight: { fallback: 1, min: 1, max: 2 },
   // Where a link's continuous flight (`land=1&flight=2`) starts, km of
-  // altitude over the camera's first view (round-2 plan DEC-FR2-3, owner
-  // 2026-10-07: "start at about 65,000 km and approach slowly"); 0 starts
+  // altitude over the camera's first view, far enough out for a slow
+  // approach; 0 starts
   // from the camera as the intro placed it. The pin's press always flies
   // from where the camera is.
   flightStartKm: { fallback: 65_000, min: 0, max: 100_000 },
@@ -472,10 +472,9 @@ const PARAMS = {
   // allows. `flight=2` only.
   meteorDeg: { fallback: 30, min: 10, max: 90 },
   // How gently the flight speeds up when its data is in or its gate opens
-  // (the owner on r810: "a meteor, not a spaceship"): the pace's lag, ms,
+  // (a meteor, not a spaceship): the pace's lag, ms,
   // and its stages (1 starts at its steepest; 2, an S-curve, starts with no
-  // acceleration). 800 and 1 are the flight before; the owner picks by A/B.
-  // 5 s in two stages, picked by eye (`METEOR_PACE`, which the tour
+  // acceleration). 5 s in two stages, picked by eye (`METEOR_PACE`, which the tour
   // editor's approach flies too).
   paceLagMs: { fallback: METEOR_PACE.lagMs, min: 200, max: 20000 },
   paceStages: { fallback: METEOR_PACE.stages, min: 1, max: 2 },
@@ -503,8 +502,7 @@ const PARAMS = {
   cloudWindMps: { fallback: GLOBE_CLOUD_DRIFT_LAW.windMps, min: 0, max: 1000 },
   sunIntensity: { fallback: null, min: 0, max: 8 },
   // The background pass (on unless 0), the disc's apparent diameter in
-  // degrees and the glow's strength (the owner's look by default,
-  // `GLOBE_SKY`).
+  // degrees and the glow's strength (defaults picked by eye, `GLOBE_SKY`).
   sky: { fallback: 1, min: 0, max: 1 },
   sunSize: { fallback: GLOBE_SKY.sunDiameterDeg, min: 0.1, max: 10 },
   sunGlow: { fallback: GLOBE_SKY.glow, min: 0, max: 4 },
@@ -564,8 +562,8 @@ const PARAMS = {
   hazeScale: { fallback: 1, min: 0, max: 10 },
   // The cloud volume near the camera:
   // 0 the shell only (as before), 1 the volume within the disc and the
-  // shell outside it, 2 the volume over the shell (the default: the owner's
-  // choice 2026-10-05, the only variant measured near no-plop; replacing the
+  // shell outside it, 2 the volume over the shell (the default: the only
+  // variant measured to come in almost without a jump; replacing the
   // shell's soft clouds inside the disc changed the frame by 16 levels).
   cloudVolume: { fallback: 2, min: 0, max: 2 },
   // Its disc (km, swept {10, 20, 40}; 80, so the volume reaches toward the
@@ -574,9 +572,8 @@ const PARAMS = {
   cloudVolumeKm: { fallback: 80, min: 5, max: 200 },
   cloudVolumeCeilingKm: { fallback: 40, min: 10, max: 100 },
   // Its fade-in below the ceiling (km), and the cover's gain on the map
-  // (thinner below 1). The gain is 1, the map's own cloud (the owner,
-  // 2026-10-06): the 0.5 the no-plop sweep (C4) chose was measured where
-  // the volume drew almost nothing.
+  // (thinner below 1). The gain is 1, the map's own cloud; a sweep that
+  // favoured 0.5 was measured where the volume drew almost nothing.
   cloudVolumeFadeKm: { fallback: 25, min: 1, max: 40 },
   cloudVolumeCover: { fallback: 1, min: 0, max: 2 },
   // Whose shadow the ground gets (C3): 0 the shell's soft one (as before), 1
@@ -598,8 +595,8 @@ const PARAMS = {
   // The spherical cloud volume (the Globe package's
   // `globe-cloud-shell-volume-pass.ts`): 1 draws the clouds from about 700 km
   // down to the slab's ceiling as one ray-marched shell, mixed with the
-  // slab below it; 0 (the default until the owner has looked) the flat
-  // layer as before. Its law's stations: `cloudShellTopKm` (the coarse
+  // slab below it; 0 (the default) the flat
+  // layer. Its law's stations: `cloudShellTopKm` (the coarse
   // set, full from there down, fading in over `cloudShellBandKm` above),
   // `cloudShellMidKm` (the finer set), then the slab's own at 30 km; the
   // top set's cell scale, deck thickness and noise share (the column's
@@ -619,7 +616,7 @@ const PARAMS = {
   },
   // The noise's cascade: this many morphs from the top
   // of the shell's fade-in down to the slab's set; one per 3x of altitude
-  // or so by default, the rate of the 700-to-200 km morph the owner liked.
+  // or so by default, the rate of the 700-to-200 km morph (picked by eye).
   cloudShellFields: { fallback: 3, min: 1, max: 8 },
   // A: 1 adds a persistent high layer at
   // `cloudHighKm`, one coarse field (`cloudHighCell`), its cover
@@ -669,12 +666,11 @@ const PARAMS = {
   // exposure (at least a frame), `dustWidthPx` their width.
   dust: { fallback: 0, min: 0, max: 1 },
   dustOver: { fallback: SPEED_DUST_LOOK.over, min: 0, max: 1 },
-  // 60 ms, 2,500 streaks and gain 2: the owner's pick of four A/B looks
-  // (DEC-R3-17, 2026-10-09, look C; `SPEED_DUST_LOOK`, which the Tour
-  // Viewer's editor draws too).
+  // 60 ms, 2,500 streaks and gain 2, picked by eye from four looks
+  // (`SPEED_DUST_LOOK`, which the Tour Viewer's editor draws too).
   dustExposureMs: { fallback: SPEED_DUST_LOOK.exposureMs, min: 16, max: 100 },
   dustWidthPx: { fallback: SPEED_DUST_LOOK.widthPx, min: 0.5, max: 4 },
-  // The streaks' knobs in the panel (D1b, DEC-R3-11; the owner tunes them):
+  // The streaks' knobs in the panel, tuned by eye:
   // how many, how bright, their tint (0 bluish white, 1 white, 2 warm), the
   // speed range they answer (km/s: nothing at the low end, all at the high
   // end; measured on a flight: about 1.5 km/s at the landing, 4,800 km/s
@@ -692,8 +688,8 @@ const PARAMS = {
   // centre); 2 the distance only everywhere; 0 the whole motion always.
   dustMotion: { fallback: 1, min: 0, max: 2 },
   dustGain: { fallback: SPEED_DUST_LOOK.gain, min: 0, max: 4 },
-  // The streaks' share far out, where the whole Earth is in view (round-5
-  // plan: the owner found them a bit strong at the start; 1 the r823 look).
+  // The streaks' share far out, where the whole Earth is in view: at full
+  // share (1) they are a bit strong at the start of a flight.
   dustFar: { fallback: GLOBE_SPEED_DUST.farShare, min: 0, max: 1 },
   dustColor: { fallback: 0, min: 0, max: 2 },
   dustLoKmS: { fallback: 1, min: 0.1, max: 10 },
@@ -1558,8 +1554,8 @@ async function start() {
         onFrameChange();
         debugLog.log("frame", target);
       },
-      // A frame move releases the controls, which ended the owner's drags
-      // a second in: never under a gesture.
+      // A frame move releases the controls, which would end a drag in
+      // progress: never under a gesture.
       gestureBusy: () => controls.busy(),
     },
   });
@@ -2186,8 +2182,8 @@ async function start() {
   if (params.url && params.cityWarm === 1) pin.warm(params.url);
   // `land=1`: the link flies to its own place, from the intro's
   // first placed view (the frame loop starts it): at load the camera has no
-  // pose yet, and a dive from there set off from the ground (owner,
-  // 2026-10-07: "sticks at 2 m and races over the ground").
+  // pose yet, and a dive from there would stick at 2 m and race over the
+  // ground.
   let landPending = Boolean(params.url && params.land === 1);
 
   /** The frame-hitch recorder (`#perf=1` only, `globe-perf.js`), or null. */
@@ -3099,8 +3095,8 @@ void main() {
     /**
      * The cloud noise coordinate (tiles) a ground point reads under the
      * current frame: its world x, z over the tile plus the ground sky's
-     * offset. A frame recentre must leave it unchanged (the owner's
-     * "clouds jump when I zoom out and back in", 2026-10-08).
+     * offset. A frame recentre must leave it unchanged, or the clouds jump
+     * when the camera zooms out and back in.
      */
     cloudNoiseCoordAt(lat, lng) {
       const tileM = CLOUD_LAYER.tileKm * 1000;
@@ -3516,7 +3512,7 @@ void main() {
      * A test hook: places the held camera at a
      * Debug export's pose, `{ lat, lng, altitudeKm, headingDeg, pitchDeg }`
      * (degrees, the heading from north toward east, the pitch above the
-     * local horizontal), so a smoke can stand where the owner stood.
+     * local horizontal), so a smoke can stand where the exporter stood.
      */
     placeView(at) {
       applyView(at, { hold: true });

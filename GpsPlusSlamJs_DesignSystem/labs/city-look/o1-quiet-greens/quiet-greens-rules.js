@@ -286,7 +286,8 @@ const MATERIAL_COLOUR = {
 /**
  * A barrier's look: `{ kind, colour, heightM, thicknessM, heightTagged,
  * taggedColour }`. Tagged `height` and `width` win. The 2 m of walls and
- * hedges is the owner's (DEC-R11-2); the others are this page's guesses.
+ * hedges is the library's untagged height (osm-h3 `barriers.ts`); the other
+ * sizes are this page's guesses.
  * `taggedColour` is the raw `colour` tag for the renderer to parse.
  */
 export function barrierStyle(tags = {}) {

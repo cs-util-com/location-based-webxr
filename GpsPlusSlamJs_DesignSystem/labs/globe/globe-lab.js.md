@@ -39,7 +39,7 @@
   a background pass (`/globe/globe-sky.js`) draws the sun's disc and glow
   behind the Earth; a device line says whether float textures filter
   linearly. The stars are PROCEDURAL (`/globe/globe-stars.js`; no catalogue
-  with a clear licence was found, owner decision on round-2 Q2), turned
+  with a clear license was found), turned
   with Greenwich sidereal time, with a faint Milky Way band; the credits
   line says "Stars: procedural, not a star catalogue."
 - The control plate: the design system's look-dev plate
@@ -183,12 +183,13 @@
   the Globe package's `globe-atmosphere-frame.ts`): the lit limb's bright band, the blue halo
   outside it and the blue veil over the day side, from one march through
   the framework's physical atmosphere tables, lit by the Earth's own sun.
-  ON by default (the owner asked for it). Hash keys: `atmo` (1 on, 0 off),
+  ON by default. Hash keys: `atmo` (1 on, 0 off),
   `atmoSteps` (samples per ray, 2-64, default 12, or 8 on a coarse
   pointer: `defaultAtmosphereSteps`), `atmoStrength` (a
   scale on its light, 0-4, 1 = as computed), `atmoThickness` (the shell
   drawn 1-10 times thicker than the real air, each ray keeping the real
-  optical depth so only the width changes, default 6: as wide as the owner's reference, 1 = physical).
+  optical depth so only the width changes, default 6: wide enough to see from
+  space, 1 = physical).
   `state().atmosphere` is `{ on, supported, steps, strength, thickness }`
   (`supported` false where float render targets are missing: no pass).
   Every smoke that measures pixels on the look before round 4 pins
@@ -200,7 +201,7 @@
   the air; the dive itself always looks straight down.
   `__globeLab.placeView({ lat, lng, altitudeKm, headingDeg, pitchDeg })`
   holds the camera at a Debug export's pose the same way, so a smoke can
-  stand where the owner stood. `__globeLab.shiftCamera(eastM, northM)` moves the
+  stand where the exporter stood. `__globeLab.shiftCamera(eastM, northM)` moves the
   camera along the ground without taking it from the controls, so a smoke
   can fly it far during a press.
 - The cost probe (round-4 plan DEC-GL4-2/4): `__globeLab.timeFrames(n)`
@@ -229,7 +230,7 @@
   - `starGlow` (item 7): a soft glow round the stars, wider the brighter
     the star (by intensity, visible at the default limit); with a low
     `starMag` (fewer stars) and a high `starGain` it gives the
-    reference's few bright stars as an alternative to the owner's dense
+    reference's few bright stars as an alternative to the default dense
     field.
   - `skyFloor` (F1, DEC-GL5-11; not a reference-look switch): the sky
     fill's floor, the terrain lab's `sky` key (here `sky` is the
@@ -248,8 +249,8 @@
   pin's dive is on its way or holding over the target, " · 1,300 km to the
   target" after it (the straight-line distance to the target's point on
   the ellipsoid). The altitude is the camera's height above the WGS84
-  ellipsoid (`getPositionElevation`), so the owner can name the altitudes
-  where the flight's cloud fade should start. Formatting and throttling are
+  ellipsoid (`getPositionElevation`), so the altitudes where the flight's
+  cloud fade should start can be read off the page. Formatting and throttling are
   the globe package's `globe-readout.ts`: whole km from 100 km, one
   decimal from 1 km, metres below; written at most 4 times a second and
   only when the text changes; not a live region (`aria-live="off"`: an
@@ -370,7 +371,7 @@
       mount (`/globe/globe-relief-mount.js`), which the Tour Viewer's
       editor on the globe uses too.
       - The relief takes its first pixels only once its view is refined
-        (`bandSharp`, default 1; owner 2026-10-04: no flash from the
+        (`bandSharp`, default 1: no flash from the
         globe's sharp imagery to the relief's coarse first tiles), and keeps
         them while its top tiles are loaded. Under SwiftShader the takeover
         came 77.8 s after landing at the hold; `bandSharp=0` takes over as
@@ -387,8 +388,8 @@
         the fill's cost at the hold (1.61-1.68 x under SwiftShader).
       - A drain frees the relief's imagery and meshes, but its decoded
         heights stay (`keepHeightsMiB`, default 16, read at start, 0 for
-        none; `createGlobeTerrain`'s `keepHeightsBytes`, owner decision
-        2026-10-04 DEC-N1), so a return into the band fetches almost none:
+        none; `createGlobeTerrain`'s `keepHeightsBytes`), so a return into
+        the band fetches almost none:
         1 height tile against 30 without it in the hand-over smoke. The
         state's `relief.keptHeights` and `relief.heightRequests` (the
         synthetic heights' request count) and the Debug panel's "heights
@@ -780,11 +781,12 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   which adds `relief=0` to a hash that names no relief.
 - The cloud volume (`globe-cloud-volume-pass.ts`): `cloudVolume` 0 the shell
   only, 1 the volume
-  within the disc and the shell outside it, 2 (default, the owner's choice
-  of 2026-10-05) the volume over the shell; `cloudVolumeKm` (80; 20 until 2026-10-06) the disc, which the slab's reach follows,
+  within the disc and the shell outside it, 2 (default, the only variant
+  measured to come in almost without a jump) the volume over the shell;
+  `cloudVolumeKm` (80) the disc, which the slab's reach follows,
   `cloudVolumeCeilingKm` (40) the ceiling it fades in under over
-  `cloudVolumeFadeKm` (25); `cloudVolumeCover` (1, the owner 2026-10-06;
-  0.5 before, chosen where the volume drew almost nothing) the gain on the
+  `cloudVolumeFadeKm` (25); `cloudVolumeCover` (1, the map's own cloud) the
+  gain on the
   map's cover. Each frame after the sky hand-over its share and disc are
   set and, in variant 1, the shell's hole matches the disc; after the Earth
   it draws the slab from the ground sky, ending at the relief's depth. The state's `cloudVolume` carries its share, disc, lift
@@ -839,11 +841,11 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   them. Drawn before the Earth (which covers them) at 1 - `dustOver` and
   after it at `dustOver` (0.25); `dustExposureMs` (60) and `dustWidthPx`
   (1.5) shape the streaks. The panel's "Speed streaks" section tunes them
-  live (D1b, DEC-R3-11): `dust` on or off, `dustCount` (2,500), `dustGain`
-  (2; 2,500 and 60 ms the owner's pick of four A/B looks, DEC-R3-17),
+  live: `dust` on or off, `dustCount` (2,500), `dustGain`
+  (2; with 2,500 and 60 ms picked by eye from four looks),
   `dustFar` (0.5; 0-1, the streaks' share far out where the whole Earth
-  is in view, round-5 plan: the owner found them a bit strong at the
-  start; 1 the r823 look), `dustColor` (0 bluish white, 1 white, 2 warm), `dustLoKmS` (1; 0.1-10) and
+  is in view; at 1 they are a bit strong at the start of a flight),
+  `dustColor` (0 bluish white, 1 white, 2 warm), `dustLoKmS` (1; 0.1-10) and
   `dustHiKmS` (5,000; 500-20,000), the speed range in km/s on linear
   sliders over ranges that never cross, and `dustDriftMin` (0.2)
   and `dustDriftMax` (6), how fast they pour at its ends; a tuned look
@@ -861,7 +863,7 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   camera never turns to its line; a press flies the flattest line its arc
   allows and eases to the asked angle near the ground. The
   state adds `cameraForward` (where the camera looks, ECEF) and
-  `frameRecentres` (a count). `paceLagMs` (5,000) and `paceStages` (2: the owner's pick, DEC-R4-3) set how
+  `frameRecentres` (a count). `paceLagMs` (5,000) and `paceStages` (2, picked by eye) set how
   gently the flight speeds up when its data is in or its gate opens (the
   pin's rate lag; 2 stages is an S-curve with no acceleration at its start;
   the panel's "Flight speed-up" section; 800 and 1 are the flight before).
@@ -1016,13 +1018,13 @@ sunDirection, sunScreen }` (`sunScreen` the sun's normalised canvas point,
   controls own the camera, `recentreFrame` moves it under the camera
   once the camera's ground point is more than 20 km from its origin,
   below 150 km (`frameRecentreTarget`). A frame left on the link's target
-  while the owner flew 244 km by hand stood 4.7 km off the curved ground
-  there, and the cloud deck, flat in the frame, floated above the 11 km
+  while the camera flies 244 km away stands 4.7 km off the curved ground
+  there, and the cloud deck, flat in the frame, floats above the 11 km
   camera; the volume's noise is anchored to the ground, so
   its clouds stay put across a move. It never moves under a gesture: a move releases
   the controls (ending a drag), so it waits while `controls.busy()` (a
-  pointer down, a gesture state, or momentum left); the owner's drags died
-  a second in on r785 before this guard.
+  pointer down, a gesture state, or momentum left); without this guard a drag
+  ends about a second in.
 - The Debug panel (`globe-debug.js`): always there, a small button at the
   left edge. The
   page's event log (`globe-debug-log.js`, from the first line, so boot

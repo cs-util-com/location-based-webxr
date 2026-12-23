@@ -4,8 +4,8 @@
  * the tile library's own controls, the camera's single owner, and the clip
  * planes that follow the altitude.
  *
- * Why this file matters: the owner asked to turn the Earth and zoom in to
- * watch the tiles load. Two things fail silently here: a camera with two
+ * Why this file matters: a user turns the Earth and zooms in while the
+ * tiles load. Two things fail silently here: a camera with two
  * owners (the intro and the controls writing it in the same frame, which
  * shows as a globe that snaps back after every drag), and a far plane that
  * never follows the camera (a fixed 64 km near plane clips a close view to
@@ -202,8 +202,8 @@ test("a wheel zooms in close to the ground, unclipped, and the finest level load
   expect(errors).toEqual([]);
 });
 
-// WHY (the owner asked how to turn and zoom the globe with fingers): the
-// controls must answer real touch input, not only the mouse. Chromium's
+// WHY: the controls must answer real touch input, not only the mouse.
+// Chromium's
 // touch events (through the DevTools protocol, as a phone's would arrive)
 // drive a one-finger drag, then a two-finger pinch: the drag takes the
 // camera and turns the globe, the pinch brings the camera down.

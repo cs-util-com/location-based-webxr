@@ -3,8 +3,8 @@
 - Purpose: the terrain lab's vertical exaggeration E and the shading's slope
   boost.
 - Public API:
-  - `EXAGGERATION` `{ min: 1, max: 10, fallback: 3 }`: the slider (3, the
-    owner's look value since globe round-5 DEC-GL5-5; 2 before).
+  - `EXAGGERATION` `{ min: 1, max: 10, fallback: 3 }`: the slider (3, picked
+    by eye: rather too strong at first than too weak to see).
   - `AUTO_RULE` `{ refWidthM: 10 km, exponent: 0.3, cap: 3 }` and
     `autoFactor(widthM, rule?)` = clamp((W / ref)^exponent, 1, cap).
   - `SLOPE_BOOST` `{ refWidthM: 5 km, exponent: 0.3, cap: 5 }` and
@@ -17,10 +17,10 @@
   - `smoothAltitude(currentM, targetM, dtS, tauS)`: one step of exponential
     smoothing in LOG altitude; never overshoots; tau 0 jumps.
 - Invariants & assumptions:
-  - Auto is a switch, OFF by default: by default E is the slider, 2x.
+  - Auto is a switch, OFF by default: by default E is the slider, 3x.
   - The factor is capped, the product is not: slider 2 at 250 km is 5.3x.
   - Auto reads a smoothed altitude (Mapbox saw flicker otherwise); the time
-    constant is a hash parameter (`tau`), for the owner to sweep.
+    constant is a hash parameter (`tau`), so it can be swept.
   - E never enters the shading normal; the boost is the shading's own gain.
 - Example: `effectiveExaggeration({ slider: 2, auto: true, altitudeM: 580e3 })`
   is about 5.25.

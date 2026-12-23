@@ -108,10 +108,11 @@ All three places together: 2274500 bytes (2.2 MB).
 It has no fixtures: its tiles depend on where the phone is. The smoke
 answers its requests with synthetic tiles.
 
-## Budget (DEC-TR-8)
+## Budget
 
-The terrain fixtures of all four places may total 5 MB (the owner,
-2026-09-27); each place's share stays at about 1.5 MB or less. Both are
+The terrain fixtures of all four places may total 5 MB, because every clone
+of this public repository carries them; each place's share stays at about
+1.5 MB or less. Both are
 asserted by `../terrain-fixtures.test.mjs`.
 
 ## Synthetic tiles

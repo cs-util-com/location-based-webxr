@@ -274,8 +274,8 @@ export function neutralToneMap(rgb, exposure = 1) {
 
 /**
  * The globe's sun light (GpsPlusSlamJs_Globe `GLOBE_SURFACE.sunIntensity`,
- * the owner's 5 since DEC-GL4-1; π in phase 1). A test holds it to the
- * globe's source.
+ * 5). A test holds it to the globe's source, so the relief and the globe
+ * are lit alike where they meet.
  */
 export const GLOBE_SUN = Object.freeze({ intensity: 5 });
 

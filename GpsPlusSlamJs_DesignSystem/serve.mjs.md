@@ -1,8 +1,8 @@
-# serve.mjs — LAN static server for the phone round
+# serve.mjs - LAN static server for trying pages on a phone
 
 - Purpose: serve `index.html` over plain HTTP on all interfaces so a
   phone on the same Wi-Fi can open the design system live. Chosen over
-  a hosted deploy (owner decision 2026-08-27) because iteration speed
+  a hosted deploy because iteration speed
   matters more than HTTPS: edit, save, pull-to-refresh on the phone.
   Since 2026-09-23 it also serves the 3D look-dev page at `/3d/`.
 - Public API (CLI): `pnpm run serve`. Env `PORT` (default 4173) and

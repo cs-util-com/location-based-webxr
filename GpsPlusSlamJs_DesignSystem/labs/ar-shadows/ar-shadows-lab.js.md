@@ -48,8 +48,8 @@ fallback, mutation, showRoom })`: rebuilds the occluder and the rig.
     sun (they must agree).
 - Invariants & assumptions:
   - The module installs the framework's page-wide [`guardSlidersIn(document)`](../../../GpsPlusSlamJs_AppFramework/src/utils/slider-scroll-guard.ts.md) (fetched over `/fw/`) when it
-    loads, so a swipe that starts on a sun slider does not edit it (owner
-    report 2026-09-30); held to it by the root
+    loads, so a swipe that starts on a sun slider does not edit it; held to
+    it by the root
     `tests/repo-config/slider-pages-load-the-guard.test.js`.
   - The occluder takes RAW WebXR positions and applies `WEBXR_TO_NUE`
     itself, so the room is built in world coordinates and handed over
@@ -63,7 +63,7 @@ fallback, mutation, showRoom })`: rebuilds the occluder and the rig.
   - The room is probed whether or not its mesh is drawn, so "no mesh, no
     shadow" (A7) judges real floor pixels.
   - Everything is swept: the margin over 2-8 texels, the sun over four
-    elevations (owner rule 2026-09-13).
+    elevations, since a verdict from one value is provisional.
 - Tests: `3d/pages.fast.spec.mjs` (stage `test:e2e`) opens the lab and
   checks that it draws. The measurements were in
   `ar-shadows.smoke.spec.mjs` (removed; in git history; restore it before a

@@ -24,7 +24,7 @@
     mapping), as a printed map; the smoke holds a rendered flat pixel to
     `landColour` within 2 levels.
   - The stops are the research's designs, a starting point to tune by eye
-    against the owner's screenshots, not a measurement.
+    against reference screenshots, not a measurement.
   - The green follows local relief, not height: the screenshots' greens are
     probably forest, which tracks rugged land.
 - Tests: `terrain-style.test.mjs`: every stop exactly, linear between and

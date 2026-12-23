@@ -3,9 +3,9 @@
  * The band's hand-over without holes,
  * measured in the browser.
  *
- * Why this file matters: the owner saw the whole Earth turn blue at the
- * switch between the globe and the relief. The relief took pixels by
- * altitude before it had a tile there, and the background showed through.
+ * Why this file matters: the whole Earth must not turn blue at the
+ * switch between the globe and the relief. A relief that takes pixels by
+ * altitude before it has a tile there lets the background show through.
  * Here the pin's descent and a zoom out run while every frame is read, with the
  * frame cleared magenta (`holeColor=1`), so a pixel no carrier drew is
  * unambiguous. The gate and the stencil fill (`bandGate=1&bandFill=1`, the
@@ -193,7 +193,7 @@ for (const gate of [1, 0]) {
     // The relief did take over: the check ran through the band.
     expect(reliefFrames).toBeGreaterThan(0);
     // With the gate the relief takes its first pixels only once its view is
-    // refined (owner 2026-10-04: no flash from the globe's sharp imagery to
+    // refined (no flash from the globe's sharp imagery to
     // the relief's coarse first tiles).
     const first = frames.find((f) => (f.share ?? 0) > 0);
     console.log(
@@ -220,13 +220,13 @@ for (const gate of [1, 0]) {
   });
 }
 
-// Why (owner decision 2026-10-04: the fill "with a cost measurement"): the
-// globe now draws while the relief has the pixels (only where the relief
+// Why: the fill has a cost, so it is measured. The
+// globe draws while the relief has the pixels (only where the relief
 // left one, the stencil rejecting the rest) and keeps its top tiles. Its
 // cost is measured parked at 2 km, where a landing holds, against the fill
 // off, in the same session,
 // alternating three times; logged, not asserted (relative under SwiftShader;
-// the owner's phone reads it with the Debug panel's recording).
+// a phone reads it with the Debug panel's recording).
 test("the stencil fill's cost at the hold, on against off (logged)", async ({
   context,
 }) => {
@@ -329,9 +329,9 @@ async function returnIntoBand(page, keepMiB) {
   };
 }
 
-// Why (owner report 2026-10-04: "it seems not to reload the elevation from
-// cache"): leaving the band drains the relief, and the library freed its
-// decoded heights with the last tile, so a return fetched every height tile
+// Why: leaving the band drains the relief, and the library frees its
+// decoded heights with the last tile, so without a keeper a return fetches
+// every height tile
 // again. With the keeper (16 MiB, the default) a return must fetch far
 // fewer; with it off (0) it refetches, the positive control.
 test("a return into the band reuses the kept heights, without the keeper it fetches them again", async ({

@@ -102,8 +102,8 @@ function turn(samples) {
 const BERN = "at=46.948,7.4474";
 const BASE = `time=2026-10-05T11:00:00Z&${BERN}&land=1&relief=0&cityWarm=0`;
 
-// WHY: the owner's ask, measured on the flight itself, for two entry
-// angles (the owner's rule: a one-value verdict is provisional): the view
+// WHY: the meteor's line, measured on the flight itself, for two entry
+// angles (a one-value verdict is provisional): the view
 // follows the line at every altitude (no horizon floor) and lands at beta,
 // and the view's direction in space turns by under a degree over the whole
 // flight. The positive control: the old dive (`flight=1`) bends from

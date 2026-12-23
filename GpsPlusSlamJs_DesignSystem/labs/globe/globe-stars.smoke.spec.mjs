@@ -8,7 +8,7 @@
  * space, none over the Earth) would pass; only a star drawn WHERE the CPU
  * says it is can show the decode is right. The limit's range (to 9) and
  * the brightness slider's (to 10) must reach the page, and the cost of the
- * larger field is logged per limit, as the owner asked for it on both
+ * larger field is logged per limit on both
  * tiers (desktop, and a phone-sized DPR-2 view).
  */
 import { expect, test } from "@playwright/test";
@@ -140,7 +140,7 @@ async function costTable(page) {
   return { off, rows };
 }
 
-// WHY: the owner asked what the larger field costs. Logged, and bounded
+// WHY: what the larger field costs. Logged, and bounded
 // loosely: a field that multiplied the frame time would be a finding.
 for (const [tier, use] of [
   ["desktop 1280x800", {}],
