@@ -17,7 +17,8 @@
  * `bytesPerPixel` (the same file) and `gpuBytesPerPixel` (the packed
  * targets in `src/gs/trainer.js`); the three splats per seed and the cut at
  * the end of the list in `splat-inputs.ts` (`src/gs/init.js`,
- * `src/session.js`); and that `src/gpu/context.js` still
+ * `src/session.js`); the words of its line about a lost device
+ * (`window-run.ts`, from `src/session.js`); and that `src/gpu/context.js` still
  * requests the adapter's storage binding and buffer limits for its device
  * (up to 4 GiB), since the photo budget is computed from the adapter's.
  */
@@ -67,6 +68,8 @@ export interface SplatEvent {
 export interface SplatSessionLike {
   on(type: "event", fn: (e: SplatEvent) => void): unknown;
   on(type: "metrics", fn: (m: SplatMetrics) => void): unknown;
+  /** The library's own words, a line at a time. */
+  on(type: "log", fn: (line: string) => void): unknown;
   load(files: { source: Blob; name: string }[]): Promise<unknown>;
   useKnownCameras(cams: unknown, opts: { points: SeedPoint[] }): unknown;
   seed(extra: { evalFrames: string[] }): Promise<unknown>;
@@ -84,6 +87,8 @@ export interface SplatSessionLike {
 /** What the trainer reads of a session's model. */
 export interface SplatTrainerLike {
   readonly iter: number;
+  /** How many splats the model has. */
+  readonly n?: number;
   /** One entry per loaded photo, its camera at training resolution. */
   readonly camMeta: readonly unknown[];
   readonly excluded?: ReadonlySet<number>;

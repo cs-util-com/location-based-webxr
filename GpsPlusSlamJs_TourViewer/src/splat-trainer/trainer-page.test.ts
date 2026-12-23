@@ -32,6 +32,7 @@ import {
   mountSplatTrainerPage,
   type MountedTrainerPage,
   type PageController,
+  type PageEnvironment,
 } from "./trainer-page.js";
 
 let mounted: MountedTrainerPage | null = null;
@@ -49,6 +50,7 @@ function mount(
   store = storeAt(4),
   isPhone = false,
   decode?: (blob: Blob) => Promise<CanvasImageSource>,
+  log?: PageEnvironment["log"],
 ) {
   const root = document.createElement("div");
   document.body.append(root);
@@ -62,6 +64,7 @@ function mount(
     win: window,
     isPhone,
     ...(decode === undefined ? {} : { decode }),
+    ...(log === undefined ? {} : { log }),
   });
   const q = <T extends HTMLElement = HTMLElement>(sel: string): T => {
     const el = root.querySelector<T>(sel);
@@ -703,5 +706,80 @@ describe("what each print says while its stretch runs", () => {
     mounted?.dispose();
     const real = mount(storeAt(3, "gpu"));
     expect(real.root.querySelectorAll(".print-practice")).toHaveLength(0);
+  });
+});
+
+/**
+ * Why these tests matter: the log is what the person sends back after a
+ * trial. It must be reachable while it trains and after a failure, and the
+ * log of a run whose tab died must be offered before a new run replaces it.
+ */
+describe("the run's log", () => {
+  const LOG = '[data-ref="logBtn"]';
+  const LAST = '[data-ref="lastLogBtn"]';
+  const clipboard = () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    return writeText;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is not offered without a log, nor before there is a run", () => {
+    const { q } = mount(storeAt(2, "gpu"));
+    expect(q(LOG).hidden).toBe(true);
+    expect(q(LAST).hidden).toBe(true);
+    mounted?.dispose();
+    const fresh = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
+    });
+    const start = mount(fresh, false, undefined, {
+      text: () => "0:00 a fact",
+      previous: null,
+    });
+    expect(start.q(LOG).hidden).toBe(true);
+    fresh.dispatch(A.readingStarted({ id: "r1", name: "walk.zip" }));
+    expect(start.q(LOG).hidden).toBe(false);
+  });
+
+  it("is copied as it is at the tap, and says so", async () => {
+    const writeText = clipboard();
+    let text = "0:00 reading";
+    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      text: () => text,
+      previous: null,
+    });
+    text = "0:00 reading\n1:00 stretch 1";
+    q(LOG).click();
+    expect(q(LOG).textContent).toBe("Copying...");
+    await vi.waitFor(() => expect(q(LOG).textContent).toBe("Log copied"));
+    expect(writeText).toHaveBeenCalledWith(text);
+  });
+
+  it("offers the last run's log beside it when that run was cut off", async () => {
+    const writeText = clipboard();
+    const { q } = mount(storeAt(2, "gpu"), false, undefined, {
+      text: () => "now",
+      previous: "0:00 the run that died",
+    });
+    expect(q(LAST).hidden).toBe(false);
+    expect(q(LAST).textContent).toBe("Copy the last run's log");
+    q(LAST).click();
+    await vi.waitFor(() => expect(q(LAST).textContent).toBe("Log copied"));
+    expect(writeText).toHaveBeenCalledWith("0:00 the run that died");
+  });
+
+  it("is offered where the browser has no WebGPU, not on a refused phone", () => {
+    const log = { text: () => "a fact", previous: "old" };
+    const noGpu = configureStore({
+      reducer: trainerPageReducer,
+      preloadedState: initialTrainerPageState("gpu"),
+    });
+    noGpu.dispatch(A.probeFinished("no-webgpu"));
+    expect(mount(noGpu, false, undefined, log).q(LOG).hidden).toBe(false);
+    mounted?.dispose();
+    const phone = mount(storeAt(2, "gpu"), true, undefined, log);
+    expect(phone.q(LOG).hidden).toBe(true);
+    expect(phone.q(LAST).hidden).toBe(true);
   });
 });

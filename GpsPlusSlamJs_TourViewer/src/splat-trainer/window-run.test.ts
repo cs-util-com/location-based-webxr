@@ -7,6 +7,7 @@ import type {
   SplatMetrics,
   SplatSessionLike,
 } from "./splat-js.js";
+import type { RunNote } from "./trainer-adapter.js";
 import {
   runWindow,
   type RunClock,
@@ -60,6 +61,7 @@ function scripted(opts: {
   const calls: string[] = [];
   const events: ((e: SplatEvent) => void)[] = [];
   const metrics: ((m: SplatMetrics) => void)[] = [];
+  const logs: ((line: string) => void)[] = [];
   const emit = (e: SplatEvent): void => events.forEach((f) => f(e));
   const report = (m: SplatMetrics): void => metrics.forEach((f) => f(m));
   const wait = async (stage: Stage): Promise<void> => {
@@ -70,6 +72,7 @@ function scripted(opts: {
     on: (type: string, fn: (x: never) => void) => {
       if (type === "event") events.push(fn as (e: SplatEvent) => void);
       if (type === "metrics") metrics.push(fn as (m: SplatMetrics) => void);
+      if (type === "log") logs.push(fn as (line: string) => void);
     },
     load: async () => {
       await wait("load");
@@ -107,7 +110,8 @@ function scripted(opts: {
     parseCameras: (json) => json.cameras,
     TRAIN_MAX_DIM: 1600,
   };
-  return { mod, calls, emit, report, session };
+  const log = (line: string): void => logs.forEach((f) => f(line));
+  return { mod, calls, emit, report, log, session };
 }
 
 /**
@@ -672,5 +676,90 @@ describe("runWindow", () => {
     );
     expect(r.outcome).toBe("finished");
     expect(r.ply).not.toBeNull();
+  });
+});
+
+/**
+ * Why these tests matter: the run's log is all that comes back from a
+ * trial on a phone, and only the worker knows the photo size, the splats,
+ * the steps and why the card was lost. Each note must also be sent when it
+ * happens, since a tab that dies sends nothing at its end.
+ */
+describe("runWindow's notes for the log", () => {
+  type Session = ReturnType<typeof scripted>;
+  const model = (s: Session, over: object): void => {
+    Object.assign(s.session.trainer ?? {}, over);
+  };
+  function run(s: Session, clock = manualClock()) {
+    const notes: RunNote[] = [];
+    const ended = runWindow(
+      s.mod,
+      input,
+      () => {},
+      new AbortController().signal,
+      clock,
+      undefined,
+      (n) => notes.push(n),
+    );
+    return { notes, ended, clock };
+  }
+
+  it("say the photo size, each report's steps and splats, and the end", async () => {
+    const seeded = gate();
+    const s = scripted({ hold: { seed: seeded.promise } });
+    model(s, { camMeta: [{ w: 411, h: 960 }, {}, {}], n: 90_000 });
+    const { notes, ended, clock } = run(s);
+    await tick();
+    clock.t = 8000;
+    seeded.open();
+    await tick();
+    expect(notes).toEqual([
+      { kind: "prepared", seconds: 8, photo: { width: 411, height: 960 } },
+    ]);
+    clock.t = 20_000;
+    model(s, { iter: 200, n: 95_000 });
+    s.report({ iter: 200 });
+    expect(notes.at(-1)).toEqual({
+      kind: "steps",
+      done: 200,
+      planned: 4000,
+      splats: 95_000,
+    });
+    clock.t = 68_000;
+    model(s, { iter: 1500, n: 99_000 });
+    clock.fire(); // the deadline
+    await ended;
+    expect(notes.at(-1)).toEqual({
+      kind: "trained",
+      seconds: 60,
+      done: 1500,
+      planned: 4000,
+      splats: 99_000,
+    });
+  });
+
+  it("say why the graphics card was lost, in the library's own words", async () => {
+    const s = scripted({});
+    const { notes, ended } = run(s);
+    await tick();
+    s.log("initialized 60000 Gaussians");
+    s.log("GPU device lost (unknown): out of memory");
+    s.emit({ kind: "device-lost" });
+    expect((await ended).outcome).toBe("gpu-lost");
+    expect(notes.filter((n) => n.kind === "gpu-lost")).toEqual([
+      { kind: "gpu-lost", reason: "GPU device lost (unknown): out of memory" },
+    ]);
+    // The steps it got to are part of the answer.
+    expect(notes.at(-1)?.kind).toBe("trained");
+  });
+
+  it("say an unknown size or count as unknown", async () => {
+    const s = scripted({
+      onStart: (emit) => queueMicrotask(() => emit({ kind: "train-complete" })),
+    });
+    const { notes, ended } = run(s);
+    await ended;
+    expect(notes[0]).toMatchObject({ kind: "prepared", photo: null });
+    expect(notes[1]).toMatchObject({ kind: "trained", splats: null });
   });
 });

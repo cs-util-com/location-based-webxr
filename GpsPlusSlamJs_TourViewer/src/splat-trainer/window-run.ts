@@ -26,6 +26,7 @@ import type {
 } from "./splat-js.js";
 import { shellCrop } from "./splat-ownership.js";
 import type {
+  RunNote,
   TrainOutcome,
   TrainStage,
   WindowMetrics,
@@ -127,7 +128,8 @@ const evalEvery = (maxIters: number): number =>
   Math.max(1000, Math.round(maxIters / 4));
 
 /**
- * Trains `input` with `mod`. Never rejects: a thrown error ends as
+ * Trains `input` with `mod`, telling `note` what it did as it happens (the
+ * photo size, the steps, why the card was lost). Never rejects: a thrown error ends as
  * `failed` with its message in `detail`; an abort through `signal` ends
  * as `cancelled`; a lost device as `gpu-lost`, neither with a splat; a
  * preparation longer than `prepareCapMs` (counted from
@@ -142,6 +144,7 @@ export async function runWindow<P = unknown>(
   signal: AbortSignal,
   clock: RunClock,
   preview?: RunPreview<P>,
+  note: (n: RunNote) => void = () => {},
 ): Promise<RunResult> {
   const t0 = clock.now();
   const end = (
@@ -174,6 +177,20 @@ export async function runWindow<P = unknown>(
     return r.v;
   };
   let fraction = 0;
+  // Set while it trains; the steps are noted once when that ends.
+  let trainingFrom: number | null = null;
+  const noteTrained = (): void => {
+    if (trainingFrom === null || session === null) return;
+    const from = trainingFrom;
+    trainingFrom = null;
+    note({
+      kind: "trained",
+      seconds: (clock.now() - from) / 1000,
+      done: session.trainer?.iter ?? 0,
+      planned: input.maxIters,
+      splats: session.trainer?.n ?? null,
+    });
+  };
   try {
     onProgress({
       stage: "preparing",
@@ -213,6 +230,11 @@ export async function runWindow<P = unknown>(
       if (e.kind === "train-complete") complete();
       else if (e.kind === "device-lost") stopNow("gpu-lost");
     });
+    // The event of a lost device says nothing; the line before it does.
+    s.on("log", (line) => {
+      if (line.startsWith(DEVICE_LOST))
+        note({ kind: "gpu-lost", reason: line });
+    });
     // The rate is measured from the first report on, so shader
     // compilation and the first upload do not count against it.
     let mark: { iter: number; at: number } | null = null;
@@ -223,6 +245,12 @@ export async function runWindow<P = unknown>(
     s.on("metrics", (m) => {
       if (!Number.isFinite(m.iter)) return;
       const at = clock.now();
+      note({
+        kind: "steps",
+        done: m.iter,
+        planned: input.maxIters,
+        splats: s.trainer?.n ?? null,
+      });
       mark ??= { iter: m.iter, at };
       const ms = liveEta(
         {
@@ -261,7 +289,13 @@ export async function runWindow<P = unknown>(
     clock.clearTimeout(timer);
     timer = null;
 
-    deadlineAt = clock.now() + input.deadlineMs;
+    note({
+      kind: "prepared",
+      seconds: (clock.now() - t0) / 1000,
+      photo: photoSizeOf(s),
+    });
+    trainingFrom = clock.now();
+    deadlineAt = trainingFrom + input.deadlineMs;
     const deadline = new Promise<"deadline">((resolve) => {
       timer = clock.setTimeout(() => resolve("deadline"), input.deadlineMs);
     });
@@ -270,6 +304,7 @@ export async function runWindow<P = unknown>(
     s.pause();
     clock.clearTimeout(timer);
     timer = null;
+    noteTrained();
     onProgress({
       stage: "checking",
       fraction,
@@ -288,6 +323,7 @@ export async function runWindow<P = unknown>(
     });
     return end(ending, { metrics, ply });
   } catch (err) {
+    noteTrained();
     if (err instanceof Stop) {
       return err.ending === "prepare-timeout"
         ? end("failed", {
@@ -310,6 +346,21 @@ export async function runWindow<P = unknown>(
       }
     }
   }
+}
+
+/** How Splat.js starts its line about a lost device (`_deviceLost` in
+ *  `src/session.js` at the pinned commit). */
+const DEVICE_LOST = "GPU device lost";
+
+/** The size the photos train at, or null when the model does not say. */
+function photoSizeOf(
+  s: SplatSessionLike,
+): { readonly width: number; readonly height: number } | null {
+  const meta = s.trainer?.camMeta[0] as
+    { w?: unknown; h?: unknown } | undefined;
+  return typeof meta?.w === "number" && typeof meta.h === "number"
+    ? { width: meta.w, height: meta.h }
+    : null;
 }
 
 /** A duration in words: whole minutes from a minute on, else seconds. */

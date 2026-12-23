@@ -43,6 +43,7 @@ import {
   type WindowState,
   windowsInFile,
 } from "./trainer-page-slice.js";
+import type { RunLog } from "./run-log.js";
 import type { TrainerSideTables } from "./trainer-page-store.js";
 
 const VERDICT_WORD: Readonly<Record<Verdict, string>> = {
@@ -73,6 +74,8 @@ const PAGE_HTML = `
       <span class="chip" data-ref="modeChip" data-tone="warn" hidden>Practice run</span>
       <span class="chip" data-ref="fileChip" hidden></span>
       <span class="chip" data-ref="gpuChip" hidden></span>
+      <button type="button" class="btn btn--small btn--quiet" data-ref="logBtn" hidden>Copy log</button>
+      <button type="button" class="btn btn--small btn--quiet" data-ref="lastLogBtn" hidden>Copy the last run's log</button>
     </div>
     <p class="top-local">${LOCK} Everything happens on this computer. Nothing is uploaded.</p>
   </header>
@@ -451,6 +454,10 @@ export interface PageEnvironment {
   /** Turns a finished stretch's sharp copy back into a picture for the
    *  loupe. Absent, the loupe shows the tile's small picture. */
   readonly decode?: (blob: Blob) => Promise<CanvasImageSource>;
+  /** The run's log (`run-log.ts`), copied by "Copy log"; `previous` is the
+   *  log of a run that was cut off, offered beside it. Absent, neither
+   *  button shows. */
+  readonly log?: Pick<RunLog, "text" | "previous">;
 }
 
 /** What the page needs of its store (`createTrainerPageStore` provides it). */
@@ -492,6 +499,8 @@ export function mountSplatTrainerPage(
     modeChip: ref("modeChip"),
     fileChip: ref("fileChip"),
     gpuChip: ref("gpuChip"),
+    logBtn: ref<HTMLButtonElement>("logBtn"),
+    lastLogBtn: ref<HTMLButtonElement>("lastLogBtn"),
     drop: ref("drop"),
     chooseBtn: ref<HTMLButtonElement>("chooseBtn"),
     fileInput: ref<HTMLInputElement>("fileInput"),
@@ -1146,6 +1155,11 @@ export function mountSplatTrainerPage(
     );
     setData(els.gpuChip, "tone", integrated ? "warn" : null);
 
+    // A device the page turned away ran nothing.
+    const logs = s.refusal?.kind === "phone" ? undefined : env.log;
+    els.logBtn.hidden = logs === undefined || phase === "start";
+    els.lastLogBtn.hidden = (logs?.previous ?? null) === null;
+
     const reading = phase === "reading";
     els.chooseBtn.disabled = reading;
     setData(els.chooseBtn, "busy", reading ? "true" : null);
@@ -1242,6 +1256,22 @@ export function mountSplatTrainerPage(
 
   /* ----- wiring ----- */
 
+  /** Copies `text`, saying on the button how it went. */
+  function copy(
+    button: HTMLButtonElement,
+    text: string,
+    done: string,
+    failed: string,
+  ): void {
+    const clip = env.win.navigator.clipboard as Clipboard | undefined;
+    void copyWithFeedback(
+      button,
+      text,
+      clip === undefined ? undefined : (t) => clip.writeText(t),
+      { busy: "Copying...", done, failed },
+    );
+  }
+
   on(els.chooseBtn, "click", () => els.fileInput.click());
   on(els.fileInput, "change", () => {
     const file = els.fileInput.files?.[0];
@@ -1317,18 +1347,14 @@ export function mountSplatTrainerPage(
       store.dispatch(A.anotherRecordingChosen());
       return;
     }
-    const clip = env.win.navigator.clipboard as Clipboard | undefined;
-    void copyWithFeedback(
-      b,
-      env.win.location.href,
-      clip === undefined ? undefined : (t) => clip.writeText(t),
-      {
-        busy: "Copying...",
-        done: "Link copied",
-        failed: "Could not copy the link",
-      },
-    );
+    copy(b, env.win.location.href, "Link copied", "Could not copy the link");
   });
+  const copyLog = (b: HTMLButtonElement, text: string): void =>
+    copy(b, text, "Log copied", "Could not copy the log");
+  on(els.logBtn, "click", () => copyLog(els.logBtn, env.log?.text() ?? ""));
+  on(els.lastLogBtn, "click", () =>
+    copyLog(els.lastLogBtn, env.log?.previous ?? ""),
+  );
   on(els.modal, "click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-act]");
     const act = b?.dataset.act;

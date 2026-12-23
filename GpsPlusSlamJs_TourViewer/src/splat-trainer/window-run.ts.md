@@ -25,8 +25,8 @@ null }` (`stage` a `TrainStage`; the run itself says `preparing`,
 detail?, retryHelps? }`; `detail` says why a `failed` run failed,
   `retryHelps: false` that a second try cannot fix it.
 - `RunClock` - `{ now, setTimeout, clearTimeout }`.
-- `runWindow(mod, input, onProgress, signal, clock, preview?) ->
-Promise<RunResult>`.
+- `runWindow(mod, input, onProgress, signal, clock, preview?, note?) ->
+Promise<RunResult>`; `note` is told each `RunNote`.
 
 ## Behaviour
 
@@ -61,6 +61,11 @@ Promise<RunResult>`.
   Splat.js's reports, never more than the deadline still allows (the
   smaller of the two); `checking` (the last fraction, no time left) once
   the run is paused, before it is scored and exported.
+- Notes for the log: `prepared` once seeded, with the size of the first
+  photo in the model; `steps` at each of Splat.js's reports; `trained` once
+  when the training ends, whatever ended it; `gpu-lost` with Splat.js's own
+  line about it (its `log` event, a line starting "GPU device lost"), which
+  comes just before the `device-lost` event that says nothing.
 - Looks (with a preview): taken inside Splat.js's `metrics` report, which
   it awaits between training steps, so a look never interleaves with a
   step; the first at the first report, then at the first report at least
@@ -86,4 +91,5 @@ load and training; the deadline; a preparation past its cap during
 load and seed; a throwing library; the progress and time left, capped by
 the deadline; the stages in order; the looks' timing, camera and final
 look; the middle training camera without a test set; a look that throws;
-the abort listener removed.
+the abort listener removed; the notes of a run, of a lost device, and with
+an unknown size or splat count.

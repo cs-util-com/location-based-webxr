@@ -209,6 +209,11 @@ a desktop computer and refuses phones, tablets and narrow windows.
   - `photos`, most training photos per stretch: 40 to 300, default 100. A
     stretch with more is thinned evenly, where a computer cuts it into
     several.
+- **What a trial brings back:** "Copy log" at the top of the page copies
+  what the run did as text: the settings, the graphics card, the times, the
+  speed for each half minute, the sharpness and why anything stopped. It
+  names no file, photo or place. After a crash, open the page again and use
+  "Copy the last run's log" before starting a new run, which overwrites it.
 - **Without a graphics card:** `/tour/splat/?trainer=practice` runs a
   scripted practice trainer that draws pictures instead.
 - The code is in `src/splat-trainer/`; the settings and what each rests on

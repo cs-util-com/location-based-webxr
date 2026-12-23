@@ -15,11 +15,16 @@ thing it keeps itself is which dialog is open.
   - `controller`: `PageController` - the store (`getState`, `dispatch`,
     `subscribe`), `sides.previews` and `sides.sharpLooks`,
     `chooseRecording`, `save`; `createTrainerPageStore` provides it.
-  - `env`: `{ win, isPhone, decode? }`; `isPhone` is true for any device
+  - `env`: `{ win, isPhone, decode?, log? }`; `isPhone` is true for any device
     the page turns away (a phone, a tablet, a narrow window; decided by
     `trainer-device.ts`), and the page then refuses at
     once. `decode(blob)` turns a sharp copy back into a picture for the
-    loupe; without it the loupe shows the tile's small picture.
+    loupe; without it the loupe shows the tile's small picture. `log` is
+    the run's log (`run-log.ts`): "Copy log" in the head copies its text as
+    it is at the tap, from the read of a recording on and where there is no
+    WebGPU, and "Copy the last run's log" beside it copies `previous`, the
+    log of a run that was cut off, as long as the page stays open. Neither
+    shows without `log` or on a device the page turned away.
 - Pure text helpers, exported for tests: `minutesText`, `barText`,
   `loupeWord`. The rest (`censusLeadHtml`, `sayFor`, `actionsFor`,
   `saveContentsLine`, `stopDialogText`, `showable`, `liveText` and
@@ -109,8 +114,9 @@ dialog's live text and target, Keep training
 starting the held stretch, the closer look skipping waiting stretches,
 showing the sharp copy and closing it (also when the decode lands late), and
 the bar texts, refusals by code, the save lock and its failure text,
-`inert` and focus return, focus across a phase change, Check again, and
-the root class. `trainer-page-css.test.ts` checks that every outer rule
+`inert` and focus return, focus across a phase change, Check again, the
+run's log (when it is offered, copied as it is, the last run's beside it)
+and the root class. `trainer-page-css.test.ts` checks that every outer rule
 of the stylesheet names `.splat-page` and every animation name is
 prefixed. The e2e `playwright-tests/splat-trainer.spec.js` runs the
 page in a browser, including its layout.

@@ -7,6 +7,7 @@ import {
   type SplatSessionLike,
 } from "./splat-js.js";
 import type { WindowJob, WindowPhoto } from "./splat-inputs.js";
+import type { RunNote } from "./trainer-adapter.js";
 import type { RunResult } from "./window-run.js";
 import {
   colourSampler,
@@ -497,5 +498,58 @@ describe("the splat limit", () => {
     ]);
     expect(lib.seeds[0]).toHaveLength(4);
     expect(lib.seeds[1]).toHaveLength(2);
+  });
+});
+
+describe("the worker's notes for the log", () => {
+  // Why: loading the library is a download on a phone and seeding decodes
+  // photos on its processor; one time for both would hide which is slow.
+  it("time the library and the seeds apart, and count the seeds", async () => {
+    let t = 0;
+    const notes: RunNote[] = [];
+    await trainInWorker(
+      {
+        type: "train",
+        job: job([photo("a.jpg", { shell: true })]),
+        photos: [new Blob()],
+      },
+      () => {},
+      live(),
+      deps({
+        clock: { ...clock, now: () => t },
+        load: () => {
+          t = 3000;
+          return Promise.resolve(finishing().mod);
+        },
+        decode: () => {
+          t = 5000;
+          return Promise.resolve(solid([255, 0, 0], 96, 96));
+        },
+        note: (n) => notes.push(n),
+      }),
+    );
+    expect(notes.slice(0, 2)).toEqual([
+      { kind: "library", seconds: 3 },
+      { kind: "seeds", seconds: 2, count: 4 },
+    ]);
+    // The run's own notes take the same way.
+    expect(notes.map((n) => n.kind)).toContain("prepared");
+  });
+
+  it("reach the page as messages", async () => {
+    const posted: FromWorker[] = [];
+    serveTrainer(
+      (m) => posted.push(m),
+      deps(),
+    )({
+      type: "train",
+      job: job([photo("a.jpg")]),
+      photos: [new Blob()],
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(posted).toContainEqual({
+      type: "note",
+      note: { kind: "library", seconds: 0 },
+    });
   });
 });
