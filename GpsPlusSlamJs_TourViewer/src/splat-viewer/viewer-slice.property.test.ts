@@ -1,0 +1,133 @@
+/**
+ * Why these properties matter: hands, keys, a walk by itself and a loader
+ * that lets stretches come and go all act on one place at once. In whatever
+ * order, a person must stand where somebody walked and where something can
+ * be shown, and must get over a gap by a leap only.
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import { splatViewActions as V } from "../splat-view/splat-view-slice.js";
+import {
+  FILE,
+  viewerStore,
+  walkStretch,
+} from "../test-support/splat-viewer-fixtures.js";
+import {
+  hereOf,
+  mainActionOf,
+  runsOf,
+  viewerActions as A,
+  type ViewerState,
+} from "./viewer-slice.js";
+
+const metres = fc.double({ min: -60, max: 60, noNaN: true });
+const place = fc.double({ min: -10, max: 160, noNaN: true });
+const number = fc.integer({ min: 1, max: 5 });
+const stepArb = fc.oneof(
+  metres.map((m) => A.movedBy(m)),
+  metres.map((m) => A.walkedBy(Math.abs(m))),
+  metres.map((m) => A.steppedOn(Math.abs(m))),
+  place.map((m) => A.draggedTo(m)),
+  fc.tuple(place, fc.boolean()).map(([atM, leaps]) => A.wentTo({ atM, leaps })),
+  metres.map((yaw) => A.turnedBy({ yaw, pitch: -yaw / 3 })),
+  metres.map((side) => A.steppedAside(side)),
+  metres.map((lift) => A.rose(lift)),
+  metres.map((m) => A.cameNearer(Math.abs(m))),
+  fc.constantFrom(
+    ...[A.walkStarted(), A.walkStopped(), A.mainActionTaken(), A.seen()],
+    ...[A.leapCovered(), A.leapEnded(), A.cameBack(), A.resumed()],
+    ...[A.cardShown(true), A.stopped({ file: FILE, kind: "lost" })],
+  ),
+  number.map((n) => V.stretchLoading({ file: FILE, number: n })),
+  number.map((n) => V.stretchLoaded({ file: FILE, number: n })),
+  number.map((n) => V.stretchLetGo({ file: FILE, number: n })),
+  number.map((n) =>
+    V.stretchRefused({ file: FILE, number: n, sentence: "No." }),
+  ),
+);
+
+const setupArb = fc.record({
+  stretches: fc
+    .uniqueArray(number, { minLength: 1 })
+    .map((numbers) =>
+      numbers.map((n) => walkStretch(n, n === 4 ? { splat: null } : {})),
+    )
+    .filter((all) => all.some((s) => s.splat !== null)),
+  pieces: fc.constantFrom(
+    null,
+    [{ fromM: 0, toM: 150 }],
+    [
+      { fromM: 0, toM: 12 },
+      { fromM: 20, toM: 61 },
+      { fromM: 64, toM: 64 },
+      { fromM: 70, toM: 150 },
+    ],
+  ),
+  keep: fc.integer({ min: 1, max: 5 }),
+});
+
+const runOf = (s: ViewerState) =>
+  runsOf(s).find((r) => r.fromM <= s.atM && s.atM <= r.toM);
+
+describe("the viewer's state, for any order of steps", () => {
+  it("keeps the person on the walk, and crosses gaps by leaps only", () => {
+    fc.assert(
+      fc.property(
+        setupArb,
+        fc.array(stepArb, { maxLength: 60, size: "max" }),
+        (setup, steps) => {
+          const store = viewerStore(setup);
+          for (const step of steps) {
+            const before = store.getState();
+            store.dispatch(step);
+            const now = store.getState();
+            const usable = runsOf(now).length > 0;
+            if (usable) {
+              expect(runOf(now)).toBeDefined();
+              expect(hereOf(now)).toBeDefined();
+            }
+            const run = runOf(before);
+            const moved = now.atM !== before.atM;
+            if (moved && !A.leapCovered.match(step)) {
+              if (!V.stretchRefused.match(step)) {
+                expect(run).toBeDefined();
+                expect(now.atM).toBeGreaterThanOrEqual(run!.fromM);
+                expect(now.atM).toBeLessThanOrEqual(run!.toM);
+              }
+            }
+            expect(Math.abs(now.aside.side)).toBeLessThanOrEqual(0.7);
+            expect(Math.abs(now.aside.pitch)).toBeLessThanOrEqual(0.75);
+            expect(now.lift >= 0 && now.lift <= 1).toBe(true);
+            // Two of these at once would fight over the place.
+            expect(now.walking && now.leap !== null).toBe(false);
+            if (now.pieces === null) expect(now.walking).toBe(false);
+          }
+        },
+      ),
+    );
+  });
+
+  // Why: being lost with no way back in one action must never happen.
+  it("always gets back to a level view by its one action or by Escape", () => {
+    fc.assert(
+      fc.property(
+        setupArb,
+        fc.array(stepArb, { maxLength: 30, size: "max" }),
+        (setup, steps) => {
+          const store = viewerStore(setup);
+          for (const step of steps) store.dispatch(step);
+          const { aside } = store.getState();
+          const away = Math.abs(aside.yaw) > 1;
+          if (away) {
+            expect(["ahead", "whole"]).toContain(
+              mainActionOf(store.getState()),
+            );
+          }
+          store.dispatch(A.cameBack());
+          expect(store.getState().aside).toEqual({ yaw: 0, pitch: 0, side: 0 });
+        },
+      ),
+    );
+  });
+});
