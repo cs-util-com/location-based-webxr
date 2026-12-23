@@ -513,6 +513,35 @@ describe('AtmosphereHaze.setVeil (a haze colour of its own)', () => {
     expect(shader.uniforms.atmHazeVeil).toBe(h.uniforms.atmHazeVeil);
   });
 
+  // Why this test matters: the text is put together from parts, and with the
+  // mean along the view the balance and the veil move below its switch. A
+  // comment left behind would explain another line in the shader a reader sees
+  // in the browser's tools; a part that no longer matches is left where it was
+  // with no error.
+  it('keeps the comment on balance and veil right above their line, with and without alongView', () => {
+    for (const alongView of [false, true]) {
+      const material = new THREE.MeshStandardMaterial();
+      new AtmosphereHaze({ visibilityKm: 60, alongView }).apply(material);
+      const lines = compile(material, 'standard').fragmentShader.split('\n');
+      const veil = lines.findIndex((line) =>
+        line.includes('atmHazeSky * atmHazeSkyBalance')
+      );
+      const comment = lines.findIndex((line) =>
+        line.includes("The app's own veil colour in place of the sky's")
+      );
+      const between = lines.slice(comment, veil);
+      expect(comment).toBeGreaterThan(0);
+      expect(veil).toBeGreaterThan(comment);
+      expect(
+        lines.filter((line) => line.includes('own veil colour'))
+      ).toHaveLength(1);
+      // The rise's comment and weight stand between them only without the
+      // option, whose text must not change.
+      const code = between.filter((line) => !line.trim().startsWith('//'));
+      expect(code).toHaveLength(alongView ? 0 : 1);
+    }
+  });
+
   // WHY: the veil replaces the sky's in-scatter colour, so it must enter
   // AFTER the sky-view lookup and before the blend that uses it; in the
   // stock-fog branch (AR) it has no part at all.

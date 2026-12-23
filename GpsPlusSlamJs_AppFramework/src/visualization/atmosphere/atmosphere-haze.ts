@@ -384,6 +384,13 @@ const SKY_AT_CAMERA = /* glsl */ `  // The in-scatter colour is the sky in this 
   vec3 atmHazeSky = texture2D(atmHazeSkyView, atmSkyViewUv(atmObserverRadius, atmDir, atmSunDirection)).rgb
     * atmRadianceToScene;`;
 
+/** The comment on `SKY_COVER`; the option moves both below its switch. */
+const SKY_COVER_NOTE = /* glsl */ `  // The app's own veil colour in place of the sky's, weighted by its
+  // strength (atmHazeVeilOn) and premultiplied by it: strength 1 is the
+  // veil alone, strength 0 (black) the sky colour unchanged.
+  // The sky balance first (SkyAtmosphere.setSkyBalance), so the haze fades
+  // toward the sky on screen; a veil replaces the balanced sky.`;
+
 /** The sky balance and the veil over the haze's colour, whichever it is. */
 const SKY_COVER = /* glsl */ `  atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * atmVeilWeight) + atmHazeVeil * atmVeilWeight;`;
 
@@ -393,11 +400,7 @@ if (atmHazeMode > 0.5) {
   // part of the) view matrix transposed.
   vec3 atmViewDir = normalize((vec4(vAtmViewPosition, 0.0) * viewMatrix).xyz);
 ${SKY_AT_CAMERA}
-  // The app's own veil colour in place of the sky's, weighted by its
-  // strength (atmHazeVeilOn) and premultiplied by it: strength 1 is the
-  // veil alone, strength 0 (black) the sky colour unchanged.
-  // The sky balance first (SkyAtmosphere.setSkyBalance), so the haze fades
-  // toward the sky on screen; a veil replaces the balanced sky.
+${SKY_COVER_NOTE}
   // With a rise the veil falls off above the horizon exactly as the visible
   // sky's does, so what is fully hazed there is the sky behind it.
   float atmVeilWeight = atmHazeVeilRise > 0.0 ? atmHorizonVeilWeight(atmViewDir.y, atmHazeVeilRise) : 1.0;
@@ -532,6 +535,7 @@ const KEEP_ALONG_VIEW = /* glsl */ `  vec3 atmHazeSigma = atmHazeExtinction;
   } else {
 ${SKY_AT_CAMERA.replace('vec3 atmHazeSky =', 'atmHazeSky =')}
   }
+${SKY_COVER_NOTE}
 ${SKY_COVER}
   vec3 atmHazeKeep = exp(-atmHazeSigma * atmHazeWay) * (1.0 - atmBoundary);`;
 
@@ -543,6 +547,7 @@ const FRAGMENT_HAZE_ALONG_VIEW = FRAGMENT_HAZE.replace(
   SKY_AT_CAMERA,
   '  vec3 atmHazeSky;'
 )
+  .replace(`${SKY_COVER_NOTE}\n`, '')
   .replace(`${SKY_COVER}\n`, '')
   .replace(KEEP_AT_CAMERA, KEEP_ALONG_VIEW);
 
