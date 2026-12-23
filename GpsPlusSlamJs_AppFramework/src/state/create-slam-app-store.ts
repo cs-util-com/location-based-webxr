@@ -83,7 +83,7 @@ import { resetSlamAppState } from './slam-app-reset';
 const BUILTIN_PERSISTED_PREFIXES: readonly string[] = [
   slicePrefixOf(setZeroPos.type), // library `gpsData` slice
   slicePrefixOf(recordWriteFailure.type), // framework `recording` slice
-  // Log-only notes an app makes about itself (owner decision, 2026-08-23).
+  // Log-only notes an app makes about itself.
   // Built in rather than opt-in: the whole value is that a recording made by
   // ANY consumer can be asked what happened, and an app that never dispatches
   // one pays nothing for the prefix being listed. See `diagnostics-action.ts`
@@ -283,11 +283,9 @@ export interface SlamAppStoreOptions<
   devToolsStateSanitizer?: <S>(state: S) => S;
 
   /**
-   * License key for the core library. Defaults to the bundled community key.
-   * Apps with a paid license override here. Validation always runs and throws
-   * on invalid / expired / empty keys.
-   *
-   * @see EULA.md §3 — License Key
+   * License key for the core library. Optional. Only needed if you have your
+   * own key; the default is the free community key built into the library.
+   * Validation always runs and throws on invalid / expired / empty keys.
    */
   licenseKey?: string;
 

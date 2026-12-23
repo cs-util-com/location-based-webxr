@@ -37,7 +37,7 @@ const SNAPSHOT_MARKER_RADIUS = 0.05;
 
 /**
  * Default opacity for the yellow raw-GPS sphere when it is rendered at the
- * legacy fixed 8 cm radius (no accuracy passed). Matches the original 30 %
+ * legacy fixed 4 cm radius (no accuracy passed). Matches the original 30 %
  * value so live recording sessions look unchanged.
  */
 const RAW_GPS_FIXED_OPACITY = 0.3;
@@ -88,8 +88,8 @@ const LIVE_SCENE_SOURCE: GpsMarkerSceneSource = { getScene, getArWorldGroup };
  * Optional GPS-accuracy hints used by {@link GpsEventVisualizer.addGpsEvent}
  * to render the raw-GPS marker as a non-uniform-scaled ellipsoid.
  *
- * Both fields are optional — missing or non-positive values fall back to the
- * legacy fixed 8 cm sphere (same defensive policy as `preview-map.ts`).
+ * Both fields are optional: missing or non-positive values fall back to the
+ * legacy fixed 4 cm sphere (same defensive policy as `preview-map.ts`).
  */
 export interface GpsEventAccuracy {
   /** Horizontal 1σ accuracy in metres (applied to both X and Z axes). */
@@ -101,7 +101,7 @@ export interface GpsEventAccuracy {
 /**
  * Validate a {@link GpsEventAccuracy} hint and return the concrete
  * {horizontal, vertical} scale when both axes are usable, or `null` to signal
- * "fall back to the legacy fixed 8 cm sphere". A half-populated, non-positive,
+ * "fall back to the legacy fixed 4 cm sphere". A half-populated, non-positive,
  * or non-finite (`NaN`/`Infinity`) accuracy must NOT produce an ellipsoid:
  * a degenerate or infinite axis would corrupt the mesh transform and can
  * crash Three.js rendering.
@@ -200,7 +200,7 @@ export class GpsEventVisualizer {
    *   the raw-GPS marker is rendered as a non-uniform-scaled ellipsoid:
    *   `mesh.scale.set(horizontal, vertical, horizontal)` over a unit sphere.
    *   When missing, zero, or negative, the marker falls back to the legacy
-   *   fixed 8 cm sphere (same defensive policy as `preview-map.ts`).
+   *   fixed 4 cm sphere (same defensive policy as `preview-map.ts`).
    *   Cyan fused and red snapshot markers are never affected by this argument.
    * @param capturedAt - When the odometry pose was read (capture clock, ms);
    *   handed to the scene source's `onFusedPlaced` with the fused marker.
@@ -225,13 +225,13 @@ export class GpsEventVisualizer {
     const eventId = this.eventCounter++;
 
     // Defensive: only treat accuracy as usable when BOTH axes are present and
-    // strictly positive. Otherwise fall back to the fixed 8 cm sphere so a
+    // strictly positive. Otherwise fall back to the fixed 4 cm sphere so a
     // half-populated accuracy field can't produce a degenerate ellipsoid.
     const ellipsoidScale = resolveEllipsoidScale(accuracy);
 
     // Create raw GPS marker (yellow) at GPS coordinates — added to scene root.
     // Replay-mode ellipsoid uses a unit-radius sphere scaled non-uniformly;
-    // legacy recording-mode marker uses the fixed 8 cm radius.
+    // legacy recording-mode marker uses the fixed 4 cm radius.
     this.place(() => {
       const rawMesh = this.createMarkerMesh(
         VIS_COLORS.RAW_GPS.hex,

@@ -5,7 +5,7 @@
 Composable Redux store factory for any AR+GPS application built on
 `gps-plus-slam-app-framework`. Wires the library reducers
 (`gpsData` / `gpsElements` / `arElements`), the framework-owned recording
-lifecycle slice (`recorder`), and the persistence middleware. Caller-supplied
+lifecycle slice (`recording`), and the persistence middleware. Caller-supplied
 slices and middleware plug in via `extraReducers` / `extraMiddleware`.
 
 Introduced in **Iter 1** of the
@@ -192,7 +192,7 @@ const store = createSlamAppStore({
 
 Covered by [create-slam-app-store.test.ts](create-slam-app-store.test.ts):
 
-- Base state shape contains library reducers + `recorder`.
+- Base state shape contains library reducers + `recording`.
 - Routing / refPoints / scenario are absent unless supplied as extras.
 - `startSession` / `endSession` flow through the recording slice.
 - `extraReducers` mount under their slice keys and accept their actions.

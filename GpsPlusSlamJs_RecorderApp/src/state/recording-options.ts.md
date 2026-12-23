@@ -80,7 +80,7 @@ User-configurable recording options for controlling high-frequency data streams 
   depth: { enabled: true, intervalMs: 200, gridSize: 24, rgb: true },
   images: { enabled: true, intervalMs: 1000, quality: 0.7, resolutionDivisor: 2,
             motionFilter: { enabled: true, maxAngularVelocity: 0.6, maxLinearVelocity: 2.5, maxWaitMs: 4000 },
-            qualityFilter: { enabled: false, blurRelativeThreshold: 0.5, minMeanLuminance: 10, maxWaitMs: 4000 } },
+            qualityFilter: { enabled: true, blurRelativeThreshold: 0.8, minMeanLuminance: 10, maxWaitMs: 4000, blurMetric: 'variance-of-laplacian' } },
   occupancy: { cellSizeM: 0.16, minConfidence: 2, persistentOcclusion: true, liveOcclusion: false, occluderDebugStyle: 'off', occluderMeshMode: 'smooth' },
   frameTileDisplay: { divisor: 2, maxTiles: 100 },
   visualization: { frameTiles: true, occupancyCubes: true, gpsAlignmentMarkers: true, compassCubes: true, headingUpMap: true, statsOverlay: false },
