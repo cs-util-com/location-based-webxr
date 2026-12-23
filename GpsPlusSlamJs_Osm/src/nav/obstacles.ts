@@ -68,10 +68,8 @@ import { coverCells } from "../spatial/cell-coverage.js";
 import { waterBankLines } from "../mesh/water.js";
 import { isBridgeCrossing } from "../mesh/roads.js";
 import type { Bbox } from "../spatial/clip.js";
-import {
-  segmentCrossesRing,
-  segmentsIntersect,
-} from "../spatial/segment-crossing.js";
+import { segmentCrossesRing } from "../spatial/segment-crossing.js";
+import { segmentDistance } from "../spatial/segment-distance.js";
 import { AFFORDANCE_RES } from "../spatial/resolutions.js";
 import { type PlanarPoint } from "../spatial/point-in-ring.js";
 
@@ -767,44 +765,5 @@ function runsAlongAPassage(
   return false;
 }
 
-/** Shortest distance between two segments, in the units given. */
-function segmentDistance(
-  a: PlanarPoint,
-  b: PlanarPoint,
-  c: PlanarPoint,
-  d: PlanarPoint,
-): number {
-  // Crossing segments are at distance zero, and the endpoint minimum below
-  // would report the wrong thing for them.
-  if (segmentsIntersect(a, b, c, d)) return 0;
-  return Math.min(
-    pointToSegment(a, c, d),
-    pointToSegment(b, c, d),
-    pointToSegment(c, a, b),
-    pointToSegment(d, a, b),
-  );
-}
-
 /** Metres in one degree of latitude. Good to ~0.5 % anywhere, which is plenty. */
 const METRES_PER_DEGREE = 111_320;
-
-/** Shortest distance from `p` to segment `a→b`, in the units given. */
-function pointToSegment(
-  p: PlanarPoint,
-  a: PlanarPoint,
-  b: PlanarPoint,
-): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lengthSquared = dx * dx + dy * dy;
-  // A zero-length step has no direction; the distance to its single point is the
-  // only defensible answer.
-  const t =
-    lengthSquared === 0
-      ? 0
-      : Math.max(
-          0,
-          Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared),
-        );
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
