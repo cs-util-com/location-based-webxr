@@ -54,7 +54,10 @@ Added to any of them:
   the soft edges off; `&density=2` draws more splats; `&px=1` sets the
   pixel ratio
 
-## What it assumes that today's file does not hold
+## What it assumes that a file of version 0 does not hold
+
+A file saved from version 1 on holds the walked line, and the page uses it. The
+rest of this section is about older files and files with a damaged line.
 
 **The walked line.** The made-up package has it; a real one does not.
 

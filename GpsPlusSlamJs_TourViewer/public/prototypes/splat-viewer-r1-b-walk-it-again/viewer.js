@@ -6,7 +6,7 @@
  * Address: ?state= (see STATES), &line=guess, &reach=wide, &m=<metres>,
  * &theme=light|dark, &edges=0, &px=<pixel ratio>, &density=<splats>.
  */
-import { buildDemoPackage, packageFile, PackageError, readPackage } from './splat-demo-package.mjs';
+import { buildDemoPackage, packageFile, PackageError, readPackage } from '../splat-viewer-shared/splat-demo-package.mjs';
 import { guessStretch, joinGuesses, placeAt, readPoints, smoothPiece } from './line.js';
 import { hasWebGl2, Stage } from './stage.js';
 import { longOf, lookOf, reasonsOf, REFUSALS, seamWords, tipOf, wordOf } from './words.js';
@@ -1066,7 +1066,7 @@ async function openBroken(kind) {
   if (kind === 'not-a-package') return openFile(new File(['no zip'], 'holiday.jpg'));
   const pkg = buildDemoPackage({ density: 0.02 });
   if (kind === 'practice') pkg.manifest.placeholder = true;
-  if (kind === 'newer') pkg.manifest.version = 1;
+  if (kind === 'newer') pkg.manifest.version = 2;
   if (kind === 'unfinished') for (const s of pkg.stretches) s.ply = null;
   let blob = packageFile(pkg);
   if (kind === 'damaged') blob = blob.slice(0, blob.size * 0.6);

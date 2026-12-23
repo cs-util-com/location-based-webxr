@@ -1,5 +1,5 @@
 /**
- * A made-up splat package for prototypes: an 84 m walk through a drawn
+ * A made-up splat package for the splat viewer prototypes, which share it: an 84 m walk through a drawn
  * courtyard, in three stretches (good, weak, poor), as the splat trainer page
  * would save it. No recording, no photo and no real place is in it. Runs in a
  * browser and in Node, without a library.
@@ -16,9 +16,9 @@
  *   path: [[x, y, z, metres], ...] | null
  * }
  *
- * `path` is where the camera went. TODAY'S FILE DOES NOT HOLD IT: it is null
- * for a real package. A design that needs it must say so and must still work
- * without it.
+ * `path` is where the camera went. A real package holds it from version 1 on;
+ * for one of version 0, or with a damaged line, it is null. A design must
+ * still work without it.
  *
  * Space: metres, y up, the walk starts at the origin (eye height, so the
  * ground is about 1.5 m below) and heads towards -z. Each PLY is the common
@@ -411,7 +411,7 @@ export async function readPackage(blob) {
   if (manifest?.format !== 'splat-package' || !Array.isArray(manifest.stretches)) {
     throw new PackageError('not-a-package', 'This zip was not saved by the splat trainer.');
   }
-  if (manifest.version !== 0) {
+  if (manifest.version !== 0 && manifest.version !== 1) {
     throw new PackageError('newer', 'This file was saved by a newer version.');
   }
   if (manifest.placeholder === true) {
@@ -429,5 +429,14 @@ export async function readPackage(blob) {
   if (!stretches.some((s) => s.ply !== null)) {
     throw new PackageError('empty', 'This file holds no finished stretch.');
   }
-  return { manifest, stretches, path: null };
+  return { manifest, stretches, path: pathOf(manifest.line) };
+}
+
+/** The walked line of a real package, its pieces joined into one list; null
+ *  when there is none, or one that is no list of places. */
+function pathOf(line) {
+  if (!Array.isArray(line)) return null;
+  const path = line.flat().map((p) => [...(p?.position ?? []), p?.atM]);
+  const whole = path.every((q) => q.length === 4 && q.every(Number.isFinite));
+  return whole && path.length > 1 ? path : null;
 }

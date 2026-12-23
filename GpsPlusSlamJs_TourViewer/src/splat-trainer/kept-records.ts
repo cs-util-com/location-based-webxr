@@ -180,8 +180,7 @@ const isStretch = shaped<StretchRecord>({
   madeBy: shaped<StretchFacts["madeBy"]>({ page: isText, settings: isObject }),
 });
 
-/** A job kept before photos of another size were counted has no such count:
- *  0 is filled in, so the job stays readable. */
+/** A job kept without the count of photos of another size reads as 0. */
 const withSizeCount = (raw: Json): Json =>
   isObject(raw.census)
     ? { ...raw, census: { otherSizeFrames: 0, ...raw.census } }

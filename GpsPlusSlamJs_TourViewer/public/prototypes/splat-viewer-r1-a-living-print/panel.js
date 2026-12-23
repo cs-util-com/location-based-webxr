@@ -1,5 +1,5 @@
 /** The prototype's own panel and address; nothing here belongs to the design. */
-import { buildDemoPackage, packageFile } from "./splat-demo-package.mjs";
+import { buildDemoPackage, packageFile } from "../splat-viewer-shared/splat-demo-package.mjs";
 
 export function readAddress() {
   const q = new URLSearchParams(location.search);
@@ -21,7 +21,7 @@ export function demoFile(kind) {
   if (kind === "not-a-package") return new Blob(["a holiday letter, not a walk"]);
   const pkg = buildDemoPackage({ density: 0.02 });
   if (kind === "practice") pkg.manifest.placeholder = true;
-  if (kind === "newer") pkg.manifest.version = 1;
+  if (kind === "newer") pkg.manifest.version = 2;
   if (kind === "empty") {
     for (const s of pkg.stretches) {
       s.ply = null;
@@ -50,7 +50,7 @@ export function buildPanel(root, { options, states, hold, onState, onHold }) {
       onState(v);
       keep("state", v);
     }],
-    ["The walked line (today's file lacks it)", [["on", "Known"], ["off", "Guessed"]], (v) => (options.path ? "on" : "off") === v, (v) => go({ path: v })],
+    ["The walked line (older files lack it)", [["on", "Known"], ["off", "Guessed"]], (v) => (options.path ? "on" : "off") === v, (v) => go({ path: v })],
     ["Detail of the drawn example", [["1", "1x"], ["2", "2x"], ["3", "3x"]], (v) => String(options.density) === v, (v) => go({ density: v })],
     ["Colours", [["", "System"], ["dark", "Dark"], ["light", "Light"]], (v) => (document.documentElement.dataset.theme ?? "") === v, (v) => go({ theme: v || null })],
   ];

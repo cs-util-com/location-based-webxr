@@ -56,7 +56,10 @@ movement), `pixels=0.5` (draw fewer pixels, for a slow test browser).
 Both numbers are chosen by eye on the drawn example. A real walk with photos in
 one direction only may need less turning than "softly" allows.
 
-## What it assumes that today's file does not hold
+## What it assumes that a file of version 0 does not hold
+
+A file saved from version 1 on holds the walked line, and the page uses it. The
+rest of this section is about older files and files with a damaged line.
 
 - **The walked line.** With the drawn example it is known. For a real file it is
   guessed from the splats: the middle of the ground each stretch covers, 1.5 m
@@ -101,7 +104,7 @@ one direction only may need less turning than "softly" allows.
   first, empty frames of the live picture are never seen.
 - `hold.js` and `ply.js` the pure maths and the file format, tested in
   `hold.test.js`.
-- `splat-demo-package.mjs` the drawn example and the reader.
+- `../splat-viewer-shared/splat-demo-package.mjs` the drawn example and the reader.
 
 The handwriting (Caveat, OFL), three.js and Spark come from unpkg.com at fixed
 versions; without the font a system hand stands in.

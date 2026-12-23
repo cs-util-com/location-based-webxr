@@ -20,7 +20,7 @@ import {
   walkStep,
 } from "./hold.js";
 import { parsePly } from "./ply.js";
-import { buildDemoPackage, packageFile, readPackage } from "./splat-demo-package.mjs";
+import { buildDemoPackage, packageFile, readPackage } from "../splat-viewer-shared/splat-demo-package.mjs";
 
 const pkg = buildDemoPackage({ density: 0.15 });
 const parsed = pkg.stretches.map((s) => ({
@@ -69,7 +69,7 @@ describe("the walked line", () => {
 });
 
 describe("the guessed line of a file without one", () => {
-  // Why this test matters: today's file does not hold the walked line, so
+  // Why this test matters: a file of version 0 does not hold the walked line, so
   // every real file rests on this guess. Standing 1.5 m off or half a metre
   // underground would show the fog instead of the place.
   it("runs near the real one, in the right direction, at eye height", () => {

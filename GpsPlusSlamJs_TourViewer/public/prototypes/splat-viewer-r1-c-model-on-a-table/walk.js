@@ -4,7 +4,7 @@
  * splat how high above the ground it is, how far from the line, how many
  * metres into the walk, and whether somebody on the line could have seen it.
  */
-import { PackageError } from './splat-demo-package.mjs';
+import { PackageError } from '../splat-viewer-shared/splat-demo-package.mjs';
 
 export const EYE_M = 1.5;
 /** A stretch may reach this far past the ends of the whole walk. */

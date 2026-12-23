@@ -7,7 +7,7 @@
  * Out: { job, type: "progress" | "opened" | "print" | "walk" | "refused", ... }
  *      { ask, value }
  */
-import { PackageError, buildDemoPackage, readPackage } from "./splat-demo-package.mjs";
+import { PackageError, buildDemoPackage, readPackage } from "../splat-viewer-shared/splat-demo-package.mjs";
 import { STILL_FOV, estimateLine, firstView, makeLine, overviewPose, poseOf, stretchLimits } from "./hold.js";
 import { paintStill, pickSpot } from "./paint.js";
 import { parsePly, writePly } from "./ply.js";

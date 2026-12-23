@@ -5,7 +5,7 @@
  * taken), because the package as it is flatters the guess. It exits 1 when
  * the plain package is guessed worse than 1 m on average.
  */
-import { buildDemoPackage } from './splat-demo-package.mjs';
+import { buildDemoPackage } from '../splat-viewer-shared/splat-demo-package.mjs';
 import { guessStretch, joinGuesses, placeAt, readPoints, smoothPiece } from './line.js';
 
 const pkg = buildDemoPackage({ density: 0.4 });

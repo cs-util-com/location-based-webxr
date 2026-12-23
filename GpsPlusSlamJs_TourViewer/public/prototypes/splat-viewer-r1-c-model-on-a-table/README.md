@@ -6,7 +6,7 @@ height there; one action lifts them back up over the table.
 
 A throwaway prototype: linked from nothing in the app and wired to nothing.
 It draws real splats with three.js 0.185.1 and Spark 2.4.0 from unpkg. The
-place is drawn in code (`splat-demo-package.mjs`), no real one.
+place is drawn in code (`../splat-viewer-shared/splat-demo-package.mjs`), no real one.
 
 ## How to use it
 
@@ -99,7 +99,10 @@ with a soft edge of 0.5 m. Gliding down brings all of it back.
   real, it must read one stretch at a time and drop far ones when inside.
 - Only software rendering was at hand: no frame rate was measured.
 
-## What it assumes that today's file does not hold
+## What it assumes that a file of version 0 does not hold
+
+A file saved from version 1 on holds the walked line, and the page uses it. The
+rest of this section is about older files and files with a damaged line.
 
 - **The walked line.** The seams, the border, the slab's shape and where one
   may stand all need it. Without it the page guesses a line through the

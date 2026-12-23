@@ -2,7 +2,7 @@
  * The page round the table: opening a file, the labels, the words, and what a
  * finger, a mouse and the keys do. Everything drawn in 3D is stage.js.
  */
-import { buildDemoPackage, packageFile, PackageError, readPackage } from './splat-demo-package.mjs';
+import { buildDemoPackage, packageFile, PackageError, readPackage } from '../splat-viewer-shared/splat-demo-package.mjs';
 import { measureSplats, readSplats, walkLine } from './walk.js';
 
 const $ = (id) => document.getElementById(id);
@@ -707,7 +707,7 @@ const STATES = {
   }],
   'not-a-package': ['Refused: another file', () => openFile(new Blob(['just some text']))],
   practice: ['Refused: practice', () => openFile(manifestFile({ placeholder: true }))],
-  newer: ['Refused: newer', () => openFile(manifestFile({ version: 1 }))],
+  newer: ['Refused: newer', () => openFile(manifestFile({ version: 2 }))],
   damaged: ['Refused: damaged', async () => {
     const bytes = new Uint8Array(await manifestFile({}).arrayBuffer());
     bytes.fill(0, 60, 90);

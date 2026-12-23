@@ -36,9 +36,8 @@ may it be used, may it be replaced, or must it be left alone. Pure.
 - An optional field added without a new version survives an older page: the
   readers hand on fields they do not know.
 - Every field is checked, since a stored file may be torn or edited.
-- One field may be missing: `census.otherSizeFrames`, which joined the census
-  after the first jobs were kept. The reader fills in 0, so those jobs keep
-  their finished stretches; a wrong value is still `damaged`.
+- One field may be missing: a job kept without `census.otherSizeFrames` reads
+  as 0 and keeps its finished stretches; a wrong value is still `damaged`.
 
 ## Example
 
