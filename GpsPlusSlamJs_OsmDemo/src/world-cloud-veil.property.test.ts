@@ -179,11 +179,11 @@ describe("the drawn veil under a closed sky, from one zoom step to the next", ()
   });
 
   // Inside the deck one place does not keep that half: the camera leaves the
-  // cloud it is in within a turn or two, for any near end of the law tried
-  // (3.2 to 4 km). So this holds the mean over many places at what was
-  // measured (0.41), not at what looks right: whether the fall is too quick is
-  // for the eye on a real GPU, and a law that is gentler there lowers it.
-  it("falls through the deck by the measured part, in the mean over places", () => {
+  // cloud it is in within a turn or two, for any height tried as the fall's
+  // end (`clearFromM`, 3.2 to 4 km). So this holds the mean over many places at
+  // what was measured (0.41): on a real GPU that reads as leaving a cloud, and
+  // a law that falls faster would make it a cut.
+  it("falls to the fall's end (clearFromM) by the measured part, in the mean over places", () => {
     const places = Array.from({ length: 100 }, (_, i): Place => [
       (i * 1373.7) % 9000,
       (i * 2411.3) % 9000,

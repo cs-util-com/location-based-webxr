@@ -248,7 +248,8 @@ export interface GlobeViewCloudsOptions {
    * shell's ground shadow take it alike, so no shadow is left of a cloud
    * that is not drawn. The high layer keeps its own cover, and the flat
    * layer with its soft map shadow ignores the share: they draw from about
-   * 700 km up, or at any height without a frame target. Absent: 1.
+   * 700 km up, or at any height without a frame target or with the heavy
+   * clouds off. Absent: 1.
    * `step` throws a RangeError for a share that is not a number in 0..1.
    */
   readonly coverShare?: () => number;

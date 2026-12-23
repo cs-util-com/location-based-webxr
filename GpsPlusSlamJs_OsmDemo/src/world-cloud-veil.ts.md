@@ -58,17 +58,36 @@ and the same on the way in. Pure numbers;
     Under a closed sky the veil falls by at most 0.88, 0.73 and 0.52 in one step
     of the wheel. 3.6 km is the middle; 3.2 km wins if a closed sky does not
     matter.
-- Known limit: under a closed sky the camera still passes about 4 zoom steps
-  of white, from 2.9 to 3.4 km up, while it goes through the deck, as in a real
-  cloud. It ends quickly: the drawn veil over one place fell by up to 0.73 in
-  one step of the wheel in the measured views, more than the half that would
-  still read as thinning. The clouds' march on the CPU, along whole ways out
-  over 1500 places, agrees: a fall of more than half in 55 % of them, 0.98 at
-  most, and 0.41 at most in the mean over 100 places. The near end does not cure
-  it: 3.2 and 4 km give 45 and 55 %, 0.98 and 0.94 at most, and 0.38 and
-  0.31 in the mean. Seen flatter (35 degrees) or steeper (70) it is 50 and 49 %.
-  Above 3.6 km no place changed by more than 0.40 in a step. Whether the quick
-  end disturbs is a look on a real GPU.
+- **On a real GPU** (tilts of 35, 50 and 70 degrees, a closed sky, five or six
+  places, one step of the wheel at a time; the veil is the contrast the city
+  loses):
+  - With the clouds whole, the city stays gone (a veil of 0.93 and more) all
+    the way from 3 to 6 km up, but for a gap that drifted over one of the places.
+    With the law it is back at 3.6 km.
+  - At a share of 0.2 a veil of 0 to 0.4 is left from 4 to 6 km up at most
+    places, 0.8 at worst, as the clouds drift: more than the march on the CPU
+    gives, and the city is still readable through it. At 0.1 it was 0.26 at
+    most.
+  - The bundled map over a cloudy place: one veiled step, then clear.
+- Known limit: under a closed sky the camera still passes three stops of the
+  wheel in white, 2907, 3060 and 3221 m up (from 1000 m away at 50 degrees, over
+  a place at the sea), while it goes through the deck, as in a real cloud. Both
+  ends are quick. The city goes at the deck's underside, a veil of 0.35 to
+  0.78 more in one step, which the law does not change. It comes back
+  by the next stop, 3569 m, with 0.73 less in one step in the views measured
+  first and 0.74 less at most on the GPU on the way out (0.76 more on the way
+  in): that reads as leaving the cloud, but it is a visible step.
+  - The fall's end (`clearFromM`) does not cure it. On the GPU at 50 degrees 4 km
+    gives 0.54 in the mean and 0.90 at most, 3.6 km 0.47 and 0.74, and
+    4 km adds a white stop. Only a steep view (70 degrees) gains: 0.30 for 0.39.
+  - The clouds' march on the CPU, along whole ways out over 1500 places, agrees:
+    at 3.6 km a fall of more than half in 55 % of them, 0.98 at most, and 0.41
+    at most in the mean over 100 places; at 3.2 and 4 km 45 and 55 %, 0.98 and
+    0.94, and 0.38 and 0.31. Seen flatter (35 degrees) or steeper (70) it is 50
+    and 49 %. Above 3.6 km no place changed by more than 0.40 in a step.
+  - The trial doubles the wheel's step from 4 km away, inside the deck. Single
+    steps up to above it would give 0.41 in the mean and 0.49 at most on the way
+    out, 0.51 and 0.68 on the way in: gentler, not gone.
 
 ## Examples
 
@@ -83,7 +102,7 @@ cloudCoverShareAt(20_000); // 1
 
 - `world-cloud-veil.test.ts`: 1 up to the deck's underside, which is the
   globe's; the low share where the veil was; 1 from the far end on; an unknown
-  height.
+  height; the law's heights in order.
 - `world-cloud-veil.property.test.ts`: at any height in its range, falling only
   below and rising only above, no jump, and at most 0.25 of change (0.06 above
   the deck) between two steps of the wheel, 0.47 (0.11) where the trial doubles
@@ -92,7 +111,8 @@ cloudCoverShareAt(20_000); // 1
   3.6 km on at any place, and through the deck a fall of at most 0.45 in the
   mean over 100 places.
 - `world-globe.test.ts`: the globe's clouds get the share of the frame's own
-  height. `globe-view-clouds.test.ts` (the globe package): the slab and the
+  height at the air's step; the city's own cloud shadows take it times the
+  hand-over's; and over high ground it goes by the height over the sea. `globe-view-clouds.test.ts` (the globe package): the slab and the
   shell take it alike.
 
 No test data required.

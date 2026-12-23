@@ -26,8 +26,9 @@ describe("cloudCoverShareAt", () => {
   // Why this test matters: this is the veil itself. Seen at 50 degrees, a
   // camera 4.7 to 9 km from its place looks through the deck from 3.6 to
   // 6.9 km up, and even a closed sky must leave the place readable there: at a
-  // share of 0.2 the closed deck covers a hundredth of the middle of the
-  // picture from 3.9 km, at 0.3 half of it.
+  // share of 0.2 the closed deck hides a hundredth of the middle of the
+  // picture from 3.9 km in the clouds' march on the CPU (up to 0.4 of its
+  // contrast at most places on a GPU), at 0.3 half of it.
   it("leaves few clouds where the camera looks down through the deck", () => {
     for (const distanceM of [4700, 5000, 6500, 7800]) {
       const altitudeM = distanceM * Math.sin((50 * Math.PI) / 180);
