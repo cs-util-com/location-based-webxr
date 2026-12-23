@@ -468,6 +468,9 @@ const SHELL_LAYERS: readonly ShellLayer[] = ["codes", "names"];
 /** How often the compass, the view line and the readout follow the
  *  camera (ms). */
 const READOUT_MS = 200;
+/** Said for a typed text whose field the tour does not have (any more). */
+const NO_PLACE_FOR_TEXT =
+  "What you typed was not saved: the tour has no place for it any more.";
 
 /** Inside an open menu (not on a menu's button): its own Escape closes
  *  it. */
@@ -1315,7 +1318,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     selected: () => state().editorView.selected,
     write: (box, text) => {
       box.value = text;
-      commitField(box, state().editorView.selected);
+      commitField(box, answersFor(box).selected);
     },
   });
 
@@ -1452,7 +1455,10 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     });
     let outcome: TypedEditOutcome = "written";
     if (edit.kind === "invalid") deps.say(edit.reason);
-    else if (edit.kind === "station")
+    else if (edit.kind === "nowhere") {
+      deps.say(NO_PLACE_FOR_TEXT);
+      outcome = "refused";
+    } else if (edit.kind === "station")
       outcome = deps.edits.station(edit.stationId, edit.edit);
     else if (edit.kind === "text")
       outcome = deps.edits.text(edit.id, edit.text);
@@ -1561,7 +1567,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       busy?.stop.abort();
       busy = null;
       const pending = typedField();
-      if (pending !== null) commitField(pending, was);
+      if (pending !== null) commitField(pending, cardOf(pending) ?? was);
       panels.flush();
     }
     draw();
@@ -2383,13 +2389,16 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     if (name === "card-show") head?.scrollIntoView?.({ block: "nearest" });
     return true;
   };
+  /** The step of the story card a control stands in (`data-card`);
+   *  undefined outside of one. */
+  const cardOf = (target: EventTarget | null): string | undefined =>
+    target instanceof Element
+      ? target.closest<HTMLElement>("[data-card]")?.dataset["card"]
+      : undefined;
   /** The selection a control inside the inspector answers for: its
-   *  story card's step (`data-card`), else the selection. */
+   *  story card's step, else the selection. */
   const answersFor = (target: EventTarget | null): EditorViewState => {
-    const card =
-      target instanceof Element
-        ? target.closest<HTMLElement>("[data-card]")?.dataset["card"]
-        : undefined;
+    const card = cardOf(target);
     const ui = state().editorView;
     return card === undefined ? ui : { ...ui, selected: card };
   };
@@ -3125,7 +3134,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     },
     flush() {
       const pending = typedField();
-      if (pending !== null) commitField(pending, lastSelected);
+      if (pending !== null) {
+        commitField(pending, cardOf(pending) ?? lastSelected);
+      }
       panels.flush();
     },
     dirty: () => typedField() !== null,
@@ -3149,7 +3160,9 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       fieldSliders.cancel();
       extentSlider.cancel();
       const pending = typedField();
-      if (pending !== null) commitField(pending, lastSelected);
+      if (pending !== null) {
+        commitField(pending, cardOf(pending) ?? lastSelected);
+      }
       panels.flush();
       panels.sync(null);
       busy?.stop.abort();

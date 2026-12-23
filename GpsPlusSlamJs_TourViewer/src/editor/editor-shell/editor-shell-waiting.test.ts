@@ -6,7 +6,9 @@
  * the next keystrokes are typed on the old text and the first ones are lost.
  * The real shell runs here on the page's markup, with a real session, the
  * page's typed-edit path and the real edit gate, each case taken through
- * every answer: "Delete it", Restore and "Not now".
+ * every answer: "Delete it", Restore and "Not now". The last parts are the
+ * typed texts that no question is needed to lose: in a story's card, in a
+ * model's rows, over the page's leaving and over a change of the tour.
  */
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { readFileSync } from "node:fs";
@@ -661,6 +663,90 @@ describe("a pick refused while another edit of its step waits", () => {
     expect(page.said).toEqual([DRAFT_ANSWER_FIRST]);
     expect(right("b")?.checked).toBe(false);
     expect(right("a")?.checked).toBe(true);
+  });
+});
+
+/** `text` typed into the field `name`, the caret left in it. */
+const typing = (name: string, text: string) => {
+  const input = field(name);
+  input.focus();
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+/** A page whose draft question is answered, nothing left of it. */
+function answered() {
+  const page = setUp();
+  page.deleteIt();
+  return page;
+}
+
+describe("a field of an open story card", () => {
+  const PROMPT = "step:prompt";
+  /** The story selected, its choice's card open, the caret in a new
+   *  question. */
+  function inCard(text: string) {
+    const page = answered();
+    page.select("story:story");
+    document
+      .querySelector<HTMLElement>('#shell-inspector [data-act="card:choice"]')
+      ?.click();
+    typing(PROMPT, text);
+    expect(field(PROMPT).closest("[data-card]")).not.toBeNull();
+    return page;
+  }
+
+  it.each([
+    ["a save", (page: ReturnType<typeof setUp>) => void page.shell.flush()],
+    ["the view closed", (page) => void page.shell.hide()],
+    ["another selection", (page) => void page.select(PIN)],
+  ] as [string, (page: ReturnType<typeof setUp>) => void][])(
+    "is written to its step by %s",
+    (_what, leave) => {
+      // Why this test matters: the page's selection is the story, which has
+      // no such field. The question typed was thrown away without a word.
+      const page = inCard("Up or down?");
+      leave(page);
+      expect(promptOf(page)).toBe("Up or down?");
+      expect(page.said).toEqual([]);
+    },
+  );
+
+  it("keeps a text the tour refuses for its step, when another item is selected", () => {
+    // Why this test matters: kept under the story, the text would never show
+    // again; the step's own details and its card are where it is looked for.
+    const page = inCard("");
+    page.select(PIN);
+    expect(page.said).toHaveLength(1);
+    page.select("choice");
+    expect(field(PROMPT).value).toBe("");
+    expect(promptOf(page)).toBe("Left or right?");
+  });
+});
+
+describe("a value whose field is gone from the tour", () => {
+  it("is said and kept, not counted as written", () => {
+    // Why this test matters: the edit of a field the tour does not have is
+    // no edit. Taken for a written one, the text went without a word.
+    const page = answered();
+    page.select(PIN);
+    typing("title", "North");
+    field("title").dataset["field"] = "gone";
+    page.shell.flush();
+    expect(page.said).toEqual([
+      "What you typed was not saved: the tour has no place for it any more.",
+    ]);
+    expect(field("gone").value).toBe("North");
+  });
+
+  it("shows the tour's value for the same number written otherwise, and says nothing", () => {
+    // Why this test matters: "2" typed over "2.00" is no change. Refused, it
+    // would stay in its field as a value that is not in the tour.
+    const page = answered();
+    page.select(MODEL);
+    const was = field("size").value;
+    type("size", String(Number(was)));
+    expect(field("size").value).toBe(was);
+    expect(page.said).toEqual([]);
   });
 });
 

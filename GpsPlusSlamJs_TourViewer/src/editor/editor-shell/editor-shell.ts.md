@@ -515,8 +515,11 @@ value)` (a block's other text field, B2c), `scene(edit)` (a pose
   left for another selection, the text is only kept, and not put into the
   field that the next item's draw takes over. Escape in a changed field puts the tour's value back and goes
   no further (the page's Escape would deselect). Text still typed when
-  the selection changes or the view hides is committed to the selection
-  it was typed for.
+  the selection changes, the page saves or the view hides is committed to
+  the selection it was typed for: in a story's open card that is the card's
+  step (`cardOf`), not the story, which has no such field. A text whose
+  field the tour does not have (`inspectorEdit`'s `nowhere`) is said and kept
+  like a refused one, never taken for a written one.
 - **A draw is not "leaving" a field.** Chromium fires `focusout` on a
   focused field a draw takes out of the page, synchronously, in the
   middle of the draw; the focusout handler commits only while no draw
