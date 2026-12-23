@@ -237,7 +237,10 @@ function change(event, method) {
 /** What each button does, by its `data-do`. */
 const DO = {
   async place() {
-    now.stage = room.groundAhead() ?? now.stage;
+    // The view may have turned since the last picture enabled the button.
+    const spot = room.groundAhead();
+    if (!spot) return;
+    now.stage = spot;
     go(now.role ? "ready" : "choosing", "place");
     $(".settings-note").textContent = await room.useTilt().then(
       () => "The phone's tilt turns the view.",

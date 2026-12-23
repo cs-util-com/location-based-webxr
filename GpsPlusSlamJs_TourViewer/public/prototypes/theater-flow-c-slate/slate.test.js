@@ -27,3 +27,17 @@ it("ends a take with a finger that rests, not with one that slides", async () =>
     expect(turned, `hold ${holdS} s`).toBeCloseTo(0.5);
   }
 });
+
+it("stays with the placing when the phone points at no floor any more", async () => {
+  // Why this test matters: the view can turn between the last picture and the
+  // tap; a play without a stage has no spot that its takes share.
+  const page = await open();
+  page.pointAt(null);
+  page.tap("Put the stage here");
+  expect(page.state()).toBe("placing");
+  await pass(0.5);
+  page.pointAt({ x: 1, y: 0, z: 0 });
+  await pass(0.5);
+  page.tap("Put the stage here");
+  expect(page.state()).toBe("choosing");
+});
