@@ -402,7 +402,9 @@ provider requires is in `src/attribution-view.ts.md`.
 Ground heights that take longer than 12 s leave the city on flat ground for
 now; an answer within 45 s then moves ground, houses and camera to the real
 height. Without one the page asks again after 30, 60 and 120 s, and then says
-that the ground heights are missing. Moving to another place starts anew.
+that the ground heights are missing. A single tile that does not come is asked
+for again the same way, without a word: its part of the ground takes the mean
+height of the rest meanwhile. Moving to another place starts anew.
 
 `pnpm run measure:heights` measures on real height tiles how many of the drawn
 cells a step of the user changes

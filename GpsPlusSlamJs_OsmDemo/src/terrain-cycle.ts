@@ -93,7 +93,7 @@ export interface TerrainState {
    * Which heights did not come at all (`TerrainResult.heightsMissing`): the
    * cue to ask again.
    */
-  readonly heightsMissing?: "near" | "far" | undefined;
+  readonly heightsMissing?: "near" | "part" | "far" | undefined;
   /** Posts holding an invented height. Carried, not yet displayed. */
   readonly meanFilledPosts?: number | undefined;
   /**
@@ -169,8 +169,9 @@ export interface TerrainCycleOptions {
   readonly onUpgradeFailed: (error: unknown) => void;
   /**
    * Told once per place when no try is left and the ground under the user
-   * still has no heights. Not told when only the ground farther out lacks
-   * them: a tile over open sea may not exist, and the city stands right.
+   * still has no heights at all, so it is flat. Not told when only some of it
+   * lacks them, nor for the ground farther out: a tile over open sea may not
+   * exist, and the city stands right.
    */
   readonly onHeightsMissing: () => void;
 }

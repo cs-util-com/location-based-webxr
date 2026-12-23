@@ -50,6 +50,10 @@ interface Course {
   readonly nearMs?: number;
   /** No near height arrives at all. */
   readonly nearMissing?: boolean;
+  /** Near posts the store holds nothing for. */
+  readonly nearUnheld?: number;
+  /** Near posts that hold the mean of the others. */
+  readonly nearMeanFilled?: number;
   /** When the near source's better answer arrives; absent: none is due. */
   readonly upgradeMs?: number;
   /** Whether the store refuses that better answer. */
@@ -77,7 +81,7 @@ function start(course: Course) {
   const outerSignals: (AbortSignal | undefined)[] = [];
 
   const terrainField = {
-    meanFilledCount: 0,
+    meanFilledCount: course.nearMeanFilled ?? 0,
     async ensureAround() {
       await after(course.nearMs ?? 0);
       if (course.upgradeMs === undefined) return;
@@ -108,7 +112,7 @@ function start(course: Course) {
         centreEnu: centre,
         datum: nearHeight,
         hasData: course.nearMissing !== true,
-        missing: 0,
+        missing: course.nearUnheld ?? 0,
         total: side * side,
         reliefM: 0,
         nearReliefM: 0,
@@ -347,6 +351,13 @@ describe("createTerrainLoads", () => {
     expect(await missingWith({ outerHeight: 200 })).toBeUndefined();
     expect(await missingWith({ outerHeight: undefined })).toBe("far");
     expect(await missingWith({ nearMissing: true })).toBe("near");
+    // A gap in the near ground, whether its posts hold nothing or a mean; it
+    // is told before the far one, as it is under the user.
+    expect(await missingWith({ nearUnheld: 1 })).toBe("part");
+    expect(await missingWith({ nearMeanFilled: 1 })).toBe("part");
+    expect(
+      await missingWith({ nearMeanFilled: 1, outerHeight: undefined }),
+    ).toBe("part");
     // Still on its way is not missing.
     expect(await missingWith({ outerMs: 5000 })).toBeUndefined();
   });

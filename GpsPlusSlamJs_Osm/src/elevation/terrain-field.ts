@@ -143,8 +143,9 @@ export interface TerrainField {
    * differ by metres, so a half-replaced window is a visible step in otherwise
    * flat ground.
    *
-   * A post of the window that holds NOTHING is filled at once: there is no
-   * height to replace, only an answer that came after the first one's limit.
+   * A post of the window that holds NOTHING, or only the mean of its batch, is
+   * filled at once: there is no measured height to replace, only an answer
+   * that came after the first one's limit.
    */
   replacePosts(
     positions: readonly LatLng[],
@@ -161,8 +162,10 @@ export interface TerrainField {
    */
   heldPositions(): readonly LatLng[];
   /**
-   * Posts currently holding an INVENTED height — the mean of whatever answered
-   * in their batch — rather than a measured one.
+   * Posts of the current window (the last `ensureAround`'s) holding an INVENTED
+   * height — the mean of whatever answered in their batch — rather than a
+   * measured one. Posts that hold nothing are not in it; `sampleGrid` counts
+   * those in `missing`.
    *
    * Surfaced because nothing else distinguishes the two, in the data or in any
    * readout, which is how the hazard sat unnoticed. It is carried across the
@@ -389,6 +392,10 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
     evictBeyond(origin, viewPosts);
   }
 
+  /** Whether a post holds a height some source measured, not a mean fill. */
+  const holdsMeasured = (postKey: string): boolean =>
+    posts.has(postKey) && !meanFilled.has(postKey);
+
   /** The window's posts not yet held, or held only as a mean fill. */
   function missingPosts(
     origin: { x: number; y: number },
@@ -404,7 +411,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
         // EXCEPT a post we INVENTED. A mean-filled post is not an answer, it is
         // a placeholder that happens to be stored the same way, and skipping it
         // here is what made the wrong height permanent.
-        if (posts.has(key(x, y)) && !meanFilled.has(key(x, y))) continue;
+        if (holdsMeasured(key(x, y))) continue;
         missing.push({ x, y });
       }
     }
@@ -689,7 +696,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       if (posts.has(postKey)) pendingUpgrade.set(postKey, height);
     }
 
-    // After the loop above, which must see these posts as not held.
+    // After the loop above, which must see the unheld posts as not held.
     let written = fillGaps(lastWindow, incoming);
     if (windowUpgraded(lastWindow)) written += applyUpgrade();
     if (written === 0) return false;
@@ -698,30 +705,49 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
   }
 
   /**
-   * Stores `incoming` where the window holds nothing; the count stored.
+   * Stores `incoming` where the window has no measured height; the count
+   * stored.
    *
    * A batch that no source answered in time leaves its posts out of the
-   * lattice, so its late answer has no height to replace. It is taken as the
+   * lattice, and one that was answered in part fills the rest with a mean, so
+   * the late answer has no measured height to replace. It is taken as the
    * first answer it would have been, also beside posts of the other source:
-   * in time it would have been stored there too, and a gap reads as the mean
-   * of the window.
+   * in time it would have been stored there too, and the mean it replaces can
+   * be farther off than the two sources ever are.
    */
   function fillGaps(
     window: { origin: { x: number; y: number }; reach: number },
     incoming: ReadonlyMap<string, number>,
   ): number {
-    const { origin, reach } = window;
     let filled = 0;
     for (const [postKey, height] of incoming) {
-      if (posts.has(postKey)) continue;
-      const [x = 0, y = 0] = postKey.split("/").map(Number);
-      if (Math.abs(x - origin.x) > reach) continue;
-      if (Math.abs(y - origin.y) > reach) continue;
+      if (holdsMeasured(postKey) || !isInWindow(postKey, window)) continue;
       posts.set(postKey, height);
       upgraded.add(postKey);
+      meanFilled.delete(postKey);
+      pendingUpgrade.delete(postKey);
       filled += 1;
     }
     return filled;
+  }
+
+  /** Whether post `postKey` lies in `window`. */
+  function isInWindow(
+    postKey: string,
+    { origin, reach }: { origin: { x: number; y: number }; reach: number },
+  ): boolean {
+    const [x = 0, y = 0] = postKey.split("/").map(Number);
+    return Math.abs(x - origin.x) <= reach && Math.abs(y - origin.y) <= reach;
+  }
+
+  /** The made-up posts of the current window; those of a place left are not. */
+  function countMeanFilled(): number {
+    if (lastWindow === undefined) return 0;
+    let count = 0;
+    for (const postKey of meanFilled) {
+      if (isInWindow(postKey, lastWindow)) count += 1;
+    }
+    return count;
   }
 
   /**
@@ -776,7 +802,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       return posts.size;
     },
     get meanFilledCount() {
-      return meanFilled.size;
+      return countMeanFilled();
     },
   };
 }

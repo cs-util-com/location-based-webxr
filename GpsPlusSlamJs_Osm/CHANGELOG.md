@@ -6,8 +6,12 @@
 
 - **Heights that arrive after the first answer's limit are used**
   (`elevation`): `TerrainField.replacePosts` fills posts of the current window
-  that hold nothing. It refused them, so a place where no source had answered
-  in time stayed without heights although they came later.
+  that hold nothing, or only the mean of an answer with a gap. It refused
+  them, so a place where no source had answered in time, or only in part,
+  stayed without measured heights although they came later.
+- **`TerrainField.meanFilledCount` counts the current window only**
+  (`elevation`): it counted every held post, also at places that were left, so
+  it could not say whether the ground in use has a gap.
 - **A rule table cell with a decimal comma counts** (`rules`): `0,7` was
   dropped as "no rule" and now reads as 0.7. In the bundled table this gives
   `landuse=quarry` its factor 0.7, so scores on quarries go down.

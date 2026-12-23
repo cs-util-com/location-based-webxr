@@ -429,4 +429,70 @@ describe("replacePosts - heights later than the first answer's limit", () => {
     ).toBe(false);
     expect(field.postCount).toBe(0);
   });
+
+  /** Answers each batch as `course` says, one height list per call. */
+  function scriptedProvider(
+    course: ((index: number) => number | undefined)[],
+  ): {
+    provider: ElevationProvider;
+    asked: (readonly { lat: number; lng: number }[])[];
+  } {
+    const asked: (readonly { lat: number; lng: number }[])[] = [];
+    const provider: ElevationProvider = {
+      ...flatProvider(undefined),
+      elevationAt: (positions) => {
+        const heightOf = course[asked.length] ?? (() => undefined);
+        asked.push(positions);
+        return Promise.resolve(positions.map((_, index) => heightOf(index)));
+      },
+    };
+    return { provider, asked };
+  }
+  /** The first posts of a batch, one row: they stand for a tile that failed. */
+  const GAP = 5;
+
+  it("puts late measured heights in place of made-up ones", async () => {
+    // Why this test matters: a post that took the mean of its batch has no
+    // height worth keeping. The late batch lacks another part, so it cannot
+    // replace the window, and with it refused whole the made-up heights stay.
+    const { provider, asked } = scriptedProvider([
+      (index) => (index < GAP ? undefined : 100),
+    ]);
+    const field = createTerrainField({ provider });
+    await field.ensureAround(CENTRE, RADIUS_M);
+    const batch = asked[0] ?? [];
+    expect(field.meanFilledCount).toBe(GAP);
+
+    const last = batch.length - 1;
+    const took = field.replacePosts(
+      batch,
+      batch.map((_, index) => (index === last ? undefined : 200)),
+    );
+
+    expect(took).toBe(true);
+    expect(field.meanFilledCount).toBe(0);
+    // The measured posts keep their own source: only the gap was filled.
+    expect(heightsOf(field)).toContain(100);
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("counts the made-up posts of the current window only", async () => {
+    // Why this test matters: the count is the cue to ask for this window
+    // again. A gap at a place that was left would keep it above zero for the
+    // rest of the visit.
+    const { provider } = scriptedProvider([
+      (index) => (index < GAP ? undefined : 100),
+      () => 100,
+    ]);
+    const field = createTerrainField({ provider });
+    expect(field.meanFilledCount).toBe(0);
+    await field.ensureAround(CENTRE, RADIUS_M);
+    expect(field.meanFilledCount).toBe(GAP);
+    await field.ensureAround(
+      { lat: CENTRE.lat + 1, lng: CENTRE.lng },
+      RADIUS_M,
+    );
+    expect(field.meanFilledCount).toBe(0);
+  });
 });

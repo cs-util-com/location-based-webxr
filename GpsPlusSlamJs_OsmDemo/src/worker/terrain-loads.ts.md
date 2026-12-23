@@ -41,8 +41,9 @@ replaced and whether that asks for a rebuild of the city. Outside
   heights. When only the outer ones are due it waits for them. Each tile request
   ends after 45 s, so the calls do too.
 - **`heightsMissing` says what did not come at all**, once nothing is due:
-  `near` when the ground under the user has no heights, `far` when only an
-  outer tile failed. Outer heights that came and do not fit are not missing,
+  `near` when the ground under the user has no heights, `part` when some of it
+  has none and takes the mean of the rest (posts the store holds nothing for,
+  or only a mean), `far` when only an outer tile failed. Outer heights that came and do not fit are not missing,
   as another try would bring the same. The page asks again for missing ones
   with a new `load` ([`terrain-cycle.ts`](../terrain-cycle.ts.md)); what is
   held stays held, so that load asks only for the rest. Globe heights missing

@@ -198,6 +198,7 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
     // Read after the load, so it counts what this load left open.
     const upgradePending =
       demProvider.upgradesPending > 0 || outer?.settled === false;
+    const meanFilledPosts = terrainField.meanFilledCount;
     return {
       field: held.grid,
       note: describeTerrain(field),
@@ -208,8 +209,10 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
         updatesInFlight: options.updatesInFlight(),
       }),
       upgradePending,
-      heightsMissing: upgradePending ? undefined : missingFrom(field, outer),
-      meanFilledPosts: terrainField.meanFilledCount,
+      heightsMissing: upgradePending
+        ? undefined
+        : missingFrom(field, meanFilledPosts, outer),
+      meanFilledPosts,
       // Copied: the provider goes on counting.
       demStats: { ...demProvider.stats },
       // Also without a field: the ground plane follows this centre.
@@ -283,12 +286,19 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
   };
 }
 
-/** Which heights a finished load lacks (`TerrainResult.heightsMissing`). */
+/**
+ * Which heights a finished load lacks (`TerrainResult.heightsMissing`).
+ *
+ * Posts the store holds nothing for are counted in `field.missing`, those it
+ * holds a made-up height for only in `meanFilledPosts`.
+ */
 function missingFrom(
   field: HeightfieldData,
+  meanFilledPosts: number,
   outer: OuterRead | undefined,
 ): TerrainResult["heightsMissing"] {
   if (!field.hasData) return "near";
+  if (field.missing > 0 || meanFilledPosts > 0) return "part";
   return outer !== undefined && outer.heights === undefined ? "far" : undefined;
 }
 
