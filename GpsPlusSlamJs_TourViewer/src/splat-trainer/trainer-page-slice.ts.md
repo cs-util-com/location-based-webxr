@@ -23,7 +23,11 @@ recheck }`; `recheck` is `idle | checking | unchanged`: "Check again" runs
 - `trainer`: `practice | gpu` (from the adapter).
 - `read`: `{ done, total }` text entries read while a recording is read
   (`total` 0 until the reader knows it), else null.
-- `recording`: `{ id, name, census }` or null.
+- `recording`: `{ id, name, census, line }` or null. `line` is the walked
+  line (`walked-line.ts`), null until the recording is read. It is state
+  and no side table: it is small and plain, and the saved file is built
+  from the state alone, whether the line came from a recording or from the
+  kept stretches of one.
 - `windows`: one `WindowState` per stretch - the `StretchSummary` fields
   plus `status` (`waiting | training | stopped | queued | done`),
   `attempt`, `progress`, `secondsLeft`, `previewEveryS`, `stage`
@@ -48,7 +52,7 @@ savedCount, left }`; `left` is the sentence about a picked file a failed
   read starts at `{ 0, 0 }`), `readProgressed({ id, done, total })` (only
   for the read that runs, only forward, clamped to `total`, non-finite
   values ignored; the read ends null on `readFinished` and `readRefused`),
-  `readFinished({ id, census, windows })` (ignored for a stale id; an
+  `readFinished({ id, census, line, windows })` (ignored for a stale id; an
   empty plan refuses the recording), `readRefused({ id, reason, code? })`,
   `anotherRecordingChosen` (keeps the probe result).
 - Run: `trainingStarted` (needs a census and a ready graphics card, or

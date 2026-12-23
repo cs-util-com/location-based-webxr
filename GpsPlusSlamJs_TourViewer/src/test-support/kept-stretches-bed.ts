@@ -14,6 +14,7 @@ import { MockOPFSDirectoryHandle } from "gps-plus-slam-app-framework/test-utils/
 import type { FinishedStretch } from "../splat-trainer/kept-job.js";
 import type { KeptNavigator } from "../splat-trainer/kept-lock.js";
 import type { StretchFacts } from "../splat-trainer/kept-records.js";
+import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { CENSUS, judged } from "./splat-trainer-fixtures.js";
 
 export interface Tab {
@@ -300,9 +301,9 @@ export const planOf = (...stretches: string[]) => ({
   stretches,
   line: [
     [
-      [0, 0, 0],
-      [1, 0, 0.5],
+      { atM: 0, position: [0, 0, 0], look: [0, 0, -1] },
+      { atM: 1.12, position: [1, 0, 0.5], look: [0.6, 0, -0.8] },
     ],
-    [[7, 0, 3]],
-  ] as [number, number, number][][],
+    [{ atM: 7.62, position: [7, 0, 3], look: [1, 0, 0] }],
+  ] as WalkedLine,
 });

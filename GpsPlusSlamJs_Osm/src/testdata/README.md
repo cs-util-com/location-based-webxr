@@ -95,8 +95,8 @@ one trailing `out`, which returns each element exactly once.
 **The 32-key list is the only Overpass filter in this repo that has ever fetched
 real data.** An earlier draft once printed a 24-key subset of it and the "67.7 %
 of rule-table rows" figure was computed for a 23-key list — both narrower than
-what ships. Measured against the shipped 32 keys: **75.2 %** of the rule table's
-467 scoring rules are reachable, and **zero elements dropped by the filter across
+what ships. Measured against the shipped 32 keys: **75.6 %** of the rule table's
+468 scoring rules are reachable, and **zero elements dropped by the filter across
 all four fixtures would have scored anything but the identity**, because the
 uncovered keys co-occur with covered ones on the same element
 (`src/rules/key-filter-coverage.test.ts` reports both). **Widening is free

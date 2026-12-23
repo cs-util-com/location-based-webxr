@@ -30,3 +30,5 @@ refusal }`. `refusal` is the sentence for the person, or null.
 
 `splat-view-slice.test.ts`: the steps of a stretch, a refused file, late
 steps of a replaced file, hiding through a load.
+`splat-view-slice.property.test.ts`: for steps in any order, one of a
+replaced file changes nothing, and a status only moves forward.

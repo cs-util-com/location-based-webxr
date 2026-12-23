@@ -13,17 +13,21 @@ import { expect, test } from "@playwright/test";
  * how a trained splat looks.
  */
 
-/** @typedef {{ count: number, x: number, y: number, wide: number, tall: number }} Blob */
+/** @typedef {{ count: number, x: number, y: number, wide: number, tall: number, tilt: number }} Blob */
 
 /**
- * How many pixels of the picture are clearly red and clearly blue, and the
- * middle of each colour's pixels, from the top left, 0 to 1, and how many
- * pixels wide and tall the box round them is.
+ * How many pixels of the picture are clearly red, green and blue, and of
+ * each colour's pixels the middle, from the top left, 0 to 1, how many
+ * pixels wide and tall the box round them is, and by how many degrees their
+ * long axis is tilted, the right end up being positive. And the picture's
+ * width for a height of 1. Read in a frame of the page's own, after the page
+ * has drawn it.
  * @param {import("@playwright/test").Page} page
- * @returns {Promise<{ red: Blob, blue: Blob }>}
+ * @returns {Promise<{ red: Blob, green: Blob, blue: Blob, aspect: number }>}
  */
 function colours(page) {
-  return page.locator("#view").evaluate((node) => {
+  return page.locator("#view").evaluate(async (node) => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const view = /** @type {HTMLCanvasElement} */ (node);
     const copy = document.createElement("canvas");
     copy.width = view.width;
@@ -39,6 +43,9 @@ function colours(page) {
       let y = 0;
       const xs = { from: Infinity, to: -Infinity };
       const ys = { from: Infinity, to: -Infinity };
+      let xx = 0;
+      let yy = 0;
+      let xy = 0;
       for (let i = 0; i < data.length / 4; i++) {
         if (!is(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])) continue;
         const column = i % copy.width;
@@ -46,34 +53,49 @@ function colours(page) {
         count++;
         x += column + 0.5;
         y += row + 0.5;
+        xx += (column + 0.5) ** 2;
+        yy += (row + 0.5) ** 2;
+        xy += (column + 0.5) * (row + 0.5);
         xs.from = Math.min(xs.from, column);
         xs.to = Math.max(xs.to, column);
         ys.from = Math.min(ys.from, row);
         ys.to = Math.max(ys.to, row);
       }
+      const spread = {
+        x: xx / count - (x / count) ** 2,
+        y: yy / count - (y / count) ** 2,
+        both: xy / count - (x / count) * (y / count),
+      };
       return {
         count,
         x: x / count / copy.width,
         y: y / count / copy.height,
         wide: count === 0 ? 0 : xs.to - xs.from + 1,
         tall: count === 0 ? 0 : ys.to - ys.from + 1,
+        // Rows count downwards, hence the minus.
+        tilt:
+          (-Math.atan2(2 * spread.both, spread.x - spread.y) / 2) *
+          (180 / Math.PI),
       };
     };
     return {
       red: blob((r, g, b) => r > 150 && g < 60 && b < 60),
+      green: blob((r, g, b) => g > 150 && r < 60 && b < 60),
       blue: blob((r, g, b) => b > 150 && r < 60 && g < 60),
+      aspect: copy.width / copy.height,
     };
   });
 }
 
 /**
- * Opens one of the page's own files, until both its stretches are drawn.
+ * Opens one of the page's own files, until all its stretches are drawn.
  * @param {import("@playwright/test").Page} page
  * @param {"#tiny" | "#thin"} button
  */
 async function openMadeUp(page, button) {
+  const drawn = button === "#tiny" ? " 1 2" : " 1 2 3";
   await page.locator(button).click();
-  await expect(page.locator("#view")).toHaveAttribute("data-drawn", " 1 2", {
+  await expect(page.locator("#view")).toHaveAttribute("data-drawn", drawn, {
     timeout: 60_000,
   });
 }
@@ -81,12 +103,13 @@ async function openMadeUp(page, button) {
 /** @param {import("@playwright/test").Page} page */
 const openTiny = (page) => openMadeUp(page, "#tiny");
 
-/** Where the camera (3 m back, 50 degrees high, 4:3) sees a point, from the
+/** Where the camera (3 m back, 50 degrees high) sees a point, from the
  *  picture's top left, 0 to 1.
- *  @param {number} x @param {number} y @param {number} z */
-function seenAt(x, y, z) {
+ *  @param {number} aspect @param {number} x @param {number} y
+ *  @param {number} z */
+function seenAt(aspect, x, y, z) {
   const half = (3 - z) * Math.tan((25 * Math.PI) / 180);
-  return { x: 0.5 + x / (half * (4 / 3)) / 2, y: 0.5 - y / half / 2 };
+  return { x: 0.5 + x / (half * aspect) / 2, y: 0.5 - y / half / 2 };
 }
 
 test.beforeEach(async ({ page }) => {
@@ -120,9 +143,17 @@ test("a saved splat package is drawn where its splats are @pr", async ({
 
   // A negated axis moves a cluster by at least a tenth of the picture.
   const seen = await colours(page);
+  // The picture fills the window.
+  const size = page.viewportSize() ?? { width: NaN, height: NaN };
+  expect(await page.locator("#view").boundingBox()).toEqual({
+    x: 0,
+    y: 0,
+    ...size,
+  });
+  expect(seen.aspect).toBeCloseTo(size.width / size.height, 2);
   for (const [blob, at] of /** @type {const} */ ([
-    [seen.red, seenAt(1, 0.7, -1)],
-    [seen.blue, seenAt(-1.2, -0.5, -1)],
+    [seen.red, seenAt(seen.aspect, 1, 0.7, -1)],
+    [seen.blue, seenAt(seen.aspect, -1.2, -0.5, -1)],
   ])) {
     expect(blob.count).toBeGreaterThan(200);
     expect(Math.abs(blob.x - at.x)).toBeLessThan(0.03);
@@ -171,15 +202,60 @@ test("a hidden stretch leaves the picture and comes back", async ({ page }) => {
  * stored as w, x, y, z = 0.71, 0, 0, 0.71. Read as x, y, z, w, the same four
  * numbers are a turn about x, the long splat's own axis: it would stay
  * lying. The unturned splat catches the scales: with x and y swapped it
- * would stand, with x and z swapped it would be a dot. What a quarter turn
- * cannot show is its direction: turned the other way it looks the same.
+ * would stand, with x and z swapped it would be a dot. A quarter turn looks
+ * the same in either direction, so a third splat is turned by 30 degrees:
+ * turned the wrong way its right end would be down.
  */
 test("a long thin splat lies as its scale and turn say", async ({ page }) => {
   await page.goto("/splat-view-check.html");
   await openMadeUp(page, "#thin");
-  const { red: lying, blue: turned } = await colours(page);
+  const { red: lying, blue: turned, green: slanting } = await colours(page);
   expect(lying.wide).toBeGreaterThan(3 * lying.tall);
   expect(turned.tall).toBeGreaterThan(3 * turned.wide);
+  expect(Math.abs(slanting.tilt - 30)).toBeLessThan(5);
+});
+
+/**
+ * Why: this is how a phone is asked whether it can show a whole walk. The
+ * numbers are worth nothing when more was loaded than the address asked
+ * for, when the camera does not stand and turn where somebody walked, or
+ * when the copied text is not what the page shows. The rate itself is the
+ * test machine's and only has to be there.
+ */
+test("the page turns on the walked line and hands out its numbers", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/splat-view-check.html?turn=1&stretches=1");
+  await page.locator("#tiny").click();
+  await expect(page.locator("#view")).toHaveAttribute("data-drawn", " 1", {
+    timeout: 60_000,
+  });
+  const numbers = page.locator("#numbers");
+  await expect(numbers).toContainText("splats shown: 300, ");
+  await expect(numbers).toContainText("stretches loaded: 1 of 2");
+  await expect(numbers).toContainText(
+    "camera: on the line, at 15.0 m, turning",
+  );
+  await expect(page.getByLabel("Stretch 2")).toHaveCount(0);
+  // The red cluster is beside the line's direction: it leaves the picture
+  // and comes back once the camera has turned round.
+  const redCount = async () => (await colours(page)).red.count;
+  await expect.poll(redCount, { timeout: 40_000 }).toBe(0);
+  await expect.poll(redCount, { timeout: 40_000 }).toBeGreaterThan(200);
+  await expect(numbers).toContainText(
+    /frames per second: [\d.]+ \(last 5 s\), [\d.]+ \(lowest 5 s\)\n/,
+    { timeout: 30_000 },
+  );
+  await page.locator("#copy").click();
+  await expect(page.locator("#copied")).toHaveText("Copied.");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^Splat view check\n/);
+  expect(copied).toMatch(
+    /stretch 1: 300 splats, read in [\d.]+ s, in the picture after [\d.]+ s$/,
+  );
 });
 
 /**
