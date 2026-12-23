@@ -38,7 +38,10 @@ passes stay compiles, and a canvas draw is drawn again every frame anyway.
   ambient occlusion's normal pass): three's `compile` reads only the
   objects' own materials. For the call, each visible object holds the
   override (or its own material where `allowOverride` is false) and a hidden
-  one none; they are put back afterwards, also after a throw.
+  one none; they are put back afterwards, also after a throw. Hidden ones are
+  left out because the ambient occlusion hides lines and points for that pass:
+  it never draws them with the override. Without an override three's own
+  `compile` decides, which takes hidden objects too.
 - **A material is ready when all its programs are**: on a plain and an
   instanced mesh it has two, and three names only the last as current.
 - **Materials, not programs**, are tracked: a material gets a new program
