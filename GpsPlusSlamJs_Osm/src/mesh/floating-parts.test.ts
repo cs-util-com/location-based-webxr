@@ -177,7 +177,10 @@ describe("a block whose lower part is not there", () => {
     "takes a roof %d m up as the rest of a support at 150 m: base %d",
     (podium, base) => {
       // A podium beside the missing shaft is no shaft: resting the block on it
-      // leaves the tower hanging over the street next to it.
+      // leaves the tower hanging over the street next to it. That is what the
+      // rule still does from half the block's base on: 75 is an accepted error
+      // (the sidecar's Known limits), not the wanted answer. It is pinned to
+      // show where the rule turns.
       const drawn = bases([
         part(3, 0, podium, [0, 0, 40, 20]),
         part(2, 150, 200, PLOT),

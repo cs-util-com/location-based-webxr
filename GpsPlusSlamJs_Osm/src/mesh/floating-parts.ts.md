@@ -91,7 +91,20 @@ how far down each has to reach, so a tower is never its top alone in the air.
 
 - **Contact beside a block that is itself brought down does not count.** A fin
   on the side of a lowered crown sees only the ground under it and becomes a
-  long blade down to the street.
+  long blade down to the street. A pod mapped as several pieces around a shaft
+  that ends too low is the same case: a piece over the shaft rests on it, and
+  the pieces that touch only its side go to the ground, as a drum around it.
+- **A pod over a shaft of unknown height becomes a drum.** A shaft with
+  neither a height nor storeys is drawn at the 6 m default, too low to be a
+  support. A `man_made=tower` area without a height, and a tower mapped as a
+  node even with one, are no volumes here at all. The pod goes down to the
+  ground.
+- **One sample over a high enough roof counts as the support.** With the
+  outline hidden and the shaft missing, a block from 150 to 200 m on a plot of
+  40 x 40 m rests at 80 m on a mapped stair tower of 4 x 4 m and 80 m in its
+  corner, and hangs over the street everywhere else. A neighbour of that
+  height does the same when it overlaps the block by about 1.5 m: from 1/32 of
+  the block's width, the first sample's distance from the edge (1.25 m here).
 - **Drawing and navigation can differ at a cell's edge.** Drawing works on one
   map cell at a time and navigation on all loaded features, so a part whose
   support lies in the neighbour cell is brought down in the picture and stays
@@ -101,10 +114,18 @@ how far down each has to reach, so a tower is never its top alone in the air.
 - **`SUPPORT_SHARE` and `SKYWAY_THICKNESS_M` rest on made-up buildings** and on
   the size of a storey and of a skyway. The sweep below does not settle them.
 - **A skyway ends as a wall** when a neighbour's height is mapped and ends more
-  than a storey below it, or when it is tagged into a building without a
-  height by more than `CONTACT_PLAN_M`.
-- **Two parts of one untagged house count as two neighbours,** so a thin tower
-  top beside such a house can stay in the air.
+  than a storey below it, or when it reaches into a building without a height
+  by more than about 1.1 m. That is not `CONTACT_PLAN_M`: every shared sample
+  has to lie within 0.5 m of an edge of either plan, and the one nearest the
+  middle of an overlap `w` is 7.5/16 of `w` from the nearer edge, so it turns
+  at `w` = 0.5 x 16 / 7.5 = 1.07 m. A skyway no wider than that is near its
+  own long edges and never turns.
+- **Any two untagged neighbours hold a thin part, and whatever stands on it.**
+  They may be two different houses or two parts of one. A tower top of
+  `SKYWAY_THICKNESS_M` or less between them stays in the air. The limit does
+  not protect a thick top that starts with a thin part either: a slab from 150
+  to 155 m is held by the houses on both sides, the crown from 155 to 200 m by
+  the slab, and the whole top floats.
 
 ## The count and the sweep
 
