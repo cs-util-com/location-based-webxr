@@ -20,12 +20,12 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - `isRecordable(state, take) -> boolean` - whether `takeRecorded(take)` would be accepted. Ask before the recording, not after.
 - `theaterDocumentReducer`, state `TheaterDocumentState` - `{ scene, draft, past, future }`. `draft` is the take that waits for its decision. `past.at(-1)` is what an undo would take back, `future.at(-1)` what a redo would do: `{ kind: "keep" | "delete", actorId, changes }`.
 - `theaterDocumentActions`:
-  - `sceneOpened(scene)` - another scene, without a history.
-  - `takeRecorded(take)` - the take waits as `draft`.
+  - `sceneOpened(scene)` - another scene, without a history. Ignored while a take waits.
+  - `takeRecorded(take)` - the take waits as `draft`. An `againId` the scene does not know becomes `null`.
   - `takeKept({ takeId })`, `takeDropped()` - the decision about it.
   - `takeBroughtBack()` - the take dropped last waits again; one that waited goes to the far end of the dropped ones.
   - `takeDeleted({ takeId })`, `undone()`, `redone()`.
-  - `takesPurged({ takeIds })` - for good. The caller deletes the files.
+  - `takesPurged({ takeIds })` - for good. The caller deletes the files first and then dispatches this: a page that ends in between leaves an entry without files, not files that would be offered again.
 
 ## Invariants & assumptions
 
@@ -35,7 +35,8 @@ The scene a creator acts out with the phone: its actors, every take of them, whi
 - An action that is not possible changes nothing and returns the same state object, so a caller can tell. None throws.
 - Undo and redo are about keep and delete. An undone keep leaves its take `deleted`; the takes that were dropped before it stay `deleted` too.
 - After a purge an undo still does what the step did to the other takes. The redo list ends at the first step that names a purged take: such a redo would take a take out and put nothing in its place.
-- `draft` is not in the scene, so not in the file. After a crash the take's folder is one that no scene names.
+- `draft` is not in the scene, so not in the file. After a crash the take's folder is one that no scene names. No other scene takes its place while it waits.
+- What `takeRecorded` accepts can be read back from the scene's file, whatever a crash left in the file it comes from.
 - The history is not in the file either.
 - `takeId` and `actorId` are 1 to 64 letters, digits, `_` or `-`: a take's id is the name of its folder.
 - An unknown `libraryId` is no error: the host shows a placeholder. Fields nobody knows are left out.
@@ -53,4 +54,4 @@ dispatch(theaterDocumentActions.takeKept({ takeId: take.takeId }));
 ## Tests
 
 - `theater-document.test.ts` - keep, undo, redo, dropped takes, purge, each refusal of the file, and that the module reaches nothing but the store and the JSON guards.
-- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, no take lost but by a purge, all undos and redos lead back, and the takes shown are those of the prototype's `scene.js`, run in the test.
+- `theater-document.property.test.ts` - over any row of edits: one place at a time and read back equal, no take lost but by a purge or with the scene that is closed, all undos and redos lead back, and the takes shown are those of the prototype's `scene.js`, run in the test.

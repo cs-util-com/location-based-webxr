@@ -17,7 +17,7 @@ import {
 
 /** One thing that happens: something that is possible now, or anything. */
 interface Happening {
-  readonly kind: "step" | "anything" | "purge" | "found";
+  readonly kind: "step" | "anything" | "purge" | "found" | "opened";
   readonly pick: number;
   readonly actorId: string;
   readonly seconds: number;
@@ -26,7 +26,7 @@ const happening: fc.Arbitrary<Happening> = fc.record({
   kind: fc.oneof(
     { weight: 12, arbitrary: fc.constant("step" as const) },
     { weight: 2, arbitrary: fc.constant("anything" as const) },
-    { weight: 1, arbitrary: fc.constantFrom("purge", "found") },
+    { weight: 1, arbitrary: fc.constantFrom("purge", "found", "opened") },
   ),
   pick: fc.nat({ max: 10_000 }),
   actorId: fc.constantFrom(...NEW_SCENE.actors.map((actor) => actor.actorId)),
@@ -43,6 +43,7 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
   const taken = scene.takes[h.pick % (scene.takes.length || 1)]?.takeId;
   const takeId = s.session.state === "exporting" ? null : draft?.takeId;
   return [
+    ...(s.session.micOpen ? [] : [{ type: "mic opened" } as const]),
     { type: "enter ar" },
     { type: "place" },
     { type: "choose", actorId, headS },
@@ -70,7 +71,7 @@ function events(s: TheaterState, h: Happening, id: string): FlowEvent[] {
 }
 const SURPRISES = (h: Happening): FlowEvent[] => [
   { type: "ar ended", lengthS: h.seconds },
-  { type: "mic closed" },
+  { type: "mic closed", lengthS: h.seconds },
   { type: "mic opened" },
   { type: "done", takeId: "none" },
   { type: "failed", takeId: "none" },
@@ -117,7 +118,7 @@ interface Moment {
 
 /** Does what `h` says; a take that begins or is found gets `id`. */
 function happen(before: TheaterState, h: Happening, id: string): Moment {
-  const { takesPurged, takeRecorded } = theaterDocumentActions;
+  const { takesPurged, takeRecorded, sceneOpened } = theaterDocumentActions;
   const other = { before, refusal: null, what: h.kind, purged: [] };
   if (h.kind === "purge") {
     const purged = idsOf(before).filter((_, n) => n % 3 === h.pick % 3);
@@ -128,6 +129,9 @@ function happen(before: TheaterState, h: Happening, id: string): Moment {
     const { actorId, seconds: startS } = h;
     const take = { takeId: id, actorId, startS, lengthS: 1, againId: null };
     return { ...other, after: theaterReducer(before, takeRecorded(take)) };
+  }
+  if (h.kind === "opened") {
+    return { ...other, after: theaterReducer(before, sceneOpened(NEW_SCENE)) };
   }
   const event = pickEvent(before, h, id);
   const { state: after, refusal } = stepTheater(before, event);
@@ -142,23 +146,32 @@ function rules({ before, after, refusal, what, purged }: Moment) {
   const waits = after.document.draft !== null;
   const begins = was.state !== "recording" && now.state === "recording";
   const ends = was.state === "recording" && now.state !== "recording";
-  const isOutside = what === "purge" || what === "found";
+  const isOutside = ["purge", "found", "opened"].includes(what);
+  // The takes of a scene that is closed are in its file; the one that waits
+  // is in none.
+  const isClosed = what === "opened" && before.document.draft === null;
   return {
     "a refused step changes nothing, any other does":
       isOutside || (refusal !== null) === (after === before),
-    "every take is still there": idsOf(before).every(
-      (id) => ids.includes(id) || purged.includes(id),
-    ),
+    "every take is still there":
+      isClosed ||
+      idsOf(before).every((id) => ids.includes(id) || purged.includes(id)),
     "a recording that ends is a take": !ends || ids.includes(was.takeId!),
-    "a recording has a stage and a microphone":
-      !begins || (now.stagePlaced && now.micOpen),
+    "a recording has a stage": !begins || now.stagePlaced,
+    "nothing is recorded or counted down to without a microphone":
+      now.micOpen || !["countdown", "recording"].includes(now.state),
+    "the take made again is in the scene":
+      now.againId === null ||
+      keptTakes(after.document.scene).some((t) => t.takeId === now.againId),
     "a take is recorded only in a recording":
       (now.takeId !== null) === (now.state === "recording"),
     "a take waits where the person is asked about it":
       waits || !WAITS.includes(now.state),
     "a take waits nowhere else": !waits || MAY_WAIT.includes(now.state),
     "only a decision changes the scene":
-      DECISIONS.includes(what) || keptIds(after) === keptIds(before),
+      isClosed ||
+      DECISIONS.includes(what) ||
+      keptIds(after) === keptIds(before),
     "the scene is one that can be read":
       after.document.scene === before.document.scene || isFile(after),
   };

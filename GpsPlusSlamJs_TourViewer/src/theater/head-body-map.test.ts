@@ -1,7 +1,7 @@
 /**
- * The mapping was judged by eye on a prototype page. These tests hold the
- * app's copy to that page's own code, run here on the same head motions, so
- * the figures move as they did when they were judged.
+ * The mapping is a port of a prototype page's. These tests hold it to that
+ * page's own code, run here on the same head motions, so the figures move
+ * as they do there.
  */
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Euler, Quaternion, Vector3 } from "three";
@@ -43,7 +43,9 @@ const PACES: Record<string, (i: number) => number> = {
 };
 
 describe("the mapping from a head to a figure", () => {
-  it("starts from the values the prototype was judged at", () => {
+  // Why this test matters: the page and the app show the same take only when
+  // they start from the same values.
+  it("starts from the prototype's values", () => {
     const { bobHalfLifeS, ...rest } = DEFAULT_MAPPING;
     expect({ ...rest, bobHalfLife: bobHalfLifeS }).toEqual(
       prototype.DEFAULT_PARAMS,
@@ -51,7 +53,7 @@ describe("the mapping from a head to a figure", () => {
   });
 
   // Why this test matters: it is the only thing that says the port is the
-  // mapping that was chosen. Every motion, both sizes, each slider moved.
+  // prototype's mapping. Every motion, both sizes, each slider moved.
   it.each(HEAD_MOTIONS)("moves as the prototype did: %s", (motion) => {
     const { times, poses } = sampleHeadMotion(motion, {
       rateHz: 240,

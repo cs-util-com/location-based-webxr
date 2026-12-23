@@ -15,7 +15,7 @@ interface OldTake {
   startS: number;
   lengthS: number;
 }
-/** The history of the page on which the flow was judged, run as it is. */
+/** The history of the prototype page the flow is a port of, run as it is. */
 const prototype = (await import(
   /* @vite-ignore */ new URL(
     "../public/prototypes/theater-flow-b-timeline/scene.js",
@@ -33,7 +33,7 @@ const prototype = (await import(
   };
 };
 
-type Simple = "keep" | "drop" | "bring back" | "undo" | "redo";
+type Simple = "keep" | "drop" | "bring back" | "undo" | "redo" | "open";
 type Edit =
   | {
       readonly do: "record";
@@ -75,7 +75,7 @@ const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
     ),
     { maxLength: 40, size: "max" },
   );
-const ALL_EDITS = editsOf(picking("purge"));
+const ALL_EDITS = editsOf(picking("purge"), simple("open"));
 
 /** What a person did, as an action; a new take gets `id`. */
 function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
@@ -107,6 +107,8 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
       return act.undone();
     case "redo":
       return act.redone();
+    case "open":
+      return act.sceneOpened(NEW_SCENE);
   }
 }
 
@@ -151,7 +153,8 @@ describe("the scene, whatever is done to it", () => {
   });
 
   // Why this test matters: a take that no list names is a recording that can
-  // neither be brought back nor deleted.
+  // neither be brought back nor deleted. The takes of a scene that is closed
+  // are in its file; the one that waits is in none.
   it("loses no take but by a purge", () => {
     const idsOf = ({ scene, draft }: TheaterDocumentState): string[] => [
       ...scene.takes.map((t) => t.takeId),
@@ -164,6 +167,8 @@ describe("the scene, whatever is done to it", () => {
           const after = idsOf(states[i + 1]!);
           expect(new Set(after).size).toBe(after.length);
           const lost = idsOf(states[i]!).filter((id) => !after.includes(id));
+          const isOpened = edit.do === "open" && states[i]!.draft === null;
+          if (isOpened) return;
           expect(lost.length).toBeLessThanOrEqual(edit.do === "purge" ? 1 : 0);
         });
       }),
@@ -189,9 +194,9 @@ describe("the scene, whatever is done to it", () => {
     );
   });
 
-  // Why this test matters: which takes stand after a keep, a delete, an undo
-  // and a redo was judged on the prototype. The slice keeps entries that the
-  // prototype threw away, and must still show the same scene.
+  // Why this test matters: the slice is a port of the prototype's history. It
+  // keeps entries that the prototype threw away, and must still show the same
+  // scene after a keep, a delete, an undo and a redo.
   it("shows the takes the prototype showed", () => {
     fc.assert(
       fc.property(editsOf(), (edits) => {

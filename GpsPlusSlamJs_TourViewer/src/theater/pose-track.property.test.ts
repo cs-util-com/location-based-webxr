@@ -100,13 +100,19 @@ describe("a track in files", () => {
       fc.property(
         recordings,
         fc.array(fc.nat({ max: 62 }), { maxLength: 6, size: "max" }),
-        (track, cuts) => {
+        ({ times, poses }, cuts) => {
+          const track = { times, poses };
           const whole = encodePoseTrack(track);
           const ends = [...cuts, track.times.length]
             .map((c) => Math.min(c, track.times.length))
             .sort((a, b) => a - b);
+          // Each part as it is written: the track so far, from where the last
+          // part ended.
           const parts = ends.map((end, i) =>
-            whole.slice((ends[i - 1] ?? 0) * 32, end * 32),
+            encodePoseTrack(
+              { times: times.slice(0, end), poses: poses.slice(0, end) },
+              ends[i - 1] ?? 0,
+            ),
           );
           expect(decodePoseTrack(parts)).toEqual(decodePoseTrack([whole]));
         },

@@ -49,6 +49,7 @@ const keep = (takeId: string): FlowEvent[] => [
 const RETAKE: FlowEvent = { type: "retake" };
 const INTERRUPT: FlowEvent = { type: "interrupt", lengthS: 8 };
 const AR_ENDED: FlowEvent = { type: "ar ended", lengthS: 5 };
+const MIC_CLOSED: FlowEvent = { type: "mic closed", lengthS: 6 };
 const KING = [...PLACED, choose("king")];
 const REVIEW = [...KING, ...act("a")];
 const KEPT = [...REVIEW, ...keep("a")];
@@ -77,7 +78,7 @@ function eventOf(name: string, s: TheaterState): FlowEvent {
     "enter ar": { type: "enter ar" },
     "ar ended": AR_ENDED,
     "mic opened": { type: "mic opened" },
-    "mic closed": { type: "mic closed" },
+    "mic closed": MIC_CLOSED,
     place: { type: "place" },
     choose: choose("jester"),
     record: { type: "record", headS: 0 },
@@ -118,8 +119,8 @@ type Row = readonly [
   before: readonly FlowEvent[],
 ];
 
-/** The steps of the page on which the flow was judged. */
-const JUDGED: readonly Row[] = [
+/** The steps of the prototype page. */
+const PROTOTYPE: readonly Row[] = [
   ["placing", "place", "choosing", ENTER],
   ["choosing", "back", "placing", PLACED],
   ["choosing", "choose", "ready", PLACED],
@@ -177,12 +178,12 @@ const ADDED: readonly Row[] = [
   ["placing", "place", "takes", [...KEPT, AR_ENDED, AGAIN[1]!]],
   ["choosing", "redo", "takes", [...UNDONE, ...AGAIN]],
   // From every state in AR.
-  ...JUDGED.map(
+  ...PROTOTYPE.map(
     ([from, , , before]) => [from, "ar ended", "not-in-ar", before] as Row,
   ),
 ];
 
-const TABLE = [...JUDGED, ...ADDED];
+const TABLE = [...PROTOTYPE, ...ADDED];
 const arrow = ([from, event, to]: Row): string => `${from} --${event}--> ${to}`;
 
 describe("the steps", () => {
@@ -266,7 +267,7 @@ vi.mock("../../public/prototypes/theater-flow-shared/cast.js", async () =>
   (await pages()).castWithoutPicture(),
 );
 
-describe("the page on which the flow was judged", () => {
+describe("the prototype page", () => {
   afterEach(async () => (await pages()).closePage());
 
   /** The distinct steps the page made on the way through `script`. */
@@ -298,8 +299,8 @@ describe("the page on which the flow was judged", () => {
   }
 
   it("takes the same steps, and no others", async () => {
-    // Why this test matters: people tried and approved that page. A step only
-    // one of the two knows is a change nobody has looked at.
+    // Why this test matters: the flow is a port of that page. A step only one
+    // of the two knows makes them two flows.
     const cancel = (page: Page): void =>
       page.document.querySelector<HTMLElement>(".zone")!.click();
     const taps = await stepsOf("?fail=save", async (page, pass) => {
@@ -379,7 +380,7 @@ describe("the page on which the flow was judged", () => {
       await page.press("Done");
     });
     expect([...new Set([...taps, ...files])].sort()).toEqual(
-      JUDGED.map(arrow).sort(),
+      PROTOTYPE.map(arrow).sort(),
     );
   }, 60_000);
 });
@@ -491,29 +492,54 @@ describe("a new take", () => {
 });
 
 describe("a recording", () => {
-  const counting = () => run(START, ...KING, { type: "record", headS: 0 });
+  const count: FlowEvent = { type: "record", headS: 0 };
+  const counting = () => run(START, ...KING, count);
   const end: FlowEvent = { type: "countdown end", takeId: "a" };
 
-  it("does not begin without an open microphone", () => {
+  it("is not even counted down to without an open microphone", () => {
     // Why this test matters: a take without a voice looks fine until it is
-    // played, when the acting is over.
-    const s = run(counting(), { type: "mic closed" });
-    expect(stepTheater(s, end)).toEqual({
-      state: s,
+    // played, when the acting is over. A count that ran out into nothing would
+    // leave a person acting for a phone that does not record.
+    const deaf = run(START, ...KING, MIC_CLOSED);
+    expect(stepTheater(deaf, count)).toEqual({
+      state: deaf,
       refusal: "the microphone is not open",
     });
-    expect(run(s, { type: "mic opened" }, end).session.state).toBe("recording");
+    const heard = run(deaf, { type: "mic opened" }, count, end);
+    expect(heard.session.state).toBe("recording");
   });
 
-  it("does not begin without a placed stage", () => {
-    // Why this test matters: all takes stand on the stage; without it the
-    // movement has no place.
-    const { document, session } = counting();
-    const s = { document, session: { ...session, stagePlaced: false } };
-    expect(stepTheater(s, end)).toEqual({
-      state: s,
-      refusal: "the stage is not placed",
+  it("is no longer counted down to once the microphone closes", () => {
+    // Why this test matters: the count would run out into nothing.
+    const first = run(counting(), MIC_CLOSED);
+    expect(first.session).toMatchObject({ state: "ready", micOpen: false });
+    const again = run(START, ...REVIEW, RETAKE, count, MIC_CLOSED);
+    expect(again.session.state).toBe("retake");
+    expect(again.document.draft).toBeNull();
+  });
+
+  it("ends when the microphone closes, and the take waits", () => {
+    // Why this test matters: a page that forgets to stop would record on
+    // without a voice, and the person would act for nobody.
+    const s = run(START, ...KING, ...record("a", 2), MIC_CLOSED);
+    expect(s.session).toMatchObject({
+      state: "recovering",
+      takeId: null,
+      micOpen: false,
+      headS: 2,
     });
+    expect(s.document.draft).toMatchObject({ takeId: "a", lengthS: 6 });
+  });
+
+  it.each([
+    ["stagePlaced", "the stage is not placed"],
+    ["micOpen", "the microphone is not open"],
+  ])("does not begin without %s, however it came to that", (fact, refusal) => {
+    // Why this test matters: all takes stand on the stage, and each needs a
+    // voice. Found out after the take, both are lost.
+    const { document, session } = counting();
+    const s = { document, session: { ...session, [fact]: false } };
+    expect(stepTheater(s, end)).toEqual({ state: s, refusal });
   });
 
   it("does not begin with an id that is taken or names no folder", () => {
@@ -648,6 +674,59 @@ describe("the picked take", () => {
   });
 });
 
+describe("the take that is made again", () => {
+  // Kept as a, picked, made again: the flow remembers a.
+  const AGAIN_A: FlowEvent[] = [...PICKED, RETAKE, { type: "open" }];
+
+  it("is forgotten when an undo takes it out of the scene", () => {
+    // Why this test matters: the next take would claim to replace one that is
+    // not there, and after a purge the scene file would name a take that no
+    // longer exists.
+    const s = run(START, ...AGAIN_A);
+    expect(s.session.againId).toBe("a");
+    const undone = run(s, { type: "undo" });
+    expect(statusesOf(undone)).toEqual({ a: "deleted" });
+    expect(undone.session.againId).toBeNull();
+    const purged = theaterReducer(
+      undone,
+      theaterDocumentActions.takesPurged({ takeIds: ["a"] }),
+    );
+    const next = run(purged, { type: "back" }, ...act("b"));
+    expect(next.document.draft).toMatchObject({ takeId: "b", againId: null });
+  });
+
+  it("is forgotten when a redo takes it out of the scene", () => {
+    // Why this test matters: as above, on the way forth.
+    const deleted = run(START, ...PICKED, { type: "delete" }, { type: "undo" });
+    const s = run(
+      deleted,
+      { type: "select", takeId: "a" },
+      RETAKE,
+      { type: "open" },
+      { type: "redo" },
+    );
+    expect(statusesOf(s)).toEqual({ a: "deleted" });
+    expect(s.session.againId).toBeNull();
+  });
+
+  it("is not remembered by a dropped take that comes back after it is gone", () => {
+    // Why this test matters: the dropped take still names it, and the next try
+    // would be made for a take that a purge can remove.
+    const s = run(
+      START,
+      ...PICKED,
+      RETAKE,
+      ...act("b"),
+      RETAKE,
+      { type: "open" },
+      { type: "undo" },
+      choose("king"),
+      { type: "undo" },
+    );
+    expect(s.session).toMatchObject({ state: "reviewing", againId: null });
+  });
+});
+
 describe("steps with nothing to do", () => {
   it.each<[string, readonly FlowEvent[], FlowEvent]>([
     ["export", [...KING, { type: "open" }], { type: "export" }],
@@ -724,12 +803,67 @@ describe("theaterReducer", () => {
     ]);
   });
 
+  it("opens no scene while a take waits", () => {
+    // Why this test matters: AR ended in the middle of the acting, and the
+    // person looks into another scene. The take is in no scene file yet.
+    for (const back of [[], [{ type: "enter ar" }]] as FlowEvent[][]) {
+      const s = run(START, ...KING, ...record("a"), AR_ENDED, ...back);
+      expect(theaterReducer(s, sceneOpened(scene))).toBe(s);
+    }
+  });
+
+  it("offers one take after the other that was cut off, within AR", () => {
+    // Why this test matters: a phone that ended the page twice leaves two
+    // takes. A person who had to leave AR for the second would not find it.
+    const next = (takeId: string) =>
+      takeRecorded({
+        takeId,
+        actorId: "king",
+        startS: 9,
+        lengthS: 2,
+        againId: null,
+      });
+    const befores = [
+      KEPT,
+      [...KEPT, { type: "next" }],
+      PICKED,
+      [...EXPORTING, { type: "failed", takeId: null }],
+    ] as FlowEvent[][];
+    for (const before of befores) {
+      const s = theaterReducer(run(START, ...before), next("cut-1"));
+      expect(s.session).toMatchObject({
+        state: "recovering",
+        actorId: "king",
+        headS: 9,
+        pickedId: null,
+      });
+      // The second one waits for its turn, and neither is lost.
+      expect(theaterReducer(s, next("cut-2"))).toBe(s);
+      const kept = run(s, { type: "recover" }, ...keep("cut-1"));
+      const second = theaterReducer(kept, next("cut-2"));
+      expect(second.session.state).toBe("recovering");
+      expect(second.document.draft?.takeId).toBe("cut-2");
+      expect(statusesOf(second)).toEqual({ a: "kept", "cut-1": "kept" });
+    }
+  });
+
   it("lets nobody change the scene behind the flow's back", () => {
     // Why this test matters: a scene that changes under a take that is being
     // recorded or saved leaves the flow with a take that is not there.
     const s = run(START, ...KEPT);
-    for (const action of [sceneOpened(scene), found, undone()]) {
+    for (const action of [sceneOpened(scene), undone()]) {
       expect(theaterReducer(s, action)).toBe(s);
+    }
+    const busy: FlowEvent[][] = [
+      KING,
+      [...KING, { type: "record", headS: 0 }],
+      [...KING, ...record("a")],
+      REVIEW,
+      EXPORTING,
+    ];
+    for (const before of busy) {
+      const at = run(START, ...before);
+      expect(theaterReducer(at, found), at.session.state).toBe(at);
     }
     const saving = run(START, ...REVIEW, { type: "keep" });
     expect(theaterReducer(saving, takeKept({ takeId: "a" }))).toBe(saving);

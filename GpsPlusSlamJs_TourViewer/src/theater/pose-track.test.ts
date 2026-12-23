@@ -83,6 +83,22 @@ describe("a recorded track", () => {
   });
 });
 
+// Why this test matters: a file holds the rotation in single precision, and
+// its reader judges what it holds. A pose that is right only in double
+// precision would be written and then refused, and with it the whole file.
+it("stores no pose that its reader refuses, at the edge of what is one", () => {
+  const isStored = [1.0011, 1.001, 1.0009999, 0.9990001, 0.999, 0.9989].map(
+    (length) => {
+      const recorder = recordTrack(0, at(1));
+      recorder.add(30, { position: [2, 0, 0], rotation: [0, 0, 0, length] });
+      const read = decodePoseTrack([encodePoseTrack(recorder.from(0))]);
+      expect(read.times).toHaveLength(2);
+      return read.poses[1] !== null;
+    },
+  );
+  expect(isStored).toEqual([false, false, true, true, true, false]);
+});
+
 describe("a pose the phone reports", () => {
   const viewer = {
     emulatedPosition: false,

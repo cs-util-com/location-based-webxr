@@ -29,7 +29,7 @@ interface Mapping {
   readonly bobHalfLifeS: number;
 }
 
-/** What the prototype was judged at. */
+/** The start values of the prototype pages; not measured. */
 export const DEFAULT_MAPPING: Mapping = Object.freeze({
   deadZoneDeg: 0,
   followRate: 3,

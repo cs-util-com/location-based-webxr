@@ -53,6 +53,7 @@ describe("a figure of a person's size", () => {
     expect(later.head.position).toEqual(near([0, figure.headM - 0.05, 0]));
   });
 
+  // Why this test matters: where a character looks is half of the acting.
   it("turns its head as the phone turns", () => {
     const turned = phoneAt([0, 1.4, 0], 75, -10, 5);
     const at = placeFigure(phoneAt([0, 1.4, 0]), FIGURES.king, 0);
@@ -99,6 +100,8 @@ describe("a small figure", () => {
     expect(turned.head.rotation).toEqual(near(phoneAt([0, 0, 0], 90).rotation));
   });
 
+  // Why this test matters: a squirrel moves in hops. Without the lift it would
+  // slide along the bench.
   it("is lifted by a hop", () => {
     const at = placeFigure(phoneAt([0, 1.2, 0]), squirrel, 0.45);
     const { feet, head } = at(phoneAt([0, 1.3, 0]));
@@ -119,15 +122,33 @@ describe("a small figure", () => {
     expect(head.position).toEqual(near([0, squirrel.headM, 0]));
   });
 
-  // Why this test matters: a person who acts a squirrel looks down at it. In
-  // front is then where the top of the phone points, and a direction taken
-  // from the camera alone would be noise.
+  // Why this test matters: a hand sinks while it acts. A squirrel on the floor
+  // would sink into it, and one below the stage would jump up to it.
+  it.each([
+    ["the floor", 0, 0],
+    ["a bench", 0.45, 0],
+    ["a step below the stage", -0.2, -0.2],
+  ])("does not sink below the floor from %s", (_name, surface, lowest) => {
+    const at = placeFigure(phoneAt([0, 1.2, 0]), squirrel, surface);
+    const { feet, head } = at(phoneAt([0, 0.3, 0]));
+    expect(feet).toEqual(near([0, lowest, -0.4]));
+    expect(head.position).toEqual(near([0, squirrel.headM, 0]));
+  });
+
+  // Why this test matters: a person who acts a squirrel looks down at it, and
+  // may turn the phone on its side. Straight down, in front is where the top
+  // of the phone points, and a direction taken from the camera would be noise;
+  // before that the phone's edge would put the squirrel to the side.
   it.each([
     ["ahead", 0, 0],
     ["down at 80 degrees", -80, 0],
     ["straight down", -90, 0],
     ["past straight down", -100, 0],
     ["ahead, held sideways", 0, 90],
+    ["down at 50 degrees, tilted", -50, 20],
+    ["down at 60 degrees, held sideways", -60, 90],
+    ["down at 60 degrees, held sideways the other way", -60, -90],
+    ["down at 70 degrees, held sideways", -70, 90],
   ])("is in front of a phone that looks %s", (_name, pitch, roll) => {
     for (const yaw of [0, 60, -150]) {
       expect(

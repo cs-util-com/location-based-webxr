@@ -51,9 +51,11 @@ export function knownPose(
 const isRotation = (q: readonly number[]): boolean =>
   Math.abs(Math.hypot(...q) - 1) <= LENGTH_SLACK;
 
-/** Whether `pose` can be stored and read back. */
+/** Whether `pose` can be stored and read back: judged by the single precision
+ *  numbers the file will hold. */
 const isStorable = ({ position, rotation }: Pose): boolean =>
-  isFiniteTriple(new Float32Array(position)) && isRotation(rotation);
+  isFiniteTriple(new Float32Array(position)) &&
+  isRotation(rotation.map(Math.fround));
 
 /** Records from `timeMs` on, where the phone was at `pose`. */
 export function recordTrack(timeMs: number, pose: Pose): TrackRecorder {

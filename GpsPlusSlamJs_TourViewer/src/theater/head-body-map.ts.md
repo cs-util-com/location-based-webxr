@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How a recorded head moves a figure's body and head. The mapping was judged by eye on the prototype pages `public/prototypes/theater-rig-*`; this is the app's copy of their `pose-mapper.js`.
+How a recorded head moves a figure's body and head. The mapping is a port of `pose-mapper.js` of the prototype pages `public/prototypes/theater-rig-*`, so that a take looks the same on both.
 
 ## Public API
 
@@ -10,7 +10,7 @@ How a recorded head moves a figure's body and head. The mapping was judged by ey
   - `head` - the head's pose above the figure's feet (`figure-place.ts`); only its height and its rotation count.
   - `dt` - seconds since the last call. The first call puts the figure at rest at `head`, whatever `dt` is.
 - `FigureChannels` - what a drawn figure takes: the turns of body, head and neck, `bob` (stretch or squash), `lift` (feet off the ground), `headLag`.
-- `Mapping`, `DEFAULT_MAPPING` - the four values a page may let a person change.
+- `DEFAULT_MAPPING` - the four values a page may let a person change: `deadZoneDeg`, `followRate`, `bodyShare`, `bobHalfLifeS`.
 - `FigureSize` - the figure's height and that of its head's centre, metres.
 
 ## Invariants & assumptions
@@ -19,7 +19,7 @@ How a recorded head moves a figure's body and head. The mapping was judged by ey
 - `bob + lift` is always the head's height against its rest. Up to 3 % of the figure's height stretch it; the rest lifts it. A lowered head only squashes it, without a limit.
 - The frame rate does not change the movement.
 - A `dt` that is not forwards moves nothing. After a jump in the scene's time make a new map, or the body turns through the jump.
-- `DEFAULT_MAPPING` is what one person liked on one page: a start, not a result.
+- `DEFAULT_MAPPING` equals the start values of the prototype pages. They are not measured.
 
 ## Example
 

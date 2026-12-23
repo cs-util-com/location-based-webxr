@@ -108,6 +108,8 @@ describe("keeping a take", () => {
     expect(statuses(run([act.undone()], state))["a"]).toBe("kept");
   });
 
+  // Why this test matters: a person who goes on right where a take ended would
+  // otherwise take it out of the scene.
   it("leaves takes that only touch it", () => {
     const state = run([
       ...kept(take("a")),
@@ -132,6 +134,8 @@ describe("keeping a take", () => {
 });
 
 describe("undo and redo", () => {
+  // Why this test matters: Delete asks no question, so undo is the only way
+  // back to the take.
   it("brings a deleted take back, and takes the undo back too", () => {
     const state = run([...kept(take("a")), act.takeDeleted({ takeId: "a" })]);
     expect(statuses(state)).toEqual({ a: "deleted" });
@@ -159,6 +163,8 @@ describe("undo and redo", () => {
     });
   });
 
+  // Why this test matters: the buttons name the step. A wrong name leads a
+  // person to undo what they wanted to keep.
   it("says what it would undo and redo", () => {
     const state = run([
       ...kept(take("a")),
@@ -172,6 +178,7 @@ describe("undo and redo", () => {
     });
   });
 
+  // Why this test matters: a second tap on Undo comes after the last step.
   it("does nothing at either end", () => {
     const state = run([]);
     expect(reduce(state, act.undone())).toBe(state);
@@ -182,7 +189,7 @@ describe("undo and redo", () => {
 describe("a dropped take", () => {
   // Why this test matters: Retake is one tap away from Keep.
   it("can be brought back, the last one first", () => {
-    const again = take("b", { againId: "x", startS: 3 });
+    const again = take("b", { againId: "a", startS: 3 });
     const state = run([
       ...dropped(take("a")),
       ...dropped(again),
@@ -230,6 +237,8 @@ describe("a dropped take", () => {
     expect(later.draft).toEqual(take("a"));
   });
 
+  // Why this test matters: whoever plays the king is offered the king's take,
+  // not the one another character dropped later.
   it("is told per actor", () => {
     const { scene } = run([
       ...dropped(take("a")),
@@ -249,6 +258,8 @@ describe("a take that waits", () => {
     expect(reduce(state, act.takeRecorded(take("b")))).toBe(state);
   });
 
+  // Why these tests matter: each of these, once in the scene, makes its file
+  // unreadable, and with it every other take.
   it.each([
     ["an id that is there already", { takeId: "old" }],
     ["an id that is no folder name", { takeId: "../old" }],
@@ -256,13 +267,52 @@ describe("a take that waits", () => {
     ["no length", { lengthS: 0 }],
     ["a start that is not a number", { startS: Number.NaN }],
     ["a start before the scene", { startS: -1 }],
+    ["a path as the take before it", { againId: "../x" }],
+    ["an empty name as the take before it", { againId: "" }],
+    [
+      "a number as the take before it",
+      { againId: 3 as unknown as NewTake["againId"] },
+    ],
   ])("is not taken with %s", (_name, wrong) => {
     const state = run(kept(take("old")));
     expect(reduce(state, act.takeRecorded(take("new", wrong)))).toBe(state);
   });
 });
 
+describe("a take found in its folder after a crash", () => {
+  // Why this test matters: the scene file is written after the take, so the
+  // folder may name a take the scene never got. Kept like that, the file
+  // would name one that does not exist.
+  it("forgets the take it was made for when the scene does not know it", () => {
+    const found = act.takeRecorded(take("b", { againId: "a" }));
+    expect(run([found]).draft?.againId).toBeNull();
+    expect(run([...kept(take("a")), found]).draft?.againId).toBe("a");
+  });
+});
+
+describe("opening another scene", () => {
+  const other = { ...NEW_SCENE, actors: NEW_SCENE.actors.slice(0, 1) };
+
+  // Why this test matters: a take that waits is in no scene file yet. Another
+  // scene in its place would leave nothing that points to it.
+  it("waits until the take that waits is decided", () => {
+    const state = run([...kept(take("a")), act.takeRecorded(take("b"))]);
+    expect(reduce(state, act.sceneOpened(other))).toBe(state);
+    for (const decided of [act.takeKept({ takeId: "b" }), act.takeDropped()]) {
+      const opened = run([decided, act.sceneOpened(other)], state);
+      expect(opened).toEqual({
+        scene: other,
+        draft: null,
+        past: [],
+        future: [],
+      });
+    }
+  });
+});
+
 describe("deleting", () => {
+  // Why this test matters: an undo of a delete makes a take kept. For one that
+  // was never in the scene it would put it there.
   it("takes out only a take of the scene", () => {
     const state = run([...kept(take("a")), ...dropped(take("b"))]);
     for (const takeId of ["b", "nobody"]) {
@@ -272,6 +322,8 @@ describe("deleting", () => {
 });
 
 describe("purging", () => {
+  // Why this test matters: the files go with the entry. A take that is still
+  // to be seen in the scene or waits for its decision would be lost.
   it("removes takes for good, but none of the scene and not the waiting one", () => {
     const state = run([
       ...kept(take("a")),
@@ -323,6 +375,8 @@ describe("purging", () => {
 });
 
 describe("the first free moment of an actor", () => {
+  // Why this test matters: the next take begins there. A moment inside a take
+  // of the same character would replace it.
   it("is past takes that touch, in whatever order they were kept", () => {
     const { scene } = run([
       ...kept(take("b", { startS: 10 })),
@@ -358,6 +412,8 @@ describe("a scene file", () => {
     actors: [king, { ...king, actorId: "b", ...more }],
   });
 
+  // Why this test matters: a field lost on reading is lost in the file too at
+  // the next write.
   it("is read as it is", () => {
     for (const good of [file, withTake({}), withActor({})]) {
       expect(parseTheaterScene(JSON.parse(JSON.stringify(good)))).toEqual(good);
@@ -371,6 +427,8 @@ describe("a scene file", () => {
     expect(parseTheaterScene(withActor(actor)).actors[1]).toMatchObject(actor);
   });
 
+  // Why this test matters: most takes replace none, and one missing field must
+  // not cost the whole scene.
   it("may lack the take a take was made again for", () => {
     const { againId: _none, ...old } = first;
     const read = parseTheaterScene({ ...file, takes: [old] });

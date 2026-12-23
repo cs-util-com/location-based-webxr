@@ -239,7 +239,8 @@ function doStep(s: Doc, step: Draft<SceneStep>): void {
 }
 
 /** Whether `take` may wait for its decision: none waits yet, its actor is
- *  there, and its id is new and names a folder. */
+ *  there, its id is new and names a folder, and a scene file that holds it
+ *  can be read back. `take` may come from a file that a crash left behind. */
 export const isRecordable = (
   { scene, draft }: TheaterDocumentState,
   take: NewTake,
@@ -249,7 +250,8 @@ export const isRecordable = (
   !scene.takes.some((o) => o.takeId === take.takeId) &&
   hasActor(scene, take.actorId) &&
   isStart(take.startS) &&
-  isLength(take.lengthS);
+  isLength(take.lengthS) &&
+  (take.againId === null || isId(take.againId));
 
 const initialState: TheaterDocumentState = {
   scene: NEW_SCENE,
@@ -264,15 +266,18 @@ const theaterDocumentSlice = createSlice({
   name: "theaterDocument",
   initialState,
   reducers: {
-    /** Another scene; `scene` has been through `parseTheaterScene`. */
-    sceneOpened: (_s, { payload }: PayloadAction<TheaterScene>) => ({
-      ...initialState,
-      scene: payload,
-    }),
+    /** Another scene; `scene` has been through `parseTheaterScene`. Not while
+     *  a take waits: nothing but this state names it. */
+    sceneOpened: (s, { payload }: PayloadAction<TheaterScene>) =>
+      s.draft === null ? { ...initialState, scene: payload } : undefined,
     /** A take ended, or an interrupted one was found. It never takes the
-     *  place of another that waits. */
+     *  place of another that waits. A take it was made for that the scene does
+     *  not know is forgotten. */
     takeRecorded(s, { payload }: PayloadAction<NewTake>) {
-      if (isRecordable(s, payload)) s.draft = payload;
+      if (!isRecordable(s, payload)) return;
+      const { againId } = payload;
+      const isKnown = s.scene.takes.some((t) => t.takeId === againId);
+      s.draft = { ...payload, againId: isKnown ? againId : null };
     },
     /** Named by its id, so that a late answer keeps no other take. */
     takeKept(s, { payload }: PayloadAction<{ takeId: string }>) {
@@ -335,8 +340,8 @@ const theaterDocumentSlice = createSlice({
       setStatuses(s, step, "to");
       s.past.push(step);
     },
-    /** For good: the caller deletes the files. A take in the scene and the
-     *  waiting one stay. */
+    /** For good: the caller has deleted the files. A take in the scene and
+     *  the waiting one stay. */
     takesPurged(s, { payload }: PayloadAction<{ takeIds: readonly string[] }>) {
       const isGone = (takeId: string | null): boolean =>
         s.scene.takes.some(

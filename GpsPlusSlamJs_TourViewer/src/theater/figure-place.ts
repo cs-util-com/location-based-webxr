@@ -14,21 +14,24 @@ import type { FigureSize } from "./head-body-map";
 const SMALL_BELOW_M = 1;
 /** How far in front of the phone a small figure stands. */
 const AHEAD_M = 0.4;
+/** The shortest a metre along the camera may be on the ground to say what is
+ *  in front: a phone that looks down by more than 73 degrees falls below. */
+const FLAT_ENOUGH = 0.3;
 
 const isSmall = (sizeM: number): boolean => sizeM < SMALL_BELOW_M;
 
 /**
  * Which way a person who holds the phone like `pose` faces, on the ground,
- * one metre long. Taken from the camera or from the phone's right edge,
- * whichever lies flatter: the camera says nothing when it looks down, the
- * edge nothing when the phone is held sideways.
+ * one metre long. That is where the camera looks. Straight down that is
+ * nowhere, and the phone's right edge says it: it points to the right of the
+ * person, unless the phone is held sideways.
  */
 function facing({ rotation }: Pose): Vector3 {
   const q = new Quaternion(...rotation);
   const camera = new Vector3(0, 0, -1).applyQuaternion(q).setY(0);
   const edge = new Vector3(1, 0, 0).applyQuaternion(q);
   const fromEdge = new Vector3(edge.z, 0, -edge.x);
-  return (camera.length() > fromEdge.length() ? camera : fromEdge).normalize();
+  return (camera.length() < FLAT_ENOUGH ? fromEdge : camera).normalize();
 }
 
 /** The point of the ground, `[x, z]`, over which a figure of `sizeM` stands
@@ -60,13 +63,17 @@ export function placeFigure(
 ): (phone: Pose) => PlacedFigure {
   const [startX, startZ] = startPoint(first, sizeM);
   const [firstX, firstY, firstZ] = first.position;
+  const isCarried = isSmall(sizeM);
+  const lowestY = Math.min(0, surfaceY);
   return ({ position: [x, y, z], rotation }) => {
     const rise = y - firstY;
-    // A person bends down; a small figure is carried down, off its bench.
-    const carried = isSmall(sizeM) ? Math.min(0, rise) : 0;
+    // A person bends down; a small figure is carried down whole, off its
+    // bench and no further than the floor.
+    const lowered = isCarried && rise < 0;
+    const feetY = lowered ? Math.max(lowestY, surfaceY + rise) : surfaceY;
     return {
-      feet: [startX + x - firstX, surfaceY + carried, startZ + z - firstZ],
-      head: { position: [0, headM + rise - carried, 0], rotation },
+      feet: [startX + x - firstX, feetY, startZ + z - firstZ],
+      head: { position: [0, headM + (lowered ? 0 : rise), 0], rotation },
     };
   };
 }

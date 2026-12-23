@@ -44,7 +44,7 @@ export type FlowEvent =
   | { readonly type: "enter ar" }
   | { readonly type: "ar ended"; readonly lengthS: number }
   | { readonly type: "mic opened" }
-  | { readonly type: "mic closed" }
+  | { readonly type: "mic closed"; readonly lengthS: number }
   | { readonly type: "place" }
   // One take.
   | {
@@ -79,12 +79,14 @@ interface TheaterSession {
   readonly state: FlowState;
   /** Who is played. */
   readonly actorId: string | null;
-  /** The take that is being made again. */
+  /** The take that is being made again; always one of the scene. */
   readonly againId: string | null;
   /** The take that was tapped, in `takes`. */
   readonly pickedId: string | null;
-  /** Where the play head goes when this state begins, and where the next take
-   *  starts, seconds in the scene. */
+  /** Where the next take or the one that is looked at starts, seconds in the
+   *  scene. The page moves the play head there after `choose`, `discard`,
+   *  `retake`, `done` of a take, and when `reviewing` or `recording` begins;
+   *  after every other step the play head stays where it is. */
   readonly headS: number;
   /** The take that is being recorded. */
   readonly takeId: string | null;
@@ -117,20 +119,28 @@ type Steps = {
 /** The shortest take: a figure that only blinks could not be tapped. */
 const SHORTEST_S = 0.3;
 
+const DEAF = "the microphone is not open";
+
 const { takeRecorded, takeKept, takeDropped, takeBroughtBack, takeDeleted } =
   theaterDocumentActions;
 
 // ---- parts of steps ----
 
-/** `s` in the state `state`. Only `takes` has a picked take. */
-const go = (
+/** `s` in the state `state`. Only `takes` has a picked take. A take that an
+ *  undo or a delete took out of the scene is not made again: a purge could
+ *  remove it, and the next take would name one that no longer exists. */
+function go(
   s: TheaterState,
   state: FlowState,
   change: Partial<TheaterSession> = {},
-): TheaterState => ({
-  ...s,
-  session: { ...s.session, pickedId: null, ...change, state },
-});
+): TheaterState {
+  const session = { ...s.session, pickedId: null, ...change, state };
+  const isThere = keptTakes(s.document.scene).some(
+    ({ takeId }) => takeId === session.againId,
+  );
+  const againId = isThere ? session.againId : null;
+  return { ...s, session: { ...session, againId } };
+}
 
 /** `s` with its document changed, or `refusal` when it does not allow that. */
 function edit(
@@ -210,13 +220,14 @@ const choose: Steps["choose"] = (s, { actorId, headS }) => {
 };
 
 const record: Steps["record"] = (s, { headS }) => {
+  if (!s.session.micOpen) return DEAF;
   if (!Number.isFinite(headS)) return "the play head is nowhere";
   return go(s, "countdown", { headS: Math.max(0, headS) });
 };
 
 const beginTake: Steps["countdown end"] = (s, { takeId }) => {
   if (!s.session.stagePlaced) return "the stage is not placed";
-  if (!s.session.micOpen) return "the microphone is not open";
+  if (!s.session.micOpen) return DEAF;
   const recording = go(s, "recording", { takeId });
   // Asked now, for after the take it would be too late.
   return isRecordable(s.document, liveTake(recording.session))
@@ -257,13 +268,9 @@ const retakePicked: Step = (s) => {
 };
 
 const deletePicked: Step = (s) => {
-  const { pickedId, againId } = s.session;
-  return edit(
-    s,
-    takeDeleted({ takeId: pickedId ?? "" }),
-    "no take is picked",
-    (next) =>
-      go(next, "takes", { againId: againId === pickedId ? null : againId }),
+  const takeId = s.session.pickedId ?? "";
+  return edit(s, takeDeleted({ takeId }), "no take is picked", (next) =>
+    go(next, "takes"),
   );
 };
 
@@ -300,8 +307,17 @@ const keepSaved: Step = (s) =>
     (next) => go(next, "kept", { againId: null }),
   );
 
+/** What was to be made again is chosen anew: the scene may be another one. */
 const leaveAr = (s: TheaterState): TheaterState =>
-  go(s, "not-in-ar", { stagePlaced: false, takeId: null });
+  go(s, "not-in-ar", { stagePlaced: false, takeId: null, againId: null });
+
+const setMic =
+  (micOpen: boolean) =>
+  (s: TheaterState): TheaterState => ({
+    ...s,
+    session: { ...s.session, micOpen },
+  });
+const closeMic = setMic(false);
 
 // ---- the table ----
 
@@ -329,12 +345,18 @@ const STEPS: Readonly<Record<FlowState, Steps>> = {
   choosing: { ...CHOOSING, back: leaveChoosing },
   ready: READY,
   retake: READY,
-  countdown: { "countdown end": beginTake, back: rest, interrupt: rest },
+  countdown: {
+    "countdown end": beginTake,
+    back: rest,
+    interrupt: rest,
+    "mic closed": (s) => rest(closeMic(s)),
+  },
   recording: {
     stop: endTake(look("reviewing")),
     timeout: endTake(look("reviewing")),
     interrupt: endTake(look("recovering")),
     "ar ended": endTake(leaveAr),
+    "mic closed": endTake((s) => look("recovering")(closeMic(s))),
   },
   recovering: {
     recover: look("reviewing"),
@@ -367,11 +389,8 @@ const STEPS: Readonly<Record<FlowState, Steps>> = {
   exported: { back: (s) => go(s, "takes") },
 };
 
-/** Facts that lead nowhere by themselves. */
-const FACTS: Steps = {
-  "mic opened": (s) => ({ ...s, session: { ...s.session, micOpen: true } }),
-  "mic closed": (s) => ({ ...s, session: { ...s.session, micOpen: false } }),
-};
+/** Facts that lead nowhere by themselves, but where a take needs a voice. */
+const FACTS: Steps = { "mic opened": setMic(true), "mic closed": closeMic };
 
 /**
  * `event` in `s`: the new state, or `s` itself and the reason why the event
@@ -409,9 +428,14 @@ const initialState: TheaterState = {
   },
 };
 
+/** Where nothing is asked and nothing is recorded: a take that was cut off can
+ *  be offered at once. */
+const MAY_OFFER: readonly FlowState[] = ["choosing", "kept", "takes"];
+
 /**
  * The flow and the document. From outside the flow the document takes only a
- * scene and an interrupted take, before the stage is placed, and a purge.
+ * scene, before the stage is placed, an interrupted take, there or where
+ * nobody is busy with another, and a purge.
  */
 export function theaterReducer(
   s: TheaterState = initialState,
@@ -420,8 +444,12 @@ export function theaterReducer(
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
   const { sceneOpened, takesPurged } = theaterDocumentActions;
   const isStart = ["not-in-ar", "placing"].includes(s.session.state);
-  const isOpening = sceneOpened.match(action) || takeRecorded.match(action);
-  if (!takesPurged.match(action) && !(isStart && isOpening)) return s;
+  const isOffer = takeRecorded.match(action);
+  const isOfferNow = isOffer && MAY_OFFER.includes(s.session.state);
+  const isOpening = isStart && (isOffer || sceneOpened.match(action));
+  if (!takesPurged.match(action) && !isOpening && !isOfferNow) return s;
   const document = theaterDocumentReducer(s.document, action);
-  return document === s.document ? s : { ...s, document };
+  if (document === s.document) return s;
+  const next = { ...s, document };
+  return isOfferNow ? look("recovering")(next) : next;
 }
