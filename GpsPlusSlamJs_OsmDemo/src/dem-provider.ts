@@ -43,7 +43,6 @@ import {
   type PngDecoder,
   type RacingElevationProvider,
 } from "osm-h3";
-import { DEFAULT_REQUEST_TIMEOUT_MS } from "osm-h3/source";
 
 import type { AttributionEntry } from "./attribution-view.js";
 
@@ -115,15 +114,14 @@ export const DEM_ATTRIBUTION_ENTRIES: readonly AttributionEntry[] = [
  * measured at 3.0-21.7 s on one connection, so a limit of a few seconds would
  * mean that the LiDAR-derived heights are never served there.
  *
- * THE SAME LIMIT AS A MAP CELL'S REQUEST, one rule for both: a network that is
- * slow for one kind of tile is slow for the other, on the next try too. It is
- * twice the measured worst case of a tile.
+ * About twice the measured worst tile (21.7 s), so a slow tile still lands
+ * and only a request that never settles is cut off.
  *
  * **It is NOT what keeps the terrain gate from firing**: that is
  * {@link PUBLISH_DEADLINE_MS}. Nor is it the fast source's limit: when that
  * source answers "no coverage", the batch waits on THIS deadline.
  */
-export const PRIMARY_DEM_TIMEOUT_MS = DEFAULT_REQUEST_TIMEOUT_MS;
+export const PRIMARY_DEM_TIMEOUT_MS = 45_000;
 
 /**
  * The same bound for the fast source, ms. NOT optional.
