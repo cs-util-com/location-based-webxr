@@ -15,6 +15,8 @@ import { expect, test } from "@playwright/test";
 /** @param {import("@playwright/test").Page} page */
 async function replaceTheDevice(page) {
   await page.addInitScript(() => {
+    // Nobody is there to answer a save dialog: the file is downloaded.
+    delete window["showSaveFilePicker"];
     // Sound that goes nowhere: the machine may have no loudspeaker.
     const silent = () => new AudioContext({ sinkId: { type: "none" } });
     const openAr = (_overlay, handlers) => {

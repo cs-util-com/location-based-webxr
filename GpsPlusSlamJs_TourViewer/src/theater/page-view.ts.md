@@ -12,7 +12,7 @@ What the theater page says and offers in each state: one main thing to do, and b
 - `startView(state) -> StartView` - the page before and after AR.
 - `playedTakes(state)` - the takes that are seen and heard: the kept ones without those the waiting take would replace, and the waiting one.
 - `undecided(state)` - how many takes wait for a decision.
-- `statusOf(state, takeId) -> TakeStatus | null`, `VOICELESS` - the words for a take without a sound.
+- `VOICELESS` - the words for a take without a sound.
 - None throws.
 
 ## Invariants & assumptions

@@ -93,7 +93,7 @@ summary {
   min-height: 44px;
   line-height: 44px;
 }
-#start-page details span {
+#start-page button + span {
   display: block;
   margin-top: 6px;
   opacity: 0.8;

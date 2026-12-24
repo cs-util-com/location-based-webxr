@@ -23,7 +23,7 @@ interface PhoneFigure {
   readonly showPicture: Mock<TheaterFigure["showPicture"]>;
 }
 
-export const phoneAt = (x: number): Pose => ({
+const phoneAt = (x: number): Pose => ({
   position: [x, 1.5, 0],
   rotation: [0, 0, 0, 1],
 });

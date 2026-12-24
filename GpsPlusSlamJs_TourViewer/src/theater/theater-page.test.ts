@@ -312,6 +312,13 @@ describe("files", () => {
     expect(named("Save the log").disabled).toBe(false);
   });
 
+  it("leave the log in sight, one tap away", () => {
+    // Why this test matters: it is asked for when something went wrong. A
+    // person in trouble does not open a closed section to look for it.
+    expect($("#log").closest("details")).toBe(null);
+    expect($("#zip").closest("details")).not.toBe(null);
+  });
+
   it("are not hidden behind a new scene before a take is decided", async () => {
     await reviewing();
     phone.leaveAr();

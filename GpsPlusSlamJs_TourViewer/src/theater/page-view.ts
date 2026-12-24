@@ -67,7 +67,7 @@ const nameOf = ({ actors }: TheaterScene, actorId: string | null): string =>
   actors.find((actor) => actor.actorId === actorId)?.name ?? "";
 
 /** `null` where nothing is known, as for a take nobody looked at yet. */
-export const statusOf = (
+const statusOf = (
   { page }: PageRootState,
   takeId: string | undefined,
 ): TakeStatus | null => page.takes[takeId ?? ""] ?? null;
