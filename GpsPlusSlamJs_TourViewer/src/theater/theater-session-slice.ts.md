@@ -21,18 +21,21 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `session`
   - `state` - `not-in-ar`, `placing`, `choosing`, `ready`, `retake`, `countdown`, `recording`, `recovering`, `reviewing`, `saving`, `kept`, `takes`, `exporting`, `exported`.
   - `actorId` - who is played. `againId` - the take that is made again; `null` once it is not in the scene. `pickedId` - the take that was tapped.
+  - `continuesId` - the take that the next one goes on from; `null` once it is not in the scene. `joint` - how the take that is recorded is joined to it.
   - `headS` - where the next take or the one that is looked at starts, seconds in the scene. The page moves the play head there:
-    - after `choose`, `discard`, `retake` and `done` of a take;
+    - after `choose`, `discard`, `retake`, `continue` and `done` of a take;
     - when `reviewing` begins, to play the take, and when `recording` begins.
     - After every other step the play head stays: an interruption, `back`, `open`, `next`, `select`, `delete`, an undo or redo of the scene.
   - `takeId` - the take that is being recorded.
   - `stagePlaced`, `micOpen`, `isPurging`.
 - `FlowEvent` - what the page reports. With more than a name:
   - `choose { actorId, headS }`, `record { headS }` - `headS` is where the play head is.
-  - `countdown end { takeId }` - the id of the new take.
+  - `countdown end { takeId, joint? }` - the id of the new take, and what ties it to the one it goes on from.
+  - `continue { headS }` - the picked take goes on anew from there. Refused where `headS` is neither in it nor at its end, or less than 0.3 s of it would be left.
+  - `bring rest { lengthS }` - the picked take, which was cut, is `lengthS` long again.
   - `stop`, `timeout`, `interrupt`, `ar ended`, `mic closed { lengthS }` - how long the recording had run; any number where none runs.
   - `back { pick: true }` - only lets go of the picked take.
-  - `done`, `failed { takeId }` - the take that was saved, or `null` for the export.
+  - `done`, `failed { takeId }` - the take that was saved, or `null` for the export. `done { asActed }`: the take was acted where its actor had been put.
   - `undo` - brings back a dropped take, or in `choosing` and `takes` takes back the last change.
   - `open bin` - looks at the takes in the bin that no undo or redo leads to, the last one first; `undo` then leads to the next one.
 
@@ -48,7 +51,7 @@ The flow of recording a scene: in which state the person is, which event leads w
 - `reviewing`: `keep` to `saving`; `retake` to `retake`; `undo` to `reviewing`, with the other take.
 - `saving`: `done` to `kept`; `failed` to `reviewing`.
 - `kept`: `next` to `choosing`; `open` to `takes`.
-- `takes`: `select`, `delete`, `undo`, `redo`, `back { pick: true }` to `takes`; `retake` to `retake`; `choose` to `ready`; `back` to `ready` or `retake`; `export` to `exporting`; `open bin` to `reviewing`.
+- `takes`: `select`, `delete`, `bring rest`, `undo`, `redo`, `back { pick: true }` to `takes`; `retake` to `retake`; `continue` to `ready`; `choose` to `ready`; `back` to `ready` or `retake`; `export` to `exporting`; `open bin` to `reviewing`.
 - `exporting`: `done` to `exported`; `failed` to `takes`. `exported`: `back` to `takes`.
 - Every state in AR: `ar ended` to `not-in-ar`. Every other state: `mic opened`, `mic closed` stay.
 
@@ -60,6 +63,8 @@ The flow of recording a scene: in which state the person is, which event leads w
 - A recording always ends in a take, at least 0.3 s long.
 - A microphone that closes ends the recording, and the take waits: what comes after would have no voice. An `interrupt` for the same reason changes nothing more.
 - A `done` that comes after AR has ended keeps nothing; the take is offered again. Saving the same take twice must do no harm.
+- **A take that goes on from another changes that one only when it is kept.** Until then every tap, failure and end of AR leaves the older one as it was.
+- Whether it goes on is asked again at `record`, with the play head as it is by then: moved within the older take it goes on from there, moved out of it, it is an ordinary take. Another try, also of a kept one, goes on from the same take.
 - One take can wait. A page that finds several interrupted ones brings the next with `takeRecorded` as soon as the first is decided and the state is `kept`, `choosing`, `takes` or `retake`: after a `discard` before the person sees anything else, or they would be asked for another try and never learn of it. It never puts the others into the scene as `dropped`: the next keep would delete them.
 
 - A purge runs in the order `purgeBegun`, delete the files, `takesPurged` with those that are gone, also when there are none. Without the first a take could come back whose voice is being deleted; without the last none ever could.
@@ -76,5 +81,5 @@ if (refusal !== null) log(`record refused: ${refusal}`);
 - `theater-session-slice.test.ts`
   - Each step from a state that a person can reach; every other event in every state is refused.
   - The steps equal those of the prototype page, which runs in the test.
-  - A retake that is cut off, what a new take replaces, when a recording may begin, a microphone that closes, AR that ends, interrupted takes one after the other, late answers, the picked take, no way back while files are deleted, what the reducer lets in from outside.
+  - A retake that is cut off, what a new take replaces, when a recording may begin, a microphone that closes, AR that ends, interrupted takes one after the other, late answers, the picked take, a take that goes on from another and the rest it cut off, no way back while files are deleted, what the reducer lets in from outside.
 - `theater-session-slice.property.test.ts` - whatever happens in whatever order: no take is lost, a take waits only where the person is asked, only a decision changes the scene, and the scene can always be read back.
