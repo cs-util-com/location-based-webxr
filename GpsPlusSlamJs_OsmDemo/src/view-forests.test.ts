@@ -84,6 +84,7 @@ function fakeLayer(): {
 function forests(
   parent = new THREE.Group(),
   requestFrame = () => undefined,
+  treesArrived = () => undefined,
 ): ViewForests {
   return new ViewForests({
     parent,
@@ -95,10 +96,28 @@ function forests(
     crowns: "detail",
     detailM: 60,
     requestFrame,
+    treesArrived,
   });
 }
 
 describe("ViewForests", () => {
+  // WHY: the view compiles once for the first trees. A tile without any has
+  // no program to compile, and would use that one compile up.
+  it("says when a tile with trees arrived, not one without", () => {
+    const arrived = vi.fn();
+    const view = forests(undefined, undefined, arrived);
+    const tile = woodTile();
+    view.drawer.addTile({
+      ...tile,
+      broadleafCount: 0,
+      needleCount: 0,
+      words: new Uint32Array(0),
+    });
+    expect(arrived).not.toHaveBeenCalled();
+    view.drawer.addTile(tile);
+    expect(arrived).toHaveBeenCalledTimes(1);
+  });
+
   // WHY THIS TEST MATTERS. The city shadows write every mesh's shadow flags
   // under the content root by its layer tag; an untagged forest would lose
   // the near crowns' receive flag at the first shadow change, and the
@@ -237,6 +256,7 @@ describe("ViewForests", () => {
       crowns: "detail",
       detailM: 1200,
       requestFrame: () => undefined,
+      treesArrived: () => undefined,
     });
     const cam = camera();
     for (const [rung, expected] of [

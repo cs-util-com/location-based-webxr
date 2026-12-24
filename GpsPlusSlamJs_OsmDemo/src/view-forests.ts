@@ -63,6 +63,8 @@ export interface ViewForestsOptions {
   readonly detailM: number;
   /** Asks the view, which draws on demand, for one more frame. */
   readonly requestFrame: () => void;
+  /** A tile with trees was put under the root. */
+  readonly treesArrived: () => void;
 }
 
 /** How long a tree count stands while only the eye moves. */
@@ -111,6 +113,7 @@ export class ViewForests {
       addTile: (tile: ForestTile) => {
         renderer.addTile(tile);
         this.countStale = true;
+        if (tile.words.length > 0) options.treesArrived();
       },
       removeTile: (key: string) => {
         this.countStale = true;

@@ -133,11 +133,11 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   city by itself (the Earth came first), its own frame's shaders were never
   asked for: the globe then draws one frame more, with `drawsAlone()` false, so
   that the view waits for them under that picture, those of the ambient
-  occlusion's full-screen passes included. A camera that turns back out during
+  occlusion's passes included. A camera that turns back out during
   that wait makes `drawsAlone()` true at once, so the globe goes on instead of
   a standing picture. The city's first own frame still
   takes about half a second on a laptop: the driver finishes a program at its
-  first draw, and the normal and depth pass is not compiled ahead.
+  first draw.
 - **The 6 km limit has a metre of play**: a camera held at the limit measures a
   hair more than 6 km, and must not lose the houses on screen for it.
 - **The link's distance** is applied once more by the globe, since the controls

@@ -196,12 +196,15 @@ map scored.
   renders on demand, so a clear without a repaint would leave the last frame in the drawing buffer with
   nothing to ever overwrite it — the pane would keep showing buildings that are
   no longer anywhere in the app's state.
-- **`resize()` repaints too, for the same reason (finding R2-3).** `setSize`
-  reallocates the drawing buffer, which CLEARS it, so on an on-demand renderer a
-  resize leaves the pane blank until something else schedules a frame. The next
-  thing that did was the user dragging the camera — which is how the bug was
-  reported: the picture returns the moment you touch it. **Any new caller that
-  changes the canvas size must schedule a frame**; the callers are the container
+- **`resize()` repaints too, and sets the new size only in the frame that
+  draws it.** `setSize` reallocates the drawing buffer, which CLEARS it, so a
+  size set at once leaves the pane blank until the next drawn frame: a second
+  or more while frames are held for a compile. `resize()` therefore only notes
+  that a size is due and requests a frame; the frame (or `measureLight`) takes
+  it just before drawing, and until then the style sheet stretches the last
+  picture. Without the request the picture would stay stretched until the user
+  drags the camera. **Code that changes the canvas size must go through
+  `resize()`**; the callers are the container
   `ResizeObserver` and the mobile sheet drag, and the sheet
   drag is the harsh one because it calls `resize()` on every pointer move
   (coalescing in `requestFrame` is what keeps that to one frame per animation
@@ -353,7 +356,10 @@ map scored.
   switch. Moves to `tier` (`setCityShadows`) and compiles every program for
   it with the framework's `compileAndCheckPrograms` while frames are HELD
   (`requestFrame` schedules nothing; the view keeps its last frame), so the
-  recompile never lands in a frame. A frame already scheduled when the hold
+  recompile never lands in a frame. It waits with `compileUntilReady`, not
+  three's `compileAsync`: a city part replaced meanwhile disposes its
+  material, and three's wait would then never end; the part that came
+  instead is compiled and checked too. A frame already scheduled when the hold
   starts is cancelled (`cancelFrame`, as `suspend` does); a queued
   `atNextFrame` task stays queued and runs in the frame the hold ends with.
   Resolves `null` once compiled, or the failure's message after going back
@@ -364,11 +370,25 @@ map scored.
   so the hold always ends, with one requested frame.
   `building-view-city-shadows.test.ts` runs the real methods on a minimal
   view.
-- **The first frame, and the first with a city, wait for their shaders**
+- **The first frame, the first with a city and the first with a forest wait
+  for their shaders**
   ([`first-draw-compile.ts`](./first-draw-compile.ts.md)): the frame callback
   draws nothing while the compile runs, and a queued `atNextFrame` task stays
   queued for the frame the hold ends with. The pane keeps its last picture.
   `measureLight` draws the canvas itself and ends a running hold.
+- **Until the view draws, a change of the sky only compiles** (`changeSky`).
+  The sky's tables and the environment bake each waited for their own shader
+  in the constructor, one after another, before anything was on screen. The
+  constructor's aim, a weather or a sun step now start all those compiles at
+  once, the hold above waits for them too, and `drawDueSky` draws the sky
+  as last set just before the first frame (or `measureLight`, or a
+  `suspend` for an AR session). A draw that throws is tried again before the
+  next frame; `suspend` only warns about it, so the AR start goes on. Until
+  the sky is drawn, the exposure, the sun light and the fog colour are those
+  of empty tables: nothing may read them before the first draw. **A new call that changes the sky must go through
+  `changeSky`.** Not covered: where the globe comes first
+  (`drawsAlone`), frames are not held, so the first one draws the sky and
+  waits for what is left of its links.
   `building-view-first-draw.test.ts` runs the real methods.
 - `data-sun-steps`: a monotonic counter of sun steps (`finishSunStep`), like
   `data-frames`; the timelapse e2e holds the map renders to it.

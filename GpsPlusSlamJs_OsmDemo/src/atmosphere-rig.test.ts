@@ -172,6 +172,10 @@ class StubSky {
     return new THREE.Color(0.2, 0.3 + 0.1 * this.sun.y, 0.5);
   }
 
+  redrawTables(): void {
+    this.calls.push("redrawTables");
+  }
+
   dispose(): void {
     this.disposed = true;
   }
@@ -227,6 +231,23 @@ describe("AtmosphereRig with the physical sky", () => {
     expect(fog.color.equals(sky.horizonColour())).toBe(true);
     view.setSun(sunAt(55, 180));
     expect(fog.color.equals(sky.horizonColour())).toBe(true);
+  });
+
+  // WHY: the view compiles the sky's first draw without drawing it, so the
+  // exposure, the sun light and the fog were read from empty tables. The
+  // real draw has to come first and every copy has to be read again after.
+  it("draws the sky again and re-reads what depends on it", () => {
+    const { view, scene, sun, sky } = rig();
+    view.setSun(sunAt(55, 180));
+    sky.redrawTables = () => {
+      sky.horizonColour = () => new THREE.Color(0.9, 0.1, 0.1);
+      sky.applySunLight = (light) => {
+        light.intensity = 42;
+      };
+    };
+    view.redraw();
+    expect(sun.intensity).toBe(42);
+    expect((scene.fog as THREE.Fog).color.r).toBeCloseTo(0.9, 6);
   });
 
   it("lights the sun from the sky model", () => {

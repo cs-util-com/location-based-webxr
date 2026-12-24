@@ -3,6 +3,7 @@ import * as fc from "fast-check";
 import * as THREE from "three";
 
 import { createFirstDrawCompile } from "./first-draw-compile.js";
+import type { CompileAheadRenderer } from "./world-compile-ahead.js";
 
 /**
  * WHY THESE TESTS MATTER. A hold that never ends leaves the pane blank for
@@ -29,29 +30,31 @@ function setup(throws: readonly boolean[]) {
   const gone = new Set<unknown>();
   let compiles = 0;
   const released = vi.fn();
-  const first = createFirstDrawCompile({
-    renderer: {
-      compile: () => {
-        compiles += 1;
-        if (throws[compiles - 1] === true) throw new Error("no context");
-        return new Set(materials);
-      },
-      properties: {
-        get: (m) =>
-          gone.has(m)
-            ? {}
-            : { currentProgram: { isReady: () => ready.has(m) } },
-      },
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const renderer: CompileAheadRenderer = {
+    render: () => undefined,
+    getRenderTarget: () => null,
+    debug: { checkShaderErrors: false, onShaderError: null },
+    compile: () => {
+      compiles += 1;
+      if (throws[compiles - 1] === true) throw new Error("no context");
+      return new Set(materials);
     },
-    scene: new THREE.Scene(),
-    camera: new THREE.PerspectiveCamera(),
-    prepare: () => undefined,
+    properties: {
+      get: (m) =>
+        gone.has(m) ? {} : { currentProgram: { isReady: () => ready.has(m) } },
+    },
+  };
+  const first = createFirstDrawCompile({
+    renderer,
+    draw: () => renderer.render(scene, camera),
     released,
     timeoutMs: TIMEOUT_MS,
   });
   const run = (s: typeof step extends fc.Arbitrary<infer T> ? T : never) => {
     if (s.do === "frame") return first.holds();
-    if (s.do === "city") first.cityArrived();
+    if (s.do === "city") first.arrived("city");
     else if (s.do === "drawn outside") first.drawnOutside();
     else if (s.do === "wait") vi.advanceTimersByTime(s.ms);
     else (s.do === "ready" ? ready : gone).add(materials[s.at]);

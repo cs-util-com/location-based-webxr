@@ -21,6 +21,11 @@ colour that matched the sky at one time of day.
     applies the sky's sun light to `sun`, sets `scene.fog.color` to the
     sky's horizon, syncs the haze. The caller places its light along the
     returned vector.
+  - `redraw()` draws the sky's tables and its environment again
+    (`SkyAtmosphere.redrawTables`) and re-reads every copy (the sun light,
+    the fog colour, the haze). The view calls it before its first draw, as
+    until then its changes of the sky only compiled their shaders and the
+    copies were read from empty tables.
   - `setExposure({ ev, adaptation })` - the light dialog's exposure:
     sets the sky's EV compensation and auto-exposure
     adaptation and re-derives every copy of its exposure (the sun light, the
