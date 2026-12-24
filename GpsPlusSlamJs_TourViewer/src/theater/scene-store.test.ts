@@ -1414,7 +1414,9 @@ describe("deleting the scene", () => {
         }
         return listed;
       };
-      await expectWhole(await openLast(other), all);
+      const opened = await openLast(other);
+      expect(opened.sceneId).toBe(all.scene.sceneId);
+      await expectWhole(opened, all);
     });
   });
 
