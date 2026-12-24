@@ -324,6 +324,8 @@ export function createSceneKeeper({
       } catch (e) {
         failed("keep", e);
         step({ type: "failed", takeId });
+        // The take waits again, also in the text that a later write takes.
+        saveScene();
         const reason = words(e, "The take could not be saved. Try again.");
         dispatch(warned(reason));
         return;

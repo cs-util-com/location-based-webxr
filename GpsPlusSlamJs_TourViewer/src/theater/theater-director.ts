@@ -306,16 +306,21 @@ export function createTheaterDirector(
     if (getState().page.busy !== null) return;
     dispatch(pageActions.asked(null));
     dispatch(begun("starting"));
+    /** Without AR nobody hears the scene: its sound stops too. */
+    const stay = (end: Parameters<typeof ended>[0]): void => {
+      player?.leave();
+      dispatch(ended(end));
+    };
     try {
       // Made in the tap itself, or the browser keeps it silent.
       context ??= device.createContext();
       player ??= makePlayer(context);
       player.enter();
       const reason = await askForMic();
-      if (reason !== null) return void dispatch(ended({ reason }));
+      if (reason !== null) return stay({ reason });
       if (!device.isTapFresh()) {
         const said = "The microphone is ready. Tap Start AR once more.";
-        return void dispatch(ended({ said }));
+        return stay({ said });
       }
       stage = await device.openAr(overlay, { onFrame, onEnded, onReset });
       log.add("ar started", { features: stage.features });
@@ -325,7 +330,7 @@ export function createTheaterDirector(
     } catch (e) {
       broken("start AR", e);
       const reason = "AR did not start. Tap Start AR to try again.";
-      dispatch(ended({ reason }));
+      stay({ reason });
     }
   }
 
