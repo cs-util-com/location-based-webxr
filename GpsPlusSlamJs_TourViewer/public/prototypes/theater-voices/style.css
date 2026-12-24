@@ -451,7 +451,7 @@ summary small {
   display: grid;
   gap: 4px;
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
-  background: linear-gradient(#0000, var(--house) 14px);
+  background: linear-gradient(transparent, var(--house) 14px);
 }
 #main {
   min-height: 60px;
