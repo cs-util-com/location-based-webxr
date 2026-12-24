@@ -19,6 +19,7 @@ import {
   recordWorkerTraffic,
   stubNetwork,
   waitForRefresh,
+  workerClock,
   enableCellLayer,
   REPAINT,
   setting,
@@ -637,6 +638,127 @@ test.describe("the neighbour ring", () => {
       .toBeGreaterThan(asked);
   });
 });
+
+test.describe("the data saver", () => {
+  test("draws the user's own cell once a refused one is asked for again, and asks for no neighbour", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The wait for a refused cell, its request in the
+    // worker, the notice to the page and the page's refresh are each tested
+    // alone, but only the running page shows that they are joined: with one of
+    // them unwired, a user who stays in place looks at an empty city for good.
+    // And a neighbour's download has no mark on the page at all, so with the
+    // data saver on only the requests can show that none went out.
+    await turnDataSaverOn(page);
+    const counts = await stubNetwork(page, { refuseOverpass: true });
+    // Held, so that the wait after the refusal starts on the test's clock.
+    counts.holdOverpass();
+    const clock = workerClock(page);
+    await page.goto(AT_FIXTURE);
+    await clock.ready;
+    counts.releaseOverpass();
+    await waitForRefresh(page);
+    const status = page.locator("#status");
+    await expect(status).toContainText("data saver on");
+    await expect(status).toContainText("1 tile(s) unavailable");
+
+    const wait = await firstWait(clock);
+    const asked = counts.overpassQuery;
+    counts.acceptOverpass();
+    await clock.advance(wait);
+
+    await expect(status).toContainText(`${PARK_VOLUMES} volumes`, {
+      timeout: 60000,
+    });
+    await expect(status).not.toContainText("unavailable");
+    expect(counts.overpassQuery).toBeGreaterThan(asked);
+    await waitForRefresh(page);
+    // The neighbours' download would start after the visible work.
+    await prefetchQuiet(counts);
+    expect(counts.tilesQueried.size).toBe(1);
+  });
+
+  test("asks again for a refused neighbour the scoring needs near a border, and for no other", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. With the data saver on nothing else downloads a
+    // neighbour, and only the worker knows which one the scoring reaches into.
+    // If it does not name that cell to the retry, or does not report it as
+    // refused, a user near a border who stays in place is scored against
+    // ground that never arrives, and only the status line says so.
+    await turnDataSaverOn(page);
+    const counts = await stubNetwork(page, { refuseOtherTiles: true });
+    // Held, so that the wait after the refusal starts on the test's clock.
+    counts.holdOverpass();
+    const clock = workerClock(page);
+    await page.goto(NEAR_A_BORDER);
+    await clock.ready;
+    counts.releaseOverpass();
+    await waitForRefresh(page);
+    const status = page.locator("#status");
+    await expect(status).toContainText("data saver on");
+    // The user's own cell is drawn, the neighbour alone is missing.
+    await expect(status).toContainText(`${PARK_VOLUMES} volumes`);
+    await expect(status).toContainText("1 tile(s) unavailable");
+    expect(counts.tilesQueried.size).toBe(2);
+
+    const wait = await firstWait(clock);
+    const asked = counts.overpassQuery;
+    counts.acceptOverpass();
+    await clock.advance(wait);
+
+    await expect
+      .poll(() => counts.overpassQuery, REPAINT)
+      .toBeGreaterThan(asked);
+    // The word goes as soon as a refresh starts, so this only waits for the
+    // old state to end.
+    await expect(status).not.toContainText("unavailable", { timeout: 60000 });
+    await waitForRefresh(page);
+    // Still gone once that refresh has ended: the neighbour came and the
+    // widest passes had it.
+    await expect(status).not.toContainText("unavailable");
+    await prefetchQuiet(counts);
+    expect(counts.tilesQueried.size).toBe(2);
+  });
+});
+
+/**
+ * A place beside the park whose own cell answers the first scoring circles
+ * alone, while the widest ones reach into exactly one neighbour cell.
+ */
+const NEAR_A_BORDER = "/?lat=50.9256&lng=6.9405";
+
+/**
+ * Makes the browser report its data saver as on. Call it before `goto`.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function turnDataSaverOn(page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "connection", {
+      get: () => ({ saveData: true }),
+    });
+  });
+}
+
+/**
+ * Waits until the worker waits to ask for a refused cell the first time, and
+ * gives that wait's length: 30 s and up to a fifth of it on top.
+ *
+ * @param {ReturnType<typeof workerClock>} clock
+ * @returns {Promise<number>}
+ */
+async function firstWait(clock) {
+  let found = 0;
+  await expect
+    .poll(async () => {
+      const waits = await clock.waits();
+      found = waits.find((ms) => ms >= 30_000 && ms <= 36_000) ?? 0;
+      return found;
+    }, REPAINT)
+    .toBeGreaterThan(0);
+  return found;
+}
 
 /** @param {import("./fixtures.js").WorkerMessage} message */
 function passAsked({ dir, kind }) {

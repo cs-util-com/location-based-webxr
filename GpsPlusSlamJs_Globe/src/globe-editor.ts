@@ -18,6 +18,7 @@ export {
   reliefTerrainOptions,
 } from "./globe-relief-source.js";
 export { type ReliefDeviceClass } from "./globe-relief-cache.js";
+export { reliefDeviceClass } from "./globe-relief-device.js";
 export { drawnHeightM } from "./globe-heights.js";
 export {
   GROUND_HIT,

@@ -318,7 +318,7 @@ import {
   ringPaneState,
   type RingFollowUp,
 } from "./ring-follow-up.js";
-import { cellUnder, ringFlower } from "./worker/cell-order.js";
+import { ringFlower } from "./worker/cell-order.js";
 import type { RingStatus } from "./worker/ring-cells.js";
 import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
@@ -426,7 +426,11 @@ async function main(): Promise<void> {
   // is asked for once no refresh runs (`ring-follow-up.ts`), and the city
   // loop then brings the owed cells one by one (`city-loop.ts`). Both are
   // made once the refresh exists, further down, and only it calls this.
-  const ringOn = ringAtBoot(window.location.search);
+  // With the data saver on there is none, and no neighbour cell is fetched
+  // except one the scoring near the border needs.
+  const dataSaver = savesData(navigator);
+  const ringOn = ringAtBoot(window.location.search, dataSaver);
+  const skipNeighbours = dataSaver && !ringOn;
   // ONE WORLD TO THE WHOLE EARTH, A TRIAL (`?world=zoom|on`): without the key
   // none of its code is loaded.
   const worldMode = worldAtBoot(window.location.search);
@@ -469,6 +473,11 @@ async function main(): Promise<void> {
         ringFollowUp?.changed(notice.ring);
         return;
       }
+      if (notice.notice === "ownCellArrived") {
+        // A running refresh asks for the missing cells itself.
+        if (!refresh.busy) void refresh();
+        return;
+      }
       // A tile someone is waiting on is now being downloaded: the overlay may
       // name a download from here on (until then a cached refresh says it is
       // building the map). See `loading-announcer.ts`.
@@ -493,6 +502,7 @@ async function main(): Promise<void> {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     ...(ringOn ? { ring: true } : {}),
+    ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldMode === undefined ? {} : { besideGlobe: true }),
   });
   const createWorldTrial = await worldCode;
@@ -1835,14 +1845,11 @@ async function main(): Promise<void> {
   if (ringOn) {
     ringFollowUp = createRingFollowUp({
       busy: () => refresh.busy,
-      // A REFRESH ONLY WHERE THE MAP ITSELF LACKS DATA: nothing is shown, or
-      // the cell the user stands in was missing and may have come by now.
+      // A REFRESH ONLY WHERE NOTHING IS SHOWN. For a missing own cell the
+      // worker waits by itself: a refresh with every neighbour that comes
+      // would ask the refusing servers for it again each time.
       ask: () => {
-        const { snapshot, position } = selectOsmView(store.getState());
-        if (
-          snapshot === undefined ||
-          snapshot.missingTiles.includes(cellUnder(position))
-        ) {
+        if (selectOsmView(store.getState()).snapshot === undefined) {
           void refresh();
         } else cityLoop.wanted();
       },
@@ -2751,6 +2758,12 @@ async function main(): Promise<void> {
       sceneAnchor: anchors.origin,
       enuFrameAt,
       onError: (message) => store.dispatch(actions.nonFatalError(message)),
+      // The AR toast, not the store's error line: that one is outside the AR
+      // overlay. The framework logs the error itself.
+      onRenderError: () =>
+        arToast.show(
+          "The city cannot be drawn right now. If it stays away, leave AR and start it again.",
+        ),
       // THE ENGAGEMENT STAMP (owner decision, 2026-08-23) — an instrument for a
       // question no gate can answer: how long the elevation estimator takes to
       // engage while a user STANDS STILL. DEC-L2's 12 s fly-in was argued partly
@@ -3787,6 +3800,9 @@ async function main(): Promise<void> {
       terrainNote,
       tableNote,
       cityTroubleNote(city),
+      skipNeighbours
+        ? "data saver on: only this part of the map is loaded"
+        : "",
       snapshot.missingTiles.length > 0
         ? `⚠ ${snapshot.missingTiles.length} tile(s) unavailable`
         : "",

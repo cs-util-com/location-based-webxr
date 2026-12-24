@@ -291,13 +291,21 @@ Read-only link keys, read once at boot and never written back:
   picture on; with `perf=1` the log
   dates the distances it passed. A drag stops it.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
-  Only the exact value `off` does; without the key, with `ring=1` and with
-  any other value the page also draws the six cells around it (the
-  neighbour ring), nearest first, one at a time after the centre has drawn:
+  Only the exact value `off` does, and the browser's data saver (see below);
+  without the key, with `ring=1` and with any other value the page also draws
+  the six cells around it (the neighbour ring), nearest first, one at a time after the centre has drawn:
   buildings, roads, paint and the forests, on measured ground. The centre
   never waits for it, and it reuses the tiles the background prefetch
   fetches anyway, so it costs no extra download. A move re-centres it and
   lets go of the cells that left it.
+  - With the browser's data saver on, a link without the `ring` key draws only
+    the cell the target lies in, and its neighbours are not downloaded, so the
+    city ends at that cell's border; the status line says so. The exception is
+    a neighbour the scoring needs: near a border it reaches into the next cell,
+    which is then downloaded and drawn too; a quest search likewise downloads
+    the cells its reach needs. A link that names `ring` wins:
+    `ring=1` loads and draws the neighbours. `ring=off` with the data saver
+    downloads no more than the data saver alone.
   - A neighbour cell the map server refused is asked for again after 30, 60
     and 120 seconds without a move, then given up until the next move to
     another cell.
@@ -417,6 +425,20 @@ counts cells left unasked by `--max`. A full backlog can also leave a requested 
 With `weather=live` the page also asks `api.open-meteo.com` for the
 forecast, once per place rounded to 0.1 degree; without the key it never
 does.
+
+When the map servers refuse the cell the target lies in, the page asks for it
+again by itself: 30 s after the refusal, then after 1, 2, 4 and every further 5
+minutes, one request at a time, beside at most one neighbour's download,
+because the fallback servers are run by volunteers. Without the data saver both
+can be open at once: they then use both of the page's download slots, and
+another cell the user needs waits until one is free. Each wait is up to a fifth longer at random, so that many phones
+refused at one moment do not return at one moment. It stops when the cell
+arrives (the city is then drawn), on a move to another cell and with the page.
+With the data saver on (and no `ring` in the link), a neighbour the scoring
+needs near a border is asked for again in the same way; otherwise that is left to the background download of
+the neighbours, and the scores near the border take the neighbour in at the next
+tap or change of the category. A tap or a change of the category asks at
+once, as always.
 
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public

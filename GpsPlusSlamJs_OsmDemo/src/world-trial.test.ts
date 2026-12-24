@@ -20,6 +20,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  ShaderLib,
   Vector3,
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
@@ -260,9 +261,11 @@ function setup(
     requestFrame,
   });
   const shader = {
+    // three's own text: the ground's patch fails on a shader without its
+    // chunks, so an empty one would stop every test here.
     uniforms: {} as Record<string, { value: unknown }>,
-    vertexShader: "",
-    fragmentShader: "",
+    vertexShader: ShaderLib.standard.vertexShader,
+    fragmentShader: ShaderLib.standard.fragmentShader,
   };
   lit.onBeforeCompile(
     shader as unknown as WebGLProgramParametersWithUniforms,
@@ -399,6 +402,44 @@ async function openedFromFar(
   t.frame(100 + WORLD_TRIAL.minLoadMs);
   return t;
 }
+
+describe("the globe's part in a frame", () => {
+  // Why this matters: the forests are thinned by the frame time. A frame that
+  // the globe drew, loaded in or failed in must not be taken for the city's,
+  // and one of the city alone must, however near the globe stands by.
+  it("is told while the globe loads under the city and while it is drawn", async () => {
+    const t = setup("zoom");
+    t.trial.start();
+    expect(t.trial.globeTookPart()).toBe(false);
+    t.standAt(3000);
+    t.frame(0);
+    // Only its code is on the way.
+    expect(t.trial.globeTookPart()).toBe(false);
+    await flush();
+    t.frame(100);
+    t.frame(200);
+    expect(t.container.dataset["world"]).toBe("loading");
+    expect(t.trial.globeTookPart()).toBe(true);
+    t.world.ready = true;
+    expect(t.frame(100 + WORLD_TRIAL.minLoadMs)).toBe(true);
+    expect(t.trial.globeTookPart()).toBe(true);
+    // Back over the city, the globe at rest in memory.
+    t.standAt(1000);
+    t.frame(5000);
+    t.frame(5016);
+    expect(t.container.dataset["world"]).toBe("city");
+    expect(t.trial.globeTookPart()).toBe(false);
+  });
+
+  it("is told of the frame it fails in, and no longer after it", async () => {
+    const t = await outAtTheGlobe();
+    t.world.throws = true;
+    expect(t.frame(1e6)).toBe(false);
+    expect(t.trial.globeTookPart()).toBe(true);
+    t.frame(1e6 + 16);
+    expect(t.trial.globeTookPart()).toBe(false);
+  });
+});
 
 describe("the ground's colours", () => {
   // Why this matters: the base colour belongs to the globe beside it. Near

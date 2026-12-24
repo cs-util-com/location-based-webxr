@@ -16,11 +16,8 @@ the credits both need.
   for).
 - `EDITOR_OSM_FADE_START_SHARE` - 0.2 (the fade starts at 480 m).
 - The map's keep of released regions (not exported), by device class
-  (`reliefDeviceClass`): 64 on a phone and on a desktop (see below),
+  (the globe's `reliefDeviceClass`): 64 on a phone and on a desktop (see below),
   passed to `createGlobeOsmOverlay`.
-- `DESKTOP_MIN_WIDTH_PX` - 768; `reliefDeviceClass(widthPx)` -> `"desktop"`
-  wider than 768 px (tablets included), `"phone"` otherwise and for a
-  width that is not finite and > 0.
 - `createEditorTerrain({ renderer, device, imagery, template, osmGain?, osmGainMode? })` ->
   `EditorTerrain`. `imagery` and `template` are the relief's look (the
   globe view passes the globe's own). `osmGain` is the map's darkening
@@ -144,7 +141,7 @@ the credits both need.
 ```ts
 const ground = createEditorTerrain({
   renderer,
-  device: reliefDeviceClass(window.innerWidth),
+  device: reliefDeviceClass(window.screen, coarsePointer),
   imagery: createGlobeImagery(),
   template: globe.template,
 });
@@ -160,7 +157,7 @@ renderer.setAnimationLoop((now) => {
 `editor3d-terrain.test.ts`: the gate's values and the overlay accepting
 them; the map's gain given or the link's default; the map kept on at any height over the ground (off only for an
 unknown one); the map's keep by device class (64 on a phone and on a
-desktop); the device class at 768, 769 and NaN; the credits (Mapterhorn, its
+desktop); the credits (Mapterhorn, its
 elevation data, OpenStreetMap); the map attached at once, enabled, under
 the gate and fade; a frame with no ground loaded asking for no map; the
 relief made with exactly the caller's imagery and template and left in
