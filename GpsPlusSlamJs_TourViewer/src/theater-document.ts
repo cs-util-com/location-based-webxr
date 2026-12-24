@@ -37,8 +37,19 @@ export interface Pin {
 export interface ActorBase extends Pin {
   /** The take it was set in: there it is one of the pins. */
   readonly takeId: string;
-  /** The point of the ground, `[x, z]`, over which the figure was recorded at
-   *  that moment: the takes are turned about it. */
+  /** Where the figure stood in the recording at that moment: the takes are
+   *  turned about it. */
+  readonly around: readonly [x: number, y: number, z: number];
+}
+
+/** Leads from the place a take was recorded at to the one where the take it
+ *  goes on from stood as that was cut. */
+export interface Joint {
+  /** Metres. */
+  readonly shift: readonly [x: number, y: number, z: number];
+  /** About the vertical through `around`, radians. */
+  readonly turn: number;
+  /** Where the figure stood in the recording as it began, on the ground. */
   readonly around: readonly [x: number, z: number];
 }
 
@@ -65,6 +76,14 @@ export interface NewTake {
   readonly againId: string | null;
   /** Ascending, never empty; the actor's base is not one of them. */
   readonly pins?: readonly Pin[];
+  /** The take of the same actor it goes on from: keeping this one ends that
+   *  one where this one begins. */
+  readonly continuesId?: string;
+  /** How it is joined to that one. Stays when that one is purged. */
+  readonly joint?: Joint;
+  /** It was acted where the actor's base had put the figure, so that the base
+   *  does not move it. */
+  readonly asActed?: true;
 }
 
 interface TheaterTake extends NewTake {
@@ -96,10 +115,19 @@ type PinChange =
       readonly to: readonly Pin[];
     };
 
+/** A take of the scene gets another length. Its files know the whole one. */
+interface Cut {
+  readonly takeId: string;
+  readonly from: number;
+  readonly to: number;
+}
+
 /** One change of the scene, to be undone and done again. */
 interface SceneStep {
-  readonly kind: "keep" | "delete" | "pin";
+  readonly kind: "keep" | "delete" | "pin" | "rest";
   readonly actorId: string;
+  /** Of `keep`: the take that is cut; of `rest`: the one that is whole again. */
+  readonly cut?: Cut;
   /** Of `pin`: what was changed. */
   readonly pinned?: PinChange;
   readonly changes: readonly {
@@ -141,6 +169,9 @@ export const SAME_MOMENT_S = 0.05;
 /** The shortest take: a figure that only blinks could not be tapped. */
 export const SHORTEST_TAKE_S = 0.3;
 
+/** Sums of seconds differ by less, seconds. */
+const ROUNDING_S = 1e-6;
+
 // ---- questions about a scene ----
 
 type Span = Pick<NewTake, "actorId" | "startS" | "lengthS">;
@@ -159,13 +190,59 @@ export const keptTakes = ({ takes }: TheaterScene): TheaterTake[] =>
 export const binnedTakes = ({ takes }: TheaterScene): TheaterTake[] =>
   takes.filter((take) => take.status !== "kept");
 
+/** What a take has to say of itself so that one knows what it replaces. */
+type Coming = Span & Pick<NewTake, "againId" | "continuesId">;
+
+/** Whether enough of `take` is before the scene's second `s` to be cut there. */
+export const reachesPast = (take: Span, s: number): boolean =>
+  s - take.startS >= SHORTEST_TAKE_S - ROUNDING_S;
+
+/** The take of the scene that `take` goes on from. */
+const olderOf = (scene: TheaterScene, take: Coming): TheaterTake | undefined =>
+  keptTakes(scene).find(
+    (o) =>
+      o.takeId === take.continuesId &&
+      o.actorId === take.actorId &&
+      reachesPast(o, take.startS),
+  );
+
 /** The takes that keeping `take` replaces: the same actor's that it overlaps
- *  (nobody meets themselves), and the one it was made again for. */
-export const takesReplacedBy = (
+ *  (nobody meets themselves), and the one it was made again for. One that goes
+ *  on from another replaces all that came after that one, unless it is only
+ *  another try. */
+export function takesReplacedBy(
   scene: TheaterScene,
-  take: Span & Pick<NewTake, "againId">,
-): TheaterTake[] =>
-  keptTakes(scene).filter((o) => o.takeId === take.againId || overlap(o, take));
+  take: Coming,
+): TheaterTake[] {
+  const older = olderOf(scene, take);
+  if (older === undefined) {
+    return keptTakes(scene).filter(
+      (o) => o.takeId === take.againId || overlap(o, take),
+    );
+  }
+  const { actorId, startS } = older;
+  const lengthS = take.againId === null ? Infinity : endOf(take) - startS;
+  return keptTakes(scene).filter(
+    (o) =>
+      o !== older &&
+      (o.takeId === take.againId || overlap(o, { actorId, startS, lengthS })),
+  );
+}
+
+/** How keeping `take` cuts the one it goes on from; `null` when it does not.
+ *  One that was cut earlier in the meantime comes back up to here. */
+export function cutBy(scene: TheaterScene, take: Coming): Cut | null {
+  const older = olderOf(scene, take);
+  if (older === undefined) return null;
+  const { takeId, startS, lengthS: from } = older;
+  const isThere = (lengthS: number): boolean => startS + lengthS <= take.startS;
+  if (isThere(from) && take.startS - endOf(older) < ROUNDING_S) return null;
+  const wholeS = take.startS - startS;
+  let to = wholeS;
+  // The sum is rounded, and may lie behind the start.
+  for (let less = 1e-9; !isThere(to); less *= 2) to = wholeS - less;
+  return { takeId, from, to };
+}
 
 /** The take to bring back next, of `actorId` or of anyone. */
 export const lastDropped = (
@@ -178,9 +255,10 @@ export const lastDropped = (
     .at(-1);
 
 /** The takes that `step` changed. */
-const takesIn = ({ changes, pinned }: SceneStep): string[] => [
+const takesIn = ({ changes, pinned, cut }: SceneStep): string[] => [
   ...changes.map((change) => change.takeId),
   ...(pinned?.takeId ? [pinned.takeId] : []),
+  ...(cut ? [cut.takeId] : []),
 ];
 
 /** The takes in the bin that no undo and no redo leads back to: nothing else
@@ -246,7 +324,38 @@ function baseIn(value: unknown): ActorBase | null {
   const pin = pinIn(value);
   if (pin === null || !isJsonObject(value)) return null;
   const { takeId, around } = value;
-  return isId(takeId) && isPair(around) ? { ...pin, takeId, around } : null;
+  return isId(takeId) && isTriple(around) ? { ...pin, takeId, around } : null;
+}
+
+/** The joint in `value`, or `null`: it is none. */
+function jointIn(value: unknown): Joint | null {
+  if (!isJsonObject(value)) return null;
+  const { shift, turn, around } = value;
+  return isTriple(shift) && isFiniteNumber(turn) && isPair(around)
+    ? { shift, turn, around }
+    : null;
+}
+
+/** What a take may say of another one it goes on from, and of its base. */
+type Links = Pick<NewTake, "continuesId" | "joint" | "asActed">;
+
+/** Those of `value` that are usable; `leftOut` hears of the others. */
+export function linksIn(
+  value: Readonly<Partial<Record<keyof Links, unknown>>>,
+  takeId: string,
+  leftOut: (name: keyof Links) => void = () => undefined,
+): Links {
+  const { continuesId, asActed } = value;
+  const joint = jointIn(value.joint);
+  const links: Links = {
+    ...(isId(continuesId) && continuesId !== takeId && { continuesId }),
+    ...(joint && { joint }),
+    ...(asActed === true && { asActed }),
+  };
+  for (const name of ["continuesId", "joint", "asActed"] as const) {
+    if ((value[name] ?? null) !== null && !(name in links)) leftOut(name);
+  }
+  return links;
 }
 
 const isSameMoment = (a: Pin, b: Pin): boolean =>
@@ -264,8 +373,9 @@ type LeftOut = (where: string) => void;
 /**
  * The scene in a parsed scene file. Throws an `Error` that says where the
  * file is wrong. A `libraryId` nobody knows is not wrong: the host shows a
- * placeholder. Neither is a broken pin or base, which would hide every take:
- * it is left out, and `leftOut` hears of it.
+ * placeholder. Neither is a broken pin or base, or whatever else a take may
+ * lack, which would hide every take: it is left out, and `leftOut` hears of
+ * it.
  */
 export function parseTheaterScene(
   value: unknown,
@@ -338,7 +448,10 @@ function parseTake(value: unknown, i: number, leftOut: LeftOut): TheaterTake {
   }
   const status = TAKE_STATUSES.find((s) => s === value["status"]);
   if (status === undefined) throw new Error(`${at} has an unknown status`);
-  const take = { takeId, actorId, startS, lengthS, againId, status };
+  const links = linksIn(value, takeId, (name) =>
+    leftOut(`${name} of take ${takeId}`),
+  );
+  const take = { takeId, actorId, startS, lengthS, againId, ...links, status };
   const pins = parsePins(value["pins"] ?? [], takeId, leftOut);
   return pins.length === 0 ? take : { ...take, pins };
 }
@@ -372,9 +485,10 @@ const takeOf = (s: Doc, takeId: string): Draft<TheaterTake> | undefined =>
 
 function setSide(
   s: Doc,
-  { actorId, changes, pinned }: SceneStep,
+  { actorId, changes, pinned, cut }: SceneStep,
   side: "from" | "to",
 ): void {
+  if (cut !== undefined) takeOf(s, cut.takeId)!.lengthS = cut[side];
   for (const change of changes) {
     takeOf(s, change.takeId)!.status = change[side];
   }
@@ -397,6 +511,12 @@ const pinStep = (actorId: string, pinned: PinChange): Draft<SceneStep> =>
 
 const baseOf = (s: Doc, actorId: string): ActorBase | null =>
   s.scene.actors.find((actor) => actor.actorId === actorId)?.base ?? null;
+
+/** `replaced` leave the scene for another take of their actor. */
+const leaving = (
+  replaced: readonly NewTake[],
+): Draft<SceneStep["changes"][number]>[] =>
+  replaced.map(({ takeId }) => ({ takeId, from: "kept", to: "replaced" }));
 
 /** Does `step` for the first time; what was undone before is gone. */
 function doStep(s: Doc, step: Draft<SceneStep>): void {
@@ -440,39 +560,93 @@ const theaterDocumentSlice = createSlice({
     /** The scene is gone from the disk, the take that waits with it. */
     sceneDeleted: () => initialState,
     /** A take ended, or an interrupted one was found. It never takes the
-     *  place of another that waits. A take it was made for that the scene does
-     *  not know is forgotten. */
+     *  place of another that waits. A take it was made for or goes on from is
+     *  forgotten when the scene does not know it. */
     takeRecorded(s, { payload }: PayloadAction<NewTake>) {
       if (!isRecordable(s, payload)) return;
-      const { againId } = payload;
+      const { continuesId, joint, asActed, ...take } = payload;
+      const { againId, actorId } = take;
       const isKnown = s.scene.takes.some((t) => t.takeId === againId);
+      const isOlder = s.scene.takes.some(
+        (t) => t.takeId === continuesId && t.actorId === actorId,
+      );
       s.draft = {
-        ...payload,
+        ...take,
         againId: isKnown ? againId : null,
+        ...linksIn(
+          { continuesId: isOlder ? continuesId : null, joint, asActed },
+          take.takeId,
+        ),
       } as Draft<NewTake>;
     },
-    /** Named by its id, so that a late answer keeps no other take. */
-    takeKept(s, { payload }: PayloadAction<{ takeId: string }>) {
-      const { draft } = s;
-      if (draft?.takeId !== payload.takeId) return;
+    /** The end of the take that waits is left out: nothing is heard there.
+     *  Named by its id, so that a late answer shortens no other take. */
+    draftShortened(
+      s,
+      {
+        payload: { takeId, lengthS },
+      }: PayloadAction<Pick<NewTake, "takeId" | "lengthS">>,
+    ) {
+      if (s.draft?.takeId !== takeId) return;
+      const isShorter = lengthS >= SHORTEST_TAKE_S && lengthS < s.draft.lengthS;
+      if (isShorter) s.draft.lengthS = lengthS;
+    },
+    /** Named by its id, so that a late answer keeps no other take. `asActed`
+     *  as the take has it, but one that goes on from another is put where
+     *  that one is. */
+    takeKept(
+      s,
+      {
+        payload,
+      }: PayloadAction<Pick<NewTake, "takeId"> & { asActed?: boolean }>,
+    ) {
+      if (s.draft?.takeId !== payload.takeId) return;
+      const { asActed: _before, ...draft } = s.draft;
       const { takeId, actorId } = draft;
+      const older = olderOf(s.scene, draft);
       const replaced = takesReplacedBy(s.scene, draft);
+      const cut = cutBy(s.scene, draft);
+      const isAsActed = older ? older.asActed : payload.asActed;
       for (const take of s.scene.takes) {
         if (take.status === "dropped") take.status = "deleted";
       }
-      s.scene.takes.push({ ...draft, status: "deleted" });
+      s.scene.takes.push({
+        ...draft,
+        ...(isAsActed && { asActed: true }),
+        status: "deleted",
+      });
       s.draft = null;
       doStep(s, {
         kind: "keep",
         actorId,
         changes: [
           { takeId, from: "deleted", to: "kept" },
-          ...replaced.map((o) => ({
-            takeId: o.takeId,
-            from: "kept" as const,
-            to: "replaced" as const,
-          })),
+          ...leaving(replaced),
         ],
+        ...(cut && { cut }),
+      });
+    },
+    /** A take of the scene is as long as `lengthS` again, which its recording
+     *  has to be. It replaces what stands in its way. */
+    restBrought(
+      s,
+      {
+        payload: { takeId, lengthS },
+      }: PayloadAction<Pick<NewTake, "takeId" | "lengthS">>,
+    ) {
+      const take = takeOf(s, takeId);
+      const isLonger = isLength(lengthS) && lengthS > (take?.lengthS ?? 0);
+      if (take?.status !== "kept" || !isLonger) return;
+      const { actorId, startS, lengthS: from } = take;
+      const whole = { actorId, startS, lengthS };
+      const inWay = keptTakes(s.scene).filter(
+        (o) => o.takeId !== takeId && overlap(o, whole),
+      );
+      doStep(s, {
+        kind: "rest",
+        actorId,
+        changes: leaving(inWay),
+        cut: { takeId, from, to: lengthS },
       });
     },
     takeDropped(s) {
@@ -598,14 +772,20 @@ const theaterDocumentSlice = createSlice({
       s.scene.takes = s.scene.takes.filter((t) => !gone.has(t.takeId));
       for (const take of [...s.scene.takes, s.draft]) {
         if (take?.againId && gone.has(take.againId)) take.againId = null;
+        if (take?.continuesId && gone.has(take.continuesId)) {
+          delete take.continuesId;
+        }
       }
       // An undo still brings back what the step did to the other takes.
       for (const step of s.past) {
         step.changes = step.changes.filter((c) => !gone.has(c.takeId));
+        if (step.cut && gone.has(step.cut.takeId)) delete step.cut;
       }
       s.past = s.past.filter(
-        ({ changes, pinned }) =>
-          changes.length > 0 || (pinned && !gone.has(pinned.takeId ?? "")),
+        ({ changes, pinned, cut }) =>
+          changes.length > 0 ||
+          cut ||
+          (pinned && !gone.has(pinned.takeId ?? "")),
       );
       // A redo would take out what a purged take had replaced and put nothing
       // in its place, and the steps after it build on it.

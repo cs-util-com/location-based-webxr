@@ -51,6 +51,18 @@ type Edit =
       readonly lengthS: number;
       readonly again: number;
     }
+  | {
+      readonly do: "continue";
+      readonly pick: number;
+      readonly cutS: number;
+      readonly lengthS: number;
+      readonly isAgain: boolean;
+    }
+  | {
+      readonly do: "bring the rest";
+      readonly pick: number;
+      readonly lengthS: number;
+    }
   | { readonly do: "delete" | "purge"; readonly pick: number }
   | {
       readonly do: "pin" | "unpin";
@@ -81,6 +93,19 @@ const pinning: fc.Arbitrary<Edit> = fc.record({
   pick: fc.nat({ max: 6 }),
   atS: fc.integer({ min: -1, max: 3 }),
 });
+/** Goes on from a take, mostly from within it. */
+const going: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("continue" as const),
+  pick: fc.nat({ max: 6 }),
+  cutS: seconds(15),
+  lengthS: seconds(20),
+  isAgain: fc.boolean(),
+});
+const rest: fc.Arbitrary<Edit> = fc.record({
+  do: fc.constant("bring the rest" as const),
+  pick: fc.nat({ max: 6 }),
+  lengthS: seconds(20),
+});
 const editsOf = (...more: fc.Arbitrary<Edit>[]): fc.Arbitrary<Edit[]> =>
   fc.array(
     fc.oneof(
@@ -98,6 +123,9 @@ const ALL_EDITS = editsOf(
   picking("purge"),
   pinning,
   pinning,
+  going,
+  going,
+  rest,
   simple("offer the bin", "open", "open", "delete the scene"),
 );
 
@@ -117,6 +145,25 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
         againId,
       });
     }
+    case "continue": {
+      const older = keptTakes(s.scene)[edit.pick];
+      if (older === undefined) return act.takeDropped();
+      const { takeId, actorId, startS } = older;
+      return act.takeRecorded({
+        takeId: id,
+        actorId,
+        startS: startS + edit.cutS,
+        lengthS: edit.lengthS,
+        againId: edit.isAgain ? picked(edit.pick + 1) : null,
+        continuesId: takeId,
+        joint: { shift: [edit.cutS, 0, 0], turn: 0, around: [0, 0] },
+      });
+    }
+    case "bring the rest":
+      return act.restBrought({
+        takeId: picked(edit.pick),
+        lengthS: edit.lengthS,
+      });
     case "keep":
       return act.takeKept({ takeId: s.draft?.takeId ?? "none" });
     case "drop":
@@ -139,7 +186,7 @@ function actionOf(s: TheaterDocumentState, edit: Edit, id: string) {
           roll: 0,
           lookAt: null,
         },
-        around: [0, 0],
+        around: [0, 0, 0],
       });
     case "unpin":
       return act.pinRemoved({ takeId: picked(edit.pick), atS: edit.atS });
@@ -259,6 +306,29 @@ describe("the scene, whatever is done to it", () => {
             const take = s.scene.takes.find((t) => t.takeId === takeId);
             expect(take?.status).toBe(to);
           }
+          const { cut } = s.past.at(-1)!;
+          const older = s.scene.takes.find((t) => t.takeId === cut?.takeId);
+          expect(older?.lengthS).toBe(cut?.to);
+        }
+      }),
+    );
+  });
+
+  // Why this test matters: a cut is a shorter length and nothing else. Were
+  // one lost between undos and redos, a rest would be gone that nobody cut.
+  it("undoes to the lengths the takes were recorded with", () => {
+    fc.assert(
+      fc.property(ALL_EDITS, (edits) => {
+        const recorded = new Map<string, number>();
+        for (const { draft } of through(edits)) {
+          if (draft && !recorded.has(draft.takeId)) {
+            recorded.set(draft.takeId, draft.lengthS);
+          }
+        }
+        const { scene, past } = undoAll(through(edits).at(-1)!);
+        expect(past).toEqual([]);
+        for (const { takeId, lengthS } of scene.takes) {
+          expect(lengthS).toBe(recorded.get(takeId));
         }
       }),
     );

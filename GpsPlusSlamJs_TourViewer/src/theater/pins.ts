@@ -291,7 +291,8 @@ export function correctTake(
   });
   if (held.length === 0) {
     if (base === null) return null;
-    held.push({ pin: base, around: base.around });
+    const [x, , z] = base.around;
+    held.push({ pin: base, around: [x, z] });
     times.push(-Infinity);
   }
   const passages = held

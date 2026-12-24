@@ -927,7 +927,7 @@ describe("theaterReducer", () => {
         roll: 0,
         lookAt: null,
       },
-      around: [0, 0],
+      around: [0, 0, 0],
     });
     for (const events of [KEPT, TAKES]) {
       const s = theaterReducer(run(START, ...events), pinSet);

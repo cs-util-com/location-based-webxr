@@ -83,7 +83,7 @@ const moved: ActorBase = {
   roll: 0,
   lookAt: null,
   takeId: "another",
-  around: [0, 0],
+  around: [0, 0, 0],
 };
 
 // Why this test matters: some browsers give a delay that no loudspeaker has.
@@ -154,7 +154,7 @@ it("lets a pinned king be seen and heard where he was put", async () => {
   const before = await heard();
   const base: ActorBase = {
     ...moved,
-    around: [before.placed.feet[0], before.placed.feet[2]],
+    around: before.placed.feet,
   };
   const after = await heard(base);
   expect(after.placed.feet[0]).toBeCloseTo(before.placed.feet[0] + 3, 6);

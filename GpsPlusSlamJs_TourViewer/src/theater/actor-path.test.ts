@@ -111,7 +111,7 @@ describe("the figure of an actor", () => {
       roll: 0,
       lookAt: null,
     };
-    const base = { ...pin, takeId: "take-0", around: [1, 0] as const };
+    const base = { ...pin, takeId: "take-0", around: [1, 0, 0] as const };
     const takes = [takeOf(0, 0), takeOf(6, 0)];
     const path = createActorPath(takes, HEAD_M, base);
     for (const t of [0, 1, 2, 4, 7, 30]) {

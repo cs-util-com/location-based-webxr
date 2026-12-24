@@ -101,7 +101,7 @@ describe("the base of an actor", () => {
   const base = {
     ...pinAt(2, { shift: [0, 0.4, 0], lookAt: "king" }),
     takeId: TAKE,
-    around: [0, -2] as const,
+    around: [0, 0, -2] as const,
   };
   it("is one of the pins of the take it was set in", () => {
     const at = correctTake(stands, {
