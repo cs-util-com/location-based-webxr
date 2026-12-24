@@ -1,8 +1,7 @@
 /**
- * Test-only: which npm packages a production Vite build of this app pulls
- * in, read from the build's own module ids (never from `package.json`: a
- * dependency's dependency may be bundled, and a dependency may bring code
- * no page imports - `qrcode`'s command-line parts are never bundled).
+ * Test-only: what a production Vite build of this app holds, read from the
+ * build's own output (never from `package.json`: a dependency's dependency
+ * may be bundled, and a dependency may bring code no page imports).
  *
  * Two builds count: the app's own (`vite.config.ts`, every page it
  * builds), and an entry that imports the globe's editor blocks, which the
@@ -78,12 +77,6 @@ async function buildGlobeEntry(): Promise<string[]> {
   );
 }
 
-/** The module ids of this app's own production build (its config, every
- *  page), written nowhere: every chunk's, from `appChunks`. */
-export async function appModuleIds(): Promise<string[]> {
-  return (await appChunks()).flatMap((c) => c.moduleIds);
-}
-
 /** A chunk of a build, as the closure reads it (paths with `/`). */
 export interface BuiltChunk {
   readonly fileName: string;
@@ -97,15 +90,30 @@ export interface BuiltChunk {
   readonly code: string;
 }
 
-let appBuild: Promise<BuiltChunk[]> | null = null;
+/** What the tests read of the app's production build. */
+interface AppBuild {
+  readonly chunks: readonly BuiltChunk[];
+  /** The text files under `third-party-licenses/`, name to text. */
+  readonly licences: ReadonlyMap<string, string>;
+}
+
+let appBuild: Promise<AppBuild> | null = null;
 
 /** The chunks of this app's own production build, written nowhere. */
 export async function appChunks(): Promise<BuiltChunk[]> {
-  appBuild ??= buildAppChunks();
-  return [...(await appBuild)];
+  appBuild ??= buildApp();
+  return [...(await appBuild).chunks];
 }
 
-async function buildAppChunks(): Promise<BuiltChunk[]> {
+/** The licence files the same build serves, name to text. */
+export async function appLicences(): Promise<ReadonlyMap<string, string>> {
+  appBuild ??= buildApp();
+  return (await appBuild).licences;
+}
+
+const LICENCE_FOLDER = "third-party-licenses/";
+
+async function buildApp(): Promise<AppBuild> {
   const result = await build({
     configFile: `${APP_ROOT}vite.config.ts`,
     root: APP_ROOT,
@@ -113,10 +121,19 @@ async function buildAppChunks(): Promise<BuiltChunk[]> {
     build: { write: false, minify: false },
   });
   const chunks: BuiltChunk[] = [];
+  const licences = new Map<string, string>();
   for (const out of Array.isArray(result) ? result : [result]) {
     if (!("output" in out)) throw new Error("expected a build, not a watcher");
     for (const item of out.output) {
-      if (item.type !== "chunk") continue;
+      if (item.type !== "chunk") {
+        if (item.fileName.startsWith(LICENCE_FOLDER)) {
+          licences.set(
+            item.fileName.slice(LICENCE_FOLDER.length),
+            String(item.source),
+          );
+        }
+        continue;
+      }
       chunks.push({
         fileName: item.fileName,
         entry: item.isEntry ? item.name : null,
@@ -127,7 +144,7 @@ async function buildAppChunks(): Promise<BuiltChunk[]> {
       });
     }
   }
-  return chunks;
+  return { chunks, licences };
 }
 
 /**
@@ -162,41 +179,4 @@ export function staticClosure(
 export function packageOf(id: string): string | null {
   const match = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id);
   return match?.[1] ?? null;
-}
-
-/**
- * The virtual modules (ids starting with "\0", in no `node_modules`) a
- * build may contain without a licence shipping for them: Vite's
- * dynamic-import preload helper and its `modulepreload` polyfill, and
- * Rolldown's module runtime - a few lines of glue the build tools emit
- * into every build they make - and this file's own globe entry. Vite and
- * Rolldown are MIT, whose notice condition covers "copies or substantial
- * portions of the Software"; a bundle holds neither a copy of either tool
- * nor a substantial portion of one, so no notice ships (the NOTICE says
- * so). Any other virtual id fails `bundledPackages`: a plugin may inline a
- * library under one, and that needs a decision.
- */
-const KNOWN_VIRTUAL_MODULES: ReadonlySet<string> = new Set([
-  "\0vite/preload-helper.js",
-  "\0vite/modulepreload-polyfill.js",
-  "\0rolldown/runtime.js",
-  `\0${GLOBE_ENTRY}`,
-]);
-
-/** The module ids' packages, each with its install directory.
- *  @throws Error for a virtual module not in {@link KNOWN_VIRTUAL_MODULES}. */
-export function bundledPackages(ids: readonly string[]): Map<string, string> {
-  const dirs = new Map<string, string>();
-  for (const id of ids) {
-    const p = packageOf(id);
-    if (p === null && id.startsWith("\0") && !KNOWN_VIRTUAL_MODULES.has(id)) {
-      throw new Error(
-        `the build bundles the virtual module ${JSON.stringify(id)}: decide whether its code needs a licence, then list it in KNOWN_VIRTUAL_MODULES`,
-      );
-    }
-    if (p === null || dirs.has(p)) continue;
-    const at = id.lastIndexOf(`/node_modules/${p}/`);
-    dirs.set(p, id.slice(0, at + `/node_modules/${p}`.length));
-  }
-  return dirs;
 }

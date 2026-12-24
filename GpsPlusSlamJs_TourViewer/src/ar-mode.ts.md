@@ -36,7 +36,7 @@ identical here — they diverge in M3/M4.
 - `buildArEnableConfig(hooks: ArEnableHooks): EnableGpsArConfig` -
   `hooks.requestHitTest` asks for the WebXR `hit-test` feature (the
   creator's reticle; without it the reticle never shows) - hooks:
-  `{ container, requestHitTest, trackingStore, onFrame, onSessionEnd, onGpsPosition, onOrientation }`,
+  `{ container, requestHitTest, trackingStore, onFrame, onSessionEnd, onRenderError, onGpsPosition, onOrientation }`,
   and the optional `onDepthSample`, `onTrackingRestarted` and `location`
   (each below).
   `location: "none"` (QR-first M1b-1) is forwarded as the config's
@@ -50,6 +50,8 @@ identical here — they diverge in M3/M4.
   frame - top-left RGBA plus the camera pose and epoch-ms time of its capture
   (QR perf plan 2026-09-23 M4) - forwarded unchanged from
   `callbacks.cameraFrame.onFrame`.
+  `onRenderError()` is called once per session, for the first frame that
+  could not be drawn (`callbacks.onRenderError`); the session goes on.
   `trackingStore` rides in as `callbacks.tracking.store` (flows plan M4):
   `initAR` dispatches `tracking/poseReceived` ONLY into the store handed in
   here, and the tracking-quality phase the placement trigger reads is

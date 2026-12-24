@@ -360,7 +360,7 @@ const isBasemap = (url) =>
  * quietly refetching on every redraw.
  *
  * @param {import('@playwright/test').Page} page
- * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean }} [options]
+ * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean, refuseOverpass?: boolean }} [options]
  * `distinctIdsPerQuery` gives each Overpass answer its own element ids (the
  * first answer keeps the fixture's): the same park, but features no other
  * tile shares. Without it every tile carries the same features, so merging
@@ -372,12 +372,17 @@ const isBasemap = (url) =>
  * the first neighbour stays in flight.
  *
  * `refuseOtherTiles` answers every query for another tile than the first one
- * asked with a 400: the page boots on its own tile and no neighbour arrives.
+ * asked with a 400 until `acceptOverpass()`: the page boots on its own tile
+ * and no neighbour arrives.
+ *
+ * `refuseOverpass` answers every query with a 400 until `acceptOverpass()`.
  */
 export async function stubNetwork(page, options = {}) {
   const counts = {
     overpassStatus: 0,
     overpassQuery: 0,
+    /** The queries' bodies, one per tile: operators race with the same one. */
+    tilesQueried: /** @type {Set<string>} */ (new Set()),
     /** Requests to the static tile host, every one aborted. */
     staticTiles: 0,
     /**
@@ -412,6 +417,11 @@ export async function stubNetwork(page, options = {}) {
       releaseOverpass();
       overpassHeld = undefined;
     },
+    /** Ends `refuseOverpass` and `refuseOtherTiles`: all later queries are answered. */
+    acceptOverpass: () => {
+      overpassRefused = false;
+      otherTilesRefused = false;
+    },
   };
   const payload = JSON.stringify(parkPayload());
   /** Resolved by `counts.releaseTerrain()`; see the `holdTerrain` option. */
@@ -422,6 +432,8 @@ export async function stubNetwork(page, options = {}) {
   /** Pending only between `holdOverpass()` and `releaseOverpass()`. */
   let overpassHeld;
   let releaseOverpass = () => undefined;
+  let overpassRefused = options.refuseOverpass === true;
+  let otherTilesRefused = options.refuseOtherTiles === true;
   if (options.holdOtherTiles === true) counts.holdOverpass();
   /** The first query's body: two operators race it, with the same one. */
   let firstQuery;
@@ -456,12 +468,13 @@ export async function stubNetwork(page, options = {}) {
     // Counted BEFORE the hold, so a test can see the request was issued while
     // still deciding when it may answer.
     const body = route.request().postData() ?? route.request().url();
+    counts.tilesQueried.add(body);
     firstQuery ??= body;
     const ownTile = body === firstQuery;
     const exempt = options.holdOtherTiles === true && ownTile;
     if (overpassHeld !== undefined && !exempt) await overpassHeld;
 
-    const refused = options.refuseOtherTiles === true && !ownTile;
+    const refused = overpassRefused || (otherTilesRefused && !ownTile);
     const status = refused ? 400 : (options.overpassStatus ?? 200);
     if (status !== 200) {
       // 400 rather than 503 on purpose: a non-retryable status escapes the
@@ -939,6 +952,73 @@ export async function holdWorkerCalls(page) {
         state.kind = undefined;
         for (const post of state.calls.splice(0)) post();
       }),
+  };
+}
+
+/**
+ * Puts the demo worker's `setTimeout` on a clock the test can move forward.
+ * Playwright's own `page.clock` reaches the page only, not its workers.
+ * Call it before `goto`; `ready` resolves once the worker is on the clock.
+ * Timers set before that keep the real one, so hold back what starts the timer
+ * in question until then.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {{
+ *   ready: Promise<void>,
+ *   waits: () => Promise<number[]>,
+ *   advance: (ms: number) => Promise<void>,
+ * }} `waits` lists the lengths of the timers that run, `advance` moves the
+ *   clock and runs what came due.
+ */
+export function workerClock(page) {
+  const worker = page.waitForEvent("worker", (w) =>
+    w.url().includes("demo-worker"),
+  );
+  const ready = worker.then((w) =>
+    w.evaluate(() => {
+      const start = self.setTimeout.bind(self);
+      const end = self.clearTimeout.bind(self);
+      /** @type {Map<number, { ms: number, at: number, real: any, run: () => void }>} */
+      const timers = new Map();
+      // Far from the browser's own ids, which `clearTimeout` still takes.
+      let id = 1e9;
+      /** @type {any} */ (self).setTimeout = (run, ms = 0, ...args) => {
+        const mine = ++id;
+        const fire = () => {
+          timers.delete(mine);
+          run(...args);
+        };
+        const at = performance.now() + ms;
+        timers.set(mine, { ms, at, real: start(fire, ms), run: fire });
+        return mine;
+      };
+      /** @type {any} */ (self).clearTimeout = (which) => {
+        end(timers.get(which)?.real ?? which);
+        timers.delete(which);
+      };
+      /** @type {any} */ (self).__clock = {
+        waits: () => [...timers.values()].map(({ ms }) => ms),
+        advance: (/** @type {number} */ by) => {
+          for (const timer of [...timers.values()]) {
+            end(timer.real);
+            timer.at -= by;
+            const left = timer.at - performance.now();
+            if (left <= 0) timer.run();
+            else timer.real = start(timer.run, left);
+          }
+        },
+      };
+    }),
+  );
+  return {
+    ready,
+    waits: async () =>
+      (await worker).evaluate(() => /** @type {any} */ (self).__clock.waits()),
+    advance: async (ms) =>
+      (await worker).evaluate(
+        (by) => /** @type {any} */ (self).__clock.advance(by),
+        ms,
+      ),
   };
 }
 

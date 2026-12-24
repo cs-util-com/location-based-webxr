@@ -2294,11 +2294,14 @@ export class BuildingView {
   /**
    * Feeds the woods governor one frame and hands the forests a rung it just
    * moved. BEFORE the render, so the frame that crossed the line already
-   * draws the thinner forests. Only a changed rung is applied. The forests
+   * draws the thinner forests. Also before the world's draw: the time
+   * measured is the last frame's, and so is the globe's part in it, which
+   * says nothing about the trees. Only a changed rung is applied. The forests
    * cast no shadows, so the shadow maps need no redraw for it.
    */
   private meterWoods(atMs: number, chained: boolean): void {
-    if (this.woods.frame(atMs, chained) === undefined) return;
+    const globes = this.world?.globeTookPart() === true;
+    if (this.woods.frame(atMs, chained, globes) === undefined) return;
     this.forests?.setRung(this.woods.setting());
   }
 

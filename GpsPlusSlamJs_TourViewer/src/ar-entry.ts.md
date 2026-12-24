@@ -191,6 +191,14 @@ entry; C7).
   `resetGpsSessionData`). A visitor's never calls it. Once the runtime runs
   and the reticle exists, `hooks.beginAuthorVisit()` shows the earlier
   visits' objects.
+- **A frame that could not be drawn is said over the camera**, once per
+  session (`onRenderError`), since `errorBox` is outside the AR overlay: a
+  visitor's by the walk's toast and its live region, a creator's on their
+  own line by the flag `ctx.contentNotDrawn` (`creator-setup.ts`), until the
+  session ends. Never as `ctx.placementNote`: that may hold the warning that
+  nothing is backed up, which is said only once. The session goes on, and the
+  framework tries to draw again; the line stays when that succeeds, since the
+  page hears of failures only.
 - `#ar-status` and `#enter-ar` must stay DOM children of `#ar-root` (the
   DOM-overlay root; `tests/repo-config/hud-overlay-nesting.test.js`). The
   hint is hidden while a session is starting/running/stopping.

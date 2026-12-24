@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 
 import { sentrySourceMapPlugins } from "../GpsPlusSlamJs_AppFramework/scripts/sentry-vite-plugins.mjs";
+import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 
 const GLOBE_ASSETS_URL = "/globe-assets/";
 const GLOBE_ASSETS_DIR = fileURLToPath(
@@ -42,7 +43,9 @@ const sentry = sentrySourceMapPlugins(sentryVitePlugin);
 // through the pnpm workspace symlinks; Leaflet and three come from
 // node_modules. No aliases.
 export default defineConfig({
-  plugins: [...sentry.plugins, globeAssets],
+  // `thirdPartyLicences`: the licences of the bundled libraries, the worker's
+  // included, served with the pages.
+  plugins: [...sentry.plugins, globeAssets, thirdPartyLicences()],
   // The city build runs in a Web Worker, bundled separately: it needs the
   // plugin too for its debug id (the page's instance uploads its map).
   worker: { plugins: sentry.workerPlugins },

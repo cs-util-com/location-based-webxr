@@ -1739,6 +1739,36 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect(String(ctx.placementNote)).toContain("not saving a backup");
   });
 
+  // Why this test matters: this warning is what makes a creator download
+  // before closing the page, and it is said once. The message about content
+  // that cannot be drawn stands for the rest of the session, so it goes after
+  // the note: ahead of it, it would fill the two lines the AR line is clamped
+  // to and hide the warning.
+  it("keeps the backup warning on the line, ahead of the message that the content cannot be drawn", async () => {
+    const { ctx, dom, setup } = wire(memoryStore().store, {
+      placeable: true,
+      firstOpenFails: true,
+    });
+    setup.presentDraftForTour(TOUR);
+    await settle();
+    const line = (): string => {
+      setup.renderAuthorReadout();
+      return dom.status.textContent;
+    };
+    expect(line()).toContain("not saving a backup copy");
+    expect(line()).not.toContain("cannot be drawn");
+
+    ctx.contentNotDrawn = true;
+    expect(line()).toMatch(/not saving a backup copy.* · .*cannot be drawn/);
+
+    // The next tap takes the note only: the content is still missing.
+    ctx.placementNote = null;
+    expect(line()).toContain("cannot be drawn");
+
+    ctx.contentNotDrawn = false;
+    expect(line()).not.toContain("cannot be drawn");
+  });
+
   it("asks before leaving while no tour holds the placed work, and stops asking once its draft opens", async () => {
     // Why: with no tour session a placement lives only in memory. Placing
     // is locked then (`creator-placement.ts`), so this is the state a

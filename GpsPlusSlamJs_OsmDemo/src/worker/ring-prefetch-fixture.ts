@@ -7,13 +7,14 @@
 
 import { latLngToCell } from "h3-js";
 import {
+  fetchWorkingSet,
   SCORE_CHUNK_RES,
   toFetchTile,
   type LatLng,
   type OsmTileResult,
 } from "osm-h3";
 
-import { createRingCells, type RingCells } from "./ring-cells.js";
+import { createRingCells, leaveBehind, type RingCells } from "./ring-cells.js";
 import { createRingPrefetch, type RingPrefetch } from "./ring-prefetch.js";
 
 export const HERE: LatLng = { lat: 50.0003, lng: 8.0004 };
@@ -36,6 +37,8 @@ export interface RingPrefetchHarness {
   readonly aborted: readonly string[];
   /** Centres the ring on a position and states its cells to the queue. */
   follow(position: LatLng): void;
+  /** The first half of an update for a new place, before its own fetch. */
+  leaveFor(position: LatLng): void;
   /** The cell being fetched; only call it while there is one. */
   inFlight(): string;
   /** Answers the request in flight, well or with an error; its cell. */
@@ -96,6 +99,12 @@ export function ringPrefetchHarness({
   const follow = (position: LatLng) => {
     prefetch.queue.replace(ring.follow(position, indexed));
   };
+  const leaveFor = (position: LatLng) => {
+    leaveBehind(position, prefetch.queue, ring, {
+      hasTile: indexed,
+      neighbourTilesFor: (at) => fetchWorkingSet(tileOf(at)),
+    });
+  };
   const inFlight = () => prefetch.queue.inFlight!;
   const answer = async (ok: boolean) => {
     const tile = inFlight();
@@ -119,6 +128,7 @@ export function ringPrefetchHarness({
     requested,
     aborted,
     follow,
+    leaveFor,
     inFlight,
     answer,
     changed: () => changed,

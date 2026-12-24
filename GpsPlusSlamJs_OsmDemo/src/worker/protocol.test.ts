@@ -71,6 +71,13 @@ describe("isWorkerNotice", () => {
     expect(isWorkerNotice(replyWithNotice)).toBe(false);
   });
 
+  // WHY: this notice is all that makes the page draw a missing own cell that
+  // came on a later try. A guard that refused it would download the cell and
+  // leave the city empty.
+  it("accepts the notice that the user's own cell arrived", () => {
+    expect(isWorkerNotice({ notice: "ownCellArrived" })).toBe(true);
+  });
+
   // WHY: the worker tells the page a neighbour
   // cell arrived, and the page redraws on it. A guard that refused the new
   // kind would drop every arrival and the ring would never be drawn.
