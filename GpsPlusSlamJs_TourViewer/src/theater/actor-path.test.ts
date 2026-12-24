@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createActorPath, type PathTake } from "./actor-path";
+import type { ActorBase } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
 
 const HEAD_M = 1.36;
@@ -25,6 +26,7 @@ const takeOf = (
     }),
     mouthAt: () => "talk-a",
     quiet: [],
+    recordedS: 2,
   },
   ...over,
 });
@@ -123,6 +125,156 @@ describe("the figure of an actor", () => {
     const later = { ...first!, pins: [{ ...pin, atS: 4 }] };
     const moved = createActorPath([later], HEAD_M, null);
     expect(moved.at(4)!.placed.feet[1]).toBeCloseTo(0.45, 9);
+  });
+
+  describe("in a take that goes on from another", () => {
+    // Why these tests matter: the person walks to where they like and acts on
+    // from there. Whoever watches must see one King who never stopped.
+    const pin = {
+      ...{ atS: 1, shift: [0, 0.4, 3] as const, turn: 0, size: 2 },
+      ...{ nod: 0, roll: 0, lookAt: null },
+    };
+    const base: ActorBase = { ...pin, takeId: "another", around: [0, 0, 0] };
+    /** `a` from 0, cut at 1.5; `b` goes on from there and was acted 7 m
+     *  away, with the phone tilted. */
+    const nod = Math.sin(0.2);
+    const older = takeOf(0, 0, { takeId: "a" });
+    const cut = { ...older, lengthS: 1.5 };
+    const later: PathTake = takeOf(1.5, 8.5, {
+      takeId: "b",
+      media: {
+        ...older.media,
+        placedAt: (t) => ({
+          feet: [8.5 + t, 0, 0],
+          head: {
+            position: [0, HEAD_M - 0.1, 0],
+            rotation: [nod, 0, 0, Math.sqrt(1 - nod * nod)],
+          },
+        }),
+      },
+    });
+    const on = { ...later, older };
+    const pathOf = (takes: PathTake[], of: ActorBase | null = null) =>
+      createActorPath(takes, HEAD_M, of);
+    const at = (path: ReturnType<typeof pathOf>, t: number) =>
+      path.at(t)!.placed;
+    it("does not change what is left of that one", () => {
+      // Why this test matters: a pin behind the cut is kept with the take. It
+      // was set to where the figure stood then, which is not played any more.
+      const pins = [{ ...pin, turn: 1, atS: 1.9 }];
+      const pinned = pathOf([{ ...older, pins }]);
+      const isCut = pathOf([{ ...cut, pins }]);
+      // The same for the one that is the base of the actor.
+      const own: ActorBase = {
+        ...pins[0]!,
+        ...{ takeId: "a", around: [1.9, 0, 0] },
+      };
+      for (const t of [0, 1.5, 1.9])
+        expect(at(pathOf([cut], own), t)).toEqual(at(isCut, t));
+      for (const t of [0, 0.7, 1.5])
+        expect(at(isCut, t)).toEqual(at(pinned, t));
+      // Without the later take it stands there, and no step is seen.
+      expect(at(isCut, 1.501).feet[0]).toBeCloseTo(at(isCut, 1.5).feet[0], 2);
+      // At the moment of the pin it is where that puts somebody who stands.
+      const { feet } = at(pathOf([cut]), 1.9);
+      expect(at(isCut, 1.9).feet[0]).toBeCloseTo(feet[0], 9);
+      expect(at(isCut, 1.9).feet[1]).toBeCloseTo(0.4, 9);
+      expect(at(isCut, 1.9).feet[2]).toBeCloseTo(3, 9);
+    });
+
+    /** The whole one, as if it had not been cut. */
+    const whole = (more: Partial<PathTake>, of: ActorBase | null = null) =>
+      at(pathOf([{ ...older, ...more }], of), 1.5);
+
+    it("is exactly where that one was cut, and then moves over to its own", () => {
+      const path = pathOf([cut, on]);
+      expect(at(path, 1.5)).toEqual(whole({}));
+      // Neither the head nor the feet are anywhere else a moment before.
+      expect(at(path, 1.4999).feet[0]).toBeCloseTo(1.5, 3);
+      for (const t of [1.6, 1.7, 1.9, 3])
+        expect(at(path, t).feet[0]).toBeCloseTo(t, 6);
+      expect(at(path, 1.65).head.position[1]).toBeCloseTo(HEAD_M - 0.05, 9);
+      expect(at(path, 1.8).head.position[1]).toBeCloseTo(HEAD_M - 0.1, 9);
+      expect(at(path, 1.8).head.rotation[0]).toBeCloseTo(nod, 9);
+    });
+
+    it("begins where that one was put, by its pins or the base", () => {
+      const pins = [pin];
+      const pinned = pathOf([
+        { ...cut, pins },
+        { ...later, older: { ...older, pins } },
+      ]);
+      const based = pathOf([cut, on], base);
+      for (const [path, wanted] of [
+        [pinned, whole({ pins })],
+        [based, whole({}, base)],
+      ] as const) {
+        expect(at(path, 1.5)).toEqual(wanted);
+        expect(wanted.feet).toMatchObject([expect.any(Number), 0.4, 3]);
+        expect(at(path, 3)).toMatchObject({ size: 2 });
+        expect(at(path, 3).feet[1]).toBeCloseTo(0.4, 9);
+        expect(at(path, 3).feet[2]).toBeCloseTo(3, 6);
+      }
+    });
+
+    it("goes over to its own pin from there, and is there in time", () => {
+      const own = { ...pin, atS: 1.2, shift: [0, 0, -2] as const };
+      const path = pathOf([cut, { ...on, pins: [own] }]);
+      expect(at(path, 1.5).feet).toEqual([1.5, 0, 0]);
+      expect(at(path, 2).feet[2]).toBeCloseTo(0, 6);
+      expect(at(path, 2.7).feet[2]).toBeCloseTo(-2, 9);
+      // One right after the start leaves no time to move over.
+      const soon = pathOf([cut, { ...on, pins: [{ ...own, atS: 0.1 }] }]);
+      expect(at(soon, 1.6).feet[2]).toBeCloseTo(-2, 9);
+      expect(at(soon, 1.6).head.position[1]).toBeCloseTo(HEAD_M - 0.1, 9);
+      // And at the start it is the pin that counts.
+      const now = pathOf([cut, { ...on, pins: [{ ...own, atS: 0 }] }]);
+      expect(at(now, 1.5).feet[2]).toBeCloseTo(-2, 9);
+      expect(at(now, 1.5).feet[0]).toBeCloseTo(1.5, 9);
+    });
+
+    it("follows the base once that one is gone, from the same place", () => {
+      // Why this test matters: the older take may be deleted for good. What is
+      // left must not jump to where it was acted.
+      const joint = {
+        ...{ shift: [-7, 0, 0] as const, turn: 0 },
+        around: [8.5, 0] as const,
+      };
+      const alone = { ...later, joint };
+      expect(at(pathOf([alone]), 1.5).feet).toEqual([1.5, 0, 0]);
+      const based = at(pathOf([alone], base), 1.5);
+      const wanted = whole({}, base).feet;
+      based.feet.forEach((v, i) => expect(v).toBeCloseTo(wanted[i]!, 9));
+      // Nothing to move over from.
+      expect(based.head.position[1]).toBeCloseTo(HEAD_M - 0.1, 9);
+    });
+
+    it("stands there before it begins while nobody decided about it", () => {
+      const draft = { ...on, isDraft: true };
+      expect(at(pathOf([cut, draft]), 1).feet[0]).toBe(1);
+      expect(at(pathOf([draft]), 1).feet[0]).toBeCloseTo(1.5, 6);
+    });
+
+    it("goes on from one that goes on itself", () => {
+      const third = takeOf(3, -4, { takeId: "c", older: on });
+      const path = pathOf([cut, { ...on, lengthS: 1.5 }, third]);
+      for (const t of [1, 2, 2.999, 3, 3.1, 4.5])
+        expect(at(path, t).feet[0]).toBeCloseTo(t, 6);
+    });
+  });
+
+  it("stays where it was acted when that was where the base had put it", () => {
+    const base = {
+      ...{ atS: 0, shift: [0, 0.45, 0] as const, turn: 0, size: 1 },
+      ...{ nod: 0, roll: 0, lookAt: null },
+      ...{ takeId: "take-0", around: [0, 0, 0] as const },
+    };
+    const heightOf = (more: Partial<PathTake>) =>
+      createActorPath([takeOf(4, 0, more)], HEAD_M, base).at(4)!.placed.feet[1];
+    expect(heightOf({})).toBeCloseTo(0.45, 9);
+    expect(heightOf({ asActed: true })).toBe(0);
+    // Only for the base of another take.
+    expect(heightOf({ asActed: true, takeId: "take-0" })).toBeCloseTo(0.45, 9);
   });
 
   it("is not there when no phone knew its place, and passes such a take", () => {

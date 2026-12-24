@@ -10,6 +10,7 @@ Makes of a stored take what is played: the decoded voice, the figure's place and
   - `gain` - so that all voices are equally loud.
   - `placedAt(t)` - the figure; `null` when the phone never knew its place.
   - `mouthAt(t)` - the picture of the mouth.
+  - `recordedS` - how long the recording is; the scene may hold less of it.
   - `quiet` - the moments in which the figure stands and says nothing (`quiet-stretches.ts`); none where the voice cannot be decoded.
 - `voicePlace(figure | null) -> Place` - where the voice of a placed figure comes from, and where it faces; `null`: from the middle of the stage.
 

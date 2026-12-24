@@ -7,7 +7,15 @@ import { Euler, Quaternion } from "three";
 import { describe, expect, it } from "vitest";
 import type { Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
-import { correctTake, HEIGHT_M, heldNear, JUMP_S, RADIUS_M } from "./pins";
+import {
+  correctTake,
+  HEIGHT_M,
+  heldNear,
+  isActedAtBase,
+  JUMP_S,
+  RADIUS_M,
+  type Held,
+} from "./pins";
 import { turnsOf } from "./quiet-stretches";
 
 type Recorded = (t: number) => PlacedFigure;
@@ -35,9 +43,11 @@ const stands: Recorded = (t) =>
 const walks: Recorded = (t) => figureAt(0, -t);
 const nobody = () => null;
 const TAKE = "take";
+const pinnedTake = (recorded: Recorded, ...pins: Pin[]) =>
+  correctTake(recorded, { takeId: TAKE, pins, base: null })!;
 /** The take with these pins. */
 function pinned(recorded: Recorded, ...pins: Pin[]) {
-  const corrected = correctTake(recorded, { takeId: TAKE, pins, base: null })!;
+  const corrected = pinnedTake(recorded, ...pins);
   return (t: number, feetOf: Parameters<typeof corrected>[1] = nobody) =>
     corrected(t, feetOf);
 }
@@ -95,6 +105,119 @@ describe("a take", () => {
     const lower = pinned(low, pinAt(1, { shift: [0, -0.4, 0] }));
     expect(lower(1).feet[1]).toBe(-0.3);
   });
+});
+
+describe("a take that goes on from another", () => {
+  // Why these tests matter: it must begin where that one was put, and not
+  // where it was recorded.
+  /** The take from its second `cutS` on, as a recording of its own. */
+  const from =
+    (recorded: Recorded, cutS: number): Recorded =>
+    (t) =>
+      recorded(cutS + t);
+  const goneOn = (recorded: Recorded, start: Held | null, ...pins: Pin[]) => {
+    const pinning = { takeId: "on", pins, base: null, start };
+    return correctTake(recorded, pinning);
+  };
+  const near = (a: PlacedFigure, b: PlacedFigure) => {
+    a.feet.forEach((v, i) => expect(v).toBeCloseTo(b.feet[i]!, 9));
+    expect(yawOf(a)).toBeCloseTo(yawOf(b), 9);
+    expect(a.size).toBeCloseTo(b.size!, 9);
+  };
+  const HERE = pinAt(1, { shift: [1, 0, 0] });
+
+  it("goes on with the pin that holds there", () => {
+    const sofa = pinAt(1, { shift: [1, 0.4, 0], turn: 1, size: 2 });
+    const older = correctTake(walks, {
+      ...{ takeId: TAKE, base: null },
+      pins: [sofa, pinAt(9, { shift: [5, 0, 5] })],
+    })!;
+    const on = goneOn(from(walks, 4), older.heldAt(4))!;
+    // Also later than the next pin of that one, which is behind the cut.
+    for (const t of [0, 0.5, 2]) near(on(t, nobody), older(4 + t, nobody));
+    expect(on(6, nobody).feet[1]).toBeCloseTo(0.4, 9);
+  });
+
+  it("goes on with what is reached on a walked way", () => {
+    const to = pinAt(9, { shift: [3, 0, 0], turn: 0.05, size: 2 });
+    const older = pinnedTake(walks, HERE, to);
+    const on = goneOn(from(walks, 5), older.heldAt(5))!;
+    near(on(0, nobody), older(5, nobody));
+    const [x] = on(0, nobody).feet;
+    expect(x).toBeGreaterThan(1.5);
+    expect(x).toBeLessThan(2.5);
+  });
+
+  it("goes on with where a jump under way leads", () => {
+    const older = pinnedTake(stands, HERE, pinAt(5, { shift: [3, 0, 0] }));
+    const on = goneOn(from(stands, 4.8), older.heldAt(4.8))!;
+    expect(on(0, nobody).feet[0]).toBeCloseTo(3 + stands(4.8).feet[0], 9);
+    expect(goneOn(stands, older.heldAt(4.3))!(0, nobody).feet[0]).toBeCloseTo(
+      1 + stands(0).feet[0],
+      9,
+    );
+  });
+
+  it("goes over to its own first pin from there", () => {
+    const own = pinAt(3, { shift: [5, 0, 0] });
+    const pinnedOne = pinnedTake(stands, HERE);
+    for (const [start, x] of [
+      [pinnedOne.heldAt(2), 1],
+      [null, 0],
+    ] as const) {
+      const on = goneOn(stands, start, own)!;
+      for (const t of [-5, 0, 2.3])
+        expect(on(t, nobody).feet[0]).toBeCloseTo(x + stands(t).feet[0], 9);
+      expect(on(3, nobody).feet[0]).toBeCloseTo(5 + stands(3).feet[0], 9);
+    }
+    // And along with its steps, also seen before it begins.
+    const on = goneOn(walks, pinnedOne.heldAt(2), pinAt(9, own))!;
+    expect(on(-1, nobody).feet[0]).toBeCloseTo(1, 9);
+    expect(on(4, nobody).feet[0]).toBeGreaterThan(1.5);
+  });
+
+  it("begins at its own pin when that is at its start", () => {
+    const start = pinnedTake(stands, HERE).heldAt(2);
+    const on = goneOn(stands, start, pinAt(0, { shift: [5, 0, 0] }))!;
+    expect(on(0, nobody).feet[0]).toBe(5 + stands(0).feet[0]);
+  });
+
+  it("plays as it was recorded where nothing is pinned", () => {
+    expect(goneOn(walks, null)).toBeNull();
+  });
+
+  it("follows the base only through that one, or when it was set in it", () => {
+    const base = {
+      ...pinAt(2, { shift: [0, 0.4, 0] }),
+      takeId: "another",
+      around: [0, 0, 0] as const,
+    };
+    const pinning = { takeId: "on", pins: [], base, start: null };
+    expect(correctTake(walks, pinning)).toBeNull();
+    const own = { ...pinning, base: { ...base, takeId: "on" } };
+    expect(correctTake(walks, own)!(2, nobody).feet[1]).toBeCloseTo(0.4, 9);
+  });
+});
+
+it("tells a take that was acted where the base has put the figure", () => {
+  // Why this test matters: a squirrel acted over the real sofa would float at
+  // double height, and one acted from the floor would stay beside it.
+  const base = {
+    ...pinAt(2, { shift: [1, 0.4, 0] }),
+    takeId: "another",
+    around: [0, 0, 0] as const,
+  };
+  expect(isActedAtBase(base, [1, 0.4, 0.2])).toBe(true);
+  expect(isActedAtBase(base, [0.1, 0, 0.2])).toBe(false);
+  // Halfway it is not nearer.
+  expect(isActedAtBase({ ...base, shift: [2, 0, 0] }, [1, 0, 3])).toBe(false);
+  // Only the height tells these two apart.
+  const up = { ...base, shift: [0, 0.4, 0] as const };
+  expect(isActedAtBase(up, [0.3, 0.38, 0])).toBe(true);
+  expect(isActedAtBase(up, [0.3, 0, 0])).toBe(false);
+  // Nothing is put below the floor.
+  const down = { ...base, shift: [0, -5, 1] as const };
+  expect(isActedAtBase(down, [0, 0, 0.9])).toBe(true);
 });
 
 describe("the base of an actor", () => {

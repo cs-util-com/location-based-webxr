@@ -37,6 +37,12 @@ function facing({ rotation }: Pose): Vector3 {
   return (camera.length() < FLAT_ENOUGH ? fromEdge : camera).normalize();
 }
 
+/** Which way that is as a turn to the left of -z, radians. */
+export function headingOf(pose: Pose): number {
+  const { x, z } = facing(pose);
+  return Math.atan2(-x, -z);
+}
+
 /** The point of the ground, `[x, z]`, over which a figure of `sizeM` stands
  *  when its take begins with the phone at `first`. */
 export function startPoint(

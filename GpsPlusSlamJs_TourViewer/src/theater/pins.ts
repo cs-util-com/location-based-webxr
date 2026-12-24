@@ -11,6 +11,7 @@ import { easeAngle, wrapAngle } from "../angle-easing";
 import { smoothstep } from "../smoothstep";
 import type { ActorBase, Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
+import { raised, turnedWay } from "./joint";
 import { turnsOf } from "./quiet-stretches";
 
 type Point = PlacedFigure["feet"];
@@ -118,7 +119,7 @@ export function goingOver(
 }
 
 /** One pin with the place around which its take is turned. */
-interface Held {
+export interface Held {
   readonly pin: Omit<Pin, "atS">;
   readonly around: readonly [x: number, z: number];
 }
@@ -130,15 +131,11 @@ function feetBy(
   { heightM, radiusM }: PinRules,
 ): Point {
   const { shift, turn } = pin;
-  const [dx, dz] = [x - around[0], z - around[1]];
-  const cos = Math.cos(turn);
-  const sin = Math.sin(turn);
-  const turned = [cos * dx + sin * dz, cos * dz - sin * dx] as const;
+  const turned = turnedWay([x - around[0], z - around[1]], turn);
   const way = shift[1] > heightM ? heldNear(turned, radiusM) : turned;
   return [
     around[0] + shift[0] + way[0],
-    // Nothing puts it below the floor.
-    Math.max(Math.min(0, y), y + shift[1]),
+    raised(y, shift[1]),
     around[1] + shift[2] + way[1],
   ];
 }
@@ -175,11 +172,15 @@ function wayWalked(
 }
 
 /** How far the figure is from one pin to the next, 0 to 1, and its feet. */
-type Passage = (
-  t: number,
-  a: Point,
-  b: Point,
-) => { readonly k: number; readonly feet: Point };
+interface Passage {
+  /** It goes along with its steps, or else it jumps. */
+  readonly isWalked: boolean;
+  at(
+    t: number,
+    a: Point,
+    b: Point,
+  ): { readonly k: number; readonly feet: Point };
+}
 
 function passage(
   recorded: Recorded,
@@ -209,21 +210,25 @@ function passage(
     const walked = wayWalked(recorded, moments, rules.swayM);
     const wholeM = walked.at(-1)!;
     if (wholeM > 0 && wholeM >= rules.walkK * farthestAt(moments)) {
-      return (t, here, there) => {
-        const i = ((t - fromS) / spanS) * (walked.length - 1);
+      const at: Passage["at"] = (t, here, there) => {
+        const i = (Math.max(0, t - fromS) / spanS) * (walked.length - 1);
         const before = walked[Math.floor(i)]!;
         const after = walked[Math.ceil(i)]!;
         const k = (before + (after - before) * (i % 1)) / wholeM;
         return { k, feet: straight(here, there, k) };
       };
+      return { isWalked: true, at };
     }
   }
   const airS = Math.min(rules.jumpS, spanS);
   const farM = farthestAt(momentsIn(toS - airS, toS));
   const over = goingOver(farM, isOnThing, rules.jumpS);
-  return (t, here, there) => {
-    const k = Math.max(0, (t - (toS - airS)) / airS);
-    return { k, feet: over.at(here, there, k) };
+  return {
+    isWalked: false,
+    at(t, here, there) {
+      const k = Math.max(0, (t - (toS - airS)) / airS);
+      return { k, feet: over.at(here, there, k) };
+    },
   };
 }
 
@@ -255,16 +260,60 @@ const easeOn = (a: number, b: number, way: number, k: number): number =>
   a + (way + wrapAngle(b - a - way)) * k;
 
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
+/** The same for sizes. */
+const mixSizes = (a: number, b: number, k: number): number =>
+  Math.exp(mix(Math.log(a), Math.log(b), k));
 const AXIS_ORDER = "YXZ";
 
-/** The corrected figure `t` seconds into the take. `otherAt` says where those
- *  are at whom it looks. */
-export type Corrected = (t: number, otherAt: OtherAt) => PlacedFigure;
+/** Puts a figure where it was recorded. */
+const NO_PIN: Held["pin"] = {
+  shift: [0, 0, 0],
+  turn: 0,
+  size: 1,
+  nod: 0,
+  roll: 0,
+  lookAt: null,
+};
+
+export interface Corrected {
+  /** The corrected figure `t` seconds into the take. `otherAt` says where
+   *  those are at whom it looks. */
+  (t: number, otherAt: OtherAt): PlacedFigure;
+  /** What a take that goes on from this one at `t` begins with: the pin that
+   *  holds, the one it jumps to, or on a walked way what is reached of it. */
+  readonly heldAt: (t: number) => Held;
+}
+
+/** Whether a figure with its `feet` there was acted where the base has put
+ *  it, and not where it was first recorded. */
+export function isActedAtBase({ around, shift }: ActorBase, feet: Point) {
+  const put: Point = [
+    around[0] + shift[0],
+    raised(around[1], shift[1]),
+    around[2] + shift[2],
+  ];
+  return distance(feet, put) < distance(feet, around);
+}
+
+/** All pins of a take in order: the base was set in one of the takes, and is
+ *  one of its pins. */
+export const ownPins = (
+  takeId: string,
+  pins: readonly Pin[],
+  base: ActorBase | null,
+): readonly Pin[] =>
+  [...pins, ...(base?.takeId === takeId ? [base] : [])].sort(
+    (a, b) => a.atS - b.atS,
+  );
 
 /**
  * A take as its pins put it, or `null` when nothing is pinned and it plays as
  * it was recorded. `pins` are its own, `base` that of its actor, `takeId`
  * the take. A take without pins of its own is put where the base says, whole.
+ *
+ * `start` is for a take that goes on from another: what that one ended with,
+ * `null` when nothing. It holds from second 0 on in place of a base that was
+ * set in another take.
  */
 export function correctTake(
   recorded: Recorded,
@@ -272,34 +321,46 @@ export function correctTake(
     takeId,
     pins,
     base,
+    start,
   }: {
     readonly takeId: string;
     readonly pins: readonly Pin[];
     readonly base: ActorBase | null;
+    readonly start?: Held | null | undefined;
   },
   rules: PinRules = RULES,
 ): Corrected | null {
-  // The base was set in one of the takes, and is one of its pins.
-  const isOwn = base?.takeId === takeId;
-  const own = [...pins, ...(base !== null && isOwn ? [base] : [])].sort(
-    (a, b) => a.atS - b.atS,
-  );
+  const own = ownPins(takeId, pins, base);
   const times = own.map((pin) => pin.atS);
   const held = own.map((pin): Held => {
     const [x, , z] = recorded(pin.atS).feet;
     return { pin, around: [x, z] };
   });
-  if (held.length === 0) {
-    if (base === null) return null;
-    const [x, , z] = base.around;
-    held.push({ pin: base, around: [x, z] });
-    times.push(-Infinity);
+  const always = firstHeld();
+  if (always !== null) {
+    held.unshift(always);
+    times.unshift(-Infinity);
   }
+  if (held.length === 0) return null;
+  /** From when on the figure may leave the pin for the next one. */
+  const leaves = always === null ? times : [0, ...times.slice(1)];
   const passages = held
     .slice(1)
     .map((to, i) =>
-      passage(recorded, [held[i]!, times[i]!], [to, times[i + 1]!], rules),
+      passage(recorded, [held[i]!, leaves[i]!], [to, times[i + 1]!], rules),
     );
+
+  /** What holds all the time before the first pin of the take. */
+  function firstHeld(): Held | null {
+    if (start === undefined) {
+      if (base === null || held.length > 0) return null;
+      const [x, , z] = base.around;
+      return { pin: base, around: [x, z] };
+    }
+    if (held.length === 0) return start;
+    // A pin at the very start takes it off the other take.
+    return times[0]! > 0 ? (start ?? { pin: NO_PIN, around: [0, 0] }) : null;
+  }
 
   /** The place at `t`, how far it is from one pin to the next by then, and
    *  the turn that those two give. */
@@ -312,11 +373,14 @@ export function correctTake(
     const [a, b] = [from.pin, to.pin];
     let k = 0;
     let feet = feetBy(from, figure, rules);
+    let isWalked = false;
     if (to !== from) {
       const there = feetBy(to, figure, rules);
-      ({ k, feet } = passages[last]!(t, feet, there));
+      ({ k, feet } = passages[last]!.at(t, feet, there));
+      ({ isWalked } = passages[last]!);
     }
-    return { figure, last, a, b, k, feet, turn: easeAngle(a.turn, b.turn, k) };
+    const turn = easeAngle(a.turn, b.turn, k);
+    return { figure, last, from, to, isWalked, a, b, k, feet, turn };
   }
   type Place = ReturnType<typeof placeAt>;
 
@@ -363,7 +427,23 @@ export function correctTake(
     return reached(now, here.last);
   }
 
-  return (t, otherAt) => {
+  function heldAt(t: number): Held {
+    const { figure, from, to, isWalked, a, b, k, feet, turn } = placeAt(t);
+    if (k === 0) return from;
+    if (!isWalked) return to;
+    const [x, y, z] = figure.feet;
+    const pin = {
+      shift: [feet[0] - x, feet[1] - y, feet[2] - z] as const,
+      turn,
+      size: mixSizes(a.size, b.size, k),
+      nod: mix(a.nod, b.nod, k),
+      roll: mix(a.roll, b.roll, k),
+      lookAt: a.lookAt,
+    };
+    return { pin, around: [x, z] };
+  }
+
+  const corrected = (t: number, otherAt: OtherAt): PlacedFigure => {
     const here = placeAt(t);
     const { figure, a, b, k, feet } = here;
     const turn = lookingTurn(t, here, otherAt);
@@ -384,7 +464,8 @@ export function correctTake(
     return {
       feet,
       head: { position, rotation: [q.x, q.y, q.z, q.w] },
-      size: Math.exp(mix(Math.log(a.size), Math.log(b.size), k)),
+      size: mixSizes(a.size, b.size, k),
     };
   };
+  return Object.assign(corrected, { heldAt });
 }

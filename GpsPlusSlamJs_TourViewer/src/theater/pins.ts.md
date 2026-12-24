@@ -6,8 +6,12 @@ Puts a take right where its creator pinned the figure to a place. The recorded m
 
 ## Public API
 
-- `correctTake(recorded, { takeId, pins, base }, rules?) -> Corrected | null` - `recorded(t)` is the figure `t` seconds into the take, also before and after it. `null` when nothing is pinned: the take plays as it was recorded.
+- `correctTake(recorded, { takeId, pins, base, start? }, rules?) -> Corrected | null` - `recorded(t)` is the figure `t` seconds into the take, also before and after it. `null` when nothing is pinned: the take plays as it was recorded.
   - `Corrected(t, otherAt) -> PlacedFigure` - `otherAt(actorId, agoS)` is where another actor stood `agoS` seconds before that moment (below 0: will stand) and since when it had been there, or `null`.
+  - `Corrected.heldAt(t) -> Held` - what a take that goes on from this one at `t` begins with, to be given as its `start`.
+  - `start` - of a take that goes on from another: the `Held` of that one, `null` when nothing is pinned there.
+- `ownPins(takeId, pins, base)` - all pins of a take in order, with the base when it was set in that take.
+- `isActedAtBase(base, feet) -> boolean` - whether a figure that began there was acted nearer to where the base has put it than to where it was first recorded, in space.
 - `goingOver(farM, isOnThing, jumpS?) -> { leavesS, at }` - how a figure gets from one place to another without walking: a jump, or straight where they are next to each other. `farM` is the most they are apart while it goes. `at(a, b, k)` is the place with `k` of the time gone.
 - `distance(a, b)` - between two places, metres.
 - `heldNear([x, z], radiusM)` - a way held softly near its middle.
@@ -18,6 +22,7 @@ Puts a take right where its creator pinned the figure to a place. The recorded m
 
 - **At a pin's moment the figure is exactly where it was put.** Before the first and after the last pin the nearest one holds.
 - **Which pins count:** a take with pins follows its own, one without follows the base of its actor. In the take in which the base was set it is one of the pins.
+- **A take that goes on from another** has what that one ended with from its second 0 on, as if a pin stood there: the pin that held, the one a jump under way leads to, or on a walked way what was reached of it. From there it goes over to its own first pin. The base of the actor reaches it only through that one, or when it was set in this take. A pin of its own at second 0 or before takes it off the other one.
 - A pin is a difference to the recording. Its turn turns the recorded way about the figure's place at that moment, so a turned figure still walks forward. The size does not stretch the way.
 - **Between two pins** both corrected places are worked out and the figure goes from the first to the second:
   - Along with its steps, when neither pin raises or lowers it by more than `HEIGHT_M` and it walks at least `WALK_K` times as far as the change. How far it is follows the way walked: where it halts nothing moves. Sway within 0.15 m is no way.
@@ -55,5 +60,5 @@ const figure = corrected?.(1.5, otherAt) ?? recorded(1.5);
 
 ## Tests
 
-- `pins.test.ts` - each rule above with a figure that stands, walks or halts.
+- `pins.test.ts` - each rule above with a figure that stands, walks or halts; a take that goes on from another at a pin, on a walk and in a jump.
 - `pins.property.test.ts` - any way with any pins: exactly at each pin, its turn, nod and tilt too, never below the floor; with one raising pin never out of the radius and no step longer; between two pins no step longer than a walk or a jump makes it; a figure that sways or drifts slides less than 1.1 cm on its way to a pin, also when it is only turned.

@@ -23,6 +23,8 @@ export interface TakeMedia {
    *  phone never knew its place. */
   readonly placedAt: (t: number) => PlacedFigure | null;
   readonly mouthAt: (t: number) => Mouth;
+  /** How long the recording is, seconds; the scene may hold less of it. */
+  readonly recordedS: number;
   /** In which it stands and says nothing, the longest first. */
   readonly quiet: readonly QuietStretch[];
 }
@@ -74,6 +76,7 @@ export async function loadTake(
     buffer,
     gain: measured?.gain ?? 1,
     placedAt,
+    recordedS: lengthS,
     mouthAt: (t) => mouthOf(measured?.at(t) ?? 0),
     quiet: quietStretches(
       track,

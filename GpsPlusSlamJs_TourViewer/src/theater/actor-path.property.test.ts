@@ -4,9 +4,10 @@
  * acting, standing about and the next take may be seen as a jump.
  */
 import fc from "fast-check";
-import { Quaternion } from "three";
+import { Euler, Quaternion } from "three";
 import { describe, expect, it } from "vitest";
 import { createActorPath, type PathTake } from "./actor-path";
+import type { Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
 import { JUMP_S } from "./pins";
 import type { QuietStretch } from "./quiet-stretches";
@@ -27,6 +28,9 @@ const MOST_TURN = 2 * ((1.5 * Math.PI) / 0.5) + Math.PI / JUMP_S;
 /** Evenly between the two: `fc.double` gives mostly numbers next to 0. */
 const n = (min: number, max: number) =>
   fc.integer({ min: 0, max: 1e6 }).map((i) => min + ((max - min) * i) / 1e6);
+
+const byTime = (pins: readonly Pin[]): Pin[] =>
+  [...pins].sort((a, b) => a.atS - b.atS);
 
 const quiet: fc.Arbitrary<QuietStretch> = fc
   .record({ lengthS: n(3, 8) })
@@ -68,11 +72,107 @@ const takes: fc.Arbitrary<PathTake[]> = fc
         },
       });
       const mouthAt = () => "talk-a" as const;
-      const media = { placedAt, mouthAt, quiet: stretches };
+      const media = {
+        ...{ placedAt, mouthAt, quiet: stretches },
+        recordedS: lengthS,
+      };
       const takeId = `take-${startS}`;
       return { takeId, startS, lengthS, media, isDraft: false };
     });
   });
+
+describe("a take that goes on from another", () => {
+  // Why this test matters: the two were acted at different places, facing
+  // anywhere, and either may be pinned. One frame of the figure elsewhere is
+  // what everybody would see.
+  it("lets no one see where the one ends and the other begins", () => {
+    const pin = (untilS: number) =>
+      fc.record({
+        atS: n(-0.5, untilS),
+        shift: fc.tuple(n(-2, 2), fc.constantFrom(0, 0, 0.5), n(-2, 2)),
+        turn: n(-3, 3),
+        size: n(0.5, 2),
+        nod: n(-0.5, 0.5),
+        roll: n(-0.5, 0.5),
+        lookAt: fc.constantFrom(null, "jester"),
+      });
+    const pinsTo = (untilS: number) =>
+      fc.uniqueArray(pin(untilS), {
+        ...{ maxLength: 3, size: "max" as const },
+        comparator: (a, b) => Math.abs(a.atS - b.atS) < 0.05,
+      });
+    const base = pin(3).map((one) => ({
+      ...{ ...one, takeId: "another" },
+      around: [0, 0, 0] as const,
+    }));
+    const acted = fc.record({
+      x: n(-3, 3),
+      z: n(-3, 3),
+      yaw: n(-3, 3),
+      nod: n(-1, 1),
+      speed: n(0, WALK),
+    });
+    fc.assert(
+      fc.property(
+        fc.tuple(acted, acted),
+        fc.tuple(pinsTo(6), pinsTo(3)),
+        fc.option(base, { nil: null }),
+        n(0.3, 4),
+        ([first, second], [pins, ownPins], actorsBase, cutS) => {
+          const media = (
+            { x, z, yaw, nod, speed }: typeof first,
+            recordedS: number,
+          ) => {
+            const q = new Quaternion().setFromEuler(
+              new Euler(nod, yaw, 0, "YXZ"),
+            );
+            const rotation = [q.x, q.y, q.z, q.w] as const;
+            const placedAt = (t: number): PlacedFigure => ({
+              feet: [
+                x - Math.sin(yaw) * speed * t,
+                0,
+                z - Math.cos(yaw) * speed * t,
+              ],
+              head: { position: [0, HEAD_M + nod / 10, 0], rotation },
+            });
+            const mouthAt = () => "idle" as const;
+            return { placedAt, mouthAt, quiet: [], recordedS };
+          };
+          const older: PathTake = {
+            ...{ takeId: "a", startS: 1, lengthS: 6, isDraft: false },
+            ...{ media: media(first, 6), pins: byTime(pins) },
+          };
+          const startS = 1 + cutS;
+          const on: PathTake = {
+            ...{ takeId: "b", startS, lengthS: 3, isDraft: false },
+            ...{ media: media(second, 3), older },
+            // A pin of its own at the start puts it elsewhere.
+            pins: byTime(ownPins.filter(({ atS }) => atS > 0.05)),
+          };
+          const path = createActorPath(
+            [{ ...older, lengthS: cutS }, on],
+            HEAD_M,
+            actorsBase,
+          );
+          const jester = { feet: [0, 0, 50] as const, sinceS: 99 };
+          const at = (t: number) => path.at(t, () => jester)!.placed;
+          const [a, b] = [at(startS - 0.001), at(startS + 0.001)];
+          // The quickest jump takes 0.05 s.
+          const farM = Math.hypot(...a.feet.map((v, i) => v - b.feet[i]!));
+          const isJump = Math.abs(a.feet[1] - b.feet[1]) > 1e-9;
+          expect(farM).toBeLessThan(isJump ? 0.35 : 0.01);
+          const [headA, headB] = [a, b].map(
+            ({ head }) => new Quaternion(...head.rotation),
+          );
+          expect(headA!.angleTo(headB!)).toBeLessThan(isJump ? 0.3 : 0.03);
+          const rises = a.head.position[1] - b.head.position[1];
+          expect(Math.abs(rises)).toBeLessThan(0.001);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  }, 30_000);
+});
 
 describe("an actor's way through the scene", () => {
   it("is the same whether one plays it through or taps at a moment", () => {

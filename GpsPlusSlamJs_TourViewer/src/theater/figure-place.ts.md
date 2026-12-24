@@ -7,6 +7,7 @@ Where a figure stands and where its head is, from where the phone was. A take ho
 ## Public API
 
 - `startPoint(first, sizeM) -> [x, z]` - the point of the ground over which the figure stands when its take begins with the phone at `first`. The caller finds the surface below it (floor, bench, rim).
+- `headingOf(pose)` - which way a person who holds the phone like that faces, as a turn to the left of -z, radians; also with the phone held straight down.
 - `FigureStand` - `{ surfaceY, startPoint }`, where a figure stands during one take: the height of its surface and the point of the ground below it.
 - `placeFigure(first, { sizeM, headM }, stand) -> (phone) -> PlacedFigure` - `feet`, the point it stands on, and `head`, its pose above that point. `size`, where given, makes it larger about its feet; `head` stays that of its own size.
 - `mixPlaced(a, b, k) -> PlacedFigure` - from `a` (0) to `b` (1): on a straight line, turning the short way, its size in even steps.
