@@ -3,8 +3,15 @@
 // no memory of the moment before, so a seek shows what a play-through shows.
 // Metres, seconds, radians; yaw 0 looks along -Z, + turns left.
 
-/** More height than this between two corrections is a hop, never a slope. */
+/** A correction by more height than this raises the figure: onto a table, not
+ *  over a doorstep. Raised pins closer together than this blend. */
 export const LEVEL_M = 0.1;
+/** While a pin raises the figure, its acted steps stay this near the pin's
+ *  place, or they would lead off the table and on through the air. */
+export const RAISED_REACH_M = 0.25;
+/** A change is spread over the walking when the way walked is at least this
+ *  many times as long as the change. */
+export const WAY_PER_CHANGE = 1;
 /** A recording that walked less than this between two pins stood still. */
 export const STILL_M = 0.15;
 /** Slower than this is standing: the hand's own drift. */
@@ -14,7 +21,7 @@ export const HOP_S = 0.6;
 export const HOP_REACH_M = 0.8;
 /** How far a hop rises above the higher of its two ends, at most. */
 export const HOP_CLEAR_M = 0.16;
-/** Corrections nearer than this are one place: turn there, do not hop. */
+/** Pins nearer than this are one place: turn there, do not hop. */
 export const SAME_PLACE_M = 0.02;
 /** A change this close to a pin changes that pin. */
 export const PIN_NEAR_S = 0.3;
@@ -36,9 +43,12 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (v) => clamp01(v) ** 2 * (3 - 2 * clamp01(v));
 const mix = (a, b, k) => (k === 1 ? b : a + (b - a) * k);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const mixSpot = (a, b, k) => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k) });
+const between = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+const isRaised = (pin) => pin.dy > LEVEL_M;
 const mixTurn = (a, b, k) => (k === 1 ? b : a + wrap(b - a) * k);
 
-const NONE = Object.freeze({ dx: 0, dy: 0, dz: 0, turn: 0, logSize: 0, nod: 0, roll: 0, lookAt: null });
+const NONE = Object.freeze({ turn: 0, logSize: 0, nod: 0, roll: 0, lookAt: null });
 
 /** The height at `k` of a hop from `y0` to `y1`: a thrown ball that clears
  *  the higher end by `clear`. */
@@ -79,25 +89,36 @@ export function createMotion({ track, lengthS, surfaceAt, targets = {} }) {
     return (lookUp(turned, to) - lookUp(turned, from)) / (to - from);
   }
 
-  const spotAt = (t, c) => {
+  /** Where the figure is at `t` if `pin` were the only one. */
+  function spotAt(t, pin) {
     const at = track(t);
-    return { x: at.x + c.dx, y: at.y + c.dy, z: at.z + c.dz };
-  };
+    if (!isRaised(pin)) return { x: at.x + pin.dx, y: at.y + pin.dy, z: at.z + pin.dz };
+    const from = track(pin.t);
+    const way = Math.hypot(at.x - from.x, at.z - from.z);
+    const k = way > 0 ? (RAISED_REACH_M * Math.tanh(way / RAISED_REACH_M)) / way : 1;
+    return {
+      x: from.x + pin.dx + (at.x - from.x) * k,
+      y: at.y + pin.dy,
+      z: from.z + pin.dz + (at.z - from.z) * k,
+    };
+  }
 
   /** How the figure gets from pin `a` to pin `b`. */
   function wayBetween(a, b) {
     const from = lookUp(walked, a.t);
     const length = lookUp(walked, b.t) - from;
-    if (length >= STILL_M && Math.abs(b.dy - a.dy) <= LEVEL_M) return { kind: "bend", from, length };
-    if (Math.hypot(b.dx - a.dx, b.dy - a.dy, b.dz - a.dz) <= SAME_PLACE_M) {
-      return { kind: "settle", start: Math.max(a.t, b.t - HOP_S), end: b.t };
-    }
     const land = spotAt(b.t, b);
+    const change = between(spotAt(b.t, a), land);
+    const raised = [a, b].filter(isRaised).length;
+    const isOnePlace = change <= (raised === 2 ? LEVEL_M : SAME_PLACE_M);
+    const isLevel = raised === 0 && Math.abs(b.dy - a.dy) <= LEVEL_M && length >= WAY_PER_CHANGE * change;
+    if (length >= STILL_M && (isLevel || isOnePlace)) return { kind: "bend", from, length };
+    if (isOnePlace) return { kind: "settle", start: Math.max(a.t, b.t - HOP_S), end: b.t };
     for (let hops = 1; ; hops++) {
       // Pins too close together for all hops make them quicker.
       const start = Math.max(a.t, b.t - hops * HOP_S);
       const leave = spotAt(start, a);
-      const far = Math.hypot(land.x - leave.x, land.y - leave.y, land.z - leave.z);
+      const far = between(leave, land);
       if (far <= hops * HOP_REACH_M + 1e-9) return { kind: "hop", start, end: b.t, hops, leave, land };
     }
   }
@@ -115,16 +136,18 @@ export function createMotion({ track, lengthS, surfaceAt, targets = {} }) {
     };
     const p = stone(i);
     const q = stone(i + 1);
-    const clear = Math.min(HOP_CLEAR_M, 0.04 + 0.3 * Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z));
+    const clear = Math.min(HOP_CLEAR_M, 0.04 + 0.3 * between(p, q));
     return { x: mix(p.x, q.x, k), y: hopHeight(p.y, q.y, k, clear), z: mix(p.z, q.z, k) };
   }
 
-  /** The correction at `t`, and in a hop the spot in the air. */
+  /** The correction at `t`, and the place it leads to; no place without pins. */
   function correctionAt(pins, t) {
-    if (pins.length === 0) return { ...NONE, spot: null, next: null, nextIn: Infinity };
+    if (pins.length === 0) return { ...NONE, spot: null, airborne: false, next: null, nextIn: Infinity };
     const after = pins.findIndex((pin) => pin.t > t);
-    if (after === 0) return { ...pins[0], spot: null, next: null, nextIn: Infinity };
-    if (after < 0) return { ...pins.at(-1), spot: null, next: null, nextIn: Infinity };
+    if (after <= 0) {
+      const pin = pins.at(after === 0 ? 0 : -1);
+      return { ...pin, spot: spotAt(t, pin), airborne: false, next: null, nextIn: Infinity };
+    }
     const a = pins[after - 1];
     const b = pins[after];
     const way = wayBetween(a, b);
@@ -132,18 +155,16 @@ export function createMotion({ track, lengthS, surfaceAt, targets = {} }) {
       way.kind === "bend"
         ? clamp01((lookUp(walked, t) - way.from) / way.length)
         : smooth((t - way.start) / (way.end - way.start));
-    const spot = way.kind === "hop" && t > way.start ? hopSpot(way, t) : null;
-    const move = way.kind === "hop" ? 0 : k;
+    const airborne = way.kind === "hop" && t > way.start;
+    const walks = () => mixSpot(spotAt(t, a), spotAt(t, b), way.kind === "hop" ? 0 : k);
     return {
-      dx: mix(a.dx, b.dx, move),
-      dy: mix(a.dy, b.dy, move),
-      dz: mix(a.dz, b.dz, move),
       turn: mixTurn(a.turn, b.turn, k),
       logSize: mix(a.logSize, b.logSize, k),
       nod: mix(a.nod, b.nod, k),
       roll: mix(a.roll, b.roll, k),
       lookAt: a.lookAt,
-      spot,
+      spot: airborne ? hopSpot(way, t) : walks(),
+      airborne,
       next: b,
       nextIn: b.t - t,
     };
@@ -157,7 +178,7 @@ export function createMotion({ track, lengthS, surfaceAt, targets = {} }) {
   function poseAt(pins, t) {
     const acted = track(t);
     const c = correctionAt(pins, t);
-    const spot = c.spot ?? { x: acted.x + c.dx, y: acted.y + c.dy, z: acted.z + c.dz };
+    const spot = c.spot ?? { x: acted.x, y: acted.y, z: acted.z };
     const heading = (lookAt, turn) => {
       const target = targets[lookAt]?.(t);
       if (!target) return { yaw: acted.yaw + turn, pitch: 0 };
@@ -181,7 +202,7 @@ export function createMotion({ track, lengthS, surfaceAt, targets = {} }) {
       roll: acted.roll + c.roll,
       rise: acted.rise,
       size: Math.exp(c.logSize),
-      airborne: c.spot !== null,
+      airborne: c.airborne,
     };
   }
 

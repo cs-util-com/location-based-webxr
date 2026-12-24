@@ -7,10 +7,12 @@ import {
   createMotion,
   HOP_REACH_M,
   HOP_S,
+  LEVEL_M,
   LOOK_BLEND_S,
   MAX_SPEED_M_S,
   PIN_NEAR_S,
   pinNear,
+  RAISED_REACH_M,
   SAME_PLACE_M,
   withoutPin,
   withPin,
@@ -68,12 +70,55 @@ it("plays the recording as it is without a pin", () => {
 it("moves the whole path with one pin and keeps what was acted", () => {
   // Why this test matters: this is what the first grip promises.
   const motion = real();
-  const pins = withPin(motion, [], 8, { x: 0, y: 0.48, z: -0.4 });
-  const by = { x: 0 - squirrelAt(8).x, z: -0.4 - squirrelAt(8).z };
+  const pins = withPin(motion, [], 8, { x: 0, y: 0, z: 0.3 });
+  const by = { x: 0 - squirrelAt(8).x, z: 0.3 - squirrelAt(8).z };
   for (const t of [0, 3, 5.5, 8, 14, 20]) {
     const acted = squirrelAt(t);
-    expect(like(motion.poseAt(pins, t), { ...acted, x: acted.x + by.x, y: 0.48, z: acted.z + by.z }), `at ${t} s`).toBe(true);
+    expect(like(motion.poseAt(pins, t), { ...acted, x: acted.x + by.x, y: 0, z: acted.z + by.z }), `at ${t} s`).toBe(true);
   }
+});
+
+it("keeps a figure that a pin raised near the pin's place", () => {
+  // Why this test matters: the steps were acted on the floor; on a table they
+  // would lead over the edge and on through the air.
+  const motion = createMotion({ track: (t) => ({ ...still, x: t - 5 }), lengthS: 10, surfaceAt: () => 0 });
+  const raised = pinned(motion, [{ t: 5, x: 1, y: 0.5, z: 0.2 }]);
+  const xs = Array.from({ length: 101 }, (_, i) => motion.poseAt(raised, i / 10).x);
+  expect(Math.max(...xs.map((x) => Math.abs(x - 1)))).toBeLessThanOrEqual(RAISED_REACH_M);
+  // Softly: small steps stay as they are, and no step is swallowed at once.
+  expect(motion.poseAt(raised, 5.05).x - 1).toBeCloseTo(0.05, 2);
+  expect(motion.poseAt(raised, 5.3).x).toBeGreaterThan(motion.poseAt(raised, 5.2).x + 0.02);
+  // On the floor, and by less than a step up, the way keeps its length.
+  const level = pinned(motion, [{ t: 5, x: 1, y: LEVEL_M / 2, z: 0.2 }]);
+  expect(motion.poseAt(level, 9).x).toBeCloseTo(5);
+});
+
+it("jumps between two raised pins of one height, and the arc is above both", () => {
+  // Why this test matters: from the sofa to the chair there is only air.
+  const motion = made();
+  const pins = pinned(motion, [
+    { t: 1, x: 0, y: 0.36, z: 0 },
+    { t: 9, x: 0.7, y: 0.34, z: 0 },
+  ]);
+  expect(motion.pathOf(pins).jumps).toHaveLength(1);
+  expect(motion.poseAt(pins, 9 - HOP_S / 2).y).toBeGreaterThan(0.42);
+  expect(motion.poseAt(pins, 5).x).toBeLessThanOrEqual(RAISED_REACH_M);
+});
+
+it("blends raised pins that are nearly at one place", () => {
+  // Why this test matters: a small push on the table is no reason to jump.
+  const motion = made(() => still);
+  const at = (x) => pinned(motion, [{ t: 1, x: 0, y: 0.48, z: 0 }, { t: 6, x, y: 0.48, z: 0 }]);
+  expect(motion.pathOf(at(0.09)).jumps).toEqual([]);
+  expect(motion.poseAt(at(0.09), 6 - HOP_S / 2)).toMatchObject({ y: 0.48, airborne: false });
+  expect(motion.pathOf(at(0.11)).jumps).toHaveLength(1);
+});
+
+it("jumps on the floor when the change is longer than the way walked", () => {
+  // Why this test matters: a metre spread over a few steps is a slide.
+  const motion = made();
+  const jumps = (z) => motion.pathOf(pinned(motion, [{ t: 1, x: 0, y: 0, z: 0 }, { t: 5, x: 1, y: 0, z }])).jumps.length;
+  expect([0.9, 1.1].map(jumps)).toEqual([0, 1]);
 });
 
 it("has the figure exactly where it was put at every pin's moment", () => {
@@ -103,8 +148,11 @@ it("never slides while the recording stands, and never moves faster than a hop",
       const hops = motion.pathOf(pins).jumps;
       // Pins at one place do not hop: what is left between them is made up
       // for on the ground.
-      const gaps = pins.slice(1).map((pin, i) => Math.hypot(pin.dx - pins[i].dx, pin.dy - pins[i].dy, pin.dz - pins[i].dz));
-      const settled = gaps.filter((gap) => gap <= SAME_PLACE_M).reduce((sum, gap) => sum + gap, 0);
+      const settled = pins.slice(1).reduce((sum, pin, i) => {
+        const gap = apart(motion.poseAt([pins[i]], pin.t), motion.poseAt([pin], pin.t));
+        const raised = pin.dy > LEVEL_M && pins[i].dy > LEVEL_M;
+        return sum + (gap <= (raised ? LEVEL_M : SAME_PLACE_M) ? gap : 0);
+      }, 0);
       let slid = 0;
       let fastest = 0;
       for (let t = FRAME_S; t <= LENGTH_S; t += FRAME_S) {

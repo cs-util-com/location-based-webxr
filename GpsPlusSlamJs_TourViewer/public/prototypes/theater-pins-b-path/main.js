@@ -3,7 +3,7 @@
 // What the person made is one list of pins, and every change can be undone.
 import { createPlayer } from "../theater-flow-shared/fake-takes.js";
 import { createFigure, SIZES } from "./figures.js";
-import { createMotion, pinNear, withoutPin, withPin } from "./motion.js";
+import { createMotion, LEVEL_M, PIN_NEAR_S, pinNear, withoutPin, withPin } from "./motion.js";
 import { kingAt, LENGTH_S, lineAt, loudAt, squirrelAt } from "./recording.js";
 import { createRoom } from "./room.js";
 import { surfaceAt, topAt } from "./surfaces.js";
@@ -21,7 +21,6 @@ const TURN_PER_PX = 0.016;
 const TILT_PER_PX = 0.009;
 const TILT_MAX = 0.8;
 /** A start this far above the ground is in the air. */
-const IN_THE_AIR_M = 0.08;
 
 const $ = (selector) => document.querySelector(selector);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -181,11 +180,11 @@ const onFigure = (pose, sizeM, at) => {
   const wide = Math.max(THUMB_PX, tall * 0.32);
   return Math.abs(at.x - x) < wide && Math.abs(at.y - y) < high;
 };
-/** The recorded start, offered as a place once the path has left the ground. */
+/** The recorded start, offered as a place once a pin has raised the path. */
 function offeredStart() {
   if (state.example || state.pins.length !== 1 || player.playing || state.doing || state.picking) return null;
-  const start = motion.poseAt(state.pins, 0);
-  return start.y - surfaceAt(start.x, start.z) > IN_THE_AIR_M ? { ...motion.poseAt([], 0), rise: 0 } : null;
+  const [pin] = state.pins;
+  return pin.dy > LEVEL_M && pin.t > PIN_NEAR_S ? { ...motion.poseAt([], 0), rise: 0 } : null;
 }
 /** The moment of the trail near a point of the screen, or null. A place where
  *  it stands for long gives its middle. */
@@ -490,7 +489,11 @@ function placeHandles({ x, y, tall }) {
   for (const [name, value] of [["cx", cx], ["cy", cy], ["r", radius]]) $(".orbit").setAttribute(name, value);
   for (const [kind, degrees] of [["turn", 200 + lean], ["tilt", 270 + lean], ["look", 340 + lean], ["remove", 90 + lean / 4]]) {
     const a = (degrees * Math.PI) / 180;
-    handles[kind].style.transform = `translate(${cx + radius * Math.cos(a)}px, ${cy + radius * Math.sin(a)}px)`;
+    // The words below the handle stay on the screen as well.
+    const words = handles[kind].lastElementChild.offsetWidth / 2 + 10;
+    const hx = cx + radius * Math.cos(a);
+    const x = kind === "remove" ? clamp(hx, words, innerWidth - words) : hx;
+    handles[kind].style.transform = `translate(${x}px, ${cy + radius * Math.sin(a)}px)`;
   }
 }
 
