@@ -128,6 +128,26 @@ describe("the scene's clock", () => {
     expect(sound.timeS()).toBe(before);
   });
 
+  it("asks a voice for its place only until it is over", () => {
+    // Why this test matters: to find it is work for every frame, and in a
+    // long scene most voices are over.
+    const { context, sound, begins } = bed();
+    const asked: number[] = [];
+    const first = part(0, 1);
+    const placeAt = (t: number) => {
+      asked.push(t);
+      return first.placeAt(t);
+    };
+    sound.play([{ ...first, placeAt }, part(0, 4)], 0, 4, EARS);
+    context.currentTime = begins() + 0.9;
+    asked.length = 0;
+    sound.hear(EARS);
+    expect(asked).toHaveLength(1);
+    context.currentTime = begins() + 1.1;
+    sound.hear(EARS);
+    expect(asked).toHaveLength(1);
+  });
+
   it("ends at its end, once", () => {
     const { context, sound, begins } = bed();
     sound.play([part(0, 4)], 1, 4, EARS);

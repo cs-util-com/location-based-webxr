@@ -70,6 +70,29 @@ describe("the figure of an actor", () => {
     expect(xOf(path.at(2))).toBe(5);
   });
 
+  it("says since when it is there", () => {
+    // Why this test matters: who looks at it begins to turn there.
+    const [first, later] = [takeOf(4, 0), takeOf(9, 0)];
+    expect(createActorPath([later, first], HEAD_M).fromS).toBe(4);
+    const draft = takeOf(4, 0, { isDraft: true });
+    expect(createActorPath([draft, later], HEAD_M).fromS).toBe(-Infinity);
+    expect(createActorPath([], HEAD_M).fromS).toBe(Infinity);
+  });
+
+  it("does not look into the recording again while it stands about", () => {
+    let looks = 0;
+    const { media } = takeOf(0, 0);
+    const placedAt = (t: number) => {
+      looks += 1;
+      return media.placedAt(t);
+    };
+    const take = takeOf(1, 0, { media: { ...media, placedAt } });
+    const path = createActorPath([take], HEAD_M);
+    looks = 0;
+    expect(xOf(path.at(100))).toBeCloseTo(2, 9);
+    expect(looks).toBe(0);
+  });
+
   it("is seen before a take that nobody decided about", () => {
     // Why this test matters: the person taps the strip before the take they
     // just made and sees an empty stage.

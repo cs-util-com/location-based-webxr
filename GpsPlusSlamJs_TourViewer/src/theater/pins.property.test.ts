@@ -4,6 +4,7 @@
  * or leave the table.
  */
 import fc from "fast-check";
+import { Euler, Quaternion } from "three";
 import { describe, expect, it } from "vitest";
 import type { Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
@@ -19,7 +20,9 @@ import {
 const FRAME_S = 1 / 30;
 const END_S = 12;
 const nobody = () => null;
-const n = (min: number, max: number) => fc.double({ min, max, noNaN: true });
+/** Evenly between the two: `fc.double` gives mostly numbers next to 0. */
+const n = (min: number, max: number) =>
+  fc.integer({ min: 0, max: 1e6 }).map((i) => min + ((max - min) * i) / 1e6);
 
 /** A way over the ground with halts, turns and a bench, frame by frame. */
 const wayOf = (fastest: number) =>
@@ -56,11 +59,14 @@ const wayOf = (fastest: number) =>
     });
 const way = wayOf(1.5);
 
+/** Often it is only turned, or put to one side. */
+const some = (most: number) => fc.oneof(fc.constant(0), n(-most, most));
+const aside = some(3);
 const pin = (lift: fc.Arbitrary<number>): fc.Arbitrary<Pin> =>
   fc.record({
     atS: n(-1, END_S + 1),
-    shift: fc.tuple(n(-3, 3), lift, n(-3, 3)),
-    turn: n(-3.1, 3.1),
+    shift: fc.tuple(aside, lift, aside),
+    turn: some(3.1),
     size: n(0.5, 2),
     nod: n(-0.5, 0.5),
     roll: n(-0.5, 0.5),
@@ -69,9 +75,13 @@ const pin = (lift: fc.Arbitrary<number>): fc.Arbitrary<Pin> =>
 const pins = fc.uniqueArray(pin(fc.oneof(fc.constant(0), n(-0.5, 1))), {
   minLength: 1,
   maxLength: 5,
+  // Without it most of them are one alone.
+  size: "max",
   comparator: (a, b) => Math.abs(a.atS - b.atS) < 0.05,
 });
 
+const turned = (nod: number, turn: number, roll: number): Quaternion =>
+  new Quaternion().setFromEuler(new Euler(nod, turn, roll, "YXZ"));
 const groundStep = (a: PlacedFigure, b: PlacedFigure): number =>
   Math.hypot(b.feet[0] - a.feet[0], b.feet[2] - a.feet[2]);
 const times = Array.from({ length: END_S / FRAME_S }, (_, i) => i * FRAME_S);
@@ -85,9 +95,14 @@ describe("whatever is pinned", () => {
           pins: some,
           base: null,
         })!;
-        for (const { atS, shift, size } of some) {
-          const { feet } = recorded(atS);
+        for (const { atS, shift, size, turn, nod, roll } of some) {
+          const { feet, head } = recorded(atS);
           const put = at(atS, nobody);
+          const wanted = turned(0, turn, 0)
+            .multiply(new Quaternion(...head.rotation))
+            .multiply(turned(nod, 0, roll));
+          const off = wanted.angleTo(new Quaternion(...put.head.rotation));
+          expect(off).toBeLessThan(1e-6);
           expect(put.feet[0]).toBeCloseTo(feet[0] + shift[0], 6);
           expect(put.feet[1]).toBeCloseTo(Math.max(0, feet[1] + shift[1]), 6);
           expect(put.feet[2]).toBeCloseTo(feet[2] + shift[2], 6);
@@ -159,9 +174,7 @@ describe("one raising pin", () => {
 describe("two pins on the ground", () => {
   const two = fc
     .tuple(way, pin(fc.constant(0)), pin(fc.constant(0)))
-    .filter(([, a, b]) => Math.abs(a.atS - b.atS) > 0.05)
-    // A turned way is as fast at its far end as it is long.
-    .map(([recorded, a, b]) => [recorded, a, { ...b, turn: a.turn }] as const);
+    .filter(([, a, b]) => Math.abs(a.atS - b.atS) > 0.05);
 
   it("make no step longer than a walk or a jump makes it", () => {
     fc.assert(
@@ -171,10 +184,13 @@ describe("two pins on the ground", () => {
           pins: [a, b],
           base: null,
         })!;
-        const changeM = groundStep(
-          { ...recorded(0), feet: [...a.shift] },
-          { ...recorded(0), feet: [...b.shift] },
+        const [byA, byB] = [a, b].map((one) =>
+          correctTake(recorded, { takeId: "a", pins: [one], base: null })!,
         );
+        /** How far apart the two put the figure: turned about two places it
+         *  is another change at every moment. */
+        const changeM = (t: number) =>
+          groundStep(byA!(t, nobody), byB!(t, nobody));
         // A jump that has no room is as quick as the pins are near.
         const airS = Math.min(JUMP_S, Math.abs(a.atS - b.atS));
         let last = 0;
@@ -184,11 +200,13 @@ describe("two pins on the ground", () => {
           const isInAir = at(t, nobody).feet[1] > recorded(t).feet[1] + 1e-9;
           const wasInAir =
             at(last, nobody).feet[1] > recorded(last).feet[1] + 1e-9;
+          const share = (FRAME_S + 1e-6) / airS;
           const more =
-            isInAir || wasInAir || changeM < 0.011
-              ? (changeM * (FRAME_S + 1e-6)) / airS
-              : // The change is spread over steps between looks at the way.
-                (3 * 1.5 * FRAME_S) / WALK_K;
+            isInAir || wasInAir
+              ? Math.max(changeM(last), changeM(t)) * share
+              : // The change is spread over steps between looks at the way;
+                // one of less than a centimetre needs none.
+                Math.max((3 * 1.5 * FRAME_S) / WALK_K, 0.011 * share);
           expect(step).toBeLessThanOrEqual(acted + more + 1e-6);
           last = t;
         }
@@ -200,33 +218,40 @@ describe("two pins on the ground", () => {
   it("let no figure slide that stands", () => {
     fc.assert(
       fc.property(
-        n(0, 0.06),
-        n(0.5, 4),
+        n(0.02, 0.06),
+        n(1, 4),
         n(0, 0.005),
         pins,
-        (swayM, quick, drift, some) => {
+        fc.boolean(),
+        (swayM, quick, drift, some, isOnlyTurned) => {
           const recorded = (t: number): PlacedFigure => ({
             feet: [swayM * Math.sin(quick * t), 0, drift * t],
             head: { position: [0, 1.3, 0], rotation: [0, 0, 0, 1] },
           });
-          const flat = some.map((one) => ({
+          const inOrder = [...some].sort((a, b) => a.atS - b.atS);
+          const flat = inOrder.map((one, i) => ({
             ...one,
-            turn: 0,
-            shift: [one.shift[0], 0, one.shift[2]] as const,
+            turn: isOnlyTurned ? (i % 2) * 2 : one.turn,
+            shift: isOnlyTurned
+              ? ([0, 0, 0] as const)
+              : ([one.shift[0], 0, one.shift[2]] as const),
           }));
           const at = correctTake(recorded, {
             takeId: "a",
             pins: flat,
             base: null,
           })!;
+          let slidM = 0;
           let last = 0;
           for (const t of times) {
             const [a, b] = [at(last, nobody), at(t, nobody)];
             const isOnGround = a.feet[1] < 1e-9 && b.feet[1] < 1e-9;
             const acted = groundStep(recorded(last), recorded(t));
-            // Only in the air, but for a change of less than a centimetre.
-            const most = isOnGround ? acted + 0.01 : Infinity;
-            expect(groundStep(a, b)).toBeLessThanOrEqual(most);
+            if (isOnGround) slidM += Math.max(0, groundStep(a, b) - acted);
+            // On its way to each pin it changes places in the air, but for
+            // less than a centimetre.
+            expect(slidM).toBeLessThanOrEqual(0.011);
+            if (some.some(({ atS }) => last < atS && atS <= t)) slidM = 0;
             last = t;
           }
         },

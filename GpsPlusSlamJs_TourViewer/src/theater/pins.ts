@@ -7,7 +7,7 @@
  */
 
 import { Euler, Quaternion } from "three";
-import { easeAngle } from "../angle-easing";
+import { easeAngle, wrapAngle } from "../angle-easing";
 import { smoothstep } from "../smoothstep";
 import type { ActorBase, Pin } from "../theater-document";
 import type { PlacedFigure } from "./figure-place";
@@ -44,8 +44,15 @@ const ON_THE_SPOT_M = 0.05;
 
 /** The figure as it was recorded, `t` seconds into the take. */
 type Recorded = (t: number) => PlacedFigure;
-/** Where the feet of another actor are now; `null`: it is not there. */
-export type FeetOf = (actorId: string) => Point | null;
+/** Another actor at one moment. */
+interface OtherActor {
+  readonly feet: Point;
+  /** Seconds since it came on. */
+  readonly sinceS: number;
+}
+/** An actor as it is now, or was `agoS` seconds ago; `null`: it is not there
+ *  then. */
+export type OtherAt = (actorId: string, agoS: number) => OtherActor | null;
 
 /** What the thresholds are, to be tried with others. */
 export interface PinRules {
@@ -75,12 +82,11 @@ export function heldNear(
   return [x * k, z * k];
 }
 
-const distance = (a: Point, b: Point): number =>
+export const distance = (a: Point, b: Point): number =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** From `a` (0) to `b` (1) through the air, as something thrown. */
-function thrown(a: Point, b: Point, k: number): Point {
-  const hopM = Math.min(HOP_M, distance(a, b) / 2);
+function thrown(a: Point, b: Point, k: number, hopM: number): Point {
   const rise = Math.abs(b[1] - a[1]);
   // The arc whose top is `hopM` above the higher end.
   const arc = rise + 2 * hopM + 2 * Math.sqrt(hopM * (hopM + rise));
@@ -97,16 +103,18 @@ const straight = (a: Point, b: Point, k: number): Point => [
 /**
  * Between two places the figure is not carried over by its own steps.
  * `leavesS` seconds before it has to be there it sets off, `at` gives where
- * it is with `k` of that time gone.
+ * it is with `k` of that time gone. `farM` is how far apart the two are; both
+ * may move meanwhile, and then it is the most they are.
  */
 export function goingOver(
-  a: Point,
-  b: Point,
+  farM: number,
   isOnThing: boolean,
   jumpS: number = JUMP_S,
 ): { readonly leavesS: number; at(a: Point, b: Point, k: number): Point } {
-  const isNear = distance(a, b) < (isOnThing ? SAME_PLACE_M : NO_CHANGE_M);
-  return { leavesS: jumpS, at: isNear ? straight : thrown };
+  const isNear = farM < (isOnThing ? SAME_PLACE_M : NO_CHANGE_M);
+  const hopM = Math.min(HOP_M, farM / 2);
+  const jump = (a: Point, b: Point, k: number) => thrown(a, b, k, hopM);
+  return { leavesS: jumpS, at: isNear ? straight : jump };
 }
 
 /** One pin with the place around which its take is turned. */
@@ -135,20 +143,26 @@ function feetBy(
   ];
 }
 
-/** Metres walked up to moments `WAY_STEP_S` apart. A figure that sways has
+/** From `fromS` to `toS` in steps of `WAY_STEP_S` or a little less. */
+function momentsIn(fromS: number, toS: number): number[] {
+  const steps = Math.max(1, Math.ceil((toS - fromS) / WAY_STEP_S));
+  return Array.from(
+    { length: steps + 1 },
+    (_, i) => fromS + ((toS - fromS) * i) / steps,
+  );
+}
+
+/** Metres walked up to each of `moments`. A figure that sways has
  *  not walked: the way is that of a stone it pulls on a rope. */
 function wayWalked(
   recorded: Recorded,
-  fromS: number,
-  toS: number,
+  moments: readonly number[],
   swayM: number,
 ): number[] {
-  const steps = Math.max(1, Math.ceil((toS - fromS) / WAY_STEP_S));
-  const [startX, , startZ] = recorded(fromS).feet;
-  let [x, z] = [startX, startZ];
+  let [x, , z] = recorded(moments[0]!).feet;
   let walked = 0;
-  return Array.from({ length: steps + 1 }, (_, i) => {
-    const [feetX, , feetZ] = recorded(fromS + ((toS - fromS) * i) / steps).feet;
+  return moments.map((t) => {
+    const [feetX, , feetZ] = recorded(t).feet;
     const far = Math.hypot(feetX - x, feetZ - z);
     const pulled = Math.max(0, far - swayM);
     if (pulled > 0) {
@@ -174,27 +188,27 @@ function passage(
   rules: PinRules,
 ): Passage {
   const spanS = toS - fromS;
+  const putBy = (held: Held, t: number) => feetBy(held, recorded(t), rules);
   // The two corrections are compared, not the places: what was acted well
-  // needs no second jump.
-  const changeAt = (t: number): readonly [Point, Point, number] => {
-    const figure = recorded(t);
-    const a = feetBy(from, figure, rules);
-    const b = feetBy(to, figure, rules);
-    const offM = Math.max(
-      Math.abs(a[1] - figure.feet[1]),
-      Math.abs(b[1] - figure.feet[1]),
+  // needs no second jump. Turned about two places they are apart by another
+  // way at every moment.
+  const farthestAt = (moments: readonly number[]): number =>
+    moments.reduce(
+      (most, t) => Math.max(most, distance(putBy(from, t), putBy(to, t))),
+      0,
     );
-    return [a, b, offM];
-  };
-  const [a, b, offM] = changeAt(toS);
-  const [a0, b0] = changeAt(fromS);
-  const changeM = Math.max(distance(a, b), distance(a0, b0));
+  const offM = Math.max(
+    ...[from, to].map((held) =>
+      Math.abs(putBy(held, toS)[1] - recorded(toS).feet[1]),
+    ),
+  );
   const isOnThing = offM > rules.heightM;
 
   if (!isOnThing) {
-    const walked = wayWalked(recorded, fromS, toS, rules.swayM);
+    const moments = momentsIn(fromS, toS);
+    const walked = wayWalked(recorded, moments, rules.swayM);
     const wholeM = walked.at(-1)!;
-    if (wholeM > 0 && wholeM >= rules.walkK * changeM) {
+    if (wholeM > 0 && wholeM >= rules.walkK * farthestAt(moments)) {
       return (t, here, there) => {
         const i = ((t - fromS) / spanS) * (walked.length - 1);
         const before = walked[Math.floor(i)]!;
@@ -204,8 +218,9 @@ function passage(
       };
     }
   }
-  const over = goingOver(a, b, isOnThing, rules.jumpS);
-  const airS = Math.min(over.leavesS, spanS);
+  const airS = Math.min(rules.jumpS, spanS);
+  const farM = farthestAt(momentsIn(toS - airS, toS));
+  const over = goingOver(farM, isOnThing, rules.jumpS);
   return (t, here, there) => {
     const k = Math.max(0, (t - (toS - airS)) / airS);
     return { k, feet: over.at(here, there, k) };
@@ -224,27 +239,27 @@ function calmYaw(recorded: Recorded, t: number): number {
   return Math.atan2(z, x);
 }
 
-/** The turn that lets the figure look at `actorId`, or its own `turn`. */
-function turnTo(
-  actorId: string | null,
-  turn: number,
-  feet: Point,
-  calm: () => number,
-  feetOf: FeetOf,
-): number {
-  const there = actorId === null ? null : feetOf(actorId);
-  if (there === null) return turn;
-  const [dx, dz] = [there[0] - feet[0], there[2] - feet[2]];
-  if (Math.hypot(dx, dz) < ON_THE_SPOT_M) return turn;
-  return Math.atan2(-dx, -dz) - calm();
+/** The turn that lets the figure on `feet` look at `other`, `null` when it is
+ *  in no direction. */
+function turnTo(feet: Point, other: Point, calm: number): number | null {
+  const [dx, dz] = [other[0] - feet[0], other[2] - feet[2]];
+  return Math.hypot(dx, dz) < ON_THE_SPOT_M
+    ? null
+    : Math.atan2(-dx, -dz) - calm;
 }
+
+/** From the angle `a` (0) to `b` (1), both as they are by now, the way round
+ *  that was the shorter one, `way`, when it began: were the other one taken
+ *  as soon as it is shorter, the head would snap round. */
+const easeOn = (a: number, b: number, way: number, k: number): number =>
+  a + (way + wrapAngle(b - a - way)) * k;
 
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const AXIS_ORDER = "YXZ";
 
-/** The corrected figure `t` seconds into the take. `feetOf` says where those
+/** The corrected figure `t` seconds into the take. `otherAt` says where those
  *  are at whom it looks. */
-export type Corrected = (t: number, feetOf: FeetOf) => PlacedFigure;
+export type Corrected = (t: number, otherAt: OtherAt) => PlacedFigure;
 
 /**
  * A take as its pins put it, or `null` when nothing is pinned and it plays as
@@ -285,31 +300,72 @@ export function correctTake(
       passage(recorded, [held[i]!, times[i]!], [to, times[i + 1]!], rules),
     );
 
-  return (t, feetOf) => {
+  /** The place at `t`, how far it is from one pin to the next by then, and
+   *  the turn that those two give. */
+  function placeAt(t: number) {
     const figure = recorded(t);
     const last = times.filter((atS) => atS <= t).length - 1;
     // Before the first pin and after the last one the nearest holds.
     const from = held[Math.max(0, last)]!;
     const to = last < 0 ? from : (held[last + 1] ?? from);
+    const [a, b] = [from.pin, to.pin];
     let k = 0;
     let feet = feetBy(from, figure, rules);
     if (to !== from) {
       const there = feetBy(to, figure, rules);
       ({ k, feet } = passages[last]!(t, feet, there));
     }
-    const [a, b] = [from.pin, to.pin];
+    return { figure, last, a, b, k, feet, turn: easeAngle(a.turn, b.turn, k) };
+  }
+  type Place = ReturnType<typeof placeAt>;
 
-    // Nobody is looked at before the pin that says so.
-    const ownTurn = easeAngle(a.turn, b.turn, k);
-    const calm = () => calmYaw(recorded, t);
-    const towards = (i: number): number =>
-      turnTo(held[i]?.pin.lookAt ?? null, ownTurn, feet, calm, feetOf);
-    const turn = easeAngle(
-      towards(last - 1),
-      towards(last),
-      last < 0 ? 0 : smoothstep(0, LOOK_S, t - times[last]!),
-    );
+  /** The turn at `now` with all that is looked at. */
+  function lookingTurn(now: number, here: Place, otherAt: OtherAt): number {
+    const placeOf = (t: number): Place => (t === now ? here : placeAt(t));
+    /** Towards whom the pin says; its own turn while nobody is there. */
+    const towards = (lookAt: string | null, t: number): number => {
+      const { feet, turn } = placeOf(t);
+      const other = lookAt === null ? null : otherAt(lookAt, now - t);
+      if (other === null) return turn;
+      const to = turnTo(feet, other.feet, calmYaw(recorded, t));
+      return to ?? turn;
+    };
+    /** The same, but one who comes on is not looked at all at once. */
+    const wanted = (i: number, t: number): number => {
+      const { lookAt } = held[i]!.pin;
+      const sinceS = lookAt === null ? null : otherAt(lookAt, now - t)?.sinceS;
+      const to = towards(lookAt, t);
+      if (sinceS == null || sinceS >= LOOK_S) return to;
+      // A moment later, lest it is not there yet.
+      const cameS = t - sinceS + 1e-6;
+      const way = wrapAngle(towards(lookAt, cameS) - placeOf(cameS).turn);
+      return easeOn(placeOf(t).turn, to, way, smoothstep(0, LOOK_S, sinceS));
+    };
+    // Nobody is looked at before the pin that says so, and each look begins
+    // where the ones before had come to, which may not be all of their way.
+    const done = times.filter((atS) => atS <= now - LOOK_S).length - 1;
+    const first = Math.max(0, done);
+    const ways: number[] = [];
+    const reached = (t: number, until: number): number => {
+      let turn = placeOf(t).turn;
+      for (let i = first; i <= until; i++) {
+        const k = smoothstep(0, LOOK_S, t - times[i]!);
+        turn = easeOn(turn, wanted(i, t), ways[i - first]!, k);
+      }
+      return turn;
+    };
+    for (let i = first; i <= here.last; i++) {
+      const atS = times[i]!;
+      const isDone = i === done;
+      ways.push(isDone ? 0 : wrapAngle(wanted(i, atS) - reached(atS, i - 1)));
+    }
+    return reached(now, here.last);
+  }
 
+  return (t, otherAt) => {
+    const here = placeAt(t);
+    const { figure, a, b, k, feet } = here;
+    const turn = lookingTurn(t, here, otherAt);
     const { position, rotation } = figure.head;
     const q = new Quaternion()
       .setFromEuler(new Euler(0, turn, 0, AXIS_ORDER))

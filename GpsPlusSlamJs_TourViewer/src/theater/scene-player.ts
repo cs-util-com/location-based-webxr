@@ -17,7 +17,7 @@ import type { SoundSetting } from "./hearing";
 import type { PageRootState, TakeStatus } from "./page-slice";
 import { playedTakes } from "./page-view";
 import { createSceneSound, type VoicePart } from "./scene-sound";
-import type { FeetOf } from "./pins";
+import type { OtherAt } from "./pins";
 import { createStageShow, type ShownFigure } from "./stage-show";
 import type { StoredTake } from "./take-files";
 import { voicePlace } from "./take-media";
@@ -120,12 +120,14 @@ export function createScenePlayer({
       const media = shelf.get(takeId);
       if (media === null) return [];
       const { buffer, gain, placedAt } = media;
-      const path = pathsNow().get(actorId);
       const isSeen = placedAt(0) !== null;
-      const placeAt = (t: number) =>
-        voicePlace(
-          (isSeen && path?.at(startS + t, feetOf(startS + t))?.placed) || null,
-        );
+      // The way is looked up each time: the figure may be put elsewhere while
+      // it speaks.
+      const placeAt = (t: number) => {
+        const path = pathsNow().get(actorId);
+        const now = path?.at(startS + t, othersAt(startS + t));
+        return voicePlace((isSeen && now?.placed) || null);
+      };
       return [{ startS, lengthS, buffer, gain, placeAt }];
     });
 
@@ -157,10 +159,14 @@ export function createScenePlayer({
   const headS = (): number => Math.max(0, sound.timeS());
 
   /** Where an actor is at a second of the scene. */
-  const feetOf =
-    (sceneS: number): FeetOf =>
-    (actorId) =>
-      paths.get(actorId)?.at(sceneS)?.placed.feet ?? null;
+  const othersAt =
+    (sceneS: number): OtherAt =>
+    (actorId, agoS) => {
+      const path = paths.get(actorId);
+      const then = path?.at(sceneS - agoS);
+      if (!path || !then) return null;
+      return { feet: then.placed.feet, sinceS: sceneS - agoS - path.fromS };
+    };
 
   let paths: ReadonlyMap<string, ActorPath> = new Map();
   /** What `paths` were made of. */
@@ -183,7 +189,6 @@ export function createScenePlayer({
     const isSame =
       parts.length === madeOf.length && parts.every((v, i) => v === madeOf[i]);
     if (isSame) return paths;
-    madeOf = parts;
     paths = new Map(
       scene.actors.map(({ actorId, libraryId, base }) => [
         actorId,
@@ -194,6 +199,8 @@ export function createScenePlayer({
         ),
       ]),
     );
+    // Only now: what cannot be made is tried and told again.
+    madeOf = parts;
     return paths;
   }
 
@@ -210,7 +217,7 @@ export function createScenePlayer({
     const { session } = state().theater;
     const shown: ShownFigure[] = [];
     for (const [actorId, path] of pathsNow()) {
-      const now = path.at(headS(), feetOf(headS()));
+      const now = path.at(headS(), othersAt(headS()));
       if (now === null) continue;
       shown.push({
         actorId,

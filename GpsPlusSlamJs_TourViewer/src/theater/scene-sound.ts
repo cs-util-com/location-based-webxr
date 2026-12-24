@@ -64,6 +64,8 @@ export function createSceneSound(
   bus.output.connect(context.destination);
 
   let voices: {
+    /** The second of the scene after which it is silent. */
+    readonly endS: number;
     readonly move: (t: number, ears: Pose) => void;
     readonly stop: () => void;
   }[] = [];
@@ -96,6 +98,7 @@ export function createSceneSound(
     spot.output.connect(bus.input);
     source.start(at + Math.max(0, startS - fromS), offset, end - offset);
     voices.push({
+      endS: startS + end,
       move: (t, by) => spot.move(placeIn(t), by),
       stop() {
         const now = context.currentTime;
@@ -134,7 +137,7 @@ export function createSceneSound(
     timeS,
     hear(ears) {
       const now = timeS();
-      for (const voice of voices) voice.move(now, ears);
+      for (const voice of voices) if (now <= voice.endS) voice.move(now, ears);
     },
   };
 }

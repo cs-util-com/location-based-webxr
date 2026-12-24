@@ -7,8 +7,9 @@ Puts a take right where its creator pinned the figure to a place. The recorded m
 ## Public API
 
 - `correctTake(recorded, { takeId, pins, base }, rules?) -> Corrected | null` - `recorded(t)` is the figure `t` seconds into the take, also before and after it. `null` when nothing is pinned: the take plays as it was recorded.
-  - `Corrected(t, feetOf) -> PlacedFigure` - `feetOf(actorId)` is where another actor stands at that moment, or `null`.
-- `goingOver(a, b, isOnThing, jumpS?) -> { leavesS, at }` - how a figure gets from one place to another without walking: a jump, or straight where they are next to each other. `at(a, b, k)` is the place with `k` of the time gone.
+  - `Corrected(t, otherAt) -> PlacedFigure` - `otherAt(actorId, agoS)` is where another actor stood `agoS` seconds before that moment (below 0: will stand) and since when it had been there, or `null`.
+- `goingOver(farM, isOnThing, jumpS?) -> { leavesS, at }` - how a figure gets from one place to another without walking: a jump, or straight where they are next to each other. `farM` is the most they are apart while it goes. `at(a, b, k)` is the place with `k` of the time gone.
+- `distance(a, b)` - between two places, metres.
 - `heldNear([x, z], radiusM)` - a way held softly near its middle.
 - `HEIGHT_M`, `RADIUS_M`, `WALK_K`, `JUMP_S` - the thresholds below.
 - None throws. The values of a pin have been through `parseTheaterScene` or `pinSet` (`theater-document.ts`).
@@ -22,12 +23,13 @@ Puts a take right where its creator pinned the figure to a place. The recorded m
   - Along with its steps, when neither pin raises or lowers it by more than `HEIGHT_M` and it walks at least `WALK_K` times as far as the change. How far it is follows the way walked: where it halts nothing moves. Sway within 0.15 m is no way.
   - Otherwise in one jump of `JUMP_S` that lands at the second pin's moment, or in the time there is between them. Its arc rises up to 0.1 m above the higher end. So also from a sofa to a chair of the same height.
   - Straight and without a jump where the two are less than 0.1 m apart on furniture, or less than 1 cm on the ground.
-  - The two corrections are compared, not the two places: a jump that was acted needs no second one.
+  - The two corrections are compared, not the two places: a jump that was acted needs no second one. The most they are apart counts, over the whole way for the walk and over its own time for the jump: a pin that only turns the figure changes nothing at its own moment, and just before it the turned way of a walking figure is a metre beside the other.
   - Turn, size (in its logarithm), nod and roll go over in the same time.
 - **On furniture:** a pin that raises the figure by more than `HEIGHT_M` holds its steps within `RADIUS_M` of the pin. Near it they are as they were acted, further out ever shorter, and none is longer than it was. A way that was acted up there is not held.
-- Looking at somebody begins at the pin that says so and ends at the next one, each over 0.5 s. The figure turns there; turns quicker than 1.5 s are the actor's own and stay. The pin's own turn then counts for the way only. In a take that only follows the base it holds all the time.
+- Looking at somebody begins at the pin that says so, or when that one comes on, and ends at the next pin, each over 0.5 s. A look that is cut short by the next pin goes on from where it had come to. It keeps the way round that was the shorter one as it began. The figure turns there; turns quicker than 1.5 s are the actor's own and stay. The pin's own turn then counts for the way only. In a take that only follows the base it holds all the time.
 - Nothing is put below the floor, or below where it was recorded if that is lower.
-- It depends on `t` alone, and what takes long is worked out once.
+- It depends on `t` alone, and what takes long is worked out once. While a look is eased in, the moment it began is worked out again, so that costs about twice as much.
+- Within 5 cm of whom it looks at a figure turns back to its own direction at once: there is no direction to that one.
 
 ### What the thresholds were tried on
 
@@ -48,10 +50,10 @@ All of this is made-up movement; none of it was judged on a phone.
 
 ```ts
 const corrected = correctTake(recorded, { takeId, pins, base });
-const figure = corrected?.(1.5, feetOf) ?? recorded(1.5);
+const figure = corrected?.(1.5, otherAt) ?? recorded(1.5);
 ```
 
 ## Tests
 
 - `pins.test.ts` - each rule above with a figure that stands, walks or halts.
-- `pins.property.test.ts` - any way with any pins: exactly at each pin, never below the floor; with one raising pin never out of the radius and no step longer; between two pins no step longer than a walk or a jump makes it; a figure that sways or drifts does not slide.
+- `pins.property.test.ts` - any way with any pins: exactly at each pin, its turn, nod and tilt too, never below the floor; with one raising pin never out of the radius and no step longer; between two pins no step longer than a walk or a jump makes it; a figure that sways or drifts slides less than 1.1 cm on its way to a pin, also when it is only turned.

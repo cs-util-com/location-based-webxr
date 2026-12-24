@@ -31,7 +31,8 @@ What is seen and heard of a scene in AR: its figures at the play head, their voi
 - During the count the person's figure stands where it would if the take began in this frame. While the take runs it is not shown: the person is it.
 - A take that waits for its decision is seen also before its start, so that there is something to look at.
 - The ways of the figures are made anew only when a take comes, goes, has been read or is pinned.
-- **A pinned figure is seen and heard at the same place**: the voice comes from the head of the figure that is drawn, also when that was moved, raised or made larger.
+- **A pinned figure is seen and heard at the same place**: the voice comes from the head of the figure that is drawn, also when that was moved, raised or made larger, and while it speaks.
+- When the ways cannot be made, every frame says so again: a figure that stands on where it was would look like a pin that does nothing.
 - Whom a figure looks at is asked for the same second, as that one stands without looking at anybody.
 
 ## Example

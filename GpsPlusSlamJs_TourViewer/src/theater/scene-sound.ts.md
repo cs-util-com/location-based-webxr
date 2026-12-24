@@ -20,6 +20,7 @@ Plays the voices of a scene on one clock, each from where its figure's mouth is.
 - A part whose `buffer` is `null` is silent; the others still play.
 - A part that began before `fromS` starts in its middle; one that is over by then does not start.
 - Playing starts 50 ms ahead, so that all parts start together, and a voice that is stopped fades out over 10 ms, or it would click.
+- A voice that is over is not moved any more: its place is not asked for.
 - The sound of one voice is that of `voice-sound.ts`; this module adds only the time.
 
 ## Example

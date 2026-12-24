@@ -119,10 +119,11 @@ describe("the base of an actor", () => {
     const other = correctTake(walks, { takeId: "later", pins: [], base })!;
     expect(other(2, nobody).feet).toEqual([0, 0.4, -2]);
     // It looks at the king all the time: no moment of this take began that.
-    const king = () => [5, 0, -2] as const;
-    expect(
-      yawOf(other(2, (id) => (id === "king" ? [...king()] : null))),
-    ).toBeCloseTo(-Math.PI / 2, 2);
+    const king = { feet: [5, 0, -2] as const, sinceS: 99 };
+    expect(yawOf(other(2, (id) => (id === "king" ? king : null)))).toBeCloseTo(
+      -Math.PI / 2,
+      2,
+    );
   });
 
   it("does not move a take that has pins of its own", () => {
@@ -166,6 +167,18 @@ describe("between two pins the figure", () => {
     expect(Math.max(...up)).toBeCloseTo(0.1, 3);
     expect(at(7).feet[0]).toBeCloseTo(1 + recorded(7).feet[0], 9);
     expect(at(7).feet[1]).toBeCloseTo(0, 9);
+  });
+
+  it("jumps too where a pin only turns it while it walks", () => {
+    // Why this test matters: about the pin's own place a turn changes
+    // nothing. Just before, the turned way is far beside the other one, and
+    // the figure would slide over to it.
+    const at = pinned(walks, pinAt(1), pinAt(4, { turn: Math.PI / 2 }));
+    const lands = 4 - JUMP_S;
+    expect(at(lands).feet[0]).toBeCloseTo(0, 9);
+    expect(Math.max(...heights(at, lands, 4))).toBeGreaterThan(0.05);
+    expect(at(4).feet[1]).toBeCloseTo(0, 9);
+    expect(at(4).feet[2]).toBeCloseTo(-4, 9);
   });
 
   it("jumps where the way is short for the change", () => {
@@ -250,8 +263,12 @@ describe("on furniture", () => {
 });
 
 describe("looking at somebody", () => {
-  const king = (id: string): [number, number, number] | null =>
-    id === "king" ? [3, 0, 0] : null;
+  /** The king, who came `sinceS` ago. */
+  const kingFor = (sinceS: number) => (id: string, agoS: number) =>
+    id === "king" && agoS <= sinceS
+      ? { feet: [3, 0, 0] as const, sinceS: sinceS - agoS }
+      : null;
+  const king = kingFor(99);
   const RIGHT = -Math.PI / 2;
 
   it("begins at its pin and ends at the next one", () => {
@@ -283,6 +300,58 @@ describe("looking at somebody", () => {
     const at = pinned(stands, pinAt(0, { lookAt: "jester", turn: 0.4 }));
     expect(yawOf(at(3, king))).toBeCloseTo(0.4, 9);
     const on = pinned(stands, pinAt(0, { lookAt: "me", turn: 0.4 }));
-    expect(yawOf(on(3, () => [0, 0, 0]))).toBeCloseTo(0.4, 9);
+    const me = { feet: [0, 0, 0] as const, sinceS: 99 };
+    expect(yawOf(on(3, () => me))).toBeCloseTo(0.4, 9);
+  });
+
+  it("turns to one who comes on later, and does not snap round", () => {
+    // Why this test matters: the figure looks at whoever is to come. In the
+    // frame of the entrance its head would be turned by up to half a circle.
+    const at = pinned(() => figureAt(0, 0), pinAt(0, { lookAt: "king" }));
+    expect(yawOf(at(5))).toBeCloseTo(0, 9);
+    const yaws = Array.from({ length: 17 }, (_, i) =>
+      yawOf(at(5 + i / 30, kingFor(i / 30))),
+    );
+    expect(yaws[0]).toBeCloseTo(0, 9);
+    expect(yaws.at(-1)).toBeCloseTo(RIGHT, 9);
+    yaws.slice(1).forEach((yaw, i) => {
+      expect(Math.abs(yaw - yaws[i]!)).toBeLessThan(0.17);
+    });
+  });
+
+  it("goes on from where it had come to at a pin soon after another", () => {
+    // Why this test matters: two pins may be 0.05 s apart, and the look to
+    // the first one has only begun then.
+    const at = pinned(
+      () => figureAt(0, 0),
+      pinAt(2, { lookAt: "king" }),
+      pinAt(2.2),
+      pinAt(2.3, { lookAt: "king" }),
+    );
+    const yaws = Array.from({ length: 151 }, (_, i) =>
+      yawOf(at(1.5 + i / 100, king)),
+    );
+    yaws.slice(1).forEach((yaw, i) => {
+      expect(Math.abs(yaw - yaws[i]!)).toBeLessThan(0.06);
+    });
+    expect(yaws.at(-1)).toBeCloseTo(RIGHT, 9);
+  });
+
+  it("asks for the actor's own turns only once a moment", () => {
+    // Why this test matters: each is seven looks at the recording, in every
+    // frame of a phone that also draws the camera.
+    let asked = 0;
+    const counted: Recorded = (t) => {
+      asked += 1;
+      return figureAt(0, 0, t);
+    };
+    const at = pinned(
+      counted,
+      pinAt(2, { lookAt: "king" }),
+      pinAt(3, { lookAt: "king" }),
+    );
+    asked = 0;
+    at(4, king);
+    expect(asked).toBeLessThanOrEqual(8);
   });
 });

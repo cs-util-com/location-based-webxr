@@ -16,6 +16,7 @@ import {
   NEW_SCENE,
   theaterDocumentActions,
   type ActorBase,
+  type Pin,
 } from "../theater-document";
 import type { StageFrame } from "./ar-stage";
 import { SOUND_SETTINGS } from "./hearing";
@@ -34,7 +35,7 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
   );
   const scene = isAlone ? NEW_SCENE : withTake({ ...NEW_SCENE, actors }, take);
   const { sceneOpened } = theaterDocumentActions;
-  const state = {
+  let state = {
     theater: theaterReducer(undefined, sceneOpened(scene)),
     page: pageReducer(undefined, { type: "" }),
   };
@@ -56,8 +57,34 @@ async function playerOf(isAlone: boolean, base?: ActorBase) {
   });
   player.sync();
   await player.ready();
-  return { context, player, update };
+  /** The king is put elsewhere, his takes also by `pins`. */
+  const pinned = (base: ActorBase, pins: readonly Pin[] = []): void => {
+    const { document } = state.theater;
+    const { actors, takes } = document.scene;
+    const next = {
+      ...document.scene,
+      actors: actors.map((actor) => ({ ...actor, base })),
+      takes: takes.map((take) => ({ ...take, pins })),
+    };
+    const theater = {
+      ...state.theater,
+      document: { ...document, scene: next },
+    };
+    state = { ...state, theater };
+  };
+  return { context, player, update, pinned };
 }
+const moved: ActorBase = {
+  atS: 0,
+  shift: [3, 0.45, 0],
+  turn: 0,
+  size: 2,
+  nod: 0,
+  roll: 0,
+  lookAt: null,
+  takeId: "another",
+  around: [0, 0],
+};
 
 // Why this test matters: some browsers give a delay that no loudspeaker has.
 // The person would stand there at 0 for as long, and nothing would begin.
@@ -126,14 +153,7 @@ it("lets a pinned king be seen and heard where he was put", async () => {
   };
   const before = await heard();
   const base: ActorBase = {
-    atS: 0,
-    shift: [3, 0.45, 0],
-    turn: 0,
-    size: 2,
-    nod: 0,
-    roll: 0,
-    lookAt: null,
-    takeId: "another",
+    ...moved,
     around: [before.placed.feet[0], before.placed.feet[2]],
   };
   const after = await heard(base);
@@ -144,4 +164,29 @@ it("lets a pinned king be seen and heard where he was put", async () => {
     0.45 + before.placed.head.position[1],
     6,
   );
+});
+
+it("lets the voice go along with a king who is put elsewhere while he speaks", async () => {
+  const frame = { dt: 0.1, pose: null } as StageFrame;
+  const { context, player, pinned } = await playerOf(false);
+  player.runUp(1, 0);
+  context.currentTime += 0.55;
+  player.frame(frame, 0);
+  const { positionX } = context.panners.at(-1)!;
+  const before = positionX.value;
+  pinned({ ...moved, shift: [3, 0, 0] });
+  player.frame(frame, 0);
+  expect(positionX.value - before).toBeCloseTo(3, 6);
+});
+
+it("does not go on with old ways when the new ones cannot be made", async () => {
+  // Why this test matters: a figure that stays where it was after its pin was
+  // set looks like a pin that does nothing, and the log says nothing.
+  const frame = { dt: 0.1, pose: null } as StageFrame;
+  const { player, pinned } = await playerOf(false);
+  player.frame(frame, 0);
+  const flat = { ...moved, shift: [3, 0, 0] as const };
+  pinned(flat, [{ ...flat, atS: -Infinity }, flat]);
+  expect(() => player.frame(frame, 0)).toThrow();
+  expect(() => player.frame(frame, 0)).toThrow();
 });
