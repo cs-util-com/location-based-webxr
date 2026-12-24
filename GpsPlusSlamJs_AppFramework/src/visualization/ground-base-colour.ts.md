@@ -10,22 +10,27 @@ it before it loads any of the globe's code.
 
 ## Public API
 
-- `GROUND_BASE_GLSL`: the GLSL function
-  `groundBaseColour(near, satellite, land, landMix, seaMix, gain)`. All colours
-  are linear. `near` is the city's ground without any land use, `satellite` the
-  imagery's texel, `land` the imagery's mask (1 land, 0 water). `landMix` and
-  `seaMix` go from `near` (0) to `satellite * gain` (1). Plain text, no error
-  modes.
+- `GROUND_BASE_GLSL`: two GLSL functions, all colours linear.
+  - `groundBaseColour(near, satellite, land, landMix, seaMix, picture, gain)`.
+    `near` is the city's ground without any land use, `satellite` the imagery's
+    texel, `land` the imagery's mask (1 land, 0 water). `landMix` and `seaMix`
+    go from `near` (0) to what the satellite sees (1): water is
+    `satellite * gain`; land is in the painted map's colours at `picture` 0 and
+    `satellite * gain` at 1. `gain` is per channel.
+  - `groundMapColour(satellite, near)`: the picture's land in the map's
+    brightness. Plain text, no error modes.
 
 ## Invariants & assumptions
 
 - No imports.
 - City and globe have lights and exposures of their own: the same colour comes
-  out darker on the city by one factor, the `gain`. The base carries it (the
-  satellite picture is lifted by it) and the globe divides the whole base by
-  it. So the globe shows its pure imagery where the mix is complete.
-- One factor can only fit while both sides are lit alike; with the sun under
-  about 10 degrees the two lights differ in colour too.
+  out differently on the two sides by the `gain`, the globe's light over the
+  city's. The base carries it (the satellite picture is lifted by it) and the
+  globe divides the whole base by it. So the globe shows its pure imagery where
+  mix and `picture` are complete.
+- The map's brightness: a dark forest a fifth of the neutral's, open land the
+  neutral's, bright sand and snow as bright as they are. The hue is half the
+  picture's and half the neutral's, for bright ground the picture's alone.
 
 ## Examples
 

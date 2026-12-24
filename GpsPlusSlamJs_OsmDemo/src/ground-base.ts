@@ -8,7 +8,11 @@
  * @see ground-base.ts.md
  */
 import * as THREE from "three";
-import { insertAfterAnchor } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
+import {
+  chainShaderPatch,
+  insertAfterAnchor,
+  type ShaderPatch,
+} from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import type { GroundCut } from "gps-plus-slam-globe/view";
 import type { EnuFrame } from "osm-h3";
@@ -32,10 +36,12 @@ export interface GroundBaseOptions {
   readonly ramp: THREE.Material;
   readonly ground: THREE.Mesh;
   /**
-   * Its lights give the unlit ramp the base colour as lit ground has it.
-   * They are the scene's own children.
+   * Its lights give the unlit ramp the base colour as lit ground has it, and
+   * the gain between the two sides. They are the scene's own children.
    */
   readonly scene: THREE.Scene;
+  /** The light on level ground that comes from the scene's environment. */
+  readonly skyLight?: () => THREE.Color | undefined;
   /** The ground's neutral colour, sRGB 0xRRGGBB. */
   readonly neutral: () => number;
 }
@@ -53,8 +59,22 @@ export interface GroundBase {
   setCut(cut: PlacedCut | undefined): void;
   /** Gives a material in the ground's world the bare base colour. */
   paintBare(material: THREE.Material): void;
+  /**
+   * Lets every new material under `city` go over into the ground's base colour
+   * with the painted map, so that the houses leave with it. Call it before
+   * the haze patches them.
+   */
+  paintCity(city: THREE.Object3D): void;
+  /**
+   * Takes the light the globe gives level ground at the city, per unit
+   * colour and in the city's exposure, and sets the gain by it: at a low sun
+   * the two lights part, and the city stands on a square of its own colour.
+   */
+  matchGlobe(light: THREE.Vector3): void;
   /** The neutral in linear light, shared with the globe. */
   readonly near: THREE.Vector3;
+  /** The globe's light over the city's, per channel, shared with the globe. */
+  readonly gain: THREE.Vector3;
 }
 
 /** Keeps the satellite picture at its place on the Earth. */
@@ -104,7 +124,8 @@ export interface GlobeGroundUniforms {
   readonly uGroundOn: { value: number };
   readonly uGroundNear: { readonly value: THREE.Vector3 };
   readonly uGroundMix: { value: number };
-  readonly uGroundGain: { value: number };
+  readonly uGroundPicture: { value: number };
+  readonly uGroundGain: { readonly value: THREE.Vector3 };
 }
 
 /**
@@ -113,14 +134,16 @@ export interface GlobeGroundUniforms {
  */
 export function feedGlobeGround(
   surface: GlobeGroundUniforms,
-  near: THREE.Vector3,
+  { near, gain }: Pick<GroundBase, "near" | "gain">,
   distanceM: number | undefined,
 ): void {
   surface.uGroundOn.value = distanceM === undefined ? 0 : 1;
   if (distanceM === undefined) return;
   surface.uGroundNear.value.copy(near);
-  surface.uGroundMix.value = worldGroundAt(distanceM).landMix;
-  surface.uGroundGain.value = WORLD_GROUND.satelliteGain;
+  const { landMix, picture } = worldGroundAt(distanceM);
+  surface.uGroundMix.value = landMix;
+  surface.uGroundPicture.value = picture;
+  surface.uGroundGain.value.copy(gain);
 }
 
 const DECLARATIONS = `
@@ -129,9 +152,9 @@ uniform float baseOn;
 uniform vec3 baseNear;
 uniform float baseLandMix;
 uniform float baseSeaMix;
-uniform float baseGain;
+uniform float basePicture;
+uniform vec3 baseGain;
 uniform float basePaint;
-uniform float basePaintSea;
 uniform float baseEdgeM;
 uniform vec3 baseFlatLight;
 uniform vec3 baseSquare;
@@ -158,8 +181,15 @@ vec3 groundBaseHere() {
     known += weight;
   }
   sum /= max( known, 1e-6 );
-  return mix( baseNear, groundBaseColour( baseNear, sum.rgb, sum.a, baseLandMix, baseSeaMix, baseGain ), known );
+  return mix( baseNear, groundBaseColour( baseNear, sum.rgb, sum.a, baseLandMix, baseSeaMix, basePicture, baseGain ), known );
 }`;
+
+const VERTEX = `
+vec4 groundBaseAt = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+groundBaseAt = instanceMatrix * groundBaseAt;
+#endif
+vGroundBaseXZ = ( modelMatrix * groundBaseAt ).xz;`;
 
 const BARE = `
 diffuseColor.rgb = groundBaseHere();`;
@@ -168,10 +198,20 @@ const LIT = `
 if ( baseOn > 0.0 ) {
   vec3 base = groundBaseHere();
 #ifdef GROUND_TINT
-  float inside = smoothstep( 0.0, max( groundFade, baseEdgeM ), min( groundEdge.x, groundEdge.y ) ) * groundOn;
-  base = mix( base, groundPaint, inside * mix( basePaintSea, basePaint, groundLand ) );
+  float edgeM = mix( min( baseEdgeM, ${WORLD_GROUND.edgeWaterM.toFixed(1)} ), baseEdgeM, groundLand );
+  float inside = smoothstep( 0.0, max( groundFade, edgeM ), min( groundEdge.x, groundEdge.y ) ) * groundOn;
+  base = mix( base, groundPaint, inside * basePaint );
 #endif
   diffuseColor.rgb = base;
+}`;
+
+/** The ground's own edge: there the houses leave first. */
+const CITY = `
+if ( baseOn > 0.0 ) {
+  vec2 fromEdge = baseSquare.zz - abs( vGroundBaseXZ - baseSquare.xy );
+  float inside = smoothstep( 0.0, max( 0.01, baseEdgeM - ${WORLD_GROUND.edgeNearM.toFixed(1)} ), min( fromEdge.x, fromEdge.y ) );
+  float own = basePaint * inside;
+  if ( own < 1.0 ) diffuseColor.rgb = mix( groundBaseHere(), diffuseColor.rgb, own );
 }`;
 
 /** The ramp has no light of its own: the base takes the flat ground's. */
@@ -197,7 +237,11 @@ function noCut(): THREE.DataTexture {
 }
 
 /** The light a flat, unshadowed, matte ground gives back per unit colour. */
-function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
+function flatGroundLight(
+  scene: THREE.Scene,
+  sky: THREE.Color | undefined,
+  into: THREE.Vector3,
+): void {
   into.set(0, 0, 0);
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
@@ -206,6 +250,7 @@ function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
     into.y += g * weight;
     into.z += b * weight;
   };
+  if (sky !== undefined) add(sky, 1 / Math.PI);
   for (const o of scene.children) {
     if (!o.visible) continue;
     if (o instanceof THREE.DirectionalLight) {
@@ -226,7 +271,7 @@ function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
  * chunk that three.js renames throws when the material compiles.
  */
 export function createGroundBase(options: GroundBaseOptions): GroundBase {
-  const { lit, ramp, ground, scene, neutral } = options;
+  const { lit, ramp, ground, scene, neutral, skyLight } = options;
   const missing: PlacedCut = {
     texture: noCut(),
     east: 0,
@@ -235,14 +280,17 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     heightM: 1,
   };
   const near = new THREE.Vector3();
+  const gain = new THREE.Vector3(1, 1, 1);
+  const own = new THREE.Vector3();
+  const { gainMin, gainMax } = WORLD_GROUND;
   const uniforms = {
     baseOn: { value: 0 },
     baseNear: { value: near },
     baseLandMix: { value: 0 },
     baseSeaMix: { value: 0 },
-    baseGain: { value: WORLD_GROUND.satelliteGain },
+    basePicture: { value: 0 },
+    baseGain: { value: gain },
     basePaint: { value: 1 },
-    basePaintSea: { value: 1 },
     baseEdgeM: { value: 0 },
     baseFlatLight: { value: new THREE.Vector3(1, 1, 1) },
     /** Centre x and z, half width. */
@@ -252,10 +300,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     baseCutPlace: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
   const install = (material: THREE.Material, name: string, code: string) => {
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the material as `this`.
-    const previous = material.onBeforeCompile;
-    material.onBeforeCompile = (shader, renderer) => {
-      previous.call(material, shader, renderer);
+    const patch: ShaderPatch = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       const vertex = `ground base (${name}): the vertex shader`;
       shader.vertexShader = insertAfterAnchor(
@@ -266,7 +311,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
           vertex,
         ),
         "#include <begin_vertex>",
-        "\nvGroundBaseXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
+        VERTEX,
         vertex,
       );
       const fragment = `ground base (${name}): the fragment shader`;
@@ -282,17 +327,30 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
         fragment,
       );
     };
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- as above.
-    const previousKey = material.customProgramCacheKey;
-    material.customProgramCacheKey = () =>
-      `${previousKey.call(material)}|ground-base-${name}`;
-    material.needsUpdate = true;
+    chainShaderPatch(material, patch, `ground-base-${name}`);
   };
   install(lit, "lit", LIT);
   install(ramp, "ramp", RAMP);
   const colour = new THREE.Color();
+  const painted = new WeakSet<THREE.Material>();
+  const paintHouse = (material: THREE.Material) => {
+    if (painted.has(material)) return;
+    painted.add(material);
+    // As the haze: what takes no fog or brings its own shader stays as it is.
+    const { fog } = material as THREE.Material & { fog?: boolean };
+    if (fog !== true || material instanceof THREE.ShaderMaterial) return;
+    if (material instanceof THREE.SpriteMaterial) return;
+    install(material, "city", CITY);
+  };
   return {
     near,
+    gain,
+    matchGlobe(light) {
+      flatGroundLight(scene, skyLight?.(), own);
+      // Before the sky's first tables, and in a night without any light.
+      own.addScalar(1e-6);
+      gain.copy(light).divide(own).clampScalar(gainMin, gainMax);
+    },
     follow(distanceM) {
       const on = distanceM !== undefined && distanceM > WORLD_GROUND.edgeFromM;
       uniforms.baseOn.value = on ? 1 : 0;
@@ -302,14 +360,14 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
       // Also at street level: the wall at the edge has no switch.
       uniforms.baseLandMix.value = at.landMix;
       uniforms.baseSeaMix.value = at.seaMix;
+      uniforms.basePicture.value = at.picture;
       if (!on) return;
       uniforms.basePaint.value = at.paint;
-      uniforms.basePaintSea.value = at.paintSea;
       uniforms.baseEdgeM.value = at.edgeM;
       uniforms.baseSquare.value.x = ground.position.x;
       uniforms.baseSquare.value.y = ground.position.z;
       if (ground.material === ramp) {
-        flatGroundLight(scene, uniforms.baseFlatLight.value);
+        flatGroundLight(scene, skyLight?.(), uniforms.baseFlatLight.value);
       }
     },
     setExtent(halfM) {
@@ -322,6 +380,14 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     },
     paintBare(material) {
       install(material, "bare", BARE);
+    },
+    paintCity(city) {
+      city.traverse((object) => {
+        const { material } = object as THREE.Mesh;
+        if (material === undefined) return;
+        if (Array.isArray(material)) material.forEach(paintHouse);
+        else paintHouse(material);
+      });
     },
   };
 }

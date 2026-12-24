@@ -196,7 +196,7 @@ describe("lookAtCentreShare and nearSceneShown", () => {
   });
 
   it("draws the city until it is a few pixels, and the hole closes with it", () => {
-    expect(nearSceneShown(50_000)).toBe(true);
+    expect(nearSceneShown(30_000)).toBe(true);
     expect(nearSceneShown(RULE.hideNearM + 1)).toBe(false);
   });
 });

@@ -78,6 +78,8 @@ type Stage = "city" | "loading" | "globe" | "failed";
 export interface WorldDrawer {
   /** Before the controls' update: moves the camera during a run. */
   driveCamera(atMs: number): void;
+  /** Before the frame's haze: the city's new materials get the world's patch. */
+  prepareCity(): void;
   /** Draws the frame; false: the city's own frame is still to be drawn. */
   draw(atMs: number): boolean;
   /** After the whole frame (the city's too): the switch's cross-fade. */
@@ -338,6 +340,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     ground: parts.ground,
     scene: parts.scene,
     neutral: parts.groundNeutral,
+    skyLight: () => parts.atmosphere.skyLight(),
   });
 
   const away = camera.position.clone();
@@ -695,6 +698,9 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     driveCamera(atMs) {
       steer();
       advanceRun(atMs);
+    },
+    prepareCity() {
+      groundBase.paintCity(parts.city);
     },
     draw(atMs) {
       const m = distanceM();

@@ -347,7 +347,8 @@ describe("createGlobeAir", () => {
     air.finish(PARAMS);
     const frame = { drawn: true, worldFromEcef, sunEcef, sceneDepth };
     air.render(camera, PARAMS, frame);
-    air.render(camera, { ...PARAMS, atmoGround: 0 }, frame);
+    // The fading ground veil takes the haze's scale too.
+    air.render(camera, { ...PARAMS, atmoGround: 0, hazeScale: 0.2 }, frame);
     air.render(camera, PARAMS, { ...frame, drawn: false });
     expect(renders).toEqual([
       {
@@ -364,7 +365,7 @@ describe("createGlobeAir", () => {
         sunEcef,
         sunIntensity: 4.5,
         skyShare: 0.75,
-        groundShare: 0.75,
+        groundShare: expect.closeTo(0.15, 9) as number,
         sceneDepth,
         sceneDepthWeight: 0.25,
       },

@@ -7,6 +7,8 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
+import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
+
 import { createGroundBase } from "./ground-base.js";
 
 type Value = number | number[];
@@ -29,6 +31,14 @@ const vector =
 
 /** The GLSL the function uses, as far as it needs it. */
 const BUILT_IN = {
+  dot: (a: number[], b: number[]) =>
+    a.reduce((sum, v, i) => sum + v * b[i]!, 0),
+  log: Math.log,
+  min: each(Math.min),
+  smoothstep: (from: number, to: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+    return t * t * (3 - 2 * t);
+  },
   op: {
     "+": each((a, b) => a + b),
     "-": each((a, b) => a - b),
@@ -132,6 +142,29 @@ const NEAR = [0.3, 0.4, 0.2];
 const GAIN = 2.2;
 const MISSING = [0, 0, 0, -1];
 
+/** A shader function's own text, run on numbers. */
+const runs =
+  (code: string, name: string, args: readonly string[], more: object = {}) =>
+  (...values: Value[]) =>
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call -- the shader's own text, translated above
+    new Function("g", body(functionBody(code, `vec3 ${name}(`)))({
+      ...BUILT_IN,
+      ...more,
+      ...Object.fromEntries(values.map((value, i) => [args[i]!, value])),
+    }) as number[];
+
+/** The two functions of the shared text. */
+const mapColour = runs(GROUND_BASE_GLSL, "groundMapColour", [
+  "satellite",
+  "near",
+]);
+const baseColour = runs(
+  GROUND_BASE_GLSL,
+  "groundBaseColour",
+  ["near", "satellite", "land", "landMix", "seaMix", "picture", "gain"],
+  { groundMapColour: mapColour },
+);
+
 /**
  * The base colour the shader text gives at a place of a 2 x 2 picture whose
  * texels are 1 m wide, the first centre at (0.5, 0.5), far from the street.
@@ -153,29 +186,20 @@ function baseAt(texels: readonly number[][], x: number, y: number): number[] {
   } as THREE.WebGLProgramParametersWithUniforms;
   wall.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
   const code = shader.fragmentShader;
-  const run = (text: string, names: object) =>
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call -- the shader's own text, translated above
-    new Function("g", body(text))(names) as number[];
-  const shared = functionBody(code, "vec3 groundBaseColour(");
-  const names = ["near", "satellite", "land", "landMix", "seaMix", "gain"];
-  return run(functionBody(code, "vec3 groundBaseHere("), {
-    ...BUILT_IN,
+  return runs(code, "groundBaseHere", [], {
     vGroundBaseXZ: [x, -y],
     baseCut: "the picture",
     baseCutPlace: [0, 0, 2, 2],
     baseNear: NEAR,
     baseLandMix: 1,
     baseSeaMix: 1,
+    basePicture: 1,
     baseGain: GAIN,
     textureSize: () => [2, 2],
     texelFetch: (_: string, [column, row]: [number, number]) =>
       texels[row * 2 + column],
-    groundBaseColour: (...values: Value[]) =>
-      run(shared, {
-        ...BUILT_IN,
-        ...Object.fromEntries(values.map((value, i) => [names[i]!, value])),
-      }),
-  });
+    groundBaseColour: baseColour,
+  })();
 }
 
 /** South-west, south-east, north-west, north-east. */
@@ -234,5 +258,64 @@ describe("the satellite picture under the city, as the shader filters it", () =>
   it("is the neutral where nothing came", () => {
     const none = [MISSING, MISSING, MISSING, MISSING];
     expect(baseAt(none, 1, 1.2)).toEqual(close(NEAR));
+  });
+});
+
+describe("the satellite's land in the map's colours", () => {
+  /** The painted ground's neutral, linear. */
+  const MAP = [0.397, 0.462, 0.144];
+  const lightOf = (c: readonly number[]) =>
+    0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  /** The picture's own values, linear: rain forest, fields, sand, snow. */
+  const FOREST = [0.007, 0.016, 0.003];
+  const FIELDS = [0.084, 0.08, 0.031];
+  const SAND = [0.376, 0.254, 0.138];
+  const SNOW = [0.9, 0.95, 0.94];
+
+  // Why this matters: the picture is five times darker than the painted map,
+  // so the land around the city turned dark as soon as it took the picture.
+  it("shows open land as bright as the map's ground, forests dark, snow white", () => {
+    const level = lightOf(MAP);
+    const light = (c: number[]) => lightOf(mapColour(c, MAP));
+    expect(light(FIELDS) / level).toBeGreaterThan(0.95);
+    expect(light(FIELDS) / level).toBeLessThan(1.05);
+    expect(light(SAND) / level).toBeGreaterThan(0.95);
+    expect(light(FOREST) / level).toBeGreaterThan(0.15);
+    expect(light(FOREST) / level).toBeLessThan(0.35);
+    expect(light(SNOW)).toBeGreaterThan(0.85);
+    // The hue is the picture's: green forests, brown sand.
+    const [r, g, b] = mapColour(FOREST, MAP);
+    expect(g).toBeGreaterThan(1.3 * r!);
+    expect(g).toBeGreaterThan(2 * b!);
+    const sand = mapColour(SAND, MAP);
+    expect(sand[0]).toBeGreaterThan(sand[1]!);
+  });
+
+  // Why this matters: a darker pixel that came out lighter would draw rings
+  // around every forest.
+  it("never turns the order of two brightnesses round", () => {
+    let last = 0;
+    for (let k = 0.02; k <= 12; k *= 1.03) {
+      const now = lightOf(
+        mapColour(
+          FIELDS.map((v) => v * k),
+          MAP,
+        ),
+      );
+      expect(now).toBeGreaterThanOrEqual(last - 1e-9);
+      last = now;
+    }
+  });
+
+  // Why this matters: the water has the globe's own colour on both sides, and
+  // from far out the Earth is the plain picture.
+  it("leaves the water alone, and the land too once the picture is whole", () => {
+    const seen = FOREST.map((v) => v * GAIN);
+    expect(baseColour(MAP, FOREST, 0, 1, 1, 0, GAIN)).toEqual(close(seen));
+    expect(baseColour(MAP, FOREST, 1, 1, 1, 1, GAIN)).toEqual(close(seen));
+    expect(baseColour(MAP, FOREST, 1, 1, 1, 0, GAIN)).toEqual(
+      close(mapColour(FOREST, MAP)),
+    );
+    expect(baseColour(MAP, FOREST, 1, 0, 1, 0, GAIN)).toEqual(close(MAP));
   });
 });

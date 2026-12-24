@@ -30,8 +30,11 @@ export const WORLD_HAND_OVER = Object.freeze({
   overlapM: 48,
   /** Depth of the wall hanging from the near ground's edge. */
   skirtM: 120,
-  /** Beyond it the near scene is left out and the hole closes. */
-  hideNearM: 100_000,
+  /**
+   * Beyond it the near scene is left out and the hole closes: it has gone over
+   * into the land around by then (`WORLD_GROUND.paintToM`).
+   */
+  hideNearM: 32_000,
   /**
    * Under this height over the ground the clouds are no veil over the near
    * scene, which is then drawn over them: their depth holds no trees.

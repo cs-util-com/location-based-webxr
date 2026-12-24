@@ -460,6 +460,7 @@ export type SkyLike = Pick<
   | "setAutoExposureAdaptation"
   | "applySunLight"
   | "horizonColour"
+  | "skyLight"
   | "setHorizonVeil"
   | "setSkyBalance"
   | "sharedUniforms"
@@ -935,6 +936,14 @@ export class AtmosphereRig {
   /** Where the haze's boundary fade starts, as a share of the draw distance. */
   get hazeStartRatio(): number {
     return this.startRatio;
+  }
+
+  /**
+   * The physical sky's light on level ground, which reaches the materials
+   * through the environment; undefined in the fallback, whose sky is a light.
+   */
+  skyLight(): THREE.Color | undefined {
+    return this.sky?.skyLight();
   }
 
   /** Whether the sky's clouds cast shadows: they drift, so frames must go on. */

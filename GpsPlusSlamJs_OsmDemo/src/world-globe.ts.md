@@ -40,7 +40,7 @@ the globe is wanted or a link will want it for certain.
   disposes it.
 - **The hole** ([`world-hole.ts`](./world-hole.ts.md)) is one uniform shared by
   every globe tile's material, so a change compiles no shader. It closes when
-  the near ground is hidden, missing or beyond 100 km.
+  the near ground is hidden, missing or beyond 32 km.
 - **The wall** hangs 120 m from the ground's edge and covers the steps
   between both grounds that are left. The ground reads its outer heights at
   zoom 12 with the switch (`OUTER_DEM_ZOOM_BESIDE_GLOBE`), and the worker
@@ -72,8 +72,8 @@ the globe is wanted or a link will want it for certain.
   one are built while the globe loads. Built in the middle of the zoom-out,
   they cost one frame of 0.8 to 3 s (a PC, an integrated GPU).
 - **The air**: the demo's skies are hidden and its fog is out of reach while the
-  globe draws, so there is one sky. Its materials take the globe's haze, whole
-  at every distance ([`world-haze.ts`](./world-haze.ts.md)). The globe's air
+  globe draws, so there is one sky. Its materials take the globe's haze, both
+  sides with one share by the camera's height ([`world-haze.ts`](./world-haze.ts.md)). The globe's air
   takes the demo's visibility each frame (the look's, or the hour's with
   `weather=live`), and the city takes its haze from that same air, so the land
   behind the city is never clearer than the city. Both hazes take the mean air
@@ -88,12 +88,14 @@ the globe is wanted or a link will want it for certain.
   relief is still loading, or when a relief tile fails.
 - **One ground colour.** The satellite picture under the city's square is cut
   out of the globe's tiles and given to the city's ground, and the globe's land
-  takes the city's base colour around it, returning to its own picture between
-  8 and 45 km from the place ([`ground-base.ts`](./ground-base.ts.md)). A tile
+  takes the city's base colour around it, leaving the city's plain neutral
+  between 2.5 and 12 km from the place ([`ground-base.ts`](./ground-base.ts.md)). A tile
   that does not come leaves the city's neutral there.
-- **The brightness lift** multiplies both exposures (1.5 between 15 and 30 km,
-  1 under 8 km and from 60 km on), so the edge does not see it
-  ([`world-ground.ts`](./world-ground.ts.md)).
+- **One light on that colour.** Every frame the globe's light on level ground at
+  the place (its sun, sky fill and hemisphere light, in the city's exposure) goes
+  to `groundBase.matchGlobe`, which sets the gain between the two sides.
+- The clouds' shadow on the ground is 0.25 of a whole one: hard dark shadows
+  read as holes in the land.
 - **Below level 2 the demo's scene is left out** and no hole is cut. The place
   stands on the ground that is drawn, on the globe's own without heights at
   level 0, so the camera's height over it is right. At level 0 the relief's

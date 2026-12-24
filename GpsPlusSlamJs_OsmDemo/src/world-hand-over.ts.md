@@ -31,7 +31,8 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
   ground's far grid (48 m) less than that ground.
 - `lookAtCentreShare(distanceM)`: 0 to 1,000 km (the camera aims at the
   place), 1 from 10,000 km (at the Earth's centre).
-- `nearSceneShown(distanceM)`: up to 100 km.
+- `nearSceneShown(distanceM)`: up to 32 km, just after the painted map and the
+  houses have gone over into the land (`WORLD_GROUND.paintToM`).
 - `nearOverClouds(altitudeM)`: true under 2000 m over the sea: the near scene
   is then drawn after the clouds. Over the sea with or without the city's
   shadows, so the switch does not change the order.

@@ -24,6 +24,7 @@ import {
   mountGlobeRelief,
   mountGlobeViewAir,
   resolveGlobeQuality,
+  skyLevel,
   topLevelReady,
   type GlobeViewAir,
   type GlobeViewSettings,
@@ -51,7 +52,7 @@ import {
   type GroundBase,
 } from "./ground-base.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
-import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
+import { WORLD_GROUND } from "./world-ground.js";
 import {
   clipRangeM,
   cloudShadowShares,
@@ -67,7 +68,7 @@ import {
   type WorldLevel,
   type WorldLoaded,
 } from "./world-hand-over.js";
-import { globeAirFrame, takeGlobeHaze } from "./world-haze.js";
+import { globeAirFrame, hazeShareAt, takeGlobeHaze } from "./world-haze.js";
 import { createWorldHole } from "./world-hole.js";
 import { createWorldRelief } from "./world-relief.js";
 
@@ -155,6 +156,8 @@ const SETTINGS: GlobeViewSettings = Object.freeze({
 
 const DEG = Math.PI / 180;
 const RELIEF_MESH_LEVEL = 17;
+/** The light the clouds take from the ground: soft, or it reads as holes. */
+const CLOUD_SHADOW = 0.25;
 /** Out of every view: no fog covers. */
 const NOWHERE_M = 1e12;
 const DEMO_SKIES = ["atmosphere-sky", "fallback-sky-dome"];
@@ -337,7 +340,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     const globeExposure = renderer.toneMappingExposure;
     const { camera, scene, globe } = view;
-    scene.add(new THREE.HemisphereLight(0xe9eef5, 0x5d5a52, 0.9));
+    const skyFill = new THREE.HemisphereLight(0xe9eef5, 0x5d5a52, 0.9);
+    scene.add(skyFill);
 
     const source = mapterhornRelief({
       url: MAPTERHORN_URL_TEMPLATE,
@@ -379,6 +383,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       hazeAlongView: true,
       clouds: globeViewClouds(view, {
         shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
+        shadow: CLOUD_SHADOW,
         coverShare: () => cloudCoverShareAt(altitudeM),
         extra: () => (nearDrawn() && !nearLast ? [blockers.root] : []),
       }),
@@ -412,7 +417,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       WORLD_GROUND.returnToM,
     );
     undo.push(() => {
-      feedGlobeGround(base, groundBase.near, undefined);
+      feedGlobeGround(base, groundBase, undefined);
     });
     let frameAt = enuFrameAt(anchor());
     const placer = createCutPlacer(groundBase, frameAt);
@@ -422,22 +427,32 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     undo.push(() => {
       cut.dispose();
     });
+    const flatLight = new THREE.Vector3();
+    /** The globe's light on level ground at the place, as the city sees it. */
+    const globeLight = (at: LatLng) => {
+      const up = Math.sin(solarPosition(sunMs(), at.lat, at.lng).elevationRad);
+      const sky = base.uSkyShare.value;
+      const sun =
+        globe.sunExposure.value *
+        ((1 - sky) * Math.max(0, up) +
+          sky * skyLevel(up, base.uSkyFloor.value));
+      const { r, g, b } = skyFill.color;
+      return flatLight
+        .set(r, g, b)
+        .multiplyScalar(skyFill.intensity)
+        .addScalar(sun)
+        .multiplyScalar(globeExposure / demoExposure / Math.PI);
+    };
     /** One base colour on both sides of the edge, for this frame. */
     const followGround = () => {
-      feedGlobeGround(
-        base,
-        groundBase.near,
-        field === undefined ? undefined : distanceM,
-      );
-      if (field === undefined) return;
       const { lat, lng } = anchor();
+      groundBase.matchGlobe(globeLight({ lat, lng }));
+      feedGlobeGround(base, groundBase, distanceM);
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
         placer.moveTo(frameAt);
       }
       const { x, z } = parts.ground.position;
-      const half = field.extentM;
-      groundBase.setExtent(half);
       const centre = frameAt.toLatLng({ x, y: -z });
       const around = Math.cos(centre.lat * DEG);
       base.uGroundAt.value.set(
@@ -445,6 +460,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         around * Math.sin(centre.lng * DEG),
         Math.sin(centre.lat * DEG),
       );
+      if (field === undefined) return;
+      const half = field.extentM;
+      groundBase.setExtent(half);
       const southWest = frameAt.toLatLng({ x: x - half, y: -z - half });
       const northEast = frameAt.toLatLng({ x: x + half, y: -z + half });
       cut.follow({
@@ -570,7 +588,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         updateRelief();
       }
       camera.updateMatrixWorld();
-      mountedAir.step(globeAirFrame(atmosphere, relief));
+      mountedAir.step(globeAirFrame(atmosphere, relief, altitudeM));
     };
 
     /** The demo's scene without its own sky and air. */
@@ -594,23 +612,22 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       fog.near = NOWHERE_M;
       fog.far = 2 * NOWHERE_M;
       const globeSky = mountedAir.hazeSource();
-      const gain = worldBrightnessAt(distanceM);
       const ownHaze =
         globeSky === null
           ? undefined
           : takeGlobeHaze(
               atmosphere.haze,
               globeSky,
-              mountedAir.state().weight,
+              mountedAir.state().weight * hazeShareAt(altitudeM),
               globeExposure / demoExposure,
               altitudeM,
             );
       skirt.mesh.visible = true;
-      renderer.toneMappingExposure = demoExposure * gain;
+      renderer.toneMappingExposure = demoExposure;
       try {
         renderer.render(parts.scene, nearCamera);
       } finally {
-        renderer.toneMappingExposure = globeExposure * gain;
+        renderer.toneMappingExposure = globeExposure;
         skirt.mesh.visible = false;
         ownHaze?.();
         fog.near = near;
@@ -645,8 +662,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         }
         const restore = keepRenderer(renderer);
         renderer.autoClear = false;
-        renderer.toneMappingExposure =
-          globeExposure * worldBrightnessAt(distanceM);
+        renderer.toneMappingExposure = globeExposure;
         try {
           view.frame();
         } finally {

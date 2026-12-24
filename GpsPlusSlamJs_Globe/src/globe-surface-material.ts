@@ -149,14 +149,17 @@ export interface GlobeSurfaceUniforms
    * (linear), the direction of its centre (ECEF, the geodetic normal), the
    * mix from the neutral to the imagery, and how much darker the city's light
    * shows a colour: the neutral is divided by it, so both sides look alike.
-   * The land returns to its own picture between the two distances of `uGroundReturn`,
-   * metres along the ground. The water keeps its own colour.
+   * Between the two distances of `uGroundReturn`, metres along the ground,
+   * the neutral goes over to the imagery in the map's colours at any mix.
+   * `uGroundPicture` 1 is the imagery as it is, everywhere: the look from far
+   * out. The water keeps its own colour.
    */
   readonly uGroundOn: { value: number };
   readonly uGroundNear: { value: THREE.Vector3 };
   readonly uGroundAt: { value: THREE.Vector3 };
   readonly uGroundMix: { value: number };
-  readonly uGroundGain: { value: number };
+  readonly uGroundPicture: { value: number };
+  readonly uGroundGain: { value: THREE.Vector3 };
   readonly uGroundReturn: { value: THREE.Vector2 };
 }
 
@@ -213,7 +216,8 @@ export function createGlobeSurfaceUniforms(textures: {
     uGroundNear: { value: new THREE.Vector3() },
     uGroundAt: { value: new THREE.Vector3(1, 0, 0) },
     uGroundMix: { value: 1 },
-    uGroundGain: { value: 1 },
+    uGroundPicture: { value: 0 },
+    uGroundGain: { value: new THREE.Vector3(1, 1, 1) },
     uGroundReturn: { value: new THREE.Vector2(0, 1) },
   };
 }
@@ -324,7 +328,8 @@ uniform float uGroundOn;
 uniform vec3 uGroundNear;
 uniform vec3 uGroundAt;
 uniform float uGroundMix;
-uniform float uGroundGain;
+uniform float uGroundPicture;
+uniform vec3 uGroundGain;
 uniform vec2 uGroundReturn;
 ${GROUND_BASE_GLSL}
 ${GLOBE_CLOUD_FILTER_GLSL}
@@ -365,13 +370,6 @@ globeCloud = globeCloudHazeCut( globeCloud );
 `;
 
 /**
- * The share of the sky light's floor left beside a city, whose own light has
- * none. At a sun of 15 degrees the whole floor leaves the land brighter than
- * the city from 8 km up, and no floor leaves it darker from 30 km up.
- */
-const GROUND_FLOOR = 0.7;
-
-/**
  * After the overlay's colour is in diffuseColor: the water from the tile's
  * alpha (the imagery tiles carry the water mask there, 1 on land and 0 on
  * water, so the glint follows the imagery's own coastline at the imagery's
@@ -401,14 +399,11 @@ vec4 globeDay = globeU < 0.5
 diffuseColor.rgb = mix( diffuseColor.rgb, globeDay.rgb, uDayReady );
 globeWater = mix( globeWater, 1.0 - globeDay.a, uDayReady );
 #endif
-float groundSheen = 1.0;
-float groundFloor = 1.0;
+vec3 groundSheen = vec3( 1.0 );
 if ( uGroundOn > 0.0 ) {
   float groundAway = smoothstep( uGroundReturn.x, uGroundReturn.y, length( globeN - uGroundAt ) * 6371000.0 );
-  vec3 groundBase = groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain;
-  diffuseColor.rgb = mix( groundBase, diffuseColor.rgb, groundAway );
-  groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );
-  groundFloor = mix( ${GROUND_FLOOR.toFixed(1)}, 1.0, groundAway );
+  diffuseColor.rgb = groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, mix( uGroundMix, 1.0, groundAway ), 1.0, uGroundPicture, uGroundGain ) / uGroundGain;
+  groundSheen = mix( 1.0 / uGroundGain, vec3( 1.0 ), max( globeWater, uGroundPicture ) );
 }
 vec3 globeNight = textureGrad( uNight, globeUv, globeDx, globeDy ).rgb;
 diffuseColor.rgb += GLOBE_SEA_BLUE * ( uSeaBlue * globeWater );
@@ -468,7 +463,7 @@ float globeSkyShare = uSkyShare * uCarrierShare;
 float globeSkyShare = uSkyShare;
 #endif
 reflectedLight.directDiffuse *= 1.0 - globeSkyShare;
-reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
+reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
 #endif`;
 
 /**

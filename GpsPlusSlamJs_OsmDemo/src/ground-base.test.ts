@@ -47,19 +47,6 @@ function setup(shown: "lit" | "ramp" = "lit") {
 const valueOf = (shader: Shader, name: string) =>
   shader.uniforms[name]?.value as number;
 
-/** `groundBaseColour` in numbers, one channel. */
-function baseColour(
-  near: number,
-  satellite: number,
-  land: number,
-  landMix: number,
-  seaMix: number,
-  gain: number,
-): number {
-  const weight = seaMix + (landMix - seaMix) * land;
-  return near + (satellite * gain - near) * weight;
-}
-
 const TINT = {
   width: 2,
   height: 1,
@@ -120,7 +107,7 @@ describe("the patch on three's own shader", () => {
         "#include <common>\nvarying vec2 vGroundBaseXZ;",
       );
       expect(vertexShader).toContain(
-        "#include <begin_vertex>\nvGroundBaseXZ = ",
+        "#include <begin_vertex>\nvec4 groundBaseAt = ",
       );
       expect(fragmentShader).toContain(
         "#include <common>\nvarying vec2 vGroundBaseXZ;",
@@ -203,73 +190,87 @@ describe("the ground beside the globe", () => {
     );
   });
 
-  // Why this matters: the water is the map's landmark further out than the
-  // fields, but painted water that stays to the globe's distance ends in the
-  // straight line of the map's edge.
-  it("fades the land's paint first, then the water's", () => {
+  // Why this matters: painted land and water that stay to the globe's distance
+  // end in the straight line of the map's edge.
+  it("fades the whole painted map into the base", () => {
     const { lit, base } = setup();
     applyGroundTint(lit, TINT);
     const shader = compiled(lit, "standard");
     base.follow(10_000);
-    expect(valueOf(shader, "basePaintSea")).toBeCloseTo(1, 9);
-    base.follow(15_000);
-    expect(valueOf(shader, "basePaint")).toBeCloseTo(0, 9);
-    expect(valueOf(shader, "basePaintSea")).toBeGreaterThan(0.5);
+    expect(valueOf(shader, "basePaint")).toBeCloseTo(1, 9);
     base.follow(30_000);
-    expect(valueOf(shader, "basePaintSea")).toBeCloseTo(0, 9);
-    expect(shader.fragmentShader).toContain(
-      "mix( basePaintSea, basePaint, groundLand )",
+    expect(valueOf(shader, "basePaint")).toBeCloseTo(0, 9);
+    expect(shader.fragmentShader).toContain("inside * basePaint )");
+  });
+
+  // Why this matters: the satellite picture is too coarse for a river. Under
+  // the land's wide edge New York lost both of its own from 3 km up.
+  it("keeps the painted water nearly to the edge of the ground", () => {
+    const { lit } = setup();
+    applyGroundTint(lit, TINT, { enabled: true });
+    expect(compiled(lit, "standard").fragmentShader).toContain(
+      "float edgeM = mix( min( baseEdgeM, 600.0 ), baseEdgeM, groundLand );",
     );
   });
 
   // Why this matters: city and globe are two programs with uniforms of their
   // own. Both hold the one formula (the globe's side is pinned in its own
   // package) and must be fed the same numbers, or the square shows again.
-  it("has the globe's base colour at 2, 5, 15 and 30 km", () => {
+  it("feeds the globe the city's own numbers at every distance", () => {
     const { lit, base } = setup();
     const city = compiled(lit, "standard");
     const globe = {
       uGroundOn: { value: 0 },
       uGroundNear: { value: new THREE.Vector3() },
       uGroundMix: { value: 0 },
-      uGroundGain: { value: 0 },
+      uGroundPicture: { value: 0 },
+      uGroundGain: { value: new THREE.Vector3() },
     };
     expect(city.fragmentShader.split(GROUND_BASE_GLSL).length).toBe(2);
-    const satellite = 0.04;
-    const shown: number[] = [];
-    for (const m of [2000, 5000, 15_000, 30_000]) {
+    for (const m of [2000, 5000, 15_000, 30_000, 200_000]) {
       base.follow(m);
-      feedGlobeGround(globe, base.near, m);
+      base.matchGlobe(new THREE.Vector3(m, 2, 1));
+      feedGlobeGround(globe, base, m);
       expect(globe.uGroundOn.value).toBe(1);
-      const near = (city.uniforms["baseNear"]!.value as THREE.Vector3).y;
-      const ofCity = baseColour(
-        near,
-        satellite,
-        1,
-        valueOf(city, "baseLandMix"),
-        valueOf(city, "baseSeaMix"),
-        valueOf(city, "baseGain"),
-      );
-      const ofGlobe = baseColour(
-        globe.uGroundNear.value.y,
-        satellite,
-        1,
-        globe.uGroundMix.value,
-        1,
-        globe.uGroundGain.value,
-      );
-      expect(ofCity).toBeCloseTo(ofGlobe, 12);
-      expect(globe.uGroundGain.value).toBe(valueOf(city, "baseGain"));
-      shown.push(ofCity);
+      expect(globe.uGroundNear.value).toEqual(city.uniforms["baseNear"]!.value);
+      expect(globe.uGroundMix.value).toBe(valueOf(city, "baseLandMix"));
+      expect(globe.uGroundPicture.value).toBe(valueOf(city, "basePicture"));
+      expect(globe.uGroundGain.value).toEqual(city.uniforms["baseGain"]!.value);
     }
-    const near = base.near.y;
-    expect(shown[0]).toBeCloseTo(near, 12);
-    expect(shown[1]).toBeLessThan(near);
-    expect(shown[1]).toBeGreaterThan(satellite * 2.2);
-    expect(shown[2]).toBeCloseTo(satellite * 2.2, 9);
-    expect(shown[3]).toBeCloseTo(satellite * 2.2, 9);
-    feedGlobeGround(globe, base.near, undefined);
+    expect(globe.uGroundPicture.value).toBeGreaterThan(0.1);
+    feedGlobeGround(globe, base, undefined);
     expect(globe.uGroundOn.value).toBe(0);
+  });
+
+  // Why this matters: at a low sun the city's light is dim and warm and the
+  // globe's is not. One fixed factor between them left the city on a brown
+  // square. The gain has to be the two lights' ratio of now, the sky's share
+  // included, and stay finite in a night without any light.
+  it("takes the gain from the two sides' light of now", () => {
+    const { lit, scene } = setup();
+    const sky = new THREE.Color(0, 0, 0);
+    const base = createGroundBase({
+      lit,
+      ramp: new THREE.MeshBasicMaterial(),
+      ground: new THREE.Mesh(),
+      scene,
+      neutral: () => NEUTRAL,
+      skyLight: () => sky,
+    });
+    const own = 2 * Math.SQRT1_2 + 0.5;
+    const globe = new THREE.Vector3(3, 3, 3).divideScalar(Math.PI);
+    base.matchGlobe(globe);
+    expect(base.gain.x).toBeCloseTo(3 / own, 5);
+    sky.setRGB(0, 0, 1);
+    base.matchGlobe(globe);
+    expect(base.gain.x).toBeCloseTo(3 / own, 5);
+    expect(base.gain.z).toBeCloseTo(3 / (own + 1), 5);
+    for (const light of scene.children) light.visible = false;
+    sky.setRGB(0, 0, 0);
+    base.matchGlobe(globe);
+    expect(base.gain.toArray()).toEqual([20, 20, 20]);
+    base.matchGlobe(new THREE.Vector3());
+    expect(base.gain.toArray()).toEqual([0.5, 0.5, 0.5]);
   });
 
   // Why this matters: without a picture (a tile that did not load) the ground
@@ -364,5 +365,61 @@ describe("the ground beside the globe", () => {
     base.follow(5000);
     expect(light()).toBeCloseTo(before, 6);
     expect(visits).toBe(0);
+  });
+});
+
+describe("the houses on that ground", () => {
+  const houses = (...materials: THREE.Material[]) => {
+    const city = new THREE.Group();
+    for (const m of materials) {
+      city.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
+    }
+    return city;
+  };
+
+  // Why this matters: houses that keep their own colours to the distance
+  // where they are left out stand on the land as a cut-out patch, show
+  // through the clouds and vanish at one blow.
+  it("go over into the ground's base with the painted map, and at its edge", () => {
+    const { lit, base } = setup();
+    const wall = new THREE.MeshStandardMaterial();
+    base.paintCity(houses(wall));
+    const ground = compiled(lit, "standard");
+    const shader = compiled(wall, "standard");
+    expect(shader.fragmentShader).toContain("mix( groundBaseHere(), diffuse");
+    // One switch and one weight with the ground: they cannot drift apart.
+    for (const name of ["baseOn", "basePaint", "baseEdgeM", "baseCut"]) {
+      expect(shader.uniforms[name]).toBe(ground.uniforms[name]);
+    }
+    base.follow(1000);
+    expect(valueOf(shader, "baseOn")).toBe(0);
+  });
+
+  // Why this matters: trees and furniture are instances. Without their own
+  // matrix every one of them would take the ground's colour at one point.
+  it("reads the ground under each instance", () => {
+    const { base } = setup();
+    const tree = new THREE.MeshLambertMaterial();
+    base.paintCity(houses(tree));
+    const { vertexShader } = compiled(tree, "standard");
+    const at = vertexShader.indexOf("groundBaseAt = instanceMatrix *");
+    expect(at).toBeGreaterThan(vertexShader.indexOf("#ifdef USE_INSTANCING"));
+    expect(vertexShader.indexOf("vGroundBaseXZ = (")).toBeGreaterThan(at);
+  });
+
+  // Why this matters: it runs before every frame. A material patched twice
+  // declares its names twice and does not compile.
+  it("are patched once, and only what the haze takes too", () => {
+    const { base } = setup();
+    const wall = new THREE.MeshStandardMaterial();
+    const plain = new THREE.MeshBasicMaterial({ fog: false });
+    const own = new THREE.ShaderMaterial({ fog: true });
+    const hooks = [plain, own].map((m) => m.onBeforeCompile);
+    const city = houses(wall, plain, own);
+    base.paintCity(city);
+    const hook = wall.onBeforeCompile;
+    base.paintCity(city);
+    expect(wall.onBeforeCompile).toBe(hook);
+    expect([plain, own].map((m) => m.onBeforeCompile)).toEqual(hooks);
   });
 });

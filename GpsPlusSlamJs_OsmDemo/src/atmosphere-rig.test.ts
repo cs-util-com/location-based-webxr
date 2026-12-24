@@ -172,6 +172,10 @@ class StubSky {
     return new THREE.Color(0.2, 0.3 + 0.1 * this.sun.y, 0.5);
   }
 
+  skyLight(): THREE.Color {
+    return new THREE.Color(0.1, 0.2, 0.4);
+  }
+
   redrawTables(): void {
     this.calls.push("redrawTables");
   }

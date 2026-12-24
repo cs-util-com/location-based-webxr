@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { horizonAverage } from './atmosphere-exposure.js';
+import { horizonAverage, skyIrradiance } from './atmosphere-exposure.js';
 import { AUTO_EXPOSURE, autoExposure } from './atmosphere-exposure.js';
 import { fallbackSky, skyIlluminanceCpu } from './atmosphere-fallback.js';
 import {
@@ -409,6 +409,29 @@ describe('SkyAtmosphere', () => {
     expect(light.color.r * light.intensity).toBeCloseTo(t[0] * scale, 8);
     expect(light.color.g * light.intensity).toBeCloseTo(t[1] * scale, 8);
     expect(light.color.b * light.intensity).toBeCloseTo(t[2] * scale, 8);
+  });
+
+  // Why this test matters: a page that sets another renderer's ground beside
+  // its own computes both lights, and this is the part of its own that no
+  // light object holds. It has to be what the bake gives: the readback's
+  // irradiance times the scene scale and the balance.
+  it('gives the light of the sky on level ground, with the balance', () => {
+    const device = new FakeDevice();
+    device.rowRadiance = (row) => 1 + row;
+    const atmosphere = new SkyAtmosphere({ scene: new THREE.Scene(), device });
+    atmosphere.setSun(UP);
+    const { width, height } = SKY_VIEW_LUT_SIZE;
+    const expected = skyIrradiance(
+      device.readSkyView()!,
+      width,
+      height,
+      EARTH_ATMOSPHERE.groundRadiusKm + atmosphere.observerAltitudeKm
+    ).map((v) => v * atmosphere.radianceToScene);
+    expect(atmosphere.skyLight().toArray()).toEqual(
+      expected.map((v) => expect.closeTo(v, 10) as number)
+    );
+    atmosphere.setSkyBalance([0.5, 1, 2]);
+    expect(atmosphere.skyLight().b).toBeCloseTo(expected[2]! * 2, 10);
   });
 
   // WIRING: horizonColour is horizonAverage of the readback (which samples

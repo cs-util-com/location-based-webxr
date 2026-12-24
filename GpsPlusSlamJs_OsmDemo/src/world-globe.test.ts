@@ -15,6 +15,7 @@ import type * as GlobeEditor from "gps-plus-slam-globe/editor";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
 import { cloudShadowShares } from "./world-hand-over.js";
+import { hazeShareAt } from "./world-haze.js";
 
 /** The camera's height in these frames, metres. */
 const HEIGHT_M = 900;
@@ -59,6 +60,7 @@ vi.mock("gps-plus-slam-globe/view", async () => {
       clouds.options = options;
     },
     globeZoomOutLimitM: () => 1,
+    skyLevel: (up: number, floor: number) => Math.max(up, floor),
     resolveGlobeQuality: () => "high",
     mountGlobeRelief: () => ({
       step: nothing,
@@ -82,12 +84,16 @@ vi.mock("gps-plus-slam-globe/view", async () => {
         globe: {
           group: new three.Group(),
           tiles,
+          sunExposure: { value: 5 },
           surfaceUniforms: {
             uGroundReturn: { value: new three.Vector2() },
             uGroundOn: { value: 0 },
             uGroundNear: { value: new three.Vector3() },
             uGroundMix: { value: 0 },
-            uGroundGain: { value: 0 },
+            uGroundPicture: { value: 0 },
+            uGroundGain: { value: new three.Vector3() },
+            uSkyShare: { value: 0.2 },
+            uSkyFloor: { value: 0.5 },
             uGroundAt: { value: new three.Vector3() },
           },
           activeSources: () => [],
@@ -194,6 +200,8 @@ const worldOf = (parts: WorldParts, coarsePointer = false) =>
       setCut: () => undefined,
       paintBare: () => undefined,
       near: new THREE.Vector3(),
+      gain: new THREE.Vector3(1, 1, 1),
+      matchGlobe: () => undefined,
     },
   });
 
@@ -266,7 +274,10 @@ describe("createWorldGlobe", () => {
       globe.frame(5000, true, 2);
       expect(seen).toHaveLength(1);
       expect(seen[0]!.globeKm).toBe(visibilityKm);
-      const expected = hazeExtinctionPerMetre(visibilityKm, HEIGHT_M / 1000);
+      const expected = hazeExtinctionPerMetre(
+        visibilityKm,
+        HEIGHT_M / 1000,
+      ).map((perM) => perM * hazeShareAt(HEIGHT_M));
       seen[0]!.city.forEach((value, i) =>
         expect(value, `${visibilityKm} km`).toBeCloseTo(expected[i]!, 12),
       );
@@ -292,6 +303,8 @@ describe("createWorldGlobe", () => {
         setCut: () => undefined,
         paintBare: () => undefined,
         near: new THREE.Vector3(),
+        gain: new THREE.Vector3(1, 1, 1),
+        matchGlobe: () => undefined,
       },
     });
     for (const heightM of [HEIGHT_M, 3000, 5000, 11_000, 30_000, HEIGHT_M]) {
@@ -324,6 +337,8 @@ describe("createWorldGlobe", () => {
         setCut: () => undefined,
         paintBare: () => undefined,
         near: new THREE.Vector3(),
+        gain: new THREE.Vector3(1, 1, 1),
+        matchGlobe: () => undefined,
       },
     });
     // Under the deck, in it, above it with some of the city's shadow left,
@@ -366,6 +381,8 @@ describe("createWorldGlobe", () => {
         setCut: () => undefined,
         paintBare: () => undefined,
         near: new THREE.Vector3(),
+        gain: new THREE.Vector3(1, 1, 1),
+        matchGlobe: () => undefined,
       },
     });
     // Under the deck, in it, and twice above it while the city's shadows go.

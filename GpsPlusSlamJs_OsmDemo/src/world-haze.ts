@@ -13,18 +13,50 @@ import {
 import type * as THREE from "three";
 import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 
+import { smoothstep } from "./easing.js";
+
+/** The haze's share by the camera's height over the sea. */
+const HAZE_SHARE = Object.freeze({
+  /** Whole up to here: the street's air. */
+  wholeToM: 800,
+  /** And this much from here on: a veil only towards the horizon. */
+  leastFromM: 6000,
+  least: 0.2,
+  /** The whole Earth has its air again: the blue rim is its look. */
+  riseFromM: 80_000,
+  riseToM: 3_000_000,
+});
+
+/**
+ * How much of the air's haze lies over the ground. The whole of it seen from
+ * above veils all the land in blue, so it thins on the way up; the far rays
+ * still pass enough of it to meet the sky. From space it comes back.
+ */
+export function hazeShareAt(altitudeM: number): number {
+  const { wholeToM, leastFromM, least, riseFromM, riseToM } = HAZE_SHARE;
+  const share = (from: number, to: number) => {
+    const way = Math.log(Math.max(altitudeM, 1) / from) / Math.log(to / from);
+    return smoothstep(Math.min(1, Math.max(0, way)));
+  };
+  const thinned = share(wholeToM, leastFromM) - share(riseFromM, riseToM);
+  return 1 - (1 - least) * thinned;
+}
+
 /**
  * What the globe's air takes from the city's at every frame: its visibility
  * (the look's, or the hour's with live weather), so that both stand in one
- * air, and the cloud shell's share from the globe's relief.
+ * air, the cloud shell's share from the globe's relief, and the haze's share
+ * for the camera's height over the sea.
  */
 export function globeAirFrame(
   city: { readonly hazeVisibilityKm: number },
   relief: { shareClouds(clouds: boolean, flat: number): number },
+  altitudeM: number,
 ) {
   return {
     shareClouds: (flat: number) => relief.shareClouds(true, flat),
     visibilityKm: city.hazeVisibilityKm,
+    hazeShare: hazeShareAt(altitudeM),
   };
 }
 

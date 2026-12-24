@@ -87,7 +87,7 @@ interface AirSpacePass<Depth> {
  * The page's settings the air reads, under the lab's hash names:
  * `groundSky` and `sky` (0 is off), the hand-over's `skyEdgeKm`,
  * `skyWidthKm` and `skyStepPct`, the space view's `sunIntensity`, the
- * haze's `hazeScale`, the shell's `atmoRamp` (1 thins it on the way down)
+ * `hazeScale` of the haze and of the space pass's fading ground veil, the shell's `atmoRamp` (1 thins it on the way down)
  * and far `atmoThickness`, `atmoGround` (1 keeps the ground's veil), and
  * the space pass's live `atmoSteps` and `atmoStrength`.
  */
@@ -248,7 +248,10 @@ export function createGlobeAir<Sky, Depth>(
         skyShare: 1 - handOver.weight,
         // The ground keeps its veil, its rays ending at the drawn relief;
         // `atmoGround=0` fades it with the sky's, for a comparison.
-        groundShare: params.atmoGround === 1 ? 1 : 1 - handOver.weight,
+        groundShare:
+          params.atmoGround === 1
+            ? 1
+            : (1 - handOver.weight) * params.hazeScale,
         sceneDepth,
         // From nothing at the 80 km edge, so the depth is no jump there.
         sceneDepthWeight: handOver.weight,

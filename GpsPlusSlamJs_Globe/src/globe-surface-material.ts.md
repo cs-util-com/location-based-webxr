@@ -51,9 +51,10 @@ fill: true`) under `-band-fill`.
     first look's sphere, shows the imagery's level 0 by longitude, its water
     from the images' alpha, once ready), the ground around a city an app draws into the globe's hole (`uGroundOn` 0
     off, the look before; `uGroundNear` its neutral, `uGroundAt` its centre's
-    direction, `uGroundMix` the way to the imagery, `uGroundGain` the city's
-    darker light, taken out again from the colour and from the land's matte
-    sheen; the sky light's floor is lowered there to 0.7, the city's light has none; `uGroundReturn` the two distances between
+    direction, `uGroundMix` the way to the imagery, `uGroundPicture` 0 its
+    land in the map's colours and 1 as it is, `uGroundGain` (per channel) the
+    globe's light over the city's, taken out again from the colour and from the
+    land's matte sheen; `uGroundReturn` the two distances between
     which the land returns to the imagery; `ground-base-colour.ts` in the framework), and
     `uCloudFlat` (the flat layer's share by altitude, 1 the look before; the glint's cloud mask is
     `globeCloud x

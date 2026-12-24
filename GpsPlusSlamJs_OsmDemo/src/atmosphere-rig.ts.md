@@ -46,7 +46,8 @@ colour that matched the sky at one time of day.
     number, or a start outside [0, 1), is a `RangeError`.
   - `cloudShadow` (an option, `CLOUD_SHADOW_LOOKS`): the shadows of the sky's
     clouds on every lit material, with `setCloudShadowShare(0..1)` (the
-    globe's take over), `setCloudShadows(on)` (off in AR), `castsCloudShadows`
+    globe's take over), `setCloudShadows(on)` (off in AR), `skyLight()` (the sky's light on
+    level ground, undefined in the fallback), `castsCloudShadows`
     and `driftClouds(atMs)`.
   - `setWeather(look | null)` - the live weather (`weather-look.ts`,
     `weather=live`); see "The live weather" below. `rebuildsAirFor(km)` says

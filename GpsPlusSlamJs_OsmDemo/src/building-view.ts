@@ -1964,6 +1964,7 @@ export class BuildingView {
 
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
+    this.world?.prepareCity();
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
