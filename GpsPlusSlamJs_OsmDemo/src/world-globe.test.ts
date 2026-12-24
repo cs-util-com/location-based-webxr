@@ -10,10 +10,9 @@ import {
   mieExtinctionForVisibility,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 import type { Heightfield } from "osm-h3";
-
-import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import type * as GlobeEditor from "gps-plus-slam-globe/editor";
 
+import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
 import { cloudShadowShares } from "./world-hand-over.js";
 
