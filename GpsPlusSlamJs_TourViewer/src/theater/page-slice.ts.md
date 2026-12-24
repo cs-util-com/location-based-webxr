@@ -16,7 +16,9 @@ What the theater page knows beside the scene and its flow: whether a scene is op
 
 ## Invariants & assumptions
 
-- `reason` and `said` belong to the last step and go when the next one begins. `trouble`, that something is not on the disk, stays until all of it is written.
+- `reason` and `said` belong to the last step and go when the next one begins. `isCutOff` tells a `reason` that ended a take or its count (`cutOff`) from any other (`warned`): only the first says anything of the take that waits.
+- `silent` names the takes for a part of which the microphone gave silence. It is not on the disk.
+- `trouble`, that something is not on the disk, stays until all of it is written.
 - One thing runs at a time (`busy`). Whoever starts one ends it, on every path.
 - `mayBeCleared` is told once and then forgotten.
 - Another scene forgets the takes of the last one, not what the phone can do.

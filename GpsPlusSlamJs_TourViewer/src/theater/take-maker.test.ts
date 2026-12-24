@@ -16,6 +16,7 @@ import {
 import { FakeAudioContext } from "../test-support/theater-audio";
 import { FakeRecorder, fakeMicStream } from "../test-support/theater-recorder";
 import type { HeldScene } from "./scene-store";
+import type { MicHealth } from "./mic-recorder";
 import { createTakeMaker, type TakeMaker } from "./take-maker";
 import {
   stepTheater,
@@ -37,7 +38,14 @@ let maker: TakeMaker;
 let mic: ReturnType<typeof fakeMicStream> & { close: ReturnType<typeof vi.fn> };
 const openMic = vi.fn();
 const outputDevice = vi.fn();
-const said = { begun: vi.fn(), ended: vi.fn(), warned: vi.fn() };
+const said = {
+  begun: vi.fn(),
+  ended: vi.fn(),
+  cutOff: vi.fn(),
+  muted: vi.fn(),
+};
+let mutes: Pick<MicHealth, "timesMuted" | "mutedAtEnd">;
+const health = vi.fn();
 
 const makeStore = () =>
   configureStore({ reducer: { theater: theaterReducer } });
@@ -62,15 +70,18 @@ beforeEach(async () => {
     Promise.resolve({
       stream: mic.stream,
       close: mic.close,
-      health: () => ({
-        processing: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: false,
-        },
-      }),
+      health,
     }),
   );
+  mutes = { timesMuted: 0, mutedAtEnd: false };
+  health.mockImplementation(() => ({
+    processing: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: false,
+    },
+    ...mutes,
+  }));
   outputDevice.mockResolvedValue("phone");
   const context = new FakeAudioContext() as unknown as AudioContext;
   maker = createTakeMaker({
@@ -216,26 +227,32 @@ describe("before a take", () => {
     expect(draft()).toBe(null);
   });
 
-  it("leaves no take behind when it is stopped while the files are made", async () => {
-    page.holdOf = /start/;
-    await maker.record(0);
-    run(3);
-    await vi.waitFor(() => expect(page.steps.at(-1)).toMatch(/start/));
-    maker.interrupt("The page was left.");
-    page.release();
-    await vi.waitFor(() =>
-      expect(logged(page, "take cancelled")).toHaveLength(1),
-    );
-    expect(state()).toBe("ready");
-    expect(draft()).toBe(null);
-  });
+  it.each([
+    ["an interrupt", () => maker.interrupt("The page was left.")],
+    ["a tap", () => maker.cancel()],
+  ])(
+    "leaves no take behind at %s while the files are made",
+    async (_, stop) => {
+      page.holdOf = /start/;
+      await maker.record(0);
+      run(3);
+      await vi.waitFor(() => expect(page.steps.at(-1)).toMatch(/start/));
+      stop();
+      page.release();
+      await vi.waitFor(() =>
+        expect(logged(page, "take cancelled")).toHaveLength(1),
+      );
+      expect(state()).toBe("ready");
+      expect(draft()).toBe(null);
+    },
+  );
 
   it("says why no take begins when the disk is full", async () => {
     page.failOf = /start/;
     await maker.record(0);
     run(3);
     await until("ready");
-    expect(said.warned).toHaveBeenCalledWith(expect.stringMatching(/room/));
+    expect(said.cutOff).toHaveBeenCalledWith(expect.stringMatching(/room/));
     expect(mic.close).toHaveBeenCalled();
     page.failOf = null;
     await begin();
@@ -264,6 +281,116 @@ describe("a take", () => {
     run(1);
     expect(state()).toBe("recording");
     expect(maker.held()).toBe(0);
+  });
+
+  it("keeps the movement to its end when a finger only taps", async () => {
+    // Why this test matters: a tap that calls off a count comes here, too. A
+    // take whose movement ends at a tap has a whole voice and a figure that
+    // stands still, and nothing says so.
+    await begin();
+    run(1);
+    maker.press();
+    run(0.1);
+    maker.release();
+    maker.cancel();
+    expect(state()).toBe("recording");
+    run(3);
+    FakeRecorder.last.slice([1]);
+    maker.press();
+    run(0.6);
+    expect(state()).toBe("reviewing");
+    expect(draft()!.lengthS).toBeCloseTo(4.1);
+    const { track } = (await scene.read(draft()!.takeId))!;
+    expect(track.times.at(-1)).toBeGreaterThanOrEqual(draft()!.lengthS);
+    expect(track.times.length).toBeGreaterThan(40);
+  });
+
+  it.each([400, 500, 600, 700, 800, 900, 1000, 1100, 1200])(
+    "is as long as at the press when the next frame comes %i ms later",
+    async (ms) => {
+      // Why this test matters: the phone moves on while the thumb rests. A
+      // slow frame must not make that look like a clock that stood still, or
+      // the hold becomes a part of the take.
+      await begin();
+      run(4);
+      maker.press();
+      nowMs += ms;
+      maker.frame({ timeMs: nowMs, dt: ms / 1000, pose: at(0) });
+      expect(state()).toBe(ms < 600 ? "recording" : "reviewing");
+      run(0.2);
+      expect(state()).toBe("reviewing");
+      expect(draft()!.lengthS).toBeCloseTo(4);
+      expect(logged(page, "clock broken")).toEqual([]);
+    },
+  );
+
+  it.each([200, 900, 1200, 5000])(
+    "is three minutes long when the frame that ends it comes %i ms late",
+    async (ms) => {
+      // Why this test matters: the same slow frame, at the longest take.
+      await begin();
+      run(179.9);
+      nowMs += ms;
+      maker.frame({ timeMs: nowMs, dt: ms / 1000, pose: at(0) });
+      expect(state()).toBe("reviewing");
+      expect(draft()!.lengthS).toBe(180);
+      expect(logged(page, "clock broken")).toEqual([]);
+    },
+  );
+
+  it("is as long as its movement at the press when the clock stood still", async () => {
+    // Why this test matters: what is left out for a slow frame must not hide
+    // a clock that really stood still.
+    await begin();
+    const heldMs = nowMs;
+    run(3);
+    const seenMs = nowMs;
+    nowMs = heldMs;
+    maker.press();
+    nowMs = heldMs + 600;
+    maker.frame({ timeMs: seenMs + 600, dt: 0.6, pose: at(0) });
+    expect(state()).toBe("reviewing");
+    expect(draft()!.lengthS).toBeCloseTo(3);
+    expect(logged(page, "clock broken")).toHaveLength(1);
+  });
+
+  it.each([
+    [1, false],
+    [2, true],
+  ])(
+    "says that the microphone was silent, muted %i times and at the end %s",
+    async (timesMuted, mutedAtEnd) => {
+      // Why this test matters: a phone call mutes the microphone and ends
+      // nothing. The person hears that they were not recorded only when they
+      // listen, and by then they may have kept the take.
+      await begin();
+      const beganMs = nowMs;
+      run(2);
+      mutes = { timesMuted, mutedAtEnd };
+      health.mockClear();
+      mic.close.mockImplementation(() => expect(health).toHaveBeenCalled());
+      expect(state()).toBe("recording");
+      maker.press();
+      run(0.6);
+      const { takeId } = draft()!;
+      expect(health).toHaveBeenCalledExactlyOnceWith(beganMs);
+      expect(said.muted).toHaveBeenCalledExactlyOnceWith(takeId);
+      expect(logged(page, "take mutes")).toEqual([
+        { kind: "take mutes", takeId, timesMuted, mutedAtEnd },
+      ]);
+      await maker.finished();
+      expect(mic.close).toHaveBeenCalled();
+    },
+  );
+
+  it("says nothing of a microphone that heard all of it, but logs that", async () => {
+    await begin();
+    run(1);
+    maker.interrupt("The page was left.");
+    expect(said.muted).not.toHaveBeenCalled();
+    expect(logged(page, "take mutes")).toMatchObject([
+      { timesMuted: 0, mutedAtEnd: false },
+    ]);
   });
 
   it("ends by itself after three minutes", async () => {
@@ -321,7 +448,7 @@ describe("a take", () => {
     happens();
     expect(state()).toBe(then);
     expect(draft()!.lengthS).toBeCloseTo(2);
-    expect(said.warned.mock.calls).toEqual(reason === null ? [] : [[reason]]);
+    expect(said.cutOff.mock.calls).toEqual(reason === null ? [] : [[reason]]);
     await maker.finished();
     await scene.save(draft()!.takeId);
     const stored = await scene.read(draft()!.takeId);
@@ -361,6 +488,30 @@ describe("a take", () => {
       expect(openMic).toHaveBeenCalledTimes(2);
       expect(state()).toBe("countdown");
       expect(theater().session.micOpen).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets the next one begin when the last microphone goes meanwhile", async () => {
+    // Why this test matters: the next take waits for the last slice of this
+    // one. Called off without a word, it leaves the page at "Opening the
+    // microphone", where no tap does anything.
+    await begin();
+    run(1);
+    FakeRecorder.last.isDead = true;
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      maker.press();
+      run(0.6);
+      step({ type: "retake" });
+      const next = maker.record(0);
+      mic.track.dispatchEvent(new Event("ended"));
+      await vi.advanceTimersByTimeAsync(2000);
+      await next;
+      expect(said.ended).toHaveBeenCalledTimes(2);
+      expect(state()).toBe("countdown");
+      expect(said.cutOff).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

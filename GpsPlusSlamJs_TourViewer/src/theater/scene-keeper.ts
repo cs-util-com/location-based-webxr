@@ -1,7 +1,6 @@
 /**
  * The scene of the page on its way to and from the disk: which one is open,
- * the takes a page left behind, keeping a take, what is handed over, and a
- * new scene.
+ * the takes a page left behind, keeping a take, and what is handed over.
  *
  * Sidecar: `scene-keeper.ts.md`.
  */
@@ -16,7 +15,7 @@ import {
   type TheaterDocumentState,
 } from "../theater-document";
 import { pageActions, type PageRootState } from "./page-slice";
-import { undecided, VOICELESS } from "./page-view";
+import { VOICELESS } from "./page-view";
 import { exportLog, exportScene } from "./scene-export";
 import {
   createTheaterStore,
@@ -64,7 +63,6 @@ interface SceneKeeper {
   exportInAr(): Promise<void>;
   /** The same outside of AR, and the log alone. */
   saveFile(kind: "zip" | "log"): Promise<void>;
-  newScene(): Promise<void>;
   /** Writes what is not on the disk yet. */
   writeAgain(): Promise<void>;
 }
@@ -182,7 +180,7 @@ export function createSceneKeeper({
 
   /** Does what a button outside of AR asked for, and says what came of it. */
   async function run(
-    kind: "zip" | "log" | "new scene" | "writes",
+    kind: "zip" | "log" | "writes",
     otherwise: string,
     job: () => Promise<string>,
   ): Promise<void> {
@@ -194,22 +192,6 @@ export function createSceneKeeper({
       failed(kind, e);
       dispatch(ended({ reason: words(e, otherwise) }));
     }
-  }
-
-  async function openNew(): Promise<string> {
-    if (undecided(state()) > 0) {
-      throw new Said(
-        "A take waits for your decision. Start AR and keep or discard it first.",
-      );
-    }
-    const old = scene();
-    saveLog();
-    await old.flush();
-    const opened = await store!.openNew();
-    if (opened === "busy") throw new Error("the new scene is busy");
-    adopt(opened);
-    await old.close().catch((e: unknown) => failed("close", e));
-    return "This is a new scene. The old one stays on this phone.";
   }
 
   return {
@@ -271,8 +253,6 @@ export function createSceneKeeper({
         "The file could not be written. Try again.",
         async () => `Saved as ${await handOver(kind)}.`,
       ),
-    newScene: () =>
-      run("new scene", "The new scene could not be made. Try again.", openNew),
     writeAgain: () =>
       run("writes", "It still cannot be written.", async () => {
         await scene().flush();

@@ -52,6 +52,7 @@ const FIELDS: Record<Kind, readonly string[]> = {
     "frameMsP95",
     "frameMsMax",
   ],
+  "take mutes": ["takeId", "timesMuted", "mutedAtEnd"],
   "take cancelled": ["takeId"],
   "voice decoded": ["takeId", "voiceLengthS", "poseSpanS", "driftS"],
   "clock broken": ["takeId", "lengthS"],

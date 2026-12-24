@@ -1,7 +1,7 @@
 /**
  * Why these tests matter: a person hands these files to somebody else. A take
- * they deleted must not be among them, and one they kept must be, also when
- * the disk never took it.
+ * they decided against must not be among them, and one they kept must be,
+ * also when the disk never took it.
  */
 import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js";
 import { describe, expect, it } from "vitest";
@@ -36,16 +36,21 @@ const textOf = (bytes: number[] | undefined): string =>
   new TextDecoder().decode(new Uint8Array(bytes ?? []));
 
 describe("the zip of a scene", () => {
-  it("holds every file of every take that is not deleted, byte for byte", async () => {
+  it("holds every file of the kept and the undecided takes, byte for byte", async () => {
     const bed = theaterBed();
     const page = bed.page();
     const store = await openLast(page);
     const kept = await record(store, 2);
-    const deleted = await record(store, 1, { startS: 30 });
     const undecided = await record(store, 1, { startS: 60 });
-    for (const take of [kept, deleted, undecided])
+    let scene = withTake(store.scene, kept);
+    // Why this matters: a person who said no to a take does not expect their
+    // voice from it in a file they give away.
+    for (const status of ["deleted", "dropped", "replaced"] as const) {
+      const take = await record(store, 1, { startS: 30 });
       await store.save(take.takeId);
-    const scene = withTake(withTake(store.scene, kept), deleted, "deleted");
+      scene = withTake(scene, take, status);
+    }
+    for (const take of [kept, undecided]) await store.save(take.takeId);
 
     const { name, blob } = await exportScene(store, scene, "the log", NOW);
     const files = await filesIn(blob);

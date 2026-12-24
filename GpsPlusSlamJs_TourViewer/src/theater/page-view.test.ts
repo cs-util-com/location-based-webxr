@@ -118,7 +118,7 @@ describe("the dock", () => {
     const cut = pageOf([
       ...RECORDED.slice(0, -1),
       { type: "interrupt", lengthS: 7 },
-      pageActions.ended({ reason: "The page was left." }),
+      pageActions.cutOff("The page was left."),
     ]);
     expect(dockView(cut, 0)).toMatchObject({
       text: "The page was left. The King's take is safe up to there: 0:07.",
@@ -135,6 +135,57 @@ describe("the dock", () => {
       "The King's take of 1:05 was never decided.",
     );
     expect(labels(found)).toEqual(["Watch it", "Discard"]);
+  });
+
+  it("calls no take safe for a reason that is not its end", () => {
+    // Why this test matters: a stage that may have moved says nothing about
+    // where a take ended.
+    const lost = pageOf([
+      ...RECORDED.slice(0, -1),
+      { type: "interrupt", lengthS: 7 },
+      pageActions.cutOff("The page was left."),
+      pageActions.warned("The phone lost its place."),
+    ]);
+    expect(dockView(lost, 0)).toMatchObject({
+      text: "The phone lost its place.",
+      isBad: true,
+    });
+    expect(labels(lost)).toEqual(["Watch it", "Discard"]);
+  });
+
+  it.each([
+    ["voiceless", "The microphone gave no sound, so this take cannot be kept."],
+    ["missing", "The files of the King's take cannot be read."],
+  ] as const)(
+    "does not call a take safe that is %s, now or from before",
+    (status, text) => {
+      // Why this test matters: a person who reads "safe" stops worrying and
+      // goes on. This take is gone, and they may still act it again.
+      const read = pageActions.takeRead({ takeId: "new", status });
+      const from: (FlowEvent | PageAction)[] = [
+        ...RECORDED.slice(0, -1),
+        { type: "interrupt", lengthS: 7 },
+        read,
+      ];
+      const before = pageOf(from);
+      expect(dockView(before, 0)).toMatchObject({ text, isBad: false });
+      expect(labels(before)).toEqual(["Discard"]);
+      const cut = pageOf([...from, pageActions.cutOff("The page was left.")]);
+      expect(dockView(cut, 0).text).toBe(`The page was left. ${text}`);
+      expect(labels(cut)).toEqual(["Discard"]);
+    },
+  );
+
+  it("says that the microphone was silent before the take is kept", () => {
+    // Why this test matters: a phone call in the middle of a take leaves a
+    // hole in the voice that nobody notices while they act.
+    const silent = "The microphone was silent for at least part of the take.";
+    expect(dockView(pageOf(RECORDED), 0).text).not.toContain(silent);
+    const other = pageOf([...RECORDED, pageActions.muted("other")]);
+    expect(dockView(other, 0).text).not.toContain(silent);
+    const muted = pageOf([...RECORDED, pageActions.muted("new")]);
+    expect(dockView(muted, 0).text).toContain(silent);
+    expect(labels(muted)).toEqual(["Keep", "Retake"]);
   });
 
   it("tells once that the browser may clear the recordings", () => {
@@ -260,7 +311,7 @@ describe("the page before AR", () => {
       "The scene has 1 take. 2 takes wait for your decision. 1 recording cannot be read here. The saved file holds what is there.",
     );
     expect(startView(s).zipNote).toBe(
-      "It also holds 2 takes you have not decided about.",
+      "It holds 1 take of the scene, 2 takes you have not decided about, and 1 recording that cannot be read here, with voice and movement. Takes you dropped or replaced are not in it.",
     );
   });
 
@@ -291,12 +342,30 @@ describe("the page before AR", () => {
     const view = startView(pageOf([pageActions.begun("log")]));
     expect(view.log).toMatchObject({ label: "Writing the log", isBusy: true });
     expect(view.start).toMatchObject({ isBusy: false, isDisabled: true });
-    expect(view.newScene.isDisabled).toBe(true);
+    expect(view.zip.isDisabled).toBe(true);
   });
 
   it("has nothing to save in a new scene", () => {
-    expect(startView(pageOf([])).zip.isDisabled).toBe(true);
-    expect(startView(pageOf([], [takeOf("a")])).zip.isDisabled).toBe(false);
+    expect(startView(pageOf([]))).toMatchObject({
+      zip: { isDisabled: true },
+      zipNote: "",
+    });
+    expect(startView(pageOf([], [takeOf("a")]))).toMatchObject({
+      zip: { isDisabled: false },
+      zipNote:
+        "It holds 1 take of the scene, with voice and movement. Takes you dropped or replaced are not in it.",
+    });
+  });
+
+  it("offers no file when every take was dropped", () => {
+    // Why this test matters: a file without a recording in it, saved as "the
+    // recordings", is found out only when the phone is empty.
+    const dropped = pageOf([...RECORDED, { type: "retake" }]);
+    expect(dropped.theater.document.scene.takes).toHaveLength(1);
+    expect(startView(dropped)).toMatchObject({
+      zip: { isDisabled: true },
+      zipNote: "",
+    });
   });
 });
 

@@ -10,7 +10,8 @@ Records one take: the microphone in slices of one second, each handed to the sce
   - `onLost(reason)` - the microphone ended or the recorder failed. The caller ends the take.
 - `TakeRecording`
   - `takeId`, `elapsedS()`.
-  - `end(lengthS?) -> length` - ends the take now, `lengthS` long or as long as it ran, and gives the length that its files hold. Neither waits nor throws; asked again it changes nothing.
+  - `reached() -> { lengthS, trackS }` - how far it has come by the clock and by the movement.
+  - `end(at?) -> length` - ends the take now, or where it was `at` an earlier `reached()`, and gives the length that its files hold. Neither waits nor throws; asked again it changes nothing.
   - `finish()` - resolves when the last slice is there, or after 2 s without one.
   - `cancel()` - deletes a take that nobody will act. Rejects once it has a voice.
 
@@ -20,6 +21,7 @@ Records one take: the microphone in slices of one second, each handed to the sce
 - A take begins when the recorder runs, a little after the count.
 - The time is the larger of the page's clock and the sound's: either may stand still on a phone.
 - A slice that comes late still belongs to the take, so `finish` is waited for before the take is read.
+- `take.json`, which says that a take is whole, is written when it ends, before the recorder gives its last slice. A page that dies in between leaves a take that counts as whole and lacks the end of its voice, up to one slice (1 s).
 
 ## Example
 

@@ -324,6 +324,27 @@ describe("a take that was cut off", () => {
     expect(kept()).toHaveLength(1);
   });
 
+  it("is not called safe because the place is lost afterwards", async () => {
+    await ready();
+    await act(2, "open");
+    director.left();
+    phone.loseSpace(false);
+    expect(state()).toBe("recovering");
+    expect(dock()).toMatchObject({ isBad: true });
+    expect(dock().text).toMatch(/lost its place/);
+    expect(dock().text).not.toMatch(/safe/);
+  });
+
+  it("without a voice is said to be lost, not safe", async () => {
+    await ready();
+    await act(0, "open");
+    phone.run(1);
+    director.left();
+    await vi.waitFor(() => expect(dock().text).toMatch(/gave no sound/));
+    expect(dock().text).not.toMatch(/safe/);
+    expect(labels()).toEqual(["Discard"]);
+  });
+
   it("goes on when the phone finds its place by a known step", async () => {
     await ready();
     await act(1, "open");
@@ -406,6 +427,20 @@ describe("a take that was cut off", () => {
 });
 
 describe("keeping a take", () => {
+  it("is asked with the word that the microphone was silent", async () => {
+    // Why this test matters: a phone call mutes the microphone and ends
+    // nothing; the take looks like any other.
+    await ready();
+    phone.mutes = { timesMuted: 1, mutedAtEnd: true };
+    await act(2);
+    expect(dock().text).toMatch(/microphone was silent/);
+    expect(director.logText()).toContain('"timesMuted":1,"mutedAtEnd":true');
+    phone.mutes = { timesMuted: 0, mutedAtEnd: false };
+    director.act("retake");
+    await act(2);
+    expect(dock().text).not.toMatch(/microphone was silent/);
+  });
+
   it("is refused for one without a voice, whatever the page knows", async () => {
     await ready();
     await act(0, "open");
@@ -557,52 +592,7 @@ describe("what is handed over", () => {
   });
 });
 
-describe("another scene", () => {
-  it("is refused while a take waits for its decision", async () => {
-    // Why this test matters: the page opens the last scene. Behind an empty
-    // new one nobody would ever be asked about this take again.
-    await ready();
-    await act(1, "open");
-    phone.leaveAr();
-    await director.newScene();
-    expect(start()).toMatchObject({ isBad: true });
-    expect(start().text).toMatch(/waits/);
-    expect(draft()).not.toBe(null);
-    expect((await bed.disk.list("")).folders).toHaveLength(1);
-  });
-
-  it("begins empty, with the old one and its log on the disk", async () => {
-    await ready();
-    await act(1);
-    await keep();
-    phone.leaveAr();
-    const [old] = (await bed.disk.list("")).folders;
-    await director.newScene();
-    expect(kept()).toHaveLength(0);
-    expect(director.headS()).toBe(0);
-    expect((await bed.disk.list("")).folders).toHaveLength(2);
-    const log = await (await bed.disk.read(`${old}/log.json`))!.text();
-    expect(log).toContain('"event":"done"');
-    await ready();
-    await act(1);
-    await keep();
-    expect(kept()).toHaveLength(1);
-  });
-
-  it("is not made while something of the old one is not written", async () => {
-    await ready();
-    await act(1);
-    await keep();
-    phone.leaveAr();
-    await settled();
-    // There is room for a new scene, and none for what is left of the old.
-    const [old] = (await bed.disk.list("")).folders;
-    phone.page.failOf = new RegExp(`write ${old}/`);
-    await director.newScene();
-    expect(start().isBad).toBe(true);
-    expect(kept()).toHaveLength(1);
-  });
-
+describe("a scene", () => {
   it("in another tab is not opened twice", async () => {
     const mine = director;
     phone = theaterPhone(bed.page());

@@ -18,6 +18,7 @@ import {
 } from "./page-view";
 import { theaterDevice, type TheaterDevice } from "./theater-device";
 import { createTheaterDirector } from "./theater-director";
+import type { FlowState } from "./theater-session-slice";
 import { createStrip } from "./timeline-strip";
 
 // First, so that an error of this page is reported from here on. What a
@@ -27,6 +28,9 @@ startErrorReporting({ app: "tour-viewer", prod: import.meta.env.PROD });
 /** A tap that comes sooner after a change was meant for what stood there
  *  before, ms. */
 const SETTLE_MS = 350;
+
+/** What a page that goes would cut off. */
+const GOES_ON: readonly FlowState[] = ["recording", "saving"];
 
 function setText(element: Element, text: string): void {
   if (element.textContent !== text) element.textContent = text;
@@ -78,7 +82,6 @@ export function startTheaterPage(
   const writeAgain = $<HTMLButtonElement>("#trouble button");
   const zip = $<HTMLButtonElement>("#zip");
   const log = $<HTMLButtonElement>("#log");
-  const newScene = $<HTMLButtonElement>("#new-scene");
   const overlay = $("#ar-overlay");
 
   const drawStart = whenChanged((view: ReturnType<typeof startView>) => {
@@ -88,7 +91,6 @@ export function startTheaterPage(
     setButton(zip, view.zip);
     setText($("#zip-note"), view.zipNote);
     setButton(log, view.log);
-    setButton(newScene, view.newScene);
     trouble.hidden = view.trouble === null;
     setText($("#trouble p"), view.trouble?.text ?? "");
     if (view.trouble !== null) setButton(writeAgain, view.trouble.again);
@@ -100,7 +102,6 @@ export function startTheaterPage(
   });
   zip.addEventListener("click", () => void director.saveZip());
   log.addEventListener("click", () => void director.saveLog());
-  newScene.addEventListener("click", () => void director.newScene());
   writeAgain.addEventListener("click", () => void director.writeAgain());
 
   // ---- in AR ----
@@ -211,6 +212,7 @@ export function startTheaterPage(
     strip.frame(director.headS(), director.isPlaying());
   });
 
+  // Every touch ends with a click, that of a hold on a take, too.
   zone.addEventListener(
     "click",
     onTap(() => take.cancel()),
@@ -240,8 +242,10 @@ export function startTheaterPage(
   window?.addEventListener(
     "beforeunload",
     (event) => {
-      // What could not be written exists only here.
-      if (director.getState().page.trouble !== null) event.preventDefault();
+      // A take that runs would end here, and what could not be written, or
+      // is on its way to the disk, exists only here.
+      const isHeld = director.getState().page.trouble !== null;
+      if (isHeld || GOES_ON.includes(flow())) event.preventDefault();
     },
     { signal },
   );

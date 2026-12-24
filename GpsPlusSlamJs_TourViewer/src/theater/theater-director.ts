@@ -1,5 +1,5 @@
 /**
- * The theatre page without its looks: every step of the flow and what
+ * The theater page without its looks: every step of the flow and what
  * follows from it, on the phone, on the disk and in AR.
  *
  * Sidecar: `theater-director.ts.md`.
@@ -53,7 +53,6 @@ export interface TheaterDirector {
   // Outside of AR.
   saveZip(): Promise<void>;
   saveLog(): Promise<void>;
-  newScene(): Promise<void>;
   writeAgain(): Promise<void>;
   /** The page is hidden or goes: whatever runs ends now. */
   left(): void;
@@ -99,7 +98,7 @@ export function createTheaterDirector(
   const getState = (): PageRootState => store.getState();
   const log = createTheaterLog(new Date(), () => performance.now());
   const isProcessed = new URLSearchParams(search).get("voice") !== "raw";
-  const { begun, ended, warned } = pageActions;
+  const { begun, ended, warned, cutOff, muted } = pageActions;
   const frames: (() => void)[] = [];
   const theater = (): TheaterState => getState().theater;
 
@@ -172,7 +171,8 @@ export function createTheaterDirector(
     sizeOf: (actorId) => characterOf(libraryOf(actorId)).size,
     begun: () => dispatch(begun("microphone")),
     ended: (reason) => dispatch(ended(reason === undefined ? {} : { reason })),
-    warned: (reason) => dispatch(warned(reason)),
+    cutOff: (reason) => dispatch(cutOff(reason)),
+    muted: (takeId) => dispatch(muted(takeId)),
   });
   const keeper = createSceneKeeper({
     device,
@@ -345,10 +345,6 @@ export function createTheaterDirector(
     take: maker,
     saveZip: () => keeper.saveFile("zip"),
     saveLog: () => keeper.saveFile("log"),
-    async newScene() {
-      await keeper.newScene();
-      player?.seek(theater().session.headS);
-    },
     writeAgain: () => keeper.writeAgain(),
     left() {
       log.add("visibility", { state: "hidden" });

@@ -61,6 +61,7 @@ const ENTRIES = {
     frameMsP95: "number",
     frameMsMax: "number",
   },
+  "take mutes": { takeId: "text", timesMuted: "number", mutedAtEnd: "flag" },
   "take cancelled": { takeId: "text" },
   "voice decoded": {
     takeId: "text",

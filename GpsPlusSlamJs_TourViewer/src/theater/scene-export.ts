@@ -1,6 +1,7 @@
 /**
  * What a person takes away of a scene: all of it in one zip, or the log
- * alone. Takes that were deleted stay out.
+ * alone. The voice and the movement of a take that somebody decided against
+ * stay out.
  *
  * Sidecar: `scene-export.ts.md`.
  */
@@ -19,18 +20,18 @@ interface HandedFile {
 const nameOf = (kind: string, sceneId: string, now: Date): string =>
   datedFileName(kind.replace("*", sceneId.slice(-4)), now, "prefix");
 
-/** `scene` and `log` as they are now, every file of every take that is not
- *  deleted, and the scene files that could not be read as one. Rejects when a
- *  file cannot be read. */
+/** `scene` and `log` as they are now, every file of every take that is kept or
+ *  not in `scene` yet, and the scene files that could not be read as one.
+ *  Rejects when a file cannot be read. */
 export async function exportScene(
   opened: Pick<OpenScene, "sceneId" | "takeFiles" | "refusedScenes">,
   scene: TheaterScene,
   log: string,
   now: Date,
 ): Promise<HandedFile> {
-  const deleted = scene.takes.filter((take) => take.status === "deleted");
+  const refused = scene.takes.filter((take) => take.status !== "kept");
   const files = await opened.takeFiles(
-    new Set(deleted.map((take) => take.takeId)),
+    new Set(refused.map((take) => take.takeId)),
   );
   const blob = await packFilesAsZip([
     { path: SCENE_FILE, data: JSON.stringify(scene) },

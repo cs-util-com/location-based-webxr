@@ -13,7 +13,7 @@ import type { FigureSize } from "./head-body-map";
 import type { OpenMic } from "./mic-recorder";
 import type { OpenScene } from "./open-scene";
 import { recordTrack, type TrackRecorder } from "./pose-track";
-import { recordTake, type TakeRecording } from "./take-recording";
+import { recordTake, type Reached, type TakeRecording } from "./take-recording";
 import { errorFields, type TheaterLog } from "./theater-log";
 import type { FlowEvent, TheaterState } from "./theater-session-slice";
 
@@ -45,7 +45,9 @@ interface MakerOptions {
   /** ... and has answered, or why there is no take. */
   readonly ended: (reason?: string) => void;
   /** A take or its count was cut off. */
-  readonly warned: (reason: string) => void;
+  readonly cutOff: (reason: string) => void;
+  /** The microphone gave silence for at least part of this take. */
+  readonly muted: (takeId: string) => void;
 }
 
 export interface TakeMaker {
@@ -54,7 +56,7 @@ export interface TakeMaker {
   record(headS: number): Promise<void>;
   /** Every frame of AR. */
   frame(frame: StageFrame): void;
-  /** A tap during the count. */
+  /** A tap during the count. Does nothing to a take. */
   cancel(): void;
   /** A thumb rests ... */
   press(): void;
@@ -102,7 +104,8 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   /** Runs from the end of the count on. */
   let track: TrackRecorder | null = null;
   let live: TakeRecording | null = null;
-  let press: { readonly atMs: number; readonly lengthS: number } | null = null;
+  let liveSinceMs = 0;
+  let press: { readonly atMs: number; readonly reached: Reached } | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let finished: Promise<void> = Promise.resolve();
 
@@ -113,29 +116,39 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     step({ type: "mic closed", lengthS: 0 });
   }
 
-  /** Nothing is counted any more; gives whether something was. */
+  /** Ends the count; gives whether there was one. The track of a take that
+   *  runs is not its own. */
   function endCount(event: FlowEvent): boolean {
+    if (countEndsMs === null) return false;
     ends += 1;
-    const wasCounting = countEndsMs !== null;
     countEndsMs = track = null;
-    if (!wasCounting) return false;
     step(event);
     closeMic();
     return true;
   }
 
-  /** The take ends now, or `lengthS` after it began. */
+  /** A call mutes the microphone and ends nothing: said, or nobody would
+   *  know before they listen. */
+  function tellMutes(takeId: string): void {
+    if (mic === null) return;
+    const { timesMuted, mutedAtEnd } = mic.health(liveSinceMs);
+    log.add("take mutes", { takeId, timesMuted, mutedAtEnd });
+    if (timesMuted > 0 || mutedAtEnd) o.muted(takeId);
+  }
+
+  /** The take ends now, or where it was `at`. */
   function endTake(
     type: "stop" | "timeout" | "interrupt" | "ar ended" | "mic closed",
-    lengthS?: number,
+    at?: Reached,
   ): void {
     const take = live!;
     ends += 1;
     live = track = press = null;
     clearInterval(timer);
-    const length = take.end(lengthS);
+    const lengthS = take.end(at);
     finished = take.finish().then(closeMic);
-    step({ type, lengthS: length });
+    step({ type, lengthS });
+    tellMutes(take.takeId);
   }
 
   function lost(isMic: boolean): void {
@@ -143,8 +156,9 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       ? "The microphone was taken away."
       : "The recorder stopped.";
     if (live !== null) endTake(isMic ? "mic closed" : "interrupt");
+    // Nothing runs: it was the microphone of the last take.
     else if (!endCount({ type: "mic closed", lengthS: 0 })) return;
-    o.warned(reason);
+    o.cutOff(reason);
   }
 
   async function logMic(opened: OpenMic): Promise<void> {
@@ -164,7 +178,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       log.add("error", errorFields("begin a take", e));
       if (before !== ends) return;
       endCount({ type: "back" });
-      o.warned(diskWords(e, "The recording did not start. Try again."));
+      o.cutOff(diskWords(e, "The recording did not start. Try again."));
     };
     try {
       const take = await recordTake({
@@ -184,6 +198,7 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
       if (isWanted && step({ type: "countdown end", takeId: take.takeId })) {
         countEndsMs = null;
         live = take;
+        liveSinceMs = performance.now();
         timer = setInterval(tick, TICK_MS);
         return;
       }
@@ -197,10 +212,17 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
   function tick(): void {
     if (live === null) return;
     if (press !== null && performance.now() - press.atMs >= HOLD_MS) {
-      endTake("stop", press.lengthS);
-    } else if (live.elapsedS() >= LONGEST_TAKE_S) {
-      endTake("timeout", LONGEST_TAKE_S);
+      endTake("stop", press.reached);
+      return;
     }
+    const overS = live.elapsedS() - LONGEST_TAKE_S;
+    if (overS < 0) return;
+    const { trackS } = live.reached();
+    // The frame that finds it may come late: both go back by as much.
+    endTake("timeout", {
+      lengthS: LONGEST_TAKE_S,
+      trackS: trackS === null ? null : trackS - overS,
+    });
   }
 
   const leftS = (): number | null =>
@@ -245,17 +267,19 @@ export function createTakeMaker(o: MakerOptions): TakeMaker {
     cancel: () => void endCount({ type: "back" }),
     press() {
       if (live === null) return;
-      press ??= { atMs: performance.now(), lengthS: live.elapsedS() };
+      press ??= { atMs: performance.now(), reached: live.reached() };
     },
     release: () => void (press = null),
     interrupt(reason) {
       if (live !== null) endTake("interrupt");
       else if (!endCount({ type: "interrupt", lengthS: 0 })) {
+        // A microphone that opens later is not wanted any more.
+        ends += 1;
         if (isOpening) o.ended(reason);
         isOpening = false;
         return;
       }
-      o.warned(reason);
+      o.cutOff(reason);
     },
     arEnded() {
       if (live !== null) return endTake("ar ended");

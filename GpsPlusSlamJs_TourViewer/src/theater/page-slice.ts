@@ -1,5 +1,5 @@
 /**
- * What the theatre page knows beside the scene and its flow: whether the
+ * What the theater page knows beside the scene and its flow: whether the
  * scene is open, what runs at the moment, what the person has to be told, and
  * which takes can be played.
  *
@@ -18,8 +18,7 @@ type SceneStatus =
   | { readonly is: "failed"; readonly why: string };
 
 /** One thing at a time, each started by a tap. */
-type BusyWith =
-  "starting" | "microphone" | "zip" | "log" | "new scene" | "writes";
+type BusyWith = "starting" | "microphone" | "zip" | "log" | "writes";
 
 /** What came of reading a take:
  *  - `reading`: not known yet.
@@ -36,6 +35,8 @@ interface PageState {
   readonly busy: BusyWith | null;
   /** Why the last step failed, or a take was cut off; until the next step. */
   readonly reason: string | null;
+  /** `reason` is why the take that waits, or its count, ended. */
+  readonly isCutOff: boolean;
   /** Something said once that is no failure. */
   readonly said: string | null;
   /** Takes that a page left behind and that were not offered yet. */
@@ -47,6 +48,8 @@ interface PageState {
   /** The browser may clear the recordings, and nobody has been told. */
   readonly mayBeCleared: boolean;
   readonly takes: Readonly<Record<string, TakeStatus>>;
+  /** Takes for a part of which the microphone gave silence. */
+  readonly silent: readonly string[];
   /** AR sees the floor in the middle of the screen. */
   readonly hasSurface: boolean;
   readonly fileName: string | null;
@@ -62,12 +65,14 @@ const initialState: PageState = {
   scene: { is: "opening" },
   busy: null,
   reason: null,
+  isCutOff: false,
   said: null,
   waiting: [],
   unusable: 0,
   trouble: null,
   mayBeCleared: false,
   takes: {},
+  silent: [],
   hasSurface: false,
   fileName: null,
 };
@@ -106,6 +111,7 @@ const pageSlice = createSlice({
       ...s,
       busy: payload,
       reason: null,
+      isCutOff: false,
       said: null,
     }),
     ended: (
@@ -115,12 +121,25 @@ const pageSlice = createSlice({
       ...s,
       busy: null,
       reason: payload.reason ?? null,
+      isCutOff: false,
       said: payload.said ?? null,
     }),
     /** Something went wrong beside the step that runs, if one does. */
     warned: (s, { payload }: PayloadAction<string>) => ({
       ...s,
       reason: payload,
+      isCutOff: false,
+    }),
+    /** A take or its count was ended by something else than the person. */
+    cutOff: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      reason: payload,
+      isCutOff: true,
+    }),
+    /** The microphone gave silence for at least part of this take. */
+    muted: (s, { payload }: PayloadAction<string>) => ({
+      ...s,
+      silent: [...s.silent, payload],
     }),
     /** The first waiting take was offered. */
     offered: (s) => ({ ...s, waiting: s.waiting.slice(1) }),

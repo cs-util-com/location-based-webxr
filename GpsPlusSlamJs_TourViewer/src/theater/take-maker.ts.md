@@ -9,11 +9,12 @@ One take from the tap that asks for it to its last slice: the microphone, the co
 - `createTakeMaker(options) -> TakeMaker`
   - `record(headS)` - asks for the microphone, then counts. Never rejects: `ended(reason)` tells why there is no take.
   - `frame(frame)` - every frame of AR.
-  - `cancel()` - during the count.
+  - `cancel()` - ends the count. Does nothing to a take that runs: every touch on the screen ends with a click, which comes here.
   - `press()`, `release()`, `held()` - the thumb that ends a take, 0 to 1.
   - `interrupt(reason)`, `arEnded()` - end a take or its count at once.
   - `leftS()`, `ranS()` - the count and the time of the take.
   - `finished()` - resolves when the recorder has given the last slice.
+  - Of the options `cutOff(reason)` hears why a take or its count ended without the person, and `muted(takeId)` that the microphone gave silence for at least part of a take.
 - `LONGEST_TAKE_S` - 180.
 - `micWords(error)`, `diskWords(error, otherwise)` - what the person is told.
 
@@ -22,10 +23,11 @@ One take from the tap that asks for it to its last slice: the microphone, the co
 - **A take begins when the count ends**, at the first frame in which the phone knows its place. Where the figure stands is fixed there, not where the person stood as they tapped.
 - **Every end asks the recording for its length first** and puts that into the flow, whether by the thumb, the longest time, an interrupt, the end of AR or a microphone that is taken away.
 - Whatever ends it, the microphone closes and a take that had begun waits for its decision. A count that is cut off leaves nothing behind.
-- A thumb rests 600 ms to end a take, and the take is as long as it was when the thumb came down: the rest of the hold is no part of it. The tests hold for this one length.
+- A thumb rests 600 ms to end a take, and the take is as long as it was when the thumb came down: the rest of the hold is no part of it. The clock is compared with the movement as both were at that moment, so a slow frame during the hold is no broken clock (tested for a frame that comes 400 to 1200 ms after the thumb). The longest take is compared the same way.
 - What answers late, after the end, is called off: a microphone that opens too late is closed, a take that begins too late is deleted.
 - A take also ends while AR draws nothing, as time is looked at every 250 ms.
-- A microphone that is muted, as by a call, does not end a take.
+- A microphone that is muted, as by a call, does not end a take. How often it was, and whether it was at the end, is read before it closes and logged (`take mutes`). Only mutes of 300 ms and more count (`mic-recorder.ts.md`). It is known to the page that recorded, not to a later one.
+- A microphone that ends when no take and no count runs changes nothing: the next take may be opening its own.
 
 ## Example
 
@@ -36,4 +38,4 @@ zone.onpointerdown = () => maker.press();
 
 ## Tests
 
-- `take-maker.test.ts` - with a fake phone: the count, where the figure stands, each way to end and the length it gives, answers that come too late, a full disk, a microphone that is refused.
+- `take-maker.test.ts` - with a fake phone: the count, where the figure stands, each way to end and the length it gives, answers that come too late, a tap during a take, a frame that comes late, a muted microphone, a full disk, a microphone that is refused.

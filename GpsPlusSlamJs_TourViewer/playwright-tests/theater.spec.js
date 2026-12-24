@@ -6,6 +6,10 @@
  * decide whether a take is still there after the page is gone in the middle
  * of it.
  *
+ * A reload is no crash: the page is told that it goes (`pagehide`) and ends the
+ * take. What is left of a page that is not told is tested over a disk in
+ * memory, in `src/theater/theater-director.test.ts`.
+ *
  * AR is replaced: a phone that walks a circle. The voice is made here, from
  * an oscillator: no recording of a person is ever used.
  */
@@ -61,7 +65,7 @@ async function replaceTheDevice(page) {
       return {
         stream: out.stream,
         close: () => void context.close(),
-        health: () => ({ processing: {} }),
+        health: () => ({ processing: {}, timesMuted: 0, mutedAtEnd: false }),
       };
     };
     window["__theaterDevice"] = {
@@ -82,6 +86,8 @@ test("a take is still there after the page was gone in the middle of it, and is 
   /** @type {string[]} */
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  // The page asks before it goes in the middle of a take.
+  page.on("dialog", (dialog) => void dialog.accept());
   const status = page.locator("#status");
   const overlay = page.locator("#ar-overlay");
   const words = page.locator(".dock p");
@@ -109,7 +115,7 @@ test("a take is still there after the page was gone in the middle of it, and is 
   await tap("Record the King", "countdown");
   await expect(page.locator(".count")).toContainText("You are the King.");
   await isIn("recording", 15_000);
-  await expect(page.locator(".rec")).toHaveText(/^King 0:03$/, {
+  await expect(page.locator(".rec")).toHaveText(/^King 0:(0[3-9]|[1-5]\d)$/, {
     timeout: 15_000,
   });
 
@@ -119,12 +125,12 @@ test("a take is still there after the page was gone in the middle of it, and is 
   await isIn("placing");
   await tap("Put the stage here", "recovering");
   await expect(words).toHaveText(
-    /^The King's take of 0:0[2-9] was never decided\.$/,
+    /^The King's take of 0:(0[2-9]|[1-5]\d) was never decided\.$/,
   );
   await tap("Watch it", "reviewing");
   // The voice is read and plays, though its file has no proper end.
   await expect(button("Pause")).toBeVisible();
-  await expect(page.locator(".head b")).toHaveText(/^0:0[2-9]$/, {
+  await expect(page.locator(".head b")).toHaveText(/^0:(0[2-9]|[1-5]\d)$/, {
     timeout: 15_000,
   });
   await expect(words).toContainText("Not kept yet.");
@@ -134,7 +140,7 @@ test("a take is still there after the page was gone in the middle of it, and is 
 
   await page.reload();
   await expect(status).toHaveText("The scene has 1 take.");
-  await page.getByText("Files and a new scene").click();
+  await page.getByText("Files", { exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     button("Save the recordings").click(),
@@ -145,7 +151,12 @@ test("a take is still there after the page was gone in the middle of it, and is 
   await expect(status).toContainText("Saved as");
   // The names in a zip are plain text.
   const zip = (await readFile(await file.path())).toString("latin1");
-  for (const name of ["scene.json", "log.json", "take-start.json"]) {
+  for (const name of [
+    "scene.json",
+    "log.json",
+    "take-start.json",
+    "voice-0.webm",
+  ]) {
     expect(zip).toContain(name);
   }
   expect(errors).toEqual([]);

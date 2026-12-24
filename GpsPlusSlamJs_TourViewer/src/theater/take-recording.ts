@@ -27,13 +27,23 @@ interface TakeOptions {
   readonly onLost: (reason: string) => void;
 }
 
+/** How far a take had come at one moment, seconds after it began. */
+export interface Reached {
+  /** By the clock. */
+  readonly lengthS: number;
+  /** By the movement: the last frame until then, `null` before the first. */
+  readonly trackS: number | null;
+}
+
 export interface TakeRecording {
   readonly takeId: string;
   /** How long it has run, seconds. */
   elapsedS(): number;
-  /** Ends the take now, `lengthS` long or as long as it ran, and gives its
+  /** The take so far. */
+  reached(): Reached;
+  /** Ends the take now, or where it was `at` a moment ago, and gives its
    *  length. Neither waits nor throws. Asked again it changes nothing. */
-  end(lengthS?: number): number;
+  end(at?: Reached): number;
   /** Resolves when the recorder has given its last slice, or never will.
    *  Ends the take if nobody has. */
   finish(): Promise<void>;
@@ -94,14 +104,19 @@ export async function recordTake({
     ]);
     return stopping;
   };
-  const end = (lengthS = elapsedS()): number => {
-    const length = live.end(lengthS, clocks(), movement());
+  const reached = (): Reached => ({
+    lengthS: elapsedS(),
+    trackS: movement().times.at(-1) ?? null,
+  });
+  const end = ({ lengthS, trackS } = reached()): number => {
+    const length = live.end(lengthS, clocks(), movement(), trackS);
     void stop();
     return length;
   };
   return {
     takeId: live.takeId,
     elapsedS,
+    reached,
     end,
     finish() {
       if (stopping === null) end();

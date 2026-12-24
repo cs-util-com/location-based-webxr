@@ -13,6 +13,7 @@ import { strictSentryOptions } from "gps-plus-slam-app-framework/utils/sentry-op
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theaterBed } from "../test-support/theater-bed";
 import { theaterPhone, type TheaterPhone } from "../test-support/theater-phone";
+import { readTake } from "./take-files";
 import { startTheaterPage } from "./theater-page";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -106,6 +107,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+/** Whether the browser would ask before the page goes. */
+const warns = (): boolean => {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
 
 describe("before AR", () => {
   it("tells where the recordings stay before anyone records", () => {
@@ -226,6 +234,54 @@ describe("a take", () => {
     expect($(".zone").textContent).toContain("Hold to end");
   });
 
+  it("moves to its end when a thumb was lifted too early", async () => {
+    // Why this test matters: a browser follows a finger's down and up with a
+    // click. The one that calls off a count must do nothing to a take: the
+    // voice would go on while the figure stands still from the tap on.
+    await ready();
+    await recording();
+    phone.run(1);
+    phone.speak();
+    finger("pointerdown");
+    phone.run(0.2);
+    finger("pointerup");
+    $(".zone").click();
+    phone.run(3);
+    phone.speak();
+    finger("pointerdown");
+    phone.run(0.6);
+    expect(flow()).toBe("reviewing");
+    tap("Keep");
+    await until("kept");
+    const [sceneId] = (await bed.disk.list("")).folders;
+    const [takeId] = (await bed.disk.list(sceneId!)).folders;
+    const stored = await readTake((name) =>
+      bed.disk.read(`${sceneId}/${takeId}/${name}`),
+    );
+    expect(stored!.lengthS).toBeGreaterThan(4);
+    expect(stored!.track.times.at(-1)).toBeGreaterThanOrEqual(stored!.lengthS);
+  });
+
+  it("is not left without a question while it runs or is saved", async () => {
+    // Why this test matters: a back gesture ends the page. What was acted up
+    // to there is safe, the rest of the play is not.
+    await ready();
+    expect(warns()).toBe(false);
+    await recording();
+    expect(warns()).toBe(true);
+    phone.run(1);
+    phone.speak();
+    finger("pointerdown");
+    phone.run(0.6);
+    expect(flow()).toBe("reviewing");
+    expect(warns()).toBe(false);
+    tap("Keep");
+    expect(flow()).toBe("saving");
+    expect(warns()).toBe(true);
+    await until("kept");
+    expect(warns()).toBe(false);
+  });
+
   it.each([
     ["is hidden", () => hides("hidden")],
     ["goes", () => window.dispatchEvent(new Event("pagehide"))],
@@ -319,22 +375,28 @@ describe("files", () => {
     expect($("#zip").closest("details")).not.toBe(null);
   });
 
-  it("are not hidden behind a new scene before a take is decided", async () => {
+  it("are never hidden behind a new scene", async () => {
+    // Why this test matters: the page opens only the scene made last. Behind
+    // a new one every kept take would be out of reach.
     await reviewing();
+    tap("Keep");
+    await until("kept");
     phone.leaveAr();
-    named("New scene").click();
-    await vi.waitFor(() => expect($("#status").className).toBe("bad"));
-    expect($("#status").textContent).toMatch(/waits for your decision/);
+    expect(document.body.textContent).not.toMatch(/new scene/i);
+    for (const button of document.querySelectorAll<HTMLButtonElement>(
+      "#start-page button:not(#start)",
+    )) {
+      button.click();
+      await vi.waitFor(() =>
+        expect($("#start").getAttribute("disabled")).toBe(null),
+      );
+    }
+    expect((await bed.disk.list("")).folders).toHaveLength(1);
+    expect($("#zip-note").textContent).toMatch(/^It holds 1 take of the scene/);
   });
 });
 
 describe("a phone without room", () => {
-  const warns = (): boolean => {
-    const event = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
-
   it("is told of in AR and outside, and leaving is warned of until all is written", async () => {
     // Why this test matters: until then the take exists only in this page.
     await ready();
@@ -347,6 +409,7 @@ describe("a phone without room", () => {
     expect($(".held-back").textContent).toMatch(/no room left/);
     expect(warns()).toBe(true);
     phone.leaveAr();
+    expect(warns()).toBe(true);
     expect($("#trouble").hidden).toBe(false);
     const again = $<HTMLButtonElement>("#trouble button");
     again.click();

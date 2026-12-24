@@ -38,8 +38,14 @@ interface LiveTake {
   add(voice: Blob, track: PoseTrack): void;
   /** Ends it, once the recorder has given its last slice, and gives its
    *  length in seconds. Where `lengthS` is none, or the clock it was read from
-   *  stood still, that is the length of the track. */
-  end(lengthS: number, clocks: Clocks, track: PoseTrack): number;
+   *  stood still, that is `trackS`: how far the track had come when `lengthS`
+   *  was read, all of it unless given. */
+  end(
+    lengthS: number,
+    clocks: Clocks,
+    track: PoseTrack,
+    trackS?: number | null,
+  ): number;
   /** Nobody acts it after all: deletes it. Resolves also when the disk leaves
    *  its folder. Rejects once it has a slice of voice. */
   cancel(): Promise<void>;
@@ -189,16 +195,16 @@ function liveTake(
   // from there.
   const write = (): void => void writer.flush().catch(() => undefined);
 
-  function usableLength(lengthS: number, { times }: PoseTrack): number {
+  function usableLength(lengthS: number, trackS: number | null): number {
     const { sliceS } = writer.start;
     // A clock that stands still, as in a phone call, is behind the track.
-    const isBehind = (times.at(-1) ?? 0) - lengthS > sliceS;
+    const isBehind = (trackS ?? 0) - lengthS > sliceS;
     if (Number.isFinite(lengthS) && lengthS >= 0 && !isBehind) {
       return Math.max(SHORTEST_TAKE_S, lengthS);
     }
     log.add("clock broken", { takeId, lengthS: String(lengthS) });
     const heard = writer.voiceChunks * sliceS;
-    return Math.max(SHORTEST_TAKE_S, times.at(-1) ?? heard);
+    return Math.max(SHORTEST_TAKE_S, trackS ?? heard);
   }
 
   return {
@@ -215,9 +221,9 @@ function liveTake(
       log.add("take cancelled", { takeId });
       await remove();
     },
-    end(lengthS, clocks, track) {
+    end(lengthS, clocks, track, trackS = track.times.at(-1) ?? null) {
       if (length !== null) return length;
-      length = usableLength(lengthS, track);
+      length = usableLength(lengthS, trackS);
       writer.end(length, track);
       write();
       log.add("take stopped", {

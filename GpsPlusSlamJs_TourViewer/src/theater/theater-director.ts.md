@@ -12,7 +12,7 @@ The theater page without its looks: every step of the flow and what follows from
   - `start(overlay)` - from a tap: microphone, then AR.
   - `act(id)` - a button of the dock. `seek`, `select`, `pick`, `toggle`, `playPause` - the strip.
   - `take` - the count and the thumb.
-  - `saveZip()`, `saveLog()`, `newScene()`, `writeAgain()` - outside of AR.
+  - `saveZip()`, `saveLog()`, `writeAgain()` - outside of AR.
   - `left()`, `returned()` - the page is hidden, or back.
   - `broken(where, thrown)` - an error nobody expected, for the log.
 - None throws or rejects: what goes wrong is in the state, in words, and in the log.

@@ -1,5 +1,5 @@
 /**
- * Test-only: a phone for the theatre page. The test moves it, lets time pass,
+ * Test-only: a phone for the theater page. The test moves it, lets time pass,
  * taps nothing by itself, and sees what was written, played and handed over.
  * The movement is made up: the phone slides along a line, a metre a second.
  */
@@ -7,7 +7,7 @@ import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { Group } from "three";
 import { vi, type Mock } from "vitest";
 import type { ArStageHandlers } from "../theater/ar-stage";
-import type { OpenMic } from "../theater/mic-recorder";
+import type { MicHealth, OpenMic } from "../theater/mic-recorder";
 import type { TheaterDevice } from "../theater/theater-device";
 import type { TheaterFigure } from "../theater/theater-figure";
 import { FakeAudioContext } from "./theater-audio";
@@ -62,6 +62,11 @@ export function theaterPhone(page: TheaterPage) {
     /** The last microphone that was opened. */
     mic: fakeMicStream(),
     closeMic: vi.fn<() => void>(),
+    /** What the microphone says of its silences. */
+    mutes: { timesMuted: 0, mutedAtEnd: false } as Pick<
+      MicHealth,
+      "timesMuted" | "mutedAtEnd"
+    >,
     get x(): number {
       return nowMs / 1000;
     },
@@ -107,9 +112,8 @@ export function theaterPhone(page: TheaterPage) {
           health: () => ({
             kind: "phone",
             endedEarly: false,
-            timesMuted: 0,
             mutes: [],
-            mutedAtEnd: false,
+            ...self.mutes,
             processing,
           }),
         });
