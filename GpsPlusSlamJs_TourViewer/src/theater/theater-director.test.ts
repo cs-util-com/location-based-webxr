@@ -428,6 +428,21 @@ describe("a second character", () => {
     expect(s().theater.session.headS).toBe(0);
   });
 
+  it.each([1.2, 5])(
+    "is recorded beside a sound that is said to come %s s late",
+    async (outputLatency) => {
+      // Why this test matters: some browsers name a delay that no loudspeaker
+      // has. A wait and a clock that take it differently never meet, and the
+      // count begins again for ever.
+      await kingThenJester();
+      phone.context.outputLatency = outputLatency;
+      director.act("record");
+      await until("countdown");
+      phone.run(4.2);
+      expect(state()).toBe("recording");
+    },
+  );
+
   it.each([
     ["before", true],
     ["during", false],

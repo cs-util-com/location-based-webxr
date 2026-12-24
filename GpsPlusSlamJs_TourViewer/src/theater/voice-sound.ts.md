@@ -14,7 +14,7 @@ Where the speaker stands, how the voice sounds from there while both speaker and
   - `loudness()`, `stop()`.
 - `createVoiceBus(context) -> { input, output }` - where voices come together: it bends the loudest tops. One for all voices that play at once.
 - `createVoiceSpot(context, setting, voice, ears) -> { input, output, move }` - one voice at one place, without a recording: whoever plays the recording connects it to `input`.
-- `outputDelayS(context)` - how much later than the graph the ear hears it, seconds; 0 when the browser does not say.
+- `outputDelayS(context)` - how much later than the graph the ear hears it, seconds, at most 1; 0 when the browser does not say. Some browsers name a delay that no loudspeaker has. Whoever waits for a sound and whoever asks what is heard must believe the same number, so this is the only place that reads it.
 - `PEAK`, `SILENCE` - the peak every recording is raised to, and the one below which it holds no sound.
 - `playSweep(context) -> Promise` - one tone of 1.5 s from the left ear to the right, wherever the head turns; resolves 0.3 s after it, by the page's clock, also when the sound output never runs.
 

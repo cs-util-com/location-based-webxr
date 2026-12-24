@@ -65,8 +65,8 @@ it.each([
   [0, 0.05],
   [0.2, 0.25],
   [0.9, 0.95],
-  [0.96, 1],
-  [5, 1],
+  [0.96, 1.01],
+  [5, 1.05],
 ])(
   "waits for a sound that comes %s s late, at most a second",
   async (outputLatency, waitS) => {

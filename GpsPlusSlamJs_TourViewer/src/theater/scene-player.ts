@@ -69,8 +69,6 @@ export interface ScenePlayer {
   frame(frame: StageFrame, surfaceY: number): void;
 }
 
-/** No sound takes longer to come out, whatever the browser says, seconds. */
-const LONGEST_DELAY_S = 1;
 /** So near the end is the end, seconds. */
 const AT_END_S = 0.01;
 /** Before the phone knew its place it hears from the middle of the stage. */
@@ -153,7 +151,7 @@ export function createScenePlayer({
     asked += 1;
     show.jump();
     const waitS = sound.play(parts, headS - leadS, Infinity, ears);
-    return leadS + Math.min(LONGEST_DELAY_S, waitS);
+    return leadS + waitS;
   }
 
   const headS = (): number => Math.max(0, sound.timeS());

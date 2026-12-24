@@ -93,9 +93,16 @@ describe("the scene's clock", () => {
     expect(sound.timeS()).toBeCloseTo(1, 6);
   });
 
-  it.each([0, 0.02, 0.2, 0.6, 2])(
+  it.each([
+    [0, 0],
+    [0.02, 0.02],
+    [0.2, 0.2],
+    [0.6, 0.6],
+    [1, 1],
+    [5, 1],
+  ])(
     "says how long it takes until it is heard, %s s behind",
-    (outputLatency) => {
+    (outputLatency, delayS) => {
       // Why this test matters: a recorder waits this long. Told too little or
       // too much, every later voice lies as much beside those it answers.
       const { context, sound, begins } = bed();
@@ -103,7 +110,7 @@ describe("the scene's clock", () => {
       const waitS = sound.play([part(0, 4)], 2, 4, EARS);
       const leadS = begins() - context.currentTime;
       expect(leadS).toBeCloseTo(0.05, 6);
-      expect(waitS).toBeCloseTo(leadS + outputLatency, 6);
+      expect(waitS).toBeCloseTo(leadS + delayS, 6);
       context.currentTime += waitS;
       expect(sound.timeS()).toBeCloseTo(2, 6);
       context.currentTime += 0.5;

@@ -42,7 +42,8 @@ it("begins a take at the second that is heard, or not at all", async () => {
     fc.asyncProperty(
       frames,
       fc.double({ min: 0, max: 20, noNaN: true }),
-      fc.double({ min: 0.05, max: 1, noNaN: true }),
+      // Up to several times what a browser is believed.
+      fc.double({ min: 0.05, max: 4, noNaN: true }),
       fc.integer({ min: 1, max: 60 }),
       async (steps, headS, delayS, losses) => {
         let nowMs = 1000;
