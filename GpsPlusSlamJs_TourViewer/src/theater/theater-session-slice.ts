@@ -551,6 +551,23 @@ const MAY_SHORTEN: readonly FlowState[] = ["recovering", "reviewing", "saving"];
 /** Where nobody acts and nothing waits: a figure can be put elsewhere. */
 const MAY_PIN: readonly FlowState[] = ["choosing", "kept", "takes"];
 
+const { sceneOpened, sceneDeleted, takesPurged, draftShortened } =
+  theaterDocumentActions;
+const { pinSet, pinRemoved, baseSet } = theaterDocumentActions;
+
+/** Whether the document may take `action` from outside the flow now. */
+function isTimely({ session }: TheaterState, action: UnknownAction): boolean {
+  const { state, isPurging } = session;
+  const isStart = state === "not-in-ar" || state === "placing";
+  if ([pinSet, pinRemoved, baseSet].some((one) => one.match(action))) {
+    return MAY_PIN.includes(state) && !isPurging;
+  }
+  if (draftShortened.match(action)) return MAY_SHORTEN.includes(state);
+  if (sceneOpened.match(action)) return isStart;
+  if (takeRecorded.match(action)) return isStart || MAY_OFFER.includes(state);
+  return takesPurged.match(action);
+}
+
 /**
  * The flow and the document. From outside the flow the document takes only a
  * scene, before the stage is placed, an interrupted take, there or where
@@ -563,35 +580,14 @@ export function theaterReducer(
 ): TheaterState {
   if (theaterStepped.match(action)) return stepTheater(s, action.payload).state;
   if (purgeBegun.match(action)) return purging(s, true);
-  const { sceneOpened, sceneDeleted, takesPurged } = theaterDocumentActions;
-  const { pinSet, pinRemoved, baseSet, draftShortened } =
-    theaterDocumentActions;
-  if (sceneDeleted.match(action)) {
-    return s.session.state === "not-in-ar" ? initialState : s;
-  }
-  if (takesPurged.match(action)) {
-    const document = theaterDocumentReducer(s.document, action);
-    return purging(document === s.document ? s : { ...s, document }, false);
-  }
-  const { state, isPurging } = s.session;
-  const isPin = [pinSet, pinRemoved, baseSet].some((one) => one.match(action));
-  const isShorter = draftShortened.match(action);
-  if (isPin || isShorter) {
-    const isTime = isPin
-      ? MAY_PIN.includes(state) && !isPurging
-      : MAY_SHORTEN.includes(state);
-    const document = isTime
-      ? theaterDocumentReducer(s.document, action)
-      : s.document;
-    return document === s.document ? s : { ...s, document };
-  }
-  const isStart = ["not-in-ar", "placing"].includes(s.session.state);
-  const isOffer = takeRecorded.match(action);
-  const isOfferNow = isOffer && MAY_OFFER.includes(s.session.state);
-  const isOpening = isStart && (isOffer || sceneOpened.match(action));
-  if (!isOpening && !isOfferNow) return s;
-  const document = theaterDocumentReducer(s.document, action);
-  if (document === s.document) return s;
-  const next = { ...s, document };
-  return isOfferNow ? look("recovering")(next) : next;
+  const { state } = s.session;
+  if (sceneDeleted.match(action))
+    return state === "not-in-ar" ? initialState : s;
+  const document = isTimely(s, action)
+    ? theaterDocumentReducer(s.document, action)
+    : s.document;
+  const next = document === s.document ? s : { ...s, document };
+  if (takesPurged.match(action)) return purging(next, false);
+  const isOffer = takeRecorded.match(action) && MAY_OFFER.includes(state);
+  return isOffer && next !== s ? look("recovering")(next) : next;
 }

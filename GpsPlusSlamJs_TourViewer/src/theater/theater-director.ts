@@ -168,16 +168,19 @@ export function createTheaterDirector(
     const { scene } = theater().document;
     const isNew = scene !== before.document.scene && event.type !== "done";
     if (isNew) keeper.saveScene();
-    const { draft } = theater().document;
-    if (event.type === "stop" && draft !== null) {
-      dispatch(pageActions.takeStopped(draft.takeId));
-    }
+    if (event.type === "stop") noteStop();
     if (!PLAYS_ON.includes(event.type)) player?.pause();
     // The others played up to a take that does not come.
     const isCount = before.session.state === "countdown";
     if (isCount && event.type !== "countdown end") hush();
     const hasOffered = mayOffer(event, to) && keeper.offerNext();
     if (player !== null) show(player, event, to, hasOffered);
+  }
+
+  /** A tap ended the take that waits. */
+  function noteStop(): void {
+    const { draft } = theater().document;
+    if (draft !== null) dispatch(pageActions.takeStopped(draft.takeId));
   }
 
   /** Stops where the next take begins. */
