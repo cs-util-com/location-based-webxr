@@ -1,6 +1,7 @@
 /**
- * `BuildingView` disposes its scene-parented meshes through the framework's
- * shared `disposeObject3D`, not a private copy.
+ * `BuildingView` disposes the route agent through the framework's shared
+ * `disposeObject3D`, not a private copy, and holds the materials of what it
+ * redraws until it is disposed itself.
  *
  * WHY THIS TEST EXISTS. The private `disposeMesh` this replaces duplicated a
  * shared helper in a package `GpsPlusSlamJs_OsmDemo` already depends on, so
@@ -18,9 +19,9 @@
  *
  * Runtime coverage is possible here and only here: `BuildingView` constructs a
  * `THREE.WebGLRenderer` and cannot be instantiated in the unit suite, but the
- * two meshes it disposes are built from ingredients that CAN be — a cone plus a
- * `MeshStandardMaterial` for the route agent, and `cellFaceMaterial()` for the
- * cell grid. The source-text half then checks that the production file actually
+ * agent it disposes is built from ingredients that CAN be: a cone plus a
+ * `MeshStandardMaterial`. The redraw methods run on a bare prototype. The
+ * source-text half then checks that the production file actually
  * routes through the shared helper, which no runtime test could see.
  *
  * @see building-view.ts.md
@@ -33,12 +34,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three-dispose";
-import { cellFaceMaterial } from "./cell-materials.js";
-import {
-  CELL_PRESETS,
-  cellPreset,
-  DEFAULT_CELL_PRESET,
-} from "./cell-presets.js";
+import { BuildingView } from "./building-view.js";
+import { cellFaceMaterial, cellOutlineMaterial } from "./cell-materials.js";
+import type { CellMesh } from "./cell-mesh.js";
+import { cellPreset, DEFAULT_CELL_PRESET } from "./cell-presets.js";
+import { undergroundMaterial } from "./underground-lines.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(path.join(HERE, "building-view.ts"), "utf-8");
@@ -66,52 +66,33 @@ function agentLikeMesh(): THREE.Mesh {
   );
 }
 
-/** The cell grid, built exactly as `BuildingView.publishCellMesh` builds it. */
-function cellLikeMesh(preset = cellPreset(DEFAULT_CELL_PRESET)): THREE.Mesh {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3),
-  );
-  return new THREE.Mesh(geometry, cellFaceMaterial(preset));
-}
-
 describe("BuildingView disposal preconditions", () => {
-  it("disposes no descendants, because production never parents anything to these two", () => {
+  it("disposes no descendants, because production never parents anything to the agent", () => {
     // THE FIRST HALF OF THE PRECONDITION. `disposeObject3D` traverses; the copy
-    // it replaces did not. Equivalent only while these stay leaf nodes.
+    // it replaces did not. Equivalent only while the agent stays a leaf node.
     //
     // ASSERTED AGAINST THE PRODUCTION SOURCE, not against a mesh built here.
     // The first version of this test constructed a fresh `THREE.Mesh` and
     // checked `children.length === 0` — which is a property of three.js's
     // constructor and cannot fail for ANY state of `building-view.ts`. It read
     // as a guard and guarded nothing; a review caught it. The claim that
-    // actually needs guarding is that no code path adds a child to either mesh,
+    // actually needs guarding is that no code path adds a child to it,
     // and only the source can say that.
-    for (const field of ["this.agent", "this.cellMesh"]) {
-      expect(SOURCE).not.toContain(`${field}.add(`);
-      expect(SOURCE).not.toContain(`${field}?.add(`);
-      expect(SOURCE).not.toContain(`${field}!.add(`);
-    }
+    expect(SOURCE).not.toContain("this.agent.add(");
+    expect(SOURCE).not.toContain("this.agent?.add(");
+    expect(SOURCE).not.toContain("this.agent!.add(");
   });
 
-  it("carries no texture on any preset, so texture disposal is a no-op", () => {
+  it("carries no texture, so texture disposal is a no-op", () => {
     // THE SECOND HALF. `disposeObject3D` frees `material.map`. A shared texture
     // freed here would blacken whatever else sampled it, and three reports
-    // nothing. Asserted across EVERY preset rather than the default one,
-    // because the presets are the axis most likely to grow a texture later.
+    // nothing.
     //
-    // The cell half goes through production's own `cellFaceMaterial`. The agent
-    // half does not — `makeAgent` is private — so its assertion is weaker by
-    // construction: it says a `MeshStandardMaterial` built with these settings
-    // has no map, and is backed by the source-text check below that nothing
-    // assigns to `this.agent.material` afterwards.
+    // `makeAgent` is private, so the assertion is weak by construction: it says
+    // a `MeshStandardMaterial` built with these settings has no map, and is
+    // backed by the source-text check below that nothing assigns to
+    // `this.agent.material` afterwards.
     expect(agentLikeMesh().material).toMatchObject({ map: null });
-    for (const preset of CELL_PRESETS) {
-      const material = cellLikeMesh(preset)
-        .material as THREE.MeshStandardMaterial;
-      expect(material.map).toBeNull();
-    }
   });
 
   it("frees geometry and material of a leaf mesh", () => {
@@ -152,12 +133,13 @@ describe("BuildingView disposal wiring", () => {
     expect(SOURCE).not.toMatch(/function\s+disposeMesh\s*\(/);
   });
 
-  it("never reassigns the material of either disposed mesh", () => {
+  it("never reassigns the material of the agent or the grid", () => {
     // The other half of the texture precondition. `disposeObject3D` frees
     // `material.map`; the replicas above show the ORIGINAL materials carry
     // none, and this says nothing swaps a different material in later — which
     // is not hypothetical in this file, where the ground's material is swapped
     // by the height ramp and that swap already caused a double-dispose bug.
+    // For the grid it would leave the held material behind.
     expect(SOURCE).not.toMatch(/this\.agent[!?]?\.material\s*=/);
     expect(SOURCE).not.toMatch(/this\.cellMesh[!?]?\.material\s*=/);
   });
@@ -166,10 +148,114 @@ describe("BuildingView disposal wiring", () => {
     expect(SOURCE).toContain(
       'from "gps-plus-slam-app-framework/visualization/three-dispose"',
     );
-    // Three sites: the cell-grid rebuild, and the agent and grid in teardown.
-    // A count rather than a boolean, so deleting one site fails loudly instead
-    // of leaving a leak the gate calls green.
+    // One site: the agent in teardown. A count rather than a boolean, so
+    // deleting it fails loudly instead of leaving a leak the gate calls green.
     const uses = SOURCE.match(/\bdisposeObject3D\(/g) ?? [];
-    expect(uses).toHaveLength(3);
+    expect(uses).toHaveLength(1);
+  });
+});
+
+/** The materials the view holds, by the field that holds each. */
+const HELD = ["cellFaces", "cellLines", "undergroundInk", "routeInk"] as const;
+
+/** A grid of one filled and one outlined cell. */
+const GRID = {
+  positions: new Float32Array(9),
+  colors: new Float32Array(12),
+  normals: new Float32Array(9),
+  indices: new Uint32Array([0, 1, 2]),
+  linePositions: new Float32Array(6),
+  lineColors: new Float32Array(6),
+  cellForTriangle: ["cell"],
+} as unknown as CellMesh;
+const NO_GRID = {
+  ...GRID,
+  indices: new Uint32Array(),
+  linePositions: new Float32Array(),
+} as CellMesh;
+
+describe("what BuildingView redraws on a held material", () => {
+  // WHY: three deletes a shader program with its last material. A redraw that
+  // frees the old material before the next frame compiles the new one links
+  // the same program again, which blocks the page, at every publish.
+  it("keeps the material alive over redraws and states with nothing drawn, and frees each geometry", () => {
+    const freed: string[] = [];
+    const root = new THREE.Group();
+    const held = {
+      cellFaces: cellFaceMaterial(cellPreset(DEFAULT_CELL_PRESET)),
+      cellLines: cellOutlineMaterial(),
+      undergroundInk: undergroundMaterial(),
+      routeInk: new THREE.LineBasicMaterial(),
+    };
+    for (const name of HELD) {
+      held[name].addEventListener("dispose", () => freed.push(name));
+    }
+    const agent = new THREE.Mesh();
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        ...held,
+        cellLook: cellPreset(DEFAULT_CELL_PRESET),
+        content: root,
+        scene: root,
+        container: { dataset: {} },
+        agent,
+        requestFrame: vi.fn(),
+      },
+    ) as unknown as BuildingView;
+    const lines = [new Float32Array([0, 0, 1, 1])];
+    const path = [
+      { x: 0, y: 0, z: 0 },
+      { x: 1, y: 0, z: 0 },
+    ];
+    const materials = () =>
+      new Set(
+        root.children
+          .filter((o) => o !== agent)
+          .map((o) => (o as THREE.Mesh).material),
+      );
+    const geometries: ReturnType<typeof vi.spyOn>[] = [];
+    for (let i = 0; i < 3; i++) {
+      view.renderCells(GRID);
+      view.renderUnderground(lines);
+      view.followRoute(path);
+      expect(materials()).toEqual(new Set(Object.values(held)));
+      for (const object of root.children) {
+        if (object === agent) continue;
+        geometries.push(vi.spyOn((object as THREE.Mesh).geometry, "dispose"));
+      }
+      if (i === 1) continue;
+      view.renderCells(NO_GRID);
+      view.renderUnderground([]);
+      view.clearRoute();
+      expect(root.children).toHaveLength(0);
+    }
+    expect(freed).toEqual([]);
+    expect(geometries).toHaveLength(12);
+    for (const dispose of geometries) expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  // WHY: a preset chosen while the grid is off must reach the grid that comes
+  // back, now that the material is not made from the preset any more.
+  it("takes a grid look chosen while no grid is drawn", () => {
+    const cellFaces = cellFaceMaterial(cellPreset(DEFAULT_CELL_PRESET));
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      { cellFaces, requestFrame: vi.fn() },
+    ) as unknown as BuildingView;
+    view.setCellPreset(cellPreset("prototype"));
+    const { opacity, transparent, depthWrite, fog } = cellFaceMaterial(
+      cellPreset("prototype"),
+    );
+    expect(cellFaces).toMatchObject({ opacity, transparent, depthWrite, fog });
+  });
+
+  // WHY: held past every redraw, so only the teardown can free them, and it
+  // needs a renderer to run: the source is what a test can read.
+  it("frees every held material with the view", () => {
+    const teardown = SOURCE.slice(SOURCE.indexOf("  dispose(): void {"));
+    for (const name of HELD) {
+      expect(teardown).toContain(`this.${name}.dispose();`);
+    }
   });
 });

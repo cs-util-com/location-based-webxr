@@ -18,7 +18,9 @@ than by a test. Moving the construction here is what makes them assertable.
 - `undergroundVertices(outlines) => number[]` — ENU x,y pairs packed into
   line-segment vertices as scene `x, depth, -y`.
 - `undergroundMaterial() => THREE.LineBasicMaterial`.
-- `buildUndergroundLines(outlines) => THREE.LineSegments | undefined` —
+- `buildUndergroundLines(outlines, material) => THREE.LineSegments | undefined`,
+  on the caller's `undergroundMaterial()`, which the caller holds over redraws
+  (a fresh one per redraw would link its shader program again) and frees;
   `undefined` when there is nothing to draw, so the caller does not add a
   zero-vertex object to the scene on every refresh of a corpus with no excluded
   features, which is the common case.
@@ -59,7 +61,8 @@ on every recentre.
 ## Example
 
 ```ts
-const lines = buildUndergroundLines(snapshot.undergroundOutlines);
+const ink = undergroundMaterial(); // once
+const lines = buildUndergroundLines(snapshot.undergroundOutlines, ink);
 if (lines !== undefined) scene.add(lines);
 ```
 

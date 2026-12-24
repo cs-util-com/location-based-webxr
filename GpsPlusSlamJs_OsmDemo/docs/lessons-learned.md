@@ -5,6 +5,16 @@ be missing from that order because its build failed or because it left the
 view. Test both cases with a part already drawn and with the failure reply
 dropped. Only the worker knows which cells are still in view.
 
+# A material disposed too early costs a shader link
+
+three.js deletes a shader program when its last material is disposed. Code
+that replaces an object disposes the old material before the next frame
+compiles the new one, so a program that nothing else uses is linked again at
+every redraw. The picture stays right and software rendering hides the time;
+only counting `linkProgram` calls per source text shows it
+(`recordProgramLinks` in `playwright-tests/fixtures.js`). Hold a material that
+is redrawn, or keep the retired one until the next is compiled.
+
 # One air for everything in a frame
 
 Two scenes drawn into one frame need one source for the whole air, not only
